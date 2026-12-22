@@ -1,0 +1,21 @@
+# promise: #2132
+# Settings ▸ Tabs ▸ Translucent sidebar: a window that is not in front goes flat under the glass, as every other Cra
+# sidebar does and as the glass does with Reduce transparency; the text keeps its colours (Cra dims nothing). The
+# glass had stayed see-through, so an inactive window looked like the active one (giladgd). state=active draws the
+# active look whatever the window is, so the glass comes back; deactivate=<label> makes the window inactive.
+requires layer-backdrop it reads the glass the CABackdropLayer path draws; the material path logs no backdrop
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "translucentSidebar": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Phantom","emoji":"🫧","theme":{"colors":["#181818","#262626"],"intensity":0.9,"noise":0.12,"appearance":"dark"},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Parchment","emoji":"☀️","theme":{"colors":["#F4F1EA","#E6DCC8"],"intensity":0.6,"noise":0.15,"appearance":"light"},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+wait 2
+# GitHub's virtual Mac has Reduce transparency on, which makes every sidebar flat.
+cra://debug?reduceTransparency=off
+cra://debug?deactivate=glass
+expect-log deactivated glass: active=0
+expect-log sidebar backdrop: glass, flat, inactive, dim 1\.00$
+cra://debug?themeShown=glass-inactive
+expect-log Cra theme shown glass-inactive: space=Phantom .* material=glass-dark seeThrough=0 .* active=0 ground=31$
+cra://debug?state=active
+expect-log sidebar backdrop: glass, (blur|desktop tint), (active|inactive), dim 0\.68$
+cra://debug?themeShown=glass-active
+expect-log Cra theme shown glass-active: space=Phantom .* material=glass-dark seeThrough=1 .* ground=(blur:[0-9]+/[0-9]+|tint)$

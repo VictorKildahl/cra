@@ -26,6 +26,8 @@ struct HomeExtrasData {
     var defaultBar: HomeDefaultBrowser.Bar = .none
     /// How many sites Remove (or Hide) has taken off the row, for Show Removed Sites.
     var removedSites = 0
+    /// Sites for This Space Only is ticked: the row is the focused space's own (#1920).
+    var ownSites = false
     /// An incognito or Blank Window: no Sites, Add Website… or Edit Theme… (MainWindowController.homeIsPrivate).
     var isPrivate = false
     /// The shortcut tip: its key caps (⇧, ⌘, T) and what it does.
@@ -52,6 +54,8 @@ enum HomeExtraAction {
     case editSite(FrequentSites.Site, url: String, name: String)
     /// A card's Remove, Move Left and Move Right (by host, -1 or +1); the page's Show Removed Sites.
     case removeSite(FrequentSites.Site), moveSite(String, Int), showRemovedSites
+    /// Sites for This Space Only in the page's menu (#1920).
+    case ownSites
     /// The corner button's Background ▸ one of its pictures, or Choose a Picture… (#1684).
     case background(HomeBackground.Kind), chooseBackgroundPicture
 }
@@ -88,11 +92,11 @@ final class HomeDefaultBar: NSView {
         secondary.onPress = { [weak self] in self?.onSecondary?() }
         primary.onPress = { [weak self] in self?.onPrimary?() }
         close.isBordered = false
-        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close")?
+        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: L10n.tr("Close"))?
             .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
         close.target = self
         close.action = #selector(closePressed)
-        close.setAccessibilityLabel("Close")
+        close.setAccessibilityLabel(L10n.tr("Close"))
         addSubview(close)
         restyle()
     }
@@ -182,10 +186,10 @@ final class HomeNoteLine: NSView {
         link.action = #selector(openPressed)
         addSubview(link)
         close.isBordered = false
-        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close")?.withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
+        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: L10n.tr("Close"))?.withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
         close.target = self
         close.action = #selector(closePressed)
-        close.setAccessibilityLabel("Close")
+        close.setAccessibilityLabel(L10n.tr("Close"))
         addSubview(close)
         restyle()
     }

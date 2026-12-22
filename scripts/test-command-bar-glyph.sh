@@ -1,5 +1,5 @@
 #!/bin/bash
-# The command bar's leading glyph rule (CommandBarGlyph); no AppKit window or CEF.
+# The command bar's leading glyph rule (CommandBarGlyph); no AppKit window or Chromium.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d /tmp/cra-glyph-tests.XXXXXX)"

@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -54,7 +54,7 @@ extension MainWindowController {
             ?? (shell.sidebarHost as? SidebarView)?.siteControlsButtonFrameOnScreen
         let midX = button.map(\.midX) ?? ((toolbarBottomOnScreen()?.cardMaxX ?? window.frame.maxX) - 40)
         let rect = content.convert(window.convertFromScreen(NSRect(x: midX - 16, y: y + 4, width: 32, height: 28)), from: nil)
-        func told(_ interval: PageWatchInterval) { showToast("Cra will check this page " + interval.title.lowercased()) }
+        func told(_ interval: PageWatchInterval) { showToast(L10n.tr("Cra will check this page ") + interval.title.lowercased()) }
         var model = NotifyMeModel(host: URL(string: tab.url)?.host(percentEncoded: false) ?? "", pageTitle: item.displayTitle,
                                   watch: existing, notificationsOff: PageWatchNotifier.shared.permission == .denied)
         model.confirm = { lookFor, interval in
@@ -72,7 +72,7 @@ extension MainWindowController {
         model.stopWatching = { [weak self] in
             guard let existing else { return }
             service.remove(id: existing.id)
-            self?.showToast("Cra stopped watching this page")
+            self?.showToast(L10n.tr("Cra stopped watching this page"))
         }
         notifyMePopover.show(relativeTo: rect, of: content, model: model)
     }
@@ -245,8 +245,11 @@ extension MainWindowController {
     /// sidebar's grid (also in the floating sidebar's panel), so a popup hangs from the same
     /// place wherever the button was clicked (GitHub #8).
     static func extensionButtonUnderPointer() -> NSRect? {
-        buttonFrameUnderPointer { $0 is ToolbarGlyphButton }
+        scenarioPressedButton ?? buttonFrameUnderPointer { $0 is ToolbarGlyphButton }
     }
+
+    /// For scenarios: the button a scenario's press stands for, while its action runs. The pointer isn't on it then (#1975).
+    static var scenarioPressedButton: NSRect?
 
     /// The button under the pointer (screen rect): the one just clicked.
     private static func buttonFrameUnderPointer(_ isButton: (NSView) -> Bool) -> NSRect? {
@@ -285,6 +288,15 @@ extension MainWindowController {
     /// cra://debug?commandBarIcon (#755): the open bar's n-th row's favicon.
     func debugCommandBarIcon(_ i: Int) -> String { commandHost?.debugRowIcon(i) ?? "none" }
     func debugCommandBarPill(_ i: Int) -> String { commandHost?.debugRowPill(i) ?? "none" }
+    /// cra://debug?commandBarType (#1759): the open bar's field and n-th row as drawn.
+    func debugCommandBarType(_ i: Int) -> String { commandHost?.debugType(i) ?? "none" }
+    /// cra://debug?commandBarPlace (#2006): the open bar's panel in its window, from the window's top and middle.
+    var debugCommandBarPlace: String {
+        guard let window, commandPanel.isVisible else { return "closed" }
+        let p = commandPanel.frame, w = window.frame
+        func f(_ v: CGFloat) -> String { String(format: "%.1f", Double(v)) }
+        return "top \(f(w.maxY - p.maxY)) below the window's top, \(f(p.maxY - w.midY)) above its middle, height \(f(p.height))"
+    }
     /// cra://debug?commandBarShown (#805): which of the open bar's rows are in view.
     var debugCommandBarShown: String { commandHost?.debugShown ?? "none" }
     /// cra://debug?commandBarMove=<n>&commandBarShown (#1236): the same, laid out on the turn of the step.
@@ -295,6 +307,7 @@ extension MainWindowController {
     }
     /// cra://debug?commandBarDelete (#779): the open bar's n-th row's ✕, in screen points; nil when it shows none.
     func debugCommandBarDeletePoint(_ i: Int) -> NSPoint? { commandPanel.isVisible ? commandHost?.debugDeletePoint(i) : nil }
+    func debugCommandBarDeleteLook(_ i: Int, hover: Bool) -> String? { commandPanel.isVisible ? commandHost?.debugDeleteLook(i, hover: hover) : nil }
     /// cra://debug?commandBarShadow (#1049): the open bar's shadow panel, or nil while it casts none.
     /// cra://debug?commandBarOpen=sidebar|centred (#1442): the bar opened as a click on the sidebar's address or ⌘L opens
     /// it, then its outline as the first frame draws it (CommandBarView.outlineReadout).
@@ -333,6 +346,7 @@ extension MainWindowController {
         // The cards, for a scenario: a tab by its title, a split as its panes' titles (#554).
         let cards = items.map { $0.panes.isEmpty ? $0.title : "split(" + $0.panes.map(\.title).joined(separator: " | ") + ")" }
         CraLog.note("tab switcher: \(items.count) cards: \(cards.joined(separator: ", "))")
+        CraLog.note("tab switcher previews: \(items.filter { $0.snapshot != nil }.count)/\(items.count)")
         tabSwitcher.debugOpen(items, held: held)
     }
 
@@ -374,7 +388,7 @@ extension MainWindowController {
         if let floating = floatingSidebar, ExtensionPicker.revealsSidebar(press: press, open: siteControlCenter.isShown, toolbarSliders: toolbarSliders,
                                                                          sidebarShown: sidebarVisible, contentFullscreen: shell.contentFullscreen) {
             siteControlsComing = true
-            floating.show(why: "Open Extensions") { [weak self] in
+            floating.show(why: L10n.tr("Open Extensions")) { [weak self] in
                 self?.siteControlsComing = false
                 self?.openExtensions(press, isPickerKey: isPickerKey)
             }
@@ -461,20 +475,25 @@ extension MainWindowController {
         // Arc's popover overlaps the bar by 4 pt (popover top 71 under a bar ending at 75).
         let onScreen = NSRect(x: midX - 16, y: y + 4, width: 32, height: 28)
         let rect = content.convert(window.convertFromScreen(onScreen), from: nil)
-        let url = selectedTabID.flatMap { store.item($0)?.tab?.url } ?? ""
+        // A Peek in the sidebar's address field (#1891): the sliders there are the Peek page's, as Arc's are, and so is
+        // everything the popover does. A split pane's own bar stays its pane's.
+        let peek = pressed != nil && shell.panesShowBars ? nil : sidebarPeek
+        let url = peek.map { $0.currentURL == "about:blank" ? "" : $0.currentURL } ?? selectedTabID.flatMap { store.item($0)?.tab?.url } ?? ""
+        let page = peek != nil ? peek?.browser : currentBrowser
         var actions = SiteControlCenterActions()
-        actions.share = { [weak self] anchor in self?.shareCurrentPage(from: anchor) }
-        actions.copyURL = { [weak self] in self?.app.perform("copyURL") }
-        actions.capture = { [weak self] in self?.capturePage() }
-        actions.captureFullPage = { [weak self] in self?.captureFullPage() }
+        actions.share = { [weak self] anchor in self?.sharePage(url, from: anchor) }
+        actions.copyURL = { [weak self, weak peek] in if let peek { peek.copyURL() } else { self?.app.perform("copyURL") } }
+        actions.capture = { [weak self, weak peek] in self?.capturePage(in: peek) }
+        actions.captureFullPage = { [weak self, weak peek] in if let peek { PageCommands.captureFullPage(peek) } else { self?.captureFullPage() } }
         // Opened from the sidebar's URL field (toolbar hidden): the popup hangs under that field from the
         // sliders, as a pin in the sidebar's grid hangs it from its own button. It hung at the page's top
         // right, away from a floating sidebar, which then slid away under it (#531).
         let fromSidebar = SiteControlsPopupAnchor.fromSidebar(
             showToolbar: store.settings.showToolbar, openedInPaneBar: pressed != nil && shell.panesShowBars,
             slidersFrame: (shell.sidebarHost as? SidebarView)?.siteControlsButtonFrameOnScreen, urlFieldBottom: y)
-        actions.runExtension = { [weak self] id in
+        actions.runExtension = { [weak self, weak peek] id in
             guard let self else { return }
+            if let peek { return peek.runExtension(id, hangingFrom: fromSidebar) }
             guard let anchor = fromSidebar else { return self.runExtensionAction(id) }
             self.holdFloatingSidebarForPopup()
             self.runExtensionAction(id, buttonRightX: anchor.x, buttonBottomY: anchor.y)
@@ -482,48 +501,81 @@ extension MainWindowController {
         actions.openURL = { [weak self] in self?.openTab($0) }
         actions.addExtension = { [weak self] in self?.openTab("https://chromewebstore.google.com/category/extensions") }
         actions.manageExtensions = { [weak self] in self?.openTab("chrome://extensions") }
-        actions.clearCache = { [weak self] in self?.currentBrowser?.clearSiteDataAndReload(.cache) }
-        actions.clearCookies = { [weak self] in self?.currentBrowser?.clearSiteDataAndReload(.cookies) }
-        actions.clearSiteData = { [weak self] in self?.currentBrowser?.clearSiteDataAndReload(.siteData) }
-        let ssl = currentBrowser?.sslStatus()
+        actions.clearCache = { [weak page] in page?.clearSiteDataAndReload(.cache) }
+        actions.clearCookies = { [weak page] in page?.clearSiteDataAndReload(.cookies) }
+        actions.clearSiteData = { [weak page] in page?.clearSiteDataAndReload(.siteData) }
+        let ssl = page?.sslStatus()
         let secure = ConnectionSecurity.isSecure(url: url, status: ssl.map {
             ConnectionSecurity.Status(secureConnection: $0.secureConnection, certStatus: $0.certStatus, contentStatus: $0.contentStatus)
         })
-        if ssl?.certificates.isEmpty == false { actions.showCertificate = { [weak self] in self?.showCertificate() } }
+        if let certificates = ssl?.certificates, !certificates.isEmpty, CertificateWindow.sheetCanList(certificates) {
+            actions.showCertificate = { [weak self, weak page] in page.map { self?.showCertificate(of: $0) } }
+        }
+        let fromPeek = peek != nil
         actions.siteSettings = { [weak self] in
-            guard let origin = URL(string: url).flatMap({ u in u.host.map { "\(u.scheme ?? "https")://\($0)" } }) else { return }
-            self?.openTab("chrome://settings/content/siteDetails?site=" + (origin.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? origin))
+            guard let self, let page = SiteSettingsPage.url(for: url) else { return }
+            // In a Peek over the page, as Arc does (#1815), not a tab of its own. A Peek's own popover opens them in a new
+            // tab instead, so the Peek isn't replaced and waits on its tab (#1815).
+            if SiteSettingsPage.opensInPeek(fromPeek: fromPeek) {
+                self.app.openPeek(url: page, over: self, fromTab: self.selectedTabID)
+            } else { self.openTab(page) }
         }
         actions.learnAboutProtectedMedia = { [weak self] in self?.openTab(Self.protectedMediaHelp) }
         actions.pressSafariEngine = { [weak self] row in self?.pressSafariEngine(row, for: url) }
-        // Arc's New Boost and the site's boosts (#478), where the page is a website and Boosts are on.
-        if store.settings.boostsEnabled, BoostStore.canBoost(url) {
+        // Arc's New Boost and the site's boosts (#478), where the page is a website and Boosts are on. A Peek's popover
+        // lists them too, as Arc's does (#2309), without New Boost and the chevrons: the editor works on the tab's page.
+        let boostParts = SiteControlBoosts.parts(boostsOn: store.settings.boostsEnabled, website: BoostStore.canBoost(url), inPeek: peek != nil)
+        if boostParts.edit {
             actions.newBoost = { [weak self] in self?.openBoostEditor() }
             actions.editBoost = { [weak self] id in self?.openBoostEditor(id) }
+        }
+        if boostParts.list {
+            actions.listsBoosts = true
             actions.toggleBoost = { id in
-                guard var b = BoostStore.shared.boost(id) else { return }
-                b.enabled.toggle()
-                BoostStore.shared.update(b)
+                guard let b = BoostStore.shared.boost(id) else { return }
+                BoostStore.shared.setEnabled(id, !b.enabled)
             }
             actions.manageBoosts = { [weak self] in self?.showLibrary(.boosts) }
         }
         siteControlCenterSpaceID = focusedSpaceID
+        let engine = page.map(PageEngines.engine(of:)) ?? .chromium
         let show = { [weak self] (safariEngine: SafariEngineRow?) in
             guard let self, let window = self.window, window.isVisible else { return }
             // The space's colour for a light popover's circles and pinned badge (#1215).
             let theme = self.store.space(self.focusedSpaceID)?.theme.resolved(systemDark: SystemAppearance.shared.isDark)
             self.siteControlCenter.show(relativeTo: rect, of: content, url: url, secure: secure, dark: SystemAppearance.shared.isDark,
                                         themeColor: theme.flatMap { $0.accent ?? $0.colors.first },
-                                        profile: self.profileDirectoryName, incognito: self.pageIsIncognito, tab: self.selectedTabID,
-                                        protectedMedia: self.browsers.visibleTabID.flatMap { self.sidebarUI.navState(for: $0).protectedMedia },
-                                        safariEngine: safariEngine, toggleChecked: true, store: self.store, actions: actions)
+                                        profile: self.profileDirectoryName, incognito: self.pageIsIncognito, tab: peek == nil ? self.selectedTabID : nil,
+                                        protectedMedia: peek == nil ? self.browsers.visibleTabID.flatMap { self.sidebarUI.navState(for: $0).protectedMedia } : nil,
+                                        safariEngine: safariEngine, engine: engine, toggleChecked: true, store: self.store, actions: actions)
         }
         // The Safari's Engine row (ProtectedVideoPages.row): on for a WebKit page, or what moved it
         // there for one video; for a mixed site's Chromium page what Cra saw it ask and what was
         // chosen for the site; for any other web page off (#1203: it waited for a request for
         // Widevine before).
-        guard currentBrowser != nil, url.hasPrefix("http") else { return show(nil) }
+        // A Peek's page stays in the engine it opened in: no Safari's Engine row for it.
+        guard peek == nil, currentBrowser != nil, url.hasPrefix("http") else { return show(nil) }
         show(safariEngineRow())
+    }
+
+    /// A click on the compass in the address field (SafariEngineNotice): the Site Control Center's Safari part alone,
+    /// hanging from the compass. The Protected Media card says why the site plays there and what that means here, with
+    /// Learn more, and the Safari's Engine switch is the site's. No share, captures, extensions or other settings.
+    /// A click while it is up closes it, as the sliders do theirs.
+    func showSafariEnginePanel(from anchor: NSRect) {
+        if siteControlCenter.closesInstead() { return }
+        guard let window, let content = window.contentView, let tab = browsers.visibleTabID,
+              let service = sidebarUI.navState(for: tab).protectedMedia, let url = currentBrowser?.currentURL else { return }
+        var actions = SiteControlCenterActions()
+        actions.learnAboutProtectedMedia = { [weak self] in self?.openTab(Self.protectedMediaHelp) }
+        actions.pressSafariEngine = { [weak self] row in self?.pressSafariEngine(row, for: url) }
+        siteControlCenterSpaceID = focusedSpaceID
+        let theme = store.space(focusedSpaceID)?.theme.resolved(systemDark: SystemAppearance.shared.isDark)
+        siteControlCenter.show(relativeTo: content.convert(window.convertFromScreen(anchor), from: nil), of: content, url: url, secure: true,
+                               dark: SystemAppearance.shared.isDark, themeColor: theme.flatMap { $0.accent ?? $0.colors.first },
+                               profile: profileDirectoryName, incognito: pageIsIncognito, tab: tab, protectedMedia: service,
+                               safariEngine: url.hasPrefix("http") ? safariEngineRow() : nil, toggleChecked: true, store: store,
+                               actions: actions, safariPart: true)
     }
 
     func debugChooseSafariEngine(_ on: Bool) {
@@ -535,6 +587,7 @@ extension MainWindowController {
     func chooseSafariEngine(_ on: Bool, for url: String) {
         guard let id = browsers.visibleTabID else { return PageEngines.choose(on ? .webKit : .chromium, for: url) }
         guard on else {
+            PageEngines.overrides.clear(tab: id)
             PageEngines.choose(.chromium, for: url)
             return browsers.reopenInItsEngine(id)
         }
@@ -582,13 +635,16 @@ extension MainWindowController {
         return id.map { "over \($0)" } ?? "over no button"
     }
 
-    /// Scenario hook (#1379): "extension page window <label>: closed", "window", or "popover, tip over <id>".
+    /// Scenario hook (#1379): "extension page window <label>: closed", "window", or "popover, tip over <id>". Its
+    /// "keys" line names what takes the window's keys: RenderWidgetHostViewCocoa when its page has them.
     func debugExtensionPageWindow(_ label: String) {
         guard let w = ExtensionPageWindow.shown else { return CraLog.note("extension page window \(label): closed") }
         CraLog.note("extension page window \(label) owner: " + (w.parent === window ? "main" : "other"))
+        CraLog.note("extension page window \(label) keys: " + (w.firstResponder.map { NSStringFromClass(type(of: $0)) } ?? "nothing"))
         guard let tip = w.popoverTip else { return CraLog.note("extension page window \(label): window") }
         CraLog.note("extension page window \(label): popover, tip \(debugButton(under: tip)), "
                     + "top=\(Int((w.frame.maxY - tip.y).rounded())) movable=\(w.isMovable ? 1 : 0)")
+        CraLog.note("extension page window \(label) page: \(w.debugPageLayering)")
     }
 
     /// Scenario hook (#531): "floating sidebar <step>: out" or "in".
@@ -648,7 +704,7 @@ extension MainWindowController {
             guard let self else { return }
             CraLog.note("command bar scope \(step): \(self.commandBar.scope?.name ?? "none"), fill \(self.commandHost.debugFill), "
                 + "panel \(self.commandHost.debugPanel), placeholder \(self.commandBar.placeholder), "
-                + "hint \(self.commandBar.result.scope?.hint ?? "-")")
+                + "hint \(self.commandBar.result.scope?.hint ?? "-"), drawn \(self.commandHost.debugScopeHint)")
         }
     }
 
@@ -708,7 +764,7 @@ extension MainWindowController {
             return
         }
         if step == "lock" {
-            // #1737: "lock=<middle x> mid=<from the address's middle> box=<w>x<h> red=1 textX=34 click=nothing", or "lock=- textX=12".
+            // #1737: "lock=<middle x> mid=<from the address's middle> box=<w>x<h> red=1 textX=34 click=nothing", or "lock=- textX=13".
             CraLog.note("url field lock: " + (sidebar?.debugURLFieldLock ?? "none"))
             return
         }
@@ -773,7 +829,9 @@ extension MainWindowController {
 
     func debugURLFieldPress(_ name: String) {
         let reader = ToolbarComposition.Item.reader(open: selectedTabID.map { sidebarUI.navState(for: $0).reader } == .open)
-        let item: ToolbarComposition.Item = name == "copyURL" ? .copyURL : name == "reader" ? reader : .extensions
+        // pin:<id>: the extension's pinned button in the field (#1975).
+        let item: ToolbarComposition.Item = name.hasPrefix("pin:") ? .pinnedExtension(String(name.dropFirst(4)))
+            : name == "copyURL" ? .copyURL : name == "reader" ? reader : .extensions
         let pressed = (shell.sidebarHost as? SidebarView)?.debugURLFieldPress(item) == true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             CraLog.note("url field press \(name): pressed \(pressed), site control center \(self?.siteControlCenter.isShown == true ? "shown" : "not shown")")
@@ -836,8 +894,9 @@ extension MainWindowController {
 
     /// The share list over the Site Control Center's Share button; the control center stays
     /// open behind it, as in Arc.
-    private func shareCurrentPage(from anchor: NSView) {
-        guard let url = selectedTabID.flatMap({ store.item($0)?.tab?.url }).flatMap({ SerializedURL.parse($0) }) else { return }
+    /// The Site Control Center's Share: `url`, the page it is for (the tab's, or a Peek's, #1891).
+    private func sharePage(_ address: String, from anchor: NSView) {
+        guard let url = SerializedURL.parse(address) else { return }
         siteControlCenter.holdOpen(true)
         SharePicker.shared.show(url, relativeTo: anchor) { [weak self] chose in
             self?.siteControlCenter.holdOpen(false)
@@ -850,8 +909,8 @@ extension MainWindowController {
     func shareSelectedPage() { PageCommands.share(self) }
 
     /// The lock in the Site Control Center: the certificate of the page on screen.
-    private func showCertificate() {
-        guard let b = currentBrowser, let window else { return }
+    private func showCertificate(of b: CraBrowser) {
+        guard let window else { return }
         let host = URL(string: b.currentURL)?.host ?? ""
         guard let certificates = b.sslStatus()?.certificates, !certificates.isEmpty else { return }
         CertificateWindow.show(certificates, host: host, over: window)
@@ -859,144 +918,43 @@ extension MainWindowController {
 
     // MARK: Boosts
 
-    /// Arc's New Boost: the open site's boost (made if it has none) in the editor beside the page;
+    /// Arc's New Boost: a new Boost for the open site, the one on (#1857), in the editor beside the page;
     /// with an id, that boost (a Site Control Center row's chevron).
     func openBoostEditor(_ id: UUID? = nil) {
         guard let window, let url = selectedTabID.flatMap({ store.item($0)?.tab?.url }),
-              let boost = id.flatMap(BoostStore.shared.boost) ?? BoostStore.shared.boostForSite(of: url) else { showToast("Boosts Work on Websites"); return }
-        BoostEditorController.shared.open(boost, over: window, page: .init(
-            zap: { [weak self] on in self?.setZapping(on) },
-            dim: { [weak self] on in self?.zapBrowser?.executeJavaScript(BoostZap.dimExpression(on)) },
-            pick: { [weak self] on in self?.setPicking(on) },
+              let boost = id.flatMap(BoostStore.shared.boost) ?? BoostStore.shared.newBoost(for: url) else { showToast(L10n.tr("Boosts Work on Websites")); return }
+        BoostEditorController.shared.open(boost, over: window, tools: boostTools)
+    }
+
+    func openBoostInPeek(_ boost: Boost) {
+        let open = boost.libraryOpen
+        app.openPeek(url: open.url, over: self, fromLibrary: true)
+        guard open.editor, let peek = app.littleWindows.last(where: { $0.peekParent === self }) else { return }
+        peek.openBoostEditor(boost.id)
+    }
+
+    func makeBoostTools() -> BoostPageTools {
+        BoostPageTools(
+            page: { [weak self] in self?.currentBrowser },
+            shelf: { [weak self] model in
+                guard let self else { return false }
+                self.zapCard?.bottomBar = nil
+                self.zapCard = nil
+                guard let model, let card = self.shell.focusedCard else { return false }
+                let colors = ZapShelfColors.current(theme: self.focusedSpace.theme, toolbarHex: card.toolbarColor)
+                card.bottomBar = ZapShelfHostingView(rootView: ZapShelfView(model: model, colors: colors))
+                self.zapCard = card
+                return true
+            },
             toggleDevTools: { [weak self] in self?.browsers.runDevTools(.toggle) },
             devToolsOpen: { [weak self] in self?.browsers.visibleTabHasDevTools ?? false },
-            reload: { [weak self] in self?.currentBrowser?.reload() }))
+            shelfMetrics: { [weak self] in (self?.zapCard?.bottomBarHeight ?? 0, self?.zapCard?.webArea.frame.height ?? 0) })
     }
 
-    /// The code panel's eyedropper (BoostPicker): the page outlines the element under the pointer
-    /// and the ones like it, and holds a click; Cra polls for it and offers Arc's menu there. The
-    /// poll puts the picker back after a navigation.
-    /// Testing without the pointer (cra://debug?boostPick=1|0|copyThis|copyRelated|zapRelated):
-    /// on (answering the menu with that action) or off.
-    func debugPick(_ value: String) {
-        pickAnswer = BoostPicker.Action(rawValue: value)
-        setPicking(value != "0")
-    }
-
-    private func setPicking(_ on: Bool) {
-        pickTimer?.invalidate()
-        pickTimer = nil
-        pickBrowser?.executeJavaScript(BoostPicker.stopExpression)
-        pickBrowser = nil
-        guard on, let b = currentBrowser else { return }
-        pickBrowser = b
-        b.executeJavaScript(BoostPicker.script)
-        let t = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.pollPick() } }
-        RunLoop.main.add(t, forMode: .common)
-        pickTimer = t
-    }
-
-    private func pollPick() {
-        guard let b = pickBrowser else { return }
-        guard b === currentBrowser else { setPicking(false); BoostEditorController.shared.stopPicking(); return }
-        let expression = BoostPicker.script + ";" + BoostPicker.takeExpression
-        guard let data = try? JSONSerialization.data(withJSONObject: ["expression": expression, "returnByValue": true]),
-              let params = String(data: data, encoding: .utf8) else { return }
-        b.sendDevToolsMethod("Runtime.evaluate", params: params) { [weak self, weak b] result, _ in
-            MainActor.assumeIsolated {
-                let o = result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-                guard let self, let b, b === self.pickBrowser,
-                      let pick = BoostPicker.parse((o?["result"] as? [String: Any])?["value"] as? String ?? "") else { return }
-                self.offerPick(pick, on: b)
-            }
-        }
-    }
-
-    /// Arc's menu after a click with the picker: copy this element's selector, or the related
-    /// ones', or zap them all.
-    private func offerPick(_ pick: BoostPicker.Pick, on b: CraBrowser) {
-        CraLog.note("boost pick this=\(pick.this) related=\(pick.related) (\(pick.relatedCount))")
-        defer { b.executeJavaScript(BoostPicker.resumeExpression) }
-        if let answer = pickAnswer { runPick(answer, pick); return }
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        for action in BoostPicker.Action.allCases {
-            let item = BlockMenuItem(title: action.title) { [weak self] in self?.runPick(action, pick) }
-            item.isEnabled = action.isEnabled(for: pick)
-            menu.addItem(item)
-        }
-        let view = b.containerView
-        let p = pick.point(inViewWidth: view.bounds.width)
-        menu.popUp(positioning: nil, at: NSPoint(x: p.x, y: view.isFlipped ? p.y : view.bounds.height - p.y), in: view)
-    }
-
-    private func runPick(_ action: BoostPicker.Action, _ pick: BoostPicker.Pick) {
-        guard action.isEnabled(for: pick) else { return }
-        let selector = action.selector(for: pick)
-        switch action {
-        case .copyThis, .copyRelated:
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(selector, forType: .string)
-            CraLog.note("boost pick copied \(selector)")
-        case .zapRelated:
-            BoostEditorController.shared.addZapped([selector])
-        }
-    }
-
-    /// Arc's Zap (BoostZap): the page highlights what's under the pointer and asks before it zaps;
-    /// the shelf under the page lists what's zapped. Cra polls the page for its answers, which go
-    /// straight into the boost (the page hides them through the boost's stylesheet).
     /// Testing without the pointer (cra://debug?boostZap=1|0): Zap on or off, as its button does.
     func debugZap(_ on: Bool) {
         guard let model = BoostEditorController.shared.editing else { return CraLog.note("zap: no editor") }
         if model.zapping != on { model.toggleZap() }
-    }
-
-    private func setZapping(_ on: Bool) {
-        zapTimer?.invalidate()
-        zapTimer = nil
-        zapBrowser?.executeJavaScript(BoostZap.stopExpression)
-        zapBrowser = nil
-        zapCard?.bottomBar = nil
-        zapCard = nil
-        guard on, let b = currentBrowser, let card = shell.focusedCard, let model = BoostEditorController.shared.editing else { return }
-        zapBrowser = b
-        zapCard = card
-        b.executeJavaScript(BoostZap.script)
-        let colors = ZapShelfColors.current(theme: focusedSpace.theme, toolbarHex: card.toolbarColor)
-        card.bottomBar = ZapShelfHostingView(rootView: ZapShelfView(model: model, colors: colors))
-        CraLog.note("zap on: shelf under the page")
-        let t = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.pollZap() } }
-        RunLoop.main.add(t, forMode: .common)
-        zapTimer = t
-    }
-
-    private func pollZap() {
-        guard let b = zapBrowser else { return }
-        // Arc's Zap belongs to the page it started on.
-        guard b === currentBrowser else { BoostEditorController.shared.stopZapping(); return }
-        // The script goes in again after a navigation; then it answers what it zapped.
-        let expression = BoostZap.script + ";" + BoostZap.takeExpression
-        guard let data = try? JSONSerialization.data(withJSONObject: ["expression": expression, "returnByValue": true]),
-              let params = String(data: data, encoding: .utf8) else { return }
-        b.sendDevToolsMethod("Runtime.evaluate", params: params) { result, _ in
-            MainActor.assumeIsolated {
-                let o = result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-                let selectors = BoostZap.parseTaken((o?["result"] as? [String: Any])?["value"] as? String ?? "")
-                if !selectors.isEmpty { BoostEditorController.shared.addZapped(selectors) }
-            }
-        }
-    }
-
-    /// Testing the shelf without the pointer (cra://debug?zapHover=<cell>|-1, zapUnzap=<cell>,
-    /// zapPress=this|related|cancel): the pointer on a cell, a cell's click, a popover button.
-    func debugZapShelf(hover: Int?, unzap: Int?, press: String?) {
-        guard let model = BoostEditorController.shared.editing else { return CraLog.note("zap shelf: no editor") }
-        if let hover { model.hoveredZap = hover < 0 ? nil : hover }
-        if let unzap, model.boost.zapped.indices.contains(unzap) { model.unzap(model.boost.zapped[unzap]) }
-        if let press { zapBrowser?.executeJavaScript("window.__craZap&&window.__craZap.press('\(press)')") }
-        let hint = BoostZap.hint(zapped: model.boost.zapped, hovered: model.hoveredZap)
-        CraLog.note("zap shelf: cells=\(model.boost.zapped.count) hint=\(hint) bar=\(zapCard?.bottomBarHeight ?? 0) page=\(Int(zapCard?.webArea.frame.height ?? 0))")
     }
 
 }

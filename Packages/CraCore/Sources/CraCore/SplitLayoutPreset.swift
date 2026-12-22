@@ -34,19 +34,19 @@ public enum SplitLayoutPreset: String, CaseIterable, Sendable {
     public func title(panes: Int) -> String {
         let others = Self.number(max(1, panes - 1))
         switch self {
-        case .columns: return "Side by Side"
-        case .mainLeft: return "One Left, \(others) Stacked"
-        case .mainRight: return "\(others) Stacked, One Right"
-        case .grid: return "Grid"
-        case .rows: return "Stacked"
-        case .mainTop: return "One on Top, \(others) Below"
-        case .mainBottom: return "\(others) on Top, One Below"
+        case .columns: return L10n.tr("Side by Side")
+        case .mainLeft: return L10n.tr("One Left, \(others) Stacked")
+        case .mainRight: return L10n.tr("\(others) Stacked, One Right")
+        case .grid: return L10n.tr("Grid")
+        case .rows: return L10n.tr("Stacked")
+        case .mainTop: return L10n.tr("One on Top, \(others) Below")
+        case .mainBottom: return L10n.tr("\(others) on Top, One Below")
         }
     }
 
     private static func number(_ n: Int) -> String {
-        ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"].indices.contains(n - 1)
-            ? ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"][n - 1] : "\(n)"
+        ["One", L10n.tr("Two"), L10n.tr("Three"), L10n.tr("Four"), L10n.tr("Five"), L10n.tr("Six"), L10n.tr("Seven"), L10n.tr("Eight")].indices.contains(n - 1)
+            ? ["One", L10n.tr("Two"), L10n.tr("Three"), L10n.tr("Four"), L10n.tr("Five"), L10n.tr("Six"), L10n.tr("Seven"), L10n.tr("Eight")][n - 1] : "\(n)"
     }
 
     /// The split's orientation in this layout: its lines are columns (horizontal) or rows (vertical).

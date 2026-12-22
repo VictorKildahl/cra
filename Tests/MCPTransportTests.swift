@@ -67,13 +67,34 @@ enum MCPTransportTests {
         precondition(reader.next(input) == nil)
         done.wait()
         shutdown(output, SHUT_WR)
-        precondition(MCPConnection.Reader().next(input) == nil)
+        let eofReader = MCPConnection.Reader()
+        errno = EAGAIN
+        precondition(eofReader.next(input) == nil)
+        precondition(eofReader.lastError == 0, "clean EOF must clear lastError even when stale errno was EAGAIN")
         precondition(!MCPConnection.peerIsOpen(input))
         precondition(!MCPConnection.write(Data([1]), to: -1))
+        // Reader records EAGAIN/EWOULDBLOCK on actual SO_RCVTIMEO expiry.
+        var timeoutFDs: [Int32] = [-1, -1]
+        precondition(socketpair(AF_UNIX, SOCK_STREAM, 0, &timeoutFDs) == 0)
+        defer { close(timeoutFDs[0]); close(timeoutFDs[1]) }
+        var shortWait = timeval(tv_sec: 0, tv_usec: 50_000)
+        setsockopt(timeoutFDs[0], SOL_SOCKET, SO_RCVTIMEO, &shortWait, socklen_t(MemoryLayout<timeval>.size))
+        let timeoutReader = MCPConnection.Reader()
+        precondition(timeoutReader.next(timeoutFDs[0]) == nil)
+        precondition(timeoutReader.lastError == EAGAIN || timeoutReader.lastError == EWOULDBLOCK)
+        precondition(MCPConnection.formattedTimeout(1) == "1")
+        precondition(MCPConnection.formattedTimeout(0.5) == "0.5")
+        precondition(MCPConnection.formattedTimeout(0.25) == "0.25")
         print("MCP transport: fragmentation, batching, Unicode, limits and EOF passed")
         try fullServerSaysWhy()
         bridgeWithoutStderr()
         try doctorPreflightChecks()
+        try MainActor.assumeIsolated {
+            try channelTimeoutResilienceTests()
+            try channelTimeoutCancelRaceTests()
+            try channelOverloadAndCancelExemptionTests()
+            try channelDuplicateIDAndInactiveTimeoutTests()
+        }
     }
 
     // promise: crash-mcp-bridge-closed-stderr
@@ -195,16 +216,428 @@ enum MCPTransportTests {
         let accepted = accept(listener, nil, nil)
         precondition(accepted < 0 && (errno == EAGAIN || errno == EWOULDBLOCK), "doctor must never connect to the socket")
 
-        // Unreadable socket mode 0000 -> permission_denied.
-        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: livePath)
-        precondition(MCPConnection.doctor(path: livePath).status == "permission_denied")
+        // Unreadable or overly broad socket permissions -> permission_denied.
+        for badMode in [0o000, 0o400, 0o644, 0o660, 0o604] {
+            try FileManager.default.setAttributes([.posixPermissions: badMode], ofItemAtPath: livePath)
+            let report = MCPConnection.doctor(path: livePath)
+            precondition(report.status == "permission_denied" && report.exit == .unreachable, "expected permission_denied for socket mode \(String(badMode, radix: 8))")
+        }
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: livePath)
+        precondition(MCPConnection.doctor(path: livePath).status == "preflight_passed")
+
+        // Lock file checks while MCPListener holds a live flock(LOCK_EX): doctor stays strictly read-only via lstat.
+        let liveLockPath = livePath + ".lock"
+        for badLockMode in [0o644, 0o660, 0o604, 0o000, 0o400] {
+            try FileManager.default.setAttributes([.posixPermissions: badLockMode], ofItemAtPath: liveLockPath)
+            let report = MCPConnection.doctor(path: livePath)
+            precondition(report.status == "permission_denied" && report.summary.contains("lock file") && !report.summary.contains(root.path),
+                         "expected lock file permission_denied for mode \(String(badLockMode, radix: 8)): \(report)")
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: liveLockPath)
+        precondition(MCPConnection.doctor(path: livePath).status == "preflight_passed")
+
+        let hardLinkPath = realSub.appendingPathComponent("mcp.sock.lock.hardlink").path
+        precondition(link(liveLockPath, hardLinkPath) == 0)
+        let hardLinkReport = MCPConnection.doctor(path: livePath)
+        precondition(hardLinkReport.status == "permission_denied" && hardLinkReport.summary.contains("hard links"))
+        precondition(unlink(hardLinkPath) == 0)
+        precondition(MCPConnection.doctor(path: livePath).status == "preflight_passed")
+
+        // Unsafe mcp.sock.lock entries when mcp.sock is missing (symlink, directory, FIFO, bad modes, hard link).
+        let missingLockPath = missingPath + ".lock"
+        try FileManager.default.createSymbolicLink(atPath: missingLockPath, withDestinationPath: "/tmp/other.lock")
+        let symLockReport = MCPConnection.doctor(path: missingPath)
+        precondition(symLockReport.status == "permission_denied" && symLockReport.summary.contains("lock file") && symLockReport.summary.contains("symbolic link"))
+        try FileManager.default.removeItem(atPath: missingLockPath)
+
+        try FileManager.default.createDirectory(atPath: missingLockPath, withIntermediateDirectories: false)
+        let dirLockReport = MCPConnection.doctor(path: missingPath)
+        precondition(dirLockReport.status == "permission_denied" && dirLockReport.summary.contains("lock file") && dirLockReport.summary.contains("directory"))
+        try FileManager.default.removeItem(atPath: missingLockPath)
+
+        precondition(mkfifo(missingLockPath, 0o600) == 0)
+        let fifoLockReport = MCPConnection.doctor(path: missingPath)
+        precondition(fifoLockReport.status == "permission_denied" && fifoLockReport.summary.contains("lock file") && fifoLockReport.summary.contains("FIFO"))
+        precondition(unlink(missingLockPath) == 0)
+
+        try Data().write(to: URL(fileURLWithPath: missingLockPath))
+        for badLockMode in [0o644, 0o000] {
+            try FileManager.default.setAttributes([.posixPermissions: badLockMode], ofItemAtPath: missingLockPath)
+            precondition(MCPConnection.doctor(path: missingPath).status == "permission_denied")
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: missingLockPath)
+        // A valid 0600 lock file held with flock still passes the lock check passively (returning no_socket when socket is absent).
+        let heldFD = open(missingLockPath, O_RDWR | O_CLOEXEC)
+        precondition(heldFD >= 0 && flock(heldFD, LOCK_EX | LOCK_NB) == 0)
+        precondition(MCPConnection.doctor(path: missingPath).status == "no_socket")
+        flock(heldFD, LOCK_UN); close(heldFD)
+        try FileManager.default.removeItem(atPath: missingLockPath)
+
+        // Unsafe non-regular lock file alongside a valid 0600 socket -> permission_denied.
+        let rawSub = root.appendingPathComponent("raw")
+        try FileManager.default.createDirectory(at: rawSub, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let rawSockPath = rawSub.appendingPathComponent("mcp.sock").path
+        var rawAddr = try MCPConnection.address(rawSockPath)
+        let rawFD = MCPConnection.socket()
+        precondition(rawFD >= 0)
+        defer { close(rawFD) }
+        let rawBound = withUnsafePointer(to: &rawAddr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(rawFD, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        precondition(rawBound == 0 && chmod(rawSockPath, 0o600) == 0)
+        let rawLockPath = rawSockPath + ".lock"
+        try FileManager.default.createSymbolicLink(atPath: rawLockPath, withDestinationPath: "/tmp/other.lock")
+        precondition(MCPConnection.doctor(path: rawSockPath).status == "permission_denied")
+        try FileManager.default.removeItem(atPath: rawLockPath)
+        precondition(mkfifo(rawLockPath, 0o600) == 0)
+        precondition(MCPConnection.doctor(path: rawSockPath).status == "permission_denied")
+        precondition(unlink(rawLockPath) == 0)
+        precondition(MCPConnection.doctor(path: rawSockPath).status == "preflight_passed")
 
         // Unsafe world-writable parent dir -> permission_denied.
         try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: realSub.path)
         precondition(MCPConnection.doctor(path: livePath).status == "permission_denied")
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: realSub.path)
 
-        print("MCP doctor preflight: path length, parent symlink/permissions, non-socket, and zero-connect check passed")
+        print("MCP doctor preflight: path length, parent symlink/permissions, non-socket, socket/lock permissions, and zero-connect check passed")
+    }
+
+    // MARK: - MCPClientChannel & MCPChannelDispatcher resilience tests (zero sleeps)
+
+    private final class SocketHarness {
+        let clientFD: Int32
+        let serverFD: Int32
+        private var readLines = MCPLines()
+        private var buffered: [[String: Any]] = []
+
+        init() {
+            var fds: [Int32] = [-1, -1]
+            precondition(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0)
+            clientFD = fds[0]
+            serverFD = fds[1]
+            for fd in [clientFD, serverFD] {
+                _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
+                _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+                var one: Int32 = 1
+                setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout.size(ofValue: one)))
+            }
+        }
+
+        deinit {
+            close(clientFD)
+        }
+
+        func send(_ object: [String: Any]) {
+            let data = try! JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+            precondition(MCPConnection.write(data + Data([10]), to: clientFD))
+        }
+
+        func sendRaw(_ text: String) {
+            precondition(MCPConnection.write(Data((text + "\n").utf8), to: clientFD))
+        }
+
+        func closeWrite() {
+            shutdown(clientFD, SHUT_WR)
+        }
+
+        func pump(until condition: () -> Bool, maxTurns: Int = 5000) {
+            for _ in 0..<maxTurns {
+                drainClient()
+                if condition() { return }
+                CFRunLoopRunInMode(.defaultMode, 0.001, true)
+            }
+            drainClient()
+            precondition(condition(), "Timed out pumping main RunLoop for MCPClientChannel")
+        }
+
+        func drainClient() {
+            var buffer = [UInt8](repeating: 0, count: 16384)
+            while true {
+                let n = Darwin.read(clientFD, &buffer, buffer.count)
+                if n > 0 {
+                    for piece in readLines.feed(Data(buffer.prefix(n))) {
+                        if case .line(let line) = piece,
+                           let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any] {
+                            buffered.append(obj)
+                        }
+                    }
+                    continue
+                }
+                if n < 0 && errno == EINTR { continue }
+                break
+            }
+        }
+
+        var received: [[String: Any]] {
+            drainClient()
+            return buffered
+        }
+
+        func takeReceived() -> [[String: Any]] {
+            drainClient()
+            let out = buffered
+            buffered.removeAll()
+            return out
+        }
+    }
+
+    private static func jsonOK(id: Any, value: Any) -> Data {
+        try! JSONSerialization.data(withJSONObject: MCPProtocol.result(id: id, value: value), options: [.sortedKeys])
+    }
+
+    @MainActor
+    static func channelTimeoutResilienceTests() throws {
+        let harness = SocketHarness()
+        var pending: [String: (reply: MCPReply, finish: (Data?) -> Void)] = [:]
+        var timeouts: [() -> Void] = []
+        var disconnected = false
+
+        let dispatcher = MCPChannelDispatcher(isActive: { true }, scheduleTimeout: { _, action in
+            var cancelled = false
+            timeouts.append {
+                if !cancelled { action() }
+            }
+            return { cancelled = true }
+        }) { _, parsed, reply, finish in
+            let req = parsed as! [String: Any]
+            let key = MCPProtocol.requestKey(req["id"]!)!
+            pending[key] = (reply, finish)
+        }
+
+        let channel = MCPClientChannel(fd: harness.serverFD) { channel, line, parsed in
+            dispatcher.dispatch(channel: channel, line: line, parsed: parsed)
+        } onCancel: { key in
+            dispatcher.cancel(key: key)
+        } onDisconnected: {
+            disconnected = true
+        }
+        channel.start()
+
+        harness.send(["jsonrpc": "2.0", "id": 1, "method": "ping"])
+        harness.send(["jsonrpc": "2.0", "id": 2, "method": "ping"])
+        harness.pump { pending.count == 2 && timeouts.count == 2 }
+        precondition(channel.inFlight == 2)
+
+        // Fire request 1's timeout: client gets -32002 with id 1 and socket remains open.
+        timeouts[0]()
+        harness.pump { harness.received.count == 1 }
+        let timeoutMsg = harness.takeReceived()[0]
+        precondition(timeoutMsg["id"] as? Int == 1)
+        precondition((timeoutMsg["error"] as? [String: Any])?["code"] as? Int == MCPProtocol.requestTimeoutCode)
+        precondition(MCPConnection.peerIsOpen(harness.clientFD))
+        precondition(channel.inFlight == 1)
+
+        // Late completion for request 1 writes NO second frame and does NOT underflow inFlight.
+        pending["n:1"]!.finish(jsonOK(id: 1, value: ["late": true]))
+        harness.pump { true }
+        precondition(harness.received.isEmpty)
+        precondition(channel.inFlight == 1)
+
+        // Request 2 completes normally.
+        pending["n:2"]!.finish(jsonOK(id: 2, value: ["ok": true]))
+        harness.pump { harness.received.count == 1 }
+        let ok2 = harness.takeReceived()[0]
+        precondition(ok2["id"] as? Int == 2)
+        precondition((ok2["result"] as? [String: Any])?["ok"] as? Bool == true)
+        precondition(channel.inFlight == 0)
+
+        // Reusing id 1 succeeds (no stale duplicate-ID lock).
+        pending.removeAll()
+        harness.send(["jsonrpc": "2.0", "id": 1, "method": "ping"])
+        harness.pump { pending["n:1"] != nil }
+        pending["n:1"]!.finish(jsonOK(id: 1, value: ["reused": true]))
+        harness.pump { harness.received.count == 1 }
+        let reused = harness.takeReceived()[0]
+        precondition(reused["id"] as? Int == 1)
+        precondition((reused["result"] as? [String: Any])?["reused"] as? Bool == true)
+
+        // EOF drains cleanly.
+        harness.closeWrite()
+        harness.pump { disconnected }
+        precondition(channel.inFlight == 0)
+        print("MCP channel timeout resilience: -32002 keeps socket open, ignores late reply, frees ID, drains on EOF")
+    }
+
+    @MainActor
+    static func channelTimeoutCancelRaceTests() throws {
+        // Unit check: setOnCancel after normal finish is ignored; after timeout runs immediately.
+        let normalReply = MCPReply()
+        precondition(normalReply.finish(Data("ok".utf8)))
+        var normalCancelRan = false
+        normalReply.setOnCancel { normalCancelRan = true }
+        precondition(!normalCancelRan)
+
+        let timedOutReply = MCPReply()
+        let firstOutcome = timedOutReply.finishForTimeout()
+        precondition(firstOutcome.claimed && firstOutcome.onCancel == nil)
+        precondition(!timedOutReply.finishForTimeout().claimed)
+        var lateCancelRan = false
+        timedOutReply.setOnCancel { lateCancelRan = true }
+        precondition(lateCancelRan)
+
+        // Live socket race: onCancel synchronously tries to finish with competing cancel payload.
+        let harness = SocketHarness()
+        var cancelCalls = 0
+        var timeoutAction: (() -> Void)?
+        var disconnected = false
+
+        let dispatcher = MCPChannelDispatcher(isActive: { true }, scheduleTimeout: { _, action in
+            timeoutAction = action
+            return {}
+        }) { _, parsed, reply, finish in
+            let req = parsed as! [String: Any]
+            let id = req["id"]!
+            reply.setOnCancel {
+                cancelCalls += 1
+                finish(jsonOK(id: id, value: ["state": "cancelled_by_handler"]))
+            }
+        }
+
+        let channel = MCPClientChannel(fd: harness.serverFD) { channel, line, parsed in
+            dispatcher.dispatch(channel: channel, line: line, parsed: parsed)
+        } onCancel: { key in
+            dispatcher.cancel(key: key)
+        } onDisconnected: {
+            disconnected = true
+        }
+        channel.start()
+
+        harness.send(["jsonrpc": "2.0", "id": 42, "method": "ping"])
+        harness.pump { timeoutAction != nil }
+        timeoutAction!()
+        harness.pump { harness.received.count == 1 }
+        let replies = harness.takeReceived()
+        precondition(replies.count == 1)
+        precondition(cancelCalls == 1)
+        precondition(replies[0]["id"] as? Int == 42)
+        precondition((replies[0]["error"] as? [String: Any])?["code"] as? Int == MCPProtocol.requestTimeoutCode)
+        precondition(MCPConnection.peerIsOpen(harness.clientFD))
+        precondition(channel.inFlight == 0)
+
+        harness.closeWrite()
+        harness.pump { disconnected }
+        print("MCP channel timeout+cancel race: -32002 wins reply slot before onCancel cleanup runs")
+    }
+
+    @MainActor
+    static func channelOverloadAndCancelExemptionTests() throws {
+        let harness = SocketHarness()
+        var pending: [Int: (reply: MCPReply, finish: (Data?) -> Void)] = [:]
+        var cancelledIDs: [Int] = []
+        var disconnected = false
+
+        let dispatcher = MCPChannelDispatcher(isActive: { true }, scheduleTimeout: { _, _ in {} }) { _, parsed, reply, finish in
+            let req = parsed as! [String: Any]
+            let id = req["id"] as! Int
+            pending[id] = (reply, finish)
+            reply.setOnCancel {
+                cancelledIDs.append(id)
+                finish(jsonOK(id: id, value: ["cancelled": true]))
+            }
+        }
+
+        let channel = MCPClientChannel(fd: harness.serverFD) { channel, line, parsed in
+            dispatcher.dispatch(channel: channel, line: line, parsed: parsed)
+        } onCancel: { key in
+            dispatcher.cancel(key: key)
+        } onDisconnected: {
+            disconnected = true
+        }
+        channel.start()
+
+        for id in 1...MCPProtocol.inFlightLimit {
+            harness.send(["jsonrpc": "2.0", "id": id, "method": "ping"])
+        }
+        harness.pump { pending.count == MCPProtocol.inFlightLimit }
+        precondition(channel.inFlight == MCPProtocol.inFlightLimit)
+
+        // Overload: id 33 -> -32003, non-cancel notification -> dropped, malformed JSON -> -32003 with id null.
+        harness.send(["jsonrpc": "2.0", "id": 33, "method": "ping"])
+        harness.send(["jsonrpc": "2.0", "method": "notifications/initialized"])
+        harness.sendRaw("{not-valid-json")
+        harness.pump { harness.received.count == 2 }
+        let overloaded = harness.takeReceived()
+        precondition(overloaded[0]["id"] as? Int == 33)
+        precondition((overloaded[0]["error"] as? [String: Any])?["code"] as? Int == MCPProtocol.overloadCode)
+        precondition(overloaded[1]["id"] is NSNull)
+        precondition((overloaded[1]["error"] as? [String: Any])?["code"] as? Int == MCPProtocol.overloadCode)
+        precondition(MCPConnection.peerIsOpen(harness.clientFD))
+        precondition(channel.inFlight == MCPProtocol.inFlightLimit)
+
+        // Cancel request 1 bypasses the 32 limit and frees a slot for id 34.
+        harness.send(["jsonrpc": "2.0", "method": "notifications/cancelled", "params": ["requestId": 1]])
+        harness.pump { cancelledIDs == [1] && harness.received.count == 1 }
+        let cancelReply = harness.takeReceived()[0]
+        precondition(cancelReply["id"] as? Int == 1)
+        precondition((cancelReply["result"] as? [String: Any])?["cancelled"] as? Bool == true)
+        precondition(channel.inFlight == MCPProtocol.inFlightLimit - 1)
+
+        harness.send(["jsonrpc": "2.0", "id": 34, "method": "ping"])
+        harness.pump { pending[34] != nil }
+        precondition(channel.inFlight == MCPProtocol.inFlightLimit)
+
+        // Finish remaining 31 + request 34 cleanly.
+        for id in (2...MCPProtocol.inFlightLimit) + [34] {
+            pending[id]!.finish(jsonOK(id: id, value: ["id": id]))
+        }
+        harness.pump { harness.received.count == 32 }
+        let finalIDs = Set(harness.takeReceived().compactMap { $0["id"] as? Int })
+        precondition(finalIDs == Set((2...MCPProtocol.inFlightLimit) + [34]))
+        precondition(channel.inFlight == 0)
+
+        harness.closeWrite()
+        harness.pump { disconnected }
+        print("MCP channel overload & cancel exemption: 32 limit returns -32003, drops notifications, exempts cancel")
+    }
+
+    @MainActor
+    static func channelDuplicateIDAndInactiveTimeoutTests() throws {
+        let harness = SocketHarness()
+        var active = true
+        var pending: [String: (reply: MCPReply, finish: (Data?) -> Void)] = [:]
+        var timeouts: [() -> Void] = []
+        var disconnected = false
+
+        let dispatcher = MCPChannelDispatcher(isActive: { active }, scheduleTimeout: { _, action in
+            timeouts.append(action)
+            return {}
+        }) { _, parsed, reply, finish in
+            let req = parsed as! [String: Any]
+            let key = MCPProtocol.requestKey(req["id"]!)!
+            pending[key] = (reply, finish)
+        }
+
+        let channel = MCPClientChannel(fd: harness.serverFD) { channel, line, parsed in
+            dispatcher.dispatch(channel: channel, line: line, parsed: parsed)
+        } onCancel: { key in
+            dispatcher.cancel(key: key)
+        } onDisconnected: {
+            disconnected = true
+        }
+        channel.start()
+
+        // Duplicate in-flight ID gets -32600 without killing the socket.
+        harness.send(["jsonrpc": "2.0", "id": "dup-1", "method": "ping"])
+        harness.pump { pending["s:dup-1"] != nil }
+        harness.send(["jsonrpc": "2.0", "id": "dup-1", "method": "ping"])
+        harness.pump { harness.received.count == 1 }
+        let dupError = harness.takeReceived()[0]
+        precondition(dupError["id"] as? String == "dup-1")
+        precondition((dupError["error"] as? [String: Any])?["code"] as? Int == -32600)
+        precondition(MCPConnection.peerIsOpen(harness.clientFD))
+        precondition(channel.inFlight == 1)
+
+        // Timeout after server becomes inactive releases slot cleanly without writing -32002.
+        active = false
+        timeouts[0]()
+        harness.pump { channel.inFlight == 0 }
+        precondition(harness.received.isEmpty)
+        precondition(dispatcher.state.requests.isEmpty)
+
+        harness.closeWrite()
+        harness.pump { disconnected }
+        print("MCP channel duplicate ID & inactive timeout: -32600 keeps socket open; inactive timeout writes nothing")
     }
 }

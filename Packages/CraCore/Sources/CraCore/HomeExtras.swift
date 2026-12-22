@@ -14,9 +14,9 @@ public enum HomeExtra: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .greeting: "Greeting"
-        case .sites: "Sites"
-        case .whatsNew: "What's New"
+        case .greeting: L10n.tr("Greeting")
+        case .sites: L10n.tr("Sites")
+        case .whatsNew: L10n.tr("What's New")
         }
     }
 }
@@ -52,21 +52,21 @@ public enum HomeDefaultBrowser {
     /// When a × pressed at `now` lets it ask again.
     public static func snooze(from now: Date) -> Date { now.addingTimeInterval(TimeInterval(snoozeDays) * 24 * 60 * 60) }
 
-    public static let askText = "Cra works best as your default browser"
-    public static let tryLabel = "Try It for a Week"
-    public static let setLabel = "Set Cra as Default"
+    public static let askText = L10n.tr("Cra works best as your default browser")
+    public static let tryLabel = L10n.tr("Try It for a Week")
+    public static let setLabel = L10n.tr("Set Cra as Default")
 
-    public static func endedText(previous: String?) -> String { "You've had Cra as your default browser for a week" }
+    public static func endedText(previous: String?) -> String { L10n.tr("You've had Cra as your default browser for a week") }
 
     /// The button that goes back to the other browser, by its short name ("Google Chrome" is "Chrome").
     public static func switchBackLabel(previous: String?) -> String {
         var name = previous?.trimmingCharacters(in: .whitespaces) ?? ""
-        for maker in ["Google ", "Microsoft "] where name.hasPrefix(maker) && name.count > maker.count { name.removeFirst(maker.count) }
+        for maker in ["Google ", L10n.tr("Microsoft ")] where name.hasPrefix(maker) && name.count > maker.count { name.removeFirst(maker.count) }
         if name.hasSuffix(" Browser") && name.count > 8 { name.removeLast(8) }
-        return name.isEmpty ? "Switch Back" : "Switch Back to \(name)"
+        return name.isEmpty ? L10n.tr("Switch Back") : L10n.tr("Switch Back to \(name)")
     }
 
-    public static let keepLabel = "Keep Cra"
+    public static let keepLabel = L10n.tr("Keep Cra")
 }
 
 /// The greeting over the mark.
@@ -74,10 +74,10 @@ public enum HomeGreeting {
     /// By the hour on the Mac's clock: morning from 5, afternoon from 12, evening from 18, night from 23.
     public static func text(hour: Int) -> String {
         switch hour {
-        case 5..<12: "Good morning"
-        case 12..<18: "Good afternoon"
-        case 18..<23: "Good evening"
-        default: "Good night"
+        case 5..<12: L10n.tr("Good morning")
+        case 12..<18: L10n.tr("Good afternoon")
+        case 18..<23: L10n.tr("Good evening")
+        default: L10n.tr("Good night")
         }
     }
 }
@@ -107,7 +107,10 @@ extension RiseLayout {
     /// What fits a bar `barWidth` wide, each button at its own width: everything while there's room; on a narrower bar
     /// the scopes go first (the last first), then Go narrows to its words, then the chip keeps only its arrow, then the
     /// mic goes. Nothing ever overlaps unless even the arrow and Go don't fit.
-    public static func buttonRow(barWidth: CGFloat, chip: CGFloat, scopes: [CGFloat], mic: CGFloat, go: CGFloat) -> ButtonRow {
+    /// `goMinimum` and `compactChip` are the defaults' unless the buttons say otherwise (the search bar's DialogButtons: Go
+    /// at its own width, the arrow-only chip at its).
+    public static func buttonRow(barWidth: CGFloat, chip: CGFloat, scopes: [CGFloat], mic: CGFloat, go: CGFloat,
+                                 goMinimum: CGFloat = Self.goMinimum, compactChip: CGFloat = Self.compactChip) -> ButtonRow {
         var row = ButtonRow(scopes: scopes.count, chipCompact: false, mic: true, goWidth: max(goMinimum, go))
         func width(_ r: ButtonRow) -> CGFloat {
             var w = (r.chipCompact ? compactChip : chip) + buttonGap + r.goWidth
@@ -142,22 +145,23 @@ public enum HomeTips {
     /// Shortcuts worth learning early, as action ids (KeyBindings) and what they do, said after the keys.
     public static let all: [(action: String, text: String)] = [
         // Victor's pick, 10 Dec 2026: the sidebar first; split view, recent tab, capture and meetings left out.
-        ("toggleSidebar", "hides the sidebar"),
-        ("newLittleWindow", "opens a Little Window"),
-        ("reopenClosedTab", "brings back the tab you closed"),
-        ("copyURL", "copies the page's link"),
-        ("nextSpace", "goes to the next space"),
-        ("pinTab", "pins a tab"),
-        ("pasteAndGo", "opens the link you copied"),
-        ("pictureInPicture", "floats the video over every window"),
+        ("toggleSidebar", L10n.key("hides the sidebar")),
+        ("newLittleWindow", L10n.key("opens a Little Window")),
+        ("reopenClosedTab", L10n.key("brings back the tab you closed")),
+        ("copyURL", L10n.key("copies the page's link")),
+        ("nextSpace", L10n.key("goes to the next space")),
+        ("pinTab", L10n.key("pins a tab")),
+        ("pasteAndGo", L10n.key("opens the link you copied")),
+        ("pictureInPicture", L10n.key("floats the video over every window")),
     ]
 
     /// The tip for the `count`th time the page showed, among those whose action has a shortcut (`keys` gives it).
     /// `keys` gives an action's shortcut in whatever form the page shows it (its key caps), nil for one without.
-    public static func tip<Keys>(_ count: Int, keys: (String) -> Keys?) -> (keys: Keys, text: String)? {
+    public static func tip<Keys>(_ count: Int, catalog: L10nCatalog = L10n.catalog, keys: (String) -> Keys?) -> (keys: Keys, text: String)? {
         let usable = all.compactMap { t in keys(t.action).map { (keys: $0, text: t.text) } }
         guard !usable.isEmpty else { return nil }
-        return usable[((count % usable.count) + usable.count) % usable.count]
+        let selected = usable[((count % usable.count) + usable.count) % usable.count]
+        return (selected.keys, catalog.lookup(selected.text))
     }
 }
 
@@ -233,10 +237,10 @@ public enum HomeSites {
 /// (or the sites), the version, then See What's New in the space's colour, and a ×.
 public enum HomeWhatsNew {
     /// What the line says for `version`.
-    public static func text(version: String) -> String { "Cra \(version) is here" }
+    public static func text(version: String) -> String { L10n.tr("Cra \(version) is here") }
 
     /// The link that opens the release notes.
-    public static let seeLabel = "See What's New"
+    public static let seeLabel = L10n.tr("See What's New")
 
     /// The version whose line shows: the one Cra just updated to, else the last one noted (HomePageChoices.noteUpdate),
     /// until it's dismissed; nil for none.

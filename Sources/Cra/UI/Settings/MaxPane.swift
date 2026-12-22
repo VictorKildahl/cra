@@ -4,9 +4,10 @@ import SwiftUI
 /// Arc's Max pane (Arc 1.171, Settings ▸ Max): one card, a row per feature with a picture in a
 /// white frame, its name, what it does and a switch, and a line under the card about where the
 /// data goes. Cra's features run on the Mac's own Apple Intelligence model, so that line says
-/// the model sends nothing (and, with Instant Links on, that its searches go to the search engine),
-/// or, while Apple Intelligence can't run, why and how to turn it on.
+/// the model sends nothing (and, with Instant Links on, that its searches go to the search engine).
+/// While Apple Intelligence can't run, "Enable Max" says why and how to turn it on (#1964).
 struct MaxPane: View {
+    let nav: SettingsNavigation
     @Environment(SidebarStore.self) private var store
     private var service: TidyTabsService { TidyTabsService.shared }
     private var notifier: PageWatchNotifier { PageWatchNotifier.shared }
@@ -30,7 +31,22 @@ struct MaxPane: View {
                                 Image(systemName: MaxPane.glyph).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
                                     .frame(width: 24, height: 24)
                                     .background(RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(Color(.sRGB, red: 0.22, green: 0.24, blue: 1)))
-                                Text("Enable Max").font(.system(size: 13))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(L10n.tr("Enable Max")).font(.system(size: 13))
+                                    // Why the button and the switches below stay greyed, where they are pressed (#1964).
+                                    if let reason = MaxMasterSwitch.reason(service.status) {
+                                        Text(reason)
+                                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                            .maxReasonProbe(reason)
+                                        if service.status.canOpenSettings {
+                                            Button { service.openSystemSettings() } label: {
+                                                Text(L10n.tr("Turn on Apple Intelligence in System Settings")).font(.system(size: 11)).underline()
+                                            }
+                                            .buttonStyle(.link)
+                                        }
+                                    }
+                                }
                             }
                         } trailing: {
                             let on = MaxMasterSwitch.pressTurnsOn(features)
@@ -62,7 +78,8 @@ struct MaxPane: View {
                 }
                 SettingsCardDivider()
                         SettingsSwitchRow("Tidy Tabs",
-                                  detail: Text("Press the \(Image(nsImage: BroomGlyph.image).renderingMode(.template)) icon to let your Sidebar organize itself whenever you have six or more Today Tabs."),
+                                  detail: Text(L10n.tr("Press the \(L10nSlots.at(0)) icon to let your Sidebar organize itself whenever you have six or more Today Tabs."),
+                                               slots: [Text(Image(nsImage: BroomGlyph.image).renderingMode(.template))]),
                                   isOn: $store.settings.tidyTabs, enabled: available) {
                     TidyTabsPicture()
                 }
@@ -87,7 +104,7 @@ struct MaxPane: View {
                 SettingsCardDivider()
                 // Cra's own: the folder ⌘-clicked links make (Settings ▸ Links ▸ "Group links you ⌘-click") named by Max.
                 SettingsSwitchRow("Tidy Group Names",
-                                  detail: "Have the folders your ⌘-clicked links make named after their tabs, instead of Group 1, Group 2.",
+                                  detail: "Folders from ⌘-clicked links are named after their tabs.",
                                   isOn: $store.settings.tidyGroupNames, enabled: available) {
                     TidyGroupNamesPicture()
                 }
@@ -95,7 +112,7 @@ struct MaxPane: View {
                 // Cra's own, after Dia, beside Tidy Group Names: a group in Today on Open folders on cards gets an emoji
                 // (GroupEmoji).
                 SettingsSwitchRow("Add emoji to new tab groups",
-                                  detail: "When a tab group in Today first holds tabs from two or more sites, it gets an emoji picked from its tab titles. Works with Open folders on cards.",
+                                  detail: "New tab groups get an emoji from their tab titles.",
                                   isOn: $store.settings.groupEmoji, enabled: available) {
                     GroupEmojiPicture()
                 }
@@ -103,26 +120,26 @@ struct MaxPane: View {
                 // Cra's own, beside Tidy Group Names: a new group on Open folders on cards gets one of Dia's colors from its
                 // pages (GroupAutoColor).
                 SettingsSwitchRow("Add color to new tab groups",
-                                  detail: "When a tab group first holds tabs from two or more sites, it gets the group color that best fits its pages’ own colors and titles. Works with Open folders on cards.",
+                                  detail: "New tab groups get a color that fits their pages.",
                                   isOn: $store.settings.groupAutoColor, enabled: available) {
                     GroupAutoColorPicture()
                 }
                 SettingsCardDivider()
                 // Cra's own, after Safari's: pages checked in the background for what you described.
                 SettingsSwitchRow("Notify Me",
-                                  detail: "Tell Cra what to look for on a page and it checks in the background and notifies you. Pages load unseen, with your sign-ins. Checks run while Cra is open.",
+                                  detail: "Cra watches a page for you and tells you when it changes.",
                                   isOn: $store.settings.notifyMe, enabled: available) {
                     NotifyMePicture()
                 } below: {
                     if store.settings.notifyMe, notifier.permission == .denied {
-                        Text("Notifications for Cra are turned off in System Settings, so matches will show in Cra only.")
+                        Text(L10n.tr("Notifications for Cra are turned off in System Settings, so matches will show in Cra only."))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 SettingsCardDivider()
                 SettingsSwitchRow("5-Second Previews",
-                                  detail: "Instant summaries appear when you hover over links on certain websites (Google results, X and Hacker News). Or hold Shift while hovering to preview any link.",
+                                  detail: "Hover links on Google, X and Hacker News for a summary, or any link with Shift held.",
                                   isOn: $store.settings.fiveSecondPreviews, enabled: available) {
                     FiveSecondPreviewsPicture()
                 }
@@ -139,7 +156,7 @@ struct MaxPane: View {
                     if store.settings.notifyMe, available {
                         NotifyMeWatchList().padding(.top, 14)
                     }
-            MaxFooter(status: service.status, instantLinks: store.settings.instantLinks, chatGPT: store.settings.chatGPTInCommandBar) { service.openSystemSettings() }
+            MaxFooter(status: service.status, instantLinks: store.settings.instantLinks, chatGPT: store.settings.chatGPTInCommandBar)
                 .padding(.top, 14)
                 }
                 .padding(.horizontal, SettingsMetrics.paneInset)
@@ -149,8 +166,9 @@ struct MaxPane: View {
         .scrollIndicators(.automatic)
         // Coming back from System Settings brings Cra to the front, which reads the status again;
         // a model still downloading gets there without that.
-        .task {
-            while !Task.isCancelled {
+        // The window is kept when it closes, so the pane is still there then.
+        .task(id: nav.isOpen) {
+            while nav.isOpen, !Task.isCancelled {
                 service.refresh()
                 try? await Task.sleep(for: .seconds(3))
             }
@@ -158,39 +176,34 @@ struct MaxPane: View {
     }
 }
 
-/// Under the card, where Arc says Max sends data to its AI partners: what runs where, or why it
-/// can't and the way to System Settings ▸ Apple Intelligence & Siri.
+/// Under the card, where Arc says Max sends data to its AI partners: what runs where. Why Max can't run, and the way to
+/// System Settings ▸ Apple Intelligence & Siri, stand under "Enable Max" instead (#1964).
 private struct MaxFooter: View {
     let status: TidyTabsService.Status
     let instantLinks: Bool
     let chatGPT: Bool
-    let openSettings: () -> Void
 
     var body: some View {
         VStack(spacing: 3) {
-            Text(status.explanation)
-                .font(.system(size: 12)).foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            if let footnote = MaxMasterSwitch.footnote(status) {
+                Text(footnote)
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             // The searches Instant Links makes are the one thing that leaves the Mac.
             if status == .available, instantLinks {
-                Text("Instant Links sends what it searches for to your search engine, as a search would.")
+                Text(L10n.tr("Instant Links sends what it searches for to your search engine, as a search would."))
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
             // Arc says Max sends data to its AI partners; here only what you ask ChatGPT leaves, to its site.
             if chatGPT {
-                Text("ChatGPT in the Command Bar sends what you ask to chatgpt.com, as opening the page would.")
+                Text(L10n.tr("ChatGPT in the Command Bar sends what you ask to chatgpt.com, as opening the page would."))
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            if status.canOpenSettings {
-                Button(action: openSettings) {
-                    Text("Turn on Apple Intelligence in System Settings").font(.system(size: 12)).underline()
-                }
-                .buttonStyle(.link)
             }
         }
         .frame(maxWidth: .infinity)
@@ -208,7 +221,7 @@ private struct ChatGPTPicture: View {
                 Text("ChatGPT").font(.system(size: 4.5, weight: .bold)).foregroundStyle(.white)
                     .padding(.horizontal, 3).padding(.vertical, 1.5)
                     .background(Capsule().fill(teal))
-                Text("Send a Message…").font(.system(size: 4.5, weight: .semibold)).foregroundStyle(Color(white: 0.6)).lineLimit(1).fixedSize()
+                Text(L10n.tr("Send a Message…")).font(.system(size: 4.5, weight: .semibold)).foregroundStyle(Color(white: 0.6)).lineLimit(1).fixedSize()
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 5).padding(.vertical, 5)
@@ -230,7 +243,7 @@ private struct AskOnPagePicture: View {
                 HStack(spacing: 3) {
                     RoundedRectangle(cornerRadius: 1).fill(Color(white: 0.85)).frame(width: 30, height: 2)
                     Spacer(minLength: 0)
-                    Text("Ask").font(.system(size: 4.5, weight: .semibold)).foregroundStyle(.white)
+                    Text(L10n.tr("Ask")).font(.system(size: 4.5, weight: .semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 4).padding(.vertical, 1.5)
                         .background(RoundedRectangle(cornerRadius: 2, style: .continuous).fill(Color(red: 0.22, green: 0.24, blue: 1)))
                 }
@@ -252,7 +265,7 @@ private struct TidyDownloadsPicture: View {
             Color(red: 0.16, green: 0.20, blue: 0.93)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 3) {
-                    Text("Download renamed to:").font(.system(size: 4)).foregroundStyle(grey).lineLimit(1).fixedSize()
+                    Text(L10n.tr("Download renamed to:")).font(.system(size: 4)).foregroundStyle(grey).lineLimit(1).fixedSize()
                     Spacer(minLength: 0)
                     Image(systemName: "arrow.uturn.backward").font(.system(size: 4.5, weight: .semibold)).foregroundStyle(grey)
                     Image(systemName: "xmark").font(.system(size: 4.5, weight: .semibold)).foregroundStyle(grey)
@@ -278,9 +291,9 @@ private struct TidyTabTitlesPicture: View {
                 RoundedRectangle(cornerRadius: 1.5).fill(Color(red: 0.32, green: 0.12, blue: 0.36))
                     .frame(width: 8, height: 6)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Interior Design Book").font(.system(size: 6, weight: .medium)).foregroundStyle(ink)
+                    Text(L10n.tr("Interior Design Book")).font(.system(size: 6, weight: .medium)).foregroundStyle(ink)
                         .lineLimit(1).fixedSize()
-                    Text("Double-click to rename").font(.system(size: 4.5)).foregroundStyle(ink.opacity(0.8))
+                    Text(L10n.tr("Double-click to rename")).font(.system(size: 4.5)).foregroundStyle(ink.opacity(0.8))
                         .lineLimit(1).fixedSize()
                 }
             }
@@ -302,7 +315,7 @@ private struct GroupEmojiPicture: View {
             Color(red: 0.96, green: 0.76, blue: 0.42)
             HStack(spacing: 3) {
                 Text("✈️").font(.system(size: 7))
-                Text("Weekend in Rome").font(.system(size: 6, weight: .semibold)).foregroundStyle(Color.black.opacity(0.8))
+                Text(L10n.tr("Weekend in Rome")).font(.system(size: 6, weight: .semibold)).foregroundStyle(Color.black.opacity(0.8))
                     .lineLimit(1).fixedSize()
                 Image(systemName: "chevron.down").font(.system(size: 4, weight: .black)).foregroundStyle(Color.black.opacity(0.35))
             }
@@ -325,7 +338,7 @@ private struct GroupAutoColorPicture: View {
                         Circle().fill(c).frame(width: 4, height: 4)
                     }
                 }
-                Text("Lisbon Trip").font(.system(size: 6, weight: .semibold)).foregroundStyle(blue).lineLimit(1).fixedSize()
+                Text(L10n.tr("Lisbon Trip")).font(.system(size: 6, weight: .semibold)).foregroundStyle(blue).lineLimit(1).fixedSize()
                 Image(systemName: "chevron.down").font(.system(size: 4, weight: .black)).foregroundStyle(blue)
             }
             .padding(.horizontal, 5).padding(.vertical, 3)
@@ -343,7 +356,7 @@ private struct NotifyMePicture: View {
             HStack(spacing: 4) {
                 Image(systemName: "bell.badge.fill").font(.system(size: 8)).foregroundStyle(ink)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Price dropped").font(.system(size: 5.5, weight: .semibold)).foregroundStyle(.black).lineLimit(1).fixedSize()
+                    Text(L10n.tr("Price dropped")).font(.system(size: 5.5, weight: .semibold)).foregroundStyle(.black).lineLimit(1).fixedSize()
                     RoundedRectangle(cornerRadius: 1).fill(Color(white: 0.8)).frame(width: 30, height: 2)
                 }
             }
@@ -362,8 +375,8 @@ private struct TidyGroupNamesPicture: View {
             Color(red: 0.70, green: 0.86, blue: 0.78)
             HStack(spacing: 4) {
                 Image(systemName: "folder.fill").font(.system(size: 6.5)).foregroundStyle(ink)
-                Text("Group 1").font(.system(size: 5.5)).strikethrough().foregroundStyle(ink.opacity(0.55)).fixedSize()
-                Text("Lisbon Trip").font(.system(size: 6, weight: .medium)).foregroundStyle(ink).fixedSize()
+                Text(L10n.tr("Group 1")).font(.system(size: 5.5)).strikethrough().foregroundStyle(ink.opacity(0.55)).fixedSize()
+                Text(L10n.tr("Lisbon Trip")).font(.system(size: 6, weight: .medium)).foregroundStyle(ink).fixedSize()
             }
             .padding(.horizontal, 5).padding(.vertical, 3)
             .background(Capsule().fill(Color.white))
@@ -481,7 +494,7 @@ private struct MaxBanner: View {
             }
             HStack(spacing: 10) {
                 BrandMark(size: 64)
-                Text("Max").font(.system(size: 52, weight: .black, design: .rounded)).foregroundStyle(.white)
+                Text(L10n.tr("Max")).font(.system(size: 52, weight: .black, design: .rounded)).foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.18), radius: 0, x: 2, y: 2)
             }
             .offset(y: -3)
@@ -502,4 +515,34 @@ private struct Flower: Shape {
         }
         return p
     }
+}
+
+/// Where the open Max page shows why its switches can't turn on, for `cra://debug?maxReason` (#1964): the reason sat under
+/// the card's eleven features, below the window's bottom edge, so the greyed switches looked broken.
+@MainActor
+enum MaxReasonProbe {
+    private(set) static var shown: (text: String, frame: CGRect)?
+    static func set(_ text: String, _ frame: CGRect) { shown = (text, frame) }
+    static func clear(_ text: String) { if shown?.text == text { shown = nil } }
+
+    /// "max reason <label>: in view|out of view|none, <text>", the reason's place in a page `height` points tall.
+    static func readout(_ label: String, height: CGFloat) -> String {
+        guard let shown else { return "max reason \(label): none" }
+        let place = shown.frame.minY >= 0 && shown.frame.maxY <= height ? "in view" : "out of view"
+        return "max reason \(label): \(place) at \(Int(shown.frame.minY))-\(Int(shown.frame.maxY)) of \(Int(height)), \(shown.text)"
+    }
+}
+
+private struct MaxReasonProbeModifier: ViewModifier {
+    let text: String
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { MaxReasonProbe.set(text, $0) }
+            .onDisappear { MaxReasonProbe.clear(text) }
+    }
+}
+
+extension View {
+    /// Records where this reason sits on the page for `MaxReasonProbe`.
+    func maxReasonProbe(_ text: String) -> some View { modifier(MaxReasonProbeModifier(text: text)) }
 }

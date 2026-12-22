@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -23,14 +24,18 @@ enum PolicyTests {
         sidebarWheel()
         sidebarPenPan()
         sidebarShiftWheel()
+        pageContextMenuFocus()
         featureFlags()
         try mediaFolderScan()
+        try mediaFolderWatch()
+        try libraryFileCopy()
         liveScheduler()
         try webHandoff()
         try defaultBrowserPicker()
         try openWithPDF()
         try iPhoneDefaultBrowser()
         try iPhoneWebContentLoadsHTTP()
+        try hardenedRuntimeAsChrome()
         print("Policies: \(checks) checks passed")
     }
 
@@ -151,6 +156,51 @@ enum PolicyTests {
         expect(pdf.count == 1, "Cra declares PDF documents once, so Open With lists it")
         expect(pdf.first?["CFBundleTypeRole"] as? String == "Viewer", "Cra only views PDFs")
         expect(pdf.first?["LSHandlerRank"] as? String == "Alternate", "Cra never takes over PDFs from Preview")
+    }
+
+    // promise: #1793
+    /// #1793: 1.0.0 signed the app and every helper with CEF's cefclient set of hardened-runtime exceptions: JIT,
+    /// unsigned executable memory, library validation off and DYLD environment variables, which let
+    /// DYLD_INSERT_LIBRARIES load any library into Cra (r/browsers asked about it; Chrome, Crest and Ardia carry none
+    /// of that). Signed as Chrome signs its own (chrome/installer/mac/signing/parts.py): no exception for the app, JIT
+    /// for the Renderer and GPU helpers, library validation off for the plain helper alone, which loads the Widevine
+    /// CDM Google signs (as Arc and Dia), and nothing for the Alerts helpers. scripts/check-hardened-runtime.sh holds a
+    /// signed build to the same table.
+    private static func hardenedRuntimeAsChrome() throws {
+        func exceptions(_ path: String?) throws -> Set<String> {
+            guard let path else { return [] }
+            let data = try Data(contentsOf: URL(fileURLWithPath: path))
+            let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] ?? [:]
+            return Set(plist.filter { $0.key.hasPrefix("com.apple.security.cs.") && $0.value as? Bool == true }.map(\.key))
+        }
+        // The file scripts/build.sh signs a helper with, nil for none.
+        func helperEntitlements(_ helper: String) throws -> String? {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "scripts/helper-entitlements.sh")
+            process.arguments = ["/Applications/Cra.app/Contents/Frameworks/Cra Framework.framework/Helpers/\(helper).app"]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            try process.run()
+            let out = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            let path = String(decoding: out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            return path.isEmpty ? nil : path
+        }
+        let app = try exceptions("resources/Cra.entitlements")
+        expect(app.isEmpty,
+               "the app claims no hardened-runtime exception: no DYLD variables, unsigned memory, JIT or foreign libraries")
+        let jit: Set = ["com.apple.security.cs.allow-jit"]
+        let widevine: Set = ["com.apple.security.cs.disable-library-validation"]
+        let helpers: [(String, Set<String>)] = [
+            ("Cra Helper", widevine), ("Cra Helper (Aperitif)", widevine), ("Cra Helper (Plugin)", widevine),
+            ("Cra Helper (Renderer)", jit), ("Cra Helper (GPU)", jit),
+            ("Cra Helper (Aperitif Renderer)", jit), ("Cra Helper (Aperitif GPU)", jit),
+            ("Cra Helper (Alerts)", []), ("Cra Helper (Aperitif Alerts)", []),
+        ]
+        for (helper, want) in helpers {
+            let got = try exceptions(helperEntitlements(helper))
+            expect(got == want, "\(helper) claims \(want.sorted()) as Chrome's does, not \(got.sorted())")
+        }
     }
 
     // promise: #504 #536
@@ -342,11 +392,15 @@ enum PolicyTests {
         expect(FeatureFlags(parsing: "x=1&backdrop=material&y").backdrop == .material, "other keys around it are ignored")
         expect(FeatureFlags(parsing: "backdrop=glass").backdrop == .layer && FeatureFlags(parsing: "backdrop").backdrop == .layer,
                "an unknown value or a bare key keeps the default")
-        expect(FeatureFlags(parsing: "backdrop=material").summary == "backdrop=material sidebarSlide=live", "the log line names the paths")
+        expect(FeatureFlags(parsing: "backdrop=material").summary == "backdrop=material sidebarSlide=live sidebar=window", "the log line names the paths")
         // #613: ⌘S resizes the page as the sidebar slides, as Arc does; frozen keeps #317's page sized up front.
         expect(FeatureFlags(parsing: "").sidebarSlide == .live, "the sidebar's slide resizes the page live by default (Arc's)")
         expect(FeatureFlags(parsing: "sidebarSlide=frozen&backdrop=material").sidebarSlide == .frozen, "CRA_FLAGS picks the frozen slide")
         expect(FeatureFlags(parsing: "sidebarSlide=fast").sidebarSlide == .live, "an unknown slide keeps the default")
+        // #1927: the floating sidebar and the overlays in the browser window, the default since Victor tried it (20 Dec 2026).
+        expect(FeatureFlags(parsing: "").sidebar == .window, "the floating sidebar and the overlays are in the browser window by default")
+        expect(FeatureFlags(parsing: "backdrop=material&sidebar=panels").sidebar == .panels, "CRA_FLAGS puts them in windows of their own")
+        expect(FeatureFlags(parsing: "sidebar=1").sidebar == .window, "an unknown place keeps the window")
     }
 
     /// Library ▸ Media's walk of a folder (MediaFolderScan): a search finds a picture older than the newest 500, a
@@ -399,6 +453,189 @@ enum PolicyTests {
                "a hidden picture makes room for the next")
         expect(MediaFolderScan.newest(in: [dir, dir], query: "").count == 500 && Set(MediaFolderScan.newest(in: [dir, dir], query: "").map(\.path)).count == 500,
                "a folder ticked twice (Screenshots is the Desktop) lists each file once")
+    }
+
+    /// Library ▸ Media follows its folders (FolderWatch): a picture exported into one while the page is open is told, a
+    /// burst once, and a folder the page no longer shows not at all (X DM, 22 Dec 2026).
+    @MainActor
+    private static func mediaFolderWatch() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("cra-folder-watch-\(UUID().uuidString)")
+        let one = root.appendingPathComponent("one"), two = root.appendingPathComponent("two")
+        for dir in [one, two] { try fm.createDirectory(at: dir, withIntermediateDirectories: true) }
+        defer { try? fm.removeItem(at: root) }
+        let clock = ManualScheduler()
+        var told = 0
+        let watch = FolderWatch(scheduler: clock) { told += 1 }
+        /// macOS tells the watch on the main queue, when it likes: run that until `done`.
+        func soon(_ done: () -> Bool) -> Bool {
+            let end = Date().addingTimeInterval(20)
+            while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            return done()
+        }
+        expect(watch.watch([one.path, two.path, root.path + "/missing"]) && watch.watched == [one.path, two.path], "the folders that are there are watched")
+        expect(!watch.watch([one.path, two.path]), "watching them again opens nothing new")
+        for i in 0..<5 { try Data().write(to: one.appendingPathComponent("export-\(i).png")) }
+        expect(soon { clock.pendingCount == 1 } && told == 0, "files exported into a folder are heard, and told once they settle")
+        clock.advance(by: 1)
+        expect(told == 1, "a burst is told once")
+        watch.watch([one.path])
+        expect(watch.watched == [one.path], "a folder no longer shown is let go of")
+        try fm.removeItem(at: one)
+        expect(soon { watch.watched.isEmpty } && clock.pendingCount == 1, "a folder deleted is heard and let go of")
+        try fm.createDirectory(at: one, withIntermediateDirectories: true)
+        expect(watch.watch([one.path]), "and watched again once it is back")
+        watch.watch([])
+        expect(clock.pendingCount == 0, "with no page on Media nothing waits to be told")
+        expect(watch.watched.isEmpty, "no page on Media: nothing is watched")
+    }
+
+    /// A file copied from the Library is one thing on the clipboard: the file, and for a picture the picture too. The
+    /// downloads list copied the file alone, so an app that pastes only images pasted nothing, and Media copied the
+    /// picture and the file as two things, which pasted twice (X DM, 22 Dec 2026).
+    private static func libraryFileCopy() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("cra-file-copy-\(UUID().uuidString)")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        let board = NSPasteboard(name: .init("cra.test.file-copy.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        // 40 x 20 pixels at 144 dpi, as a screenshot on a 2x screen, 20 x 10 points; the photo's file says it lies on its side.
+        func write(_ name: String, _ type: String, orientation: Int = 1) throws -> URL {
+            let ctx = CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            let url = dir.appendingPathComponent(name)
+            let out = CGImageDestinationCreateWithURL(url as CFURL, type as CFString, 1, nil)!
+            CGImageDestinationAddImage(out, ctx.makeImage()!, [kCGImagePropertyDPIWidth: 144, kCGImagePropertyDPIHeight: 144,
+                                                               kCGImagePropertyOrientation: orientation] as [CFString: Any] as CFDictionary)
+            guard CGImageDestinationFinalize(out) else { throw CocoaError(.fileWriteUnknown) }
+            return url
+        }
+        func files() -> [String] {
+            (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []).map(\.lastPathComponent)
+        }
+        func images() -> [NSImage] { board.readObjects(forClasses: [NSImage.self]) as? [NSImage] ?? [] }
+
+        let shot = try write("Screenshot.png", "public.png")
+        FileCopy.put(shot, on: board)
+        expect(board.pasteboardItems?.count == 1, "a picture is one thing on the clipboard, not the picture and the file")
+        expect(files() == ["Screenshot.png"], "it pastes as the file")
+        expect(images().count == 1 && images().first?.size == NSSize(width: 20, height: 10), "and as the picture, at its size on screen")
+        expect(board.data(forType: .png) == (try? Data(contentsOf: shot)), "a PNG is given as it is")
+        expect(NSBitmapImageRep(data: board.data(forType: .tiff) ?? Data())?.pixelsWide == 40, "TIFF for the apps that ask for it")
+
+        FileCopy.put(try write("photo.jpg", "public.jpeg", orientation: 6), on: board)
+        let upright = NSBitmapImageRep(data: board.data(forType: .png) ?? Data())
+        expect(upright?.pixelsWide == 20 && upright?.pixelsHigh == 40, "a photo taken sideways pastes upright")
+
+        let trashed = try write("trashed.jpg", "public.jpeg")
+        FileCopy.put(trashed, on: board)
+        try fm.removeItem(at: trashed)
+        expect(board.data(forType: .png) != nil, "a picture copied and then deleted still pastes")
+
+        for name in ["report.pdf", "clip.mp4", "logo.svg", "broken.png"] {
+            let url = dir.appendingPathComponent(name)
+            try Data("Cra".utf8).write(to: url)
+            FileCopy.put(url, on: board)
+            expect(files() == [name] && board.pasteboardItems?.first?.types.contains(.tiff) == false, "\(name) is the file alone")
+        }
+    }
+
+    // promise: #1979
+    /// #1979: right-clicking a Little Window on another monitor while the main window is key left the main window's
+    /// tab active in Chrome's shared TabStripModel, so Reload (`IDC_RELOAD`) reloaded the main window instead.
+    /// `PageContextMenuFocus` must match right-clicks (and Control-clicks inside Cra) on a page view — including a
+    /// non-key window or a split pane — while ignoring clicks on toolbars, docked DevTools, overlays and parked windows.
+    @MainActor
+    private static func pageContextMenuFocus() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+
+        final class NonKeyWindow: NSWindow {
+            override var canBecomeKey: Bool { false }
+        }
+
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 800, height: 600),
+                              styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let content = window.contentView!
+        let toolbar = NSView(frame: NSRect(x: 0, y: 554, width: 800, height: 46))
+        let webArea = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 554))
+        let page1 = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 554))
+        let render1 = NSView(frame: page1.bounds)
+        page1.addSubview(render1)
+        let devTools = NSView(frame: NSRect(x: 300, y: 0, width: 200, height: 554))
+        let page2 = NSView(frame: NSRect(x: 500, y: 0, width: 300, height: 554))
+        let render2 = NSView(frame: page2.bounds)
+        page2.addSubview(render2)
+        let floatingBar = NSView(frame: NSRect(x: 0, y: 510, width: 800, height: 44))
+        webArea.addSubview(devTools)
+        webArea.addSubview(page1)
+        webArea.addSubview(page2)
+        content.addSubview(toolbar)
+        content.addSubview(webArea)
+        content.addSubview(floatingBar, positioned: .above, relativeTo: webArea)
+        let pages = [(id: "left", view: page1), (id: "right", view: page2)]
+
+        func mouse(_ type: NSEvent.EventType, at point: NSPoint, in target: NSWindow = window,
+                   modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: point, modifierFlags: modifiers, timestamp: 1,
+                               windowNumber: target.windowNumber, context: nil, eventNumber: 0,
+                               clickCount: 1, pressure: 0)!
+        }
+
+        expect(PageContextMenuFocus.isContextMenuEvent(mouse(.rightMouseDown, at: NSPoint(x: 150, y: 200))),
+               "rightMouseDown passes the hot-path context-menu event check")
+        expect(PageContextMenuFocus.isContextMenuEvent(mouse(.leftMouseDown, at: NSPoint(x: 150, y: 200), modifiers: .control)),
+               "Control-leftMouseDown passes the hot-path context-menu event check")
+        expect(!PageContextMenuFocus.isContextMenuEvent(mouse(.leftMouseDown, at: NSPoint(x: 150, y: 200))),
+               "plain leftMouseDown is skipped on the hot path")
+        expect(!PageContextMenuFocus.isContextMenuEvent(mouse(.mouseMoved, at: NSPoint(x: 150, y: 200))),
+               "mouseMoved is skipped on the hot path")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.rightMouseDown, at: NSPoint(x: 150, y: 200)),
+                                               in: window, broughtCraForward: false, pages: pages) == "left",
+               "right-click inside an inactive window's page matches that page (#1979)")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.rightMouseDown, at: NSPoint(x: 650, y: 200)),
+                                               in: window, broughtCraForward: false, pages: pages) == "right",
+               "right-click inside a second split pane matches that pane")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.rightMouseDown, at: NSPoint(x: 150, y: 200)),
+                                               in: window, broughtCraForward: true, pages: pages) == "left",
+               "right-click from behind another app still matches the page")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.leftMouseDown, at: NSPoint(x: 150, y: 200), modifiers: .control),
+                                               in: window, broughtCraForward: false, pages: pages) == "left",
+               "Control-left-click inside Cra matches the page")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.leftMouseDown, at: NSPoint(x: 150, y: 200), modifiers: .control),
+                                               in: window, broughtCraForward: true, pages: pages) == nil,
+               "Control-left-click bringing Cra forward stays absorbed (#947)")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.leftMouseDown, at: NSPoint(x: 150, y: 200)),
+                                               in: window, broughtCraForward: false, pages: pages) == nil,
+               "plain left-click is not a context-menu activation")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.otherMouseDown, at: NSPoint(x: 150, y: 200)),
+                                               in: window, broughtCraForward: false, pages: pages) == nil,
+               "middle-click is not a context-menu activation")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.mouseMoved, at: NSPoint(x: 150, y: 200)),
+                                               in: window, broughtCraForward: false, pages: pages) == nil,
+               "non-press mouse events are ignored")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.rightMouseDown, at: NSPoint(x: 150, y: 575)),
+                                               in: window, broughtCraForward: false, pages: pages) == nil,
+               "right-click on the toolbar does not match a page")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.rightMouseDown, at: NSPoint(x: 400, y: 200)),
+                                               in: window, broughtCraForward: false, pages: pages) == nil,
+               "right-click inside docked DevTools does not match the page")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.rightMouseDown, at: NSPoint(x: 150, y: 530)),
+                                               in: window, broughtCraForward: false, pages: pages) == nil,
+               "right-click on a floating overlay above the page does not match the page")
+
+        let parked = NonKeyWindow(contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 300),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+        parked.isReleasedWhenClosed = false
+        let parkedPage = NSView(frame: parked.contentView!.bounds)
+        parked.contentView!.addSubview(parkedPage)
+        expect(PageContextMenuFocus.targetPage(for: mouse(.rightMouseDown, at: NSPoint(x: 100, y: 100), in: parked),
+                                               in: parked, broughtCraForward: false, pages: [(id: "peek", view: parkedPage)]) == nil,
+               "a parked window that cannot become key does not activate")
+        parked.close()
+        window.close()
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

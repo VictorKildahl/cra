@@ -34,7 +34,7 @@ struct LibraryFilterPanel: View {
                 Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(ink.opacity(0.78))
                 Spacer()
                 Button(action: done) {
-                    Text("Done").font(.system(size: 14, weight: .medium)).foregroundStyle(ink.opacity(0.78))
+                    Text(L10n.tr("Done")).font(.system(size: 14, weight: .medium)).foregroundStyle(ink.opacity(0.78))
                         .frame(width: 59, height: 36)
                         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ink.opacity(0.06)))
                 }

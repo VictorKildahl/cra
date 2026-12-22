@@ -6,7 +6,7 @@ struct PermissionAskTests {
     // #286: a page behind (a call reconnecting after the Mac woke) put its microphone sheet over
     // the tab in front. Chrome asks only in the tab in front; Cra waits the same way, one sheet
     // at a time.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/286")) func onlyTheTabInFrontAsks() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/286")) func onlyTheTabInFrontAsks() {
         #expect(!PermissionAsk.waits(tabShown: true, sheetUp: false))
         #expect(PermissionAsk.waits(tabShown: false, sheetUp: false))
         #expect(PermissionAsk.waits(tabShown: true, sheetUp: true))
@@ -16,7 +16,7 @@ struct PermissionAskTests {
     // #371: the sheet took the whole window ("wants to access other devices on your network");
     // Arc asks in a popover that leaves the page and the tabs usable. A popover whose tab goes
     // behind steps aside and asks again when its tab is back.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/371")) func aPromptWhoseTabGoesBehindStepsAside() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/371")) func aPromptWhoseTabGoesBehindStepsAside() {
         #expect(PermissionAsk.stepsAside(tabShown: false))
         #expect(!PermissionAsk.stepsAside(tabShown: true))
         #expect(PermissionAsk.asideLine(origin: "https://router.example", kinds: 1 << 7)

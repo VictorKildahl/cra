@@ -15,7 +15,7 @@ public struct BlockListCount: Equatable, Sendable {
 
     /// A fetched list (or the person's own filters). With Chromium's network rules (`networkRules`), its
     /// domain lines, network rules and hiding rules apply; an Adblock Plus "||ads.example^" line is one
-    /// network rule, not also a domain. Without them (the CEF engine), its domains and hiding rules do.
+    /// network rule, not also a domain. Without them, its domains and hiding rules do.
     public init(_ list: CachedBlocklist, networkRules: Bool) {
         let page = Self.pageRules(list)
         if networkRules && list.hasNetworkSource {
@@ -75,11 +75,11 @@ public struct BlockListCount: Equatable, Sendable {
 
     /// The Block lists row on the Privacy pane: what is in use now.
     public static func inUse(rules: Int, lists: Int) -> String {
-        guard rules > 0, lists > 0 else { return "No block list is in use." }
-        return "In use: \(Self.rules(rules)) from \(lists == 1 ? "1 list" : "\(number(lists)) lists")."
+        guard rules > 0, lists > 0 else { return L10n.tr("No block list is in use.") }
+        return L10n.tr("In use: \(Self.rules(rules)) from \(lists == 1 ? "1 list" : "\(number(lists)) lists").")
     }
 
-    static func rules(_ n: Int) -> String { n == 1 ? "1 rule" : "\(number(n)) rules" }
+    static func rules(_ n: Int) -> String { n == 1 ? "1 rule" : L10n.tr("\(number(n)) rules") }
 
     static func number(_ n: Int) -> String {
         let f = NumberFormatter()

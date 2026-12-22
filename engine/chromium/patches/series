@@ -1,6 +1,5 @@
-# Cra's changes to Chrome's own code, applied in this order by apply.sh. Each comes from
-# scripts/cef-patches (the CEF engine's), without the parts that change CEF; a patch that isn't listed
-# here isn't ported yet (docs/chromium-engine.md, step 2).
+# Cra's changes to Chrome's own code, applied in this order by apply.sh. The first ones were ported from
+# Cra's CEF patches (removed in #1793), without the parts that changed CEF.
 auto-pip-tab-hidden.patch
 blocked-popups.patch
 extension-profiles.patch
@@ -13,6 +12,8 @@ page-live-connections.patch
 safe-browsing-update-interval.patch
 safe-browsing-launch-update.patch
 settings-no-on-startup.patch
+settings-like-arc.patch
+settings-cra-owns.patch
 speech-on-device.patch
 webauthn-keychain-access-group.patch
 extension-install-ui-null-tab.patch
@@ -94,9 +95,7 @@ extension-shared-remove-hint.patch
 cra-page-host-tab-strip.patch
 cra-allocator-zone-fallback.patch
 cra-service-worker-bfcache-evict.patch
-blink-webxr-swap-chain-uaf.patch
 blink-xr-camera-update-uaf.patch
-blink-replaced-selection-resource-subtree.patch
 cra-dialog-dismissal-detached-contents.patch
 cra-extension-install-prompt.patch
 cra-page-enable-detached-host.patch
@@ -113,3 +112,15 @@ cra-dialog-closed-frame-gone.patch
 cra-notifications-modern-client.patch
 cra-returning-page-loads-fresh.patch
 cra-adaptive-dark-mode.patch
+cra-tabs-shown-index.patch
+cra-secure-input-field-blur.patch
+cra-accessibility-selection-no-node.patch
+cra-helper-framework-gone.patch
+cra-feature-observer-after-performance-manager.patch
+cra-password-save-prompt.patch
+cra-paint-holding.patch
+cra-dark-site-own-theme.patch
+cra-dark-websites-background-threshold.patch
+cra-test-pasteboard.patch
+cra-extension-tab-group-maker.patch
+cra-page-picture.patch

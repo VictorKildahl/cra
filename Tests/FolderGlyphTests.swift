@@ -1,6 +1,6 @@
 import AppKit
 
-/// Component contract: the real layer tree and image pixels, without CEF or an on-screen window.
+/// Component contract: the real layer tree and image pixels, without Chromium or an on-screen window.
 @main
 enum FolderGlyphTests {
     private static var checks = 0

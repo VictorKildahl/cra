@@ -14,7 +14,7 @@ class WebContents;
 
 namespace cra {
 
-// Chrome is up (PostBrowserStart): runs what Cra's app asked for with +[CraCEFRuntime whenReady:].
+// Chrome is up (PostBrowserStart): runs what Cra's app asked for with +[CraEngineRuntime whenReady:].
 void RunReadyBlocks();
 
 // Chrome's main loop ended (PostMainMessageLoopRun): the bridge lets go of what it watches before Chrome tears it

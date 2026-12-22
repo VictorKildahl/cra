@@ -1,0 +1,3 @@
+#1360  Packages/CraCore/Tests/CraCoreTests/DeleteShortcutTests.swift::modifiedDeleteKeysCanBeShortcuts  6090b4c854a1
+#1360  Tests/KeyBindingsTests.swift::recordedDeleteShortcuts  00c89a7308de
+#1360  Tests/Scenarios/forward-delete-shortcut.scenario  00cec48463e3

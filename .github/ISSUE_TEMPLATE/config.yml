@@ -1,14 +1,17 @@
 blank_issues_enabled: false
 contact_links:
   - name: Idea for a new feature
-    url: https://github.com/VictorKildahl/cra/discussions/categories/ideas
+    url: https://github.com/crabrowser/cra/discussions/categories/ideas
     about: Something Arc never had? Post it in Ideas, where others can upvote it.
   - name: Question
-    url: https://github.com/VictorKildahl/cra/discussions/categories/q-a
+    url: https://github.com/crabrowser/cra/discussions/categories/q-a
     about: Ask how something works.
   - name: Security problem
-    url: https://github.com/VictorKildahl/cra/security/advisories/new
+    url: https://github.com/crabrowser/cra/security/advisories/new
     about: Report vulnerabilities privately, not as a public issue.
+  - name: A problem on the website
+    url: https://github.com/crabrowser/cra-website/issues/new/choose
+    about: Something on crabrowser.app is wrong or out of date? Report it in the website's repository.
   - name: Help centre
     url: https://crabrowser.app/help
     about: Guides to every part of Cra.

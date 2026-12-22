@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/media_router/BUILD.gn b/chrome/browser/ui/views/media_router/BUILD.gn
-index 9185dd611d..0a66a60676 100644
+index 7235ef2..3aa5b0d 100644
 --- a/chrome/browser/ui/views/media_router/BUILD.gn
 +++ b/chrome/browser/ui/views/media_router/BUILD.gn
 @@ -106,6 +106,7 @@ source_set("impl") {
@@ -11,24 +11,24 @@ index 9185dd611d..0a66a60676 100644
  
    if (is_mac) {
 diff --git a/chrome/browser/ui/views/media_router/cast_dialog_coordinator.cc b/chrome/browser/ui/views/media_router/cast_dialog_coordinator.cc
-index 7a32b999b8..f3597cd744 100644
+index fa2281b..aa10fa4 100644
 --- a/chrome/browser/ui/views/media_router/cast_dialog_coordinator.cc
 +++ b/chrome/browser/ui/views/media_router/cast_dialog_coordinator.cc
-@@ -99,10 +99,11 @@ void CastDialogCoordinator::ShowDialogCentered(
+@@ -103,10 +103,11 @@ void CastDialogCoordinator::ShowDialogCentered(
      Profile* profile,
      const base::Time& start_time,
      MediaRouterDialogActivationLocation activation_location,
 -    AfterShownCallback after_shown_callback) {
 +    AfterShownCallback after_shown_callback,
 +    gfx::NativeView parent) {
-   Show(views::BubbleAnchor(), views::BubbleBorder::TOP_CENTER, controller,
-        profile, start_time, activation_location, nullptr,
--       std::move(after_shown_callback));
-+       std::move(after_shown_callback), parent);
-   GetCastDialogView()->SetAnchorRect(bounds);
+   if (Show(views::BubbleAnchor(), views::BubbleBorder::TOP_CENTER, controller,
+            profile, start_time, activation_location, nullptr,
+-           std::move(after_shown_callback))) {
++           std::move(after_shown_callback), parent)) {
+     GetCastDialogView()->SetAnchorRect(bounds);
+   }
  }
- 
-@@ -127,7 +128,8 @@ void CastDialogCoordinator::Show(
+@@ -132,7 +133,8 @@ bool CastDialogCoordinator::Show(
      const base::Time& start_time,
      MediaRouterDialogActivationLocation activation_location,
      actions::ActionItem* action_item,
@@ -38,7 +38,7 @@ index 7a32b999b8..f3597cd744 100644
    CHECK(!start_time.is_null(), base::NotFatalUntil::M162);
    // Hide the previous dialog instance if it exists, since there can only be one
    // instance at a time.
-@@ -136,6 +138,9 @@ void CastDialogCoordinator::Show(
+@@ -141,6 +143,9 @@ bool CastDialogCoordinator::Show(
        anchor, anchor_position, controller, profile, start_time,
        activation_location, action_item);
    cast_dialog_view_tracker_.SetView(cast_dialog_view.get());
@@ -47,9 +47,9 @@ index 7a32b999b8..f3597cd744 100644
 +  }
    views::Widget* widget = views::BubbleDialogDelegateView::CreateBubble(
        std::move(cast_dialog_view));
-   widget->Show();
+   base::WeakPtr<CastDialogCoordinator> weak_this =
 diff --git a/chrome/browser/ui/views/media_router/cast_dialog_coordinator.h b/chrome/browser/ui/views/media_router/cast_dialog_coordinator.h
-index d9930a5b59..99295ac3d2 100644
+index 462e05d..20250c6 100644
 --- a/chrome/browser/ui/views/media_router/cast_dialog_coordinator.h
 +++ b/chrome/browser/ui/views/media_router/cast_dialog_coordinator.h
 @@ -10,6 +10,7 @@
@@ -60,7 +60,7 @@ index d9930a5b59..99295ac3d2 100644
  #include "ui/views/bubble/bubble_anchor.h"
  #include "ui/views/bubble/bubble_border.h"
  #include "ui/views/view_tracker.h"
-@@ -87,7 +88,8 @@ class CastDialogCoordinator {
+@@ -89,7 +90,8 @@ class CastDialogCoordinator {
        Profile* profile,
        const base::Time& start_time,
        MediaRouterDialogActivationLocation activation_location,
@@ -70,7 +70,7 @@ index d9930a5b59..99295ac3d2 100644
  
    // No-op if the dialog is currently not shown.
    void Hide();
-@@ -111,7 +113,8 @@ class CastDialogCoordinator {
+@@ -114,7 +116,8 @@ class CastDialogCoordinator {
              const base::Time& start_time,
              MediaRouterDialogActivationLocation activation_location,
              actions::ActionItem* action_item,
@@ -81,7 +81,7 @@ index d9930a5b59..99295ac3d2 100644
    // Once the anchor for ShowDialogWithToolbarAction() becomes visible, this
    // method is called to actually show the dialog anchored to `anchor`.
 diff --git a/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.cc b/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.cc
-index fff22177ea..a6799b0c70 100644
+index dbb8001..339b0cb 100644
 --- a/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.cc
 +++ b/chrome/browser/ui/views/media_router/media_router_dialog_controller_views.cc
 @@ -33,6 +33,8 @@

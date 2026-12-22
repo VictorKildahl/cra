@@ -1,0 +1,33 @@
+# promise: #1975
+# With the address in the sidebar, a Peek in front shows its page's pinned extensions in the sidebar's address field
+# (#1891). A pin pressed there runs the extension on the Peek's page, its popup framed under the pin as a tab's is, and
+# the popup goes with the Peek. Before, the anchor under the pin lay outside the Peek's card, the window Cra checked it
+# against, so the popup was never framed: Chrome's bare popup stayed over the card, where the Peek's own puzzle piece
+# is, didn't close on a click elsewhere, and outlived the Peek.
+budget rss=1000 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+cra://debug?installExtension=${FIXTURES}/Extension
+relaunch
+cra://debug?pinExtension=${EXTENSION_ID}
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?urlFieldHover=1
+expect-log url field: pin:${EXTENSION_ID}
+cra://debug?urlFieldPress=pin:${EXTENSION_ID}
+wait 3
+cra://debug?extensionPopup=peek
+expect-log extension popup peek: shown, hangs from sidebar$
+expect-log extension popup peek frame: dx=0 dy=0
+
+# Closed, the Peek takes its page's popup with it.
+cra://debug?key=%1B,53,0&page=1&target=little
+expect-log peek close: the page closed
+wait 1
+cra://debug?extensionPopup=after
+expect-log extension popup after: closed$
+reject-log extension popup not shown after

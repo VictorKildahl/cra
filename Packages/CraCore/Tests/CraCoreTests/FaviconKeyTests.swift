@@ -27,7 +27,7 @@ struct FaviconKeyTests {
         #expect(FaviconKey.key(for: url) == key)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/211"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/211"))
     func tabsOnOneHostKeepTheirOwnIcons() throws {
         let rds = try #require(FaviconKey.key(for: "https://console.aws.amazon.com/rds/home", iconURL: "https://a.b/rds.ico"))
         let eks = try #require(FaviconKey.key(for: "https://console.aws.amazon.com/eks/home", iconURL: "https://a.b/eks.ico"))
@@ -76,7 +76,7 @@ struct FaviconSectionTests {
         return key
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/909"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/909"))
     func aPinnedSheetsTabDoesNotTakeTheIconOfDocsOpenedLater() throws {
         var stored: [String: String] = [:]
         // Pinned sheets.google.com redirects to docs.google.com and is closed before its icon comes.
@@ -117,7 +117,7 @@ struct FaviconSectionTests {
         #expect(fetch.host == FaviconKey.sectionKey(for: url))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/909"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/909"))
     func appsOnOneAddressKeepTheirOwnIcons() {
         var stored: [String: String] = [:]
         let proxmox = store("proxmox", tab: UUID(), url: "https://192.168.8.2:8006/", into: &stored)

@@ -7,7 +7,7 @@ struct ToolbarCompositionTests {
     /// An empty pane's bar reads "Search or Enter URL…" in medium, as Arc's does, like the sidebar's "Search..."
     /// (#1400). Measured on the 2x capture in PR #1451: the strokes are 9.8 px wide in Arc, 8.2 in Cra's regular and
     /// 9.6 in medium, and the line as long as Arc's in medium (537 against 536 px; regular 524).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1400"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1400"))
     func theEmptyBarsPlaceholderIsMedium() {
         #expect(ToolbarComposition.placeholder == "Search or Enter URL…")
         #expect(ToolbarComposition.placeholderIsMedium)
@@ -16,7 +16,7 @@ struct ToolbarCompositionTests {
     /// The bar's ← → and ↻ read a little heavier than its other glyphs: 15.5 pt medium, where Cra drew them 15 pt
     /// regular, and 16 pt semibold read too big and 17 pt heavy too bold (Victor's eye on 9 Dec 2026, #1400). The
     /// sidebar's header draws the same, and its toggle and the site's lock stay regular.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1400"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1400"))
     func theNavigationGlyphsAreBiggerAndHeavier() {
         #expect(ToolbarComposition.navigationGlyphPointSize == 15.5)
         #expect(ToolbarComposition.navigationGlyphWeight == .medium)
@@ -31,7 +31,7 @@ struct ToolbarCompositionTests {
 
     /// The sidebar toggle is medium, as heavy as the ← → ↻ beside it, in the bar and in the sidebar's header: regular
     /// read lighter and smaller than Arc's toggle (#1597, Victor's choice on 13 Dec 2026 over #1400's regular).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1597"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1597"))
     func theSidebarToggleTakesTheArrowsWeight() {
         #expect(ToolbarComposition.toggleGlyphWeight == .medium)
         #expect(ToolbarComposition.toggleGlyphWeight == ToolbarComposition.navigationGlyphWeight)
@@ -39,10 +39,18 @@ struct ToolbarCompositionTests {
 
     /// The sidebar's address pill: Copy URL, Reader and Extensions take the navigation's medium, where they were regular
     /// and read thinner than the ← → ↻ beside them (PR #1475, after #1400 made the navigation medium).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1400"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1400"))
     func theAddressPillsButtonsTakeTheNavigationsWeight() {
         #expect(ToolbarComposition.urlPillGlyphWeight == .medium)
         #expect(ToolbarComposition.urlPillGlyphWeight == ToolbarComposition.navigationGlyphWeight)
+    }
+
+    /// The Little Window's puzzle piece and Copy Link take the address pill's medium, where they were regular and read
+    /// thinner than the main window's toolbar and sidebar (ikoshura, PR #1905).
+    @Test
+    func theLittleWindowsButtonsTakeTheAddressPillsWeight() {
+        #expect(ToolbarComposition.littleWindowGlyphWeight == .medium)
+        #expect(ToolbarComposition.littleWindowGlyphWeight == ToolbarComposition.urlPillGlyphWeight)
     }
 
     typealias T = ToolbarComposition
@@ -54,7 +62,7 @@ struct ToolbarCompositionTests {
     }
 
     /// The full bar with the sidebar hidden: the toggle first, then ← → ↻ (#50).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/50"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/50"))
     func theFullBar() {
         let full = bar(.normal, back: true, loading: true, pinned: ["a", "b"])
         // Toggle, ← → and ↻ (an ✕ while loading); pinned extensions, Extensions, Split View.
@@ -64,7 +72,7 @@ struct ToolbarCompositionTests {
 
     /// With no extension installed the sliders still open the Site Control Center (Share, Boost,
     /// Capture, the site's settings), as in Arc (#226).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/226"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/226"))
     func theSlidersShowWithoutExtensions() {
         #expect(bar(.normal).right == [.extensions, .addSplit])
         #expect(bar(.normal, split: true).right == [.extensions, .splitOptions, .closePane])
@@ -72,7 +80,7 @@ struct ToolbarCompositionTests {
 
     /// The sidebar's URL field (toolbar hidden): pins while they fit, Copy Link, then the sliders,
     /// with or without extensions (#226).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/226"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/226"))
     func theURLFieldHasTheSlidersWithoutExtensions() {
         #expect(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224) == [.copyURL, .extensions])
         #expect(T.urlFieldAccessories(pinnedExtensions: ["a", "b"], fieldWidth: 224)
@@ -82,7 +90,7 @@ struct ToolbarCompositionTests {
     }
 
     /// With the sidebar shown its header carries the toggle and the bar has none (#50).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/50"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/50"))
     func theShownSidebarCarriesTheToggle() {
         // Arc 1.171, #50: the sidebar's header has the toggle, the bar none.
         #expect(bar(.normal, sidebar: true).left == [.back(enabled: false), .forward(enabled: false), .reload(loading: false, enabled: true)])
@@ -90,7 +98,7 @@ struct ToolbarCompositionTests {
         #expect(bar(.developer, sidebar: true).left.isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/178")) func theFocusedPaneHasEverythingButTheToggleAndSplitView() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/178")) func theFocusedPaneHasEverythingButTheToggleAndSplitView() {
         // Arc 1.171 (#178): ← → ↻ · address · pinned extensions · Extensions · options · close.
         let pane = bar(.normal, split: true, back: true, loading: true, pinned: ["a"])
         #expect(pane.left == [.back(enabled: true), .forward(enabled: false), .reload(loading: true, enabled: true)])
@@ -109,14 +117,14 @@ struct ToolbarCompositionTests {
         #expect(!bar(.noTab).reloadMenu)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/178")) func anUnfocusedPaneShowsOnlyTheEssentials() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/178")) func anUnfocusedPaneShowsOnlyTheEssentials() {
         // Arc's onlyShowEssentialControls: ← →, the address and close.
         let pane = bar(.normal, split: true, focused: false, back: true, pinned: ["a"])
         #expect(pane.left == [.back(enabled: true), .forward(enabled: false)])
         #expect(pane.right == [.closePane])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/178")) func hoveringAnUnfocusedPaneRevealsItsControls() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/178")) func hoveringAnUnfocusedPaneRevealsItsControls() {
         // Arc's onHover blueprint: the focused pane's set, so a click that focuses it moves nothing.
         let pane = bar(.normal, split: true, focused: false, hovered: true, pinned: ["a"])
         #expect(pane.left == [.back(enabled: false), .forward(enabled: false), .reload(loading: false, enabled: true)])
@@ -124,13 +132,13 @@ struct ToolbarCompositionTests {
         #expect(pane == bar(.normal, split: true, pinned: ["a"]))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/178")) func hoverChangesNothingOutsideASplit() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/178")) func hoverChangesNothingOutsideASplit() {
         let a = bar(.normal, pinned: ["a"])
         #expect(bar(.normal, hovered: true, pinned: ["a"]) == a)
         #expect(bar(.normal, focused: false, pinned: ["a"]) == a)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/178")) func anEmptyPaneHasGreyedNavigationAndClose() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/178")) func anEmptyPaneHasGreyedNavigationAndClose() {
         for focused in [true, false] {
             for hovered in [true, false] {
                 let pane = bar(.emptyPane, split: true, focused: focused, hovered: hovered, pinned: ["a"])
@@ -149,7 +157,7 @@ struct ToolbarCompositionTests {
     /// The developer bar: Copy, a divider, Capture Window and Capture (Arc 1.176.1, #1295), a divider, then
     /// Console, Network and Inspect (#88), then Arc's Extensions Menu before the pinned extensions and Split View
     /// (Arc 1.171, AX read 8 Nov 2026).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/88"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/88"))
     func theDeveloperBar() {
         // Copy · divider · Console, Network, Inspect before the right end (Arc 1.170, #88).
         let dev = bar(.developer, pinned: ["a", "b"])
@@ -164,7 +172,7 @@ struct ToolbarCompositionTests {
 struct ToolbarTranslateTests {
     typealias T = ToolbarComposition
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/310"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/310"))
     func translatablePageHasTheButton() {
         let bar = T(kind: .normal, inSplit: false, sidebarVisible: true, focusedPane: true, canGoBack: false, canGoForward: false,
                     isLoading: false, pinnedExtensions: [], translatable: true)
@@ -186,7 +194,7 @@ struct ToolbarTranslateTests {
 struct ToolbarBlockedPopupsTests {
     typealias T = ToolbarComposition
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/357"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/357"))
     func blockedPopupsHaveTheButton() {
         let bar = T(kind: .normal, inSplit: false, sidebarVisible: true, focusedPane: true, canGoBack: false, canGoForward: false,
                     isLoading: false, pinnedExtensions: [], translatable: true, blockedPopups: true)
@@ -212,7 +220,7 @@ struct ToolbarReaderTests {
           isLoading: false, pinnedExtensions: ["ublock"], translatable: true, blockedPopups: true, reader: reader)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"), .bug("https://github.com/VictorKildahl/cra/issues/1253"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"), .bug("https://github.com/crabrowser/cra/issues/1253"))
     func anArticlesButtonFollowsTheSliders() {
         #expect(bar(reader: .offered).right == [.blockedPopups, .translate, .pinnedExtension("ublock"), .extensions, .reader(open: false), .addSplit])
         #expect(bar(reader: .open).right.suffix(2) == [.reader(open: true), .addSplit])
@@ -227,7 +235,7 @@ struct ToolbarReaderTests {
     }
 
     /// Off by default, as Arc has no Reader on the Mac: the button shows only with the setting on (#1253).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1253"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1253"))
     func theButtonIsASetting() throws {
         for state in [T.ReaderButton.none, .offered, .open] {
             #expect(state.shown(false) == .none)
@@ -243,20 +251,20 @@ struct ToolbarReaderTests {
         #expect(SettingsIndex.entries.contains { $0.title == "Show the Reader button" && $0.page == .addressBar })
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func notWhereThereIsNoPage() {
         #expect(bar(split: true, focused: false, reader: .offered).right == [.closePane])
         #expect(!bar(.emptyPane, reader: .offered).right.contains(.reader(open: false)))
         #expect(!bar(.noTab, reader: .offered).right.contains(.reader(open: false)))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"), .bug("https://github.com/VictorKildahl/cra/issues/1253"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"), .bug("https://github.com/crabrowser/cra/issues/1253"))
     func theSidebarsURLFieldHasItToo() {
         #expect(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224, reader: .offered) == [.copyURL, .extensions, .reader(open: false)])
         #expect(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224, reader: .open) == [.copyURL, .extensions, .reader(open: true)])
         #expect(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224) == [.copyURL, .extensions])
-        // A Peek's field keeps Copy Link alone: Reader is for the tab's own page.
-        #expect(PeekAddress.fieldAccessories(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224, reader: .offered)) == [.copyURL])
+        // A Peek's field leaves Reader out: it is for the tab's own page (#1891 keeps the rest).
+        #expect(PeekAddress.fieldAccessories(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224, reader: .offered)) == [.copyURL, .extensions])
     }
 }
 
@@ -264,7 +272,7 @@ struct ToolbarReaderTests {
 /// point size out from its centre, Arc's 6.977 pt.
 struct ReloadGlyphSizeTests {
     @Test("↻ is drawn at the size that gives Arc's ring",
-          .bug("https://github.com/VictorKildahl/cra/issues/1733"))
+          .bug("https://github.com/crabrowser/cra/issues/1733"))
     func reloadMatchesArcsRing() {
         let ring = ToolbarComposition.reloadGlyphPointSize * 7.35 / 15.5
         #expect(abs(ring - DoubleArrowGlyph.outerRadius) < 0.05)

@@ -1,5 +1,5 @@
 import CraCore
-import CraCEF
+import CraEngine
 import Darwin
 import Foundation
 
@@ -172,6 +172,10 @@ extension ChromiumFilterLists {
         bridgeQueue.sync { clients[clientID] != nil }
     }
 
+    static var hasConnectedClient: Bool {
+        bridgeQueue.sync { !clients.isEmpty }
+    }
+
     /// Streams per-profile rules strictly in memory to each connected filter worker (`updateSessionRules`).
     /// Profiles with no rules in `byClient` receive `headerRules: []` (zero agent rule data ever crosses profiles).
     static func pushHeaderRules(
@@ -197,8 +201,9 @@ extension ChromiumFilterLists {
                 pendingPush = nil
                 latestKeepSentinel = keepSentinel
 
+                let hasRulesToApply = byClient.values.contains { !$0.isEmpty }
                 if clients.isEmpty {
-                    cont.resume(returning: !keepSentinel ? .applied : .timedOut)
+                    cont.resume(returning: hasRulesToApply ? .timedOut : .applied)
                     return
                 }
 
@@ -216,7 +221,7 @@ extension ChromiumFilterLists {
                 let requiredTargets = Set(targets.filter { byClient[$0]?.isEmpty == false })
                 let missedRequired = byClient.contains { cid, rules in !rules.isEmpty && !targets.contains(cid) }
                 if targets.isEmpty {
-                    cont.resume(returning: (!keepSentinel && !missedRequired) ? .applied : .timedOut)
+                    cont.resume(returning: (hasRulesToApply || missedRequired) ? .timedOut : .applied)
                     return
                 }
 
@@ -402,7 +407,7 @@ extension ChromiumFilterLists {
                 if push.disconnectedRequiredClient {
                     pendingPush = nil
                     push.finish(.timedOut)
-                } else if push.appliedCount > 0 || !push.keepSentinel {
+                } else if push.appliedCount > 0 || push.requiredClients.isEmpty {
                     pendingPush = nil
                     push.finish(.applied)
                 }

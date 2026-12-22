@@ -1,0 +1,31 @@
+# promise: #1763
+# Favorites' icons sit on whole device pixels at their cells' middles, as Arc's do (giladgd's 1x captures, #1763): in a
+# 300 pt sidebar at 3 to 7 tiles per row, every icon starts on a whole pixel and sits at most half a pixel from its
+# cell's middle. The old rule floored the icon in the tile's own points and put it up to a pixel left and blurred.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed windows.json {"sidebarWidth": 301}
+seed sidebar.json {"version":1,"spaceOrder":["F0F0F000-0000-0000-0001-000000000001"],"spaces":[{"id":"F0F0F000-0000-0000-0001-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"F0F0F000-0000-0000-0011-000000000001","pinnedContainerID":"F0F0F000-0000-0000-0012-000000000001","todayContainerID":"F0F0F000-0000-0000-0013-000000000001","createdAt":"2026-12-08T08:00:00Z"}],"items":[{"id":"F0F0F000-0000-0000-0011-000000000001","children":["F0F0F000-0000-0000-0099-000000000001","F0F0F000-0000-0000-0099-000000000002","F0F0F000-0000-0000-0099-000000000003","F0F0F000-0000-0000-0099-000000000004","F0F0F000-0000-0000-0099-000000000005","F0F0F000-0000-0000-0099-000000000006","F0F0F000-0000-0000-0099-000000000007"],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"F0F0F000-0000-0000-0001-000000000001"}}}}},{"id":"F0F0F000-0000-0000-0012-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"F0F0F000-0000-0000-0001-000000000001"}}}}},{"id":"F0F0F000-0000-0000-0013-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"F0F0F000-0000-0000-0001-000000000001"}}}}},{"id":"F0F0F000-0000-0000-0099-000000000001","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav1","savedTitle":"Fav 1"}}}},{"id":"F0F0F000-0000-0000-0099-000000000002","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav2","savedTitle":"Fav 2"}}}},{"id":"F0F0F000-0000-0000-0099-000000000003","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav3","savedTitle":"Fav 3"}}}},{"id":"F0F0F000-0000-0000-0099-000000000004","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav4","savedTitle":"Fav 4"}}}},{"id":"F0F0F000-0000-0000-0099-000000000005","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav5","savedTitle":"Fav 5"}}}},{"id":"F0F0F000-0000-0000-0099-000000000006","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav6","savedTitle":"Fav 6"}}}},{"id":"F0F0F000-0000-0000-0099-000000000007","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav7","savedTitle":"Fav 7"}}}}]}
+cra://debug?windowSize=1280x800
+wait 3
+cra://debug?favoritesPerRow=4
+wait 1
+cra://debug?favoritesIcons=row4
+expect-log favorites icons row4: pixels=7/7 off=0\.([0-4][0-9]|50)$
+cra://debug?favoritesPerRow=3
+wait 1
+cra://debug?favoritesIcons=row3
+expect-log favorites icons row3: pixels=7/7 off=0\.([0-4][0-9]|50)$
+cra://debug?favoritesPerRow=5
+wait 1
+cra://debug?favoritesIcons=row5
+expect-log favorites icons row5: pixels=7/7 off=0\.([0-4][0-9]|50)$
+cra://debug?favoritesPerRow=6
+wait 1
+cra://debug?favoritesIcons=row6
+expect-log favorites icons row6: pixels=7/7 off=0\.([0-4][0-9]|50)$
+cra://debug?favoritesPerRow=7
+wait 1
+cra://debug?favoritesIcons=row7
+expect-log favorites icons row7: pixels=7/7 off=0\.([0-4][0-9]|50)$
+reject-log fault:

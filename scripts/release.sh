@@ -20,13 +20,8 @@ ARCHS="${CRA_ARCHS:-arm64 x86_64}"
 
 # A release ships an engine with every security fix Chrome stable has shipped: Chromium fixes security bugs only in
 # its newest builds. CRA_ALLOW_OLD_ENGINE=1 ships the pinned one anyway (an urgent fix while the new engine
-# is still building); say so in the release notes. CRA_ENGINE=cef releases on CEF, with CEF's check.
-if [ "${CRA_ENGINE:-chromium}" = cef ]; then
-  if [ "${CRA_ALLOW_OLD_CEF:-}" != 1 ]; then
-    scripts/check-cef-update.sh --check ||
-      { echo "Release stopped: CEF is behind (CRA_ALLOW_OLD_CEF=1 to ship it anyway)" >&2; exit 1; }
-  fi
-elif [ "${CRA_ALLOW_OLD_ENGINE:-}" != 1 ]; then
+# is still building); say so in the release notes.
+if [ "${CRA_ALLOW_OLD_ENGINE:-}" != 1 ]; then
   scripts/check-engine-update.sh --check ||
     { echo "Release stopped: the engine lacks Chrome stable's security fixes (CRA_ALLOW_OLD_ENGINE=1 to ship it anyway)" >&2; exit 1; }
 fi
@@ -146,13 +141,19 @@ for ARCH in $ARCHS; do
   export CRA_STABLE_FEED="$STABLE_DIR/appcast$SUFFIX_LOWER.xml"
   if [ "$CRA_STABLE_VERSION" != "$CRA_VERSION" ]; then
     curl -fsSL -o "$CRA_STABLE_FEED" \
-      "https://github.com/VictorKildahl/cra/releases/download/v$CRA_STABLE_VERSION/appcast$SUFFIX_LOWER.xml"
+      "https://github.com/crabrowser/cra/releases/download/v$CRA_STABLE_VERSION/appcast$SUFFIX_LOWER.xml"
   else
     unset CRA_STABLE_FEED  # this release is Stable itself
   fi
   # Installed copies update from the zip; the appcast must sign the final one.
-  scripts/appcast.sh "build/dist/Cra$SUFFIX.zip" "$APP" "${CRA_RELEASE_NOTES:-}"
+  # A resumed run may have patches left from an earlier attempt.
+  rm -f "build/dist/Cra$SUFFIX-from-"*.delta
+  BASES="${CRA_DELTA_PREV_APPS:-}"
+  if [ -z "$BASES" ] && [ "${CRA_DELTAS:-1}" = 1 ]; then
+    BASES="$(scripts/delta-bases.sh "$STABLE_DIR/$ARCH" "$SUFFIX")"
+  fi
+  CRA_DELTA_PREV_APPS="$BASES" scripts/appcast.sh "build/dist/Cra$SUFFIX.zip" "$APP" "${CRA_RELEASE_NOTES:-}"
 done
-(cd build/dist && shasum -a 256 Cra*.zip Cra*.dmg > SHA256SUMS.txt)
+(cd build/dist && shopt -s nullglob && shasum -a 256 Cra*.zip Cra*.dmg Cra*.delta > SHA256SUMS.txt)
 echo "Release artifacts in build/dist:"
 ls -la build/dist

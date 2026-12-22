@@ -48,6 +48,16 @@ struct ModelFixtureTests {
         try decoder.decode(T.self, from: encoder.encode(value)) == value
     }
 
+    /// Both files keep string values; an older Cra reads the URL file unchanged and ignores the scripts file.
+    @Test(arguments: ["quick-actions-legacy.json", "quick-actions.json", "quick-action-scripts.json"])
+    func quickActionsLoadAsRecorded(name: String) throws {
+        let (loaded, recorded) = try Self.load(name, as: [String: String].self)
+        #expect(loaded == recorded)
+        #expect(try Self.roundTrips(loaded))
+        let actions = name == "quick-action-scripts.json" ? QuickActions(scripts: loaded) : QuickActions(loaded)
+        #expect((name == "quick-action-scripts.json" ? actions.scripts : actions.destinations) == recorded)
+    }
+
     @Test(arguments: ["sidebar.json", "sidebar-legacy.json", "sidebar-stacked-icon.json", "sidebar-auto-theme.json",
                      "sidebar-plugin-folder.json", "sidebar-image-icon.json", "sidebar-folder-system-symbol.json",
                      "sidebar-folder-emoji.json"])
@@ -235,7 +245,7 @@ struct ModelFixtureTests {
     /// Auto spaces keep both halves through a load (#155). A dark half without its optional fields
     /// gets them off, and one that can't be read is dropped with its space kept: until 0.1.33 either
     /// set the whole sidebar.json aside as corrupt.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/155"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/155"))
     func autoSpacesKeepBothHalves() throws {
         let (loaded, _) = try Self.load("sidebar-auto-theme.json", as: SidebarDocument.self)
         #expect(loaded.spaces.map(\.title) == ["Editor Auto", "Short half", "Broken half"])
@@ -248,7 +258,7 @@ struct ModelFixtureTests {
 
     /// 0.1.31's Edit Space… → Save wrote 🌱 beside an imported space's symbol (#205): the symbol
     /// stays and the emoji goes, so the sidebar draws one icon again.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/205"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/205"))
     func stackedSpaceIconLoadsAsItsSymbol() throws {
         let (loaded, _) = try Self.load("sidebar-stacked-icon.json", as: SidebarDocument.self)
         #expect(loaded.spaces.map(\.emoji) == [""])
@@ -305,7 +315,7 @@ struct ModelFixtureTests {
 
     /// Each window saves its own folders (#1664). A windows.json from before kept one set for all windows at the top level:
     /// each window opens with it, and the top level is still written, for builds from before to read.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1664"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1664"))
     func eachWindowLoadsItsOwnFolders() throws {
         let (loaded, recorded) = try Self.load("windows.json", as: WindowPrefs.self)
         let shared = FolderState(expandedFolders: [UUID(uuidString: "D0000000-0000-0000-0000-000000000002")!],
@@ -322,7 +332,7 @@ struct ModelFixtureTests {
 
     /// A window quit in macOS full screen opens in full screen again. Files from before #426
     /// have no `fullScreen` and open windowed, as they always did.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/426"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/426"))
     func windowsRememberFullScreen() throws {
         let (loaded, recorded) = try Self.load("windows.json", as: WindowPrefs.self)
         #expect(loaded.windows.map(\.fullScreen) == [true, false])
@@ -334,7 +344,7 @@ struct ModelFixtureTests {
 
     /// A new window opens with the sidebar choice made last, as Arc's sidebarViewPreferences.sidebarMode
     /// does (#644). Files from before it carry no choice: the first saved window's sidebar stands in.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/644"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/644"))
     func newWindowsTakeTheLastSidebarChoice() throws {
         let (loaded, recorded) = try Self.load("windows.json", as: WindowPrefs.self)
         #expect(loaded.windows.map(\.sidebarVisible) == [false, true])
@@ -351,7 +361,7 @@ struct ModelFixtureTests {
     /// The profile picked for each site in a Little Window outlives a relaunch, as Arc's
     /// domainToProfilePreferences does. Files from before it pick none, and an unreadable entry costs
     /// only the picks, not the windows.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/768")) func littleWindowSiteProfilesLoadAsRecorded() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/768")) func littleWindowSiteProfilesLoadAsRecorded() throws {
         let (loaded, recorded) = try Self.load("windows.json", as: WindowPrefs.self)
         let work = UUID(uuidString: "C0000000-0000-0000-0000-000000000001")!
         #expect(loaded.siteProfiles.profile(for: "https://www.youtube.com/watch") == RememberedProfile(id: work))
@@ -374,6 +384,52 @@ struct ModelFixtureTests {
         let saved = try #require(JSONSerialization.jsonObject(with: Self.encoder.encode(loaded)) as? [String: Any])
         let file = try #require(JSONSerialization.jsonObject(with: Self.data("recorded", "sync-history.json")) as? [String: Any])
         #expect(NSDictionary(dictionary: saved).isEqual(to: file))
+    }
+
+    /// sync.json as Cra before Sync through CloudKit reads it (SettingsSyncService.State, Cra 0.1.71): synthesized,
+    /// so it ignores keys it doesn't know.
+    private struct OlderSyncState: Decodable {
+        enum Location: Decodable, Equatable {
+            case iCloud
+            case folder(String)
+        }
+        var location: Location?
+        var lastApplied: SyncManifest?
+        var lastWritten: SyncManifest?
+        var devices: [String] = []
+        var phonePins: [String: Date]?
+    }
+
+    /// GitHub #1670: Settings ▸ Sync ▸ "Sync through CloudKit" is per Mac, so it's saved in sync.json (which never
+    /// syncs), not settings.json, as an optional key: there only while on, and an older Cra reading the file still finds
+    /// its location and last bundle. A sync.json from before the switch loads with it off and saves as it was.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
+    func syncStateLoadsAsRecordedWithTheCloudKitSwitch() throws {
+        let (loaded, recorded) = try Self.load("sync.json", as: SyncState.self)
+        #expect(loaded == recorded)
+        #expect(loaded.cloudKit == true && loaded.throughCloudKit)
+        #expect(loaded.location == .iCloud && loaded.devices == ["MacBook Air"] && loaded.lastWritten?.device == "Studio")
+        #expect(loaded.phonePinsHandled.keys.map(\.uuidString) == ["E1000000-0000-0000-0000-000000000001"])
+        #expect(try Self.roundTrips(loaded))
+        let saved = try #require(JSONSerialization.jsonObject(with: Self.encoder.encode(loaded)) as? [String: Any])
+        let file = try #require(JSONSerialization.jsonObject(with: Self.data("recorded", "sync.json")) as? [String: Any])
+        #expect(NSDictionary(dictionary: saved).isEqual(to: file))
+
+        let older = try Self.decoder.decode(OlderSyncState.self, from: Self.encoder.encode(loaded))
+        #expect(older.location == .iCloud && older.lastWritten == loaded.lastWritten && older.devices == loaded.devices,
+                "an older Cra reads the file the switch is saved in")
+
+        let (legacy, legacyRecorded) = try Self.load("sync-legacy.json", as: SyncState.self)
+        #expect(legacy == legacyRecorded && legacy.cloudKit == nil && !legacy.throughCloudKit, "a file from before the switch: off")
+        #expect(legacy.location == .folder("/Users/someone/Dropbox"))
+        let legacySaved = try #require(JSONSerialization.jsonObject(with: Self.encoder.encode(legacy)) as? [String: Any])
+        #expect(legacySaved["cloudKit"] == nil, "off is saved as no key, so the file is as an older Cra wrote it")
+        let legacyFile = try #require(JSONSerialization.jsonObject(with: Self.data("recorded", "sync-legacy.json")) as? [String: Any])
+        #expect(NSDictionary(dictionary: legacySaved).isEqual(to: legacyFile))
+
+        var turnedOff = loaded
+        turnedOff.throughCloudKit = false
+        #expect(turnedOff.cloudKit == nil, "turned off, the key goes")
     }
 
     /// Since easels sync, each bundle in sync-history.json keeps its easels (without pictures), what
@@ -411,7 +467,7 @@ struct ModelFixtureTests {
     /// keybindings.json with priorities (#374): each action's on its chords, kept as written; a value
     /// this Cra doesn't know ("askEveryTime" on reload) loads as the default and is dropped on save.
     /// Cra from before the priorities reads the same shortcuts from it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/374"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/374"))
     func keybindingsPrioritiesLoadAsRecorded() throws {
         let input = try Self.data("input", "keybindings-priority.json")
         let loaded = try Self.decoder.decode(KeyBindingOverrides.self, from: input)
@@ -473,7 +529,7 @@ struct ModelFixtureTests {
         #expect(registration.dueDate() == registration.lastCheckedAt?.addingTimeInterval(1200), "three failures: 20 minutes")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/107"), arguments: ["pinned-extensions.json", "pinned-extensions-profiles.json"])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/107"), arguments: ["pinned-extensions.json", "pinned-extensions-profiles.json"])
     func pinnedExtensionsLoadAsRecorded(name: String) throws {
         let (loaded, recorded) = try Self.load(name, as: PinnedExtensions.self)
         #expect(loaded == recorded)
@@ -496,7 +552,7 @@ struct ModelFixtureTests {
     }
 
     /// web-store-refused.json (#491): the Web Store copies the store refused, by profile.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/491"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/491"))
     func webStoreRefusalsLoadAsRecorded() throws {
         let (loaded, recorded) = try Self.load("web-store-refused.json", as: WebStoreRefusals.self)
         #expect(loaded == recorded)
@@ -520,7 +576,7 @@ struct ModelFixtureTests {
 
     /// shared-extensions.json (discussion #595): the shared extensions, the profiles each was taken out of, and the
     /// uninstalls a profile still owes.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595"))
     func sharedExtensionsLoadAsRecorded() throws {
         let (loaded, recorded) = try Self.load("shared-extensions.json", as: SharedExtensions.self)
         #expect(loaded == recorded)
@@ -534,7 +590,7 @@ struct ModelFixtureTests {
 
     /// shared-extensions.json after discussion #595's follow-up: an opt-in share (its profiles, the profile whose data
     /// it uses, switched off) beside a share from before (every profile but the excluded), which keeps its shape.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595"))
     func optInSharedExtensionsLoadAsRecorded() throws {
         let (loaded, recorded) = try Self.load("shared-extensions-opt-in.json", as: SharedExtensions.self)
         #expect(loaded == recorded)
@@ -549,7 +605,7 @@ struct ModelFixtureTests {
 
     /// imported-browsers.json (#757): the browsers imported from, whose own folders Cra may read
     /// at launch; a browser listed twice loads once, and it saves as a plain array.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/757"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/757"))
     func importedBrowsersLoadAsRecorded() throws {
         let (loaded, recorded) = try Self.load("imported-browsers.json", as: ImportedBrowsers.self)
         #expect(loaded == recorded)
@@ -560,7 +616,7 @@ struct ModelFixtureTests {
 
     /// mcp.json (Settings ▸ AI ▸ Agents): a file from before Discussion #1183 has no `profiles` and keeps All profiles; a
     /// limited one keeps its list, each profile once, and drops the remembered selection, which only All profiles keeps.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1183"), arguments: ["mcp.json", "mcp-profiles.json"])
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1183"), arguments: ["mcp.json", "mcp-profiles.json"])
     func mcpSettingsLoadAsRecorded(name: String) throws {
         let (loaded, recorded) = try Self.load(name, as: MCPSettings.self)
         #expect(loaded == recorded)
@@ -571,7 +627,7 @@ struct ModelFixtureTests {
 
     /// mcp.json saved with Ring around the icon (0.1.64, 0.1.65) loads with Glow around the row, which replaced it, and
     /// saves it as "glow" (Discussion #1227).
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1227"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1227"))
     func mcpSettingsWithTheRingLoadWithTheGlow() throws {
         let (loaded, recorded) = try Self.load("mcp-ring.json", as: MCPSettings.self)
         #expect(loaded == recorded)
@@ -579,7 +635,7 @@ struct ModelFixtureTests {
         #expect(try loaded.encoded() == Self.data("recorded", "mcp-ring.json").dropLast())
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1361"))
     func damagedMCPSettingsKeepTheReadableAnswers() throws {
         let (loaded, recorded) = try Self.load("mcp-damaged.json", as: MCPSettings.self)
         #expect(loaded == recorded)

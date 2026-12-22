@@ -17,10 +17,12 @@ final class MediaPreviewController {
     var isShown: Bool { overlay != nil }
 
     /// `thumbnail` is where the picked picture is drawn, in screen points.
-    func show(_ files: [MediaLibrary.File], at index: Int, from thumbnail: NSRect?, over parent: NSWindow) {
+    func show(_ files: [MediaLibrary.File], at index: Int, from thumbnail: NSRect?, over parent: NSWindow,
+              currentThumbnail: @escaping () -> NSRect?) {
         guard files.indices.contains(index) else { return }
         overlay?.close(animated: false)
-        let o = MediaPreviewOverlay(parent: parent, files: files, index: index, thumbnail: thumbnail) { [weak self] in self?.overlay = nil }
+        let o = MediaPreviewOverlay(parent: parent, files: files, index: index, thumbnail: thumbnail,
+                                    currentThumbnail: currentThumbnail) { [weak self] in self?.overlay = nil }
         overlay = o
         o.open()
         CraLog.note("media preview opens \(files[index].name)")
@@ -34,6 +36,7 @@ private final class MediaPreviewOverlay: NSWindow {
     private var files: [MediaLibrary.File]
     private var index: Int
     private let thumbnail: NSRect?
+    private let currentThumbnail: () -> NSRect?
     private let openedAt: Int
     private let onClose: () -> Void
     private let root = OverlayRoot()
@@ -42,11 +45,13 @@ private final class MediaPreviewOverlay: NSWindow {
     /// The preview's keys, whichever window AppKit keeps key (a child panel isn't always made key).
     private var keys: Any?
 
-    init(parent: NSWindow, files: [MediaLibrary.File], index: Int, thumbnail: NSRect?, onClose: @escaping () -> Void) {
+    init(parent: NSWindow, files: [MediaLibrary.File], index: Int, thumbnail: NSRect?,
+         currentThumbnail: @escaping () -> NSRect?, onClose: @escaping () -> Void) {
         hostWindow = parent
         self.files = files
         self.index = index
         self.thumbnail = thumbnail
+        self.currentThumbnail = currentThumbnail
         openedAt = index
         self.onClose = onClose
         super.init(contentRect: parent.frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -65,7 +70,7 @@ private final class MediaPreviewOverlay: NSWindow {
         panel.onOpenInApp = { [weak self] in self?.openInApp() }
         panel.onMenu = { [weak self] in self?.fileMenu(at: $0) }
         layoutPanel()
-        panel.show(files[index], canBack: index > 0, canForward: index < files.count - 1)
+        panel.show(files[index], canBack: index > 0, canForward: index < files.count - 1, thumbnailSize: thumbnail?.size)
     }
 
     override var canBecomeKey: Bool { true }
@@ -80,10 +85,12 @@ private final class MediaPreviewOverlay: NSWindow {
 
     func open() {
         guard let parent = hostWindow else { return }
+        root.layoutSubtreeIfNeeded()
         parent.addChildWindow(self, ordered: .above)
-        makeKeyAndOrderFront(nil)
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard let self, !self.closing, e.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return e }
+            guard let self, !self.closing else { return e }
+            if Self.copyKey.matches(e) { self.copyFile(); return nil }
+            guard e.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return e }
             return self.handle(e) ? nil : e
         }
         let reduce = ReduceMotion.isOn
@@ -95,16 +102,18 @@ private final class MediaPreviewOverlay: NSWindow {
         dim.duration = MediaPreview.openDuration
         dim.timingFunction = timing
         root.layer?.add(dim, forKey: "dim")
-        guard let layer = panel.layer else { return }
-        let from = reduce ? nil : startTransform()
+        guard let layer = panel.layer else { makeKeyAndOrderFront(nil); return }
+        let from = reduce ? nil : thumbnailTransform(to: thumbnail)
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = from == nil ? 0 : 0.6
         fade.toValue = 1
+        fade.duration = MediaPreview.openDuration
         var animations: [CAAnimation] = [fade]
         if let from {
             let grow = CABasicAnimation(keyPath: "transform")
             grow.fromValue = NSValue(caTransform3D: from)
             grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+            grow.duration = MediaPreview.openDuration
             animations.append(grow)
         }
         let group = CAAnimationGroup()
@@ -112,24 +121,18 @@ private final class MediaPreviewOverlay: NSWindow {
         group.duration = MediaPreview.openDuration
         group.timingFunction = timing
         layer.add(group, forKey: "open")
+        makeKeyAndOrderFront(nil)
     }
 
     /// The panel scaled and moved so its picture lies on the picked thumbnail (Arc grows it from there).
-    private func startTransform() -> CATransform3D? {
-        guard let thumb = thumbnail, index == openedAt, let layer = panel.layer else { return nil }
-        let local = NSRect(origin: NSPoint(x: thumb.minX - frame.minX, y: thumb.minY - frame.minY), size: thumb.size)
-        let media = panel.mediaFrameInRoot()
-        guard media.width > 0, local.width > 0 else { return nil }
-        let s = local.width / media.width
-        // The layer scales about its centre (anchor 0.5, 0.5).
-        layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-        layer.position = CGPoint(x: panel.frame.midX, y: panel.frame.midY)
-        let pc = CGPoint(x: panel.frame.midX, y: panel.frame.midY)
-        // Where the picture's centre lands after scaling about the panel's centre, then the shift onto the thumbnail.
-        let scaledMedia = CGPoint(x: pc.x + (media.midX - pc.x) * s, y: pc.y + (media.midY - pc.y) * s)
-        var t = CATransform3DMakeTranslation(local.midX - scaledMedia.x, local.midY - scaledMedia.y, 0)
-        t = CATransform3DScale(t, s, s, 1)
-        return t
+    private func thumbnailTransform(to thumbnail: NSRect?) -> CATransform3D? {
+        guard let thumb = thumbnail, let layer = panel.layer else { return nil }
+        let local = root.convert(convertFromScreen(thumb), from: nil)
+        // AppKit owns this view's layer geometry. Its anchor must also be the pivot of the animation.
+        let anchor = CGPoint(x: panel.frame.minX + panel.frame.width * layer.anchorPoint.x,
+                             y: panel.frame.minY + panel.frame.height * layer.anchorPoint.y)
+        return MediaPreview.thumbnailTransform(from: panel.mediaFrameInRoot(), to: local, around: anchor)
+            .map(CATransform3DMakeAffineTransform)
     }
 
     func close(animated: Bool) {
@@ -149,23 +152,53 @@ private final class MediaPreviewOverlay: NSWindow {
         let c = MediaPreview.curve
         CATransaction.begin()
         CATransaction.setCompletionBlock(finish)
-        let back = ReduceMotion.isOn ? nil : startTransform()
+        let reduce = ReduceMotion.isOn
+        let back = reduce || index != openedAt ? nil : thumbnailTransform(to: currentThumbnail())
+        let duration = MediaPreview.closeDuration
+        // Give the picture time at the exact thumbnail size before handing off to the grid.
+        let travel = back == nil ? duration : duration * 0.8
+        let timing = CAMediaTimingFunction(controlPoints: 0.4, 0, c.2, c.3)
         let shrink = CABasicAnimation(keyPath: "transform")
-        shrink.toValue = NSValue(caTransform3D: back ?? CATransform3DMakeScale(0.96, 0.96, 1))
+        shrink.fromValue = NSValue(caTransform3D: layer.presentation()?.transform ?? CATransform3DIdentity)
+        shrink.toValue = NSValue(caTransform3D: back ?? (reduce ? CATransform3DIdentity : CATransform3DMakeScale(0.96, 0.96, 1)))
+        shrink.duration = travel
+        shrink.timingFunction = timing
+        shrink.fillMode = .forwards
+        shrink.isRemovedOnCompletion = false
         let fade = CABasicAnimation(keyPath: "opacity")
-        fade.toValue = back == nil ? 0 : 0.4
+        fade.fromValue = layer.presentation()?.opacity ?? layer.opacity
+        fade.toValue = 0
+        fade.beginTime = back == nil ? 0 : travel
+        fade.duration = back == nil ? duration : duration - travel
+        fade.fillMode = .both
+        fade.isRemovedOnCompletion = false
+        layer.removeAnimation(forKey: "open")
         let group = CAAnimationGroup()
         group.animations = [shrink, fade]
-        group.duration = MediaPreview.closeDuration
-        group.timingFunction = CAMediaTimingFunction(controlPoints: 0.4, 0, c.2, c.3)
+        group.duration = duration
         group.fillMode = .forwards
         group.isRemovedOnCompletion = false
         layer.add(group, forKey: "close")
+        if back != nil {
+            // The thumbnail has only the picture. Trim away the stretched panel around it on the return.
+            let mask = CAShapeLayer()
+            mask.frame = layer.bounds
+            let media = panel.mediaFrameInRoot().offsetBy(dx: -panel.frame.minX, dy: -panel.frame.minY)
+            mask.path = CGPath(rect: media, transform: nil)
+            layer.mask = mask
+            let crop = CABasicAnimation(keyPath: "path")
+            crop.fromValue = CGPath(rect: mask.bounds, transform: nil)
+            crop.duration = travel
+            crop.timingFunction = timing
+            mask.add(crop, forKey: "close-crop")
+        }
         let undim = CABasicAnimation(keyPath: "backgroundColor")
+        undim.fromValue = root.layer?.presentation()?.backgroundColor ?? root.layer?.backgroundColor
         undim.toValue = NSColor.black.withAlphaComponent(0).cgColor
         undim.duration = MediaPreview.closeDuration
         undim.fillMode = .forwards
         undim.isRemovedOnCompletion = false
+        root.layer?.removeAnimation(forKey: "dim")
         root.layer?.add(undim, forKey: "undim")
         CATransaction.commit()
     }
@@ -181,6 +214,14 @@ private final class MediaPreviewOverlay: NSWindow {
         let url = URL(fileURLWithPath: files[index].path)
         NSWorkspace.shared.open(url)
         close(animated: true)
+    }
+
+    /// ⌘C copies what the preview shows, as its menu's Copy Image does. It went to the page behind the preview.
+    private static let copyKey = Shortcut("c", .command)
+
+    private func copyFile() {
+        FileCopy.put(URL(fileURLWithPath: files[index].path), on: AppDelegate.pasteboard)
+        CraLog.note("media preview copies its file")
     }
 
     /// The ⋯ menu: Arc's media menu (the tile's right-click), CraCore MediaLibrary.Action.
@@ -236,13 +277,13 @@ private final class MediaPreviewPanel: NSView {
     private let backdrop = CALayer()
     private let wash = CALayer()
     private let header = NSView()
-    private let closeButton = HeaderButton(symbol: "xmark", label: "Close")
-    private let backButton = HeaderButton(symbol: "chevron.left", label: "Previous")
-    private let forwardButton = HeaderButton(symbol: "chevron.right", label: "Next")
+    private let closeButton = HeaderButton(symbol: "xmark", label: L10n.tr("Close"))
+    private let backButton = HeaderButton(symbol: "chevron.left", label: L10n.tr("Previous"))
+    private let forwardButton = HeaderButton(symbol: "chevron.right", label: L10n.tr("Next"))
     private let name = NSTextField(labelWithString: "")
     private let age = NSTextField(labelWithString: "")
-    private let moreButton = HeaderButton(symbol: "ellipsis", label: "More", filled: true)
-    private let openButton = HeaderButton(symbol: "arrow.up.right", label: "Open in Preview", title: "Open in Preview", filled: true)
+    private let moreButton = HeaderButton(symbol: "ellipsis", label: L10n.tr("More"), filled: true)
+    private let openButton = HeaderButton(symbol: "arrow.up.right", label: L10n.tr("Open in Preview"), title: L10n.tr("Open in Preview"), filled: true)
     private let picture = NSImageView()
     private var player: AVPlayerView?
     private var mediaSize = NSSize(width: 4, height: 3)
@@ -284,14 +325,14 @@ private final class MediaPreviewPanel: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ file: MediaLibrary.File, canBack: Bool, canForward: Bool) {
+    func show(_ file: MediaLibrary.File, canBack: Bool, canForward: Bool, thumbnailSize: CGSize? = nil) {
         name.stringValue = file.name
         age.stringValue = MediaPreview.age(file.date, now: Date())
         backButton.isEnabled = canBack
         forwardButton.isEnabled = canForward
         let url = URL(fileURLWithPath: file.path)
-        let app = NSWorkspace.shared.urlForApplication(toOpen: url).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? "Preview"
-        openButton.setTitle("Open in \(app)")
+        let app = NSWorkspace.shared.urlForApplication(toOpen: url).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? L10n.tr("Preview")
+        openButton.setTitle(L10n.tr("Open in \(app)"))
         stop()
         let ext = url.pathExtension.lowercased()
         isVideo = ["mov", "mp4", "m4v"].contains(ext)
@@ -306,13 +347,15 @@ private final class MediaPreviewPanel: NSView {
             addSubview(v)
             player = v
             picture.isHidden = true
-            mediaSize = NSSize(width: 16, height: 9)
-            Task { @MainActor [weak self] in
+            // Until the track is loaded, use the thumbnail's proportions for the entrance.
+            mediaSize = thumbnailSize ?? NSSize(width: 16, height: 9)
+            Task { @MainActor [weak self, weak v] in
                 guard let track = try? await asset.loadTracks(withMediaType: .video).first,
-                      let size = try? await track.load(.naturalSize), let t = try? await track.load(.preferredTransform) else { return }
+                      let size = try? await track.load(.naturalSize), let t = try? await track.load(.preferredTransform),
+                      let self, let v, self.player === v else { return }
                 let r = CGRect(origin: .zero, size: size).applying(t)
-                self?.mediaSize = NSSize(width: abs(r.width), height: abs(r.height))
-                self?.needsLayout = true
+                self.mediaSize = NSSize(width: abs(r.width), height: abs(r.height))
+                self.needsLayout = true
             }
             v.player?.play()
             MediaScanner.shared.thumbnail(file, size: 400) { [weak self] img in self?.setBackdrop(img) }.map(setBackdrop)

@@ -15,4 +15,10 @@ pictures=()
 for f in resources/app-icons/*.png; do pictures+=("$(basename "$f" .png)"); done
 pictures+=($(python3 scripts/make-layered-app-icons.py --list))
 "$T/dock-tile-plugin-tests" "${pictures[@]}"
-[ -z "${CRA_TEST_KEEP:-}" ] || cp "$T/dock-tile-plugin-tests" "$CRA_TEST_KEEP/"
+xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
+  Packages/CraCore/Sources/CraCore/AppIconComposition.swift Packages/CraCore/Sources/CraCore/AppIconBundle.swift \
+  Sources/Cra/Services/AppIconManager.swift Packages/CraCore/Sources/CraCore/L10n*.swift Sources/Cra/Services/ChromiumDockTile.swift \
+  Tests/AppIconDockImageTests.swift \
+  -o "$T/app-icon-dock-image-tests"
+"$T/app-icon-dock-image-tests" resources/app-icons/candy.png
+[ -z "${CRA_TEST_KEEP:-}" ] || cp "$T/dock-tile-plugin-tests" "$T/app-icon-dock-image-tests" "$CRA_TEST_KEEP/"

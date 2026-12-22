@@ -1,0 +1,4 @@
+#406   Packages/CraCore/Tests/CraCoreTests/TodayClearTests.swift::selectedAndPlayingTabsStay  d57f9def4205
+#406   Packages/CraCore/Tests/CraCoreTests/TodayClearTests.swift::splitStaysWhole  e45654607849
+#406   Tests/Scenarios/clear-today-keeps.scenario  669596089ac8
+#406   Tests/StoreTests.swift::clearTodayKeepsSelectedAndPlaying  632d1e0b24a9

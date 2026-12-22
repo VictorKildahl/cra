@@ -5,6 +5,10 @@
 # (#1498), and only a signed build shows macOS's passkey prompt; this line, or "closed by Chrome" when Chrome closes
 # its own bubble, says which way it went. The passkey prompt itself keeps the popup (ExtensionPopupFocusTests); a real
 # one from a popup is a line in docs/release-checklist.md.
+# The window taking the keys here is the new window's ⌘T bar in a window of its own (CRA_FLAGS=sidebar=panels): drawn in
+# the browser window, the default since #1927, a test copy behind other apps has no key window then. The same with a
+# Little Window taking the keys: extension-popup-close-reason-little.
+env CRA_FLAGS=sidebar=panels
 budget rss=900 stalls50=10
 cra://debug?installExtension=${FIXTURES}/Extension
 relaunch

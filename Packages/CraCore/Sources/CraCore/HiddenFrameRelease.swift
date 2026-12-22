@@ -10,7 +10,7 @@ import Foundation
 /// window instead, so nothing keeps it. A window that draws once after the eviction releases it.
 public enum HiddenFrameRelease {
     /// Chromium's baseline saved-frame cap (FrameEvictionManager: 5). Cra turns off its doubling with
-    /// plenty of memory (ScalableFrameEviction, CraCEF.mm): the five tabs used last are the ones tab
+    /// plenty of memory (ScalableFrameEviction, engine/chromium/cra/bridge.mm): the five tabs used last are the ones tab
     /// freezing keeps running, and each saved frame held ~15 MB of GPU memory. A tab further back
     /// draws its page again when shown.
     public static let savedFrames = 5

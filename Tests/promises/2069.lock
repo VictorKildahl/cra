@@ -1,0 +1,4 @@
+#2069  Packages/CraCore/Tests/CraCoreTests/ReopenWindowTests.swift::onlyAShownWindowCountsAsOnScreen  7739cf193beb
+#2069  Packages/CraCore/Tests/CraCoreTests/ReopenWindowTests.swift::withNothingOnScreenTheMinimizedWindowComesBack  92b9edf47ce4
+#2069  Tests/Scenarios/reopen-app-delegate-kept.scenario  088fa8bcfb29
+#2069  Tests/Scenarios/reopen-dock-minimized-web-app.scenario  dcd84e83610c

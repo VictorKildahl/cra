@@ -1,5 +1,6 @@
 import AppKit
-import CraCEF
+import CoreImage
+import CraEngine
 import WebKit
 
 /// A page drawn by the Mac's WebKit instead of Chromium, for the sites in ProtectedMediaSites:
@@ -8,7 +9,7 @@ import WebKit
 ///
 /// It is a CraBrowser, so BrowserManager, split view, Little Windows, Peek, tab sleeping, the
 /// tab switcher, the sidebar player and Picture in Picture drive it exactly like a Chromium page:
-/// it hosts like Alloy (its view in `containerView`, no `hostWindow`), sends the same delegate
+/// it hosts embedded, as the engine's pages do (its view in `containerView`, no `hostWindow`), sends the same delegate
 /// callbacks, and answers the few DevTools Protocol methods Cra calls (`sendDevToolsMethod`) from
 /// WebKit's own API. What WebKit can't do answers an error, and each caller already has a path
 /// for that (a page Chromium can't discard closes instead, for one).
@@ -43,15 +44,42 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     private var capturing = false
     /// Muted before the web view existed (a popup host's): applied in makeWebView (#387).
     private var audioMuted = false
+    private var mediaSuspended = false
     private let resume: (url: String, seconds: Double)?
     /// The service this page opened for ("Spotify"), kept while it signs in elsewhere: what the
     /// toast, the Site Control Center and the dimmed extension buttons name (PageEngines).
     var serviceName = ""
     /// WebKit took the page to its own fullscreen window (Chromium's fullscreen is Cra's window).
     private(set) var isContentFullscreen = false
+    /// WebKit's own full-screen window while the page is in it: the web view's window once it isn't the tab's (#1651).
+    var ownFullscreenWindow: NSWindow? {
+        guard let w = webView?.window, w !== containerView.window else { return nil }
+        return w
+    }
+    /// The WebKit window whose bar has Cra's backing, to take it out as WebKit leaves.
+    private weak var backedFullscreenWindow: NSWindow?
+
+    /// The bar macOS slides down over WebKit's own full-screen window gets the opaque backing behind the lights that
+    /// Cra's windows get, once WebKit is all the way in, and loses it as WebKit starts out (#1651).
+    private func updateFullscreenBar(_ web: WKWebView) {
+        if FullScreenTitleBar.backed(webKitFullscreen: Self.fullscreenState(web)), let w = ownFullscreenWindow {
+            FullScreenTitleBarBacking.update(w, backed: true)
+            backedFullscreenWindow = w
+        } else if let w = backedFullscreenWindow {
+            FullScreenTitleBarBacking.update(w, backed: false)
+            backedFullscreenWindow = nil
+        }
+    }
     private var inPictureInPicture = false
     private var pictureInPicturePlaying = false
-    private var hoverURL = ""
+    /// The link under the pointer, as the page's frames report it.
+    private var hover = FrameLinkHover()
+    /// Only a scripted Cra (scenarios, CRA_COMMAND_FILE) logs each frame's report: link-preview-frame reads where a
+    /// pointer's link stopped, in no frame's script, in its report, or after it (#1771).
+    private static let logsHover = ProcessInfo.processInfo.environment["CRA_COMMAND_FILE"] != nil
+    /// Whether the link under the pointer is in a frame below the top one, where a plain click loads in that frame
+    /// (decidePolicyFor's PeekTrigger.webKitAsks, LinkPreview.Surface.webKitFrame).
+    var linkInFrame: Bool { hover.inFrame }
     /// Page.getNavigationHistory's entry ids for this page's back-forward items (#416).
     private var historyIDs: [ObjectIdentifier: Int] = [:]
     private var historyItems: [Int: WKBackForwardListItem] = [:]
@@ -63,6 +91,9 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     private var messages: ScriptMessageProxy?
     /// The ad-blocking lists in the page now (WebKitContentBlocking).
     private var installedRules: [WKContentRuleList] = []
+    /// Held initial navigation while WebKitContentBlocking loads or compiles its first lists.
+    private var awaitingInitialRules = false
+    private var heldInteractionState: Data?
     /// ProtectedVideoHandoff's seek, kept for the page's scripts when they are installed again.
     private var resumeScript: String?
     /// Downloads in flight, with their info for the sidebar.
@@ -96,18 +127,33 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         if let url {
             MainActor.assumeIsolated {
                 makeWebView(configuration: nil)
-                if let interactionState, !incognito {
-                    webView?.interactionState = interactionState
-                }
-                let list = webView?.backForwardList
-                let count = list?.currentItem == nil ? 0 : (list?.backList.count ?? 0) + 1 + (list?.forwardList.count ?? 0)
-                if count == 0 { load(url) }
-                // Reported once the page is its tab's (BrowserManager registers it after init).
-                if interactionState != nil {
-                    DispatchQueue.main.async { [weak self] in
-                        guard let self else { return }
-                        self.delegate?.browser?(self, didRestoreHistoryEntries: count, error: count > 0 ? nil : "WebKit couldn't read it")
-                    }
+                startInitialLoad(url: url, interactionState: interactionState)
+            }
+        }
+    }
+
+    @MainActor
+    private func startInitialLoad(url: String, interactionState: Data?) {
+        let initialState = incognitoPage ? nil : interactionState
+        awaitingInitialRules = true
+        heldInteractionState = initialState
+        WebKitContentBlocking.shared.whenReadyForFirstLoad(for: URL(string: url)) { [weak self] in
+            guard let self, !self.closed, self.awaitingInitialRules else { return }
+            self.awaitingInitialRules = false
+            let state = self.heldInteractionState
+            self.heldInteractionState = nil
+            self.applyContentRules(for: URL(string: self.pendingURL))
+            if let state {
+                self.webView?.interactionState = state
+            }
+            let list = self.webView?.backForwardList
+            let count = list?.currentItem == nil ? 0 : (list?.backList.count ?? 0) + 1 + (list?.forwardList.count ?? 0)
+            if count == 0 { self.load(self.pendingURL) }
+            // Reported once the page is its tab's (BrowserManager registers it after init).
+            if interactionState != nil {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, !self.closed else { return }
+                    self.delegate?.browser?(self, didRestoreHistoryEntries: count, error: count > 0 ? nil : "WebKit couldn't read it")
                 }
             }
         }
@@ -124,6 +170,39 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         }
     }
     @MainActor private static let live = NSHashTable<WebKitBrowser>.weakObjects()
+    @MainActor private static var launchMediaGuard = LaunchMediaGuard(launch: .opened)
+    @MainActor private static var launchMediaObserver: NSObjectProtocol?
+
+    @MainActor
+    static func configureLaunchMediaGuard(for launch: LaunchStart.Launch) {
+        if let observer = launchMediaObserver {
+            NotificationCenter.default.removeObserver(observer)
+            launchMediaObserver = nil
+        }
+        launchMediaGuard = LaunchMediaGuard(launch: launch)
+        guard launchMediaGuard.isArmed else { return }
+        launchMediaObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                launchMediaGuard.appBecameActive()
+                if let observer = launchMediaObserver {
+                    NotificationCenter.default.removeObserver(observer)
+                    launchMediaObserver = nil
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func releaseMediaSuspension() {
+        guard mediaSuspended, let web = webView, !closed else { return }
+        mediaSuspended = false
+        web.setAllMediaPlaybackSuspended(false)
+        CraLog.note("webkit media: resumed after user interaction")
+    }
 
     @MainActor private func applyPageAppearance() {
         webView?.appearance = NSAppearance(named: Self.pagesDark ? .darkAqua : .aqua)
@@ -131,7 +210,10 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
 
     /// The back and forward list as WKWebView saves it (PageHistory), nil before there is a page.
     var savedInteractionState: Data? {
-        MainActor.assumeIsolated { webView?.backForwardList.currentItem == nil ? nil : webView?.interactionState as? Data }
+        MainActor.assumeIsolated {
+            if let heldInteractionState { return heldInteractionState }
+            return webView?.backForwardList.currentItem == nil ? nil : webView?.interactionState as? Data
+        }
     }
 
     override convenience init(frame: NSRect, url: String?, delegate: CraBrowserDelegate?) {
@@ -157,11 +239,11 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             resumeScript = ProtectedVideoHandoff.seekScript(url: resume.url, seconds: resume.seconds, until: until)
         }
         addUserScripts(to: content)
-        // Ad blocking (WebKitContentBlocking): the lists go in before the first load; each main-frame navigation
-        // decides again for its site (decidePolicyFor).
+        // Ad blocking (WebKitContentBlocking): register and activate before reading lists so the first WebKit page
+        // starts loading rules before its first load; each main-frame navigation decides again (decidePolicyFor).
+        WebKitContentBlocking.shared.register(self)
         installedRules = WebKitContentBlocking.shared.lists(for: URL(string: pendingURL))
         installedRules.forEach(content.add)
-        WebKitContentBlocking.shared.register(self)
         let proxy = ScriptMessageProxy(owner: self)
         content.add(proxy, contentWorld: Self.world, name: "cra")
         messages = proxy
@@ -190,6 +272,11 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         applyPageAppearance()
         observe(web)
         if audioMuted { setAudioMuted(true) }
+        if Self.launchMediaGuard.suspendsNewPage(resuming: resume != nil, appIsActive: NSApp?.isActive ?? false) {
+            mediaSuspended = true
+            web.setAllMediaPlaybackSuspended(true)
+            CraLog.note("webkit media: suspended on automatic update launch until user interacts")
+        }
     }
 
     /// The page world's script (PageScript's, with the filter lists' scriptlets, FilterPageScripts) and Cra's world's.
@@ -283,7 +370,10 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
                 MainActor.assumeIsolated { self?.reportCapture() }
             },
             web.observe(\.fullscreenState, options: [.new]) { [weak self] web, _ in
-                MainActor.assumeIsolated { self?.isContentFullscreen = web.fullscreenState != .notInFullscreen }
+                MainActor.assumeIsolated {
+                    self?.isContentFullscreen = web.fullscreenState != .notInFullscreen
+                    self?.updateFullscreenBar(web)
+                }
             },
         ]
         // WebKit's own "playing audio" (Safari's tab speaker), when this macOS has it; the
@@ -331,7 +421,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     /// (`audibleHold`), and they make a card (the Chromium engine's own pages default to uncontrollable).
     override var hasUncontrollableSound: Bool { false }
 
-    /// Once per change of the three, as CEF's OnLoadingStateChange (each of them is observed).
+    /// Once per change of the three, as the bridge reports a Chromium page's (each of them is observed).
     @MainActor
     private func reportLoading() {
         guard let web = webView, !closed else { return }
@@ -390,6 +480,10 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         guard let web = webView else { pendingURL = url; return }
         failedURL = nil
         pendingURL = url
+        if awaitingInitialRules {
+            heldInteractionState = nil
+            return
+        }
         guard let u = SerializedURL.parse(url) else { return }
         web.load(URLRequest(url: u))
     }
@@ -432,6 +526,15 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         // goes ahead here (not a link that opens in a new tab, a Peek or a split).
         let mainFrame = action.targetFrame?.isMainFrame ?? true
         let allow = { [weak self] in
+            // Only a temporary WebKit page hands an ordinary link back to the normal engine.
+            // Keep form submissions, popups and subframes in WebKit with their original requests.
+            if let self, action.targetFrame?.isMainFrame == true, action.navigationType == .linkActivated,
+               action.request.httpMethod == "GET", ["http", "https"].contains(scheme),
+               let manager = self.delegate as? BrowserManager, let tab = manager.tabID(of: self),
+               PageEngines.overrides.engine(tab: tab, url: self.currentURL) == .webKit,
+               manager.browser(self, handsOffNavigationToURL: url.absoluteString, method: "GET") {
+                return decisionHandler(.cancel, preferences)
+            }
             if mainFrame, ["http", "https"].contains(scheme) { self?.applyContentRules(for: url) }
             decisionHandler(.allow, preferences)
         }
@@ -443,12 +546,14 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             openLinkTab(s, inBackground: !mods.contains(.shift))
             return decisionHandler(.cancel, preferences)
         }
-        guard mainFrame else { return allow() }
+        // A frame's link loads in its frame, but a ⇧-click there peeks as in the top frame (#1771).
+        guard PeekTrigger.webKitAsks(s, mainFrame: mainFrame, shiftClick: mods.contains(.shift)) else { return allow() }
         // Arc's Peek, and Shift-click (Chrome's new window).
         if delegate?.browser?(self, opensPeekForURL: s, shiftClick: mods.contains(.shift), newTab: false) == true {
             return decisionHandler(.cancel, preferences)
         }
-        if mods.contains(.shift) {
+        // A ⇧-click that doesn't peek: a tab in front from the top frame; a frame's loads in the frame, as before.
+        if PeekTrigger.webKitOpensTabInFront(mainFrame: mainFrame, shiftClick: mods.contains(.shift)) {
             openLinkTab(s, inBackground: false)
             return decisionHandler(.cancel, preferences)
         }
@@ -481,6 +586,8 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         appRedirects.pageLoaded()
         setCommitted(true)
+        // The new page took every frame's link with it, whether or not their scripts' pagehide got here.
+        if let url = hover.pageCommitted() { delegate?.browser(self, didChangeStatusMessage: url) }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -888,9 +995,12 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             pictureInPicturePlaying = on
             delegate?.browser?(self, didChangePictureInPicturePlayback: on)
         case "hover":
-            let url = m["url"] as? String ?? ""
-            guard url != hoverURL else { return }
-            hoverURL = url
+            let link = m["url"] as? String ?? "", frame = m["f"] as? String ?? "", top = m["top"] as? Bool == true
+            let url = hover.report(link, frame: frame, top: top)
+            if Self.logsHover {
+                CraLog.note("webkit hover \(top ? "top" : "frame") \(frame): \(link.isEmpty ? "none" : link) → \(url == nil ? "kept" : "sent")")
+            }
+            guard let url else { return }
             delegate?.browser(self, didChangeStatusMessage: url)
         case "colors":
             if let bg = m["bg"] as? String { delegate?.browser?(self, didReportBackgroundColor: bg) }
@@ -918,14 +1028,26 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
       }, true);
       addEventListener('enterpictureinpicture', e => post({ t: 'pip', on: true, playing: !e.target.paused }), true);
       addEventListener('leavepictureinpicture', () => post({ t: 'pip', on: false }), true);
-      if (window.top === window) {
+      {
+        // Every frame reports the link under the pointer in it, as Chromium's frames do; `f` names the frame, whose ""
+        // clears only its own link (FrameLinkHover), and `top` says whether it is the top one, where a ⇧-click peeks.
+        // Only the top frame did, so a link in a frame showed no preview (#1771).
+        const f = Math.random().toString(36).slice(2), top = window === window.top;
         let last = '';
+        const hover = url => { if (url !== last) { last = url; post({ t: 'hover', url, f, top }); } };
+        // The pointer's own events only (isTrusted): a page's script, a frame from another site's too, can fire a
+        // mouseover on any link of its own, which would take the preview from the link the pointer is on.
         addEventListener('mouseover', e => {
+          if (!e.isTrusted) return;
           const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
-          const url = a ? a.href : '';
-          if (url !== last) { last = url; post({ t: 'hover', url }); }
+          hover(a ? a.href : '');
         }, true);
-        document.addEventListener('mouseleave', () => { if (last) { last = ''; post({ t: 'hover', url: '' }); } });
+        // Out of this frame's page: into its parent's or another frame's, or out of the window.
+        addEventListener('mouseout', e => { if (e.isTrusted && !e.relatedTarget) hover(''); }, true);
+        document.addEventListener('mouseleave', e => { if (e.isTrusted) hover(''); });
+        // The frame's page goes (a link clicked in it loads in the frame): no mouseout says its link went with it, and
+        // the next page's script starts with none.
+        addEventListener('pagehide', e => { if (e.isTrusted) hover(''); }, true);
       }
     })();
     """
@@ -982,6 +1104,23 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
                 }
             }.resume()
         }
+    }
+
+    /// The island player's artwork for this page (#2045): a WebKit page has no DevTools session to load it through, so
+    /// it is fetched as the page's icon is, with no cookies, and kept only as NowPlayingArtworkRoute.accepts says.
+    func fetchArtwork(_ url: URL) async -> Data? {
+        guard NowPlayingArtworkRoute.route(for: url.absoluteString, pageHasDevTools: false) == .direct,
+              let (bytes, response) = try? await Self.iconSession.bytes(from: url),
+              let status = (response as? HTTPURLResponse)?.statusCode,
+              NowPlayingArtworkRoute.accepts(status: status, expected: response.expectedContentLength, received: 1) else { return nil }
+        var data = Data()
+        do {
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count > NowPlayingArtworkRoute.maxBytes { bytes.task.cancel(); return nil }
+            }
+        } catch { return nil }
+        return NowPlayingArtworkRoute.accepts(status: status, expected: response.expectedContentLength, received: data.count) ? data : nil
     }
 
     private static let iconSession: URLSession = {
@@ -1120,7 +1259,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         return (try? JSONSerialization.data(withJSONObject: object)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
     }
 
-    /// Completions come on the main queue, a turn later, as CraCEF's do.
+    /// Completions come on the main queue, a turn later, as CraEngine's do.
     @MainActor
     private func reply(_ completion: @escaping (String?, String?) -> Void, _ result: String?, _ error: String?) {
         DispatchQueue.main.async { result != nil ? completion(result, nil) : completion(nil, error ?? "failed") }
@@ -1178,18 +1317,32 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         let clip = params["clip"] as? [String: Any]
         let encode: (CGImage?) -> Void = { [weak self] image in
             guard let image else { return MainActor.assumeIsolated { self?.reply(completion, nil, "no image") } }
-            let rep = NSBitmapImageRep(cgImage: image)
-            let data = png ? rep.representation(using: .png, properties: [:])
-                : rep.representation(using: .jpeg, properties: [.compressionFactor: quality])
-            let json = data.map { #"{"data":""# + $0.base64EncodedString() + #""}"# }
-            MainActor.assumeIsolated { self?.reply(completion, json, "encoding failed") }
+            guard let self else { return }
+            Task { @MainActor in
+                let json = await Task.detached(priority: .userInitiated) {
+                    let rep = NSBitmapImageRep(cgImage: image)
+                    let data = png ? rep.representation(using: .png, properties: [:])
+                        : rep.representation(using: .jpeg, properties: [.compressionFactor: quality])
+                    return data.map { #"{"data":""# + $0.base64EncodedString() + #""}"# }
+                }.value
+                self.reply(completion, json, "encoding failed")
+            }
         }
         if params["captureBeyondViewport"] as? Bool == true, let clip {
             let rect = NSRect(x: clip["x"] as? Double ?? 0, y: clip["y"] as? Double ?? 0,
                               width: clip["width"] as? Double ?? Double(web.bounds.width), height: clip["height"] as? Double ?? Double(web.bounds.height))
             let config = WKPDFConfiguration()
             config.rect = rect
-            web.createPDF(configuration: config) { r in encode((try? r.get()).flatMap(Self.render(pdf:))) }
+            // A Boost's tint, invert and sliders as the screen shows them (#1857): laid over the PDF only where this
+            // WebKit's PDF leaves CSS filters out. macOS 27's keeps them, and a second pass tinted the page twice.
+            let pdf = { (overlay: [[Double]]?) in
+                web.createPDF(configuration: config) { r in
+                    let page = (try? r.get()).flatMap(Self.render(pdf:))
+                    encode(page.map { image in overlay.flatMap { Self.applying($0, to: image) } ?? image })
+                }
+            }
+            guard let filter = web.url.flatMap({ Self.boostFilter?($0) }) else { pdf(nil); return }
+            PDFFilterProbe.keepsFilters { kept in pdf(kept ? nil : filter) }
             return
         }
         let config = WKSnapshotConfiguration()
@@ -1201,6 +1354,25 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         web.takeSnapshot(with: config) { image, _ in
             encode(image?.cgImage(forProposedRect: nil, context: nil, hints: nil))
         }
+    }
+
+    /// The Boost filter matrix for a page (Boost.filterMatrix), as AppDelegate wires it; nil for none.
+    static var boostFilter: ((URL) -> [[Double]]?)?
+
+    /// `image` through a 3×4 colour matrix on its sRGB values.
+    static func applying(_ m: [[Double]], to image: CGImage) -> CGImage? {
+        guard m.count == 3, m.allSatisfy({ $0.count == 4 }), let srgb = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let filter = CIFilter(name: "CIColorMatrix")
+        filter?.setValue(CIImage(cgImage: image), forKey: kCIInputImageKey)
+        for (key, row) in zip(["inputRVector", "inputGVector", "inputBVector"], m) {
+            filter?.setValue(CIVector(x: row[0], y: row[1], z: row[2], w: 0), forKey: key)
+        }
+        filter?.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
+        filter?.setValue(CIVector(x: m[0][3], y: m[1][3], z: m[2][3], w: 0), forKey: "inputBiasVector")
+        guard let output = filter?.outputImage?.cropped(to: CGRect(x: 0, y: 0, width: image.width, height: image.height)) else { return nil }
+        // Worked in sRGB as WebKit applies the CSS functions, not CoreImage's linear default.
+        let context = CIContext(options: [.workingColorSpace: srgb, .outputColorSpace: srgb])
+        return context.createCGImage(output, from: output.extent, format: .RGBA8, colorSpace: srgb)
     }
 
     /// The first page of a PDF at 2× (Capture's full page).
@@ -1283,6 +1455,8 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         MainActor.assumeIsolated {
             guard !closed else { return }
             closed = true
+            awaitingInitialRules = false
+            heldInteractionState = nil
             audibleOff?.cancel()
             for (_, d) in downloads { d.progress?.invalidate() }
             if let web = webView {
@@ -1301,7 +1475,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
                 takeDown(web)
             }
             webView = nil
-            // Like CEF, -browserDidClose: comes once the page is gone, a turn later.
+            // As for a Chromium page, -browserDidClose: comes once the page is gone, a turn later.
             DispatchQueue.main.async { [self] in delegate?.browserDidClose(self) }
         }
     }
@@ -1446,6 +1620,67 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     }
 }
 
+/// Whether this WebKit's PDF of a page keeps the page's CSS filters, measured once on a hidden page: white under
+/// `filter: invert(1)` comes out black where it does. The WebKit of #1857's report left them out, so Capture Full Page
+/// lays a Boost's filter over the PDF; macOS 27's keeps them (CI's 27.0.1, a 27.3 Mac), and a second pass tinted twice.
+@MainActor
+private final class PDFFilterProbe: NSObject, WKNavigationDelegate {
+    private static var kept: Bool?
+    private static var waiting: [(Bool) -> Void] = []
+    private static var running: (probe: PDFFilterProbe, web: WKWebView)?
+
+    static func keepsFilters(_ done: @escaping (Bool) -> Void) {
+        if let kept { return done(kept) }
+        waiting.append(done)
+        guard running == nil else { return }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 8, height: 8), configuration: config)
+        let probe = PDFFilterProbe()
+        running = (probe, web)
+        web.navigationDelegate = probe
+        web.loadHTMLString("<style>html { background: #fff; filter: invert(1) }</style>", baseURL: nil)
+        // A probe page that never finishes must not hold Capture Full Page: after 5 s it counts as failed.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            MainActor.assumeIsolated { if Self.running?.web === web { Self.finish(kept: nil) } }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        let config = WKPDFConfiguration()
+        config.rect = NSRect(x: 0, y: 0, width: 1, height: 1)
+        webView.createPDF(configuration: config) { r in
+            let image = (try? r.get()).flatMap(WebKitBrowser.render(pdf:))
+            let pixel = image.flatMap { NSBitmapImageRep(cgImage: $0).colorAt(x: 0, y: 0) }
+            MainActor.assumeIsolated { Self.finish(kept: pixel.map { $0.brightnessComponent < 0.5 }) }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        Self.finish(kept: nil)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        Self.finish(kept: nil)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        Self.finish(kept: nil)
+    }
+
+    /// nil when the probe page failed: the waiting captures lay the filter over, as before, and the next one measures
+    /// again.
+    private static func finish(kept result: Bool?) {
+        guard running != nil else { return }
+        kept = result
+        running = nil
+        let done = waiting
+        waiting = []
+        CraLog.note("webkit pdf filters: \(result.map { $0 ? "kept" : "left out" } ?? "unknown")")
+        done.forEach { $0(result ?? false) }
+    }
+}
+
 /// WKUserContentController holds its handlers strongly; the browser is held weakly here.
 private final class ScriptMessageProxy: NSObject, WKScriptMessageHandler {
     weak var owner: WebKitBrowser?
@@ -1455,7 +1690,7 @@ private final class ScriptMessageProxy: NSObject, WKScriptMessageHandler {
     }
 }
 
-/// The page view: tells its browser about focus and keys the way CEF's view does.
+/// The page view: tells its browser about focus and keys the way Chromium's page view does.
 final class CraWebView: WKWebView {
     weak var owner: WebKitBrowser?
     /// The ⌘-key WebKit is offering the page; WebKit sends it again if the page leaves it alone.
@@ -1465,6 +1700,16 @@ final class CraWebView: WKWebView {
         let ok = super.becomeFirstResponder()
         if ok, let owner { owner.delegate?.browserDidReceiveFocus(owner) }
         return ok
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        owner?.releaseMediaSuspension()
+        super.mouseDown(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        owner?.releaseMediaSuspension()
+        super.keyDown(with: event)
     }
 
     /// Chrome's order: Cra's reserved shortcuts before the page sees the key, the page next,
@@ -1485,17 +1730,50 @@ final class CraWebView: WKWebView {
         return super.performKeyEquivalent(with: event)
     }
 
-    /// "Open Link in New Window" opens a tab in Cra.
+    /// "Open Link in New Window" opens a tab in Cra, and the page's own menu is Arc's (#2209).
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
+        let ids = menu.items.map { $0.isSeparatorItem ? "" : $0.identifier?.rawValue ?? "?" }
+        if WebKitPageMenu.isPageMenu(identifiers: ids) { return arcPageMenu(menu) }
         for item in menu.items {
             switch item.identifier?.rawValue {
-            case "WKMenuItemIdentifierOpenLinkInNewWindow": item.title = "Open Link in New Tab"
-            case "WKMenuItemIdentifierOpenImageInNewWindow": item.title = "Open Image in New Tab"
-            case "WKMenuItemIdentifierOpenMediaInNewWindow": item.title = "Open Video in New Tab"
-            case "WKMenuItemIdentifierOpenFrameInNewWindow": item.title = "Open Frame in New Tab"
+            case "WKMenuItemIdentifierOpenLinkInNewWindow": item.title = L10n.tr("Open Link in New Tab")
+            case "WKMenuItemIdentifierOpenImageInNewWindow": item.title = L10n.tr("Open Image in New Tab")
+            case "WKMenuItemIdentifierOpenMediaInNewWindow": item.title = L10n.tr("Open Video in New Tab")
+            case "WKMenuItemIdentifierOpenFrameInNewWindow": item.title = L10n.tr("Open Frame in New Tab")
             default: break
             }
+        }
+    }
+
+    /// WebKit's Back and Reload become Arc's page menu, the rows a Chromium page's menu has but Cast….
+    private func arcPageMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        for (i, group) in WebKitPageMenu.groups.enumerated() {
+            if i > 0 { menu.addItem(.separator()) }
+            for row in group {
+                let item = BlockMenuItem(title: row.title) { [weak self] in self?.pick(row) }
+                item.isEnabled = WebKitPageMenu.isEnabled(row, canGoBack: canGoBack, canGoForward: canGoForward)
+                menu.addItem(item)
+            }
+        }
+        menu.autoenablesItems = false
+    }
+
+    private func pick(_ row: WebKitPageMenu.Row) {
+        guard let owner else { return }
+        switch row {
+        case .back: owner.goBack()
+        case .forward: owner.goForward()
+        case .reload: owner.reload()
+        case .savePageAs:
+            // Save As works on the window's page: a right-click on the other pane of a split makes it that.
+            guard let host = window?.windowController as? PageCommandHost else { return }
+            if host.commandBrowser !== owner { owner.delegate?.browserDidReceiveFocus(owner) }
+            PageCommands.savePageAs(host)
+        case .print: owner.print()
+        case .viewSource: owner.viewSource()
+        case .inspect: owner.showDevTools()
         }
     }
 }

@@ -1,0 +1,119 @@
+# promise: #2304
+# Closing an extension's popup over a Peek (by Escape, a click outside it, or the popup closing itself with
+# window.close()) returns keyboard focus to the Peek's page instead of leaving keys nowhere or on the tab
+# behind the Peek. Opening the command bar while the popup is up keeps focus on the command bar instead.
+# The decision is ExtensionPopupFocus.returnsFocusToPeek; this is the wiring.
+# It takes the screen: a background copy never has a key window, as extension-popup-window-inactive notes.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=1100 stalls50=60
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
+cra://debug?installExtension=${FIXTURES}/PageShortcutExtension
+cra://debug?installExtension=${FIXTURES}/PopupLayoutExtension
+relaunch
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?activate=1
+app front
+wait 1
+cra://action/pinTab
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(() => { const i = document.createElement('input'); i.id = 'under-in'; document.body.append(i); return 'under-ready'; })()","returnByValue":true}
+wait 0.5
+
+# Open a Peek, click into its page, and focus an input on it.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 2
+cra://debug?clickAt=300,300&target=little
+wait 0.5
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(() => { const i = document.createElement('input'); i.id = 'peek-in'; document.body.append(i); i.focus(); return 'before peekFocus=' + document.hasFocus(); })()","returnByValue":true}
+expect-log "value":"before peekFocus=true"
+
+# 1. Open popup via extension shortcut in the Peek, then close it with Escape.
+cra://debug?key=Y,16,1179648&page=1&target=little&source=keyboard
+expect-log extension command [a-p]{8}: opens its popup
+wait 2
+cra://debug?extensionPopup=esc-open
+expect-log extension popup esc-open: shown
+cra://debug?key=%1B,53,0&target=popup
+wait 1.5
+cra://debug?extensionPopup=esc-closed
+expect-log extension popup esc-closed: closed
+cra://debug?windowActive=after-esc
+expect-log window active after-esc: 1$
+expect-log window active after-esc keys: app=1 popup=0
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'after-esc peekFocus=' + document.hasFocus()","returnByValue":true}
+expect-log "value":"after-esc peekFocus=true"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'after-esc underFocus=' + document.hasFocus()","returnByValue":true}
+expect-log "value":"after-esc underFocus=false"
+cra://debug?key=a,0,0&target=key
+wait 0.5
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'after-esc-type peekVal=' + document.getElementById('peek-in').value","returnByValue":true}
+expect-log "value":"after-esc-type peekVal=a"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'after-esc-type underVal=' + document.getElementById('under-in').value","returnByValue":true}
+expect-log "value":"after-esc-type underVal="
+
+# 2. Open popup via toolbar action, then close it with a click outside on the sidebar.
+cra://debug?extensionAction=${POPUP_LAYOUT_EXTENSION_ID}
+wait 2
+cra://debug?extensionPopup=click-open
+expect-log extension popup click-open: shown
+cra://debug?clickAt=40,400
+wait 1.5
+cra://debug?extensionPopup=click-closed
+expect-log extension popup click-closed: closed
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'after-click peekFocus=' + document.hasFocus()","returnByValue":true}
+expect-log "value":"after-click peekFocus=true"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'after-click underFocus=' + document.hasFocus()","returnByValue":true}
+expect-log "value":"after-click underFocus=false"
+cra://debug?key=b,11,0&target=key
+wait 0.5
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'after-click-type peekVal=' + document.getElementById('peek-in').value","returnByValue":true}
+expect-log "value":"after-click-type peekVal=ab"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'after-click-type underVal=' + document.getElementById('under-in').value","returnByValue":true}
+expect-log "value":"after-click-type underVal="
+
+# 3. Extension closes its own popup via window.close() (PopupLayoutExtension closes after 1.5 s when the page has closeself).
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=closeself'","userGesture":true}
+wait 2
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(() => { const i = document.createElement('input'); i.id = 'peek-in'; document.body.append(i); i.focus(); return 'self-before peekFocus=' + document.hasFocus(); })()","returnByValue":true}
+expect-log "value":"self-before peekFocus=true"
+cra://debug?extensionAction=${POPUP_LAYOUT_EXTENSION_ID}
+until-log cra://debug?extensionPopup=self-open extension popup self-open: shown
+until-log cra://debug?extensionPopup=self-closed extension popup self-closed: closed
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'after-self peekFocus=' + document.hasFocus()","returnByValue":true}
+expect-log "value":"after-self peekFocus=true"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'after-self underFocus=' + document.hasFocus()","returnByValue":true}
+expect-log "value":"after-self underFocus=false"
+cra://debug?key=c,8,0&target=key
+wait 0.5
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'after-self-type peekVal=' + document.getElementById('peek-in').value","returnByValue":true}
+expect-log "value":"after-self-type peekVal=c"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'after-self-type underVal=' + document.getElementById('under-in').value","returnByValue":true}
+expect-log "value":"after-self-type underVal="
+
+# 4. Negative check: opening the command bar while the popup is open closes the popup and keeps focus in the command bar.
+cra://debug?key=Y,16,1179648&page=1&target=little&source=keyboard
+expect-log extension command [a-p]{8}: opens its popup
+wait 2
+cra://debug?extensionPopup=cmdbar-open
+expect-log extension popup cmdbar-open: shown
+cra://commandbar
+wait 1
+cra://debug?extensionPopup=cmdbar-closed
+expect-log extension popup cmdbar-closed: closed
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'after-cmdbar peekFocus=' + document.hasFocus()","returnByValue":true}
+expect-log "value":"after-cmdbar peekFocus=false"
+cra://debug?key=x,7,0&target=key
+wait 0.5
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'after-cmdbar-type peekVal=' + document.getElementById('peek-in').value","returnByValue":true}
+expect-log "value":"after-cmdbar-type peekVal=c"
+cra://debug?key=%1B,53,0
+wait 0.5
+
+cra://debug?removeExtension=${POPUP_LAYOUT_EXTENSION_ID}
+wait 1
+reject-log fault:

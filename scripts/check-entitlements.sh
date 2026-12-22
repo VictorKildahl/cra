@@ -8,7 +8,8 @@
 #     .secure-payment-confirmation
 #   - iCloud Keychain passkeys and the iCloud Passwords extension (#188): web-browser.public-key-credential
 #     (Apple approved it for dk.kildahl.cra on 8 Dec 2026)
-#   - iCloud sync: the ubiquity container
+#   - iCloud sync: the ubiquity container, and for Settings ▸ Sync ▸ Sync through CloudKit (#1670) CloudKit in
+#     icloud-services, the container in icloud-container-identifiers and aps-environment, granted and claimed
 #   - every one of those granted by the embedded profile (macOS refuses to launch an app that claims more)
 # A profile that isn't CMS-signed (the test's) is read as it is.
 set -euo pipefail
@@ -55,4 +56,13 @@ done
 CONTAINER="$(granted com.apple.developer.ubiquity-container-identifiers:0)" || fail "the profile grants no iCloud container (sync)"
 [ "$(claimed com.apple.developer.ubiquity-container-identifiers:0)" = "$CONTAINER" ] || fail "the app doesn't claim iCloud container $CONTAINER (sync)"
 
-echo "Entitlements: $APP_ID claims Touch ID and iCloud Keychain passkeys and $CONTAINER, as its profile grants (until $EXPIRES)"
+# Sync through CloudKit (#1670): every release, since any Mac can turn the switch on. Without these the switch stays
+# greyed out (CloudSync.signedForCloudKit), and no CKContainer is made.
+"$(dirname "$0")/check-cloudkit-profile.sh" "$T/profile.plist" || fail "the embedded profile doesn't grant CloudKit sync"
+CLAIMED_SERVICES="$(claimed com.apple.developer.icloud-services || true)"
+grep -qx '[[:space:]]*CloudKit' <<<"$CLAIMED_SERVICES" || fail "the app doesn't claim CloudKit in icloud-services (CloudKit sync)"
+grep -qx "[[:space:]]*iCloud.dk.kildahl.cra" <<<"$(claimed com.apple.developer.icloud-container-identifiers || true)" ||
+  fail "the app doesn't claim iCloud.dk.kildahl.cra in icloud-container-identifiers (CloudKit sync)"
+claimed com.apple.developer.aps-environment > /dev/null || fail "the app doesn't claim aps-environment (CloudKit's pushes)"
+
+echo "Entitlements: $APP_ID claims Touch ID and iCloud Keychain passkeys and $CONTAINER, CloudKit and push, as its profile grants (until $EXPIRES)"

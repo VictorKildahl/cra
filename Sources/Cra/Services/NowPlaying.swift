@@ -6,7 +6,8 @@ import Observation
 /// can control counts, as Arc's player follows that session: a notification ding (under 5 s)
 /// or Web Audio alone makes no card (#411). A tab stays listed while paused
 /// and leaves when it is dismissed, closes, sleeps, or navigates while quiet. The sidebar
-/// shows the ones that aren't on screen. Fed by BrowserManager.
+/// shows the ones that aren't on screen and earned a card: left while playing, or playing out of
+/// sight (`carded`, #1818). Fed by BrowserManager.
 @MainActor @Observable
 final class NowPlaying {
     struct Entry: Equatable, Identifiable {
@@ -40,10 +41,16 @@ final class NowPlaying {
     /// `call` runs one of the call's buttons through the page's media session handler (#1054).
     enum Action { case togglePlayback, previous, next, toggleMute, dismiss, show, pictureInPicture, setVolume(Double), skip(Double), seek(Double), refreshMedia, call(PlayerCall.Button) }
 
-    var entries: [Entry] = []
+    var entries: [Entry] = [] { didSet { settleCards() } }
     /// Tabs in the window's panes, and tabs whose video is in Picture in Picture: no card.
-    var onScreen: Set<UUID> = []
+    var onScreen: Set<UUID> = [] { didSet { settleCards() } }
+    /// The tabs out of sight that earned a card (SidebarPlayerCards.carded, #1818): left while playing, or playing
+    /// since. A tab left paused has none, as in Arc.
+    private(set) var carded: Set<UUID> = []
     var pictureInPicture: Set<UUID> = []
+    /// Tabs left playing whose automatic Picture in Picture was asked for and hasn't opened or been turned down yet: no
+    /// card meanwhile, so it doesn't flash up before the window opens (SidebarPlayerCards, #1818).
+    var awaitingPictureInPicture: Set<UUID> = []
     /// Settings ▸ Tabs ▸ "Sidebar player" (#1317, not in Arc). Off, no card shows; the entries are still kept, so
     /// the tabs' speakers and Picture in Picture work as before and the cards are back when it's on again.
     var playerOn = true
@@ -51,8 +58,22 @@ final class NowPlaying {
 
     /// Oldest first, as Arc stacks them (the newest is the front card).
     var shown: [Entry] {
-        let ids = Set(SidebarPlayerCards.shown(entries.map(\.id), onScreen: onScreen, pictureInPicture: pictureInPicture, playerOn: playerOn))
+        let ids = Set(SidebarPlayerCards.shown(entries.map(\.id), onScreen: onScreen, pictureInPicture: pictureInPicture, playerOn: playerOn,
+                                               carded: carded, awaitingPictureInPicture: awaitingPictureInPicture))
         return entries.filter { ids.contains($0.id) }
+    }
+
+    /// Minimize on a Picture in Picture video (#434, #475): the video goes to the sidebar player whatever its sound
+    /// says, as Arc's Minimize does; a muted one would otherwise have no card and no way back but its tab.
+    func earnCard(_ id: UUID) {
+        guard entries.contains(where: { $0.id == id }), !onScreen.contains(id) else { return }
+        carded.insert(id)
+    }
+
+    private func settleCards() {
+        let next = SidebarPlayerCards.carded(carded, listed: entries.map(\.id), playing: Set(entries.filter(\.playing).map(\.id)),
+                                             onScreen: onScreen)
+        if next != carded { carded = next }
     }
 
     func update(_ id: UUID, _ change: (inout Entry) -> Void) {

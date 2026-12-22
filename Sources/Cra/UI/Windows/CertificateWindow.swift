@@ -14,7 +14,7 @@ final class CertificateWindow: NSObject {
     static func show(_ certificates: [Data], host: String, over window: NSWindow) {
         let chain = certificates.compactMap { SecCertificateCreateWithData(nil, $0 as CFData) }
         var trust: SecTrust?
-        guard current == nil, !chain.isEmpty,
+        guard current == nil, !chain.isEmpty, sheetCanList(chain),
               SecTrustCreateWithCertificates(chain as CFArray, SecPolicyCreateSSL(true, host as CFString), &trust) == errSecSuccess,
               let trust else { return }
         // Only what Chromium already fetched; no revocation or issuer requests from here.
@@ -24,6 +24,26 @@ final class CertificateWindow: NSObject {
         SFCertificatePanel.shared().beginSheet(for: viewer.overlay, modalDelegate: viewer,
                                                didEnd: #selector(sheetDidEnd(_:returnCode:contextInfo:)), contextInfo: nil,
                                                trust: trust, showGroup: true)
+    }
+
+    /// Whether macOS's sheet can list these certificates. It titles each row from fields an older parser
+    /// (SecurityFoundation's SFCertificateData) reads, and that parser finds none in an Ed25519 or ML-DSA certificate:
+    /// drawing that row threw, and Cra quit (crash-certificate-sheet-unreadable). The Site Control Center offers the
+    /// lock only for a chain the sheet can list.
+    static func sheetCanList(_ certificates: [Data]) -> Bool {
+        sheetCanList(certificates.compactMap { SecCertificateCreateWithData(nil, $0 as CFData) })
+    }
+
+    private static func sheetCanList(_ chain: [SecCertificate]) -> Bool {
+        // A macOS without the parser has a sheet that doesn't use it either.
+        guard let parser = NSClassFromString("SFCertificateData") as? NSObject.Type else { return true }
+        let read = NSSelectorFromString("setCertificate:")
+        guard parser.instancesRespond(to: read), parser.instancesRespond(to: NSSelectorFromString("numCertFields")) else { return true }
+        return chain.allSatisfy { certificate in
+            let fields = parser.init()
+            _ = fields.perform(read, with: certificate)
+            return (fields.value(forKey: "numCertFields") as? Int ?? 0) > 0
+        }
     }
 
     private init(over window: NSWindow) {

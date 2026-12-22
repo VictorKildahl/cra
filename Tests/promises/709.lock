@@ -1,0 +1,5 @@
+#709   Packages/CraCore/Tests/CraCoreTests/ExtensionPickerTests.swift::eachPressRingsTheNextExtension  c7fdbc1929dd
+#709   Packages/CraCore/Tests/CraCoreTests/ExtensionPickerTests.swift::noExtensionsRingsNothing  186a2aae9eba
+#709   Packages/CraCore/Tests/CraCoreTests/ExtensionPickerTests.swift::pastTheLastItStartsAgain  f3821c94cd6d
+#709   Packages/CraCore/Tests/CraCoreTests/ExtensionPickerTests.swift::whatAPressDoes  8311eb472131
+#709   Tests/Scenarios/extension-picker.scenario  5c4794541269

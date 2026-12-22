@@ -19,7 +19,7 @@ diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/ch
 +
 +  if (cra::g_adaptive_dark_web_content) {
 +    web_prefs->force_dark_mode_enabled =
-+        cra::g_adaptive_dark_web_content(web_contents);
++        cra::g_adaptive_dark_web_content(web_contents) || base::FeatureList::IsEnabled(blink::features::kForceWebContentsDarkMode);
 +  }
  }
  
@@ -30,7 +30,7 @@ diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/ch
            old_preferred_root_scrollbar_color_scheme;
 +
 +  if (cra::g_adaptive_dark_web_content) {
-+    const bool adaptive_dark = cra::g_adaptive_dark_web_content(web_contents);
++    const bool adaptive_dark = cra::g_adaptive_dark_web_content(web_contents) || base::FeatureList::IsEnabled(blink::features::kForceWebContentsDarkMode);
 +    prefs_changed |= web_prefs->force_dark_mode_enabled != adaptive_dark;
 +    web_prefs->force_dark_mode_enabled = adaptive_dark;
 +  }

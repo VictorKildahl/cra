@@ -5,12 +5,15 @@ import Foundation
 public struct MCPSnapshotBudget {
     public enum Cutoff: String { case elements, bytes }
     public static let maxElements = 600
+    public static let maxOmittedRoles = 10
     private static let maxBytes = 120_000
     private let offset: Int
     private let maxElements: Int
     private var skipped = 0
     private var elements = 0
     private var bytes = 0
+    private var omittedCount = 0
+    private var omittedRoleCounts: [String: Int] = [:]
     public private(set) var cutoff: Cutoff?
 
     public init(offset: Int = 0, maxElements: Int = Self.maxElements) {
@@ -25,13 +28,67 @@ public struct MCPSnapshotBudget {
         return true
     }
 
-    public mutating func accept(rowBytes: Int) -> Bool {
+    public mutating func accept(rowBytes: Int, role: String? = nil) -> Bool {
         guard cutoff == nil else { return false }
-        if elements >= maxElements { cutoff = .elements; return false }
-        if rowBytes > Self.maxBytes - bytes { cutoff = .bytes; return false }
+        if elements >= maxElements {
+            cutoff = .elements
+            recordCutoffRow(role: role)
+            return false
+        }
+        if rowBytes > Self.maxBytes - bytes {
+            cutoff = .bytes
+            recordCutoffRow(role: role)
+            return false
+        }
         elements += 1
         bytes += rowBytes
         return true
+    }
+
+    /// Records a matching row skipped after cutoff. Safe no-op before cutoff.
+    public mutating func recordOmitted(role: String) {
+        guard cutoff != nil else { return }
+        recordCutoffRow(role: role)
+    }
+
+    private mutating func recordCutoffRow(role: String?) {
+        omittedCount += 1
+        guard let role else { return }
+        let normalized = role.isEmpty ? "unknown" : role
+        omittedRoleCounts[normalized, default: 0] += 1
+    }
+
+    /// Total matching rows across skipped, accepted, and omitted when truncated; nil when complete.
+    public var totalMatched: Int? {
+        guard cutoff != nil else { return nil }
+        return skipped + elements + omittedCount
+    }
+
+    /// Top omitted roles when truncated (at most `maxOmittedRoles` keys, tail folded into `"other"`).
+    /// Nil when not truncated or no omitted roles were recorded.
+    public var omittedRoles: [String: Int]? {
+        guard cutoff != nil, !omittedRoleCounts.isEmpty else { return nil }
+        guard omittedRoleCounts.count > Self.maxOmittedRoles else { return omittedRoleCounts }
+        let sorted = omittedRoleCounts.sorted { lhs, rhs in
+            if lhs.value != rhs.value { return lhs.value > rhs.value }
+            return lhs.key < rhs.key
+        }
+        let topLimit = max(1, Self.maxOmittedRoles)
+        let topIncludesOther = sorted.prefix(topLimit).contains { $0.key == "other" }
+        let keepCount = topIncludesOther ? topLimit : max(0, topLimit - 1)
+        var result: [String: Int] = [:]
+        result.reserveCapacity(topLimit)
+        for entry in sorted.prefix(keepCount) {
+            result[entry.key] = entry.value
+        }
+        var otherTotal = result["other"] ?? 0
+        for entry in sorted.dropFirst(keepCount) {
+            otherTotal += entry.value
+        }
+        if otherTotal > 0 {
+            result["other"] = otherTotal
+        }
+        return result
     }
 
     /// Next matching-row offset when truncated after making progress; nil when complete or no row fits.
@@ -55,11 +112,68 @@ public struct MCPSnapshotBudget {
             let noun = skipped == 1 ? "element" : "elements"
             return "Offset \(offset) is past the end of the \(skipped) matching \(noun) (page changes can shift results). Read again from offset=0."
         }
-        let narrow = "interactive=true (controls and headings) or query (words of a name)."
+        let narrow = "rootRef or selector, viewport=true, interactive=true (controls and headings), query (words matching a name or role), maxElements, or compact=true."
         guard let nextOffset else {
             return "\(prefix) The next element alone exceeds the limit, so pagination cannot continue. Narrow it with \(narrow)"
         }
         return "\(prefix) Pass offset=\(nextOffset) to continue (page changes can shift offsets), or narrow it with \(narrow)"
+    }
+
+    /// Pure-Swift UTF-8 JSON byte size for a snapshot row dictionary, avoiding per-row
+    /// `JSONSerialization.data` allocations inside hot accessibility tree loops.
+    public static func estimatedJSONBytes(of row: [String: Any]) -> Int {
+        guard !row.isEmpty else { return 2 }
+        var total = 2 + (row.count - 1) // {} and commas
+        for (key, value) in row {
+            total += jsonStringBytes(key) + 1 + jsonValueBytes(value) // "key":value
+        }
+        return total
+    }
+
+    private static func jsonStringBytes(_ string: String) -> Int {
+        var bytes = 2 // surrounding quotes
+        for scalar in string.unicodeScalars {
+            switch scalar.value {
+            case 0x22, 0x2F, 0x5C, 0x08, 0x0C, 0x0A, 0x0D, 0x09: bytes += 2 // \", \\, \b, \f, \n, \r, \t
+            case 0x00..<0x20: bytes += 6 // \u00XX
+            default: bytes += UTF8.width(scalar)
+            }
+        }
+        return bytes
+    }
+
+    private static func jsonValueBytes(_ value: Any) -> Int {
+        if let string = value as? String { return jsonStringBytes(string) }
+        if let number = value as? NSNumber {
+            if CFGetTypeID(number) == CFBooleanGetTypeID() { return number.boolValue ? 4 : 5 }
+            return number.stringValue.utf8.count
+        }
+        if value is NSNull { return 4 }
+        return (try? JSONSerialization.data(withJSONObject: value).count) ?? 4
+    }
+}
+
+/// Multi-word case-insensitive matcher for `page_snapshot(query:)`.
+/// Matches when every query word appears in the element's accessible name or equals its role.
+public struct MCPSnapshotQuery: Equatable, Sendable {
+    private let words: [String]
+
+    public init(_ query: String?) {
+        self.words = (query ?? "")
+            .lowercased()
+            .split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+    }
+
+    public var isEmpty: Bool { words.isEmpty }
+
+    public func matches(name: String, role: String) -> Bool {
+        guard !words.isEmpty else { return true }
+        let roleLower = role.lowercased()
+        let nameLower = name.lowercased()
+        return words.allSatisfy { word in
+            roleLower == word || nameLower.contains(word)
+        }
     }
 }
 

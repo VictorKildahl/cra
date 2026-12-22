@@ -5,9 +5,9 @@ import Foundation
 /// the Spaces' folders. A row the page is pinned in is checked, and picking it again unpins the page there (Arc Search:
 /// "tap the pin glyph and deselect"). Without the Mac's Spaces the tile only toggles the favorite, as before.
 public struct MobilePinMenu: Equatable {
-    public static let favoriteTitle = "Favorite in App"
-    public static let spacesTitle = "Pin to Space:"
-    public static let foldersTitle = "Pin to Folder…"
+    public static let favoriteTitle = L10n.tr("Favorite in App")
+    public static let spacesTitle = L10n.tr("Pin to Space:")
+    public static let foldersTitle = L10n.tr("Pin to Folder…")
 
     public struct SpaceRow: Equatable, Identifiable {
         public var id: UUID
@@ -60,7 +60,7 @@ public struct MobilePinMenu: Equatable {
             guard depth < 32, let box = items[parent] else { return [] }
             return box.children.flatMap { id -> [FolderRow] in
                 guard let item = items[id], item.isFolder, !item.isLiveFolder else { return [] }
-                let name = item.title?.isEmpty == false ? item.title! : "Folder"
+                let name = item.title?.isEmpty == false ? item.title! : L10n.tr("Folder")
                 let title = path.isEmpty ? name : "\(path) › \(name)"
                 return [FolderRow(id: id, spaceID: spaceID, title: title, pinnedTab: holder(of: id))]
                     + folders(under: id, path: title, spaceID: spaceID, depth: depth + 1)

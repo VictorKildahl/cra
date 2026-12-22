@@ -1,0 +1,35 @@
+# promise: #2008
+# Settings ▸ General ▸ New tab opens ▸ Web Page (GitHub #2008, not in Arc): ⌘T makes a tab that loads a page, as Chrome's
+# does. Left empty it is Chrome's new tab page, where an extension that replaces it (chrome_url_overrides, a speed
+# dial) shows its own; an address typed in Settings loads that page instead. No command bar opens over it.
+budget rss=900 stalls50=20
+pace 0.5
+extension ${FIXTURES}/NewTabExtension
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?newTabOpens=webPage
+expect-log new tab opens: webPage$
+# ⌘T: the extension's new tab page, in a tab of its own, with no bar over it.
+cra://action/newTab
+expect-log new tab opens web page: chrome://newtab/$
+wait 3
+cra://debug?selectedTab=extension
+# The tab keeps chrome://newtab/ as its address, as Chrome does for an overriding extension; the pixel below is its page.
+expect-log selected tab extension: chrome://newtab/$
+cra://debug?commandBarShown=extension
+expect-log command bar shown extension: listed=0 first=0 inView= selected=0 height=0 sliding=0
+cra://debug?pagePixel=extension&x=20&y=20
+expect-log Cra page pixel extension: (29|3[0-3])/(4[0-4])/(6[6-9]|70)$
+# An address typed in Settings: ⌘T loads that page.
+cra://debug?newTabOpens=webPage&address=${PAGE}?n=mine
+cra://action/newTab
+expect-log new tab opens web page: http://127\.0\.0\.1:[0-9]+/page\.html\?n=mine$
+expect-log GET /page\.html\?n=mine
+wait 2
+cra://debug?selectedTab=mine
+expect-log selected tab mine: \S+\?n=mine$
+# The choice is in Settings ▸ General.
+cra://debug?settingsSearch=new tab opens&pick=1
+expect-log settings search: "new tab opens" found [1-9][0-9]*, first general / New tab opens

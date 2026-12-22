@@ -8,6 +8,10 @@ import AppKit
 // same zen* fields, in Firefox's session store.
 
 enum ZenImporter {
+    /// CRA_ZEN_DIR points a test instance at a made-up profile (Tests/Fixtures/Zen).
+    static let supportDir = ProcessInfo.processInfo.environment["CRA_ZEN_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+        ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/zen", isDirectory: true)
+
     static func plan(root: URL) throws -> ImportPlan {
         guard let profile = FirefoxImporter.defaultProfile(root: root) else { throw ImportError.notFound("Zen") }
         let sidebar = sidebar(profile: profile)
@@ -40,16 +44,18 @@ enum ZenImporter {
             return chain
         }
 
-        var essentials: [ImportedItem] = [], essentialsSkipped: [ImportSkip] = []
+        // An Essential's container (userContextId): with "separate Essentials" a workspace shows only its own.
+        var essentials: [(item: ImportedItem, context: Int)] = [], essentialsSkipped: [(skip: ImportSkip, context: Int)] = []
         // Per space: pinned and Today trees, built in the session's tab order.
         let trees = spaces.map { _ in (pinned: ImportTree(), today: ImportTree()) }
         for t in sidebar.tabs {
             let i = (t["zenWorkspace"] as? String).flatMap { spaceIndex[$0] } ?? 0
-            // An Essential left out is listed on the favorites tile, with every space as the Essentials are.
+            // An Essential left out is listed on the favorites tile, with every space that shows that Essential.
+            let context = number(t["userContextId"])
             guard let item = tabItem(t, skip: { var s = $0
-                if flag(t["zenEssential"]) { s.kind = .favorites; essentialsSkipped.append(s) } else { spaces[i].skipped.append(s) } }) else { continue }
+                if flag(t["zenEssential"]) { s.kind = .favorites; essentialsSkipped.append((s, context)) } else { spaces[i].skipped.append(s) } }) else { continue }
             if flag(t["zenEssential"]) {
-                if !essentials.contains(where: { $0.url == item.url }) { essentials.append(item) }
+                if !essentials.contains(where: { $0.item.url == item.url && $0.context == context }) { essentials.append((item, context)) }
                 continue
             }
             let chain = folderChain(t["groupId"] as? String)
@@ -60,11 +66,22 @@ enum ZenImporter {
             }
         }
 
-        // Essentials sit above every space in Zen; Cra's favorites belong to a space.
+        // Essentials sit above every space in Zen; Cra's favorites belong to a space. With "separate
+        // Essentials" on, a workspace shows those of its default container (containerTabId), and one
+        // without a container those of no workspace's container (ZenSpaceManager's tab visibility, 1.25).
+        let separate = separateEssentials(profile: profile)
+        let containers = spaceData.map { number($0["containerTabId"]) }
+        let claimed = Set(containers.filter { $0 != 0 })
+        func shows(_ context: Int, in i: Int) -> Bool {
+            guard separate, i < containers.count else { return true }
+            return containers[i] != 0 ? context == containers[i] : context == 0 || !claimed.contains(context)
+        }
         for i in spaces.indices {
-            spaces[i].favorites = essentials
-            spaces[i].favoritesList = "essentials"
-            spaces[i].skipped += essentialsSkipped
+            var seen = Set<String>()
+            spaces[i].favorites = essentials.filter { shows($0.context, in: i) && seen.insert($0.item.url ?? "").inserted }.map(\.item)
+            let list = separate && i < containers.count && containers[i] != 0 ? "essentials-\(containers[i])" : "essentials"
+            spaces[i].favoritesList = list
+            spaces[i].skipped += essentialsSkipped.filter { shows($0.context, in: i) }.map { var s = $0.skip; if separate { s.favoritesList = list }; return s }
             spaces[i].pinned = trees[i].pinned.items
             spaces[i].today = trees[i].today.items
         }
@@ -75,7 +92,7 @@ enum ZenImporter {
 
         plan.spaces = spaces.filter { !$0.favorites.isEmpty || !$0.pinned.isEmpty || !$0.today.isEmpty }
         plan.skipped = spaces.filter { $0.favorites.isEmpty && $0.pinned.isEmpty && $0.today.isEmpty }.flatMap(\.skipped).filter { $0.kind != .favorites }
-            + (plan.spaces.isEmpty ? essentialsSkipped : [])
+            + (plan.spaces.isEmpty ? essentialsSkipped.map(\.skip) : [])
         // Favicons from favicons.sqlite.
         ImportFavicons.attach(to: &plan, folder: "cra-zen-favicons", from: ImportSource.Kind.zen.iconStores(dataDir: root))
         return plan
@@ -119,6 +136,27 @@ enum ZenImporter {
     private static func json(_ url: URL) -> [String: Any]? {
         guard let data = try? Data(contentsOf: url), let raw = FirefoxImporter.mozLz4(data) else { return nil }
         return try? JSONSerialization.jsonObject(with: raw) as? [String: Any]
+    }
+
+    /// Zen's "separate Essentials" switch, from the profile's prefs.js: zen.workspaces.separate-essentials, or
+    /// zen.workspaces.container-specific-essentials-enabled in profiles from before it (ZenUIMigration copies it over).
+    private static func separateEssentials(profile: URL) -> Bool {
+        guard let prefs = try? String(contentsOf: profile.appendingPathComponent("prefs.js"), encoding: .utf8) else { return false }
+        var value: [String: Bool] = [:]
+        for line in prefs.split(whereSeparator: \.isNewline) where line.hasPrefix("user_pref(") {
+            for name in ["zen.workspaces.separate-essentials", "zen.workspaces.container-specific-essentials-enabled"]
+            where line.contains("\"\(name)\"") {
+                value[name] = line.replacingOccurrences(of: " ", with: "").hasSuffix(",true);")
+            }
+        }
+        return value["zen.workspaces.separate-essentials"] ?? value["zen.workspaces.container-specific-essentials-enabled"] ?? false
+    }
+
+    /// A number Zen may have written as an integer, a double or a string; 0 when absent.
+    private static func number(_ v: Any?) -> Int {
+        if let n = v as? Int { return n }
+        if let d = v as? Double { return Int(exactly: d.rounded(.towardZero)) ?? 0 }
+        return (v as? String).flatMap { Int($0) } ?? 0
     }
 
     /// Older Zen wrote some flags as the strings "true"/"false".

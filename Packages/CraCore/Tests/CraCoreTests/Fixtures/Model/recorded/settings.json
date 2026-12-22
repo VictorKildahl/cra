@@ -74,9 +74,11 @@
   "showStatusBar" : false,
   "showToolbar" : true,
   "tabSleepAfter" : "oneHour",
+  "tabSleepAtCriticalMemory" : true,
   "tabSleepOnMemoryPressure" : true,
   "tabSleepTimerEnabled" : false,
   "toolbarDefaultMigrated" : true,
   "toolbarShowsFullURL" : false,
-  "warnBeforeQuitting" : true
+  "warnBeforeQuitting" : true,
+  "warnBeforeQuittingDefaultMigrated" : true
 }

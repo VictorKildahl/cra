@@ -18,7 +18,7 @@ cracore_build() {
   jobs="${CRA_SWIFTC_JOBS:-$(sysctl -n hw.ncpu)}"
   build_jobs="${CRA_CRACORE_BUILD_JOBS:-$jobs}"
   flags="${CRA_TEST_SWIFTC_FLAGS:-}"
-  local sources=("$root"/Packages/CraCore/Sources/CraCore/*.swift "$root"/Packages/CraCore/Sources/CraCore/Perf/*.swift "$root"/Packages/CraCore/Sources/CraCore/Mobile/*.swift)
+  local sources=("$root"/Packages/CraCore/Sources/CraCore/*.swift "$root"/Packages/CraCore/Sources/CraCore/Perf/*.swift "$root"/Packages/CraCore/Sources/CraCore/Mobile/*.swift "$root"/Packages/CraCore/Sources/CraCore/Design/*.swift)
   tag="$(printf '%s\n' "$flags" "$(xcrun swiftc --version 2>&1)" | shasum | cut -c1-12)"
   key="$({ printf '%s\n' "${sources[@]#"$root"/}"; cat "${sources[@]}"; } | shasum | cut -c1-12)"
   cache="$root/build/harness-cracore"

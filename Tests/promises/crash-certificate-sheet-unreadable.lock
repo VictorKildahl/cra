@@ -1,0 +1,2 @@
+crash-certificate-sheet-unreadable Tests/CertificateWindowTests.swift::anUnreadableIssuerOpensNoSheet  fe243a95ab5a
+crash-certificate-sheet-unreadable Tests/CertificateWindowTests.swift::anUnreadableLeafOpensNoSheet  683ec0251feb

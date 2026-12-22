@@ -2,6 +2,11 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
+// No `import CraCore` here (#2063). Linking CraCore made this extension's binary 20 MB, nearly all of it CraCore's
+// code and metadata, for one enum, and a widget extension has a small memory budget (about 30 MB). The target compiles
+// CraCore's Mobile/MobileWidgetLook.swift itself (Foundation only, its tests stay in CraCore).
+// scripts/lint.py widget-without-cracore keeps it that way.
+
 /// Cra's widgets, after Arc Search's: a small one that opens the app ready to search, a medium
 /// one with a search field and Voice and Spaces buttons, and one for the Lock Screen. They show
 /// nothing that changes, so one timeline entry is all there is; each part is a link into the app
@@ -64,15 +69,25 @@ struct SearchWidgetView: View {
             switch family {
             case .systemMedium: medium
             case .accessoryCircular:
-                Image(systemName: "magnifyingglass").font(.system(size: 20, weight: .semibold)).widgetURL(WidgetLink.search)
+                Self.mark(.lockCircular).frame(width: 34, height: 34).widgetURL(WidgetLink.search)
             case .accessoryRectangular:
-                Label("Search", systemImage: "magnifyingglass").font(.headline).widgetURL(WidgetLink.search)
+                Label { Text(MobileWidgetLook.label(.lockRectangular) ?? "") } icon: { Self.mark(.lockRectangular).frame(width: 20, height: 20) }
+                    .font(.headline).widgetURL(WidgetLink.search)
             default: small
             }
         }
         .containerBackground(for: .widget) {
             if family == .systemSmall || family == .systemMedium { Self.gradient } else { Color.clear }
         }
+    }
+
+    /// Cra's mark as the family shows it (MobileWidgetLook, #1949): its outline on the Lock Screen, which iOS tints.
+    /// The picture is 40 points, near the largest it is drawn (34). WidgetKit counts the file's pixels, whatever the
+    /// frame: the 512-pixel mark was too large for the round widget, and that failure ended the whole reload, so the
+    /// other sizes stayed grey placeholders with it (#2063). MobileWidgetLookTests keeps it small.
+    static func mark(_ family: MobileWidgetLook.Family) -> some View {
+        let outline = MobileWidgetLook.glyph(family) == .mark(outline: true)
+        return Image("WidgetMark").renderingMode(outline ? .template : .original).resizable().scaledToFit()
     }
 
     /// Arc Search's widget, from 60fps.design's "Add Widget" clip: deep indigo at the top left
@@ -122,7 +137,7 @@ struct SearchWidgetView: View {
         GeometryReader { geo in
             let side = geo.size.width
             ZStack(alignment: .topLeading) {
-                Image("WidgetMark").resizable().scaledToFit()
+                Self.mark(.small)
                     .frame(width: side * 0.17, height: side * 0.17)
                     .position(x: side * 0.2, y: side * 0.28)
                 capsule(height: side * 0.26, text: side * 0.1)
@@ -145,7 +160,7 @@ struct SearchWidgetView: View {
             let height = geo.size.height
             let width = geo.size.width
             ZStack(alignment: .topLeading) {
-                Image("WidgetMark").resizable().scaledToFit()
+                Self.mark(.medium)
                     .frame(width: height * 0.17, height: height * 0.17)
                     .position(x: height * 0.2, y: height * 0.28)
                 Link(destination: WidgetLink.search) {

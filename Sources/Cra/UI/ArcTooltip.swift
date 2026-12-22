@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// Arc's hover tips for small controls (ArcTooltip, PresentationBehavior.onMouseIdle).
@@ -191,7 +191,7 @@ final class ArcTooltipController {
     /// Testing: the tip for `help` over a rect of `view`, without a pointer.
     func debugShow(_ help: String, in view: NSView, at rect: NSRect) {
         let a = ArcTooltipAnchorView(frame: rect)
-        (a.text, a.keys) = ArcTooltipLabel.split(help)
+        (a.text, a.keys) = TooltipShortcut.split(help)
         view.addSubview(a)
         show(for: a)
     }
@@ -390,7 +390,7 @@ final class ArcTooltipAnchorView: NSView, ArcTooltipTarget {
     static func attach(to control: NSView, help: String) -> ArcTooltipAnchorView {
         let a = ArcTooltipAnchorView(frame: control.bounds)
         a.autoresizingMask = [.width, .height]
-        (a.text, a.keys) = ArcTooltipLabel.split(help)
+        (a.text, a.keys) = TooltipShortcut.split(help)
         control.addSubview(a)
         return a
     }
@@ -403,7 +403,10 @@ final class ArcTooltipAnchorView: NSView, ArcTooltipTarget {
         // activeAlways: the key window is usually a Chromium page window, not the sidebar's.
         var options: NSTrackingArea.Options = [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect]
         // Rebuilt under the pointer (its control moved): no mouseEntered comes, so only this gets the mouseExited.
-        if let w = window, visibleRect.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil)) { options.insert(.assumeInside) }
+        // Its bounds too: a view's visible rect can reach past them (Clear's, #1748).
+        if let w = window, case let p = convert(w.mouseLocationOutsideOfEventStream, from: nil), bounds.contains(p), visibleRect.contains(p) {
+            options.insert(.assumeInside)
+        }
         addTrackingArea(NSTrackingArea(rect: .zero, options: options, owner: self, userInfo: nil))
     }
 
@@ -493,7 +496,7 @@ extension View {
     /// `followsCursor` places it by the pointer (Arc's sidebar rows and tiles) instead of the control.
     func arcTooltip(_ help: String, followsCursor: Bool = false, subtitle: String? = nil,
                     optionHelp: String? = nil, onShow: (() -> Void)? = nil) -> some View {
-        let (text, keys) = ArcTooltipLabel.split(help)
+        let (text, keys) = TooltipShortcut.split(help)
         return modifier(ArcTooltipModifier(text: text, keys: keys, followsCursor: followsCursor, subtitle: subtitle,
                                            optionText: optionHelp, onShow: onShow))
     }
@@ -693,18 +696,6 @@ final class ArcTooltipLabel: NSView {
             x += Self.cap + Self.capGap
         }
     }
-
-    /// "Copy URL (⇧⌘C)" → ("Copy URL", ["⇧", "⌘", "C"]).
-    static func split(_ help: String) -> (String, [String]) {
-        guard help.hasSuffix(")"), let open = help.range(of: " (", options: .backwards) else { return (help, []) }
-        let shortcut = String(help[open.upperBound..<help.index(before: help.endIndex)])
-        let modifiers: Set<Character> = ["⌃", "⌥", "⇧", "⌘"]
-        guard let first = shortcut.first, modifiers.contains(first), shortcut.count <= 6 else { return (help, []) }
-        var caps = shortcut.prefix { modifiers.contains($0) }.map(String.init)
-        let key = shortcut.drop { modifiers.contains($0) }
-        if !key.isEmpty { caps.append(String(key)) }
-        return (String(help[..<open.lowerBound]), caps)
-    }
 }
 
 /// The profile in a space icon's tip (Arc's tooltip on SidebarDock items): a pill of the caps'
@@ -758,19 +749,35 @@ final class ProfileAvatarView: NSView {
 
     override var isFlipped: Bool { true }
 
+    /// The profile face on its own, for the Create a Space form.
+    static func faceImage(side: CGFloat) -> NSImage {
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
+            // Without the disc, the features can use more of the icon's frame.
+            drawFace(in: rect.insetBy(dx: -side / 8, dy: -side / 8), ink: .black)
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        let k = bounds.width / 14
         ink.withAlphaComponent(26 / 255).setFill()
         NSBezierPath(ovalIn: bounds).fill()
+        Self.drawFace(in: bounds, ink: ink)
+    }
+
+    private static func drawFace(in rect: NSRect, ink: NSColor) {
+        let k = rect.width / 14
+        func at(_ x: CGFloat, _ y: CGFloat) -> NSPoint { NSPoint(x: rect.minX + x * k, y: rect.minY + y * k) }
         ink.setFill()
         for x in [4.5, 8.0] {
-            NSBezierPath(roundedRect: NSRect(x: x * k, y: 3 * k, width: 1.5 * k, height: 4 * k), xRadius: 0.75 * k, yRadius: 0.75 * k).fill()
+            let eye = NSRect(origin: at(x, 3), size: NSSize(width: 1.5 * k, height: 4 * k))
+            NSBezierPath(roundedRect: eye, xRadius: 0.75 * k, yRadius: 0.75 * k).fill()
         }
         // Fitted to the image's alpha at 1x and 2x (RMS 1.7/255): a quadratic, control point (7, 11.2).
         let smile = NSBezierPath()
-        smile.move(to: NSPoint(x: 4.1 * k, y: 9.6 * k))
-        smile.curve(to: NSPoint(x: 9.9 * k, y: 9.6 * k), controlPoint1: NSPoint(x: 6.03 * k, y: 10.67 * k),
-                    controlPoint2: NSPoint(x: 7.97 * k, y: 10.67 * k))
+        smile.move(to: at(4.1, 9.6))
+        smile.curve(to: at(9.9, 9.6), controlPoint1: at(6.03, 10.67), controlPoint2: at(7.97, 10.67))
         smile.lineWidth = 1.35 * k
         smile.lineCapStyle = .round
         ink.setStroke()

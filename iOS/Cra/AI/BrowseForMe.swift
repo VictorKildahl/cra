@@ -46,7 +46,7 @@ enum BrowseForMe {
         /// The finished page and its title.
         case done(html: String, title: String)
         /// No results, no network, or no answer: the caller falls back to the search engine.
-        case failed
+        case failed(searchQuery: String)
     }
 
     private static var language: String { AnswerLanguage.englishName }
@@ -71,18 +71,25 @@ enum BrowseForMe {
         return String(data: clipped, encoding: .utf8) ?? String(decoding: clipped, as: UTF8.self)
     }
 
-    /// Runs the whole thing for `query`, reporting each step on the main actor.
+    /// Runs the whole thing for `request`, reporting each step on the main actor.
     @MainActor
-    static func run(query: String, engine: MobileSearch, progress: @escaping (Step) -> Void) async {
+    static func run(request: MobileBrowseForMe.Request, engine: MobileSearch, progress: @escaping (Step) -> Void) async {
+        let searchQuery = await resolveSearchQuery(for: request)
         let hits: [MobileBrowseForMe.Hit]
         if LaunchOptions.fakeModel {
             // Tests get three made-up results and no network.
-            hits = ["alpha", "beta", "gamma"].map { .init(title: "\($0.capitalized) on \(query)", url: "https://\($0).example/page", snippet: "What \($0) says about \(query).") }
+            hits = ["alpha", "beta", "gamma"].map {
+                .init(title: "\($0.capitalized) on \(searchQuery)",
+                      url: "https://\($0).example/page",
+                      snippet: "What \($0) says about \(searchQuery).")
+            }
         } else {
-            guard let url = MobileBrowseForMe.searchURL(query), let results = await html(at: url) else { return progress(.failed) }
+            guard let url = MobileBrowseForMe.searchURL(searchQuery), let results = await html(at: url) else {
+                return progress(.failed(searchQuery: searchQuery))
+            }
             hits = MobileBrowseForMe.pick(MobileBrowseForMe.hits(fromResultsHTML: results))
         }
-        guard !hits.isEmpty else { return progress(.failed) }
+        guard !hits.isEmpty else { return progress(.failed(searchQuery: searchQuery)) }
         progress(.reading(hits.map(\.host)))
 
         var sources: [MobileBrowseForMe.Source]
@@ -108,21 +115,48 @@ enum BrowseForMe {
             }
         }
         progress(.making)
-        guard let answer = await answer(query: query, sources: sources) else { return progress(.failed) }
-        let page = MobileBrowseForMe.pageHTML(query: query, answer: answer, sources: sources, searchURL: engine.searchURL(query))
-        progress(.done(html: page, title: answer.title.isEmpty ? query : answer.title))
+        guard let answer = await answer(request: request, sources: sources) else {
+            return progress(.failed(searchQuery: searchQuery))
+        }
+        let page = MobileBrowseForMe.pageHTML(query: request.query, context: request.context,
+                                              answer: answer, sources: sources,
+                                              searchURL: engine.searchURL(searchQuery))
+        progress(.done(html: page, title: answer.title.isEmpty ? request.query : answer.title))
     }
 
-    private static func answer(query: String, sources: [MobileBrowseForMe.Source]) async -> MobileBrowseForMe.Answer? {
+    /// Rewrites an elliptical follow-up on-device into a concise standalone search query before
+    /// fetching web results, falling back to `request.searchQuery` when no rewrite is needed or
+    /// the model declines (#2064).
+    private static func resolveSearchQuery(for request: MobileBrowseForMe.Request) async -> String {
+        let fallback = request.searchQuery
+        guard MobileBrowseForMe.needsSearchRewrite(query: request.query, context: request.context),
+              !LaunchOptions.fakeModel else { return fallback }
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            do {
+                let session = LanguageModelSession(instructions: MobileBrowseForMe.rewriteInstructions)
+                let prompt = MobileBrowseForMe.rewritePrompt(query: request.query, context: request.context, language: language)
+                let response = try await session.respond(to: prompt, generating: RewrittenQuery.self,
+                                                         options: GenerationOptions(sampling: .greedy))
+                return MobileBrowseForMe.cleanedRewrittenQuery(response.content.query, fallback: fallback)
+            } catch {
+                return fallback
+            }
+        }
+        #endif
+        return fallback
+    }
+
+    private static func answer(request: MobileBrowseForMe.Request, sources: [MobileBrowseForMe.Source]) async -> MobileBrowseForMe.Answer? {
         if LaunchOptions.fakeModel {
             try? await Task.sleep(for: .seconds(0.6))
-            return MobileBrowseForMe.fakeAnswer(query: query, sources: sources).cleaned
+            return MobileBrowseForMe.fakeAnswer(query: request.query, context: request.context, sources: sources).cleaned
         }
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
             do {
                 let session = LanguageModelSession(instructions: MobileBrowseForMe.instructions)
-                let prompt = MobileBrowseForMe.prompt(query: query, sources: sources, language: language)
+                let prompt = MobileBrowseForMe.prompt(query: request.query, context: request.context, sources: sources, language: language)
                 let response = try await session.respond(to: prompt, generating: GeneratedAnswer.self, options: GenerationOptions(sampling: .greedy))
                 let made = response.content
                 return MobileBrowseForMe.Answer(title: made.title,
@@ -148,8 +182,15 @@ private struct GeneratedAnswer {
     var points: [GeneratedPoint]
     @Guide(description: "Sections that go deeper.", .count(2...3))
     var sections: [GeneratedSection]
-    @Guide(description: "Short questions the reader might ask next, each a few words, not the question itself.", .count(2...3))
+    @Guide(description: "Short self-contained follow-up questions the reader might ask next, naming the topic, not the question itself.", .count(2...3))
     var followUps: [String]
+}
+
+@available(iOS 26.0, *)
+@Generable
+private struct RewrittenQuery {
+    @Guide(description: "One short, self-contained web search query, three to ten words.")
+    var query: String
 }
 
 @available(iOS 26.0, *)
@@ -181,15 +222,15 @@ extension BrowserViewController {
         guard let prompt = MobileAI.prompt(for: state) else { return state.canRun }
         let alert = UIAlertController(title: prompt.title, message: prompt.message, preferredStyle: .alert)
         if prompt.opensSettings {
-            alert.addAction(UIAlertAction(title: "Not Now", style: .cancel))
+            alert.addAction(UIAlertAction(title: L10n.tr("Not Now"), style: .cancel))
             // iOS has no public link to its Apple Intelligence page; this opens Settings at Cra's.
-            let open = UIAlertAction(title: "Open Settings", style: .default) { _ in
+            let open = UIAlertAction(title: L10n.tr("Open Settings"), style: .default) { _ in
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }
             alert.addAction(open)
             alert.preferredAction = open
         } else {
-            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            alert.addAction(UIAlertAction(title: L10n.tr("OK"), style: .default))
         }
         topPresenter.present(alert, animated: true)
         return false

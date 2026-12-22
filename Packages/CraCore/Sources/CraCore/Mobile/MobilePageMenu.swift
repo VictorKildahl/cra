@@ -18,11 +18,11 @@ public enum MobilePageMenu {
 
         public var label: String {
             switch self {
-            case .findOnPage: return "Find on Page"
-            case .summarize: return "Summarize"
-            case .readerMode: return "Reader Mode"
-            case .pin: return "Pin"
-            case .share: return "Share"
+            case .findOnPage: return L10n.tr("Find on Page")
+            case .summarize: return L10n.tr("Summarize")
+            case .readerMode: return L10n.tr("Reader Mode")
+            case .pin: return L10n.tr("Pin")
+            case .share: return L10n.tr("Share")
             }
         }
     }
@@ -32,12 +32,12 @@ public enum MobilePageMenu {
 
         public var label: String {
             switch self {
-            case .displayOptions: return "Display Options"
-            case .translate: return "Translate"
-            case .readerMode: return "Reader Mode"
-            case .pageZoom: return "Page Zoom"
-            case .requestDesktopSite: return "Request Desktop Site"
-            case .siteSettings: return "Site Settings"
+            case .displayOptions: return L10n.tr("Display Options")
+            case .translate: return L10n.tr("Translate")
+            case .readerMode: return L10n.tr("Reader Mode")
+            case .pageZoom: return L10n.tr("Page Zoom")
+            case .requestDesktopSite: return L10n.tr("Request Desktop Site")
+            case .siteSettings: return L10n.tr("Site Settings")
             }
         }
     }
@@ -54,7 +54,7 @@ public enum MobilePageMenu {
 
     /// The Reader Mode tile's label: "Exit Reader Mode" while the page is in Reader, as the row's.
     public static func readerLabel(isReader: Bool) -> String {
-        isReader ? "Exit Reader Mode" : Row.readerMode.label
+        isReader ? L10n.tr("Exit Reader Mode") : Row.readerMode.label
     }
 
     /// Sheet top to the address capsule, and the capsule's and rows' distance from each side.
@@ -79,6 +79,43 @@ public enum MobilePageMenu {
     /// The footer card's bottom to the bottom safe area.
     public static let footerBottom: CGFloat = 22.3
     public static let cornerRadius: CGFloat = 38
+
+    /// A label's size and weight in the menu; the app makes the system font from it.
+    public struct TextStyle: Equatable, Sendable {
+        public enum Weight: String, Sendable { case regular, medium, semibold }
+        public var size: CGFloat
+        public var weight: Weight
+
+        public init(size: CGFloat, weight: Weight) {
+            self.size = size
+            self.weight = weight
+        }
+
+        /// "14 medium", as the menu's type readout gives it.
+        public var readout: String {
+            (size == size.rounded() ? String(Int(size)) : String(format: "%.1f", Double(size))) + " " + weight.rawValue
+        }
+    }
+
+    /// The address in the capsule: Arc Search's 14 pt medium, fitted to the reporter's Arc Search screenshot of #1744
+    /// (402 pt iPhone, 3 px a point: "google.com" 229 × 39 px of ink, 5.2 px strokes). Cra had 18 pt regular,
+    /// "github.com" 266 × 50 px. The same fit gives Cra's own 18 pt regular back from Cra's screenshot.
+    public static let hostText = TextStyle(size: 14, weight: .medium)
+    /// Display Options, Site Settings and the rows Display Options opens: 16 pt medium ("Display Options" 344 × 45 px,
+    /// 5.4 px strokes in Arc; 371 × 50 px at Cra's 18 pt regular).
+    public static let rowText = TextStyle(size: 16, weight: .medium)
+    /// A tile's label: 11 pt medium, the same size in Arc's screenshot ("Find on Page" 203 × 31 px in both), but grey
+    /// there (`secondaryInk`), where Cra's was the text's black.
+    public static let tileText = TextStyle(size: 11, weight: .medium)
+    /// The grey of the tile labels and the footer's restore hint: black at 45 % on a light menu, white at 50 % on a
+    /// dark one. Arc's tile labels read the same as Cra's restore hint over the menu (darkest 117, mean 132 of 255).
+    public static let secondaryInk: (light: Double, dark: Double) = (0.45, 0.5)
+
+    /// What the app's `-CraMenuTypeReadout YES` element says: the address's, a row's and a tile's type, and whether
+    /// the tile's label is the grey (`secondaryInk`) or the text's own colour.
+    public static func typeReadout(host: TextStyle, row: TextStyle, tile: TextStyle, tileGrey: Bool) -> String {
+        "host \(host.readout); row \(row.readout); tile \(tile.readout) \(tileGrey ? "grey" : "solid")"
+    }
 
     /// The address capsule on its way between the bar's plus and its own place: its frame, and how
     /// much of its own controls and of the plus's glyph show.
@@ -152,9 +189,9 @@ public enum MobilePageMenu {
     /// when nothing was blocked.
     public static func scrubbedLabel(_ count: Int) -> (text: String, number: String)? {
         guard count > 0 else { return nil }
-        return ("Cra scrubbed \(count) tracker\(count == 1 ? "" : "s")", "\(count)")
+        return (L10n.tr("Cra scrubbed \(count) tracker\(count == 1 ? "" : "s")"), "\(count)")
     }
 
     /// The footer card's second line: a tap reloads the page without blockers.
-    public static let restoreHint = "Problems? Tap to restore original page"
+    public static let restoreHint = L10n.tr("Problems? Tap to restore original page")
 }

@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ImageIO
 
 /// A capture shown live (Arc's WebCardState.live: "See an up-to-date, interactive view of whatever
@@ -19,6 +19,9 @@ final class EaselLivePage {
     var onFrame: (NSImage) -> Void = { _ in }
     /// The page failed to load or never drew: the card goes back to the screenshot.
     var onFail: () -> Void = {}
+
+    /// Whether the card's window can be seen (EaselCanvasView).
+    var isSeen: () -> Bool = { true }
 
     /// How often the card is redrawn from the page.
     static let interval: TimeInterval = 1
@@ -51,7 +54,8 @@ final class EaselLivePage {
             prepare(b)
             return
         }
-        guard !inFlight else { return }
+        // A covered or minimised easel shows nobody the picture: none is taken until it can be seen.
+        guard !inFlight, isSeen() else { return }
         inFlight = true
         shoot(b)
     }

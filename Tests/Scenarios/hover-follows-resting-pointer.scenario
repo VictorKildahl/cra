@@ -15,7 +15,7 @@ wait 2
 # sidebar's header kept its shade, off screen, once it had slid away.
 cra://debug?hoverPointer=95,24
 cra://debug?hovered=on-toggle
-expect-log hovered on-toggle: SidebarTopBarView@164,45 \| SidebarGlyphButton@95,24$
+expect-log hovered on-toggle: SidebarTopBarView@164,45 \| SidebarGlyphButton@95,23$
 cra://action/toggleSidebar
 wait 2
 cra://debug?hovered=slid-away
@@ -23,7 +23,7 @@ expect-log hovered slid-away: none$
 cra://action/toggleSidebar
 wait 2
 cra://debug?hovered=slid-back
-expect-log hovered slid-back: SidebarTopBarView@164,45 \| SidebarGlyphButton@95,24$
+expect-log hovered slid-back: SidebarTopBarView@164,45 \| SidebarGlyphButton@95,23$
 
 # Library ▸ Archive, the pointer resting on a row as the list scrolls two rows: only the row under it has a shade.
 cra://debug?hoverPointer=real

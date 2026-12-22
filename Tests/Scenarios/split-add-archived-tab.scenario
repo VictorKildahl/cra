@@ -1,0 +1,34 @@
+# Add Split View, then a closed tab's "Restore" row in the command bar: the tab comes back into the split in the new
+# pane's place, as an open tab picked there does (#645, split-add-open-tab). Cra opened it on its own and left the
+# split behind with its empty pane.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://open?url=${PAGE}?n=left
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=closed
+wait 2
+cra://action/closeTab
+wait 1
+# The bar it opens lists closed tabs before anything is typed (typed, the page's history row comes first).
+cra://action/addSplitView
+wait 1
+cra://debug?commandBarRows=pick
+expect-log Cra command bar rows pick: open=1 mode=newTab .*archived:\S*n=closed
+cra://debug?commandBarPick=n=closed
+expect-log command bar pick n=closed: other
+wait 1.5
+cra://debug?split=joined
+expect-log split joined: panes=\S*n=left \| \S*n=closed selected=\S*n=closed
+
+# Outside a split it opens on its own, as before.
+cra://action/closeTab
+wait 1
+cra://commandbar
+wait 1
+cra://debug?commandBarRows=alone
+expect-log Cra command bar rows alone: open=1 mode=newTab .*archived:\S*n=closed
+cra://debug?commandBarPick=n=closed
+wait 1.5
+cra://debug?split=alone
+expect-log split alone: panes=none selected=\S*n=closed

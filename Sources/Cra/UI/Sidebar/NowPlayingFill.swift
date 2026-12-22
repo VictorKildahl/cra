@@ -22,6 +22,19 @@ final class NowPlayingFillView: NSView {
     /// What the card stands on now (cra://debug's card readout).
     private(set) var ground: NowPlayingTint.GlassGround = .fill
     var isGlass: Bool { ground != .fill }
+    private let controlGlass = SidebarControlGlass()
+    private var reflection: CAGradientLayer?
+    private var reflectionDark: Bool?
+    private var showsControlGlass = false
+    private var controlOpacity: CGFloat?
+
+    func setControlGlass(visible: Bool, opacity: CGFloat?) {
+        guard showsControlGlass != visible || controlOpacity != opacity else { return }
+        showsControlGlass = visible
+        controlOpacity = opacity
+        updateControlGlass()
+    }
+
     private var capture: CALayer?
     private var tint: CALayer?
     private var captureUnavailable = false
@@ -66,7 +79,7 @@ final class NowPlayingFillView: NSView {
             center.addObserver(self, selector: #selector(fullScreenSettled), name: NSWindow.didExitFullScreenNotification, object: window)
         }
         fullScreen = window?.styleMask.contains(.fullScreen) ?? false
-        floating = window is FloatingSidebarPanel
+        floating = floatingSidebarPanel != nil
         refresh()
     }
 
@@ -105,6 +118,7 @@ final class NowPlayingFillView: NSView {
         let frame = groundFrame
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        if showsControlGlass { fitControlGlass() }
         for l in [capture, tint].compactMap({ $0 }) where l.frame != frame { l.frame = frame }
         CATransaction.commit()
         // The overlay and material move only once the card has outgrown them, never as it opens or folds.
@@ -115,15 +129,83 @@ final class NowPlayingFillView: NSView {
     /// The auto-hiding sidebar's material, made the first time the card is glass in its panel; under everything. Kept
     /// far larger than the card, which clips it, as the capture is (placeGround): sized with the card, it was resized on
     /// every frame of the open animation, and on macOS 27 an open card could keep a strip across its top without it,
-    /// the tab rows behind showing through (GitHub #1276).
+    /// the tab rows behind showing through (GitHub #1276). With the sidebar drawn in the browser window (#1927) it blurs
+    /// what that window draws under it: behind the window is the desktop, and the card took the wallpaper's colour (#2276).
     private func makeMaterial() -> NSVisualEffectView {
         if let material { return material }
         let m = NSVisualEffectView(frame: groundFrame)
-        m.blendingMode = .behindWindow
+        m.blendingMode = OverlayGround.material(drawnInWindow: FloatingSidebarController.inWindow).blending
         m.state = .active
         addSubview(m, positioned: .below, relativeTo: overlay)
         material = m
         return m
+    }
+
+    // Keep the existing ground over the rows behind the player. The glass sits over that
+    // ground and its tint, inside the click-through fill, below every button and label.
+    private func updateControlGlass() {
+        guard controlGlass.background != nil || (showsControlGlass && controlOpacity != nil) else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard let opacity = controlOpacity, !ReduceTransparency.shared.isOn else {
+            reflection?.removeFromSuperlayer()
+            reflection = nil
+            reflectionDark = nil
+            controlGlass.remove()
+            return
+        }
+        guard showsControlGlass else {
+            // Folding happens on every hover exit. Detach the material for reuse, as tab selections do.
+            controlGlass.background?.removeFromSuperview()
+            reflection?.removeFromSuperlayer()
+            return
+        }
+        let radius = superview?.layer?.cornerRadius ?? 0
+        controlGlass.show(in: self, opacity: opacity, dark: colors.isDark, cornerRadius: radius)
+        guard let glass = controlGlass.background else { return }
+        glass.layer?.zPosition = 1
+
+        let wash = reflection ?? CAGradientLayer()
+        if reflection == nil {
+            wash.zPosition = 0.5
+            wash.startPoint = CGPoint(x: 0, y: 1)
+            wash.endPoint = CGPoint(x: 0.85, y: 0)
+            wash.cornerCurve = .continuous
+            wash.borderWidth = 0.75
+            reflection = wash
+        }
+        if wash.superlayer == nil { layer?.addSublayer(wash) }
+        wash.opacity = Float(opacity)
+        if reflectionDark != colors.isDark {
+            reflectionDark = colors.isDark
+            let ink = colors.isDark ? NSColor.white : NSColor.black
+            let stops: [CGFloat] = colors.isDark ? [0.18, 0.045, 0, 0.06] : [0.01, 0.05, 0.10, 0.035]
+            wash.colors = stops.map { ink.withAlphaComponent($0).cgColor }
+            wash.borderColor = NSColor.white.withAlphaComponent(colors.isDark ? 0.4 : 0.85).cgColor
+        }
+        wash.cornerRadius = radius
+        fitControlGlass()
+    }
+
+    private func fitControlGlass() {
+        guard let reflection else { return }
+        controlGlass.fit(to: bounds)
+        let radius = superview?.layer?.cornerRadius ?? 0
+        if reflection.cornerRadius != radius, let opacity = controlOpacity {
+            controlGlass.show(in: self, opacity: opacity, dark: colors.isDark, cornerRadius: radius)
+            reflection.cornerRadius = radius
+        }
+        if reflection.frame != bounds { reflection.frame = bounds }
+    }
+
+    private var controlGlassReadout: String {
+        guard let view = controlGlass.background, view.superview != nil else {
+            return reflection?.superlayer == nil ? "" : " controls=misaligned"
+        }
+        guard view.superview === self, view.frame == bounds, reflection?.frame == bounds,
+              reflection?.superlayer === layer else { return " controls=misaligned" }
+        return " controls=glass@\(Int((view.alphaValue * 100).rounded()))"
     }
 
     private func refresh() {
@@ -133,7 +215,7 @@ final class NowPlayingFillView: NSView {
         // The sidebar is glass only where it has its capture (ShellView.usesBackdropLayer), so the card asks the same.
         // The floating panel's material needs none.
         let captureAvailable = wantsGlass && !floating && makeGround()
-        ground = NowPlayingTint.glassGround(glass: wantsGlass, fullScreen: fullScreen, reduceTransparency: reduce,
+        ground = NowPlayingTint.glassGround(glass: wantsGlass, active: colors.glassActive, fullScreen: fullScreen, reduceTransparency: reduce,
                                             captureAvailable: captureAvailable, tintAvailable: tint != nil,
                                             floating: floating)
         if ground == .floatingMaterial {
@@ -156,6 +238,7 @@ final class NowPlayingFillView: NSView {
             tint.isHidden = ground == .fill || ground == .flat || ground == .floatingMaterial
             tint.opacity = ground == .desktopTint ? 1 : 0.05
         }
+        updateControlGlass()
         CATransaction.commit()
     }
 
@@ -169,8 +252,14 @@ final class NowPlayingFillView: NSView {
             return "\(name):\(size(view.frame))@\(Int(view.frame.minY.rounded()))"
         }
         let cover = short.isEmpty ? "full" : short.joined(separator: ",") + "/\(size(bounds))"
-        guard let material, !material.isHidden else { return cover }
-        return cover + " material=\(size(material.frame))"
+        guard let material, !material.isHidden else { return cover + controlGlassReadout }
+        return cover + " material=\(size(material.frame))" + controlGlassReadout
+    }
+
+    /// cra://debug: " blurs=within" or " blurs=behind" while the card stands on the floating sidebar's material (#2276).
+    var blursReadout: String {
+        guard let material, !material.isHidden else { return "" }
+        return " blurs=\(material.groundReadout)"
     }
 
     /// The glass overlay's size while shown, e.g. "612x833", or nil while hidden.

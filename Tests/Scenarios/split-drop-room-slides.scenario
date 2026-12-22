@@ -1,0 +1,22 @@
+# promise: #1828
+# A tab dragged from the sidebar over the page opens room for itself, and the panes on screen slide aside over
+# 0.2 s, easing out; when the drag leaves they slide back the same way. Arc 1.177 does this (giladgd's recording
+# at 44 fps, 16 Dec 2026: nine frames each time); Cra moved them in one frame. The drop itself still lands at once.
+budget stalls50=20
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=other
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=shown
+wait 1
+# Held near the page's right edge: the room for a second pane slides open, part open halfway, then slides shut.
+cra://debug?dropSplit=n=other&x=0.97&y=0.5&held=1
+expect-log dropSplit: hover open slid=0\.20$
+expect-log dropSplit: hover halfway 0\.([2-8][0-9]|9[0-4])$
+expect-log dropSplit: hover closed slid=0\.20$
+wait 1
+# Let go there: the split forms, the dropped page open.
+cra://debug?dropSplit=n=other&x=0.97&y=0.5
+expect-log dropSplit: split horizontal n=shown \| n=other open=n=other shares=0\.50 0\.50$

@@ -1,0 +1,6 @@
+#573   Packages/CraCore/Tests/CraCoreTests/PictureInPictureFingersTests.swift::aLostEndDoesntStrandTheWindow  a0bb37bd00af
+#573   Packages/CraCore/Tests/CraCoreTests/PictureInPictureFingersTests.swift::aPinchAfterRestingFingersResizes  c9e5ac139e62
+#573   Packages/CraCore/Tests/CraCoreTests/PictureInPictureFingersTests.swift::aPinchThatStartsWithAChangeTakesTheWindow  ab5064e702c4
+#573   Packages/CraCore/Tests/CraCoreTests/PictureInPictureFingersTests.swift::restingFingersThatSwipeStillSwipe  53dc04fcf91b
+#573   Tests/PictureInPictureOverlayTests.swift::aPinchAfterRestingFingersResizes  3f9099b20cde
+#573   Tests/PictureInPictureOverlayTests.swift::aPinchTheAppIsHandedResizes  5373bc174434

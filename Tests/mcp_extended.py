@@ -334,7 +334,7 @@ try:
     normal=eventually(lambda: next((t['id'] for t in tabs(client) if t['url']==url+'/normal'),None))
     ready(client,normal)
     baseline=live_count()
-    check('38 tools advertised (history off)',len(client.call('tools/list')['result']['tools'])==38)
+    check('40 tools advertised (history off)',len(client.call('tools/list')['result']['tools'])==40)
     agent=value(client.tool('tab_open',{'url':url+'/agent','windowless':True}))['tabId']
     ready(client,agent)
     eventually(lambda:live_count()==baseline+1)
@@ -857,7 +857,7 @@ try:
           js(blocker_client, normal, 'window.permissionRequests') is None)
     blocker_client.close()
     if options.with_pip: pip_checks(baseline)
-    # Immediate close races asynchronous CEF creation; no orphan agent pages may remain.
+    # Immediate close races the page's creation; no orphan agent pages may remain.
     for _ in range(8):
         quick=value(client.tool('tab_open',{'url':f'{url}/quick','windowless':True}))['tabId']
         value(client.tool('tab_close',{'tabId':quick}))

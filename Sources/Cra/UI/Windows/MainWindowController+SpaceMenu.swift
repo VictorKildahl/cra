@@ -14,9 +14,20 @@ extension MainWindowController {
             store.updateSpace(s)
             popover?.performClose(nil)
         }
+        // A new picture of one colour takes the theme's ink (Space.iconImageTinted); the Image tab's switch changes it.
+        let pickImage: (Data) -> Void = { [weak popover] data in
+            SpaceIconImage.setPicture(data, space: id, in: store)
+            popover?.performClose(nil)
+        }
         let picker = SpaceIconPicker(current: space.emoji, currentSymbol: space.symbol, currentImage: space.iconImage,
                                      onPick: { set(.emoji($0)) }, onPickSymbol: { set(.symbol($0)) },
-                                     onPickImage: { set(.image($0)) }, onRemove: { set(.none) })
+                                     onPickImage: pickImage, currentImageTinted: space.tintsIconImage,
+                                     onTintImage: { on in
+                                         guard var s = store.space(id) else { return }
+                                         s.iconImageTinted = on ? true : nil
+                                         store.updateSpace(s)
+                                     },
+                                     onRemove: { set(.none) })
         // A fixed size: NSPopover placed itself for the hosting view's first, larger size and then
         // shrank toward its bottom-left corner, which left it 52 pt low with the arrow off-centre.
         let host = NSHostingController(rootView: picker)
@@ -115,22 +126,43 @@ extension MainWindowController {
         let inset = (top: CGFloat(12), bottom: CGFloat(19), side: CGFloat(13.5))
         // From a Spaces page card Arc puts it flush with the card's right edge. Beside the sidebar otherwise, also one out
         // over the page while it is hidden, which it covered from the window's edge (#1144).
+        // Kept on the screen: a card near its right edge put the editor past it, out of reach, so it then stands to the
+        // card's left (#1984).
         let floatingEdge = floatingSidebar?.isShown == true ? floatingSidebar?.panelWindow?.frame.maxX : nil
-        let x = (anchor.flatMap { v in v.window.map { $0.convertToScreen(v.convert(v.bounds, to: nil)).maxX } }
+        let cardFrame = anchor.flatMap { v in v.window.map { $0.convertToScreen(v.convert(v.bounds, to: nil)) } }
+        let display = anchor?.window?.screen ?? window.screen
+        let screen = display?.visibleFrame
+        let x = (cardFrame.map { card in
+            screen.map { ThemeEditorPlacement.besideCard(cardMinX: card.minX, cardMaxX: card.maxX, panelWidth: size.width, side: inset.side,
+                                                         screenMinX: $0.minX, screenMaxX: $0.maxX) } ?? card.maxX
+        }
             ?? floatingEdge
             ?? window.frame.minX + (shell.sidebarVisible ? shell.sidebarWidth : 0)).rounded()
-        // Beside the sidebar its card's middle stands at the height of the click that opened it, inside the window, as
-        // Arc's (#1196); it was always at the top. From a key or a command, and from a Spaces page card, at the top.
-        let cardTop = anchor == nil
-            ? ThemeEditorPlacement.cardTop(click: click.map { window.frame.maxY - $0.y }, cardHeight: size.height - inset.top - inset.bottom,
-                                           windowHeight: window.frame.height, margin: inset.top)
-            : inset.top
-        var frame = NSRect(x: x, y: window.frame.maxY - (cardTop - inset.top) - size.height, width: size.width, height: size.height)
-        if let button, let w = button.window {
+        if let card = cardFrame {
+            let side = x >= card.maxX.rounded() ? "right of" : x + size.width <= card.minX.rounded() ? "left of" : "over"
+            let onScreen = screen.map { x + inset.side >= $0.minX && x + size.width - inset.side <= $0.maxX } ?? true
+            CraLog.note("theme editor beside a Spaces card: \(side) the card, \(onScreen ? "on the screen" : "past the screen's edge")"
+                        + " (card \(Int(card.minX))–\(Int(card.maxX)), editor \(Int(x + inset.side))–\(Int(x + size.width - inset.side))"
+                        + (screen.map { ", screen \(Int($0.minX))–\(Int($0.maxX))" } ?? "") + ")")
+        }
+        let brush = anchor == nil ? nil : opener.flatMap { v in v.window?.convertToScreen(v.convert(v.bounds, to: nil)) }
+        let origin = click ?? brush.map { CGPoint(x: $0.midX, y: $0.midY) }
+        var frame = NSRect(x: x, y: window.frame.maxY - size.height, width: size.width, height: size.height)
+        if brush != nil, let origin, let display {
+            // In the Library the panel can extend past the browser window, but not off the screen.
+            frame.origin.y = ThemeEditorPlacement.panelBottom(clickY: origin.y, panelHeight: size.height,
+                                                               screenTop: display.frame.maxY, visible: display.visibleFrame).rounded()
+        } else if let button, let w = button.window {
             let b = w.convertToScreen(button.convert(button.bounds, to: nil))
             // Kept inside the window: a narrow window put the card's left past its edge (review, 11 Dec 2026).
             let left = max(window.frame.minX - inset.side, min(b.maxX + inset.side - size.width, window.frame.maxX + inset.side - size.width))
             frame.origin = NSPoint(x: left.rounded(), y: min(b.maxY + 8 - inset.bottom, window.frame.maxY - size.height).rounded())
+        } else if anchor == nil {
+            // A sidebar menu click stays inside the browser window (#1196).
+            let top = ThemeEditorPlacement.cardTop(click: click.map { window.frame.maxY - $0.y },
+                                                   cardHeight: size.height - inset.top - inset.bottom,
+                                                   windowHeight: window.frame.height, margin: inset.top)
+            frame.origin.y -= top - inset.top
         }
         let panel = StyleEditorPanel(contentRect: frame, opener: opener) {
             store.endThemePreview(forSpace: id, keep: true)
@@ -154,13 +186,14 @@ extension MainWindowController {
         panel.contentView = content
         window.addChildWindow(panel, ordered: .above)
         panel.makeKeyAndOrderFront(nil)
-        let from = ThemeEditorReveal.anchor(click: click.map { CGPoint(x: 0, y: frame.maxY - $0.y) },
+        var from = ThemeEditorReveal.anchor(click: origin.map { CGPoint(x: 0, y: frame.maxY - $0.y) },
                                             cardTop: inset.top, cardBottom: size.height - inset.bottom)
-        content.reveal(from: from)
+        if let brush { from.x = min(frame.width, max(0, brush.midX - frame.minX)) }
+        content.reveal(from: from, fromSpaceBrush: brush != nil)
         CraLog.note(button != nil ? "theme editor over the home page's paintbrush: x=\(Int(frame.minX - window.frame.minX)) pt into the window"
                     : "theme editor beside the sidebar: x=\(Int(frame.minX - window.frame.minX)) pt into the window, sidebar "
                     + (floatingEdge != nil ? "out over the page" : shell.sidebarVisible ? "docked" : "hidden"))
-        CraLog.note("theme editor card \(Int(cardTop.rounded())) pt below the window's top"
+        CraLog.note("theme editor card \(Int((window.frame.maxY - frame.maxY + inset.top).rounded())) pt below the window's top"
                     + (click.map { " (clicked \(Int((window.frame.maxY - $0.y).rounded())) pt down)" } ?? " (no click)"))
         CraLog.note("theme editor opens from (\(Int(from.x)), \(Int(from.y.rounded()))) of its \(Int(size.width)) × \(Int(size.height)) pt panel"
                     + String(format: ": scale %.2f and opacity %.2f to 1 on a %.2f s spring (damping %.2f), card over the page %@ at %.2f",
@@ -222,7 +255,8 @@ final class StyleEditorRevealView: NSView {
     /// What is behind the panel, blurred, under the card (ThemeEditorCard): the HUD material, as FolderPreview's.
     private let blur = NSVisualEffectView()
     private let card: NSRect
-    private var revealAnchor: CGPoint?
+    private var dismissalAnchor = CGPoint.zero
+    private var dismissalDuration = ThemeEditorDismissal.duration
     private var dismissal: (started: CFTimeInterval, scale: CGFloat, alpha: CGFloat, pivot: CGPoint, offset: CGPoint)?
     private var dismissalLink: CADisplayLink?
     private var dismissalTimeout: DispatchWorkItem?
@@ -259,14 +293,20 @@ final class StyleEditorRevealView: NSView {
             + "\(blur.blendingMode == .behindWindow ? "behind the window" : "within it"))"
     }
 
+    // AppKit's backing layer can have its anchor at the corner. Convert from top-down panel coordinates.
+    private func pivot(for point: CGPoint, in layer: CALayer) -> CGPoint {
+        CGPoint(x: point.x - bounds.width * layer.anchorPoint.x,
+                y: bounds.height * (1 - layer.anchorPoint.y) - point.y)
+    }
+
     /// Grows from `anchor` (y down from the top) and fades in, one spring for both.
-    func reveal(from anchor: CGPoint) {
-        revealAnchor = anchor
+    func reveal(from anchor: CGPoint, fromSpaceBrush: Bool) {
+        // Return to the same edge for a Spaces brush. Other entry points keep their inset dismissal.
+        dismissalDuration = fromSpaceBrush ? 0.10 : ThemeEditorDismissal.duration
+        dismissalAnchor = fromSpaceBrush ? anchor : CGPoint(x: max(anchor.x, card.minX + card.width * 0.20), y: anchor.y)
         guard let layer else { return }
         layoutSubtreeIfNeeded()
-        let w = bounds.width, h = bounds.height
-        // A sublayer transform works from the layer's middle (FolderPreview), y up here.
-        let a = CGSize(width: anchor.x - w / 2, height: h / 2 - anchor.y)
+        let pivot = pivot(for: anchor, in: layer)
         // Nothing is no size at all: a sliver of one, as a zero scale has no inverse.
         let s0 = max(0.001, ThemeEditorReveal.startScale)
         func spring(_ key: String, from: Any, to: Any) -> CASpringAnimation {
@@ -284,10 +324,11 @@ final class StyleEditorRevealView: NSView {
         CATransaction.setDisableActions(true)
         layer.sublayerTransform = CATransform3DIdentity
         layer.opacity = 1
-        // Scale, then the move that keeps the anchor put: (1 − s) of the way from the middle to it, on the same spring.
-        layer.add(spring("sublayerTransform.scale", from: s0, to: 1), forKey: "reveal.scale")
-        layer.add(spring("sublayerTransform.translation", from: NSValue(size: CGSize(width: (1 - s0) * a.width, height: (1 - s0) * a.height)),
-                         to: NSValue(size: .zero)), forKey: "reveal.move")
+        var start = CATransform3DMakeScale(s0, s0, 1)
+        start.m41 = (1 - s0) * pivot.x
+        start.m42 = (1 - s0) * pivot.y
+        layer.add(spring("sublayerTransform", from: NSValue(caTransform3D: start),
+                         to: NSValue(caTransform3D: CATransform3DIdentity)), forKey: "reveal.scale")
         layer.add(spring("opacity", from: Float(ThemeEditorReveal.startOpacity), to: Float(1)), forKey: "reveal.fade")
         CATransaction.commit()
     }
@@ -296,9 +337,10 @@ final class StyleEditorRevealView: NSView {
     /// let the blur remain visible after the controls had almost collapsed into a narrow strip.
     func animateDismissal(completion: @escaping () -> Void) {
         guard let layer, let window else { completion(); return }
-        let anchor = revealAnchor ?? CGPoint(x: 0, y: bounds.midY)
-        let pivot = CGPoint(x: max(anchor.x, card.minX + card.width * 0.20) - bounds.width / 2,
-                            y: bounds.height / 2 - anchor.y)
+        let pivot = pivot(for: dismissalAnchor, in: layer)
+        if HitchMonitor.background {
+            CraLog.note("theme editor shrinks toward (\(Int(dismissalAnchor.x)), \(Int(dismissalAnchor.y.rounded()))) in \(Int(dismissalDuration * 1000)) ms")
+        }
         let from = layer.presentation() ?? layer
         let transform = from.sublayerTransform
         let scale = max(0.001, transform.m11)
@@ -311,7 +353,6 @@ final class StyleEditorRevealView: NSView {
         layer.sublayerTransform = transform
         layer.opacity = 1
         layer.removeAnimation(forKey: "reveal.scale")
-        layer.removeAnimation(forKey: "reveal.move")
         layer.removeAnimation(forKey: "reveal.fade")
         window.alphaValue = alpha
         CATransaction.commit()
@@ -321,16 +362,16 @@ final class StyleEditorRevealView: NSView {
         // No orphaned overlay if the screen sleeps or the window stops getting display frames.
         let timeout = DispatchWorkItem { [weak self] in self?.finishDismissal() }
         dismissalTimeout = timeout
-        DispatchQueue.main.asyncAfter(deadline: .now() + ThemeEditorDismissal.duration + 0.12, execute: timeout)
+        DispatchQueue.main.asyncAfter(deadline: .now() + dismissalDuration + 0.12, execute: timeout)
     }
 
     @objc private func stepDismissal(_ link: CADisplayLink) {
         guard let d = dismissal, let layer, let window else { finishDismissal(); return }
         let time = max(0, link.targetTimestamp - d.started)
-        let frame = ThemeEditorDismissal.sample(at: time)
+        let frame = ThemeEditorDismissal.sample(at: time, duration: dismissalDuration)
         let scale = d.scale * frame.scale
         // Ease the difference from a just-interrupted opening to zero without a jump.
-        let offset = CGFloat(max(0, 1 - time / ThemeEditorDismissal.duration))
+        let offset = CGFloat(max(0, 1 - time / dismissalDuration))
         var t = CATransform3DMakeScale(scale, scale, 1)
         t.m41 = (1 - scale) * d.pivot.x + offset * d.offset.x
         t.m42 = (1 - scale) * d.pivot.y + offset * d.offset.y
@@ -339,7 +380,7 @@ final class StyleEditorRevealView: NSView {
         layer.sublayerTransform = t
         window.alphaValue = d.alpha * frame.opacity
         CATransaction.commit()
-        if time >= ThemeEditorDismissal.duration { finishDismissal() }
+        if time >= dismissalDuration { finishDismissal() }
     }
 
     fileprivate func cancelDismissal() {

@@ -1,0 +1,6 @@
+#1834  Packages/CraCore/Tests/CraCoreTests/PageCaptureFreezeTests.swift::capturesBeyondViewportRequiresExplicitBooleanTrue  3d86d3cdb74c
+#1834  Packages/CraCore/Tests/CraCoreTests/PageCaptureFreezeTests.swift::layerScaleAndImageDataDecodeHandleRetina1xAndMalformedPayloads  cc276fa4e54e
+#1834  Packages/CraCore/Tests/CraCoreTests/PageCaptureFreezeTests.swift::preCaptureAndRestoreBarrierRequestsNeverCaptureBeyondViewport  9deddda7cf51
+#1834  Packages/CraCore/Tests/CraCoreTests/PageCaptureFreezeTests.swift::shouldFreezeOnlyOnVisibleNonAgentNonWebKitHosts  cb957bbe2f54
+#1834  Tests/BrowserManagerLifecycleTests.swift::captureFreezeOverlayCase  5f92c2a87f91
+#1834  Tests/Scenarios/mcp-screenshot-keeps-visible-page.scenario  9b56507cf10d

@@ -72,7 +72,7 @@ enum CredentialImportError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .keychainDenied(let s): return "macOS did not unlock \(s)'s data."
-        case .unreadable(let s): return "Could not read \(s)'s passwords and cookies."
+        case .unreadable(let s): return L10n.tr("Could not read \(s)'s passwords and cookies.")
         case .primaryPassword(let s): return "\(s) is protected by a primary password; turn it off in \(s) to import passwords."
         }
     }
@@ -183,9 +183,63 @@ final class SQLiteSnapshot {
 
     /// Rows as [column: Int64 | Double | String | Data].
     func rows(_ sql: String) -> [[String: Any]] { SQLite.rows(db, sql) }
+
+    /// Writes a new SQLite file at `file` with `sql`, given the name the new file is attached under
+    /// (WholeHistoryImport's copies, #1726). Written under another name first, so a half-written file is never taken
+    /// for a finished one. False when nothing was written.
+    func copy(into file: URL, _ sql: (String) -> String) -> Bool {
+        let fm = FileManager.default
+        let part = file.appendingPathExtension("part")
+        try? fm.removeItem(at: part)
+        let quoted = part.path.replacingOccurrences(of: "'", with: "''")
+        // The snapshot is open without SQLITE_OPEN_CREATE, which an attached file inherits: an empty file is an empty database.
+        guard fm.createFile(atPath: part.path, contents: Data()),
+              sqlite3_exec(db, "ATTACH DATABASE '\(quoted)' AS pending", nil, nil, nil) == SQLITE_OK else {
+            try? fm.removeItem(at: part)
+            return false
+        }
+        let copied = sqlite3_exec(db, sql("pending"), nil, nil, nil) == SQLITE_OK
+        sqlite3_exec(db, "DETACH DATABASE pending", nil, nil, nil)
+        guard copied, (try? fm.moveItem(at: part, to: file)) != nil else {
+            try? fm.removeItem(at: part)
+            return false
+        }
+        return true
+    }
 }
 
 enum SQLite {
+    /// Writes `pages` into a new SQLite file at `file`, the shape WholeHistoryImport's engine query reads (#2108):
+    /// under another name first, as SQLiteSnapshot.copy does, so a half-written file is never taken for a finished one.
+    static func write(_ pages: [WholeHistoryImport.Page], to file: URL) -> Bool {
+        let fm = FileManager.default
+        let part = file.appendingPathExtension("part")
+        try? fm.removeItem(at: part)
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(part.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK else {
+            sqlite3_close(db)
+            try? fm.removeItem(at: part)
+            return false
+        }
+        var stmt: OpaquePointer?
+        var written = sqlite3_exec(db, WholeHistoryImport.createPages, nil, nil, nil) == SQLITE_OK
+            && sqlite3_exec(db, "BEGIN", nil, nil, nil) == SQLITE_OK
+            && sqlite3_prepare_v2(db, WholeHistoryImport.insertPage, -1, &stmt, nil) == SQLITE_OK
+        for page in pages where written {
+            sqlite3_reset(stmt)
+            bind(stmt, [page.url, page.title, page.visitCount, page.lastVisitTime])
+            written = sqlite3_step(stmt) == SQLITE_DONE
+        }
+        sqlite3_finalize(stmt)
+        written = written && sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK
+        sqlite3_close(db)
+        guard written, (try? fm.moveItem(at: part, to: file)) != nil else {
+            try? fm.removeItem(at: part)
+            return false
+        }
+        return true
+    }
+
     static func rows(_ db: OpaquePointer?, _ sql: String) -> [[String: Any]] {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
@@ -314,6 +368,7 @@ enum CredentialImport {
             }
             let cookiesOK = cookies.isEmpty || insertCookies(cookies, into: cookiesDB, key: key)
             let loginsOK = logins.isEmpty || insertLogins(logins, into: loginsDB)
+            if !cookies.isEmpty && cookiesOK { cookiesImported(profileDir: dir) }
             if cookiesOK { pending.cookies.removeAll { ($0.profile ?? "Default") == folder } }
             if loginsOK { pending.logins.removeAll { ($0.profile ?? "Default") == folder } }
             if !cookiesOK || !loginsOK { NSLog("Cra: imported passwords/cookies for \(folder) stay pending (cookies \(cookiesOK), logins \(loginsOK))") }
@@ -417,16 +472,30 @@ enum CredentialImport {
         }
     }
 
+    static let cookiesRepairedMarker = ".cookies-repaired"
+
+    /// Cookies were just written into this profile: the next launch checks them again (repairImportedCookies).
+    static func cookiesImported(profileDir: URL) {
+        try? FileManager.default.removeItem(at: profileDir.appendingPathComponent(cookiesRepairedMarker))
+    }
+
     /// Earlier imports wrote unpartitioned cookies with has_cross_site_ancestor = 0.
     /// Chromium's UPDATE and DELETE never match those rows, so a fresh sign-in sat next
     /// to the stale imported cookie, and at the next launch Chromium dropped the stale
     /// duplicate with a DELETE that hit the fresh row instead: signed out after every
     /// restart. Drops imported rows Chromium has since replaced and fixes the rest.
-    /// Called from main.swift before Chromium starts.
+    /// Called from main.swift before Chromium starts. Once a profile's Cookies table is
+    /// verified clean, a marker file skips future SQLite scans until another cookie import.
     static func repairImportedCookies(profileDir: URL) {
+        let fm = FileManager.default
+        let marker = profileDir.appendingPathComponent(cookiesRepairedMarker)
+        if fm.fileExists(atPath: marker.path) { return }
         guard let db = open(profileDir.appendingPathComponent("Cookies")) else { return }
         defer { sqlite3_close(db) }
-        guard !SQLite.rows(db, "SELECT 1 FROM cookies WHERE top_frame_site_key = '' AND has_cross_site_ancestor = 0 LIMIT 1").isEmpty else { return }
+        guard !SQLite.rows(db, "SELECT 1 FROM cookies WHERE top_frame_site_key = '' AND has_cross_site_ancestor = 0 LIMIT 1").isEmpty else {
+            fm.createFile(atPath: marker.path, contents: Data())
+            return
+        }
         let ok = transaction(db) {
             sqlite3_exec(db, """
                 DELETE FROM cookies WHERE top_frame_site_key = '' AND has_cross_site_ancestor = 0 AND EXISTS (
@@ -436,7 +505,11 @@ enum CredentialImport {
                 UPDATE cookies SET has_cross_site_ancestor = 1 WHERE top_frame_site_key = '' AND has_cross_site_ancestor = 0;
                 """, nil, nil, nil) == SQLITE_OK
         }
-        if !ok { NSLog("Cra: could not repair imported cookies") }
+        if ok {
+            fm.createFile(atPath: marker.path, contents: Data())
+        } else {
+            NSLog("Cra: could not repair imported cookies")
+        }
     }
 
     private static func insertLogins(_ logins: [Pending.Login], into url: URL) -> Bool {

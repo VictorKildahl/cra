@@ -1,0 +1,24 @@
+# promise: #2149
+# A Peek's find bar closes when the Peek's page goes to another page, as the tab's does and as Arc's does (Arc 1.178.2).
+# #2149's fix closed it in tabs only: in a Peek it stayed open over the new page (giladgd, 21 Dec 2026).
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "peekInEveryTab": true}
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=hub
+expect-log GET /page\.html\?n=hub
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peeked'))","userGesture":true}
+expect-log GET /page\.html\?n=peeked
+wait 2
+cra://debug?key=f,3,1048576&page=1&target=little
+wait 1
+cra://debug?littleFind=open
+expect-log little find open: visible=1
+# The Peek's page goes to another page: the bar closes.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(location.href='${PAGE}?n=peek-elsewhere','moving')","userGesture":true}&target=little
+expect-log GET /page\.html\?n=peek-elsewhere
+wait 1
+cra://debug?littleFind=after
+expect-log little find after: visible=0
+reject-log fault:

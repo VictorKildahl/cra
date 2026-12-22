@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -86,12 +86,14 @@ extension MainWindowController {
     /// A step of an agent in `tab`, a pill per page: that tab's pill takes the words (after the hold, MCPAgentPresence.
     /// PillWords), drawn while the tab is on screen, kept away with them while it isn't. A step that names no tab has no
     /// page, so no pill (Discussion #1123).
-    func showAgentPill(_ text: String, tab: UUID?, lingers: TimeInterval, takeOver: @escaping () -> Void, close: @escaping () -> Void) {
+    func showAgentPill(_ text: String, tab: UUID?, session: UUID? = nil, lingers: TimeInterval, takeOver: @escaping () -> Void, close: @escaping () -> Void) {
         guard let window else { return }
         agentGlowTab = tab
         defer { updateAgentGlow(step: true) }
         guard let tab else { return }
-        agentPill(for: tab).show(text, drawn: agentTabIsWatched(tab), lingers: lingers, page: { [weak self] in
+        let pill = agentPill(for: tab)
+        pill.sessionID = session
+        pill.show(text, drawn: agentTabIsWatched(tab), lingers: lingers, page: { [weak self] in
             guard let self, let window = self.window, let frame = self.browsers.runtime(for: tab)?.pageScreenFrame else { return nil }
             return window.convertFromScreen(frame)
         }, in: window, takeOver: takeOver, close: close)
@@ -102,12 +104,67 @@ extension MainWindowController {
     func followAgentPills() {
         guard let window, !agentPills.isEmpty else { return }
         let drawn = Set(drawnAgentPills)
-        for (tab, pill) in agentPills {
-            if !drawn.contains(tab) { pill.away() } else if pill.parked { pill.back(in: window) } else { pill.follow(in: window) }
+        for (tab, pill) in Array(agentPills) {
+            if store.item(tab) == nil && !MCPServer.shared.isWindowless(tab) {
+                pill.dismiss(tookOver: true)
+            } else if !drawn.contains(tab) {
+                pill.away()
+            } else if pill.parked {
+                pill.back(in: window)
+            } else {
+                pill.follow(in: window)
+            }
         }
     }
 
     // MARK: Either way
+
+    /// Clears pills, glow, and cursors belonging to an explicitly stopped session or destroyed tabs.
+    func dismissAgentPresence(session: UUID? = nil, dismissWindowPillIfSessionMatches: Bool = false,
+                              dismissPerPageForSession: Bool = false, dismissPerPageTabs: Set<UUID> = [],
+                              hideCursorTabs: Set<UUID> = [], removeWindowPillTabs: Set<UUID> = [],
+                              dismissAllPills: Bool = false) {
+        if dismissAllPills {
+            dropAgentPills()
+            for cursor in agentCursors.values { cursor.hide() }
+            agentCursors.removeAll()
+            return
+        }
+        if let session {
+            let shownMatches = agentPillTabs.shown?.session == session
+            agentPillTabs.clear(session: session)
+            if shownMatches {
+                if dismissWindowPillIfSessionMatches {
+                    windowAgentPill.dismiss(tookOver: true)
+                }
+                if let glowTab = agentGlowTab, hideCursorTabs.contains(glowTab) || !sidebarUI.agentTabIDs.contains(glowTab) {
+                    agentGlowTab = nil
+                }
+            }
+            if dismissPerPageForSession {
+                for (tab, pill) in Array(agentPills) where pill.sessionID == session {
+                    pill.dismiss(tookOver: true)
+                }
+            }
+        }
+        if !removeWindowPillTabs.isEmpty {
+            let hadShown = agentPillTabs.shown != nil
+            agentPillTabs.removeTabs(removeWindowPillTabs)
+            if hadShown, agentPillTabs.shown == nil {
+                windowAgentPill.dismiss(tookOver: true)
+            }
+        }
+        for tab in dismissPerPageTabs {
+            agentPills[tab]?.dismiss(tookOver: true)
+        }
+        for tab in hideCursorTabs {
+            agentCursors.removeValue(forKey: tab)?.hide()
+            if agentGlowTab == tab { agentGlowTab = nil }
+        }
+        if agentPillShown != nil || !agentPills.isEmpty || agentGlow != nil {
+            updateAgentGlow(step: false)
+        }
+    }
 
     /// The setting switched (MCPServer.pillPerPage): every pill and the glow go, and the agent's next step shows the
     /// chosen one.
@@ -159,7 +216,7 @@ extension MainWindowController {
         // leaves it where it is, and only a step in the glowing tab brightens it. No agent page on screen: out at once,
         // back when one is.
         guard let tab = agentGlowTarget() else {
-            if agentGlowShownTab != nil, MCPServer.shared.pageGlow, !agentPills.isEmpty {
+            if agentGlow != nil, MCPServer.shared.pageGlow, !agentPills.isEmpty {
                 agentGlow?.away(why: "no agent tab in front")
             } else if agentGlow != nil, agentPills.isEmpty || !MCPServer.shared.pageGlow {
                 agentGlow?.hide(why: MCPServer.shared.pageGlow ? "the pill is down" : "its switch is off", tookOver: true)
@@ -193,17 +250,25 @@ extension MainWindowController {
 
     /// Round the marked tab's whole pane, its toolbar too (Victor, 3 Dec 2026: with the toolbar shown the glow stopped
     /// at it), with the pane's corners; just the page when the pane can't be had or doesn't hold it.
-    private func agentGlowSpot() -> (frame: NSRect, radius: CGFloat)? {
+    private func agentGlowSpot() -> (frame: NSRect, radii: WindowCorners)? {
         agentGlowTarget().flatMap { agentGlowSpot(on: $0) }
     }
 
-    private func agentGlowSpot(on tab: UUID) -> (frame: NSRect, radius: CGFloat)? {
+    private func agentGlowSpot(on tab: UUID) -> (frame: NSRect, radii: WindowCorners)? {
         guard let window, let page = browsers.runtime(for: tab)?.pageScreenFrame else { return nil }
+        var spot = (frame: page, radius: shell.paneCornerRadius)
         if let card = shell.card(for: tab), card.window === window, !card.isHiddenOrHasHiddenAncestor {
             let frame = window.convertToScreen(card.convert(card.bounds, to: nil))
-            if frame.insetBy(dx: -1, dy: -1).contains(page) { return (frame, card.cornerRadius) }
+            if frame.insetBy(dx: -1, dy: -1).contains(page) { spot = (frame, card.cornerRadius) }
         }
-        return (page, shell.paneCornerRadius)
+        // Its panel isn't clipped by the window's rounded corners: on one, it rounds with the window (#1719).
+        return (spot.frame, agentGlowWindowCorners(window).covering(spot.frame, in: window.frame, radius: Double(spot.radius)))
+    }
+
+    /// The window's corners on screen, one by one on macOS 27 (#1819); square in full screen.
+    private func agentGlowWindowCorners(_ window: NSWindow) -> WindowCorners {
+        if window.styleMask.contains(.fullScreen) || shell.contentFullscreen { return WindowCorners(uniform: 0) }
+        return shell.windowCorners ?? WindowCorners(uniform: Double(LittleWindow.cornerRadius(of: window)))
     }
 
     private func agentGlowShows(on tab: UUID) -> Bool {
@@ -213,13 +278,52 @@ extension MainWindowController {
 
     /// Tests (cra://debug?mcpGlow=<label>): the glow on screen, "shown fits=1" over the agent's pane, "fading" while a
     /// fade-out is still on screen, or "none". With the toolbar shown in the pane, " toolbar=1" when the glow takes it
-    /// in, past the top of the page.
+    /// in, past the top of the page. With the hidden sidebar slid out, " sidebar=below" when the glow is under it, as it
+    /// must be (#1719: it drew over the sidebar), or " sidebar=above".
     var agentGlowState: String {
         guard let glow = agentGlow else { return "none" }
         let state = glow.state
-        guard state.hasPrefix("shown"), let tab = agentPillPerPage ? agentGlowShownTab : agentGlowTarget(), let card = shell.card(for: tab),
-              card.barInset > 0, let page = browsers.runtime(for: tab)?.pageScreenFrame, let frame = glow.frame else { return state }
-        return state + " toolbar=\(frame.maxY >= page.maxY + card.barInset - 1 ? 1 : 0)"
+        guard state.hasPrefix("shown") else { return state }
+        return state + agentGlowToolbarReadout + agentGlowSidebarReadout
+    }
+
+    private var agentGlowToolbarReadout: String {
+        guard let glow = agentGlow, let tab = agentPillPerPage ? agentGlowShownTab : agentGlowTarget(), let card = shell.card(for: tab),
+              card.barInset > 0, let page = browsers.runtime(for: tab)?.pageScreenFrame, let frame = glow.frame else { return "" }
+        return " toolbar=\(frame.maxY >= page.maxY + card.barInset - 1 ? 1 : 0)"
+    }
+
+    /// Tests (cra://debug?mcpGlow=<label>&glowCorners=1): the glow's corners and the window's, top-left, top-right,
+    /// bottom-left, bottom-right, and " corners=1" when each on a corner of the window rounds at least as much as the
+    /// window there, so none pokes out past it (#1719: square, edge to edge with Rounded corners off).
+    var agentGlowCornersReadout: String {
+        guard let window, let glow = agentGlow, glow.isShown, let frame = glow.frame else { return "" }
+        let corners = agentGlowWindowCorners(window), mine = glow.radii
+        let least = corners.covering(frame, in: window.frame, radius: 0)
+        let inside = [(mine.topLeft, least.topLeft), (mine.topRight, least.topRight), (mine.bottomLeft, least.bottomLeft),
+                      (mine.bottomRight, least.bottomRight)].allSatisfy { $0.0 >= $0.1 - 0.5 }
+        func four(_ r: WindowCorners) -> String { String(format: "%.0f,%.0f,%.0f,%.0f", r.topLeft, r.topRight, r.bottomLeft, r.bottomRight) }
+        return " corners=\(inside ? 1 : 0) glow=\(four(mine)) window=\(four(corners))"
+    }
+
+    /// Read from the window server's order, front to back; from the window's child order when it doesn't list both yet.
+    private var agentGlowSidebarReadout: String {
+        // Both drawn in the browser window: by their hosts' places there.
+        if FloatingSidebarController.inWindow {
+            guard floatingSidebar?.isShown == true, let root = window?.contentView, let glow = agentGlow?.inWindowHost,
+                  glow.superview === root, let sidebar = root.subviews.last(where: { $0 is FloatingSidebarInWindowHost }) else { return "" }
+            let under = (glow.layer?.zPosition ?? 0) < (sidebar.layer?.zPosition ?? 0)
+                && (root.subviews.firstIndex(of: glow) ?? 0) < (root.subviews.firstIndex(of: sidebar) ?? 0)
+            return " sidebar=\(under ? "below" : "above")"
+        }
+        guard let window, let sidebar = floatingSidebar?.attachedPanels.last, sidebar.isVisible,
+              let glow = AgentGlow.panels(over: window).first else { return "" }
+        var frontToBack = NSWindow.windowNumbers(options: [])?.map(\.intValue) ?? []
+        if !frontToBack.contains(sidebar.windowNumber) || !frontToBack.contains(glow.windowNumber) {
+            frontToBack = (window.childWindows ?? []).reversed().map(\.windowNumber)
+        }
+        guard let mine = frontToBack.firstIndex(of: glow.windowNumber), let its = frontToBack.firstIndex(of: sidebar.windowNumber) else { return "" }
+        return " sidebar=\(mine > its ? "below" : "above")"
     }
 
     /// Tests (cra://debug?mcpPill=open|close|takeover): a click on the face (one pill per window: opens the whole pill),
@@ -316,6 +420,7 @@ extension MainWindowController {
     func commitAddress(_ typed: String, in id: UUID) {
         guard let item = store.item(id) else { return }
         switch SidebarAddressEdit.commit(typed: typed, currentURL: item.tab?.url ?? "", pinned: store.isPinned(id),
+                                         typedHosts: store.typedHosts(profile: store.profileID(item: id)),
                                          searchURL: commandBar.engine.searchURL) {
         case .none: break
         case .load(let url):

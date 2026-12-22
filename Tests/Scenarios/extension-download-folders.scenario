@@ -1,0 +1,17 @@
+# An extension's chrome.downloads.download({ filename: "CraFixture/Pins-2026/file.txt" }) saves in those folders below
+# the download folder, made for it, as Chrome, Arc, Dia and Brave do: the filename is "a file path relative to the
+# Downloads directory". Cra saved file.txt in the download folder (#1982).
+# promise: #1982
+home
+budget rss=600 stalls50=5
+cra://debug?installExtension=${FIXTURES}/DownloadExtension
+relaunch
+cra://open?url=${PAGE}?n=download
+wait 3
+cra://debug?extensionAction=${DOWNLOAD_EXTENSION_ID}
+expect-log Download finished from a blob: address
+wait 2
+expect-file home/Downloads/CraFixture/Pins-2026/cra-folder-download.txt Cra download fixture
+expect-file home/Downloads/cra-popup-download.txt Cra download fixture
+cra://dismiss
+cra://debug?removeExtension=${DOWNLOAD_EXTENSION_ID}

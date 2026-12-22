@@ -21,14 +21,14 @@ struct FolderIconPickTests {
     }
 
     /// Arc's 24 folder glyphs first, in Arc's order, then the space picker's symbols, so a folder can wear its
-    /// space's icon. The three the space picker draws as Arc's own artwork (planet, pizza, skull) are left out: on a
+    /// space's icon. Those the space picker draws as Arc's own artwork (planet, pizza, skull, shapes) are left out: on a
     /// folder they would be the SF Symbol, not what the space shows.
     @Test func suggestionsAreArcsFolderGlyphsThenTheSpacePickers() {
         let suggestions = FolderIconPick.pickerSuggestions
         #expect(Array(suggestions.prefix(24)) == FolderSymbol.allCases.map { FolderIconPick.arc($0).pickerID })
         let rest = Array(suggestions.dropFirst(24))
         #expect(rest == SpaceIcon.pickerSymbols.filter { ArcSpaceIcon.ionicon(forSymbol: $0) == nil })
-        #expect(rest.count == SpaceIcon.pickerSymbols.count - 3)
+        #expect(rest.count == SpaceIcon.pickerSymbols.count - ArcSpaceIcon.ioniconStandIns.count)
         #expect(Set(suggestions).count == suggestions.count)
         #expect(suggestions.allSatisfy { FolderIconPick(pickerID: $0) != nil })
     }
@@ -96,5 +96,21 @@ struct FolderIconPickTests {
         let other = try #require(SidebarMerge.mergeItem(base: base, local: base, remote: remoteIcon))
         #expect(other.folderIconPick == .arc(.code))
         #expect(other.folderSystemSymbol == nil)
+    }
+
+    @Test func arcFolderIconTypesImportToArcGlyphsSymbolsAndEmojis() {
+        for symbol in FolderSymbol.allCases {
+            #expect(FolderSymbol.fromArcIcon(symbol.arcIconName) == symbol)
+            #expect(FolderIconPick.fromArcIconType(["icon": symbol.arcIconName], symbolExists: { _ in true }) == .arc(symbol))
+        }
+        #expect(FolderIconPick.fromArcIconType(["icon": "airplane"], symbolExists: { _ in true }) == .arc(.airplane))
+        #expect(FolderIconPick.fromArcIconType(["icon": "flash"], symbolExists: { _ in true }) == .arc(.bolt))
+        #expect(FolderIconPick.fromArcIconType(["icon": "flag"], symbolExists: { _ in true }) == .system("flag.fill"))
+        #expect(FolderIconPick.fromArcIconType(["icon": "github"], symbolExists: { _ in true }) == nil)
+        #expect(FolderIconPick.fromArcIconType(["emoji_v2": "🚀"], symbolExists: { _ in true }) == .emoji("🚀"))
+        #expect(FolderIconPick.fromArcIconType(["emoji": 0x1F680], symbolExists: { _ in true }) == .emoji("🚀"))
+        #expect(FolderIconPick.fromArcIconType(["symbol": "leaf.fill"], symbolExists: { $0 == "leaf.fill" }) == .system("leaf.fill"))
+        #expect(FolderIconPick.fromArcIconType(["symbol": "no.such.symbol"], symbolExists: { _ in false }) == nil)
+        #expect(FolderIconPick.fromArcIconType(nil, symbolExists: { _ in true }) == nil)
     }
 }

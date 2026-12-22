@@ -18,9 +18,9 @@ below passed, which failed, and how each was checked.
   stats and crash reports of docs/sharing.md, which a PR doesn't add fields to without the
   privacy page changing with it). A feature bigger
   than a bug fix had an issue or a discussion first.
-- **Off-limits unless it's the point:** the release pipeline, signing, the CEF pin in
-  `scripts/fetch-cef.sh`, `scripts/cef-patches`. A change that needs a new CEF patch is
-  discussed before it's written; the maintainer builds CEF.
+- **Off-limits unless it's the point:** the release pipeline, signing, the engine pin in
+  `scripts/fetch-engine.sh`, `engine/chromium`. A change that needs a new engine patch is
+  discussed before it's written; the maintainer builds the engine.
 - **No secrets** in code, fixtures or test data, and no real browsing data in `Tests/Fixtures`.
 
 ## 2. Arc parity
@@ -49,6 +49,10 @@ shortcuts, animations and hover states, at 1x and 2x.
   not from another browser's look. Some deviations are on purpose (favorites per space, the
   hidden sidebar's wider reveal strip): before taking a PR that moves Cra back toward Arc, check
   arc-reverse-engineering.md and the history of the lines it changes.
+- **One vocabulary.** A new view takes its corners, inks, durations, shadows and type sizes from
+  CraCore's `Design` tokens, or from its surface's measured enum, and reads Reduce Motion through
+  `ReduceMotion.isOn` ([design-system.md](design-system.md)). `scripts/lint.py` fails a raw number;
+  a PR that lowers `Tests/lint-baseline.txt` by moving old code onto the tokens is welcome.
 
 ## 3. Native and fast
 

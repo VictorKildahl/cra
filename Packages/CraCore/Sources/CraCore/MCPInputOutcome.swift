@@ -54,13 +54,17 @@ public enum MCPInputOutcome: String {
     }
 
     /// Called only on paths that return before MCPInput runs.
-    public static func rejected(_ result: [String: Any], for tool: String, code: Failure) -> [String: Any] {
-        guard MCPProtocol.inputTools.contains(tool) else { return result }
-        return adding(to: result, dispatched: false, code: code)
+    public static func rejected(_ result: [String: Any], for tool: String, code: Failure,
+                                setting: String? = nil, reason: MCPError.Reason? = nil) -> [String: Any] {
+        guard MCPProtocol.inputTools.contains(tool) else {
+            return MCPError.adding(to: result, code: MCPError.Code(code), setting: setting, reason: reason)
+        }
+        return adding(to: result, dispatched: false, code: code, setting: setting, reason: reason)
     }
 
     public static func adding(to result: [String: Any], dispatched: Bool, observed: MCPInputOutcome? = nil,
-                              code: Failure = .inputFailed, target: TargetFailure? = nil) -> [String: Any] {
+                              code: Failure = .inputFailed, target: TargetFailure? = nil,
+                              setting: String? = nil, reason: MCPError.Reason? = nil) -> [String: Any] {
         var result = result
         var structured = result["structuredContent"] as? [String: Any] ?? [:]
         let status = observed?.rawValue ?? (dispatched ? "unknown" : "not_dispatched")
@@ -71,6 +75,10 @@ public enum MCPInputOutcome: String {
         }
         structured["input"] = input
         result["structuredContent"] = structured
+        if result["isError"] as? Bool == true {
+            return MCPError.adding(to: result, code: MCPError.Code(code), setting: setting, reason: reason,
+                                   overwrite: setting != nil || reason != nil)
+        }
         return result
     }
 }

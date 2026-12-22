@@ -8,7 +8,7 @@ struct LittleWindowReturnTests {
     static let slack: Int32 = 501, mail: Int32 = 502, cra: Int32 = 900
     static let t0 = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/430"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/430"))
     func aLinkFromAnotherAppClosesBackToThatApp() {
         var history = FrontmostAppHistory()
         history.activated(Self.slack, isCra: false, at: Self.t0)
@@ -25,7 +25,7 @@ struct LittleWindowReturnTests {
         #expect(back.target(closingKeyWindow: true, craActive: true, movedToTab: false) == Self.slack)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/430"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/430"))
     func aLittleWindowOpenedInCraClosesBackToTheBrowser() {
         var history = FrontmostAppHistory(frontmost: Self.slack)
         history.activated(Self.cra, isCra: true, at: Self.t0)
@@ -34,7 +34,7 @@ struct LittleWindowReturnTests {
         #expect(LittleWindowReturn(app: nil).target(closingKeyWindow: true, craActive: true, movedToTab: false) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/430"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/430"))
     func usingTheBrowserWindowMeanwhileKeepsItInFront() {
         var back = LittleWindowReturn(app: Self.slack)
         back.littleWindowBecameKey()
@@ -49,7 +49,7 @@ struct LittleWindowReturnTests {
     /// #659: another link, or a click back from another app, brings Cra forward, and AppKit makes the browser
     /// window key on the way, before the Little Window it gives the keyboard back to. That isn't the browser in
     /// use: a Little Window that already had the keyboard still closes back to the app.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/659"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/659"))
     func theBrowserWindowKeyWhileCraComesForwardIsNotUse() {
         var back = LittleWindowReturn(app: Self.slack)
         back.littleWindowBecameKey()
@@ -64,7 +64,7 @@ struct LittleWindowReturnTests {
 
     /// #659: Slack in front, the Little Window beside it on another display, its close button clicked. The window
     /// server brings Cra forward for the click, but the button closes the window before AppKit makes Cra active.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/659"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/659"))
     func closeButtonClickedFromAnotherAppGoesBackToIt() {
         let close = LittleWindowClose(keyIsThisWindow: false, craActive: false, craFrontmost: true, clickedInWindow: true)
         #expect(close.closingKeyWindow && close.craActive)
@@ -82,7 +82,7 @@ struct LittleWindowReturnTests {
         #expect(usual.closingKeyWindow && usual.craActive)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/430"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/430"))
     func comingBackFromAnotherAppReturnsThere() {
         var back = LittleWindowReturn(app: Self.slack)
         back.littleWindowBecameKey()
@@ -91,7 +91,7 @@ struct LittleWindowReturnTests {
         #expect(back.target(closingKeyWindow: true, craActive: true, movedToTab: false) == Self.mail)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/430"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/430"))
     func onlyAClosedKeyWindowInFrontHandsTheKeyboardOver() {
         var back = LittleWindowReturn(app: Self.slack)
         back.littleWindowBecameKey()
@@ -102,7 +102,7 @@ struct LittleWindowReturnTests {
         #expect(back.target(closingKeyWindow: true, craActive: true, movedToTab: true) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/430"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/430"))
     func anotherAppComingForwardResetsCrasTime() {
         var history = FrontmostAppHistory()
         history.activated(Self.cra, isCra: true, at: Self.t0)
@@ -120,7 +120,7 @@ struct LittleWindowReturnTests {
 struct LittleWindowCloseNextTests {
     static let slack: Int32 = 501
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/646"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/646"))
     func theNextLittleWindowTakesTheKeyboardNotTheApp() {
         var back = LittleWindowReturn(app: Self.slack)
         back.littleWindowBecameKey()
@@ -135,7 +135,7 @@ struct LittleWindowCloseNextTests {
     /// Little Windows on two desktops: closing the last one on this desktop goes back to the app in use here. The one
     /// on the other desktop took the keyboard instead, and macOS switched to that desktop (#738). One showing on
     /// another display is on a Space in front, so it still takes the keyboard (#646).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/738"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/738"))
     func aLittleWindowOnAnotherDesktopDoesntTakeTheKeyboard() {
         #expect(LittleWindowReturn.canTakeKeyboard(isPeek: false, visible: true, miniaturized: false, onActiveSpace: true))
         #expect(!LittleWindowReturn.canTakeKeyboard(isPeek: false, visible: true, miniaturized: false, onActiveSpace: false))
@@ -148,7 +148,7 @@ struct LittleWindowCloseNextTests {
         #expect(back.target(closingKeyWindow: true, craActive: true, movedToTab: false, littleWindowsLeft: false) == Self.slack)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/646"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/646"))
     func aCloseInTheBackgroundMovesNothingForward() {
         // An idle archive or a close while another app is in front: no window is raised.
         #expect(!LittleWindowReturn.nextTakesKeyboard(closingKeyWindow: false, craActive: true, movedToTab: false, littleWindowsLeft: true))
@@ -157,7 +157,7 @@ struct LittleWindowCloseNextTests {
         #expect(!LittleWindowReturn.nextTakesKeyboard(closingKeyWindow: true, craActive: true, movedToTab: true, littleWindowsLeft: true))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/659"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/659"))
     func theKeyboardStaysHeldUntilCraLetsGoOfTheFront() {
         // The close button clicked with the browser window on another display, under the app in use there: Cra
         // becomes active only after the window closed, and the hold keeps the keyboard from the browser window.

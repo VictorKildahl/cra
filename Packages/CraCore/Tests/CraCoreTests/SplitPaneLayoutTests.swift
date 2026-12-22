@@ -20,7 +20,7 @@ struct SplitPaneLayoutTests {
         #expect(lengths([a, b], factors: [a: 0.5, b: 0.5]) == [849, 849])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1668"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1668"))
     func stackedPanesShareAnOddHeightInWholePoints() {
         // A page given half a point of height at 2x drew a point higher after each window resize, while its
         // clicks stayed where they were (#1668, found and measured by JYDAG). Stacked rows end on whole points.
@@ -36,7 +36,7 @@ struct SplitPaneLayoutTests {
         #expect(columns.frames[a]?.width == 409.5)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1668"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1668"))
     func everyStackedRowIsWholePointsWhateverTheHeightOrDivider() {
         // Window heights a point apart and divider positions anywhere, with two and three rows.
         for ids in [[a, b], [a, b, c]] {
@@ -118,7 +118,7 @@ struct SplitPaneLayoutTests {
     /// A page in a split that goes full screen (a video's full-screen button) takes the whole content area, as Chrome and
     /// Arc show only the page that asked; the other panes are kept out of sight with their frames and factors as they
     /// were, so the split comes back unchanged on exit (#1111: every pane stayed side by side in full screen).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1111"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1111"))
     func aPaneInFullScreenTakesTheWholeArea() {
         let ids = [UUID(), UUID(), UUID()]
         let size = CGSize(width: 1512, height: 982)
@@ -138,5 +138,16 @@ struct SplitPaneLayoutTests {
             layout.fullscreenPane = UUID()
             #expect(layout.compute() == split, "a page in full screen that isn't a pane changes nothing")
         }
+    }
+}
+
+/// A tab dragged over the page opens room for itself by sliding the panes aside, and gives it back the same way,
+/// as Arc 1.177 does (#1828).
+struct SplitDropSlotMotionTests {
+    /// giladgd's 44 fps recording: nine frames, 0.2 s, each time the room opened or closed, easing out.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1828"))
+    func theRoomSlidesOverArcs200Milliseconds() {
+        #expect(SplitPaneLayout.Constants.dropSlotDuration == 0.2)
+        #expect(SplitPaneLayout.Constants.dropSlotCurve == [0, 0, 0.58, 1])
     }
 }

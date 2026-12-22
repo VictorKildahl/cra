@@ -1,0 +1,37 @@
+# promise: #1891
+# With the address in the sidebar, a Peek in front has the sidebar's address field, and the field keeps its Site
+# Control Center as in Arc: opened there, it is the Peek page's, not the tab's behind it. Before, the field showed only
+# Copy Link while a Peek was in front. Closed, the field and its popover are the tab's again.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?sidebarAddress=peek
+expect-log sidebar address peek: url=\S*n=peek
+cra://debug?urlFieldHover=1
+expect-log url field: copyURL siteControls$
+cra://debug?urlFieldPress=siteControls
+expect-log url field press siteControls: pressed true, site control center shown
+cra://debug?siteControlsRead=peek
+expect-log site controls page peek: \S*n=peek$
+# The sliders pressed again close it, as a click on them does.
+cra://debug?siteControls=1
+wait 1
+
+# Closed, the field's popover is the tab's.
+cra://debug?key=%1B,53,0&page=1&target=little
+wait 1.5
+cra://debug?peeks=closed
+expect-log Cra peeks closed: none$
+cra://debug?urlFieldHover=1
+expect-log url field: copyURL siteControls$
+cra://debug?urlFieldPress=siteControls
+expect-log url field press siteControls: pressed true, site control center shown
+cra://debug?siteControlsRead=tab
+expect-log site controls page tab: \S*n=under$

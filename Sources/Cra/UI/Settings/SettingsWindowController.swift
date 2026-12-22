@@ -84,6 +84,7 @@ final class SettingsNavigation {
     var shortcut: String?
     /// The first tab's Share Cra with a Friend sheet is up.
     var sharing = false
+    var quickActions = false
 
     // Search (Discussion #1089, not in Arc): the field takes the tabs' place and the results the pane's.
     var searching = false
@@ -137,6 +138,11 @@ final class SettingsWindowController: NSWindowController {
     }
 
     func show(_ place: SettingsPlace) { nav.show(place) }
+    func showQuickActions() {
+        nav.endSearch()
+        nav.show(SettingsPlace(.commandBar))
+        nav.quickActions = true
+    }
     /// Shortcuts with `action` chosen.
     func showShortcut(_ action: String) {
         nav.shortcut = action
@@ -206,19 +212,33 @@ final class SettingsWindowController: NSWindowController {
 }
 
 /// Takes neither the keyboard nor main while Cra comes forward for a press on Picture in Picture's window, as the
-/// browser windows do (#1411): AppKit raised it then, over the app the user was in. The covered one is out of sight
-/// meanwhile (BrowserWindowsBehind); this keeps AppKit from picking one that isn't, such as one on another Space.
+/// browser windows do (#1411): AppKit raised it then, over the app the user was in. The covered one goes back behind
+/// that app as the activation lands (BrowserWindowsBehind); this keeps AppKit from picking one that isn't covered, such
+/// as one on another Space.
 final class SettingsWindow: NSWindow {
     override var canBecomeKey: Bool { !CraWindow.stayBehindWhileComingForward && super.canBecomeKey }
     override var canBecomeMain: Bool { !CraWindow.stayBehindWhileComingForward && super.canBecomeMain }
+
+    /// Fixed-size dialog larger than yabai's 500×500 undersized threshold: AppKit reports a main-capable
+    /// NSWindow as AXStandardWindow, so yabai tiled it into a BSP slot (#1956). Answering AXDialog lets
+    /// yabai auto-float it while keeping it a real window and keeping AeroSpace's workspace placement.
+    /// Clients ask by attribute name, which NSWindow answers without its getter, so both answer alike.
+    override func accessibilitySubrole() -> NSAccessibility.Subrole? {
+        NSAccessibility.Subrole(rawValue: WindowManagers.settingsSubrole)
+    }
+    override func accessibilityAttributeValue(_ attribute: NSAccessibility.Attribute) -> Any? {
+        if attribute == .subrole { return WindowManagers.settingsSubrole }
+        return super.accessibilityAttributeValue(attribute)
+    }
 }
 
 /// The tabs over the pane of the chosen one.
 struct SettingsRoot: View {
-    let nav: SettingsNavigation
+    @Bindable var nav: SettingsNavigation
     let actions: SettingsActions
     let titleChanged: (SettingsTab) -> Void
     @Environment(SidebarStore.self) private var store
+    @Environment(\.colorScheme) fileprivate var scheme
 
     var body: some View {
         VStack(spacing: 0) {
@@ -231,6 +251,8 @@ struct SettingsRoot: View {
             }
             .padding(.top, SettingsMetrics.tabBarTop)
             .frame(height: SettingsMetrics.tabBarTop + SettingsMetrics.tabBarHeight, alignment: .top)
+            // macOS 27's toolbar: the bar a step lighter than the page (#2158); none before.
+            .background(barTone)
             Rectangle().fill(Color(nsColor: SettingsPalette.tabLine)).frame(height: 1)
             Group {
                 if nav.searching {
@@ -270,11 +292,12 @@ struct SettingsRoot: View {
             }
             .buttonStyle(.plain)
             .keyboardShortcut("f", modifiers: .command)
-            .help("Search Settings (⌘F)")
-            .accessibilityLabel("Search Settings")
+            .help(L10n.tr("Search Settings (⌘F)"))
+            .accessibilityLabel(L10n.tr("Search Settings"))
             .padding(.trailing, 8)
         }
         .ignoresSafeArea(.container, edges: .top)
+        .sheet(isPresented: $nav.quickActions) { QuickActionsView().environment(store) }
         .onChange(of: nav.tab) { _, tab in titleChanged(tab) }
         // A name chosen on the first tab's card renames that tab, and the window's title with it (Discussion #1585).
         .onChange(of: store.settings.memberName) { _, _ in titleChanged(nav.tab) }
@@ -292,7 +315,7 @@ struct SettingsRoot: View {
         case .newTabs: NewTabsPage()
         case .views: LinksPane()
         case .containers: ContainersPage(actions: actions)
-        case .max: MaxPane()
+        case .max: MaxPane(nav: nav)
         case .agents: AgentsPane(actions: actions)
         case .about: SystemAboutPage(actions: actions)
         case .environment: SystemEnvironmentPage()
@@ -359,6 +382,13 @@ private struct SettingsPageButton: View {
     }
 }
 
+extension SettingsRoot {
+    private var barTone: Color {
+        let look = SettingsTabLookSetting.shared.look
+        return scheme == .dark ? .white.opacity(look.barLiftDark) : .black.opacity(look.barShadeLight)
+    }
+}
+
 /// Arc's tab buttons: the glyph over the name, 55 pt wide at least, the chosen one on a rounded pill with its
 /// glyph and name in blue (dark: a navy pill with a hairline; light: a white one with a soft shadow).
 struct SettingsTabBar: View {
@@ -392,20 +422,43 @@ private struct SettingsTabButton: View {
             .foregroundStyle(selected ? Color.settingsAccent : Color.secondary)
             .padding(.horizontal, 5.5)
             .frame(minWidth: SettingsMetrics.tabMinWidth, minHeight: SettingsMetrics.tabPillHeight)
-            .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: SettingsMetrics.tabCorner, style: .continuous)
-                        .fill(Color(nsColor: SettingsPalette.selectedTab))
-                        .overlay(RoundedRectangle(cornerRadius: SettingsMetrics.tabCorner, style: .continuous)
-                            .strokeBorder(Color(nsColor: SettingsPalette.selectedTabBorder), lineWidth: 1))
-                        .shadow(color: .black.opacity(scheme == .light ? 0.12 : 0), radius: 6, y: 2)
-                }
-            }
+            .modifier(SettingsSelectedTab(selected: selected, glass: SettingsTabLookSetting.shared.look.glassPill,
+                                          light: scheme == .light))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab.title(fullName: store.memberFullName))
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// The chosen tab's pill: the system's Liquid Glass under macOS 27's toolbar look, Arc's outlined pill before (#2158).
+private struct SettingsSelectedTab: ViewModifier {
+    let selected: Bool
+    let glass: Bool
+    let light: Bool
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: SettingsMetrics.tabCorner, style: .continuous)
+        if selected, glass, #available(macOS 26, *) {
+            // Dark used to draw Arc's measured pill (pillFillDark/pillRimDark) instead of the real glass Light gets;
+            // use the same system effect in both appearances (#2158).
+            content
+                .glassEffect(.regular, in: shape)
+                .onAppear { SettingsTabLookSetting.shared.drawn = "glass" }
+        } else {
+            content
+                .background {
+                    if selected {
+                        RoundedRectangle(cornerRadius: SettingsMetrics.tabCorner, style: .continuous)
+                            .fill(Color(nsColor: SettingsPalette.selectedTab))
+                            .overlay(RoundedRectangle(cornerRadius: SettingsMetrics.tabCorner, style: .continuous)
+                                .strokeBorder(Color(nsColor: SettingsPalette.selectedTabBorder), lineWidth: 1))
+                            .shadow(color: .black.opacity(light ? 0.12 : 0), radius: 6, y: 2)
+                    }
+                }
+                .onAppear { if selected { SettingsTabLookSetting.shared.drawn = "outlined" } }
+        }
     }
 }
 
@@ -417,7 +470,7 @@ private struct SettingsSearchField: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Search every setting", text: $nav.query)
+            TextField(L10n.tr("Search every setting"), text: $nav.query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .focused($focused)
@@ -428,7 +481,7 @@ private struct SettingsSearchField: View {
             if !nav.query.isEmpty {
                 Button { nav.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Clear")
+                    .accessibilityLabel(L10n.tr("Clear"))
             }
         }
         .padding(.horizontal, 10)
@@ -450,13 +503,14 @@ extension SettingsNavigation {
     private static let entriesWithoutMonochromeTint = SettingsIndex.entries.filter {
         $0.page != .sidebar || $0.title != "Monochrome tint on glass"
     }
-    private static let entriesWithoutGlassTweaks = entriesWithoutMonochromeTint.filter {
+    /// Clear glass has no opacity, active-only or monochrome tweaks of its own: they are Tinted's.
+    private static let entriesWithoutTintedTweaks = entriesWithoutMonochromeTint.filter {
         $0.page != .sidebar || !["Glass on active items only", "Glass opacity"].contains($0.title)
     }
-
     var results: [SettingsEntry] {
         let glassEnabled = store.settings.liquidGlassSidebarControls && SidebarControlGlass.isSupported
-        guard glassEnabled else { return SettingsSearch.results(for: query, in: Self.entriesWithoutGlassTweaks) }
+        guard glassEnabled else { return SettingsSearch.results(for: query, in: Self.entriesWithoutTintedTweaks) }
+        if store.settings.glassStyle == .clear { return SettingsSearch.results(for: query, in: Self.entriesWithoutTintedTweaks) }
         return SettingsSearch.results(for: query, in: store.settings.sidebarGlassActiveOnly ? SettingsIndex.entries : Self.entriesWithoutMonochromeTint)
     }
     var selectedResult: SettingsEntry? {
@@ -478,9 +532,9 @@ private struct SettingsSearchResults: View {
         let results = nav.results
         Group {
             if nav.query.trimmingCharacters(in: .whitespaces).isEmpty {
-                hint("Type what you’re looking for: a setting, a switch or a tab.")
+                hint(L10n.tr("Type what you’re looking for: a setting, a switch or a tab."))
             } else if results.isEmpty {
-                hint("No settings match “\(nav.query)”.")
+                hint(L10n.tr("No settings match “\(nav.query)”."))
             } else {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) {
@@ -523,10 +577,10 @@ private struct SettingsSearchRow: View {
                     .foregroundStyle(Color.settingsAccent)
                     .frame(width: 22, height: 18)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.title).font(.system(size: 13))
+                    Text(L10n.lookup(entry.title)).font(.system(size: 13))
                     Text(place).font(.system(size: 11)).foregroundStyle(.secondary)
                     if !entry.detail.isEmpty {
-                        Text(entry.detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
+                        Text(L10n.lookup(entry.detail)).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

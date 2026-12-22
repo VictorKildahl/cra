@@ -1,0 +1,4 @@
+#1237  Packages/CraCore/Tests/CraCoreTests/FavoriteTileShadowTests.swift::theOpenTileCastsArcsSoftShadow  d03db821256c
+#1237  Packages/CraCore/Tests/CraCoreTests/FavoriteTileShadowTests.swift::theShadowNeverShowsUnderTheTile  eb241494f454
+#1237  Packages/CraCore/Tests/CraCoreTests/FavoriteTileShadowTests.swift::tilesThatArentOpenCastNone  ae81531072ff
+#1237  Tests/Scenarios/favorite-tile-shadow.scenario  74a6c623d829

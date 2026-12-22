@@ -1,0 +1,4 @@
+#1739  Tests/BrowserManagerLifecycleTests.swift::adoptedStyleCase  7ae947660da7
+#1739  Tests/BrowserManagerLifecycleTests.swift::pageStyleRefreshCase  a502e37411c8
+#1739  Tests/Scenarios/little-window-page-style.scenario  b98d99b34e2b
+#1739  Tests/StoreTests.swift::pageThemeAndCookieCSS  13ed964d00f1

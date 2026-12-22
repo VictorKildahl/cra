@@ -51,7 +51,7 @@ public enum ThemeEditorDismissal {
     public static let duration: TimeInterval = 0.20
     public static let endScale: CGFloat = 0.56
 
-    public static func sample(at time: TimeInterval) -> (scale: CGFloat, opacity: CGFloat) {
+    public static func sample(at time: TimeInterval, duration: TimeInterval = duration) -> (scale: CGFloat, opacity: CGFloat) {
         let t = CGFloat(min(1, max(0, time / duration)))
         let eased = t * t * (3 - 2 * t)
         return (1 - (1 - endScale) * eased, (1 - eased) * (1 - 0.32 * eased))
@@ -73,6 +73,29 @@ public enum ThemeEditorPlacement {
         let lowest = max(margin, windowHeight - margin - cardHeight)
         guard let click else { return margin }
         return min(lowest, max(margin, click - cardHeight / 2))
+    }
+
+    /// The Spaces brush centres the panel on the click in screen coordinates. Arc leaves 30 pt
+    /// above the panel. Give up that gap if needed to fit the panel between the menu bar and Dock.
+    public static func panelBottom(clickY: CGFloat, panelHeight: CGFloat, screenTop: CGFloat, visible: CGRect) -> CGFloat {
+        let top = min(visible.maxY, screenTop - 30)
+        let highest = max(visible.minY, top - panelHeight)
+        // In Arc the click sits 266 pt down the 534 pt panel, one point above its centre.
+        let centred = clickY - panelHeight / 2 - 1
+        return min(highest, max(visible.minY, centred))
+    }
+
+    /// Where the editor's panel stands beside a Spaces page card (`cardMinX`…`cardMaxX` on screen): its left edge flush
+    /// with the card's right edge, as Arc's, even past the window's edge (offline Arc 1.163, 1 Nov 2026). The card it
+    /// holds is `side` in from each of the panel's edges, room for its shadow, which may go past the screen.
+    /// A card near the screen's right edge put the editor past it, out of reach (#1984): then the panel's right edge
+    /// is flush with the card's left edge, so the card it colours stays in sight; with no room there either it is kept
+    /// on the screen, its left edge first.
+    public static func besideCard(cardMinX: CGFloat, cardMaxX: CGFloat, panelWidth: CGFloat, side: CGFloat,
+                                  screenMinX: CGFloat, screenMaxX: CGFloat) -> CGFloat {
+        if cardMaxX + panelWidth - side <= screenMaxX { return cardMaxX }
+        if cardMinX - panelWidth + side >= screenMinX { return cardMinX - panelWidth }
+        return max(screenMinX - side, min(cardMaxX, screenMaxX + side - panelWidth))
     }
 }
 

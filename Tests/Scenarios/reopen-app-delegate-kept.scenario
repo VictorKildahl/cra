@@ -1,0 +1,39 @@
+# promise: #2069
+# Chrome's AppController, its app delegate, is made the first time Chrome's code asks for it (an installed site's window
+# opening: AppShimManager calls app_controller_mac::ResetKeepAliveWhileHidden), and making it took NSApp's delegate from
+# Cra's. From then on a click on the Dock icon never reached Cra's reopen, and a minimized window stayed in the Dock (it
+# worked after a restart, until the reporter's web app opened). Cra keeps Chrome's controller from being made, so the
+# delegate stays Cra's however Chrome's code asks. reopen-dock-minimized-web-app opens a real site's app and clicks the
+# Dock (requires screen). AppKit asks NSApp's delegate for the Dock icon's menu and sends it the reopen, so the readouts
+# below ask whoever holds the delegate: Chrome's controller greyed New Window and New Incognito Window and brought no
+# window back when none was open (tarikkavaz on #2069).
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?appDelegate=start
+expect-log app delegate start: Cra\.AppDelegate$
+cra://debug?appDelegate=asked&ask=1
+expect-log app delegate asked: Cra\.AppDelegate, after asking: Chrome's controller none
+# The reopen still reaches Cra: every window minimized, it brings back the one minimized last.
+cra://debug?minimize=1
+wait 1.5
+cra://debug?reopen=1
+wait 1.5
+expect-log reopen: nothing on screen, main0 comes back from the Dock \(#2069\)
+cra://debug?windowState=reopened
+expect-log window state reopened: main0 fullscreen=0 visible=1
+# The Dock icon's menu, from NSApp's delegate as AppKit asks it: Cra's, both items enabled.
+cra://debug?dockMenu=asked
+expect-log dock menu asked: New Window=on, New Incognito Window=on from Cra\.AppDelegate$
+# No window open: the reopen a Dock click sends NSApp's delegate brings the browser window back.
+cra://action/closeWindow
+wait 1
+cra://debug?windowState=closed
+expect-log window state closed: main0 fullscreen=0 visible=0
+cra://debug?reopen=1&via=delegate
+wait 1.5
+expect-log reopen: sent to Cra\.AppDelegate$
+expect-log reopen: nothing on screen, the browser window comes back
+cra://debug?windowState=reopened-closed
+expect-log window state reopened-closed: main0 fullscreen=0 visible=1

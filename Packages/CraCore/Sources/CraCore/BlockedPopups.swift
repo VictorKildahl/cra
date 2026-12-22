@@ -4,7 +4,7 @@ import Foundation
 /// page made without a click to back it, or past the one tab a click may open (a shared
 /// folder's Open All). Chrome lists them from an icon in its address bar; Cra shows the button
 /// in the toolbar and the sidebar's URL field, whose menu opens them one by one or all at once
-/// and always allows the site (scripts/cef-patches/blocked-popups.patch).
+/// and always allows the site (engine/chromium/patches/blocked-popups.patch).
 ///
 /// Chromium sends its whole list whenever it changes ("Cra.popups"): a pop-up blocked, the list
 /// cleared when the page navigates. Cra opens a pop-up as a new tab itself, so Chromium keeps
@@ -101,18 +101,18 @@ public struct BlockedPopups: Equatable, Sendable {
     // MARK: Words
 
     /// Help for the toolbar button and the URL field's affordance.
-    public static func buttonTitle(count: Int) -> String { count == 1 ? "Pop-up Blocked" : "Pop-ups Blocked" }
+    public static func buttonTitle(count: Int) -> String { count == 1 ? L10n.tr("Pop-up Blocked") : L10n.tr("Pop-ups Blocked") }
 
     /// The menu's heading.
     public static func heading(count: Int) -> String {
-        count == 1 ? "1 Pop-up Blocked on This Page" : "\(count) Pop-ups Blocked on This Page"
+        count == 1 ? "1 Pop-up Blocked on This Page" : L10n.tr("\(count) Pop-ups Blocked on This Page")
     }
 
-    public static func openAllTitle(count: Int) -> String { "Open All \(count) Pop-ups" }
+    public static func openAllTitle(count: Int) -> String { L10n.tr("Open All \(count) Pop-ups") }
 
     /// "Always Allow Pop-ups from example.com", nil for a page with no web address to allow.
     public static func allowTitle(pageURL: String) -> String? {
-        site(of: pageURL).map { "Always Allow Pop-ups from \($0)" }
+        site(of: pageURL).map { L10n.tr("Always Allow Pop-ups from \($0)") }
     }
 
     /// A pop-up's menu item: its address without the scheme, "www." or a lone trailing slash,

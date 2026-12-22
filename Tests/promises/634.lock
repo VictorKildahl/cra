@@ -1,0 +1,3 @@
+#634   Tests/ExtensionPopupWindowTests.swift::hangsUnderItsButtonUntilDragged  ecd8a3e853c5
+#634   Tests/Scenarios/extension-popup-opens-options.scenario  b8b245bd274f
+#634   Tests/Scenarios/floating-sidebar-extension-popup-fullscreen.scenario  735aacadfad7

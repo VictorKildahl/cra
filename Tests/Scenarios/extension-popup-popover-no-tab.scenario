@@ -1,0 +1,22 @@
+# promise: #1787
+# "Attach popups to their icon" with no tab open (the blank home page): there is no page for Chrome's popup, so the
+# popup's page shows in Cra's own window, a popover on the button. Its page lay inside the popover's material, which
+# blended it into a light grey wash: a dark popup (Unhook) came out washed out, black text grey. The page now lies
+# beside the material, above it, and rounds its own corners as the body did.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "extensionPopupsAttachedToIcon": true}
+cra://debug?installExtension=${FIXTURES}/Extension
+relaunch
+cra://debug?windowSize=1200x800
+cra://debug?pinExtension=${EXTENSION_ID}
+wait 2
+cra://debug?extensionAction=${EXTENSION_ID}
+expect-log extension popup page in its own window
+expect-log extension page window revealed
+wait 1
+cra://debug?extensionPageWindow=blank
+expect-log extension page window blank: popover
+expect-log extension page window blank page: page beside the material, corners=12$
+cra://dismiss
+wait 1
+reject-log fault:

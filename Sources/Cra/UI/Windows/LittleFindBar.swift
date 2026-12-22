@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Find in page for a Little Window or a Peek (#577): the browser window's bar (FindBarView in a
 /// FindBarPanel), top trailing over this window's page, finding on that page. The browser window's
@@ -12,7 +12,7 @@ final class LittleFindBar {
     let overlay = OverlayState()
     /// The page's search, and what Ask on Page reads of it.
     let page: LittlePageAsk
-    private var panel: FindBarPanel?
+    private(set) var panel: FindBarPanel?
     private var findView: NSView?
     /// The Little Window (or Peek) the bar hangs on.
     private let window: () -> NSWindow?
@@ -85,7 +85,7 @@ final class LittleFindBar {
         if opening, !overlay.findQuery.isEmpty { find(overlay.findQuery, forward: true) }
         if focus { overlay.findFocusToken += 1 }
         let panel = self.panel ?? makePanel()
-        if panel.parent !== window { window.addChildWindow(panel, ordered: .above) }
+        panel.attach(to: window)
         refit()
         if focus { panel.makeKeyAndOrderFront(nil) } else { panel.orderFront(nil) }
     }
@@ -98,14 +98,13 @@ final class LittleFindBar {
         ask?.reset()
         stop(clearSelection: true)
         guard let panel else { return }
-        let hadKeys = panel.isKeyWindow
-        panel.parent?.removeChildWindow(panel)
-        panel.orderOut(nil)
+        let wasKey = panel.isKeyWindow, hadKeys = panel.holdsFirstResponder
+        panel.detach()
         // Typing goes back to the page, unless the keys had already gone elsewhere.
         if refocus, hadKeys, let window = window() {
-            window.makeKey()
+            if wasKey { window.makeKey() }
             if let b = browser() {
-                if let host = b.hostWindow, host.parent === window { host.makeKey() }
+                if let host = b.hostWindow, host.hangs(on: window) { host.makeKey() }
                 else if let render = EmbeddedPages.renderView(in: b.containerView) { window.makeFirstResponder(render) }
                 b.setFocused(true)
             }
@@ -280,6 +279,8 @@ final class LittleFindBar {
         }
         // Little Arc's palette is dark whatever macOS uses; a Peek follows macOS.
         panel.appearance = window()?.appearance
+        // In a Peek's card drawn in its browser window; a Little Window keeps the panel.
+        if let w = window() as? LittleWindow { panel.draw(in: w) }
         self.panel = panel
         return panel
     }
@@ -292,7 +293,7 @@ final class LittleFindBar {
         let focused = editor?.delegate is NSTextField
         let f = panel.frame
         return "little find \(label): visible=1 top=\(Int(page.rect.maxY - f.maxY)) trailing=\(Int(page.rect.maxX - f.maxX)) "
-            + "child=\(panel.parent === window() ? 1 : 0) focused=\(focused ? 1 : 0) "
+            + "child=\(panel.hangs(on: window()) ? 1 : 0) focused=\(focused ? 1 : 0) "
             + "count=\(overlay.findMatchCount.map(String.init) ?? "none") active=\(overlay.findActiveMatch) query=\(overlay.findQuery)"
     }
 
@@ -312,5 +313,7 @@ final class LittleFindBar {
     }
 
     /// For `cra://debug?key=…&target=littleFind`: the bar's panel, which has the keys while it is up.
-    var debugPanel: NSWindow? { overlay.findVisible ? panel : nil }
+    var debugPanel: NSWindow? { overlay.findVisible ? panel?.drawnIn : nil }
+
+    var barHasKeys: Bool { panel?.holdsFirstResponder ?? false }
 }

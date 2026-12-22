@@ -33,12 +33,21 @@ final class DrawnWindowShadow {
         var scale: CGFloat
     }
 
-    /// One image per look, corner radius and screen scale: a few hundred KB each, made once.
+    /// One image per look, corner radius and screen scale, made once.
     private static var images: [ImageKey: CGImage] = [:]
 
-    /// The macOS it runs on, for WindowShadow.kind (#1672). `cra://debug?shadowMacOS=<n>` plays another one, 0 the real one.
-    static var macOSMajorOverride: Int?
-    static var macOSMajor: Int { macOSMajorOverride ?? ProcessInfo.processInfo.operatingSystemVersion.majorVersion }
+    /// Drops cached shadow tiles under memory pressure; active layers retain their own `contents`.
+    static func clearCache() {
+        images.removeAll()
+    }
+
+    /// The macOS it runs on, for WindowShadow.kind (#1672, #2266). `cra://debug?shadowMacOS=<n>` or `<n>.<m>` plays
+    /// another one (`27` is 27.0), 0 the real one.
+    static var macOSOverride: (major: Int, minor: Int)?
+    static var macOS: (major: Int, minor: Int) {
+        let real = ProcessInfo.processInfo.operatingSystemVersion
+        return macOSOverride ?? (real.majorVersion, real.minorVersion)
+    }
 
     init(owner: NSWindow) {
         self.owner = owner
@@ -57,7 +66,7 @@ final class DrawnWindowShadow {
             CATransaction.setDisableActions(true)
             layer.contents = image
             layer.contentsScale = key.scale
-            layer.contentsCenter = look.stretchableCenter(cornerRadius: Double(key.radius))
+            layer.contentsCenter = Self.renderStretchableCenter(for: look, radius: Double(key.radius))
             CATransaction.commit()
             imageKey = key
         }
@@ -81,6 +90,7 @@ final class DrawnWindowShadow {
                                        windowOnSpaceInFront: owner.isOnActiveSpace, shadowOnSpaceInFront: panel.isOnActiveSpace) {
         case .under:
             if panel.level != owner.level { panel.level = owner.level }
+            Self.syncSubLevel(of: panel, to: owner)
             panel.order(.below, relativeTo: owner.windowNumber)
         case .out:
             if panel.isVisible { panel.orderOut(nil) }
@@ -124,12 +134,20 @@ final class DrawnWindowShadow {
         let whole = look.frame(around: owner.frame)
         let frame = Self.frame(around: owner, look: look)
         let layout = CGRect(origin: .zero, size: whole.size)
-        guard panel.frame != frame || picture?.frame != layout else { return }
+        guard panel.frame != frame || picture?.frame != layout else {
+            if panel.parent !== owner, Self.syncSubLevel(of: panel, to: owner) {
+                panel.order(.below, relativeTo: owner.windowNumber)
+            }
+            return
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         picture?.frame = layout
         panel.setFrame(frame, display: false)
         CATransaction.commit()
+        if panel.parent !== owner, Self.syncSubLevel(of: panel, to: owner) {
+            panel.order(.below, relativeTo: owner.windowNumber)
+        }
     }
 
     /// The shadow's window round `owner`, stopped at the bottom of the menu bar of the screen it is on: any window that
@@ -217,6 +235,31 @@ final class DrawnWindowShadow {
         return p
     }
 
+    /// Matches `panel`'s WindowServer sub-level to `owner`'s so `order(.below, relativeTo:)` can actually
+    /// place the shadow below `owner` when a tiling WM (e.g. yabai) lowers tiled windows to a negative
+    /// sub-level (`LAYER_BELOW`, -20) while leaving unmanaged shadow panels at 0. Returns true when changed.
+    private static let subLevelAPI: (cid: Int32, get: @convention(c) (Int32, UInt32) -> Int32,
+                                     set: @convention(c) (Int32, UInt32, Int32) -> CGError)? = {
+        let any = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
+        guard let main = dlsym(any, "CGSMainConnectionID"),
+              let get = dlsym(any, "CGSGetWindowSubLevel"),
+              let set = dlsym(any, "CGSSetWindowSubLevel") else { return nil }
+        let cid = unsafeBitCast(main, to: (@convention(c) () -> Int32).self)()
+        return (cid,
+                unsafeBitCast(get, to: (@convention(c) (Int32, UInt32) -> Int32).self),
+                unsafeBitCast(set, to: (@convention(c) (Int32, UInt32, Int32) -> CGError).self))
+    }()
+
+    @discardableResult
+    private static func syncSubLevel(of panel: NSWindow, to owner: NSWindow) -> Bool {
+        guard let api = subLevelAPI, owner.windowNumber > 0, panel.windowNumber > 0 else { return false }
+        let ownerSub = api.get(api.cid, UInt32(owner.windowNumber))
+        let shadowSub = api.get(api.cid, UInt32(panel.windowNumber))
+        guard let target = DrawnShadowPlacement.targetSubLevel(owner: ownerSub, shadow: shadowSub) else { return false }
+        _ = api.set(api.cid, UInt32(panel.windowNumber), target)
+        return true
+    }
+
     /// The window's corner radius as AppKit draws it (16 pt on macOS 26), read where AppKit answers.
     static func cornerRadius(of window: NSWindow) -> CGFloat {
         if window.responds(to: NSSelectorFromString("_cornerRadius")),
@@ -226,12 +269,26 @@ final class DrawnWindowShadow {
         return 16
     }
 
-    /// The shadow of the window's shape at its size in the image (DrawnShadowLook.shapeSize), cut out where the window is,
+    /// The window shape inside the cached nine-part tile needs only corner radius + blur on each side of the
+    /// stretchable center (the outer reach already lives in the left/right/top/bottom margins).
+    private static func renderShapeSize(for look: DrawnShadowLook, radius: Double) -> CGSize {
+        let side = 2 * (radius + look.blur) + 2
+        return CGSize(width: side, height: side)
+    }
+
+    private static func renderStretchableCenter(for look: DrawnShadowLook, radius: Double) -> CGRect {
+        let shape = renderShapeSize(for: look, radius: radius)
+        let width = shape.width + look.left + look.right, height = shape.height + look.top + look.bottom
+        return CGRect(x: (look.left + shape.width / 2 - 0.5) / width, y: (look.bottom + shape.height / 2 - 0.5) / height,
+                      width: 1 / width, height: 1 / height)
+    }
+
+    /// The shadow of the window's shape at its size in the image (renderShapeSize), cut out where the window is,
     /// with the ring round it: what the system draws, in pixels at `key.scale`.
     private static func image(for key: ImageKey, look: DrawnShadowLook) -> CGImage? {
         if let made = images[key] { return made }
         let s = key.scale
-        let shape = look.shapeSize(cornerRadius: Double(key.radius))
+        let shape = renderShapeSize(for: look, radius: Double(key.radius))
         let width = Int(((shape.width + look.left + look.right) * s).rounded()), height = Int(((shape.height + look.top + look.bottom) * s).rounded())
         let ring = CGFloat(look.ringWidth) * s
         // CoreGraphics is y up here: the bottom reach comes first.

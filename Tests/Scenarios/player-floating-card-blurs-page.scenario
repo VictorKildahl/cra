@@ -1,0 +1,28 @@
+# promise: #2276
+# The player card in a Translucent floating sidebar stands on the sidebar's material. Since that sidebar is drawn in the
+# browser window (#1927), what is behind the window is the desktop, and the card took the wallpaper's colour while the
+# sidebar around it took the page's. It now blurs what the window draws under it. Without the fix: blurs=behind.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "nowPlayingStyle": "island", "nowPlayingTint": "theme", "translucentSidebar": true}
+pace 0.5
+
+cra://open?url=${ORIGIN}/now-playing.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"play()"}
+expect-log "value":"song:playing"
+cra://open?url=${PAGE}?n=other
+expect-log GET /page\.html\?n=other
+wait 3
+
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+expect-log floating sidebar out: a scenario
+wait 1
+cra://debug?nowPlaying=state&label=in-window
+expect-log Cra nowPlaying\[in-window\] card island .* glass/floating-material .* blurs=within cover=full 
+
+cra://debug?floatingSidebar=0
+wait 1
+cra://action/toggleSidebar

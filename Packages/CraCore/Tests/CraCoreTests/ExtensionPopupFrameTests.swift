@@ -4,7 +4,7 @@ import Testing
 
 /// An extension popup's page inside Cra's frame window (GitHub #701).
 struct ExtensionPopupFrameTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/701"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/701"))
     func thePageSitsInsideTheWindowsBorderAndCorners() {
         // macOS 26 rounds a titled window's corners by 16 pt: the page, 1 pt in, by 15.
         #expect(ExtensionPopupFrame.border == 1)
@@ -12,7 +12,7 @@ struct ExtensionPopupFrameTests {
         #expect(ExtensionPopupFrame.pageCornerRadius(windowRadius: 0) == 0)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func theTitleBarAndLightsAreArcs() {
         // Measured in Arc's popup: the page 34 pt under the window's top, lights 14 pt, 23 apart, centred in the bar.
         #expect(ExtensionPopupFrame.titleBarHeight == 34)
@@ -22,7 +22,7 @@ struct ExtensionPopupFrameTests {
         #expect(ExtensionPopupFrame.lightCentre(2) == CGPoint(x: 64, y: 17))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func onlyThePagesBottomCornersAreCut() {
         let page = CGRect(x: 7, y: 7, width: 200, height: 300)
         for bottomAtMinY in [true, false] {

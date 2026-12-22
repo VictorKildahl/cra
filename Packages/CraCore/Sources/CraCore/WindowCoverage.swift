@@ -142,21 +142,29 @@ public enum WindowCoverage {
     }
 
     /// How the window went out of sight, which decides what brings its video home. Covered by another app, or off screen
-    /// (another desktop, the Dock): Arc's way, once the window is key again (#117). Off the displays (AeroSpace parked it
-    /// when its workspace was left): also as soon as it is back in sight, key or not, because switching back to that
-    /// workspace can focus another app's window beside Cra's.
+    /// (another desktop, the Dock): Arc's way, once the window is key again (#117). Off screen, also once it is back in
+    /// sight with the keyboard in the video's own window: a click on that window or a resize on the other desktop gave it
+    /// the keyboard, and it kept it on the way back, so the browser window never became key (#2394). Off the displays
+    /// (AeroSpace parked it when its workspace was left): also as soon as it is back in sight, key or not, because
+    /// switching back to that workspace can focus another app's window beside Cra's.
     public enum Leaving: Sendable, Equatable {
-        case covered, offDisplays
+        case covered, offScreen, offDisplays
 
-        public init(_ reading: Reading) { self = reading.offDisplays ? .offDisplays : .covered }
+        public init(_ reading: Reading) { self = !reading.onScreen ? .offScreen : reading.offDisplays ? .offDisplays : .covered }
 
         /// Whether the video comes home with the window not key, by what the window server shows now.
-        public func comesHomeWithoutKey(now: Reading) -> Bool {
-            self == .offDisplays && now.onScreen && !now.offDisplays && !now.covered
+        /// `videoWindowHasKeys`: the video's Picture in Picture window has the keyboard.
+        public func comesHomeWithoutKey(now: Reading, videoWindowHasKeys: Bool = false) -> Bool {
+            guard now.onScreen, !now.offDisplays, !now.covered else { return false }
+            return switch self {
+            case .covered: false
+            case .offScreen: videoWindowHasKeys
+            case .offDisplays: true
+            }
         }
     }
 
-    /// The Dock's process, as `kCGWindowOwnerName` names it (not localized).
+    /// The Dock's process, as `kCGWindowOwnerName` names it (not localized, so never through L10n).
     static let dockOwner = "Dock"
 
     /// Mission Control or App Exposé is up: the Dock lays its own windows over every display, one at layer 18
@@ -246,27 +254,65 @@ public enum WindowCoverage {
         }
     }
 
+    /// One captured window server list and display layout, shared between `reading` and `detail()` so
+    /// one check does not query CGWindowListCopyWindowInfo and CGGetActiveDisplayList twice.
+    public struct Snapshot: Sendable, Equatable {
+        private let own: Listed?
+        private let listed: [Listed]
+        private let above: [Above]
+        private let pid: Int32
+        private let displays: [CGRect]
+        public let reading: Reading
+
+        public init(window: [String: Any]?, inFront: [[String: Any]], pid: Int32, displays: [CGRect] = [],
+                    isOwnPart: (Int) -> Bool) {
+            self.pid = pid
+            self.displays = displays
+            guard let own = window.flatMap(Listed.init) else {
+                self.own = nil
+                self.listed = []
+                self.above = []
+                self.reading = Reading(covered: true, onScreen: false, inFront: 0, ownParts: 0, seeThrough: 0)
+                return
+            }
+            let listed = inFront.compactMap(Listed.init)
+            let above = listed.map { w in
+                // The Dock's window spans its whole display and is clear apart from the Dock itself: on Nightly's runners
+                // it was over Cra's window, which then counted as covered and sent its video away (#533). It covers nothing,
+                // and nor does any window from its layer up (#1122).
+                Above(frame: w.frame, alpha: coversNothing(w) ? 0 : w.alpha, isOwnPart: w.ownerPID == pid && isOwnPart(w.number))
+            }
+            let overlapping = listed.filter { $0.ownerPID != pid && $0.alpha > 0 && !coversNothing($0) && $0.frame.intersects(own.frame) }
+                .map { "\($0.owner.isEmpty ? "pid \($0.ownerPID)" : $0.owner)@\($0.layer)" }
+            self.own = own
+            self.listed = listed
+            self.above = above
+            self.reading = Reading(covered: isCovered(frame: own.frame, onScreen: own.onScreen, above: above, displays: displays),
+                                   onScreen: own.onScreen, inFront: above.count, ownParts: above.filter(\.isOwnPart).count,
+                                   seeThrough: above.filter { $0.alpha <= 0 }.count, overlapping: overlapping,
+                                   offDisplays: own.onScreen && !displays.isEmpty && shown(own.frame.standardized, on: displays).isEmpty)
+        }
+
+        public func detail() -> String {
+            guard let own else { return "window not listed" }
+            func text(_ r: CGRect) -> String {
+                let r = r.standardized
+                return String(format: "%g,%g %gx%g", r.minX, r.minY, r.width, r.height)
+            }
+            let left = leftInSight(frame: own.frame, above: above, displays: displays).sorted { $0.width * $0.height > $1.width * $1.height }
+            let leftText = left.first.map { text($0) + (left.count > 1 ? " +\(left.count - 1) more" : "") } ?? "none"
+            let over = listed.filter { $0.ownerPID != pid && $0.alpha > 0 && !coversNothing($0) && $0.frame.intersects(own.frame) }
+                .map { "\($0.owner.isEmpty ? "pid \($0.ownerPID)" : $0.owner)@\($0.layer) \(text($0.frame))" }
+            return "window \(text(own.frame)), left in sight: \(leftText), over it: \(over.isEmpty ? "nothing" : over.joined(separator: " "))"
+        }
+    }
+
     /// `window`: the window's own entry, nil when the window server has none (then it counts as out of
     /// sight, as macOS said). `inFront`: the on-screen windows above it. `isOwnPart` is asked only for
     /// this process's windows, by window number. `displays`: the active displays' bounds (none: the whole frame counts).
     public static func read(window: [String: Any]?, inFront: [[String: Any]], pid: Int32, displays: [CGRect] = [],
                             isOwnPart: (Int) -> Bool) -> Reading {
-        guard let own = window.flatMap(Listed.init) else {
-            return Reading(covered: true, onScreen: false, inFront: 0, ownParts: 0, seeThrough: 0)
-        }
-        let listed = inFront.compactMap(Listed.init)
-        let above = listed.map { w in
-            // The Dock's window spans its whole display and is clear apart from the Dock itself: on Nightly's runners
-            // it was over Cra's window, which then counted as covered and sent its video away (#533). It covers nothing,
-            // and nor does any window from its layer up (#1122).
-            Above(frame: w.frame, alpha: coversNothing(w) ? 0 : w.alpha, isOwnPart: w.ownerPID == pid && isOwnPart(w.number))
-        }
-        let overlapping = listed.filter { $0.ownerPID != pid && $0.alpha > 0 && !coversNothing($0) && $0.frame.intersects(own.frame) }
-            .map { "\($0.owner.isEmpty ? "pid \($0.ownerPID)" : $0.owner)@\($0.layer)" }
-        return Reading(covered: isCovered(frame: own.frame, onScreen: own.onScreen, above: above, displays: displays), onScreen: own.onScreen,
-                       inFront: above.count, ownParts: above.filter(\.isOwnPart).count,
-                       seeThrough: above.filter { $0.alpha <= 0 }.count, overlapping: overlapping,
-                       offDisplays: own.onScreen && !displays.isEmpty && shown(own.frame.standardized, on: displays).isEmpty)
+        Snapshot(window: window, inFront: inFront, pid: pid, displays: displays, isOwnPart: isOwnPart).reading
     }
 
     /// For cra.log beside the summary (#1043): the window's frame, what is left of it in sight (the largest part, and how
@@ -274,19 +320,6 @@ public enum WindowCoverage {
     /// 0,33 1728x8, over it: Orca@0 0,41 1728x1076". A window reported fully covered yet "not covered" names its strip.
     public static func detail(window: [String: Any]?, inFront: [[String: Any]], pid: Int32, displays: [CGRect] = [],
                               isOwnPart: (Int) -> Bool) -> String {
-        guard let own = window.flatMap(Listed.init) else { return "window not listed" }
-        let listed = inFront.compactMap(Listed.init)
-        let above = listed.map { w in
-            Above(frame: w.frame, alpha: coversNothing(w) ? 0 : w.alpha, isOwnPart: w.ownerPID == pid && isOwnPart(w.number))
-        }
-        func text(_ r: CGRect) -> String {
-            let r = r.standardized
-            return String(format: "%g,%g %gx%g", r.minX, r.minY, r.width, r.height)
-        }
-        let left = leftInSight(frame: own.frame, above: above, displays: displays).sorted { $0.width * $0.height > $1.width * $1.height }
-        let leftText = left.first.map { text($0) + (left.count > 1 ? " +\(left.count - 1) more" : "") } ?? "none"
-        let over = listed.filter { $0.ownerPID != pid && $0.alpha > 0 && !coversNothing($0) && $0.frame.intersects(own.frame) }
-            .map { "\($0.owner.isEmpty ? "pid \($0.ownerPID)" : $0.owner)@\($0.layer) \(text($0.frame))" }
-        return "window \(text(own.frame)), left in sight: \(leftText), over it: \(over.isEmpty ? "nothing" : over.joined(separator: " "))"
+        Snapshot(window: window, inFront: inFront, pid: pid, displays: displays, isOwnPart: isOwnPart).detail()
     }
 }

@@ -7,7 +7,7 @@ struct MCPScreenshotTests {
     /// A clip makes Chromium resize the page's view to the clip at its scale and emulate that scale until the capture
     /// returns; one that never returned left the page drawn at a third of its size in the top-left corner. The request
     /// carries no clip and no beyond-the-viewport capture, the two that make Chromium change the page.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1180"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1180"))
     func theRequestLeavesThePageAlone() {
         let params = MCPScreenshot.request
         #expect(params["clip"] == nil)
@@ -17,7 +17,7 @@ struct MCPScreenshotTests {
 
     /// One image pixel is one CSS pixel up to 1280 on the long side, as before; the reporter's 1874 × 1132 viewport
     /// comes back 1280 × 773 and taps scale back by 1874 / 1280.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1180"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1180"))
     func theImageKeepsThePixelBudget() {
         #expect(MCPScreenshot.scale(width: 1874, height: 1132) == 1280.0 / 1874)
         #expect(MCPScreenshot.size(width: 1874, height: 1132) == CGSize(width: 1280, height: 773))
@@ -79,7 +79,7 @@ struct MCPScreenshotTests {
     /// Page.getFrameTree that reading devicePixelRatio needs, so a plain page_screenshot there failed once
     /// #1158 read the ratio for every capture. Only clipped captures use it; the viewport plan comes out
     /// the same whatever the ratio, so the viewport capture never asks.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1158"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1158"))
     func theViewportCaptureNeverAsksForTheDevicePixelRatio() throws {
         #expect(!MCPScreenshot.Options().needsDevicePixelRatio)
         #expect(!MCPScreenshot.Options(target: .viewport, format: .png).needsDevicePixelRatio)
@@ -262,7 +262,7 @@ struct MCPScreenshotTests {
         let unscaledInfo = MCPScreenshot.inlineInfo(plan: viewportPlan, options: MCPScreenshot.Options(target: .viewport, format: .png))
         #expect(unscaledInfo["width"] as? Int == 1000)
         #expect(unscaledInfo["height"] as? Int == 500)
-        #expect(unscaledInfo["coordinates"] as? String == "x/y for page_click, page_hover and page_scroll are these image pixels (CSS pixels).")
+        #expect(unscaledInfo["coordinates"] as? String == "x/y for page_click, page_hover, page_scroll, page_upload and page_drag are these image pixels (CSS pixels).")
 
         let scaledPlan = try MCPScreenshot.plan(
             rect: CGRect(x: 0, y: 0, width: 2560, height: 1280),
@@ -272,15 +272,15 @@ struct MCPScreenshotTests {
         let scaledInfo = MCPScreenshot.inlineInfo(plan: scaledPlan, options: MCPScreenshot.Options(), actualSize: MCPScreenshot.ImageSize(width: 1279, height: 640))
         #expect(scaledInfo["width"] as? Int == 1279)
         #expect(scaledInfo["height"] as? Int == 640)
-        #expect(scaledInfo["coordinates"] as? String == "x/y for page_click, page_hover and page_scroll are these image pixels; Cra scales them by 2.0 to CSS pixels.")
+        #expect(scaledInfo["coordinates"] as? String == "x/y for page_click, page_hover, page_scroll, page_upload and page_drag are these image pixels; Cra scales them by 2.0 to CSS pixels.")
 
         // Non-viewport inline info explicitly warns against x/y use.
         let fullInfo = MCPScreenshot.inlineInfo(plan: scaledPlan, options: MCPScreenshot.Options(target: .fullPage))
-        #expect(fullInfo["coordinates"] as? String == "Not for x/y input: this is a full-page screenshot. Take a viewport page_screenshot for page_click, page_hover or page_scroll x/y.")
+        #expect(fullInfo["coordinates"] as? String == "Not for x/y input: this is a full-page screenshot. Take a viewport page_screenshot for page_click, page_hover, page_scroll, page_upload or page_drag x/y.")
 
         for target in [MCPScreenshot.Target.ref("e-1"), .selector("#card")] {
             let elemInfo = MCPScreenshot.inlineInfo(plan: viewportPlan, options: MCPScreenshot.Options(target: target))
-            #expect(elemInfo["coordinates"] as? String == "Not for x/y input: this is an element screenshot. Take a viewport page_screenshot for page_click, page_hover or page_scroll x/y.")
+            #expect(elemInfo["coordinates"] as? String == "Not for x/y input: this is an element screenshot. Take a viewport page_screenshot for page_click, page_hover, page_scroll, page_upload or page_drag x/y.")
         }
     }
 
@@ -720,7 +720,7 @@ struct MCPScreenshotTests {
         #expect(resolved1x.expectedWidth == 1280 && resolved1x.expectedHeight == 800)
         let info1x = MCPScreenshot.inlineInfo(plan: resolved1x, options: opts, actualSize: MCPScreenshot.ImageSize(width: 1280, height: 800))
         #expect(info1x["width"] as? Int == 1280 && info1x["height"] as? Int == 800)
-        #expect(info1x["coordinates"] as? String == "x/y for page_click, page_hover and page_scroll are these image pixels (CSS pixels).")
+        #expect(info1x["coordinates"] as? String == "x/y for page_click, page_hover, page_scroll, page_upload and page_drag are these image pixels (CSS pixels).")
 
         // 2x Retina (viewport did not pre-fetch DPR, so plan started with dpr=1)
         let plan2xPre = try MCPScreenshot.plan(rect: CGRect(x: 0, y: 0, width: 700, height: 400), dpr: 1, options: opts).get()
@@ -730,7 +730,7 @@ struct MCPScreenshotTests {
         #expect(resolved2x.updatesScreenshotScale)
         let info2x = MCPScreenshot.inlineInfo(plan: resolved2x, options: opts, actualSize: MCPScreenshot.ImageSize(width: 1400, height: 800))
         #expect(info2x["width"] as? Int == 1400 && info2x["height"] as? Int == 800)
-        #expect(info2x["coordinates"] as? String == "x/y for page_click, page_hover and page_scroll are these image pixels; Cra scales them by 0.5 to CSS pixels.")
+        #expect(info2x["coordinates"] as? String == "x/y for page_click, page_hover, page_scroll, page_upload and page_drag are these image pixels; Cra scales them by 0.5 to CSS pixels.")
 
         // 3x Retina
         let plan3xPre = try MCPScreenshot.plan(rect: CGRect(x: 0, y: 0, width: 390, height: 844), dpr: 1, options: opts).get()
@@ -739,7 +739,7 @@ struct MCPScreenshotTests {
         #expect(resolved3x.expectedWidth == 1170 && resolved3x.expectedHeight == 2532)
         let info3x = MCPScreenshot.inlineInfo(plan: resolved3x, options: opts, actualSize: MCPScreenshot.ImageSize(width: 1170, height: 2532))
         #expect(info3x["width"] as? Int == 1170 && info3x["height"] as? Int == 2532)
-        #expect(info3x["coordinates"] as? String == "x/y for page_click, page_hover and page_scroll are these image pixels; Cra scales them by \(1.0 / 3.0) to CSS pixels.")
+        #expect(info3x["coordinates"] as? String == "x/y for page_click, page_hover, page_scroll, page_upload and page_drag are these image pixels; Cra scales them by \(1.0 / 3.0) to CSS pixels.")
 
         // Non-viewport or default options return plan unchanged.
         let fullPlan = try MCPScreenshot.plan(rect: CGRect(x: 0, y: 0, width: 500, height: 500), dpr: 2, options: MCPScreenshot.Options(target: .fullPage, format: .png, nativeResolution: true)).get()
@@ -770,5 +770,61 @@ struct MCPScreenshotTests {
         #expect(nativeJPEGErr?.contains("inline response limit") == true)
         #expect(nativeJPEGErr?.contains("ref or selector") == true)
         #expect(nativeJPEGErr?.contains("omit nativeResolution") == true)
+    }
+
+    @Test func canPassThroughEncodedImageMatchesExactSizeAndBudget() {
+        let size = MCPScreenshot.ImageSize(width: 1280, height: 720)
+        let larger = MCPScreenshot.ImageSize(width: 2560, height: 1440)
+        let zero = MCPScreenshot.ImageSize(width: 0, height: 720)
+
+        #expect(MCPScreenshot.canPassThroughEncodedImage(hasCrop: false, actualSize: size, targetSize: size, format: .jpeg, base64ByteCount: 120_000))
+        #expect(!MCPScreenshot.canPassThroughEncodedImage(hasCrop: false, actualSize: size, targetSize: size, format: .jpeg, base64ByteCount: MCPScreenshot.inlineBase64Limit))
+        #expect(MCPScreenshot.canPassThroughEncodedImage(hasCrop: false, actualSize: size, targetSize: size, format: .png, base64ByteCount: MCPScreenshot.inlineBase64Limit))
+        #expect(!MCPScreenshot.canPassThroughEncodedImage(hasCrop: true, actualSize: size, targetSize: size, format: .jpeg, base64ByteCount: 100_000))
+        #expect(!MCPScreenshot.canPassThroughEncodedImage(hasCrop: false, actualSize: larger, targetSize: size, format: .jpeg, base64ByteCount: 100_000))
+        #expect(!MCPScreenshot.canPassThroughEncodedImage(hasCrop: false, actualSize: zero, targetSize: zero, format: .jpeg, base64ByteCount: 100))
+    }
+
+    @Test func saveToFileValidationParsingAndExportMetadata() throws {
+        // Validation rejects non-boolean values and accepts booleans.
+        #expect(MCPScreenshot.problem(arguments: ["saveToFile": "true"]) == "saveToFile must be true or false.")
+        #expect(MCPScreenshot.problem(arguments: ["saveToFile": 1]) == "saveToFile must be true or false.")
+        #expect(MCPScreenshot.problem(arguments: ["saveToFile": true]) == nil)
+        #expect(MCPScreenshot.problem(arguments: ["saveToFile": true, "nativeResolution": true, "format": "png"]) == nil)
+
+        // Parsing preserves saveToFile and marks it as extended (120s timeout).
+        let retinaFile = try #require(MCPScreenshot.parse(["nativeResolution": true, "saveToFile": true]))
+        #expect(retinaFile.saveToFile && retinaFile.nativeResolution && retinaFile.format == .png && retinaFile.isExtended)
+        let defaultFile = try #require(MCPScreenshot.parse(["saveToFile": true]))
+        #expect(defaultFile.saveToFile && !defaultFile.nativeResolution && defaultFile.format == .jpeg && defaultFile.isExtended)
+
+        // saveToFile bypasses the 750 KB inline base64 cap, while inline nativeResolution hints saveToFile=true.
+        #expect(MCPScreenshot.validatePayload(base64ByteCount: 4_000_000, options: retinaFile) == nil)
+        let inlineNative = MCPScreenshot.Options(target: .viewport, format: .png, nativeResolution: true, saveToFile: false)
+        let inlineErr = try #require(MCPScreenshot.validatePayload(base64ByteCount: MCPScreenshot.inlineBase64Limit, options: inlineNative))
+        #expect(inlineErr.contains("saveToFile=true"))
+
+        // Export byte limit checks empty, valid, max, and over-max payloads.
+        #expect(MCPScreenshot.validateExportBytes(0) != nil)
+        #expect(MCPScreenshot.validateExportBytes(1_200_000) == nil)
+        #expect(MCPScreenshot.validateExportBytes(MCPScreenshot.exportMaxBytes) == nil)
+        #expect(MCPScreenshot.validateExportBytes(MCPScreenshot.exportMaxBytes + 1) != nil)
+
+        // Filename and metadata formatting.
+        #expect(MCPScreenshot.exportFilename(format: .png, id: "abc") == "abc.png")
+        #expect(MCPScreenshot.exportFilename(format: .jpeg, id: "abc") == "abc.jpg")
+        let plan = try MCPScreenshot.plan(rect: CGRect(x: 0, y: 0, width: 1280, height: 800), dpr: 2, options: retinaFile).get()
+        let info = MCPScreenshot.fileExportInfo(
+            plan: plan,
+            options: retinaFile,
+            actualSize: MCPScreenshot.ImageSize(width: 2560, height: 1600),
+            path: "/tmp/mcp-exports/abc.png",
+            bytes: 1_234_567
+        )
+        #expect(info["path"] as? String == "/tmp/mcp-exports/abc.png")
+        #expect(info["bytes"] as? Int == 1_234_567)
+        #expect(info["format"] as? String == "png")
+        #expect(info["width"] as? Int == 2560 && info["height"] as? Int == 1600)
+        #expect((info["coordinates"] as? String)?.contains("0.5") == true)
     }
 }

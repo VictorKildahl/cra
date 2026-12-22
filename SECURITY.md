@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Please report security problems privately through
-[GitHub's private vulnerability reporting](https://github.com/VictorKildahl/cra/security/advisories/new),
+[GitHub's private vulnerability reporting](https://github.com/crabrowser/cra/security/advisories/new),
 not in a public issue. Include the Cra version (Cra ▸ About Cra), your macOS version, and
 the steps or a page that shows the problem.
 
@@ -31,5 +31,6 @@ Out of scope: bugs in Chromium itself, which belong with the
 If Cra ships a Chromium version with a known, fixed vulnerability for longer than a few
 days, that is worth an ordinary issue.
 
-Known gaps, listed on [crabrowser.app/security](https://crabrowser.app/security): Cra has
-no Google Safe Browsing, so there are no warnings for known phishing or malware pages.
+What Cra protects and how is on [crabrowser.app/security](https://crabrowser.app/security).
+Since 0.1.44 Cra has Google Safe Browsing, as Chrome does: a page or download on Google's phishing
+and malware lists shows Chrome's warning instead.

@@ -1,0 +1,6 @@
+#457   Packages/CraCore/Tests/CraCoreTests/ScopedSearchFillTests.swift::darkBarMatchesTheRequest  f8ff4a25f631
+#457   Packages/CraCore/Tests/CraCoreTests/ScopedSearchFillTests.swift::lightBarIsAPaleWash  a9835ca239f4
+#457   Packages/CraCore/Tests/CraCoreTests/ScopedSearchFillTests.swift::offByDefaultAndKeptInSettingsJSON  75f1c9c38d00
+#457   Packages/CraCore/Tests/CraCoreTests/ScopedSearchFillTests.swift::offKeepsArcsBar  12beba8ae97e
+#457   Packages/CraCore/Tests/CraCoreTests/ScopedSearchFillTests.swift::spaceColourAndGreys  6cd9aa904987
+#457   Tests/Scenarios/command-bar-site-color.scenario  97b80b97ce42

@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import SwiftUI
 
 // Settings ▸ System: Cra on this Mac, in pages down the left (Pacct's mockups, Discord #general, 11 Dec 2026): About
@@ -10,7 +10,6 @@ import SwiftUI
 struct SystemAboutPage: View {
     let actions: SettingsActions
     @Environment(SidebarStore.self) private var store
-    @State private var error: String?
     private let system = SystemIntegration.shared
     private static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
 
@@ -25,12 +24,12 @@ struct SystemAboutPage: View {
                     VStack(alignment: .leading, spacing: 3) {
                         // A click copies the version with its build and engine, for a bug report (GitHub #461).
                         Button(action: actions.copyVersion) {
-                            Text("Cra \(Self.version)").font(.system(size: 14, weight: .semibold))
+                            Text(L10n.tr("Cra \(Self.version)")).font(.system(size: 14, weight: .semibold))
                         }
                         .buttonStyle(.plain)
-                        .help("Copy the Cra version")
+                        .help(L10n.tr("Copy the Cra version"))
                         .editorPointer(.link)
-                        Text(EngineVersion.label(chromium: CraCEFRuntime.chromiumVersion(), cef: CraCEFRuntime.cefVersion()))
+                        Text(EngineVersion.label(chromium: CraEngineRuntime.chromiumVersion()))
                             .font(.system(size: 12)).foregroundStyle(.secondary)
                         Text(AppPaths.supportDir.path).font(.system(size: 11)).foregroundStyle(.secondary)
                             .textSelection(.enabled)
@@ -45,13 +44,13 @@ struct SystemAboutPage: View {
             SettingsFeatureCard {
                 // Arc's General ▸ "Automatically update my Arc".
                 SettingsToggleRow("Automatically update Cra",
-                                  detail: "Cra downloads new versions in the background and installs them the next time it opens.",
+                                  detail: "Download updates in the background and install them on restart.",
                                   isOn: $updater.automaticallyUpdates)
                     .disabled(!updater.isAvailable).opacity(updater.isAvailable ? 1 : 0.5)
                 SettingsCardDivider()
                 SettingsCardRow {
                     HStack(spacing: 8) {
-                        Button("Check for Updates…") { updater.checkForUpdates(nil) }
+                        Button(L10n.tr("Check for Updates…")) { updater.checkForUpdates(nil) }
                             .disabled(!updater.isAvailable)
                         Text(updater.lastCheckSummary).font(.system(size: 11)).foregroundStyle(.secondary)
                     }
@@ -59,9 +58,9 @@ struct SystemAboutPage: View {
                 SettingsCardDivider()
                 // GitHub #476, not in Arc: a version that breaks something stays on New until it's fixed.
                 SettingsPlainRow("Update channel",
-                                 detail: "New gets each version of Cra the day it comes out. Stable gets a version once it has held up on New.",
+                                 detail: "New gets each version first. Stable gets it once it has held up.",
                                  trailing: {
-                                     Picker("Update channel", selection: $updater.channel) {
+                                     Picker(L10n.tr("Update channel"), selection: $updater.channel) {
                                          ForEach(UpdateChannel.allCases, id: \.self) { Text($0.title).tag($0) }
                                      }
                                      .labelsHidden().fixedSize()
@@ -70,9 +69,9 @@ struct SystemAboutPage: View {
                     // Sparkle never installs an older version: going back to Stable now is a download.
                     if let stable = updater.olderStable, let diskImage = stable.diskImageURL {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Stable is Cra \(stable.version). This Mac stays on Cra \(Self.version) until Stable passes it, or you can install Stable now.")
+                            Text(L10n.tr("Stable is Cra \(stable.version). This Mac stays on Cra \(Self.version) until Stable passes it, or you can install Stable now."))
                                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                            Button("Download Cra \(stable.version)") { actions.openURL(diskImage) }
+                            Button(L10n.tr("Download Cra \(stable.version)")) { actions.openURL(diskImage) }
                         }
                     }
                 }
@@ -83,13 +82,12 @@ struct SystemAboutPage: View {
             // before quitting) and Advanced (window dragging) rows with Dia's onboarding Dock question.
             SettingsHeader("Opening and quitting").padding(.top, 20)
             SettingsFeatureCard {
+                // Read only: Cra never rewrites or restarts the Dock (#1962), so the Dock's own Keep in Dock adds it.
                 SettingsPlainRow("Dock",
-                                 detail: system.isInDock ? "Cra is in the Dock." : "Keep Cra in the Dock to open it with one click.",
+                                 detail: system.isInDock ? L10n.tr("Cra is in the Dock.") : DockTiles.keepInDockHint,
                                  trailing: {
                     if system.isInDock {
-                        Label("In the Dock", systemImage: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(.secondary)
-                    } else {
-                        Button("Add to Dock") { if !system.addToDock() { error = "Cra could not be added to the Dock." } }
+                        Label(L10n.tr("In the Dock"), systemImage: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(.secondary)
                     }
                 })
                 SettingsCardDivider()
@@ -102,27 +100,26 @@ struct SystemAboutPage: View {
                 // leave a greyed switch to puzzle over.
                 SettingsToggleRow("Warn before quitting",
                                   detail: store.settings.keepInMenuBar
-                                      ? "Off while Cra stays in the menu bar, where ⌘Q leaves it."
-                                      : "⌘Q asks “Quit Cra?” first.",
+                                      ? L10n.tr("Off while Cra stays in the menu bar, where ⌘Q leaves it.")
+                                      : L10n.tr("⌘Q asks “Quit Cra?” first."),
                                   isOn: $store.settings.warnBeforeQuitting)
                     .disabled(store.settings.keepInMenuBar).opacity(store.settings.keepInMenuBar ? 0.5 : 1)
                 SettingsCardDivider()
                 // GitHub #231, not in Arc: ⌘Q puts Cra in the menu bar instead of quitting.
                 SettingsToggleRow("Keep Cra in the menu bar",
-                                  detail: "⌘Q closes Cra’s windows and pages but leaves it running in the menu bar, so \(newLittleWindow) opens a Little Window at once. Quit it from the menu bar.",
+                                  detail: L10n.tr("⌘Q keeps Cra in the menu bar, so \(newLittleWindow) opens at once."),
                                   isOn: $store.settings.keepInMenuBar)
             }
-            if let error { SettingsFootnote(error).foregroundStyle(.red) }
 
             // Arc's Advanced buttons.
             HStack(spacing: 16) {
-                Button("More Settings…") { actions.openURL("chrome://settings") }
+                Button(L10n.tr("More Settings…")) { actions.openURL("chrome://settings") }
                 ResetTranslatedSitesButton(reset: actions.resetTranslatedSitePrompts)
                 Spacer(minLength: 0)
             }
             .padding(.top, 14)
         }
-        .onAppear { system.refresh() }
+        .onAppear { system.refreshSoon() }
     }
 }
 
@@ -154,20 +151,20 @@ struct SystemEnvironmentPage: View {
                 // `chromeEngine`: Chrome-style page windows rather than embedded views. Its old name, "Chrome engine for
                 // pages", read as the Engine menu above; no usage report had it off (10 Dec 2026).
                 SettingsToggleRow("Chrome extensions and DevTools",
-                                  detail: "Pages in Chromium can run Chrome extensions and dock Chrome’s DevTools. Off, pages run without them. Takes effect when Cra restarts.",
+                                  detail: "Chrome extensions and DevTools in Chromium pages. Needs a restart.",
                                   isOn: $store.settings.chromeEngine)
                 SettingsCardDivider()
                 // GitHub #1203, not in Arc: Chromium or Safari's engine for any site, set in its Site Control Center.
                 SettingsPlainRow("Sites with their own engine",
-                                 detail: "Sites you set to Safari’s engine, or back to Chromium, from their site controls or the command bar. Safari’s engine has no Chrome extensions.",
-                                 trailing: { Button("Sites…") { showsSiteEngines = true } })
+                                 detail: "Sites you moved to Safari’s engine or back.",
+                                 trailing: { Button(L10n.tr("Sites…")) { showsSiteEngines = true } })
             }
 
             SettingsHeader("Memory").padding(.top, 20)
             SettingsFeatureCard {
                 // Tab sleeping (GitHub #153): Arc's 4 hours and nothing more unless you ask.
                 SettingsToggleRow("Free memory from unused tabs",
-                                  detail: "A tab you haven’t used for a while is forced out of memory and reloads when you open it.",
+                                  detail: "Unused tabs are freed from memory and reload when opened.",
                                   isOn: $store.settings.tabSleepTimerEnabled) {
                     SettingsInlinePicker(label: "After", selection: $store.settings.tabSleepAfter, enabled: store.settings.tabSleepTimerEnabled) {
                         ForEach(TabSleepThreshold.allCases) { Text($0.label).tag($0) }
@@ -175,12 +172,16 @@ struct SystemEnvironmentPage: View {
                 }
                 SettingsCardDivider()
                 SettingsToggleRow("Free memory when the Mac runs short",
-                                  detail: "While macOS is short of memory, the tabs hidden longest are forced out of it, a few at a time.",
-                                  isOn: $store.settings.tabSleepOnMemoryPressure)
+                                  detail: "When memory runs short, the longest-hidden tabs are freed.",
+                                  isOn: $store.settings.tabSleepForMemory) {
+                    SettingsInlinePicker(label: "When", selection: $store.settings.tabSleepMemoryLevel, enabled: store.settings.tabSleepForMemory) {
+                        ForEach(TabSleepMemoryLevel.allCases) { Text(L10n.lookup($0.label)).tag($0) }
+                    }
+                }
                 SettingsCardDivider()
                 // #458: Arc's (and Chrome's) list at arc://settings/performance.
                 SettingsPlainRow("Always keep these sites active", detail: keepActiveDetail) {
-                    Button("Sites…") { showsKeepActiveSites = true }
+                    Button(L10n.tr("Sites…")) { showsKeepActiveSites = true }
                 }
             }
             SettingsFootnote(tabSleepNote)
@@ -189,9 +190,9 @@ struct SystemEnvironmentPage: View {
             SettingsFeatureCard {
                 // GitHub #1068, not in Arc: the see-through window's shadow kept macOS redrawing an idle window on some Macs.
                 SettingsPlainRow("Power saving mode",
-                                 detail: "See-through windows go without their shadow, so macOS doesn’t keep redrawing an idle window, and a page loading in a window behind shows its loading bar still. On some Macs that saves a few watts. The window loses its outline against what’s behind it. On battery does this only while the Mac runs on its battery, and At 20% battery only once the battery is down to 20%, as Arc’s Battery Saver did.",
+                                 detail: "Windows drop their shadow to save power, like Arc’s Battery Saver.",
                                  trailing: {
-                                     Picker("Power saving mode", selection: $store.settings.powerSaving) {
+                                     Picker(L10n.tr("Power saving mode"), selection: $store.settings.powerSaving) {
                                          ForEach(PowerSaving.allCases, id: \.self) { Text($0.title).tag($0) }
                                      }
                                      .labelsHidden().fixedSize()
@@ -203,7 +204,7 @@ struct SystemEnvironmentPage: View {
     }
 
     private var keepActiveDetail: String {
-        let lead = "Tabs on these sites stay in memory and keep running, however long they’re hidden."
+        let lead = L10n.tr("These sites never go to sleep.")
         switch store.settings.keepActiveSites.count {
         case 0: return lead
         case 1: return lead + " 1 site listed."
@@ -214,13 +215,13 @@ struct SystemEnvironmentPage: View {
     /// Says which tabs stay in memory, before the user finds out.
     private var tabSleepNote: String {
         let s = store.settings
-        var note = "Tabs playing sound, recording or holding text you typed stay in memory."
+        var note = L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory.")
         if s.tabSleepTimerEnabled, TabSleepPolicy.timer(s.tabSleepAfter).keepsRecentTabs {
-            note += s.tabSleepOnMemoryPressure ? " So do the 10 tabs you used last, unless the Mac is short of memory." : " So do the 10 tabs you used last."
+            note += s.tabSleepForMemory ? L10n.tr(" So do the 10 tabs you used last, unless the Mac is short of memory.") : L10n.tr(" So do the 10 tabs you used last.")
         }
         // #458: Chrome's urgent discarding takes kept sites after every other tab; say so where it applies.
-        if !s.keepActiveSites.isEmpty, s.tabSleepOnMemoryPressure {
-            note += " Sites you keep active are the last to go when the Mac is short of memory."
+        if !s.keepActiveSites.isEmpty, s.tabSleepForMemory {
+            note += L10n.tr(" Sites you keep active are the last to go when the Mac is short of memory.")
         }
         return note
     }
@@ -233,7 +234,7 @@ private struct ResetTranslatedSitesButton: View {
     @State private var done = false
 
     var body: some View {
-        Button(done ? "Done" : "Reset Translated-site Prompts") {
+        Button(done ? L10n.tr("Done") : L10n.tr("Reset Translated-site Prompts")) {
             reset()
             done = true
             Task { try? await Task.sleep(for: .seconds(2)); done = false }

@@ -1,0 +1,54 @@
+# promise: #1802
+# Two windows: Work in the first, Personal in the second. The first window goes to Personal, taking its page (the second
+# shows it blurred), and swipes back to Work. The page goes back to the second window, but the keys stay in the first:
+# the reporter's focus jumped to the other window. Then ⌃Tab in the first window, whose most recent other tab is the one
+# the second window shows: the keys stay in the first window too.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=1400 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-30T18:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Personal", "emoji": "\ud83c\udfe1", "theme": {"colors": ["#FF8A65", "#FF8A65"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#FF8A65", "solid": true, "key": ["#FF8A65"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-30T18:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101"], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=work", "savedURL": "http://127.0.0.1/page.html?n=work", "savedTitle": "Work"}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": ["B0000000-0000-0000-0000-000000000201"], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "B0000000-0000-0000-0000-000000000201", "parentID": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=personal", "savedURL": "http://127.0.0.1/page.html?n=personal", "savedTitle": "Personal"}}}}]}
+pace 0.5
+wait 2
+cra://debug?activate=1
+cra://debug?selectTab=n=work
+wait 2
+
+# The second window, on Personal.
+cra://action/newWindow
+wait 2
+cra://debug?selectTab=n=personal&window=1
+wait 2
+cra://debug?pagesElsewhere=start
+expect-log pages elsewhere start: w0 live=n=work blurred=- \| w1 live=n=personal blurred=-$
+
+# Back in the first window, which goes to Personal and takes its page.
+cra://debug?elsewhereCard=back&here=0
+wait 2
+cra://debug?selectTab=n=personal&window=0
+wait 2
+cra://debug?pagesElsewhere=taken
+expect-log pages elsewhere taken: w0 live=n=personal blurred=- \| w1 live=- blurred=n=personal$
+cra://debug?keyWindow=taken
+expect-log key window taken: .* in=w0$
+
+# It swipes back to Work: the second window gets its page back, the keys stay here.
+cra://debug?focusSpace=Work&window=0
+wait 2
+cra://debug?pagesElsewhere=left
+expect-log pages elsewhere left: w0 live=n=work blurred=- \| w1 live=n=personal blurred=-$
+cra://debug?keyWindow=left
+expect-log key window left: .* in=w0$
+cra://debug?activeWindow=left
+expect-log active window left: w0$
+cra://debug?frontWindow=left
+expect-log front window left: main0 of 2
+
+# ⌃Tab here: the most recent other tab is Personal's, which the second window shows.
+cra://action/recentTab
+wait 2
+cra://debug?keyWindow=ctrltab
+expect-log key window ctrltab: .* in=w0$
+cra://debug?activeWindow=ctrltab
+expect-log active window ctrltab: w0$
+reject-log fault:

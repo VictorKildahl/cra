@@ -1,0 +1,22 @@
+# promise: #2376
+# Duplicating a renamed tab preserves its custom name, even after the duplicated page loads and changes its title (#2376).
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://open?url=${PAGE}?n=renamed
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?renameSelectedTab=My%20Custom%20Tab
+expect-log renamed selected tab: My Custom Tab$
+
+cra://action/duplicateTab
+# Rename the original so only the copy can answer with the first name.
+cra://debug?renameSelectedTab=Original
+expect-log renamed selected tab: Original$
+cra://action/nextTab
+# Wait for the duplicated page to report a new title, then verify the custom name still wins.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(document.title='Copy page','ok')"}
+expect-log "value":"ok"
+until-log cra://debug?savedTitle=copy saved title copy: "Copy page"$
+cra://debug?tabTitle=copy
+expect-log tab title copy: My Custom Tab$
+reject-log fault:

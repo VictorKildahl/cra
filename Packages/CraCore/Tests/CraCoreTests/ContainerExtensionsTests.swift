@@ -9,7 +9,7 @@ struct ContainerExtensionsTests {
     let bank = TabContainer(name: "Banking", color: .green)
     let hobbies = "Profile 1A2B3C4D-0000-4000-8000-000000000001"
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func aContainerIsOneFolderForEverySpace() {
         // The folder containers had in 1.0, whatever the space's profile, so its cookies and logins stay.
         #expect(work.directoryName == "Container \(work.id.uuidString)")
@@ -19,7 +19,7 @@ struct ContainerExtensionsTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func aContainerGetsEveryProfilesExtensionsOffOnlyWhereAllHaveItOff() {
         // 1Password (op) in both profiles, off in Hobbies only; uBlock (ub) in Hobbies only, off there; Grammarly (gr) in Default.
         let wanted = ContainerExtensions.wanted(profileHas: ["Default": ["op", "gr"], hobbies: ["op", "ub"]],
@@ -29,7 +29,7 @@ struct ContainerExtensionsTests {
         #expect(ContainerExtensions.wanted(profileHas: [:], profileOff: [:]).has.isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func aContainerFollowsTheProfilesExtensionsAndKeepsItsOwn() {
         let folder = work.directoryName
         var record = ContainerExtensions()
@@ -60,7 +60,7 @@ struct ContainerExtensionsTests {
         #expect(record.isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func chromeKeepsAContainersExtensionsInstalledThere() {
         let managed = ContainerExtensions.managedIDs(base: ["Default": ["shared"]], wanted: ["op", "ub"],
                                                      folders: ["Default", hobbies, work.directoryName, bank.directoryName])
@@ -68,7 +68,7 @@ struct ContainerExtensionsTests {
         #expect(ContainerExtensions.managedIDs(base: ["Default": ["shared"]], wanted: [], folders: [work.directoryName]) == ["Default": ["shared"]])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func aContainersExtensionsUseAProfilesData() {
         let containers = [work.directoryName, bank.directoryName]
         let profiles = ["Default", hobbies]
@@ -86,7 +86,7 @@ struct ContainerExtensionsTests {
         #expect(ContainerExtensions.storageHomes(base: [:], installedIn: ["op": ["Default"]], profiles: profiles, folders: profiles).isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func anUnpackedExtensionOfSomeProfilesLoadsInTheContainers() {
         let scopes = ExtensionProfiles(folders: ["one": ["Default"], "two": [hobbies], "none": []])
         #expect(scopes.commandLineValue(forFolders: ["one", "two", "none", "all"], containers: [work.directoryName])
@@ -95,7 +95,7 @@ struct ContainerExtensionsTests {
         #expect(scopes.commandLineValue(forFolders: ["one"]) == "Default")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func theRecordReadsWhatItWrites() throws {
         let record = ContainerExtensions(installed: [work.directoryName: ["op"]])
         let data = try JSONEncoder().encode(record)

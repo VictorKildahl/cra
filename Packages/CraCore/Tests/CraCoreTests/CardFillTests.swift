@@ -6,13 +6,13 @@ import Testing
 struct CardFillTests {
     /// The report: in full screen with the sidebar hidden, a margin stayed around the page. Arc
     /// fills the screen there; Cra kept its windowed 10 pt inset.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/315"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/315"))
     func fullScreenWithTheSidebarHiddenFillsTheScreen() {
         #expect(CardFill.fillsWindow(edgeToEdge: false, fullScreen: true, sidebarShown: false))
     }
 
     /// Arc keeps the inset in full screen while the sidebar is shown, and in a window either way.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/315"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/315"))
     func theInsetStaysElsewhere() {
         #expect(!CardFill.fillsWindow(edgeToEdge: false, fullScreen: true, sidebarShown: true))
         #expect(!CardFill.fillsWindow(edgeToEdge: false, fullScreen: false, sidebarShown: false))

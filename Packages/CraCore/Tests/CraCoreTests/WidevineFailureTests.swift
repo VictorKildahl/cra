@@ -199,7 +199,7 @@ struct WidevineFailureTests {
     /// session and goes on to the next track, about once a second through a whole playlist, so no
     /// licence is ever refused by the CDM and no request stays open. A session the page closes before
     /// its licence came, on a page where no licence has worked, is Widevine that fails.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1447"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1447"))
     func aSessionClosedBeforeAnyLicenceWorkedIsAFailure() throws {
         let p = try page()
         func text(_ js: String) -> String { p.evaluateScript(js).toString() }

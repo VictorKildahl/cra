@@ -1,0 +1,60 @@
+# promise: #2178
+# The tab menu tints pinned and Today rows independently, even with folder cards off.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"autoArchiveEnabled":false,"tabColors":true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-04T09:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-04T09:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["B0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-12-04T09:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["B0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-12-04T09:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"B0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-04T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/pin","savedTitle":"Pin"}}}},{"id":"B0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-04T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/today","savedTitle":"Today"}}}}]}
+wait 2
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000002
+wait 1
+cra://debug?tabMenu=1&label=pin&run=Color green
+expect-log tab menu pin: .*Tab Color ▸
+cra://debug?tabMenu=2&label=today&run=Color blue
+wait 1
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000001&label=pin
+expect-log row look pin: fill=other lifted=0
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000002&label=today
+expect-log row look today: fill=other lifted=1
+cra://debug?tabMenu=2&label=clear&run=Color blue
+wait 1
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000002&label=clear
+expect-log row look clear: fill=selected
+
+cra://debug?tabMenu=2&label=custom&run=Color custom
+wait 1
+cra://debug?groupColorPicker=teal&enter=12A5A8
+expect-log group color picker teal: .*color=#12A5A8 recent=#12A5A8 ring=#12A5A8
+wait 1
+expect-file sidebar.json "tabColor" *: *"#12A5A8"
+expect-file sidebar.json "tabColor" *: *"green"
+
+# Switching off restores the original rows and menus without discarding either saved color.
+cra://debug?tabColorsOn=0
+cra://debug?tabMenu=1&label=off-pin
+expect-log tab menu off-pin:
+reject-log tab menu off-pin: .*Tab Color
+cra://debug?tabMenu=2&label=off-today
+expect-log tab menu off-today:
+reject-log tab menu off-today: .*Tab Color
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000001&label=off-pin
+expect-log row look off-pin: fill=clear lifted=0
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000002&label=off-today
+expect-log row look off-today: fill=selected lifted=1
+expect-file sidebar.json "tabColor" *: *"#12A5A8"
+expect-file sidebar.json "tabColor" *: *"green"
+
+cra://debug?tabColorsOn=1
+cra://debug?tabMenu=1&label=back-pin
+expect-log tab menu back-pin: .*Tab Color ▸
+cra://debug?tabMenu=2&label=back-today
+expect-log tab menu back-today: .*Tab Color ▸
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000001&label=back-pin
+expect-log row look back-pin: fill=other lifted=0
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000002&label=back-today
+expect-log row look back-today: fill=other lifted=1
+
+# A picked coloured tab (⌘/⇧-click) shows the pick, not its colour, as an uncoloured one does.
+cra://debug?pickedMenu=2&label=picks
+expect-log picked menu picks:
+wait 1
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000001&label=picked-pin
+expect-log row look picked-pin: fill=picked

@@ -40,8 +40,9 @@ final class PermissionPopover: NSObject, NSPopoverDelegate {
     /// Room around the card for its shadow.
     private static let margin: CGFloat = 24
 
-    /// The cards up, for scenarios and for ordering the window's child panels.
-    private static let showing = NSHashTable<PermissionPopover>.weakObjects()
+    /// The cards up, for scenarios and for ordering the window's child panels. Held, so that whatever becomes of who
+    /// asked, a card on screen has someone behind its buttons: held weakly, one left up answered no click.
+    private static var showing: [PermissionPopover] = []
 
     init(title: String, actions: [DialogAction], question: String? = nil, symbol: String = "hand.raised.fill") {
         self.title = title
@@ -72,7 +73,7 @@ final class PermissionPopover: NSObject, NSPopoverDelegate {
         page = content
         let rect = content.convert(window.convertFromScreen(anchor), from: nil)
         p.show(relativeTo: rect, of: content, preferredEdge: content.isFlipped ? .maxY : .minY)
-        Self.showing.add(self)
+        Self.showing.append(self)
         // The card's line too: what was asked, whichever way (scenarios and web-features read it).
         CraLog.note("permission card: \(title)")
         CraLog.note("permission popover: \(question ?? title)")
@@ -111,7 +112,7 @@ final class PermissionPopover: NSObject, NSPopoverDelegate {
         place()
         window.addChildWindow(p, ordered: .above)
         p.orderFront(nil)
-        Self.showing.add(self)
+        Self.showing.append(self)
         // The page moves with the sidebar, a split's divider and the window's own size.
         view.postsFrameChangedNotifications = true
         let center = NotificationCenter.default
@@ -139,7 +140,7 @@ final class PermissionPopover: NSObject, NSPopoverDelegate {
     private func end(_ response: NSApplication.ModalResponse) {
         for o in observers { NotificationCenter.default.removeObserver(o) }
         observers = []
-        Self.showing.remove(self)
+        Self.showing.removeAll { $0 === self }
         let ended = onEnd
         onEnd = nil
         ended?()
@@ -158,7 +159,8 @@ final class PermissionPopover: NSObject, NSPopoverDelegate {
         done?(response)
     }
 
-    private func follow() {
+    /// Back over its page's corner, wherever the page is now.
+    func follow() {
         guard let page else { return }
         pageRect = page.bounds
         place()
@@ -177,13 +179,17 @@ final class PermissionPopover: NSObject, NSPopoverDelegate {
 
     /// The window's cards, to keep above its page windows (MainWindowController.raiseOverlayPanels).
     static func panels(over window: NSWindow) -> [NSWindow] {
-        showing.allObjects.compactMap(\.panel).filter { $0.parent === window && $0.isVisible }
+        showing.compactMap(\.panel).filter { $0.parent === window && $0.isVisible }
     }
+
+    /// How many cards are on screen, whoever still knows of them: a card whose Peek had gone stayed up with nobody
+    /// behind its buttons, and `debug` said "none".
+    static var panelsShown: Int { NSApp.windows.filter { $0 is PermissionCardPanel && $0.isVisible && $0.alphaValue > 0 }.count }
 
     /// `cra://debug?permissionCard[=<button>]`: the card up (its question, size and where it sits
     /// on its page), after pressing the named button when one is given.
     static func debug(press button: String?) -> String {
-        guard let up = showing.allObjects.first else { return "permission card: none" }
+        guard let up = showing.first else { return "permission card: none" }
         if let popover = up.popover, let prompt = up.prompt {
             // Where it hangs: its arrow's side and how far its middle is from the site controls' middle.
             let frame = prompt.window.map { $0.convertToScreen(prompt.convert(prompt.bounds, to: nil)) } ?? .zero
@@ -248,7 +254,7 @@ final class PermissionCardView: NSView {
 
         // Arc's words, the lock drawn inline as the toolbar's and the Site Control Center's.
         let font = NSFont.systemFont(ofSize: 11, weight: .medium)
-        let text = NSMutableAttributedString(string: "Click the ", attributes: [.font: font, .foregroundColor: NSColor.white])
+        let text = NSMutableAttributedString(string: L10n.tr("Click the "), attributes: [.font: font, .foregroundColor: NSColor.white])
         if let lock = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "lock")?
             .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold)) {
             let attachment = NSTextAttachment()
@@ -256,7 +262,7 @@ final class PermissionCardView: NSView {
             attachment.bounds = NSRect(x: 0, y: -0.5, width: lock.size.width, height: lock.size.height)
             text.append(NSAttributedString(attachment: attachment))
         }
-        text.append(NSAttributedString(string: " to change this any time", attributes: [.font: font, .foregroundColor: NSColor.white]))
+        text.append(NSAttributedString(string: L10n.tr(" to change this any time"), attributes: [.font: font, .foregroundColor: NSColor.white]))
         hint.attributedStringValue = text
 
         // Arc: the cancel button first, then the one that allows.

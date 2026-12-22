@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import Observation
 
 @MainActor
@@ -158,7 +158,7 @@ extension LiveFolderPluginStore {
         entries = loadedEntries
         KeyBindingRegistry.shared.setPluginActions(loadedEntries.values.sorted { $0.package.manifest.name < $1.package.manifest.name }.map { entry in
             let manifest = entry.package.manifest
-            return KeyAction(id: Self.commandID(entry), name: manifest.command?.title ?? "Add \(manifest.name) Live Folder",
+            return KeyAction(id: Self.commandID(entry), name: manifest.command?.title ?? L10n.tr("Add \(manifest.name) Live Folder"),
                              section: .file, shortcuts: [], triggers: manifest.command?.triggers ?? [manifest.name])
         })
         failures = errors
@@ -215,7 +215,7 @@ extension LiveFolderPluginStore {
                     pending.resolve(LiveFolderPluginResponse(status: 0, url: target, body: ""))
                     return
                 }
-                CraCEFRuntime.fetchPluginURL(target, headers: request.headers, profilePath: profile) { status, finalURL, _, body in
+                CraEngineRuntime.fetchPluginURL(target, headers: request.headers, profilePath: profile) { status, finalURL, _, body in
                     pending.resolve(LiveFolderPluginResponse(status: Int(status), url: finalURL, body: body))
                 }
             }

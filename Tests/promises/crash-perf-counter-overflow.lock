@@ -1,0 +1,2 @@
+crash-perf-counter-overflow Packages/CraCore/Tests/CraCoreTests/PerfSessionTests.swift::hugeCountersSaturateInsteadOfOverflowing  03ac411a6675
+crash-perf-counter-overflow Packages/CraCore/Tests/CraCoreTests/PerfStateTests.swift::historyFootprintSaturatesInsteadOfOverflowing  2a8c526e26ad

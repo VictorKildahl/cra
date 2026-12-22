@@ -4,7 +4,7 @@ import Testing
 
 /// The sidebar's backdrop layer through activation, fullscreen and Reduce Transparency (GitHub #156).
 struct SidebarBackdropTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1404"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1404"))
     func floatingCoverIsOpaqueUnlessGlassIsEnabled() {
         let regular = SidebarBackdrop.floatingCover(dark: true, glass: false, reduced: false, lift: 0.15)
         let glass = SidebarBackdrop.floatingCover(dark: true, glass: true, reduced: false, lift: 0)
@@ -28,7 +28,7 @@ struct SidebarBackdropTests {
 
     /// An inactive window's solid sidebar keeps no capture under its flat fill, as AppKit's material
     /// doesn't, so no stale capture shows for a frame on activation (#132).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/132"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/132"))
     func solidThemesBlurWhileActiveAndGoFlatWhileInactive() {
         #expect(resolve(solid: true) == SidebarBackdrop(source: .blur, dim: 0.30, liftTop: 0.26, liftBottom: 0.26))
         #expect(resolve(solid: true, active: false) == SidebarBackdrop(source: .none, dim: 1, liftTop: 0.83, liftBottom: 0.83))
@@ -45,7 +45,7 @@ struct SidebarBackdropTests {
     /// over white and black: light 166 + 0.315 · backdrop, dark 63 + 0.529 · backdrop, each within
     /// 1/255; inactive flat 252 and 207). Cra drew every space over the dark one, so Light and Dark looked the same and a Light
     /// space came out darker and less see-through than Arc's (#455).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/455"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/455"))
     func solidThemesOnLightUseArcsLightMaterial() {
         let light = SidebarBackdrop.resolve(solid: true, active: true, fullscreen: false, reduceTransparency: false,
                                             tintAvailable: true, vibrant: vibrant, lightMaterial: true)
@@ -74,7 +74,7 @@ struct SidebarBackdropTests {
     /// 0.315 of what is behind the window (offline Arc, 17 Nov 2026, pastel among the colours), so about 8 % of the
     /// wallpaper's contrast comes through at the slider's end; Cra draws the same. Only Accessibility ▸ Display ▸ Reduce
     /// transparency makes Arc's sidebar opaque (#156), and Cra's with it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1390"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1390"))
     func lightOneColourAtFullIntensityPassesArcsShareOfTheWallpaper() {
         func light(reduce: Bool) -> SidebarBackdrop {
             SidebarBackdrop.resolve(solid: true, active: true, fullscreen: false, reduceTransparency: reduce,
@@ -98,7 +98,7 @@ struct SidebarBackdropTests {
     /// a dark gradient over a flat dark grey, about 25 and 28, so the sidebar goes darker when the window loses focus.
     /// Cra laid them over 212, so its sidebar went lighter instead, the opposite of Arc (#876). A light gradient stays
     /// over about 210, as before, and so does everything on macOS Light (17 Nov: 207).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/876"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/876"))
     func inactiveDarkThemesGoDarkOnMacOSDark() {
         func inactive(macOSDark: Bool, oneColour: Bool = false, darkGradient: Bool = false, lightMaterial: Bool = false) -> SidebarBackdrop {
             SidebarBackdrop.resolve(solid: true, active: false, fullscreen: false, reduceTransparency: false, tintAvailable: true,
@@ -144,7 +144,7 @@ struct SidebarBackdropTests {
     /// its sidebar came out lighter than Arc's and passed half as much again of the desktop (#876, "even with the
     /// slider all the way up it still appears semi-translucent"). Arc's doesn't go opaque either: 23/255 between a white
     /// and a black backdrop at full intensity.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/876"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/876"))
     func activeOneColourOnMacOSDarkUsesTheDarkMaterial() {
         func active(macOSDark: Bool, oneColour: Bool = true, lightMaterial: Bool = false) -> SidebarBackdrop {
             SidebarBackdrop.resolve(solid: true, active: true, fullscreen: false, reduceTransparency: false, tintAvailable: true,
@@ -172,7 +172,7 @@ struct SidebarBackdropTests {
 
     /// The material follows the space's Light or Dark, as Arc's follows its own appearance, and Auto
     /// follows macOS, as Arc on Automatic does (#455).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/455"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/455"))
     func materialFollowsTheSpacesAppearance() {
         let light = SpaceThemeVariants.theme(key: ["#26456B"], intensity: 0.8, noise: 0, appearance: "light")
         let dark = SpaceThemeVariants.theme(key: ["#26456B"], intensity: 0.8, noise: 0, appearance: "dark")
@@ -187,7 +187,7 @@ struct SidebarBackdropTests {
     }
 
     /// In full screen the desktop tint takes the capture's place, which reads black there (#83, #132).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/83"), .bug("https://github.com/VictorKildahl/cra/issues/132"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/83"), .bug("https://github.com/crabrowser/cra/issues/132"))
     func fullscreenSwapsTheBlurForTheDesktopTint() {
         #expect(resolve(solid: true, fullscreen: true).source == .desktopTint)
         #expect(resolve(solid: false, fullscreen: true).source == .desktopTint)
@@ -198,7 +198,7 @@ struct SidebarBackdropTests {
 
     /// Under Reduce transparency the sidebar is one flat fill, active or not, windowed or full screen,
     /// like Arc's (#156).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/156"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/156"))
     func reduceTransparencyNeverShowsACapture() {
         for solid in [true, false] {
             for active in [true, false] {
@@ -220,7 +220,7 @@ struct SidebarBackdropTests {
     }
 
     /// Light vibrant themes keep their calibration through the backdrop changes (#83).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/83"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/83"))
     func lightVibrantThemesKeepTheirCalibration() {
         #expect(resolve(solid: false) == SidebarBackdrop(source: .blur, dim: 0.36, liftTop: 0.35, liftBottom: 0.37))
         #expect(resolve(solid: false, active: false) == SidebarBackdrop(source: .none, dim: 1, liftTop: 0.28, liftBottom: 0.28))
@@ -229,7 +229,7 @@ struct SidebarBackdropTests {
     /// The floating sidebar lays a one-colour space and a dark gradient on macOS Dark on the docked sidebar's ground, as
     /// Arc's does: #1A1A1A at full intensity reads Arc's 28 with the window inactive, where Cra's panel read 38 over its
     /// own material and 15 % white (ikoshura, macOS 27.2.1, Arc 1.176.1; #1304).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1304"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1304"))
     func floatingSidebarTakesTheDockedGroundOnMacOSDark() {
         func ground(active: Bool, oneColour: Bool = true, darkGradient: Bool = false, macOSDark: Bool = true,
                     lightMaterial: Bool = false, glass: Bool = false, reduce: Bool = false, solid: Bool = true) -> SidebarBackdrop? {
@@ -266,7 +266,7 @@ struct SidebarBackdropTests {
     }
 
     /// The hidden sidebar's panel drops its lift under Reduce transparency: Arc's darker panel (#156).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/156"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/156"))
     func floatingSidebarDropsItsLiftUnderReduceTransparency() {
         #expect(SidebarBackdrop.floatingLift(dark: false, reduceTransparency: false, lift: 0.35) == 0.35)
         #expect(SidebarBackdrop.floatingLift(dark: false, reduceTransparency: true, lift: 0.35) == 0)
@@ -276,7 +276,7 @@ struct SidebarBackdropTests {
 
     /// AppKit's material follows its window, not the app (GitHub #156): a window restored from the Dock
     /// is miniaturized and holds neither key nor main for the whole genie, although the app is active.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/156"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/156"))
     func activeLookFollowsTheWindowLikeAppKit() {
         #expect(SidebarBackdrop.windowActive(appActive: true, miniaturized: false, holdsKeyOrMain: true))
         // Restore from the Dock: the app activates first, the window becomes main at the end.
@@ -289,7 +289,7 @@ struct SidebarBackdropTests {
 
     /// A full screen window keeps AppKit's active appearance while its Space slides away (GitHub #156):
     /// the app resigns active and the window loses key and main, but the material stays active.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/156"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/156"))
     func fullScreenWindowKeepsAppKitsActiveAppearance() {
         #expect(SidebarBackdrop.windowActive(appActive: false, miniaturized: false, holdsKeyOrMain: false, activeAppearance: true))
         // A page window holding key: AppKit's answer for the parent may be off, Cra's rule still counts.
@@ -299,9 +299,20 @@ struct SidebarBackdropTests {
         #expect(!SidebarBackdrop.windowActive(appActive: false, miniaturized: false, holdsKeyOrMain: false, activeAppearance: false))
     }
 
+    /// An extension's popup with the keys over the window makes it inactive, as Arc's popup does to the window under it
+    /// (#2130): the window still holds main and AppKit's appearance still says active, and neither counts then.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2130"))
+    func extensionPopupWithTheKeysMakesTheWindowInactive() {
+        #expect(!SidebarBackdrop.windowActive(appActive: true, miniaturized: false, holdsKeyOrMain: true, extensionPopupHoldsKeys: true))
+        #expect(!SidebarBackdrop.windowActive(appActive: true, miniaturized: false, holdsKeyOrMain: true, activeAppearance: true,
+                                              extensionPopupHoldsKeys: true))
+        // Closed, or in another window: the window's own state again.
+        #expect(SidebarBackdrop.windowActive(appActive: true, miniaturized: false, holdsKeyOrMain: true, extensionPopupHoldsKeys: false))
+    }
+
     /// cra.log names the backdrop's source, the window state and the dim on each change (#83, #132),
     /// and Reduce transparency (#156).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/83"), .bug("https://github.com/VictorKildahl/cra/issues/132"), .bug("https://github.com/VictorKildahl/cra/issues/156"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/83"), .bug("https://github.com/crabrowser/cra/issues/132"), .bug("https://github.com/crabrowser/cra/issues/156"))
     func logLineNamesTheState() {
         #expect(resolve(solid: true).logLine(active: true, reduceTransparency: false) == "blur, active, dim 0.30")
         #expect(resolve(solid: true, fullscreen: true).logLine(active: true, reduceTransparency: false) == "desktop tint, active, dim 0.30")
@@ -314,7 +325,7 @@ struct SidebarBackdropTests {
     /// the material is one opaque fill under the space's colours, as Arc's NSVisualEffectView is. Without it,
     /// Arc's own sidebar lets the desktop through even at full intensity (a one-colour space at α 0.742 over
     /// a material that passes half of it), and so does Cra's. Asked for as an "opaque sidebar" option (#888).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/888"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/888"))
     func reduceTransparencyLetsNothingThrough() {
         for solid in [true, false] {
             for active in [true, false] {
@@ -347,7 +358,7 @@ struct SidebarBackdropTests {
 /// rounded edge, measured at #696773 over a white page and #5d5864 over black, about 30 %. Cra drew none, so in
 /// dark mode the panel ran into the page with no outline.
 struct FloatingSidebarEdgeTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1219"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1219"))
     func darkFloatingSidebarDrawsArcsOutline() {
         #expect(SidebarBackdrop.floatingEdgeAlpha(dark: true) == 0.30)
         #expect(SidebarBackdrop.floatingEdgeWidth == 1)
@@ -359,13 +370,13 @@ struct FloatingSidebarEdgeTests {
     }
 
     /// GitHub #1277: the line is now on by default, but it is a line some people do not want around their sidebar.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1277"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1277"))
     func theOutlineCanBeTurnedOff() {
         #expect(SidebarBackdrop.floatingEdgeAlpha(dark: true, enabled: false) == 0)
         #expect(SidebarBackdrop.floatingEdgeAlpha(dark: false, enabled: false) == 0)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1277"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1277"))
     func theSwitchIsOnByDefaultAndOlderSettingsKeepTheLine() throws {
         #expect(AppSettings().floatingSidebarOutline)
         let older = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
@@ -382,7 +393,7 @@ struct FloatingSidebarEdgeTests {
 struct FloatingSidebarMaterialTests {
     /// The report: with the sidebar hidden and out over the page, the editor's sun and moon changed nothing in it.
     /// A dark colour on Light goes over the light material, a light colour on Dark over the dark one.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1144"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1144"))
     func lightAndDarkPickTheFloatingPanelsMaterial() {
         #expect(!SidebarBackdrop.floatingMaterialDark(paletteDark: true, overMaterial: true, lightMaterial: true))
         #expect(SidebarBackdrop.floatingMaterialDark(paletteDark: false, overMaterial: true, lightMaterial: false))
@@ -404,7 +415,7 @@ struct FloatingSidebarGroundBaseTests {
     /// #1689: Arc's floating sidebar is faintly tinted by the page behind it. PR #1608's opaque base, kept under the
     /// live capture for as long as the panel was out, hid that capture, so Cra's panel was flat grey over any page.
     /// The base covers only the reveal, while the capture may not have drawn yet, and is gone once the panel is out.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1689"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1689"))
     func theBaseCoversOnlyTheReveal() {
         #expect(SidebarBackdrop.floatingGroundBase(live: true, settled: false) == 1)
         #expect(SidebarBackdrop.floatingGroundBase(live: true, settled: true) == 0)
@@ -413,6 +424,16 @@ struct FloatingSidebarGroundBaseTests {
         #expect(SidebarBackdrop.floatingGroundBase(live: false, settled: true) == 0)
         // It leaves within half a second of the slide ending, and doesn't snap.
         #expect(SidebarBackdrop.floatingGroundBaseHold + SidebarBackdrop.floatingGroundBaseFade <= 0.5)
+        #expect(SidebarBackdrop.floatingGroundBaseFade > 0)
+    }
+
+    /// Arc's floating sidebar slides in already tinted by the page; Cra's base stayed for the whole slide and half a second
+    /// after, a flat grey panel that took the tint late (#1689, the reporter's video of 1.0.1). It now covers only the
+    /// capture's first frames: past the spring's 0.025 s start and a frame more, gone before the panel lands (~0.115 s).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1689"))
+    func theBaseIsGoneWhileThePanelStillSlides() {
+        #expect(SidebarBackdrop.floatingGroundBaseHold >= 0.04)
+        #expect(SidebarBackdrop.floatingGroundBaseHold + SidebarBackdrop.floatingGroundBaseFade <= 0.12)
         #expect(SidebarBackdrop.floatingGroundBaseFade > 0)
     }
 }

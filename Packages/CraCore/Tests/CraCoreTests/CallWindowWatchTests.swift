@@ -4,7 +4,7 @@ import Testing
 /// Brady's export said "its Picture in Picture a second on: windows=0" after Cra asked Meet for its window on a switch to
 /// his Personal space: never opened, or opened and closed by Chrome within the second? The watch tells them apart.
 struct CallWindowWatchTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1044"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1044"))
     func tellsANeverOpenedWindowFromOneClosedAgain() {
         var never = CallWindowWatch()
         for ms in stride(from: 50, through: 1000, by: 50) { never.look(at: ms, windows: 0) }

@@ -52,6 +52,11 @@ public enum DownloadList {
         public var moved: Date
         /// From an incognito window: listed only in incognito windows (#899).
         public var incognito = false
+        /// The host of the download's address: a cancelled row names its site, as Arc's does (#1747).
+        public var host: String?
+        /// The download's address, as Chromium last reported it: the watchdog's ending of a download Chromium went quiet
+        /// about carries it, so Tidy Downloads still has it (#1948).
+        public var url = ""
 
         public init(id: UInt32, name: String, path: String, started: Date, received: Int64, total: Int64, percent: Int, updated: Date) {
             self.id = id
@@ -111,13 +116,12 @@ public enum DownloadList {
     /// (MainWindowController's watchdog): nil while it may still be running. `partialBesideIt` is
     /// `<path>.crdownload`, `size` the file at `path` (nil when there is none).
     ///
-    /// No file means cancelled only on CEF, which cancels a download without a word when its tab
-    /// closes and writes straight to the file. The engine reports every cancel itself, and while a
-    /// download Safe Browsing may check runs it writes to "Unconfirmed <n>.crdownload" instead, so
-    /// neither file is there: a download that got no bytes for a few seconds read as Cancelled (#895).
-    public static func quietEnding(total: Int64, partialBesideIt: Bool, size: Int64?, chromiumEngine: Bool) -> Ending? {
+    /// No file doesn't mean cancelled: the engine reports every cancel itself, and while a download
+    /// Safe Browsing may check runs it writes to "Unconfirmed <n>.crdownload" instead, so neither file
+    /// is there: a download that got no bytes for a few seconds read as Cancelled (#895).
+    public static func quietEnding(total: Int64, partialBesideIt: Bool, size: Int64?) -> Ending? {
         if partialBesideIt { return nil }
-        guard let size else { return chromiumEngine ? nil : .cancelled }
+        guard let size else { return nil }
         return total > 0 && size >= total ? .complete : nil
     }
 
@@ -125,6 +129,12 @@ public enum DownloadList {
     public enum Listed: Identifiable, Equatable, Sendable {
         case finished(Entry)
         case live(Live)
+
+        /// Only finished files age. Even the time left changes on Chromium's reports, not between them.
+        public var trayShowsAge: Bool {
+            if case .finished = self { return true }
+            return false
+        }
 
         public var id: String {
             switch self {
@@ -160,12 +170,16 @@ public enum DownloadList {
     public static func saved(_ entries: [Entry]) -> [Entry] { entries.filter { !$0.incognito } }
 
     /// The tray: the newest `limit` downloads, oldest first: files still on disk, and running,
-    /// failed or cancelled ones. Screenshots taken lately (`ScreenshotFeed`) take their place among
-    /// them by date, as finished files, as Arc's Library button listed them.
-    /// An incognito window lists only incognito downloads, and a normal one none of them (#899).
-    public static func tray(entries: [Entry], live: [Live], screenshots: [Entry] = [], limit: Int, incognito: Bool = false,
-                            fileExists: (String) -> Bool) -> [Listed] {
-        let mine = newestPerPath(entries).filter { $0.incognito == incognito } + (incognito ? [] : screenshots)
+    /// failed or cancelled ones. Screenshots taken lately (`ScreenshotFeed`) and what else is in the
+    /// Downloads folder (`DownloadsFolderFeed`, `folder`) take their place among them by date, as
+    /// finished files, as Arc's Library button listed them. A file is one row: a folder file that is
+    /// also a download (an incognito one too), a running download's file or a screenshot isn't
+    /// listed again. An incognito window lists only incognito downloads, and a normal one none of them (#899).
+    public static func tray(entries: [Entry], live: [Live], screenshots: [Entry] = [], folder: [Entry] = [], limit: Int,
+                            incognito: Bool = false, fileExists: (String) -> Bool) -> [Listed] {
+        let taken = Set(entries.map(\.path) + live.map(\.path) + screenshots.map(\.path))
+        let others = incognito ? [] : screenshots + folder.filter { !taken.contains($0.path) }
+        let mine = newestPerPath(entries).filter { $0.incognito == incognito } + others
         let finished = mine.filter { fileExists($0.path) }.map(Listed.finished)
         let running = live.filter { $0.incognito == incognito }.map(Listed.live)
         return Array((finished + running).sorted { $0.date < $1.date }.suffix(limit))

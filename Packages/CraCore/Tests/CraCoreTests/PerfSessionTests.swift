@@ -6,19 +6,19 @@ import Testing
 struct PerfSessionTests {
     let start = Date(timeIntervalSince1970: 1_793_000_000)
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/91"), arguments: [(true, [:], true), (false, [:], false), (true, ["CRA_PERF": "0"], false), (true, ["CRA_PERF": "1"], true)]
+    @Test(.bug("https://github.com/crabrowser/cra/issues/91"), arguments: [(true, [:], true), (false, [:], false), (true, ["CRA_PERF": "0"], false), (true, ["CRA_PERF": "1"], true)]
           as [(Bool, [String: String], Bool)])
     func recordingFollowsTheSettingUnlessTheEnvironmentTurnsItOff(setting: Bool, env: [String: String], on: Bool) {
         #expect(PerfSessionRules.recording(setting: setting, environment: env) == on)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/91")) func onlyTheOwnerWritesAndOnlyWhileRecording() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/91")) func onlyTheOwnerWritesAndOnlyWhileRecording() {
         #expect(PerfSessionRules.writesFiles(owner: true, recording: true))
         #expect(!PerfSessionRules.writesFiles(owner: false, recording: true))
         #expect(!PerfSessionRules.writesFiles(owner: true, recording: false))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/91")) func aMarkerLeftBehindIsAnAbnormalEnd() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/91")) func aMarkerLeftBehindIsAnAbnormalEnd() {
         let marker = PerfSessionMarker(id: "abc", launch: 3, startedAt: start, pid: 42, craVersion: "0.1.26")
         var history = PerfHistory()
         history.lastSession = PerfPreviousSession(id: "old", launch: 2, startedAt: start, craVersion: "0.1.25", abnormal: false, endedAt: start)
@@ -78,7 +78,7 @@ struct PerfProcessTableTests {
 
     @Test(arguments: [("renderer", PerfProcessKind.renderer), ("gpu-process", .gpu), ("utility", .utility), ("zygote", .utility)])
     func chromiumsTypeArgumentWinsOverTheName(type: String, kind: PerfProcessKind) {
-        // CEF's GPU process runs from the plain helper app.
+        // A GPU process run from the plain helper app, as CEF's was.
         #expect(PerfProcessKind.of(name: "Cra Helper", isSelf: false, type: type) == kind)
         #expect(PerfProcessKind.of(name: "Cra", isSelf: true, type: type) == .browser)
     }

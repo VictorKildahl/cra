@@ -4,12 +4,12 @@ import Testing
 
 struct ChromeToolbarBubbleTests {
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1513"), arguments: ["permission.site wants to connect", "Save password?"])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1513"), arguments: ["permission.site wants to connect", "Save password?"])
     func theChooserAndThePasswordBubbleAreOnes(title: String) {
         #expect(ChromeToolbarBubble.isOne(className: "NativeWidgetMacNSWindow", styleMask: 0, title: title, parentIsPageHost: true, alpha: 1))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1513"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1513"), arguments: [
         // An extension's popup or the autofill suggestions under a field: no title.
         ("NativeWidgetMacNSWindow", UInt(0), "", true, 1.0),
         // An extension's popup Cra keeps transparent while it frames it under its button.
@@ -31,7 +31,7 @@ struct ChromeToolbarBubbleTests {
     static let screen = CGRect(x: 0, y: 0, width: 1512, height: 949)
     static let page = CGRect(x: 8, y: 8, width: 1496, height: 910)
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1513"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1513"))
     func centredOnThePageAtItsTop() {
         // Chrome put the 447 × 196 pt chooser 121 pt in from the left, over the page's buttons; Arc centres it.
         let f = ChromeToolbarBubble.frame(size: CGSize(width: 447, height: 196), page: Self.page, screen: Self.screen)
@@ -39,14 +39,14 @@ struct ChromeToolbarBubbleTests {
         #expect(f.maxY == Self.page.maxY)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1513"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1513"))
     func centredOnThePageNotTheWindow() {
         // With the sidebar out, the page starts 300 pt in: the bubble is centred on the page, as Arc's.
         let page = CGRect(x: 300, y: 8, width: 1204, height: 910)
         #expect(ChromeToolbarBubble.frame(size: CGSize(width: 447, height: 196), page: page, screen: Self.screen).midX == page.midX)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1513"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1513"))
     func staysOnTheScreen() {
         // A page half off the screen's left edge, and one whose top is above the screen's.
         let left = CGRect(x: -1300, y: 8, width: 1496, height: 910)

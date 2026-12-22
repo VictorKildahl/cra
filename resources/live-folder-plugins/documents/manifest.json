@@ -1,0 +1,13 @@
+{
+  "id": "cra.documents",
+  "name": "Documents",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "entry": "main.js",
+  "command": {
+    "title": "New Documents Live Folder",
+    "description": "Add a folder that fills itself with the Google Docs, Sheets and Slides you opened lately.",
+    "triggers": ["live folder", "documents", "google docs", "google drive", "sheets", "slides"]
+  },
+  "sessionOrigins": ["https://drive.google.com"]
+}

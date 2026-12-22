@@ -1,19 +1,21 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// One Chromium page per profile made ahead, which the next tab that needs a page takes (SparePage
-/// in CraCore): the ~34 ms CEF spends making a page's window then falls between clicks, not on one.
-/// Shared by every window's BrowserManager. A spare has no delegate and no tab; its window stays
+/// in CraCore): the time Chromium spends making a page then falls between clicks, not on one.
+/// Shared by every window's BrowserManager. A spare has no delegate and no tab; it stays
 /// hidden and extensions don't see it (Cra.setSpare) until a tab takes it.
 @MainActor
 final class SparePages {
     static let shared = SparePages()
 
-    /// CRA_SPARE_PAGES=0 turns spares off (for measuring and for a CEF without Cra.setSpare).
+    /// CRA_SPARE_PAGES=0 turns spares off (for measuring).
     static let isEnabled = ProcessInfo.processInfo.environment["CRA_SPARE_PAGES"] != "0"
 
     private var spares: [String: CraBrowser] = [:]
     private var pending: [String: ScheduledWork] = [:]
+
+    var allSpares: [CraBrowser] { Array(spares.values) }
 
     /// A spare for `profilePath` that Chromium has finished making, or nil. It is no longer kept.
     func take(profilePath: String?) -> CraBrowser? {
@@ -27,7 +29,7 @@ final class SparePages {
     /// Makes `profilePath`'s next spare `SparePage.refillDelay` from now, unless it has one.
     func refill(profilePath: String?, frame: NSRect, clock: Scheduler) {
         let key = SparePage.key(profilePath: profilePath)
-        guard Self.isEnabled, CraCEFRuntime.supportsSparePages(), spares[key] == nil, pending[key] == nil else { return }
+        guard Self.isEnabled, CraEngineRuntime.supportsSparePages(), spares[key] == nil, pending[key] == nil else { return }
         pending[key] = clock.after(SparePage.refillDelay) { [weak self] in
             guard let self else { return }
             self.pending[key] = nil

@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// What Cra puts on a committed page from its own world, wherever the page is shown: a tab's (BrowserManager), a
 /// Little Window's or a Peek's (LittleWindowController), as Arc gives every page it shows the site's boosts and
@@ -22,7 +22,7 @@ final class PageStyle {
 
     /// Whether the engine keeps Dark websites' sites light itself, at paint time (the per-WebContents Adaptive Dark
     /// Mode hook): then nothing is injected into the page. Older prebuilt engines fall back to `KeptLightPage.css`.
-    static let engineHandlesAdaptiveDark = CraCEFRuntime.responds(to: NSSelectorFromString("setAdaptiveDarkMode:everywhere:sites:lightSubdomainHosts:"))
+    static let engineHandlesAdaptiveDark = CraEngineRuntime.responds(to: NSSelectorFromString("setAdaptiveDarkMode:everywhere:sites:lightSubdomainHosts:"))
 
     private var hasElementHidingStyle = false
     private var recoveryOptions = 0
@@ -37,10 +37,15 @@ final class PageStyle {
     private var canvasNeedsFallback: Bool?
     /// Whether the fallback stylesheet is currently on this page.
     private var canvasFallbackOn = false
+    /// Whether the page's boost has a filter now: a probe answered after the boost went off or lost its filter adds
+    /// nothing (#1741).
+    private var canvasWanted = false
     /// Counts the page's documents, so a probe answered after the next page committed is dropped.
     private var document = 0
     /// The stylesheet last adopted for this page's Boost, so live edits with unchanged CSS don't repaint.
     private var boostCSS = ""
+    /// Queued stylesheet adoptions during `committed(_:settings:)`, flushed in one isolated-world IPC call.
+    private var pendingAdopts: [(name: String, css: String)]?
 
     /// Another document committed: it has nothing adopted, and gets everything its site and settings call for.
     func committed(_ browser: CraBrowser, settings: Settings) {
@@ -50,14 +55,22 @@ final class PageStyle {
         canvasNeedsFallback = nil
         document += 1
         canvasFallbackOn = false
+        canvasWanted = false
         boostCSS = ""
         hasProceduralHiding = false
         keptLight = false
+        pendingAdopts = []
         applyElementHiding(to: browser, settings: settings)
         applyKeptLight(to: browser, settings: settings)
-        if let css = settings.themeCSS() { Self.adopt(css, as: "__craArcTheme", in: browser) }
+        if let css = settings.themeCSS() { adoptQueued(css, as: "__craArcTheme", in: browser) }
         applyBoost(to: browser, clearing: false)
-        if !BlockLists.shared.isPaused(url: browser.currentURL), let css = settings.cookieBannerCSS() { Self.adopt(css, as: "__craCookieBanners", in: browser) }
+        if !BlockLists.shared.isPaused(url: browser.currentURL), let css = settings.cookieBannerCSS() { adoptQueued(css, as: "__craCookieBanners", in: browser) }
+        if let batch = pendingAdopts, !batch.isEmpty {
+            pendingAdopts = nil
+            Self.adoptBatch(batch, in: browser)
+        } else {
+            pendingAdopts = nil
+        }
     }
 
     /// The page's theme data again, for the space it is in now (a page moved into a tab of another space); none
@@ -101,26 +114,26 @@ final class PageStyle {
               ["http", "https"].contains(scheme.lowercased()), let host = url.host else { return }
         let active = !BlockLists.shared.isPaused(url: browser.currentURL)
         let cookies = active && settings.blockCookieBanners
-        let warnings = active && settings.removesAdblockWarnings
+        let listsBlock = BlockLists.shared.blocks(on: PageEngines.engine(of: browser))
+        let warnings = active && listsBlock && settings.removesAdblockWarnings
         let options = (cookies ? 1 : 0) + (warnings ? 2 : 0)
         if options != recoveryOptions, let recovery = Self.pageRecovery {
             recoveryOptions = options
             let selectors = CookieBanners.selectors.joined(separator: ",")
             Self.runPageScript("(\(recovery))(\(cookies),\(warnings),\(BrowserManager.jsonString(selectors)))", in: browser)
         }
-        applyProceduralHiding(to: browser, host: host)
-        let css = BlockLists.shared.style(for: host)
+        applyProceduralHiding(to: browser, selectors: listsBlock ? BlockLists.shared.procedural(for: host) : [])
+        let css = listsBlock ? BlockLists.shared.style(for: host) : ""
         guard hasElementHidingStyle || !css.isEmpty else { return }
         // Important declarations in a layer outrank unlayered site author styles.
         let layered = css.isEmpty ? "" : "@layer cra-list-filters {\n" + css + "\n}"
-        Self.adopt(layered, as: "__craListFilters", in: browser)
+        adoptQueued(layered, as: "__craListFilters", in: browser)
         hasElementHidingStyle = !css.isEmpty
     }
 
     /// The lists' procedural hiding for the page's site, in Cra's world (FilterPageScripts, #845): a promoted post
     /// found by the text in it, again as the page adds posts. An empty list takes back what an earlier one hid.
-    private func applyProceduralHiding(to browser: CraBrowser, host: String) {
-        let selectors = BlockLists.shared.procedural(for: host)
+    private func applyProceduralHiding(to browser: CraBrowser, selectors: [String]) {
         guard hasProceduralHiding || !selectors.isEmpty,
               let expression = FilterPageScripts.proceduralExpression(selectors),
               let params = try? JSONSerialization.data(withJSONObject: ["expression": expression]),
@@ -131,10 +144,10 @@ final class PageStyle {
 
     /// The page's boost: its stylesheet adopted like the theme data, its script run in the page.
     /// An emptied boost clears what an earlier one adopted. On Cra's Chromium engine its colours go to the engine,
-    /// which draws every colour but the page's images through them, as in Arc (#602); WebKit and CEF pages keep the
+    /// which draws every colour but the page's images through them, as in Arc (#602); WebKit pages keep the
     /// stylesheet's filter.
     func applyBoost(to browser: CraBrowser, clearing: Bool = true) {
-        let engineTints = Boost.engineDrawsTint(chromiumEngine: EngineFramework.isChromiumEngine, webKitPage: browser is WebKitBrowser)
+        let engineTints = Boost.engineDrawsTint(webKitPage: browser is WebKitBrowser)
         let boost = BrowserManager.boostFor?(browser.currentURL, engineTints)
         // A new document has nothing adopted: no call unless there is a boost to put on it.
         guard boost != nil || clearing else { return }
@@ -142,7 +155,7 @@ final class PageStyle {
         // A colour drag with the engine drawing the tint leaves this CSS unchanged; replacing an
         // identical sheet would invalidate paint and flash the page's dark background (#846).
         if !(clearing && boostCSS == css) {
-            Self.adopt(css, as: "__craBoost", in: browser)
+            adoptQueued(css, as: "__craBoost", in: browser)
             boostCSS = css
         }
         applyCanvasFallback(css.contains("filter:"), in: browser)
@@ -164,6 +177,7 @@ final class PageStyle {
     /// and is left alone (#846).
     private func applyCanvasFallback(_ needed: Bool, in browser: CraBrowser) {
         guard !(browser is NativePage), PageEngines.engine(of: browser) == .chromium else { return }
+        canvasWanted = needed
         guard needed else {
             if canvasFallbackOn {
                 Self.adopt("", as: "__craBoostCanvas", in: browser)
@@ -198,7 +212,8 @@ final class PageStyle {
                       let answer = BrowserManager.stringResult(result) else { return }
                 let needs = answer == "yes"
                 self.canvasNeedsFallback = needs
-                if needs {
+                // Kept for the document either way; put on only while the boost still has its filter (#1741).
+                if needs, self.canvasWanted, !self.canvasFallbackOn {
                     Self.adopt("html { background-color: Canvas !important; }", as: "__craBoostCanvas", in: browser)
                     self.canvasFallbackOn = true
                 }
@@ -208,6 +223,25 @@ final class PageStyle {
 
     private static let pageRecovery = Bundle.main.url(forResource: "page-recovery", withExtension: "js", subdirectory: "blocklist")
         .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+
+    private func adoptQueued(_ css: String, as name: String, in browser: CraBrowser) {
+        if pendingAdopts != nil {
+            pendingAdopts?.append((name, css))
+        } else {
+            Self.adopt(css, as: name, in: browser)
+        }
+    }
+
+    private static func adoptBatch(_ batch: [(name: String, css: String)], in browser: CraBrowser) {
+        if batch.count == 1, let first = batch.first {
+            adopt(first.css, as: first.name, in: browser)
+            return
+        }
+        let payload = batch.map { [$0.name, $0.css] }
+        guard let literal = String(data: (try? JSONSerialization.data(withJSONObject: payload, options: [])) ?? Data(), encoding: .utf8) else { return }
+        let script = "(()=>{const added=[];for(const [n,c] of \(literal)){let s=window[n];if(!s){s=window[n]=new CSSStyleSheet();added.push(s);}s.replaceSync(c);}if(added.length)document.adoptedStyleSheets=[...document.adoptedStyleSheets,...added];})()"
+        runPageScript(script, in: browser)
+    }
 
     /// A stylesheet adopted by the page's document from Cra's world, kept under `name` there so a
     /// later commit of the same document replaces it.

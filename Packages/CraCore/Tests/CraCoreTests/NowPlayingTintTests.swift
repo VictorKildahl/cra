@@ -108,7 +108,7 @@ import Testing
     /// the floating lift (none on a dark space) and the space's colour. There the card stands on that same material and
     /// draws exactly those layers with the card's white on top, so over whatever the material shows it is the panel a
     /// shade lighter, as the docked card is the docked sidebar a shade lighter.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1114"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1114"))
     func floatingPlayerIsTheFloatingPanelsGlass() throws {
         let teal = (r: 0.1, g: 0.6, b: 0.55)
         for dark in [true, false] {

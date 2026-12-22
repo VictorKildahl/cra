@@ -1,9 +1,9 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Where a download is saved (GitHub #190): the profile's Download location from Settings ▸
 /// Profiles (Arc keeps one per profile), or a save panel when that profile asks for each file.
-/// CEF pages come in through CraCEFRuntime's download destination handler, WebKit pages
+/// Chromium pages come in through CraEngineRuntime's download destination handler, WebKit pages
 /// through WebKitBrowser.
 @MainActor
 enum DownloadDestinations {
@@ -11,9 +11,18 @@ enum DownloadDestinations {
 
     static func install(store: SidebarStore) {
         self.store = store
-        CraCEFRuntime.setDownloadDestinationHandler { profilePath, name, completion in
+        // An engine from before #2321 doesn't say which downloads are Save Image As…: those go where any other does.
+        guard CraEngineRuntime.responds(to: #selector(CraEngineRuntime.setSaveAsDownloadDestinationHandler(_:))) else {
+            CraEngineRuntime.setDownloadDestinationHandler { profilePath, name, completion in
+                MainActor.assumeIsolated {
+                    destination(profilePath: profilePath, suggestedName: name) { completion($0?.path) }
+                }
+            }
+            return
+        }
+        CraEngineRuntime.setSaveAsDownloadDestinationHandler { profilePath, name, saveAs, completion in
             MainActor.assumeIsolated {
-                destination(profilePath: profilePath, suggestedName: name) { completion($0?.path) }
+                destination(profilePath: profilePath, suggestedName: name, saveAs: saveAs) { completion($0?.path) }
             }
         }
     }
@@ -54,13 +63,30 @@ enum DownloadDestinations {
         }
     }
 
-    /// The file to save as, or nil when the user cancelled the save panel.
-    static func destination(profilePath: String?, suggestedName: String, replaceExisting: Bool = false, completion: @escaping @MainActor (URL?) -> Void) {
+    /// The file to save as, or nil when the user cancelled the save panel. A name with folders, an extension's
+    /// chrome.downloads.download filename (#1982), is saved in them below the download folder, made as needed; the save
+    /// panel gets its file's name. `saveAs`, a download the page's menu asked a place for (Save Image As…), opens the
+    /// panel whatever the profile says (#2321).
+    static func destination(profilePath: String?, suggestedName: String, saveAs: Bool = false, replaceExisting: Bool = false,
+                            completion: @escaping @MainActor (URL?) -> Void) {
         let id = profileID(profilePath: profilePath)
         let folder = folder(profileID: id)
-        guard location(profileID: id).askWhereToSave else {
+        guard location(profileID: id).asksWhereToSave(saveAs: saveAs) else {
             if holdsAnswers { held.append { _ in completion(nil) }; return }
-            prepare(DownloadFileName.unique(suggestedName, in: folder) { FileManager.default.fileExists(atPath: $0) }, replacing: false, completion: completion)
+            let file = DownloadFileName.unique(relative: suggestedName, in: folder) { FileManager.default.fileExists(atPath: $0) }
+            let dir = file.deletingLastPathComponent()
+            if dir.standardizedFileURL != folder.standardizedFileURL {
+                do {
+                    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                } catch {
+                    CraLog.note("download folders couldn't be made: \(error.localizedDescription)")
+                    prepare(DownloadFileName.unique(DownloadFileName.relativeParts(suggestedName).name, in: folder) {
+                        FileManager.default.fileExists(atPath: $0)
+                    }, replacing: false, completion: completion)
+                    return
+                }
+            }
+            prepare(file, replacing: false, completion: completion)
             return
         }
         // Chrome and Arc open the panel where the last download was saved (#1091).
@@ -80,7 +106,7 @@ enum DownloadDestinations {
         asks.append { done in
             let panel = NSSavePanel()
             panel.directoryURL = start
-            panel.nameFieldStringValue = DownloadFileName.sanitized(suggestedName)
+            panel.nameFieldStringValue = DownloadFileName.sanitized(DownloadFileName.relativeParts(suggestedName).name)
             panel.canCreateDirectories = true
             let finish: (NSApplication.ModalResponse) -> Void = { response in
                 MainActor.assumeIsolated {
@@ -99,7 +125,7 @@ enum DownloadDestinations {
     }
 
     /// Both engines reserve before their destination callback can start writing. WebKit also
-    /// needs the approved existing file removed; CEF handles that replacement itself.
+    /// needs the approved existing file removed; Chromium handles that replacement itself.
     static func prepare(_ destination: URL?, replacing: Bool, service: TidyDownloadsService? = nil, completion: @escaping @MainActor (URL?) -> Void) {
         guard let destination else { completion(nil); return }
         let preparation = (service ?? .shared).prepareDestination(destination.path, replacing: replacing)

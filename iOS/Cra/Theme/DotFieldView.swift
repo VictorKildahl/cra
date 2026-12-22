@@ -23,7 +23,7 @@ final class DotFieldView: UIView {
         // For the UI tests and VoiceOver: how many rings the field has sent.
         isAccessibilityElement = true
         accessibilityIdentifier = "dot-field"
-        accessibilityLabel = "Dots"
+        accessibilityLabel = L10n.tr("Dots")
         applyColors()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: DotFieldView, _) in view.applyColors() }
         NotificationCenter.default.addObserver(self, selector: #selector(reduceMotionChanged),
@@ -33,7 +33,7 @@ final class DotFieldView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override var accessibilityValue: String? {
-        get { "\(ripples.ringsStarted) \(ripples.ringsStarted == 1 ? "ring" : "rings")" }
+        get { L10n.plural("%lld rings", one: "%lld ring", ripples.ringsStarted) }
         set {}
     }
 
@@ -176,7 +176,7 @@ final class SearchHintView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
-        label.text = "Tap to search"
+        label.text = L10n.tr("Tap to search")
         label.font = .systemFont(ofSize: 17)
         label.textColor = Palette.dynamic(light: Palette.rgb(0x8a8a8e), dark: Palette.rgb(0x8e8e93))
         label.textAlignment = .center

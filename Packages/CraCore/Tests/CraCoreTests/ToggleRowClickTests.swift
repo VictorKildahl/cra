@@ -27,7 +27,7 @@ struct ToggleRowClickTests {
     /// A folder's name renames only on a quick double-click, 0.25 s at most (or the Mac's own double-click time
     /// if that's shorter): opening a folder and closing it again with two clicks on its name, a little slower,
     /// started a rename (Discussion #1087; Victor tried 0.3 and 0.2 s and chose 0.25 s between them).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1087"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1087"))
     func aSlowerDoubleClickOnTheNameOpensAndCloses() {
         let window = ToggleRowClick.renameWindow(system: 0.5)
         #expect(window == 0.25)

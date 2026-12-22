@@ -24,7 +24,7 @@ public struct ToolbarComposition: Equatable, Sendable {
 
     /// What an empty pane's bar reads (`noTab`, `emptyPane`), centred, in 13 pt. Arc sets it in medium, as it does the
     /// sidebar's "Search..." (`SidebarAddressField.textIsMedium`, PR #1451, measured on Arc's bar).
-    public static let placeholder = "Search or Enter URL…"
+    public static let placeholder = L10n.tr("Search or Enter URL…")
     public static let placeholderIsMedium = true
 
     /// The bar's ← → and ↻ are 15.5 pt medium, where Cra drew them 15 pt regular: 16 pt semibold read a little too big
@@ -51,6 +51,9 @@ public struct ToolbarComposition: Equatable, Sendable {
     /// regular, they read thinner than the navigation (#1475), and the bar's own address field already draws its link
     /// medium. Their sizes (14 and 15 pt) stay.
     public static let urlPillGlyphWeight: GlyphWeight = navigationGlyphWeight
+    /// The Little Window's puzzle piece and Copy Link take the address pill's weight, as the main window's buttons do:
+    /// regular, they read thinner than the main toolbar's and the sidebar's (ikoshura, PR #1905).
+    public static let littleWindowGlyphWeight: GlyphWeight = urlPillGlyphWeight
 
     /// An SF Symbol weight, so the app decides the drawing from CraCore without importing AppKit.
     public enum GlyphWeight: String, Equatable, Sendable { case regular, medium, semibold, bold, heavy }

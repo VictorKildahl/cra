@@ -12,7 +12,7 @@ public enum LinkMenu {
     }
 
     /// The title where Chromium's own isn't to hand.
-    public static let newTabTitle = "Open Link in New Tab"
+    public static let newTabTitle = L10n.tr("Open Link in New Tab")
 
     /// `newTabTitle` is Chromium's own "Open Link in New Tab", in the language Chromium runs in, as
     /// Arc shows it (#276).

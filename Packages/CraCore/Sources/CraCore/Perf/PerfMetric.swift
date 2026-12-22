@@ -52,7 +52,7 @@ public enum PerfCounter: String, Codable, CaseIterable, Sendable {
 }
 
 public extension PerfCounter {
-    /// How a renderer ended, as the engine (bridge.mm) and CEF (CraCEF.mm) name the statuses that
+    /// How a renderer ended, as the engine (bridge.mm) names the statuses that
     /// end a page in "Aw, Snap!". A clean end arrives as "normal exit" (Chromium's NORMAL_TERMINATION:
     /// tab sleep's discard ends a page's renderer that way, FastShutdown, and so does an extension's
     /// chrome.tabs.discard, #811) and anything else as "unknown"; Chrome shows nothing for either.
@@ -70,8 +70,8 @@ public enum PerfProcessKind: String, Codable, CaseIterable, Sendable {
         name.contains("Helper") && !name.hasSuffix("(Renderer)") && !name.hasSuffix("(GPU)")
     }
 
-    /// Chromium's `--type=` argument says what a helper is: CEF runs its GPU process from the plain
-    /// `Cra Helper` app, so the app's name alone would call it a utility. Without one (it couldn't
+    /// Chromium's `--type=` argument says what a helper is, where the app's name alone may not (CEF ran its
+    /// GPU process from the plain `Cra Helper` app, which the name calls a utility). Without one (it couldn't
     /// be read), the name decides: `Cra Helper (Renderer)`, `(GPU)`, other helpers are utilities, and
     /// anything that isn't a helper (`sample` at a hang) is other.
     public static func of(name: String, isSelf: Bool, type: String? = nil) -> PerfProcessKind {

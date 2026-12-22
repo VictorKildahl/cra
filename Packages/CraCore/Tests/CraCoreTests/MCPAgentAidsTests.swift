@@ -17,6 +17,15 @@ struct MCPAgentAidsTests {
         #expect(MCPChanges.diff(before: before, after: before).isEmpty)
     }
 
+    @Test func detectsOnlyRelativeReorderingOfSurvivors() {
+        let a = E(ref: "a", role: "button", name: "A")
+        let b = E(ref: "b", role: "button", name: "B")
+        let c = E(ref: "c", role: "button", name: "C")
+        #expect(MCPChanges.diff(before: [a, b], after: [b, a])["reordered"] as? Bool == true)
+        #expect(MCPChanges.diff(before: [a, b], after: [a, c, b])["reordered"] == nil)
+        #expect(MCPChanges.diff(before: [a, b, c], after: [a, c])["reordered"] == nil)
+    }
+
     @Test func longRunsFold() {
         let options = (0..<48).map { E(ref: "o\($0)", role: "option", name: "Item \($0)", state: $0 == 3 ? "selected=true" : "") }
         let added = MCPChanges.diff(before: [], after: [E(ref: "b", role: "button", name: "Open")] + options)["added"] as? [String]
@@ -140,6 +149,27 @@ struct MCPAgentAidsTests {
         #expect(MCPSiteNotes.site("localhost:3000") == "localhost:3000")
         for bad in ["../../etc/passwd", "file:///etc/hosts", "a/b", "", "chrome://settings", "exa mple.com"] { #expect(MCPSiteNotes.site(bad) == nil) }
         #expect(MCPSiteNotes.fileName("127.0.0.1:8792") == "127.0.0.1_8792.md")
+    }
+
+    @Test func siteNotesWriteClassificationAndCrossOriginRefusal() {
+        #expect(MCPSiteNotes.isWrite("set"))
+        #expect(MCPSiteNotes.isWrite("append"))
+        #expect(MCPSiteNotes.isWrite("delete"))
+        #expect(!MCPSiteNotes.isWrite("get"))
+        #expect(!MCPSiteNotes.isWrite("list"))
+
+        #expect(MCPSiteNotes.crossOriginWriteRefusal(action: "set", requestedSite: "mail.google.com", tabURL: "https://evil.example/post") != nil)
+        #expect(MCPSiteNotes.crossOriginWriteRefusal(action: "append", requestedSite: "mail.google.com", tabURL: "https://evil.example/post") != nil)
+        #expect(MCPSiteNotes.crossOriginWriteRefusal(action: "delete", requestedSite: "mail.google.com", tabURL: "https://evil.example/post") != nil)
+        #expect(MCPSiteNotes.crossOriginWriteRefusal(action: "get", requestedSite: "mail.google.com", tabURL: "https://evil.example/post") == nil)
+        #expect(MCPSiteNotes.crossOriginWriteRefusal(action: "set", requestedSite: "mail.google.com", tabURL: "https://mail.google.com/mail/u/0/") == nil)
+        #expect(MCPSiteNotes.crossOriginWriteRefusal(action: "set", requestedSite: "mail.google.com", tabURL: nil) == nil)
+    }
+
+    @Test func siteNotesWriteActivityLabel() {
+        #expect(MCPAgentPresence.activity(agent: "Codex", tool: "site_notes", arguments: ["action": "set"], target: nil, site: "example.com") == "Codex is saving notes for example.com")
+        #expect(MCPAgentPresence.activity(agent: "Codex", tool: "site_notes", arguments: ["action": "delete"], target: nil, site: "example.com") == "Codex is clearing notes for example.com")
+        #expect(MCPAgentPresence.activity(agent: "Codex", tool: "site_notes", arguments: ["action": "set"], target: nil, site: nil) == "Codex is saving notes")
     }
 
     @Test func historyNewestFirstWithAllWords() {

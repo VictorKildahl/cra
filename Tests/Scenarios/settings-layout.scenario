@@ -3,6 +3,9 @@
 # had been set in 24 pt under the row they hang on (the player's, under Sidebar player) or under one that had moved to
 # General (the toolbar's), and Archive Little Windows sat as text among pictures. Every gate is open here, so every
 # row that can show does (SettingsRowLayout, cra://debug?settingsLayout).
+# Rows also fit (X DM to Victor, 18 Dec 2026: "lots of dead space, and lots of text"; Victor: "make them all very short
+# and precise"): a description takes at most two lines beside a picture and one without, and neither it nor the control
+# is taller than the picture. Tab size took twelve lines and its sliders 72 pt beside a 62 pt picture (SettingsRowFit).
 budget rss=700 stalls50=40
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "folderCards": true, "edgeToEdgeContent": true, "pageMargin": 0, "darkenWebsites": true, "peekLinksToOtherSites": true, "sidebarPlayer": true, "autoPictureInPicture": true}
 cra://open?url=${PAGE}?n=layout

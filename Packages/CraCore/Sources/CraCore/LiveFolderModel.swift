@@ -13,7 +13,7 @@ public enum LiveFolderSource: String, Codable {
     case gitlab
     case plugin
 
-    public var title: String { self == .github ? "GitHub" : self == .gitlab ? "GitLab" : "Live Folder" }
+    public var title: String { self == .github ? "GitHub" : self == .gitlab ? "GitLab" : L10n.tr("Live Folder") }
 }
 
 /// Which pull requests a GitHub live folder shows. Arc saves `attributes` as a bit mask (7 = all three).
@@ -62,9 +62,9 @@ public enum GitLabLiveCategory: String, Codable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .authored: return "My Merge Requests"
-        case .review: return "Review Requests"
-        case .assigned: return "Assigned to Me"
+        case .authored: return L10n.tr("My Merge Requests")
+        case .review: return L10n.tr("Review Requests")
+        case .assigned: return L10n.tr("Assigned to Me")
         }
     }
 
@@ -213,10 +213,10 @@ public enum LiveFolderRefreshInterval {
     public static func title(for seconds: TimeInterval) -> String {
         let totalMinutes = max(1, Int((seconds / 60).rounded()))
         if totalMinutes < 60 {
-            return totalMinutes == 1 ? "1 minute" : "\(totalMinutes) minutes"
+            return totalMinutes == 1 ? "1 minute" : L10n.tr("\(totalMinutes) minutes")
         }
         let hours = totalMinutes / 60
-        return hours == 1 ? "1 hour" : "\(hours) hours"
+        return hours == 1 ? "1 hour" : L10n.tr("\(hours) hours")
     }
 }
 

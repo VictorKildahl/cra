@@ -1,6 +1,6 @@
 # promise: #1492
 # Switching from a space with a page to an empty one, the sidebar's URL field slides its text across as Arc's does
-# rather than swapping it: "Search..." and its magnifier come in from the left, 22 pt, and slide back out when the
+# rather than swapping it: "Search..." and its magnifier come in from the left, 21 pt (22 before #1763), and slide back out when the
 # page's space comes back. One page to another swaps in place. The offsets and timing are CraCore
 # SidebarAddressField.slide (SidebarAddressFieldTests); the readout lists each slide as "<start offset>/<seconds>".
 budget rss=600 stalls50=10
@@ -18,11 +18,11 @@ wait 0.5
 cra://debug?urlFieldEdit=slides
 expect-log url field slides: none$
 
-# To the empty space: "Search..." starts 22 pt left of its place.
+# To the empty space: "Search..." starts 21 pt left of its place.
 cra://action/space2
 wait 1
 cra://debug?urlFieldEdit=slides
-expect-log url field slides: -22/0\.11$
+expect-log url field slides: -21/0\.11$
 cra://debug?urlFieldEdit=look
 expect-log url field look: text=Search\.\.\. glass=17\.5 textX=34
 
@@ -30,9 +30,9 @@ expect-log url field look: text=Search\.\.\. glass=17\.5 textX=34
 cra://action/space1
 wait 1
 cra://debug?urlFieldEdit=slides
-expect-log url field slides: 22/0\.11$
+expect-log url field slides: 21/0\.11$
 cra://debug?urlFieldEdit=look
-expect-log url field look: text=127\.0\.0\.1 glass=- textX=12
+expect-log url field look: text=127\.0\.0\.1 glass=- textX=13
 
 # One page to another: no slide.
 cra://open?url=${PAGE}?n=second

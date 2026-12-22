@@ -110,14 +110,14 @@ private struct ArtBackdrop: View {
 
 /// After Dia's RebrandDefaultBrowserScreenshot (476×544 pt): the app's tile
 /// lifted out of a glass Dock between two neighbours, a running dot under it.
-/// The left neighbour is the current default browser, where Cra's tile lands.
+/// The left neighbour is the current default browser. Cra's tile is always shown lifted, with its running dot: the
+/// step has no Dock row any more (#1962), and a running Cra is in the Dock.
 private struct DockArt: View {
     let model: ImportFlowModel
     let colors: ImportColors
 
     var body: some View {
         let system = model.system
-        let docked = system.isInDock || model.addToDock
         let glass = Color.white.opacity(colors.dark ? 0.16 : 0.32)
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 30, style: .continuous)
@@ -136,16 +136,12 @@ private struct DockArt: View {
                 .resizable().interpolation(.high)
                 .frame(width: 144 * 1024 / 824, height: 144 * 1024 / 824)
                 .shadow(color: .black.opacity(0.22), radius: 16, y: 8)
-                .scaleEffect(docked ? 1 : 0.86)
-                .opacity(docked ? 1 : 0.45)
-                .position(x: 269, y: docked ? 199.5 : 228)
+                .position(x: 269, y: 199.5)
             Circle().fill(Color(white: 0.12))
                 .frame(width: 10, height: 10)
                 .position(x: 269, y: 338)
-                .opacity(docked ? 1 : 0)
         }
         .frame(width: 477, height: 544, alignment: .topLeading)
-        .animation(.spring(response: 0.4, dampingFraction: 0.75), value: docked)
     }
 
     /// ImportSourceList.dockNeighbours over the browsers installed here.
@@ -333,73 +329,109 @@ private struct WindowMock<Sidebar: View, Pane: View>: View {
     }
 }
 
-/// Dia's DiaSidebarPreviewView: favourites grid, space name, pinned tabs and
-/// folders of the space being looked at.
+/// Dia's DiaSidebarPreviewView: favourites grid, space name, pinned tabs and folders of the space being looked at, then
+/// Today. All of them: it scrolls, with a soft bottom edge, and a folder opens on a click.
 private struct SidebarPreview: View {
     let model: ImportFlowModel
     let theme: SpaceTheme
+    /// From under the mock's traffic lights to the bottom of the art panel.
+    static let height: CGFloat = 416
 
     var body: some View {
         let p = theme.palette
         if let plan = model.plan, let i = model.previewSpace, i < plan.spaces.count {
             let space = plan.spaces[i]
-            let favorites = Array((space.favorites + (model.includeFavorites ? plan.favorites : [])).filter { !$0.isFolder }.prefix(8))
-            VStack(alignment: .leading, spacing: 10) {
-                if !favorites.isEmpty {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 4), spacing: 7) {
-                        ForEach(Array(favorites.enumerated()), id: \.offset) { _, f in
-                            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.pillFill)
-                                .frame(height: 40)
-                                .overlay(Favicon(image: model.favicon(for: f), size: 17, palette: p))
+            let favorites = model.previewFavorites(of: space)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 1) {
+                    if !favorites.isEmpty {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 4), spacing: 7) {
+                            ForEach(Array(favorites.enumerated()), id: \.offset) { _, f in
+                                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.pillFill)
+                                    .frame(height: 40)
+                                    .overlay(Favicon(image: model.favicon(for: f), size: 17, palette: p))
+                            }
                         }
+                        .padding(.bottom, 9)
                     }
-                }
-                HStack(spacing: 6) {
-                    if let symbol = space.symbol {
-                        SpaceSymbolImage(name: symbol, size: 11).foregroundStyle(p.textSecondary)
-                    } else {
-                        Text(space.emoji).font(.system(size: 12))
+                    HStack(spacing: 6) {
+                        if let symbol = space.symbol {
+                            SpaceSymbolImage(name: symbol, size: 11).foregroundStyle(p.textSecondary)
+                        } else {
+                            Text(space.emoji).font(.system(size: 12))
+                        }
+                        Text(space.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(p.textSecondary).lineLimit(1)
                     }
-                    Text(space.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(p.textSecondary)
-                }
-                .padding(.leading, 4)
-                VStack(alignment: .leading, spacing: 1) {
-                    ForEach(Array(space.pinned.prefix(9).enumerated()), id: \.offset) { _, item in
-                        PreviewRow(item: item, model: model, palette: p)
-                    }
+                    .padding(.leading, 4)
+                    .padding(.bottom, 9)
+                    ForEach(model.previewRows(space.pinned, .pinned)) { PreviewRow(row: $0, model: model, palette: p) }
                     if !space.today.isEmpty {
                         Rectangle().fill(p.separator).frame(height: 1).padding(.vertical, 6).padding(.horizontal, 6)
-                        ForEach(Array(space.today.prefix(4).enumerated()), id: \.offset) { _, item in
-                            PreviewRow(item: item, model: model, palette: p)
-                        }
+                        ForEach(model.previewRows(space.today, .today)) { PreviewRow(row: $0, model: model, palette: p) }
                     }
                 }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 24)
             }
-            .padding(.horizontal, 12)
+            .scrollIndicators(.never)
+            .frame(height: Self.height)
+            .mask(VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 32)
+            })
             .opacity(model.selectedSpaces.contains(i) ? 1 : 0.35)
         }
     }
 }
 
 private struct PreviewRow: View {
-    let item: ImportedItem
+    let row: ImportPreviewRow<ImportedItem>
     let model: ImportFlowModel
     let palette: SpacePalette
+    @State private var hovered = false
+
+    private var item: ImportedItem { row.item }
+    private var opens: Bool { ImportFlowModel.previewChildren(item) != nil }
+    private var title: String {
+        if item.split != nil, item.customTitle == nil {
+            return item.children.map(Self.name).joined(separator: " + ")
+        }
+        return Self.name(item)
+    }
+
+    private static func name(_ item: ImportedItem) -> String {
+        item.customTitle ?? (item.pageTitle.isEmpty ? (item.url ?? "") : item.pageTitle)
+    }
+
     var body: some View {
-        HStack(spacing: 9) {
-            if item.isFolder {
-                Image(systemName: "folder.fill").font(.system(size: 13)).foregroundStyle(palette.folderTint).frame(width: 16)
+        let content = HStack(spacing: 9) {
+            if item.split != nil {
+                Image(systemName: "rectangle.split.2x1").font(.system(size: 13)).foregroundStyle(palette.textSecondary).frame(width: 16)
+            } else if item.isFolder {
+                Image(systemName: row.isOpen ? "folder" : "folder.fill").font(.system(size: 13)).foregroundStyle(palette.folderTint).frame(width: 16)
             } else {
                 Favicon(image: model.favicon(for: item), size: 16, palette: palette)
             }
-            Text(item.customTitle ?? (item.pageTitle.isEmpty ? (item.url ?? "") : item.pageTitle))
-                .font(.system(size: 13)).foregroundStyle(palette.textPrimary).lineLimit(1)
-            if item.isFolder {
+            Text(title).font(.system(size: 13)).foregroundStyle(palette.textPrimary).lineLimit(1)
+            if opens {
                 Text("\(item.children.count)").font(.system(size: 11)).foregroundStyle(palette.textTertiary)
             }
         }
-        .padding(.horizontal, 8)
-        .frame(height: 30)
+        .padding(.leading, 8 + 14 * CGFloat(row.depth))
+        .padding(.trailing, 8)
+        .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 30, alignment: .leading)
+        if opens {
+            content
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovered ? palette.hoverFill : .clear))
+                .contentShape(Rectangle())
+                .onHover { hovered = $0 }
+                .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { model.togglePreviewFolder(row.id) } }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { model.togglePreviewFolder(row.id) }
+        } else {
+            content
+        }
     }
 }
 

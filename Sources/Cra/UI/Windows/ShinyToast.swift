@@ -30,7 +30,7 @@ final class ShinyToast {
         /// Arc's Share glyph on "Copied Current URL" (Arc 1.171, browser windows and Little Arc):
         /// the macOS share menu for the address, from the button.
         static func share(_ url: String) -> Action {
-            Action(title: "Share", symbol: "square.and.arrow.up", run: {}, anchored: { view, rect in
+            Action(title: L10n.tr("Share"), symbol: "square.and.arrow.up", run: {}, anchored: { view, rect in
                 guard let u = SerializedURL.parse(url) else { return }
                 NSSharingServicePicker(items: [u]).show(relativeTo: rect, of: view, preferredEdge: .minY)
             })
@@ -100,6 +100,21 @@ final class ShinyToast {
     static let accessoryGlyphSize = CGSize(width: 7, height: 7)
     /// How far below the pill the panel reaches for the accessory (0 without one).
     private var below: CGFloat = 0
+    /// A toast that hangs from an icon (the Safari engine notice under the compass in the address field): the icon's
+    /// frame in window coordinates, nil for one at the top right. It has a caret on its top edge that points up at the
+    /// icon, springs out of the caret's tip, and goes only when told: fold() into the icon, or dismiss().
+    private var hanging: NSRect?
+    /// The caret: the pill's fill and sheen, and its outline on the two slanted sides.
+    private let caret = CALayer()
+    private let caretFill = CAShapeLayer()
+    private let caretSheen = CAShapeLayer()
+    private let caretEdge = CAShapeLayer()
+    static let caretWidth: CGFloat = 18
+    static let caretHeight: CGFloat = 8
+    /// How far above the pill the panel reaches for the caret (0 without one).
+    private var above: CGFloat = 0
+    /// fold(): the pill shrinks into its caret's tip, fading over the last part.
+    static let foldDuration: TimeInterval = 0.45
     private let closeButton = CALayer()
     private let closeGlyph = CALayer()
     private var persistent = false
@@ -107,6 +122,7 @@ final class ShinyToast {
     static let closeSize: CGFloat = 26
     static let closeGap: CGFloat = 6
     private var hide: DispatchWorkItem?
+    private var swipe = ToastSwipe()
     private var action: Action?
     /// The whole toast is a button (Arc's "New Tab Created" opens its tab, #543): a click anywhere on it
     /// runs this. Arc 1.173.1 (20 Nov 2026, live): the pointing hand over it and no change to its fill; after
@@ -185,10 +201,43 @@ final class ShinyToast {
         accessoryPill.isHidden = true
         // In the pill's own layer, below its bounds, so the toast's spring and pulse carry it.
         pill.addSublayer(accessoryPill)
+        // Above its bounds the same way, so the spring and the fold carry it.
+        for l in [caretFill, caretSheen, caretEdge] { caret.addSublayer(l) }
+        caretEdge.fillColor = nil
+        caret.isHidden = true
+        pill.addSublayer(caret)
         view.layer?.addSublayer(pill)
         view.onHover = { [weak self] inside in self?.hovered(inside) }
         view.onClick = { [weak self] point in self?.clicked(at: point) }
         view.onMove = { [weak self] point in self?.moved(to: point) }
+        view.onScroll = { [weak self] event in self?.scrolled(event) }
+        view.onPress = { [weak self] in self?.swipe.begin() }
+        view.onDrag = { [weak self] dx, up in self?.dragged(dx: dx, up: up) }
+    }
+
+    /// cra://debug?toastSwipe: the scroll events of two fingers going `way` (right, left, up, down) `points` over the
+    /// pill, made as a trackpad sends them and handed to the toast's view as the window server hands them.
+    func debugSwipe(_ way: String, points: CGFloat) {
+        guard isShown else { return }
+        let at = panel.frame.insetBy(dx: Self.margin, dy: Self.margin)
+        func event(_ phase: CGScrollPhase, dx: CGFloat, dy: CGFloat) -> NSEvent? {
+            guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(dy), wheel2: Int32(dx),
+                                   wheel3: 0) else { return nil }
+            cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+            cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: Double(dy))
+            cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: Double(dx))
+            cg.location = CGPoint(x: at.midX, y: (NSScreen.screens.first?.frame.height ?? 0) - at.midY)
+            return NSEvent(cgEvent: cg)
+        }
+        // The deltas follow the device's scroll direction setting; natural: the content goes the fingers' way.
+        let natural = event(.began, dx: 0, dy: 0)?.isDirectionInvertedFromDevice ?? true
+        let sign: CGFloat = natural ? 1 : -1
+        let (fx, fy): (CGFloat, CGFloat) = way == "right" ? (1, 0) : way == "left" ? (-1, 0) : way == "up" ? (0, 1) : (0, -1)
+        let steps = max(1, Int(points / 4))
+        let events = [event(.began, dx: 0, dy: 0)]
+            + (0..<steps).map { _ in event(.changed, dx: 4 * fx * sign, dy: -4 * fy * sign) } + [event(.ended, dx: 0, dy: 0)]
+        for e in events.compactMap({ $0 }) where isShown { view.scrollWheel(with: e) }
     }
 
     var isShown: Bool { panel.parent != nil }
@@ -197,13 +246,19 @@ final class ShinyToast {
     /// The pill on the screen, without the panel's margin (`cra://debug?toastFrame`).
     var frame: NSRect {
         let f = panel.frame.insetBy(dx: Self.margin, dy: Self.margin)
-        return NSRect(x: f.minX, y: f.minY + below, width: f.width, height: f.height - below)
+        return NSRect(x: f.minX, y: f.minY + below, width: f.width, height: f.height - below - above)
+    }
+
+    /// The tip of a hanging toast's caret on the screen, nil for a toast at the top right (`cra://debug?engineNotice`).
+    var caretTip: NSPoint? {
+        guard isShown, hanging != nil, !caret.isHidden else { return nil }
+        return NSPoint(x: frame.minX + caret.frame.midX, y: frame.maxY + Self.caretHeight)
     }
 
     /// The panel's frame for the pill at `local` (window coordinates): the margin all round, and room under it for the
     /// accessory.
     private func panelFrame(_ local: NSRect, in window: NSWindow) -> NSRect {
-        let room = NSRect(x: local.minX, y: local.minY - below, width: local.width, height: local.height + below)
+        let room = NSRect(x: local.minX, y: local.minY - below, width: local.width, height: local.height + below + above)
         return window.convertToScreen(room.insetBy(dx: -Self.margin, dy: -Self.margin))
     }
 
@@ -236,18 +291,21 @@ final class ShinyToast {
     /// `onClose`: the toast stays until its ✕ is pressed (or its action runs), and this is told
     /// then; something Cra has to be sure the user saw. Without it, the toast goes on its time.
     /// `second`: another text button after `action`'s (neither with a glyph).
+    /// `hanging`: the toast hangs under that frame (window coordinates) instead of the page's top right, and stays until
+    /// fold() or dismiss().
     func show(_ text: String, keyCap: (keys: String, after: String)? = nil, action: Action? = nil, second: Action? = nil,
               accessory: Action? = nil, page: NSRect, in window: NSWindow, theme: SpaceTheme, onClose: (() -> Void)? = nil,
-              onTap: (() -> Void)? = nil) {
+              onTap: (() -> Void)? = nil, hanging: NSRect? = nil) {
         show(text, keyCap: keyCap, action: action, second: second, accessory: accessory, page: page, in: window,
-             colors: Self.colors(theme), onClose: onClose, onTap: onTap)
+             colors: Self.colors(theme), onClose: onClose, onTap: onTap, hanging: hanging)
     }
 
     /// `keyCap`: `text`, then the keys in a cap, then `after` (no button with it). `accessory`: Arc's link under the
     /// toast (with a cap too). `onTap`: the whole toast is a button that runs it.
     func show(_ text: String, keyCap: (keys: String, after: String)? = nil, action: Action? = nil, second: Action? = nil,
               accessory: Action? = nil, page: NSRect, in window: NSWindow, colors: Colors, onClose: (() -> Void)? = nil,
-              onTap: (() -> Void)? = nil) {
+              onTap: (() -> Void)? = nil, hanging: NSRect? = nil) {
+        self.hanging = hanging
         self.action = action
         self.accessory = accessory
         self.second = action?.symbol == nil ? action.flatMap { _ in second } : nil
@@ -297,18 +355,29 @@ final class ShinyToast {
                 + secondRoom + closeRoom
         // At the top right of what the window shows of the page, which runs past its edge beside the Library, and cut to
         // the window when it is wider: `cut` comes off the text, which then ends in "…".
-        let local = ToastPlacement.frame(size: CGSize(width: wantedWidth, height: height), page: page,
-                                         window: NSRect(origin: .zero, size: window.frame.size))
+        // Or under the icon it hangs from, its caret pointing up at it.
+        let bounds = NSRect(origin: .zero, size: window.frame.size), size = CGSize(width: wantedWidth, height: height)
+        let hung = hanging.map { ToastPlacement.hanging(size: size, under: $0, page: page, window: bounds, corner: Self.cornerRadius,
+                                                        caretHalfWidth: Self.caretWidth / 2) }
+        let local = hung?.frame ?? ToastPlacement.frame(size: size, page: page, window: bounds)
         let width = local.width, cut = wantedWidth - local.width
         below = accessory == nil ? 0 : Self.accessoryGap + Self.accessoryHeight
+        above = hung == nil ? 0 : Self.caretHeight
         panel.setFrame(panelFrame(local, in: window), display: false)
         let scale = window.backingScaleFactor
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        // Anchored at the top centre, where Arc's toast grows from.
-        pill.anchorPoint = CGPoint(x: 0.5, y: 1)
+        // Anchored at the top centre, where Arc's toast grows from; a hanging one at its caret's tip, the icon.
         pill.bounds = CGRect(x: 0, y: 0, width: width, height: height)
-        pill.position = CGPoint(x: Self.margin + width / 2, y: Self.margin + below + height)
+        if let hung {
+            pill.anchorPoint = CGPoint(x: hung.caretX / width, y: (height + Self.caretHeight) / height)
+            pill.position = CGPoint(x: Self.margin + hung.caretX, y: Self.margin + below + height + Self.caretHeight)
+            layOutCaret(at: hung.caretX, top: height, colors: colors, scale: window.backingScaleFactor)
+        } else {
+            pill.anchorPoint = CGPoint(x: 0.5, y: 1)
+            pill.position = CGPoint(x: Self.margin + width / 2, y: Self.margin + below + height)
+        }
+        caret.isHidden = hung == nil
         // Top to bottom (a layer's y runs up).
         pill.backgroundColor = colors.fill.cgColor
         pill.colors = [colors.bottom.cgColor, colors.top.cgColor]
@@ -419,23 +488,46 @@ final class ShinyToast {
             // Only the glyph at rest; the round fill shows under the pointer (moved(to:)).
             closeButton.backgroundColor = NSColor.clear.cgColor
             let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold).applying(.init(paletteColors: [colors.text]))
-            closeGlyph.contents = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close")?.withSymbolConfiguration(config)
+            closeGlyph.contents = NSImage(systemSymbolName: "xmark", accessibilityDescription: L10n.tr("Close"))?.withSymbolConfiguration(config)
             closeGlyph.contentsScale = scale
             closeGlyph.frame = CGRect(x: 0, y: 0, width: s, height: s)
             buttonTint = colors.text
         }
         CATransaction.commit()
-        let clickable = action != nil || accessory != nil || persistent || onTap != nil
+        // Every toast at the page's top right takes the pointer over its pill: a swipe there sends it away (#1966), and a
+        // click on one without a button stops there, as on Arc's toast window. One that hangs under an icon (the Safari's
+        // engine notice) lets clicks through to the page unless it has a button: it sits over the site's own controls.
+        let clickable = hanging == nil || action != nil || accessory != nil || persistent || onTap != nil
         panel.ignoresMouseEvents = !clickable
         view.handRect = onTap == nil ? .zero : NSRect(x: Self.margin, y: Self.margin + below, width: width, height: height)
         // With an accessory, the room under the pill is the toast's too.
         view.hitRect = !clickable ? .zero : NSRect(x: Self.margin, y: Self.margin, width: width, height: height + below)
     }
 
+    /// The caret on the pill's top edge at `x`, in the pill's colours: its fill under the sheen's top colour, as the
+    /// pill's top edge is drawn, and the outline along the two slanted sides.
+    private func layOutCaret(at x: CGFloat, top: CGFloat, colors: Colors, scale: CGFloat) {
+        let w = Self.caretWidth, h = Self.caretHeight
+        caret.frame = CGRect(x: x - w / 2, y: top, width: w, height: h)
+        let shape = CGMutablePath()
+        shape.move(to: .zero)
+        shape.addLine(to: CGPoint(x: w / 2, y: h))
+        shape.addLine(to: CGPoint(x: w, y: 0))
+        for l in [caretFill, caretSheen, caretEdge] {
+            l.frame = caret.bounds
+            l.path = shape
+            l.contentsScale = scale
+        }
+        caretFill.fillColor = colors.fill.cgColor
+        caretSheen.fillColor = colors.top.cgColor
+        caretEdge.strokeColor = colors.outline.cgColor
+        caretEdge.lineWidth = 1 / scale
+    }
+
     private func scheduleHide() {
         hide?.cancel()
-        // A toast that has to be seen stays until it is closed.
-        guard !persistent else { hide = nil; return }
+        // A toast that has to be seen stays until it is closed; one that hangs from an icon until it is folded.
+        guard !persistent, hanging == nil else { hide = nil; return }
         let work = DispatchWorkItem { [weak self] in self?.dismiss() }
         hide = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.visibleFor, execute: work)
@@ -443,7 +535,8 @@ final class ShinyToast {
 
     /// The pointer on a toast with a button holds it up; leaving starts its time again.
     private func hovered(_ inside: Bool) {
-        guard isShown, action != nil || accessory != nil || persistent || onTap != nil else { return }
+        // ignoresMouseEvents: it is on its way out, and starting its time again would fade it twice.
+        guard isShown, !panel.ignoresMouseEvents, action != nil || accessory != nil || persistent || onTap != nil else { return }
         if persistent {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -482,9 +575,33 @@ final class ShinyToast {
         CATransaction.commit()
     }
 
+    /// Two fingers toward the toast's edge (right, the page's top right) or up send it away, as Arc's toast window does
+    /// (#1966): any toast, one that waits for its ✕ as the ✕ sends it. Momentum after the lift doesn't count.
+    private func scrolled(_ event: NSEvent) {
+        guard isShown else { return }
+        switch event.phase {
+        case .mayBegin: return
+        case .began: swipe.begin()
+        case .changed: break
+        default: return swipe.end()
+        }
+        guard swipe.move(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, inverted: event.isDirectionInvertedFromDevice) else { return }
+        let closed = persistent ? onClose : nil
+        CraLog.note("toast swiped away: \(text)")
+        dismiss()
+        closed?()
+    }
+
+    /// Dragged up with the button held: the same distance, the same toasts as the swipe.
+    private func dragged(dx: CGFloat, up: CGFloat) {
+        guard isShown, !persistent else { return }
+        if swipe.move(right: dx, up: up) { dismiss() }
+    }
+
     /// `point` in the content view: the button runs its action and the toast goes.
     private func clicked(at point: NSPoint) {
-        guard isShown else { return }
+        // The button let go after a drag sent the toast away presses nothing.
+        guard isShown, !panel.ignoresMouseEvents else { return }
         let local = pillPoint(point)
         if let accessory, !accessoryPill.isHidden, accessoryPill.frame.insetBy(dx: -4, dy: -2).contains(local) {
             dismiss()
@@ -542,6 +659,14 @@ final class ShinyToast {
 
     private func springIn() {
         guard isShown else { return }
+        if ReduceMotion.isOn {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = Design.Motion.fade
+            pill.add(fade, forKey: "appear")
+            return setOpacity(1)
+        }
         let spring = CASpringAnimation(keyPath: "transform.scale")
         spring.fromValue = 0.4
         spring.toValue = 1
@@ -559,6 +684,7 @@ final class ShinyToast {
     }
 
     private func pulse() {
+        guard !ReduceMotion.isOn else { return }
         let bump = CAKeyframeAnimation(keyPath: "transform.scale")
         bump.values = [1, 1.044, 1]
         bump.keyTimes = [0, 0.2, 1]
@@ -575,12 +701,21 @@ final class ShinyToast {
         CATransaction.commit()
     }
 
-    func dismiss() {
+    func dismiss() { dismiss(over: 0.08, to: 0.4, fadeFrom: 0) }
+
+    /// A hanging toast folds into the icon it hangs from (the Safari engine notice into its compass): it shrinks into
+    /// its caret's tip, faster as it goes, and fades over the last part.
+    func fold() { dismiss(over: Self.foldDuration, to: 0.04, fadeFrom: 0.55) }
+
+    /// Shrinks to `scale` of its size in `duration`, fading out from `fadeFrom` of it on, then leaves the window.
+    private func dismiss(over duration: TimeInterval, to scale: CGFloat, fadeFrom: Double) {
         hide?.cancel()
         hide = nil
         persistent = false
         onClose = nil
         onTap = nil
+        let folds = fadeFrom > 0
+        hanging = nil
         guard isShown else { return }
         panel.ignoresMouseEvents = true
         CATransaction.begin()
@@ -593,13 +728,25 @@ final class ShinyToast {
         }
         let shrink = CABasicAnimation(keyPath: "transform.scale")
         shrink.fromValue = 1
-        shrink.toValue = 0.4
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 1
-        fade.toValue = 0
+        shrink.toValue = scale
+        let fade: CAAnimation
+        if folds {
+            shrink.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            let late = CAKeyframeAnimation(keyPath: "opacity")
+            late.values = [1, 1, 0]
+            late.keyTimes = [0, NSNumber(value: fadeFrom), 1]
+            fade = late
+        } else {
+            let plain = CABasicAnimation(keyPath: "opacity")
+            plain.fromValue = 1
+            plain.toValue = 0
+            fade = plain
+        }
         let group = CAAnimationGroup()
-        group.animations = [shrink, fade]
-        group.duration = 0.08
+        // Reduce Motion on: it fades where it is, long enough to be seen without the shrink.
+        let still = ReduceMotion.isOn
+        group.animations = still ? [fade] : [shrink, fade]
+        group.duration = still ? max(duration, Design.Motion.fade) : duration
         pill.add(group, forKey: "fade")
         setOpacity(0)
         CATransaction.commit()
@@ -613,6 +760,7 @@ final class ShinyToast {
         hide?.cancel()
         hide = nil
         onTap = nil
+        hanging = nil
         pill.removeAllAnimations()
         setOpacity(0)
         panel.parent?.removeChildWindow(panel)
@@ -640,6 +788,10 @@ private final class ToastView: NSView {
     var onClick: (NSPoint) -> Void = { _ in }
     /// The pointer over the pill, in this view (the ✕ fills only under it).
     var onMove: (NSPoint) -> Void = { _ in }
+    var onScroll: (NSEvent) -> Void = { _ in }
+    var onPress: () -> Void = {}
+    var onDrag: (_ dx: CGFloat, _ up: CGFloat) -> Void = { _, _ in }
+    private var dragPoint = NSPoint.zero
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -665,6 +817,15 @@ private final class ToastView: NSView {
         guard !handRect.isEmpty else { return }
         (handRect.contains(convert(event.locationInWindow, from: nil)) ? NSCursor.pointingHand : NSCursor.arrow).set()
     }
-    override func mouseDown(with event: NSEvent) {}
+    override func scrollWheel(with event: NSEvent) { onScroll(event) }
+    override func mouseDown(with event: NSEvent) {
+        dragPoint = event.locationInWindow
+        onPress()
+    }
+    override func mouseDragged(with event: NSEvent) {
+        let p = event.locationInWindow
+        onDrag(p.x - dragPoint.x, p.y - dragPoint.y)
+        dragPoint = p
+    }
     override func mouseUp(with event: NSEvent) { onClick(convert(event.locationInWindow, from: nil)) }
 }

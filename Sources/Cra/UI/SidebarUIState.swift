@@ -93,26 +93,22 @@ final class SidebarUIState {
     /// Page theme colour of the visible tab ("#RRGGBB" or "").
     var pageThemeColor = ""
 
-    /// Settings ▸ Tabs ▸ "Sidebar follows the page" (PageTint): the space the window shows and its front page's
-    /// toolbar colour; nil with the switch off or no colour known. MainWindowController.syncPageTint sets it.
-    struct PageTintState: Equatable {
-        var spaceID: UUID
-        var color: String
-    }
-    var pageTint: PageTintState?
+    /// Settings ▸ Tabs ▸ "Sidebar follows the page" (PageTint): each paged space's front page's toolbar colour, by
+    /// space, so a swipe blends page to page (#1850); empty with the switch off. MainWindowController.syncPageTint sets it.
+    var pageTints: [UUID: String] = [:]
 
-    /// The theme this window's sidebar shows for a space: the page's colour for the space it is on while the
-    /// sidebar follows the page, else the space's own. Editors and other spaces read `space.theme` itself.
+    /// The theme this window's sidebar shows for a space: its front page's colour while the sidebar follows the page,
+    /// for the space it is on and those a swipe pages to (#1850), else the space's own. Editors read `space.theme`.
     func shownTheme(of space: Space) -> SpaceTheme {
-        guard let pageTint, pageTint.spaceID == space.id else { return space.theme }
-        return PageTint.theme(space: space.theme, pageColor: pageTint.color, enabled: true)
+        guard let color = pageTints[space.id] else { return space.theme }
+        return PageTint.theme(space: space.theme, pageColor: color, enabled: true)
     }
 
     /// shownTheme(of:)'s palette. Under "Translucent sidebar" a page's colour is opaque at the top, across the
     /// toolbar's band, and fades into the glass's opacity below (PageTint.glassFade), so the band reads as one.
     /// A page's colour keeps its own light or dark under View ▸ Appearance's Light or Dark, as the toolbar does.
     func shownPalette(of space: Space) -> SpacePalette {
-        let tinted = pageTint?.spaceID == space.id
+        let tinted = pageTints[space.id] != nil
         var palette = shownTheme(of: space).palette(
             forcedDark: PageTint.forcedDark(SystemAppearance.shared.forcedDark, tinted: tinted),
             arcGround: PageTint.arcGround(tinted: tinted))
@@ -168,6 +164,7 @@ final class SidebarUIState {
     @ObservationIgnored var libraryRevealWidth: CGFloat = 0
 
     @ObservationIgnored var libraryRevealBase: CGFloat = 0
+    @ObservationIgnored var libraryContentFade: LibrarySwipe.ContentFade = .swipe
 
     @ObservationIgnored private var libraryRevealObservers: [() -> Void] = []
 
@@ -233,6 +230,9 @@ final class SidebarUIState {
     /// Where the next ⇧-click range starts.
     var selectionAnchor: UUID?
 
+    /// The open tab at the last ⌘/⇧-click pick: another tab opened since ends the picks (PicksAfterOpen, #1931).
+    var openWhenPicked: UUID?
+
     /// A sidebar drag over the space's list and what releasing it would do.
     var listDrop: SidebarListDrop?
 }
@@ -281,27 +281,30 @@ extension SidebarUIState {
 
     func navState(for id: UUID) -> TabNavState { navStates[id] ?? TabNavState() }
 
-    /// ⌘-click toggles a tab, ⇧-click adds the run of rows from the anchor.
-    /// The open tab counts as picked when a selection starts (Finder-style).
+    /// ⌘-click toggles a tab or folder, ⇧-click adds the run of rows from the anchor (SidebarRowPicks, #1972).
     func pick(_ id: UUID, range: Bool, in store: SidebarStore) {
-        let order = store.listedTabIDs(in: store.focusedSpaceID(window: windowID), window: windowID)
+        let rows = store.pickableRows(in: store.focusedSpaceID(window: windowID), window: windowID)
         let open = store.selectedTabID(window: windowID)
-        if multiSelection.isEmpty, let open, order.contains(open) { multiSelection = [open] }
-        if range, let a = order.firstIndex(of: selectionAnchor ?? open ?? id), let b = order.firstIndex(of: id) {
-            multiSelection.formUnion(order[min(a, b)...max(a, b)])
-        } else {
-            if multiSelection.contains(id) { multiSelection.remove(id) } else { multiSelection.insert(id) }
-            selectionAnchor = id
-        }
+        let picked = SidebarRowPicks.click(id, range: range, rows: rows, state: .init(picks: multiSelection, anchor: selectionAnchor), open: open)
+        openWhenPicked = open
+        if picked.picks != multiSelection { multiSelection = picked.picks }
+        selectionAnchor = picked.anchor
     }
 
-    /// The tabs an action on this row moves: every picked tab, in sidebar
-    /// order, when the row is one of several picks; otherwise just the row.
+    /// The rows an action on this row moves: every picked tab and folder, in sidebar order, a row inside a picked folder
+    /// going with its folder (SidebarRowPicks.acted), when the row is one of several picks; otherwise just the row.
     /// The row's own space, since a drag can switch spaces on the way to its drop.
     func group(for id: UUID, in store: SidebarStore) -> [UUID] {
         guard multiSelection.count > 1, multiSelection.contains(id) else { return [id] }
         let space = store.spaceID(ofItem: id) ?? store.focusedSpaceID(window: windowID)
-        return store.listedTabIDs(in: space, window: windowID).filter { multiSelection.contains($0) }
+        let order = store.pickableRows(in: space, window: windowID).map(\.id)
+        return SidebarRowPicks.acted(multiSelection, order: order, folders: store.folderChain(of:))
+    }
+
+    /// `open` is now the open tab: the picks end when it is another tab than at the last pick, not one of them (#1931).
+    func endPicks(ifAnotherTabOpened open: UUID?) {
+        guard !PicksAfterOpen.stay(picks: multiSelection, open: open, openWhenPicked: openWhenPicked) else { return }
+        clearPicks(anchor: open)
     }
 
     func clearPicks(anchor: UUID? = nil) {
@@ -380,6 +383,8 @@ final class SidebarActions {
     /// Arc's Create a Space page: leave it, make the space, open the theme editor beside the row
     /// (its frame on screen), the New Profile dialog, and close what the page has opened.
     var cancelSpaceCreation: () -> Void = {}
+    /// Another space picked from the page: as Cancel, or after Create Space, the space is made.
+    var leaveSpaceCreation: () -> Void = {}
     var commitSpaceCreation: () -> Void = {}
     var chooseCreationTheme: (NSRect) -> Void = { _ in }
     var newProfileForCreation: () -> Void = {}
@@ -391,6 +396,7 @@ final class SidebarActions {
     var editSpaceTheme: (Space) -> Void = { _ in }
     /// The theme editor beside a Spaces page card (the second view), opened by its brush (the third).
     var editSpaceThemeBeside: (Space, NSView, NSView) -> Void = { _, _, _ in }
+    var pageEngine: (UUID) -> (current: PageEngine, choose: (PageEngine) -> Void)? = { _ in nil }
     var newProfile: (UUID) -> Void = { _ in }
     var manageSpaces: () -> Void = {}
     var deleteSpace: (Space) -> Void = { _ in }
@@ -399,6 +405,8 @@ final class SidebarActions {
     /// The Library in the sidebar: open it on a page, leave it, restore an archived tab from it.
     var showLibrary: (LibraryPage) -> Void = { _ in }
     var closeLibrary: () -> Void = {}
+    /// A click on a Boost's row in Library ▸ Boosts.
+    var openBoost: (Boost) -> Void = { _ in }
     /// The Library's gift button: Share Cra with a Friend, as a sheet on this window.
     var shareCra: () -> Void = {}
     var restoreArchived: (UUID) -> Void = { _ in }
@@ -450,6 +458,9 @@ final class SidebarActions {
     /// first, so the action and the Site Control Center describe its page (GitHub #178).
     var paneRunExtension: (UUID, String) -> Void = { _, _ in }
     var paneExtensionsMenu: (UUID) -> Void = { _ in }
+    /// The compass in an address field (SafariEngineNotice): the Safari part of the Site Control Center under it (its
+    /// frame on screen), for a split pane's page when its own bar has it (the pane takes the focus first).
+    var showSafariEngine: (UUID?, NSRect?) -> Void = { _, _ in }
     /// The developer bar's address edited in place changed: the suggestions panel over the bar takes the text, its caret
     /// where it was (Arc, #1736).
     var editDeveloperAddress: (String, Int) -> Void = { _, _ in }

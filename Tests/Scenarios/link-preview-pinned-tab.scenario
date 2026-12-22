@@ -1,0 +1,42 @@
+# promise: #1771
+# On a pinned tab, whose links to other sites open in a Peek (Settings ▸ Links, on by default), a ⇧⌘-clicked link still
+# opens in a Today tab in front, as in Arc 1.178 (PeekPage.clickAsksForTab): holding ⇧⌘ over a link says "in a new tab
+# and focus it", as on a tab that isn't pinned, where it said "in Peek". ⌘ alone stays a tab behind.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://open?url=${ORIGIN}/link-hover.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":120,"y":70}
+wait 1
+# ⇧⌘ (1<<17 | 1<<20) on a tab that isn't pinned: a tab in front.
+cra://debug?linkPreviewKeys=1179648
+wait 0.5
+cra://debug?linkPreview=today-command-shift
+expect-log Cra link preview today-command-shift: shown=yes text=Open https://example\.com/hovered in a new tab and focus it bright=
+cra://debug?linkPreviewKeys=0
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":20,"y":300}
+wait 1
+
+cra://action/pinTab
+wait 1
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":120,"y":70}
+wait 1
+cra://debug?linkPreview=pinned-plain
+expect-log Cra link preview pinned-plain: shown=yes text=example\.com/hovered bright=-
+
+# ⇧⌘ on the pinned tab: a tab in front, as on any tab.
+cra://debug?linkPreviewKeys=1179648
+wait 0.5
+cra://debug?linkPreview=pinned-command-shift
+expect-log Cra link preview pinned-command-shift: shown=yes text=Open https://example\.com/hovered in a new tab and focus it bright=
+
+# ⌘ (1<<20): a tab behind, as on any tab.
+cra://debug?linkPreviewKeys=1048576
+wait 0.5
+cra://debug?linkPreview=pinned-command
+expect-log Cra link preview pinned-command: shown=yes text=Open https://example\.com/hovered in a new tab bright=
+cra://debug?linkPreviewKeys=0
+reject-log fault:

@@ -1,0 +1,30 @@
+# promise: #1756
+# A link that only downloads a file, opened in a Peek: the Peek comes up blank, the download starts, and the Peek
+# closes by itself, as Arc's does. Cra left the blank card open until the user closed it. The download carries on
+# (${TRICKLE} sends 64 KB of 10 MB and holds the rest), and ⇧⌘T doesn't bring the Peek back to download again.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${TRICKLE}/peeked.bin'))","userGesture":true}
+expect-log peek: from
+expect-log peek: its link only downloads, the blank Peek closes \(#1756\)
+wait 1.5
+cra://debug?peekClose=after
+expect-log peek close after: no Peek
+cra://debug?downloadState=after
+expect-log download state after: running=true
+cra://debug?peekReopen=1&x=0.5&y=0.5
+wait 1.5
+cra://debug?peekClose=reopen
+expect-log peek close reopen: no Peek
+cra://debug?downloadState=moving
+expect-log download state moving: running=true progress=0.007
+cra://debug?download=cancel
+expect-log download control: cancel
+wait 1
+cra://debug?downloadState=cancelled
+expect-log download state cancelled: running=false

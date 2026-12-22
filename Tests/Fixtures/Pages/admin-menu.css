@@ -1,0 +1,8 @@
+/* admin-menu.html's look, WordPress admin's colours (#2332). */
+html, body { margin: 0; background: #f0f0f1; color: #3c434a; font: 13px -apple-system, sans-serif; }
+#menuback { position: fixed; left: 0; top: 0; bottom: 0; width: 160px; background: #1d2327; }
+#menu { position: fixed; left: 0; top: 0; width: 160px; margin: 0; padding: 12px 0; list-style: none; }
+#menu a { display: block; padding: 8px 12px; color: #f0f0f1; text-decoration: none; }
+#content { margin-left: 180px; padding: 20px; }
+#block { position: fixed; left: calc(50% - 150px); top: calc(50% - 150px); width: 300px; height: 300px; background: #3366cc; }
+#block.red { background: #cc3333; }

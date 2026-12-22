@@ -1,0 +1,8 @@
+#534   Packages/CraCore/Tests/CraCoreTests/PictureInPictureFingersTests.swift::aPinchOnItsOwn  f315f556310d
+#534   Packages/CraCore/Tests/CraCoreTests/PictureInPicturePinchTests.swift::aWindowInACornerGrowsOutOfIt  52bd5e7e7362
+#534   Packages/CraCore/Tests/CraCoreTests/PictureInPicturePinchTests.swift::apartGrowsTogetherShrinksAroundTheCentre  c2730a3dfd72
+#534   Packages/CraCore/Tests/CraCoreTests/PictureInPicturePinchTests.swift::eventsCompound  db4543a96012
+#534   Packages/CraCore/Tests/CraCoreTests/PictureInPicturePinchTests.swift::restingFingersChangeNothing  6140b32dcc35
+#534   Packages/CraCore/Tests/CraCoreTests/PictureInPicturePinchTests.swift::stopsAtTheDisplaysEdges  ed869c3c8efd
+#534   Packages/CraCore/Tests/CraCoreTests/PictureInPicturePinchTests.swift::stopsAtTheSmallestAndComesStraightBack  ed26adb7bc11
+#534   Tests/Scenarios/pip-pinch-resize.scenario  0a9aee2ae65c

@@ -32,11 +32,11 @@ public enum MobileExternalLinks {
     /// Apps that own a scheme on every iPhone, for the question. mailto: is left out: it goes to
     /// whichever mail app the user picked.
     public static let appNames: [String: String] = [
-        "sms": "Messages", "maps": "Maps", "itms-apps": "App Store", "itms-appss": "App Store",
+        "sms": L10n.tr("Messages"), "maps": L10n.tr("Maps"), "itms-apps": "App Store", "itms-appss": "App Store",
     ]
 
-    public static let openButton = "Open"
-    public static let cancelButton = "Cancel"
+    public static let openButton = L10n.tr("Open")
+    public static let cancelButton = L10n.tr("Cancel")
 
     /// The address's scheme, lowercased (RFC 3986: a letter, then letters, digits, "+", "-", ".").
     public static func scheme(of address: String) -> String? {
@@ -66,6 +66,6 @@ public enum MobileExternalLinks {
 
     /// Safari's question for a page that sends itself to another app without a tap.
     public static func question(app: String?) -> String {
-        app.map { "Open this page in “\($0)”?" } ?? "Open this page in another app?"
+        app.map { L10n.tr("Open this page in “\($0)”?") } ?? L10n.tr("Open this page in another app?")
     }
 }

@@ -1,0 +1,10 @@
+#629   Packages/CraCore/Tests/CraCoreTests/ToolbarSampleTests.swift::classicScrollbarIsNotThePage  abccd5334bec
+#629   Packages/CraCore/Tests/CraCoreTests/ToolbarSampleTests.swift::emptyCaptureHasNoColour  3bc22c2230eb
+#629   Packages/CraCore/Tests/CraCoreTests/ToolbarSampleTests.swift::gradientGivesItsRightEdge  318ba07ac859
+#629   Packages/CraCore/Tests/CraCoreTests/ToolbarSampleTests.swift::lightHeaderGivesLightBar  067bfd4d0734
+#629   Packages/CraCore/Tests/CraCoreTests/ToolbarSampleTests.swift::patchIsAFewPointsTall  47c359484584
+#629   Packages/CraCore/Tests/CraCoreTests/ToolbarSampleTests.swift::patchIsTheTopRightCorner  710a00db9818
+#629   Packages/CraCore/Tests/CraCoreTests/ToolbarSampleTests.swift::plainPageAtEveryScale  fb9658bff920
+#629   Packages/CraCore/Tests/CraCoreTests/ToolbarSampleTests.swift::rightCornerNotMajority  627ed13703cc
+#629   Tests/BrowserManagerLifecycleTests.swift::toolbarSampleCase  0561e1ab0765
+#629   Tests/Scenarios/toolbar-colour-from-page.scenario  c790f08859b2

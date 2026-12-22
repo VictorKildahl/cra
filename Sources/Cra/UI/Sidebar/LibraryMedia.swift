@@ -4,12 +4,18 @@ import QuickLookThumbnailing
 import SwiftUI
 
 /// Library ▸ Media's files (MediaLibrary): the folders read off the main thread, top level only,
-/// as Arc reads them. Reading Desktop and Documents asks macOS for access the first time.
+/// as Arc reads them. Reading Desktop and Documents asks macOS for access the first time. While a Media page shows,
+/// its folders are watched and read again as files come and go, so a picture just saved or exported is there.
 @MainActor
 @Observable
 final class MediaScanner {
     static let shared = MediaScanner()
-    @ObservationIgnored private var thumbnails = NSCache<NSString, NSImage>()
+    /// A tile is about 300 KB and the grid holds up to 500 of them.
+    @ObservationIgnored private let thumbnails = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.totalCostLimit = 32 << 20
+        return cache
+    }()
 
     static func url(_ folder: MediaLibrary.Folder) -> URL? {
         let fm = FileManager.default
@@ -37,6 +43,13 @@ final class MediaScanner {
     /// Moves when a page's files change; the pages watch it and read theirs with `files(for:)`.
     private(set) var generation = 0
 
+    /// The folders read so far: only those are watched, since opening one macOS hasn't asked about yet would wait on
+    /// its question.
+    @ObservationIgnored private var read: Set<MediaLibrary.Folder> = []
+    @ObservationIgnored private lazy var watch = FolderWatch(scheduler: LiveScheduler.shared) { [weak self] in self?.foldersChanged() }
+    /// Back in Cra from the app that exported: a file saved over an old one where it is changes nothing in its folder.
+    @ObservationIgnored private var comingForward: NSObjectProtocol?
+
     func rescan(_ folders: [MediaLibrary.Folder], query: String = "", hidden: Set<String> = [], for page: UUID) {
         if let start = scans.ask(Request(folders: folders, query: query, hidden: hidden), for: page) { scan(start) }
     }
@@ -44,7 +57,35 @@ final class MediaScanner {
     func files(for page: UUID) -> [MediaLibrary.File] { scans.files(for: page) ?? [] }
 
     /// A page gone: its files go too.
-    func forget(_ page: UUID) { scans.forget(page) }
+    func forget(_ page: UUID) {
+        scans.forget(page)
+        watchFolders()
+    }
+
+    /// A page on something else than Media: nothing is watched for it.
+    func rest(_ page: UUID) {
+        scans.rest(page)
+        watchFolders()
+    }
+
+    private func foldersChanged() {
+        if let start = scans.foldersChanged() { scan(start) }
+    }
+
+    /// Watches the folders the pages on Media show, once they were read; none while no page does. True when one is new.
+    @discardableResult
+    private func watchFolders() -> Bool {
+        let shown = scans.requests.reduce(into: Set<MediaLibrary.Folder>()) { $0.formUnion($1.folders) }
+        if shown.isEmpty {
+            if let comingForward { NotificationCenter.default.removeObserver(comingForward) }
+            comingForward = nil
+        } else if comingForward == nil {
+            comingForward = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.foldersChanged() }
+            }
+        }
+        return watch.watch(Set(shown.intersection(read).compactMap { Self.url($0)?.path }))
+    }
 
     private func scan(_ request: Request) {
         // One scan at a time; those asked for meanwhile are read next, once each.
@@ -55,13 +96,16 @@ final class MediaScanner {
                 let (changed, next) = self.scans.finished(result)
                 if changed { self.generation &+= 1 }
                 if let next { self.scan(next) }
+                self.read.formUnion(request.folders)
+                // What came between a folder's read and its watch is read now.
+                if self.watchFolders() { self.foldersChanged() }
             }
         }
     }
 
     /// A Quick Look thumbnail, cached; nil until it is drawn, then `done` runs on the main thread.
     func thumbnail(_ file: MediaLibrary.File, size: CGFloat, done: @escaping @MainActor (NSImage) -> Void) -> NSImage? {
-        let key = "\(file.path)|\(file.date.timeIntervalSince1970)" as NSString
+        let key = "\(file.path)|\(file.date.timeIntervalSince1970)|\(Int(size))" as NSString
         if let image = thumbnails.object(forKey: key) { return image }
         let scale = NSScreen.main?.backingScaleFactor ?? 2
         let request = QLThumbnailGenerator.Request(fileAt: URL(fileURLWithPath: file.path), size: CGSize(width: size, height: size),
@@ -70,7 +114,7 @@ final class MediaScanner {
             guard let image = rep?.nsImage else { return }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    self?.thumbnails.setObject(image, forKey: key)
+                    self?.thumbnails.setObject(image, forKey: key, cost: Int(image.size.width * scale * image.size.height * scale * 4))
                     done(image)
                 }
             }
@@ -79,22 +123,26 @@ final class MediaScanner {
     }
 }
 
-/// Arc's Media grid (measured at 2x on Arc 1.172.1): tiles 138 pt square, 10 pt apart in two
-/// columns from 7 pt in, a faint fill (darker under the pointer) with 10 pt corners; the picture
-/// fitted inside 12 pt in, framed in 4 pt of white with a soft shadow.
-/// Arc 1.172.1's grid (Victor's Arc, 8 Nov 2026, 2x stills): in a 305 pt column the tiles are 132 pt,
-/// 12 pt from the left, 16 pt apart, rows 8 pt apart.
+/// Arc 1.177's Media grid: in a 304 pt column the 132 pt tiles sit 12 pt in on each side,
+/// with 16 pt between columns and 8 pt between rows. The picture's 4 pt rim sits outside its 13 pt inset.
 enum MediaGridMetrics {
     static let gap: CGFloat = 16
     static let inset: CGFloat = 12
     static let trailing: CGFloat = 13
     static let rowGap: CGFloat = 8
-    static func tile(width: CGFloat) -> CGFloat { max(60, ((width - inset - trailing - gap) / 2).rounded(.down)) }
+    static let bottomPadding: CGFloat = 4
+    /// The Media scroll area starts on the rail's divider, one point to the left of the list.
+    static let viewportOffset: CGFloat = 1
+    static func tile(width: CGFloat, trailing: CGFloat = MediaGridMetrics.trailing) -> CGFloat {
+        max(60, ((width - inset - trailing - gap) / 2).rounded(.down))
+    }
     static func rowHeight(width: CGFloat) -> CGFloat { tile(width: width) + rowGap }
+    static func mediaTile(width: CGFloat) -> CGFloat { tile(width: width.rounded(), trailing: inset) }
     /// The thumbnail's pixel size to ask for.
     static let tile: CGFloat = 138
-    static let padding: CGFloat = 12
+    static let padding: CGFloat = 13
     static let frame: CGFloat = 4
+    static let rimRadius: CGFloat = 2
 }
 
 final class MediaRowCell: NSView {
@@ -123,43 +171,53 @@ final class MediaRowCell: NSView {
     override func layout() {
         super.layout()
         let m = MediaGridMetrics.self
-        let w = m.tile(width: bounds.width)
+        // Use the viewport's width, as the row-height delegate does. AppKit can inset the cell by a fraction of a point.
+        let w = m.mediaTile(width: enclosingScrollView?.bounds.width ?? bounds.width)
         for (i, t) in tiles.enumerated() {
             t.frame = NSRect(x: m.inset + CGFloat(i) * (w + m.gap), y: 0, width: w, height: w)
         }
     }
+
+    func thumbnailFrame(for file: MediaLibrary.File) -> NSRect? {
+        tiles.lazy.compactMap { $0.thumbnailFrame(for: file) }.first
+    }
 }
 
 final class MediaTile: NSView, NSDraggingSource {
+    private static let hoverScale: CGFloat = 1.05
+
+    static func hoverOverhang(side: CGFloat) -> CGFloat { (side * (hoverScale - 1) / 2).rounded(.up) + 1 }
+
     var open: (MediaLibrary.File, NSRect?) -> Void = { _, _ in }
     var contextMenu: (MediaLibrary.File) -> NSMenu? = { _ in nil }
 
     override func menu(for event: NSEvent) -> NSMenu? { file.flatMap(contextMenu) }
     private var file: MediaLibrary.File?
     private var ink: NSColor = .white
+    private let rim = CALayer()
     private let picture = CALayer()
     /// Arc marks a video with a white ▶ over its picture.
     private let play = NSImageView()
-    private var hovering = false { didSet { refresh() } }
+    private var hovering = false { didSet { if hovering != oldValue { refresh(animated: true) } } }
     private var downAt: NSPoint?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = 10
+        layer?.cornerRadius = 12
         layer?.cornerCurve = .continuous
-        picture.borderColor = NSColor.white.cgColor
-        picture.borderWidth = MediaGridMetrics.frame
-        picture.backgroundColor = NSColor.white.cgColor
-        picture.contentsGravity = .resizeAspectFill
-        picture.masksToBounds = false
-        picture.shadowColor = NSColor.black.cgColor
-        picture.shadowOpacity = 0.18
-        picture.shadowRadius = 3
-        picture.shadowOffset = CGSize(width: 0, height: -1)
+        // The rim sits outside the fitted picture, so it leaves the whole thumbnail visible.
+        rim.backgroundColor = NSColor.white.cgColor
+        rim.cornerRadius = MediaGridMetrics.rimRadius
+        rim.shadowColor = NSColor.black.cgColor
+        rim.shadowOpacity = 0.18
+        rim.shadowRadius = 3
+        rim.shadowOffset = CGSize(width: 0, height: -1)
+        layer?.addSublayer(rim)
+        picture.contentsGravity = .resizeAspect
         layer?.addSublayer(picture)
-        play.image = NSImage(systemSymbolName: "play.fill", accessibilityDescription: "Video")?
-            .withSymbolConfiguration(.init(pointSize: 22, weight: .regular))
+        play.image = NSImage(systemSymbolName: "play.fill", accessibilityDescription: L10n.tr("Video"))?
+            .withSymbolConfiguration(.init(pointSize: 24, weight: .regular))
         play.contentTintColor = .white
         play.imageScaling = .scaleNone
         play.wantsLayer = true
@@ -177,7 +235,7 @@ final class MediaTile: NSView, NSDraggingSource {
         toolTip = file.name
         guard file != self.file else { refresh(); return }
         self.file = file
-        play.isHidden = !["mov", "mp4", "m4v"].contains((file.path as NSString).pathExtension.lowercased())
+        play.isHidden = !MediaLibrary.isVideo(file.path)
         picture.contents = nil
         if let image = MediaScanner.shared.thumbnail(file, size: MediaGridMetrics.tile, done: { [weak self] image in
             guard self?.file == file else { return }
@@ -190,8 +248,39 @@ final class MediaTile: NSView, NSDraggingSource {
         needsLayout = true
     }
 
-    private func refresh() {
-        layer?.backgroundColor = ink.withAlphaComponent(hovering ? 0.08 : 0.04).cgColor
+    private func refresh(animated: Bool = false) {
+        guard let layer else { return }
+        let fill = ink.withAlphaComponent(hovering ? 0.13 : 0.04).cgColor
+        let current = layer.presentation()
+        if animated && !ReduceMotion.isOn {
+            let tint = CABasicAnimation(keyPath: "backgroundColor")
+            tint.fromValue = current?.backgroundColor ?? layer.backgroundColor
+            tint.toValue = fill
+            tint.duration = EaselTileHover.duration
+            tint.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(tint, forKey: "media-hover-tint")
+
+            // Scale about the middle without moving AppKit's layer anchor or the tile's hit target.
+            let s = hovering ? Self.hoverScale : 1
+            let x = bounds.width * (0.5 - layer.anchorPoint.x) * (1 - s)
+            let y = bounds.height * (0.5 - layer.anchorPoint.y) * (1 - s)
+            let scale = CABasicAnimation(keyPath: "transform")
+            scale.fromValue = NSValue(caTransform3D: current?.transform ?? CATransform3DIdentity)
+            scale.toValue = NSValue(caTransform3D: CATransform3DScale(CATransform3DMakeTranslation(x, y, 0), s, s, 1))
+            scale.duration = EaselTileHover.duration
+            scale.timingFunction = tint.timingFunction
+            scale.fillMode = .forwards
+            scale.isRemovedOnCompletion = !hovering
+            layer.add(scale, forKey: "media-hover-scale")
+        } else if animated {
+            layer.removeAnimation(forKey: "media-hover-tint")
+            layer.removeAnimation(forKey: "media-hover-scale")
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.zPosition = hovering ? 1 : 0
+        layer.backgroundColor = fill
+        CATransaction.commit()
     }
 
     override func layout() {
@@ -204,7 +293,9 @@ final class MediaTile: NSView, NSDraggingSource {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         picture.frame = NSRect(x: box.midX - w / 2, y: box.midY - h / 2, width: w, height: h)
-        picture.shadowPath = CGPath(rect: picture.bounds, transform: nil)
+        rim.frame = picture.frame.insetBy(dx: -MediaGridMetrics.frame, dy: -MediaGridMetrics.frame)
+        rim.shadowPath = CGPath(roundedRect: rim.bounds, cornerWidth: MediaGridMetrics.rimRadius,
+                                cornerHeight: MediaGridMetrics.rimRadius, transform: nil)
         CATransaction.commit()
         play.frame = NSRect(x: box.midX - 16, y: box.midY - 16, width: 32, height: 32)
     }
@@ -232,11 +323,27 @@ final class MediaTile: NSView, NSDraggingSource {
     override func mouseUp(with event: NSEvent) {
         defer { downAt = nil }
         guard downAt != nil, let file, bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
-        open(file, window.map { $0.convertToScreen(convert(picture.frame, to: nil)) })
+        let frame = picture.frame
+        let scale = layer?.presentation()?.transform.m11 ?? 1
+        let thumb = NSRect(x: bounds.midX + (frame.minX - bounds.midX) * scale,
+                           y: bounds.midY + (frame.minY - bounds.midY) * scale,
+                           width: frame.width * scale, height: frame.height * scale)
+        open(file, window.map { $0.convertToScreen(convert(thumb, to: nil)) })
     }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
         context == .outsideApplication ? .copy : [.copy, .generic]
+    }
+
+    func thumbnailFrame(for file: MediaLibrary.File) -> NSRect? {
+        guard self.file == file, !isHiddenOrHasHiddenAncestor, let window, visibleRect.intersects(picture.frame) else { return nil }
+        var rect = picture.frame
+        if let layer = layer?.presentation() {
+            let x = bounds.minX + layer.anchorPoint.x * bounds.width
+            let y = bounds.minY + layer.anchorPoint.y * bounds.height
+            rect = rect.offsetBy(dx: -x, dy: -y).applying(layer.affineTransform()).offsetBy(dx: x, dy: y)
+        }
+        return window.convertToScreen(convert(rect, to: nil))
     }
 }
 
@@ -252,12 +359,12 @@ struct MediaOptInCard: View {
                 .font(.system(size: 28, weight: .medium))
                 .foregroundStyle(Color(red: 0.55, green: 0.47, blue: 0.93))
                 .padding(.top, 4)
-            Text("Your Media in the Library").font(.system(size: 13, weight: .semibold))
-            Text("Quickly grab screenshots, images, and videos from your computer by showing them in the Cra Library!")
+            Text(L10n.tr("Your Media in the Library")).font(.system(size: 13, weight: .semibold))
+            Text(L10n.tr("Quickly grab screenshots, images, and videos from your computer by showing them in the Cra Library!"))
                 .font(.system(size: 11.5)).multilineTextAlignment(.center).foregroundStyle(.primary.opacity(0.8))
                 .fixedSize(horizontal: false, vertical: true)
             Button(action: show) {
-                Text("Show Media").font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
+                Text(L10n.tr("Show Media")).font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
                     .frame(maxWidth: .infinity).frame(height: 32)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(LinearGradient(colors: [Color(red: 0.85, green: 0.55, blue: 0.80), Color(red: 0.40, green: 0.42, blue: 0.95)],
@@ -267,7 +374,7 @@ struct MediaOptInCard: View {
             .padding(.top, 4)
             HStack(alignment: .top, spacing: 4) {
                 Image(systemName: "lock.fill").font(.system(size: 8))
-                Text("Media never leaves your computer and is not viewable by anyone but you.").font(.system(size: 10))
+                Text(L10n.tr("Media never leaves your computer and is not viewable by anyone but you.")).font(.system(size: 10))
             }
             .foregroundStyle(.secondary)
         }
@@ -293,10 +400,7 @@ enum MediaMenu {
             MenuItems.add(m, action.title(isVideo: video)) {
                 switch action {
                 case .copy:
-                    NSPasteboard.general.clearContents()
-                    var objects: [NSPasteboardWriting] = [url as NSURL]
-                    if !video, let image = NSImage(contentsOf: url) { objects.insert(image, at: 0) }
-                    NSPasteboard.general.writeObjects(objects)
+                    FileCopy.put(url, on: AppDelegate.pasteboard)
                 case .sendMessage: NSSharingService(named: .composeMessage)?.perform(withItems: [url])
                 case .airDrop: NSSharingService(named: .sendViaAirDrop)?.perform(withItems: [url])
                 case .showInFinder: NSWorkspace.shared.activateFileViewerSelecting([url])

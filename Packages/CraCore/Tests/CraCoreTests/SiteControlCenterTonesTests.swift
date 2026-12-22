@@ -5,7 +5,7 @@ import Testing
 /// over arc.net): its switch circles and pinned badge are the space's colour where Cra's were near-black and grey,
 /// and its action buttons carry a hairline Cra's barely showed (#1215).
 struct SiteControlCenterTonesTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1215"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1215"))
     func aLightPopoversCirclesAreTheSpacesColour() throws {
         // Arc's default theme colour: its shaded tone is the reporter's #2D4AFC (Display P3 read as sRGB, which
         // clips Arc's out-of-gamut blue).
@@ -23,7 +23,7 @@ struct SiteControlCenterTonesTests {
 
     /// The footer's Secure pill and "…" on a dark popover are Arc's 4 % white over the popover, both alike: over the
     /// popover's 86 and 45 in giladgd's capture that reads 93 and 52, as Arc's do, within a level or two.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1769"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1769"))
     func theDarkFootersButtonsAreFourPercentWhite() {
         func over(_ bg: Double, _ white: Double) -> Double { bg + white * (255 - bg) }
         #expect(abs(over(86, SiteControlCenterTones.darkFooterWhite) - 93) <= 1)

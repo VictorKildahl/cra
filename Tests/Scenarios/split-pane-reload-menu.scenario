@@ -26,12 +26,15 @@ expect-log pane reload menu focused: menu=.*Refresh \(Ignore Cache\).*Clear Cook
 cra://debug?paneReloadMenu=back&pane=1
 expect-log pane reload menu back: menu=.*Refresh \(Ignore Cache\).* focused=1 page=1$
 
-# Arc's rows only, in and out of Developer Mode (#1733, Victor 15 Dec: "do what Arc does"): Clear Cookies and Refresh
+# Arc’s rows on the regular toolbar (#1733, Victor 15 Dec: "do what Arc does"): Clear Cookies and Refresh
 # is the one clear row, with no Clear Cache or Clear Site Data row after it.
 # scenario.sh starts 127.0.0.1 with Developer Mode turned off, as after ⌃D.
 cra://debug?paneReloadMenu=plain&pane=1
 expect-log pane reload menu plain: menu=.*Refresh \(Ignore Cache\) \| - \| Clear Cookies and Refresh \| - \| .* focused=1 page=1$
 cra://action/toggleDeveloperMode
 wait 1
+# Both panes use the same site. Its developer toolbar replaces Reload (#2387).
+cra://debug?paneBars=developer
+expect-log pane bars developer: bar=40 page=40 \| bar=40 page=40$
 cra://debug?paneReloadMenu=developer&pane=1
-expect-log pane reload menu developer: menu=.*Refresh \(Ignore Cache\) \| - \| Clear Cookies and Refresh \| - \| .* focused=1 page=1$
+expect-log pane reload menu developer: menu=none focused=1 page=1$

@@ -11,9 +11,10 @@ public enum MCPProtocol {
         let bidi: ClosedRange<UInt32> = 0x202A...0x202E, isolates: ClosedRange<UInt32> = 0x2066...0x2069
         var scalars = String.UnicodeScalarView()
         for scalar in text.unicodeScalars {
+            let value = scalar.value
             if scalar.properties.generalCategory == .control || scalar == "\u{2028}" || scalar == "\u{2029}" {
                 scalars.append(" ")
-            } else if !bidi.contains(scalar.value) && !isolates.contains(scalar.value) {
+            } else if !bidi.contains(value) && !isolates.contains(value) && value != 0x061C && value != 0x200E && value != 0x200F {
                 scalars.append(scalar)
             }
         }
@@ -22,13 +23,28 @@ public enum MCPProtocol {
 
     /// The most a string argument holds (tools with their own, smaller limits say so in their schema).
     public static let stringLimit = 100_000
+    /// Maximum UTF-8 bytes accepted for `site_notes` text (matches `MCPSiteNotes.limit`).
+    public static let siteNotesLimit = 8192
+    /// Maximum UTF-8 bytes accepted for `page_network` `urlFilter` (matches `MCPNetworkLog.maxURLFilterBytes`).
+    public static let networkURLFilterLimit = 512
     /// A tabId that names no tab agents may use: a closed tab and one in a profile closed to agents read the same
     /// (Discussion #1183), so the words don't tell them apart.
     public static let unknownTab = "No tab with that tabId is open to agents. tabs_list shows the ones they can use."
-    /// The answer to a line over messageLimit, before the connection closes.
+    /// The answer to a line over messageLimit; MCPLines skips the oversized line and keeps the connection open.
     public static let oversizeMessage = "The message is over 1 MB, more than Cra reads at once, so nothing in it ran. Send long text in parts."
     public static let version = "2025-11-25"
     public static let inputTools: Set<String> = ["page_click", "page_type", "page_fill", "page_press", "page_hover", "page_scroll", "page_select", "page_drag", "page_upload"]
+    public static let waitDefaultTimeoutMs = 10_000
+    public static let waitTimeoutLimitMs = 30_000
+    public static let waitResponseTimeout: Double = 45
+
+    public static func clampedWaitTimeoutMs(_ requested: Int?) -> Int {
+        min(waitTimeoutLimitMs, max(0, requested ?? waitDefaultTimeoutMs))
+    }
+
+    public static func requiresOpenPeer(_ name: String) -> Bool {
+        inputTools.contains(name) || name == "page_wait"
+    }
     public static let readTools: Set<String> = ["tabs_list", "tabs_search", "page_read", "page_snapshot", "page_wait", "page_screenshot", "download_status", "page_console", "page_network", "page_styles", "history_search"]
     /// Input tools whose result says what the action changed (MCPChanges), unless changes=false.
     public static let changeTools: Set<String> = ["page_click", "page_type", "page_fill", "page_press", "page_select", "page_drag", "page_upload"]
@@ -67,45 +83,47 @@ public enum MCPProtocol {
         return nil
     }
     public static let tools: [[String: Any]] = [
-        tool("tabs_list", "List the user's tabs in sidebar order (space, section, folder) with stable IDs, plus this connection's windowless pages. active marks the tab on screen in the window the user last used; selected marks each window's shown tab; dialog shows an open alert/confirm/prompt.", [:], []),
-        tool("tabs_search", "Search open tabs by all query words across title and URL. Optional exact, case-insensitive space, folder and section filters. Results keep sidebar order; limit defaults to 50 and is capped at 200.", ["query": "string", "space": "string", "folder": "string", "section": "string", "limit": "integer"], ["query"]),
-        tool("tab_open", "Open an HTTP(S) page in the sidebar of the current space, or of the space named by space (names in tabs_list), signed in like any tab. By default it opens like a ⌘-clicked link: loading in the background, not selected, without taking the user's screen. splitWith (a tabId from tabs_list) creates or extends a split beside that tab; the new pane inherits its space, and the returned tabId works with page tools. If the target is currently visible in a window, select=true is required before its view changes. select=true focuses the new tab or pane; activate=true brings Cra to the front. windowless=true instead makes a hidden page outside the sidebar (max eight per connection, 24 in all) that closes on disconnect and has no extensions; it cannot be combined with splitWith. It is 1280x800 unless width and height say otherwise (deviceScaleFactor, mobile=true and colorScheme emulate a phone or light/dark appearance; page_viewport changes them later), and clean=true opens it in an empty profile of this connection's own (no cookies, storage or extensions of the user's) instead of a space's. handoffCapable=true (with windowless=true, without clean=true) creates a live background page eligible for same-document user handoff via tab_handoff. captureNetwork=true starts network capture before loading so requests from the initial load are logged for page_network (default false; unavailable on sites that open in Safari's engine). If the user turned on Show what agents do in Settings, the page opens as a selected sidebar tab whatever windowless and select say (not with clean=true), and the reply carries shownToUser. Returns tabId; with splitWith, also splitId and paneTabIds.", ["url": "string", "space": "string", "splitWith": "string", "windowless": "boolean", "handoffCapable": "boolean", "select": "boolean", "activate": "boolean", "width": "integer", "height": "integer", "deviceScaleFactor": "number", "mobile": "boolean", "colorScheme": "string", "clean": "boolean", "captureNetwork": "boolean"], ["url"]),
-        tool("page_viewport", "Set the size and color scheme a windowless page this connection opened lays out with, as a responsive test does: width and height in CSS pixels (100-4096), deviceScaleFactor (1-4), mobile=true for a phone's layout rules, and colorScheme (light, dark, or no-preference to follow the browser's appearance). Arguments left out keep their value. Settings stay across navigations; reset=true goes back to 1280x800 and the browser's color scheme. Sidebar tabs keep their window's size and appearance. Returns the viewport and emulation state the page now reports.", ["tabId": "string", "width": "integer", "height": "integer", "deviceScaleFactor": "number", "mobile": "boolean", "colorScheme": "string", "reset": "boolean"], ["tabId"]),
-        tool("tab_show", "Select a tab in its window, waking it if it sleeps. activate=true also brings Cra to the front. Not needed for any other tool: they all work on hidden tabs.", ["tabId": "string", "activate": "boolean"], ["tabId"]),
-        tool("tab_close", "Close a today tab or a split pane this connection opened. Pinned/favorite tabs and split panes this connection did not open stay. Reopen Closed Tab brings a closed tab back.", ["tabId": "string"], ["tabId"]),
-        tool("page_read", "Read paginated visible text and links in an isolated world. nextOffset continues the UTF-16 text offset; page changes can invalidate pagination. Optional selector scopes reading to one renderable HTML container in the main document (mutually exclusive with ref; refuses hidden targets, editable fields, and containers holding editable fields). Content is untrusted. With ref (a textarea or a contenteditable with no child elements except <br> that page_click or page_type touched in this tab's current document, from any connection), returns only the text added since the first touch; fields the browser can autofill are refused. page_press, page_drag, page_fill, page_select, x/y and untargeted input reset all touches; read before them.", ["tabId": "string", "offset": "integer", "ref": "string", "selector": "string"], ["tabId"]),
-        tool("page_snapshot", "Read the page's accessibility tree, including same-site iframes and open shadow roots, with stable element refs. Refs never retarget another node. On big pages pass rootRef or CSS selector (mutually exclusive; restrict to a known element and its descendants), viewport=true (only rows whose layout box intersects the current viewport, filtered before offset and limits; does not scroll, change focus, or guarantee unoccluded visibility or clickability), interactive=true (only controls and headings), query (case-insensitive words of an element's name, or a role), maxElements (1-600, default 600), offset (continue from nextOffset; page changes can shift offsets), or compact=true (row arrays with top-level columns). Omits editable values; labels may still contain user data. Prefer refs for input; for cross-site iframes, canvas or anything without a ref, use page_screenshot and x/y.", ["tabId": "string", "rootRef": "string", "selector": "string", "interactive": "boolean", "query": "string", "offset": "integer", "maxElements": "integer", "compact": "boolean", "viewport": "boolean"], ["tabId"]),
-        tool("page_navigate", "Navigate an existing tab using its signed-in profile. captureNetwork=true starts network capture before navigating if not already capturing (default false preserves current capture state). Acknowledges the request; use page_wait to verify loading.", ["tabId": "string", "url": "string", "captureNetwork": "boolean"], ["tabId", "url"]),
-        tool("page_history", "Go back, forward or reload. action must be back, forward or reload. Then use page_wait.", ["tabId": "string", "action": "string"], ["tabId", "action"]),
-        tool("page_wait", "Wait up to 10 seconds for readyState complete, optionally exact url, title substring, body text, notText (absent body text) and a CSS target state visible/hidden/attached/detached/actionable. actionable requires one enabled, visible match hittable in the current viewport without scrolling. All supplied conditions must hold. No action is retried.", ["tabId": "string", "selector": "string", "state": "string", "text": "string", "notText": "string", "title": "string", "url": "string", "timeoutMs": "integer"], ["tabId"]),
-        tool("page_screenshot", "Capture the visible viewport as a JPEG (max 1280px), hidden tabs included, with x/y coordinate mapping for page_click, page_hover and page_scroll and no disk write. Optional fullPage captures the whole document; ref (including same-site iframes and open shadow roots) or selector captures one element; format chooses jpeg or png. By default images come back inline at most 1280px on their longest side; nativeResolution=true opts into unscaled native backing pixels (defaulting format to png, bounded by 16,384 px / 16 MP and the inline payload limit). Only viewport screenshots update x/y coordinates.", ["tabId": "string", "fullPage": "boolean", "ref": "string", "selector": "string", "format": "string", "nativeResolution": "boolean"], ["tabId"]),
-        tool("page_pdf", "Print the page to a new private PDF in this profile's mcp-exports folder. Returns path and size. Never overwrites an existing file.", ["tabId": "string"], ["tabId"]),
-        tool("page_evaluate", "Evaluate JavaScript for inspection or advanced scripting. Use native input tools for interactions, never JS clicks or value assignment.", ["tabId": "string", "expression": "string"], ["tabId", "expression"]),
-        tool("page_click", "Click with Chromium mouse events. The result lists what changed (URL, title, interactive elements added, changed or removed with their refs, form posts), so another snapshot is rarely needed: a ref or CSS selector (checked for being visible and uncovered), or x/y from page_screenshot (anything: iframes, canvas, custom widgets). button left/right/middle, clickCount 2 for a double click, modifiers like Meta or Shift+Alt.", point.merging(["button": "string", "clickCount": "integer", "modifiers": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
-        tool("page_hover", "Move the pointer to a ref, selector or x/y without clicking (opens hover menus and tooltips).", point.merging(["humanize": "boolean"]) { _, v in v }, ["tabId"]),
-        tool("page_scroll", "Scroll with real wheel events at a ref, selector or x/y (default: the middle of the viewport). dy and dx are -2000 to 2000 pixels; at least one nonzero.", point.merging(["dy": "integer", "dx": "integer", "humanize": "boolean"]) { _, v in v }, ["tabId"]),
-        tool("page_type", "Type text with Chromium keyboard events. With a ref or selector it clicks the field when it hasn't focus. A ref or selector on a touched field types at the end. Without one it types wherever focus is, which covers rich editors (Gmail, Docs, Slack, Notion) and fields inside iframes. Up to 20,000 characters: up to 100 go in key by key, longer text as one committed insertion. \\n presses Enter.", target.merging(["text": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "text"]),
-        tool("page_fill", "Replace a field's or editor's content: click, Select All, Backspace, then type. Date, time, month, week, colour and range inputs take their value directly (2026-11-09, 14:30 or 2:30 PM, 2026-11, 2026-W45, #3b82f6, 40). Empty text clears. Up to 20,000 characters. Exactly one ref or selector.", target.merging(["text": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "text"]),
-        tool("page_press", "Press a key with optional modifiers (Shift, Control, Alt, Meta joined by +): Enter, Tab, Escape, arrows, Backspace, Delete, Home, End, PageUp, PageDown, Space, F1-F12, or one character, so key k with Meta is ⌘K. Editing shortcuts (⌘A, ⌘Z, ⌥⌫) run as the Mac does. Omit ref/selector to use current focus.", target.merging(["key": "string", "modifiers": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "key"]),
-        tool("page_drag", "Drag from one main-document ref/selector to a main-document targetRef or targetSelector using paced native pointer or HTML drag events. Both targets must be visible in the viewport. Or give path instead: 2–200 {x, y} points of the last page_screenshot, pressed at the first, moved through each and released at the last (a stroke on a canvas, a slider, a map). No local file drag; use page_upload.", target.merging(["targetRef": "string", "targetSelector": "string", "path": "array"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
-        tool("page_upload", "Select 1–8 absolute local regular files in a file input using Chromium, not JavaScript. Pass the input's ref/selector, or its uploader's button, label, drop zone or component host: a hidden input behind it is found, in open shadow roots and same-site iframes too. Text without a ref (a label in a shadow root) works by x/y from page_screenshot. Files are privately staged: 16 MiB each, 64 MiB per tab; the file itself cannot be a symlink. Does not submit the form.", point.merging(["paths": "array", "changes": "boolean"]) { _, v in v }, ["tabId", "paths"]),
-        tool("page_download", "Download an HTTP(S) URL through a windowless tab's signed-in Chromium session (tab_open windowless=true). Returns downloadId; poll download_status. One active download per tab, 64 MiB and 60 seconds maximum; eight downloads per tab. Completed private files persist after disconnect.", ["tabId": "string", "url": "string"], ["tabId", "url"]),
-        tool("download_status", "Inspect a windowless tab's download. Only completed files expose a local path; failed/cancelled partial files are removed.", ["tabId": "string", "downloadId": "string"], ["tabId", "downloadId"]),
-        tool("download_cancel", "Cancel a windowless tab's active download and remove its partial file. Completed downloads are retained.", ["tabId": "string", "downloadId": "string"], ["tabId", "downloadId"]),
-        tool("page_select", "Choose an option by value or visible label. A <select> uses real focus and type-ahead. A custom dropdown (combobox, typeahead, a button that opens a listbox) is opened or typed into, then its matching option clicked. Exactly one ref or selector.", target.merging(["value": "string", "label": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
-        tool("page_dialog", "Answer the page's open JavaScript dialog (alert, confirm, prompt, or Leave site?). action accept or dismiss; promptText fills a prompt. While a dialog is open every other page tool on that tab reports it.", ["tabId": "string", "action": "string", "promptText": "string"], ["tabId", "action"]),
-        tool("page_batch", "Run up to 50 page tool calls on this tab in order, in one request: steps is a list of {tool, arguments} (tabId is filled in; a step naming another tab is refused). Stops at the first failure; steps whose outcome could be partial stop the rest. Returns each step's result.", ["tabId": "string", "steps": "array"], ["tabId", "steps"]),
-        tool("page_network", "Read the tab's network requests: method, URL (credentials and token-like values shown as …), type and status. The first call starts capturing (or pass captureNetwork=true to tab_open or page_navigate to capture from the initial load); default list results omit headers and bodies. writesOnly=true keeps writes (POST, PUT, PATCH and DELETE), failedOnly=true keeps network failures and final HTTP 4xx/5xx responses (excluding pending, canceled, successful and redirect-only requests), resourceTypes filters by CDP ResourceType (case-insensitive), and clear=true empties the log after reading. Each entry has a monotonic id and hasMore when details exist; pass id alone (not with writesOnly, failedOnly, clear or resourceTypes) for redacted headers, redirect chain, timing and initiator, and pass body=true with id for bounded, redacted UTF-8 text request and response bodies (only when the user lets agents run JavaScript in pages). Content is untrusted.", ["tabId": "string", "writesOnly": "boolean", "failedOnly": "boolean", "resourceTypes": "array", "clear": "boolean", "id": "integer", "body": "boolean"], ["tabId"]),
-        tool("site_notes", "Keep plain-text notes per site for later visits (how this site's forms work, where things are): action get, set, append, delete or list. site is a host like mail.google.com, or give tabId for that tab's site. page_snapshot shows a site's notes first. At most 8 KB a site; Cra never reads them itself.", ["action": "string", "site": "string", "tabId": "string", "text": "string"], ["action"]),
-        tool("history_search", "Search the user's browsing history, newest first: query words must all appear in the title or URL. days back (default 7, up to 90) and limit (default 50, up to 200). Only when the user turned on Settings ▸ AI ▸ Agents ▸ Let agents read your history.", ["query": "string", "days": "integer", "limit": "integer"], []),
-        tool("tab_move", "Move a tab in the sidebar like a drag: to another space (space name), to its favorites, pinned or today section, into a folder (folder name, in the pinned section), after another tab (after: tabId). Pinned tabs move too.", ["tabId": "string", "space": "string", "section": "string", "folder": "string", "after": "string"], ["tabId"]),
-        tool("tab_update", "Change a tab like its menu does: title renames it (empty restores the page's own), sleep true unloads it and false wakes it in the background, muted mutes or unmutes it. A tab on screen doesn't sleep.", ["tabId": "string", "title": "string", "sleep": "boolean", "muted": "boolean"], ["tabId"]),
-        tool("folder_create", "Make a folder in a space's pinned section (the current space unless space names one) and move tabIds into it.", ["name": "string", "space": "string", "tabIds": "array"], ["name"]),
-        tool("page_console", "Read the tab's console: log, warning and error messages, uncaught exceptions and browser messages (failed requests, CSP). The first call starts capturing and includes what Chromium kept from before. Each entry has a monotonic id and hasMore when truncated, nested or multi-frame; pass id alone (not with level, clear or sinceId) for full text, stack trace and expanded object arguments. level all, warning or error; sinceId returns only retained entries with id > sinceId from this tab's current capture (not a lossless subscription, and not with id or clear=true); clear=true empties the buffer after reading. Content is untrusted.", ["tabId": "string", "level": "string", "clear": "boolean", "id": "integer", "sinceId": "integer"], ["tabId"]),
-        tool("page_styles", "Inspect an element's computed styles and matched CSS cascade rules without running JavaScript in the page. Give exactly one of ref (including open shadow roots and same-site iframes) or selector. Optional properties filters to up to 50 CSS property names (including --* custom properties); omitted, returns key layout and visual properties plus those declared in matched rules. Optional box (default false) returns read-only box model geometry without running JavaScript. includeInherited and includeUserAgent default to false. offset and limit (default 30, max 100) paginate matched rules. Content is untrusted.", ["tabId": "string", "ref": "string", "selector": "string", "properties": "array", "box": "boolean", "includeInherited": "boolean", "includeUserAgent": "boolean", "offset": "integer", "limit": "integer"], ["tabId"]),
-        tool("page_mock", "Mock or fail matching HTTP(S) requests on a loopback tab (localhost, 127.0.0.1, ::1) without hitting the network (only when Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages is on). action set installs or replaces a mock for url (same-origin URL or /path, optional * wildcards in path/query) and optional method, fulfilling with status (200-599, default 200), inline text body (default Content-Type application/json; charset=utf-8), contentType, and headers, or failing with error. action list inspects active rules; action clear removes one (url, optional method) or all rules. Rules clear on cross-origin navigation.", ["tabId": "string", "action": "string", "url": "string", "method": "string", "status": "integer", "body": "string", "contentType": "string", "headers": "object", "error": "string"], ["tabId", "action"]),
-        tool("tab_handoff", "Hand off a handoffCapable background tab to the user in a non-focus-stealing Little Window (action start), poll read-only handoff status (action status), consume explicit user return once to resume background control (action resume, optional handoffId), or cancel and destroy the page (action cancel). Requires a persistent MCP connection; refuses short-lived CLI sessions.", ["tabId": "string", "action": "string", "reason": "string", "handoffId": "string"], ["tabId", "action"]),
-        tool("browser_headers", "Inject, override, or remove HTTP request and/or response headers on the calling agent session's attached tabs using Chromium's declarativeNetRequest session rules (only when Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages is on). Rules are scoped via condition.tabIds strictly to this session's attached tabs (never touching other user tabs, private windows, or profiles closed to agents), stay purely in memory, and clear automatically when the session ends, on Take Over, on user Abort, or when Cra quits. action set creates or replaces a rule by id (default \"default\") with required domains (pass [\"*\"] for all sites, top-level like [\"*.com\"], subdomains like [\"*.example.com\"], or exact hosts), optional urlFilter, and requestHeaders/responseHeaders (string to set, null to remove). Security guardrails block transport, credential, and browser security headers (Host, Cookie, Authorization, Origin, Referer, Sec-*, Set-Cookie, Content-Security-Policy, Access-Control-Allow-*, Access-Control-Expose-Headers, X-Frame-Options, X-Content-Type-Options, Permissions-Policy, Strict-Transport-Security, Cross-Origin-*, Clear-Site-Data, Location, Refresh, etc.). Wire-level mismatches on this session's tabs and user Abort actions are reported proactively on subsequent tool calls.", ["action": "string", "id": "string", "domains": "array", "urlFilter": "string", "requestHeaders": "object", "responseHeaders": "object"], ["action"])
+        tool("tabs_list", "List tabs in sidebar order plus this connection's windowless pages. active: user's screen tab; selected: each window's shown tab; split tabs: splitId, splitPaneIndex, splitPaneCount; live children: openerTabId; dialog: JS alert/confirm/prompt (answer via page_dialog); blocker: non-JS prompt/external app (read-only).", [:], []),
+        tool("tabs_search", "Search open tabs (all query words in title/URL); exact case-insensitive filters. Sidebar order; limit default 50, max 200.", ["query": "string", "space": "string", "folder": "string", "section": "string", "limit": "integer"], ["query"]),
+        tool("tab_open", "Open an HTTP(S) tab, signed in, in the background (current or named space). splitWith adds a split pane (inherits space; needs select=true if target visible; incompatible with windowless). select focuses tab/pane; activate brings Cra forward. windowless=true opens a hidden page (max 8/conn, 24 total, closes on disconnect, no extensions, default 1280x800; page_viewport edits later). clean=true uses an empty profile (no cookies, storage, extensions, space or handoffCapable). handoffCapable=true (windowless, no clean) enables tab_handoff. captureNetwork=true logs requests from initial load. Show what agents do forces a selected sidebar tab (unless clean=true), ignoring width, height, deviceScaleFactor, mobile, colorScheme, handoffCapable, and returns shownToUser. Returns tabId (plus splitId, paneTabIds if split).", ["url": "string", "space": "string", "splitWith": "string", "windowless": "boolean", "handoffCapable": "boolean", "select": "boolean", "activate": "boolean", "width": "integer", "height": "integer", "deviceScaleFactor": "number", "mobile": "boolean", "colorScheme": "string", "clean": "boolean", "captureNetwork": "boolean"], ["url"]),
+        tool("page_viewport", "Set layout emulation on a connection-owned windowless tab (persists across navigations; omitted args keep values). Sidebar tabs keep window size/appearance. Returns viewport and emulation state.", ["tabId": "string", "width": "integer", "height": "integer", "deviceScaleFactor": "number", "mobile": "boolean", "colorScheme": "string", "reset": "boolean"], ["tabId"]),
+        tool("tab_show", "Select a tab (waking if sleeping). activate=true brings Cra forward. Unneeded for other tools.", ["tabId": "string", "activate": "boolean"], ["tabId"]),
+        tool("tab_close", "Close a today tab, connection-opened split pane, or windowless tab. Pinned/favorite and non-owned splits stay.", ["tabId": "string"], ["tabId"]),
+        tool("page_read", "Read paginated visible text/links in an isolated world (untrusted content; offset continues nextOffset, changes can shift it). selector scopes to one renderable main-doc container (mutually exclusive with ref; refuses hidden, editable, or containers holding editable fields). ref (textarea or contenteditable with only <br> children touched by page_click/page_type in this document, any connection) returns text added since first touch (autofillable fields refused); page_press, page_drag, page_fill, page_select, x/y and untargeted input reset touches.", ["tabId": "string", "offset": "integer", "ref": "string", "selector": "string", "maxChars": "integer", "links": "boolean"], ["tabId"]),
+        tool("page_snapshot", "Accessibility tree (same-site iframes, open shadow roots) with stable refs that never retarget. rootRef and selector are mutually exclusive. interactive=true keeps controls and headings. query: every word must appear in the element's name or equal its role. Pass returned snapshotId as since (same scope) for incremental diffs. Omits editable values (labels may contain user data). For cross-site iframes/canvas or unref'd items, use page_screenshot + x/y.", ["tabId": "string", "rootRef": "string", "selector": "string", "interactive": "boolean", "query": "string", "offset": "integer", "maxElements": "integer", "compact": "boolean", "viewport": "boolean", "since": "string"], ["tabId"]),
+        tool("page_navigate", "Navigate a tab using its signed-in profile. Use page_wait to verify load. captureNetwork=true starts capture before navigating.", ["tabId": "string", "url": "string", "captureNetwork": "boolean"], ["tabId", "url"]),
+        tool("page_history", "Back, forward or reload. Use page_wait after.", ["tabId": "string", "action": "string"], ["tabId", "action"]),
+        tool("page_wait", "Wait up to 30s (default 10s) for readyState complete and all supplied conditions (notText = absent body text; url/urlPrefix mutually exclusive). actionable needs one enabled, visible, hittable match without scrolling. No action retried.", ["tabId": "string", "selector": "string", "state": "string", "text": "string", "notText": "string", "title": "string", "url": "string", "urlPrefix": "string", "timeoutMs": "integer"], ["tabId"]),
+        tool("page_screenshot", "Capture viewport (hidden tabs ok) as inline JPEG max 1280px; no disk write unless saveToFile=true (new private mcp-exports file, bypasses 750 KB inline limit up to 32 MiB; returns path, bytes, width, height and coords). fullPage is mutually exclusive with ref/selector (same-site iframes/open shadow roots ok). nativeResolution=true defaults format to png (max 16,384 px / 16 MP). Only viewport screenshots update x/y coords for page_click, page_hover, page_scroll, page_upload, page_drag.", ["tabId": "string", "fullPage": "boolean", "ref": "string", "selector": "string", "format": "string", "nativeResolution": "boolean", "saveToFile": "boolean"], ["tabId"]),
+        tool("page_pdf", "Print page to a new private PDF in mcp-exports. Never overwrites.", ["tabId": "string"], ["tabId"]),
+        tool("page_evaluate", "Run JS for inspection/scripting. Never use JS clicks or value assignment; use input tools.", ["tabId": "string", "expression": "string"], ["tabId", "expression"]),
+        tool("page_click", "Click with Chromium mouse events (ref/selector checked visible & uncovered, or x/y for iframes/canvas). clickCount 2 double-clicks; modifiers like Meta or Shift+Alt. Returns what changed (URL, title, elements/refs, form posts).", point.merging(["button": "string", "clickCount": "integer", "modifiers": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
+        tool("page_hover", "Move pointer to ref, selector or x/y without clicking.", point.merging(["humanize": "boolean"]) { _, v in v }, ["tabId"]),
+        tool("page_scroll", "Wheel-scroll at ref, selector or x/y (default: viewport center); nonzero dy or dx.", point.merging(["dy": "integer", "dx": "integer", "humanize": "boolean"]) { _, v in v }, ["tabId"]),
+        tool("page_type", "Type text via keyboard events (clicks unfocused target; appends on touched field; no target uses focus for rich editors/iframes). <=20k chars (<=100 key-by-key); \\n presses Enter.", target.merging(["text": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "text"]),
+        tool("page_fill", "Replace field/editor content (select all, clear, type; empty clears; <=20k chars). Direct values for date, time, datetime-local, month, week, color, range. One ref or selector required.", target.merging(["text": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "text"]),
+        tool("page_press", "Press key with optional +-joined modifiers (Shift/Control/Alt/Meta): Enter, Tab, Escape, arrows, Backspace, Delete, Home, End, PageUp, PageDown, Space, F1-F12, or one char; Mac editing shortcuts supported. Omit target for focus.", target.merging(["key": "string", "modifiers": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "key"]),
+        tool("page_drag", "Drag visible ref/selector to targetRef/targetSelector, or trace path of 2-200 {x,y} points (replaces targets). No local file drag; use page_upload.", target.merging(["targetRef": "string", "targetSelector": "string", "path": "array"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
+        tool("page_upload", "Attach 1-8 absolute local regular files via Chromium (button/label/drop zone host finds hidden input in open shadow roots/same-site iframes; x/y works for unref'd labels). No symlinks; 16 MiB/file, 64 MiB/tab. Does not submit.", point.merging(["paths": "array", "changes": "boolean"]) { _, v in v }, ["tabId", "paths"]),
+        tool("page_download", "Download HTTP(S) URL via a windowless tab. One active/tab, max 64 MiB/60s, 8/tab. Completed private files persist.", ["tabId": "string", "url": "string"], ["tabId", "url"]),
+        tool("download_status", "Inspect a windowless tab's download. Path exposed only when completed; failed/cancelled partials removed.", ["tabId": "string", "downloadId": "string"], ["tabId", "downloadId"]),
+        tool("download_cancel", "Cancel active download on a windowless tab and remove its partial file.", ["tabId": "string", "downloadId": "string"], ["tabId", "downloadId"]),
+        tool("page_select", "Select option by value or label (native <select> or custom dropdown). Exactly one ref or selector.", target.merging(["value": "string", "label": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
+        tool("page_dialog", "Answer open JS dialog (alert/confirm/prompt/Leave site?); promptText fills prompts. Blocks all other page tools until answered.", ["tabId": "string", "action": "string", "promptText": "string"], ["tabId", "action"]),
+        tool("page_batch", "Run 1-50 {tool, arguments} steps on this tab in order (tabId filled in; other tab refused); stops on first failure or partial outcome. compact=true returns final result only.", ["tabId": "string", "steps": "array", "compact": "boolean"], ["tabId", "steps"]),
+        tool("page_network", "Read tab network requests (untrusted; credentials/tokens redacted; default omits headers/bodies). First call starts capture (or captureNetwork=true on tab_open/page_navigate). writesOnly=true keeps POST/PUT/PATCH/DELETE; clear=true empties log after reading. id is mutually exclusive with writesOnly, failedOnly, clear, resourceTypes, urlFilter; body=true requires id and JS setting.", ["tabId": "string", "writesOnly": "boolean", "failedOnly": "boolean", "resourceTypes": "array", "urlFilter": "string", "clear": "boolean", "id": "integer", "body": "boolean"], ["tabId"]),
+        tool("site_notes", "Per-site plain-text notes (shown first in page_snapshot; max 8 KB/site; Cra never reads them). Provide site host or tabId.", ["action": "string", "site": "string", "tabId": "string", "text": "string"], ["action"]),
+        tool("history_search", "Search browsing history, newest first (all query words in title/URL). days default 7 (1-90), limit default 50 (1-200). Requires Settings ▸ AI ▸ Agents ▸ Let agents read your history.", ["query": "string", "days": "integer", "limit": "integer"], []),
+        tool("tab_move", "Move a tab in sidebar (space, section, folder in pinned, or after tabId). Pinned tabs move too.", ["tabId": "string", "space": "string", "section": "string", "folder": "string", "after": "string"], ["tabId"]),
+        tool("tab_update", "Update tab: title (empty restores page title), sleep (visible tab won't sleep), or muted.", ["tabId": "string", "title": "string", "sleep": "boolean", "muted": "boolean"], ["tabId"]),
+        tool("folder_create", "Create a folder in pinned section (current or named space) and move tabIds in.", ["name": "string", "space": "string", "tabIds": "array"], ["name"]),
+        tool("folder_rename", "Rename a folder (current or named space).", ["folder": "string", "space": "string", "name": "string"], ["folder", "name"]),
+        tool("folder_delete", "Delete an empty folder (current or named space); moveTabsToToday=true moves its tabs to Today first. ⇧⌘T brings it back.", ["folder": "string", "space": "string", "moveTabsToToday": "boolean"], ["folder"]),
+        tool("page_console", "Read tab console (untrusted; first call starts capture including prior Chromium messages; hasMore marks truncated/nested/multi-frame entries). clear=true empties buffer after reading. id is mutually exclusive with level, clear, sinceId; sinceId incompatible with id/clear=true.", ["tabId": "string", "level": "string", "clear": "boolean", "id": "integer", "sinceId": "integer"], ["tabId"]),
+        tool("page_styles", "Inspect computed styles and matched CSS rules without running JS (untrusted). Exactly one of ref (open shadow roots/same-site iframes ok) or selector. Omitted properties returns key layout/visual and matched-rule properties.", ["tabId": "string", "ref": "string", "selector": "string", "properties": "array", "box": "boolean", "includeInherited": "boolean", "includeUserAgent": "boolean", "offset": "integer", "limit": "integer"], ["tabId"]),
+        tool("page_mock", "Mock HTTP(S) requests on loopback tabs (localhost, 127.0.0.1, ::1; requires JS setting). set installs/replaces, list inspects, clear removes one/all. error is mutually exclusive with status, body, contentType, headers. Rules clear on cross-origin navigation.", ["tabId": "string", "action": "string", "url": "string", "method": "string", "status": "integer", "body": "string", "contentType": "string", "headers": "object", "error": "string"], ["tabId", "action"]),
+        tool("tab_handoff", "Hand off a handoffCapable background tab to the user in a non-focus-stealing Little Window (start), poll status (status), wait for user return (wait, optional handoffId; timedOut=true on timeout without disconnecting), consume return once (resume, optional handoffId), or cancel and destroy (cancel). Persistent MCP only; refuses CLI.", ["tabId": "string", "action": "string", "reason": "string", "handoffId": "string", "timeoutMs": "integer"], ["tabId", "action"]),
+        tool("browser_headers", "Inject/override/remove HTTP headers via DNR session rules (requires JS setting). Scoped via condition.tabIds strictly to this session's attached tabs; in-memory, clears on disconnect, Take Over, Abort, or quit. Blocked security/credential/transport headers: Host, Cookie, Authorization, Origin, Referer, Sec-*, Set-Cookie, Content-Security-Policy, Access-Control-Allow-*, Access-Control-Expose-Headers, X-Frame-Options, X-Content-Type-Options, Permissions-Policy, Strict-Transport-Security, Cross-Origin-*, Clear-Site-Data, Location, Refresh, etc. Reports wire mismatches and Abort proactively.", ["action": "string", "id": "string", "domains": "array", "urlFilter": "string", "requestHeaders": "object", "responseHeaders": "object"], ["action"])
     ]
     private static let target = ["tabId": "string", "selector": "string", "ref": "string"]
     private static let point = target.merging(["x": "number", "y": "number"]) { _, v in v }
@@ -114,38 +132,47 @@ public enum MCPProtocol {
 
     private static func tool(_ name: String, _ description: String, _ properties: [String: String], _ required: [String]) -> [String: Any] {
         var fields: [String: [String: Any]] = properties.mapValues { ["type": $0] }
-        fields["tabId"]?["description"] = "Exact tab UUID from tabs_list or tab_open."
-        fields["splitWith"]?["description"] = "Tab UUID from tabs_list; add the new page to this tab's split, creating a split if needed."
+        fields["tabId"]?["description"] = "Tab UUID."
+        fields["splitWith"]?["description"] = "Tab UUID to split beside."
         if name == "tab_open" {
             fields["splitWith"]?["format"] = "uuid"; fields["splitWith"]?["maxLength"] = 36
-            fields["captureNetwork"]?["description"] = "Start network capture before the initial load so requests appear in page_network (default false; unavailable on Safari-engine sites)."
+            fields["captureNetwork"]?["description"] = "Capture requests before initial load (default false; no Safari engine)."
         }
         if name == "page_navigate" {
-            fields["captureNetwork"]?["description"] = "Start network capture before navigating if not already capturing (default false preserves current capture state)."
+            fields["captureNetwork"]?["description"] = "Start capture before navigating (default false keeps current state)."
         }
-        fields["ref"]?["description"] = "Stable element ref from page_snapshot in this tab and document."
-        fields["rootRef"]?["description"] = "Stable element ref from an earlier page_snapshot in this tab and document; restricts the snapshot to that node and its descendants."
-        fields["selector"]?["description"] = "CSS selector matching one element of the main document."
-        fields["x"]?["description"] = "Horizontal position in pixels of the last page_screenshot of this tab."
-        fields["y"]?["description"] = "Vertical position in pixels of the last page_screenshot of this tab."
+        fields["ref"]?["description"] = "Snapshot ref."
+        fields["rootRef"]?["description"] = "Snapshot ref to scope subtree."
+        if name == "page_wait" {
+            fields["selector"]?["description"] = "Main-doc CSS selector; actionable needs unique match, others check first."
+            fields["url"]?["description"] = "Exact location.href (mutually exclusive with urlPrefix)."
+            fields["urlPrefix"]?["description"] = "location.href prefix (mutually exclusive with url)."
+            fields["timeoutMs"]?["description"] = "Max wait ms (0-\(waitTimeoutLimitMs), default \(waitDefaultTimeoutMs))."
+        } else {
+            fields["selector"]?["description"] = "Main-doc CSS selector for one element."
+        }
+        fields["x"]?["minimum"] = 0
+        fields["x"]?["description"] = "Screenshot X px."
+        fields["y"]?["minimum"] = 0
+        fields["y"]?["description"] = "Screenshot Y px."
         if name == "page_upload" {
             fields["paths"]?["items"] = ["type": "string", "maxLength": 4096]
             fields["paths"]?["minItems"] = 1; fields["paths"]?["maxItems"] = 8
         }
         if name == "tabs_search" { fields["query"]?["maxLength"] = 256 }
         fields["targetRef"]?["maxLength"] = 100
-        fields["targetRef"]?["description"] = "Stable element ref from page_snapshot in this tab and document for the drop target."
+        fields["targetRef"]?["description"] = "Drop-target snapshot ref."
         fields["targetSelector"]?["maxLength"] = 2048
-        fields["targetSelector"]?["description"] = "CSS selector matching one drop-target element of the main document."
+        fields["targetSelector"]?["description"] = "Main-doc CSS selector for one drop target."
         fields["state"]?["enum"] = ["visible", "hidden", "attached", "detached", "actionable"]
         fields["button"]?["enum"] = ["left", "right", "middle"]
         fields["level"]?["enum"] = ["all", "warning", "error"]
         fields["format"]?["enum"] = ["jpeg", "png"]
-        fields["format"]?["description"] = "Image format: jpeg (default, or png when nativeResolution=true) or png."
-        fields["fullPage"]?["description"] = "Capture the full scrollable document instead of the visible viewport."
-        fields["nativeResolution"]?["description"] = "Capture at unscaled native backing pixels without downscaling to 1280 px (default false; defaults format to png and rejects captures over 16,384 px, 16 MP, or the inline payload limit)."
+        fields["format"]?["description"] = "jpeg (default) or png (default if nativeResolution)."
+        fields["fullPage"]?["description"] = "Capture full scrollable document."
+        fields["nativeResolution"]?["description"] = "Unscaled native pixels; defaults format to png (max 16,384 px / 16 MP; inline cap unless saveToFile)."
         if name == "tabs_search" {
-            fields["section"]?["description"] = "Optional case-insensitive section filter: favorites, pinned or today."
+            fields["section"]?["description"] = "favorites, pinned or today (case-insensitive)."
         } else {
             fields["section"]?["enum"] = ["favorites", "pinned", "today"]
         }
@@ -157,107 +184,133 @@ public enum MCPProtocol {
         }
         fields["days"]?["minimum"] = 1; fields["days"]?["maximum"] = 90
         fields["limit"]?["minimum"] = 1; fields["limit"]?["maximum"] = 200
-        fields["humanize"]?["description"] = "Paced, curved pointer paths and key timing, like a person; default instant."
-        fields["changes"]?["description"] = "false skips the report of what the action changed."
+        fields["humanize"]?["description"] = "Paced input (default instant)."
+        fields["changes"]?["description"] = "false omits change report."
+        fields["links"]?["description"] = "Include links (default true)."
+        fields["maxChars"]?["minimum"] = 2
+        fields["maxChars"]?["maximum"] = 20000
+        fields["maxChars"]?["description"] = "UTF-16 limit (default 20000)."
         if name == "page_batch" { fields["steps"]?["items"] = ["type": "object", "properties": ["tool": ["type": "string"], "arguments": ["type": "object"]], "required": ["tool"]]; fields["steps"]?["minItems"] = 1; fields["steps"]?["maxItems"] = 50 }
         if name == "page_drag" {
-            fields["path"]?["items"] = ["type": "object", "properties": ["x": ["type": "number"], "y": ["type": "number"]], "required": ["x", "y"]]
+            fields["path"]?["items"] = ["type": "object", "properties": ["x": ["type": "number", "minimum": 0], "y": ["type": "number", "minimum": 0]], "required": ["x", "y"]]
             fields["path"]?["minItems"] = 2; fields["path"]?["maxItems"] = dragPathLimit
-            fields["path"]?["description"] = "Points in pixels of the last page_screenshot of this tab, instead of ref/selector and targetRef/targetSelector."
+            fields["path"]?["description"] = "2-200 {x,y} screenshot px points (replaces targets)."
         }
         if name == "folder_create" { fields["tabIds"]?["items"] = ["type": "string"]; fields["tabIds"]?["maxItems"] = 50 }
         if name == "page_network" {
-            fields["failedOnly"]?["description"] = "Keep only requests that failed at the network layer or ended with an HTTP 4xx/5xx status (excludes pending, canceled, successful and redirect-only requests)."
+            fields["failedOnly"]?["description"] = "Network failures and final HTTP 4xx/5xx only."
             fields["resourceTypes"]?["items"] = ["type": "string", "maxLength": 32]
             fields["resourceTypes"]?["minItems"] = 1
             fields["resourceTypes"]?["maxItems"] = 20
-            fields["resourceTypes"]?["description"] = "Filter list results to matching CDP resource types (case-insensitive, e.g. Fetch, XHR, Document)."
+            fields["resourceTypes"]?["description"] = "CDP ResourceType filter (case-insensitive)."
+            fields["urlFilter"]?["maxLength"] = networkURLFilterLimit
+            fields["urlFilter"]?["description"] = "Case-insensitive URL substring."
             fields["id"]?["minimum"] = 1
             fields["id"]?["maximum"] = 1_000_000_000
-            fields["id"]?["description"] = "Monotonic request id from an earlier page_network list call; returns redacted headers, redirect chain, timing and initiator."
-            fields["body"]?["description"] = "Include bounded, redacted UTF-8 text request and response bodies (requires id; default false)."
+            fields["id"]?["description"] = "Request id for redacted headers, redirects, timing and initiator."
+            fields["body"]?["description"] = "Include redacted UTF-8 bodies (needs id, JS setting; default false)."
         }
         if name == "page_console" {
             fields["id"]?["minimum"] = 1
             fields["id"]?["maximum"] = 1_000_000_000
-            fields["id"]?["description"] = "Monotonic entry id from an earlier page_console list call; returns full text, stack trace and expanded arguments."
+            fields["id"]?["description"] = "Entry id for full text, stack and args."
             fields["sinceId"]?["minimum"] = 0
             fields["sinceId"]?["maximum"] = 1_000_000_000
-            fields["sinceId"]?["description"] = "Only return retained entries with id greater than sinceId from this tab's current capture (not a lossless subscription). Cannot be combined with id or clear=true."
+            fields["sinceId"]?["description"] = "Retained entries with id > sinceId (not lossless; not with id/clear)."
         }
         if name == "page_styles" {
             fields["properties"]?["items"] = ["type": "string", "maxLength": MCPStyles.propertyNameLimit]
             fields["properties"]?["minItems"] = 1
             fields["properties"]?["maxItems"] = MCPStyles.maxProperties
-            fields["properties"]?["description"] = "Optional CSS property names (up to 50, including --* custom properties) to filter computed styles and matched rules."
-            fields["box"]?["description"] = "Include the element's rendered box model (viewport-relative border-box x, y, width, height, plus padding, border, and margin edge widths in CSS pixels; default false)."
-            fields["includeInherited"]?["description"] = "Include inherited CSS rules from ancestor elements (default false)."
-            fields["includeUserAgent"]?["description"] = "Include browser user-agent stylesheet rules (default false)."
+            fields["properties"]?["description"] = "CSS property filter (up to 50, including --*)."
+            fields["box"]?["description"] = "Include border-box rect and edge widths px (default false)."
+            fields["includeInherited"]?["description"] = "Include inherited rules (default false)."
+            fields["includeUserAgent"]?["description"] = "Include UA rules (default false)."
             fields["limit"]?["maximum"] = MCPStyles.maxRuleLimit
-            fields["limit"]?["description"] = "Maximum matched rules to return (default 30, max 100)."
-            fields["offset"]?["description"] = "Zero-based offset into matched rules for pagination."
+            fields["limit"]?["description"] = "Max rules (default 30, max 100)."
+            fields["offset"]?["description"] = "Rule pagination offset."
         }
         if name == "page_mock" {
-            fields["action"]?["description"] = "Mock action: set, list, or clear."
+            fields["action"]?["description"] = "set, list or clear."
             fields["url"]?["maxLength"] = MCPMock.maxURLPatternBytes
-            fields["url"]?["description"] = "Same-origin loopback URL or /path (optional * wildcards in path or query); required for set, optional for clear."
+            fields["url"]?["description"] = "Same-origin URL or /path (* wildcard); req for set, opt for clear."
             fields["method"]?["enum"] = MCPMock.allowedMethods.sorted()
-            fields["method"]?["description"] = "Optional HTTP method filter (default matches any method)."
+            fields["method"]?["description"] = "HTTP method filter (default any)."
             fields["status"]?["minimum"] = 200
             fields["status"]?["maximum"] = 599
-            fields["status"]?["description"] = "HTTP response status code (200-599, default 200)."
+            fields["status"]?["description"] = "HTTP status (default 200)."
             fields["body"]?["maxLength"] = MCPMock.maxBodyBytes
-            fields["body"]?["description"] = "Inline UTF-8 response body (up to 64 KiB; omitted for 204/304)."
+            fields["body"]?["description"] = "UTF-8 body (<=64 KiB; omit on 204/304)."
             fields["contentType"]?["maxLength"] = MCPMock.maxContentTypeBytes
-            fields["contentType"]?["description"] = "Response Content-Type (defaults to application/json; charset=utf-8 when body is given)."
+            fields["contentType"]?["description"] = "Default application/json; charset=utf-8."
             fields["headers"]?["additionalProperties"] = ["type": "string"]
-            fields["headers"]?["description"] = "Up to 16 response header name/value pairs (no hop-by-hop headers, Content-Length, or Host; Location must stay same-origin or /path)."
+            fields["headers"]?["description"] = "Up to 16 headers (no hop-by-hop/Content-Length/Host; same-origin Location)."
             fields["error"]?["enum"] = MCPMock.allowedErrorReasons
-            fields["error"]?["description"] = "Network error reason to simulate instead of fulfilling (mutually exclusive with status, body, contentType, headers)."
+            fields["error"]?["description"] = "Simulate error instead of status/body/contentType/headers."
         }
         if name == "browser_headers" {
-            fields["action"]?["description"] = "Header rule action: set, list, or clear."
-            fields["id"]?["description"] = "Optional rule identifier (default \"default\" for set; optional for clear to remove a single rule instead of all)."
+            fields["action"]?["description"] = "set, list or clear."
+            fields["id"]?["maxLength"] = BrowserHeaders.maxRuleIDLength
+            fields["id"]?["description"] = "Rule id (default \"default\"; clear removes one)."
             fields["domains"]?["items"] = ["type": "string"]
+            fields["domains"]?["minItems"] = 1
             fields["domains"]?["maxItems"] = BrowserHeaders.maxDomainsPerRule
-            fields["domains"]?["description"] = "Required for action set: non-empty target domains (pass [\"*\"] for all sites, [\"*.com\"], [\"*.example.com\"], or exact hosts)."
+            fields["domains"]?["description"] = "Target domains for set ([\"*\"], [\"*.com\"], [\"*.example.com\"], exact)."
             fields["urlFilter"]?["maxLength"] = BrowserHeaders.maxURLFilterBytes
-            fields["urlFilter"]?["description"] = "Optional Chromium DNR urlFilter pattern (e.g. /api/)."
+            fields["urlFilter"]?["description"] = "DNR urlFilter (e.g. /api/)."
             fields["requestHeaders"]?["additionalProperties"] = ["type": ["string", "null"]]
-            fields["requestHeaders"]?["description"] = "Up to 16 request header edits: string value sets/overrides the header, null removes it (transport and Cookie/Authorization headers are blocked)."
+            fields["requestHeaders"]?["description"] = "Up to 16 edits (string sets, null removes; blocked security/transport/auth)."
             fields["responseHeaders"]?["additionalProperties"] = ["type": ["string", "null"]]
-            fields["responseHeaders"]?["description"] = "Up to 16 response header edits: string value sets/overrides the header, null removes it (transport and Set-Cookie headers are blocked)."
+            fields["responseHeaders"]?["description"] = "Up to 16 edits (string sets, null removes; blocked security/transport/Set-Cookie)."
         }
         for key in ["width", "height"] {
             fields[key]?["minimum"] = MCPViewport.sizeRange.lowerBound; fields[key]?["maximum"] = MCPViewport.sizeRange.upperBound
         }
-        fields["width"]?["description"] = "Viewport width in CSS pixels (windowless pages)."
-        fields["height"]?["description"] = "Viewport height in CSS pixels (windowless pages)."
+        fields["width"]?["description"] = "Viewport width px (windowless)."
+        fields["height"]?["description"] = "Viewport height px (windowless)."
         fields["deviceScaleFactor"]?["minimum"] = MCPViewport.scaleRange.lowerBound
         fields["deviceScaleFactor"]?["maximum"] = MCPViewport.scaleRange.upperBound
-        fields["deviceScaleFactor"]?["description"] = "Device pixel ratio, 1 to 4 (default 1)."
-        fields["mobile"]?["description"] = "Lay the page out as a phone does: meta viewport and overlay scrollbars."
+        fields["deviceScaleFactor"]?["description"] = "Pixel ratio 1-4 (default 1)."
+        fields["mobile"]?["description"] = "Phone layout (meta viewport, overlay scrollbars)."
         fields["colorScheme"]?["enum"] = MCPViewport.colorSchemes
-        fields["colorScheme"]?["description"] = "Emulated prefers-color-scheme: light, dark, or no-preference to follow the browser's appearance (windowless pages)."
-        fields["clean"]?["description"] = "Open the windowless page in an empty profile of this connection's own instead of a space's."
-        fields["reset"]?["description"] = "Go back to the standard 1280x800 viewport and the browser's color scheme."
+        fields["colorScheme"]?["description"] = "Emulated color scheme (windowless)."
+        fields["clean"]?["description"] = "Empty isolated profile (windowless)."
+        fields["reset"]?["description"] = "Reset to 1280x800 and browser color scheme."
         fields["clickCount"]?["minimum"] = 1; fields["clickCount"]?["maximum"] = 3
-        fields["timeoutMs"]?["minimum"] = 0; fields["timeoutMs"]?["maximum"] = 10000
+        if name == "tab_handoff" {
+            fields["timeoutMs"]?["minimum"] = MCPHandoffValidation.minWaitTimeoutMs
+            fields["timeoutMs"]?["maximum"] = MCPHandoffValidation.maxWaitTimeoutMs
+            fields["timeoutMs"]?["description"] = "Wait ms for action=wait (\(MCPHandoffValidation.minWaitTimeoutMs)-\(MCPHandoffValidation.maxWaitTimeoutMs), default \(MCPHandoffValidation.defaultWaitTimeoutMs))."
+        } else {
+            fields["timeoutMs"]?["minimum"] = 0; fields["timeoutMs"]?["maximum"] = waitTimeoutLimitMs
+        }
         fields["dy"]?["minimum"] = -2000; fields["dy"]?["maximum"] = 2000
         fields["dx"]?["minimum"] = -2000; fields["dx"]?["maximum"] = 2000
         fields["offset"]?["minimum"] = 0; fields["offset"]?["maximum"] = 10_000_000
         if name == "page_snapshot" {
-            fields["offset"]?["description"] = "Zero-based offset into matching snapshot elements for pagination; use nextOffset from a truncated page_snapshot."
+            fields["query"]?["description"] = "Words matched in name or exact role (case-insensitive)."
+            fields["offset"]?["description"] = "Pagination offset from nextOffset."
             fields["maxElements"]?["minimum"] = 1
             fields["maxElements"]?["maximum"] = MCPSnapshotBudget.maxElements
-            fields["maxElements"]?["description"] = "Maximum matching elements to return in this page (1 to \(MCPSnapshotBudget.maxElements), default \(MCPSnapshotBudget.maxElements)); the 120,000-byte limit still applies."
-            fields["compact"]?["description"] = "Return elements as [role, name, ref, attrs?] arrays with top-level columns; omits attrs when empty."
-            fields["viewport"]?["description"] = "Only include rows whose layout box intersects the current viewport with positive area (default false). Filtered before offset and truncation limits; does not scroll, change focus, or guarantee unoccluded visibility or clickability."
+            fields["maxElements"]?["description"] = "Max rows (1-\(MCPSnapshotBudget.maxElements), default \(MCPSnapshotBudget.maxElements); 120 KB cap applies)."
+            fields["compact"]?["description"] = "Row arrays [role,name,ref,attrs?] with columns."
+            fields["viewport"]?["description"] = "Intersecting viewport rows only (before offset/limits; no scroll/focus/occlusion guarantee)."
+            fields["since"]?["maxLength"] = MCPSnapshotDiff.maxCursorBytes
+            fields["since"]?["description"] = "Prior snapshotId (same scope) for unchanged: true, delta (added/changed/removed/reordered), or full snapshot with diffFallback."
+        }
+        if name == "page_type" || name == "page_fill" {
+            fields["text"]?["maxLength"] = MCPInputPlan.textLimit
+        } else if name == "site_notes" {
+            fields["text"]?["maxLength"] = siteNotesLimit
+        } else if name == "page_select" {
+            fields["value"]?["maxLength"] = 2048
+            fields["label"]?["maxLength"] = 2048
+        } else if name == "page_dialog" {
+            fields["promptText"]?["maxLength"] = 10_000
         }
         fields["ref"]?["maxLength"] = 100
         fields["rootRef"]?["maxLength"] = 100
         fields["selector"]?["maxLength"] = 2048
-        fields["text"]?["maxLength"] = MCPInputPlan.textLimit
         return ["name": name, "description": description,
                 "inputSchema": ["type": "object", "properties": fields, "required": required, "additionalProperties": false],
                 "annotations": ["readOnlyHint": readTools.contains(name), "destructiveHint": !readTools.contains(name), "openWorldHint": true]]
@@ -315,7 +368,9 @@ public enum MCPProtocol {
             } else {
                 guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite,
                       type == "number" || number.doubleValue.rounded() == number.doubleValue else { return "\(key) must be a \(type == "number" ? "number" : "whole number")." }
-                if let minimum = (property["minimum"] as? NSNumber)?.doubleValue, number.doubleValue < minimum { return "\(key) must be at least \(Int(minimum))." }
+                if let minimum = (property["minimum"] as? NSNumber)?.doubleValue, number.doubleValue < minimum {
+                    return type == "number" && minimum == 0 ? "\(key) must not be negative." : "\(key) must be at least \(Int(minimum))."
+                }
                 if let maximum = (property["maximum"] as? NSNumber)?.doubleValue, number.doubleValue > maximum { return "\(key) must be at most \(Int(maximum))." }
                 if type == "number", number.doubleValue < 0 { return "\(key) must not be negative." }
             }
@@ -338,6 +393,7 @@ public enum MCPProtocol {
         }
         if name == "page_read", let ref = arguments["ref"] as? String {
             if arguments["selector"] != nil { return "Give one target: ref or selector." }
+            if arguments["maxChars"] != nil || arguments["links"] != nil { return "maxChars and links don't go with ref." }
             if arguments["offset"] != nil { return "offset doesn't go with ref." }
             if ref.isEmpty || ref.count > 100 { return "ref is not one page_snapshot returned." }
         }
@@ -348,10 +404,17 @@ public enum MCPProtocol {
             if arguments["rootRef"] != nil, arguments["selector"] != nil {
                 return "Give one scope: rootRef or selector."
             }
+            if let since = arguments["since"] as? String, !MCPSnapshotDiff.isValidCursorArgument(since) {
+                return "since is not a snapshotId page_snapshot returned."
+            }
         }
         if name == "page_wait" {
+            if let text = arguments["text"] as? String, text.isEmpty { return "text must not be empty." }
             if let notText = arguments["notText"] as? String, notText.isEmpty { return "notText must not be empty." }
             if let title = arguments["title"] as? String, title.isEmpty { return "title must not be empty." }
+            if let url = arguments["url"] as? String, url.isEmpty { return "url must not be empty." }
+            if let urlPrefix = arguments["urlPrefix"] as? String, urlPrefix.isEmpty { return "urlPrefix must not be empty." }
+            if arguments["url"] != nil && arguments["urlPrefix"] != nil { return "Give one URL condition: url or urlPrefix." }
         }
         if name == "page_console" {
             if arguments["id"] != nil,
@@ -364,8 +427,16 @@ public enum MCPProtocol {
         }
         if name == "page_network" {
             if arguments["id"] != nil,
-               arguments["writesOnly"] != nil || arguments["failedOnly"] != nil || arguments["clear"] != nil || arguments["resourceTypes"] != nil {
-                return "id doesn't go with writesOnly, failedOnly, clear or resourceTypes."
+               arguments["writesOnly"] != nil || arguments["failedOnly"] != nil || arguments["clear"] != nil || arguments["resourceTypes"] != nil || arguments["urlFilter"] != nil {
+                return "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter."
+            }
+            if let urlFilter = arguments["urlFilter"] as? String {
+                if urlFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    return "urlFilter must not be empty."
+                }
+                if urlFilter.utf8.count > networkURLFilterLimit {
+                    return "urlFilter must be at most \(networkURLFilterLimit) bytes."
+                }
             }
             if arguments["id"] == nil, arguments["body"] != nil {
                 return "body needs id."
@@ -400,7 +471,7 @@ public enum MCPProtocol {
         if name == "page_scroll", (arguments["dy"] as? NSNumber)?.doubleValue ?? 0 == 0, (arguments["dx"] as? NSNumber)?.doubleValue ?? 0 == 0 { return "page_scroll needs a nonzero dy or dx." }
         if arguments["state"] != nil, arguments["selector"] == nil { return "state needs a selector." }
         if let text = arguments["promptText"] as? String, text.utf8.count > 10_000 { return "promptText is too long." }
-        if name == "site_notes", let text = arguments["text"] as? String, text.utf8.count > 8192 { return "Notes are at most 8 KB a site." }
+        if name == "site_notes", let text = arguments["text"] as? String, text.utf8.count > siteNotesLimit { return "Notes are at most 8 KB a site." }
         if name == "site_notes", ["set", "append"].contains(arguments["action"] as? String ?? ""), arguments["text"] == nil { return "site_notes \(arguments["action"] as! String) needs text." }
         if name == "tabs_search", let query = arguments["query"] as? String {
             if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "query must not be empty." }
@@ -413,6 +484,7 @@ public enum MCPProtocol {
         if let issue = MCPHandoffValidation.problem(name: name, arguments: arguments) { return issue }
         if name == "tab_update", arguments.count == 1 { return "tab_update needs title, sleep or muted." }
         if name == "tab_move", arguments.count == 1 { return "tab_move needs space, section, folder or after." }
+        if name == "folder_rename", let given = arguments["name"] as? String, label(given).isEmpty { return "name must not be empty." }
         return nil
     }
 
@@ -462,16 +534,24 @@ public enum MCPProtocol {
         return meta?[askingKey] as? Bool == true
     }
 
-    public static func responseTimeout(_ data: Data) -> Double {
-        let request = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    public static func responseTimeout(parsed: Any?) -> Double {
+        let request = parsed as? [String: Any]
         let params = request?["params"] as? [String: Any]
         let name = params?["name"] as? String ?? ""
         guard request?["method"] as? String == "tools/call" else { return 20 }
+        let arguments = params?["arguments"] as? [String: Any] ?? [:]
         if name == "page_screenshot" {
-            let arguments = params?["arguments"] as? [String: Any] ?? [:]
             return MCPScreenshot.parse(arguments)?.isExtended == true ? 120 : 20
         }
+        if name == "page_wait" { return waitResponseTimeout }
+        if name == "tab_handoff", arguments["action"] as? String == "wait" {
+            return MCPHandoffValidation.waitResponseTimeout(arguments: arguments)
+        }
         return name == "page_batch" ? 600 : inputTools.contains(name) || name == "page_pdf" ? 120 : 20
+    }
+
+    public static func responseTimeout(_ data: Data) -> Double {
+        responseTimeout(parsed: try? JSONSerialization.jsonObject(with: data))
     }
 
     public static func navigable(_ value: String) -> Bool {
@@ -484,9 +564,86 @@ public enum MCPProtocol {
     /// mostly idle (a Claude Code session from launch, Codex two per process), so eight
     /// turned away the ninth session of an ordinary day (#459).
     public static let clientLimit = 32
+    /// In-flight requests a single connection may hold at once.
+    public static let inFlightLimit = 32
     /// JSON-RPC error code of the answer that turns a connection away past clientLimit.
     public static let fullCode = -32001
+    /// JSON-RPC error code for a single request that timed out (must not reuse fullCode, which makes the bridge exit).
+    public static let requestTimeoutCode = -32002
+    /// JSON-RPC error code for a request rejected because this connection already has inFlightLimit active requests.
+    public static let overloadCode = -32003
     public static let fullMessage = "Cra already has \(clientLimit) agent connections open. Close an agent session you aren't using, then reconnect."
+
+    public static func isValidRequestID(_ id: Any) -> Bool {
+        (id as? String).map { $0.utf8.count <= 256 }
+            ?? (id is NSNumber && CFGetTypeID(id as CFTypeRef) != CFBooleanGetTypeID())
+    }
+
+    public static func requestKey(_ id: Any) -> String? {
+        if let text = id as? String { return text.utf8.count <= 256 ? "s:" + text : nil }
+        if let number = id as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() {
+            return "n:" + number.stringValue
+        }
+        return nil
+    }
+
+    public static func cancelledRequestKey(in parsed: Any?) -> String? {
+        guard let request = parsed as? [String: Any],
+              request["jsonrpc"] as? String == "2.0",
+              request["id"] == nil,
+              request["method"] as? String == "notifications/cancelled",
+              let params = request["params"] as? [String: Any],
+              let requestID = params["requestId"] else { return nil }
+        return requestKey(requestID)
+    }
+
+    private static func formattedSeconds(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0, seconds < Double(Int.max) else { return "\(seconds)" }
+        let rounded = seconds.rounded()
+        if abs(seconds - rounded) < 0.000_001 { return "\(Int(rounded))" }
+        var text = String(format: "%.3f", seconds)
+        while text.last == "0" { text.removeLast() }
+        if text.last == "." { text.removeLast() }
+        return text
+    }
+
+    public static func timeoutReply(id: Any, seconds: Double) -> Data {
+        let safeID = isValidRequestID(id) ? id : NSNull()
+        let message = "Request timed out after \(formattedSeconds(seconds)) s. The operation may still be finishing in Cra, so inspect state before retrying."
+        return (try? JSONSerialization.data(withJSONObject: error(id: safeID, code: requestTimeoutCode, message: message), options: [.sortedKeys])) ?? Data()
+    }
+
+    public static func overloadReply(id: Any) -> Data {
+        let safeID = isValidRequestID(id) ? id : NSNull()
+        let message = "Too many in-flight requests on this connection (limit \(inFlightLimit)). Wait for an active request to finish or cancel one before retrying."
+        return (try? JSONSerialization.data(withJSONObject: error(id: safeID, code: overloadCode, message: message), options: [.sortedKeys])) ?? Data()
+    }
+
+    public enum InFlightAdmission {
+        case dispatch(parsed: Any?)
+        case cancel(String)
+        case dropNotification
+        case rejectOverload(Data)
+    }
+
+    public static func admitInFlight(line: Data, inFlight: Int, limit: Int = inFlightLimit) -> InFlightAdmission {
+        let parsed = try? JSONSerialization.jsonObject(with: line, options: [.fragmentsAllowed])
+        if let key = cancelledRequestKey(in: parsed) {
+            return .cancel(key)
+        }
+        if inFlight < limit {
+            return .dispatch(parsed: parsed)
+        }
+        if let request = parsed as? [String: Any], request["jsonrpc"] as? String == "2.0" {
+            if request["id"] == nil, request["method"] is String {
+                return .dropNotification
+            }
+            if let id = request["id"], isValidRequestID(id) {
+                return .rejectOverload(overloadReply(id: id))
+            }
+        }
+        return .rejectOverload(overloadReply(id: NSNull()))
+    }
 
     /// What a connection past clientLimit gets for its first message: an error that says why,
     /// with that request's id so the agent shows it (null when the message had none).
@@ -513,8 +670,25 @@ public enum MCPProtocol {
 
     public static func content(_ text: String, failed: Bool = false) -> [String: Any] {
         guard text.utf8.count <= 200_000 else {
-            return ["content": [["type": "text", "text": "Result exceeds 200,000 UTF-8 bytes. Request a smaller selection."]], "isError": true]
+            return ["content": [["type": "text", "text": "Result exceeds 200,000 UTF-8 bytes. Request a smaller selection."]],
+                    "isError": true,
+                    "structuredContent": ["error": MCPError.payload(code: .failed)]]
         }
         return ["content": [["type": "text", "text": text]], "isError": failed]
+    }
+
+    /// Appends a trailing notice to `content` (for MCP clients and plain-text CLI) and records it in
+    /// `structuredContent.notices` so `cra --json` can strip the duplicate trailing text block without losing it.
+    public static func attachingNotice(_ notice: String, to result: [String: Any]) -> [String: Any] {
+        var updated = result
+        var items = (updated["content"] as? [[String: Any]]) ?? []
+        items.append(["type": "text", "text": notice])
+        updated["content"] = items
+        var structured = (updated["structuredContent"] as? [String: Any]) ?? [:]
+        var notices = (structured["notices"] as? [String]) ?? []
+        notices.append(notice)
+        structured["notices"] = notices
+        updated["structuredContent"] = structured
+        return updated
     }
 }

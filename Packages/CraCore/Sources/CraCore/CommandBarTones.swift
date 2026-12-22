@@ -4,11 +4,14 @@ import Foundation
 /// window's palette). Measured live on Arc 1.172.1 (9 Nov 2026, offline Arc, sRGB, Mac in Dark mode): the
 /// bar uses the semantic palette of its own appearance, dark over a light space too. The selected row is
 /// the palette's `focus` colour: (121,104,33) on a gold space, (70,77,219) on Arc's default theme, which
-/// both fit `focus` at 0.86 over the panel where it sits on the page (≈ 28 grey) within 8/255.
+/// both fit `focus` at 0.86 over the panel where it sits on the page (≈ 28 grey) within 3/255 since `focus` is Arc's own mix
+/// (#1971; 8/255 before).
 /// The info badge right of the empty field is filled with `backgroundExtra` ((17,13,0), (5,6,39)).
 public struct CommandBarTones: Equatable, Sendable {
     public var selection: ArcThemeData.Color
     public var badge: RGB
+    /// What the field fills selected text with, typed or completed inline.
+    public var fieldSelection: RGB
 
     public static let selectionAlpha = 0.86
 
@@ -21,14 +24,25 @@ public struct CommandBarTones: Equatable, Sendable {
         dark ? ArcThemeData.Color(RGB(26 / 255, 26 / 255, 26 / 255), 0.85) : ArcThemeData.Color(.white, 0.94)
     }
 
-    public init(selection: ArcThemeData.Color, badge: RGB) { (self.selection, self.badge) = (selection, badge) }
+    /// The panel's tint over Liquid Glass (Discussion #2011): the same colour, thin enough that the glass's refraction
+    /// shows, still enough that the text and rows read over any page (white text on dark, black on light).
+    public static func glassPanel(dark: Bool) -> ArcThemeData.Color {
+        dark ? ArcThemeData.Color(RGB(26 / 255, 26 / 255, 26 / 255), 0.45) : ArcThemeData.Color(.white, 0.5)
+    }
+
+    public init(selection: ArcThemeData.Color, badge: RGB, fieldSelection: RGB? = nil) {
+        (self.selection, self.badge) = (selection, badge)
+        self.fieldSelection = fieldSelection ?? selection.rgb
+    }
 
     public init(shadedDark: RGB, shaded: RGB, midTone: RGB, tintedLight: RGB, dark: Bool) {
         let slots = Dictionary(ArcThemeData.palette(shadedDark: shadedDark, shaded: shaded, midTone: midTone,
                                                     tintedLight: tintedLight, dark: dark),
                                uniquingKeysWith: { a, _ in a })
+        // The field's selection is the subtitle colour, opaque (Arc 1.178 live, #2115), not the row's focus colour.
         self.init(selection: ArcThemeData.Color(slots["focus"]?.rgb ?? shadedDark, Self.selectionAlpha),
-                  badge: slots["backgroundExtra"]?.rgb ?? (dark ? .black : .white))
+                  badge: slots["backgroundExtra"]?.rgb ?? (dark ? .black : .white),
+                  fieldSelection: slots["subtitle"]?.rgb)
     }
 
     public init(theme: SpaceTheme, dark: Bool) {

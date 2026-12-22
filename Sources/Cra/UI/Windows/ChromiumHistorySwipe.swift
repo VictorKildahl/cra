@@ -34,11 +34,13 @@ enum ChromiumHistorySwipe {
         let originalCan = unsafeBitCast(method_getImplementation(can), to: CanIMP.self)
         let originalGo = unsafeBitCast(method_getImplementation(go), to: GoIMP.self)
         let canBlock: @convention(block) (AnyObject, Int32, NSWindow?) -> Bool = { delegate, direction, window in
+            if MainActor.assumeIsolated({ belongsToFloatingSidebar(delegate) }) { return false }
             if originalCan(delegate, canSel, direction, window) { return true }
             guard direction == backwards else { return false }
             return MainActor.assumeIsolated { closeToReferrer(delegate) != nil }
         }
         let goBlock: @convention(block) (AnyObject, Int32, NSWindow?) -> Void = { delegate, direction, window in
+            if MainActor.assumeIsolated({ belongsToFloatingSidebar(delegate) }) { return }
             guard direction == backwards, !originalCan(delegate, canSel, direction, window),
                   let close = MainActor.assumeIsolated({ closeToReferrer(delegate) }) else {
                 return originalGo(delegate, goSel, direction, window)
@@ -50,13 +52,25 @@ enum ChromiumHistorySwipe {
         method_setImplementation(go, imp_implementationWithBlock(goBlock))
     }
 
+    /// A floating sidebar drawn in CraWindow shares the page's window-server hit region.
+    /// Chromium can ask its history delegate even though the sidebar took the wheel samples.
+    private static func belongsToFloatingSidebar(_ delegate: AnyObject) -> Bool {
+        guard FloatingSidebarController.inWindow, let app = NSApp.delegate as? AppDelegate,
+              let main = app.mainWindows.first(where: { $0.floatingSidebar?.isShown == true && $0.pointerOverSidebar() }),
+              let view = historyView(of: delegate) else { return false }
+        return main.browsers.visibleTabID(ofPageView: view) != nil
+    }
+
+    private static func historyView(of delegate: AnyObject) -> NSView? {
+        guard let method = class_getInstanceMethod(type(of: delegate), viewSel) else { return nil }
+        return unsafeBitCast(method_getImplementation(method), to: ViewIMP.self)(delegate, viewSel)
+    }
+
     /// The swipe back's close on the tab whose page `delegate` serves, when that page has nothing
     /// behind it, or the Little Window's whose page it is; nil for a page that isn't a tab on
     /// screen or a Little Window (DevTools, an extension's popup), or one Back doesn't close.
     private static func closeToReferrer(_ delegate: AnyObject) -> (() -> Void)? {
-        guard let method = class_getInstanceMethod(type(of: delegate), viewSel),
-              let view = unsafeBitCast(method_getImplementation(method), to: ViewIMP.self)(delegate, viewSel),
-              let app = NSApp.delegate as? AppDelegate else { return nil }
+        guard let view = historyView(of: delegate), let app = NSApp.delegate as? AppDelegate else { return nil }
         for main in app.mainWindows {
             if let id = main.browsers.visibleTabID(ofPageView: view) { return main.swipeBackClose(id) }
         }

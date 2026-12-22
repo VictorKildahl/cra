@@ -48,7 +48,7 @@ struct MCPViewportTests {
             #expect(props["colorScheme"]?["enum"] as? [String] == ["light", "dark", "no-preference"])
             #expect((props["colorScheme"]?["description"] as? String)?.isEmpty == false)
         }
-        #expect(MCPProtocol.tools.count == 39)
+        #expect(MCPProtocol.tools.count == 41)
     }
 
     /// page_viewport changes a size or colour scheme or resets both, never both at once, and needs one of them.
@@ -330,7 +330,7 @@ struct MCPAutoQuitTests {
         #expect(MenuBarMode.outcome(enabled: true, source: .agentsDone) == .quit)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1559"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1559"))
     func theBridgeSendsPeopleToTheAgentsSwitchWhereItIs() {
         let message = MCPAgentLaunch.unavailableMessage("connection refused")
         #expect(message.contains("Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra"))

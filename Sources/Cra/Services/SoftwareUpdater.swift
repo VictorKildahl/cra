@@ -81,7 +81,7 @@ final class SoftwareUpdater: NSObject {
     @ObservationIgnored private var inactiveSince: Date?
 
     /// The last release Sparkle offered, so a staged copy of it can be found (showReady has no item).
-    @ObservationIgnored private var offeredBuild: String?
+    private(set) var offeredRelease: Release?
 
     @ObservationIgnored private lazy var prewarmer = UpdatePrewarmer(clock: app?.composition.clock ?? LiveScheduler.shared)
 
@@ -95,6 +95,12 @@ final class SoftwareUpdater: NSObject {
     @ObservationIgnored private var runningBundle: InstalledBundle.Version?
 
     @ObservationIgnored private var bundleCheck: ScheduledWork?
+
+    @ObservationIgnored private var bundleCheckClock: Scheduler?
+
+    @ObservationIgnored private var bundleCheckIsActive: @MainActor () -> Bool = { NSApp?.isActive ?? false }
+
+    @ObservationIgnored private var bundleObservers: [NSObjectProtocol] = []
 
     /// "Downloads in progress" is up for Install and Relaunch.
     @ObservationIgnored private var askingAboutDownloads = false
@@ -138,6 +144,10 @@ extension SoftwareUpdater {
     /// Shows the "An update is ready!" banner for `version` (screenshots, cra://debug?bannerReady=).
     func debugReady(_ version: String?) { readyRelease = version.map { Release(version: $0, build: $0) } }
 
+    /// Shows "New Cra Version Available" for `version` as a scheduled check found it, with no answer for Sparkle
+    /// pending, as after Sparkle ended its session (dismissUpdateInstallation): cra://debug?bannerFound= (#2002).
+    func debugFound(_ version: String?) { foundRelease = version.map { Release(version: $0, build: $0) } }
+
     /// What the "ready" banner says, and the toast says for a window whose sidebar is hidden.
     var notice: UpdateNotice? {
         UpdateNotice.current(ready: readyRelease?.version ?? replacedBy, found: foundRelease?.version, dismissed: bannerDismissed)
@@ -156,15 +166,15 @@ extension SoftwareUpdater {
 
     /// Settings ▸ Advanced, next to Check for Updates: when Sparkle last looked.
     var lastCheckSummary: String {
-        guard isAvailable else { return "Development builds don’t update." }
-        guard let date = updater?.lastUpdateCheckDate else { return "Not checked yet." }
-        return "Last checked " + RelativeDateTimeFormatter().localizedString(for: date, relativeTo: Date()) + "."
+        guard isAvailable else { return L10n.tr("Development builds don’t update.") }
+        guard let date = updater?.lastUpdateCheckDate else { return L10n.tr("Not checked yet.") }
+        return L10n.tr("Last checked \(RelativeDateTimeFormatter().localizedString(for: date, relativeTo: Date())).")
     }
 
     /// What's new on the "Cra updated!" card, tagged so the site can count visits from it.
     static let releaseNotesURL = UpdatedCardRow.whatsNew.url
 
-    static let downloadURL = "https://github.com/VictorKildahl/cra/releases/latest"
+    static let downloadURL = "https://github.com/crabrowser/cra/releases/latest"
 
     private enum Keys {
         static let pendingBuild = "updateSummaryPendingBuild"
@@ -205,6 +215,7 @@ extension SoftwareUpdater {
         watchInstalledBundle(clock: app.composition.clock)
         let d = UserDefaults.standard
         launchedByAutoUpdate = d.bool(forKey: Keys.autoRelaunch)
+            || ProcessInfo.processInfo.environment["CRA_TEST_AUTO_UPDATE_LAUNCH"] == "1"
         d.removeObject(forKey: Keys.autoRelaunch)
         if let build = d.string(forKey: Keys.pendingBuild) {
             d.removeObject(forKey: Keys.pendingBuild)
@@ -239,26 +250,65 @@ extension SoftwareUpdater {
     /// Development builds too: scripts/build.sh replaces build/Cra.app under a running copy the same way.
     private func watchInstalledBundle(clock: Scheduler) {
         let info = Bundle.main.infoDictionary
-        runningBundle = (info?["CFBundleShortVersionString"] as? String).flatMap { short in
+        let version = (info?["CFBundleShortVersionString"] as? String).flatMap { short in
             (info?["CFBundleVersion"] as? String).map { InstalledBundle.Version(short: short, build: $0) }
         }
-        bundleCheck = clock.every(30) { [weak self] in self?.checkInstalledBundle() }
-        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.checkInstalledBundle() }
+        watchInstalledBundle(clock: clock, running: version)
+    }
+
+    func watchInstalledBundle(clock: Scheduler, running: InstalledBundle.Version?,
+                              isActive: @escaping @MainActor () -> Bool = { NSApp?.isActive ?? false }) {
+        bundleObservers.forEach(NotificationCenter.default.removeObserver)
+        bundleObservers.removeAll()
+        bundleCheck?.cancel()
+        bundleCheck = nil
+        runningBundle = running
+        bundleCheckClock = clock
+        bundleCheckIsActive = isActive
+        guard runningBundle != nil else { return }
+        updateBundleCheckTimer(active: isActive())
+        let nc = NotificationCenter.default
+        bundleObservers = [
+            nc.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updateBundleCheckTimer(active: true)
+                    self?.checkInstalledBundle()
+                }
+            },
+            nc.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateBundleCheckTimer(active: false) }
+            },
+        ]
+    }
+
+    private func updateBundleCheckTimer(active: Bool) {
+        if active {
+            guard bundleCheck == nil, runningBundle != nil, let clock = bundleCheckClock else { return }
+            bundleCheck = clock.every(30) { [weak self] in
+                guard let self, self.bundleCheckIsActive() else { return }
+                self.checkInstalledBundle()
+            }
+        } else {
+            bundleCheck?.cancel()
+            bundleCheck = nil
         }
     }
 
-    /// Reads Cra.app's Info.plist on disk: every 30 s, when Cra comes forward, and at once when a page's
-    /// process ended (PerfCEF): one that can't start is how a replaced bundle shows itself first.
+    /// Reads Cra.app's Info.plist on disk: every 30 s while active, when Cra comes forward, and at once when a page's
+    /// process ended (PerfEngine): one that can't start is how a replaced bundle shows itself first.
     func checkInstalledBundle() {
         guard let runningBundle else { return }
         let plist = Bundle.main.bundleURL.appendingPathComponent("Contents/Info.plist")
-        let onDisk = (try? Data(contentsOf: plist)).flatMap(InstalledBundle.Version.init(infoPlist:))
-        let version = InstalledBundle.replacement(running: runningBundle, onDisk: onDisk)
-        guard version != replacedBy else { return }
-        replacedBy = version
-        if let version {
-            CraLog.note("updater: Cra.app on disk is \(version) (\(onDisk?.build ?? "")), not this copy; restart offered")
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let onDisk = (try? Data(contentsOf: plist)).flatMap(InstalledBundle.Version.init(infoPlist:))
+            let version = InstalledBundle.replacement(running: runningBundle, onDisk: onDisk)
+            DispatchQueue.main.async {
+                guard let self, version != self.replacedBy else { return }
+                self.replacedBy = version
+                if let version {
+                    CraLog.note("updater: Cra.app on disk is \(version) (\(onDisk?.build ?? "")), not this copy; restart offered")
+                }
+            }
         }
     }
 
@@ -341,12 +391,15 @@ extension SoftwareUpdater {
     }
 
     /// The banner's close button. A found update is answered "later" so Sparkle goes back
-    /// to its schedule; the others hide until the next launch.
+    /// to its schedule; the others hide until the next launch. The found one goes whether or
+    /// not Sparkle still waits for that answer: once its session was over there was nothing to
+    /// answer, and the banner couldn't be dismissed (#2002).
     func dismissBanner() {
         if readyRelease != nil {
             bannerDismissed = true
         } else if foundRelease != nil {
             dismissWindowAction()
+            foundRelease = nil
         } else {
             updatedTo = nil
         }
@@ -404,6 +457,29 @@ extension SoftwareUpdater {
     /// clicked the way a person's click arrives (an event through the window, so through SwiftUI's button), and once
     /// "Downloads in progress" asks, `button` clicked the same way. Logs the window the question hangs from and
     /// whether the answer got through (X, 17 Nov 2026: over the updater window neither button answered).
+    /// `cra://debug?updaterOffer=<label>&phase=offer|checking`: the updater window offering a release whose appcast
+    /// carries its notes (no request leaves the Mac), or checking, then "updater window <label>: <w>x<h> <phase>"
+    /// once SwiftUI has sized it, and the window closed. The offer has Arc's changelog column beside the
+    /// controls; every other state stays the 270 pt column (#1890).
+    func debugUpdaterWindow(label: String, offer: Bool) {
+        if offer {
+            var release = Release(version: "9.9.9", build: "999999999999")
+            release.notesHTML = "<ul><li>One change</li><li>Another change</li></ul>"
+            offeredRelease = release
+            phase = .found(release, downloaded: false)
+        } else {
+            phase = .checking
+        }
+        showWindow()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, let w = window?.window else { CraLog.note("updater window \(label): none"); return }
+            CraLog.note("updater window \(label): \(Int(w.frame.width))x\(Int(w.frame.height)) \(offer ? "offer" : "checking")")
+            phase = .idle
+            offeredRelease = nil
+            window?.close()
+        }
+    }
+
     func debugRelaunchClick(answer: String) {
         let label = "updater relaunch \(answer)"
         phase = .readyToInstall
@@ -416,7 +492,7 @@ extension SoftwareUpdater {
             let started = Date()
             let poll = Timer(timeInterval: 0.25, repeats: true) { timer in
                 MainActor.assumeIsolated {
-                    guard let dialog = AppDialog.presented, dialog.title == "Downloads in progress", let panel = dialog.window else {
+                    guard let dialog = AppDialog.presented, dialog.title == L10n.tr("Downloads in progress"), let panel = dialog.window else {
                         if Date().timeIntervalSince(started) > 5 { timer.invalidate(); CraLog.note("\(label): no question") }
                         return
                     }
@@ -534,7 +610,7 @@ extension SoftwareUpdater: SPUUserDriver {
         cancellation = nil
         choiceReply = reply
         let release = Release(appcastItem)
-        offeredBuild = release.build
+        offeredRelease = release
         phase = .found(release, downloaded: state.stage != .notDownloaded)
         if state.userInitiated {
             showWindow()
@@ -548,6 +624,8 @@ extension SoftwareUpdater: SPUUserDriver {
         let html = String(data: downloadData.data, encoding: .utf8)
         if case .found(var r, let downloaded) = phase, let html {
             r.notesHTML = html
+            offeredRelease = r
+            if foundRelease?.build == r.build { foundRelease = r }
             phase = .found(r, downloaded: downloaded)
         }
     }
@@ -596,7 +674,7 @@ extension SoftwareUpdater: SPUUserDriver {
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
         choiceReply = reply
         phase = .readyToInstall
-        if let build = offeredBuild ?? readyRelease?.build { prewarmer.staged(build: build) }
+        if let build = offeredRelease?.build ?? readyRelease?.build { prewarmer.staged(build: build) }
     }
 
     func showInstallingUpdate(withApplicationTerminated applicationTerminated: Bool,

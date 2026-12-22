@@ -75,7 +75,12 @@ public enum HomeMotion {
 /// Rise's geometry: the bar's width steps with the card, the bar's top sits above the middle, the mark peeks out
 /// above the bar.
 public enum RiseLayout {
-    public static let barHeight: CGFloat = 112
+    /// The room under the field row's divider, above the suggestions or, at rest, the buttons: twice the command bar's 6,
+    /// which reads better on the larger home card (ikoshura, #1851).
+    public static let dividerGap: CGFloat = 12
+    /// Half a point of rim, the 60 pt field row, `dividerGap`, the 32 pt buttons (Cra's DialogButton), `dividerGap` again
+    /// and the other half point.
+    public static let barHeight: CGFloat = 117
     /// 12 pt, as Cra's other panels over a page have them (the floating sidebar, popovers, menus, the tab hover card), not
     /// 20 (ikoshura's tighter corners, Discord #ideas 12 Dec 2026, in Cra's own measures).
     public static let barRadius: CGFloat = 12

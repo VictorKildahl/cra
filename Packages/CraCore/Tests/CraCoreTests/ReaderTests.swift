@@ -12,7 +12,7 @@ struct ReaderTests {
 
     // MARK: The article
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func anAnswerWithTextIsAnArticle() throws {
         let article = try #require(ReaderArticle(fields: ["title": "Lighthouses", "byline": "Ada", "site": "gazette.example",
                                                           "html": "<p>Keepers</p>", "text": "Keepers"]))
@@ -23,7 +23,7 @@ struct ReaderTests {
     }
 
     /// No text, no markup, or not an answer at all: nothing to read, and Reader doesn't open blank.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func anAnswerWithoutTextIsNoArticle() {
         #expect(ReaderArticle(fields: ["title": "Empty", "html": "<p></p>", "text": " \n "]) == nil)
         #expect(ReaderArticle(fields: ["title": "No markup", "text": "Words"]) == nil)
@@ -34,19 +34,19 @@ struct ReaderTests {
 
     /// The URL field's Reader button shows from 600 characters of paragraph text: an article, not a home
     /// page's blurbs; a page the probe couldn't read offers nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"), arguments: [(0.0, false), (120, false), (599, false), (600, true), (4800, true)])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"), arguments: [(0.0, false), (120, false), (599, false), (600, true), (4800, true)])
     func theURLFieldOffersReaderOnArticles(score: Double, offers: Bool) {
         #expect(ReaderArticle.offersReader(score: score) == offers)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func noScoreOffersNothing() {
         #expect(!ReaderArticle.offersReader(score: nil))
         #expect(!ReaderArticle.offersReader(score: .nan))
     }
 
     /// The probe after each load finds the article as the reader does, but copies nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func theProbeFindsTheArticleTheSameWay() {
         let finder = "const paragraphs = el =>"
         #expect(ReaderArticle.probeScript.contains(finder) && ReaderArticle.script.contains(finder))
@@ -58,7 +58,7 @@ struct ReaderTests {
 
     /// The page Reader shows: the title escaped, the byline and site under it, the article, and a policy
     /// that lets nothing but pictures load and no script run.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func theReaderPageRunsNothing() {
         let article = ReaderArticle(title: "Fish & <chips>", byline: "Ada", site: "gazette.example", html: "<p>Keepers</p>", text: "Keepers")
         let page = article.page()
@@ -71,14 +71,14 @@ struct ReaderTests {
     }
 
     /// With no byline and no site the meta line is left out, not shown empty.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func noMetaLineWithoutByline() {
         #expect(!ReaderArticle(title: "T", html: "<p>x</p>", text: "x").page().contains("class=\"meta\""))
     }
 
     /// The defaults are the iPhone's Reader as it was: the system serif at 19 px in a 680 px column, light
     /// and dark with the device.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func theDefaultsAreTheIPhonesReader() {
         let s = ReaderSettings()
         #expect(s.font == .serif && s.shownSize == 19 && s.width.points == 680 && s.theme == .automatic)
@@ -89,7 +89,7 @@ struct ReaderTests {
     }
 
     /// Sepia and Dark hold whatever the app's appearance; Automatic follows it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func themesPickTheirColours() {
         #expect(ReaderSettings(theme: .sepia).colors(dark: true) == ReaderSettings.sepiaColors)
         #expect(ReaderSettings(theme: .light).colors(dark: true) == ReaderSettings.lightColors)
@@ -106,7 +106,7 @@ struct ReaderTests {
 
     /// Smaller and larger step through the sizes and stop at the ends; a size from a hand-edited or
     /// synced file shows as the nearest step.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func sizesStepAndStop() {
         var s = ReaderSettings()
         #expect(s.larger().shownSize == 21 && s.smaller().shownSize == 17)
@@ -123,7 +123,7 @@ struct ReaderTests {
 
     /// A change in the Aa menu restyles the page in place (it keeps its scroll), with the stylesheet as
     /// a JSON string, so its quotes can't end the script early.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func aChangeRestylesInPlace() throws {
         let script = ReaderArticle.restyleScript(ReaderSettings(font: .serif, theme: .sepia))
         #expect(script.contains("document.getElementById('reader-settings')"))
@@ -134,7 +134,7 @@ struct ReaderTests {
     // MARK: Saved in settings.json
 
     /// One set for the whole app, saved as four values; a file from before Reader reads the defaults.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func theSettingsAreSavedAndReadBack() throws {
         #expect(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).reader == ReaderSettings())
         var s = AppSettings()
@@ -148,7 +148,7 @@ struct ReaderTests {
 
     /// A value a later Cra might write (a new font or theme) keeps the rest of the file, and reads as the
     /// default for that one.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func unknownValuesReadAsTheDefault() throws {
         let file = #"{"readerFont":"mono","readerTheme":"midnight","readerWidth":"huge","readerTextSize":"big","pageMargin":4}"#
         let s = try JSONDecoder().decode(AppSettings.self, from: Data(file.utf8))
@@ -157,7 +157,7 @@ struct ReaderTests {
     }
 
     /// Not in Arc, so its use is reported like any other choice (Victor, 1 Dec 2026).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func theSettingsAreReported() {
         var s = AppSettings()
         s.reader = ReaderSettings(theme: .dark)
@@ -171,7 +171,7 @@ struct ReaderTests {
     /// A newspaper's article page: the article's own text, its heading, picture and link, without the
     /// site's navigation, sidebar, advert, share and subscribe boxes, comments, footer or scripts.
     @MainActor
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func aNewsArticleIsReadAlone() async throws {
         let page = try await FixturePage.load("news-article.html")
         let article = try #require(try await page.article())
@@ -195,7 +195,7 @@ struct ReaderTests {
 
     /// A blog with its post in a plain div, no article or main element: the div with the most paragraphs.
     @MainActor
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func aPostWithoutAnArticleTagIsFound() async throws {
         let page = try await FixturePage.load("blog-without-article-tag.html")
         let article = try #require(try await page.article())
@@ -208,16 +208,39 @@ struct ReaderTests {
 
     /// A home page's list of links is no article: the URL field offers no Reader there.
     @MainActor
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func aHomePageOffersNoReader() async throws {
         let page = try await FixturePage.load("home-page.html")
         #expect(!ReaderArticle.offersReader(score: try await page.probe()))
     }
 
+    /// A long hidden block (`display:none` or `visibility:hidden`) next to a shorter visible article
+    /// never beats the visible one, and inline script/style inside a `<p>` does not pad the score.
+    @MainActor
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
+    func aHiddenBlockNeverBeatsTheVisibleArticle() async throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Tests/Fixtures/Pages/reader-hidden-block.html")
+        let page = try await FixturePage.load(html: String(contentsOf: url, encoding: .utf8), base: URL(string: "https://gazette.example/2026/ferry"))
+        let score = try #require(try await page.probe())
+        #expect(ReaderArticle.offersReader(score: score), "visible article offers Reader (\(score))")
+        #expect(score < 1000, "hidden blocks and inline script/style are excluded (\(score))")
+        let article = try #require(try await page.article())
+        #expect(article.text.contains("The harbour ferry runs every hour"))
+        #expect(!article.text.contains("Hidden boilerplate"))
+        #expect(!article.text.contains("Invisible boilerplate"))
+        #expect(!article.text.contains("ignored"))
+    }
+
     /// The reader's page runs no script even in a web view that allows them: a script the article kept
     /// (it can't, but if it did) is refused by the page's own policy.
     @MainActor
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1202"))
     func theReaderPageRefusesScripts() async throws {
         let article = ReaderArticle(title: "Safe", html: "<p>Text</p><script>document.title = 'ran'</script>", text: "Text")
         let page = try await FixturePage.load(html: article.page(), base: URL(string: "https://reader.invalid/"))

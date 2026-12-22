@@ -34,6 +34,12 @@ struct NativeWebKeyboardEvent;
 namespace download {
 class DownloadItem;
 }
+namespace extensions {
+class Extension;
+}
+namespace tab_groups {
+class TabGroupId;
+}
 class GURL;
 namespace url {
 class Origin;
@@ -52,8 +58,9 @@ inline bool g_embedder_owns_app = false;
 // A page asked to come to the front: an extension (chrome.tabs.update with active: true, or chrome.windows.update
 // with focused: true for its window's active tab; by_page false) or the page itself (window.focus(), clients.focus()
 // after a notification click). Cra selects its tab; Chrome's window never shows (patches/page-activate.patch,
-// patches/extension-tab-activate.patch, patches/extension-window-focus.patch).
-using PageActivationHook = void (*)(content::WebContents* contents, bool by_page);
+// patches/extension-tab-activate.patch, patches/extension-window-focus.patch). Returns false for a page of an installed
+// web app's own window, which does show: Chrome brings that one forward itself (GitHub #1914).
+using PageActivationHook = bool (*)(content::WebContents* contents, bool by_page);
 inline PageActivationHook g_page_activation = nullptr;
 
 // A page's translate state changed (`state_json`: CraTranslateState plus the step), for Cra's own translate UI
@@ -116,10 +123,10 @@ inline bool g_test_copy = false;
 using IsCraPageHook = bool (*)(const content::WebContents* contents);
 inline IsCraPageHook g_is_cra_page = nullptr;
 
-// Cra's ad and tracker blocking (Settings): whether a subresource or subframe request from `frame` is stopped,
-// as the CEF bridge decides (CraContentBlocker.h). A frame's navigation has no `frame` (Chromium proxies it with
-// no process); `top_frame` is then the origin of the page it navigates in, from the navigation's isolation info,
-// or null. Top-level navigations never come here (patches/cra-content-blocking.patch).
+// Cra's ad and tracker blocking (Settings): whether a subresource or subframe request from `frame` is stopped, as
+// CraContentBlocker.h decides. A frame's navigation has no `frame` (Chromium proxies it with no process); `top_frame`
+// is then the origin of the page it navigates in, from the navigation's isolation info, or null. Top-level
+// navigations never come here (patches/cra-content-blocking.patch).
 using BlockRequestHook = bool (*)(const GURL& url,
                                   const content::GlobalRenderFrameHostId& frame,
                                   const url::Origin* top_frame);
@@ -157,9 +164,9 @@ inline RelaunchHook g_relaunch = nullptr;
 
 // A link a page of Cra's opens anywhere but in its own tab (a target=_blank or ⌘-click link, a Shift-click,
 // window.open, Chrome's split view click): Cra may open it its own way instead (a Peek, a Little Window, a split
-// pane, another app), and then Chrome makes no tab (true), as the CEF bridge's OnBeforePopup and
-// OnOpenURLFromTab did (patches/cra-links.patch). `keeps_opener`: the new page is one its opener holds on to
-// (window.open without noopener), which a Little Window keeps a pop-up rather than load in place (#1335).
+// pane, another app), and then Chrome makes no tab (true, patches/cra-links.patch). `keeps_opener`: the new
+// page is one its opener holds on to (window.open without noopener), which a Little Window keeps a pop-up rather
+// than load in place (#1335).
 using LinkOpenHook = bool (*)(content::WebContents* source,
                               const GURL& url,
                               WindowOpenDisposition disposition,
@@ -178,12 +185,12 @@ using ExternalProtocolHook = bool (*)(content::WebContents* contents,
 inline ExternalProtocolHook g_external_protocol = nullptr;
 
 // Cra's navigation throttles, for its pages' own navigations: a link that opens in a Peek, a page Cra shows in
-// its WebKit engine (the CEF bridge's OnBeforeBrowse).
+// its WebKit engine.
 using NavigationThrottlesHook = void (*)(content::NavigationThrottleRegistry& registry);
 inline NavigationThrottlesHook g_navigation_throttles = nullptr;
 
 // A download a page of Cra's starts: Cra may take it instead (an Option-clicked link opens in Split View, as in
-// Arc, GitHub #298; the CEF bridge's CanDownload). True: no download.
+// Arc, GitHub #298). True: no download.
 using DownloadInterceptHook = bool (*)(content::WebContents* contents, const GURL& url);
 inline DownloadInterceptHook g_download_intercept = nullptr;
 
@@ -209,6 +216,12 @@ inline ExtensionStorageContextHook g_extension_storage_context = nullptr;
 using ExtensionStoragePeersHook = std::vector<content::BrowserContext*> (*)(content::BrowserContext* context,
                                                                            const std::string& extension_id);
 inline ExtensionStoragePeersHook g_extension_storage_peers = nullptr;
+
+// An extension's chrome.tabs.group made a new tab group, once it is made: Cra's app names the extension that made a
+// group. Chrome keeps no extension with a group: its TabGroupVisualData holds the title, the colour and the closed
+// state (patches/cra-extension-tab-group-maker.patch).
+using ExtensionMadeTabGroupHook = void (*)(const extensions::Extension* extension, const tab_groups::TabGroupId& group);
+inline ExtensionMadeTabGroupHook g_extension_made_tab_group = nullptr;
 
 // Adaptive Dark Mode (Safari 27.3 design): whether a page of Cra's is darkened at paint time by
 // Blink's DarkModeFilter (patches/cra-adaptive-dark-mode.patch). Null until Cra configures it;

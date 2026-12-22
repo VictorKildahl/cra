@@ -48,8 +48,14 @@ enum NowPlayingMetrics {
 
     static let tray = NowPlayingTrayLayout(collapsedHeight: collapsedHeight, expandedHeight: expandedHeight, drawerHeight: drawerHeight,
                                            gap: gap, peek: peek, peekInset: peekInset, inset: inset, ghostRow: true,
-                                           openDuration: 0.2, openCurve: (0.15, 0.85, 0.3, 1), closeDuration: 0.2,
-                                           closeCurve: (0.15, 0.85, 0.3, 1), hoverDelay: 0)
+                                           // #1818: Arc opens and folds in 0.2 s on one curve (PlayerCardMotion, fitted to giladgd's
+                                           // recording); (0.15, 0.85, 0.3, 1) was there in two frames.
+                                           openDuration: PlayerCardMotion.duration, openCurve: arcCurve,
+                                           closeDuration: PlayerCardMotion.duration, closeCurve: arcCurve, hoverDelay: 0)
+    private static var arcCurve: (Float, Float, Float, Float) {
+        let c = PlayerCardMotion.curve
+        return (Float(c.x1), Float(c.y1), Float(c.x2), Float(c.y2))
+    }
 }
 
 /// How the tray stacks and moves one style's cards (Arc's, or the island's, Discussion #761): Arc's stack either
@@ -95,6 +101,8 @@ protocol NowPlayingCard: NSView {
     func apply(_ m: NowPlayingCardModel)
     /// The stack opened or folded (the island swaps its rest row for the open card).
     func setOpened(_ open: Bool, animated: Bool)
+    /// Only playback cards that fit in the open tray need a glass surface.
+    func setControlGlass(visible: Bool, opacity: CGFloat?)
     /// Moves the progress row on while the card is open.
     func tick(now: TimeInterval)
     var debugReadout: String { get }
@@ -108,6 +116,7 @@ extension NowPlayingCard {
 
 extension NowPlayingCard {
     func setOpened(_ open: Bool, animated: Bool) {}
+    func setControlGlass(visible: Bool, opacity: CGFloat?) {}
     func tick(now: TimeInterval) {}
     var debugReadout: String { "arc h=\(Int(frame.height.rounded()))" }
 }
@@ -125,6 +134,8 @@ struct NowPlayingColors {
     private(set) var fill: NSColor
     private(set) var glass: NSColor?
     private(set) var floatingGlass: NSColor?
+    /// The docked sidebar's glass is live: false while the window is inactive, when it is flat (#2132).
+    let glassActive: Bool
     let foreground: NSColor
     let title: NSColor
     let hover: NSColor
@@ -135,7 +146,8 @@ struct NowPlayingColors {
 
     init(themeColor hex: String?, dark: Bool, tint: NowPlayingTint = .arc, ground: NSColor? = nil,
          glass: (r: Double, g: Double, b: Double, a: Double)? = nil,
-         floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil) {
+         floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil, glassActive: Bool = true) {
+        self.glassActive = glassActive
         let c = HexColor.components(hex ?? "") ?? (0.5, 0.5, 0.5)
         let (h, s, _) = SpaceTheme.hsb(c.r, c.g, c.b)
         let grey = s < 0.05
@@ -202,17 +214,28 @@ final class NowPlayingTrayView: NSView {
     /// tab can have a playing card too.
     private var agentKeys: [UUID: UUID] = [:]
     private var expanded = false
+    var sidebarVisible = false {
+        didSet { if expanded && sidebarVisible != oldValue { refreshControlGlass() } }
+    }
+    /// The opacity slider changes only the material, leaving the cards' palette alone.
+    var controlOpacity: CGFloat? {
+        didSet { if controlOpacity != oldValue { refreshControlGlass() } }
+    }
     /// Arc's cards or the island (Settings ▸ Tabs ▸ "Player with artwork", Discussion #761).
     private(set) var style: NowPlayingStyle = .arc
     private var layoutStyle: NowPlayingTrayLayout { style == .island ? NowPlayingIslandMetrics.tray : NowPlayingMetrics.tray }
     /// The island's progress rows move on while the stack is open.
     private var ticker: Timer?
     private var hoverWork: DispatchWorkItem?
-    private var observation = 0
+    private let observation = ObservationGate()
     private var drawerID: UUID?
     private var colors = NowPlayingColors(themeColor: nil, dark: true)
     /// The actual last fill of a media card fading out because its page is shown.
     private(set) var debugLastHiddenFill: String?
+    /// What `expanded` was when place last ran: a fold right after an open still replaces the open's animation.
+    private var placedExpanded = false
+    /// The tray's layout passes since cra://debug's last count (debugLayouts).
+    private var layouts = 0
     /// The number of cards changed: the sidebar gives the list more or less room.
     var onCountChange: (() -> Void)?
     var shownCount: Int { order.count }
@@ -230,7 +253,7 @@ final class NowPlayingTrayView: NSView {
         expanded = false
         drawerID = nil
         stopTicking()
-        observe()
+        observe(rearm: true)
         onCountChange?()
     }
 
@@ -239,6 +262,24 @@ final class NowPlayingTrayView: NSView {
 
     /// cra://debug's readout of each card, front first.
     var debugCards: [String] { order.reversed().compactMap { cards[$0]?.debugReadout } }
+    /// cra://debug's layouts=<n>: the layout passes that reached the tray, an island card or its times since the last
+    /// count, which then counts from 0 again. A poll's read that changes nothing on screen adds none.
+    var debugLayouts: Int {
+        let islands = cards.values.compactMap { $0 as? NowPlayingIslandCardView }
+        defer {
+            layouts = 0
+            for c in islands { c.layouts = 0 }
+        }
+        return islands.reduce(layouts) { $0 + $1.layouts }
+    }
+    /// The Arc cards' title rows, front first: "alpha=<0…1, as drawn now>" (#1818).
+    var debugTitles: [String] {
+        order.reversed().compactMap { (cards[$0] as? NowPlayingCardView)?.debugTitle }
+    }
+    /// Where the Arc cards' title texts are drawn now and how lit their rows are, front first (#1818).
+    var debugTitleTexts: [(rect: CGRect, alpha: Double)] {
+        order.reversed().compactMap { (cards[$0] as? NowPlayingCardView)?.debugTitleText }
+    }
 
     init(store: SidebarStore, ui: SidebarUIState, favicons: FaviconCache) {
         self.store = store
@@ -253,9 +294,9 @@ final class NowPlayingTrayView: NSView {
     /// The downloads list opening over the cards' room keeps them resting; closed, a pointer still
     /// over them opens them (#575).
     private func observeDownloadsList() {
-        observeChanges(of: { [ui] in ui.downloadsListOpen }) { [weak self] _ in
-            guard let self, let window else { return }
-            setHovered(overStack(convert(window.mouseLocationOutsideOfEventStream, from: nil)))
+        observeChanges(for: self, of: { $0.ui.downloadsListOpen }) { tray, _ in
+            guard let window = tray.window else { return }
+            tray.setHovered(tray.overStack(tray.convert(window.mouseLocationOutsideOfEventStream, from: nil)))
         }
     }
 
@@ -266,10 +307,10 @@ final class NowPlayingTrayView: NSView {
     /// translucent sidebar (`floatingGlass` in the auto-hiding sidebar's panel, #1114).
     func setTheme(_ hex: String?, dark: Bool, tint: NowPlayingTint = .arc, ground: NSColor? = nil,
                   glass: (r: Double, g: Double, b: Double, a: Double)? = nil,
-                  floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil,
+                  floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil, glassActive: Bool = true,
                   retainingColorsFor incoming: Set<UUID> = []) {
         colors = NowPlayingColors(themeColor: hex, dark: dark, tint: tint, ground: ground, glass: glass,
-                                  floatingGlass: floatingGlass)
+                                  floatingGlass: floatingGlass, glassActive: glassActive)
         // The visibility observer may not have removed the returning tab's card yet.
         // Keep its old colours through the fade; surviving and newly made cards use the new palette.
         let onScreen = ui.nowPlaying.onScreen
@@ -287,13 +328,9 @@ final class NowPlayingTrayView: NSView {
                                        Int((g.greenComponent * 255).rounded()), Int((g.blueComponent * 255).rounded()), g.alphaComponent)
     }
 
-    private func observe() {
-        // A style switch observes again at once (the island also follows the artwork); the observation it
-        // replaced may still fire once, and then does nothing.
-        observation &+= 1
-        let generation = observation
+    private func observe(rearm: Bool = false) {
         var agents: [MCPAgentPresence.AgentCard] = []
-        let shown = withObservationTracking { () -> [(NowPlaying.Entry, NowPlayingCardModel)] in
+        let shown = observation.track({ () -> [(NowPlaying.Entry, NowPlayingCardModel)] in
             // Agent cards join the stack (Discussion #1123): a tab an agent works in, while its page isn't on screen.
             let onScreen = ui.nowPlaying.onScreen
             let stack = MCPAgentPresence.cardStack(media: [], agents: ui.agentCards, onScreen: onScreen,
@@ -320,12 +357,7 @@ final class NowPlayingTrayView: NSView {
                 }
                 return (e, model)
             }
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self, self.observation == generation else { return }
-                self.observe()
-            }
-        }
+        }, rearm: rearm) { [weak self] in self?.observe() }
         apply(shown, agents: agents)
     }
 
@@ -460,11 +492,11 @@ final class NowPlayingTrayView: NSView {
     /// The menu a windowless page's card offers: the agent's words (the card may cut them), then Take Over, as on its pill.
     private func handoffCardMenu(_ card: AgentCardView) -> NSMenu {
         let menu = NSMenu()
-        let words = NSMenuItem(title: card.text, action: nil, keyEquivalent: "")
+        let words = NSMenuItem(title: MCPProtocol.label(card.text), action: nil, keyEquivalent: "")
         words.isEnabled = false
         menu.addItem(words)
         menu.addItem(.separator())
-        let openItem = NSMenuItem(title: "Open Handoff Window", action: #selector(AgentCardHandoffOpen.openHandoff(_:)), keyEquivalent: "")
+        let openItem = NSMenuItem(title: L10n.tr("Open Handoff Window"), action: #selector(AgentCardHandoffOpen.openHandoff(_:)), keyEquivalent: "")
         let openTarget = AgentCardHandoffOpen(tab: card.tab)
         openItem.target = openTarget
         openItem.representedObject = openTarget
@@ -499,7 +531,8 @@ final class NowPlayingTrayView: NSView {
             if case .toggleMute = action {
                 // Arc's volume button opens the volume drawer; the tab's mute stays on its row.
                 self.drawerID = self.drawerID == id ? nil : id
-                self.place(animated: true)
+                // An accessibility press can come without the hover that opens the stack.
+                if self.expanded { self.place(animated: true) } else { self.setExpanded(true) }
                 return
             }
             self.ui.nowPlaying.perform(id, action)
@@ -543,7 +576,10 @@ final class NowPlayingTrayView: NSView {
         }
         // The front card on top. Cards behind it show only their edge, and their buttons must not
         // take the hover meant for the front card's (tracking areas don't know what covers them).
-        for (card, _, _) in frames.reversed() { addSubview(card, positioned: .above, relativeTo: nil) }
+        for (card, _, alpha) in frames.reversed() {
+            card.setControlGlass(visible: expanded && sidebarVisible && alpha > 0, opacity: controlOpacity)
+            addSubview(card, positioned: .above, relativeTo: nil)
+        }
         let front = frames.first?.0
         let second = frames.count > 1 ? frames[1].0 : nil
         let hideBehind = { [expanded] in
@@ -553,20 +589,29 @@ final class NowPlayingTrayView: NSView {
                 card.contentHidden = !expanded && card !== front
             }
         }
+        let turned = expanded != placedExpanded
+        placedExpanded = expanded
         if expanded { hideBehind() }
         guard animated, window != nil else {
             for (card, f, a) in frames { card.frame = f; card.alphaValue = a }
             hideBehind()
             return
         }
+        // An animator lays the tray out as it ends, and with it the main window, also for a value the card already
+        // has: the poll's read every 2 s moves no card. The opacity reads back as a Float's. An open or a fold
+        // animates every card, as before: a card whose frame still reads the old one may be on its way already.
+        let moves = frames.map { card, f, a in
+            (frame: turned || card.frame != f, alpha: turned || abs(card.alphaValue - a) > 0.001)
+        }
+        guard moves.contains(where: { $0.frame || $0.alpha }) else { return }
         NSAnimationContext.runAnimationGroup { ctx in
             let curve = expanded ? m.openCurve : m.closeCurve
             ctx.duration = expanded ? m.openDuration : m.closeDuration
             ctx.timingFunction = CAMediaTimingFunction(controlPoints: curve.0, curve.1, curve.2, curve.3)
             ctx.allowsImplicitAnimation = true
-            for (card, f, a) in frames {
-                card.animator().frame = f
-                card.animator().alphaValue = a
+            for ((card, f, a), move) in zip(frames, moves) {
+                if move.frame { card.animator().frame = f }
+                if move.alpha { card.animator().alphaValue = a }
             }
         } completionHandler: { [weak self] in
             if self?.expanded == false { hideBehind() }
@@ -575,7 +620,14 @@ final class NowPlayingTrayView: NSView {
 
     override func layout() {
         super.layout()
+        layouts += 1
         place(animated: false)
+    }
+
+    private func refreshControlGlass() {
+        for card in cards.values {
+            card.setControlGlass(visible: expanded && sidebarVisible && card.alphaValue > 0, opacity: controlOpacity)
+        }
     }
 
     // MARK: Hover
@@ -661,7 +713,7 @@ final class NowPlayingTrayView: NSView {
     }
 }
 
-struct NowPlayingCardModel: Equatable {
+struct NowPlayingCardModel: NowPlayingIslandModel {
     var title: String
     var icon: NSImage?
     var playing: Bool
@@ -678,13 +730,88 @@ struct NowPlayingCardModel: Equatable {
     var artwork: NSImage?
 }
 
+/// The player card's title (#1818). As the card folds its frame is already the resting one, which leaves the title
+/// outside what the card shows, and AppKit drew the label again there: its text was gone the moment the fold began,
+/// while Picture in Picture and ✕ rode down with the row. This view hosts its own layer, so AppKit never draws it:
+/// it shows a picture of a sidebar label it keeps off screen, taken when the text, colour, size or scale changes.
+@MainActor
+private final class PlayerTitleView: NSView {
+    private let label = NSTextField.sidebarLabel(size: 13)
+    private let picture = CALayer()
+
+    init() {
+        super.init(frame: .zero)
+        layer = picture   // before wantsLayer: hosted, not backed
+        wantsLayer = true
+        picture.contentsGravity = .resize
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    var stringValue: String {
+        get { label.stringValue }
+        set {
+            guard newValue != label.stringValue else { return }
+            label.stringValue = newValue
+            setAccessibilityValue(newValue)
+            redraw()
+        }
+    }
+    var textColor: NSColor? {
+        get { label.textColor }
+        set { label.textColor = newValue; redraw() }
+    }
+    override var intrinsicContentSize: NSSize { label.intrinsicContentSize }
+    override var isFlipped: Bool { false }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let changed = newSize != frame.size
+        super.setFrameSize(newSize)
+        if changed { redraw() }
+    }
+    override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); redraw() }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); redraw() }
+
+    private func redraw() {
+        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        let size = bounds.size
+        guard size.width >= 1, size.height >= 1, !label.stringValue.isEmpty,
+              let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int((size.width * scale).rounded(.up)),
+                                         pixelsHigh: Int((size.height * scale).rounded(.up)), bitsPerSample: 8,
+                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0)
+        else { picture.contents = nil; return }
+        rep.size = size
+        label.appearance = effectiveAppearance
+        label.frame = NSRect(origin: .zero, size: size)
+        guard let cg = NSGraphicsContext(bitmapImageRep: rep)?.cgContext else { return }
+        // A text field draws for a flipped view.
+        cg.translateBy(x: 0, y: size.height)
+        cg.scaleBy(x: 1, y: -1)
+        // Smoothed, as AppKit draws the label in the window: without, light text on the dark card came out thinner.
+        cg.setAllowsFontSmoothing(true)
+        cg.setShouldSmoothFonts(true)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: true)
+        label.effectiveAppearance.performAsCurrentDrawingAppearance { label.cell?.draw(withFrame: label.bounds, in: label) }
+        NSGraphicsContext.restoreGraphicsState()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        picture.contentsScale = scale
+        picture.contents = rep.cgImage
+        CATransaction.commit()
+    }
+}
+
 /// One card: the title row on top (shown while the stack is open), the controls, and the volume
 /// drawer below them. The content stays pinned to the card's bottom, so a resting card shows only
 /// the controls and opening it reveals the title from above.
 @MainActor
 final class NowPlayingCardView: NSView, NowPlayingCard {
     private let content = NSView()
-    private let title = NSTextField.sidebarLabel(size: 13)
+    private let title = PlayerTitleView()
     private let titleRow = NSView()
     private let icon = NowPlayingIconView()
     private let pip: SidebarGlyphButton
@@ -712,6 +839,51 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
             needsLayout = true
         }
     }
+    /// Whether the title row shows (#1818): nil until the tray first places the card.
+    private var titleShown: Bool?
+
+    /// #1818, Arc: the title row (the tab's title, Picture in Picture and ✕) rides the card's top edge as it grows, coming
+    /// out from behind the controls row as it fades in, and goes back behind it as the card folds, faded out well before
+    /// (PlayerCardMotion). It was all there, lit and in place, the moment the card began to grow.
+    func setOpened(_ open: Bool, animated: Bool) {
+        guard titleShown != open else { return }
+        titleShown = open
+        let rows: [NSView] = [titleRow, pip, close]
+        let alpha: CGFloat = open ? 1 : 0
+        for r in rows { r.layer?.removeAnimation(forKey: Self.rideKey) }
+        guard animated else { rows.forEach { $0.alphaValue = alpha }; return }
+        let m = NowPlayingMetrics.tray
+        let c = open ? m.openCurve : m.closeCurve
+        let timing = CAMediaTimingFunction(controlPoints: c.0, c.1, c.2, c.3)
+        let duration = open ? m.openDuration : m.closeDuration
+        // The fade is the title's own (PlayerCardMotion): it lags the card as it opens and is out in 70 ms as it folds.
+        let fade = open ? PlayerCardMotion.titleFadeIn : PlayerCardMotion.titleFadeOut
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = fade.duration
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: Float(fade.curve.x1), Float(fade.curve.y1),
+                                                       Float(fade.curve.x2), Float(fade.curve.y2))
+            rows.forEach { $0.animator().alphaValue = alpha }
+        }
+        // Down is -y unless the content is flipped. The ride is additive, so a layout during it keeps the row's place.
+        let drop = CGFloat(PlayerCardMotion.titleDrop(openHeight: Double(NowPlayingMetrics.expandedHeight),
+                                                      restingHeight: Double(NowPlayingMetrics.collapsedHeight), progress: 0))
+        let down = content.isFlipped ? drop : -drop
+        for r in rows {
+            guard let layer = r.layer else { continue }
+            let ride = CABasicAnimation(keyPath: "position.y")
+            ride.isAdditive = true
+            ride.fromValue = open ? down : 0
+            ride.toValue = open ? 0 : down
+            ride.duration = duration
+            ride.timingFunction = timing
+            // Folded, the row stays down until it is shown again (out of sight by then).
+            ride.fillMode = .forwards
+            ride.isRemovedOnCompletion = open
+            layer.add(ride, forKey: Self.rideKey)
+        }
+    }
+    private static let rideKey = "playerTitleRide"
+
     var contentHidden: Bool {
         get { content.isHidden }
         set { if content.isHidden != newValue { content.isHidden = newValue } }
@@ -733,15 +905,15 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         }
         // Arc's own glyph, `pip` at 12 pt (Arc 1.173 binary); Cra's two overlapping squares didn't
         // read as Picture in Picture (#434).
-        pip = button("pip", 12, "Open Picture in Picture", .pictureInPicture)
-        close = button("xmark", 14, "Close Mini Player", .dismiss)
-        previous = button("backward.end.fill", 13.5, "Previous Track", .previous)
-        playPause = button("pause.fill", 13.5, "Pause", .togglePlayback)
-        next = button("forward.end.fill", 13.5, "Next Track", .next)
-        volume = button("speaker.wave.3.fill", 14, "Adjust Tab Volume", .toggleMute)
+        pip = button("pip", 12, L10n.tr("Open Picture in Picture"), .pictureInPicture)
+        close = button("xmark", 14, L10n.tr("Close Mini Player"), .dismiss)
+        previous = button("backward.end.fill", 13.5, L10n.tr("Previous Track"), .previous)
+        playPause = button("pause.fill", 13.5, L10n.tr("Pause"), .togglePlayback)
+        next = button("forward.end.fill", 13.5, L10n.tr("Next Track"), .next)
+        volume = button("speaker.wave.3.fill", 14, L10n.tr("Adjust Tab Volume"), .toggleMute)
         // Arc's call card (1.176.1): `mic` and `video.fill`, 10.5 × 15 and 17 × 11.5 pt of ink = 13.5 pt symbols.
-        microphone = button("mic", NowPlayingMetrics.callIconSize, "Toggle Microphone", .call(.microphone))
-        camera = button("video.fill", NowPlayingMetrics.callIconSize, "Toggle Camera", .call(.camera))
+        microphone = button("mic", NowPlayingMetrics.callIconSize, L10n.tr("Toggle Microphone"), .call(.microphone))
+        camera = button("video.fill", NowPlayingMetrics.callIconSize, L10n.tr("Toggle Camera"), .call(.camera))
         fill = NowPlayingFillView(colors: colors)
         super.init(frame: .zero)
         wantsLayer = true
@@ -750,9 +922,10 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         layer?.masksToBounds = true
         addSubview(fill)
         icon.onClick = { perform(.show) }
-        _ = ArcTooltipAnchorView.attach(to: icon, help: "Back to Tab")
+        _ = ArcTooltipAnchorView.attach(to: icon, help: L10n.tr("Back to Tab"))
         // Arc: clicking the title row (titleRowClicked) goes back to the tab.
         titleRow.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(titleClicked)))
+        volume.exposeAsButton(L10n.tr("Adjust Tab Volume"))
         slider.isHidden = true
         slider.onChange = { v in perform(.setVolume(v)) }
         pip.isHidden = true
@@ -806,6 +979,10 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         }
     }
 
+    func setControlGlass(visible: Bool, opacity: CGFloat?) {
+        fill.setControlGlass(visible: visible && model?.call == nil, opacity: opacity)
+    }
+
     func apply(_ m: NowPlayingCardModel) {
         guard m != model else { return }
         let old = model
@@ -813,12 +990,12 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         title.stringValue = m.title
         icon.image = m.icon
         if old?.playing != m.playing {
-            playPause.setSymbol(m.playing ? "pause.fill" : "play.fill", iconSize: 13.5, help: m.playing ? "Pause" : "Play")
+            playPause.setSymbol(m.playing ? "pause.fill" : "play.fill", iconSize: 13.5, help: m.playing ? L10n.tr("Pause") : L10n.tr("Play"))
         }
         // Arc: three waves, one wave below half volume, none at zero; a muted tab shows the slash.
         if old.map({ $0.muted != m.muted || $0.volume != m.volume }) ?? true {
             let symbol = m.muted ? "speaker.slash.fill" : m.volume <= 0 ? "speaker.fill" : m.volume < 0.5 ? "speaker.wave.1.fill" : "speaker.wave.3.fill"
-            volume.setSymbol(symbol, iconSize: 14, help: "Adjust Tab Volume")
+            volume.setSymbol(symbol, iconSize: 14, help: L10n.tr("Adjust Tab Volume"))
         }
         if !slider.isTracking { slider.value = m.volume }
         let inCall = m.call != nil
@@ -876,10 +1053,37 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         return super.hitTest(point)
     }
 
+    var debugTitle: String {
+        let shown = titleRow.layer?.presentation()?.opacity ?? Float(titleRow.alphaValue)
+        // How far below its own place the row is drawn now: on the card's top edge while the card grows (#1818).
+        let drop = titleRow.layer.map { l in ((l.presentation() ?? l).position.y - l.position.y) * (content.isFlipped ? 1 : -1) } ?? 0
+        return String(format: "alpha=%.2f drop=%.1f", shown, drop == 0 ? 0 : drop)  // never "-0.0"
+    }
+    /// Where the title's text is drawn right now, in the window's points from its top left, as the open or fold has it
+    /// (the presentation layers'), and how lit its row is, for cra://debug to measure the text in the window server's
+    /// picture (#1818). The row's opacity alone said the title faded while the text itself was gone from the first frame
+    /// of a fold. Only what the card shows, above its controls row: the card clips the row, the sidebar's rows above it
+    /// have text of their own, and the riding title goes behind the controls.
+    var debugTitleText: (rect: CGRect, alpha: Double)? {
+        guard let window, let root = window.contentView?.layer, let l = title.layer, let own = layer,
+              let inner = content.layer else { return nil }
+        let to = root.presentation() ?? root
+        let p = l.presentation() ?? l, card = own.presentation() ?? own, c = inner.presentation() ?? inner
+        let controls = rowControls.filter { !$0.isHidden }.map(\.frame)
+        let above = content.isFlipped
+            ? CGRect(x: 0, y: 0, width: content.bounds.width, height: controls.map(\.minY).min() ?? content.bounds.height)
+            : CGRect(x: 0, y: controls.map(\.maxY).max() ?? 0, width: content.bounds.width, height: content.bounds.height)
+        let r = p.convert(p.bounds, to: to).intersection(card.convert(card.bounds, to: to)).intersection(c.convert(above, to: to))
+        let alpha = Double(titleRow.layer?.presentation()?.opacity ?? Float(titleRow.alphaValue))
+        guard !r.isNull, r.width >= 1, r.height >= 1 else { return (.zero, alpha) }
+        let flipped = window.contentView?.isFlipped ?? false
+        return (flipped ? r : CGRect(x: r.minX, y: (window.contentView?.bounds.height ?? 0) - r.maxY, width: r.width, height: r.height), alpha)
+    }
+
     var debugReadout: String {
         let glass = fill.isGlass ? " glass" + (fill.ground == .behindWindow ? "" : "/\(fill.ground.rawValue)") : ""
         let overlay = fill.overlaySizeReadout.map { " overlay=\($0)" } ?? ""
-        return "arc h=\(Int(frame.height.rounded()))\(glass) cover=\(fill.coverReadout)\(overlay)"
+        return "arc h=\(Int(frame.height.rounded()))\(glass)\(fill.blursReadout) cover=\(fill.coverReadout)\(overlay)"
     }
 }
 
@@ -916,10 +1120,45 @@ final class NowPlayingIconView: NSView {
 /// 20 × 16 pt pill knob (the theme's light tint on dark cards, its deep shade on light ones).
 final class NowPlayingVolumeSlider: NSView {
     var colors = NowPlayingColors(themeColor: nil, dark: true) { didSet { needsDisplay = true } }
-    var value = 1.0 { didSet { if value != oldValue { needsDisplay = true } } }
+    var value = 1.0 {
+        didSet {
+            guard value != oldValue else { return }
+            needsDisplay = true
+            NSAccessibility.post(element: self, notification: .valueChanged)
+        }
+    }
     var onChange: (Double) -> Void = { _ in }
     private(set) var isTracking = false
     private static let knob = NSSize(width: 20, height: 16)
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.slider)
+        setAccessibilityLabel(L10n.tr("Volume"))
+        setAccessibilityMinValue(0)
+        setAccessibilityMaxValue(1)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func accessibilityValue() -> Any? { NSNumber(value: value) }
+    override func accessibilityValueDescription() -> String? { "\(Int((value * 100).rounded()))%" }
+    override func setAccessibilityValue(_ newValue: Any?) {
+        if let number = newValue as? NSNumber { change(to: number.doubleValue) }
+    }
+    override func accessibilityPerformIncrement() -> Bool { change(to: value + 0.05) }
+    override func accessibilityPerformDecrement() -> Bool { change(to: value - 0.05) }
+
+    @discardableResult
+    private func change(to proposed: Double) -> Bool {
+        guard proposed.isFinite else { return false }
+        let next = max(0, min(1, proposed))
+        guard next != value else { return false }
+        value = next
+        onChange(next)
+        return true
+    }
 
     override var mouseDownCanMoveWindow: Bool { false }
 
@@ -948,8 +1187,7 @@ final class NowPlayingVolumeSlider: NSView {
 
     private func set(from event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
-        value = max(0, min(1, (p.x - Self.knob.width / 2) / max(1, bounds.width - Self.knob.width)))
-        onChange(value)
+        change(to: (p.x - Self.knob.width / 2) / max(1, bounds.width - Self.knob.width))
     }
 
     override func mouseDown(with event: NSEvent) { isTracking = true; set(from: event) }

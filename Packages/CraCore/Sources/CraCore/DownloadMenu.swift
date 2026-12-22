@@ -18,13 +18,13 @@ public enum DownloadMenu {
 
         public var name: String {
             switch self {
-            case .image: "Image"
-            case .diskImage: "Disk Image"
+            case .image: L10n.tr("Image")
+            case .diskImage: L10n.tr("Disk Image")
             case .pdf: "PDF"
-            case .movie: "Movie"
-            case .audio: "Audio"
-            case .zip: "Zip Archive"
-            case .archive: "Archive"
+            case .movie: L10n.tr("Movie")
+            case .audio: L10n.tr("Audio")
+            case .zip: L10n.tr("Zip Archive")
+            case .archive: L10n.tr("Archive")
             }
         }
 
@@ -48,16 +48,16 @@ public enum DownloadMenu {
     }
 
     public static func title(_ action: Action, kind: Kind?, fileName: String) -> String {
-        let noun = kind?.name ?? { let ext = (fileName as NSString).pathExtension; return ext.isEmpty ? "File" : ext }()
+        let noun = kind?.name ?? { let ext = (fileName as NSString).pathExtension; return ext.isEmpty ? L10n.tr("File") : ext }()
         switch action {
-        case .open: return "Open \(noun)"
-        case .copy: return "Copy \(noun)"
-        case .showInFinder: return "Show in Finder"
-        case .pause: return "Pause Download"
-        case .resume: return "Resume Download"
-        case .cancel: return "Cancel Download"
-        case .hide: return "Hide from Cra"
-        case .moveToTrash: return "Move to Trash"
+        case .open: return L10n.tr("Open \(noun)")
+        case .copy: return L10n.tr("Copy \(noun)")
+        case .showInFinder: return L10n.tr("Show in Finder")
+        case .pause: return L10n.tr("Pause Download")
+        case .resume: return L10n.tr("Resume Download")
+        case .cancel: return L10n.tr("Cancel Download")
+        case .hide: return L10n.tr("Hide from Cra")
+        case .moveToTrash: return L10n.tr("Move to Trash")
         }
     }
 }
@@ -66,16 +66,36 @@ public enum DownloadMenu {
 /// downloads in progress. Closing the application will cancel them.", Keep browsing / Close Arc),
 /// in place of its usual "Quit Arc?" (#272). A restart into an update or another page engine asks
 /// neither: the update's own Install and Relaunch asks about downloads before it starts.
+///
+/// "Quit Cra?" (Warn before quitting, on by default as in Arc, #1999) guards ⌘Q and Cra ▸ Quit, the quit a person can
+/// press by mistake. A quit Apple Event (logout, restart, the Dock's Quit, a script, a newer copy replacing this one)
+/// and the menu bar item's Quit, the deliberate way out of the menu bar, don't ask it: with the setting on for
+/// everyone, a logout would otherwise stop at the question.
 public enum QuitPrompt: Equatable, Sendable {
     case none
-    /// Settings ▸ Advanced ▸ Warn before quitting.
+    /// Settings ▸ Warn before quitting.
     case confirmQuit
     case downloadsInProgress
 
     public static func on(source: MenuBarMode.QuitSource, downloadsRunning: Bool, warnBeforeQuitting: Bool) -> QuitPrompt {
         guard source != .relaunch, source != .agentsDone else { return .none }
         if downloadsRunning { return .downloadsInProgress }
-        return warnBeforeQuitting ? .confirmQuit : .none
+        return warnBeforeQuitting && source == .appMenu ? .confirmQuit : .none
+    }
+
+    /// What a quit that leaves Cra running for the installed sites' apps (MenuBarMode.stayForApps, #2334) asks first. To
+    /// the person it is a quit, so ⌘Q asks as Warn before quitting says. Downloads go on in the Cra that stays, except an
+    /// incognito window's: they end with its session, so those are asked about. A Cra an agent's bridge opened is hidden
+    /// and never asks.
+    public static func beforeStayingForApps(source: MenuBarMode.QuitSource, incognitoDownloadsRunning: Bool,
+                                            warnBeforeQuitting: Bool) -> QuitPrompt {
+        on(source: source, downloadsRunning: incognitoDownloadsRunning, warnBeforeQuitting: warnBeforeQuitting)
+    }
+
+    /// The key that answers this question with Quit while it shows: ⌘Q again, as Arc's "Quit Arc?" takes it (Arc 1.17x,
+    /// 20 Dec 2026), so ⌘Q twice quits. "Downloads in progress" waits for its answer.
+    public var quitKey: KeyChord? {
+        self == .confirmQuit ? KeyChord(key: "q", modifiers: KeyChord.Modifiers.command.rawValue) : nil
     }
 }
 

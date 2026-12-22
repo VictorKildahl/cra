@@ -1,0 +1,26 @@
+# promise: #1803
+# Typing Japanese (or any language an input method composes) in the Command Bar, its rows follow the text still being
+# composed, the underlined part before Return confirms it, as in Arc: "花束" confirmed and "さわ" still marked ask for
+# "花束さわ", not "花束" (yonetaniryo's captures, #1803). Confirming it changes nothing more, and the marked part going
+# away (Escape in the input method) takes its rows back.
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"searchSuggestions":false}
+cra://open?url=${PAGE}
+expect-log loaded 127\.0\.0\.1
+cra://commandbar
+wait 1
+cra://debug?commandBarEdit=花束
+expect-log command bar edit: query="花束" field="花束"
+cra://debug?commandBarMark=さ
+expect-log command bar mark: query="花束さ" field="花束さ" marked=1$
+cra://debug?commandBarMark=さわ
+expect-log command bar mark: query="花束さわ" field="花束さわ" marked=1$
+cra://debug?commandBarRows=marked
+# The search row asks for all of it: q= is 花束さわ, URL-encoded.
+expect-log command bar rows marked: open=1 mode=newTab selected=0 other:https://www\.google\.com/search\?q=%E8%8A%B1%E6%9D%9F%E3%81%95%E3%82%8F&
+cra://debug?commandBarMark=commit&text=さわ
+expect-log command bar mark: query="花束さわ" field="花束さわ" marked=0$
+cra://debug?commandBarMark=ね
+expect-log command bar mark: query="花束さわね" field="花束さわね" marked=1$
+cra://debug?commandBarMark=commit&text=
+expect-log command bar mark: query="花束さわ" field="花束さわ" marked=0$
+reject-log fault:

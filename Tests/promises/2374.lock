@@ -1,0 +1,5 @@
+#2374  Packages/CraCore/Tests/CraCoreTests/LabelPixelsTests.swift::aHalfPixelNameGoesWhereMacOS26DrawsIt  7ae33f343e20
+#2374  Packages/CraCore/Tests/CraCoreTests/LabelPixelsTests.swift::onlyWhereMacOSSmearsIt  afe3922c77f9
+#2374  Tests/Scenarios/sidebar-names-whole-pixels.scenario  7a58394f259b
+#2374  Tests/SidebarLabelTests.swift::aNameSitsOnAWholePixelOfA1xScreen  7ca8288d8d8b
+#2374  Tests/SidebarLabelTests.swift::aNameStaysPutWhereMacOSDrawsItSharp  bda3ca0c703c

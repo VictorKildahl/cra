@@ -1,0 +1,19 @@
+Cra: the app names the extension that made a tab group (#2096). Chrome keeps no extension with a group (its
+TabGroupVisualData holds the title, the colour and the closed state), so chrome.tabs.group tells Cra's bridge which
+extension made a new group (cra::g_extension_made_tab_group). A call that adds tabs to a group that exists tells
+nothing, and neither does chrome.tabGroups.update, so a second extension that changes the group is never named.
+
+diff --git a/chrome/browser/extensions/api/tabs/tabs_api.cc b/chrome/browser/extensions/api/tabs/tabs_api.cc
+--- a/chrome/browser/extensions/api/tabs/tabs_api.cc
++++ b/chrome/browser/extensions/api/tabs/tabs_api.cc
+@@ -2333,6 +2333,10 @@
+   if (!final_group) {
+     return RespondNow(
+         Error(ExtensionTabUtil::kTabStripDoesNotSupportTabGroupsError));
++  }
++  // Cra: the app names the extension that made a group, so only a call that makes a new group tells it.
++  if (!existing_group && cra::g_extension_made_tab_group) {
++    cra::g_extension_made_tab_group(extension(), *final_group);
+   }
+   group_id = ExtensionTabUtil::GetGroupId(*final_group);
+   CHECK_GT(group_id, 0, base::NotFatalUntil::M161);

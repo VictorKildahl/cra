@@ -1,0 +1,4 @@
+#627   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aSidewaysDragScrollsWhatCanScrollBeforeItNavigates  b047657926fb
+#627   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::scrollRoomIsWhatIsLeftOnEitherSide  5e2c9ad0b408
+#627   iOS/CraUITests/PageGestureTests.swift::testACarouselScrollsSidewaysInsteadOfGoingBack  23f7bb675666
+#627   iOS/CraUITests/PageGestureTests.swift::testAZoomedPageScrollsSidewaysAndItsEndGoesBack  3a56dd2ac55f

@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 
 /// PageHostStrip's AppKit side (CraCore has the rule, GitHub #346). On the engine each profile has
@@ -9,15 +9,22 @@ import ObjectiveC
 /// no alpha and no sharing state, so it was the window they took anywhere over Cra, captured
 /// blank. Here it shrinks to a 1 pt strip near the Cra window's top left, each time it or that window changes size,
 /// clear of the window's resize edges: on the top row it took the top edge's resize cursor (#1711).
-/// CEF builds keep their page windows: there a page's own window is laid over its card.
 /// It also moves to another Cra window off screen (PageHostMove, #1343), so the move brings no window forward.
+/// A host whose own layout needs more room keeps it (PageHostFit, crash-page-host-layout-loop): a change made to it
+/// by something else is fitted a run loop turn later, never from inside the host's layout pass.
 @MainActor
 enum PageHostWindows {
     private static var observers: [NSObjectProtocol] = []
+    /// Each page host's PageHostFit, and whether a fit is already waiting for the next turn.
+    private final class Fitting {
+        var fit = PageHostFit()
+        var waiting = false
+    }
+    private static var fittingKey: UInt8 = 0
     private typealias AttachIMP = @convention(c) (NSWindow, Selector, NSWindow?, Int) -> Void
 
     static func install() {
-        guard EngineFramework.isChromiumEngine, observers.isEmpty else { return }
+        guard observers.isEmpty else { return }
         patchJoining()
         let center = NotificationCenter.default
         for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
@@ -26,16 +33,16 @@ enum PageHostWindows {
                 MainActor.assumeIsolated { changed(window) }
             })
         }
-        for w in NSApp.windows where CraCEFRuntime.isPageWindow(w) { fit(w) }
+        for w in NSApp.windows where CraEngineRuntime.isPageWindow(w) { fit(w) }
     }
 
     /// The window moved or resized: a page host itself (the bridge just laid it over a Cra window),
     /// or a Cra window with one riding on it.
     private static func changed(_ window: NSWindow) {
-        if CraCEFRuntime.isPageWindow(window) {
+        if CraEngineRuntime.isPageWindow(window) {
             fit(window)
         } else {
-            for child in window.childWindows ?? [] where CraCEFRuntime.isPageWindow(child) { fit(child) }
+            for child in window.childWindows ?? [] where CraEngineRuntime.isPageWindow(child) { fit(child) }
         }
     }
 
@@ -49,7 +56,7 @@ enum PageHostWindows {
         guard let method = class_getInstanceMethod(NSWindow.self, sel) else { return }
         let original = unsafeBitCast(method_getImplementation(method), to: AttachIMP.self)
         let block: @convention(block) (NSWindow, NSWindow?, Int) -> Void = { parent, child, place in
-            if let child, PageHostMove.ordersOutBeforeJoining(isPageHost: CraCEFRuntime.isPageWindow(child),
+            if let child, PageHostMove.ordersOutBeforeJoining(isPageHost: CraEngineRuntime.isPageWindow(child),
                                                               hasParent: child.parent != nil, onScreen: child.isVisible) {
                 CraLog.note("page host window \(child.windowNumber) joins window \(parent.windowNumber) from off screen")
                 child.orderOut(nil)
@@ -64,7 +71,7 @@ enum PageHostWindows {
     /// "page host edges <label>: top=8 left=8 right=8 free=1" (one such part per strip, joined by "; "), or "none".
     static func edgesReadout(_ label: String) -> String {
         let parts = NSApp.windows.compactMap { host -> String? in
-            guard CraCEFRuntime.isPageWindow(host), host.isVisible, let window = host.parent else { return nil }
+            guard CraEngineRuntime.isPageWindow(host), host.isVisible, let window = host.parent else { return nil }
             let s = host.frame, w = window.frame
             let free = PageHostStrip.leavesResizeEdgesFree(s, in: w) ? 1 : 0
             return "top=\(Int(w.maxY - s.maxY)) left=\(Int(s.minX - w.minX)) right=\(Int(w.maxX - s.maxX)) free=\(free)"
@@ -72,10 +79,35 @@ enum PageHostWindows {
         return "page host edges \(label): \(parts.isEmpty ? "none" : parts.joined(separator: "; "))"
     }
 
-    private static func fit(_ host: NSWindow) {
-        let target = PageHostStrip.frame(over: host.parent?.frame ?? host.frame)
-        guard host.frame != target, !target.isEmpty else { return }
-        if host.frame.height > PageHostStrip.height {
+    private static func fitting(_ host: NSWindow) -> Fitting {
+        if let state = objc_getAssociatedObject(host, &fittingKey) as? Fitting { return state }
+        let state = Fitting()
+        objc_setAssociatedObject(host, &fittingKey, state, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return state
+    }
+
+    private static func fit(_ host: NSWindow, waited: Bool = false) {
+        let state = fitting(host)
+        let over = host.parent?.frame ?? host.frame
+        if !waited, state.fit.changedByOthers(host: host.frame, over: over) {
+            // Maybe AppKit, inside the host's layout pass: changing the frame there asks for another pass.
+            guard !state.waiting else { return }
+            state.waiting = true
+            DispatchQueue.main.async { [weak host] in
+                MainActor.assumeIsolated {
+                    state.waiting = false
+                    if let host { fit(host, waited: true) }
+                }
+            }
+            return
+        }
+        let minimum = state.fit.minimum
+        let target = state.fit.frame(host: host.frame, over: over, now: ProcessInfo.processInfo.systemUptime)
+        if state.fit.minimum != minimum {
+            CraLog.note("page host window \(host.windowNumber): its layout keeps it \(Int(state.fit.minimum.width))x\(Int(state.fit.minimum.height)) at least, the strip gives way")
+        }
+        guard let target else { return }
+        if state.fit.minimum == minimum, host.frame.height > target.height {
             CraLog.note("page host window \(host.windowNumber): \(Int(host.frame.width))x\(Int(host.frame.height)) → strip \(Int(target.width))x\(Int(target.height)) near its window's top left")
         }
         host.setFrame(target, display: false)

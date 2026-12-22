@@ -46,14 +46,24 @@ public enum CaptureMenuLayout {
     public static func sections(easels: [Destination], filter: String = "", maxHeight: CGFloat = .infinity) -> [[Row]] {
         let needle = filter.trimmingCharacters(in: .whitespaces).lowercased()
         func keep(_ rows: [Row]) -> [Row] { needle.isEmpty ? rows : rows.filter { $0.title.lowercased().contains(needle) } }
-        let actions = keep([Row(.copy, "Copy"), Row(.save, "Save..."), Row(.message, "Send via iMessage...")])
-        let again = keep([Row(.edit, "Edit"), Row(.retake, "Retake")])
-        let named = easels.map { Row(.easel($0.id), $0.title.isEmpty ? "Untitled Easel" : $0.title) }
-        let newEasel = keep([Row(.newEasel, "New Easel")])
+        let actions = keep([Row(.copy, L10n.tr("Copy")), Row(.save, L10n.tr("Save...")), Row(.message, L10n.tr("Send via iMessage..."))])
+        let again = keep([Row(.edit, L10n.tr("Edit")), Row(.retake, L10n.tr("Retake"))])
+        let named = easels.map { Row(.easel($0.id), $0.title.isEmpty ? L10n.tr("Untitled Easel") : $0.title) }
+        let newEasel = keep([Row(.newEasel, L10n.tr("New Easel"))])
         var listed = Array(keep(named).prefix(easelLimit))
         func all() -> [[Row]] { [actions, again, newEasel + listed].filter { !$0.isEmpty } }
         while !listed.isEmpty, height(all()) > maxHeight { listed.removeLast() }
         return all()
+    }
+
+    /// Whether choosing `item` leaves the capture and this menu up (#2154): Arc's Copy, Save… and Send via iMessage…
+    /// hand the capture over and keep the menu, so another can follow (a copy, then a save). Edit opens the editor in
+    /// the capture (#851); Retake starts again and an easel takes the capture, which end it.
+    public static func keepsCaptureOpen(_ item: Item) -> Bool {
+        switch item {
+        case .copy, .save, .message: true
+        case .edit, .retake, .newEasel, .easel: false
+        }
     }
 
     /// Whether the "Send To…" field, holding the keyboard, keeps a ⌘ key for its text (select all,

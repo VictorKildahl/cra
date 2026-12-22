@@ -8,7 +8,7 @@ import JavaScriptCore
 /// Cra's own ask for Picture in Picture on a page whose player said no (`disablePictureInPicture`):
 /// Netflix's does, so its video never opened (WebKit pages, GitHub #585).
 @Suite struct PictureInPictureRequestTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/585"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/585"))
     func optedOutVideoIsTakenOnWebKitOnly() {
         // Safari's Enter Picture in Picture takes it too, and WebKit opens it.
         #expect(PictureInPictureRequest.takesOptedOutVideo(engine: .webKit))
@@ -34,7 +34,7 @@ import JavaScriptCore
         #expect(PictureInPictureRequest.step(after: .refused("NotAllowedError: denied")) == .report("NotAllowedError: denied"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/585"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/585"))
     func anAskThatOpensNothingSaysWhy() {
         // The user's ask on Netflix did nothing and the log had no line of it.
         #expect(PictureInPictureRequest.logLine(.none, automatic: false) == "has no video for Picture in Picture")
@@ -76,7 +76,7 @@ import JavaScriptCore
     /// Netflix's video: playing aloud, full size, made with `disablePictureInPicture`.
     private let netflix = "[{ name: 'film', disablePictureInPicture: true }]"
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/585"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/585"))
     func optedOutVideoIsFoundAndAskedOnAWebKitPage() {
         let look = PictureInPictureRequest.script(engine: .webKit, automatic: false, request: false)
         #expect(run(look, videos: netflix) == ("video", ""))
@@ -84,7 +84,7 @@ import JavaScriptCore
         #expect(run(ask, videos: netflix) == ("ok", "std:film"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/585"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/585"))
     func aWebKitThatRefusesAnOptedOutVideoIsAskedItsOwnWay() {
         // The standard request held to the attribute: WebKit's presentation mode, as Safari's menu.
         let ask = PictureInPictureRequest.script(engine: .webKit, automatic: false, request: true)
@@ -97,7 +97,7 @@ import JavaScriptCore
                 == ("InvalidStateError: no", "std:film"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/585"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/585"))
     func leavingAWebKitTabTakesAnOptedOutVideo() {
         // Netflix's film, playing aloud as its tab is left: out it goes, as any other video.
         #expect(run(PictureInPictureRequest.script(engine: .webKit, automatic: true, request: false), videos: netflix) == ("video", ""))

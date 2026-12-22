@@ -14,6 +14,16 @@ public enum PageTint {
         return SpaceTheme(colors: [hex, hex], intensity: 1, noise: 0, appearance: ToolbarColor.isLight(hex: hex) ? "light" : "dark")
     }
 
+    /// The page colour of each Space a window pages through, keyed by Space: its front page's toolbar colour as
+    /// reported, else as remembered (ToolbarColor.hex(reported:remembered:)), the focused Space's and the others' alike.
+    /// A swipe between two Spaces then blends page to page; it blended toward the other Space's own theme, which only
+    /// came back to the page's colour once that Space was in front (GitHub #1850). A Space with no colour known is
+    /// left out and shows its theme. Empty with the switch off.
+    public static func colors(enabled: Bool, fronts: [UUID: (reported: String?, remembered: String?)]) -> [UUID: String] {
+        guard enabled else { return [:] }
+        return fronts.compactMapValues { ToolbarColor.hex(reported: $0.reported, remembered: $0.remembered) }
+    }
+
     /// Under "Translucent sidebar" the page's colour at the glass's thin opacity read as another colour than the opaque
     /// toolbar beside it. Its ground is drawn opaque instead, under a mask that fades it downwards: opaque across the
     /// toolbar's band at the top of the window (points), then easing into the glass's opacity over `fadeLength`.

@@ -166,7 +166,7 @@ struct StepHeading: View {
                     .frame(width: 44, height: 44)
                     .background(.white, in: Circle())
                     .transition(.scale.combined(with: .opacity))
-                    .accessibilityLabel("Done")
+                    .accessibilityLabel(L10n.tr("Done"))
                     .accessibilityIdentifier("onboarding-check")
             }
         }
@@ -222,7 +222,7 @@ struct BrowseDemo: View {
                 Spacer()
                 VStack(spacing: 0) {
                     HStack {
-                        Text("Search...").font(.system(size: 12)).foregroundStyle(.secondary)
+                        Text(L10n.tr("Search...")).font(.system(size: 12)).foregroundStyle(.secondary)
                         Spacer()
                     }
                     .padding(.horizontal, 14)
@@ -241,7 +241,7 @@ struct BrowseDemo: View {
                                 progress = .working
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { progress = .done }
                             } label: {
-                                Text("Browse for Me")
+                                Text(L10n.tr("Browse for Me"))
                                     .font(.system(size: 9, weight: .semibold))
                                     .foregroundStyle(index == 0 ? .white : .primary)
                                     .padding(.horizontal, 7)
@@ -249,7 +249,7 @@ struct BrowseDemo: View {
                                     .background(index == 0 ? OnboardingColors.button : Color.black.opacity(0.07), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Browse for Me: \(query)")
+                            .accessibilityLabel(L10n.tr("Browse for Me: \(query)"))
                             .accessibilityIdentifier(index == 0 ? "onboarding-try" : "onboarding-try-\(index)")
                         }
                         .foregroundStyle(.black)
@@ -279,7 +279,7 @@ struct BrowseDemo: View {
             .frame(height: 28)
             .background(Color.black.opacity(0.05), in: Capsule())
             .padding(.horizontal, 12)
-            Text("Top Attractions in Paris").font(.system(size: 18, weight: .bold)).foregroundStyle(Color(red: 0.15, green: 0.25, blue: 0.75))
+            Text(L10n.tr("Top Attractions in Paris")).font(.system(size: 18, weight: .bold)).foregroundStyle(Color(red: 0.15, green: 0.25, blue: 0.75))
                 .padding(.horizontal, 16)
             ForEach(Self.places, id: \.0) { place in
                 HStack(alignment: .top, spacing: 8) {
@@ -303,11 +303,11 @@ struct BrowseDemo: View {
     }
 
     private static let places = [
-        ("Eiffel Tower", "A must-see landmark, the Eiffel Tower offers stunning views of Paris. Visitors can explore different levels, with the summit providing the most breathtaking panorama.", "building.columns.fill"),
-        ("Louvre Museum", "Home to the Mona Lisa and countless other masterpieces, the Louvre is one of the world's largest and most visited art museums.", "paintpalette.fill"),
-        ("Sainte-Chapelle", "Known for its stunning stained glass windows, this chapel is a masterpiece of Gothic architecture on the Île de la Cité.", "sparkles"),
-        ("Château de Vincennes", "A medieval fortress located just outside Paris, offering a glimpse into France's royal past.", "shield.fill"),
-        ("Musée de l'Orangerie", "Famous for Monet's Water Lilies, this museum offers a serene art experience in the Tuileries Garden.", "leaf.fill"),
+        (L10n.tr("Eiffel Tower"), L10n.tr("A must-see landmark, the Eiffel Tower offers stunning views of Paris. Visitors can explore different levels, with the summit providing the most breathtaking panorama."), "building.columns.fill"),
+        (L10n.tr("Louvre Museum"), L10n.tr("Home to the Mona Lisa and countless other masterpieces, the Louvre is one of the world's largest and most visited art museums."), "paintpalette.fill"),
+        (L10n.tr("Sainte-Chapelle"), L10n.tr("Known for its stunning stained glass windows, this chapel is a masterpiece of Gothic architecture on the Île de la Cité."), "sparkles"),
+        (L10n.tr("Château de Vincennes"), L10n.tr("A medieval fortress located just outside Paris, offering a glimpse into France's royal past."), "shield.fill"),
+        (L10n.tr("Musée de l'Orangerie"), L10n.tr("Famous for Monet's Water Lilies, this museum offers a serene art experience in the Tuileries Garden."), "leaf.fill"),
     ]
 }
 
@@ -401,9 +401,9 @@ struct PinchDemo: View {
                 if value < 0.85 { summarize() } else { withAnimation(.spring()) { scale = 1 } }
             })
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("We choose to go to the Moon")
-        .accessibilityHint("Pinch to summarize")
-        .accessibilityAction(named: "Summarize") { summarize() }
+        .accessibilityLabel(L10n.tr("We choose to go to the Moon"))
+        .accessibilityHint(L10n.tr("Pinch to summarize"))
+        .accessibilityAction(named: L10n.tr("Summarize")) { summarize() }
         .accessibilityIdentifier("onboarding-pinch-page")
         .environment(\.colorScheme, .light)
     }
@@ -425,7 +425,7 @@ struct PinchDemo: View {
                     .offset(y: -150)
             }
             .clipped()
-            Text("We choose to\ngo to the Moon").font(.system(size: 13, weight: .bold)).foregroundStyle(.white).multilineTextAlignment(.center)
+            Text(L10n.tr("We choose to\ngo to the Moon")).font(.system(size: 13, weight: .bold)).foregroundStyle(.white).multilineTextAlignment(.center)
                 .offset(y: 40)
         }
     }
@@ -433,19 +433,19 @@ struct PinchDemo: View {
     private var page: some View {
         VStack(alignment: .leading, spacing: 8) {
             moon.frame(width: mock.logicalSize.width, height: 200).clipped().overlay(alignment: .top) { MockStatusBar(mock: mock, dark: true, overlay: true) }
-            Text("Address at Rice University on the Nation's Space Effort").font(.system(size: 14, weight: .bold)).foregroundStyle(.black)
+            Text(L10n.tr("Address at Rice University on the Nation's Space Effort")).font(.system(size: 14, weight: .bold)).foregroundStyle(.black)
                 .padding(.horizontal, 14)
                 .frame(width: mock.columnWidth, alignment: .leading)
                 .frame(maxWidth: .infinity)
-            Text("Delivered at Rice University on September 12, 1962").font(.system(size: 9)).foregroundStyle(.gray).padding(.horizontal, 14)
+            Text(L10n.tr("Delivered at Rice University on September 12, 1962")).font(.system(size: 9)).foregroundStyle(.gray).padding(.horizontal, 14)
                 .frame(width: mock.columnWidth, alignment: .leading)
                 .frame(maxWidth: .infinity)
-            Text("We meet at a college noted for knowledge, in a city noted for progress, in a state noted for strength, and we stand in need of all three, for we meet in an hour of change and challenge, in a decade of hope and fear, in an age of both knowledge and ignorance. The greater our knowledge increases, the greater our ignorance unfolds.\n\nDespite the striking fact that most of the scientists that the world has ever known are alive and working today, despite the fact that this Nation's own scientific manpower is doubling every 12 years in a rate of growth more than three times that of our population as a whole, despite that, the vast stretches of the unknown and the unanswered and the unfinished still far outstrip our collective comprehension.")
+            Text(L10n.tr("We meet at a college noted for knowledge, in a city noted for progress, in a state noted for strength, and we stand in need of all three, for we meet in an hour of change and challenge, in a decade of hope and fear, in an age of both knowledge and ignorance. The greater our knowledge increases, the greater our ignorance unfolds.\n\nDespite the striking fact that most of the scientists that the world has ever known are alive and working today, despite the fact that this Nation's own scientific manpower is doubling every 12 years in a rate of growth more than three times that of our population as a whole, despite that, the vast stretches of the unknown and the unanswered and the unfinished still far outstrip our collective comprehension."))
                 .font(.system(size: 10)).foregroundStyle(.black.opacity(0.8)).padding(.horizontal, 14)
                 .frame(width: mock.columnWidth, alignment: .leading)
                 .frame(maxWidth: .infinity)
             if mock.shape != .phone {
-                Text("No man can fully grasp how far and how fast we have come, but condense, if you will, the 50,000 years of man's recorded history in a time span of but a half-century. Stated in these terms, we know very little about the first 40 years, except at the end of them advanced man had learned to use the skins of animals to cover them. Then about 10 years ago, under this standard, man emerged from his caves to construct other kinds of shelter. Only five years ago man learned to write and use a cart with wheels. Christianity began less than two years ago. The printing press came this year, and then less than two months ago, during this whole 50-year span of human history, the steam engine provided a new source of power.\n\nNewton explored the meaning of gravity. Last month electric lights and telephones and automobiles and airplanes became available. Only last week did we develop penicillin and television and nuclear power, and now if America's new spacecraft succeeds in reaching Venus, we will have literally reached the stars before midnight tonight.\n\nThis is a breathtaking pace, and such a pace cannot help but create new ills as it dispels old, new ignorance, new problems, new dangers. Surely the opening vistas of space promise high costs and hardships, as well as high reward.\n\nSo it is not surprising that some would have us stay where we are a little longer to rest, to wait. But this city of Houston, this State of Texas, this country of the United States was not built by those who waited and rested and wished to look behind them. This country was conquered by those who moved forward—and so will space.\n\nWilliam Bradford, speaking in 1630 of the founding of the Plymouth Bay Colony, said that all great and honorable actions are accompanied with great difficulties, and both must be enterprised and overcome with answerable courage.\n\nIf this capsule history of our progress teaches us anything, it is that man, in his quest for knowledge and progress, is determined and cannot be deterred. The exploration of space will go ahead, whether we join in it or not, and it is one of the great adventures of all time, and no nation which expects to be the leader of other nations can expect to stay behind in the race for space.")
+                Text(L10n.tr("No man can fully grasp how far and how fast we have come, but condense, if you will, the 50,000 years of man's recorded history in a time span of but a half-century. Stated in these terms, we know very little about the first 40 years, except at the end of them advanced man had learned to use the skins of animals to cover them. Then about 10 years ago, under this standard, man emerged from his caves to construct other kinds of shelter. Only five years ago man learned to write and use a cart with wheels. Christianity began less than two years ago. The printing press came this year, and then less than two months ago, during this whole 50-year span of human history, the steam engine provided a new source of power.\n\nNewton explored the meaning of gravity. Last month electric lights and telephones and automobiles and airplanes became available. Only last week did we develop penicillin and television and nuclear power, and now if America's new spacecraft succeeds in reaching Venus, we will have literally reached the stars before midnight tonight.\n\nThis is a breathtaking pace, and such a pace cannot help but create new ills as it dispels old, new ignorance, new problems, new dangers. Surely the opening vistas of space promise high costs and hardships, as well as high reward.\n\nSo it is not surprising that some would have us stay where we are a little longer to rest, to wait. But this city of Houston, this State of Texas, this country of the United States was not built by those who waited and rested and wished to look behind them. This country was conquered by those who moved forward—and so will space.\n\nWilliam Bradford, speaking in 1630 of the founding of the Plymouth Bay Colony, said that all great and honorable actions are accompanied with great difficulties, and both must be enterprised and overcome with answerable courage.\n\nIf this capsule history of our progress teaches us anything, it is that man, in his quest for knowledge and progress, is determined and cannot be deterred. The exploration of space will go ahead, whether we join in it or not, and it is one of the great adventures of all time, and no nation which expects to be the leader of other nations can expect to stay behind in the race for space."))
                     .font(.system(size: 10)).foregroundStyle(.black.opacity(0.8)).padding(.horizontal, 14)
                     .frame(width: mock.columnWidth, alignment: .leading)
                     .frame(maxWidth: .infinity)
@@ -478,8 +478,8 @@ struct PinchDemo: View {
             HStack {
                 Spacer()
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("We choose to go to the Moon").font(.system(size: 8, weight: .bold)).foregroundStyle(.white).frame(maxWidth: .infinity).padding(6).background(Color.black)
-                    Text("Address at Rice University on the Nation's Space Effort").font(.system(size: 8, weight: .bold)).padding(.horizontal, 6)
+                    Text(L10n.tr("We choose to go to the Moon")).font(.system(size: 8, weight: .bold)).foregroundStyle(.white).frame(maxWidth: .infinity).padding(6).background(Color.black)
+                    Text(L10n.tr("Address at Rice University on the Nation's Space Effort")).font(.system(size: 8, weight: .bold)).padding(.horizontal, 6)
                 }
                 .frame(width: 130)
                 .padding(.bottom, 6)
@@ -487,7 +487,7 @@ struct PinchDemo: View {
                 .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
                 Spacer()
             }
-            Text("The speech, titled \u{201C}We choose to go to the Moon\u{201D}, was delivered by President John F. Kennedy at Rice University on September 12, 1962. It outlined the nation's space effort and the plan to land a man on the Moon before 1970.")
+            Text(L10n.tr("The speech, titled \u{201C}We choose to go to the Moon\u{201D}, was delivered by President John F. Kennedy at Rice University on September 12, 1962. It outlined the nation's space effort and the plan to land a man on the Moon before 1970."))
                 .font(.system(size: 11)).foregroundStyle(.black).padding(.horizontal, 14)
             ForEach(Self.points, id: \.0) { point in
                 VStack(alignment: .leading, spacing: 2) {
@@ -505,9 +505,9 @@ struct PinchDemo: View {
     }
 
     private static let points = [
-        ("Space Exploration and Progress", "star.circle.fill", "President Kennedy emphasized the rapid pace of technological advancement, highlighting the achievements and advancements made in a relatively short period of time."),
-        ("National Commitment to Space Exploration", "flag.circle.fill", "The speech conveyed the United States' commitment to space exploration, asserting its intention to lead the world in space exploration."),
-        ("Economic and Scientific Impact", "chart.line.uptrend.xyaxis.circle.fill", "President Kennedy discussed the economic and scientific impact of the space effort."),
+        (L10n.tr("Space Exploration and Progress"), "star.circle.fill", L10n.tr("President Kennedy emphasized the rapid pace of technological advancement, highlighting the achievements and advancements made in a relatively short period of time.")),
+        (L10n.tr("National Commitment to Space Exploration"), "flag.circle.fill", L10n.tr("The speech conveyed the United States' commitment to space exploration, asserting its intention to lead the world in space exploration.")),
+        (L10n.tr("Economic and Scientific Impact"), "chart.line.uptrend.xyaxis.circle.fill", L10n.tr("President Kennedy discussed the economic and scientific impact of the space effort.")),
     ]
 }
 
@@ -527,15 +527,15 @@ struct BlockingDemo: View {
                     if !blocks { topAd.transition(.move(edge: .top).combined(with: .opacity)) }
                     masthead
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Things to Do / ").foregroundStyle(.gray) + Text("Outdoors").bold().foregroundStyle(.black)
+                        Text(L10n.tr("Things to Do / ")).foregroundStyle(.gray) + Text(L10n.tr("Outdoors")).bold().foregroundStyle(.black)
                     }
                     .font(.system(size: 9))
                     .padding(.horizontal, 16)
                     .padding(.top, 14)
-                    Text("A Guide to the Coast's Best Hiking Trails").font(.system(size: 21, weight: .bold)).foregroundStyle(.black)
+                    Text(L10n.tr("A Guide to the Coast's Best Hiking Trails")).font(.system(size: 21, weight: .bold)).foregroundStyle(.black)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 16).padding(.top, 6)
-                    Text("JULY 17, 2022").font(.system(size: 8, design: .monospaced)).foregroundStyle(.gray).padding(.horizontal, 16).padding(.top, 6)
+                    Text(L10n.tr("JULY 17, 2022")).font(.system(size: 8, design: .monospaced)).foregroundStyle(.gray).padding(.horizontal, 16).padding(.top, 6)
                     ZStack(alignment: .topTrailing) {
                         photo
                         if !blocks { inlineAd.transition(.opacity) }
@@ -547,13 +547,13 @@ struct BlockingDemo: View {
                             let articleTop = proxy.frame(in: .named("blocking-screen")).minY
                             let switchBottom = mock.logicalSize.height - 150 * mock.logicalSize.height / 640
                             Canvas { context, size in
-                                let text = Text("The coast rewards those who take the long way. Follow the trail above the water and the road soon disappears behind the hills. Around the next bend, a sheltered cove opens beneath the cliffs, with a narrow path winding down to the shore.\n\nStart early while the air is cool and the light is soft. The first stretch climbs gently through low brush before reaching an open ridge. From here, the route follows the headland, with views of the sea on one side and rolling hills on the other. Take your time at the overlooks: each turn reveals another stretch of coastline.\n\nFarther along, the trail drops into a quiet valley where the wind gives way to birdsong. A small footbridge crosses the stream before the path climbs again. This is a good place to pause, drink some water, and enjoy the shade before returning to the exposed ridge.\n\nBring water, a light layer, and sturdy shoes. Coastal weather can change quickly, and even a sunny morning can turn cool when fog rolls in from the water. Stay on the marked trail, give wildlife plenty of space, and leave the coves and hillsides as you found them.\n\nFor a shorter walk, turn back at the first overlook. If you have the afternoon, continue toward the far headland, where the trail opens onto a broad sweep of ocean. Find a spot out of the wind and watch the waves trace the shore below. The return follows the same path, but the changing light makes the landscape feel new.\n\nAs evening approaches, the hills soften into silhouettes and the sea takes on the colors of the sky. Walk back slowly, stopping once more at the ridge to look along the coast. There is always another bend in the trail, and another reason to return.")
+                                let text = Text(L10n.tr("The coast rewards those who take the long way. Follow the trail above the water and the road soon disappears behind the hills. Around the next bend, a sheltered cove opens beneath the cliffs, with a narrow path winding down to the shore.\n\nStart early while the air is cool and the light is soft. The first stretch climbs gently through low brush before reaching an open ridge. From here, the route follows the headland, with views of the sea on one side and rolling hills on the other. Take your time at the overlooks: each turn reveals another stretch of coastline.\n\nFarther along, the trail drops into a quiet valley where the wind gives way to birdsong. A small footbridge crosses the stream before the path climbs again. This is a good place to pause, drink some water, and enjoy the shade before returning to the exposed ridge.\n\nBring water, a light layer, and sturdy shoes. Coastal weather can change quickly, and even a sunny morning can turn cool when fog rolls in from the water. Stay on the marked trail, give wildlife plenty of space, and leave the coves and hillsides as you found them.\n\nFor a shorter walk, turn back at the first overlook. If you have the afternoon, continue toward the far headland, where the trail opens onto a broad sweep of ocean. Find a spot out of the wind and watch the waves trace the shore below. The return follows the same path, but the changing light makes the landscape feel new.\n\nAs evening approaches, the hills soften into silhouettes and the sea takes on the colors of the sky. Walk back slowly, stopping once more at the ridge to look along the coast. There is always another bend in the trail, and another reason to return."))
                                     .font(.system(size: 10)).foregroundColor(.black.opacity(0.8))
                                 context.draw(text, in: CGRect(x: 16, y: 0, width: size.width - 32, height: mock.logicalSize.height))
                             }
                             .clipped()
                             .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Trail article")
+                            .accessibilityLabel(L10n.tr("Trail article"))
                             .accessibilityIdentifier("onboarding-blocking-article")
                             .padding(.top, max(12, switchBottom + 12 - articleTop))
                         }
@@ -586,9 +586,9 @@ struct BlockingDemo: View {
 
     private var masthead: some View {
         VStack(spacing: 8) {
-            Text("Trail & Tide").font(.system(size: 26, weight: .black, design: .serif)).foregroundStyle(.black).italic()
+            Text(L10n.tr("Trail & Tide")).font(.system(size: 26, weight: .black, design: .serif)).foregroundStyle(.black).italic()
             HStack(spacing: 14) {
-                Text("Things to Do"); Text("Eat & Drink"); Text("Happening this")
+                Text(L10n.tr("Things to Do")); Text(L10n.tr("Eat & Drink")); Text(L10n.tr("Happening this"))
             }
             .font(.system(size: 9, weight: .semibold))
             .foregroundStyle(.black)
@@ -621,10 +621,10 @@ struct BlockingDemo: View {
 
     private var topAd: some View {
         VStack(spacing: 2) {
-            Text("ADVERTISEMENT").font(.system(size: 7, weight: .medium)).foregroundStyle(.gray)
+            Text(L10n.tr("ADVERTISEMENT")).font(.system(size: 7, weight: .medium)).foregroundStyle(.gray)
             HStack {
-                Text("Loud Sound.").font(.system(size: 11, weight: .heavy)).foregroundStyle(Color(red: 0.5, green: 0.8, blue: 1)).fixedSize()
-                Text("Tiny Speaker.\nUnreal Battery.").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
+                Text(L10n.tr("Loud Sound.")).font(.system(size: 11, weight: .heavy)).foregroundStyle(Color(red: 0.5, green: 0.8, blue: 1)).fixedSize()
+                Text(L10n.tr("Tiny Speaker.\nUnreal Battery.")).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
                 Spacer()
                 Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
             }
@@ -638,8 +638,8 @@ struct BlockingDemo: View {
 
     private var inlineAd: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("AD").font(.system(size: 8, weight: .heavy)).padding(.horizontal, 4).background(Color.yellow)
-            Text("Snack o'clock!\nTry the new crunch.").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white)
+            Text(L10n.tr("AD")).font(.system(size: 8, weight: .heavy)).padding(.horizontal, 4).background(Color.yellow)
+            Text(L10n.tr("Snack o'clock!\nTry the new crunch.")).font(.system(size: 11, weight: .heavy)).foregroundStyle(.white)
         }
         .padding(10)
         .frame(width: 170, height: 110, alignment: .topLeading)

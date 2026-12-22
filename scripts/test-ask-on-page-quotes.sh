@@ -1,5 +1,5 @@
 #!/bin/bash
-# Production bounded quote scripts on a controlled DOM surface, and each bridge's isolated-world evaluation.
+# Production bounded quote scripts on a controlled DOM surface, and the bridge's isolated-world evaluation.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-ask-quotes.XXXXXX")"
@@ -14,8 +14,8 @@ import Foundation
     }
 }
 SWIFT
-# The isolated-world evaluation of each bridge, verbatim: the engine's (what ships) and CEF's.
-for bridge in engine/chromium/cra/bridge.mm Sources/CraCEF/CraCEF.mm; do
+# The bridge's isolated-world evaluation, verbatim.
+for bridge in engine/chromium/cra/bridge.mm; do
   mkdir -p "$TEST_DIR/$(dirname "$bridge")"
   python3 - "$bridge" "$TEST_DIR/$(dirname "$bridge")/QuoteEvaluation+Production.mm" <<'PYBRIDGE'
 from pathlib import Path
@@ -32,7 +32,7 @@ PYBRIDGE
 done
 C=Packages/CraCore/Sources/CraCore
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
-  "$C/SpaceTheme.swift" "$C/ThemeOverlay.swift" "$C/AskOnPage.swift" "$C/AskOnPagePrompt.swift" "$C/AskOnPageContent.swift" \
+  "$C/SpaceTheme.swift" "$C/ThemeOverlay.swift" "$C/AskOnPage.swift" "$C/AskOnPagePrompt.swift" "$C/AskOnPageContent.swift" "$C"/L10n*.swift \
   "$TEST_DIR/Export.swift" -o "$TEST_DIR/ask-quote-export"
 "$TEST_DIR/ask-quote-export" "$TEST_DIR/ask-quote-retire.js" > "$TEST_DIR/ask-quote.js"
 node Tests/AskOnPageQuoteDOMTests.js "$TEST_DIR/ask-quote.js" "$TEST_DIR/ask-quote-retire.js"

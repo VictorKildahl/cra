@@ -8,7 +8,7 @@ struct MobileUserAgentTests {
     /// app's in-app web view, and x.com sends such a view off to Safari (x-safari-https://
     /// redirect.x.com). Cra then asked "Open this page in another app?" and Open went to Safari.
     /// The app now ends its user agent as Safari does.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1071"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1071"))
     func pagesSeeSafarisUserAgent() {
         #expect(MobileUserAgent.applicationName(systemVersion: "26.1") == "Version/26.1 Mobile/15E148 Safari/604.1")
         #expect(MobileUserAgent.applicationName(systemVersion: "18.6.2") == "Version/18.6 Mobile/15E148 Safari/604.1")
@@ -19,7 +19,7 @@ struct MobileUserAgentTests {
 
     /// The whole user agent WebKit builds from it reads as Safari's, which is how a site tells the
     /// browser from an app's web view.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1071"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1071"))
     func theUserAgentReadsAsSafari() {
         let webKitStart = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)"
         let agent = webKitStart + " " + MobileUserAgent.applicationName(systemVersion: "26.1")
@@ -32,7 +32,7 @@ struct MobileUserAgentTests {
     /// WebKit user agent without "safari/", or one with an app's mark in it, is an in-app browser.
     /// WebKit's bare user agent (what App Store build 2099 sent) fails it; Cra's passes, on the
     /// iPhone and the iPad, whatever the iOS version.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1186"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1186"))
     func signInPagesDoNotTakeCraForAnInAppBrowser() {
         func takenForInAppBrowser(_ agent: String) -> Bool {
             let agent = agent.lowercased()

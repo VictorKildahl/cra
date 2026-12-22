@@ -90,9 +90,21 @@ final class SpacePagerView: NSView {
             // The settle starts now rather than at the next layout, which comes after the space change's
             // work, so the release can hand it to the render server before that work holds the main thread (#1069).
             let ids = store.pagedSpaces(window: ui.windowID).map(\.id)
-            if placedWidth > 0, placedWidth == bounds.width, ids.allSatisfy({ columns[$0] != nil }) {
+            if placedWidth > 0, placedWidth == bounds.width, !ids.isEmpty {
                 let index = ids.firstIndex(of: store.focusedSpaceID(window: ui.windowID)) ?? 0
-                placeStrip(at: index, from: presentedPage)
+                let shown = presentedPage
+                let origin = shown ?? CGFloat(index)
+                let moving = shown.map { abs($0 - CGFloat(index)) > 0.002 } ?? false
+                let glassPages = SpacePagerWindow.glassPages(index: index, origin: origin)
+                let visiblePages = SpacePagerWindow.visiblePages(count: ids.count, index: index, origin: origin, moving: moving)
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                let stripSize = NSSize(width: CGFloat(max(1, ids.count)) * bounds.width, height: bounds.height)
+                if strip.frame.size != stripSize { strip.setFrameSize(stripSize) }
+                materializeColumns(ids: ids, index: index, origin: origin, width: bounds.width, height: bounds.height,
+                                   glassPages: glassPages, visiblePages: visiblePages)
+                CATransaction.commit()
+                placeStrip(at: index, from: shown)
             }
             needsLayout = true
             return
@@ -100,8 +112,21 @@ final class SpacePagerView: NSView {
         if placedSwipe == 0 { SpaceListView.endHover(for: ui) }
         // Under the fingers the strip follows at once, without a layout pass. The swipe counts
         // from the space shown, which a release can change before this view lays out.
+        let ids = store.pagedSpaces(window: ui.windowID).map(\.id)
         let focused = store.focusedSpaceID(window: ui.windowID)
-        let index = store.pagedSpaces(window: ui.windowID).firstIndex { $0.id == focused } ?? placedIndex
+        let index = ids.firstIndex { $0 == focused } ?? placedIndex
+        if placedWidth > 0, !ids.isEmpty {
+            let target = CGFloat(index) + swipe
+            let glassPages = SpacePagerWindow.glassPages(index: index, origin: target)
+            let visiblePages = SpacePagerWindow.visiblePages(count: ids.count, index: index, origin: target, moving: true)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            let stripSize = NSSize(width: CGFloat(max(1, ids.count)) * placedWidth, height: bounds.height)
+            if strip.frame.size != stripSize { strip.setFrameSize(stripSize) }
+            materializeColumns(ids: ids, index: index, origin: target, width: placedWidth, height: bounds.height,
+                               glassPages: glassPages, visiblePages: visiblePages)
+            CATransaction.commit()
+        }
         stopSettle()
         place(index: index, offset: -swipe * placedWidth)
         placedSwipe = swipe
@@ -112,6 +137,9 @@ final class SpacePagerView: NSView {
         guard settling != nil, let layer = strip.layer, let shown = layer.presentation() else { return 0 }
         return shown.position.x - layer.position.x
     }
+
+    /// The remaining pull past the last space while the column springs back.
+    var newSpaceReleaseOffset: CGFloat { max(0, -settleOffset) }
 
     /// The page currently on screen, including a partially completed spring.
     private var presentedPage: CGFloat? {
@@ -127,6 +155,22 @@ final class SpacePagerView: NSView {
 
     /// How far left of its page the strip stands now, for a scenario's reading.
     var debugShift: CGFloat { max(0, -(strip.frame.minX + settleOffset + CGFloat(placedIndex) * placedWidth)) }
+
+    /// Mounted count and readiness of columns on screen now (or crossed by the current transition).
+    var debugColumnReadout: String {
+        let ids = store.pagedSpaces(window: ui.windowID).map(\.id)
+        guard !ids.isEmpty else { return "mounted=0/0 ready=0/0 blank=0" }
+        let mounted = ids.filter { columns[$0] != nil }.count
+        let index = ids.firstIndex(of: store.focusedSpaceID(window: ui.windowID)) ?? 0
+        let origin = presentedPage ?? CGFloat(index)
+        let checked = SpacePagerWindow.crossedRange(count: ids.count, fromPage: origin, toIndex: index) ?? index...index
+        let ready = checked.filter { i in
+            guard let c = columns[ids[i]] else { return false }
+            return c.superview === strip && c.isPagerReady
+        }.count
+        let blank = checked.count - ready
+        return "mounted=\(mounted)/\(ids.count) ready=\(ready)/\(checked.count) blank=\(blank)"
+    }
 
     /// The strip at `index`'s page, `offset` points to the right of it.
     private func place(index: Int, offset: CGFloat) {
@@ -202,6 +246,43 @@ final class SpacePagerView: NSView {
         return host
     }
 
+    private func materializeColumns(ids: [UUID], index: Int, origin: CGFloat, width: CGFloat, height: CGFloat,
+                                    glassPages: ClosedRange<Int>, visiblePages: ClosedRange<Int>) {
+        guard !ids.isEmpty else { return }
+        let needed = SpacePagerWindow.materializedRange(count: ids.count, index: index, origin: origin)
+        for (i, id) in ids.enumerated() {
+            let fresh: Bool
+            let c: SpaceColumnView
+            if let existing = columns[id] {
+                c = existing
+                fresh = false
+            } else if needed.contains(i) {
+                c = column(for: id)
+                fresh = true
+            } else {
+                continue
+            }
+            c.prepareControlGlass(glassPages.contains(i))
+            let caughtUp = c.setPagerVisible(visiblePages.contains(i))
+            let f = NSRect(x: CGFloat(i) * width, y: 0, width: width, height: height)
+            let resized = c.frame != f
+            if resized { c.frame = f }
+            // Lay out newly mounted, caught-up, or resized visible columns before a swipe or
+            // render-server settle draws them so no intermediate page flashes blank.
+            if (fresh || caughtUp || (resized && visiblePages.contains(i))), width > 0, height > 0 {
+                c.layoutSubtreeIfNeeded()
+            }
+        }
+    }
+
+    /// There is no old column on screen after the creation card fades. Start the next
+    /// layout on the new Space, just as on the first layout of a window.
+    func revealCreatedSpace() {
+        if settling != nil { finishSettle() }
+        placedWidth = 0
+        needsLayout = true
+    }
+
     override func layout() {
         super.layout()
         let width = bounds.width, height = bounds.height
@@ -218,13 +299,11 @@ final class SpacePagerView: NSView {
         let index = ids.firstIndex(of: store.focusedSpaceID(window: ui.windowID)) ?? 0
         let shown = presentedPage
         let origin = shown ?? CGFloat(index)
-        let glassPages = min(index - 1, Int(floor(origin)))...max(index + 1, Int(ceil(origin)))
-        for (i, id) in ids.enumerated() {
-            let f = NSRect(x: CGFloat(i) * width, y: 0, width: width, height: height)
-            let c = column(for: id)
-            c.prepareControlGlass(glassPages.contains(i))
-            if c.frame != f { c.frame = f }
-        }
+        let glassPages = SpacePagerWindow.glassPages(index: index, origin: origin)
+        let moving = ui.spaceSwipe != 0 || settling != nil || (shown.map { abs($0 - CGFloat(index)) > 0.002 } ?? false)
+        let visiblePages = SpacePagerWindow.visiblePages(count: ids.count, index: index, origin: origin, moving: moving)
+        materializeColumns(ids: ids, index: index, origin: origin, width: width, height: height,
+                           glassPages: glassPages, visiblePages: visiblePages)
         CATransaction.commit()
         placeStrip(at: index, from: shown)
     }
@@ -291,6 +370,15 @@ final class SpacePagerView: NSView {
         CraLog.note("space settle: the first frame went \(moved) % of the way, \(late) ms after the release")
         // Tiles both pages share stand where they were, however far the strip has gone (#154).
         let ids = store.pagedSpaces(window: ui.windowID).map(\.id)
+        if placedWidth > 0,
+           let crossed = SpacePagerWindow.crossedRange(count: ids.count, fromPage: CGFloat(settling.index) - settling.x0 / placedWidth,
+                                                       toIndex: settling.index) {
+            let ready = crossed.filter { i in
+                guard let c = columns[ids[i]] else { return false }
+                return c.superview === strip && c.isPagerReady
+            }.count
+            CraLog.note("space settle: crossed \(crossed.count) ready \(ready) blank \(crossed.count - ready)")
+        }
         if settling.heldFavorites, ids.indices.contains(settling.index),
            let landing = columns[ids[settling.index]] {
             let drift = abs(settleOffset + landing.favoritesHoldOffset)
@@ -310,6 +398,9 @@ final class SpacePagerView: NSView {
         stopSettle()
         place(index: index, offset: 0)
         holdSharedFavorites()
+        let ids = store.pagedSpaces(window: ui.windowID).map(\.id)
+        let visiblePages = SpacePagerWindow.visiblePages(count: ids.count, index: index, origin: CGFloat(index), moving: false)
+        for (i, id) in ids.enumerated() { columns[id]?.setPagerVisible(visiblePages.contains(i)) }
         if let generation = ownSettle {
             ownSettle = nil
             ui.endSpaceSettle(generation)

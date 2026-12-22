@@ -1,0 +1,31 @@
+# Hovering the Library button lists the recent downloads. Cra stood the list above the now-playing cards and
+# the update banner, which stayed in view under it, and listed five. Arc lists the four newest at the bottom
+# of the list area as it is with no cards and no banner, and its shade covers everything above the Library
+# button while the list is open (GitHub #1747). With the "Cra updated!" banner up, the open list ends 8 pt
+# above the dock, over the banner, and the banner and the player are hidden; closed, both show again. A row dragged out
+# is the whole row, as Arc drags it.
+# promise: #1747
+home
+budget rss=600 stalls50=5
+cra://debug?banner=0.1.98
+cra://open?url=file://${FIXTURES}/Pages/downloads.html
+expect-log loaded file:
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":36,"y":56,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":36,"y":56,"button":"left","clickCount":1}
+expect-log Download finished from a data: address
+wait 1
+cra://debug?downloadsTray=closed&cover=1
+expect-log downloads tray closed: open=false .*; list ends 8 above the dock; player 1\.00 banner 1\.00 \(banner [1-9][0-9]* pt\)
+cra://debug?downloads=1
+wait 1
+cra://debug?downloadsTray=open&cover=1
+expect-log downloads tray open: open=true .*; list ends 8 above the dock; player hidden banner hidden \(banner [1-9][0-9]* pt\)
+# Dragged out, a row is Arc's drag image: its hover card with the picture, name and age, not the picture alone.
+cra://debug?downloadsTray=drag&drag=${DATA}/drag-image.png
+expect-log downloads tray drag: open=true .* drag=row [0-9]+x48
+cra://debug?downloads=0
+wait 1
+cra://debug?downloadsTray=shut&cover=1
+expect-log downloads tray shut: open=false .*; list ends 8 above the dock; player 1\.00 banner 1\.00
+cra://debug?banner=none
+reject-log fault:

@@ -1,0 +1,29 @@
+# The empty state enters when the Library opens and when its page changes.
+# Reduce Motion shows it immediately. Searching again while the page is already empty
+# does not replay the entrance.
+budget rss=700 stalls50=10
+cra://debug?windowSize=1100x680
+cra://open?url=${PAGE}?n=library-empty-appearance
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?reduceMotion=off
+pace 0.2
+cra://action/viewDownloads
+cra://debug?libraryEmptyAppearance=opening
+expect-log library empty appearance opening: animating$
+pace 0.4
+cra://action/viewEasels
+pace 0.2
+cra://action/viewDownloads
+pace 0
+cra://debug?libraryEmptyAppearance=page-change
+expect-log library empty appearance page-change: animating$
+pace 0.2
+cra://debug?reduceMotion=on
+cra://action/viewEasels
+cra://debug?libraryEmptyAppearance=reduced
+expect-log library empty appearance reduced: resting$
+cra://debug?reduceMotion=off
+cra://debug?clickAt=190,28
+cra://debug?key=z,6,0
+cra://debug?libraryEmptyAppearance=still-empty
+expect-log library empty appearance still-empty: resting$

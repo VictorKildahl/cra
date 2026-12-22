@@ -15,6 +15,11 @@ caffeinate -d scripts/perf/rounds.sh build/perf/gate 2 before=/tmp/before/Cra.ap
 python3 scripts/perf/report.py build/perf/gate/*-[0-9]*
 ```
 
+For growth over a long session, `scripts/perf/soak.sh` puts one copy through the same round of ordinary use over and
+over, back to one page each time, and reads its memory there; `scripts/perf/soak.py` prints the slope per round once the
+caches are warm, what a round wrote to disk and what a quiet minute costs. Run the two builds side by side, so they see
+the same Mac, and `PARTS=windows` (or another part) to find which part of a round grows.
+
 - **Interleave, and compare ranges.** The same build moves 10–20 % between runs on a Mac in use
   (Trend Micro, other builds, agents). Runs of the two builds alternate, and a row is different only
   when the min–max ranges separate. One run that disagrees with another is noise, not a finding.
@@ -134,6 +139,9 @@ and opening a site from 36 to 16 ms; and **tabs switch on the press**, as Arc do
 1.173.1), which takes the click's own length (typically ~90 ms) off every sidebar switch.
 
 ### 2. A newer Chromium
+
+Done by 3: on Chrome's own framework Cra builds Chrome's stable tags itself, and `scripts/check-engine-update.sh`
+says when stable has a fix Cra lacks ([development.md](development.md)). The note from 13 Nov, when Cra was on CEF:
 
 13 Nov 2026: CEF has a 158 branch (8127, Chromium 158.0.8127.18, 10 Nov), still a beta engine; Cra takes
 stable CEF only (check-cef-update.sh, the release gate), so it waits for Chrome 158 stable unless Victor
@@ -255,7 +263,7 @@ removal watch for nested frames was added, which only runs in a frame with a pla
 Tried in the same rounds and taken out, as their rows didn't separate from main's (3 interleaved `bench.sh` rounds, and
 5 of `MODES="latency launch"`): the performance watchdog sleeping while the run loop does (the command-file poll wakes
 the loop 6.7 times a second, and every wake woke the watchdog too), timer tolerance and no main-actor hop in
-`LiveScheduler`, skipping PerfCEF's page and process-site reads while nothing changed, one page-window pass per switch
+`LiveScheduler`, skipping PerfEngine's page and process-site reads while nothing changed, one page-window pass per switch
 instead of one more for a page that joins it, and making a new window's command bar, tab switcher, toast and find
 panels on first use (new window → first paint read 123–138 ms against 93–123).
 
@@ -279,18 +287,51 @@ system's. `window-drawn-shadow.scenario` and its screen twin pin it.
 
 With the sidebar hidden and Cra in front, the floating sidebar sampled the pointer 30 times a second, most of an idle
 front window's wake-ups in the browser process, and a window-server query each. Now mouse events bring the moves in
-front as they already did behind (a local monitor, with Cra's own drags, and a global one), and the timer is a 4 Hz
-backstop for a window that moves under a still pointer; it looks at its full 30 Hz beat only while the pointer waits at
-the edge, where a resting pointer sends nothing (`inFrontEventsBringTheMoves`; #1229's wait still ends on its own
-timer).
+front as they already did behind (a local monitor, with Cra's own drags, and a global one). Activation and window moves
+check a still pointer directly. The timer catches missed events at 2 Hz while hidden, 4 Hz when out or missing a
+monitor, and 30 Hz only while the pointer waits at the edge (`inFrontEventsBringTheMoves`; #1229's wait still ends
+on its own timer).
+
+### Done 22 Dec 2026: what a long session adds up
+
+- **Writes**: `history.json` and `commandbar.json` changed at every page or tab switch and were written each time. The
+  first change now starts a wait the later ones join (`JSONStore.saveWithin`: 30 s and 10 s), so a crash can lose that
+  much history; quitting writes both. A file whose bytes are what Cra last wrote isn't written again. Sync's history has
+  no indentation, and what only the pages changed (address, title, icon, colour) goes up after 30 s
+  (`SettingsSync.pagesSettleDelay`); what the user did still goes up after 3 s.
+- **The archive**: every tab closed rewrote all of `archive.json`. What is only put in front of it now goes to
+  `archive-recent.json` (`ArchiveRecent`), tied to the checksum of the `archive.json` it belongs to. The big file is
+  written whole when an entry leaves it, past 200 new ones, and at quit, and the small one goes then.
+- **Out of sight, at rest**: the floating sidebar's pointer monitors, the toolbar's poll and an easel's live pictures
+  stop while the window is covered, minimised or on another Space. The recorder pauses while the displays sleep, and
+  sync looks every 5 minutes with nobody at the Mac.
+- **Endless animations** (the agent marks, the playing bars, the recording dot) run at 30 frames a second
+  (`AmbientMotion`), not a 120 Hz display's; the update card's stars rest after half a minute.
+- **What closed things kept**: a closed window's notification and model observers (`ObserverBag`, `observeChanges(for:)`),
+  a closed tab's back and forward list and its file's encoder (`PageHistoryStore.closed`), a removed item's change
+  counter (`ItemTable`), and the Library's, the downloads' and the players' pictures, which had no limit.
+- Sleeping tabs ask Chromium to hand memory back as closed ones do, and critical memory pressure drops spare pages.
+- **Tabs sleep while macOS is critically short of memory** (`AppSettings.tabSleepAtCriticalMemory`, on by default):
+  memory follows the loaded tabs, and none slept while macOS was out of it. The pages out of sight longest go, never one
+  left in the last 5 minutes; Settings ▸ System ▸ Memory can start at the first warning, or never. An agent's tab closes
+  for good, so it goes only at the first.
+
+Tried and left out, no difference: macOS grouping Chromium's timers (`AlignWakeUps` with `TimerSlackMac`; idle CPU and
+wakeups at 1 and 12 tabs, against a control run with a switch that changes nothing) and compressing page strings
+(`CompressParkableStrings`; memory at 20 settled bench tabs, whose page has few strings, so a heavy page could differ).
+Trap: a process that ends during `bench.sh`'s idle stretch takes its whole CPU time out of the total, so the 1-tab idle
+CPU can come out too low; compare the main process there, or wait until the process count stands still.
 
 ### 3. Leave CEF (browser process, ~50 MB at 20 tabs; any Chromium version)
+
+Done: Cra runs on Chrome's own framework since 0.1.44, and CEF builds were removed on 17 Dec 2026 (#1793);
+[chromium-engine.md](chromium-engine.md) has the switch and its numbers. The plan as it was:
 
 Build Chrome's own framework with a thin Cra layer instead of CEF: one Chrome browser per profile
 and window instead of one per tab, no hidden toolbar per tab, and Cra picks its Chromium version
 instead of waiting for CEF's branches.
 
-- **Shape**: a second implementation of the CraCEF bridge (`Sources/CraCEF/include/`) on
+- **Shape**: a second implementation of the CraEngine bridge (`Sources/CraEngine/include/`) on
   `//chrome:chrome_framework`, so the Swift app doesn't change, in its own app build, switched over
   in one go once it does everything the CEF one does. The two can't share a process (each is a whole
   Chromium).
@@ -298,7 +339,7 @@ instead of waiting for CEF's branches.
   18 of the 28 `scripts/cef-patches` change Chrome's own code (extensions, fingerprinting, speech,
   translate, the keychain, freezing) and come along; about 10 fix CEF itself (popups, downloads
   without a CEF browser, audible state, Cra.* DevTools methods) and become the layer's own code.
-- **Acceptance**: `scripts/test.sh`, every scenario and `Tests/promises.lock` on the new build.
+- **Acceptance**: `scripts/test.sh`, every scenario and `Tests/promises/` on the new build.
 - **First step**: a one- to two-day spike, a bare host app on the Chrome framework that loads a page
   in two profiles, takes a popup as a Cra tab, shows an extension popup and quits cleanly. Go or no-go
   from that, before any migration.

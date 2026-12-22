@@ -24,6 +24,11 @@ public struct DownloadLocation: Codable, Equatable, Sendable {
         lastSaveFolder = try c.decodeIfPresent(String.self, forKey: .lastSaveFolder).flatMap { $0.hasPrefix("/") ? $0 : nil }
     }
 
+    /// Whether a download opens the save panel: every one while the profile asks, and a download the page's menu
+    /// asks a place for (Save Image As…, Save Link As…, an extension's saveAs: true; Chromium's prompt disposition)
+    /// always, as in Chrome and Arc (#2321).
+    public func asksWhereToSave(saveAs: Bool) -> Bool { askWhereToSave || saveAs }
+
     /// The key AppSettings.downloadLocations files a profile under (nil is Default).
     public static func key(profileID: UUID?) -> String { profileID?.uuidString ?? "Default" }
 
@@ -78,5 +83,23 @@ public enum DownloadFileName {
             n += 1
         }
         return dest
+    }
+
+    /// A name with folders, as an extension's chrome.downloads.download gives "a file path relative to the Downloads
+    /// directory" (#1982): the folders, each cleaned as a file's name is, and the file's name. Empty, "." and ".." parts
+    /// are dropped, so the path never leaves the folder it is saved in.
+    public static func relativeParts(_ suggested: String) -> (folders: [String], name: String) {
+        var parts = suggested.split(separator: "/", omittingEmptySubsequences: true).map(String.init).filter { $0 != "." && $0 != ".." }
+        if suggested.hasSuffix("/") || parts.isEmpty { parts.append("") }
+        let name = parts.removeLast()
+        return (parts.map(sanitized), name)
+    }
+
+    /// Where a name with folders is saved in `folder`: below it in those folders, the file's name unique in the last
+    /// (`unique`). The folders may not exist yet: the caller makes them.
+    public static func unique(relative suggested: String, in folder: URL, exists: (String) -> Bool) -> URL {
+        let (folders, name) = relativeParts(suggested)
+        let dir = folders.reduce(folder) { $0.appendingPathComponent($1, isDirectory: true) }
+        return unique(name, in: dir, exists: exists)
     }
 }

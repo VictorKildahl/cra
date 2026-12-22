@@ -128,6 +128,16 @@ public enum MCPAgentSetup {
         return states.allSatisfy { $0 == .current } ? .current : .outdated
     }
 
+    /// The `mcpServers` JSON snippet copied by Settings ▸ AI ▸ Agents ▸ Copy MCP Configuration.
+    public static func configurationJSON(for entry: MCPServerEntry) -> String {
+        let config: [String: Any] = ["mcpServers": [entry.name: [
+            "command": entry.command,
+            "args": entry.args
+        ]]]
+        let data = try! JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        return String(decoding: data, as: UTF8.self)
+    }
+
     // MARK: Reading and editing a file
 
     public static func state(of entry: MCPServerEntry, in data: Data?, format: MCPConfigFormat) -> MCPEntryState {
@@ -235,17 +245,29 @@ public enum MCPAgentSetup {
         Data((lines.joined(separator: "\n") + (lines.isEmpty ? "" : "\n")).utf8)
     }
 
-    /// Every table header with its line and dotted name, quotes and spaces taken out
-    /// (`[ mcp_servers."cra" ]` is `mcp_servers.cra`).
+    /// Every table header with its line and dotted name, quotes, spaces and a trailing comment
+    /// taken out (`[ mcp_servers."cra" ] # mine` is `mcp_servers.cra`).
     private static func tomlHeaders(_ lines: [String]) -> [(line: Int, name: String)] {
         lines.enumerated().compactMap { index, raw in
             var line = raw.trimmingCharacters(in: .whitespaces)
             guard line.hasPrefix("[") else { return nil }
-            if let hash = line.firstIndex(of: "#"), !line[..<hash].contains("\"") { line = String(line[..<hash]).trimmingCharacters(in: .whitespaces) }
+            line = tomlUncommented(line).trimmingCharacters(in: .whitespaces)
+            guard line.hasSuffix("]") else { return nil }
             let inner = line.trimmingCharacters(in: CharacterSet(charactersIn: "[] "))
             let name = inner.split(separator: ".").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \"'")) }.joined(separator: ".")
             return (index, name)
         }
+    }
+
+    /// The line up to its comment. A `#` inside a quoted key (`[mcp_servers."c#ra"]`) isn't one.
+    private static func tomlUncommented(_ line: String) -> String {
+        var scanner = Substring(line)
+        while let c = scanner.first {
+            if c == "\"" || c == "'" { guard tomlTakeString(&scanner) != nil else { return line }; continue }
+            if c == "#" { return String(line[..<scanner.startIndex]) }
+            scanner.removeFirst()
+        }
+        return line
     }
 
     /// The lines of `[mcp_servers.<name>]`: its header up to the next header.
@@ -277,17 +299,21 @@ public enum MCPAgentSetup {
     /// The table's key lines other than `dropping`, a multi-line array value skipped whole.
     private static func tomlKeysKept(_ body: [String], dropping: Set<String>) -> [String] {
         var kept: [String] = []
-        var skippingArray = false
+        var skippedArray: String?
         for line in body {
-            if skippingArray {
-                if line.contains("]") { skippingArray = false }
+            if var buffer = skippedArray {
+                buffer += "\n" + line
+                skippedArray = tomlArrayClosed(buffer) ? nil : buffer
                 continue
             }
-            let key = line.split(separator: "=", maxSplits: 1).first?.trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'")) ?? ""
-            if line.contains("="), dropping.contains(key) {
-                let value = line.split(separator: "=", maxSplits: 1).last.map(String.init) ?? ""
-                skippingArray = value.contains("[") && !value.contains("]")
-                continue
+            let parts = tomlUncommented(line).split(separator: "=", maxSplits: 1)
+            if parts.count == 2 {
+                let key = parts[0].trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'"))
+                if dropping.contains(key) {
+                    let value = String(parts[1]).trimmingCharacters(in: .whitespaces)
+                    if value.hasPrefix("["), !tomlArrayClosed(value) { skippedArray = value }
+                    continue
+                }
             }
             kept.append(line)
         }
@@ -298,7 +324,7 @@ public enum MCPAgentSetup {
     private static func tomlValue(_ key: String, in body: String) -> String? {
         let lines = body.components(separatedBy: "\n")
         for (i, line) in lines.enumerated() {
-            let parts = line.split(separator: "=", maxSplits: 1)
+            let parts = tomlUncommented(line).split(separator: "=", maxSplits: 1)
             guard parts.count == 2, parts[0].trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'")) == key else { continue }
             var value = String(parts[1]).trimmingCharacters(in: .whitespaces)
             var next = i + 1
@@ -313,10 +339,16 @@ public enum MCPAgentSetup {
     private static func tomlArrayClosed(_ value: String) -> Bool {
         var scanner = Substring(value)
         scanner.removeFirst()
+        var depth = 1
         while let c = scanner.first {
             if c == "\"" || c == "'" { guard tomlTakeString(&scanner) != nil else { return false }; continue }
-            if c == "]" { return true }
+            if c == "#" { scanner = scanner.drop { $0 != "\n" }; continue }
             scanner.removeFirst()
+            if c == "[" { depth += 1 }
+            else if c == "]" {
+                depth -= 1
+                if depth == 0 { return true }
+            }
         }
         return false
     }

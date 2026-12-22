@@ -14,14 +14,14 @@ struct KeepActiveSitesView: View {
         var footnote: String
 
         static let keepActive = Copy(
-            title: "Always keep these sites active",
-            subtitle: "Their tabs stay in memory and keep running while hidden.",
-            empty: "Tabs on the sites you add here are never put to sleep or frozen, however long they stay hidden.",
+            title: L10n.tr("Always keep these sites active"),
+            subtitle: L10n.tr("Their tabs stay in memory and keep running while hidden."),
+            empty: L10n.tr("Tabs on the sites you add here are never put to sleep or frozen, however long they stay hidden."),
             footnote: "“example.com” with its subdomains also covers app.example.com, never notexample.com. The same list is at chrome://settings/performance.")
         static let keptLight = Copy(
-            title: "Sites kept light",
-            subtitle: "Dark websites leaves their pages as the site draws them.",
-            empty: "Pages on the sites you add here are never drawn dark. The Site Control Center’s Dark Website switch adds and removes the site you’re on.",
+            title: L10n.tr("Sites kept light"),
+            subtitle: L10n.tr("Dark websites leaves their pages as the site draws them."),
+            empty: L10n.tr("Pages on the sites you add here are never drawn dark. The Site Control Center’s Dark Website switch adds and removes the site you’re on."),
             footnote: "“example.com” with its subdomains also covers app.example.com, never notexample.com.")
     }
 
@@ -46,7 +46,7 @@ struct KeepActiveSitesView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-                .help("Close")
+                .help(L10n.tr("Close"))
                 .keyboardShortcut(.cancelAction)
                 .padding(.leading, 24)
             }
@@ -70,17 +70,17 @@ struct KeepActiveSitesView: View {
     /// Chrome's two ways in: an address typed into a new row, or a site a tab has open now.
     private var addMenu: some View {
         Menu {
-            Button("Type an Address") { addSite("") }
+            Button(L10n.tr("Type an Address")) { addSite("") }
             let open = openSites
             if !open.isEmpty {
-                Section("Currently Open Sites") {
+                Section(L10n.tr("Currently Open Sites")) {
                     ForEach(open, id: \.self) { host in
                         Button(host) { addSite(host) }
                     }
                 }
             }
         } label: {
-            Text("Add Site")
+            Text(L10n.tr("Add Site"))
         }
         .menuStyle(.button)
         .fixedSize()
@@ -118,13 +118,13 @@ struct KeepActiveSitesView: View {
     private func siteRow(_ id: UUID) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "globe").font(.system(size: 12)).foregroundStyle(.secondary)
-            TextField("Address", text: binding(id, \.host), prompt: Text("example.com"))
+            TextField(L10n.tr("Address"), text: binding(id, \.host), prompt: Text("example.com"))
                 .textFieldStyle(.roundedBorder)
                 .focused($focusedSite, equals: id)
                 .frame(width: 200)
-            Picker("Scope", selection: binding(id, \.includesSubdomains)) {
-                Text("and its subdomains").tag(true)
-                Text("this address only").tag(false)
+            Picker(L10n.tr("Scope"), selection: binding(id, \.includesSubdomains)) {
+                Text(L10n.tr("and its subdomains")).tag(true)
+                Text(L10n.tr("this address only")).tag(false)
             }
             .labelsHidden()
             .frame(width: 160)
@@ -134,7 +134,7 @@ struct KeepActiveSitesView: View {
                     .foregroundStyle(.background, .secondary)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Remove")
+            .accessibilityLabel(L10n.tr("Remove"))
         }
     }
 

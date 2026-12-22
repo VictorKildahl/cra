@@ -49,10 +49,11 @@ public enum SidebarAddressEdit {
 
     /// `typed` is an address when it looks like one (`TypedURL`), else a search through
     /// `searchURL`. `currentURL` is the selected tab's page; `pinned` whether that tab is pinned.
-    public static func commit(typed: String, currentURL: String, pinned: Bool, searchURL: (String) -> String) -> Commit {
+    public static func commit(typed: String, currentURL: String, pinned: Bool, typedHosts: @autoclosure () -> Set<String> = [],
+                              searchURL: (String) -> String) -> Commit {
         let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return .none }
-        let url = TypedURL.looksLikeURL(t) ? TypedURL.fromInput(t) : searchURL(t)
+        let url = TypedURL.looksLikeURL(t, typedHosts: typedHosts()) ? TypedURL.fromInput(t) : searchURL(t)
         if pinned, PinnedNavigation.typedURLOpensNewTab(url, from: currentURL) { return .newTab(url) }
         return .load(url)
     }

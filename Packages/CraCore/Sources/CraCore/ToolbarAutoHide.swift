@@ -51,8 +51,8 @@ public enum ToolbarAutoHide {
 
     /// Whether a Little Window's toolbar floats over its page (`autoHideLittleWindowToolbar`, GitHub #435).
     /// Only over a page in the window's own view: ⌥⌘N's card is all bar, a Peek has its own, a page in
-    /// full screen shows nothing of Cra's, and DevTools or a page that came as a window of its own (the
-    /// CEF engine's Chrome-style hosting) sit above anything the window draws.
+    /// full screen shows nothing of Cra's, and DevTools or a page that came as a window of its own
+    /// (Chrome-style hosting) sit above anything the window draws.
     public static func littleWindowFloats(enabled: Bool, card: Bool, peek: Bool, pageFullscreen: Bool, devToolsOpen: Bool,
                                           pageInOwnWindow: Bool) -> Bool {
         enabled && !card && !peek && !pageFullscreen && !devToolsOpen && !pageInOwnWindow
@@ -68,8 +68,7 @@ public enum ToolbarAutoHide {
 
     /// Whether a Little Window or a Peek shows its bar at all, floating or above the page. `barless`:
     /// ⌥⌘N's card or an easel's Peek, which have none. A page in full screen (a video) has the whole
-    /// window, as the browser window's does: on the CEF engine the page was a window of its own over
-    /// the bar, but with the Chromium engine it is a view under it, so the bar has to go.
+    /// window, as the browser window's does: the page is a view under the bar, so the bar has to go.
     public static func littleWindowHasBar(barless: Bool, pageFullscreen: Bool) -> Bool {
         !barless && !pageFullscreen
     }
@@ -146,6 +145,13 @@ public struct ToolbarAutoHideTracker: Equatable, Sendable {
     private var awaySince: TimeInterval?
 
     public init() {}
+
+    /// The browser window gets moves as events, but a window can move under a still pointer.
+    /// Keep the fast beat for the strip's wait and for dismissal, even as another window takes over.
+    public func pollInterval(receivesPointer: Bool) -> TimeInterval? {
+        guard receivesPointer || (shown && !focused) else { return nil }
+        return shown || stripSince != nil ? 1.0 / 20 : 1.0 / 4
+    }
 
     /// One pointer sample. `held` keeps a toolbar that is out where it is: a mouse button is down
     /// (a drag that began on the bar, a menu being pulled), or something hangs under the bar.
@@ -241,5 +247,12 @@ extension AppSettings {
     /// need the window (a split, DevTools, a page in full screen).
     public func hidesToolbar(above url: String?) -> Bool {
         autoHideToolbar && showToolbar && url.map(isDeveloperMode) != true
+    }
+
+    /// Whether a tab's page going from `old` to `new` changes the bar the window lays out above it: the developer bar
+    /// shows or goes with the toolbar hidden, or the toolbar stops or starts floating (#2142). Both turn on Developer
+    /// Mode for the site, so a move within one site, or between two sites alike, changes nothing.
+    public func changesWindowBar(from old: String?, to new: String?) -> Bool {
+        showsBar(above: old) != showsBar(above: new) || hidesToolbar(above: old) != hidesToolbar(above: new)
     }
 }

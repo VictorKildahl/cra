@@ -1,0 +1,4 @@
+#1491  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarClickTests.swift::aClickInTheBackgroundFocusesTheWindow  8667b7d3b7ea
+#1491  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarClickTests.swift::onlyAPressInTheBackgroundAwayFromTheLights  085b48f45b37
+#1491  Tests/FloatingSidebarTests.swift::clicksFocusTheWindow  9137b8e860d8
+#1491  Tests/Scenarios/floating-sidebar-click-focuses.scenario  e84db62dfa84

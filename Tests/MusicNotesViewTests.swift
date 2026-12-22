@@ -1,6 +1,6 @@
 import AppKit
 
-/// The production note bitmaps composited over fixed backgrounds, without a window or CEF.
+/// The production note bitmaps composited over fixed backgrounds, without a window or Chromium.
 @main
 enum MusicNotesViewTests {
     private static var checks = 0

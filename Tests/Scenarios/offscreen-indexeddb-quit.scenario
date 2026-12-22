@@ -1,0 +1,14 @@
+# promise: crash-feature-observer-after-performance-manager
+# Quitting with an extension's offscreen document that holds an IndexedDB connection another one waits on (a 1.0.1
+# crash report). Chrome tears its performance manager down before the profiles; the profile, still waiting to be
+# destroyed for the document's process, then closed the document, whose frame let go of its blocking lock and told
+# the performance manager, which was gone: a CHECK, and Cra crashed as it quit. The engine now tells nothing then.
+# The document's address says how far it got (#blocked: the newer version waits on the open connection); the runner's
+# own quit at the end is the step that crashed.
+budget rss=700 stalls50=10
+extension ${FIXTURES}/OffscreenIndexedDBExtension
+cra://open?url=${PAGE}?n=start
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 3
+cra://debug?cdp=Target.getTargets
+expect-log Cra cdp Target\.getTargets .*offscreen\.html#blocked

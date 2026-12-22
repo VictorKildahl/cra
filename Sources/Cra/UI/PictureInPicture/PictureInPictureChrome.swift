@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// What the hover controls do; set by BrowserManager for the tab whose video is out.
 struct PictureInPictureActions {
@@ -78,6 +78,9 @@ final class PictureInPictureChrome {
     /// final call.
     var windowsComingForward: (() -> (_ last: Bool) -> Void)?
 
+    /// Another Space has come on screen, with a video out: the browser windows look whether they are back (#2394).
+    var spaceChanged: (() -> Void)?
+
     /// Whether activating for this click risks taking the user off the current desktop (#1275).
     var desktopActivationBlocked: ((_ leftButton: Bool) -> Bool)?
 
@@ -113,8 +116,6 @@ final class PictureInPictureChrome {
         // The overlay is made key only after the activation: a panel made key before made AppKit count Cra as active
         // while the window server didn't, and the activation did nothing.
         let landed = windowsComingForward?()
-        // A test copy behind the user's apps never takes the front (HitchMonitor.background): it says it would, and
-        // the windows it put out of sight for that come straight back.
         guard !HitchMonitor.background else {
             landed?(true)
             return front.craLeft()
@@ -327,6 +328,7 @@ final class PictureInPictureChrome {
             NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in
                 Task { @MainActor in
                     let chrome = PictureInPictureChrome.shared
+                    chrome.spaceChanged?()
                     chrome.reassert()
                     for overlay in chrome.overlays.values {
                         (overlay.contentView as? PictureInPictureOverlayView)?.spaceChanged()
@@ -368,6 +370,12 @@ final class PictureInPictureChrome {
     func isVideoWindow(_ window: NSWindow) -> Bool {
         overlays[ObjectIdentifier(window)] != nil || window is PictureInPictureOverlay
     }
+
+    /// Whether a press gave the video's window the keyboard, and it still has it (#2394).
+    var hasKeys: Bool { overlays.values.contains(where: \.isKeyWindow) }
+
+    /// Whether a video's Picture in Picture window is on screen (#2210).
+    var windowUp: Bool { overlays.values.contains { $0.parent?.isVisible == true } || chromiumWindow() != nil }
 
     /// `cra://debug?pip=<label>`: Chromium's PiP window as Cra keeps it, and the centre controls'
     /// size for its width (#262).
@@ -588,7 +596,7 @@ final class PictureInPictureChrome {
     }
 
     /// Chromium's PiP widget: a floating NativeWidgetMac window titled
-    /// "Picture in Picture", neither one of ours nor CEF's CefNSWindow.
+    /// "Picture in Picture", not one of ours.
     private func chromiumWindow() -> NSWindow? {
         NSApp.windows.first { w in
             guard w.isVisible, w.level == .floating, overlays[ObjectIdentifier(w)] == nil, !(w is PictureInPictureOverlay) else { return false }
@@ -607,12 +615,12 @@ final class PictureInPictureChrome {
         // controls under Arc's (#460).
         ChromiumPictureInPictureSeal.seal(window)
         // Over another app's full-screen Space too, like Arc's (#206). The overlay copies this below.
-        CraCEFRuntime.floatOverFullScreenSpaces(window)
+        CraEngineRuntime.floatOverFullScreenSpaces(window)
         let aspect = window.frame.width / max(window.frame.height, 1)
         window.setFrame(initialFrame(aspect: aspect, screen: window.screen ?? NSScreen.main), display: true)
         Self.cropVideoSurface(in: window)
         window.invalidateShadow()
-        // Chrome's own title strip (favicon, host, top scrim) stays hidden because CraCEF starts
+        // Chrome's own title strip (favicon, host, top scrim) stays hidden because CraEngine starts
         // Chromium with every video PiP trusted (VideoPipForceTrustedForMediaPlaybackForTesting,
         // #246); without that it stayed until a click reached this window, which never happens.
     }
@@ -795,8 +803,11 @@ final class PictureInPictureOverlayView: NSView {
     }
 
     private func updateCursor(_ event: NSEvent) {
-        guard gesture == nil else { return }
-        let edge = PictureInPictureGesture.edge(at: convert(event.locationInWindow, from: nil), in: bounds.size)
+        guard gesture == nil, let window else { return }
+        // Where the pointer is now, from the screen: an event can reach this view in another window's coordinates (a
+        // cursor update or a move after a click on the window), and that point read as this window's put a resize
+        // cursor where there was no edge (#1883).
+        let edge = PictureInPictureGesture.edge(at: convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil), in: bounds.size)
         (edge == .none ? NSCursor.arrow : Self.cursor(edge)).set()
     }
 

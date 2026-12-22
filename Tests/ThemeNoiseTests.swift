@@ -16,6 +16,7 @@ enum ThemeNoiseTests {
         textureIsTwoXOnAnyScreen()
         sameGrainAsTheDrawnPattern()
         blendAndOpacityPerTheme()
+        zeroNoiseHidesAndClearsFilter()
         print("Theme noise: \(checks) checks passed")
     }
 
@@ -58,6 +59,17 @@ enum ThemeNoiseTests {
         check(image.size == NSSize(width: 96, height: 96), "96 pt texture")
         let widest = image.representations.map(\.pixelsWide).max() ?? 0
         check(widest == 192, "2x pixels whatever screen is main (main screen at \(NSScreen.main?.backingScaleFactor ?? 0)x, texture \(widest) px)")
+        if let rep = image.representations.compactMap({ $0 as? NSBitmapImageRep }).first, let data = rep.bitmapData {
+            var differingPairs = 0
+            for y in stride(from: 0, to: 192, by: 2) {
+                for x in stride(from: 0, to: 192, by: 2) {
+                    let i0 = (y * 192 + x) * 4
+                    let i1 = (y * 192 + x + 1) * 4
+                    if data[i0] != data[i1] { differingPairs += 1 }
+                }
+            }
+            check(differingPairs > 192 * 192 / 8, "1x1 physical pixels are independent (differing pairs \(differingPairs))")
+        }
 
         // Arc's other textures (#1293) tile the same way: 96 pt at 2x, each its own picture.
         for texture in ThemeOverlay.allCases {
@@ -107,7 +119,7 @@ enum ThemeNoiseTests {
         }
     }
 
-    /// 9 % multiplied over light themes, 10 % screened over dark, times the palette's noise.
+    /// Multiply over light themes, hard-light for dark grain (preserving black levels), screen for other dark textures.
     @MainActor
     private static func blendAndOpacityPerTheme() {
         let noise = ThemeNoiseView(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
@@ -115,9 +127,29 @@ enum ThemeNoiseTests {
         check(abs(noise.alphaValue - 0.09) < 1e-6, "light opacity")
         check(noise.layer?.compositingFilter as? String == "multiplyBlendMode", "light multiplies")
         noise.apply(noise: 0.5, isDark: true)
-        check(abs(noise.alphaValue - 0.05) < 1e-6, "dark opacity")
-        check(noise.layer?.compositingFilter as? String == "screenBlendMode", "dark screens")
+        check(abs(noise.alphaValue - 0.5 * NoiseTexture.strength(.grain, isDark: true)) < 1e-6, "dark grain opacity")
+        check(noise.layer?.compositingFilter as? String == "hardLightBlendMode", "dark grain uses hard-light")
+        noise.apply(noise: 0.5, isDark: true, texture: .sand)
+        check(abs(noise.alphaValue - 0.06) < 1e-6, "dark sand opacity")
+        check(noise.layer?.compositingFilter as? String == "screenBlendMode", "dark sand screens")
         check(noise.hitTest(NSPoint(x: 5, y: 5)) == nil, "clicks pass through")
+    }
+
+    @MainActor
+    private static func zeroNoiseHidesAndClearsFilter() {
+        let noise = ThemeNoiseView(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
+        noise.apply(noise: 1, isDark: false)
+        check(!noise.isHidden && noise.layer?.compositingFilter as? String == "multiplyBlendMode", "visible with blend at noise 1")
+        noise.apply(noise: 0, isDark: false)
+        check(noise.isHidden, "hidden at noise 0")
+        check(noise.alphaValue == 0, "zero opacity at noise 0")
+        check(noise.layer?.compositingFilter == nil, "compositing filter cleared at noise 0")
+        noise.apply(noise: 0.5, isDark: true)
+        check(!noise.isHidden && noise.layer?.compositingFilter as? String == "hardLightBlendMode", "restores blend when noise > 0")
+        noise.setBlendActive(false, isDark: true)
+        check(noise.isHidden && noise.layer?.compositingFilter == nil, "setBlendActive(false) hides and clears dark blend filter")
+        noise.setBlendActive(true, isDark: true)
+        check(!noise.isHidden && noise.layer?.compositingFilter as? String == "hardLightBlendMode", "setBlendActive(true) restores dark blend filter")
     }
 
     private static func pixels(_ size: NSSize, _ scale: CGFloat, _ draw: (CGContext) -> Void) -> [UInt8] {

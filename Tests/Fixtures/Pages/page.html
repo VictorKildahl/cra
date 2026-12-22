@@ -23,6 +23,8 @@
   // ?latecss=<s>: the dark background comes from a stylesheet served that many seconds late, as a
   // site's own CSS file does; the load event waits for it (#846).
   if (/^[0-9]+$/.test(query.get('latecss') || '')) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'boost-dark.css?delay=' + query.get('latecss') }));
+  // ?slowimg=<s>: an image served that many seconds late, so the page's load event waits for it (#1741).
+  if (/^[0-9]+$/.test(query.get('slowimg') || '')) document.body.append(Object.assign(document.createElement('img'), { src: 'icon-blue.png?delay=' + query.get('slowimg') }));
   // ?go=<address>: answers, then sends the tab on to that address, as a link shortener (t.co) does (#597).
   if (query.get('go')) location.replace(query.get('go'));
   const rows = document.getElementById('rows');

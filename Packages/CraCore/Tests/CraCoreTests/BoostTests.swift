@@ -11,6 +11,12 @@ struct BoostTests {
         #expect(b.colorsUntouched && b.stylesheet.isEmpty)
     }
 
+    @Test func aLibraryRowOpensTheSiteWithTheEditor() {
+        let b = Boost(host: "www.YouTube.com")
+        #expect(b.libraryOpen == Boost.LibraryOpen(url: "https://youtube.com/", editor: true))
+        #expect(BuiltInBoosts.webStore.libraryOpen == Boost.LibraryOpen(url: "https://chromewebstore.google.com/", editor: false))
+    }
+
     @Test func appliesToItsSiteAndSubdomains() {
         let b = Boost(host: "example.com")
         var off = Boost(host: "other.org"); off.enabled = false
@@ -20,7 +26,37 @@ struct BoostTests {
         #expect(Boost.applying(to: "https://other.org/", from: [off]).isEmpty, "a disabled boost does nothing")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/478"))
+    /// A site may have several Boosts of its own, one on at a time (Victor, 17 Dec 2026, on #1857): turning one on
+    /// turns off the site's others; Cra's built-in Boosts and other sites' Boosts keep their switches. Turning one
+    /// off leaves the rest as they are.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1857"))
+    func aSiteHasOneBoostOnAtATime() {
+        var first = Boost(host: "example.com")
+        var second = Boost(host: "www.example.com", name: "My Boost 2"); second.enabled = false
+        let docs = Boost(host: "docs.example.com")
+        let other = Boost(host: "other.org")
+        var builtIn = BuiltInBoosts.webStore; builtIn.host = "example.com"
+        let all = [first, second, docs, other, builtIn]
+        let on = Boost.turningOn(second.id, in: all, keeping: Set(BuiltInBoosts.all.map(\.id)))
+        #expect(on.map(\.enabled) == [false, true, true, true, true],
+                "the site's other Boost goes off; a subdomain's, another site's and a built-in keep theirs: \(on.map(\.enabled))")
+        first.enabled = false
+        #expect(Boost.turningOn(UUID(), in: [first]) == [first], "an id that isn't there changes nothing")
+        #expect(Boost.newName(forHost: "example.com", in: all) == "My Boost 3", "a new Boost takes the next free number")
+        #expect(Boost.newName(forHost: "fresh.org", in: all) == "My Boost", "the first on a site is My Boost")
+
+        // New Boost pressed and closed untouched: the new one goes, the one it turned off comes back.
+        var mine = Boost(host: "example.com"); mine.css = "body { color: red }"
+        let fresh = Boost(host: "example.com", name: "My Boost 2")
+        let made = Boost.turningOn(fresh.id, in: [mine, fresh])
+        var switchedOff = fresh; switchedOff.enabled = false
+        #expect(fresh.isUntouched && switchedOff.isUntouched && !mine.isUntouched, "untouched whatever its switch")
+        #expect(Boost.droppingUntouched(fresh.id, restoring: [mine.id], in: made) == [mine], "untouched: gone, and mine on again")
+        var styled = made; styled[1].hue = 120
+        #expect(Boost.droppingUntouched(fresh.id, restoring: [mine.id], in: styled) == styled, "changed: it stays, the only one on")
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/478"))
     func theSiteControlCenterListsTheSitesBoostsOnOrOff() {
         let b = Boost(host: "example.com")
         var off = Boost(host: "docs.example.com"); off.enabled = false
@@ -37,19 +73,18 @@ struct BoostTests {
     /// has no colour filter that spares pictures (its -apple-color-filter doesn't parse, even with ColorFilterEnabled
     /// on), and the CSS tint can't be undone on them. So the tint stays the stylesheet's filter there, images
     /// included, and the boost still recolours the page; only Cra's Chromium engine leaves images alone (#602).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1016"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1016"))
     func onlyTheChromiumEngineDrawsTheTintAroundImages() {
-        #expect(Boost.engineDrawsTint(chromiumEngine: true, webKitPage: false))
-        #expect(!Boost.engineDrawsTint(chromiumEngine: true, webKitPage: true), "a WebKit tab keeps the stylesheet's tint")
-        #expect(!Boost.engineDrawsTint(chromiumEngine: false, webKitPage: false), "so does a CEF build")
+        #expect(Boost.engineDrawsTint(webKitPage: false))
+        #expect(!Boost.engineDrawsTint(webKitPage: true), "a WebKit tab keeps the stylesheet's tint")
         var b = Boost(host: "netflix.com")
         b.hue = 0.3
         b.strength = 0.5
-        #expect(b.stylesheet(engineTints: Boost.engineDrawsTint(chromiumEngine: true, webKitPage: true)).contains("sepia("),
+        #expect(b.stylesheet(engineTints: Boost.engineDrawsTint(webKitPage: true)).contains("sepia("),
                 "the WebKit tab's page still takes the tint")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/602"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/602"))
     func theTintIsArcsColorizeTheEngineDrawsAroundImages() throws {
         var b = Boost(host: "example.com")
         #expect(b.tint == nil, "no tint, nothing for the engine")
@@ -90,7 +125,7 @@ struct BoostTests {
 
     /// The small wheel handle is the dark half of the tint (#478): moving it changes what happens to
     /// dark pixels but not light ones, and a boost saved before it was movable keeps Arc's eighth turn.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/478"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/478"))
     func theDarkHueIsTheSmallHandle() throws {
         var b = Boost(host: "example.com")
         b.hue = 0.2; b.strength = 0.6
@@ -141,7 +176,11 @@ struct BoostTests {
     }
 
     @Test func twentyFontsFiveToARow() {
-        #expect(Boost.fonts.count == 20 && Set(Boost.fonts).count == 20)
+        let grid = Boost.editorFontIndices.map { Boost.fonts[$0] }
+        #expect(grid.count == 20 && Set(grid).count == 20)
+        #expect(grid.first == "-apple-system" && grid.last == "Wingdings")
+        #expect(Set(Boost.fonts).count == Boost.fonts.count)
+        #expect(Boost.fonts[2] == "ui-serif" && Boost.fonts[19] == "Marker Felt")
     }
 }
 
@@ -171,14 +210,14 @@ struct BoostScriptSiteTests {
 
     /// A redirect from the boosted site to another one commits while Cra still holds the boosted site's address: the
     /// script Cra hands the new page doesn't run there.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1740")) func theScriptStaysOffAnotherSite() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1740")) func theScriptStaysOffAnotherSite() {
         let script = Boost.script("ran = true", forPageAt: "https://x.com/i/redirect?to=nitter")
         #expect(!runs(script, onPageAt: "nitter.net"))
         #expect(!runs(script, onPageAt: "notx.com"))
     }
 
     /// On its own site it runs, with or without "www.", in any case.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1740")) func theScriptRunsOnItsSite() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1740")) func theScriptRunsOnItsSite() {
         let script = Boost.script("ran = true", forPageAt: "https://www.x.com/home")
         #expect(runs(script, onPageAt: "x.com"))
         #expect(runs(script, onPageAt: "www.x.com"))
@@ -187,11 +226,35 @@ struct BoostScriptSiteTests {
     }
 
     /// The boost's own top-level declarations stay top-level: a later run of another script still sees them.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1740")) func theScriptKeepsItsTopLevel() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1740")) func theScriptKeepsItsTopLevel() {
         let context = JSContext()!
         context.evaluateScript("var location = { hostname: \"x.com\" };")
         context.evaluateScript(Boost.script("var kept = 1; function helper() { return 2 }", forPageAt: "https://x.com/"))
         #expect(context.evaluateScript("kept + helper()").toInt32() == 3)
     }
-}
 
+    /// Capture Full Page on a page in Safari's engine: where WebKit's PDF leaves the stylesheet's filter out, Cra lays
+    /// the same filter over the picture as one matrix. The boost-tint page's grey 128 takes what the screen shows.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1857")) func theFilterAsOneMatrixMatchesTheStylesheet() {
+        var tint = Boost(host: "example.com")
+        tint.hue = 0.7
+        tint.strength = 0.6
+        #expect(tint.filterSteps(engineTints: false).count == 3)
+        #expect(tint.stylesheet(engineTints: false).contains("html { filter: sepia(0.6) hue-rotate(214deg) saturate(2.2) !important; }"))
+        let m = tint.filterMatrix(engineTints: false)!
+        let grey = 128.0 / 255
+        let shown = m.map { row in Int((max(0, min(1, row[0] * grey + row[1] * grey + row[2] * grey + row[3])) * 255).rounded()) }
+        #expect(shown == [152, 137, 196])
+        // The engine draws the tint on Chromium: no filter to lay over anything.
+        #expect(tint.filterMatrix(engineTints: true) == nil)
+        #expect(Boost(host: "example.com").filterMatrix(engineTints: false) == nil, "no filter, nothing to lay over")
+        // Invert, then contrast: white goes black, then contrast pulls it toward the middle.
+        var dark = Boost(host: "example.com")
+        dark.invert = true
+        dark.contrast = 25
+        #expect(dark.stylesheet(engineTints: false).contains("html { filter: invert(1) hue-rotate(180deg) contrast(0.5) !important; }"))
+        let d = dark.filterMatrix(engineTints: false)!
+        let white = d.map { row in row[0] + row[1] + row[2] + row[3] }
+        #expect(white.allSatisfy { abs($0 - 0.25) < 0.001 })
+    }
+}

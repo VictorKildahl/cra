@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -14,14 +14,10 @@ extension MainWindowController {
     /// (#663); ⌘L and the rest keep the centred bar.
     /// Arc's ⌥⌘G (gptMessage, #828): the ⌘T bar scoped to ChatGPT, or the plain bar with the switch off.
     func newChatGPTMessage() {
-        let scope = { [weak self] in
-            guard let self, self.commandBar.isOpen,
-                  ChatGPTCommandBar.newMessage(enabled: self.store.settings.chatGPTInCommandBar) == .scopedToChatGPT else { return }
-            self.commandBar.openScoped(to: ChatGPTCommandBar.site)
-        }
         openCommandBar(.newTab)
-        // With New tab opens ▸ Home Page the bar opens on the New Tab's box a turn later: scoped then.
-        if homeTabBarPending { afterHomeTabBar = scope } else { scope() }
+        guard commandBar.isOpen,
+              ChatGPTCommandBar.newMessage(enabled: store.settings.chatGPTInCommandBar) == .scopedToChatGPT else { return }
+        commandBar.openScoped(to: ChatGPTCommandBar.site)
     }
 
     /// `group`: the group whose + row opened the bar (Open folders on cards); its new tab goes at the group's end.
@@ -41,6 +37,12 @@ extension MainWindowController {
         // box once it is on screen.
         let newTab = HomePage.newTab(opens: store.settings.newTabOpens, homeShown: homeShown,
                                      forGroup: group != nil, standalone: isStandalone)
+        // Web Page (#2008): a tab loading the page, an extension's new tab page in Chrome's place, and no bar.
+        if mode == .newTab, !fromSidebarAddress, newTab == .pageTab {
+            if commandBar.isOpen { commandBar.close() }
+            openWebPageTab()
+            return
+        }
         if mode == .newTab, !fromSidebarAddress, newTab == .homeTab {
             // A bar open elsewhere goes first: what's asked of the new one (a ChatGPT scope, a query) waits for it.
             if commandBar.isOpen { commandBar.close() }
@@ -92,6 +94,7 @@ extension MainWindowController {
             if !HitchMonitor.background { NSApp.activate(ignoringOtherApps: true) }
             // ⌘T on the home page is a new tab's page: it plays in again, as one opened fresh does.
             if mode == .newTab, !homeSearchFromPage, group == nil { homePage.appear(first: true) }
+            takeKeysFromFloatingSidebar()
             homePage.beginSearch(commandBar)
             return
         }
@@ -116,6 +119,7 @@ extension MainWindowController {
         if !HitchMonitor.background { NSApp.activate(ignoringOtherApps: true) }
         // Key immediately (typing never waits); CommandBarView fades itself in.
         commandPanel.makeKeyAndOrderFront(nil)
+        commandHost.takeKeys()
         observeCommandBar()
     }
 
@@ -159,9 +163,9 @@ extension MainWindowController {
         let h = CommandBarView.height(forRows: commandBar.rowPlaces)
         let w = commandBar.panelWidth
         let wf = window.frame
-        // The field stays put and rows hang below it: centred as a full bar would be, so a
-        // shorter list while typing doesn't move what you type into.
-        let top = wf.midY + CommandBarView.height(forRows: SuggestionEngine.maxRows) / 2 + 40
+        // The field stays put and rows hang below it, its top where Arc's is (CraCore CommandBarPlacement, #2006),
+        // so a shorter list while typing doesn't move what you type into.
+        let top = CGFloat(CommandBarPlacement.top(windowMinY: Double(wf.minY), windowHeight: Double(wf.height)))
         commandPanel.setFrame(NSRect(x: wf.midX - w / 2, y: top - h, width: w, height: h), display: true)
     }
 
@@ -233,7 +237,7 @@ extension MainWindowController {
             return
         }
         panel.level = .floating
-        if let e = NSApp.currentEvent, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(e.type), e.window !== panel {
+        if let e = NSApp.currentEvent, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(e.type), !panel.owns(e) {
             commandBarLostTheKeys()
             return
         }
@@ -272,6 +276,11 @@ extension MainWindowController {
         let query = commandBar.query
         // address: what opens is an address entered, not a search; counted for the completion (#667).
         func open(_ url: String, address: Bool = false) {
+            // cra://design is Cra's own page, the design system's gallery, in a window of its own (no tab).
+            if DesignGallery.isGallery(url) {
+                DesignGalleryWindow.shared.show()
+                return
+            }
             var url = url, entered = address
             // Another app's address opens that app, with no tab (#604).
             switch AppLinkPrompt.openTyped(url) {
@@ -295,43 +304,48 @@ extension MainWindowController {
                                                   route: route, focused: focusedSpaceID, group: group)
             // Counted in the profile it opens in, not the one it was typed in (#864).
             if entered { store.recordTyped(url: url, profile: store.profileID(space: destination.space(focused: focusedSpaceID))) }
+
+            // Editing a pinned address can create a Today tab, but remains an address edit, not a reuse request.
+            if mode == .newTab, destination != .selectedTab,
+               let existing = store.reusableTab(for: url, in: destination.space(focused: focusedSpaceID),
+                                                fresh: true, window: windowID) {
+                store.selectTab(existing, in: destination.space(focused: focusedSpaceID), window: windowID)
+                return
+            }
+
             switch destination {
             case .selectedTab: loadInSelectedTab(url)
-            case .routed(let space): store.createTab(url: url, in: space, window: windowID)
+            case .routed(let space): store.createTab(url: url, in: space, window: windowID, fresh: true)
             case .newTab:
-                let tab = store.createTab(url: url, window: windowID)
+                let tab = store.createTab(url: url, window: windowID, fresh: true)
                 if !isStandalone { browsers.beginRedirectRouting(for: tab.id, space: focusedSpaceID) }
             case .group(let id):
                 let tab = store.createTab(url: url, in: store.spaceID(ofItem: id), parent: id, index: store.item(id)?.children.count,
-                                          window: windowID)
+                                          window: windowID, fresh: true)
                 if !isStandalone { browsers.beginRedirectRouting(for: tab.id, space: focusedSpaceID) }
             }
         }
         guard let s else {
             if typed.isEmpty { return }
-            let address = SuggestionEngine.looksLikeURL(typed)
+            let address = isAddress(typed)
             open(address ? SuggestionEngine.urlFromInput(typed) : commandBar.engine.searchURL(typed), address: address)
             return
         }
         switch s.kind {
         case .switchToTab(let id):
             store.recordQuerySelection(query: query, url: s.url ?? "")
-            // Filling Add Split View's new pane, an open tab comes into the split, as in Arc (#645).
-            let empty = selectedTab?.isEmptyTab == true ? selectedTabID : nil
-            let sameProfile = empty.map { store.profileDirectoryName(item: $0) == store.profileDirectoryName(item: id) } ?? false
-            switch SplitPanePick.of(picked: id, emptyPane: empty, panes: empty.map { store.paneTabIDs(for: $0) } ?? [], sameProfile: sameProfile) {
-            case .switchTo:
-                store.selectTab(id, window: windowID)
-            case .selectPane(let empty):
-                store.selectTab(id, window: windowID)
-                closeSplitPane(empty)
-            case .join(let empty):
-                fillEmptyPane(empty, with: id)
-            }
+            showPickedTab(id)
         case .archived(let id):
-            store.restoreArchived(id)
+            // Filling a split's empty pane, the closed tab comes back into the split: restored behind, then picked as an
+            // open tab is. Selected by the restore, it left the split and its empty pane behind.
+            if selectedTab?.isEmptyTab == true, selectedTabID.flatMap({ store.splitContaining($0) }) != nil {
+                if store.restoreArchived(id, select: false) != nil { showPickedTab(id) }
+            } else {
+                store.restoreArchived(id)
+            }
         case .navigate:
-            let address = TypedURL.navigation(typed: typed, rowURL: s.url, rowIsForTyped: typed == commandBar.query)
+            let address = TypedURL.navigation(typed: typed, rowURL: s.url, rowIsForTyped: typed == commandBar.query,
+                                              typedHosts: store.typedHosts(profile: typingProfile))
             open(address ?? commandBar.engine.searchURL(typed), address: address != nil)
         case .search:
             open(s.url ?? commandBar.engine.searchURL(typed))
@@ -360,7 +374,26 @@ extension MainWindowController {
             let ui = sidebarUI, space = focusedSpaceID
             DispatchQueue.main.async { SpaceListView.jumpToFolder(id, for: ui, space: space) }
         case .moveToFolder(let id):
-            if let t = selectedTabID { store.moveTabToFolder(t, folder: id, window: windowID) }
+            // Arc's toast says which folder took it, as ⌘D's says which space (#1503).
+            if let t = selectedTabID, store.moveTabToFolder(t, folder: id, window: windowID) {
+                showToast(PinTabToast.text(folderTitle: store.item(id)?.title ?? ""))
+            }
+        }
+    }
+
+    /// An open tab picked in the bar: filling Add Split View's new pane it comes into the split, as in Arc (#645);
+    /// otherwise the window switches to it.
+    private func showPickedTab(_ id: UUID) {
+        let empty = selectedTab?.isEmptyTab == true ? selectedTabID : nil
+        let sameProfile = empty.map { store.profileDirectoryName(item: $0) == store.profileDirectoryName(item: id) } ?? false
+        switch SplitPanePick.of(picked: id, emptyPane: empty, panes: empty.map { store.paneTabIDs(for: $0) } ?? [], sameProfile: sameProfile) {
+        case .switchTo:
+            store.selectTab(id, window: windowID)
+        case .selectPane(let empty):
+            store.selectTab(id, window: windowID)
+            closeSplitPane(empty)
+        case .join(let empty):
+            fillEmptyPane(empty, with: id)
         }
     }
 
@@ -377,7 +410,11 @@ extension MainWindowController {
     func openInBackground(_ s: Suggestion?, typed: String) -> Bool {
         guard let url = pageURL(s, typed: typed) else { return false }
         store.recordQuerySelection(query: commandBar.query, url: url)
-        let tab = store.createTab(url: url, select: false, window: windowID)
+        if let existing = store.reusableTab(for: url, in: focusedSpaceID, fresh: true, window: windowID) {
+            store.selectTab(existing, in: focusedSpaceID, window: windowID)
+            return true
+        }
+        let tab = store.createTab(url: url, select: false, window: windowID, fresh: true)
         store.markUnread(tab.id, false)  // Arc saves these read, unlike a link opened in the background
         // Creating the page takes key from the bar; it takes key back and stays open, as while
         // opening (windowDidResignKey).
@@ -455,7 +492,11 @@ extension MainWindowController {
 
     /// cra://debug?toastShown=<label>: whether a toast is up in this window.
     var toastIsShown: Bool { toast.isShown }
-    var toastText: String { toast.text }
+    /// The toast's words, a key cap's as "[⌘S] again to Hide Sidebar" (#2135).
+    var toastText: String {
+        guard let cap = toast.keyCap else { return toast.text }
+        return [toast.text, "[\(cap.keys)] \(cap.after)"].filter { !$0.isEmpty }.joined(separator: " ")
+    }
     /// cra://debug?toastFrame=<label>: the toast's pill on the screen.
     var toastFrame: NSRect { toast.frame }
 
@@ -472,7 +513,7 @@ extension MainWindowController {
             }
         }
         guard store.paneTabIDs(for: current).count < store.splitPaneLimit else {
-            showToast("Cannot Add New Pane")
+            showToast(L10n.tr("Cannot Add New Pane"))
             return true
         }
         if case .switchToTab(let id)? = s?.kind {
@@ -489,14 +530,21 @@ extension MainWindowController {
         return true
     }
 
+    /// The profile text typed in this window belongs to: its space's.
+    var typingProfile: UUID? { store.profileID(space: focusedSpaceID) }
+
+    /// Whether text typed in this window opens as an address; the rest is searched.
+    func isAddress(_ typed: String) -> Bool { store.isAddress(typed, profile: typingProfile) }
+
     /// The page a row opens anew (⌘Return, ⌥Return), nil for rows that open none.
     private func pageURL(_ s: Suggestion?, typed: String) -> String? {
         let url: String?
         switch s?.kind {
         case nil:
-            url = typed.isEmpty ? nil : SuggestionEngine.looksLikeURL(typed) ? SuggestionEngine.urlFromInput(typed) : commandBar.engine.searchURL(typed)
+            url = typed.isEmpty ? nil : isAddress(typed) ? SuggestionEngine.urlFromInput(typed) : commandBar.engine.searchURL(typed)
         case .navigate?:
-            url = TypedURL.navigation(typed: typed, rowURL: s?.url, rowIsForTyped: typed == commandBar.query) ?? commandBar.engine.searchURL(typed)
+            url = TypedURL.navigation(typed: typed, rowURL: s?.url, rowIsForTyped: typed == commandBar.query,
+                                      typedHosts: store.typedHosts(profile: typingProfile)) ?? commandBar.engine.searchURL(typed)
         case .search?:
             url = s?.url ?? commandBar.engine.searchURL(typed)
         case .switchToTab?, .archived?, .history?, .topDomain?:
@@ -507,28 +555,111 @@ extension MainWindowController {
         return url?.isEmpty == false ? url : nil
     }
 
-    /// The first time a service plays in a WebKit page (docs/protected-media.md): "Spotify plays
-    /// with Safari's engine", with Why? (the Site Control Center says what that means). It stays
-    /// until its ✕ is pressed, Why? included, so Cra knows it was seen; only then is the service told
-    /// for good. Shown once a session per service: one left open shows again next launch. Not with
-    /// WebKit as the Web engine: every page is WebKit's then, by the user's own choice.
-    func tellAboutProtectedMedia(_ service: String) {
-        guard PageEngines.defaultEngine == .chromium, !PageEngines.wasTold(service), !offeredProtectedMedia.contains(service), window?.isVisible == true else { return }
-        offeredProtectedMedia.insert(service)
-        let told = { PageEngines.told(service) }
-        // A moment after the page shows, so it isn't lost in the tab switch.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            guard let self, let window = self.window, let id = self.browsers.visibleTabID,
-                  self.sidebarUI.navState(for: id).protectedMedia == service else {
-                self?.offeredProtectedMedia.remove(service)
-                return
-            }
-            let page = self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
-            self.protectedVideoPromptUp = false
-            self.toast.show("\(service) plays with Safari's engine",
-                            action: ShinyToast.Action(title: "Why?") { [weak self] in self?.showSiteControlsFromTheirButton() },
-                            page: page, in: window, theme: self.focusedSpace.theme, onClose: told)
+    /// The Safari engine notice (SafariEngineNotice, docs/protected-media.md) follows the page in front: the notice up
+    /// goes when its tab no longer shows its service's page (another tab in front, its tab closed, a page Chromium
+    /// plays), and the first visit to a service offers it. Not for a page switched for one video, which was just
+    /// answered for, and not with Safari's engine as the web engine: every page is its then, by the user's own choice.
+    func followEngineNotice() {
+        let tab = browsers.visibleTabID
+        let service = tab.flatMap { sidebarUI.navState(for: $0).protectedMedia }
+        let had = engineNoticeState.notice != nil
+        if engineNoticeState.follow(tab: tab, service: service) {
+            CraLog.note("engine notice: leaves with its tab")
+            engineNotice.dismiss()
+            lightEngineCompass(false)
         }
+        if had, engineNoticeState.notice == nil {
+            engineNoticeWork?.cancel()
+            engineNoticeWork = nil
+        }
+        guard window?.isVisible == true,
+              engineNoticeState.offer(tab: tab, service: service, told: service.map(PageEngines.wasTold) ?? false,
+                                      webEngine: PageEngines.defaultEngine,
+                                      switchedForOneVideo: tab.flatMap { PageEngines.videoPages.switched[$0] } != nil) else { return }
+        // A moment after the page shows, so it isn't lost in the tab switch.
+        engineNoticeWork = app.composition.clock.after(SafariEngineNotice.delay) { [weak self] in self?.showEngineNotice() }
+    }
+
+    /// The words alone, hanging under the compass in the address field rather than over the page's top right, where
+    /// most sites put Sign In. Clicks go through them to the page. Only from a compass on screen: with the toolbar
+    /// and the sidebar both hidden there is none, and the notice waits for a later visit.
+    private func showEngineNotice() {
+        engineNoticeWork = nil
+        let tab = browsers.visibleTabID
+        let service = tab.flatMap { sidebarUI.navState(for: $0).protectedMedia }
+        guard engineNoticeState.show(tab: tab, service: service, now: app.composition.clock.now), let service else { return }
+        guard let window, let compass = engineCompassOnScreen.map(window.convertFromScreen) else {
+            engineNoticeState.drop()
+            return CraLog.note("engine notice: no compass on screen for \(service)")
+        }
+        let page = shell.webContainer.convert(shell.webContainer.bounds, to: nil)
+        engineNotice.show(SafariEngineNotice.text(service: service), page: page, in: window, theme: focusedSpace.theme, hanging: compass)
+        lightEngineCompass(true)
+        CraLog.note("engine notice: shows for \(service)")
+        foldEngineNoticeWhenDue()
+    }
+
+    /// The notice folds into the compass when its time is up, and only then is its service told for good: a later
+    /// visit shows the compass alone. A clock that fires early waits out what is left.
+    private func foldEngineNoticeWhenDue() {
+        engineNoticeWork = nil
+        let clock = app.composition.clock
+        guard let service = engineNoticeState.fold(now: clock.now) else {
+            guard let at = engineNoticeState.foldsAt else { return }
+            engineNoticeWork = clock.after(max(0, at.timeIntervalSince(clock.now))) { [weak self] in self?.foldEngineNoticeWhenDue() }
+            return
+        }
+        PageEngines.told(service)
+        engineNotice.fold()
+        lightEngineCompass(false, landed: true)
+        CraLog.note("engine notice: folds into the compass for \(service)")
+    }
+
+    /// The notice went off the window another way (the window leaving full screen): untold, so it comes again.
+    func dropEngineNotice() {
+        engineNoticeState.drop()
+        engineNoticeWork?.cancel()
+        engineNoticeWork = nil
+        engineNotice.windowWillLeaveFullScreen()
+        lightEngineCompass(false)
+    }
+
+    /// The compass of the page in front, on the screen: in its pane's toolbar, else in the sidebar's address field while
+    /// the toolbar is hidden. nil where neither shows (the sidebar hidden too, or a developer bar).
+    var engineCompassOnScreen: NSRect? {
+        if let bar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.engineCompassFrameOnScreen { return bar }
+        guard sidebarVisible else { return nil }
+        return (shell.sidebarHost as? SidebarView)?.engineCompassFrameOnScreen
+    }
+
+    /// The compass is lit while the notice hangs from it, and gives a small bump as the notice folds in.
+    private func lightEngineCompass(_ lit: Bool, landed: Bool = false) {
+        (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.lightEngineCompass(lit, landed: landed)
+        (shell.sidebarHost as? SidebarView)?.lightEngineCompass(lit, landed: landed)
+    }
+
+    /// cra://debug?engineNotice=<label>: "up '<words>', under the compass, no buttons" while the notice hangs from the
+    /// compass, else "none"; then the services told for good ("told localhost").
+    func debugEngineNotice(_ label: String) {
+        let told = PageEngines.choices.told.isEmpty ? "none" : PageEngines.choices.told.joined(separator: ",")
+        guard let tip = engineNotice.caretTip else { return CraLog.note("engine notice \(label): none, told \(told)") }
+        let under = engineCompassOnScreen.map { tip.x >= $0.minX && tip.x <= $0.maxX && tip.y <= $0.minY && engineNotice.frame.maxY < tip.y } ?? false
+        let buttons = engineNotice.debugButtons.isEmpty ? "no buttons" : "buttons \(engineNotice.debugButtons)"
+        CraLog.note("engine notice \(label): up '\(engineNotice.text)', \(under ? "under the compass" : "away from the compass"), \(buttons), told \(told)")
+    }
+
+    /// cra://debug?engineCompass=<label>: the compass of the page in front, "<service>, tip '<words>'", or "none".
+    func debugEngineCompass(_ label: String) {
+        let bar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.debugEngineCompass
+        let field = sidebarVisible ? (shell.sidebarHost as? SidebarView)?.debugEngineCompass : nil
+        CraLog.note("engine compass \(label): \(bar ?? field ?? "none")")
+    }
+
+    /// cra://debug?engineCompassPress=1: a click on that compass, as the pointer's.
+    func debugPressEngineCompass() {
+        let bar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.debugPressEngineCompass() ?? false
+        let field = !bar && sidebarVisible && (shell.sidebarHost as? SidebarView)?.debugPressEngineCompass() == true
+        CraLog.note("engine compass pressed: \(bar ? "toolbar" : field ? "sidebar" : "none")")
     }
 
     /// Arc's toast at the top right of the page (ShinyToast): Cra's confirmations.

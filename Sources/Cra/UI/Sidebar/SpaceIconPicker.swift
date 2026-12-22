@@ -16,6 +16,9 @@ struct SpaceIconPicker: View {
     let onPick: (String) -> Void
     let onPickSymbol: (String) -> Void
     var onPickImage: (Data) -> Void = { _ in }
+    /// The picture takes the theme's ink, as a symbol does (Space.iconImageTinted), and the switch that changes it.
+    var currentImageTinted = false
+    var onTintImage: ((Bool) -> Void)? = nil
     let onRemove: () -> Void
     /// The Icon tab's grid before anything is typed, and what draws a cell that isn't an SF Symbol: a folder's opens on
     /// Arc's folder glyphs (FolderIconPick.pickerSuggestions), as Arc's folder picker does.
@@ -43,9 +46,9 @@ struct SpaceIconPicker: View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
                 Picker("", selection: $tab) {
-                    Text("Emoji").tag(0)
-                    Text("Icon").tag(1)
-                    if showsImage { Text("Image").tag(2) }
+                    Text(L10n.tr("Emoji")).tag(0)
+                    Text(L10n.tr("Icon")).tag(1)
+                    if showsImage { Text(L10n.tr("Image")).tag(2) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -55,7 +58,7 @@ struct SpaceIconPicker: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.primary)
-                .help("Remove Icon")
+                .help(L10n.tr("Remove Icon"))
             }
             .padding(.top, 13.5)
             if tab == 0 {
@@ -65,7 +68,7 @@ struct SpaceIconPicker: View {
                 SpaceSymbolGrid(current: currentSymbol, query: $symbolQuery, searchFocused: $searchFocused,
                                 suggestions: symbolSuggestions, artwork: symbolArtwork, suggested: suggested, onPick: onPickSymbol)
             } else {
-                SpaceImageTab(current: currentImage, onPick: onPickImage)
+                SpaceImageTab(current: currentImage, tinted: currentImageTinted, onPick: onPickImage, onTint: onTintImage)
             }
             if let footer {
                 Divider()
@@ -228,7 +231,7 @@ struct IconPickerSearchField: View {
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
-            TextField("Search", text: $text).textFieldStyle(.plain).font(.system(size: 13)).focused(focused)
+            TextField(L10n.tr("Search"), text: $text).textFieldStyle(.plain).font(.system(size: 13)).focused(focused)
                 .onSubmit(onSubmit)
         }
         .padding(.horizontal, 8)
@@ -329,7 +332,7 @@ struct SpaceSymbolGrid: View {
                 // first rows (Victor, 20 Nov 2026, PR #638).
                 .scrollIndicatorsFlash(onAppear: true)
                 .overlay {
-                    if results.isEmpty { Text("No Symbols").font(.system(size: 13)).foregroundStyle(.secondary) }
+                    if results.isEmpty { Text(L10n.tr("No Symbols")).font(.system(size: 13)).foregroundStyle(.secondary) }
                 }
                 .onAppear {
                     if let symbol = FolderIconSuggestion.gridOpensOn(current: current, rowShown: suggestedRow != nil) {
@@ -362,9 +365,9 @@ struct SpaceSymbolGrid: View {
 
     private var scopeMenu: some View {
         Menu {
-            Picker("Symbols", selection: $scope) {
-                Label("Suggested", systemImage: "star").tag(SFSymbolCatalog.Scope.suggested)
-                Label("All Symbols", systemImage: "square.grid.2x2").tag(SFSymbolCatalog.Scope.all)
+            Picker(L10n.tr("Symbols"), selection: $scope) {
+                Label(L10n.tr("Suggested"), systemImage: "star").tag(SFSymbolCatalog.Scope.suggested)
+                Label(L10n.tr("All Symbols"), systemImage: "square.grid.2x2").tag(SFSymbolCatalog.Scope.all)
                 Divider()
                 ForEach(catalog.categories) { c in
                     Label(c.title, systemImage: c.icon).tag(SFSymbolCatalog.Scope.category(c.id))
@@ -380,7 +383,7 @@ struct SpaceSymbolGrid: View {
         .fixedSize()
         .frame(width: 27, height: 27)
         .foregroundStyle(.secondary)
-        .help("Symbol Category")
+        .help(L10n.tr("Symbol Category"))
     }
 
     private var scopeIcon: String {
@@ -412,14 +415,14 @@ private struct AppleIntelligenceSymbolsHeader: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: "sparkles").font(.system(size: 10, weight: .semibold)).foregroundStyle(.purple)
-            Text("Apple Intelligence").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+            Text(L10n.tr("Apple Intelligence")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
             if asking { ProgressView().controlSize(.mini) }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 4)
         .frame(height: 22)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(asking ? "Apple Intelligence, loading" : "Apple Intelligence")
+        .accessibilityLabel(asking ? L10n.tr("Apple Intelligence, loading") : L10n.tr("Apple Intelligence"))
     }
 }
 
@@ -444,12 +447,15 @@ private struct SpaceSymbolCell: View {
             .contentShape(Rectangle())
             .onHover { hovered = $0 }
             .onTapGesture(perform: pick)
-            .help(artwork?.title ?? name)
+            .help(label)
             .accessibilityElement()
-            .accessibilityLabel(artwork?.title ?? name)
+            .accessibilityLabel(label)
             .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { pick() }
     }
+
+    /// Arc's name for a glyph of its own ("shapes"), not the SF Symbol it is stored under.
+    private var label: String { artwork?.title ?? ArcSpaceIcon.ionicon(forSymbol: name) ?? name }
 
     @ViewBuilder private var glyph: some View {
         if let artwork {
@@ -470,9 +476,12 @@ extension SFSymbolCatalog {
 /// tile. It is scaled down once and kept in the space, so the original file can go.
 struct SpaceImageTab: View {
     let current: Data?
+    var tinted = false
     let onPick: (Data) -> Void
+    var onTint: ((Bool) -> Void)? = nil
     @State private var targeted = false
     @State private var failed = false
+    @State private var tintOn: Bool?
 
     var body: some View {
         VStack(spacing: 12) {
@@ -481,12 +490,12 @@ struct SpaceImageTab: View {
                     .strokeBorder(targeted ? Color.accentColor : Color.primary.opacity(0.25),
                                   style: StrokeStyle(lineWidth: targeted ? 2 : 1, dash: current == nil ? [5, 4] : []))
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.05)))
-                if let current, let image = SpaceIconImage.image(current, points: 64) {
-                    Image(nsImage: image)
+                if let current, let image = SpaceIconImage.image(current, points: 64, template: tintOn ?? tinted) {
+                    Image(nsImage: image).foregroundStyle(.primary)
                 } else {
                     VStack(spacing: 6) {
                         Image(systemName: "photo.badge.plus").font(.system(size: 22, weight: .regular)).foregroundStyle(.secondary)
-                        Text("Drop a PNG or SVG here").font(.system(size: 12)).foregroundStyle(.secondary)
+                        Text(L10n.tr("Drop a PNG or SVG here")).font(.system(size: 12)).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -502,11 +511,17 @@ struct SpaceImageTab: View {
                 }
                 return true
             }
-            Button(current == nil ? "Choose Image…" : "Choose Another…") {
+            Button(current == nil ? L10n.tr("Choose Image…") : L10n.tr("Choose Another…")) {
                 failed = false
                 SpaceIconImage.choose(completion: onPick)
             }
-            Text(failed ? "That file isn't a picture Cra can read." : "Shown in full colour when the space is open, faded when it isn't.")
+            if current != nil, let onTint {
+                // In the theme's ink, as the symbols are; a one-colour picture starts that way.
+                Toggle(L10n.tr("Tint with theme"), isOn: Binding(get: { tintOn ?? tinted }, set: { tintOn = $0; onTint($0) }))
+                    .toggleStyle(.checkbox).font(.system(size: 12))
+            }
+            Text(failed ? L10n.tr("That file isn't a picture Cra can read.")
+                 : (tintOn ?? tinted) ? L10n.tr("Drawn in the theme's colour, as the symbols are.") : L10n.tr("Shown in full colour when the space is open, faded when it isn't."))
                 .font(.system(size: 11))
                 .foregroundStyle(failed ? Color.red : Color.secondary)
                 .multilineTextAlignment(.center)

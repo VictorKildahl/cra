@@ -1,0 +1,45 @@
+# promise: #1865
+# A click on the page beside its password field takes the keys out of the field, and macOS Secure Input goes off
+# with it, as in Zen. Cra kept it on until the tab or the app changed: Chrome released its lock only when another
+# field took the keys, so a window manager's or launcher's global shortcuts did nothing meanwhile (GitHub #1865,
+# ericwang401, 1.0.1). Secure Input is one switch for the whole Mac: nothing else may hold it during the run.
+requires screen
+env CRA_TEST_BACKGROUND=0
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?secureInput=baseline
+expect-log secure input baseline: system=0 held=0
+cra://open?url=${ORIGIN}/password.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?activate=1
+wait 1
+cra://debug?secureInput=field
+expect-log secure input field: system=1 held=1 active=1
+
+# A click on a blank part of the page: the field loses the keys, Secure Input goes off, Cra still in front.
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":600,"y":400,"button":"left","buttons":1,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":600,"y":400,"button":"left","buttons":0,"clickCount":1}
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'focus-'+(document.activeElement.id||document.activeElement.tagName)"}
+expect-log Cra cdp Runtime\.evaluate .*"value":"focus-BODY"
+cra://debug?secureInput=clicked-away
+expect-log secure input clicked-away: system=0 held=0 active=1
+
+# Back in the field: on again. The page's script moves the keys out of it: off again.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{document.getElementById('password').focus();return 'refocused-'+document.activeElement.id})()"}
+expect-log Cra cdp Runtime\.evaluate .*"value":"refocused-password"
+wait 1
+cra://debug?secureInput=refocused
+expect-log secure input refocused: system=1 held=1 active=1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{document.activeElement.blur();return 'blurred-'+document.activeElement.tagName})()"}
+expect-log Cra cdp Runtime\.evaluate .*"value":"blurred-BODY"
+wait 1
+cra://debug?secureInput=blurred
+expect-log secure input blurred: system=0 held=0 active=1
+
+# The user name field takes the keys from the password field: Chrome's own case, off as before.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{document.getElementById('password').focus();document.getElementById('user').focus();return 'user-'+document.activeElement.id})()"}
+expect-log Cra cdp Runtime\.evaluate .*"value":"user-user"
+wait 1
+cra://debug?secureInput=user-field
+expect-log secure input user-field: system=0 held=0 active=1

@@ -6,7 +6,7 @@ import Testing
 struct ProtectedMediaTests {
     let sites = ProtectedMediaSites()
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/66"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/66"), arguments: [
         "https://open.spotify.com/",
         "https://open.spotify.com/track/1?si=x",
         "https://www.netflix.com/browse",
@@ -63,6 +63,25 @@ struct ProtectedMediaTests {
         #expect(sites.engine(for: url) == .chromium)
     }
 
+    /// #1820: Prime Video in Cra's Chromium plays at 540p, because Amazon caps a Chromium whose Widevine has no
+    /// Verified Media Path. It's Safari's engine's by default (FairPlay), on primevideo.com and Amazon's own
+    /// /gp/video pages; only the Site Control Center's Safari's Engine switch turned off keeps it in Chromium, and
+    /// turning it on again brings it back.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1820"))
+    func primeVideoPlaysInSafarisEngineUnlessTakenBackToChromium() {
+        let player = "https://www.primevideo.com/detail/0ABCDEF/ref=atv_hm_hom_c_1"
+        let urls = [player, "https://www.primevideo.com/region/eu/storefront", "https://www.amazon.com/gp/video/detail/B0ABC"]
+        for url in urls { #expect(ProtectedMediaSites().engine(for: url) == .webKit, "\(url)") }
+        #expect(ProtectedMediaSites().serviceName(for: player) == "Prime Video")
+
+        let kept = ProtectedMediaChoices().choosing(.chromium, for: player)
+        #expect(ProtectedMediaSites(choices: kept).engine(for: player) == .chromium, "the switch off: Chromium, at SD")
+        let back = kept.choosing(.webKit, for: player)
+        #expect(ProtectedMediaSites(choices: back).engine(for: player) == .webKit, "the switch on again: Safari's engine")
+        // Protected media turned off altogether (defaults webKitProtectedMedia NO) leaves it to Chromium too.
+        #expect(ProtectedMediaSites(isEnabled: false).engine(for: player) == .chromium)
+    }
+
     /// The name the toast and the Site Control Center use.
     @Test func serviceNames() {
         #expect(sites.serviceName(for: "https://open.spotify.com/track/1") == "Spotify")
@@ -80,7 +99,7 @@ struct ProtectedMediaTests {
     }
 
     /// Prime Video where Amazon serves it, and Amazon Music; the rest of Amazon stays in Chromium.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/66")) func amazon() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/66")) func amazon() {
         #expect(sites.engine(for: "https://www.amazon.com/gp/video/detail/B0X/ref=x?autoplay=1") == .webKit)
         #expect(sites.engine(for: "https://www.amazon.com/gp/video") == .webKit)
         #expect(sites.engine(for: "https://www.amazon.co.uk/gp/video/storefront") == .webKit)
@@ -99,7 +118,7 @@ struct ProtectedMediaTests {
     }
 
     /// The Site Control Center's Safari's Engine switch: what Cra keeps after a choice.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/66")) func choosingPerSite() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/66")) func choosingPerSite() {
         // A site off the list goes to WebKit, and back.
         var r = ProtectedMediaSites.choosing(.webKit, for: "https://www.viaplay.dk/film", added: [], removed: [])
         #expect(r.added == ["www.viaplay.dk"] && r.removed.isEmpty)
@@ -150,7 +169,7 @@ struct ProtectedMediaTests {
 
     /// A Chromium page's own navigation to a service moves before the request goes out; a POST
     /// can't move its body, and a WebKit page never leaves by itself (sign-in round trips).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/66")) func handoffRules() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/66")) func handoffRules() {
         #expect(sites.handoff(from: .chromium, to: "https://www.netflix.com/browse", method: "GET") == .webKit)
         #expect(sites.handoff(from: .chromium, to: "https://www.netflix.com/browse", method: "get") == .webKit)
         #expect(sites.handoff(from: .chromium, to: "https://open.spotify.com/callback", method: "POST") == nil)

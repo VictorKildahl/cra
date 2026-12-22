@@ -1,0 +1,13 @@
+# promise: crash-chromium-dialog-bubble-ping-pong
+# Cra places Chromium's windows that would show against the screen: a window-modal dialog goes over Cra's window
+# (ChromiumDialogs.willOrderIn) and a toolbar bubble on the page (placeBubble), and each follows its window when
+# Chromium moves it. In 0.1.71 crash reports one window was both, and each placement's move asked for the other until
+# Cra ran out of stack. cra://debug?chromiumDialogBubble=1 shows one of Chromium's windows as a dialog, then as a
+# bubble, then moves it. Only the outer placement places it now.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=main
+wait 3
+cra://debug?chromiumDialogBubble=1
+wait 2
+expect-log Chromium dialog bubble: depth=1 framed=1 bubble=1

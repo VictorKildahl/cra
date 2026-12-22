@@ -5,6 +5,9 @@
 # Anywhere over the page outside the bubble's strip the pick is the main window, which draws
 # the page in its card; the bubble's panel is only its strip at the page's bottom left.
 # promise: #346
+# The bubble's strip a window of its own: CRA_FLAGS=sidebar=panels. Drawn in the browser window, the default since #1927,
+# it has none, and the pick is the main window there too (screenshot-window-pick-drawn).
+env CRA_FLAGS=sidebar=panels
 budget rss=700 stalls50=5
 cra://debug?windowSize=1200x800
 wait 1

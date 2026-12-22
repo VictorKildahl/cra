@@ -9,13 +9,13 @@ struct LittleProfileChangeTests {
 
     /// A link whose redirects ended on a sign-in page of the first profile: the other profile opens
     /// the link, not that sign-in page, whose challenge belongs to the first profile's session.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/763")) func theLinkOpensAgainNotWhereItsRedirectsEnded() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/763")) func theLinkOpensAgainNotWhereItsRedirectsEnded() {
         #expect(LittleProfileChange.address(opened: link, shown: signIn, wentOn: false) == link)
     }
 
     /// A link clicked in the page after it opened: the page the user went on to opens, not the
     /// window's first link.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/763")) func aPageGoneOnFromItsLinkKeepsThePageShown() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/763")) func aPageGoneOnFromItsLinkKeepsThePageShown() {
         #expect(LittleProfileChange.address(opened: link, shown: next, wentOn: true) == next)
     }
 

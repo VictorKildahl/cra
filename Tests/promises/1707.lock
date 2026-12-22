@@ -1,0 +1,3 @@
+#1707  Packages/CraCore/Tests/CraCoreTests/SettingsSyncTests.swift::aLookAtThisMacsOwnWriteWritesNothing  57553fb458f4
+#1707  Tests/Scenarios/sync-title-blink.scenario  002c14112492
+#1707  Tests/StoreTests.swift::syncDoesNotRewriteAfterItsOwnWrite  7a1ac5625397

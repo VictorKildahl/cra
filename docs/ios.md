@@ -139,7 +139,8 @@ GitHub's. On a simulator without the Duo runtime, `-CraFakeSideColumn 84` adds t
 App Settings ▸ Duo Layout (#1734, `MobileDuoLayout`, shown only where `MobileSideRail.column` finds the Duo's column)
 picks between that Side Column (the default) and Bottom Bar: no rail, the page the full width with the bar along the
 bottom as on other iPhones, the column over the page's side. Either way a page gets no side scroll room from the
-column (`MobileSideInsets.pageScroll`), so it can't slide over by its width.
+column (`MobileSideInsets.pageScroll`), so it can't slide over by its width. Bar When Closed (#1916) takes the rail on the
+open screen and the bar on the closed one, where the column would cut the page short.
 
 On the closed screen, the search field and the tab switcher’s cards stay left of the status column; the rule applies only to a portrait-shaped window with a side inset, so iPhones keep their layout.
 
@@ -236,7 +237,7 @@ Expected failures on the **open and half-open** Duo:
 
 These lists record the research expectations, not exemptions in the harness. Other failures
 need hierarchy or `simctl` screenshot evidence to distinguish a harness miss from a Cra bug.
-Locked test bodies and `Tests/promises.lock` stay unchanged.
+Locked test bodies and `Tests/promises/` stay unchanged.
 
 ## App Store
 
@@ -265,6 +266,15 @@ A UI test can open the simulator's widget gallery: `XCUIDevice.shared.press(.hom
 Add Widget, type "Cra" into the gallery's search field, tap the result and take screenshots
 (swipe left for the medium one). Keep such a test out of the suite: it leaves the home screen in
 edit mode.
+
+The Lock Screen's gallery: `perform(NSSelectorFromString("pressLockButton"))` on `XCUIDevice.shared`, press home,
+long-press the Lock Screen, tap Customise (on SpringBoard), then on `com.apple.PosterBoard` wait for the button
+`grouped-widgets-reticle-view`, tap it and tap the "Cra" row.
+
+A widget that stays a grey placeholder failed to draw. `xcrun simctl spawn <udid> log stream --level debug --predicate
+'subsystem == "com.apple.chrono" AND process CONTAINS "CraWidgets"'` says why. A picture with too many pixels for the
+widget's size is one reason, and one size that fails ends the reload the others share (#2063). An extension already
+running keeps the old build: uninstall Cra before installing the new one.
 
 A UI test that leaves SpringBoard in home-screen edit mode makes the next run fail with "Busy
 (Application failed preflight checks)" for the test runner: `xcrun simctl shutdown` and `boot`

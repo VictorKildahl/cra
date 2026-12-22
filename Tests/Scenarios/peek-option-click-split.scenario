@@ -1,0 +1,49 @@
+# promise: #1771
+# An Option-clicked link in a Peek closes the Peek into Split View of the tab under it and the link, the link focused,
+# as in Arc 1.178 (measured 16 Dec 2026, for every host), and so does a ⌥⇧⌘-clicked one. Cra downloaded the Option-
+# clicked link (Chromium's ⌥-click; the Peek had no split) and opened the ⌥⇧⌘-clicked one in a tab. The decision is
+# CraCore's (WindowLinkClickTests.anOptionClickInAPeekSplitsWithItsTab); the clicks go through the app's event queue
+# into the Peek's window, over a link that fills its page.
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=hub
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peeked'))","userGesture":true}
+expect-log peek: from
+expect-log GET /page\.html\?n=peeked
+wait 2
+cra://debug?peeks=open
+expect-log Cra peeks open: shown \S+n=peeked$
+
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=optionLink',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed option'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed option"
+# ⌥ (1<<19).
+cra://debug?clickAt=300,300&target=little&mods=524288
+expect-log little window link: splitWithTab \(peek\)
+expect-log GET /page\.html\?n=optionLink
+wait 2
+cra://debug?peeks=option
+expect-log Cra peeks option: none$
+cra://debug?split=option
+expect-log split option: panes=\S+n=hub \| \S+n=optionLink selected=\S+n=optionLink downloads=0$
+
+# ⌥⇧⌘ from a Peek over the split's link pane: a third pane, at the split's end.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peeked2'))","userGesture":true}
+expect-log GET /page\.html\?n=peeked2
+wait 2
+cra://debug?peeks=again
+expect-log Cra peeks again: shown \S+n=peeked2$
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=allKeysLink',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed all keys'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed all keys"
+cra://debug?clickAt=300,300&target=little&mods=1703936
+expect-log GET /page\.html\?n=allKeysLink
+wait 2
+cra://debug?peeks=allKeys
+expect-log Cra peeks allKeys: none$
+cra://debug?split=allKeys
+expect-log split allKeys: panes=\S+n=hub \| \S+n=optionLink \| \S+n=allKeysLink selected=\S+n=allKeysLink downloads=0$
+reject-log fault:

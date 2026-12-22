@@ -24,6 +24,22 @@ struct MobileSpaceTabsTests {
         #expect(open.screen(opensKeyboard: false, skipsSearch: false, hasTab: true, hasSpaces: false) == .page)
     }
 
+    /// A launch that came with a link from another app ("open in default browser") shows that page, not the search
+    /// sheet or the Spaces over it, whatever Open To and Auto-Open Keyboard say (#2119).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2119"))
+    func aLinkFromAnotherAppOpensToItsPage() {
+        for open in MobileOpenTo.allCases {
+            for keyboard in [true, false] {
+                for spaces in [true, false] {
+                    #expect(open.screen(opensKeyboard: keyboard, skipsSearch: false, hasTab: true, hasSpaces: spaces, openedLink: true) == .page,
+                            "\(open) keyboard=\(keyboard) spaces=\(spaces)")
+                }
+            }
+        }
+        #expect(MobileOpenTo.search.screen(opensKeyboard: true, skipsSearch: false, hasTab: true, hasSpaces: false, openedLink: false) == .search,
+                "a launch without a link still opens ready to type")
+    }
+
     /// settings.json: a file from before Open To loads as Search, the choice is saved, and a value from a newer build
     /// falls back to Search without losing the rest of the file.
     @Test func openToIsSavedAndOlderFilesLoad() throws {

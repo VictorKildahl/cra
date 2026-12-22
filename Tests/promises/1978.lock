@@ -1,0 +1,4 @@
+#1978  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarClickTests.swift::aClickWhileAnotherWindowHasTheKeyboardFocusesTheWindow  49e9fd0c9b70
+#1978  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarClickTests.swift::whatCountsAsTheWindowInUse  9fefe47efa29
+#1978  Tests/FloatingSidebarTests.swift::clicksFocusTheWindowFromSettings  2a0122d01048
+#1978  Tests/Scenarios/floating-sidebar-click-from-settings.scenario  45c42c3415e5

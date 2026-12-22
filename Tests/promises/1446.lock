@@ -1,0 +1,6 @@
+#1446  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::darkSheetIsTheMacsSidebarColour  31279fe67be0
+#1446  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::folderRowsCarryTheMacsIcon  349ffa0e4d2b
+#1446  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::lightSheetIsTheMacsSidebarColour  f73f69c48ff9
+#1446  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theMacsMoreFolderIconsSwitchIsRead  3df591fc682b
+#1446  iOS/CraUITests/BrowserTests.swift::testTheDarkSheetIsTheMacsSidebarColour  8630453c3654
+#1446  iOS/CraUITests/BrowserTests.swift::testTheMacsFolderIconsShowInTheSpaces  db9f20502e70

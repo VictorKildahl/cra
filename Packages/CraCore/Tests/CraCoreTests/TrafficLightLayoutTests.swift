@@ -5,14 +5,14 @@ import Testing
 struct TrafficLightLayoutTests {
     /// macOS 15 lays the buttons out 20 pt apart (14 pt wide, 6 pt gaps); they move to x 13 and
     /// stay 20 pt apart, not Cra's old 24.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/445"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/445"))
     func sequoiaKeepsItsSpacing() {
         #expect(TrafficLightLayout.originsX(system: [7, 27, 47]) == [13, 33, 53])
     }
 
     /// macOS 26 lays them out 23 pt apart (AppKit at 9/32/55 in this window style); Arc's lights
     /// sit at 13/36/59 (AX 12/35/58, 1 pt outset).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/445"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/445"))
     func tahoeMatchesArc() {
         #expect(TrafficLightLayout.originsX(system: [9, 32, 55]) == [13, 36, 59])
     }
@@ -20,7 +20,7 @@ struct TrafficLightLayoutTests {
     /// On macOS 26 a Cra linked on its SDK gets the glass buttons, 23 pt apart; 0.1.59, which recorded SDK 14.0, got
     /// macOS 14's flat ones 20 pt apart (measured on macOS 26.7 with the same window linked on SDK 27.2 and marked 14.0
     /// by vtool: close/minimize at 9/32 against 7/27). On macOS 15 20 pt is its own look.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/876"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/876"))
     func onlyTheSystemsOwnButtonsAreItsLook() {
         #expect(TrafficLightLayout.isCurrentLook(pitch: 23, macOSMajor: 26))
         #expect(TrafficLightLayout.isCurrentLook(pitch: 23, macOSMajor: 27))
@@ -40,7 +40,7 @@ struct TrafficLightLayoutTests {
 struct WindowButtonsHiddenTests {
     /// The report: leaving full screen with the sidebar hidden, the lights showed at the window's corner over the page
     /// through the whole exit and went late. They go as the exit starts now.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1175"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1175"))
     func theyGoAsFullScreenStartsToEnd() {
         #expect(TrafficLightLayout.windowButtonsHidden(sidebarHidden: true, fullScreen: true, leavingFullScreen: true))
     }
@@ -65,7 +65,7 @@ struct WindowButtonsHiddenTests {
 struct FloatingPanelFullScreenRoleTests {
     /// The report: after the sidebar slid out in full screen, the window couldn't leave it properly. Over a full-screen
     /// window the panel only rides along.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1175"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1175"))
     func overAFullScreenWindowThePanelRidesAlong() {
         #expect(TrafficLightLayout.floatingPanelRole(windowFullScreen: true) == .auxiliary)
     }
@@ -74,7 +74,7 @@ struct FloatingPanelFullScreenRoleTests {
     /// sidebar came out, and the screen slid to the desktop: an empty desktop with Cra still in the menu bar, and the
     /// sidebar blurring the desktop instead of the page. A full-screen-capable panel can't share a full-screen window's
     /// Space, so macOS took the screen to the panel. Over a full-screen window it rides along, on that window's Space.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1177"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1177"))
     func theSidebarOutOverAFullScreenWindowStaysOnItsSpace() {
         let role = TrafficLightLayout.floatingPanelRole(windowFullScreen: true)
         #expect(role == .auxiliary)
@@ -93,7 +93,7 @@ struct WindowButtonsAfterFullScreenTests {
     /// toolbar's buttons. They were hidden as the exit started (#1175) and AppKit, putting the title bar back into the
     /// window, showed them again; nothing changed for Cra then, so it never hid them again. The end of a way into or
     /// out of full screen sets them again.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1177"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1177"))
     func theEndOfFullScreenSetsThemAgain() {
         #expect(TrafficLightLayout.setsWindowButtons(hidden: true, applied: true, fullScreenChanged: true))
     }
@@ -110,7 +110,7 @@ struct WindowButtonsAfterFullScreenTests {
     /// AppKit does, and they stay three equal discs, the same size on one row, evenly spaced and equally opaque. What
     /// made the red one look smaller is macOS 27's light rim, which on a mid-light sidebar is the background's own
     /// lightness on red only.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1548"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1548"))
     func theThreeLightsAreEqualDiscs() {
         let tahoe = [TrafficLightLayout.Light(x: 13, y: 9, width: 14, height: 14, alpha: 1),
                      .init(x: 36, y: 9, width: 14, height: 14, alpha: 1), .init(x: 59, y: 9, width: 14, height: 14, alpha: 1)]
@@ -122,5 +122,42 @@ struct WindowButtonsAfterFullScreenTests {
         var off = tahoe; off[0].x = 11
         #expect(!TrafficLightLayout.equalDiscs(off))
         #expect(!TrafficLightLayout.equalDiscs(Array(tahoe.prefix(2))))
+    }
+}
+
+/// ⌘S slides the docked sidebar, and the window's traffic lights ride in its top row (GitHub #2022).
+struct SidebarSlideLightsTests {
+    /// A docked sidebar sliding in or out takes the lights with it; into the floating panel, or with a page in full
+    /// screen, they keep their fade.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2022"))
+    func onlyTheDockedSlideCarriesThem() {
+        #expect(TrafficLightLayout.windowButtonsRideSlide(sidebarFloats: false, pageFullScreen: false))
+        #expect(!TrafficLightLayout.windowButtonsRideSlide(sidebarFloats: true, pageFullScreen: false))
+        #expect(!TrafficLightLayout.windowButtonsRideSlide(sidebarFloats: false, pageFullScreen: true))
+    }
+
+    /// A 264 pt sidebar halfway in from the left: the lights are 132 pt left of their spot, and at it once docked.
+    /// On the right the sidebar comes in from the window's right edge and the lights with it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2022"))
+    func theyKeepTheSidebarsDistance() {
+        #expect(TrafficLightLayout.slideShift(sidebarX: -132, dockedX: 0) == -132)
+        #expect(TrafficLightLayout.slideShift(sidebarX: -264, dockedX: 0) == -264)
+        #expect(TrafficLightLayout.slideShift(sidebarX: 0, dockedX: 0) == 0)
+        #expect(TrafficLightLayout.slideShift(sidebarX: 1100, dockedX: 936) == 164)
+    }
+}
+
+/// The floating sidebar drawn in the window takes the window's own lights into its top row, on either side.
+struct FloatingSidebarLightsTests {
+    /// A 328 pt sidebar resting 5 pt in: from the docked spot, the lights go 5 pt right on the left, 5 pt left on the right.
+    @Test func theyGoFromTheDockedSpotToTheFloatingOne() {
+        #expect(TrafficLightLayout.floatingShift(sidebarX: 5, dockedX: 0, retreat: 0, side: .left) == 5)
+        #expect(TrafficLightLayout.floatingShift(sidebarX: 947, dockedX: 952, retreat: 0, side: .right) == -5)
+    }
+
+    /// As the Library comes in the sidebar backs out by its own edge, and the lights with it.
+    @Test func theyBackOutWithTheSidebar() {
+        #expect(TrafficLightLayout.floatingShift(sidebarX: 5, dockedX: 0, retreat: 100, side: .left) == -95)
+        #expect(TrafficLightLayout.floatingShift(sidebarX: 947, dockedX: 952, retreat: 100, side: .right) == 95)
     }
 }

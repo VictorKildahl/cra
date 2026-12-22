@@ -17,7 +17,7 @@ final class PageHistoryStore {
 
     private func file(_ id: UUID) -> JSONStore<PageHistory> {
         if let f = files[id] { return f }
-        let f = JSONStore<PageHistory>("\(Self.folder)/\(id.uuidString).json")
+        let f = JSONStore<PageHistory>("\(Self.folder)/\(id.uuidString).json", prettyPrinted: false)
         files[id] = f
         return f
     }
@@ -26,7 +26,9 @@ final class PageHistoryStore {
         if let h = latest[id] { return h }
         guard FileManager.default.fileExists(atPath: file(id).url.path) else { return nil }
         let h = file(id).load { PageHistory(engine: .chromium, url: "", state: Data(), savedAt: .distantPast) }
-        return h.state.isEmpty ? nil : h
+        guard !h.state.isEmpty else { return nil }
+        latest[id] = h
+        return h
     }
 
     func save(_ history: PageHistory, for id: UUID, now: Bool = false) {
@@ -39,7 +41,7 @@ final class PageHistoryStore {
             return
         }
         latest[id] = history
-        now ? file(id).saveNow(history) : file(id).save(history)
+        if now { file(id).saveNow(history) } else { file(id).save(history) }
     }
 
     /// Drops tab `id`'s list, its file and .bak, and any save still waiting to write it.
@@ -48,6 +50,22 @@ final class PageHistoryStore {
         files[id] = nil
         latest[id] = nil
     }
+
+    /// Tab `id`'s page closed: its list is on disk, and `load` reads it back if the tab opens again. Each kept its list
+    /// and its file's encoder in memory until Cra quit.
+    func closed(_ id: UUID) {
+        guard let f = files[id] else { latest[id] = nil; return }
+        // Until it is written, the tab opening again (⇧⌘T) reads it from here.
+        f.writeOut { [weak self] in
+            // Opened again and saved again meanwhile: letting go of the file would drop that save.
+            guard let self, files[id] === f, !f.isWaiting else { return }
+            files[id] = nil
+            latest[id] = nil
+        }
+    }
+
+    /// Lists held in memory, for tests.
+    var held: Int { max(files.count, latest.count) }
 
     /// Drops every file but `kept`'s (PageHistory.kept), with its .bak.
     func prune(keeping kept: Set<UUID>) {

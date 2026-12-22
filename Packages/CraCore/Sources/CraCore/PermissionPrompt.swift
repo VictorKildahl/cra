@@ -1,7 +1,7 @@
 import Foundation
 
-/// The question Cra's permission sheet asks for a page's request. `kinds` is CraCEF's bit set:
-/// 1 camera, 2 microphone, 4 location, 8 notifications, 16 a type CraCEF can't name, and from
+/// The question Cra's permission sheet asks for a page's request. `kinds` is CraEngine's bit set:
+/// 1 camera, 2 microphone, 4 location, 8 notifications, 16 a type CraEngine can't name, and from
 /// 1 << 5 Chrome's other types. Notifications ask like the others (Arc asks too; Messenger and
 /// the like need them), up to 0.1.27 they were denied without a sheet. Every type has Chrome's
 /// own words, so the sheet says what Allow gives (#137: Calendar's sheet said only "a browser
@@ -44,8 +44,8 @@ public enum PermissionPrompt {
         var wants = devices.isEmpty ? [] : ["use your \(list(devices))"]
         wants += requests.filter { kinds & $0.kind != 0 }.map(\.wants)
         if kinds & 16 != 0, !wants.isEmpty { wants.append("use another browser permission") }
-        return wants.isEmpty ? "\(origin) is asking for a browser permission"
-                             : "\(origin) wants to \(list(wants))"
+        return wants.isEmpty ? L10n.tr("\(origin) is asking for a browser permission")
+                             : L10n.tr("\(origin) wants to \(list(wants))")
     }
 
     /// Arc 1.174's question in the popover that hangs from the address field's site controls (#943): "Allow
@@ -60,7 +60,7 @@ public enum PermissionPrompt {
         wants += requests.filter { kinds & $0.kind != 0 }.map(\.wants)
         if kinds & 16 != 0, !wants.isEmpty { wants.append("use another browser permission") }
         let site = host(origin)
-        return wants.isEmpty ? "Allow \(site) to use a browser permission?" : "Allow \(site) to \(list(wants))?"
+        return wants.isEmpty ? L10n.tr("Allow \(site) to use a browser permission?") : L10n.tr("Allow \(site) to \(list(wants))?")
     }
 
     /// The site as the popover names it: the origin's host, with its port when it has one.

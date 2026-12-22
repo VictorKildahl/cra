@@ -54,7 +54,18 @@ struct PhonePinsTests {
 
     // MARK: A Mac carries out the requests
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/829"))
+    /// GitHub #1670: a Mac on CloudKit reads the phone's file in its mirror and in the Documents container
+    /// (CloudSyncRoute.phonePinsFolders), so it can see one request twice. It is carried out once.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
+    func aRequestReadFromTwoFoldersIsCarriedOutOnce() {
+        let s = Sidebar()
+        let request = pin("https://phone.example/a", in: s.work.id)
+        let plan = PhonePins.plan([request, request], in: s.doc, handled: [], now: now)
+        #expect(plan.handled == [request.id])
+        #expect(plan.steps.count == 1)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/829"))
     func aPinLandsAtTheEndOfTheSpacesPinnedTabsAsTheRequestsTab() throws {
         let s = Sidebar()
         let request = pin("https://phone.example/a", in: s.work.id)
@@ -72,7 +83,7 @@ struct PhonePinsTests {
         #expect(PhonePins.plan([request], in: s.doc, handled: [], now: now) == plan, "the same requests make the same tab on every Mac")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/829"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/829"))
     func aPinGoesIntoItsFolderOrElseTheSpace() {
         let s = Sidebar()
         func parent(_ request: PhonePins.Request) -> UUID? {
@@ -87,7 +98,7 @@ struct PhonePinsTests {
         #expect(parent(pin("https://a.example/", in: s.work.id, folder: s.story.id)) == s.work.pinnedContainerID, "a tab is no folder")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/829"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/829"))
     func aRequestIsHandledOnceAndSomeWithNothingToDo() {
         var s = Sidebar()
         let done = pin("https://a.example/", in: s.work.id)
@@ -114,7 +125,7 @@ struct PhonePinsTests {
         #expect(PhonePins.plan([blank], in: s.doc, handled: [], now: now).steps.isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/829"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/829"))
     func anUnpinArchivesOnlyAPinnedTab() {
         let s = Sidebar()
         let unpin = PhonePins.Request.unpin(tabID: s.mail.id, at: now)
@@ -132,7 +143,7 @@ struct PhonePinsTests {
         if case .add(let item) = plan.steps[2] { #expect(item.id == again.id) } else { Issue.record("pinned again") }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/829"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/829"))
     func aMacsHandledListKeepsWhatItAndManifestsHandled() {
         let a = UUID(), b = UUID(), c = UUID()
         let list = PhonePins.handledList([a: now.addingTimeInterval(-PhonePins.remembered - 1), b: now.addingTimeInterval(-day)],
@@ -143,7 +154,7 @@ struct PhonePinsTests {
 
     // MARK: The phone
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/829"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/829"))
     func thePhoneShowsItsPinsWhileTheyWait() {
         let s = Sidebar()
         var pins = PhonePins()
@@ -168,7 +179,7 @@ struct PhonePinsTests {
         #expect(pins.pending(document: SidebarDocument.fresh(), handled: [], now: now).contains(unpin))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/829"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/829"))
     func unpinningAWaitingPinTakesItBackAndAsksAMacToo() {
         let s = Sidebar()
         var pins = PhonePins()
@@ -182,7 +193,7 @@ struct PhonePinsTests {
         #expect(pins.applied(to: s.doc, handled: [], now: now) == s.doc)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/829"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/829"))
     func thePinMenuListsSpacesAndFoldersWithWhereThePageIs() throws {
         var s = Sidebar()
         let menu = try #require(MobilePinMenu.menu(for: "https://mail.example/", in: s.doc))
@@ -304,7 +315,7 @@ struct PhonePinsTests {
 
     // MARK: The file
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/829"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/829"))
     func onlyAPhonesOwnNamesAreRead() {
         #expect(PhonePins.fileName(device: "0A1B-2C") == "phone-pins-0A1B-2C.json")
         #expect(PhonePins.isFileName("phone-pins-0A1B-2C.json"))
@@ -318,7 +329,7 @@ struct PhonePinsTests {
 
     /// The file as a phone writes it: a newer phone's request this Cra can't read is left out, never the whole file,
     /// and a manifest from an older Cra, without the handled list, still reads.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/829"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/829"))
     func theFileAndTheManifestRead() throws {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601

@@ -25,6 +25,15 @@ public enum CommandBarRanking {
         return min(switches.lazy.filter { $0 > since }.count, 10)
     }
 
+    /// Drop switches that can no longer affect ranking, once when loading commandbar.json.
+    public static func pruneExpiredSwitches(in ranking: inout RankingData, now: Date) {
+        let since = now.addingTimeInterval(-switchWindow)
+        ranking.recentlySwitchedToTabs = ranking.recentlySwitchedToTabs.compactMapValues { dates in
+            let recent = dates.filter { $0 > since }
+            return recent.isEmpty ? nil : recent
+        }
+    }
+
     /// The `count` items with the latest `date`, latest first, ties in their given order: what sorting all
     /// of them and taking the first `count` gave, in one pass with no full sort.
     public static func mostRecent<T>(_ items: some Sequence<T>, count: Int, date: (T) -> Date) -> [T] {
@@ -40,6 +49,80 @@ public enum CommandBarRanking {
             if top.count > count { top.removeLast() }
         }
         return top.map(\.item)
+    }
+
+    /// Bounded top-K collector by descending score (ties in first-seen order), collapsing duplicate primary keys
+    /// in place so repeated archived URLs do not crowd out unique results.
+    public struct TopScored<Item> {
+        public let capacity: Int
+        private struct Entry {
+            let key: String
+            var item: Item
+            var score: Double
+            let order: Int
+        }
+        private var entries: [Entry] = []
+        private var keyIndex: [String: Int] = [:]
+        private var nextOrder = 0
+
+        public init(capacity: Int) {
+            self.capacity = max(1, capacity)
+            entries.reserveCapacity(self.capacity + 1)
+            keyIndex.reserveCapacity(self.capacity + 1)
+        }
+
+        public var minScore: Double? {
+            entries.count == capacity ? entries.last?.score : nil
+        }
+
+        public mutating func consider(key: String, score: Double, item: () -> Item) {
+            consider(score: score, key: { key }, item: item)
+        }
+
+        public mutating func consider(score: Double, key: () -> String, item: () -> Item) {
+            if entries.count == capacity, let last = entries.last, score <= last.score { return }
+            let k = key()
+            if let existing = keyIndex[k] {
+                guard score > entries[existing].score else { return }
+                let order = entries[existing].order
+                entries.remove(at: existing)
+                let entry = Entry(key: k, item: item(), score: score, order: order)
+                let at = insertionIndex(score: score, order: order)
+                entries.insert(entry, at: at)
+                rebuildKeyIndex(from: min(existing, at))
+                return
+            }
+            let order = nextOrder
+            nextOrder += 1
+            let entry = Entry(key: k, item: item(), score: score, order: order)
+            let at = insertionIndex(score: score, order: order)
+            entries.insert(entry, at: at)
+            if entries.count > capacity {
+                let removed = entries.removeLast()
+                keyIndex.removeValue(forKey: removed.key)
+            }
+            rebuildKeyIndex(from: at)
+        }
+
+        public var items: [Item] { entries.map(\.item) }
+
+        private func insertionIndex(score: Double, order: Int) -> Int {
+            var lo = 0, hi = entries.count
+            while lo < hi {
+                let mid = (lo + hi) >> 1
+                let e = entries[mid]
+                if e.score > score || (e.score == score && e.order < order) {
+                    lo = mid + 1
+                } else {
+                    hi = mid
+                }
+            }
+            return lo
+        }
+
+        private mutating func rebuildKeyIndex(from start: Int) {
+            for i in start..<entries.count { keyIndex[entries[i].key] = i }
+        }
     }
 
     /// Which of the ranked `rows` goes above the typed search: the one whose space's name (`spaceTitle`, nil for a row

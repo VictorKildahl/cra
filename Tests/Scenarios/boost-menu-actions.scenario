@@ -1,0 +1,38 @@
+# promise: #2320
+# The Boost editor's title menu offers only Shuffle on a Boost New Boost just made, as Arc's does: closed untouched
+# that Boost goes anyway (#1857), so there is nothing to rename, reset or delete. The first edit turns Rename, Reset all
+# Edits and Delete on. Reset all Edits turns only itself off again on a saved Boost; on the new one it is untouched
+# again, so closing would drop it, and only Shuffle is left. Cra offered all of them from
+# the start. The rule is BoostMenuTests.
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=boost-menu
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/newBoost
+wait 1
+cra://debug?boostMenu=new
+expect-log boost menu new: rename=0 reset=0 delete=0$
+cra://debug?boostMenu=shuffled&edit=shuffle
+expect-log boost menu shuffled: rename=1 reset=1 delete=1$
+cra://debug?boostMenu=reset-new&edit=reset
+expect-log boost menu reset-new: rename=0 reset=0 delete=0$
+cra://debug?boostMenu=shuffled-again&edit=shuffle
+expect-log boost menu shuffled-again: rename=1 reset=1 delete=1$
+cra://debug?boostClose=1
+expect-log boost editor closed
+wait 1
+cra://debug?boostsRead=1
+expect-log boosts: My Boost@127\.0\.0\.1=on$
+
+# Opened again from the Site Control Center, it is a saved Boost: Reset all Edits turns off only itself.
+cra://debug?boostOpen=My%20Boost
+expect-log boost open My Boost: opened
+wait 1
+cra://debug?boostMenu=saved
+expect-log boost menu saved: rename=1 reset=1 delete=1$
+cra://debug?boostMenu=saved-reset&edit=reset
+expect-log boost menu saved-reset: rename=1 reset=0 delete=1$
+cra://debug?boostClose=1
+wait 1
+cra://debug?boostsRead=1
+expect-log boosts: My Boost@127\.0\.0\.1=on$

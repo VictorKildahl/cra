@@ -193,11 +193,10 @@ final class SharingService {
         asking = true
         let quit = reports.contains { CrashReports.isAppQuit($0.name) }
         let dialog = AppDialog(
-            title: quit ? "Cra quit unexpectedly" : "Part of Cra stopped unexpectedly",
-            message: (reports.count == 1 ? "Send the crash report to help fix it?" : "Send the \(reports.count) crash reports to help fix it?")
-                + " It shows what Cra was doing when it crashed. It never holds the sites you visit, and nothing that identifies you or this Mac.",
-            actions: [DialogAction("Send"), DialogAction("Show Report", role: .secondary), DialogAction("Don’t Send", role: .cancel)],
-            suppressionTitle: "Always send crash reports", icon: .application)
+            title: quit ? L10n.tr("Cra quit unexpectedly") : L10n.tr("Part of Cra stopped unexpectedly"),
+            message: L10n.plural("Send the %lld crash reports to help fix it? It shows what Cra was doing when it crashed. It never holds the sites you visit, and nothing that identifies you or this Mac.", reports.count),
+            actions: [DialogAction(L10n.tr("Send")), DialogAction(L10n.tr("Show Report"), role: .secondary), DialogAction(L10n.tr("Don’t Send"), role: .cancel)],
+            suppressionTitle: L10n.tr("Always send crash reports"), icon: .application)
         let finish: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard let self else { return }
             switch response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue {

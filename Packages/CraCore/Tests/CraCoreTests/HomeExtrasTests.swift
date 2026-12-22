@@ -236,6 +236,20 @@ struct HomeExtrasTests {
         }
     }
 
+    /// The search bar's buttons are Cra's DialogButtons (Victor, 17 Dec 2026): Go keeps its own width, and the chip that
+    /// keeps only its arrow is as wide as that button is.
+    @Test func dialogButtonsKeepTheirOwnWidths() {
+        func row(_ w: CGFloat) -> RiseLayout.ButtonRow {
+            RiseLayout.buttonRow(barWidth: w, chip: 140, scopes: [], mic: 30, go: 74, goMinimum: 0, compactChip: 38)
+        }
+        #expect(row(652) == .init(scopes: 0, chipCompact: false, mic: true, goWidth: 74))
+        // 140 + 8 + 74 + 38 = 260 fits 289; 38 + 8 + 74 + 38 = 158 fits 187, not 186.
+        #expect(row(289) == .init(scopes: 0, chipCompact: false, mic: true, goWidth: 74))
+        #expect(row(288).chipCompact)
+        #expect(row(187) == .init(scopes: 0, chipCompact: true, mic: true, goWidth: 74))
+        #expect(row(186) == .init(scopes: 0, chipCompact: true, mic: false, goWidth: 74))
+    }
+
 
     @Test func extrasStackUnderTheSitesAndStopWhereTheyNoLongerFit() {
         let tops = RiseLayout.stack(heights: [20, 60, 40, 20], top: 100, bottom: 200, gap: 10)
@@ -254,6 +268,15 @@ struct HomeExtrasContentTests {
         #expect(HomeTips.tip(2, keys: keys)?.keys == ["⌘", "S"])
         #expect(HomeTips.tip(-1, keys: keys)?.keys == ["⇧", "⌘", "C"])
         #expect(HomeTips.tip(0, keys: { (_: String) -> [String]? in nil }) == nil)
+    }
+
+    @Test func tipsTranslateTheSelectedActionAndKeepCustomKeys() {
+        let catalog = L10nCatalog(language: "zh-Hans", strings: ["copies the page's link": "复制当前网页的链接"])
+        let keys: (String) -> String? = { ["toggleSidebar": "⌘S", "copyURL": "⌥C"][$0] }
+        let tip = HomeTips.tip(1, catalog: catalog, keys: keys)
+        #expect(tip?.keys == "⌥C")
+        #expect(tip?.text == "复制当前网页的链接")
+        #expect(HomeTips.tip(2, catalog: catalog, keys: keys)?.text == "hides the sidebar")
     }
 
     /// Victor's list (10 Dec 2026): Hide Sidebar first, and no split view, recent tab, capture or meeting tips.

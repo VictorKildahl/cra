@@ -5,7 +5,7 @@ import Testing
 /// Settings ▸ Profiles ▸ "Check spelling while typing" (GitHub #715): Chromium's per-profile
 /// browser.enable_spellchecking, as chrome://settings/languages ▸ Spell check sets it.
 struct SpellCheckTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/715"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/715"))
     func onUnlessTheProfileTurnedItOff() {
         #expect(SpellCheck.pref == "browser.enable_spellchecking")
         #expect(SpellCheck.isOn(prefJSON: "true"))
@@ -15,7 +15,7 @@ struct SpellCheckTests {
         #expect(SpellCheck.isOn(prefJSON: "nonsense"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/715"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/715"))
     func aProfileNotLoadedIsReadFromItsPreferencesFile() {
         let off = Data(#"{"browser":{"enable_spellchecking":false,"has_seen_welcome_page":true}}"#.utf8)
         let other = Data(#"{"browser":{"has_seen_welcome_page":true}}"#.utf8)

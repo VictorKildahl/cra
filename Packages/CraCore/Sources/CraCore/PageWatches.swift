@@ -10,8 +10,8 @@ public enum PageWatchAddRefusal: Error, Equatable, Sendable {
 
     public var message: String {
         switch self {
-        case .limitReached: "You can watch up to \(PageWatches.maximumWatches) pages. Remove one to watch this page."
-        case .alreadyWatched: "Cra is already watching this page."
+        case .limitReached: L10n.tr("You can watch up to \(PageWatches.maximumWatches) pages. Remove one to watch this page.")
+        case .alreadyWatched: L10n.tr("Cra is already watching this page.")
         case .notAllowed(let refusal): refusal.message
         }
     }

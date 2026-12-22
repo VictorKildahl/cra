@@ -1,0 +1,34 @@
+# promise: #1984
+# A Spaces page card near the screen's right edge put its theme editor past the screen's edge, its pad and swatches
+# out of reach (#1984). From a card with room on its right the editor stands flush with the card's right edge, as
+# Arc's, also over the window's edge; from one without, it stands against the card's left, on the screen.
+# A 700 pt window: its second card ends 56 pt inside the window's right edge. The brushes are pressed (press=1), so
+# no pointer and no key window are needed.
+budget rss=700 stalls50=10
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?windowSize=700x800
+wait 2
+cra://action/manageSpaces
+wait 1
+cra://debug?libraryShown=spaces
+expect-log library shown spaces: spaces
+# Against the screen's left edge there is room: flush with the card's right edge, past the window's, as Arc's.
+cra://debug?windowAtEdge=left
+expect-log window at the screen's left
+wait 1
+cra://debug?glyphs=SpaceManagerCard,1&press=1
+expect-log Cra glyphs SpaceManagerCard,1: paintbrush\.pointed\.fill "Edit Theme Color"
+expect-log theme editor beside a Spaces card: right of the card, on the screen
+wait 1
+cra://debug?themeEditorShown=roomy
+expect-log theme editor shown roomy: yes Work$
+# Against the right edge there is none: it stands to the card's left, on the screen.
+cra://debug?windowAtEdge=right
+expect-log window at the screen's right
+wait 1
+cra://debug?glyphs=SpaceManagerCard,1&press=1
+expect-log theme editor beside a Spaces card: left of the card, on the screen
+wait 1
+cra://debug?themeEditorShown=edge
+expect-log theme editor shown edge: yes Work$
+reject-log past the screen's edge

@@ -1,0 +1,30 @@
+# promise: #1765
+# The Home Page's own command bar (New tab opens: Home Page, then ⌘T) gives a hover shade only to the row under the
+# pointer when its rows move under a resting pointer (EzraNz, #1765; the panel bar's #1546). AppKit sends no
+# mouseEntered or mouseExited then, and HomeRowView set its shade only from those, so every row a scroll or ↓ carried
+# past the pointer kept a shade until the pointer moved. The pointer is the scenario's (hoverPointer); the real one
+# never moves. home-page's seed: twelve Zephyr pages, five rows in view, 40 pt apart, the pointer on a row's middle
+# (10 pt lower since #1851 gave the divider 12 pt above the rows).
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "newTabOpens": "homePage", "homeHiddenSites": ["hidden.example"], "homePage": {"sites": true, "pinnedSites": [{"host": "beta.example", "url": "https://beta.example/", "title": "Beta"}, {"host": "gamma.example", "url": "https://gamma.example/", "title": "Gamma"}]}}
+seed history.json [{"url":"https://alpha.example/","title":"Alpha","lastVisit":"2030-01-01T00:00:00Z","visitCount":9},{"url":"https://alpha.example/inbox","title":"Inbox - Alpha","lastVisit":"2030-01-01T00:00:00Z","visitCount":6},{"url":"https://www.beta.example/a","title":"Beta page","lastVisit":"2030-01-01T00:00:00Z","visitCount":8},{"url":"https://gamma.example/x","title":"Gamma","lastVisit":"2030-01-01T00:00:00Z","visitCount":3},{"url":"https://hidden.example/","title":"Hidden","lastVisit":"2030-01-01T00:00:00Z","visitCount":50},{"url":"chrome://settings","title":"Settings","lastVisit":"2030-01-01T00:00:00Z","visitCount":40},{"url":"https://zephyr.example/p01","title":"Zephyr page 01","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p02","title":"Zephyr page 02","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p03","title":"Zephyr page 03","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p04","title":"Zephyr page 04","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p05","title":"Zephyr page 05","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p06","title":"Zephyr page 06","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p07","title":"Zephyr page 07","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p08","title":"Zephyr page 08","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p09","title":"Zephyr page 09","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p10","title":"Zephyr page 10","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p11","title":"Zephyr page 11","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p12","title":"Zephyr page 12","lastVisit":"2020-01-01T00:00:00Z","visitCount":1}]
+cra://debug?windowSize=1280x800
+wait 2
+cra://debug?homePageType=zephyr
+wait 1
+cra://debug?hoverPointer=800,411
+cra://debug?hovered=resting
+expect-log hovered resting: HomeRowView@800,411$
+# A trackpad's two-finger scroll moves the list two rows under the pointer: the row now under it has the shade, alone.
+cra://debug?homePageScroll=-80
+wait 1
+expect-log home page scroll -80: first=[1-9]
+cra://debug?hovered=scrolled
+expect-log hovered scrolled: HomeRowView@800,411$
+# ↓ past the rows in view moves the list too.
+cra://debug?commandBarMove=8
+wait 1
+cra://debug?hovered=moved
+expect-log hovered moved: HomeRowView@800,411$
+cra://debug?hoverPointer=real
+reject-log fault:

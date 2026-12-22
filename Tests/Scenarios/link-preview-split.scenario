@@ -1,0 +1,39 @@
+# promise: #1771
+# In a split the link preview sits at the bottom left of the pane whose page has the link under the pointer, as Arc's
+# does, also when that pane isn't the focused one. Both panes show link-hover.html; the left one is focused and the
+# pointer goes onto the right one's link, then onto the left one's. Before #1771 the preview always sat on the focused
+# pane, under the wrong page.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/link-hover.html?n=left
+expect-log GET /link-hover\.html\?n=left
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${ORIGIN}/link-hover.html?n=right
+expect-log GET /link-hover\.html\?n=right
+wait 1
+cra://action/previousSplitPane
+wait 1
+cra://debug?split=focused
+expect-log split focused: panes=\S+n=left \| \S+n=right selected=\S+n=left 
+
+# The right pane's link, while the left pane is focused.
+cra://debug?cdp=Input.dispatchMouseEvent&pane=1&params={"type":"mouseMoved","x":120,"y":70}
+wait 1
+cra://debug?linkPreview=right
+expect-log Cra link preview right: shown=yes text=example\.com/hovered bright=-
+cra://debug?linkPreviewPlace=right
+expect-log Cra link preview place right: pane=2 of 2$
+
+# Off it, then the left pane's link.
+cra://debug?cdp=Input.dispatchMouseEvent&pane=1&params={"type":"mouseMoved","x":20,"y":300}
+wait 1
+cra://debug?cdp=Input.dispatchMouseEvent&pane=0&params={"type":"mouseMoved","x":120,"y":70}
+wait 1
+cra://debug?linkPreview=left
+expect-log Cra link preview left: shown=yes text=example\.com/hovered bright=-
+cra://debug?linkPreviewPlace=left
+expect-log Cra link preview place left: pane=1 of 2$
+reject-log fault:

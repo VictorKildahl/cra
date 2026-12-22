@@ -42,7 +42,7 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       A resources/app-icons PNG that isn't 512×512 px. The generator once followed the display's
       scale and wrote 256 px icons on a 1x screen, which the Dock would draw blurry.
   core-platform-import
-      Packages/CraCore importing AppKit, Cocoa, SwiftUI, UIKit or CraCEF. The core is models and
+      Packages/CraCore importing AppKit, Cocoa, SwiftUI, UIKit or CraEngine. The core is models and
       decisions that build and test without a window or Chromium (#51); what needs one stays in
       the app, with the pure part in CraCore (Shortcut over KeyChord, FaviconCache over FaviconKey).
   legacy-notifications-in-app
@@ -70,6 +70,11 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       since #1242 it only opened the search sheet. It runs the app's Voice Search intent instead:
       the widget declares VoiceSearchIntent again, with openAppWhenRun as the app's has, and
       links nowhere with `cra://voice`.
+  widget-without-cracore
+      The iPhone widget extension (iOS/CraWidgets) importing or linking CraCore. #1949 linked it for one enum and made
+      the extension 20 MB of CraCore, and a widget extension has a small memory budget (about 30 MB). The widget target
+      compiles the CraCore files it needs (Foundation only) itself. Found while looking into #2063's grey placeholders,
+      whose cause was the mark's picture (MobileWidgetLookTests.theWidgetsPicturesFitTheRoundWidget).
   swiftpm-bin-guess
       A shell script spelling SwiftPM's bin folder (<scratch>/<arch>-apple-macosx/<config>) instead of
       asking `swift build … --show-bin-path`. With --arch, as build.sh builds, Xcode 27's SwiftPM puts
@@ -90,10 +95,30 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       An AppDelegate+DebugURL<n>.swift part that AppDelegate.handleInternalURL's cra://debug case doesn't call, or
       calls out of order. The case was split into parts so that an edit compiles one of them, not 4,000 lines; a part
       it forgets would compile, and its commands would never run.
+  behind-window-blur
+      A blur of what is behind the window (`blendingMode = .behindWindow`, ShellView.makeBehindWindowCapture()). In a
+      panel that is the browser window; in a view drawn in the browser window it is the desktop, and the view takes the
+      wallpaper's colour: the command bar (#2286) and the floating sidebar (#2276) did once they moved into the window
+      (#1927). Take the mode from CraCore's OverlayGround.material(drawnInWindow:), which knows both.
   perf-boundary
       The performance recorder stays removable (#91, docs/performance.md): outside its two folders
-      only the files in PERF_CALLERS reach it, and inside Sources/Cra/Perf only PerfCEF.swift sees
-      Chromium (CraCEF), so the facade and recorder compile in the test harnesses.
+      only the files in PERF_CALLERS reach it, and inside Sources/Cra/Perf only PerfEngine.swift sees
+      Chromium (CraEngine), so the facade and recorder compile in the test harnesses.
+  design-circular-corner
+      A rounded shape drawn with circular corners: NSBezierPath(roundedRect:) or CGPath(roundedRect:), or a layer given a
+      cornerRadius (not a circle or capsule, `… / 2`) with no cornerCurve in its file. SwiftUI's RoundedRectangle,
+      Path(roundedRect:) and .rect(cornerRadius:) are continuous by default (SDK 27), as Arc's and macOS' corners are,
+      so a circular one beside them reads as a different shape (docs/design-system.md).
+  design-raw-radius / design-raw-duration / design-raw-font-size / design-raw-ink
+      A corner radius, animation duration, font size or ink alpha written as a number in a view under Sources/Cra/UI.
+      The same role then drifts between screens (hover fills at 0.07, 0.08, 0.09, 0.1 and 0.11 in Dec 2026). Take it
+      from CraCore's Design tokens, or from the surface's own measured enum in CraCore (…Tones, …Metrics), where the
+      Arc measurement is written down once. Miniature drawings under UI/Settings/Pictures are drawn to scale and
+      exempt. Existing code is in the baseline, which only comes down.
+  reduce-motion-direct-read
+      macOS' Reduce motion read straight from NSWorkspace or SwiftUI's accessibilityReduceMotion instead of
+      ReduceMotion.isOn. Those miss cra://debug?reduceMotion and CRA_TEST_REDUCE, so no scenario can see what the view
+      does with the switch on or off (GitHub's virtual Mac has it on).
 """
 import collections
 import os
@@ -107,7 +132,7 @@ BASELINE = os.path.join(ROOT, "Tests", "lint-baseline.txt")
 
 LAYER_SET = re.compile(r"\b(?!layer\b)(\w*[Ll]ayer)\.(backgroundColor|borderColor|colors|opacity|shadowColor|fillColor|strokeColor)\s*=")
 FUNC_START = re.compile(r"^\s*(?:@\w+\s+)*(?:(?:private|fileprivate|internal|public|override|static|final|class|nonisolated|convenience|required|@objc)\s+)*(func\s|init[(?!])")
-CORE_IMPORT = re.compile(r"^\s*(?:@\w+\s+)*import\s+(?:(?:struct|class|enum|protocol|func|var|let|typealias)\s+)?(AppKit|Cocoa|SwiftUI|UIKit|CraCEF)\b")
+CORE_IMPORT = re.compile(r"^\s*(?:@\w+\s+)*import\s+(?:(?:struct|class|enum|protocol|func|var|let|typealias)\s+)?(AppKit|Cocoa|SwiftUI|UIKit|CraEngine)\b")
 PERF_DIRS = ("Perf/",)
 PERF_CORE = os.path.join("Packages", "CraCore", "Sources", "CraCore", "Perf") + os.sep
 PERF_CALLERS = {"App/main.swift", "App/AppDelegate.swift", *(f"App/AppDelegate+DebugURL{n}.swift" for n in range(1, 7)),
@@ -128,6 +153,38 @@ OBSERVABLE_TYPE = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:private|filep
 LOCAL_FUNC = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:private|fileprivate|internal|public|override|static|final|class|"
                         r"nonisolated|convenience|required|mutating)\s+)*(?:func\s|init[(?!<]|deinit\b)")
 LOCAL_TYPE = re.compile(r"^\s*(?:(?:private|fileprivate|final|indirect)\s+)*(?:struct|class|enum|actor|typealias|protocol)\s+\w")
+
+
+DESIGN_EXEMPT = ("UI/Settings/Pictures/",)
+_NUM = r"-?\d+(?:\.\d+)?\b(?!\s*[*/+-]\s*[A-Za-z_(])"
+DESIGN_RAW = {
+    "design-raw-radius": re.compile(r"(?:\bcornerRadius:\s*|\.cornerRadius\s*=\s*|\.cornerRadius\(\s*|\b[xy]Radius:\s*)(?!0+(?:\.0+)?(?![\d.]))" + _NUM),
+    "design-raw-duration": re.compile(r"(?:\(duration:\s*|withDuration:\s*|\.duration\s*=\s*|\banimationDuration\s*=\s*)(?!0+(?:\.0+)?(?![\d.]))" + _NUM),
+    "design-raw-font-size": re.compile(r"(?:\.system\(size:\s*|[sS]ystemFont\(ofSize:\s*|monospaced(?:Digit)?SystemFont\(ofSize:\s*|\.custom\([^,]+,\s*size:\s*)" + _NUM),
+    "design-raw-ink": re.compile(r"(?:\.(?:primary|secondary|white|black|gray|accentColor|labelColor|textColor)\.opacity\(\s*" + _NUM
+                                 + r"|withAlphaComponent\(\s*" + _NUM + r"|\b(?:NS)?Color\(white:\s*" + _NUM + r",\s*(?:alpha|opacity):\s*" + _NUM + r")"),
+}
+CIRCULAR_SHAPE = re.compile(r"\bNSBezierPath\(roundedRect:|\bCGPath\(roundedRect:|\bCGMutablePath\(\)\.addRoundedRect|\.addRoundedRect\(in:")
+REDUCE_MOTION_DIRECT = re.compile(r"accessibilityDisplayShouldReduceMotion|\\\.accessibilityReduceMotion\b")
+LAYER_RADIUS = re.compile(r"\b(\w+(?:\.layer)?\??)\.cornerRadius\s*=\s*([^\n;]+)")
+
+
+def design_findings(rel, line, text=""):
+    """The design rules that a code line of Sources/Cra/<rel> breaks (scripts/lint.py's header has them). `text` is the
+    whole file, where a layer's cornerCurve may be set apart from its radius."""
+    if not rel.startswith("UI/") or rel.startswith(DESIGN_EXEMPT):
+        return []
+    rules = [rule for rule, pattern in DESIGN_RAW.items() if pattern.search(line)]
+    if rel != "UI/ReduceMotion.swift" and REDUCE_MOTION_DIRECT.search(line):
+        rules.append("reduce-motion-direct-read")
+    if CIRCULAR_SHAPE.search(line):
+        rules.append("design-circular-corner")
+    for receiver, value in LAYER_RADIUS.findall(line):
+        value = value.strip()
+        round_end = re.search(r"/\s*2(?:\.0)?\s*$", value) or re.fullmatch(r"0(?:\.0)?", value) or ": 0" in value
+        if not round_end and f"{receiver}.cornerCurve" not in text and ".cornerCurve" not in line:
+            rules.append("design-circular-corner")
+    return rules
 
 
 def brace_delta(line, state):
@@ -222,6 +279,38 @@ def noescape_block_in_c_type(line):
     return bool(NOESCAPE_BLOCK.search(code(line)))
 
 
+WIDGET_IMPORTS_CORE = re.compile(r"^\s*(@\w+\s+)*import\s+CraCore\b")
+WIDGET_TARGET = re.compile(r"/\* CraWidgets \*/ = \{\s*isa = PBXNativeTarget;.*?\n\t\t\};", re.S)
+
+
+def widget_cracore_links(sources, pbxproj):
+    """(file, line) of each place the widget extension takes in CraCore (widget-without-cracore): an import in one of
+    its `sources` ({path: text}) or CraCore among the CraWidgets target's package products in `pbxproj`."""
+    out = []
+    for rel, text in sources.items():
+        for i, line in enumerate(text.splitlines(), 1):
+            if WIDGET_IMPORTS_CORE.match(code(line)):
+                out.append((rel, i))
+    target = WIDGET_TARGET.search(pbxproj)
+    if target:
+        deps = re.search(r"packageProductDependencies = \((.*?)\);", target.group(0), re.S)
+        if deps and "CraCore" in deps.group(1):
+            out.append((os.path.join("iOS", "Cra.xcodeproj", "project.pbxproj"), pbxproj[:target.start()].count("\n") + 1))
+    return out
+
+
+def widget_sources():
+    folder = os.path.join(ROOT, "iOS", "CraWidgets")
+    out = {}
+    for dirpath, _, names in os.walk(folder):
+        for n in sorted(names):
+            if n.endswith(".swift"):
+                full = os.path.join(dirpath, n)
+                with open(full, encoding="utf-8") as f:
+                    out[os.path.relpath(full, ROOT)] = f.read()
+    return out
+
+
 def swift_files():
     for dirpath, _, names in os.walk(SOURCES):
         for n in sorted(names):
@@ -233,6 +322,9 @@ def swift_files():
 def code(line):
     """The line without a trailing // comment (good enough: no rule matches inside strings)."""
     return line.split("//", 1)[0]
+
+
+BEHIND_WINDOW = re.compile(r"\bblendingMode\s*=\s*\.behindWindow\b|(?<!func )\bmakeBehindWindowCapture\(\)")
 
 
 def findings():
@@ -255,8 +347,11 @@ def findings():
             hit("local-type-in-long-function", rel, start)
         for start, _ in observable_long_bodies(lines):
             hit("observable-long-body", rel, start)
+        text = "".join(lines)
         for i, raw in enumerate(lines, 1):
             line = code(raw)
+            for rule in design_findings(rel, line, text):
+                hit(rule, rel, i)
             m = FUNC_START.match(line)
             if m:
                 depth, in_init = 0, m.group(1).startswith("init")
@@ -274,6 +369,8 @@ def findings():
                 hit("wait-until-exit", rel, i)
             if noescape_block_in_c_type(raw):
                 hit("noescape-block-in-c-type", rel, i)
+            if BEHIND_WINDOW.search(line):
+                hit("behind-window-blur", rel, i)
             if LEGACY_NOTIFICATIONS.search(line):
                 hit("legacy-notifications-in-app", rel, i)
             if 'sendDevToolsMethod("Page.captureScreenshot"' in line and rel != "Services/PageCapture.swift":
@@ -281,7 +378,7 @@ def findings():
             if rel.startswith(PERF_DIRS):
                 if NETWORK.search(line):
                     hit("perf-no-network", rel, i)
-                if CORE_IMPORT.match(line) and re.search(r"\bCraCEF\b", line) and rel != "Perf/PerfCEF.swift":
+                if CORE_IMPORT.match(line) and re.search(r"\bCraEngine\b", line) and rel != "Perf/PerfEngine.swift":
                     hit("perf-boundary", rel, i)
             elif rel not in PERF_CALLERS and PERF_NAME.search(line):
                 hit("perf-boundary", rel, i)
@@ -354,6 +451,11 @@ def findings():
         for i, line in enumerate(texts[widget].splitlines(), 1):
             if "cra://voice" in line and not line.lstrip().startswith("///"):
                 hit("widget-voice-intent", widget, i)
+    project = os.path.join(ROOT, "iOS", "Cra.xcodeproj", "project.pbxproj")
+    if os.path.isfile(project):
+        with open(project, encoding="utf-8") as f:
+            for rel, i in widget_cracore_links(widget_sources(), f.read()):
+                hit("widget-without-cracore", rel, i)
     return out, where
 
 

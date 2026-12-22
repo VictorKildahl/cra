@@ -21,7 +21,7 @@ struct FloatingSidebarGeometryTests {
     }
 
     /// Over a video in full screen in the window too, as Arc 1.172.1 (#315); reported as unintended in #1547, kept.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/315"), .bug("https://github.com/VictorKildahl/cra/issues/1547"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/315"), .bug("https://github.com/crabrowser/cra/issues/1547"))
     func itComesOutOverAFullscreenPage() {
         #expect(FloatingSidebarGeometry.mayReveal(sidebarShown: false, pageFullscreen: false))
         #expect(FloatingSidebarGeometry.mayReveal(sidebarShown: true, pageFullscreen: true))
@@ -29,7 +29,7 @@ struct FloatingSidebarGeometryTests {
     }
 
     /// Capture (⇧⌘2) up over the page: a selection dragged to the edge leaves the hidden sidebar in.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1583"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1583"))
     func captureKeepsThePointerFromBringingItOut() {
         #expect(!FloatingSidebarGeometry.pointerMayReveal(capturing: true))
         #expect(FloatingSidebarGeometry.pointerMayReveal(capturing: false))
@@ -37,14 +37,14 @@ struct FloatingSidebarGeometryTests {
 
     /// Arc 1.172.2, a 264 pt sidebar: out with the pointer 250 pt left of the window, not at 270,
     /// and a sidebar that is out leaves at 252–257.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/350"),
+    @Test(.bug("https://github.com/crabrowser/cra/issues/350"),
           arguments: [(15.9, 100.0, true), (16.0, 100.0, false), (-80.0, 100.0, true), (-236.0, 100.0, true),
                       (-236.1, 100.0, false), (-80.0, 9.9, false), (-80.0, 890.1, false), (300.0, 100.0, false)])
     func besideTheWindowIsOffTheEdge(x: Double, y: Double, off: Bool) {
         #expect(FloatingSidebarGeometry.isOffLeftEdge(CGPoint(x: x, y: y), in: bounds, sidebarWidth: 264) == off)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/350"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/350"))
     func aSidebarThatIsOutStaysWhileThePointerIsBesideTheWindow() {
         func hides(_ x: CGFloat, _ y: CGFloat, buttons: Int = 0) -> Bool {
             FloatingSidebarGeometry.shouldHide(at: CGPoint(x: x, y: y), in: bounds, sidebarWidth: 264, pressedMouseButtons: buttons)
@@ -61,13 +61,13 @@ struct FloatingSidebarGeometryTests {
     /// window (x 5.5 to 269.5, its top at 5.5) and its reveal swings 4 pt past that (peak 274 for 270), so
     /// its left edge stops short of the page, which starts 10 pt in. Cra's rested 8 pt in and swung 2 % of
     /// a wider sidebar's way (6.4 pt): at the peak 2–3 pt of the page showed left of it for a few frames.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/350"), arguments: [200.0, 264.0, 328.0, 480.0, 700.0])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/350"), arguments: [200.0, 264.0, 328.0, 480.0, 700.0])
     func theRevealsPeakNeverUncoversThePage(sidebarWidth: Double) {
         let pageEdge = 10.0
         #expect(FloatingSidebarGeometry.margin + FloatingSidebarGeometry.revealOvershoot(sidebarWidth: sidebarWidth) <= pageEdge - 0.5)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/350"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/350"))
     func theRevealSwingsArcsFourPoints() {
         #expect(FloatingSidebarGeometry.margin == 5)
         #expect(abs(FloatingSidebarSpring.arc.overshoot - 0.0154) < 0.0003, "Arc: 274 for 270")
@@ -132,7 +132,7 @@ struct FloatingSidebarGeometryTests {
         #expect(FloatingSidebarGeometry.cornerRadius(rest: 5, cardInset: 0, cardRadius: 16) == 12, "and with Rounded corners (#582)")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/350"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/350"))
     func theSpringIsArcsUpToArcsTravelAndDampedMorePastIt() {
         #expect(FloatingSidebarSpring.reveal(travel: 269) == .arc)
         #expect(FloatingSidebarSpring.reveal(travel: 120) == .arc)
@@ -158,7 +158,7 @@ struct FloatingSidebarGeometryTests {
 
     /// The wait says when it ends, so the sidebar can look then and not at its timer's next look, up to ~43 ms
     /// later for a pointer resting in the strip; a look at that very time ends it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1229"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1229"))
     func theStripsWaitSaysWhenItEnds() {
         var dwell = FloatingSidebarRevealDwell()
         #expect(dwell.due == nil, "no wait before the pointer reaches the strip")
@@ -177,7 +177,7 @@ struct FloatingSidebarGeometryTests {
 
     /// Settings ▸ General ▸ "Show the hidden sidebar without waiting" (not in Arc, off by default): no wait in the strip, so
     /// the first look there brings the sidebar out; off keeps Arc's 0.1 s.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1229"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1229"))
     func theSettingTakesAwayTheStripsWait() {
         #expect(FloatingSidebarGeometry.revealWait(atOnce: false) == FloatingSidebarGeometry.revealDwell)
         #expect(FloatingSidebarGeometry.revealWait(atOnce: true) == 0)
@@ -197,14 +197,14 @@ struct FloatingSidebarGeometryTests {
     }
 
     /// Arc: ~150 ms after a pointer thrown 100 pt past the edge comes to rest.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/350"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/350"))
     func aThrowPastTheEdgeBringsItOutOnceThePointerRests() {
         let steps = run([(300, 400, 0), (-80, 400, 0.03), (-80, 400, 0.063), (-80, 400, 0.097), (-80, 400, 0.13)])
         #expect(steps == [.away, .waiting, .waiting, .waiting, .reveal], "three looks of the 30 Hz poll after the first")
     }
 
     /// Arc: ~222 ms after the pointer crossed the edge when it keeps moving, whatever its speed.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/350"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/350"))
     func aPointerThatKeepsMovingWaitsLonger() {
         let steps = run([(300, 400, 0), (22, 400, 0.03), (-30, 400, 0.06), (-60, 400, 0.093), (-90, 400, 0.127),
                          (-120, 400, 0.16), (-150, 400, 0.193), (-180, 400, 0.227)])
@@ -214,7 +214,7 @@ struct FloatingSidebarGeometryTests {
 
     /// Arc: a pointer that reaches the zone from above, from below or from further left brings
     /// nothing out, however long it stays and moves there.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/350"),
+    @Test(.bug("https://github.com/crabrowser/cra/issues/350"),
           arguments: [CGPoint(x: -80, y: 950), CGPoint(x: -80, y: -50), CGPoint(x: -330, y: 400)])
     func onlyAPointerThatLeftTheWindowCounts(from start: CGPoint) {
         let steps = run([(start.x, start.y, 0), (-80, 400, 0.1), (-81, 400, 0.5), (-82, 402, 1), (-82, 402, 2)])
@@ -222,7 +222,7 @@ struct FloatingSidebarGeometryTests {
     }
 
     /// Arc: out 40 pt and in again within 30 ms shows nothing, and going back out starts over.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/350"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/350"))
     func backOverThePageBeforeTheWaitEndsIsNothing() {
         let steps = run([(300, 400, 0), (-40, 400, 0.02), (60, 400, 0.05), (60, 400, 0.3), (-40, 400, 0.33), (-40, 400, 0.39)])
         #expect(steps == [.away, .waiting, .away, .away, .waiting, .waiting])
@@ -230,7 +230,7 @@ struct FloatingSidebarGeometryTests {
 
     /// Leaving the zone outside the window (above it, or further left) ends it: coming back beside
     /// the window doesn't bring the sidebar out (Arc: T1c then T1d of the 11 Nov run).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/350"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/350"))
     func leavingTheZoneOutsideTheWindowEndsIt() {
         let steps = run([(300, 400, 0), (-80, 400, 0.03), (-80, 920, 0.06), (-80, 400, 0.1), (-80, 400, 0.4),
                          (-300, 400, 0.5), (-80, 400, 0.6), (-80, 400, 1)])
@@ -238,7 +238,7 @@ struct FloatingSidebarGeometryTests {
     }
 
     /// A slow exit goes through the strip (the window's own 4 pt outside it included) and on.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/350"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/350"))
     func theStripLeadsOutToo() {
         let steps = run([(-300, 400, 0), (18, 400, 0.1), (10, 400, 0.13), (10, 400, 0.3)])
         #expect(steps == [.away, .away, .waiting, .reveal])
@@ -250,5 +250,33 @@ struct FloatingSidebarGeometryTests {
         off.reset()
         let besideTheWindow = off.sample(CGPoint(x: -80, y: 400), in: bounds, sidebarWidth: 264, at: 0.03)
         #expect(overThePage == .away && besideTheWindow == .away)
+    }
+
+    /// In full screen a hand that brings the pointer to the edge slowly brings the sidebar out as a quick one does, 0.1 s
+    /// after it reaches the 5 pt strip, and one that stops 6 pt or more in brings nothing out: Arc 1.178.1 in full screen
+    /// with its sidebar hidden (18 Dec 2026, pointer driven 1 pt every 60 ms and 0.5 pt every 80 ms to the edge, and to
+    /// rest at 3, 5, 6, 8, 10, 12 and 20 pt) came out at 0, 3 and 5 pt and never from 6 pt on. Cra 1.0.2 did the same on
+    /// the same moves, 101–102 ms after the strip (#2001).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2001"), arguments: [(1.0, 0.06, 0.0), (0.5, 0.08, 0.0), (1.0, 0.06, 3.0),
+                                                                            (1.0, 0.06, 5.0), (1.0, 0.06, 6.0), (1.0, 0.06, 8.0)])
+    func inFullScreenASlowApproachComesOutAsArcs(step: Double, every: Double, stopsAt: Double) {
+        let screen = CGRect(x: 0, y: 0, width: 1728, height: 1084)
+        var dwell = FloatingSidebarRevealDwell()
+        dwell.wait = FloatingSidebarGeometry.revealWait(atOnce: false)
+        var t = 0.0, x = 40.0, enteredStrip: Double?, cameOut: Double?
+        func look() {
+            let inStrip = FloatingSidebarGeometry.shouldReveal(at: CGPoint(x: x, y: 617), in: screen, edgeToEdge: true)
+            if inStrip, enteredStrip == nil { enteredStrip = t }
+            if dwell.sample(inStrip: inStrip, at: t), cameOut == nil { cameOut = t }
+        }
+        while x > stopsAt { look(); t += every; x = max(stopsAt, x - step) }
+        // Then it rests there for 1.5 s, looked at 30 times a second.
+        for _ in 0..<45 { look(); t += 1.0 / 30 }
+        if stopsAt <= 5 {
+            let out = try! #require(cameOut), entered = try! #require(enteredStrip)
+            #expect(out - entered >= 0.1 && out - entered < 0.1 + every + 0.001, "out \(out - entered) s after the strip")
+        } else {
+            #expect(cameOut == nil, "resting \(stopsAt) pt in brings nothing out, as in Arc")
+        }
     }
 }

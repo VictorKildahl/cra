@@ -1,0 +1,50 @@
+# promise: #1535
+# Settings ▸ Profiles ▸ Clear Browsing Data clears the profile, also with a container's Clear Data… tab open (#1535).
+# Both show chrome://settings/clearBrowserData, and a profile's page is one tab per profile, so Clear Browsing Data for
+# Default selected the tab Clear Data… had opened for Work, which loads in Work's own Chromium folder: its Delete data
+# emptied Work and left the space's cookies. The profile's dialog is a tab of its own now, and Work keeps its cookie.
+budget rss=1000 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=plain
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=plain; path=/';'plain cookie: ['+document.cookie+']'"}
+expect-log plain cookie: \[who=plain\]
+cra://open?url=${PAGE}?n=boxed
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?rowContainer=moved&row=n=boxed&move=Work
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=work; path=/';'work cookie: ['+document.cookie+']'"}
+expect-log work cookie: \[who=work\]
+
+# Clear Data… for Work, left open with no Delete: Chrome's dialog, in a tab in Work.
+cra://debug?clearContainerData=Work
+expect-log clear container data: Work$
+wait 4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'work dialog: '+location.href"}
+expect-log "value":"work dialog: chrome://settings/clearBrowserData"
+cra://debug?rowContainer=dialog&row=clearBrowserData
+expect-log row container dialog: Work bar=#FF9F00 folder=container Work$
+
+# Settings ▸ Profiles ▸ Clear Browsing Data for Default: the same page in a tab of its own, and its Delete data with
+# cookies ticked, all time, as the dialog's button sends it.
+cra://debug?clearProfileData=Default
+expect-log clear profile data: Default$
+wait 4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'profile dialog: '+location.href"}
+expect-log "value":"profile dialog: chrome://settings/clearBrowserData"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(chrome.send('clearBrowsingData',['cra-delete',['browser.clear_data.cookies'],4]),'deleted')"}
+expect-log "value":"deleted"
+wait 4
+
+# The space's tab is signed out; Work's keeps its cookie.
+cra://debug?selectTab=n=plain
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'plain cookie after: ['+document.cookie+']'"}
+expect-log plain cookie after: \[\]
+cra://debug?selectTab=n=boxed
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'work cookie after: ['+document.cookie+']'"}
+expect-log work cookie after: \[who=work\]
+reject-log fault:

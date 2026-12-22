@@ -1,0 +1,16 @@
+# promise: #1741
+# A filtered boost asks whether the page needs Cra's Canvas background once the page has loaded (#846). Switched off
+# while that check waits, the boost leaves nothing behind: the answer added `html { background-color: Canvas }` to a
+# page that no longer had the boost, until the next navigation. The page's image comes 6 s late, so its load waits.
+budget rss=700 stalls50=10
+seed boosts.json [{"id":"0E5B6E0A-5C3B-4F8D-9C55-4A7C5F2B9E11","host":"127.0.0.1","name":"Invert","enabled":true,"hue":0,"strength":0,"invert":true,"contrast":50,"brightness":50,"saturation":50,"textScale":1,"textCase":"none","zapped":[],"css":"","js":""}]
+
+cra://open?url=${PAGE}?slowimg=6%26n=switched-off
+expect-log GET /page\.html\?slowimg=6&n=switched-off
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'boosted:'+getComputedStyle(document.documentElement).filter+'|'+document.readyState"}
+expect-log Cra cdp Runtime.evaluate .*"value":"boosted:invert\(1\) hue-rotate\(180deg\)\|interactive"
+cra://debug?boostsOn=0
+wait 7
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'switched-off:'+getComputedStyle(document.documentElement).backgroundColor+'|'+getComputedStyle(document.documentElement).filter+'|'+document.readyState"}
+expect-log Cra cdp Runtime.evaluate .*"value":"switched-off:rgba\(0, 0, 0, 0\)\|none\|complete"

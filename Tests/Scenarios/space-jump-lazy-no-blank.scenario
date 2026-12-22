@@ -1,0 +1,65 @@
+# With lazy space mounting, jumping past more than three spaces or swiping quickly across several must mount,
+# catch up, and lay out every column crossed before the frames that show them draw, so no blank column flashes.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002","A0000000-0000-0000-0000-000000000003","A0000000-0000-0000-0000-000000000004","A0000000-0000-0000-0000-000000000005"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#59A5D8","#59A5D8"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#59A5D8","solid":true,"key":["#59A5D8"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000003","title":"Research","emoji":"🔬","theme":{"colors":["#6FCF97","#6FCF97"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#6FCF97","solid":true,"key":["#6FCF97"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000031","pinnedContainerID":"C0000000-0000-0000-0000-000000000032","todayContainerID":"C0000000-0000-0000-0000-000000000033","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000004","title":"Reading","emoji":"📚","theme":{"colors":["#F2C94C","#F2C94C"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#F2C94C","solid":true,"key":["#F2C94C"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000041","pinnedContainerID":"C0000000-0000-0000-0000-000000000042","todayContainerID":"C0000000-0000-0000-0000-000000000043","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000005","title":"Play","emoji":"🎮","theme":{"colors":["#EB5757","#EB5757"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#EB5757","solid":true,"key":["#EB5757"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000051","pinnedContainerID":"C0000000-0000-0000-0000-000000000052","todayContainerID":"C0000000-0000-0000-0000-000000000053","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["B0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"B0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"data:text/html,home","savedURL":"data:text/html,home","title":"Home Tab"}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":["B0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"B0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"data:text/html,work","savedURL":"data:text/html,work","title":"Work Tab"}}}},{"id":"C0000000-0000-0000-0000-000000000031","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"C0000000-0000-0000-0000-000000000032","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"C0000000-0000-0000-0000-000000000033","children":["B0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"B0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000033","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"data:text/html,research","savedURL":"data:text/html,research","title":"Research Tab"}}}},{"id":"C0000000-0000-0000-0000-000000000041","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000004"}}}}},{"id":"C0000000-0000-0000-0000-000000000042","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000004"}}}}},{"id":"C0000000-0000-0000-0000-000000000043","children":["B0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000004"}}}}},{"id":"B0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000043","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"data:text/html,reading","savedURL":"data:text/html,reading","title":"Reading Tab"}}}},{"id":"C0000000-0000-0000-0000-000000000051","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000005"}}}}},{"id":"C0000000-0000-0000-0000-000000000052","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000005"}}}}},{"id":"C0000000-0000-0000-0000-000000000053","children":["B0000000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000005"}}}}},{"id":"B0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000053","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"data:text/html,play","savedURL":"data:text/html,play","title":"Play Tab"}}}}]}
+cra://debug?reduceMotion=off
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=lazy
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+# At launch on space 1 of 5, only the first three columns are mounted.
+cra://debug?spaceColumns=launch
+expect-log space columns launch: mounted=3/5 ready=1/1 blank=0
+# Jump across four spaces (1 -> 5, ⌃5): every column crossed must be ready on the first frame.
+cra://debug?key=5,23,262144
+wait 1
+expect-log space settle: crossed 5 ready 5 blank 0
+cra://debug?currentSpace=jumped-5
+expect-log current space jumped-5: Play
+cra://debug?spaceColumns=after-jump-5
+expect-log space columns after-jump-5: mounted=5/5 ready=1/1 blank=0
+# Jump back across four spaces (5 -> 1, ⌃1).
+cra://debug?key=1,18,262144
+wait 1
+cra://debug?currentSpace=back-1
+expect-log current space back-1: Home
+# Jump across three spaces (1 -> 4, ⌃4).
+cra://debug?key=4,21,262144
+wait 1
+cra://debug?currentSpace=jumped-4
+expect-log current space jumped-4: Reading
+# Jump back to space 1 and swipe rapidly across all five spaces and back.
+cra://debug?key=1,18,262144
+wait 1
+cra://debug?swipe=-100,3
+wait 1
+cra://debug?spaceColumns=swipe-2
+expect-log space columns swipe-2: mounted=5/5 ready=1/1 blank=0
+cra://debug?swipe=-100,3
+wait 1
+cra://debug?spaceColumns=swipe-3
+expect-log space columns swipe-3: mounted=5/5 ready=1/1 blank=0
+cra://debug?swipe=-100,3
+wait 1
+cra://debug?spaceColumns=swipe-4
+expect-log space columns swipe-4: mounted=5/5 ready=1/1 blank=0
+cra://debug?swipe=-100,3
+wait 1
+cra://debug?spaceColumns=swipe-5
+expect-log space columns swipe-5: mounted=5/5 ready=1/1 blank=0
+cra://debug?currentSpace=swiped-end
+expect-log current space swiped-end: Play
+cra://debug?swipe=100,3
+wait 1
+cra://debug?swipe=100,3
+wait 1
+cra://debug?swipe=100,3
+wait 1
+cra://debug?swipe=100,3
+wait 1
+cra://debug?currentSpace=swiped-home
+expect-log current space swiped-home: Home
+reject-log space settle: crossed \d+ ready \d+ blank [1-9]
+reject-log space columns .*: .*blank=[1-9]
+reject-log fault:

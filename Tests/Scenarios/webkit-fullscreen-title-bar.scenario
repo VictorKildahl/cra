@@ -1,0 +1,32 @@
+# promise: #1651
+# A site on Safari's engine in its own full screen (Twitch for the reporter): WebKit takes the page into a window of
+# its own, so the opaque backing Cra lays behind the lights of the bar that slides down (on its browser window and on a
+# video's own Space window) never reached it, and on macOS 27 the video still showed behind the lights in 1.0.1
+# (EzraNz, macOS 27.3). That window's bar now gets the backing too, once WebKit is all the way in, and it goes as
+# WebKit leaves. webkitFullscreenBar says whether WebKit has the page in a window of its own, whether that window is in
+# full screen, and whether its bar has the backing, opaque, filling the bar, right on macOS's fill. The decision is
+# FullScreenTitleBarTests.webKitsOwnFullScreenWindowIsBackedOnceIn; Chromium's full screen is in
+# fullscreen-video-title-bar.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=60
+pace 0.5
+cra://debug?windowSize=1200x800
+cra://open?url=${WEBKIT}/media.html?n=bar
+expect-log loaded localhost \(HTTP 200\)
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?webkitFullscreenBar=before
+expect-log webkit fullscreen bar before: own window=0 fullscreen=0 backing=-$
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(document.getElementById('player').requestFullscreen(),'enter')"}
+wait 4
+cra://debug?webkitFullscreenBar=in
+expect-log webkit fullscreen bar in: own window=1 fullscreen=1 backing=opaque$
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(document.exitFullscreen(),'leave')"}
+wait 4
+cra://debug?webkitFullscreenBar=out
+expect-log webkit fullscreen bar out: own window=0 fullscreen=0 backing=-$
+reject-log fault:

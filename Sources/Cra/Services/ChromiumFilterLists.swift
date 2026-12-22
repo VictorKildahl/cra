@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import Darwin
 import Foundation
 
@@ -7,9 +7,15 @@ import Foundation
 enum ChromiumFilterLists {
     static let extensionID = "nddccjlgchhhajchaphmkffkclfmcemb"
     static let origin = "chrome-extension://" + extensionID + "/"
+    static let syncCommand = "cra-filter-sync"
     private static let host = "dk.kildahl.cra.filters"
     static var directory: URL { AppPaths.supportDir.appendingPathComponent("NetworkFilters", isDirectory: true) }
     static var available = false // set once before Chromium starts
+
+    @MainActor static var wakeBrowsersProvider: (() -> [CraBrowser])?
+    @MainActor static var onDeferredBrowserWake: (() -> Void)?
+    @MainActor private static var latestRevision: String?
+    @MainActor private static var syncedProfileRevisions: [String: String] = [:]
 
     static func install() throws -> String {
         let fm = FileManager.default
@@ -33,7 +39,7 @@ enum ChromiumFilterLists {
     /// New frameworks set this choice during command-line installation for each profile.
     @MainActor static func finishStartupProfileInstall() {
         let marker = directory.appendingPathComponent("provisioned")
-        guard available, !CraCEFRuntime.responds(to: NSSelectorFromString("setBundledNetworkRulesExpected:")),
+        guard available, !CraEngineRuntime.responds(to: NSSelectorFromString("setBundledNetworkRulesExpected:")),
               !CommandLine.arguments.contains("--force-enterprise-isolated-mode"),
               !FileManager.default.fileExists(atPath: marker.path),
               let source = Bundle.main.resourceURL?.appendingPathComponent("blocklist/chromium") else { return }
@@ -43,15 +49,15 @@ enum ChromiumFilterLists {
                 let local = state.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
                 let name = (local?["profile"] as? [String: Any])?["last_used"] as? String ?? "Default"
                 let path = name == "Default" ? nil : AppPaths.chromiumCache.appendingPathComponent(name).path
-                if let json = CraCEFRuntime.extensionSettings(forProfile: path),
+                if let json = CraEngineRuntime.extensionSettings(forProfile: path),
                    let records = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
                    let entry = records[extensionID] as? [String: Any] {
                     guard entry["incognito"] == nil, entry["isolated_mode"] == nil,
-                          CraCEFRuntime.preference("enterprise.isolated_mode", forProfile: path) != "1",
+                          CraEngineRuntime.preference("enterprise.isolated_mode", forProfile: path) != "1",
                           let params = try? JSONSerialization.data(withJSONObject: [
                             "path": source.path, "enableInIncognito": true
                           ]) else { return }
-                    CraCEFRuntime.sendBrowserDevToolsMethod("Extensions.loadUnpacked", params: String(decoding: params, as: UTF8.self)) { result, error in
+                    CraEngineRuntime.sendBrowserDevToolsMethod("Extensions.loadUnpacked", params: String(decoding: params, as: UTF8.self)) { result, error in
                         if error == nil, result?.contains(extensionID) == true {
                             try? Data().write(to: marker, options: .atomic)
                         }
@@ -120,14 +126,63 @@ enum ChromiumFilterLists {
 
     private static func applyExpectedNetworkRules(_ expected: Bool) {
         let selector = NSSelectorFromString("setBundledNetworkRulesExpected:")
-        if CraCEFRuntime.responds(to: selector) {
-            CraCEFRuntime.setBundledNetworkRulesExpected(expected)
+        if CraEngineRuntime.responds(to: selector) {
+            CraEngineRuntime.setBundledNetworkRulesExpected(expected)
         }
     }
 
     static func isCurrent(_ revision: String) -> Bool {
         guard let data = try? Data(contentsOf: directory.appendingPathComponent("revision.json")) else { return false }
         return (try? JSONDecoder().decode([String: String].self, from: data))?["revision"] == revision
+    }
+
+    /// Wakes each loaded profile's sleeping filter worker via `commands.onCommand` so it pulls `revision`.
+    /// Returns true if at least one profile worker is already connected or accepted the wake command.
+    @MainActor
+    @discardableResult
+    static func wakeForRevision(_ revision: String) -> Bool {
+        latestRevision = revision
+        var woke = hasConnectedClient
+        var seenProfiles: Set<String> = []
+        for browser in wakeBrowsersProvider?() ?? [] {
+            guard !browser.isClosed, !browser.isIncognito, !(browser is WebKitBrowser),
+                  browser.responds(to: #selector(CraBrowser.runExtensionCommand(_:extension:))) else { continue }
+            let key = browser.profilePath ?? ""
+            guard seenProfiles.insert(key).inserted else { continue }
+            if browser.runExtensionCommand(syncCommand, extension: extensionID) {
+                syncedProfileRevisions[key] = revision
+                woke = true
+            }
+        }
+        return woke
+    }
+
+    /// Records that the startup default profile applied `revision` without a wake command.
+    @MainActor
+    static func noteDefaultProfileSynced(_ revision: String) {
+        if syncedProfileRevisions[""] == nil {
+            syncedProfileRevisions[""] = revision
+        }
+    }
+
+    @MainActor
+    static func clearSyncedRevisions() {
+        latestRevision = nil
+        syncedProfileRevisions.removeAll()
+    }
+
+    /// Wakes a profile's sleeping filter worker if filters changed while that profile had no open browser.
+    @MainActor
+    static func syncIfNeeded(for browser: CraBrowser) {
+        guard available, let revision = latestRevision,
+              !browser.isClosed, !browser.isIncognito, !(browser is WebKitBrowser) else { return }
+        let key = browser.profilePath ?? ""
+        guard syncedProfileRevisions[key] != revision,
+              browser.responds(to: #selector(CraBrowser.runExtensionCommand(_:extension:))) else { return }
+        if browser.runExtensionCommand(syncCommand, extension: extensionID) {
+            syncedProfileRevisions[key] = revision
+            onDeferredBrowserWake?()
+        }
     }
 
     /// Chromium launches the app executable in native-messaging mode. Exit with the port,

@@ -1,6 +1,6 @@
 Chromium's own fix for CVE-2026-141848 (High, use after free in WebXR), fixed in Chrome stable 158.0.8127.108
 (1 Dec 2026) but not yet merged to 159's branch: "[M158] Fix UAF in XRCameraUpdateHelper", 9d087211a3ad on
-branch-heads/8127 (cherry-picked from main's 5c6e37994dc4), applied unchanged to 159.0.8154.74. Drop it when the
+branch-heads/8127 (cherry-picked from main's 5c6e37994dc4), applied unchanged to 159.0.8154.74 and .108. Drop it when the
 engine moves to a tag that has it (scripts/check-engine-update.sh says when).
 Bug: 587680871,571871625
 

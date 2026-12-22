@@ -1,6 +1,6 @@
 import Foundation
 
-/// Scripts that run in every page before its own (CraCEFRuntime.setDocumentStartScript), so Cra
+/// Scripts that run in every page before its own (CraEngineRuntime.setDocumentStartScript), so Cra
 /// can read what the page itself doesn't expose. Almost all of it runs in an isolated world the
 /// page can't see (Chrome extensions' content scripts work the same way); `window.__cra` exists
 /// only there:
@@ -143,26 +143,36 @@ enum PageScript {
         for (const frame of frames) if (frame.closed) frames.delete(frame);
         return frames.size !== before;
       };
-      const roots = new WeakSet(), captured = new WeakSet();
+      // Capture survives a stop; only roots with playing video need an insertion watch.
+      const captured = new WeakSet();
+      let roots = new WeakSet();
       // Open shadow roots holding a frame, or a shadow host on the way down to one, looked for as the frames change:
-      // a frame or host removed from one changes only it.
+      // a frame or host removed from one changes only it. Don't hold detached roots alive until the next frame plays.
       let framed = [];
       const framedRoots = (root, out) => {
-        for (const element of root.querySelectorAll('*')) {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+        for (let element = walker.nextNode(); element; element = walker.nextNode()) {
           const shadow = element.shadowRoot;
           if (!shadow) continue;
           const before = out.length;
           framedRoots(shadow, out);
-          if (out.length > before || shadow.querySelector('iframe, frame')) out.push(shadow);
+          if (out.length > before || shadow.querySelector('iframe, frame')) out.push(new WeakRef(shadow));
         }
         return out;
       };
       const findFramed = () => { framed = frames.size ? framedRoots(document, []) : []; };
       const syncRemovalObserver = () => {
+        if (document.hidden) {
+          if (removalObserver) { removalObserver.disconnect(); removalObserver = undefined; }
+          return;
+        }
         const targets = [];
         if (players.size > 0 || frames.size > 0) {
           if (!roots.has(document)) targets.push(document);
-          for (const root of framed) if (!roots.has(root)) targets.push(root);
+          for (const ref of framed) {
+            const root = ref.deref();
+            if (root?.isConnected && !roots.has(root)) targets.push(root);
+          }
           for (const p of players) {
             for (let node = p.getRootNode(); node instanceof ShadowRoot; ) {
               const parent = node.host?.getRootNode();
@@ -204,6 +214,10 @@ enum PageScript {
       };
       const report = () => {
         const now = players.size > 0;
+        if (!now && playing) {
+          mutations.disconnect();
+          roots = new WeakSet();
+        }
         syncRemovalObserver();
         if (now === playing) return;
         playing = now;
@@ -211,32 +225,32 @@ enum PageScript {
         else { topWindow.postMessage({channel, playing}, '*'); tellParent(); }
       };
       const onPage = v => v.isConnected && v.ownerDocument === document;
+      const observeRoot = root => {
+        if (document.hidden) return;
+        if (removalObserver) { removalObserver.disconnect(); removalObserver = undefined; }
+        mutations.observe(root, {childList: true, subtree: true});
+      };
       const read = v => {
-        if (onPage(v) && v.videoWidth && !v.paused && !v.ended && v.readyState >= 2) players.add(v);
-        else players.delete(v);
+        if (onPage(v) && v.videoWidth && !v.paused && !v.ended && v.readyState >= 2) {
+          players.add(v);
+          const root = v.getRootNode();
+          if (roots.has(root)) return;
+          roots.add(root);
+          observeRoot(root);
+        } else players.delete(v);
       };
       const update = e => {
-        if (e.isTrusted && e.target instanceof HTMLVideoElement) { read(e.target); report(); }
-      };
-      const onFirstPlay = e => {
-        if (!e.isTrusted || !(e.target instanceof HTMLVideoElement)) return;
-        observe(e.currentTarget);
-        read(e.target);
+        const v = e.target;
+        if (!e.isTrusted || !(v instanceof HTMLVideoElement)) return;
+        // 'timeupdate' catches a video started off the page, not one we already track.
+        if (e.type === 'timeupdate' && (!v.videoWidth || (players.has(v) && roots.has(e.currentTarget)))) return;
+        read(v);
         report();
       };
-      // 'timeupdate' sees a video that started playing off the page before it was put in.
       const capture = root => {
-        if (roots.has(root) || captured.has(root)) return;
+        if (captured.has(root)) return;
         captured.add(root);
-        for (const name of ['playing', 'timeupdate']) root.addEventListener(name, onFirstPlay, true);
-      };
-      const observe = root => {
-        if (roots.has(root)) return;
-        roots.add(root);
-        if (captured.has(root)) for (const name of ['playing', 'timeupdate']) root.removeEventListener(name, onFirstPlay, true);
-        if (removalObserver) { removalObserver.disconnect(); removalObserver = undefined; }
-        for (const name of ['playing', 'pause', 'ended', 'emptied', 'resize']) root.addEventListener(name, update, true);
-        mutations.observe(root, {childList: true, subtree: true});
+        for (const name of ['playing', 'timeupdate', 'pause', 'ended', 'emptied', 'resize']) root.addEventListener(name, update, true);
       };
       const visit = element => {
         if (element instanceof HTMLVideoElement) read(element);
@@ -245,23 +259,13 @@ enum PageScript {
       };
       const scan = node => {
         if (node instanceof Element) visit(node);
-        if (node.childElementCount) for (const element of node.querySelectorAll('*')) visit(element);
+        if (!node.childElementCount) return;
+        const walker = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT);
+        for (let element = walker.nextNode(); element; element = walker.nextNode()) visit(element);
       };
       const inspectRoot = root => {
-        const hasVideo = root instanceof Document
-          ? root.getElementsByTagName('video').length > 0
-          : !!root.querySelector('video');
-        if (hasVideo) {
-          observe(root);
-          scan(root);
-        } else {
-          capture(root);
-          if (root.childElementCount) {
-            for (const element of root.querySelectorAll('*')) {
-              if (element.shadowRoot && !roots.has(element.shadowRoot)) inspectRoot(element.shadowRoot);
-            }
-          }
-        }
+        capture(root);
+        scan(root);
       };
       const mutations = new MutationObserver(records => {
         const added = new Set();
@@ -282,7 +286,7 @@ enum PageScript {
       });
       addEventListener('\(channel)s', e => {
         const shadow = e.composedPath()[0]?.shadowRoot;
-        if (shadow && !roots.has(shadow)) { observe(shadow); scan(shadow); report(); }
+        if (shadow && !roots.has(shadow)) { inspectRoot(shadow); report(); }
       }, true);
       if (document.readyState !== 'loading' || document.documentElement?.childElementCount) {
         inspectRoot(document);
@@ -292,6 +296,20 @@ enum PageScript {
       }
       // Declarative shadow roots (<template shadowrootmode>) the parser has yet to reach never pass through attachShadow.
       if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => { inspectRoot(document); report(); }, {once: true});
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          mutations.disconnect();
+          if (removalObserver) { removalObserver.disconnect(); removalObserver = undefined; }
+          return;
+        }
+        for (const p of players) if (!onPage(p)) players.delete(p);
+        const resumed = new Set();
+        for (const p of players) {
+          const root = p.getRootNode();
+          if (!resumed.has(root)) { resumed.add(root); observeRoot(root); }
+        }
+        report();
+      });
       addEventListener('pagehide', () => { players.clear(); report(); });
       addEventListener('pageshow', e => { if (e.persisted) { inspectRoot(document); report(); } });
       if (!topFrame) {
@@ -343,12 +361,35 @@ enum PageScript {
     static let isolatedWorld = videoPlayback + "\n" + """
     (() => {
       if (window.__cra) return;
-      const cra = window.__cra = { typed: new Map(), volume: 1, handlers: [] };
+      const typedByEl = new WeakMap();
+      const cra = window.__cra = { typed: new Set(), volume: 1, handlers: [] };
       addEventListener('play', e => { if (cra.volume < 1 && e.target instanceof HTMLMediaElement) e.target.volume = cra.volume; }, true);
-      addEventListener('input', e => {
+      const onInput = e => {
         const t = e.isTrusted && e.composedPath()[0];
-        if (t instanceof Element) cra.typed.set(t, location.href);
-      }, true);
+        if (!(t instanceof Element)) return;
+        const existing = typedByEl.get(t);
+        if (existing) {
+          existing.href = location.href;
+          cra.typed.add(existing);
+          return;
+        }
+        const entry = { ref: new WeakRef(t), href: location.href };
+        typedByEl.set(t, entry);
+        cra.typed.add(entry);
+        if (cra.typed.size > 16) {
+          for (const item of cra.typed) if (!item.ref.deref()) cra.typed.delete(item);
+        }
+      };
+      // Arm 'input' only after real user input so synthetic checkbox clicks don't cross into the isolated world.
+      let inputArmed = false;
+      const armEvents = ['keydown', 'pointerdown', 'beforeinput'];
+      const armInput = e => {
+        if (inputArmed || !e.isTrusted) return;
+        inputArmed = true;
+        for (const name of armEvents) removeEventListener(name, armInput, true);
+        addEventListener('input', onInput, true);
+      };
+      for (const name of armEvents) addEventListener(name, armInput, true);
       addEventListener('\(channel)r', e => { cra.handlers = String(e.detail || '').split(',').filter(Boolean); });
       \(WidevineSignal.isolatedWorld(channel: channel))
       cra.send = action => dispatchEvent(new CustomEvent('\(channel)', { detail: action }));
@@ -363,13 +404,20 @@ enum PageScript {
       cra.seekOutside = (i, by, to) => cra.send('seek:' + i + ':' + by + ':' + to);
       if (window.top === window) try {
         const lt = cra.lt = { n: 0, t: 0, d: [] };
-        new PerformanceObserver(list => {
+        const ltObs = new PerformanceObserver(list => {
           for (const e of list.getEntries()) { lt.n++; lt.t += e.duration; if (lt.d.length < 100) lt.d.push(Math.round(e.duration)); }
-        }).observe({ type: 'longtask' });
+        });
         const lf = cra.lf = { n: 0, max: 0 };
-        new PerformanceObserver(list => {
+        const lfObs = new PerformanceObserver(list => {
           for (const e of list.getEntries()) { lf.n++; if (e.duration > lf.max) lf.max = Math.round(e.duration); }
-        }).observe({ type: 'long-animation-frame' });
+        });
+        const syncPerf = () => {
+          if (document.hidden) { ltObs.disconnect(); lfObs.disconnect(); return; }
+          try { ltObs.observe({ type: 'longtask' }); } catch {}
+          try { lfObs.observe({ type: 'long-animation-frame' }); } catch {}
+        };
+        syncPerf();
+        document.addEventListener('visibilitychange', syncPerf);
       } catch {}
     })();
     """

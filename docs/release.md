@@ -21,7 +21,7 @@ Everything is scripted; the only manual part is obtaining the certificate once.
 3. **Notarization credentials.** Create an app-specific password at appleid.apple.com.
    Locally you can store it once: `xcrun notarytool store-credentials cra --apple-id
    you@example.com --team-id ABCDE12345` and then set `NOTARY_KEYCHAIN_PROFILE=cra`.
-4. **GitHub secrets** on `VictorKildahl/cra` (Settings → Secrets and variables → Actions):
+4. **GitHub secrets** on `crabrowser/cra` (Settings → Secrets and variables → Actions):
 
    | Secret | Value |
    |---|---|
@@ -44,7 +44,7 @@ Gatekeeper only checks files carrying the quarantine flag, which browsers set an
 does not. So the friction-free path for an ad-hoc build is `scripts/install.sh`, run as
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/VictorKildahl/cra/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/crabrowser/cra/main/scripts/install.sh | bash
 ```
 
 It downloads `releases/latest/download/Cra.zip`, replaces the app in `/Applications`
@@ -104,7 +104,10 @@ password can be revoked and an Apple ID locked, which stopped 0.1.47's rerun wit
 
 ### Discord
 
-The Cra bot announces every release in the Discord server's #announcements by itself:
+The Cra bot announces every release in the Discord server's #announcements (📢・news) by itself,
+and posts the same words in the platform's channel right after: a Mac release in 💻・macos, an iPhone
+one in 📱・ios. #announcements alone decides what is already announced (the platform channels are chat,
+where the post soon scrolls away), so a release reaches its platform channel only together with it:
 `.github/workflows/discord-release.yml` runs `scripts/discord-release.py` when a release is
 published (release.yml's own publish job dispatches it). The post takes the GitHub notes' `## `
 title, the paragraph under it and the first three **Highlights**, and links the release notes
@@ -121,6 +124,11 @@ live version and posts "Cra for iPhone <version> is out" with its What's New and
 link, once, for a version newer than every one the channel announced. TestFlight builds post
 nothing. Try the words with `scripts/discord-release.py ios --dry-run`, or
 `gh workflow run discord-release-ios.yml -f dry_run=true`.
+
+Each post tags one role on its last line, the ones people pick for release alerts when they join:
+#announcements tags Release Alerts ("All releases"), 💻・macos tags macOS and 📱・ios tags iOS. The
+role ids are in `scripts/discord-release.py`. Members can't mention those roles, so the tag pings
+only while the Cra bot has "Mention @everyone, @here and All Roles" in the three channels.
 
 ### Sponsors in the release notes
 
@@ -227,16 +235,21 @@ Order matters because each signature seals what is inside it:
 
 1. the engine's helpers inside `Cra Framework.framework/Versions/Current/Helpers`: each helper
    app (pages, GPU, utilities, alerts, and the Aperitif ones that link the framework at launch)
-   with `resources/CraHelper.entitlements`, then `chrome_crashpad_handler`, `app_mode_loader`
-   and `web_app_shortcut_copier`
+   with the file `scripts/helper-entitlements.sh` names for it, then `chrome_crashpad_handler`,
+   `app_mode_loader` and `web_app_shortcut_copier`
 2. the framework itself
 3. Sparkle's `Autoupdate` and `Updater.app`, then `Sparkle.framework` (its XPC services are
    removed: they are only for sandboxed apps)
 4. `Cra.app` with `resources/Cra.entitlements`
 
-The entitlements are the hardened-runtime exceptions Chromium needs (JIT, unsigned
-executable memory, library validation off, dyld environment variables), plus camera,
-microphone and location so sites can ask for them.
+The hardened-runtime exceptions are Chrome's own (`chrome/installer/mac/signing/parts.py`, #1793):
+JIT for the Renderer and GPU helpers and their Aperitif twins (`resources/CraHelperJIT.entitlements`),
+library validation off for the plain and Aperitif helpers, which load the Widevine CDM Google signs,
+as Arc and Dia sign theirs (`resources/CraHelperPlugin.entitlements`), and none for the app or the
+Alerts helpers. `resources/Cra.entitlements` carries camera, microphone, location and Apple events,
+so sites and scripts can ask for them. Until 1.0.1 every part carried CEF's cefclient set (JIT,
+unsigned executable memory, library validation off, DYLD environment variables); a build signed with
+an identity now stops at `scripts/check-hardened-runtime.sh` if any of that comes back.
 
 The helpers are Chrome's own and run in Chrome's macOS sandbox (seatbelt), as in Chrome:
 renderer, GPU, network, storage and audio processes are sandboxed, video capture is not.
@@ -272,8 +285,9 @@ the App ID's Capabilities, and the "Cra Developer ID" profile regenerated the sa
 the keychain group, iCloud Keychain), because macOS refuses to launch an
 app that claims an entitlement its profile lacks. Ad-hoc builds never get them.
 `release.sh` then runs `scripts/check-entitlements.sh`, which stops a signed release that lacks
-any of them (Touch ID and iCloud Keychain passkeys, the iCloud container) or whose profile expires
-within 30 days; `CRA_SKIP_ENTITLEMENTS="<why>"` releases anyway.
+any of them (Touch ID and iCloud Keychain passkeys, the iCloud container, CloudKit and push for Sync
+through CloudKit) or whose profile expires within 30 days; `CRA_SKIP_ENTITLEMENTS="<why>"` releases
+anyway (and skips `build.sh`'s CloudKit check too).
 
 ## iCloud sync
 
@@ -308,6 +322,14 @@ bundle identifier still uses Cra's data folder. Two such instances on one Mac sh
 account's iCloud and sync within seconds; two Macs on one Apple ID is the full test.
 `CRA_SYNC_ICLOUD_DIR=<folder>` makes any build treat a folder as the container, for the
 store test and a check without an entitlement.
+
+Sync through CloudKit records, which works on Macs whose iCloud Drive is off (#1670), is Settings ▸
+Sync ▸ Sync through CloudKit, per Mac and off by default. It needs CloudKit and Push Notifications on
+the App ID, in the profile (`icloud-services` `*` and `aps-environment`, the profile since 16 Dec
+2026) and the record types deployed to Production. Every signed release checks the profile and the
+signed app for CloudKit and push (`scripts/build.sh`, `scripts/check-entitlements.sh`), since any Mac
+can turn the switch on: [sync-cloudkit.md](sync-cloudkit.md) has the design, the rollout and the
+portal steps.
 
 ## Safe Browsing
 
@@ -369,10 +391,13 @@ are the controls. Details and Arc's original are in `docs/arc-reverse-engineerin
   `CRA_UPDATE_FEED=http://127.0.0.1:8889/appcast.xml` (and `CRA_UPDATE_IDLE_SECONDS=0` for
   the automatic restart) against a local appcast made with `CRA_UPDATE_URL=… scripts/appcast.sh`.
 - Copies from before the updater (0.1.0, 0.1.1) update once by hand: rerun the install line.
-- **Deltas (opt-in, off).** With `CRA_DELTA_PREV_APPS` (earlier `Cra.app` copies, one path a line) `appcast.sh`
-  writes a signed Sparkle binary delta from each to this build beside the zip and lists them in the item's
-  `<sparkle:deltas>`. No release sets it yet: the `.delta` files would have to be uploaded with the release too
-  (`appcast-feeds.py` copies items as they are, deltas included). `scripts/test-appcast-deltas.sh` covers both feeds.
+- **Deltas.** For each CPU, `release.sh` downloads the previous New and pinned Stable ZIPs once per
+  distinct version and checks their Sparkle signatures before extracting them. `appcast.sh` applies
+  each patch locally and signs only successful patches smaller than the full ZIP. The full ZIP
+  stays available for other builds and failed patches. Publish the `Cra*.delta` files alongside
+  the ZIPs and feeds (the workflow uploads `dist/*` and includes patches in `SHA256SUMS.txt`).
+  Set `CRA_DELTAS=0` to skip automatic downloads or supply `CRA_DELTA_PREV_APPS` with local app
+  paths, one per line. Test with `scripts/test-appcast-deltas.sh`.
 - **Fetching Sparkle** takes a kernel lock (`lockf` on `vendor/.sparkle.lock`), so the test suites `scripts/test.sh`
   runs side by side don't replace the folder under each other, and a killed fetch leaves no lock behind
   (`scripts/test-fetch-sparkle.sh`).
@@ -422,7 +447,7 @@ ungoogled-chromium's and the branding in the tree. Publish both CPUs into one pr
 build of the same Chrome version.
 
 **A release ships an engine with every Chrome security fix.** Pushing a `vX.Y.Z` tag from Claude Code runs
-`scripts/check-cef-release-hook.sh` (the CEF-era name), which stops the push when `ENGINE_VERSION` lacks a security
+`scripts/check-engine-release-hook.sh`, which stops the push when `ENGINE_VERSION` lacks a security
 fix Chrome stable has shipped or the stable Mac build Google serves is newer, or when the pinned release lacks the
 arm64 or the Intel archive. The check reads each CVE in the Chrome Releases posts and looks for its bug in
 Chromium's commits, so an engine on a newer Beta branch is checked too (on 159.0.8154.13 Beta, the old number
@@ -436,9 +461,6 @@ that no longer applies is rebased in `engine/chromium/patches` (`apply.sh` names
 each CPU, the scenarios on the new build (`scripts/scenario.sh web-features` first), `publish-engine.sh` and the new
 pin. `build-chromium.sh apply` and `publish-engine.sh` stop when the new Chrome has a page hook
 (`WebContentsDelegate` method) that `Tests/web-features.tsv` doesn't map ([web-features.md](web-features.md)).
-
-`CRA_ENGINE=cef` still builds and releases on CEF (Cra's own CEF build: `scripts/build-cef.sh`,
-`scripts/cef-patches`, `scripts/publish-cef.sh`, `scripts/fetch-cef.sh`, and CEF's own release checks).
 
 ## Homebrew
 
@@ -458,10 +480,10 @@ to the cask itself is a pull request to Homebrew/homebrew-cask, which a maintain
 Someone who installed from the DMG first gets "there is already an App at
 '/Applications/Cra.app'"; `--adopt` takes that copy over when it's the same version.
 
-**Cra's own tap.** Before the cask was merged, Cra came from
-[VictorKildahl/homebrew-tap](https://github.com/VictorKildahl/homebrew-tap)
-(`brew install --cask victorkildahl/tap/cra`), and that still works. Its `bump-cra.yml` runs
+**Cra's own tap.** Before the cask was merged, Cra came from its own tap, now
+[crabrowser/homebrew-tap](https://github.com/crabrowser/homebrew-tap) (`brew install --cask crabrowser/tap/cra`;
+the older `victorkildahl/tap/cra` still works, GitHub redirects it). Its `bump-cra.yml` runs
 every hour and, when `releases/latest` has a newer tag, rewrites the version and both checksums
-from that release's `SHA256SUMS.txt`; `gh workflow run bump-cra.yml -R VictorKildahl/homebrew-tap`
+from that release's `SHA256SUMS.txt`; `gh workflow run bump-cra.yml -R crabrowser/homebrew-tap`
 runs it at once. Check a tap edit with `brew style` and
-`brew audit --cask --strict --online victorkildahl/tap/cra`.
+`brew audit --cask --strict --online crabrowser/tap/cra`.

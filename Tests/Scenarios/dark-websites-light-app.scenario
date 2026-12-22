@@ -1,0 +1,21 @@
+# promise: #2326
+# Dark websites on, a light page over a dark body (Gmail paints its body rgb(17,17,17) and covers it with its light
+# app): what the page shows is light, so force dark draws it dark. #2109's check looked at the body alone and left
+# such a page white. A page whose own dark is what shows (YouTube's) keeps its look: dark-websites-undeclared-dark.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "websiteAppearance": "dark", "darkenWebsites": true}
+cra://debug?darkWebsites=state
+expect-log dark websites setting: on pref=true$
+cra://open?url=${ORIGIN}/dark-websites-light-app.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+# The app's white ground and its light chip, drawn dark.
+cra://debug?pagePixel=app-ground&x=300&y=300
+expect-log Cra page pixel app-ground: [0-9]?[0-9]/[0-9]?[0-9]/[0-9]?[0-9]$
+cra://debug?pagePixel=app-chip&x=20&y=20
+expect-log Cra page pixel app-chip: [0-9]?[0-9]/[0-9]?[0-9]/[0-9]?[0-9]$
+# The app goes away and the page's own dark body is what shows: force dark leaves it as it is, live.
+cra://debug?pageJS=document.getElementById('app').remove()
+wait 2
+cra://debug?pagePixel=own-ground&x=300&y=300
+expect-log Cra page pixel own-ground: 1[6-8]/1[6-8]/1[6-8]$

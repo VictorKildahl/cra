@@ -79,16 +79,16 @@ final class PageMenuView: UIView {
         plusGlyph.contentMode = .center
         plusGlyph.alpha = 0
         capsule.addSubview(plusGlyph)
-        configure(back, symbol: "chevron.left", size: 17, weight: .semibold, id: "menu-back", label: "Back", action: #selector(backTapped))
-        configure(forward, symbol: "chevron.right", size: 17, weight: .semibold, id: "menu-forward", label: "Forward", action: #selector(forwardTapped))
-        configure(link, symbol: "link", size: 17, weight: .medium, id: "menu-copy-link", label: "Copy Link", action: #selector(linkTapped))
-        configure(reload, symbol: "arrow.clockwise", size: 17, weight: .medium, id: "menu-reload", label: "Reload", action: #selector(reloadTapped))
-        hostLabel.font = .systemFont(ofSize: 18, weight: .regular)
+        configure(back, symbol: "chevron.left", size: 17, weight: .semibold, id: "menu-back", label: L10n.tr("Back"), action: #selector(backTapped))
+        configure(forward, symbol: "chevron.right", size: 17, weight: .semibold, id: "menu-forward", label: L10n.tr("Forward"), action: #selector(forwardTapped))
+        configure(link, symbol: "link", size: 17, weight: .medium, id: "menu-copy-link", label: L10n.tr("Copy Link"), action: #selector(linkTapped))
+        configure(reload, symbol: "arrow.clockwise", size: 17, weight: .medium, id: "menu-reload", label: L10n.tr("Reload"), action: #selector(reloadTapped))
+        hostLabel.font = UIFont(MobilePageMenu.hostText)
         hostLabel.textColor = Palette.primaryText
         hostLabel.textAlignment = .center
         hostLabel.lineBreakMode = .byTruncatingTail
         hostLabel.accessibilityIdentifier = "menu-host"
-        hostLabel.accessibilityHint = "Edits the address"
+        hostLabel.accessibilityHint = L10n.tr("Edits the address")
         // A tap on the address edits it, as the reporter of #572 expected.
         hostLabel.isUserInteractionEnabled = true
         hostLabel.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(addressTapped)))
@@ -139,6 +139,7 @@ final class PageMenuView: UIView {
             self.delegate?.pageMenu(didPick: .siteSettings)
         }, for: .touchUpInside)
         siteBox.addSubview(siteRow)
+        installTypeReadout()
 
         // "Arc scrubbed 22 trackers / Problems? Tap to restore original page": the whole card reloads
         // the page without blockers.
@@ -157,7 +158,9 @@ final class PageMenuView: UIView {
         footer.addSubview(scrubbed)
         restore.text = MobilePageMenu.restoreHint
         restore.font = .systemFont(ofSize: 15, weight: .regular)
-        restore.textColor = Palette.dynamic(light: UIColor(white: 0, alpha: 0.45), dark: UIColor(white: 1, alpha: 0.5))
+        restore.textColor = Palette.menuSecondaryInk
+        restore.adjustsFontSizeToFitWidth = true
+        restore.minimumScaleFactor = 0.7
         restore.isUserInteractionEnabled = false
         footer.addSubview(restore)
         apply(state)
@@ -192,9 +195,9 @@ final class PageMenuView: UIView {
         for (row, view) in options {
             switch row {
             case .pageZoom: view.setZoomLabel(MobilePageMenu.zoomLabel(state.zoom))
-            case .requestDesktopSite: view.setTitle(state.isDesktopSite ? "Request Mobile Site" : row.label)
-            case .translate: view.setTitle(state.isTranslated ? "Show Original" : row.label)
-            case .readerMode: view.setTitle(state.isReader ? "Exit Reader Mode" : row.label)
+            case .requestDesktopSite: view.setTitle(state.isDesktopSite ? L10n.tr("Request Mobile Site") : row.label)
+            case .translate: view.setTitle(state.isTranslated ? L10n.tr("Show Original") : row.label)
+            case .readerMode: view.setTitle(state.isReader ? L10n.tr("Exit Reader Mode") : row.label)
             default: break
             }
         }
@@ -346,6 +349,8 @@ final class PageMenuTile: UIControl {
     private let icon = UIImageView()
     private let label = UILabel()
     private let tile: MobilePageMenu.Tile
+    /// The label's font and colour, for the menu's type readout.
+    var labelLook: (font: UIFont, color: UIColor) { (label.font, label.textColor) }
 
     init(tile: MobilePageMenu.Tile) {
         self.tile = tile
@@ -360,8 +365,9 @@ final class PageMenuTile: UIControl {
         icon.contentMode = .center
         box.addSubview(icon)
         label.text = tile.label
-        label.font = .systemFont(ofSize: 11, weight: .medium)
-        label.textColor = Palette.primaryText
+        label.font = UIFont(MobilePageMenu.tileText)
+        // Grey under the tiles, as Arc Search's (#1744).
+        label.textColor = Palette.menuSecondaryInk
         label.textAlignment = .center
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.8
@@ -400,7 +406,7 @@ final class PageMenuTile: UIControl {
     /// Pin shows whether the page is a favorite or pinned in a Space ("Pinned").
     func setPinned(_ pinned: Bool) {
         icon.image = Self.image(for: tile, pinned: pinned)
-        label.text = pinned ? "Pinned" : tile.label
+        label.text = pinned ? L10n.tr("Pinned") : tile.label
         accessibilityLabel = label.text
         accessibilityTraits = pinned ? [.button, .selected] : .button
     }
@@ -469,6 +475,8 @@ final class PageMenuTile: UIControl {
 final class PageMenuRow: UIControl {
     private let icon = UIImageView()
     private let title = UILabel()
+    /// The title's font, for the menu's type readout.
+    var titleFont: UIFont { title.font }
     private let separator = UIView()
     private let chevron = UIImageView()
     private let minus = UIButton(type: .system)
@@ -499,7 +507,7 @@ final class PageMenuRow: UIControl {
         icon.contentMode = .center
         addSubview(icon)
         title.text = row.label
-        title.font = .systemFont(ofSize: 18, weight: .regular)
+        title.font = UIFont(MobilePageMenu.rowText)
         title.textColor = Palette.primaryText
         addSubview(title)
         separator.backgroundColor = Palette.dynamic(light: UIColor(white: 0, alpha: 0.10), dark: UIColor(white: 1, alpha: 0.12))
@@ -522,7 +530,7 @@ final class PageMenuRow: UIControl {
                 button.setImage(UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)), for: .normal)
                 button.tintColor = Palette.glyph
                 button.accessibilityIdentifier = up ? "menu-zoom-in" : "menu-zoom-out"
-                button.accessibilityLabel = up ? "Zoom in" : "Zoom out"
+                button.accessibilityLabel = up ? L10n.tr("Zoom in") : L10n.tr("Zoom out")
                 button.addAction(UIAction { [weak self] _ in self?.onZoom?(up) }, for: .touchUpInside)
                 button.addAction(UIAction { [weak button] _ in
                     if let button { PressHaptics.press(button) }
@@ -556,7 +564,7 @@ final class PageMenuRow: UIControl {
         UIView.animate(withDuration: 0.25) {
             self.chevron.transform = open ? CGAffineTransform(rotationAngle: .pi / 2) : .identity
         }
-        accessibilityValue = open ? "Open" : nil
+        accessibilityValue = open ? L10n.tr("Open") : nil
     }
 
     func setZoomLabel(_ text: String?) {
@@ -586,5 +594,48 @@ final class PageMenuRow: UIControl {
             PressHaptics.highlightChanged(for: self, from: oldValue, to: isHighlighted)
             backgroundColor = isHighlighted && !isZoom ? Palette.barControlFill : .clear
         }
+    }
+}
+
+// MARK: - Type readout
+
+extension PageMenuView {
+    /// `-CraMenuTypeReadout YES`: a hidden `menu-type` element says the address's, a row's and a tile's type as
+    /// drawn, and whether the tile's label is the grey (MobilePageMenu.typeReadout, #1744). UI tests can't read fonts.
+    func installTypeReadout() {
+        guard LaunchOptions.value("CraMenuTypeReadout") == "YES", let tile = tiles.first?.1 else { return }
+        let look = tile.labelLook
+        let grey = look.color.resolvedColor(with: traitCollection) == Palette.menuSecondaryInk.resolvedColor(with: traitCollection)
+        let readout = UIView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        readout.isAccessibilityElement = true
+        readout.accessibilityIdentifier = "menu-type"
+        readout.accessibilityLabel = "Menu type"
+        readout.accessibilityValue = MobilePageMenu.typeReadout(host: hostLabel.font.menuTextStyle, row: siteRow.titleFont.menuTextStyle,
+                                                                tile: look.font.menuTextStyle, tileGrey: grey)
+        readout.isUserInteractionEnabled = false
+        addSubview(readout)
+    }
+}
+
+extension UIFont {
+    /// The system font in a menu style's size and weight.
+    convenience init(_ style: MobilePageMenu.TextStyle) {
+        let weight: UIFont.Weight = switch style.weight {
+        case .regular: .regular
+        case .medium: .medium
+        case .semibold: .semibold
+        }
+        self.init(descriptor: UIFont.systemFont(ofSize: style.size, weight: weight).fontDescriptor, size: style.size)
+    }
+
+    /// This font's size and weight as a menu style (weights between the three named go to the nearest).
+    var menuTextStyle: MobilePageMenu.TextStyle {
+        let traits = fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+        let w = (traits?[.weight] as? CGFloat) ?? UIFont.Weight.regular.rawValue
+        let named: [(MobilePageMenu.TextStyle.Weight, CGFloat)] = [(.regular, UIFont.Weight.regular.rawValue),
+                                                                    (.medium, UIFont.Weight.medium.rawValue),
+                                                                    (.semibold, UIFont.Weight.semibold.rawValue)]
+        let nearest = named.min { abs($0.1 - w) < abs($1.1 - w) }!.0
+        return MobilePageMenu.TextStyle(size: pointSize, weight: nearest)
     }
 }

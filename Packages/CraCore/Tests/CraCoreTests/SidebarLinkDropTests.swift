@@ -33,7 +33,7 @@ import Testing
         ("text keeps no name", [Item(url: "file:///x", name: "X", text: "https://t.org")], .init(url: "https://t.org", title: "")),
     ]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/419"), arguments: cases.indices)
+    @Test(.bug("https://github.com/crabrowser/cra/issues/419"), arguments: cases.indices)
     func whichLinkBecomesTheTab(_ i: Int) {
         let (name, items, tab) = Self.cases[i]
         #expect(SidebarLinkDrop.tab(from: items) == tab, "\(name)")
@@ -74,7 +74,24 @@ import Testing
 
     /// Selected text let go on the tab list searches for it with the default engine, as in Arc; an address in
     /// the text still opens as itself, and nothing else becomes a search.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/926"))
+    /// The search tab opens in the background, not loaded yet, so its row showed its bare address; it carries the title
+    /// the engine's page gives it, as Arc's row shows "apple - Google Search" at once (#1800).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1800"))
+    func droppedTextSearchIsTitledBeforeItLoads() {
+        let search: (String) -> String = { "https://search.test/?q=" + $0 }
+        func drop(_ text: String, name: String?) -> SidebarLinkDrop.Tab? {
+            SidebarLinkDrop.tab(from: [.init(text: text)], search: search, searchName: name)
+        }
+        #expect(drop("apple", name: "Google") == .init(url: "https://search.test/?q=apple", title: "apple - Google Search"))
+        #expect(drop("  Lagrange\n point ", name: "DuckDuckGo")?.title == "Lagrange point - DuckDuckGo Search")
+        // An address opens as itself: its page names it.
+        #expect(drop("example.com/news", name: "Google")?.title == "")
+        // No engine name: the title stays the page's.
+        #expect(drop("apple", name: nil)?.title == "")
+        #expect(drop("apple", name: " ")?.title == "")
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/926"))
     func droppedTextSearchesForIt() {
         let search: (String) -> String = { "https://search.test/?q=" + $0 }
         func drop(_ items: [SidebarLinkDrop.Item]) -> String? { SidebarLinkDrop.tab(from: items, search: search)?.url }
@@ -98,7 +115,7 @@ import Testing
 
     /// A typed path opens its file (#900), but dropped text never opens a file: text that reads as a
     /// path is searched for, as before.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/900"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/900"))
     func droppedPathTextIsSearchedNotOpened() {
         let search: (String) -> String = { "https://search.test/?q=" + $0 }
         #expect(SidebarLinkDrop.tab(from: [.init(text: "/r/swift")], search: search)?.url == "https://search.test/?q=/r/swift")

@@ -192,7 +192,8 @@ public enum TidyTabs {
     }
 
     /// The model's answer made safe: ids in range and used once (first group wins), names trimmed
-    /// and capped, a name that matches an existing group (any case) adds to it, two new groups with
+    /// and capped, a name that matches an existing group (any case), or whose words are all in its name or
+    /// hold all of its (`looseMatch`, #1929; not for a name cut to fit), adds to it, two new groups with
     /// one name merge, and empty groups are dropped. New groups keep the order of their first tab.
     public static func plan(_ proposals: [Proposal], tabCount: Int, existingGroups: [ExistingGroup]) -> Plan {
         var used = Set<Int>()
@@ -200,7 +201,8 @@ public enum TidyTabs {
         var newGroups: [Proposal] = []
         let existing = existingGroups.map { key($0.name) }
         for p in proposals {
-            let name = clip(p.name.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)), maximumNameLength)
+            let trimmed = p.name.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            let name = clip(trimmed, maximumNameLength)
             guard !name.isEmpty else { continue }
             var ids: [Int] = []
             for id in p.tabs where id >= 0 && id < min(tabCount, maximumTabs) && !used.contains(id) {
@@ -208,7 +210,8 @@ public enum TidyTabs {
                 ids.append(id)
             }
             guard !ids.isEmpty else { continue }
-            if let e = existing.firstIndex(of: key(name)) {
+            // A name cut to fit is not the model's word for it, so only an exact name joins then.
+            if let e = existing.firstIndex(of: key(name)) ?? (name == trimmed ? looseMatch(name, existingGroups) : nil) {
                 joins[existingGroups[e].id, default: []].append(contentsOf: ids)
             } else if let n = newGroups.firstIndex(where: { key($0.name) == key(name) }) {
                 newGroups[n].tabs.append(contentsOf: ids)
@@ -220,6 +223,23 @@ public enum TidyTabs {
         newGroups.sort { ($0.tabs.first ?? 0) < ($1.tabs.first ?? 0) }
         if namesEachTab(newGroups) { newGroups.removeAll { $0.tabs.count < 2 } }
         return Plan(newGroups: newGroups, joins: joins.mapValues { $0.sorted() })
+    }
+
+    /// The one group Today has whose name holds every word of `name`, or whose every word `name` holds
+    /// (#1929: the model called a Rust page's group "Rust" beside "Rust Programming", and the tab got a
+    /// group of its own). Whole words only ("Rusty" is not "Rust"); nil when two groups fit, or none.
+    static func looseMatch(_ name: String, _ groups: [ExistingGroup]) -> Int? {
+        let mine = words(name)
+        guard !mine.isEmpty else { return nil }
+        let fits = groups.indices.filter { i in
+            let theirs = words(groups[i].name)
+            return !theirs.isEmpty && (mine.isSubset(of: theirs) || theirs.isSubset(of: mine))
+        }
+        return fits.count == 1 ? fits[0] : nil
+    }
+
+    static func words(_ name: String) -> Set<String> {
+        Set(key(name).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init))
     }
 
     /// Whether the model named the tabs rather than grouping them: three or more one-tab groups, and

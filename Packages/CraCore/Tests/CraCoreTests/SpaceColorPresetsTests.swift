@@ -6,7 +6,7 @@ import Testing
 struct SpaceColorPresetsTests {
     /// Arc's ColorPicker colours as Arc writes them (sRGB): Brand4 is the CloudDev red, Brand8 is
     /// the 0.4236, 0.7286, 0.8512 Arc saved for a picked swatch.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/170"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/170"))
     func catalogColours() {
         for group in [SpaceColorPresets.brand, SpaceColorPresets.drab, SpaceColorPresets.pastel, SpaceColorPresets.greyscale] {
             #expect(group.count == 9 && Set(group).count == 9)
@@ -19,7 +19,7 @@ struct SpaceColorPresetsTests {
 
     /// Five pages of nine as in Arc: Brand, Brand sets, Pastel, Drab, Greyscale. A page-2 swatch is
     /// three colours, as Arc saves it (#632; before, Cra's had two).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/170"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/170"))
     func pages() {
         #expect(SpaceColorPresets.pages.map(\.group) == ["Brand", "Brand", "Pastel", "Drab", "Greyscale"])
         #expect(SpaceColorPresets.pages.map { $0.seconds != nil } == [false, true, false, false, false])
@@ -30,7 +30,7 @@ struct SpaceColorPresetsTests {
     }
 
     /// The editor opens on the page holding the space's colours.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/170"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/170"))
     func pageOfAKey() {
         for (i, page) in SpaceColorPresets.pages.enumerated() {
             for swatch in page.swatches { #expect(SpaceColorPresets.page(of: swatch) == i) }
@@ -42,7 +42,7 @@ struct SpaceColorPresetsTests {
     /// A new space starts on one colour (#170) on Auto, so it follows macOS like every Auto space
     /// (#155): the colour itself, flat, over the light material while macOS is light and over the dark
     /// material while macOS is dark, as Arc keeps it (#677; a pastel of it when it read dark, before).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/155"), arguments: 0..<9)
+    @Test(.bug("https://github.com/crabrowser/cra/issues/155"), arguments: 0..<9)
     func newSpaceIsOneColourOnAuto(index: Int) {
         let hex = SpaceColorPresets.brand[index]
         let theme = SpaceColorPresets.newSpaceTheme(index: index)
@@ -55,7 +55,7 @@ struct SpaceColorPresetsTests {
     /// Arc's page-2 sets: each Brand colour with the second and third colours Arc saved for it, at
     /// its P3 brightness and 40° either side round the P3 hue wheel (#632; the 29–46° Cra read before
     /// was the same turn measured in sRGB).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/170"), arguments: 0..<9)
+    @Test(.bug("https://github.com/crabrowser/cra/issues/170"), arguments: 0..<9)
     func brandPairs(index: Int) {
         let swatch = SpaceColorPresets.pages[1].swatches[index]
         #expect(swatch == [SpaceColorPresets.brand[index], SpaceColorPresets.brandPairs[index], SpaceColorPresets.brandThirds[index]])
@@ -114,7 +114,7 @@ struct SpaceColorPresetsTests {
 
     /// Every page places + where Arc's does, with Arc's wheel: the reporter's "each page of presets
     /// had different behaviour" (#632).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/632"), arguments: arcSets.indices)
+    @Test(.bug("https://github.com/crabrowser/cra/issues/632"), arguments: arcSets.indices)
     func eachPageAddsColoursOnArcsWheel(i: Int) {
         let arc = Self.arcSets[i]
         let page = SpaceColorPresets.pages[arc.page]
@@ -128,7 +128,7 @@ struct SpaceColorPresetsTests {
     /// to a pair across the wheel, an analogous three to the colour and the one 40° on, and + after −
     /// on an analogous pair brings Arc's third back. Down to one colour, + goes complimentary
     /// whatever page it came from (Arc 1.174, the same runs, #632).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/632"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/632"))
     func removeAndAddFollowArcsWheel() {
         let red = SpaceColorPresets.pages[0].swatches[3]
         var (key, wheel) = SpaceColorWheel.adding(to: red, wheel: .complimentary)
@@ -148,8 +148,10 @@ struct SpaceColorPresetsTests {
         #expect(SpaceColorWheel.removing(from: one, wheel: .complimentary).isEmpty)
     }
 
-    /// Dragging any handle turns the set on its wheel: the others keep their turn from the first.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/632"), arguments: SpaceColorWheel.Wheel.allCases, 2...3)
+    /// Dragging any handle turns the set on its wheel: the others keep their turn from the first. Arc keeps a theme as
+    /// its first colour, how many and the wheel, so no colour moves on its own there either (#1852).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/632"), .bug("https://github.com/crabrowser/cra/issues/1852"),
+          arguments: SpaceColorWheel.Wheel.allCases, 2...3)
     func dragKeepsTheWheel(wheel: SpaceColorWheel.Wheel, count: Int) {
         let turns = SpaceColorWheel.offsets(wheel, count: count)
         let key = SpaceColorWheel.placed(Array(repeating: "#6CBAD9", count: count), handle: count - 1, hue: 100, saturation: 0.3, wheel: wheel)
@@ -163,7 +165,7 @@ struct SpaceColorPresetsTests {
     /// The wheel is saved with two or three colours and read back, so the editor reopens on it; one
     /// colour saves none. A theme saved before 0.1.53 has none and gets its preset's wheel, else Cra's
     /// old 40° one; a wheel this Cra doesn't know is dropped, not the theme (#632).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/632"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/632"))
     func wheelIsSaved() throws {
         let three = SpaceThemeVariants.theme(key: ["#F25E6B", "#01E497", "#4FADE6"], intensity: 0.8, noise: 0, appearance: "light", wheel: .complimentary)
         let saved = try JSONDecoder().decode(SpaceTheme.self, from: JSONEncoder().encode(three))
@@ -184,7 +186,7 @@ struct SpaceColorPresetsTests {
     /// The pad's − takes colours off down to none, Arc's colourless theme; + adds a second and third
     /// to a colour on the pad (an empty pad gets its first from a tap or a swatch). Before, − stopped
     /// at one colour, so a space could never go back to no colour (#300).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/300"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/300"))
     func padButtons() {
         #expect((0...3).map(SpaceColorWheel.canRemove) == [false, true, true, true])
         #expect((0...3).map(SpaceColorWheel.canAdd) == [false, true, true, false])
@@ -194,7 +196,7 @@ struct SpaceColorPresetsTests {
     /// HSB brightness ≈ 0.4 through navy and teal); before, the first touch jumped to brightness
     /// 0.95, a light colour (#455). The set turns together at the first colour's brightness; an
     /// empty pad starts bright; a grey dragged off the centre shows a dark hue, not black.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/455"), arguments: SpaceColorPresets.drab)
+    @Test(.bug("https://github.com/crabrowser/cra/issues/455"), arguments: SpaceColorPresets.drab)
     func dragKeepsTheColoursBrightness(hex: String) {
         // The pad's model is Arc's Display P3 HSB since #632.
         let b = SpaceColorWheel.padHSB(hex).brightness
@@ -211,7 +213,7 @@ struct SpaceColorPresetsTests {
         #expect(Self.turn(from: 20, to: SpaceColorWheel.padHSB(set[0]).hue, is: 0, within: 2))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/455"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/455"))
     func emptyPadAndGreysOnTheDrag() {
         let first = SpaceColorWheel.placed([], handle: 0, hue: 220, saturation: 0.6, wheel: .complimentary)
         #expect(first.count == 1 && abs(SpaceColorWheel.padHSB(first[0]).brightness - SpaceColorWheel.padBrightness) < 0.01)
@@ -225,7 +227,7 @@ struct SpaceColorPresetsTests {
     /// + is off while the first colour is a grey, as Arc's is on its black and white swatches; on
     /// black it added white, a gradient no handle could fix (#455). A coloured one gets a companion
     /// at its own brightness, so a dark colour's is dark too.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/455"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/455"))
     func plusIsOffOnGreys() {
         for grey in SpaceColorPresets.greyscale {
             #expect(!SpaceColorWheel.canAdd([grey]))
@@ -243,7 +245,7 @@ struct SpaceColorPresetsTests {
     /// Arc's pad (1.174.2, measured offline 25 Nov 2026): a press near the centre gives the full colour,
     /// one further out a paler one, none at the 178 pt rim. Cra's pad had it the other way round, white
     /// at the centre and full at 153 pt (#754).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/754"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/754"))
     func padIsFullAtTheCentreAndPaleAtTheRim() {
         // Arc's presses 40, 80, 120 and 160 pt right of the centre, as read off its knob.
         for (distance, arc) in [(40.0, 0.775), (80, 0.543), (120, 0.321), (160, 0.118)] {
@@ -275,7 +277,7 @@ struct SpaceColorPresetsTests {
     /// A press on the pad takes the topmost knob under it, else the main one, which comes to the
     /// press. Each knob had its own drag over the pad's, and a knob just placed often wouldn't move
     /// (#754, seen with the real pointer: pressed 40 pt out, then dragged, it stayed).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/754"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/754"))
     func aPressTakesTheKnobUnderIt() {
         let knobs: [(centre: CGPoint, radius: CGFloat)] = [
             (CGPoint(x: 235, y: 195), 22), (CGPoint(x: 250, y: 180), 13.5), (CGPoint(x: 100, y: 100), 13.5),
@@ -302,7 +304,7 @@ struct SpaceColorPresetsTests {
     /// from that hex, so it stopped short of the pointer (the reporter's "resistance in the middle")
     /// and hopped between the few hues the clipped colours read back as; each frame also re-read the
     /// brightness from the clipped hex, so a long drag crept brighter.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1196"), arguments: [0.0, 60, 120, 180, 240, 300])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1196"), arguments: [0.0, 60, 120, 180, 240, 300])
     func theKnobStaysUnderThePointerThroughTheMiddle(heading: Double) {
         var key = ["#34E895"], held: SpaceColorWheel.Place? = nil
         let brightness = SpaceColorWheel.padHSB(key[0]).brightness
@@ -326,7 +328,7 @@ struct SpaceColorPresetsTests {
 
     /// + and − after a drag go on from where the pointer left the colour, and their knobs sit round the
     /// wheel from it; a swatch starts again from its own colour (#1196).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1196"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1196"))
     func plusAndMinusGoOnFromTheHeldColour() {
         let (one, held) = SpaceColorWheel.dragged(["#F25E6B"], handle: 0, hue: 120, saturation: SpaceColorWheel.padSaturation(distance: 4),
                                                   wheel: .complimentary, held: nil)
@@ -342,5 +344,22 @@ struct SpaceColorPresetsTests {
         // A swatch pressed after the drag: the hex again, not the old place.
         let swatch = ["#6CBAD9"]
         #expect(abs(SpaceColorWheel.knobs(swatch, wheel: .complimentary, held: held)[0].distance - SpaceColorWheel.padDistance("#6CBAD9")) < 1e-9)
+    }
+
+    /// Arc's swatches have a faint dark rim and its row slides between pages (giladgd's recording, #2206).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2206"))
+    func swatchRowAsArcs() {
+        #expect(SpaceColorPresets.rim == .init(opacity: 0.1, width: 1.5))
+        // Pages sit one page and one gap apart, so the next one slides in behind the last swatch.
+        #expect(SpaceColorPresets.pagePitch == 265.5)
+        #expect(SpaceColorPresets.pageOffset(0) == 0)
+        #expect(SpaceColorPresets.pageOffset(2) == -531)
+        // The measured frames at 48 fps: 11 % after one, 55 % after three, 90 % after six, settled by twelve.
+        let frame = 1.0 / 48
+        #expect(abs(SpaceColorPresets.pageSlideProgress(frame) - 0.11) < 0.06)
+        #expect(abs(SpaceColorPresets.pageSlideProgress(3 * frame) - 0.55) < 0.08)
+        #expect(abs(SpaceColorPresets.pageSlideProgress(6 * frame) - 0.90) < 0.05)
+        #expect(SpaceColorPresets.pageSlideProgress(12 * frame) > 0.99)
+        #expect(SpaceColorPresets.pageSlideProgress(0) == 0)
     }
 }

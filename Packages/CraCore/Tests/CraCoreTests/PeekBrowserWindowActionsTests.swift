@@ -5,7 +5,7 @@ import Testing
 /// parks the Peek, which comes back with its tab (Arc 1.174.3, offline copy, 30 Nov 2026). Cra's Peek kept ⌃Tab off
 /// the browser window, as a Little Window does, and nothing happened (#1026).
 struct PeekBrowserWindowActionsTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1026"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1026"))
     func aPeekHandsTheRecentTabSwitcherToItsWindow() {
         for id in ["recentTab", "recentTabBackward", "recentTabAllSpaces", "recentTabAllSpacesBackward"] {
             #expect(PeekBrowserWindowActions.goesToBrowserWindow(id, isPeek: true), "\(id) in a Peek")

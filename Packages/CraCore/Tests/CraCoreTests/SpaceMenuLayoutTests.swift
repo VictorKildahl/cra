@@ -5,7 +5,7 @@ import Testing
 struct SpaceMenuLayoutTests {
     /// Arc 1.172.2's menu on a dock icon is the header's, item for item: no Edit Space…, Move
     /// Left or Move Right.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/339"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/339"))
     func dockShowsArcsWholeSpaceMenu() {
         #expect(SpaceMenuLayout.sections(spaceCount: 3) == [
             [.changeIcon, .rename, .editTheme, .setProfile, .searchEngine],
@@ -22,7 +22,7 @@ struct SpaceMenuLayoutTests {
     /// Change Profile, Delete Space and Manage Spaces… are off in its window: its pages load in
     /// one off-the-record context whatever profile it names, its tabs never move into a saved
     /// space (Export), and live folders aren't made there (#413).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/413"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/413"))
     func incognitoSpaceOffersNoProfile() {
         for count in [1, 3] {
             #expect(SpaceMenuLayout.sections(spaceCount: count, incognito: true) == [
@@ -109,7 +109,7 @@ struct SpaceMenuLayoutTests {
 
     /// From the dock on another space, Edit Theme Color…, Rename Space… and New Folder open that
     /// space first; Change Space Icon… points at the icon and the open space stays open.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/339"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/339"))
     func dockOpensTheSpaceForItsListAndHeader() {
         let switching: [SpaceMenuLayout.Item] = [.rename, .editTheme, .newFolder]
         for item in SpaceMenuLayout.sections(spaceCount: 1).flatMap({ $0 }) {
@@ -118,5 +118,15 @@ struct SpaceMenuLayoutTests {
             #expect(!SpaceMenuLayout.opensSpaceFirst(item, from: .header, spaceIsOpen: false), "\(item)")
             #expect(!SpaceMenuLayout.opensSpaceFirst(item, from: .library, spaceIsOpen: false), "\(item)")
         }
+    }
+
+    /// Discussion #1749: a space on Default picks its default container from its menu, right after Set Profile; a space
+    /// on a profile, or with no containers left, has no such row.
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1749"))
+    func aSpaceOnDefaultOffersADefaultContainer() {
+        #expect(SpaceMenuLayout.sections(spaceCount: 3, containers: true)[0]
+            == [.changeIcon, .rename, .editTheme, .setProfile, .defaultContainer, .searchEngine])
+        #expect(!SpaceMenuLayout.sections(spaceCount: 3)[0].contains(.defaultContainer))
+        #expect(!SpaceMenuLayout.sections(spaceCount: 3, incognito: true, containers: true).joined().contains(.defaultContainer))
     }
 }

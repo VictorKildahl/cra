@@ -1,0 +1,12 @@
+# promise: #2348
+# Settings ▸ Shortcuts shows every key of a five-key (hyper key) shortcut, ⌃⌥⇧⌘C, in its detail column's big key caps.
+# Before, the pane took only the first four keys and left out the C.
+budget rss=700 stalls50=10
+seed keybindings.json {"copyURL": [{"key": "c", "modifiers": 1966080}]}
+cra://open?url=${PAGE}?n=hyperkey
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?settingsShortcut=copyURL
+expect-log settings: Shortcuts on copyURL
+wait 1
+cra://debug?shortcutKeyCaps=hyper
+expect-log shortcut key caps hyper: ⌃ ⌥ ⇧ ⌘ C width=344$

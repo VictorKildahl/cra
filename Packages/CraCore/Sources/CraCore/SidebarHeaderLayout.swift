@@ -21,6 +21,25 @@ public enum SidebarHeaderLayout {
 
     public static func isNarrow(width: Double) -> Bool { width < narrowBelow }
 
+    /// What the title row carries after the toggle (or in its place when narrow).
+    public enum TitleRowButtons: Equatable {
+        /// The toggle alone (28 pt when narrow).
+        case toggleOnly
+        /// ← → ↻, or ← → ••• when narrow.
+        case navigation
+        /// A Developer Mode page's ← → ↻⌄ (#1544).
+        case developer
+    }
+
+    /// ← → ↻ stand in the title row only while the page has no bar of its own: with the toolbar hidden, a split's panes
+    /// still carry a bar each with ← → (↻ on the focused one), so the row keeps only the toggle, as with the toolbar
+    /// shown. The address field stays (Arc 1.177, offline over AX, 16 Dec 2026, #1796). A Developer Mode page keeps
+    /// its row whatever the toolbar does (#1544); in a split that row was not measured, and it stays.
+    public static func titleRowButtons(toolbarShown: Bool, splitShown: Bool, developerMode: Bool) -> TitleRowButtons {
+        if developerMode { return .developer }
+        return toolbarShown || splitShown ? .toggleOnly : .navigation
+    }
+
     /// A narrow sidebar's ← → ••• sit this far in, docked or floating, 2 pt nearer the edge than Arc's docked 6 pt, so
     /// the row stays put when the sidebar floats (#1472). From Victor's 2x capture of Arc's floating sidebar beside
     /// Cra's (9 Dec 2026, #1400) Arc's ← starts 3 pt right of Cra's. By eye, 3 and 4.5 pt in read too far right, 5 and
@@ -40,6 +59,16 @@ public enum SidebarHeaderLayout {
     /// same amount so it stays on the lights (#876). From @giladgd's pixel-aligned captures (#942, 1 px = 1 pt): the
     /// lights fill y 18..31, every box in Developer Mode's row (toggle, ← → ⌄) y 8..39, its glyph y 18..31 (#1730).
     public static let titleRowBoxRaise: Double = 1
+
+    /// The sidebar toggle's 32 pt box in a window, from the window's edge: its 18 pt glyph is then at 84–102 pt, where
+    /// Arc 1.178.2 draws it (centre 93.25, lights 20/43/66; docs/arc-reverse-engineering.md). Cra's box was at 79, the
+    /// glyph 2 pt right (#2206, measured at 2x on window captures and on @giladgd's pixel-aligned pair at 1x).
+    public static let toggleAfterLights: Double = 77
+
+    /// How far the toggle's glyph drops in its raised box (`titleRowBox`): half a point, so its ink centres on the
+    /// lights as Arc's does (Arc's glyph ink y 16.5–30.5 at 2x beside lights centred at 23.75; with the full 1 pt drop
+    /// Cra's sat at 17.5–31, half a point low, #2206).
+    public static let toggleGlyphDrop: Double = 0.5
 
     /// A title-row box's top (in a flipped header) for a box `height` tall on a row whose lights are centred at `centre`.
     public static func titleRowBox(centre: Double, height: Double) -> (y: Double, glyphDrop: Double) {
@@ -111,11 +140,11 @@ public enum SidebarMoreMenu {
     /// The rows, top to bottom. Reload and Toggle Sidebar (Arc 1.17x, 9 Nov 2026); on a Developer Mode page Force Reload
     /// ⇧⌘R and Clear Cookies between them (the reporter's Arc screenshot, Discussion #1336).
     public static func rows(developerMode: Bool) -> [Row] {
-        let reload = Row(action: "reload", title: "Reload", needsTab: true)
-        let toggle = Row(action: "toggleSidebar", title: "Toggle Sidebar", needsTab: false)
+        let reload = Row(action: "reload", title: L10n.tr("Reload"), needsTab: true)
+        let toggle = Row(action: "toggleSidebar", title: L10n.tr("Toggle Sidebar"), needsTab: false)
         guard developerMode else { return [reload, toggle] }
-        return [reload, Row(action: "hardReload", title: "Force Reload", needsTab: true),
-                Row(action: "clearCookies", title: "Clear Cookies", needsTab: true), toggle]
+        return [reload, Row(action: "hardReload", title: L10n.tr("Force Reload"), needsTab: true),
+                Row(action: "clearCookies", title: L10n.tr("Clear Cookies"), needsTab: true), toggle]
     }
 
     /// The panel's fill: black with 15 % of the theme's shadedDark, half the tooltip's 30 %

@@ -107,7 +107,7 @@ struct MCPAgentPresenceTests {
         #expect(words.text == "Claude Code is scrolling example.com" && words.waiting == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/579"))
     func wordsWaitingForTheHoldNeverComeOverTheTabTheUserGoesTo() {
         // The agent clicks in the tab in front and in another tab on the same site: the same words. Then it points in
         // the tab in front within the hold, and the user goes to the other tab before those words show.
@@ -124,7 +124,7 @@ struct MCPAgentPresenceTests {
         #expect(words.text == "Claude Code is pressing Enter" && words.due(at: 11.4) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/579"))
     func theAgentClosesTheTabInFrontThenStepsInTheTabNowInFront() {
         // Tests/mcp_agent.py: the agent clicked in its tab out of sight, then closed the tab in front, and its tab
         // came to the front. Its words came at once, 6 ms after "closing a tab": two slides within the hold.
@@ -152,7 +152,7 @@ struct MCPAgentPresenceTests {
         #expect(words.text == "Claude Code is clicking on example.com")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/862"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/862"))
     func theAgentStaysOnScreenWhileItThinks() {
         // Agents think 5–15 s between steps: by default the pill, cursor and row face outlast that.
         typealias Linger = MCPAgentPresence.Linger
@@ -168,7 +168,7 @@ struct MCPAgentPresenceTests {
         #expect(MCPAgentPresence.revealLimit > 0.5 && MCPAgentPresence.revealLimit < 2)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/579"))
     func onlyTheFaceForATabOutOfSight() {
         // The tab the user looks at: every step and Take Over.
         #expect(MCPAgentPresence.pillLook(tabWatched: true, opened: false) == .full)
@@ -179,7 +179,7 @@ struct MCPAgentPresenceTests {
         #expect(MCPAgentPresence.pillLook(tabWatched: true, opened: true) == .full)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/579"))
     func thePillFollowsTheTabInFrontAtOnce() {
         let agents = UUID(), mail = UUID(), notes = UUID()
         func look(_ shown: [UUID], before: [UUID], watched: Bool) -> MCPAgentPresence.PillLook? {
@@ -236,7 +236,7 @@ struct MCPAgentPresenceTests {
         var shows: String { "\(look.map { $0 == .full ? "full" : "face" } ?? "none"): \(words ?? "")" }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/579"))
     func aStepInATabOutOfSightLeavesThePillWholeOverTheAgentsTabInFront() {
         let agent = UUID(), inbox = UUID(), search = UUID()
         var pill = Pill(front: inbox)
@@ -250,7 +250,7 @@ struct MCPAgentPresenceTests {
         #expect(pill.step("Claude Code is scrolling example.com", by: agent, in: search) == "full: Claude Code is clicking “Send”")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/579"))
     func theAgentsOtherTabInFrontKeepsThePillWholeToo() {
         let agent = UUID(), inbox = UUID(), search = UUID()
         var pill = Pill(front: search)
@@ -263,7 +263,7 @@ struct MCPAgentPresenceTests {
         #expect(pill.step("Claude Code is clicking “Send”", by: agent, in: inbox) == "full: Claude Code is pressing Enter")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/579"))
     func onATabNoAgentWorksInThePillIsTheFaceAndAnAgentsTabMakesItWhole() {
         let agent = UUID(), inbox = UUID(), search = UUID(), news = UUID()
         var pill = Pill(front: news)
@@ -281,7 +281,7 @@ struct MCPAgentPresenceTests {
         #expect(pill.step("Claude Code is clicking “Send”", by: agent, in: inbox) == "face: Claude Code is clicking “Send”")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/579"))
     func withTwoAgentsThePillIsTheAgentsWhoseTabIsInFront() {
         let claude = UUID(), codex = UUID(), inbox = UUID(), search = UUID(), news = UUID()
         var pill = Pill(front: inbox)
@@ -305,7 +305,7 @@ struct MCPAgentPresenceTests {
         #expect(pill.tabs.shown?.session == codex)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/579"))
     func aTabIsTheAgentsForTheLingerAfterItsLastStepThere() {
         let agent = UUID(), inbox = UUID(), search = UUID()
         var pill = Pill(front: inbox)
@@ -322,10 +322,25 @@ struct MCPAgentPresenceTests {
         #expect(pill.go(to: inbox) == "face: Claude Code is clicking “Result”")
     }
 
+    @Test func clearingASessionDropsItsRecordedPillSteps() {
+        let s1 = UUID(), s2 = UUID(), t1 = UUID(), t2 = UUID()
+        func at(_ t: TimeInterval) -> Date { Date(timeIntervalSinceReferenceDate: t) }
+        var tabs = MCPAgentPresence.PillTabs<String>()
+        #expect(tabs.step(.init(session: s1, tab: t1, at: at(1), words: "A"), watched: [t1], linger: 10) == .full)
+        #expect(tabs.step(.init(session: s2, tab: t2, at: at(2), words: "B"), watched: [t1], linger: 10) == nil)
+        tabs.clear(session: s1)
+        #expect(tabs.shown == nil)
+        // Switching to s2's tab still surfaces s2's step cleanly.
+        let follow = tabs.follow(shown: [t2], before: [t1], watched: [t2], at: at(3), linger: 10)
+        #expect(follow?.look == .full && follow?.newStep?.session == s2)
+        tabs.removeTabs([t2])
+        #expect(tabs.shown == nil)
+    }
+
     /// Settings ▸ AI ▸ Agents ▸ "Show the pill only on pages the agent works in" on (Discussion #1123): a pill per tab the
     /// agent works in, drawn only while that tab is on screen; a page the agent doesn't work in shows nothing, and a
     /// step that names no tab has no pill. Off, #579's look above.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"), .bug("https://github.com/VictorKildahl/cra/discussions/1123"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/579"), .bug("https://github.com/crabrowser/cra/discussions/1123"))
     func aPillOnlyOverATabTheAgentWorksIn() {
         let pulls = UUID(), flights = UUID(), bank = UUID()
         // The agent works in two tabs; the user reads a third (their bank). On the bank: nothing at all. #579 put the
@@ -339,7 +354,7 @@ struct MCPAgentPresenceTests {
 
     /// ⌘. takes over only from the tab with the keys when its pill is drawn; on a page the agent doesn't work in it
     /// stops that page loading, as without an agent (#579 took over from any tab in the window).
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"), .bug("https://github.com/VictorKildahl/cra/discussions/1123"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/579"), .bug("https://github.com/crabrowser/cra/discussions/1123"))
     func theStopKeyTakesOverOnlyOnTheAgentsTab() {
         let agent = UUID(), bank = UUID()
         #expect(MCPAgentPresence.takeOverTab(focused: agent, drawn: [agent]) == agent)

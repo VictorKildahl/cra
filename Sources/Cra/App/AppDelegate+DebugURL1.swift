@@ -1,6 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// cra://debug, part 1 of 6 (AppDelegate.handleInternalURL runs them in order). One long case,
@@ -27,13 +27,27 @@ extension AppDelegate {
         // pinch scale and zoom level (GitHub #825: ⌘0 left a pinch in place).
         if let scale = dict["pageScale"] { main.debugPageScale(scale); return true }
         if dict["windowCoverage"] != nil {
-            CraLog.note(main.windowCoverageReadout())
-            // And its detail: frame, what is left in sight, the frames over it (#1043).
-            if let w = main.window { CraLog.note("window coverage detail: \(MainWindowController.coverageDetail(of: w))") }
+            if let w = main.window {
+                let snapshot = MainWindowController.coverageSnapshot(of: w)
+                CraLog.note("window coverage: \(snapshot.reading.summary)")
+                // And its detail: frame, what is left in sight, the frames over it (#1043).
+                CraLog.note("window coverage detail: \(snapshot.detail())")
+            } else {
+                CraLog.note(main.windowCoverageReadout())
+            }
             return true
         }
         if let mode = dict["coverWindow"] { main.debugCoverWindow(mode); return true }
         if let mode = dict["missionControl"] { main.debugMissionControl(mode); return true }
+        // littleDownload=<label>[&hover=1|0][&cancel=1] (#1928): the newest Little Window's download card, after the pointer
+        // goes over it or off it, or its ✕ is pressed.
+        if let label = dict["littleDownload"] {
+            guard let w = littleWindows.last else { CraLog.note("little download \(label): no Little Window"); return true }
+            if let hover = dict["hover"] { w.downloadCard.debugHover(hover == "1") }
+            let pressed = dict["cancel"] == "1" ? (w.downloadCard.debugPressCancel() ? " cancel pressed" : " no cancel") : ""
+            CraLog.note("little download \(label):\(pressed) \(w.downloadCard.readout(page: w.debugPageOnScreen))")
+            return true
+        }
         // littleBreakNextShow=hide|size: the next Little Window to come up leaves its page hidden or laid out at its
         // grow-in's start, as #848's white Little Window; littlePage=<label>: what Cra sees of the newest Little
         // Window's page (LittlePageHealth's verdict and PageProbe's line).
@@ -96,6 +110,50 @@ extension AppDelegate {
             CraLog.note("page click \(label): sent at \(Int(x)),\(Int(y)) hit=\(type(of: page))")
             return true
         }
+        // pageRightClick=<label>&x=<pt>&y=<pt>: a right press at that point of the front tab's page on Safari's engine (top
+        // left origin), handed to its web view as AppKit hands it one: WebKit opens the page's menu (#2209). Chromium's
+        // pages take theirs through cdp=Input.dispatchMouseEvent.
+        if let label = dict["pageRightClick"] {
+            guard let page = (main.currentBrowser as? WebKitBrowser)?.webView, let window = page.window else {
+                CraLog.note("page right click \(label): no page on Safari's engine")
+                return true
+            }
+            let x = Double(dict["x"] ?? "") ?? Double(page.bounds.midX)
+            let y = Double(dict["y"] ?? "") ?? Double(page.bounds.midY)
+            let at = page.convert(NSPoint(x: x, y: page.isFlipped ? y : Double(page.bounds.height) - y), to: nil)
+            if let e = NSEvent.mouseEvent(with: .rightMouseDown, location: at, modifierFlags: [],
+                                          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                          context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                page.rightMouseDown(with: e)
+            }
+            CraLog.note("page right click \(label): sent at \(Int(x)),\(Int(y))")
+            return true
+        }
+        // pagePointer=<label>&x=<pt>&y=<pt>: the pointer moved to that point of the front tab's page on Safari's engine (top
+        // left origin), handed to its web view as AppKit hands it the mouse's moves, so the page's events are the pointer's
+        // own (isTrusted), as no page script's are; Input.dispatchMouseEvent is Chromium's (#1771). WebKit takes a move only
+        // in the key window: "key=0" says the scenario left Cra behind. AppKit hands a move to the owner of the web view's
+        // tracking area (WKMouseTrackingObserver), not to the web view: WKWebView's mouseMoved(with:) is NSResponder's, which
+        // passes the move up the responder chain, so the page never saw it. "to=" names who took it, "first=" whether the
+        // web view had the keyboard.
+        if let label = dict["pagePointer"] {
+            guard let page = (main.currentBrowser as? WebKitBrowser)?.webView, let window = page.window else {
+                CraLog.note("page pointer \(label): no page on Safari's engine")
+                return true
+            }
+            let x = Double(dict["x"] ?? "") ?? Double(page.bounds.midX)
+            let y = Double(dict["y"] ?? "") ?? Double(page.bounds.midY)
+            let at = page.convert(NSPoint(x: x, y: page.isFlipped ? y : Double(page.bounds.height) - y), to: nil)
+            let moved = #selector(NSResponder.mouseMoved(with:))
+            let tracker = (page.trackingAreas.first { $0.options.contains(.mouseMoved) }?.owner as? NSObject).flatMap { $0.responds(to: moved) ? $0 : nil }
+            if let tracker, let e = NSEvent.mouseEvent(with: .mouseMoved, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                       windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) {
+                _ = tracker.perform(moved, with: e)
+            }
+            CraLog.note("page pointer \(label): moved to \(Int(x)),\(Int(y)) key=\(window.isKeyWindow ? 1 : 0)"
+                        + " first=\(window.firstResponder === page ? 1 : 0) to=\(tracker.map { NSStringFromClass(type(of: $0)) } ?? "none")")
+            return true
+        }
         // actionState=<extension id>: what the extension set on its toolbar action, as Cra's buttons show it
         // (chrome.action.setTitle, setBadgeText; GitHub #106).
         if let id = dict["actionState"] {
@@ -128,7 +186,7 @@ extension AppDelegate {
                 DarkWebsitesSetting.apply(store: store)
                 let everywhere = DarkWebsitesSetting.engineSupportsAdaptiveDark
                     ? String(DarkWebsitesSetting.plan(store.settings).dark && DarkWebsitesSetting.plan(store.settings).everywhere)
-                    : CraCEFRuntime.preference(DarkWebsites.pref, forProfile: nil) ?? "none"
+                    : CraEngineRuntime.preference(DarkWebsites.pref, forProfile: nil) ?? "none"
                 CraLog.note("dark websites setting: \(store.settings.darkenWebsites ? "on" : "off") pref=\(everywhere)")
             }
             return true
@@ -147,7 +205,7 @@ extension AppDelegate {
             return true
         }
         if let name = dict["chromePref"] {
-            CraLog.note("chrome pref \(name): " + (CraCEFRuntime.preference(name, forProfile: nil) ?? "none"))
+            CraLog.note("chrome pref \(name): " + (CraEngineRuntime.preference(name, forProfile: nil) ?? "none"))
             return true
         }
         if let v = dict["httpsOnly"] {
@@ -162,6 +220,11 @@ extension AppDelegate {
             CraLog.note("home page \(label): \(main.debugHomePage)")
             return true
         }
+        // homeSiteHover=<label> (#2110): "home site hover <label>: host@x,y=0|1 …", which of the page's sites show hover.
+        if let label = dict["homeSiteHover"] {
+            CraLog.note("home site hover \(label): \(main.debugHomeSiteHover)")
+            return true
+        }
         // commandPanelShown=<label>: whether the bar's panel is on screen, whatever the bar thinks (home-page-switch-to-
         // command-bar: it stayed over the page after a pick).
         if let label = dict["commandPanelShown"] {
@@ -170,9 +233,11 @@ extension AppDelegate {
                         + "attached=\(panel?.parent != nil ? 1 : 0) open=\(main.commandBar.isOpen ? 1 : 0) pageSearch=\(main.homePage.searching ? 1 : 0)")
             return true
         }
-        // newTabOpens=commandBar|homePage: Settings ▸ Tabs ▸ New tab opens, as its tiles set it.
+        // newTabOpens=commandBar|homePage|webPage[&address=…]: Settings ▸ General ▸ New tab opens, as its tiles set it, and
+        // Web Page's address field (#2008).
         if let raw = dict["newTabOpens"], let v = NewTabOpens(rawValue: raw) {
             store.settings.newTabOpens = v
+            if let address = dict["address"] { store.settings.newTabPageAddress = address }
             CraLog.note("new tab opens: \(v.rawValue)")
             return true
         }
@@ -219,7 +284,15 @@ extension AppDelegate {
         // homePageAddSite=<typed>[&name=<name>]: Add Website… with those typed in its fields.
         if let typed = dict["homePageAddSite"] {
             main.homeExtra(.addWebsite(url: typed, name: dict["name"] ?? ""))
-            CraLog.note("home page add site \(typed): pinned=\(store.settings.homePage.pinnedSites.map(\.host).joined(separator: ","))")
+            CraLog.note("home page add site \(typed): pinned=\(main.homeRow.pinned.map(\.host).joined(separator: ","))")
+            return true
+        }
+        // homePageSites=<label> (#1920): "home page sites <label>: tiles=<hosts> own=<0|1> shared=<hosts>", the row the
+        // page shows, whether the focused space has a row of its own, and the shared row (settings.json).
+        if let label = dict["homePageSites"] {
+            let tiles = main.homePage.sites.map(\.host).joined(separator: ",")
+            let shared = store.settings.homePage.pinnedSites.map(\.host).joined(separator: ",")
+            CraLog.note("home page sites \(label): tiles=\(tiles) own=\(main.focusedSpace.homeSites == nil ? 0 : 1) shared=\(shared)")
             return true
         }
         // homePageEditSite=<host>&url=<typed>[&name=<name>]: that card's Edit… saved with those typed.
@@ -261,6 +334,18 @@ extension AppDelegate {
         if let label = dict["homePageScope"] { CraLog.note("home page scope \(label): \(main.homePage.debugScope)"); return true }
         if let p = dict["homePageScroll"], let points = Int32(p) { CraLog.note("home page scroll \(p): \(main.homePage.debugScroll(points))"); return true }
         if let text = dict["homePageType"] { main.homePage.onType?(text); return true }
+        // newTabPaste=<text>: ⌘T, then <text> pasted where the keys are in the same turn, as a ⌘V pressed right after it is
+        // handled when Cra is busy. Logs what had the keys and how long ⌘T took to come back.
+        if let text = dict["newTabPaste"] {
+            let began = CACurrentMediaTime()
+            main.openCommandBar(.newTab)
+            let ms = Int(((CACurrentMediaTime() - began) * 1000).rounded())
+            let holder = main.openCommandPanel?.isVisible == true ? main.openCommandPanel : main.window
+            let editor = holder?.firstResponder as? NSTextView
+            editor?.insertText(text, replacementRange: editor?.selectedRange() ?? NSRange(location: 0, length: 0))
+            CraLog.note("new tab paste \(text): keys=\(editor?.isFieldEditor == true ? "field" : "none") after \(ms) ms")
+            return true
+        }
         if let host = dict["homePageTile"] {
             guard let site = main.homePage.sites.first(where: { $0.host == host }) else { CraLog.note("home page tile \(host): none"); return true }
             main.openHomeSite(site, modifiers: dict["command"] == "1" ? .command : [])
@@ -274,6 +359,14 @@ extension AppDelegate {
             return true
         }
         if let command = dict["toolbar"] { CraLog.note(main.shell.debugToolbar(command)); return true }
+        // windowCorners=<tl>,<tr>,<bl>,<br>|off (#2275): macOS 27's corners one by one for a window by a rounded screen
+        // corner, stood in on any macOS; off gives the window its own back.
+        if let v = dict["windowCorners"] {
+            let n = v.split(separator: ",").compactMap { Double($0) }.map { min(max($0, 0), 100) }
+            main.shell.debugWindowCorners = n.count == 4 ? WindowCorners(topLeft: n[0], topRight: n[1], bottomLeft: n[2], bottomRight: n[3]) : nil
+            CraLog.note("window corners: \(n.count == 4 ? v : "own")")
+            return true
+        }
         // toolbarColor=<label>: the colour the first pane's bar is painted in (#629).
         if let label = dict["toolbarColor"] { CraLog.note(main.shell.toolbarColorReadout(label)); return true }
         if let label = dict["toolbarHover"] { CraLog.note(main.shell.toolbarHoverReadout(label)); return true }
@@ -281,6 +374,63 @@ extension AppDelegate {
         if let label = dict["toolbarSiteControls"] { CraLog.note(main.shell.toolbarSiteControlsReadout(label)); return true }
         // findBar=<label>[&window=<n>]: that browser window's find bar (debugWindow), else the one in use's.
         if let label = dict["findBar"] { CraLog.note(debugWindow(dict).debugFindBar(label)); return true }
+        // findBarPlace=<label>: the find bar over or under the Peek in front, whether its own window
+        // shows, and who has the window's keyboard.
+        if let label = dict["findBarPlace"] { CraLog.note(debugWindow(dict).debugFindBarPlace(label)); return true }
+        // overlaysDrawn=<label> (#1927): "overlays drawn <label>: command=<…> find=<…> folder=<…> windows=<n>", where each
+        // overlay of the window is (drawn: in the browser window, window: a window of its own on screen, hidden), and
+        // how many overlay panels of Cra's are windows on screen.
+        if let label = dict["overlaysDrawn"] {
+            let main = debugWindow(dict)
+            func state(_ p: InWindowPanel?) -> String {
+                guard let p, p.isVisible else { return "hidden" }
+                return p.hosted ? "drawn" : "window"
+            }
+            let folder = FolderPreviewController.shared.preview?.window.flatMap { _ in FolderPreviewController.shared.preview?.inWindowPanel
+                ?? FolderPreviewController.shared.preview?.window as? InWindowPanel }
+            let onScreen = Set((CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
+                .compactMap { $0[kCGWindowNumber as String] as? Int })
+            // The find bar is drawn by its own host (PeekInWindowHost, #2137), not as an InWindowPanel.
+            let find = main.findPanel.map { p in !p.isVisible ? "hidden" : p.inWindowHost != nil ? "drawn" : "window" } ?? "hidden"
+            let windows = NSApp.windows.filter { ($0 is InWindowPanel || $0 is FindBarPanel) && onScreen.contains($0.windowNumber) }.count
+            CraLog.note("overlays drawn \(label): command=\(state(main.commandPanel)) find=\(find) "
+                + "folder=\(state(folder)) windows=\(windows)")
+            return true
+        }
+        // overlaysLeft=<label> (#2372): "overlays left <label>: shown=<n> orphaned=<n>", the overlays drawn in the browser
+        // window now, and how many of them have no panel any more, which nothing can hide.
+        if let label = dict["overlaysLeft"] {
+            let shown = debugWindow(dict).window?.contentView?.subviews.compactMap { $0 as? InWindowPanelHost }.filter { !$0.isHidden } ?? []
+            CraLog.note("overlays left \(label): shown=\(shown.count) orphaned=\(shown.filter { $0.panel == nil }.count)")
+            return true
+        }
+        // overlayGround=<label> (#2286): "overlay ground <label>: command=<…> folder=<…>", what each open overlay's material
+        // blurs: "within" the browser window (the page under it), "behind" its window, or "hidden" while it is closed.
+        if let label = dict["overlayGround"] {
+            let main = debugWindow(dict)
+            let command = main.commandPanel.isVisible ? main.commandHost.debugGround : "hidden"
+            let folder = FolderPreviewController.shared.preview.flatMap { $0.window == nil ? nil : $0.debugGround } ?? "hidden"
+            CraLog.note("overlay ground \(label): command=\(command) folder=\(folder)")
+            return true
+        }
+        // overlaysOverPeek=<label> (#1927, #2137): "overlays over peek <label>: peek=<drawn|window|none> command=<…> above=<0|1>
+        // keys=<bar|card|other>": whether the Peek in front is drawn in the window, the ⌘T bar is drawn over its card there,
+        // and which of them has the window's keyboard.
+        if let label = dict["overlaysOverPeek"] {
+            let main = debugWindow(dict)
+            let front = main.peeks.first { !$0.isParked && $0.window?.isVisible == true }
+            let card = (front?.window as? LittleWindow)?.host
+            let peek = front == nil ? "none" : card != nil ? "drawn" : "window"
+            let bar = main.commandPanel
+            let command = bar.map { !$0.isVisible ? "hidden" : $0.hosted ? "drawn" : "window" } ?? "hidden"
+            let above = command == "drawn" && bar?.host.flatMap { b in card.map { c in
+                b.superview != nil && b.superview === c.superview && (b.layer?.zPosition ?? 0) > (c.layer?.zPosition ?? 0) } } == true
+            let responder = main.window?.firstResponder as? NSView
+            let keys = bar?.host.map { responder?.isDescendant(of: $0) == true } == true ? "bar"
+                : card.map { responder?.isDescendant(of: $0) == true } == true ? "card" : "other"
+            CraLog.note("overlays over peek \(label): peek=\(peek) command=\(command) above=\(above ? 1 : 0) keys=\(keys)")
+            return true
+        }
         // findBarHit=<label>&dx=<pt>&dy=<pt>[&press=1]: what a click that far from the ✕'s centre (y down) hits in the bar,
         // pressed if press=1. findBarHover=<previous|next|close|none>: that button as the pointer over it shows it.
         if let label = dict["findBarHit"] {
@@ -289,12 +439,24 @@ extension AppDelegate {
             return true
         }
         if let name = dict["findBarHover"] { debugWindow(dict).debugFindBarHover(name); return true }
+        // findBarParts=<label>: what the bar shows after its field (nothing, notFound, count=1/27), its arrows' centres,
+        // the ✕'s, the empty field's text, border, shadow and the field's caret (location+length).
+        if let label = dict["findBarParts"] { CraLog.note(debugWindow(dict).debugFindBarParts(label)); return true }
+        // findBarLook=<label>: the bar's shadow (its panel's or its layer's), its window's pixel just inside the bottom
+        // leading corner (AA 00: nothing drawn outside the card) and the ↑ arrow's box (#1812).
+        if let label = dict["findBarLook"] { CraLog.note(debugWindow(dict).debugFindBarLook(label)); return true }
         // chromiumDialogs=1: the Chromium dialogs showing and where (#349); chromiumDialogs=<button>: that
         // read, then the button with that title pressed (#484).
         // chromiumDialogMove=x,y: the dialog showing moved there, as Chromium moved one off every screen on
         // Nightly's runner (its main display at the top left, Cra's window on the display below).
         if let p = dict["chromiumDialogMove"]?.split(separator: ",").compactMap({ Double($0) }), p.count == 2 {
             CraLog.note(ChromiumDialogs.move(to: NSPoint(x: p[0], y: p[1])))
+            return true
+        }
+        // chromiumDialogBubble=1: one of Chromium's windows shown as a dialog, then as a toolbar bubble, then moved
+        // (crash-chromium-dialog-bubble-ping-pong): "Chromium dialog bubble: depth=<n> framed=<0|1> bubble=<0|1>".
+        if dict["chromiumDialogBubble"] == "1" {
+            ChromiumDialogs.debugDialogTurnsBubble { CraLog.note($0) }
             return true
         }
         if let button = dict["chromiumDialogs"] {
@@ -335,6 +497,7 @@ extension AppDelegate {
         if let label = dict["rowTitle"], let part = dict["row"] { CraLog.note(main.rowTitleReadout(label, row: part)); return true }
         if let label = dict["fadedRows"] { CraLog.note(main.fadedRowsReadout(label)); return true }
         if let label = dict["fadedFavorites"] { CraLog.note(main.fadedFavoritesReadout(label)); return true }
+        if let label = dict["fadedFolders"] { CraLog.note(main.fadedFoldersReadout(label)); return true }
         // rowCloses=<label>: "row closes <label>: <address> minus "Close and Keep Pinned" | …", the button under the pointer
         // at each shown tab row's end (SidebarClose: minus keeps a pinned tab, xmark archives).
         if let label = dict["rowCloses"] { CraLog.note(main.rowClosesReadout(label)); return true }
@@ -344,15 +507,19 @@ extension AppDelegate {
         // and how many have a Chromium folder Cra keeps settings in (#1535; on from the start, Victor 14 Dec 2026).
         if let label = dict["containers"] {
             let folders = store.chromiumFolders.filter { $0.hasPrefix("Container ") }.count
-            CraLog.note("containers \(label): \(store.tabContainers.map(\.name).joined(separator: ",")) saved=\(store.document.tabContainers == nil ? 0 : 1) folders=\(folders)")
+            // A profile's container shows as <name>@<profile> (#2012).
+            let names = store.tabContainers.map { c in c.profileID == nil ? c.name : "\(c.name)@\(store.profileName(c.profileID))" }
+            CraLog.note("containers \(label): \(names.joined(separator: ",")) saved=\(store.document.tabContainers == nil ? 0 : 1) folders=\(folders)")
             return true
         }
+        // tabContainersEnabled=0|1: Settings ▸ Containers ▸ Use tab containers, off or on (#2047).
+        if let v = dict["tabContainersEnabled"] { store.settings.tabContainersEnabled = v == "1"; return true }
         // containerSpaces=<label>: each space in order, its profile, whether it offers containers and how many of its tabs are
-        // in one (Discussion #1749: a space uses a profile or containers, never both).
+        // in one (Discussion #1749; each profile's own since #2012).
         if let label = dict["containerSpaces"] {
             let rows = store.orderedSpaces.map { s in
                 "\(s.title) profile=\(store.profileName(s.profileID)) offers=\(store.offersContainers(space: s.id) ? 1 : 0) "
-                    + "containerTabs=\(store.containerTabs(inSpace: s.id).count)"
+                    + "containerTabs=\(store.allContainerTabs(inSpace: s.id).count)"
             }
             CraLog.note("container spaces \(label): \(rows.joined(separator: " | "))")
             return true
@@ -366,11 +533,38 @@ extension AppDelegate {
             CraLog.note("space profile \(store.space(sid)?.title ?? "?"): \(store.profileName(store.space(sid)?.profileID))")
             return true
         }
+        // spaceContainer=<container name>|none|?[&space=<title>]: the window's space (or that one) gets that default container,
+        // as its menu's Default Container ▸ does, then "space container <title>: <name>|none" (Discussion #1749).
+        if let name = dict["spaceContainer"] {
+            let sid = dict["space"].flatMap { t in store.orderedSpaces.first { $0.title == t }?.id } ?? main.focusedSpaceID
+            if name != "?" { store.setDefaultContainer(store.tabContainers.first { $0.name == name }?.id, forSpace: sid) }
+            let s = store.space(sid)
+            let current = SpaceContainerRule.defaultContainer(s?.defaultContainerID, spaceProfile: s?.profileID,
+                                                             incognito: store.isIncognito(space: sid), in: store.tabContainers,
+                                                             enabled: store.settings.tabContainersEnabled)
+            CraLog.note("space container \(s?.title ?? "?"): \(store.container(current)?.name ?? "none")")
+            return true
+        }
+        // addContainer=<name>&profile=<profile name>|Default: Settings ▸ Containers ▸ Add Container under that profile (#2012).
+        if let name = dict["addContainer"] {
+            let profile = dict["profile"].flatMap { n in store.profiles.first { $0.name == n } }
+            let c = store.addContainer(name: name, color: .purple, profileID: profile?.id)
+            CraLog.note("add container: \(c.name) profile=\(store.profileName(c.profileID))")
+            return true
+        }
         // clearContainerData=<container name>: Settings ▸ Containers ▸ Clear Data… for it (#1535).
         if let name = dict["clearContainerData"] {
             guard let c = store.tabContainers.first(where: { $0.name == name }) else { CraLog.note("clear container data: no \(name)"); return true }
             openContainerClearData(c.id)
             CraLog.note("clear container data: \(name)")
+            return true
+        }
+        // clearProfileData=<profile name>|Default: Settings ▸ Profiles ▸ Clear Browsing Data for it.
+        if let name = dict["clearProfileData"] {
+            let profile = store.profiles.first { $0.name == name }
+            guard profile != nil || name == "Default" else { CraLog.note("clear profile data: no \(name)"); return true }
+            openProfilePage(BrowsingDataClear.pageURL, profileID: profile?.id).showWindow(nil)
+            CraLog.note("clear profile data: \(name)")
             return true
         }
         // rowContainer=<label>&row=<text in its address>[&move=<container name>|none]: its tab container (#1535).
@@ -442,6 +636,13 @@ extension AppDelegate {
             CraLog.note("toast buttons \(label): \(main.toast.isShown && !main.toast.debugButtons.isEmpty ? main.toast.debugButtons : "none")")
             return true
         }
+        // toastSwipe=<way>&points=<n>: two fingers go that way (right, left, up, down) over the front window's toast, as a
+        // trackpad's scroll events (#1966); toastShown says whether it went.
+        if let way = dict["toastSwipe"] {
+            main.toast.debugSwipe(way, points: dict["points"].flatMap { Double($0) }.map { CGFloat($0) } ?? 40)
+            CraLog.note("toast swipe \(way): \(main.toast.isShown ? "up" : "gone")")
+            return true
+        }
         if let title = dict["toastPress"] { CraLog.note("toast press \(title): \(main.toast.debugPress(title) ? 1 : 0)"); return true }
         // toastShown=<label>: whether a toast is up in the front window (#543: a click leaves it up): "yes" or "no",
         // then, when up, a second line with its words ("yes '110%'", #856). Two lines, so both `yes$` and the words match.
@@ -470,7 +671,7 @@ extension AppDelegate {
         // queue as clickAt's click (#547); target=floating as for clickAt.
         if let g = dict["dragAt"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2,
            let d = dict["by"]?.split(separator: ",").compactMap({ Double($0) }), d.count == 2,
-           let w = dict["target"] == "floating" ? main.floatingSidebar?.panelWindow : main.window {
+           let w = dict["target"] == "floating" ? main.floatingSidebar?.contentRoot?.window : main.window {
             TestGesture.drag(from: NSPoint(x: g[0], y: w.frame.height - g[1]), by: NSPoint(x: d[0], y: -d[1]), in: w)
             return true
         }
@@ -481,9 +682,17 @@ extension AppDelegate {
         // target=floating: the sidebar sliding out at the edge, in its own panel (#424).
         if let g = dict["clickAt"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2,
            let w = dict["target"] == "little" ? littleWindows.last?.window
-                : dict["target"] == "floating" ? main.floatingSidebar?.panelWindow
+                : dict["target"] == "floating" ? main.floatingSidebar?.contentRoot?.window
                 : dict["target"] == "historyMenu" ? main.backForwardMenu.content?.window : main.window {
-            let point = NSPoint(x: g[0], y: w.frame.height - g[1])
+            // A Peek drawn in the browser window (PeekInWindow.swift) is clicked there, at the same point of its card.
+            let inCard = NSPoint(x: g[0], y: w.frame.height - g[1]), card = w, w = w.drawnIn
+            let point = w === card ? inCard : w.convertPoint(fromScreen: NSPoint(x: card.frame.minX + inCard.x, y: card.frame.minY + inCard.y))
+            // sideButton=back|forward, swipe=1: that button, or the swipe Logi Options+ posts for it, through the event queue.
+            if let b = dict["sideButton"] {
+                TestGesture.sideButton(back: b == "back", swipe: dict["swipe"] == "1", at: point, in: w)
+                CraLog.note("side button \(b) at \(Int(g[0])),\(Int(g[1])): sent as \(dict["swipe"] == "1" ? "a swipe" : "a button")")
+                return true
+            }
             if let b = dict["button"], let button = ["back": MouseButtonSpaceSwitch.back, "forward": MouseButtonSpaceSwitch.forward][b] {
                 let taken = TestGesture.otherMouseUp(at: point, in: w).map { main.mouseButtonSwitchesSpace(button, $0) } ?? false
                 CraLog.note("mouse \(b) at \(Int(g[0])),\(Int(g[1])): \(taken ? "switched space" : "passed on")")
@@ -511,10 +720,50 @@ extension AppDelegate {
             return true
         }
         if let st = dict["status"] { main.browserManager(statusMessage: st, tabID: nil); return true }
+        // statusSweep=<label>&links=<n>&step=<ms> (#1811): the pointer crossing n links one step apart, off each half a step
+        // before the next, the last one left under it; 600 ms after, "Cra link preview sweep <label>: appeared=<n> hid=<n>
+        // shown=yes|no", how often the preview came on screen and went during the sweep and whether it shows now.
+        if let label = dict["statusSweep"] {
+            let links = dict["links"].flatMap(Int.init) ?? 6, step = Double(dict["step"].flatMap(Int.init) ?? 40) / 1000
+            let target = main!
+            target.statusBubble?.resetCounts()
+            for i in 0..<links {
+                DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * step) {
+                    target.browserManager(statusMessage: "https://example.com/sweep/\(i + 1)", tabID: nil)
+                }
+                guard i < links - 1 else { continue }
+                DispatchQueue.main.asyncAfter(deadline: .now() + (Double(i) + 0.5) * step) {
+                    target.browserManager(statusMessage: "", tabID: nil)
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(links) * step + 0.6) {
+                CraLog.note(target.statusBubble?.sweepReadout(label) ?? "Cra link preview sweep \(label): none")
+            }
+            return true
+        }
         // linkPreview=<label>: what the link preview over the page shows (#689). linkPreviewKeys=<modifier
-        // bits>: keys pressed or let go, as a flagsChanged event through the app's event queue.
-        if let label = dict["linkPreview"] { CraLog.note(main.statusBubble?.readout(label) ?? "Cra link preview \(label): none"); return true }
-        if let bits = dict["linkPreviewKeys"].flatMap(UInt.init), let w = main.window {
+        // bits>: keys pressed or let go, as a flagsChanged event through the app's event queue. With target=little, the
+        // newest Little Window's or Peek's preview and window (#1771). linkPreviewPlace=<label>: which pane's page the
+        // preview sits on (#1771); with target=little, whether it sits at that window's page's bottom left.
+        let little = dict["target"] == "little"
+        if let label = dict["linkPreview"] {
+            let preview = little ? littleWindows.last?.linkPreview.view : main.statusBubble
+            CraLog.note(preview?.readout(label) ?? "Cra link preview \(label): none")
+            return true
+        }
+        // linkPreviewSize=<label>: whether the preview shows the whole address yet, whether it cuts the text short, and its
+        // capsule's width (LinkPreviewExpansion); target=little as above.
+        if let label = dict["linkPreviewSize"] {
+            let preview = little ? littleWindows.last?.linkPreview.view : main.statusBubble
+            CraLog.note(preview?.sizeReadout(label) ?? "Cra link preview size \(label): none")
+            return true
+        }
+        if let label = dict["linkPreviewPlace"] {
+            CraLog.note(little ? littleWindows.last?.linkPreview.placeReadout(label) ?? "Cra link preview place \(label): none"
+                               : main.linkPreviewPlaceReadout(label))
+            return true
+        }
+        if let bits = dict["linkPreviewKeys"].flatMap(UInt.init), let w = little ? littleWindows.last?.window : main.window {
             TestGesture.flags(NSEvent.ModifierFlags(rawValue: bits), in: w)
             return true
         }
@@ -522,7 +771,8 @@ extension AppDelegate {
         // (Turkish Q's ⌘- is "-",24,1048576), through the app's event queue (#212); the
         // characters are percent-encoded. zoomLevel logs the page's zoom. page=1 (devtools=1: its DevTools'): straight to the
         // current page, as the keyboard reaches a page that has it (a background copy has no key window);
-        // with target=little, the newest Little Window's or Peek's page (#402).
+        // with target=little, the newest Little Window's or Peek's page (#402). pressedAgo=<seconds>: a page=1 press that
+        // took that long to come (#2366).
         // appKey=<keyCode>: a key-down with no characters through the application's sendEvent:, the way a real key
         // comes in, to whatever has the keyboard (key=… goes to a window directly). #794: Eisu (102) and Kana (104).
         if let code = dict["appKey"].flatMap(UInt16.init), let w = NSApp.keyWindow {
@@ -534,6 +784,13 @@ extension AppDelegate {
             }
             return true
         }
+        // keyboardLayout=<input source id>: shortcuts match keys as on that layout (Hebrew types "א" on the T key, #2135);
+        // empty: the Mac's own again.
+        if let id = dict["keyboardLayout"] {
+            KeyboardLayoutCharacters.testLayout = id.isEmpty ? nil : id
+            CraLog.note("keyboard layout: \(id.isEmpty ? "the Mac's" : id), types t: \(KeyboardLayoutCharacters.types("t") ? 1 : 0)")
+            return true
+        }
         if let k = dict["key"]?.split(separator: ",", omittingEmptySubsequences: false), k.count == 3,
            let code = UInt16(k[1]), let mods = UInt(k[2]), let w = main.window {
             let flags = NSEvent.ModifierFlags(rawValue: mods)
@@ -541,25 +798,32 @@ extension AppDelegate {
                 let little = dict["target"] == "little" ? littleWindows.last : nil
                 guard let page = little != nil ? little?.browser : main.currentBrowser else { NSLog("Cra TestGesture: no page"); return true }
                 // target=videoSpace: the page is full screen in its own Space (MainWindowController+VideoSpaces).
-                let w = little?.window ?? (dict["target"] == "videoSpace" ? main.videoSpaceWindows.values.first?.window : nil) ?? w
+                let w = little?.window?.drawnIn ?? (dict["target"] == "videoSpace" ? main.videoSpaceWindows.values.first?.window : nil) ?? w
                 // devtools=1: the page's DevTools frontend has the keyboard (docked in the card, or its window).
+                // target=focused: send to whichever RenderWidgetHostViewCocoa already holds firstResponder (#2350).
                 let devTools = page.devToolsWindow
-                let roots: [NSView] = dict["devtools"] == "1"
+                let roots: [NSView] = dict["target"] == "focused" ? []
+                    : dict["devtools"] == "1"
                     ? [EmbeddedDevTools.holder(of: devTools).flatMap { $0.superview != nil ? $0 : nil } ?? devTools?.contentView].compactMap { $0 }
                     : [page.hostWindow?.contentView, page.containerView].compactMap { $0 }
                 TestGesture.pageKey(String(k[0]), keyCode: code, modifiers: flags, in: roots, window: w, fromKeyboard: dict["source"] == "keyboard",
-                                    throughApp: dict["app"] == "1")
+                                    throughApp: dict["app"] == "1", throughQueue: dict["queue"] == "1", label: dict["heard"],
+                                    pressedAgo: dict["pressedAgo"].flatMap(Double.init) ?? 0)
             } else {
                 // The ⌘T bar, while it is open, has the keyboard; target=find sends it to the find bar's panel.
                 // target=popup: an extension's popup has the keyboard, as after a click in it (#727).
                 // target=sheet: the sheet over the window has it, as a sheet that is up does (Escape on the install sheet, #998).
                 // target=iconPicker: the open icon picker's window, its search field having the keyboard.
+                // target=folderPreview: the open folder preview, its search field having the keyboard (#1879).
+                // target=settings: the Settings window has it, as when Settings is in front (#2021).
                 let target = dict["target"] == "popup" ? ExtensionPopupWindow.keyboardWindow
                     : dict["target"] == "iconPicker" ? IconPickerEscapeView.shownWindow
                     : dict["target"] == "find" ? main.debugFindPanel
                     : dict["target"] == "sheet" ? w.attachedSheet
-                    : dict["target"] == "floating" ? main.floatingSidebar?.panelWindow
+                    : dict["target"] == "floating" ? main.floatingSidebar?.contentRoot?.window
                     : dict["target"] == "key" ? NSApp.keyWindow
+                    : dict["target"] == "settings" ? settingsWindow
+                    : dict["target"] == "folderPreview" ? FolderPreviewController.shared.preview?.window
                     : dict["target"] == "littleFind" ? littleWindows.last?.finder.debugPanel : main.openCommandPanel
                 // source=keyboard: typed on the keyboard (source process 0), not posted by an app as a mouse driver does (#714).
                 TestGesture.key(String(k[0]), keyCode: code, modifiers: flags, in: target ?? w, fromKeyboard: dict["source"] == "keyboard")
@@ -595,14 +859,62 @@ extension AppDelegate {
             return true
         }
         // reopen=1: the reopen event a Dock click or a launcher (Raycast, `open -a`) sends Cra while it runs, once it has
-        // brought Cra forward (a scenario's `cover link`). Windows on screen stay as macOS put them.
-        if dict["reopen"] == "1" { _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true); return true }
+        // brought Cra forward (a scenario's `cover link`). The window with the keyboard comes in front. &behind=1 first
+        // sends that window behind the others, as a Raycast hotkey left it behind the other app's (#1789).
+        if dict["reopen"] == "1" {
+            if dict["behind"] == "1", let key = NSApp.keyWindow {
+                key.orderBack(nil)
+                CraLog.note("reopen: the window with the keyboard sent behind")
+            }
+            // &via=delegate: sent to NSApp's delegate, whoever it is, as AppKit sends a Dock click (#2069: once Chrome's
+            // AppController took the delegate, a Dock click with no window open brought nothing back).
+            if dict["via"] == "delegate" {
+                CraLog.note("reopen: sent to \(ChromeAppController.delegateName)")
+                _ = NSApp.delegate?.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: NSApp.windows.contains(where: \.isVisible))
+                return true
+            }
+            _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
+            return true
+        }
+        // dockMenu=<label>: the Dock icon's menu as AppKit gets it, from NSApp's delegate whoever it is, with each item
+        // enabled or not once validated (#2069: Chrome's AppController, holding the delegate, greyed New Window and New
+        // Incognito Window).
+        if let label = dict["dockMenu"] {
+            let owner = ChromeAppController.delegateName
+            guard let menu = NSApp.delegate?.applicationDockMenu?(NSApp) else {
+                CraLog.note("dock menu \(label): none from \(owner)")
+                return true
+            }
+            menu.update()
+            let items = menu.items.filter { !$0.isSeparatorItem }.map { "\($0.title)=\($0.isEnabled ? "on" : "off")" }
+            CraLog.note("dock menu \(label): \(items.joined(separator: ", ")) from \(owner)")
+            return true
+        }
+        // launchShimmer=replay: the shimmer a launch plays up each browser window (#2207), again over the first one, for a
+        // recording of it on a window already on screen.
+        if dict["launchShimmer"] == "replay" {
+            if let window = mainWindows.first?.window { LaunchShimmerPanel.play(over: window, name: "main0 replay") }
+            return true
+        }
+        // appDelegate=<label>: the class of NSApp's delegate, Cra.AppDelegate unless Chrome's AppController took it (#2069);
+        // &ask=1 first asks for Chrome's controller as Chrome's code does when an installed site's window opens.
+        if let label = dict["appDelegate"] {
+            let asked = dict["ask"] == "1" ? ", after asking: \(ChromeAppController.askAsChromeDoes())" : ""
+            CraLog.note("app delegate \(label): \(ChromeAppController.delegateName)\(asked)")
+            return true
+        }
+        // pasteMatchStyle=<label> (#2333): who answers Edit ▸ Paste and Match Style for the browser window's focused view
+        // and whether the row is on: Cra's AppDelegate while it is NSApp's delegate, nobody once Chrome's AppController took it.
+        if let label = dict["pasteMatchStyle"] {
+            CraLog.note("paste match style \(label): \(pasteMatchStyleAnswer(in: debugWindow(dict).window))")
+            return true
+        }
         // secureInput=<label>: whether macOS Secure Input is on (it is for one app at a time, and it stops
         // every other app's global shortcuts), whether Chromium holds it for a page's password field, and
         // whether Cra is the app in front (#511).
         if let label = dict["secureInput"] {
-            let held = CraCEFRuntime.responds(to: NSSelectorFromString("holdsSecureInput"))
-                ? (CraCEFRuntime.holdsSecureInput ? "1" : "0") : "?"
+            let held = CraEngineRuntime.responds(to: NSSelectorFromString("holdsSecureInput"))
+                ? (CraEngineRuntime.holdsSecureInput ? "1" : "0") : "?"
             CraLog.note("secure input \(label): system=\(IsSecureEventInputEnabled() ? 1 : 0) held=\(held) "
                 + "active=\(NSApp.isActive ? 1 : 0)")
             return true
@@ -610,8 +922,11 @@ extension AppDelegate {
         // keys=<label>: which window has the keyboard and what in it takes typed keys (#424).
         if let label = dict["keys"] {
             let key = NSApp.keyWindow
-            let kind = key == nil ? "none" : key === main.window ? "window"
-                : key === main.floatingSidebar?.panelWindow ? "floating sidebar" : "other"
+            // With the sidebar drawn in the window (CRA_FLAGS=sidebar=window) its fields are in the browser window: what
+            // takes the keys there is the sidebar's when it is in the sidebar's host.
+            let inSidebar = key === main.window && (key?.firstResponder as? NSView)?.floatingSidebarPanel != nil
+            let kind = key == nil ? "none" : inSidebar || key === main.floatingSidebar?.panelWindow ? "floating sidebar"
+                : key === main.window ? "window" : "other"
             let to = key?.firstResponder.map { NSStringFromClass(type(of: $0)) } ?? "nothing"
             CraLog.note("keys \(label): \(kind), to \(to)\(NSApp.isActive ? "" : " (Cra inactive)")")
             return true
@@ -648,6 +963,7 @@ extension AppDelegate {
         // autoArchiveToast=on|off: Settings ▸ Tabs ▸ "Show a toast when tabs are archived" switched (#1422).
         if let v = dict["autoArchiveToast"] { store.settings.autoArchiveToast = v == "on"; return true }
         // revealToolbarAtOnce=on|off: Settings ▸ Design ▸ Pages ▸ "Show the toolbar without waiting" switched.
+        if let v = dict["autoHideToolbar"] { store.settings.autoHideToolbar = v == "on"; return true }
         if let v = dict["revealToolbarAtOnce"] { store.settings.revealToolbarAtOnce = v == "on"; return true }
         // memberName=<name>: the name chosen for the member card, empty for macOS's (Discussion #1585).
         if let v = dict["memberName"] { store.settings.memberName = v.isEmpty ? nil : v; return true }
@@ -676,6 +992,9 @@ extension AppDelegate {
         // pageMarginSetting=<points>: Settings ▸ Pages ▸ Margin moved to that value, as the slider does (Ideas #366).
         if let v = dict["pageMarginSetting"].flatMap(Double.init) { store.settings.pageMargin = v; return true }
         if let v = dict["liquidGlassSidebarControls"] { store.settings.liquidGlassSidebarControls = v == "on"; return true }
+        // glassStyle=tinted|clear, selectedTabGlow=off|soft|full: Settings ▸ Design ▸ Sidebar's Glass style and Selected tab glow.
+        if let v = dict["glassStyle"].flatMap(GlassStyle.init(rawValue:)) { store.settings.glassStyle = v; return true }
+        if let v = dict["selectedTabGlow"].flatMap(SelectedTabGlow.init(rawValue:)) { store.settings.selectedTabGlow = v; return true }
         if let v = dict["sidebarGlassActiveOnly"] { store.settings.sidebarGlassActiveOnly = v == "on"; return true }
         if let value = dict["sidebarGlassOpacity"].flatMap(Double.init) {
             store.settings.sidebarGlassOpacity = AppSettings.clampedSidebarGlassOpacity(value)
@@ -687,12 +1006,20 @@ extension AppDelegate {
         }
         // edgeToEdgeSetting=on|off: Settings ▸ General ▸ Pages ▸ Edge to edge (#1521's slimmest split gap).
         if let v = dict["edgeToEdgeSetting"] { store.settings.edgeToEdgeContent = v == "on"; return true }
+        // edgeToEdgeRoundedCorners=on|off: Settings ▸ General ▸ Pages ▸ Rounded corners switched (#582).
+        if let v = dict["edgeToEdgeRoundedCorners"] { store.settings.edgeToEdgeRoundedCorners = v == "on"; return true }
         // translucentSidebar=on|off: Settings ▸ Tabs ▸ "Translucent sidebar" switched (Ideas #366).
         if let v = dict["translucentSidebar"] { store.settings.translucentSidebar = v == "on"; return true }
         // sidebarFollowsPage=on|off: Settings ▸ Tabs ▸ "Sidebar follows the page" switched (PageTint).
         if let v = dict["sidebarFollowsPage"] { store.settings.sidebarFollowsPage = v == "on"; return true }
         // reduceTransparency=on|off|system: stands in for System Settings ▸ Accessibility ▸ Display ▸ Reduce transparency.
         if let v = dict["reduceTransparency"] { ReduceTransparency.shared.force(v == "system" ? nil : v == "on"); return true }
+        // intro=skip: Escape pressed during the first launch intro (#1877).
+        if let v = dict["intro"] {
+            guard let intro = main.importIntro else { CraLog.note("first launch intro: none playing"); return true }
+            if v == "skip" { intro.skip() }
+            return true
+        }
         // reduceMotion=on|off|system: stands in for System Settings ▸ Accessibility ▸ Display ▸ Reduce motion.
         if let v = dict["reduceMotion"] { ReduceMotion.force(v == "system" ? nil : v == "on"); return true }
         // nowPlayingTint=arc|theme: Settings ▸ Tabs ▸ "Player in the space's colour" switched (Ideas #366).
@@ -740,6 +1067,15 @@ extension AppDelegate {
         }
         // spaceHeaderLook=<label>: "space header look <label>: name=<x> box= chevron= fill= more= field=", the shown
         // space's header as drawn (SpaceHeaderView.debugLook).
+        // favoritesScale=<label> (#1919): "favorites scale <label>: tile=<height> icon=<side> name=<points>", the shown
+        // space's first favorite tile, its icon and the space's name, which a Text size past Arc's grows.
+        if let label = dict["favoritesScale"] {
+            let tile = ViewSnapshot.find("FavoriteTileView", in: main.window) as? FavoriteTileView
+            let header = ViewSnapshot.find("SpaceHeaderView", in: main.window) as? SpaceHeaderView
+            CraLog.note(String(format: "favorites scale %@: tile=%g icon=%g name=%g", label, tile?.frame.height ?? 0,
+                               tile?.debugIconSide ?? 0, header?.debugNameSize ?? 0))
+            return true
+        }
         if let label = dict["spaceHeaderLook"] {
             let look = (ViewSnapshot.find("SpaceHeaderView", in: main.window) as? SpaceHeaderView)?.debugLook ?? "none"
             CraLog.note("space header look \(label): \(look)")
@@ -802,6 +1138,12 @@ extension AppDelegate {
             CraLog.note("favorites grid \(label): \(FavoritesGridView.debugGrid(ui: main.sidebarUI) ?? "none")")
             return true
         }
+        // favoritesIcons=<label>: "favorites icons <label>: pixels=<on>/<n> off=<px>", whether the shown favorites' icons sit
+        // on whole device pixels at their cells' middles (#1763).
+        if let label = dict["favoritesIcons"] {
+            CraLog.note("favorites icons \(label): \(FavoritesGridView.debugIcons(ui: main.sidebarUI) ?? "none")")
+            return true
+        }
         // stretchLastFavoritesRowOn=1|0: Settings ▸ Tabs ▸ "Stretch the last row of favorites" switched (Discussions #1456).
         if let v = dict["stretchLastFavoritesRowOn"] { store.settings.stretchLastFavoritesRow = v == "1"; return true }
         // favoritesLastRow=<label>: "favorites last row <label>: tiles=<n> tile=<w>x<h>", the shown favorites' last row.
@@ -818,6 +1160,11 @@ extension AppDelegate {
             CraLog.note("space dock ink \(label): \(SpaceDockView.debugInk(ui: main.sidebarUI) ?? "none")")
             return true
         }
+        // spaceDockDrag=<cell>,<dx> | release: a held, dragged space in the dock, then layout passes (#1764).
+        if let arg = dict["spaceDockDrag"] {
+            CraLog.note("space dock drag: \(SpaceDockView.debugDrag(ui: main.sidebarUI, arg) ?? "none")")
+            return true
+        }
         if let label = dict["spaceDock"] {
             CraLog.note("space dock \(label): \(SpaceDockView.debugLine(ui: main.sidebarUI) ?? "none")")
             return true
@@ -825,8 +1172,12 @@ extension AppDelegate {
         // folderCardsOn=1|0: Settings ▸ Tabs ▸ "Open folders on cards" switched (#971). folderCards=<label>: "folder
         // cards <label>: <folder> L<level> x,y wxh | … rows: <row>+<inset>, …", the cards as drawn in the shown list.
         if let v = dict["folderCardsOn"] { store.settings.folderCards = v == "1"; return true }
+        // tabColorsOn=1|0: Settings ▸ Design ▸ Sidebar ▸ "Tab colors" switched (#2178).
+        if let v = dict["tabColorsOn"] { store.settings.tabColors = v == "1"; return true }
         // optionShiftClickInGroupOn=1|0: Settings ▸ Links ▸ "⌥⇧-click opens tab in group" switched.
         if let v = dict["optionShiftClickInGroupOn"] { store.settings.optionShiftClickOpensTabInGroup = v == "1"; return true }
+        // linksStayInPinnedFoldersOn=1|0: Settings ▸ Links ▸ "Keep links in pinned folders" switched.
+        if let v = dict["linksStayInPinnedFoldersOn"] { store.settings.linksStayInPinnedFolders = v == "1"; return true }
         // groupCommandClickedLinksOn=1|0: Settings ▸ Links ▸ "Group links you ⌘-click" switched.
         if let v = dict["groupCommandClickedLinksOn"] { store.settings.groupCommandClickedLinks = v == "1"; return true }
         // newTabsAtTopOn=1|0: Settings ▸ Tabs ▸ "New tabs at the top" switched.
@@ -874,12 +1225,13 @@ extension AppDelegate {
             CraLog.note("today clear \(label): " + SpaceListView.debugTodayClear(ui: main.sidebarUI))
             return true
         }
+        // press=down holds the button, and press=cancel releases outside without archiving.
         if let label = dict["clickTodayClear"] {
-            let clicked = SpaceListView.debugClickTodayClear(ui: main.sidebarUI)
+            let clicked = SpaceListView.debugClickTodayClear(ui: main.sidebarUI, press: dict["press"])
             CraLog.note("today clear click \(label): \(clicked ? "posted" : "missing")")
             return true
         }
-        // todayClearLook=<label>[&hover=1|0]: "today clear look <label>: arrow=0|1 ink=rest|primary tip=<text> keys=<keys>
+        // todayClearLook=<label>[&hover=1|0]: "today clear look <label>: arrow=0|1 ink=rest|primary|pressed tip=<text> keys=<keys>
         // arrowInk=rest|primary", the shown space's ↓ Clear as drawn, the pointer put on it or off it first.
         if let label = dict["todayClearLook"] {
             let look = SpaceListView.debugTodayClearLook(ui: main.sidebarUI, hover: dict["hover"].map { $0 == "1" })
@@ -927,6 +1279,24 @@ extension AppDelegate {
             CraLog.note("group auto color \(label): \(GroupAutoColorService.shared.readout(store: store))")
             return true
         }
+        // engineGroups=<label>: "engine groups <label>: handler=yes Research color=orange in=today[0] tabs=Fixture a,Fixture b
+        // | …", whether the engine tells of its tab groups, then each group an extension made there that the sidebar shows,
+        // or "none" (EngineTabGroups.readout).
+        if let label = dict["engineGroups"] {
+            CraLog.note("engine groups \(label): \(EngineTabGroups.shared.readout())")
+            return true
+        }
+        // engineGroup=<id>&title=<text>&color=<0-8>&tabs=<text in an address>,…: the engine's group <id> as the bridge's tab
+        // group handler sends it after a change, with the tab whose address holds each text, in that order; no tabs, the
+        // group closed. A scenario reaches EngineTabGroups with it on an engine without the handler.
+        if let id = dict["engineGroup"] {
+            let all = store.allTabs()
+            let tabs = (dict["tabs"] ?? "").split(separator: ",").compactMap { part in all.first { $0.tab?.url.contains(part) == true }?.id }
+            EngineTabGroups.shared.changed(id, EngineTabGroup.Event(title: dict["title"] ?? "", color: dict["color"].flatMap(Int.init) ?? 0,
+                                                                    tabs: tabs))
+            CraLog.note("engine group \(id): \(tabs.count) tabs")
+            return true
+        }
         // groupColorPicker=<label>[&enter=<hex>][&type=<hex>][&recent=<n>][&back=1]: "group color picker <label>:
         // Project color=#12A5A8 recent=#12A5A8,#A0B020 ring=#12A5A8 x=#12A5A8 focus=none", the ring's picker open
         // beside a group, after a hex entered in it, one typed without Return, or the n-th color under Recent clicked;
@@ -966,8 +1336,12 @@ extension AppDelegate {
             }
             return true
         }
-        // gmailPreview=<unread>: the Gmail favorite's preview card for a sample inbox.
-        if let n = dict["gmailPreview"].flatMap(Int.init), let w = main.window { FavoritePreviewCard.shared.demoGmail(unread: n, in: w); return true }
+        // gmailPreview=<unread>: the Gmail favorite's preview card for a sample inbox. With previewOn=sidebar it hangs from
+        // the floating sidebar's panel, as a favorite's card does while the sidebar is out (#2157).
+        if let n = dict["gmailPreview"].flatMap(Int.init), let w = main.window {
+            let host = dict["previewOn"] == "sidebar" ? main.floatingSidebar?.contentRoot?.window ?? w : w
+            FavoritePreviewCard.shared.demoGmail(unread: n, in: host); return true
+        }
         // calendarPreview=1: the Calendar favorite's card for a sample day (a call in 90 s).
         if dict["calendarPreview"] != nil, let w = main.window { FavoritePreviewCard.shared.demoCalendar(in: w); return true }
         // outlookPreview=mail|calendar|signedOut&unread=<n>: an Outlook favorite's card; notionCalendarPreview=1: Notion Calendar's.
@@ -1014,7 +1388,8 @@ extension AppDelegate {
         // PR scenario: persist the checkbox across relaunch, and read the real panel.
         if let value = dict["pullRequestPreviews"] { store.settings.pullRequestPreviews = value == "1"; return true }
         if let label = dict["previewShown"] {
-            CraLog.note("preview card \(label): \(FavoritePreviewCard.shared.isShown ? "shown" : "none")"); return true
+            let on = FavoritePreviewCard.shared.hostWindow.map { $0 === main.floatingSidebar?.contentRoot?.window ? " on the floating sidebar" : " on the window" } ?? ""
+            CraLog.note("preview card \(label): \(FavoritePreviewCard.shared.isShown ? "shown" : "none")\(on)"); return true
         }
         // previewFill=<label>[&out=<png>]: "preview card fill <label>: #RRGGBB", the shown card's background as drawn,
         // and the card saved there (#992).
@@ -1086,7 +1461,8 @@ extension AppDelegate {
         // zapHover=<cell>|-1, zapUnzap=<cell>, zapPress=this|related|cancel: the Zap shelf and
         // its popover without the pointer; each logs "zap shelf: cells=… hint=…".
         if dict["zapHover"] != nil || dict["zapUnzap"] != nil || dict["zapPress"] != nil {
-            main.debugZapShelf(hover: dict["zapHover"].flatMap(Int.init), unzap: dict["zapUnzap"].flatMap(Int.init), press: dict["zapPress"])
+            // The editor's page: a tab's, or a Peek's (a Boost opened from Library ▸ Boosts).
+            (BoostEditorController.shared.tools ?? main.boostTools).debugZapShelf(hover: dict["zapHover"].flatMap(Int.init), unzap: dict["zapUnzap"].flatMap(Int.init), press: dict["zapPress"])
             return true
         }
         return false
@@ -1105,8 +1481,8 @@ extension AppDelegate {
         }
     }
 
-    /// Chromium puts its frames under the page's view. On CEF the compositor and input
-    /// view move into the card separately, leaving the browser's empty container behind.
+    /// Chromium puts its frames under the page's view, which the engine puts in the card
+    /// whole (its container view).
     private func pageDrawingReadout(for id: UUID?) -> String {
         guard let id, let runtime = main.browsers.runtime(for: id), let window = main.window,
               let pane = main.browsers.paneHost?(id), pane.window === window else { return "inCard=0 drawn=0" }

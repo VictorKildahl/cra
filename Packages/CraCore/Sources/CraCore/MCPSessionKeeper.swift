@@ -226,12 +226,44 @@ public struct MCPSessionKeeper {
         return due
     }
 
+    /// Evicts idle kept sessions (no open connections) older than `olderThan` under memory pressure,
+    /// oldest `lastUsed` first, skipping sessions where `canEvict` returns false.
+    public mutating func evictIdleKept(olderThan: TimeInterval, now: Date, limit: Int? = nil, canEvict: (UUID) -> Bool) -> [UUID] {
+        var evicted = expireDue(now: now)
+        var remaining = kept.compactMap { owner, entry -> (owner: UUID, lastUsed: Date)? in
+            guard connected[owner] == nil,
+                  now.timeIntervalSince(entry.lastUsed) >= olderThan,
+                  canEvict(owner) else { return nil }
+            return (owner, entry.lastUsed)
+        }
+        remaining.sort { lhs, rhs in
+            if lhs.lastUsed != rhs.lastUsed { return lhs.lastUsed < rhs.lastUsed }
+            return lhs.owner.uuidString < rhs.owner.uuidString
+        }
+        let targets = limit.map { Array(remaining.prefix(max(0, $0))) } ?? remaining
+        for target in targets {
+            end(target.owner)
+            evicted.append(target.owner)
+        }
+        return evicted
+    }
+
     /// Forgets the session at once (the user stopped it between two commands).
     public mutating func end(_ owner: UUID) {
         if let key = keys.removeValue(forKey: owner) { owners.removeValue(forKey: key) }
         kept.removeValue(forKey: owner)
         connected.removeValue(forKey: owner)
         lastActivity.removeValue(forKey: owner)
+    }
+
+    /// Ends all kept idle sessions matching `predicate` and returns their owner UUIDs.
+    public mutating func endAll(matching predicate: (SessionKey) -> Bool) -> [UUID] {
+        let targets = kept.keys.filter { owner in
+            guard connected[owner] == nil, let key = keys[owner] else { return false }
+            return predicate(key)
+        }
+        for owner in targets { end(owner) }
+        return targets
     }
 
     public mutating func removeAll() {
@@ -297,6 +329,17 @@ public struct MCPSessionKeeper {
 
     /// Whether a session is kept without a connection.
     public func isKept(_ owner: UUID) -> Bool { kept[owner] != nil }
+
+    /// The named CLI session (`--session`) associated with `owner`, or `nil` for unnamed/default sessions.
+    public func sessionName(for owner: UUID) -> String? {
+        guard let session = keys[owner]?.session, !session.isEmpty else { return nil }
+        return session
+    }
+
+    /// The caller-scoped session key associated with `owner`, or `nil` when unnamed/unregistered.
+    public func sessionKey(for owner: UUID) -> SessionKey? {
+        keys[owner]
+    }
 
     /// Whether any session is kept: its pages keep their logs though no agent is connected.
     public var isHolding: Bool { !kept.isEmpty }

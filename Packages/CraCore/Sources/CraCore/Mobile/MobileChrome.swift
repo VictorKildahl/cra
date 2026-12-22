@@ -53,10 +53,22 @@ public enum MobileSearchSheet {
     public static let incognitoLabelledWidth: CGFloat = 130
     /// The gap between the incognito word and the mask.
     public static let incognitoLabelGap: CGFloat = 6.7
+    /// The word's width beside the mask: its own, or what `incognitoLabelledWidth` leaves for a longer translation,
+    /// which is drawn smaller instead of losing its first letters (#240).
+    public static func incognitoWordWidth(_ natural: CGFloat, maskWidth: CGFloat) -> CGFloat {
+        min(natural, incognitoLabelledWidth - maskWidth - incognitoLabelGap)
+    }
 
     public static func openFieldFrame(width: CGFloat, sideInsets: (left: CGFloat, right: CGFloat)) -> CGRect {
         CGRect(x: sideInsets.left + fieldSideInset, y: topInset,
                width: width - sideInsets.left - sideInsets.right - 2 * fieldSideInset, height: fieldHeight)
+    }
+
+    /// The suggestion rows under the field, `top` down: across the sheet, less its side insets, so on the closed Duo
+    /// they keep to the left of the status column as the field does (#1926; they ran under the clock and a live activity).
+    public static func listFrame(width: CGFloat, top: CGFloat, rows: Int, sideInsets: (left: CGFloat, right: CGFloat)) -> CGRect {
+        CGRect(x: sideInsets.left, y: top, width: max(0, width - sideInsets.left - sideInsets.right),
+               height: CGFloat(rows) * rowHeight)
     }
 
     /// The sheet's height above the keyboard: 302 pt, whatever is typed.

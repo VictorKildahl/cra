@@ -26,7 +26,7 @@ wait 1.5
 cra://debug?peeks=left
 expect-log Cra peeks left: hidden \S+n=peek$
 cra://debug?peekShown=left
-expect-log Cra peek shown left: veiled=0 alpha=1\.00 scale=1\.000
+expect-log Cra peek shown left: veiled=0 alpha=1\.00 inset=0\.0,0\.0
 
 # Back on the pinned tab: the same Peek, over the page faded behind it.
 cra://action/previousTab
@@ -34,7 +34,7 @@ wait 1
 cra://debug?peeks=back
 expect-log Cra peeks back: shown \S+n=peek$
 cra://debug?peekShown=back
-expect-log Cra peek shown back: veiled=1 alpha=0\.28
+expect-log Cra peek shown back: veiled=1 alpha=0\.30
 # Arc leaves the sidebar to the sidebar: a click on another row opens that tab and the Peek waits.
 # Only the page area around the card catches the click that closes it.
 cra://debug?peekCatcher=back

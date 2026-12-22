@@ -17,23 +17,28 @@ struct StartpageSearchTests {
         #expect(ChromiumSearchEngine(templateURLData: engine.templateURLData) == engine)
     }
 
+    /// Cra's own engines after the built-in ones, Bing, Brave, Kagi and Ecosia among them where the profile's list lacks them.
+    static let crasOwn = ["bing.com", "search.brave.com", "kagi.com", "ecosia.org", "startpage.com"]
+
     @Test func settingsOffersStartpageAfterTheBuiltInEngines() {
         let builtIn = [E.google, E.duck]
         let list = ChromiumSearchEngine.settingsChoices(builtIn: builtIn, current: E.google)
-        #expect(list.map(\.keyword) == ["google.com", "duckduckgo.com", "startpage.com"])
+        #expect(list.map(\.keyword) == ["google.com", "duckduckgo.com"] + Self.crasOwn)
         // Picked, it stays in its place rather than being put first as an unknown current engine.
         let picked = ChromiumSearchEngine.settingsChoices(builtIn: builtIn, current: ChromiumSearchEngine(.startpage))
-        #expect(picked.map(\.keyword) == ["google.com", "duckduckgo.com", "startpage.com"])
-        // An engine the menu doesn't otherwise have (Kagi from an older setting) still leads it.
-        let kagi = ChromiumSearchEngine.settingsChoices(builtIn: builtIn, current: ChromiumSearchEngine(.kagi))
-        #expect(kagi.map(\.keyword) == ["kagi.com", "google.com", "duckduckgo.com", "startpage.com"])
+        #expect(picked.map(\.keyword) == ["google.com", "duckduckgo.com"] + Self.crasOwn)
+        // An engine the menu doesn't otherwise have (one from an older Cra setting, or one Chromium found) still leads it.
+        let found = ChromiumSearchEngine(name: "Qwant", keyword: "qwant.com", url: "https://www.qwant.com/?q={searchTerms}")
+        let first = ChromiumSearchEngine.settingsChoices(builtIn: builtIn, current: found)
+        #expect(first.map(\.keyword) == ["qwant.com", "google.com", "duckduckgo.com"] + Self.crasOwn)
     }
 
     @Test func aStartpageTheUserAddedIsNotOfferedTwice() {
         let own = ChromiumSearchEngine(id: 40, name: "SP", keyword: "sp", url: "https://startpage.com/do/search?q={searchTerms}",
                                        prepopulateID: 0, safeForAutoreplace: false, isActive: 0)
-        #expect(ChromiumSearchEngine.settingsChoices(builtIn: [E.google, own], current: E.google).map(\.keyword) == ["google.com", "sp"])
-        #expect(ChromiumSearchEngine.spaceChoices(among: [E.google, own]).map(\.keyword) == ["google.com", "sp"])
+        let rest = ["duckduckgo.com", "bing.com", "search.brave.com", "kagi.com", "ecosia.org"]
+        #expect(ChromiumSearchEngine.settingsChoices(builtIn: [E.google, own], current: E.google).map(\.keyword) == ["google.com", "sp"] + rest)
+        #expect(ChromiumSearchEngine.spaceChoices(among: [E.google, own]).map(\.keyword) == ["google.com", "sp"] + rest)
     }
 
     @Test func aSpaceCanSearchStartpageInAProfileWithoutIt() {

@@ -7,7 +7,7 @@ import Testing
 struct PageViewInsetsTests {
     /// The debugger infobar, 40 pt, above a page in a 1000×700 Chrome window: Chromium sets the
     /// view to (0, 0, 1000, 660) in an unflipped superview and (0, 40, 1000, 660) in a flipped one.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/241"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/241"))
     func readsTheBarAboveThePageInEitherSuperview() {
         let client = CGSize(width: 1000, height: 700)
         let bar = PageViewInsets(top: 40, left: 0, bottom: 0, right: 0)
@@ -17,7 +17,7 @@ struct PageViewInsetsTests {
 
     /// The card's web area is the size the page's compositor fills, not always the Chrome window's
     /// (a frozen card while panes animate): the view stays under the bar, not one bar-height low.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/241"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/241"))
     func placesTheViewBelowTheBarInTheCard() {
         let bar = PageViewInsets(top: 40, left: 0, bottom: 0, right: 0)
         let area = CGRect(x: 0, y: 0, width: 800, height: 600)
@@ -43,7 +43,7 @@ struct PageViewInsetsTests {
     }
 
     /// Frames that aren't Chromium's layout of this window are ignored: bigger than the client
-    /// area, outside it, or empty (CEF's 10 pt window before the first layout).
+    /// area, outside it, or empty (a 10 pt window before the first layout, as CEF's was).
     @Test func ignoresFramesThatDoNotFit() {
         let client = CGSize(width: 1000, height: 700)
         #expect(PageViewInsets(chromiumFrame: CGRect(x: 0, y: 0, width: 1000, height: 800), superviewFlipped: false, clientSize: client) == nil)

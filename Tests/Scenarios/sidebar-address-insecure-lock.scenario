@@ -2,7 +2,7 @@
 # With the toolbar hidden, an http page off this Mac reads behind Arc's red crossed-out lock in the sidebar's URL field
 # (giladgd's captures of Arc in #942): the lock's middle where the magnifier's is, 17.5 pt in, on the address's line,
 # in the developer bar's red, the address from 34 pt. A click on the lock does nothing; this Mac's own http addresses
-# keep the address alone from 12 pt. ${WATCHED} is the fixture server under a public-looking name. The decision is
+# keep the address alone from 13 pt. ${WATCHED} is the fixture server under a public-looking name. The decision is
 # CraCore SidebarAddressField.reads (SidebarAddressFieldTests).
 budget rss=600 stalls50=10
 arg --host-resolver-rules=MAP watch.example 127.0.0.1
@@ -21,5 +21,5 @@ cra://open?url=${PAGE}?n=onmac
 expect-log GET /page.html\?n=onmac
 wait 2
 cra://debug?urlFieldEdit=lock
-expect-log url field lock: lock=- textX=12$
+expect-log url field lock: lock=- textX=13$
 reject-log fault:

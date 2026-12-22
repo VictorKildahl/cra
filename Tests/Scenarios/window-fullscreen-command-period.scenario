@@ -1,0 +1,42 @@
+# promise: #1955
+# ⌘. is not Esc to the window's full screen: macOS sends it as Cancel (cancelOperation:), and with the user's own
+# shortcut on it (Next Recent Tab here) the hint "⎋ again to exit fullscreen" came up over the page.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+# The reporter moved ⌘. from Stop Loading, its default, to Next Recent Tab.
+seed keybindings.json {"recentTab":[{"key":".","modifiers":1048576}],"stop":[]}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/features.html?n=one
+expect-log GET /features.html\?n=one
+cra://open?url=${ORIGIN}/features.html?n=two
+expect-log GET /features.html\?n=two
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?clickAt=760,500
+wait 1
+cra://debug?fullscreen=1
+wait 3
+cra://debug?windowState=user
+expect-log window state user: main0 fullscreen=1
+
+# The page has the keyboard, as after reading it: ⌘. goes to the page first, not straight to the menu bar.
+cra://debug?clickAt=760,500
+wait 1
+cra://debug?key=.,47,1048576&page=1&queue=1
+wait 1
+cra://debug?switcher=state
+# The user's shortcut ran: Next Recent Tab went back to the tab before.
+cra://debug?selectedTab=recent
+expect-log selected tab recent: \S+n=one$
+cra://debug?clickAt=760,500
+wait 1
+cra://debug?key=.,47,1048576&page=1&queue=1
+wait 2
+expect-log page key: ⌘\. reported as Esc, kept as ⌘\.
+cra://debug?windowState=period
+expect-log window state period: main0 fullscreen=1
+reject-log window notice: ⎋ again
+reject-log window escape: leaves full screen

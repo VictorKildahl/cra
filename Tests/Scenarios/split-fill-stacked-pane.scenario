@@ -1,0 +1,55 @@
+# Add Split View's empty pane moved into a stack by the split menu's Layout, then filled from the command bar with a
+# closed tab ("Restore") or an open one ("Switch to Tab"): the tab takes the empty pane's place in its stack. It got a
+# line of its own at the end instead; a typed address was right, loading in the pane itself.
+budget rss=1100 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "splitStacks": true}
+
+cra://debug?windowSize=1400x900
+cra://open?url=${PAGE}?n=closed
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/closeTab
+wait 1
+cra://open?url=${PAGE}?n=open
+wait 1
+cra://open?url=${PAGE}?n=second
+wait 1
+cra://open?url=${PAGE}?n=first
+wait 1
+cra://action/addSplitView
+wait 1
+cra://debug?commandBarPick=n=second
+expect-log command bar pick n=second: tab
+wait 1.5
+
+# One on the left at full height, the second over the empty pane on the right: the closed tab goes below the second.
+cra://action/addSplitView
+wait 1
+cra://debug?splitLayout=mainLeft&pane=n=first
+expect-log splitLayout: mainLeft$
+wait 1
+cra://debug?commandBarRows=closed
+expect-log Cra command bar rows closed: open=1 .*archived:\S*n=closed
+cra://debug?commandBarPick=n=closed
+expect-log command bar pick n=closed: other
+wait 1.5
+cra://debug?split=closed
+expect-log split closed: panes=\S*n=first \| \S*n=second \| \S*n=closed selected=\S*n=closed
+cra://debug?paneFrames=closed
+expect-log pane frames closed: stacks 0,0,\d+x\d+ \| (\d+),0,(\d+)x\d+ \| \1,\d+,\2x\d+ columns=- rows=-$
+
+# Four in a grid, the last one empty: the open tab takes that corner.
+cra://action/addSplitView
+wait 1
+cra://debug?splitLayout=grid
+expect-log splitLayout: grid$
+wait 1
+cra://debug?commandBarRows=open
+expect-log Cra command bar rows open: open=1 .*tab:\S*n=open
+cra://debug?commandBarPick=n=open
+expect-log command bar pick n=open: tab
+wait 1.5
+cra://debug?split=open
+expect-log split open: panes=\S*n=first \| \S*n=second \| \S*n=closed \| \S*n=open selected=\S*n=open
+cra://debug?paneFrames=open
+expect-log pane frames open: stacks 0,0,(\d+)x\d+ \| 0,\d+,\1x\d+ \| (\d+),0,(\d+)x\d+ \| \2,\d+,\3x\d+ columns=- rows=-$

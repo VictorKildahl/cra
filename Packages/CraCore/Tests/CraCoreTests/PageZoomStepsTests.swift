@@ -12,7 +12,7 @@ import Testing
         return seen
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/856"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/856"))
     func zoomGoesThroughChromesStepsAsInArc() {
         // Arc 1.174.3: two Zoom Ins from 100 % show 110 % then 125 %; three Zoom Outs from there end at 90 %.
         #expect(walk(2, zoomIn: true) == ["110%", "125%"])
@@ -21,7 +21,7 @@ import Testing
         #expect(walk(10, zoomIn: true) == ["110%", "125%", "150%", "175%", "200%", "250%", "300%", "400%", "500%", "end"])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/856"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/856"))
     func aLevelBetweenStepsGoesToTheNearestStepPastIt() {
         // Cra's old half-level steps (120 %, 109.5 %) and a pinch-free odd level land on Chrome's next step.
         #expect(PageZoomSteps.label(level: PageZoomSteps.next(from: 1.0, zoomIn: true)!) == "125%")      // 120 % → 125 %

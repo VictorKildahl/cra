@@ -57,13 +57,10 @@ struct PerfProcessSampler {
         var mib = [CTL_KERN, KERN_PROCARGS2, pid]
         var size = 0
         guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > 0 else { return nil }
-        var buffer = [UInt8](repeating: 0, count: size)
-        guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0 else { return nil }
-        for arg in buffer.prefix(size).split(separator: 0) {
-            let s = String(decoding: arg, as: UTF8.self)
-            if s.hasPrefix(prefix) { return String(s.dropFirst(prefix.count)) }
+        return withUnsafeTemporaryAllocation(byteCount: size, alignment: MemoryLayout<Int32>.alignment) { buffer in
+            guard sysctl(&mib, 3, buffer.baseAddress, &size, nil, 0) == 0 else { return nil }
+            return ProcessArguments.value(prefix, in: UnsafeRawBufferPointer(rebasing: buffer.prefix(size)))
         }
-        return nil
     }
 
     /// Chromium's audio service, the utility process that plays and records sound (#286).
@@ -89,6 +86,8 @@ struct PerfProcessSampler {
 
 /// The Mac as a whole: CPU over the last interval, memory pressure, heat, Low Power Mode, free disk.
 struct PerfSystemSampler {
+    // Each call to mach_host_self adds a send right reference
+    private static let host = mach_host_self()
     private var previousTicks: [UInt64]?
     private var freeDisk: (bytes: Int64?, at: UInt64) = (nil, 0)
 
@@ -127,7 +126,7 @@ struct PerfSystemSampler {
         var info = host_cpu_load_info()
         var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)
         let r = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &count) }
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics(Self.host, HOST_CPU_LOAD_INFO, $0, &count) }
         }
         guard r == KERN_SUCCESS else { return nil }
         let t = info.cpu_ticks

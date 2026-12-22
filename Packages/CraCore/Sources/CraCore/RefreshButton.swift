@@ -84,6 +84,15 @@ public enum RefreshButton {
         }
     }
 
+    /// ↻ ⇄ ✕: the old glyph shrinks to `swapScale` as it fades while the new one grows from it as it fades in, both at
+    /// once, over `swapDuration` on an ease-out. giladgd's Arc 1.177 recording (16 Dec 2026, 43 fps): ↻ to ✕ is 58 %
+    /// done 34 ms in, 84 % at 57 ms, 91 % at 81 ms and settled by about 150 ms. Cra's 90 ms ease-in-out, fitted to
+    /// Arc 1.170, was over before Arc's had properly begun (#1733).
+    public static let swapDuration: TimeInterval = 0.15
+    public static let swapScale: Double = 0.7
+    /// The swap's timing curve, as cubic Bézier control points x1, y1, x2, y2 (CSS's ease-out).
+    public static let swapCurve: [Double] = [0, 0, 0.58, 1]
+
     /// One spin is a full turn on a spring, as in the capture (35 fps, Arc 1.17x): the turn is complete about 0.17 s in,
     /// swings a little past it and has settled by about 0.35 s.
     public static let spinDamping: Double = 0.7

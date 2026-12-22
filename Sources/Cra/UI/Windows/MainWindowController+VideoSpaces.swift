@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// Settings ▸ Advanced ▸ "Full-screen videos in their own Space" (FullscreenVideoSpaces, Discord #ideas 9 Dec 2026, not
@@ -118,10 +118,10 @@ private struct VideoSpaceStandIn: View {
     let exit: () -> Void
 
     var body: some View {
-        PageStandInCard(symbol: "play.rectangle.fill", title: "Playing in full screen",
-                        message: "This video has its own Space. Swipe left or right with three fingers, or press ⌃← or ⌃→, to go between them.") {
-            DialogButton(title: "Exit Full Screen", key: "", enabled: true, style: .secondary, action: exit)
-            DialogButton(title: "Go to Video", key: "", enabled: true, style: .accent, action: goToVideo)
+        PageStandInCard(symbol: "play.rectangle.fill", title: L10n.tr("Playing in full screen"),
+                        message: L10n.tr("This video has its own Space. Swipe left or right with three fingers, or press ⌃← or ⌃→, to go between them.")) {
+            DialogButton(title: L10n.tr("Exit Full Screen"), key: "", enabled: true, style: .secondary, action: exit)
+            DialogButton(title: L10n.tr("Go to Video"), key: "", enabled: true, style: .accent, action: goToVideo)
         }
     }
 }

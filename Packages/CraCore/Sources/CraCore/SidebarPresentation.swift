@@ -10,6 +10,10 @@ import Foundation
 ///
 /// Only a blank window holds it: with New tab opens ▸ Home Page the window with no tab shows the home page, and the
 /// sidebar hides there as over a page (GitHub #1569).
+///
+/// Toggle Sidebar (⌘S) always hides it: hidden that way in a window with no tab, it goes in as over a page instead of
+/// coming straight back out, which read as ⌘S doing nothing (GitHub #2297). The hold stays for the window becoming
+/// empty: the last tab closing, a space with nothing selected, a relaunch.
 public struct SidebarPresentation: Equatable, Sendable {
     public enum Mode: Equatable, Sendable {
         /// Beside the page.
@@ -33,10 +37,12 @@ public struct SidebarPresentation: Equatable, Sendable {
     ///     then, and the window's edge brings it out over the page (`FloatingSidebarGeometry.mayReveal`, #315).
     ///   - homePageFillsWindow: the window with no tab shows the home page (`HomePage.fillsEmptyWindow`), so it isn't
     ///     blank (#1569).
+    ///   - hiddenByToggle: Toggle Sidebar hid it while the window had no tab, and the window has had none since (#2297).
     public init(sidebarVisible: Bool, hasSelectedTab: Bool, folderPreviewOpen: Bool = false, pageFullscreen: Bool = false,
-                homePageFillsWindow: Bool = false) {
+                homePageFillsWindow: Bool = false, hiddenByToggle: Bool = false) {
         // A page in full screen has a tab, so it is never the empty window held open.
-        mode = pageFullscreen ? .hidden : sidebarVisible ? .docked : hasSelectedTab || homePageFillsWindow ? .hidden : .heldOpen
+        mode = pageFullscreen ? .hidden : sidebarVisible ? .docked
+            : hasSelectedTab || homePageFillsWindow || hiddenByToggle ? .hidden : .heldOpen
         mayRetract = mode != .heldOpen && !folderPreviewOpen
     }
 }

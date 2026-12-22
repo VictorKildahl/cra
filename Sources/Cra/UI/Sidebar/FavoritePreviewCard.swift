@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// Arc's Previews card beside a Gmail, Google Calendar, Linear, Notion, Figma or Confluence
@@ -121,10 +121,21 @@ final class FavoritePreviewCard {
         p.close(animated: animated)
     }
 
+    /// Whether the card hangs from this window, the floating sidebar's: it belongs to the sidebar then, as a folder's
+    /// preview does, and keeps it out while the pointer is on the card (#2157).
+    func hangs(from host: NSWindow?) -> Bool { host != nil && panel?.parent === host }
+
+    /// The window it hangs from went away (the floating sidebar went in): the card goes with it, not back with the
+    /// next reveal (#2157).
+    func hostGoesAway(_ host: NSWindow?) {
+        guard hangs(from: host) else { return }
+        dismiss(animated: false)
+    }
+
     // MARK: Content
 
     private func fetchMail(_ feed: String, profilePath: String?, for tile: NSView) {
-        CraCEFRuntime.fetchURL(feed, headers: nil, profilePath: profilePath) { status, _, _, body in
+        CraEngineRuntime.fetchURL(feed, headers: nil, profilePath: profilePath) { status, _, _, body in
             MainActor.assumeIsolated {
                 // Arc shows its "exhale" card whenever it has no unread mail to list, signed out
                 // included (seen on a space with no Google sign-in, 7 Nov 2026).
@@ -201,7 +212,7 @@ final class FavoritePreviewCard {
             if state.signedOut || state.inbox == nil {
                 // Arc's MailPreviewLoginView line; Cra's button opens the favorite to sign in there.
                 guard state.signedOut else { return nil }
-                return AnyView(SignInCard(text: "Sign in to your Email to see messages at a glance.") { [weak self] in self?.open(target.favorite) })
+                return AnyView(SignInCard(text: L10n.tr("Sign in to your Email to see messages at a glance.")) { [weak self] in self?.open(target.favorite) })
             }
             return AnyView(GmailPreviewView(inbox: state.inbox!, now: Date(), open: { [weak self] in self?.open($0) },
                                             compose: { [weak self] in OutlookPreview.composeURL(for: target.favorite).map { self?.open($0) } }))
@@ -239,9 +250,9 @@ final class FavoritePreviewCard {
         let m = NSMenu()
         m.autoenablesItems = false
         MenuItems.add(m, CalendarPreview.lastFetch(calendarState(target)?.fetched, now: Date()), enabled: false) {}
-        MenuItems.add(m, "Refresh") { [weak self] in self?.refreshCalendar(target) }
+        MenuItems.add(m, L10n.tr("Refresh")) { [weak self] in self?.refreshCalendar(target) }
         m.addItem(.separator())
-        MenuItems.add(m, SidebarTabPreview.card(for: target.favorite)?.turnOffTitle ?? "Disable Live Calendar") { [weak self] in
+        MenuItems.add(m, SidebarTabPreview.card(for: target.favorite)?.turnOffTitle ?? L10n.tr("Disable Live Calendar")) { [weak self] in
             self?.dismiss(animated: false)
             target.turnOff()
         }
@@ -287,6 +298,8 @@ final class FavoritePreviewCard {
     // MARK: Testing
 
     var isShown: Bool { panel != nil }
+    /// The window the shown card hangs from: the floating sidebar's panel while it's out, or the browser window.
+    var hostWindow: NSWindow? { panel?.parent }
 
     /// cra://debug?gmailPreview=<unread>: the card for a sample inbox where Arc's 264 pt sidebar
     /// has its fourth favorite tile.
@@ -430,18 +443,39 @@ final class MeetingReminder {
         let view = AnyView(MeetingReminderView(event: meeting, now: Date(),
                                                join: { [weak self] in self?.close(); LiveCalendarClient.shared.dismiss(meeting); join(url) },
                                                dismiss: { [weak self] in self?.close(); LiveCalendarClient.shared.dismiss(meeting) }))
-        if step == .update, let panel { panel.replace(view); return }
+        if step == .update, let panel {
+            panel.replace(view)
+            Self.hang(panel, beside: tile, in: window)
+            return
+        }
         close()
         let p = PreviewPanel(content: view)
-        let t = window.convertToScreen(tile.convert(tile.bounds, to: nil))
-        p.place(cardTopLeft: NSPoint(x: window.sidebarSide.cardMinX(beside: t, gap: -4, width: p.cardFrame.width), y: t.minY + 3.5))
-        window.addChildWindow(p, ordered: .above)
+        Self.hang(p, beside: tile, in: window)
         p.open()
         panel = p
         shown = CalendarPreview.key(meeting)
         owner = tile
         opened += 1
-        CraLog.note("meeting link shown: \(meeting.title)")
+        // Never the meeting's title or link: the user's own calendar, which went out with Export Diagnostics (#2303).
+        CraLog.note("meeting link shown")
+    }
+
+    /// The card beside `tile`, on the window the tile is in now. The tile goes from the docked sidebar into the
+    /// floating one and back (⌘S, the pointer at the edge), each its own window: a card left on the other window
+    /// hung where the tile had been, or hid with the floating sidebar and stayed hidden (#1983).
+    private static func hang(_ panel: PreviewPanel, beside tile: NSView, in window: NSWindow) {
+        let t = window.convertToScreen(tile.convert(tile.bounds, to: nil))
+        panel.place(cardTopLeft: NSPoint(x: window.sidebarSide.cardMinX(beside: t, gap: -4, width: panel.cardFrame.width), y: t.minY + 3.5))
+        guard panel.parent !== window else { return }
+        panel.parent?.removeChildWindow(panel)
+        window.addChildWindow(panel, ordered: .above)
+        panel.order(.above, relativeTo: window.windowNumber)
+    }
+
+    /// The tile that put the card up went into another window: the card follows it now, not at the next tick.
+    func tileMoved(_ tile: NSView, refresh: () -> Void) {
+        guard owner === tile, panel != nil else { return }
+        refresh()
     }
 
     func close() {
@@ -453,6 +487,17 @@ final class MeetingReminder {
 
     /// cra://debug?meetingCard (#758): "shown=<0|1> visible=<0|1> opened=<n>", n the cards put up so far.
     var debugState: String { "shown=\(shown == nil ? 0 : 1) visible=\(panel?.isVisible == true ? 1 : 0) opened=\(opened)" }
+    /// " card=<minX>…<maxX> tile=<minX>…<maxX> window=<minX>…<maxX> beside=<0|1>" in screen points, after debugState's line,
+    /// while a card is up (#1983).
+    var debugPlace: String {
+        guard let panel, let tile = owner, let window = tile.window else { return "" }
+        let c = panel.cardFrame, t = window.convertToScreen(tile.convert(tile.bounds, to: nil)), w = window.frame
+        func r(_ a: CGFloat, _ b: CGFloat) -> String { "\(Int(a.rounded()))…\(Int(b.rounded()))" }
+        // Beside: the card hangs on the tile's window, the tile is inside it and the card starts where Arc's does beside it.
+        let beside = panel.parent === window && t.minX >= w.minX - 0.5 && t.maxX <= w.maxX + 0.5
+            && abs(c.minX - window.sidebarSide.cardMinX(beside: t, gap: -4, width: c.width)) <= 1
+        return " card=\(r(c.minX, c.maxX)) tile=\(r(t.minX, t.maxX)) window=\(r(w.minX, w.maxX)) beside=\(beside ? 1 : 0)"
+    }
     private var opened = 0
 }
 
@@ -464,8 +509,8 @@ private struct MeetingReminderView: View {
 
     private var when: String {
         let s = Int(event.start.timeIntervalSince(now))
-        if s <= 0 { return "Now · " + CalendarPreview.timeRange(event) }
-        return "In \(max(1, Int(ceil(Double(s) / 60)))) min · " + CalendarPreview.timeRange(event)
+        if s <= 0 { return L10n.tr("Now · \(CalendarPreview.timeRange(event))") }
+        return L10n.tr("In \(max(1, Int(ceil(Double(s) / 60)))) min · \(CalendarPreview.timeRange(event))")
     }
 
     var body: some View {
@@ -476,7 +521,7 @@ private struct MeetingReminderView: View {
                     Text(when).font(.system(size: 11)).foregroundStyle(CardStyle.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                Text("Join").font(.system(size: 12, weight: .semibold))
+                Text(L10n.tr("Join")).font(.system(size: 12, weight: .semibold))
                     .padding(.horizontal, 12).padding(.vertical, 5)
                     .background(Capsule().fill(CalendarPreviewView.nowColor))
                     .foregroundStyle(.black.opacity(0.85))
@@ -486,7 +531,7 @@ private struct MeetingReminderView: View {
                 Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(CardStyle.secondary)
                     .frame(width: 18, height: 18).contentShape(Rectangle())
                     .onTapGesture(perform: dismiss)
-                    .accessibilityLabel("Dismiss")
+                    .accessibilityLabel(L10n.tr("Dismiss"))
                     .accessibilityAddTraits(.isButton)
             }
             .padding(.horizontal, FavoritePreviewMetrics.inset).padding(.vertical, 10)
@@ -583,7 +628,7 @@ private struct SignInCard: View {
         CardStyle.card(
             VStack(spacing: 8) {
                 Text(text).font(.system(size: 13)).multilineTextAlignment(.center).foregroundStyle(CardStyle.muted)
-                Button("Sign In", action: signIn).buttonStyle(.borderedProminent).controlSize(.small)
+                Button(L10n.tr("Sign In"), action: signIn).buttonStyle(.borderedProminent).controlSize(.small)
             }
             .padding(.vertical, 14).padding(.horizontal, 16)
             .frame(width: FavoritePreviewMetrics.width))
@@ -656,7 +701,7 @@ private struct GmailPreviewView: View {
                         }
                     }
                 }
-                RoundButton(symbol: "plus", label: "New Email") { _ in compose() }
+                RoundButton(symbol: "plus", label: L10n.tr("New Email")) { _ in compose() }
                     .padding(FavoritePreviewMetrics.buttonInset)
             }
             .frame(width: FavoritePreviewMetrics.width, height: height))
@@ -811,9 +856,9 @@ struct CalendarPreviewView: View {
     private var signIn: some View {
         CardStyle.card(
             VStack(spacing: 8) {
-                Text("Sign in to \(service) to see today's meetings here.")
+                Text(L10n.tr("Sign in to \(service) to see today's meetings here."))
                     .font(.system(size: 13)).multilineTextAlignment(.center).foregroundStyle(CardStyle.muted)
-                Button("Sign In", action: actions.signIn).buttonStyle(.borderedProminent).controlSize(.small)
+                Button(L10n.tr("Sign In"), action: actions.signIn).buttonStyle(.borderedProminent).controlSize(.small)
             }
             .padding(.vertical, 14).padding(.horizontal, 16)
             .frame(width: FavoritePreviewMetrics.width))
@@ -857,8 +902,8 @@ struct CalendarPreviewView: View {
                     }
                 }
                 HStack(spacing: FavoritePreviewMetrics.buttonGap) {
-                    RoundButton(symbol: "gearshape.fill", light: true, label: "Calendar Settings", run: actions.gear)
-                    RoundButton(symbol: "plus", label: "New Event") { _ in actions.newEvent() }
+                    RoundButton(symbol: "gearshape.fill", light: true, label: L10n.tr("Calendar Settings"), run: actions.gear)
+                    RoundButton(symbol: "plus", label: L10n.tr("New Event")) { _ in actions.newEvent() }
                 }
                 .padding(FavoritePreviewMetrics.buttonInset)
             }
@@ -912,7 +957,7 @@ private struct EventBlock: View {
             }
             Spacer(minLength: 0)
             if let url = event.meetingURL, !past {
-                Text("Join").font(.system(size: 10, weight: .semibold))
+                Text(L10n.tr("Join")).font(.system(size: 10, weight: .semibold))
                     .padding(.horizontal, 6).padding(.vertical, compact ? 0 : 2)
                     .background(Capsule().fill(CalendarPreviewView.nowColor))
                     .foregroundStyle(.black.opacity(0.85))
@@ -947,7 +992,7 @@ private struct PullRequestPreviewView: View {
     private let amber = Color(red: 210 / 255, green: 153 / 255, blue: 34 / 255)
 
     private var meta: String {
-        (["\(card.repo)#\(card.number)"] + [card.author, card.age.map { "Updated " + $0 }].compactMap { $0 }).joined(separator: " · ")
+        (["\(card.repo)#\(card.number)"] + [card.author, card.age.map { L10n.tr("Updated \($0)") }].compactMap { $0 }).joined(separator: " · ")
     }
 
     var body: some View {
@@ -964,7 +1009,7 @@ private struct PullRequestPreviewView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if card.showsStatusRow(reservingChecks: reservesChecksSlot) {
                         FlowRow(spacing: 8) {
-                            if card.draft { status("circle.fill", "Draft", dot: true) }
+                            if card.draft { status("circle.fill", L10n.tr("Draft"), dot: true) }
                             // Keep the snapshot's status items in place when checks arrive.
                             if reservesChecksSlot {
                                 ZStack(alignment: .leading) {
@@ -989,7 +1034,7 @@ private struct PullRequestPreviewView: View {
                         .font(.system(size: 12)).foregroundStyle(CardStyle.secondary)
                     }
                     if card.extraFailing > 0 {
-                        Text("and \(card.extraFailing) more").font(.system(size: 12)).foregroundStyle(CardStyle.secondary)
+                        Text(L10n.tr("and \(card.extraFailing) more")).font(.system(size: 12)).foregroundStyle(CardStyle.secondary)
                     }
                     if !card.labels.isEmpty {
                         FlowRow(spacing: 5) {

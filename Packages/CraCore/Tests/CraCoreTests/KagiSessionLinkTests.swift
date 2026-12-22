@@ -7,7 +7,7 @@ struct KagiSessionLinkTests {
 
     /// Kagi's private session link, pasted once, makes the built-in Kagi engine search signed in wherever the profile
     /// searches, its incognito spaces included, as Orion's key button does (GitHub #1284, fraluc06).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1284"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1284"))
     func aPastedSessionLinkPutsItsTokenOnKagisSearches() throws {
         let kagi = ChromiumSearchEngine(.kagi)
         let token = try #require(K.token(in: "https://kagi.com/search?token=AbC123.xyz-_9&q=%s"))
@@ -22,7 +22,7 @@ struct KagiSessionLinkTests {
         #expect(cleared.url == kagi.url && K.token(of: cleared) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1284"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1284"))
     func whatCountsAsALinkOrAToken() {
         // The link as Kagi's Account page copies it, a bare token, and either with spaces around it.
         #expect(K.token(in: "https://kagi.com/search?token=abcdefgh1234") == "abcdefgh1234")
@@ -38,7 +38,7 @@ struct KagiSessionLinkTests {
         #expect(K.token(in: "abcdefgh&q=1234") == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1284"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1284"))
     func onlyKagiOffersAToken() {
         #expect(K.offers(ChromiumSearchEngine(.kagi)))
         #expect(K.offers(K.engine(ChromiumSearchEngine(.kagi), token: "abcdefgh1234")))
@@ -53,7 +53,7 @@ struct KagiSessionLinkTests {
     /// The Kagi Search extension's own provider (keyword @kagi, no prepopulate id) as the profile's default carries no
     /// token, and replacing or removing it took the link with it: the saved token goes on any Kagi engine that has
     /// none, and only on Kagi's (GitHub #1297).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1297"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1297"))
     func theSavedTokenSurvivesAnotherKagiProvider() throws {
         let saved = try #require(K.saved(fromFile: Data("CraTest1297abc\n".utf8)))
         #expect(saved == "CraTest1297abc")

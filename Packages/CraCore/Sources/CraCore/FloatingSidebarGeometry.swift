@@ -42,6 +42,16 @@ public enum FloatingSidebarGeometry {
         guard cardInset > rest else { return cardRadius }
         return min(cornerRadius, (cardRadius + (cardInset - rest) * (2 + 2.0.squareRoot())).rounded(.down))
     }
+    /// The floating sidebar's corners one by one (#2275, after #1819; not in Arc): on macOS 27 a window by a rounded
+    /// screen corner rounds that corner more, and the page card's corner there follows it. The sidebar's corner resting in
+    /// that window corner (`sidebar` in `bounds`, the window's, y up; no further than `rest` from both its edges) rounds as
+    /// much more than its own `radius` as the window's corner rounds more than the window's own round, so it stays
+    /// concentric with it as `radius` is with the window's usual corner. Every other corner keeps `radius`, so a window
+    /// with one radius (every window up to macOS 26) changes nothing.
+    public static func corners(radius: CGFloat, window: WindowCorners, sidebar: CGRect, in bounds: CGRect, rest: CGFloat) -> WindowCorners {
+        let own = window.least
+        return window.meeting(sidebar, in: bounds, within: Double(rest)).map { Double(radius) + ($0 - own) }
+    }
     /// How far past the sidebar the pointer may go before it leaves. Arc 1.172.1 (120 fps, 9 Nov 2026,
     /// GitHub #293) keeps a 264 pt sidebar out until x ≈ 345, 81 pt past its width; Cra let go 32 pt past
     /// it, so a hand drifting off the sidebar's edge sent it away and back.
@@ -82,9 +92,10 @@ public enum FloatingSidebarGeometry {
 
     /// Whether the pointer at the window's edge may bring the hidden sidebar out. Not while Capture (⇧⌘2) is up
     /// over the page: its selection runs right to the edge, and the sidebar would cover what is being taken. It
-    /// comes out again once the capture is done or called off (GitHub #1583). ⌘S still brings it out.
-    public static func pointerMayReveal(capturing: Bool) -> Bool {
-        !capturing
+    /// comes out again once the capture is done or called off (GitHub #1583). Nor while a sheet is up on the window:
+    /// Arc's stays away at the edge until the question is answered (#1841). ⌘S still brings it out.
+    public static func pointerMayReveal(capturing: Bool, sheetOpen: Bool = false) -> Bool {
+        !capturing && !sheetOpen
     }
 
     /// The strip at the window's edge on the sidebar's side (the left one in Arc).

@@ -88,10 +88,31 @@ final class UpdateBannerView: NSView {
         needsLayout = true
         layoutSubtreeIfNeeded()
         if !wasShown { c.appear() }
+        cameInWith = c.layer?.movingKeyPaths ?? []
+    }
+
+    private var cameInWith: [String] = []
+    /// cra://debug?updateNotice=motion: what moved as the card came in and what moves in it now, the heart or the stars
+    /// ("none" with Reduce Motion on).
+    var debugMotion: String {
+        let moves = Set(cameInWith + (card?.layer?.movingKeyPaths ?? [])).sorted()
+        return moves.isEmpty ? "none" : moves.joined(separator: ",")
     }
 
     private func refresh() {
         card?.apply(BannerPalette(colors: colors, themeColor: themeColor))
+    }
+
+    /// cra://debug?updateNotice=hover|close: whether the card's ✕ shows with the pointer away and over the card,
+    /// and with `press` a click on it while it shows, as the pointer gives it (#2002).
+    func debugClose(press: Bool) -> String {
+        guard let card else { return "no card" }
+        let away = card.close.isHidden
+        card.hovering = true
+        let over = card.close.isHidden
+        if press, !over { card.onClose() }
+        card.hovering = false
+        return "close away=\(away ? "hidden" : "shown") over=\(over ? "hidden" : "shown")" + (press ? (over ? " not pressed" : " pressed") : "")
     }
 
     override func layout() {
@@ -185,7 +206,7 @@ class BannerCard: NSView {
         layer?.addSublayer(backdrop)
         close.image = SidebarSymbols.image("xmark", size: 10, weight: .medium)
         close.imageScaling = .scaleNone
-        _ = ArcTooltipAnchorView.attach(to: close, help: "Dismiss")
+        _ = ArcTooltipAnchorView.attach(to: close, help: L10n.tr("Dismiss"))
         addSubview(close)
     }
 
@@ -215,7 +236,8 @@ class BannerCard: NSView {
 
     func hoverChanged() { if let palette { apply(palette) } }
 
-    /// Slides up from under the dock and fades in (the ready card); the updated card overrides.
+    /// Slides up from under the dock and fades in (the ready card); the updated card overrides. With Reduce Motion on it
+    /// only fades.
     func appear() {
         guard let layer else { return }
         let fade = CABasicAnimation(keyPath: "opacity")
@@ -224,7 +246,7 @@ class BannerCard: NSView {
         move.fromValue = 14
         move.toValue = 0
         let group = CAAnimationGroup()
-        group.animations = [fade, move]
+        group.animations = ReduceMotion.isOn ? [fade] : [fade, move]
         group.duration = 0.35
         group.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
         layer.add(group, forKey: "appear")
@@ -401,8 +423,10 @@ final class UpdateHeartView: NSView {
         ripple.frame = bounds
     }
 
-    /// One 2 s cycle; while `loops` is set it starts the next when this one ends.
+    /// One 2 s cycle; while `loops` is set it starts the next when this one ends. The heart stands still with Reduce
+    /// Motion on.
     func play(after delay: CFTimeInterval) {
+        guard !ReduceMotion.isOn else { return }
         looping = true
         layoutSubtreeIfNeeded()
         let begin = CACurrentMediaTime() + delay
@@ -465,7 +489,7 @@ final class UpdatedCard: BannerCard {
             }
         }
         super.init(frame: .zero)
-        title.stringValue = "Cra updated!"
+        title.stringValue = L10n.tr("Cra updated!")
         // Arc's ✕ here is larger and lighter than the ready card's hover one.
         close.image = SidebarSymbols.image("xmark", size: 12, weight: .regular)
         addSubview(title)
@@ -498,12 +522,15 @@ final class UpdatedCard: BannerCard {
         }
     }
 
-    /// Pops in with a slight tilt that settles (Arc's banner is caught tilted mid-entrance).
+    /// Pops in with a slight tilt that settles (Arc's banner is caught tilted mid-entrance). With Reduce Motion on it only
+    /// fades.
     override func appear() {
         guard let layer else { return }
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = 0
         fade.duration = 0.2
+        layer.add(fade, forKey: "fade")
+        guard !ReduceMotion.isOn else { return }
         let pop = CASpringAnimation(keyPath: "transform")
         var from = CATransform3DMakeScale(0.9, 0.9, 1)
         from = CATransform3DRotate(from, -0.05, 0, 0, 1)
@@ -516,7 +543,6 @@ final class UpdatedCard: BannerCard {
         // Scale and turn about the card's centre.
         layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
         layer.position = CGPoint(x: frame.midX, y: frame.midY)
-        layer.add(fade, forKey: "fade")
         layer.add(pop, forKey: "pop")
         sparkles.start()
     }
@@ -547,19 +573,19 @@ final class SharingCard: BannerCard {
         guard let app = NSApp.delegate as? AppDelegate else { return }
         app.store.settings.answerSharingPrompt(share: share)
         CraLog.note("sharing: the sidebar card was answered, \(share ? "share" : "not now")")
-        if share { app.main.showToast("Thanks! Usage stats are on") }
+        if share { app.main.showToast(L10n.tr("Thanks! Usage stats are on")) }
     }
 
     init() {
-        rows = [BannerRow(symbol: "chart.bar", text: "Share usage stats") { SharingCard.answer(share: true) },
-                BannerRow(symbol: "lock", text: "What’s sent") {
+        rows = [BannerRow(symbol: "chart.bar", text: L10n.tr("Share usage stats")) { SharingCard.answer(share: true) },
+                BannerRow(symbol: "lock", text: L10n.tr("What’s sent")) {
                     guard let app = NSApp.delegate as? AppDelegate else { return }
                     app.store.createTab(url: SiteLinks.tagged("https://crabrowser.app/privacy", from: .sharingCard), select: true)
                     app.main.showWindow(nil)
                 }]
         super.init(frame: .zero)
-        title.stringValue = "Help improve Cra"
-        subtitle.stringValue = "Anonymous, never the sites you visit"
+        title.stringValue = L10n.tr("Help improve Cra")
+        subtitle.stringValue = L10n.tr("Anonymous, never the sites you visit")
         subtitle.lineBreakMode = .byTruncatingTail
         close.image = SidebarSymbols.image("xmark", size: 12, weight: .regular)
         addSubview(title)
@@ -683,6 +709,8 @@ final class SparklesView: NSView {
     /// Position as a fraction of the view, size in points, delay in seconds.
     private static let stars: [(x: CGFloat, y: CGFloat, size: CGFloat, delay: CFTimeInterval)] = [
         (1.0, 0.2333, 8, 0), (0.06, 0.88, 2.5, 0.5), (0.42, 0.12, 2, 0.9), (0.62, 0.84, 1.8, 1.3), (0.24, 0.1, 1.6, 0.25)]
+    /// About half a minute; they start again when the card comes back on screen.
+    private static let twinkles: Float = 20
     private var layers: [CAShapeLayer] = []
     var color = NSColor.systemPurple { didSet { for l in layers { l.fillColor = color.cgColor } } }
 
@@ -724,7 +752,9 @@ final class SparklesView: NSView {
         }
     }
 
+    /// With Reduce Motion on the stars stand still.
     func start() {
+        guard !ReduceMotion.isOn else { return }
         layoutSubtreeIfNeeded()
         let now = CACurrentMediaTime()
         for (l, s) in zip(layers, Self.stars) where l.animation(forKey: "twinkle") == nil {
@@ -736,7 +766,9 @@ final class SparklesView: NSView {
             group.animations = [scale, fade]
             group.duration = 1.6
             group.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            group.repeatCount = .infinity
+            // The card stays until it's closed, for hours on a Mac nobody touches: the stars come to rest.
+            group.repeatCount = Self.twinkles
+            group.preferredFrameRateRange = AmbientMotion.frameRate
             group.beginTime = now + s.delay
             group.fillMode = .backwards
             l.add(group, forKey: "twinkle")

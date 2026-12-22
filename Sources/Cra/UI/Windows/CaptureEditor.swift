@@ -15,7 +15,6 @@ final class CaptureEditorView: NSView, CaptureEditing {
     private let easelID: UUID
     /// The editor closed: the capture with what was drawn on it, at the capture's own pixels.
     var onDone: (CGImage) -> Void = { _ in }
-    private var done = false
 
     init(frame: NSRect, image: CGImage) {
         self.image = image
@@ -45,7 +44,7 @@ final class CaptureEditorView: NSView, CaptureEditing {
         }
         toolbar.onPick = pick
         sheet.onToolKey = pick
-        setAccessibilityLabel("Edit Capture")
+        setAccessibilityLabel(L10n.tr("Edit Capture"))
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -82,16 +81,20 @@ final class CaptureEditorView: NSView, CaptureEditing {
 
     /// Puts the drawing into the capture and closes (the click on the dark page, or the test hook).
     func finish() {
-        guard !done else { return }
-        done = true
+        guard superview != nil else { return }
         sheet.clearPicks()
-        let edited = sheet.document.items.isEmpty ? image : (flattened() ?? image)
+        guard let edited = sheet.document.items.isEmpty ? image : flattened() else { NSSound.beep(); return }
+        sheet.closeLives()
+        removeFromSuperview()
+        onDone(edited)
+    }
+
+    func discard() {
         sheet.closeLives()
         removeFromSuperview()
         // Pictures added with the Image tool were kept beside a throwaway easel: its own folder, and nothing else.
         let pictures = EaselFiles.pictures(easelID)
         if pictures.lastPathComponent == easelID.uuidString { try? FileManager.default.removeItem(at: pictures) }
-        onDone(edited)
     }
 
     /// The capture with the sheet drawn over it, at the capture's pixels.

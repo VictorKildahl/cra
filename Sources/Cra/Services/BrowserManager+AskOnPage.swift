@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import UniformTypeIdentifiers
 
 /// Captured browser ownership, not a URL cache key. Reloading the same address changes the revision.
@@ -32,6 +32,7 @@ extension BrowserManager: AskOnPagePageSource {
 
     /// Resolve actual document type before enabling Ask, without reading any body/title/input text.
     func refreshAskOnPageDocument() {
+        if let rt = visibleRuntime, rt.browser.isLoading { rt.askOnPageAwaitsLoad = true }
         guard let rt = visibleRuntime, !rt.browser.isLoading, let context = findPageContext(),
               AskOnPagePolicy.canAsk(page: URL(string: context.url), incognito: context.incognito, documentKind: .unknown) else {
             invalidateAskOnPageDocument()
@@ -81,7 +82,7 @@ extension BrowserManager: AskOnPagePageSource {
                 }
                 guard error == nil, let lookup = AskOnPageQuoteDOM.result(result) else { self.finishAskOnPageQuote(nil); return }
                 guard case .match(let match) = lookup else { self.finishAskOnPageQuote(false); return }
-                // The guarded overload repeats native authorization after CEF's asynchronous world setup.
+                // The guarded overload repeats native authorization after the bridge's asynchronous world setup.
                 // Its final dispatch is the IPC commit point. JS binds this effect to the lookup document lease.
                 browser.evaluate(inIsolatedWorld: PageScript.world,
                     params: Self.quoteEvaluation(AskOnPageQuoteDOM.effect(text, url: context.url, lease: request.id, match: match)),

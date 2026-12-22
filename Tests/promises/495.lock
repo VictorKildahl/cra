@@ -1,0 +1,8 @@
+#495   Packages/CraCore/Tests/CraCoreTests/BackToReferrerTests.swift::backOnALittleWindowsFirstPageClosesIt  2bcb433fc7dc
+#495   Packages/CraCore/Tests/CraCoreTests/BackToReferrerTests.swift::fingersRightGoBackLeftGoForward  e3c741861f4f
+#495   Packages/CraCore/Tests/CraCoreTests/BackToReferrerTests.swift::historyComesFirstAndNothingElseCloses  565900329190
+#495   Packages/CraCore/Tests/CraCoreTests/BackToReferrerTests.swift::shortVerticalOrTakenBackSwipesDoNothing  0b697dfe95e4
+#495   Tests/Scenarios/little-window-back-inactive.scenario  57add6acbc37
+#495   Tests/Scenarios/little-window-bar-swipe.scenario  65bdbd1f11d7
+#495   Tests/Scenarios/little-window-swipe-back.scenario  93de1d23cf66
+#495   Tests/Scenarios/little-window-typed-back.scenario  42207c4dbcd1

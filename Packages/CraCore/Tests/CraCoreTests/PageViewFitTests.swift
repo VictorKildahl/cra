@@ -8,7 +8,7 @@ struct PageViewFitTests {
     let area = CGRect(x: 0, y: 0, width: 2560, height: 1048)
 
     /// Filling the container, or within half a point of it, is no misfit.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1037"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1037"))
     func aFillingViewIsNoMisfit() {
         #expect(PageViewFit.misfit(frame: area, container: area) == nil)
         #expect(PageViewFit.misfit(frame: CGRect(x: 0, y: 0.25, width: 2560, height: 1047.9), container: area) == nil)
@@ -16,7 +16,7 @@ struct PageViewFitTests {
 
     /// The same size 12 pt up: its top 12 pt under the toolbar, the reporter's YouTube. Autoresizing alone keeps
     /// that offset at every window size, so it has to be named and put back.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1037"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1037"))
     func aViewAboveItsContainerIsAMisfit() {
         let up = CGRect(x: 0, y: 12, width: 2560, height: 1048)
         #expect(PageViewFit.misfit(frame: up, container: area) == "at 0,12 2560x1048 in 2560x1048")
@@ -24,7 +24,7 @@ struct PageViewFitTests {
 
     /// Chromium's WebContentsViewMac::Resize keeps the view's top edge and changes its size: taller than the page
     /// area, its bottom hangs below the card.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1037"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1037"))
     func aResizedViewIsAMisfit() {
         let resized = CGRect(x: 0, y: -12, width: 2560, height: 1060)
         #expect(PageViewFit.misfit(frame: resized, container: area) == "at 0,-12 2560x1060 in 2560x1048")

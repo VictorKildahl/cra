@@ -12,10 +12,24 @@ final class FieldTypingUndo: NSObject {
     /// What the user has typed now, without a completion's rest: what a redo brings back.
     private var current = ""
     private let restore: (String) -> Void
+    /// The undo managers holding this one's steps. An undo manager doesn't retain a step's target, so the steps leave
+    /// with this: the bar (the command bar's or the home page's field) closes while its window stays, and a ⌘Z there
+    /// afterwards called into freed memory (crash-command-bar-undo-after-close).
+    private let registeredOn = NSHashTable<UndoManager>.weakObjects()
 
     init(field: NSTextField, restore: @escaping (String) -> Void) {
         self.field = field
         self.restore = restore
+    }
+
+    deinit {
+        // Its owner (the field's coordinator) lives on the main thread, so this ends there.
+        guard Thread.isMainThread else { return }
+        let managers = registeredOn.allObjects
+        let target: AnyObject = self
+        MainActor.assumeIsolated {
+            for undoManager in managers { undoManager.removeAllActions(withTarget: target) }
+        }
     }
 
     private var undoManager: UndoManager? { field?.window?.undoManager }
@@ -45,8 +59,9 @@ final class FieldTypingUndo: NSObject {
     }
 
     private func register(_ text: String, on undoManager: UndoManager) {
+        registeredOn.add(undoManager)
         undoManager.registerUndo(withTarget: self) { me in me.back(to: text) }
-        undoManager.setActionName("Typing")
+        undoManager.setActionName(L10n.tr("Typing"))
     }
 
     /// An undo or a redo: the text that was there goes on the other stack, and `text` comes back.
