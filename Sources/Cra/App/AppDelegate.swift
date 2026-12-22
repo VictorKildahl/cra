@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// The store, clock and flags; built the same way by the test hosts.
-    let composition = AppComposition()
+    let composition = AppComposition(deferSecondaryLoad: true)
     var store: SidebarStore { composition.store }
     let bindings = KeyBindingRegistry.shared
     let favicons = FaviconCache()
@@ -179,7 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         startContentBlocking()
         observeGlobalShortcut()
         observeMenuBarMode()
-        SoftwareUpdater.shared.start(app: self)
+        SoftwareUpdater.shared.prepareLaunchFlags()
         buildMenus()
         store.duplicatePage = { [unowned self] source, copy in
             for window in self.mainWindows {
@@ -209,9 +209,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         store.tidyTabsChanged = { [unowned self] enabled in if !enabled { TidyTabsService.shared.cancelAll(store: self.store) } }
         store.tidyTabsSpaceRemoved = { [unowned self] in TidyTabsService.shared.cancel($0, store: self.store) }
         LinkSummaryPreviewController.shared.bindEligibility(to: store)
-        // Screenshots the system takes show up in the downloads list by themselves (Arc's Library button).
-        ScreenshotWatcher.shared.start(store: store)
-        DownloadsFolderWatcher.shared.start(store: store)
         store.tidyTabTitlesChanged = { enabled in if !enabled { TidyTitlesService.shared.cancelAll() } }
         TidyTabsService.shared.titlesUnavailable = {
             TidyTitlesService.shared.cancelAll()
@@ -236,8 +233,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         store.onChange.append(groupEmoji)
         groupEmoji()
         store.tabChangedSite = { _ in groupAutoColor(); groupEmoji() }
-        // The sidebar in each profile's Chrome bookmarks (chrome://bookmarks, its Export), sent once Chromium is ready.
-        bookmarksMirror = SidebarBookmarksMirror(store: store)
         // A tip takes the tones of the space its browser window is in (the sidebar may be a
         // floating panel, a child of that window).
         ArcTooltipController.shared.tones = { [unowned self] window in
@@ -259,9 +254,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NotificationCenter.default.addObserver(forName: .craKeyBindingsChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.buildMenus() }
         }
-        // Saved page histories of tabs that are gone, other than the latest closed (PageHistory, #273).
-        PageHistoryStore.shared.prune(keeping: PageHistory.kept(
-            sidebarTabs: Set(store.allTabs().map(\.id)), archive: store.archive.map(\.id)))
         // Arc's "When opening Arc, restore windows from previous session", off: one window comes back.
         if !store.settings.restoreWindows { store.keepOnlyActiveWindow() }
         // Settings ▸ Advanced "When opening Cra, start on a new tab": the window in front opens on
@@ -373,15 +365,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         composition.sync.secondsSinceInput = {
             CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         }
-        composition.sync.start()
         SharingService.shared.start(store: store, clock: composition.clock)
         observeSystemWake()
         observeMemoryPressure()
         logSidebarProblems()
-        LiveFolderManager.shared.start(store: store)
         // Max ▸ Notify Me: watched pages checked in the background, whether or not Cra is in front.
         startNotifyMe()
-        store.attributeHistoryProfiles()
+        // What shows nothing at launch starts on the main thread's next turn, so it doesn't hold up the first window.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            ChromiumDockTile.install()
+            SoftwareUpdater.shared.start(app: self)
+            ScreenshotWatcher.shared.start(store: self.store)
+            DownloadsFolderWatcher.shared.start(store: self.store)
+            let mirror = SidebarBookmarksMirror(store: self.store)
+            self.bookmarksMirror = mirror
+            if self.bookmarksEngineReady { mirror.engineReady() }
+            LiveFolderManager.shared.start(store: self.store)
+            self.store.whenSecondaryLoaded { [weak self] in
+                guard let self else { return }
+                // Saved page histories of tabs that are gone (PageHistory, #273).
+                PageHistoryStore.shared.prune(keeping: self.store.pageHistoriesKept)
+                self.store.attributeHistoryProfiles()
+                self.composition.sync.start()
+            }
+        }
         // An import's whole history goes into the profiles' Chromium history in the background (#1726); what a quit
         // cut short goes on once the launch has settled.
         SidebarStore.wholeHistory.engine = { file, query, profilePath, done in
@@ -748,6 +756,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var lastSleepPass: Date?
     /// The sidebar in each profile's Chrome bookmarks (SidebarBookmarksMirror).
     private var bookmarksMirror: SidebarBookmarksMirror?
+    private var bookmarksEngineReady = false
     /// The level the last pass read, so cra.log says when it changes (#275: a report couldn't
     /// tell a late timer from a level that read normal).
     private var lastPressure: PerfSystemSample.Pressure?
@@ -915,8 +924,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// reports the shortage set there, the pages hidden longest close, a few per sweep, until it doesn't.
     func sweepForMemoryPressure(_ pressure: PerfSystemSample.Pressure) {
         // Caches that come back on their own (the switcher's thumbnails of hidden tabs, decoded favicons beyond the
-        // last 64, cached drawn shadow tiles, the command bar's search index) go only at critical pressure: macOS
-        // reports warning often on an 8 GB Mac.
+        // last 64, cached drawn shadow tiles, the command bar's search index, the next tab's spare page) go only at
+        // critical pressure: macOS reports warning often on an 8 GB Mac.
         if TabSleepPolicy.dropsCachesUnderPressure(pressure) {
             for w in mainWindows { w.browsers.clearHiddenSnapshots() }
             favicons.trimForMemoryPressure()
@@ -970,6 +979,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // …and loses Chrome's "Sync history" card, which opens a Google 404 page in Cra (#1344).
             ChromeSyncPromoSetting.apply(store: store)
             // …and the sidebar in every profile's Chrome bookmarks.
+            self?.bookmarksEngineReady = true
             self?.bookmarksMirror?.engineReady()
             let setting = SecureDNSSetting.shared
             setting.refresh()

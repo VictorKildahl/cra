@@ -18,12 +18,36 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     let commandBar: CommandBarController
     private(set) var browsers: BrowserManager!
     private(set) var shell: ShellView!
-    var commandPanel: CommandBarPanel!
+    private var _commandPanel: CommandBarPanel?
+    private var _commandHost: CommandBarView?
+    var commandPanelIfLoaded: CommandBarPanel? { _commandPanel }
+    var commandPanel: CommandBarPanel! { ensureCommandBarPanel(); return _commandPanel }
     /// The ⌘T bar's panel while it is open: where a scripted key press goes (cra://debug?key=…).
-    var openCommandPanel: NSWindow? { commandBar.isOpen ? commandPanel : nil }
-    var commandHost: CommandBarView!
+    var openCommandPanel: NSWindow? { commandBar.isOpen ? _commandPanel : nil }
+    var commandHost: CommandBarView! { ensureCommandBarPanel(); return _commandHost }
     let tabSwitcher = TabSwitcher()
-    let tabSwitcherPanel = TabSwitcherPanel()
+    private var _tabSwitcherPanel: TabSwitcherPanel?
+    var tabSwitcherPanelIfLoaded: TabSwitcherPanel? { _tabSwitcherPanel }
+    var tabSwitcherPanel: TabSwitcherPanel {
+        if let panel = _tabSwitcherPanel { return panel }
+        let panel = TabSwitcherPanel()
+        panel.contentView = TabSwitcherView(switcher: tabSwitcher, favicons: app.favicons)
+        _tabSwitcherPanel = panel
+        return panel
+    }
+
+    private func ensureCommandBarPanel() {
+        guard _commandPanel == nil else { return }
+        let panel = CommandBarPanel()
+        let host = CommandBarView(controller: commandBar, favicons: app.favicons)
+        // An Incognito window's bar is dark on a light Mac or under View ▸ Appearance ▸ Light, as Arc's (#1702); a normal
+        // window's keeps no appearance of its own and follows the app (#187).
+        panel.appearance = IncognitoLook.commandBarDark(incognito: isIncognito).flatMap { NSAppearance(named: $0 ? .darkAqua : .aqua) }
+        panel.contentView = host
+        panel.delegate = self
+        _commandPanel = panel
+        _commandHost = host
+    }
     private var spaceEditor: NSWindow?
     private var importWindow: ImportWindowController?
     var scrollMonitor: Any?
@@ -103,6 +127,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var commandBarEmptyPane: UUID?
     /// The home page (CraCore HomePage), made the first time a card shows it.
     lazy var homePage: HomePageView = makeHomePage()
+    /// True once `homePage` has been instantiated, so guards avoid triggering the lazy getter.
+    var hasHomePage = false
     /// Whether a card shows the home page now.
     var homeShown = false
     /// The New Tab ⌘T made for the home page, until it gets a page or closes.
@@ -176,6 +202,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var selectedTabID: UUID? { store.selectedTabID(window: windowID) }
     /// A sidebar tab or a link dragged over the panes (#419).
     private(set) lazy var splitDrop = PageSplitDrop(owner: self)
+    private(set) lazy var paneMoveDrag = PaneMoveDrag(owner: self)
     /// The sidebar holds the content area's edge on its side: shown and docked, not floating over the page.
     var sidebarDocked: Bool { sidebarVisible && !shell.floatingSidebar }
     /// How this window presents its sidebar now, from what it shows (CraCore SidebarPresentation).
@@ -393,14 +420,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         }
 
-        commandPanel = CommandBarPanel()
-        commandHost = CommandBarView(controller: commandBar, favicons: app.favicons)
-        // An Incognito window's bar is dark on a light Mac or under View ▸ Appearance ▸ Light, as Arc's (#1702); a normal
-        // window's keeps no appearance of its own and follows the app (#187).
-        commandPanel.appearance = IncognitoLook.commandBarDark(incognito: isIncognito).flatMap { NSAppearance(named: $0 ? .darkAqua : .aqua) }
-        commandPanel.contentView = commandHost
-        commandPanel.delegate = self
-        tabSwitcherPanel.contentView = TabSwitcherView(switcher: tabSwitcher, favicons: app.favicons)
+        // Made once the window is up, so the first ⌘T doesn't wait for it.
+        DispatchQueue.main.async { [weak self] in self?.ensureCommandBarPanel() }
         tabSwitcher.onShow = { [weak self] in self?.showTabSwitcherPanel() }
         tabSwitcher.onHide = { [weak self] in self?.hideTabSwitcherPanel() }
         tabSwitcher.onCommit = { [weak self] id in
@@ -999,7 +1020,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.separatePane = { [weak self] id in self?.separatePane(id) }
         sidebarActions.applySplitLayout = { [weak self] preset, id in self?.applySplitLayout(preset, main: id) }
         sidebarActions.swapPanes = { [weak self] a, b in self?.swapSplitPanes(a, b) }
-        sidebarActions.movePane = { [weak self] id, point in self?.movePane(id, toScreen: point) }
+        sidebarActions.movePane = { [weak self] id, point in self?.paneMoveDrag.move(id, toScreen: point) }
+        sidebarActions.beginPaneMove = { [weak self] in self?.paneMoveDrag.begin() }
+        sidebarActions.endPaneMove = { [weak self] in self?.paneMoveDrag.end() }
         sidebarActions.refreshIgnoresCache = { [weak self] in
             guard let self, let url = self.selectedTabID.flatMap({ self.store.item($0)?.tab?.url }) else { return false }
             return self.store.settings.refreshesIgnoringCache(url: url)
@@ -1433,16 +1456,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     func swapSplitPanes(_ a: UUID, _ b: UUID) {
         guard store.swapSplitPanes(a, b) else { return }
         CraLog.note("swap panes: \(store.item(a)?.displayTitle ?? "?") <> \(store.item(b)?.displayTitle ?? "?")")
-    }
-
-    /// A pane dragged by its bar to `point` (screen): over another pane, the two trade places (#1417). The dragged pane
-    /// lands under the pointer, so it stays put until the pointer crosses into another pane.
-    func movePane(_ id: UUID, toScreen point: NSPoint) {
-        guard let window, let shell else { return }
-        let local = shell.contentContainer.convert(window.convertPoint(fromScreen: point), from: nil)
-        let frames = shell.paneCards.reduce(into: [UUID: CGRect]()) { $0[$1.tabID] = $1.frame }
-        guard let target = SplitPaneSwap.dropTarget(at: local, dragged: id, frames: frames), target != ShellView.noTabID else { return }
-        swapSplitPanes(id, target)
     }
 
     /// Arc's View ▸ Expand Current Split: the pane takes the window and the other panes keep the

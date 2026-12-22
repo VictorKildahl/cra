@@ -169,7 +169,6 @@ MainActor.assumeIsolated {
         ready = true
         ChromiumFilterLists.finishStartupProfileInstall()
         ChromiumBluetoothCache.install()
-        ChromiumDockTile.install()
         ChromiumHistorySwipe.install()
         ChromiumQuitCancel.install { delegate.quitWasCancelled() }
 

@@ -2279,6 +2279,7 @@ extension SettingsSyncService {
     /// zone's record is merged in (entries this Mac lacks, unless the tab is open here; entries the other Mac took out),
     /// and this Mac's record goes up when it differs from the zone's. Another Mac sent first: the next round merges theirs.
     private func syncArchive(_ cloud: CloudSyncMirror) async throws {
+        store.waitForSecondaryLoad()
         let now = clock.now
         var open: [ArchivedItem] = []
         var gone = ArchiveSync.gone(seen: cloud.archiveLocal.seen, after: store.archive, known: cloud.archiveLocal.goneByID, now: now)
