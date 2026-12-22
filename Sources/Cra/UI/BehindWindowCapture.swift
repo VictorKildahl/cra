@@ -47,8 +47,8 @@ enum BehindWindowCapture {
         b.setValue(scale, forKey: "scale")
         b.setValue(true, forKey: "windowServerAware")
         b.setValue("NSCGSWindowBehindWindowCaptureBackdropGroup", forKey: "groupName")
-        // AppKit's own values; a bare layer has the opposite. Likely behind #2459: lighting up a tab's × showed a patch about five
-        // tabs high, which is how far a 30 pt blur reaches around that redraw. Screenshots and recordings don't show it.
+        // AppKit's own values; a bare layer has the opposite, and lighting up a tab's × then showed a patch about five tabs high,
+        // as far as a 30 pt blur reaches around that redraw (#2459). Screenshots and recordings don't show it.
         b.setValue(false, forKey: "allowsGroupBlending")
         if b.responds(to: NSSelectorFromString("setGroupNamespace:")) { b.setValue("hostingNamespacedContext", forKey: "groupNamespace") }
         // While the window server rebuilds the capture (activation, a Space switch) the
