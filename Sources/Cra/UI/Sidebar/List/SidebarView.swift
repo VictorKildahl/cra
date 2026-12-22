@@ -566,16 +566,20 @@ final class SidebarView: NSView {
         listCovers = covers
         let below = [player, bannerHost] as [NSView]
         if !covers { for v in below { v.isHidden = false } }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = covers ? 0.18 : 0.13
-            if !covers { ctx.timingFunction = CAMediaTimingFunction(name: .easeOut) }
-            for v in below { v.animator().alphaValue = DownloadsTrayPlacement.showsBelowList(listOpen: covers) ? 1 : 0 }
-        } completionHandler: { [weak self] in
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.listCovers else { return }
                 for v in below { v.isHidden = true }
             }
         }
+        for v in below {
+            let from = v.layer?.presentation()?.opacity ?? v.layer?.opacity
+            v.alphaValue = DownloadsTrayPlacement.showsBelowList(listOpen: covers) ? 1 : 0
+            guard let layer = v.layer else { continue }
+            layer.add(PagerMask.fade("opacity", from: from, to: Float(v.alphaValue), on: layer, opening: covers), forKey: "listCover")
+        }
+        CATransaction.commit()
     }
 
     /// For `cra://debug?downloadsTray` (#1747): where the list ends against the dock, and whether the
@@ -2887,6 +2891,7 @@ final class SpaceDockView: NSView {
     override func mouseExited(with event: NSEvent) {
         if reorder == nil { hovered = nil }
         for c in cells.values { ArcTooltipController.shared.mouseExited(c) }
+        ui.downloadsPointerLeftDock()
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -3349,7 +3354,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
 /// Arc's Library button (LibraryGlyphView: a box with a star, a dot and a triangle that move while the
 /// pointer is on it, #608) and, over it, the latest download's "bin" (DownloadsUI.DownloadToLibrary):
 /// the file's thumbnail, 32 pt with 8 pt corners, up and to the right of the glyph. It drops in from 6 pt above, overshoots 12 pt
-/// below and settles (Arc 1.170 at 60 fps), and is faint while the window is in the background. While its download runs,
+/// below and settles (Arc 1.170 at 60 fps), moves into the open list, and is faint while the window is in the background. While its download runs,
 /// Arc's progress badge stands there instead of the file (#1172), and a click anywhere opens Library ▸ Downloads.
 final class LibraryButtonView: NSView {
     private let ui: SidebarUIState
@@ -3421,37 +3426,123 @@ final class LibraryButtonView: NSView {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
+    /// The downloads list was open at the last look: the download on the button is in it (#1747).
+    private var listOpen = false
+
     private func observe() {
-        let (download, active) = withObservationTracking { (ui.recentDownload, ui.appActive) } onChange: { [weak self] in
+        let (download, active, open) = withObservationTracking { (ui.recentDownload, ui.appActive, ui.downloadsListOpen) } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
         // The hover area takes the bin in once it has a file (#1718): new each time the bin comes, goes or gets one.
         defer { if window != nil { updateTrackingAreas() } }
-        guard let download else { bin.isHidden = true; shownDownload = nil; return }
+        let closed = listOpen && !open
+        listOpen = open
+        guard let download else {
+            if !bin.isHidden, bin.alphaValue > 0, binImage.opacity > 0, window != nil { tuck() }
+            bin.isHidden = true
+            shownDownload = nil
+            return
+        }
+        let running = DownloadHistory.shared.live.contains { $0.id == download.id && $0.running }
+        let listed = DownloadHistory.shared.recent(incognito: ui.isIncognito).contains { row in
+            switch row {
+            case .live(let l): l.id == download.id
+            case .finished(let e): !download.path.isEmpty && e.path == download.path
+            }
+        }
+        // Seen in the list, a download that ended doesn't come back to the button, as in Arc; a running one does.
+        if closed, listed, !DownloadsTrayMotion.returnsToButton(running: running) {
+            bin.isHidden = true
+            shownDownload = nil
+            DownloadHistory.shared.cancelBin(window: ui.windowID)
+            ui.recentDownload = nil
+            return
+        }
         bin.isHidden = false
         binImage.contents = download.image
-        bin.alphaValue = active ? 1 : 0.4
+        // In the open list instead of here, it keeps its hover and clicks: the pointer may rest on it.
+        bin.alphaValue = open && listed ? 0 : active ? 1 : 0.4
+        if closed, listed, !ReduceMotion.isOn, let layer = bin.layer {
+            // Until its row has brought it back.
+            let wait = CABasicAnimation(keyPath: "opacity")
+            (wait.fromValue, wait.toValue) = (0, 0)
+            wait.duration = DownloadsTrayMotion.closeDuration
+            layer.add(wait, forKey: "return")
+        }
         binTip.text = (download.path as NSString).lastPathComponent
         if shownDownload != download.id {
             shownDownload = download.id
-            drop()
+            if !(open && listed) { drop() }
         }
     }
 
+    /// The download falls onto the glyph and takes it down with it (DownloadLanding, #1747).
     private func drop() {
-        let y = CAKeyframeAnimation(keyPath: "transform.translation.y")
-        // Flipped view: positive y is down on screen.
-        y.values = [-6, 12, 12, -2, 0].map { NSNumber(value: Double($0) * (bin.layer?.isGeometryFlipped == true ? 1 : -1)) }
-        y.keyTimes = [0, 0.15, 0.2, 0.33, 0.4].map { NSNumber(value: $0 / 0.4) }
-        y.timingFunctions = [CAMediaTimingFunction(name: .easeInEaseOut), CAMediaTimingFunction(name: .linear),
-                             CAMediaTimingFunction(name: .easeInEaseOut), CAMediaTimingFunction(name: .easeInEaseOut)]
-        y.duration = 0.4
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = 0
-        fade.toValue = 1
-        fade.duration = 0.05
-        bin.layer?.add(y, forKey: "drop")
+        fade.toValue = bin.alphaValue
+        fade.duration = DownloadLanding.fade
         bin.layer?.add(fade, forKey: "fade")
+        motion = "faded in"
+        guard !ReduceMotion.isOn else { return }
+        // y grows downwards on screen where the button's layer is flipped.
+        let down: CGFloat = layer?.contentsAreFlipped() == true ? 1 : -1
+        for (view, offsets) in [(bin, DownloadLanding.offsets), (glyph as NSView, DownloadLanding.glyphOffsets)] {
+            let y = CAKeyframeAnimation(keyPath: "transform.translation.y")
+            y.values = offsets.map { NSNumber(value: Double($0 * down)) }
+            y.keyTimes = DownloadLanding.times.map { NSNumber(value: $0) }
+            y.timingFunctions = [CAMediaTimingFunction(name: .easeInEaseOut), CAMediaTimingFunction(name: .linear),
+                                 CAMediaTimingFunction(name: .easeInEaseOut), CAMediaTimingFunction(name: .easeInEaseOut)]
+            y.duration = DownloadLanding.duration
+            view.layer?.add(y, forKey: "drop")
+        }
+        motion = "landed glyph=\(glyph.layer?.animation(forKey: "drop") == nil ? "still" : "down with it")"
+    }
+
+    /// The file turns into the glyph, which swells and settles (DownloadTuck, #1747).
+    private func tuck() {
+        guard let host = layer, !ReduceMotion.isOn else { motion = "gone"; return }
+        let file = CALayer()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        file.contents = binImage.contents
+        file.contentsGravity = binImage.contentsGravity
+        file.contentsScale = binImage.contentsScale
+        (file.cornerRadius, file.cornerCurve, file.masksToBounds) = (binImage.cornerRadius, .continuous, true)
+        file.frame = bin.frame
+        file.opacity = 0
+        host.addSublayer(file)
+        CATransaction.commit()
+        let turn = CGFloat(DownloadTuck.turn) * .pi / 180 * (host.contentsAreFlipped() ? -1 : 1)
+        func ease(_ keyPath: String, _ from: Any, _ to: Any) -> CABasicAnimation {
+            let a = CABasicAnimation(keyPath: keyPath)
+            (a.fromValue, a.toValue) = (from, to)
+            return a
+        }
+        let away = CAAnimationGroup()
+        away.animations = [ease("position", NSValue(point: file.position), NSValue(point: NSPoint(x: bounds.midX, y: bounds.midY))),
+                           ease("transform.rotation.z", 0, turn), ease("transform.scale", 1, DownloadTuck.scale),
+                           ease("opacity", Float(bin.alphaValue), 0)]
+        away.duration = DownloadTuck.duration
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { MainActor.assumeIsolated { file.removeFromSuperlayer() } }
+        file.add(away, forKey: "tuck")
+        CATransaction.commit()
+        guard let g = glyph.layer else { return }
+        let bounce = CAKeyframeAnimation(keyPath: "transform")
+        bounce.values = [1, DownloadTuck.bouncePeak, 1].map { NSValue(caTransform3D: g.scaledAboutCentre($0)) }
+        bounce.timingFunctions = [CAMediaTimingFunction(name: .easeInEaseOut), CAMediaTimingFunction(name: .easeInEaseOut)]
+        bounce.duration = DownloadTuck.bounceDuration
+        bounce.beginTime = g.convertTime(CACurrentMediaTime(), from: nil) + DownloadTuck.duration
+        g.add(bounce, forKey: "bounce")
+        motion = "tucked glyph=\(g.animation(forKey: "bounce") == nil ? "still" : "bounces")"
+    }
+
+    /// For `cra://debug?downloadMotion` (#1747): how the download on the button last came or went, and whether it shows
+    /// there now or its row in the open list has it.
+    private var motion = "none"
+    var motionReadout: String {
+        "last=\(motion) button=\(bin.isHidden ? "none" : bin.alphaValue == 0 ? "in the list" : "shown")"
     }
 
     /// The file on the bin, hidden behind the badge until its download stops (#1172); it fades in as the ring completes.

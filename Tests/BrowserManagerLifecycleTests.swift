@@ -285,6 +285,7 @@ enum BrowserManagerLifecycleTests {
         mainDocumentLoadingCase()
         fullscreenVideoOwnSpaceCase()
         downloadSourceAdoptionCase()
+        downloadOpenedByAddressCase()
         fullscreenTabClosedCase()
         askedPageCloseCase()
         fullscreenTabLeftCase()
@@ -1200,6 +1201,43 @@ enum BrowserManagerLifecycleTests {
         defer { window.close() }
         window.contentView!.addSubview(runtime.browser.containerView)
         expect(PageProbe.viewState(runtime).hasSuffix(" display=none"), "the view state names the display the page's window is on")
+        manager.closeAll()
+    }
+
+    // promise: #1747
+    /// A download an address started isn't thrown from the pointer: nothing was clicked. One from a page's link is, and
+    /// so is the next one from a page that stayed.
+    @MainActor
+    private static func downloadOpenedByAddressCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        var byAddress: [Bool] = []
+        observer.onDownload = { _ in byAddress.append(manager.takeDownloadOpenedByAddress()) }
+        func download(_ id: UUID) -> Bool {
+            let browser = manager.runtime(for: id)!.browser
+            byAddress = []
+            browser.delegate?.browser(browser, didUpdateDownload: CraDownloadInfo())
+            return byAddress == [true]
+        }
+
+        let typed = store.createTab(url: "https://example.test/file.zip").id
+        _ = manager.ensureRuntime(for: typed)
+        expect(download(typed), "a tab opened for an address that turns out to be a file")
+        expect(!download(typed), "the next download from it is a click's again")
+        manager.noteExplicitNavigation(typed)
+        expect(download(typed), "an address typed into an open tab")
+        manager.noteExplicitNavigation(typed)
+        let page = manager.runtime(for: typed)!.browser
+        page.hasCommittedLoad = true
+        manager.browser(page, didChangeCommittedLoad: true)
+        expect(!download(typed), "a click on the page an address brought up")
+
+        let link = store.createTab(url: "https://example.test/linked.zip", referrer: typed).id
+        _ = manager.ensureRuntime(for: link)
+        expect(!download(link), "a tab a page's link opened for a file")
+        expect(!manager.takeDownloadOpenedByAddress(), "no download is being reported")
         manager.closeAll()
     }
 

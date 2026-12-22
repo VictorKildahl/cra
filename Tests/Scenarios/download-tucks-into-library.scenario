@@ -1,0 +1,20 @@
+# promise: #1747
+# A finished download nobody looked at leaves the Library button 30 s after it started, as in Arc: the file turns into
+# the glyph, which swells and settles (GitHub #1747). Cra's file was gone from one frame to the next, and it counted
+# from the thrown glyph's landing.
+home
+budget rss=600 stalls50=5
+env CRA_TEST_REDUCE=off
+cra://open?url=file://${FIXTURES}/Pages/downloads.html
+expect-log loaded file:
+wait 1
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":36,"y":56,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":36,"y":56,"button":"left","clickCount":1}
+expect-log Download finished from a data: address
+wait 20
+cra://debug?downloadMotion=waiting
+expect-log download motion waiting: last=landed .* button=shown list=closed$
+wait 12
+cra://debug?downloadMotion=tucked
+expect-log download motion tucked: last=tucked glyph=bounces button=none list=closed$
+reject-log fault:
