@@ -158,7 +158,7 @@ design-raw-font-size	UI/Settings/SearchEnginePicker.swift	1
 design-raw-font-size	UI/Settings/SettingsKit.swift	11
 design-raw-font-size	UI/Settings/SettingsWindowController.swift	12
 design-raw-font-size	UI/Settings/ShareAcrossProfilesSheet.swift	1
-design-raw-font-size	UI/Settings/ShortcutsPane.swift	14
+design-raw-font-size	UI/Settings/ShortcutsPane.swift	11
 design-raw-font-size	UI/Settings/SiteEnginesView.swift	9
 design-raw-font-size	UI/Settings/SyncSection.swift	6
 design-raw-font-size	UI/Settings/SystemPages.swift	5

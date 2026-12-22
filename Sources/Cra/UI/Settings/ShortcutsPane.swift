@@ -12,17 +12,19 @@ struct ShortcutsPane: View {
     @Environment(SidebarStore.self) private var store
     @State private var query = ""
     @State private var selectedID: String?
+    @State private var showingTabs = false
     @Environment(\.colorScheme) private var colorScheme
 
     private static let listWidth: CGFloat = 340
     private static let rowHeight: CGFloat = 48
 
     var body: some View {
+        let tabs = showingTabs ? tabTargets : []
         VStack(spacing: 30) {
             basics
             HStack(alignment: .top, spacing: 16) {
-                list
-                detail
+                list(tabs)
+                detail(tabs.first { $0.id == selectedID })
             }
             .frame(maxHeight: .infinity)
         }
@@ -31,15 +33,30 @@ struct ShortcutsPane: View {
         .padding(.bottom, SettingsMetrics.paneBottom)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear(perform: openRequested)
-        .onChange(of: nav.shortcut) { _, _ in openRequested() }
+        .onChange(of: nav.shortcut) { _, id in if id != nil { openRequested() } }
+        .onChange(of: nav.highlight) { _, title in if title != nil { openRequested() } }
     }
 
     /// Use Both's "Edit the shortcut" opens the pane on its action.
     private func openRequested() {
-        guard let id = nav.shortcut else { return }
+        guard let id = nav.shortcut else {
+            if nav.highlight == "Pinned Tabs & Favorites" { selectList(true) }
+            return
+        }
         nav.shortcut = nil
         query = ""
+        showingTabs = PinnedTabShortcut.tabID(for: id) != nil
         selectedID = id
+    }
+
+    private func selectList(_ tabs: Bool) {
+        query = ""
+        showingTabs = tabs
+        selectedID = nil
+        if tabs, let current = store.selectedTabID, store.isPinned(current),
+           let item = store.item(current), PinnedTabShortcut.accepts(item) {
+            selectedID = PinnedTabShortcut.actionID(for: current)
+        }
     }
 
     // MARK: Basics
@@ -83,11 +100,24 @@ struct ShortcutsPane: View {
         return bindings.actions.filter { $0.id != a.id && $0.shortcuts.contains(s) && TabGroupEdits.offers(action: $0.id, cards: cards) }
     }
 
-    private var list: some View {
+    private var tabTargets: [PinnedTabShortcut] {
+        let assigned = Dictionary(uniqueKeysWithValues: bindings.tabActions.map { ($0.id, $0.shortcuts) })
+        return PinnedTabShortcut.targets(in: store.orderedSpaces, assigned: assigned, tabs: store.tabs(under:))
+    }
+
+    private func list(_ tabs: [PinnedTabShortcut]) -> some View {
         VStack(spacing: 0) {
+            Picker("", selection: Binding(get: { showingTabs }, set: selectList)) {
+                Text(L10n.tr("Commands")).tag(false)
+                Text(L10n.tr("Pinned Tabs & Favorites")).tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden().padding(10)
+            .accessibilityLabel(L10n.tr("Shortcut Type"))
+            .settingsSearchTarget("Pinned Tabs & Favorites")
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(.secondary)
-                TextField("", text: $query, prompt: Text(L10n.tr("Type a feature name or shortcut (like “Command E”)")).foregroundStyle(.secondary))
+                let prompt = showingTabs ? L10n.tr("Search tabs, spaces or shortcuts") : L10n.tr("Type a feature name or shortcut (like “Command E”)")
+                TextField("", text: $query, prompt: Text(prompt).foregroundStyle(.secondary))
                     .textFieldStyle(.plain).font(.system(size: 13))
                 if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain)
@@ -97,17 +127,20 @@ struct ShortcutsPane: View {
             .background(Color.primary.opacity(0.08))
             SettingsScrollView {
                 LazyVStack(spacing: 0, pinnedViews: []) {
-                    ForEach(visible, id: \.title) { group in
-                        Text(group.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
-                            .padding(.leading, 16).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                        Rectangle().fill(Color.settingsHairline).frame(height: 1)
-                        ForEach(Array(group.actions.enumerated()), id: \.element.id) { i, a in
-                            row(a)
-                            if i < group.actions.count - 1 { SettingsCardDivider().padding(.horizontal, 14) }
+                    if showingTabs {
+                        tabRows(tabs)
+                    } else {
+                        ForEach(visible, id: \.title) { group in
+                            heading(group.title)
+                            ForEach(Array(group.actions.enumerated()), id: \.element.id) { i, a in
+                                row(a)
+                                if i < group.actions.count - 1 { SettingsCardDivider().padding(.horizontal, 14) }
+                            }
                         }
                     }
                 }
             }
+            .id(showingTabs)
         }
         .frame(width: Self.listWidth)
         .frame(maxHeight: .infinity)
@@ -116,15 +149,49 @@ struct ShortcutsPane: View {
         .overlay(RoundedRectangle(cornerRadius: SettingsMetrics.cardCorner, style: .continuous).strokeBorder(Color.settingsHairline, lineWidth: 1))
     }
 
+    @ViewBuilder private func heading(_ title: String) -> some View {
+        Text(title).font(.system(size: Design.TypeSize.body, weight: .semibold)).foregroundStyle(.secondary)
+            .padding(.leading, 16).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+        Rectangle().fill(Color.settingsHairline).frame(height: 1)
+    }
+
+    @ViewBuilder private func tabRows(_ tabs: [PinnedTabShortcut]) -> some View {
+        let matches = tabs.filter { $0.matches(query) }
+        if matches.isEmpty {
+            Text(tabs.isEmpty ? L10n.tr("Pin a tab or add a favorite to give it a shortcut.") : L10n.tr("No matching tabs"))
+                .font(.system(size: Design.TypeSize.body)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .padding(24).frame(maxWidth: .infinity)
+        }
+        ForEach(PinnedTabShortcut.Kind.allCases, id: \.self) { kind in
+            let group = matches.filter { $0.kind == kind }
+            if !group.isEmpty {
+                heading(kind.title)
+                ForEach(group) { tab in
+                    row(tabAction(tab), tab: tab)
+                    if group.last?.id != tab.id { SettingsCardDivider().padding(.horizontal, 14) }
+                }
+            }
+        }
+    }
+
+    private func tabAction(_ tab: PinnedTabShortcut) -> KeyAction {
+        KeyAction(id: tab.id, name: tab.title, section: .none, shortcuts: tab.shortcuts, inCommandBar: false)
+    }
+
     /// The list's key chips: dark in dark mode, as Arc's (#2156, CraCore ShortcutChipStyle).
     private var chip: ShortcutChipStyle { ShortcutChipStyle.style(dark: colorScheme == .dark) }
     private static func color(_ t: ShortcutChipStyle.Tone) -> Color { Color(white: t.white, opacity: t.alpha) }
 
-    private func row(_ a: KeyAction) -> some View {
+    private func row(_ a: KeyAction, tab: PinnedTabShortcut? = nil) -> some View {
         let selected = a.id == selectedID
         return Button { selectedID = a.id } label: {
             HStack(spacing: 8) {
-                Text(L10n.lookup(a.name)).font(.system(size: 13)).lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tab?.title ?? L10n.lookup(a.name)).font(.system(size: Design.TypeSize.body)).lineLimit(1)
+                    if let tab, !tab.subtitle.isEmpty {
+                        Text(tab.subtitle).font(.system(size: Design.TypeSize.caption)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
                 Spacer(minLength: 8)
                 Text(a.shortcuts.isEmpty ? "---" : a.shortcuts.map(\.display).joined(separator: " "))
                     .font(.system(size: 12, weight: .medium)).foregroundStyle(Self.color(chip.keys))
@@ -143,10 +210,8 @@ struct ShortcutsPane: View {
 
     // MARK: Detail
 
-    private var chosen: KeyAction? { selectedID.flatMap { bindings.action($0) } }
-
-    private var detail: some View {
-        let a = chosen
+    private func detail(_ tab: PinnedTabShortcut?) -> some View {
+        let a = showingTabs ? tab.map(tabAction) : selectedID.flatMap { bindings.action($0) }
         let caps = ShortcutDetailCaps(selected: a != nil, chord: a?.primary)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
@@ -159,13 +224,17 @@ struct ShortcutsPane: View {
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { ShortcutsDetailProbe.setWidth($0) }
             .onDisappear { ShortcutsDetailProbe.clear() }
-            Text(a.map { L10n.lookup($0.name) } ?? L10n.tr("Custom Shortcuts")).font(.system(size: 14, weight: .semibold))
+            Text(tab?.title ?? a.map { L10n.lookup($0.name) } ?? (showingTabs ? L10n.tr("Pinned Tabs & Favorites") : L10n.tr("Custom Shortcuts")))
+                .font(.system(size: Design.TypeSize.rowTitle, weight: .semibold)).lineLimit(2)
                 .padding(.top, 22)
-            Text(a.map { ShortcutDescriptions.text(for: $0) } ?? L10n.tr("Change shortcuts for your favorite actions, and even choose whether Cra or a website takes priority."))
+            if let tab, !tab.subtitle.isEmpty {
+                Text(tab.subtitle).font(.system(size: Design.TypeSize.tooltip)).foregroundStyle(.secondary).lineLimit(1).padding(.top, 3)
+            }
+            Text(description(a, tab: tab))
                 .font(.system(size: 12)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
-            if let a {
+            if let a, tab?.kind != .unavailable {
                 ShortcutRecorder(action: a).padding(.top, 14)
                 let c = conflicts(of: a)
                 if !c.isEmpty {
@@ -178,29 +247,50 @@ struct ShortcutsPane: View {
                 if !a.shortcuts.isEmpty { priority(a) }
             }
             Spacer(minLength: 8)
-            HStack(spacing: 6) {
-                if let a {
-                    Button(L10n.tr("Reset Shortcut to Default")) { bindings.resetShortcuts(for: a.id) }
-                        .disabled(!bindings.isOverridden(a.id))
-                } else {
-                    Button(L10n.tr("Reset All Shortcuts")) { bindings.resetOverrides() }
-                        .disabled(!bindings.actions.contains { bindings.isOverridden($0.id) })
+            if showingTabs {
+                if let a, !a.shortcuts.isEmpty {
+                    Button(L10n.tr("Remove Shortcut")) { bindings.resetShortcuts(for: a.id) }
                 }
-                Menu {
-                    Button(L10n.tr("Remove Shortcut")) { if let a { bindings.setShortcuts([], for: a.id) } }
-                        .disabled(a == nil || a?.shortcuts.isEmpty == true)
-                    Divider()
-                    Button(L10n.tr("Reset All Shortcuts")) { bindings.resetOverrides() }
-                    Button(L10n.tr("Extension Shortcuts…")) { actions.openURL("chrome://extensions/shortcuts") }
-                } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 12, weight: .bold))
-                        .frame(width: 24, height: 24)
-                        .background(Circle().fill(Color.primary.opacity(0.14)))
-                }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            } else {
+                commandButtons(a)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func description(_ a: KeyAction?, tab: PinnedTabShortcut?) -> String {
+        if showingTabs {
+            guard let tab else { return L10n.tr("Choose a pinned tab or favorite to switch to it from any space in Cra.") }
+            if tab.kind == .unavailable {
+                return L10n.tr("This shortcut is inactive. Restore the original pin or remove its shortcut to reuse these keys.")
+            }
+            return L10n.tr("Jump to this tab from any space. Record a shortcut with Command or Control.")
+        }
+        return a.map { ShortcutDescriptions.text(for: $0) } ?? L10n.tr("Change shortcuts for your favorite actions, and even choose whether Cra or a website takes priority.")
+    }
+
+    private func commandButtons(_ a: KeyAction?) -> some View {
+        HStack(spacing: 6) {
+            if let a {
+                Button(L10n.tr("Reset Shortcut to Default")) { bindings.resetShortcuts(for: a.id) }
+                    .disabled(!bindings.isOverridden(a.id))
+            } else {
+                Button(L10n.tr("Reset All Shortcuts")) { bindings.resetOverrides() }
+                    .disabled(bindings.tabActions.isEmpty && !bindings.actions.contains { bindings.isOverridden($0.id) })
+            }
+            Menu {
+                Button(L10n.tr("Remove Shortcut")) { if let a { bindings.setShortcuts([], for: a.id) } }
+                    .disabled(a == nil || a?.shortcuts.isEmpty == true)
+                Divider()
+                Button(L10n.tr("Reset All Shortcuts")) { bindings.resetOverrides() }
+                Button(L10n.tr("Extension Shortcuts…")) { actions.openURL("chrome://extensions/shortcuts") }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 12, weight: .bold))
+                    .frame(width: 24, height: 24)
+                    .background(Circle().fill(Color.primary.opacity(0.14)))
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        }
     }
 
     /// Arc 1.172.2: under a rule, a pop-up of who gets the keys when the page wants them too, and a
@@ -278,8 +368,10 @@ struct BigKeyCap: View {
 struct ShortcutRecorder: View {
     let action: KeyAction
     @Environment(KeyBindingRegistry.self) private var bindings
+    @Environment(SidebarStore.self) private var store
     @State private var recording = false
     @State private var monitor: Any?
+    @State private var warning: String?
 
     var body: some View {
         Button {
@@ -296,19 +388,33 @@ struct ShortcutRecorder: View {
         }
         .buttonStyle(.plain)
         .help(L10n.tr("Click, then press the new shortcut. Esc cancels, ⌫ removes it."))
-        .onChange(of: action.id) { _, _ in stop() }
+        .onChange(of: action.id) { _, _ in stop(); warning = nil }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+            if let window = note.object as? NSWindow, window === bindings.recordingWindow { stop() }
+        }
         .onDisappear { stop() }
+        if let warning {
+            Text(warning).font(.system(size: Design.TypeSize.tooltip)).foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+        }
     }
 
     private func start() {
+        warning = nil
+        bindings.recordingWindow = NSApp.keyWindow ?? NSApp.currentEvent?.window
         recording = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+            guard let window = e.window, window === bindings.recordingWindow else {
+                stop()
+                return e
+            }
             handle(e)
             return nil
         }
     }
 
     private func stop() {
+        if recording { bindings.recordingWindow = nil }
         recording = false
         if let m = monitor { NSEvent.removeMonitor(m) }
         monitor = nil
@@ -316,11 +422,34 @@ struct ShortcutRecorder: View {
 
     private func handle(_ e: NSEvent) {
         switch Shortcut.recordingStep(keyCode: e.keyCode, modifiers: e.modifierFlags.rawValue) {
-        case .cancel: stop(); return                                        // esc
+        case .cancel: warning = nil; stop(); return                         // esc
         case .clear: bindings.setShortcuts([], for: action.id); stop(); return  // ⌫ / ⌦
         case .record: break                                                 // ⇧⎋ and the like too (#855)
         }
-        guard let s = Shortcut.from(event: e) else { return }
+        let isTab = PinnedTabShortcut.tabID(for: action.id) != nil
+        guard let s = Shortcut.from(event: e), !isTab || PinnedTabShortcut.accepts(s) else {
+            if isTab { warning = L10n.tr("Include Command or Control in your shortcut.") }
+            return
+        }
+        warning = nil
+        if let conflict = bindings.tabConflict(s, for: action.id) {
+            if let id = PinnedTabShortcut.tabID(for: conflict.id) {
+                if let item = store.item(id), store.isPinned(id), PinnedTabShortcut.accepts(item) {
+                    warning = L10n.tr("“\(item.displayTitle)” already uses this shortcut.")
+                } else {
+                    warning = L10n.tr("Remove this shortcut from Unavailable Tabs to use it here.")
+                }
+            } else {
+                warning = L10n.tr("“\(L10n.lookup(conflict.name))” already uses this shortcut.")
+            }
+            stop()
+            return
+        }
+        if isTab, let title = bindings.menuConflict(s, in: NSApp.mainMenu) {
+            warning = L10n.tr("“\(title)” already uses this shortcut.")
+            stop()
+            return
+        }
         bindings.setShortcuts([s], for: action.id)
         stop()
     }

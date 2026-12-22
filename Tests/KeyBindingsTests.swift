@@ -55,9 +55,54 @@ enum KeyBindingsTests {
         newTabInGroupKey(registry)
         notifyMeCommand(registry)
         exitKeys(registry)
+        pinnedTabKeys(registry, file: file)
 
         print("Key bindings: \(checks) checks, \(failures) failed")
         exit(failures == 0 ? 0 : 1)
+    }
+
+    @MainActor
+    static func pinnedTabKeys(_ registry: KeyBindingRegistry, file: URL) {
+        let target = UUID()
+        let id = "pinnedTab:\(target.uuidString)"
+        let chord = Shortcut("w", [.command, .option, .control])
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: chord.flags, timestamp: 0,
+                                     windowNumber: 0, context: nil, characters: "w", charactersIgnoringModifiers: "w",
+                                     isARepeat: false, keyCode: 13)!
+        expect(registry.action(for: event) == nil, "the test starts with an unassigned key")
+        registry.setShortcuts([chord], for: id)
+        expect(registry.action(for: event)?.id == id, "the recorded key switches to this tab")
+        expect(registry.action(id)?.inCommandBar == false, "tab shortcuts don't duplicate switch-to-tab suggestions")
+        expect(registry.priority(of: id) == .preferCra, "a website can't keep a tab shortcut by default")
+        expect(registry.tabConflict(chord, for: id) == nil, "recording the same key again is fine")
+        expect(registry.tabConflict(chord, for: PinnedTabShortcut.actionID(for: UUID()))?.id == id, "two tabs can't own the same key")
+        expect(registry.tabConflict(chord, for: "newTab")?.id == id, "editing a command can't take a tab's keys")
+        expect(registry.tabConflict(Shortcut("t", .command), for: id)?.id == "newTab", "New Tab keeps its shortcut")
+        let main = NSMenu(title: "Main")
+        let app = NSMenu(title: "App")
+        main.addItem(withTitle: "App", action: nil, keyEquivalent: "").submenu = app
+        app.addItem(withTitle: "Quit", action: nil, keyEquivalent: "q").keyEquivalentModifierMask = .command
+        expect(registry.menuConflict(Shortcut("q", .command), in: main) == "Quit", "a native command keeps its key")
+        expect(registry.menuConflict(chord, in: main) == nil, "a different key stays available")
+        registry.canSwitchToTab = { _ in false }
+        expect(registry.action(for: event) == nil, "an unpinned tab or a private window leaves the key alone")
+        registry.canSwitchToTab = { $0 == target }
+        registry.setPluginActions([])
+        expect(registry.action(for: event)?.id == id, "reloading plugins keeps tab shortcuts")
+        try! JSONEncoder().encode([id: [chord]]).write(to: file)
+        registry.reloadOverrides()
+        expect(registry.action(for: event)?.id == id, "the same tab after loading keybindings.json")
+        registry.setPriority(.preferWebsites, for: id)
+        expect(registry.priority(of: id) == .preferWebsites, "the user can give the page priority")
+        registry.setShortcuts([], for: id)
+        expect(!registry.isOverridden(id) && registry.action(for: event) == nil, "removing the shortcut frees its keys")
+        registry.setShortcuts([chord], for: id)
+        registry.resetShortcuts(for: id)
+        expect(registry.action(for: event) == nil, "resetting the tab removes its shortcut")
+        registry.setShortcuts([chord], for: id)
+        registry.resetOverrides()
+        expect(registry.action(for: event) == nil, "Reset All removes tab shortcuts too")
+        registry.canSwitchToTab = { _ in true }
     }
 
     // promise: #1512

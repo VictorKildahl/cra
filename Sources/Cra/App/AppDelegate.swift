@@ -195,6 +195,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         store.tabPinned = { [unowned self] in TidyTitlesService.shared.tabPinned($0, store: self.store) }
         // The commands of Open folders on cards and their keys only while cards are on (⌥⌘T goes to the page with them off).
         bindings.offers = { [unowned self] in TabGroupEdits.offers(action: $0, cards: self.store.settings.folderCards) }
+        bindings.canSwitchToTab = { [weak self] id in
+            guard let self, let main = self.main, !main.isStandalone, self.keyLittleWindow == nil,
+                  let item = self.store.item(id), PinnedTabShortcut.accepts(item), self.store.isPinned(id),
+                  let space = self.store.spaceID(ofItem: id, window: main.windowID),
+                  self.store.space(space) != nil, !self.store.isStandalone(space: space) else { return false }
+            return true
+        }
         // On the next turn: the incognito window's own caller may still bring itself forward (#412).
         store.pageLeftIncognito = { [unowned self] id in
             DispatchQueue.main.async {
@@ -2626,6 +2633,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func installKeyFallbackMonitor() {
         guard keyFallbackMonitor == nil else { return }
         keyFallbackMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if let window = event.window, window === self?.bindings.recordingWindow { return event }
             // Esc drops a ⌘/⇧-click tab selection before anything else sees it.
             if event.keyCode == 53, !(event.window is DialogPanel), let ui = self?.main.sidebarUI, !ui.multiSelection.isEmpty {
                 ui.clearPicks()
@@ -2635,9 +2643,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // stay its own.
             guard let self, event.modifierFlags.intersection([.command, .control]).isEmpty == false,
                   let window = event.overlayOrWindow else { return event }
-            // The command bar's own panel keeps its keys (its field's ⌘A, ⌘Z…) but ⌘W, which goes to the
-            // bar's window: in a window with no tab the File menu hides Close Tab and the panel has no close
-            // button of its own, so ⌘W went nowhere (#644).
+            // The command bar keeps editing keys (⌘A, ⌘Z…). A pin shortcut leaves the bar for that tab.
+            // ⌘W goes to the bar's window. With no tab the File menu hides Close Tab and the panel has
+            // no close button of its own, so ⌘W went nowhere (#644).
             let fromBar = window === self.main?.openCommandPanel
             // Settings, likewise, gets ⌘W from here only: over a window with no tab the hidden Close Tab matched
             // nothing and Settings stayed open (#2021). Its other keys stay its own (⌘F, its fields' ⌘A…).
@@ -2650,10 +2658,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             // So does the find bar drawn in this window, as from its panel: ⌘← is its caret's, not Go Back.
             if PeekInWindowHost.around(window.firstResponder as? NSView)?.level == .find { return event }
-            let onlyCloseTab = fromBar || fromSettings
-            guard window.windowController is MainWindowController || window === self.main.window || onlyCloseTab else { return event }
-            if !onlyCloseTab, self.undoClosedTab(event) { return nil }
-            guard let action = self.bindings.action(for: event), !onlyCloseTab || action.id == "closeTab" else { return event }
+            let inPanel = fromBar || fromSettings
+            guard window.windowController is MainWindowController || window === self.main.window || inPanel else { return event }
+            if !inPanel, self.undoClosedTab(event) { return nil }
+            guard let action = self.bindings.action(for: event) else { return event }
+            if fromBar, PinnedTabShortcut.tabID(for: action.id) != nil {
+                self.perform(action.id)
+                return nil
+            }
+            guard !inPanel || action.id == "closeTab" else { return event }
             // Let the menu bar take it first (normal path); only act when it cannot. A row the menu hides
             // still matches its key and runs nothing: Close Tab with no tab selected, where ⌘W is the
             // window's (FileMenu.shows, #644).
@@ -3135,6 +3148,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // A Use Both press the page left alone comes back by OnKeyEvent or, redispatched by Chromium,
         // through the menu bar: either way it ends here, so the page didn't keep it (#374).
         if useBoth.pageLeft(id) { dropUseBothToast(id) }
+        if let tab = PinnedTabShortcut.tabID(for: id) {
+            guard let main, bindings.action(id) != nil, bindings.canSwitchToTab(tab) else { return }
+            if main.commandBar.isOpen { main.commandBar.close() }
+            store.selectTab(tab, window: main.windowID)
+            return
+        }
         // A Tabs row dimmed in the menu does nothing from its shortcut or the command bar either, and
         // isn't counted as used (#622).
         if tabsMenuState(id)?.enabled == false { return }

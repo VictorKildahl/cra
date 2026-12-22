@@ -1,0 +1,63 @@
+# The shortcut belongs to this exact tab, even across spaces and with a second pin of the same name.
+# Repeating it keeps the same document. After unpinning, its keys go back to the page.
+budget rss=750 stalls50=15
+port 47289
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":["B0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":["B0000000-0000-0000-0000-000000000002","B0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"B0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000011","title":"ChatGPT","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47289/page.html?n=favorite","savedTitle":"ChatGPT"}}}},{"id":"B0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000022","title":"WhatsApp","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47289/page.html?n=pin","savedTitle":"WhatsApp"}}}},{"id":"B0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000022","title":"WhatsApp","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47289/page.html?n=second","savedTitle":"WhatsApp"}}}}]}
+seed keybindings.json {"pinnedTab:B0000000-0000-0000-0000-000000000001":[{"key":"g","modifiers":786432}],"pinnedTab:B0000000-0000-0000-0000-000000000002":[{"key":"w","modifiers":786432}]}
+cra://open?url=${PAGE}?n=start&space=A0000000-0000-0000-0000-000000000001
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"document.readyState+location.search"} Cra cdp Runtime.evaluate .*"value":"complete\?n=start"
+cra://debug?key=w,13,786432&page=1
+until-log cra://debug?currentSpace=pin current space pin: Work profile=
+until-log cra://debug?selectedTab=pin selected tab pin: \S+n=pin$
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"document.readyState+location.search"} Cra cdp Runtime.evaluate .*"value":"complete\?n=pin"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.tabMarker='first-visit'"}
+expect-log Cra cdp Runtime.evaluate .*"value":"first-visit"
+cra://debug?key=w,13,786432&page=1
+cra://debug?key=g,5,786432&page=1
+until-log cra://debug?currentSpace=favorite current space favorite: Home profile=
+until-log cra://debug?selectedTab=favorite selected tab favorite: \S+n=favorite$
+# A newly selected favorite needs a page view before we can send it a key.
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"document.readyState+location.search"} Cra cdp Runtime.evaluate .*"value":"complete\?n=favorite"
+cra://debug?key=w,13,786432&page=1
+until-log cra://debug?selectedTab=returned selected tab returned: \S+n=pin$
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'same-tab-'+window.tabMarker"} Cra cdp Runtime.evaluate .*"value":"same-tab-first-visit"
+cra://action/pinTab
+until-log cra://debug?todayOrder=unpinned today order unpinned: \S+n=pin$
+cra://open?url=${PAGE}?n=after&space=A0000000-0000-0000-0000-000000000001
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"document.readyState+location.search"} Cra cdp Runtime.evaluate .*"value":"complete\?n=after"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{window.received=0;addEventListener('keydown',e=>{if(e.code==='KeyW')window.received++});return 'ready-after-unpin'})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"ready-after-unpin"
+cra://debug?key=w,13,786432&page=1
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'keys-after-unpin-'+window.received"} Cra cdp Runtime.evaluate .*"value":"keys-after-unpin-1"
+cra://debug?selectedTab=unassigned
+expect-log selected tab unassigned: \S+n=after$
+# A shortcut from the New Tab field closes the field and reveals the existing tab.
+cra://commandbar?query=example
+until-log cra://debug?commandBarRows=before-pin Cra command bar rows before-pin: open=1
+cra://debug?key=g,5,786432
+until-log cra://debug?commandBarRows=after-pin Cra command bar rows after-pin: open=0
+until-log cra://debug?selectedTab=from-bar selected tab from-bar: \S+n=favorite$
+# An incognito window keeps its own tab and receives the keystroke.
+cra://action/newIncognitoWindow
+until-log cra://debug?browserWindows=opened browser windows opened: kind=incognito listed=0 tabs=0 open=0 commandBar=1 pages=0$
+cra://commandbar?query=${PAGE}%3Fn%3Dprivate
+until-log cra://debug?commandBarRows=private-url Cra command bar rows private-url: open=1
+cra://debug?commandBarReturn=private
+expect-log GET /page\.html\?n=private
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"document.readyState+location.search"} Cra cdp Runtime.evaluate .*"value":"complete\?n=private"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{window.received=0;addEventListener('keydown',e=>{if(e.code==='KeyG')window.received++});return 'ready-private'})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"ready-private"
+cra://debug?key=g,5,786432&page=1
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'keys-private-'+window.received"} Cra cdp Runtime.evaluate .*"value":"keys-private-1"
+cra://debug?selectedTab=private
+expect-log selected tab private: \S+n=private in an incognito window$
+cra://action/closeWindow
+until-log cra://debug?selectedTab=back selected tab back: \S+n=favorite$
+# The same favorite can be reached from Settings search and the shortcut editor.
+cra://debug?settingsSearch=pinned tabs favorites&pick=1
+expect-log settings search: showed shortcuts, lit Pinned Tabs & Favorites
+cra://debug?settingsShortcut=pinnedTab:B0000000-0000-0000-0000-000000000001
+expect-log settings: Shortcuts on pinnedTab:B0000000-0000-0000-0000-000000000001
+until-log cra://debug?shortcutKeyCaps=favorite shortcut key caps favorite: ⌃ ⌥ G width=

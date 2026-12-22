@@ -59,6 +59,10 @@ struct KeyAction: Identifiable, Hashable {
 @Observable
 final class KeyBindingRegistry {
     private(set) var actions: [KeyAction]
+    /// Only assigned tab keys take part in event matching. The command bar already lists the tabs.
+    private(set) var tabActions: [KeyAction] = []
+    @ObservationIgnored var canSwitchToTab: (UUID) -> Bool = { _ in true }
+    @ObservationIgnored weak var recordingWindow: NSWindow?
 
     @ObservationIgnored private let overridesFile = JSONStore<KeyBindingOverrides>("keybindings.json")
 
@@ -101,11 +105,41 @@ extension KeyBindingRegistry {
         for i in actions.indices {
             if let o = overrides.shortcuts[actions[i].id] { actions[i].shortcuts = o }
         }
+        tabActions = overrides.shortcuts.keys.sorted().compactMap { id in
+            guard PinnedTabShortcut.tabID(for: id) != nil,
+                  let keys = overrides.shortcuts[id]?.filter(PinnedTabShortcut.accepts), !keys.isEmpty else { return nil }
+            return KeyAction(id: id, name: L10n.key("Switch to Pinned Tab"), section: .none, shortcuts: keys, inCommandBar: false)
+        }
     }
 
-    func action(_ id: String) -> KeyAction? { actions.first { $0.id == id } }
+    func action(_ id: String) -> KeyAction? { actions.first { $0.id == id } ?? tabActions.first { $0.id == id } }
+
+    /// A new tab shortcut must not shadow a command or a different tab. Conversely,
+    /// editing a command must not silently take an assigned tab's keys.
+    func tabConflict(_ chord: Shortcut, for id: String) -> KeyAction? {
+        if PinnedTabShortcut.tabID(for: id) != nil,
+           let command = actions.first(where: { $0.shortcuts.contains(chord) }) { return command }
+        return tabActions.first { $0.id != id && $0.shortcuts.contains(chord) }
+    }
+
+    /// Some macOS commands, including Quit and Copy, have a menu item but no KeyAction.
+    func menuConflict(_ chord: Shortcut, in menu: NSMenu?) -> String? {
+        for item in menu?.items ?? [] {
+            if let submenu = item.submenu, let title = menuConflict(chord, in: submenu) { return title }
+            let letter = item.keyEquivalent.lowercased()
+            guard !letter.isEmpty, letter == chord.key else { continue }
+            var mask = item.keyEquivalentModifierMask
+            if item.keyEquivalent != letter { mask.insert(.shift) }
+            if mask == chord.flags { return item.title }
+        }
+        return nil
+    }
 
     func setShortcuts(_ shortcuts: [Shortcut], for id: String) {
+        if shortcuts.isEmpty, PinnedTabShortcut.tabID(for: id) != nil {
+            resetShortcuts(for: id)
+            return
+        }
         overrides.shortcuts[id] = shortcuts
         overridesFile.save(overrides)
         apply()
@@ -129,6 +163,7 @@ extension KeyBindingRegistry {
         overrides.shortcuts[id] = nil
         overrides.priorities[id] = nil
         overridesFile.save(overrides)
+        tabActions.removeAll { $0.id == id }
         if let d = defaultActions.first(where: { $0.id == id }), let i = actions.firstIndex(where: { $0.id == id }) {
             actions[i].shortcuts = d.shortcuts
         }
@@ -148,6 +183,7 @@ extension KeyBindingRegistry {
         overrides = KeyBindingOverrides()
         overridesFile.saveNow(overrides)
         actions = defaultActions
+        tabActions = []
         NotificationCenter.default.post(name: .craKeyBindingsChanged, object: nil)
     }
 
@@ -157,8 +193,12 @@ extension KeyBindingRegistry {
     func action(for event: NSEvent) -> KeyAction? {
         guard let press = Shortcut.press(event) else { return nil }
         // Exit's keys are read where it acts (a Peek, the window's full screen), never as a command's (#1512).
-        return KeyChord.first(in: actions, chords: { self.offers($0.id) && ExitShortcut.isLookedUpByKey($0.id) ? $0.shortcuts : [] },
-                              press: press, typable: KeyboardLayoutCharacters.types)
+        if let command = KeyChord.first(in: actions, chords: { self.offers($0.id) && ExitShortcut.isLookedUpByKey($0.id) ? $0.shortcuts : [] },
+                                        press: press, typable: KeyboardLayoutCharacters.types) { return command }
+        guard !tabActions.isEmpty, PinnedTabShortcut.hasModifier(press.modifiers),
+              let action = KeyChord.first(in: tabActions, chords: { $0.shortcuts }, press: press, typable: KeyboardLayoutCharacters.types),
+              let tab = PinnedTabShortcut.tabID(for: action.id), canSwitchToTab(tab) else { return nil }
+        return action
     }
 
     /// Arc's Exit (#1512): whether `event` is its keys (⎋ unless the user gave it others; none, nothing exits by key).
