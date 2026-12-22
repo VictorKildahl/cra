@@ -651,3 +651,17 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     same folder, it is now only loaded. A new version, a reload and a first load are still an install.
   - Its install checks end after Chromium has told the other extensions that the browser started, so
     `ProcessManager::CraOnExtensionLoadedAgain` tells it then. Scenario `extension-state-kept`.
+- 22 Dec 2026: **engine-159.0.8154.113-14**: dead keys in password fields, a page's picture without a screenshot,
+  remote debugging, Translate on selected text.
+  - `cra-password-dead-keys.patch`: with a plain keyboard layout a password field takes dead keys (#2310). macOS still
+    can't read its text, input methods stay off, and Show Password doesn't bring macOS' text changes in. Scenario
+    `password-dead-keys`.
+  - `-[CraBrowser copyPictureInRect:pixels:completion:]` copies part of the frame on screen at the size asked for;
+    the toolbar's colour and the switcher's thumbnail took two full-size screenshots a load (#2230). Scenario
+    `page-picture-copy`.
+  - `copy-session-storage.patch`: a sign-in link's Peek starts with the tab's session storage (#2322). Scenario
+    `peek-tab-session`.
+  - `cra-remote-debugging.patch`: "Allow remote debugging" at chrome://inspect works beside Cra's own debugging pipe, and
+    Cra asks before each connection (#2427). Scenario `remote-debugging-asks`.
+  - Translate "…" on selected text (#2131, notdanna), its popover placed right in another site's frame too. Scenario
+    `translate-selection`. An agent's clean session gets an empty off-the-record profile (#2273, Zingzy).

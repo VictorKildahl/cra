@@ -13,18 +13,14 @@ wait 1
 cra://debug?cdp=Runtime.evaluate&params={"expression":"sessionStorage.setItem('note','left');(a=>(a.href='${WATCHED}/page.html?n=signin',a.textContent='sign in',document.body.append(a),a.click(),'clicked'))(document.createElement('a'))","userGesture":true}
 expect-log peek: from
 expect-log GET /page\.html\?n=signin
-wait 1.5
-cra://debug?peeks=open
-expect-log Cra peeks open: shown \S+n=signin$
+until-log cra://debug?peeks=open Cra peeks open: shown \S+n=signin$
 # Another site: it sees nothing of the note, and there is nothing to go back to.
 cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'signin+note='+sessionStorage.getItem('note')+' back='+(history.length>1)"}
 expect-log "value":"signin\+note=null back=false"
 # Signed in, it sends the Peek back to the site.
 cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(location.href='${PAGE}?n=signedin','sent+back')"}
 expect-log GET /page\.html\?n=signedin
-wait 1.5
-cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'back+note='+sessionStorage.getItem('note')"}
-expect-log "value":"back\+note=left"
+until-log cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'back+note='+sessionStorage.getItem('note')"} "value":"back\+note=left"
 cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(sessionStorage.setItem('note','changed'),'changed+in+peek')"}
 expect-log "value":"changed\+in\+peek"
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'tab+note='+sessionStorage.getItem('note')"}
