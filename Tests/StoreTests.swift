@@ -157,6 +157,7 @@ enum StoreTests {
             { favoritesEmptyState() },
             { sharedFavorites() },
             { movingToAnotherProfileIsAskedAbout() },
+            { restoredTabGoesToTheSpaceItsRouteNames() },
             { sharedFavoritesKeepACopysIcon() },
             { selectSharedFavoriteInSpace() },
             { removedFavoriteComesBackOnUndo() },
@@ -12465,6 +12466,37 @@ enum StoreTests {
         expect(store.profileMove([second], toSpace: home) == ProfileMove(space: store.space(home)!.title, several: false), "the way back is")
         let empty = store.createFolder(with: []).id
         expect(store.profileMove([empty], toSpace: other) == nil, "an empty folder has no page to lose")
+    }
+
+    /// The Library's Restore with a space Air Traffic Control names (#2320): the tab is in Today there, a pinned one too. A
+    /// space that is gone, or the one it was closed in, puts it back as before.
+    // promise: #2320
+    @MainActor
+    private static func restoredTabGoesToTheSpaceItsRouteNames() {
+        let store = SidebarStore(clock: ManualScheduler())
+        let home = store.focusedSpace.id
+        let work = store.createSpace(title: "Work", emoji: "").id
+        store.focusSpace(home)
+        func closed(_ name: String, pinned: Bool = false) -> UUID {
+            let id = store.createTab(url: "https://route.example/\(name)", in: home, select: false).id
+            if pinned { store.pinTab(id) }
+            store.archiveTab(id, reason: .manual)
+            return id
+        }
+        func at(_ id: UUID) -> String {
+            "\(store.spaceID(ofItem: id) == work ? "work" : "home") \(store.isPinned(id) ? "pinned" : "today")"
+        }
+        let today = closed("today"), pinned = closed("pinned", pinned: true), again = closed("again", pinned: true), gone = closed("gone")
+        store.restoreArchived(today, select: false, into: work)
+        store.restoreArchived(pinned, select: false, into: work)
+        store.restoreArchived(again, select: false, into: home)
+        store.restoreArchived(gone, select: false, into: UUID())
+        expect(at(today) == "work today", "the route's space takes the tab, not the one it was closed in")
+        expect(at(pinned) == "work today", "a pinned tab comes to Today there: it was never pinned in that space")
+        expect(at(again) == "home pinned", "a route to the space it was closed in puts it back pinned")
+        expect(at(gone) == "home today", "a route to a space that is gone counts for nothing")
+        expect(store.archive.allSatisfy { ![today, pinned, again, gone].contains($0.id) }, "none stays archived")
+        expect(store.focusedSpaceID == home, "the window stays in its space")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

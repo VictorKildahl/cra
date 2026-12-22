@@ -262,6 +262,18 @@ public struct SpaceTheme: Codable, Equatable {
     /// saved `translucencyStyle: "light"`.
     public var drawnOverDarkGradientMaterial: Bool { !solid && vibrant && key != nil && isDark && lightTranslucency != true }
 
+    /// Whether Arc saves the theme with `translucencyStyle` light: an import says so itself (`lightTranslucency`), and
+    /// Arc's editor writes light for every colour and gradient (Arc 1.178.2, read and checked live, 22 Dec 2026, #2363),
+    /// so a theme with the pad's colours has it too, one saved by an older Cra as well.
+    var hasLightStyle: Bool { lightTranslucency ?? !(key ?? []).isEmpty }
+
+    /// Whether the docked sidebar lays the theme on Arc's darker one-colour grey while macOS shows Dark (#876): only a
+    /// theme without the light style. Arc's floating sidebar stays on the dark grey with either (ikoshura's Arc,
+    /// #1A1A1A at full intensity behind another app: docked 72, floating 27, #1304).
+    public var dockedOnDarkGrey: Bool { solid && !hasLightStyle }
+    /// The same for a gradient whose colours read dark.
+    public var dockedOnDarkGradientGrey: Bool { drawnOverDarkGradientMaterial && !hasLightStyle }
+
     public var isDark: Bool {
         // Light and Dark from the theme editor keep a picked colour as it is, as Arc does, so its own
         // lightness picks the text (#392). Presets, imports and Auto's dark half have no pad colours;

@@ -7,16 +7,25 @@ import SwiftUI
 @MainActor @Observable
 final class ShortcutRecorder {
     private(set) var recording: ShortcutRecording?
+    /// Why the keys pressed last weren't taken, for a pinned tab's shortcut or a command that wants a tab's keys.
+    var warning: String?
+    @ObservationIgnored private var tabTitle: (UUID) -> String? = { _ in nil }
+    @ObservationIgnored private weak var bindings: KeyBindingRegistry?
     @ObservationIgnored private var monitor: Any?
     @ObservationIgnored private var resign: NSObjectProtocol?
     /// The one that recorded last, for cra://debug?shortcutsPane=.
     private(set) static weak var current: ShortcutRecorder?
 
-    func start(_ action: String, in bindings: KeyBindingRegistry) {
+    /// `tabTitle` names a pinned tab or favorite, nil for one that's gone.
+    func start(_ action: String, in bindings: KeyBindingRegistry, tabTitle: @escaping (UUID) -> String?) {
         stop()
+        warning = nil
+        self.tabTitle = tabTitle
+        self.bindings = bindings
         recording = ShortcutRecording(action: action)
         Self.current = self
         let window = NSApp.windows.first { $0 is SettingsWindow }
+        bindings.recordingWindow = window
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged, .leftMouseDown]) { [weak self, weak window] e in
             guard let self, let recording = self.recording else { return e }
             // The keys of another window aren't for the chip.
@@ -39,6 +48,7 @@ final class ShortcutRecorder {
         if let resign { NotificationCenter.default.removeObserver(resign) }
         monitor = nil
         resign = nil
+        bindings?.recordingWindow = nil
     }
 
     private func press(_ e: NSEvent, for action: String, in bindings: KeyBindingRegistry) {
@@ -46,10 +56,33 @@ final class ShortcutRecorder {
         case .cancel: stop()                                               // esc
         case .clear: bindings.setShortcuts([], for: action); stop()        // ⌫ / ⌦
         case .record:                                                      // ⇧⎋ and the like too (#855)
-            guard let s = Shortcut.from(event: e) else { return }
-            bindings.setShortcuts([s], for: action)
+            let recorded = Shortcut.from(event: e)
+            let isTab = PinnedTabShortcut.tabID(for: action) != nil
+            if isTab, let issue = PinnedTabShortcut.recordingIssue(key: recorded?.key, modifiers: e.modifierFlags.rawValue) {
+                switch issue {
+                case .missingModifier: warning = L10n.tr("Include Command or Control in your shortcut.")
+                case .unsupportedKey: warning = L10n.tr("Cra couldn’t record this key. Try another key.")
+                }
+                return
+            }
+            guard let s = recorded else { return }
+            warning = taken(s, for: action, isTab: isTab, in: bindings)
+            if warning == nil { bindings.setShortcuts([s], for: action) }
             stop()
         }
+    }
+
+    /// Who has `s` already, where the two can't share it: a pinned tab's keys are its own.
+    private func taken(_ s: Shortcut, for action: String, isTab: Bool, in bindings: KeyBindingRegistry) -> String? {
+        if let conflict = bindings.tabConflict(s, for: action) {
+            guard let id = PinnedTabShortcut.tabID(for: conflict.id) else {
+                return L10n.tr("“\(L10n.lookup(conflict.name))” already uses this shortcut.")
+            }
+            return tabTitle(id).map { L10n.tr("“\($0)” already uses this shortcut.") }
+                ?? L10n.tr("Remove this shortcut from Unavailable Tabs to use it here.")
+        }
+        guard isTab, let title = bindings.menuConflict(s, in: NSApp.mainMenu) else { return nil }
+        return L10n.tr("“\(title)” already uses this shortcut.")
     }
 
     /// cra://debug?recordKeys=: a key (with characters) or the modifiers alone, sent to Settings' window as pressed.

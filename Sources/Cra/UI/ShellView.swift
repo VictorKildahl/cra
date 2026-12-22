@@ -362,9 +362,9 @@ final class ShellView: NSView {
         vibrantLight = palette.vibrant && !palette.isDark
         solidBackdrop = palette.solid
         solidLightMaterial = palette.lightMaterial
-        solidDarkGradient = palette.darkGradient
+        solidDarkGradient = palette.dockedDarkGradient
         glass = palette.glass
-        solidOneColour = palette.oneColour
+        solidOneColour = palette.dockedOneColour
         macOSDark = palette.macOSDark
         spaceWindowBackground = palette.vibrant ? nil : NSColor(palette.gradientColors.first ?? .gray)
         if redraw {
@@ -421,8 +421,8 @@ final class ShellView: NSView {
             reduceTransparency: reduceTransparency, tintAvailable: desktopTintLayer != nil,
             vibrant: .init(dim: t.blurDim, liftTop: t.liftActive, liftBottom: t.liftActiveBottom,
                            dimInactive: t.blurDimInactive, liftInactive: t.liftInactive),
-            lightMaterial: light, darkGradient: palette?.darkGradient ?? solidDarkGradient,
-            oneColour: palette?.oneColour ?? solidOneColour, macOSDark: palette?.macOSDark ?? macOSDark)
+            lightMaterial: light, darkGradient: palette?.dockedDarkGradient ?? solidDarkGradient,
+            oneColour: palette?.dockedOneColour ?? solidOneColour, macOSDark: palette?.macOSDark ?? macOSDark)
     }
 
     private var swipedBackdrop: SidebarBackdrop?

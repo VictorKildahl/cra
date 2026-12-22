@@ -22,6 +22,21 @@ public struct KeyChord: Codable, Hashable {
 
     public var keys: Modifiers { Modifiers(rawValue: modifiers) }
 
+    private func matchesModifiers(_ held: Modifiers) -> Bool {
+        let four: Modifiers = [.shift, .control, .option, .command]
+        return held.intersection(four) == keys.intersection(four)
+    }
+
+    /// Menu items can spell Shift with a capital letter and use the shifted character
+    /// where a recording stores the base key. Ignore flags like the keypad bit on arrows.
+    public func matchesMenuEquivalent(_ equivalent: String, modifiers: UInt) -> Bool {
+        let lower = equivalent.lowercased()
+        guard !lower.isEmpty, (Self.unshift[lower] ?? lower) == key else { return false }
+        var held = Modifiers(rawValue: modifiers)
+        if equivalent != lower { held.insert(.shift) }
+        return matchesModifiers(held)
+    }
+
     /// Return or the keypad's Enter (key codes 36, 76) with ⌘ and no other modifier: the command
     /// bar opens the row in a background tab (Arc, GitHub #85). A text field has no key binding
     /// for it and reports noop:, so the bar reads the event with this.
@@ -88,8 +103,7 @@ public struct KeyChord: Codable, Hashable {
     /// without ⌥, on its own or with Shift). Nil when it doesn't match. Caps Lock and the
     /// function-key bit don't count.
     public func match(_ press: Press, typable: (String) -> Bool) -> Match? {
-        let four: Modifiers = [.shift, .control, .option, .command]
-        guard Modifiers(rawValue: press.modifiers).intersection(four) == keys.intersection(four),
+        guard matchesModifiers(Modifiers(rawValue: press.modifiers)),
               !press.characters.isEmpty else { return nil }
         if press.key == key { return .character }
         // Turkish Q types "-" on the ANSI "=" key, and "=" itself as ⇧0: matching "=" by place

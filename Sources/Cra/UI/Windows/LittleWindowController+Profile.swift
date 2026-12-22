@@ -286,6 +286,14 @@ extension LittleWindowController {
         case "zoomIn": if let label = browser?.zoomStep(in: true) { showToast(label) }
         case "zoomOut": if let label = browser?.zoomStep(in: false) { showToast(label) }
         case "resetZoom": if let label = browser?.resetZoomShowing() { showToast(label) }
+        // ⌘Y: an empty Little Window grows into History, as in Arc (#2320). A Peek's is the browser window's.
+        case HistoryPage.action:
+            guard !isPeek else { return false }
+            switch HistoryPage.inLittleWindow(showing: currentURL) {
+            case .opens: navigate(HistoryPage.url)
+            case .stays: break
+            case .browserWindow: return false
+            }
         case "copyURL": copyURL()
         case "copyURLMarkdown":
             copy("[\(browser?.currentTitle ?? state.title)](\(currentURL))")

@@ -225,6 +225,12 @@ extension AppDelegate {
             CraLog.note("library restore \(text): " + ((main.shell.sidebarHost as? SidebarView)?.debugLibraryRestore(text) ?? "no sidebar"))
             return true
         }
+        // libraryArchive=<label>: "library archive <label>: <url> | <url>", the archived tabs' pages, newest first, or "empty".
+        if let label = dict["libraryArchive"] {
+            let urls = store.archive.compactMap { $0.item.tab?.url }
+            CraLog.note("library archive \(label): \(urls.isEmpty ? "empty" : urls.joined(separator: " | "))")
+            return true
+        }
         // mediaFiles=<label>: "media files <label>: a.png | b.mp4", what Library ▸ Media shows, newest first.
         if let label = dict["mediaFiles"] {
             let files = (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugMediaFiles ?? []
@@ -942,7 +948,7 @@ extension AppDelegate {
         // read its own windows without Screen Recording access.
         // target=import: the import window instead (#1917); target=settings: the Settings window; target=find: the find
         // bar's own panel (#1812); target=sitecontrols: the Site Control Center (#1815); target=capture: Capture over the page (#2154);
-        // target=dialog: the dialog sheet that is open.
+        // target=dialog: the dialog sheet that is open; target=little: the newest Little Window (#2320).
         if let out = dict["windowPicture"] {
             let w = switch dict["target"] {
             case "import": main.debugImportWindow
@@ -951,6 +957,7 @@ extension AppDelegate {
             case "find": main.debugFindPanel
             case "sitecontrols": main.debugSiteControlsWindow
             case "capture": main.captureOverlay?.sheetHost
+            case "little": littleWindows.last?.window
             default: main.window
             }
             CraLog.note("window picture: \(WindowPicture.write(w, to: out))")

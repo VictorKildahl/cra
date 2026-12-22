@@ -4,10 +4,10 @@ import Foundation
 /// Arc's menu beside a capture (Arc 1.173.1, a 2x still, 17 Nov 2026): a "Send To…" field on
 /// top that takes the keyboard, then the capture's actions, Retake, and where it can go: New Easel
 /// and every easel by name, picked straight from the menu. Edit, above Retake, opens Arc's image editor
-/// (#851, CaptureEditorLayout). Arc's Save to Library row has no counterpart in Cra and is left out.
+/// (#851, CaptureEditorLayout). Save to Library, first, keeps the capture in Library ▸ Media (#2154).
 public enum CaptureMenuLayout {
     public enum Item: Equatable, Sendable {
-        case copy, save, message, edit, retake, newEasel
+        case library, copy, save, message, edit, retake, newEasel
         case easel(UUID)
     }
 
@@ -42,11 +42,12 @@ public enum CaptureMenuLayout {
     /// holds the text, whatever its case; a section with none left goes with its line. With
     /// `maxHeight` (the page's height inside its margins) only the easels that fit are listed, so
     /// on a short page (a Peek, a Little Window) the menu's last rows don't run off it; typing
-    /// still reaches the rest.
-    public static func sections(easels: [Destination], filter: String = "", maxHeight: CGFloat = .infinity) -> [[Row]] {
+    /// still reaches the rest. `inLibrary`: the capture is in the Library already, which its row says.
+    public static func sections(easels: [Destination], filter: String = "", maxHeight: CGFloat = .infinity, inLibrary: Bool = false) -> [[Row]] {
         let needle = filter.trimmingCharacters(in: .whitespaces).lowercased()
         func keep(_ rows: [Row]) -> [Row] { needle.isEmpty ? rows : rows.filter { $0.title.lowercased().contains(needle) } }
-        let actions = keep([Row(.copy, L10n.tr("Copy")), Row(.save, L10n.tr("Save...")), Row(.message, L10n.tr("Send via iMessage..."))])
+        let library = Row(.library, inLibrary ? L10n.tr("Saved to Library") : L10n.tr("Save to Library"))
+        let actions = keep([library, Row(.copy, L10n.tr("Copy")), Row(.save, L10n.tr("Save...")), Row(.message, L10n.tr("Send via iMessage..."))])
         let again = keep([Row(.edit, L10n.tr("Edit")), Row(.retake, L10n.tr("Retake"))])
         let named = easels.map { Row(.easel($0.id), $0.title.isEmpty ? L10n.tr("Untitled Easel") : $0.title) }
         let newEasel = keep([Row(.newEasel, L10n.tr("New Easel"))])
@@ -57,11 +58,11 @@ public enum CaptureMenuLayout {
     }
 
     /// Whether choosing `item` leaves the capture and this menu up (#2154): Arc's Copy, Save… and Send via iMessage…
-    /// hand the capture over and keep the menu, so another can follow (a copy, then a save). Edit opens the editor in
+    /// hand the capture over and keep the menu, so another can follow (a copy, then a save). Save to Library stays too, its circle filled. Edit opens the editor in
     /// the capture (#851); Retake starts again and an easel takes the capture, which end it.
     public static func keepsCaptureOpen(_ item: Item) -> Bool {
         switch item {
-        case .copy, .save, .message: true
+        case .library, .copy, .save, .message: true
         case .edit, .retake, .newEasel, .easel: false
         }
     }

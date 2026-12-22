@@ -1144,6 +1144,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
             let v = tableView.makeView(withIdentifier: .init("item"), owner: nil) as? LibraryItemCell ?? LibraryItemCell()
             v.identifier = .init("item")
             v.showArchived(e, icon: favicons.image(forKey: e.item.tab?.faviconKey), colors: colors,
+                           preview: { [actions] in actions.previewArchived(e) },
                            restore: { [actions] in actions.restoreArchived(e.id) },
                            remove: { [store] in store.removeFromArchive(e.id) })
             return v
@@ -1270,6 +1271,8 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
     private var download: DownloadHistory.Entry?
     private var isDownloadRow = false
     private var restore: (() -> Void)?
+    /// A click on an archived tab's row, clear of its buttons: its page in a Peek, as in Arc (#2320).
+    private var preview: (() -> Void)?
     /// An archived tab's hover buttons (Arc 1.172.1): the bin removes it from the archive, the
     /// curved arrow brings it back.
     private var remove: (() -> Void)?
@@ -1330,12 +1333,14 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
 
     override var isFlipped: Bool { true }
 
-    func showArchived(_ e: ArchivedItem, icon image: NSImage?, colors: SidebarColors, restore: @escaping () -> Void, remove: @escaping () -> Void) {
+    func showArchived(_ e: ArchivedItem, icon image: NSImage?, colors: SidebarColors, preview: @escaping () -> Void,
+                      restore: @escaping () -> Void, remove: @escaping () -> Void) {
         self.colors = colors
         download = nil
         listed = nil
         isDownloadRow = false
         progressBadge.isHidden = true
+        self.preview = preview
         self.restore = restore
         self.remove = remove
         let ink: NSColor = colors.isDark ? .white : .black
@@ -1358,6 +1363,7 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
         self.colors = colors
         isDownloadRow = true
         self.listed = listed
+        preview = nil
         restore = nil
         remove = nil
         let ink: NSColor = colors.isDark ? .white : .black
@@ -1485,7 +1491,8 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
             if let menu = downloadMenu() { NSMenu.popUpContextMenu(menu, with: event, for: self) }
             return
         }
-        if let download { NSWorkspace.shared.open(URL(fileURLWithPath: download.path)) } else if !isDownloadRow { restore?() }
+        if !restoreButton.isHidden, restoreButton.frame.contains(p) { restore?(); return }
+        if let download { NSWorkspace.shared.open(URL(fileURLWithPath: download.path)) } else { preview?() }
     }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {

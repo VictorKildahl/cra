@@ -465,7 +465,7 @@ jobs:
         run: |
           rc=0
           echo "### MCP suites" >> "$GITHUB_STEP_SUMMARY"
-          for s in mcp_integration mcp_extended mcp_agent mcp_cli; do
+          for s in mcp_integration mcp_extended mcp_agent mcp_cli mcp_repl; do
             if python3 "Tests/$s.py" --app build/Cra.app; then echo "- passed: $s" >> "$GITHUB_STEP_SUMMARY"
             else rc=1; echo "- FAILED: $s" >> "$GITHUB_STEP_SUMMARY"; fi
           done

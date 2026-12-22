@@ -973,10 +973,27 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.closeLibrary = { [weak self] in self?.leaveLibrary() }
         sidebarActions.openBoost = { [weak self] boost in self?.openBoostInPeek(boost) }
         sidebarActions.shareCra = { [weak self] in self?.showShareCra() }
-        // Library ▸ Archived Tabs' Restore (the row and its menu): Arc 1.176 leaves the Library up, and its toast says
+        // Library ▸ Archived Tabs' row: its page over the Library, the tab still archived, as in Arc (#2320).
+        sidebarActions.previewArchived = { [weak self] archived in
+            guard let self else { return }
+            if let url = archived.previewURL { self.app.openPeek(url: url, over: self, fromLibrary: true) } else { self.sidebarActions.restoreArchived(archived.id) }
+        }
+        // Library ▸ Archived Tabs' Restore (the row's arrow and its menu): Arc 1.176 leaves the Library up, and its toast says
         // where the tab went and shows it when clicked.
         sidebarActions.restoreArchived = { [weak self] id in
-            guard let self, let tab = self.store.restoreArchived(id, select: false) else { return }
+            guard let self else { return }
+            // Air Traffic Control names the place first, as in Arc (#2320).
+            var routed: UUID?
+            if let url = self.store.archive.first(where: { $0.id == id })?.previewURL {
+                switch self.store.settings.destination(forRestoredURL: url) {
+                case .space(let space)?: routed = space
+                case .littleWindow(let space)?:
+                    self.app.openLittleWindow(url: url, space: self.app.openableSpace(space))
+                    return self.store.removeFromArchive(id)
+                case .mostRecentSpace?, nil: break
+                }
+            }
+            guard let tab = self.store.restoreArchived(id, select: false, into: routed) else { return }
             self.toastRestoredTab(tab.id)
         }
         sidebarActions.resetPinnedTab = { [weak self] id in self?.resetPinnedTab(id) }
