@@ -1,0 +1,68 @@
+# promise: #2368
+# New Group with Tab (shortcut or command bar) with several tabs picked in the sidebar groups every pick in sidebar
+# order, as New Group with N Tabs in the picked rows' menu does, clears the picks so Escape reaches the name field,
+# and opens the new group's name field. Cra grouped only the open tab.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
+seed windows.json {"expandedFolders":[]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-21T18:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000006"],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=docs","savedURL":"http://127.0.0.1:9/?n=docs","savedTitle":"Docs"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=mail","savedURL":"http://127.0.0.1:9/?n=mail","savedTitle":"Mail"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=gamma","savedTitle":"Gamma"}}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=delta","savedTitle":"Delta"}}}}]}
+
+wait 3
+cra://debug?windowSize=1280x800
+cra://debug?folderCardsOn=1
+wait 1
+
+# Alpha open; ⇧-click Gamma picks Alpha, Beta and Gamma. New Group with Tab groups all three in sidebar order, clears
+# the picks, and opens Group 1's name field; ⌘Z right after takes the group back.
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000003
+expect-log click row: Alpha
+wait 1
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000005&mods=131072
+wait 0.5
+cra://debug?picks=range
+expect-log picks range: 3 http://127\.0\.0\.1:9/\?n=alpha, http://127\.0\.0\.1:9/\?n=beta, http://127\.0\.0\.1:9/\?n=gamma$
+cra://action/newGroupWithTab
+wait 1
+cra://debug?todayOrder=grouped
+expect-log today order grouped: Group 1\{http://127\.0\.0\.1:9/\?n=alpha , http://127\.0\.0\.1:9/\?n=beta , http://127\.0\.0\.1:9/\?n=gamma\} \| http://127\.0\.0\.1:9/\?n=delta$
+cra://debug?picks=after-grouped
+expect-log picks after-grouped: 0$
+cra://debug?renameSelection=grouped
+expect-log rename selection grouped: ink at [0-9]+ %
+cra://debug?key=z,6,1048576
+wait 1
+cra://debug?todayOrder=undone
+expect-log today order undone: http://127\.0\.0\.1:9/\?n=alpha \| http://127\.0\.0\.1:9/\?n=beta \| http://127\.0\.0\.1:9/\?n=gamma \| http://127\.0\.0\.1:9/\?n=delta$
+
+# Picks that leave the open tab out (Docs pinned and Alpha in Today picked, Delta open and unpicked): New Group with Tab
+# groups Docs and Alpha in Alpha's place in Today, leaving Delta loose and Mail in Pinned.
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000006
+expect-log click row: Delta
+wait 1
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000001&mods=1048576
+wait 0.5
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000003&mods=1048576
+wait 0.5
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000006&mods=1048576
+wait 0.5
+cra://debug?picks=unpicked-open
+expect-log picks unpicked-open: 2 http://127\.0\.0\.1:9/\?n=alpha, http://127\.0\.0\.1:9/\?n=docs$
+cra://action/newGroupWithTab
+wait 1
+cra://debug?todayOrder=mixed
+expect-log today order mixed: Group 1\{http://127\.0\.0\.1:9/\?n=docs , http://127\.0\.0\.1:9/\?n=alpha\} \| http://127\.0\.0\.1:9/\?n=beta \| http://127\.0\.0\.1:9/\?n=gamma \| http://127\.0\.0\.1:9/\?n=delta$
+cra://debug?todayOrder=mixed-pinned&section=pinned
+expect-log today order mixed-pinned: http://127\.0\.0\.1:9/\?n=mail$
+cra://debug?key=%1B,53,0
+wait 0.5
+
+# Nothing picked: New Group with Tab still groups the open tab (Delta) alone.
+cra://action/newGroupWithTab
+wait 1
+cra://debug?todayOrder=single
+expect-log today order single: Group 1\{http://127\.0\.0\.1:9/\?n=docs , http://127\.0\.0\.1:9/\?n=alpha\} \| http://127\.0\.0\.1:9/\?n=beta \| http://127\.0\.0\.1:9/\?n=gamma \| Group 2\{http://127\.0\.0\.1:9/\?n=delta\}$
+cra://debug?key=%1B,53,0
+wait 0.5
+
+reject-log fault:
+cra://debug?checkStore=1

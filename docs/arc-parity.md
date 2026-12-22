@@ -392,7 +392,9 @@ in its place with its tabs and the groups inside it, as after a ⌘-click group'
 brings back the folder first and then one tab per press, as after Delete Folder (`TabGroupEdits.closesWhole`, StoreTests
 `closeAndCommandWOnCardsReopenTheGroupWhole`, scenarios tab-group-new-group and tab-group-command-w). Tabs picked with
 ⌘/⇧-click get New Group with N Tabs in place of Arc's New Folder with N Items: a group in the first pick's place in
-Today, or in Pinned when every pick is pinned (`TabGroupEdits.newGroup(with:)`, scenario tab-group-picked-group). New
+Today, or in Pinned when every pick is pinned (`TabGroupEdits.newGroup(with:)`, scenario tab-group-picked-group). The
+New Group with Tab shortcut and command bar action group every picked row in sidebar order too, clearing the picks so
+Escape closes the new group's name field (`TabGroupEdits.targetsForNewGroup`, scenario tab-group-new-group-picks, #2368). New
 Folder in the + menu, the Tabs menu, a space's menu and the command bar reads New Group and makes an empty group at the
 top of Today (scenario tab-group-new-group-empty). ⌘Z right after New Group with Tab or New Group with N Tabs removes
 the group and puts each tab back where it was, also from the group's name field until a name is typed
