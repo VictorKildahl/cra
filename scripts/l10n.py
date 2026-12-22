@@ -90,6 +90,21 @@ def views_in_text(source):
     return out
 
 
+# A choice between English words inside a value (`\(n == 1 ? "item" : "items")`): every translation has to use the
+# value, so the English word shows in all of them. Each case gets a key of its own (#2405).
+WORD_IN_VALUE = re.compile(r'\?\s*"([^"\\]*)"\s*:\s*"([^"\\]*)"')
+
+
+def words_in_values(source):
+    """The line of every L10n text in this Swift that picks between English words inside a value."""
+    code, out = strip_comments(source), []
+    for m in CALL.finditer(code):
+        e = scan_literal(code, m.end()) if code.startswith('"', m.end()) else -1
+        if e > 0 and any(re.search("[A-Za-z]", a + b) for a, b in WORD_IN_VALUE.findall(code[m.end():e])):
+            out.append(source.count("\n", 0, m.start()) + 1)
+    return out
+
+
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "'": "'", "\\": "\\", "0": "\0"}
 
 
@@ -435,8 +450,14 @@ def check():
     for folder, _ in SOURCES:
         for dp, _, fns in os.walk(os.path.join(ROOT, folder)):
             for path in (os.path.join(dp, fn) for fn in sorted(fns) if fn.endswith(".swift")):
-                for line in views_in_text(read_text(path)):
+                text = read_text(path)
+                for line in views_in_text(text):
                     problem = f"{os.path.relpath(path, ROOT)}:{line}: a view in L10n.tr shows its debug dump: use L10nSlots.at(n)"
+                    if problem not in errors:
+                        errors.append(problem)
+                for line in words_in_values(text):
+                    problem = (f"{os.path.relpath(path, ROOT)}:{line}: L10n.tr picks between English words in a value, which "
+                               "every translation shows in English: give each case its own L10n.tr")
                     if problem not in errors:
                         errors.append(problem)
     known = set(found)

@@ -45,6 +45,22 @@ class Views(unittest.TestCase):
         self.assertEqual(l10n.views_in_text('Text(L10n.tr("Press the \\(L10nSlots.at(0)) icon"), slots: [Text(Image(nsImage: icon))])'), [])
 
 
+class WordsInValues(unittest.TestCase):
+    def test_an_english_word_chosen_inside_a_value_is_found(self):
+        """#2405: "with \\(n) \\(n == 1 ? "item" : "items")" shows "items" in every language."""
+        self.assertEqual(l10n.words_in_values('L10n.tr("with \\(n) \\(n == 1 ? "item" : "items").")'), [1])
+        self.assertEqual(l10n.words_in_values('\nL10n.tr("Cra scrubbed \\(n) tracker\\(n == 1 ? "" : "s")")'), [2])
+        self.assertEqual(l10n.words_in_values('n == 1 ? L10n.tr("1 item") : L10n.tr("\\(n) items")'), [])
+        self.assertEqual(l10n.words_in_values('L10n.tr("Delete your \\(item.title ?? L10n.tr("Pull Requests")) Live Folder?")'), [])
+
+    def test_no_text_in_cras_code_picks_english_words_inside_a_value(self):
+        found = []
+        for folder, _ in l10n.SOURCES:
+            for path in sorted((ROOT / folder).rglob("*.swift")):
+                found += [f"{path.relative_to(ROOT)}:{line}" for line in l10n.words_in_values(path.read_text(encoding="utf-8"))]
+        self.assertEqual(found, [])
+
+
 class Check(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())

@@ -16,7 +16,7 @@ public enum MobileBlockerNotices {
     /// "Cra just blocked 14 trackers": the text, and the number Arc Search draws in blue.
     public static func tipTitle(_ count: Int) -> (text: String, number: String) {
         let number = String(max(count, 0))
-        return (L10n.tr("Cra just blocked \(number) \(count == 1 ? "tracker" : "trackers")"), number)
+        return (count == 1 ? L10n.tr("Cra just blocked \(number) tracker") : L10n.tr("Cra just blocked \(number) trackers"), number)
     }
 
     /// Before and after the ⌃ glyph (drawn as the bar's chevron).
