@@ -719,9 +719,11 @@ extension ExtensionStore {
 
     nonisolated private static var refusalsFile: URL { AppPaths.file("web-store-refused.json") }
 
+    /// This version's answers: a new Cra asks the store once more (GitHub #2402).
     nonisolated static func loadRefusals() -> WebStoreRefusals {
-        guard let data = try? Data(contentsOf: refusalsFile) else { return WebStoreRefusals() }
-        return (try? JSONDecoder().decode(WebStoreRefusals.self, from: data)) ?? WebStoreRefusals()
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
+        let saved = (try? Data(contentsOf: refusalsFile)).flatMap { try? JSONDecoder().decode(WebStoreRefusals.self, from: $0) }
+        return (saved ?? WebStoreRefusals()).asked(by: version)
     }
 
     nonisolated private static func saveRefusals(_ refusals: WebStoreRefusals) {
