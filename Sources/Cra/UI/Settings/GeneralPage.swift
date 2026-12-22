@@ -109,7 +109,7 @@ struct GeneralPage: View {
             }
             if let error { SettingsFootnote(error).foregroundStyle(.red) }
         }
-        .onAppear { system.refresh() }
+        .onAppear { system.refreshSoon() }
     }
 }
 

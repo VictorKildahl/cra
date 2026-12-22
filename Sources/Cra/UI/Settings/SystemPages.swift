@@ -119,7 +119,7 @@ struct SystemAboutPage: View {
             }
             .padding(.top, 14)
         }
-        .onAppear { system.refresh() }
+        .onAppear { system.refreshSoon() }
     }
 }
 
