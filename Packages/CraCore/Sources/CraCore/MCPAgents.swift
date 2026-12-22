@@ -181,7 +181,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
     public var allowsScripts = false
     /// history_search on (Settings ▸ AI ▸ Agents ▸ Let agents read your history).
     public var allowsHistory = false
-    /// browser_repl on (Settings ▸ AI ▸ Agents ▸ Let agents run browser_repl scripts).
+    /// browser_repl on (Settings ▸ AI ▸ Agents ▸ Let agents automate multiple browser actions).
     public var allowsRepl = false
     /// Approve local agents without a confirmation prompt (Settings ▸ AI ▸ Agents ▸ Approve local agents without asking).
     public var approvesAgents = false

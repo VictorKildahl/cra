@@ -112,13 +112,35 @@ struct MCPReplTests {
         for writeTool in ["tab_open", "tab_close", "page_navigate", "page_click", "page_fill", "page_evaluate", "page_mock", "browser_headers", "page_dialog"] {
             #expect(MCPReplPolicy.isMutating(tool: writeTool, arguments: [:]), "\(writeTool) should be mutating")
         }
-        // page_network(clear: true) and page_console(clear: true) mutate buffers.
+        // page_network(clear: true), page_console(clear: true), and page_screenshot(saveToFile: true) mutate state/disk.
         #expect(MCPReplPolicy.isMutating(tool: "page_network", arguments: ["clear": true]))
         #expect(MCPReplPolicy.isMutating(tool: "page_console", arguments: ["clear": true]))
+        #expect(MCPReplPolicy.isMutating(tool: "page_screenshot", arguments: ["saveToFile": true]))
         #expect(!MCPReplPolicy.isMutating(tool: "page_network", arguments: ["clear": false]))
         #expect(!MCPReplPolicy.isMutating(tool: "page_console", arguments: ["clear": false]))
+        #expect(!MCPReplPolicy.isMutating(tool: "page_screenshot", arguments: ["saveToFile": false]))
         #expect(!MCPReplPolicy.isMutating(tool: "page_network", arguments: ["clear": NSNumber(value: 1)]))
+        #expect(!MCPReplPolicy.isMutating(tool: "page_screenshot", arguments: ["saveToFile": NSNumber(value: 1)]))
         #expect(!MCPReplPolicy.isMutating(tool: "page_read", arguments: ["clear": true]))
+
+        // Always-read-only excludes parameter-dependent mutators.
+        #expect(MCPReplPolicy.isAlwaysReadOnly(tool: "tabs_list"))
+        #expect(!MCPReplPolicy.isAlwaysReadOnly(tool: "page_screenshot"))
+        #expect(!MCPReplPolicy.isAlwaysReadOnly(tool: "page_network"))
+        #expect(!MCPReplPolicy.isAlwaysReadOnly(tool: "page_console"))
+
+        // Standalone page_screenshot(saveToFile: true) must report dispatched side effects in the ledger.
+        var shotLedger = MCPReplLedger()
+        shotLedger.recordCallStart(id: 1, tool: "page_screenshot", arguments: ["tabId": "t", "saveToFile": true])
+        shotLedger.recordCallFinish(id: 1, succeeded: true)
+        #expect(shotLedger.sideEffects == .dispatched)
+        #expect(shotLedger.mutatingCallsCompleted == 1)
+    }
+
+    @Test func policyPartitionsAllProtocolTools() {
+        let allProtocolTools = Set(MCPProtocol.tools.compactMap { $0["name"] as? String })
+        #expect(MCPReplPolicy.allowedTools.isDisjoint(with: MCPReplPolicy.excludedTools))
+        #expect(MCPReplPolicy.allowedTools.union(MCPReplPolicy.excludedTools) == allProtocolTools)
     }
 
     // MARK: - 2. MCPReplLimits & Timeouts
@@ -436,10 +458,24 @@ struct MCPReplTests {
         store.clearOwner(owners[0])
         #expect(store.trackedOwnerEpochCount == 0)
         #expect(store.liveOwnerCount == 31)
-        #expect(store.canReserveStateSlot(for: owners[32]))
+
+        // Concurrent last-slot reservation race: owner 32 reserves slot 32, so a 34th owner cannot also enter.
+        let owner33 = UUID()
+        let reserved32 = store.reserveSlot(for: owners[32])
+        #expect(reserved32)
+        #expect(store.reservedOwnerCount == 1)
+        #expect(!store.canReserveStateSlot(for: owner33))
+        let reserved33 = store.reserveSlot(for: owner33)
+        #expect(!reserved33)
+        // Releasing reservation frees the slot for owner 33; committing clears reservation cleanly.
+        store.releaseReservation(for: owners[32])
+        #expect(store.reservedOwnerCount == 0)
+        let reReserved32 = store.reserveSlot(for: owners[32])
+        #expect(reReserved32)
         let afterClearCommit = store.commit(owner: owners[32], stateData: sample, expectedPermissionEpoch: ep32.permission, expectedOwnerEpoch: ep32.owner)
         #expect(afterClearCommit)
         #expect(store.liveOwnerCount == 32)
+        #expect(store.reservedOwnerCount == 0)
     }
 
     // MARK: - 6. MCPReplLedger & MCPReplSafetySummary (<= 4 KiB Cap, Side Effects, Overflow <= 8 KiB)
@@ -560,12 +596,30 @@ struct MCPReplTests {
         let structured = try #require(overflow["structuredContent"] as? [String: Any])
         #expect(structured["overflow"] as? Bool == true)
         #expect(structured["contentTrust"] as? String == "untrusted")
-        let embeddedSummary = try #require(structured["summary"] as? [String: Any])
-        #expect(embeddedSummary["unknownOutcomesTotal"] as? Int == 12)
-        #expect(embeddedSummary["headerOverridesAborted"] as? Bool == true)
+        #expect(structured["summary"] == nil)
+        let embeddedRepl = try #require(structured["repl"] as? [String: Any])
+        #expect(embeddedRepl["sideEffects"] as? String == "unknown")
+        #expect(embeddedRepl["unknownOutcomesTotal"] as? Int == 12)
+        #expect(embeddedRepl["headerOverridesAborted"] as? Bool == true)
         let overflowData = try JSONSerialization.data(withJSONObject: overflow, options: [.sortedKeys])
         #expect(overflowData.count <= MCPReplLimits.maxOverflowResultBytes, "overflow result \(overflowData.count) B > 8192 B")
         #expect(MCPReplJSON.fitsEnvelopeLimits(result: overflow))
+
+        // Real oversized success result also preserves structuredContent.repl with safety fields.
+        let huge = String(repeating: "X", count: MCPReplLimits.maxContentTextBytes + 1024)
+        let (builtOverflow, didOverflow) = MCPReplLedger.buildSuccessResult(
+            hasValue: true,
+            value: huge,
+            logs: [],
+            logsTruncated: false,
+            summary: summary,
+            ledgerNotices: []
+        )
+        #expect(didOverflow)
+        let builtStructured = try #require(builtOverflow["structuredContent"] as? [String: Any])
+        let builtRepl = try #require(builtStructured["repl"] as? [String: Any])
+        #expect(builtRepl["headerOverridesAborted"] as? Bool == true)
+        #expect(builtRepl["sideEffects"] as? String == "unknown")
     }
 
     @Test func singleHeaderWarningPlainTextNoticeFormat() throws {
@@ -593,6 +647,15 @@ struct MCPReplTests {
         let screenshotParams = screenshotEntry?["parameters"] as? [String: String]
         #expect(screenshotParams != nil)
         #expect(screenshotParams?["saveToFile"] == "boolean")
+        #expect(screenshotEntry?["readOnly"] as? Bool == false)
+        let tabsEntry = help.first { $0["name"] as? String == "tabs_list" }
+        #expect(tabsEntry?["readOnly"] as? Bool == true)
+        let fullHelp = MCPReplToolCatalog.helpCatalog(disabledTools: [])
+        let hdrEntry = fullHelp.first { $0["name"] as? String == "browser_headers" }
+        let hdrSchema = hdrEntry?["inputSchema"] as? [String: Any]
+        let hdrProps = hdrSchema?["properties"] as? [String: [String: Any]]
+        let actionEnum = hdrProps?["action"]?["enum"] as? [String]
+        #expect(actionEnum?.contains("set") == true && actionEnum?.contains("clear") == true)
     }
 
     @Test func settingsAllowsReplDefaultLegacyDecodeAndNonPersistedRuntimeOverride() {
@@ -1194,7 +1257,9 @@ struct MCPReplTests {
                 onReaped: { reaped.signal() }
             )
             try proc.start()
+            #expect(proc.isRunning)
             proc.cancel(message: "immediate-cancel")
+            #expect(!proc.isRunning)
             #expect(sem.wait(timeout: .now() + 10) == .success)
             #expect(box.withLock { $0 }?.reason == .cancelled("immediate-cancel"))
             #expect(reaped.wait(timeout: .now() + 10) == .success)

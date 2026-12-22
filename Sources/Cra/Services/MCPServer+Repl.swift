@@ -76,7 +76,7 @@ extension MCPServer {
         }
     }
 
-    func cancelReplRuns(forClient clientID: Int32, reason: String) {
+    func cancelReplRuns(forClient clientID: Int32) {
         let runs = activeReplRuns.values.filter { $0.clientID == clientID && !$0.finalized }
         for run in runs {
             cancelReplRun(run, reason: .peerDisconnected)
@@ -137,17 +137,18 @@ extension MCPServer {
         }
         let timeoutMs = MCPReplLimits.clampedTimeoutMs(requestedTimeout)
 
-        guard replStateStore.canReserveStateSlot(for: owner) else {
+        let invocationID = UUID()
+        if let refusal = replAdmission.admitRun(invocationID: invocationID, owner: owner) {
+            completion(MCPError.content(refusal, code: .failed))
+            return
+        }
+        guard replStateStore.reserveSlot(for: owner) else {
+            replAdmission.markHelperReaped(invocationID: invocationID)
+            replAdmission.releaseOwnerLock(invocationID: invocationID, owner: owner)
             completion(MCPError.content(
                 "Cra already holds browser_repl state for \(MCPReplLimits.maxStateOwners) active sessions. Close or wait for idle sessions to expire.",
                 code: .failed
             ))
-            return
-        }
-
-        let invocationID = UUID()
-        if let refusal = replAdmission.admitRun(invocationID: invocationID, owner: owner) {
-            completion(MCPError.content(refusal, code: .failed))
             return
         }
 
@@ -245,6 +246,7 @@ extension MCPServer {
             reply?.setOnCancel(nil)
             run.finalized = true
             run.isCancelledOrTerminated = true
+            replStateStore.releaseReservation(for: owner)
             replAdmission.markHelperReaped(invocationID: invocationID)
             replAdmission.releaseOwnerLock(invocationID: invocationID, owner: owner)
             activeReplRuns.removeValue(forKey: invocationID)
@@ -254,12 +256,22 @@ extension MCPServer {
 
     // MARK: - Subcall Dispatch
 
+    private func isReplRunAlive(_ run: ActiveReplRun) -> Bool {
+        !run.finalized
+            && !run.isCancelledOrTerminated
+            && (run.process?.isRunning ?? false)
+            && (run.clientID < 0 || MCPConnection.peerCanReceive(run.clientID))
+            && run.canContinue()
+            && effectiveAllowsRepl
+            && replStateStore.epoch(for: run.owner) == (run.startPermissionEpoch, run.startOwnerEpoch)
+    }
+
     private func handleReplSubcall(
         run: ActiveReplRun,
         request: MCPReplSubcallRequest,
         respond: @escaping (MCPReplSubcallResponse) -> Void
     ) {
-        guard !run.finalized, !run.isCancelledOrTerminated, run.canContinue(), effectiveAllowsRepl else {
+        guard isReplRunAlive(run) else {
             respond(.failure(code: "failed", message: "browser_repl run is no longer active."))
             return
         }
@@ -280,9 +292,8 @@ extension MCPServer {
             respond(.failure(code: "invalid_argument", message: problem))
             return
         }
-        if request.tool == "browser_headers",
-           (request.arguments["action"] as? String) == "set",
-           run.headerOverridesAborted {
+        let isHeaderSet = request.tool == "browser_headers" && (request.arguments["action"] as? String) == "set"
+        if isHeaderSet && run.headerOverridesAborted {
             respond(.failure(
                 code: "failed",
                 message: "Header overrides were aborted by the user during this browser_repl run; inspect state before setting new rules."
@@ -298,9 +309,8 @@ extension MCPServer {
 
         let innerCanContinue: () -> Bool = { [weak self, weak run] in
             guard let self, let run else { return false }
-            return !run.finalized && !run.isCancelledOrTerminated && run.canContinue()
-                && self.effectiveAllowsRepl
-                && self.replStateStore.epoch(for: run.owner) == (run.startPermissionEpoch, run.startOwnerEpoch)
+            if isHeaderSet && run.headerOverridesAborted { return false }
+            return self.isReplRunAlive(run)
         }
 
         runReplInnerTool(
@@ -372,6 +382,7 @@ extension MCPServer {
         run.finalized = true
         run.isCancelledOrTerminated = true
         run.reply?.setOnCancel(nil)
+        replStateStore.releaseReservation(for: run.owner)
 
         run.ledger.markInFlightUnknown(reason: Self.terminationTag(for: outcome.reason))
         syncHeaderNotices(for: run)
@@ -434,16 +445,31 @@ extension MCPServer {
         run.finalized = true
         run.reply?.setOnCancel(nil)
 
+        var replyResult = validatedResult
         if !overflowed, let stateData = outcome.stateData {
-            _ = replStateStore.commit(
+            let committed = replStateStore.commit(
                 owner: run.owner,
                 stateData: stateData,
                 expectedPermissionEpoch: run.startPermissionEpoch,
                 expectedOwnerEpoch: run.startOwnerEpoch
             )
+            if !committed {
+                replStateStore.releaseReservation(for: run.owner)
+                replyResult = MCPReplLedger.buildFailureResult(
+                    mcpCode: .failed,
+                    replErrorCode: "state_commit_failed",
+                    message: "browser_repl could not persist session state because state limits or session permissions changed.",
+                    logs: outcome.logs.map { $0.toDictionary() },
+                    logsTruncated: outcome.logsTruncated,
+                    summary: summary,
+                    ledgerNotices: run.ledger.notices
+                )
+            }
+        } else {
+            replStateStore.releaseReservation(for: run.owner)
         }
         _ = BrowserHeadersService.shared.consumeAllPendingNotices(for: run.owner)
-        run.completion(validatedResult)
+        run.completion(replyResult)
         process.finishCommit()
 
         replAdmission.releaseOwnerLock(invocationID: run.id, owner: run.owner)
@@ -476,42 +502,14 @@ extension MCPServer {
         summary: MCPReplSafetySummary,
         run: ActiveReplRun
     ) -> (result: [String: Any], overflowed: Bool) {
-        let summaryPayload = summary.payload()
-        var body: [String: Any] = [
-            "ok": true,
-            "contentTrust": "untrusted",
-            "summary": summaryPayload,
-        ]
-        if outcome.hasValue {
-            body["value"] = outcome.value ?? NSNull()
-        }
-        if !outcome.logs.isEmpty {
-            body["logs"] = outcome.logs.map { $0.toDictionary() }
-        }
-        if outcome.logsTruncated {
-            body["logsTruncated"] = true
-        }
-
-        guard JSONSerialization.isValidJSONObject(body),
-              let data = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes]) else {
-            return (MCPReplLedger.buildOverflowResult(summary: summary, notices: run.ledger.notices), true)
-        }
-        let text = String(decoding: data, as: UTF8.self)
-        guard text.utf8.count <= MCPReplLimits.maxContentTextBytes else {
-            return (MCPReplLedger.buildOverflowResult(summary: summary, notices: run.ledger.notices), true)
-        }
-
-        var result = MCPProtocol.content(text, failed: false)
-        var structured = (result["structuredContent"] as? [String: Any]) ?? [:]
-        structured["contentTrust"] = "untrusted"
-        structured["repl"] = summaryPayload
-        result["structuredContent"] = structured
-
-        result = Self.attachReplNotices(summary: summary, ledgerNotices: run.ledger.notices, to: result)
-        guard MCPReplJSON.fitsEnvelopeLimits(result: result) else {
-            return (MCPReplLedger.buildOverflowResult(summary: summary, notices: run.ledger.notices), true)
-        }
-        return (result, false)
+        MCPReplLedger.buildSuccessResult(
+            hasValue: outcome.hasValue,
+            value: outcome.value,
+            logs: outcome.logs.map { $0.toDictionary() },
+            logsTruncated: outcome.logsTruncated,
+            summary: summary,
+            ledgerNotices: run.ledger.notices
+        )
     }
 
     private func buildFailureResult(
@@ -519,7 +517,6 @@ extension MCPServer {
         summary: MCPReplSafetySummary,
         run: ActiveReplRun
     ) -> [String: Any] {
-        let summaryPayload = summary.payload()
         let mcpCode: MCPError.Code
         let replErrorCode: String
         let message: String
@@ -558,40 +555,15 @@ extension MCPServer {
             message = "browser_repl helper exited unexpectedly (status \(status))."
         }
 
-        var result = MCPError.content(message, code: mcpCode)
-        var structured = (result["structuredContent"] as? [String: Any]) ?? [:]
-        structured["contentTrust"] = "untrusted"
-        structured["repl"] = summaryPayload
-        structured["replError"] = ["code": replErrorCode, "message": message]
-        if !outcome.logs.isEmpty {
-            structured["logs"] = outcome.logs.map { $0.toDictionary() }
-        }
-        if outcome.logsTruncated {
-            structured["logsTruncated"] = true
-        }
-        result["structuredContent"] = structured
-
-        result = Self.attachReplNotices(summary: summary, ledgerNotices: run.ledger.notices, to: result)
-        guard MCPReplJSON.fitsEnvelopeLimits(result: result) else {
-            return MCPReplLedger.buildOverflowResult(summary: summary, notices: run.ledger.notices, message: message)
-        }
-        return result
-    }
-
-    private static func attachReplNotices(
-        summary: MCPReplSafetySummary,
-        ledgerNotices: [String],
-        to baseResult: [String: Any]
-    ) -> [String: Any] {
-        var result = baseResult
-        var attached: Set<String> = []
-        if let safetyNotice = summary.plainTextNotice(), attached.insert(safetyNotice).inserted {
-            result = MCPProtocol.attachingNotice(safetyNotice, to: result)
-        }
-        for notice in ledgerNotices where attached.insert(notice).inserted {
-            result = MCPProtocol.attachingNotice(notice, to: result)
-        }
-        return result
+        return MCPReplLedger.buildFailureResult(
+            mcpCode: mcpCode,
+            replErrorCode: replErrorCode,
+            message: message,
+            logs: outcome.logs.map { $0.toDictionary() },
+            logsTruncated: outcome.logsTruncated,
+            summary: summary,
+            ledgerNotices: run.ledger.notices
+        )
     }
 
     private static func terminationTag(for reason: MCPReplTerminationReason) -> String {

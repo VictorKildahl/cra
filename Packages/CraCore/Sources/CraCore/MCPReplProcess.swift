@@ -170,10 +170,20 @@ public final class MCPReplProcess: @unchecked Sendable {
     private var reapedCallbackFired: Bool = false
 
     /// Shared lock arbitrating `tryBeginCommit()` vs `cancel(reason:)`.
-    public let stateLock = NSLock()
+    private let stateLock = NSLock()
     private var lifecycleState: LifecycleState = .running
     private var resultDelivered: Bool = false
     private var peakFootprintBytes: UInt64 = 0
+
+    /// Synchronous, thread-safe check whether the helper run is still active (neither committing nor finished).
+    public var isRunning: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        if case .running = lifecycleState, !resultDelivered {
+            return true
+        }
+        return false
+    }
 
     // Owned exclusively on `ioQueue` after start().
     private var liveRetention: MCPReplProcess?
@@ -958,6 +968,7 @@ public final class MCPReplProcess: @unchecked Sendable {
     }
 
     private func handleCallMessageOnIOQueue(_ message: [String: Any]) {
+        guard isRunning else { return }
         guard let id = intField(message["id"]),
               let tool = message["tool"] as? String,
               let arguments = message["arguments"] as? [String: Any] else {

@@ -38,7 +38,7 @@ public enum SettingsGate: CaseIterable, Sendable {
         case .playerTint: "Player in the space’s colour"
         case .playerArtwork: "Player with artwork"
         case .agentScripts: "Let agents run JavaScript in pages"
-        case .agentRepl: "Let agents run browser_repl scripts"
+        case .agentRepl: "Let agents automate multiple browser actions"
         case .agentHistory: "Let agents read your history"
         case .agentApproves: "Approve local agents without asking"
         case .agentLinger: "Keep an agent on screen for"

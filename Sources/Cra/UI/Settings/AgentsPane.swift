@@ -141,8 +141,8 @@ struct AgentsPane: View {
                 AgentsArt.scripts
             }
             SettingsCardDivider()
-            SettingsSwitchRow("Let agents run browser_repl scripts",
-                              detail: "Agents can run sandboxed scripts that chain Cra tools in one call.",
+            SettingsSwitchRow("Let agents automate multiple browser actions",
+                              detail: "Agents can run scripts that combine permitted actions, including opening tabs, filling forms, and saving files.",
                               isOn: Binding(get: { server.allowsRepl }, set: { server.allowsRepl = $0 }), enabled: on) {
                 replArt
             }

@@ -6,6 +6,8 @@ cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-mcp-repl-host.XXXXXX")"
 trap 'rm -rf "$TEST_DIR"' EXIT
 source scripts/harness-cracore.sh
+# Helper intentionally omits coverage instrumentation flags because `--mcp-repl` enters `sandbox_init("(version 1)(deny default)")`,
+# which blocks `.profraw` file writes; CraCore (`MCPRepl*`) and the harness receive `CRA_TEST_SWIFTC_FLAGS`.
 xcrun swiftc -swift-version 5 Sources/CraPluginHost/main.swift -framework JavaScriptCore -o "$TEST_DIR/CraPluginHost"
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
   "${CRACORE[@]}" \

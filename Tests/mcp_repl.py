@@ -176,6 +176,7 @@ class StationState:
         self.audit_submissions = {}
         self.header_hits = []
         self.seen_paths = []
+        self.abort_done = threading.Event()
 
     def next_order_attempt(self, run_id):
         with self.lock:
@@ -242,6 +243,11 @@ def make_handler(station: StationState):
                 station.record_header_hit(self.path, lowered)
                 payload = json.dumps({"path": self.path, "headers": lowered})
                 self._send(200, payload, content_type="application/json", extra_headers={"X-Origin-Resp": "original"})
+                return
+
+            if parsed.path == "/api/abort-gate":
+                station.abort_done.wait(timeout=10.0)
+                self._send(200, json.dumps({"aborted": station.abort_done.is_set()}), content_type="application/json")
                 return
 
             if parsed.path == "/api/secret-body":
@@ -430,6 +436,7 @@ class MCPClient:
         )
         self.next_id = 0
         self.tool_calls = 0
+        self.response_bytes = 0
         self.init_params = {
             "protocolVersion": "2025-11-25",
             "capabilities": {"experimental": experimental} if experimental else {},
@@ -463,7 +470,9 @@ class MCPClient:
 
     def tool(self, name, arguments=None, timeout=135):
         self.tool_calls += 1
-        return self.call("tools/call", {"name": name, "arguments": arguments or {}}, timeout=timeout)
+        resp, wire_len = self.call_raw("tools/call", {"name": name, "arguments": arguments or {}}, timeout=timeout)
+        self.response_bytes += wire_len
+        return resp
 
     def repl(self, code, args=None, reset=None, timeout_ms=None, timeout=135):
         params = {"code": code}
@@ -875,6 +884,8 @@ def run_regressions(cra: CraInstance, base_url: str, station: StationState):
     tool_json(client.tool("page_wait", {"tabId": hdr_tab, "selector": "#intro"}))
     abort_result = {}
 
+    station.abort_done.clear()
+
     def run_header_repl():
         abort_result["response"] = client.repl(
             """
@@ -888,8 +899,11 @@ def run_regressions(cra: CraInstance, base_url: str, station: StationState):
               tabId: args.tabId,
               expression: "fetch('/api/headers-echo?phase=1').then(r => r.json())"
             });
-            // Wait long enough for the user banner Abort to fire mid-REPL, then attempt a queued set.
-            await cra.sleep(1500);
+            // Block deterministically until the test harness triggers user banner Abort and observes ruleCount==0.
+            await cra.page_evaluate({
+              tabId: args.tabId,
+              expression: "fetch('/api/abort-gate').then(r => r.json())"
+            });
             let secondErr = null;
             try {
               await cra.browser_headers({
@@ -913,26 +927,46 @@ def run_regressions(cra: CraInstance, base_url: str, station: StationState):
 
     t_hdr = threading.Thread(target=run_header_repl, daemon=True)
     t_hdr.start()
-    # Wait until phase=1 hit confirms the rule is active, then trigger user banner Abort mid-REPL.
-    eventually(lambda: any("/api/headers-echo?phase=1" in p for p, _ in station.header_hits), timeout=10)
+    # Wait until phase=1 hit confirms the rule actually injected phase1, then trigger user banner Abort mid-REPL.
+    eventually(
+        lambda: any(
+            "/api/headers-echo?phase=1" in p and hdrs.get("x-repl-abort-test") == "phase1"
+            for p, hdrs in station.header_hits
+        ),
+        timeout=10,
+    )
+    log_offset = cra.log_path.stat().st_size if cra.log_path.exists() else 0
     cra.command(f"cra://debug?headerBanner=abort&tab={hdr_tab}")
+    eventually(
+        lambda: cra.log_path.exists()
+        and "browser_headers session DNR applied: 0 rule(s)" in cra.log_path.read_text(errors="replace")[log_offset:],
+        timeout=10,
+    )
+    station.abort_done.set()
     t_hdr.join(timeout=20)
     assert "response" in abort_result, "Header abort REPL thread did not finish"
     abort_resp = abort_result["response"]
-    abort_text = json.dumps(abort_resp)
+    abort_summary = (abort_resp.get("result", {}).get("structuredContent", {}) or {}).get("repl", {})
     hdr_list_after = tool_json(client.tool("browser_headers", {"action": "list"}))
     echo_after = tool_json(client.tool("page_evaluate", {
         "tabId": hdr_tab,
         "expression": "fetch('/api/headers-echo?phase=after').then(r => r.json())",
     }))["result"]["value"]
-    abort_val = repl_payload(abort_resp)["value"] if not abort_resp.get("result", {}).get("isError") else {}
+    abort_is_err = bool(abort_resp.get("result", {}).get("isError"))
+    abort_val = repl_payload(abort_resp)["value"] if not abort_is_err else {}
+    second_err = abort_val.get("secondErr") if isinstance(abort_val, dict) else None
     check(
-        "browser_headers Abort mid-REPL clears overrides, prevents stale phase2 apply, and surfaces abort notice",
-        hdr_list_after.get("ruleCount") == 0
+        "browser_headers Abort mid-REPL applies phase1, blocks phase2 set, clears rules, and sets headerOverridesAborted=true",
+        not abort_is_err
+        and abort_summary.get("headerOverridesAborted") is True
+        and isinstance(abort_val, dict)
+        and abort_val.get("echo1", {}).get("headers", {}).get("x-repl-abort-test") == "phase1"
+        and isinstance(second_err, str)
+        and "abort" in second_err.lower()
+        and hdr_list_after.get("ruleCount") == 0
         and "x-repl-abort-test" not in echo_after.get("headers", {})
-        and "x-repl-abort-test" not in (abort_val.get("echo2", {}).get("headers", {}) if isinstance(abort_val, dict) else {})
-        and ("abort" in abort_text.lower() or "headerOverridesAborted" in abort_text),
-        {"resp": abort_resp, "list_after": hdr_list_after, "echo_after": echo_after},
+        and "x-repl-abort-test" not in abort_val.get("echo2", {}).get("headers", {}),
+        {"resp": abort_resp, "summary": abort_summary, "list_after": hdr_list_after, "echo_after": echo_after},
     )
     tool_json(client.tool("tab_close", {"tabId": hdr_tab}))
 
@@ -1028,27 +1062,19 @@ def parse_catalog_items(text: str):
 
 def run_task1_atomic(client: MCPClient, base_url: str):
     calls_before = client.tool_calls
+    bytes_before = client.response_bytes
     t0 = time.perf_counter()
-    turns = 0
 
-    # Turn 1: open catalog page 1
-    turns += 1
     tab = tool_json(client.tool("tab_open", {"url": f"{base_url}/bench/catalog?page=1", "windowless": True}))["tabId"]
     seen = {}
     for page in range(1, 6):
-        # Wait + Read (agent must inspect page text before deciding next step)
-        turns += 1
         tool_json(client.tool("page_wait", {"tabId": tab, "url": f"{base_url}/bench/catalog?page={page}"}))
         doc = tool_json(client.tool("page_read", {"tabId": tab}))
         for sku, cat, price, in_stock, _tags in parse_catalog_items(doc["text"]):
             if cat == "compute" and in_stock and price >= 100.0:
                 seen[sku] = price
         if page < 5:
-            # Click next page link
-            turns += 1
             tool_json(client.tool("page_click", {"tabId": tab, "selector": "#next-page"}))
-    # Close tab
-    turns += 1
     tool_json(client.tool("tab_close", {"tabId": tab}))
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
@@ -1063,13 +1089,59 @@ def run_task1_atomic(client: MCPClient, base_url: str):
     return {
         "result": result,
         "mcp_round_trips": client.tool_calls - calls_before,
+        "response_wire_bytes": client.response_bytes - bytes_before,
         "wall_ms": round(elapsed_ms, 1),
-        "agent_turns_lower_bound": turns,
+    }
+
+
+def run_task1_page_batch(client: MCPClient, base_url: str):
+    calls_before = client.tool_calls
+    bytes_before = client.response_bytes
+    t0 = time.perf_counter()
+
+    tab = tool_json(client.tool("tab_open", {"url": f"{base_url}/bench/catalog?page=1", "windowless": True}))["tabId"]
+    steps = []
+    for page in range(1, 6):
+        steps.append({"tool": "page_wait", "arguments": {"url": f"{base_url}/bench/catalog?page={page}"}})
+        steps.append({"tool": "page_read", "arguments": {}})
+        if page < 5:
+            steps.append({"tool": "page_click", "arguments": {"selector": "#next-page"}})
+    batch_resp = client.tool("page_batch", {"tabId": tab, "steps": steps, "compact": False})
+    assert not batch_resp.get("error") and not batch_resp["result"].get("isError"), batch_resp
+    seen = {}
+    for item in batch_resp["result"].get("content", []):
+        if item.get("type") != "text":
+            continue
+        raw_text = item.get("text", "")
+        m_hdr = re.match(r"^\d+\. page_read:\s*(\{.*\})$", raw_text, re.S)
+        if not m_hdr:
+            continue
+        doc = json.loads(m_hdr.group(1))
+        for sku, cat, price, in_stock, _tags in parse_catalog_items(doc.get("text", "")):
+            if cat == "compute" and in_stock and price >= 100.0:
+                seen[sku] = price
+    tool_json(client.tool("tab_close", {"tabId": tab}))
+
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    skus = sorted(seen.keys())
+    total_cents = sum(round(seen[s] * 100) for s in skus)
+    result = {
+        "count": len(skus),
+        "totalPrice": round(total_cents / 100.0, 2),
+        "avgPrice": round((total_cents / 100.0) / len(skus), 2),
+        "skus": skus,
+    }
+    return {
+        "result": result,
+        "mcp_round_trips": client.tool_calls - calls_before,
+        "response_wire_bytes": client.response_bytes - bytes_before,
+        "wall_ms": round(elapsed_ms, 1),
     }
 
 
 def run_task1_repl(client: MCPClient, base_url: str):
     calls_before = client.tool_calls
+    bytes_before = client.response_bytes
     t0 = time.perf_counter()
     code = """
     const { tabId } = await cra.tab_open({ url: args.startUrl, windowless: true });
@@ -1112,17 +1184,16 @@ def run_task1_repl(client: MCPClient, base_url: str):
     return {
         "result": payload["value"],
         "mcp_round_trips": client.tool_calls - calls_before,
+        "response_wire_bytes": client.response_bytes - bytes_before,
         "wall_ms": round(elapsed_ms, 1),
-        "agent_turns_lower_bound": 1,
     }
 
 
 def run_task2_atomic(client: MCPClient, base_url: str, run_id: str):
     calls_before = client.tool_calls
+    bytes_before = client.response_bytes
     t0 = time.perf_counter()
-    turns = 0
 
-    turns += 1
     tab = tool_json(client.tool("tab_open", {
         "url": f"{base_url}/bench/orders?run={run_id}",
         "windowless": True,
@@ -1132,7 +1203,6 @@ def run_task2_atomic(client: MCPClient, base_url: str, run_id: str):
     confirmed_order_id = None
     filtered_requests = []
     for attempt in range(1, 5):
-        turns += 1
         tool_json(client.tool("page_wait", {"tabId": tab, "selector": "#order-status", "text": f"attempt={attempt}"}))
         net = tool_json(client.tool("page_network", {"tabId": tab, "urlFilter": "/api/orders"}))
         filtered_requests = net["requests"]
@@ -1140,16 +1210,13 @@ def run_task2_atomic(client: MCPClient, base_url: str, run_id: str):
         assert all("/api/orders" in r["url"] for r in filtered_requests), filtered_requests
         has_200 = any(str(r.get("status")) == "200" for r in filtered_requests)
         if has_200:
-            turns += 1
             doc = tool_json(client.tool("page_read", {"tabId": tab}))
             m = re.search(r"CONFIRMED\|([A-Z0-9-]+)\|(\d+)\|attempt=(\d+)", doc["text"])
             assert m, doc["text"]
             confirmed_order_id = m.group(1)
             break
-        turns += 1
         tool_json(client.tool("page_click", {"tabId": tab, "selector": "#retry-orders"}))
 
-    turns += 1
     tool_json(client.tool("tab_close", {"tabId": tab}))
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     statuses = [int(r["status"]) if str(r.get("status", "")).isdigit() else r.get("status") for r in filtered_requests]
@@ -1161,13 +1228,14 @@ def run_task2_atomic(client: MCPClient, base_url: str, run_id: str):
             "noiseExcluded": all("/api/orders" in r["url"] for r in filtered_requests),
         },
         "mcp_round_trips": client.tool_calls - calls_before,
+        "response_wire_bytes": client.response_bytes - bytes_before,
         "wall_ms": round(elapsed_ms, 1),
-        "agent_turns_lower_bound": turns,
     }
 
 
 def run_task2_repl(client: MCPClient, base_url: str, run_id: str):
     calls_before = client.tool_calls
+    bytes_before = client.response_bytes
     t0 = time.perf_counter()
     code = """
     const { tabId } = await cra.tab_open({ url: args.url, windowless: true, captureNetwork: true });
@@ -1202,23 +1270,19 @@ def run_task2_repl(client: MCPClient, base_url: str, run_id: str):
     return {
         "result": payload["value"],
         "mcp_round_trips": client.tool_calls - calls_before,
+        "response_wire_bytes": client.response_bytes - bytes_before,
         "wall_ms": round(elapsed_ms, 1),
-        "agent_turns_lower_bound": 1,
     }
 
 
 def run_task3_atomic(client: MCPClient, base_url: str, run_id: str):
     calls_before = client.tool_calls
+    bytes_before = client.response_bytes
     t0 = time.perf_counter()
-    turns = 0
 
-    # Turn 1: open Tab A and Tab B
-    turns += 1
     tab_a = tool_json(client.tool("tab_open", {"url": f"{base_url}/bench/pricing", "windowless": True}))["tabId"]
     tab_b = tool_json(client.tool("tab_open", {"url": f"{base_url}/bench/audit?run={run_id}", "windowless": True}))["tabId"]
 
-    # Turn 2: wait + read both tabs
-    turns += 1
     tool_json(client.tool("page_wait", {"tabId": tab_a, "selector": "#pricing"}))
     tool_json(client.tool("page_wait", {"tabId": tab_b, "selector": "#audit-table"}))
     doc_a = tool_json(client.tool("page_read", {"tabId": tab_a}))
@@ -1230,14 +1294,10 @@ def run_task3_atomic(client: MCPClient, base_url: str, run_id: str):
     delta_cents = sum(prices[sku] - audits[sku] for sku in mismatches)
     delta_str = f"{delta_cents / 100.0:.2f}"
 
-    # Turn 3: fill reconciliation form in Tab B & submit
-    turns += 1
     tool_json(client.tool("page_fill", {"tabId": tab_b, "selector": "#mismatch-skus", "text": ",".join(mismatches)}))
     tool_json(client.tool("page_fill", {"tabId": tab_b, "selector": "#delta-total", "text": delta_str}))
     tool_json(client.tool("page_click", {"tabId": tab_b, "selector": "#submit-audit"}))
 
-    # Turn 4: verify confirmation & close both tabs
-    turns += 1
     tool_json(client.tool("page_wait", {"tabId": tab_b, "selector": "#audit-result", "text": "AUDIT_ACCEPTED"}))
     confirm_doc = tool_json(client.tool("page_read", {"tabId": tab_b}))
     m = re.search(r"AUDIT_ACCEPTED:\d+:\d+\.\d{2}", confirm_doc["text"])
@@ -1250,13 +1310,14 @@ def run_task3_atomic(client: MCPClient, base_url: str, run_id: str):
     return {
         "result": {"mismatches": mismatches, "deltaTotal": delta_str, "confirmation": confirmation},
         "mcp_round_trips": client.tool_calls - calls_before,
+        "response_wire_bytes": client.response_bytes - bytes_before,
         "wall_ms": round(elapsed_ms, 1),
-        "agent_turns_lower_bound": turns,
     }
 
 
 def run_task3_repl(client: MCPClient, base_url: str, run_id: str):
     calls_before = client.tool_calls
+    bytes_before = client.response_bytes
     t0 = time.perf_counter()
     code = """
     const [a, b] = await Promise.all([
@@ -1303,8 +1364,8 @@ def run_task3_repl(client: MCPClient, base_url: str, run_id: str):
     return {
         "result": payload["value"],
         "mcp_round_trips": client.tool_calls - calls_before,
+        "response_wire_bytes": client.response_bytes - bytes_before,
         "wall_ms": round(elapsed_ms, 1),
-        "agent_turns_lower_bound": 1,
     }
 
 
@@ -1345,11 +1406,13 @@ def measure_binary_sizes(app: Path, baseline_app: Path | None):
     return out
 
 
-def run_benchmarks(cra: CraInstance, base_url: str, station: StationState, baseline_app: Path | None):
-    # 1. Measure real handshake tools/list wire bytes across modes:
+def run_benchmarks(cra: CraInstance, base_url: str, station: StationState, baseline_app: Path | None, default_handshake: tuple[int, int]):
+    # 1. Measure real handshake tools/list wire bytes across all three modes from real Cra MCP connections:
+    #    - default 37-tool (scripts off, history off, repl off — measured from default-config Cra launch)
     #    - standard 42-tool (with history + scripts + repl on)
-    #    - default 37-tool (scripts off, history off, repl off — measured via cra.command toggle or baseline)
     #    - compact 1-tool (cra.toolMode: repl)
+    default_count, default_bytes = default_handshake
+
     full_client = cra.connect(name="bench-full")
     full_list, full_bytes = full_client.call_raw("tools/list")
     full_count = len(full_list["result"]["tools"])
@@ -1359,16 +1422,6 @@ def run_benchmarks(cra: CraInstance, base_url: str, station: StationState, basel
     compact_count = len(compact_list["result"]["tools"])
     assert compact_count == 1 and compact_list["result"]["tools"][0]["name"] == "browser_repl", compact_list
 
-    # Measure default 37-tool subset directly from the live full_list response (exact wire format, sorted keys)
-    default_disabled = {"page_evaluate", "page_mock", "browser_headers", "history_search", "browser_repl"}
-    default_tools = [t for t in full_list["result"]["tools"] if t["name"] not in default_disabled]
-    default_wire = json.dumps(
-        {"id": 1, "jsonrpc": "2.0", "result": {"tools": default_tools}},
-        separators=(",", ":"),
-        sort_keys=True,
-    ).encode("utf-8")
-    default_bytes = len(default_wire)
-
     handshake = {
         "full_enabled": {
             "tool_count": full_count,
@@ -1376,7 +1429,7 @@ def run_benchmarks(cra: CraInstance, base_url: str, station: StationState, basel
             "estimated_tokens_bytes_div_4": round(full_bytes / 4.0, 1),
         },
         "default_37_tools": {
-            "tool_count": len(default_tools),
+            "tool_count": default_count,
             "wire_bytes_measured": default_bytes,
             "estimated_tokens_bytes_div_4": round(default_bytes / 4.0, 1),
         },
@@ -1389,15 +1442,22 @@ def run_benchmarks(cra: CraInstance, base_url: str, station: StationState, basel
         },
     }
 
-    # Warm up one quick call on each client so Chromium/helper startup noise doesn't skew only one side unfairly,
-    # while still measuring real helper spawn per browser_repl invocation.
+    # Warm up BOTH clients (tabs_list + trivial REPL) and record standalone trivial REPL spawn/exit latency.
     _ = tool_json(full_client.tool("tabs_list"))
+    t_warm = time.perf_counter()
+    assert repl_payload(compact_client.repl("return 1;", timeout_ms=10000))["value"] == 1
+    trivial_repl_warmup_ms = round((time.perf_counter() - t_warm) * 1000.0, 1)
+    t_triv = time.perf_counter()
+    assert repl_payload(compact_client.repl("return 2;", timeout_ms=10000))["value"] == 2
+    trivial_repl_wall_ms = round((time.perf_counter() - t_triv) * 1000.0, 1)
 
     # Task 1: Multi-page pagination + conditional filtering + deduplicated aggregation
     t1_expected = expected_task1_summary()
     t1_atomic = run_task1_atomic(full_client, base_url)
+    t1_batch = run_task1_page_batch(full_client, base_url)
     t1_repl = run_task1_repl(compact_client, base_url)
     assert t1_atomic["result"] == t1_expected, (t1_atomic["result"], t1_expected)
+    assert t1_batch["result"] == t1_expected, (t1_batch["result"], t1_expected)
     assert t1_repl["result"] == t1_expected, (t1_repl["result"], t1_expected)
 
     # Task 2: page_network(urlFilter=...) API inspection + transient failure retry
@@ -1428,7 +1488,7 @@ def run_benchmarks(cra: CraInstance, base_url: str, station: StationState, basel
     binary = measure_binary_sizes(cra.app, baseline_app)
 
     tasks = [
-        {"name": "Task 1: 5-page pagination + filter + dedup", "atomic": t1_atomic, "repl": t1_repl},
+        {"name": "Task 1: 5-page pagination + filter + dedup", "atomic": t1_atomic, "page_batch": t1_batch, "repl": t1_repl},
         {"name": "Task 2: page_network(urlFilter) + 503 retry", "atomic": t2_atomic, "repl": t2_repl},
         {"name": "Task 3: Dual-tab cross-compare + form write-back", "atomic": t3_atomic, "repl": t3_repl},
     ]
@@ -1437,17 +1497,22 @@ def run_benchmarks(cra: CraInstance, base_url: str, station: StationState, basel
             "measured_fields": [
                 "wire_bytes_measured",
                 "mcp_round_trips",
-                "wall_ms",
+                "response_wire_bytes",
+                "wall_ms (single-run local measurement)",
+                "trivial_repl_wall_ms",
                 "binary.current.*_bytes",
                 "binary.delta.*_bytes",
             ],
             "estimated_or_derived_fields": [
                 "estimated_tokens_bytes_div_4 (bytes / 4 heuristic)",
-                "agent_turns_lower_bound (deterministic sequential lower bound; actual LLM turns may be higher)",
             ],
-            "environment": "Local Python HTTP server + isolated Cra.app (zero external network)",
+            "environment": "Local Python HTTP server + isolated Cra.app (zero external network); both atomic and REPL clients warmed before tasks",
         },
         "handshake": handshake,
+        "trivial_repl_startup": {
+            "warmup_ms": trivial_repl_warmup_ms,
+            "second_call_ms": trivial_repl_wall_ms,
+        },
         "tasks": tasks,
         "binary": binary,
     }
@@ -1462,19 +1527,22 @@ def format_markdown_report(report: dict) -> str:
         "| Mode | Tool Count | Wire Bytes (Measured) | Est. Tokens (`bytes/4`, Estimated) | Reduction |",
         "| --- | ---: | ---: | ---: | ---: |",
         f"| Full enabled | {h['full_enabled']['tool_count']} | {h['full_enabled']['wire_bytes_measured']:,} B | ~{h['full_enabled']['estimated_tokens_bytes_div_4']:,.0f} | baseline |",
-        f"| Default (37 tools) | {h['default_37_tools']['tool_count']} | {h['default_37_tools']['wire_bytes_measured']:,} B | ~{h['default_37_tools']['estimated_tokens_bytes_div_4']:,.0f} | — |",
+        f"| Default (all optional gates off) | {h['default_37_tools']['tool_count']} | {h['default_37_tools']['wire_bytes_measured']:,} B | ~{h['default_37_tools']['estimated_tokens_bytes_div_4']:,.0f} | — |",
         f"| Compact (`cra.toolMode: repl`) | {h['compact_repl_mode']['tool_count']} | {h['compact_repl_mode']['wire_bytes_measured']:,} B | ~{h['compact_repl_mode']['estimated_tokens_bytes_div_4']:,.0f} | -{h['compact_repl_mode']['reduction_vs_full_pct']:.1f}% vs full / -{h['compact_repl_mode']['reduction_vs_default_pct']:.1f}% vs default |",
         "",
-        "### End-to-End Multi-Step A/B Benchmarks (Real Chromium + `MCPServer`, Local HTTP Station)",
+        "### End-to-End Multi-Step Benchmarks (Real Chromium + `MCPServer`, Single-Run Local HTTP Station)",
         "",
-        "| Task | Mode | MCP Round-Trips (Measured) | Wall Time ms (Measured) | Agent Turns (Lower-Bound Derived) |",
+        "| Task | Mode | MCP Round-Trips (Measured) | Cumulative Response Bytes (Measured) | Local Wall Time ms (Single-Run) |",
         "| --- | --- | ---: | ---: | ---: |",
     ]
     for task in report["tasks"]:
         a = task["atomic"]
         r = task["repl"]
-        lines.append(f"| {task['name']} | Atomic tools | {a['mcp_round_trips']} | {a['wall_ms']:.1f} | {a['agent_turns_lower_bound']} |")
-        lines.append(f"| {task['name']} | `browser_repl` | {r['mcp_round_trips']} | {r['wall_ms']:.1f} | {r['agent_turns_lower_bound']} |")
+        lines.append(f"| {task['name']} | Atomic tools | {a['mcp_round_trips']} | {a['response_wire_bytes']:,} B | {a['wall_ms']:.1f} |")
+        if "page_batch" in task:
+            pb = task["page_batch"]
+            lines.append(f"| {task['name']} | `page_batch` (14 steps) | {pb['mcp_round_trips']} | {pb['response_wire_bytes']:,} B | {pb['wall_ms']:.1f} |")
+        lines.append(f"| {task['name']} | `browser_repl` | {r['mcp_round_trips']} | {r['response_wire_bytes']:,} B | {r['wall_ms']:.1f} |")
 
     b = report["binary"]
     cur = b["current"]
@@ -1525,10 +1593,22 @@ def main():
             cra.quit()
 
         if run_bench:
-            # Launch with history enabled as well so full_enabled reports the complete 42-tool handshake!
+            # First measure real default 37-tool tools/list on a fresh mcp.json with all optional gates off.
+            mcp_json = cra.profile / "mcp.json"
+            if mcp_json.exists():
+                mcp_json.unlink()
+            cra.launch(allows_repl=False, allows_scripts=False, allows_history=False)
+            default_client = cra.connect(name="bench-default")
+            default_list, default_bytes = default_client.call_raw("tools/list")
+            default_count = len(default_list["result"]["tools"])
+            assert default_count == 37, f"Expected 37 default tools, got {default_count}"
+            default_client.close()
+            cra.quit()
+
+            # Then launch with history + scripts + repl enabled for 42-tool full vs compact + tasks.
             cra.launch(allows_repl=True, allows_scripts=True, allows_history=True)
             baseline = Path(opts.baseline_app).resolve() if opts.baseline_app else None
-            report = run_benchmarks(cra, base_url, station, baseline)
+            report = run_benchmarks(cra, base_url, station, baseline, (default_count, default_bytes))
             print("\n=== BENCHMARK JSON ===", flush=True)
             print(json.dumps(report, indent=2), flush=True)
             print("\n=== BENCHMARK MARKDOWN ===", flush=True)

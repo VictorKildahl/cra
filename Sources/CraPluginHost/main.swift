@@ -592,7 +592,20 @@ private let replBootstrapSource = #"""
                 raw: rawMode,
                 tool: tool,
             });
-            _sendCall(id, tool, argsJson);
+            const sent = _sendCall(id, tool, argsJson);
+            if (!sent) {
+                _mapDelete(pendingCallMap, id);
+                pendingCalls -= 1;
+                const msg = "Failed to send " + tool + " over REPL IPC (frame or queue size limit exceeded).";
+                if (rawMode) {
+                    resolve({ ok: false, error: { code: "ipc_error", message: msg } });
+                } else {
+                    const err = new _Error(msg);
+                    err.code = "ipc_error";
+                    err.tool = tool;
+                    reject(err);
+                }
+            }
         });
     }
 
@@ -608,7 +621,14 @@ private let replBootstrapSource = #"""
         pendingSleeps += 1;
         return new _Promise(function (resolve, reject) {
             _mapSet(pendingSleepMap, id, { resolve: resolve, reject: reject });
-            _sendSleep(id, _MathRound(ms));
+            const sent = _sendSleep(id, _MathRound(ms));
+            if (!sent) {
+                _mapDelete(pendingSleepMap, id);
+                pendingSleeps -= 1;
+                const err = new _Error("Failed to send cra.sleep over REPL IPC (outbound queue limit exceeded).");
+                err.code = "ipc_error";
+                reject(err);
+            }
         });
     }
 
@@ -691,7 +711,20 @@ private let replBootstrapSource = #"""
 
             craObj.help = function (toolName) {
                 const fresh = _jsonParse(toolsJson);
-                if (toolName === undefined) return fresh;
+                if (toolName === undefined) {
+                    const summary = [];
+                    for (let i = 0; i < fresh.length; i += 1) {
+                        const entry = fresh[i];
+                        summary.push({
+                            name: entry.name,
+                            description: entry.description,
+                            required: entry.required,
+                            parameters: entry.parameters,
+                            readOnly: entry.readOnly,
+                        });
+                    }
+                    return summary;
+                }
                 if (typeof toolName !== "string") return null;
                 for (let i = 0; i < fresh.length; i += 1) {
                     if (fresh[i].name === toolName) return fresh[i];
@@ -912,27 +945,37 @@ private func runMCPRepl() -> Never {
     func emitError(code: String, message: String) {
         guard !terminalEmitted else { return }
         terminalEmitted = true
-        _ = io.enqueueJSON([
+        let ok = io.enqueueJSON([
             "type": "error",
             "code": code,
             "message": message,
             "logs": logs,
             "logsTruncated": logsTruncated,
         ])
+        if !ok {
+            let minimalOk = io.enqueueJSON([
+                "type": "error",
+                "code": code,
+                "message": String(message.prefix(256)),
+            ])
+            if !minimalOk {
+                Darwin._exit(1)
+            }
+        }
     }
 
     context.exceptionHandler = { _, value in
         uncaughtException = value?.toString() ?? "JavaScript exception"
     }
 
-    let sendCallBlock: @convention(block) (Int, String, String) -> Void = { id, tool, argsJsonStr in
-        guard !terminalEmitted else { return }
+    let sendCallBlock: @convention(block) (Int, String, String) -> Bool = { id, tool, argsJsonStr in
+        guard !terminalEmitted else { return false }
         guard let data = argsJsonStr.data(using: .utf8),
               let parsed = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any] else {
             emitError(code: "protocol_error", message: "Invalid subcall arguments JSON.")
-            return
+            return false
         }
-        _ = io.enqueueJSON([
+        return io.enqueueJSON([
             "type": "call",
             "id": id,
             "tool": tool,
@@ -940,9 +983,9 @@ private func runMCPRepl() -> Never {
         ])
     }
 
-    let sendSleepBlock: @convention(block) (Int, Int) -> Void = { id, ms in
-        guard !terminalEmitted else { return }
-        _ = io.enqueueJSON([
+    let sendSleepBlock: @convention(block) (Int, Int) -> Bool = { id, ms in
+        guard !terminalEmitted else { return false }
+        return io.enqueueJSON([
             "type": "sleep",
             "id": id,
             "ms": ms,

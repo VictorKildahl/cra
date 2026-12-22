@@ -37,8 +37,9 @@ struct MCPReplHostTests {
         try testOversizedResultReturnsInvalidResultAndSequentialOwnerLock()
         try testPeerDisconnectWatchdog()
         try testFourSlotAdmissionReclamationStress()
+        try testOversizedSubcallRejectsImmediatelyWithIPCError()
 
-        print("MCP REPL host tests passed (23 suites)")
+        print("MCP REPL host tests passed (24 suites)")
     }
 
     // MARK: - Helper runner
@@ -466,41 +467,48 @@ struct MCPReplHostTests {
     // MARK: - 13. Parent-death kqueue self-exit
 
     private static func testParentDeathKqueueSelfExit() throws {
-        // Spawn an intermediate parent process that spawns `CraPluginHost --mcp-repl --ppid <parentPid>`,
-        // waits until CraPluginHost enters the sandbox and sends a subcall, prints child PID, and sleeps.
-        // Then SIGKILL the intermediate parent and verify CraPluginHost exits on its own via kqueue NOTE_EXIT.
+        // Spawn an intermediate parent process that spawns `CraPluginHost --mcp-repl --ppid <parentPid>`
+        // inheriting a stdin pipe whose write end stays OPEN in THIS Swift test driver.
+        // Then SIGKILL the intermediate parent while keeping the stdin pipe open: CraPluginHost sees NO
+        // stdin EOF and can ONLY self-exit via its kqueue EVFILT_PROC / NOTE_EXIT watchdog.
         let pythonCode = """
-        import json, os, subprocess, sys, time
+        import os, subprocess, sys, time
         exe = sys.argv[1]
         p = subprocess.Popen([exe, "--mcp-repl", "--ppid", str(os.getpid())],
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        start = {
-            "type": "start",
-            "code": "return await cra.tabs_list({});",
-            "args": {},
-            "state": {},
-            "tools": [{"name": "tabs_list", "description": "", "required": [], "parameters": {}, "readOnly": True}],
-            "maxCalls": 10, "maxConcurrentSleeps": 2, "maxSleepMs": 1000,
-            "maxLogEntries": 10, "maxLogBytes": 1024, "maxStateBytes": 4096, "maxPayloadDepth": 32
-        }
-        p.stdin.write((json.dumps(start) + "\\n").encode())
-        p.stdin.flush()
+                             stdin=sys.stdin, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         line = p.stdout.readline()
         assert b'"call"' in line, f"expected call frame, got {line!r}"
         print(p.pid, flush=True)
         time.sleep(60)
         """
-        let parent = Process()
+        let helperStdinPipe = Pipe()
         let outPipe = Pipe()
+        let parent = Process()
         parent.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
         parent.arguments = ["-c", pythonCode, executable.path]
+        parent.standardInput = helperStdinPipe.fileHandleForReading
         parent.standardOutput = outPipe
         parent.standardError = FileHandle.nullDevice
         try parent.run()
+        // Keep helperStdinPipe.fileHandleForWriting OPEN across parent SIGKILL so CraPluginHost never sees EOF.
         defer {
+            try? helperStdinPipe.fileHandleForWriting.close()
             if parent.isRunning { Darwin.kill(parent.processIdentifier, SIGKILL) }
             while Darwin.waitpid(parent.processIdentifier, nil, 0) < 0 && errno == EINTR {}
         }
+
+        let startFrame: [String: Any] = [
+            "type": "start",
+            "code": "return await cra.tabs_list({});",
+            "args": [:],
+            "state": [:],
+            "tools": [["name": "tabs_list", "description": "", "required": [], "parameters": [:], "readOnly": true]],
+            "maxCalls": 10, "maxConcurrentSleeps": 2, "maxSleepMs": 1000,
+            "maxLogEntries": 10, "maxLogBytes": 1024, "maxStateBytes": 4096, "maxPayloadDepth": 32,
+        ]
+        var startData = try JSONSerialization.data(withJSONObject: startFrame, options: [.sortedKeys])
+        startData.append(0x0A)
+        helperStdinPipe.fileHandleForWriting.write(startData)
 
         var lineData = Data()
         while !lineData.contains(0x0A) {
@@ -517,7 +525,7 @@ struct MCPReplHostTests {
         precondition(Darwin.kill(hostPID, 0) == 0, "CraPluginHost should be alive")
         precondition(sandbox_check(hostPID, nil, 0) != 0, "CraPluginHost should be sandboxed")
 
-        // SIGKILL the intermediate parent so CraPluginHost becomes orphaned and must self-exit via kqueue.
+        // SIGKILL the intermediate parent while stdin write-end remains open in this process.
         Darwin.kill(parent.processIdentifier, SIGKILL)
         while Darwin.waitpid(parent.processIdentifier, nil, 0) < 0 && errno == EINTR {}
 
@@ -532,7 +540,7 @@ struct MCPReplHostTests {
         }
         if !exited {
             Darwin.kill(hostPID, SIGKILL)
-            fatalError("CraPluginHost (pid \(hostPID)) did not self-exit after parent death")
+            fatalError("CraPluginHost (pid \(hostPID)) did not self-exit via kqueue NOTE_EXIT with stdin still open")
         }
     }
 
@@ -578,10 +586,13 @@ struct MCPReplHostTests {
             const list = cra.help();
             const names = list.map(t => t.name);
             const shot = cra.help("page_screenshot");
+            const hdr = cra.help("browser_headers");
+            const tabs = cra.help("tabs_list");
             const batch = cra.help("page_batch");
             const evalHelp = cra.help("page_evaluate");
             return {
                 count: names.length,
+                catalogOmitsSchema: list.every(t => !("inputSchema" in t)),
                 hasTabsList: names.includes("tabs_list"),
                 hasFolderCreate: names.includes("folder_create"),
                 hasPagePdf: names.includes("page_pdf"),
@@ -593,6 +604,9 @@ struct MCPReplHostTests {
                 hasEvaluate: names.includes("page_evaluate"),
                 hasHistory: names.includes("history_search"),
                 shotHasSaveToFile: !!(shot && shot.parameters && ("saveToFile" in shot.parameters)),
+                shotReadOnly: shot ? shot.readOnly : null,
+                tabsReadOnly: tabs ? tabs.readOnly : null,
+                hdrHasActionEnum: !!(hdr && hdr.inputSchema && hdr.inputSchema.properties && hdr.inputSchema.properties.action && Array.isArray(hdr.inputSchema.properties.action.enum)),
                 batchIsNull: batch === null,
                 evalIsNull: evalHelp === null,
                 evalPropUndefined: typeof cra.page_evaluate === "undefined",
@@ -604,6 +618,7 @@ struct MCPReplHostTests {
         precondition(res.outcome.reason == .completed)
         let val = res.outcome.value as? [String: Any]
         precondition((val?["count"] as? NSNumber)?.intValue == 36) // 38 allowed - 2 disabled
+        precondition(val?["catalogOmitsSchema"] as? Bool == true)
         precondition(val?["hasTabsList"] as? Bool == true)
         precondition(val?["hasFolderCreate"] as? Bool == true)
         precondition(val?["hasPagePdf"] as? Bool == true)
@@ -615,6 +630,9 @@ struct MCPReplHostTests {
         precondition(val?["hasEvaluate"] as? Bool == false)
         precondition(val?["hasHistory"] as? Bool == false)
         precondition(val?["shotHasSaveToFile"] as? Bool == true)
+        precondition(val?["shotReadOnly"] as? Bool == false)
+        precondition(val?["tabsReadOnly"] as? Bool == true)
+        precondition(val?["hdrHasActionEnum"] as? Bool == true)
         precondition(val?["batchIsNull"] as? Bool == true)
         precondition(val?["evalIsNull"] as? Bool == true)
         precondition(val?["evalPropUndefined"] as? Bool == true)
@@ -1038,5 +1056,33 @@ struct MCPReplHostTests {
             precondition(admission.activeHelpers.isEmpty && admission.activeByOwner.isEmpty && admission.totalInFlightSubcalls == 0)
             admissionLock.unlock()
         }
+    }
+
+    // MARK: - 24. Oversized subcall frame rejects immediately with ipc_error instead of hanging until timeout
+
+    private static func testOversizedSubcallRejectsImmediatelyWithIPCError() throws {
+        let res = try runScript(
+            code: """
+            const huge = "A".repeat(1_200_000);
+            let caughtCode = null;
+            let caughtTool = null;
+            try {
+                await cra.page_fill({ tabId: "t1", selector: "#x", text: huge });
+            } catch (e) {
+                caughtCode = e.code;
+                caughtTool = e.tool;
+            }
+            const raw = await cra.callRaw("page_fill", { tabId: "t1", selector: "#x", text: huge });
+            return { caughtCode, caughtTool, rawOk: raw.ok, rawCode: raw.error && raw.error.code };
+            """,
+            timeoutMs: 10_000
+        )
+        precondition(res.outcome.reason == .completed, "Expected immediate ipc_error handling, got \(res.outcome.reason)")
+        precondition(res.elapsedMs < 3_000, "Oversized subcall hung instead of rejecting immediately (\(res.elapsedMs) ms)")
+        let val = res.outcome.value as? [String: Any]
+        precondition(val?["caughtCode"] as? String == "ipc_error")
+        precondition(val?["caughtTool"] as? String == "page_fill")
+        precondition(val?["rawOk"] as? Bool == false)
+        precondition(val?["rawCode"] as? String == "ipc_error")
     }
 }

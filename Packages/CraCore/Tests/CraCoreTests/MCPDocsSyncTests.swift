@@ -181,7 +181,7 @@ struct MCPDocsSyncTests {
         #expect(jsGateParagraph.contains("`page_network`") && jsGateParagraph.contains("`body=true`"),
                 "docs/mcp.md JavaScript gate explanation does not mention `page_network` with `body=true`")
         let collapsedJSGate = Self.collapseWhitespace(jsGateParagraph)
-        #expect(collapsedJSGate.contains("Let agents run browser_repl scripts") && collapsedJSGate.contains("`browser_repl`"),
+        #expect(collapsedJSGate.contains("Let agents automate multiple browser actions") && collapsedJSGate.contains("`browser_repl`"),
                 "docs/mcp.md Access and limits is missing the browser_repl gate explanation")
 
         let collapsedDocs = Self.collapseWhitespace(docs)

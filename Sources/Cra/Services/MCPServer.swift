@@ -26,7 +26,8 @@ final class MCPServer {
     /// prompt (-mcpApprovesAgents YES), never persisted to mcp.json.
     @ObservationIgnored private let approvesAgentsForRun = MCPServer.launchArgument("mcpApprovesAgents")
     /// For this run only (-mcpAllowsRepl YES), never persisted to mcp.json.
-    @ObservationIgnored private let allowsReplForRun = MCPServer.launchArgument("mcpAllowsRepl")
+    /// Launch-only `-mcpAllowsRepl YES` override for test runs (never persisted to `mcp.json`; cleared if the user turns the switch off).
+    private var allowsReplForRun = MCPServer.launchArgument("mcpAllowsRepl")
 
     @ObservationIgnored private var asking: [String: AppDialog] = [:]
 
@@ -198,11 +199,12 @@ extension MCPServer {
         }
     }
 
-    /// browser_repl: off unless the user turns it on.
+    /// browser_repl: off unless the user turns it on (or `-mcpAllowsRepl YES` was passed for this run).
     var allowsRepl: Bool {
-        get { settings.allowsRepl }
+        get { effectiveAllowsRepl }
         set {
             let wasEffective = effectiveAllowsRepl
+            if !newValue { allowsReplForRun = false }
             settings.allowsRepl = newValue
             if wasEffective && !effectiveAllowsRepl {
                 revokeReplPermissions(reason: "REPL access was turned off.")
@@ -679,7 +681,7 @@ extension MCPServer {
         } onEOF: { [weak self] in
             self?.cancelHandoffWaiters(forClient: client)
             if !MCPConnection.peerCanReceive(client) {
-                self?.cancelReplRuns(forClient: client, reason: "Client disconnected.")
+                self?.cancelReplRuns(forClient: client)
             }
         } onDisconnected: { [weak self] in
             self?.clientChannels.removeValue(forKey: client)
@@ -735,7 +737,7 @@ extension MCPServer {
     /// A connection ended. Its session ends with it, unless a `cra` command named it: then it's kept for the next
     /// command (MCPSessionKeeper), with its windowless pages, panes and pages' logs, and its pill lingers as after any step.
     private func disconnected(_ client: Int32, owner: UUID) {
-        cancelReplRuns(forClient: client, reason: "Client disconnected.")
+        cancelReplRuns(forClient: client)
         clients.remove(client)
         identities.removeValue(forKey: client)
         remove(client, from: owner)

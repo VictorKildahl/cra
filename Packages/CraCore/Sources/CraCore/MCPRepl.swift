@@ -24,7 +24,7 @@ public enum MCPReplPolicy {
     ]
 
     public static let disabledReason =
-        "browser_repl is off. The user can turn on Settings ▸ AI ▸ Agents ▸ Let agents run browser_repl scripts."
+        "browser_repl is off. The user can turn on Settings ▸ AI ▸ Agents ▸ Let agents automate multiple browser actions."
 
     /// Why a subcall from inside `browser_repl` is refused by policy, or nil if allowed.
     public static func problem(subcall tool: String, arguments: [String: Any]) -> String? {
@@ -48,7 +48,18 @@ public enum MCPReplPolicy {
         if (tool == "page_network" || tool == "page_console") && isTrueBoolean(arguments["clear"]) {
             return true
         }
+        if tool == "page_screenshot" && isTrueBoolean(arguments["saveToFile"]) {
+            return true
+        }
         return false
+    }
+
+    /// Whether `tool` is unconditionally read-only across all argument combinations.
+    public static func isAlwaysReadOnly(tool: String) -> Bool {
+        MCPProtocol.readTools.contains(tool)
+            && tool != "page_screenshot"
+            && tool != "page_network"
+            && tool != "page_console"
     }
 
     fileprivate static func isTrueBoolean(_ value: Any?) -> Bool {
@@ -342,18 +353,44 @@ public struct MCPReplStateStore: Sendable {
     public private(set) var permissionEpoch: UInt64 = 0
     private var ownerEpochs: [UUID: UInt64] = [:]
     private var states: [UUID: Data] = [:]
+    private var reservedOwners: Set<UUID> = []
 
     public init() {}
 
     public var liveOwnerCount: Int { states.count }
+    public var reservedOwnerCount: Int { reservedOwners.count }
     public var trackedOwnerEpochCount: Int { ownerEpochs.count }
 
     public func epoch(for owner: UUID) -> (permission: UInt64, owner: UInt64) {
         (permissionEpoch, ownerEpochs[owner] ?? 0)
     }
 
+    private func occupiedSlotCount() -> Int {
+        var count = states.count
+        for owner in reservedOwners where states[owner] == nil {
+            count += 1
+        }
+        return count
+    }
+
     public func canReserveStateSlot(for owner: UUID) -> Bool {
-        states[owner] != nil || states.count < MCPReplLimits.maxStateOwners
+        states[owner] != nil || reservedOwners.contains(owner) || occupiedSlotCount() < MCPReplLimits.maxStateOwners
+    }
+
+    @discardableResult
+    public mutating func reserveSlot(for owner: UUID) -> Bool {
+        if states[owner] != nil || reservedOwners.contains(owner) {
+            return true
+        }
+        guard occupiedSlotCount() < MCPReplLimits.maxStateOwners else {
+            return false
+        }
+        reservedOwners.insert(owner)
+        return true
+    }
+
+    public mutating func releaseReservation(for owner: UUID) {
+        reservedOwners.remove(owner)
     }
 
     public func stateData(for owner: UUID) -> Data? {
@@ -397,17 +434,20 @@ public struct MCPReplStateStore: Sendable {
             return false
         }
         states[owner] = stateData
+        reservedOwners.remove(owner)
         return true
     }
 
     public mutating func clearOwner(_ owner: UUID) {
         states.removeValue(forKey: owner)
+        reservedOwners.remove(owner)
         ownerEpochs.removeValue(forKey: owner)
     }
 
     public mutating func revokeAll() {
         permissionEpoch &+= 1
         states.removeAll()
+        reservedOwners.removeAll()
         ownerEpochs.removeAll()
     }
 }
@@ -721,7 +761,7 @@ public struct MCPReplLedger: Sendable {
                 "contentTrust": "untrusted",
                 "error": MCPError.payload(code: .failed),
                 "overflow": true,
-                "summary": summaryDict,
+                "repl": summaryDict,
             ]
             if !includedNotices.isEmpty {
                 structured["notices"] = includedNotices
@@ -746,11 +786,105 @@ public struct MCPReplLedger: Sendable {
                     "contentTrust": "untrusted",
                     "error": MCPError.payload(code: .failed),
                     "overflow": true,
-                    "summary": summaryDict,
+                    "repl": summaryDict,
                 ],
             ]
         }
         return candidate
+    }
+
+    public static func attachReplNotices(
+        summary: MCPReplSafetySummary,
+        ledgerNotices: [String],
+        to baseResult: [String: Any]
+    ) -> [String: Any] {
+        var result = baseResult
+        var attached: Set<String> = []
+        if let safetyNotice = summary.plainTextNotice(), attached.insert(safetyNotice).inserted {
+            result = MCPProtocol.attachingNotice(safetyNotice, to: result)
+        }
+        for notice in ledgerNotices where attached.insert(notice).inserted {
+            result = MCPProtocol.attachingNotice(notice, to: result)
+        }
+        return result
+    }
+
+    /// Assembles a successful `browser_repl` MCP result, falling back to a bounded overflow result if envelope limits are exceeded.
+    public static func buildSuccessResult(
+        hasValue: Bool,
+        value: Any?,
+        logs: [[String: Any]],
+        logsTruncated: Bool,
+        summary: MCPReplSafetySummary,
+        ledgerNotices: [String]
+    ) -> (result: [String: Any], overflowed: Bool) {
+        let summaryPayload = summary.payload()
+        var body: [String: Any] = [
+            "ok": true,
+            "contentTrust": "untrusted",
+            "summary": summaryPayload,
+        ]
+        if hasValue {
+            body["value"] = value ?? NSNull()
+        }
+        if !logs.isEmpty {
+            body["logs"] = logs
+        }
+        if logsTruncated {
+            body["logsTruncated"] = true
+        }
+
+        guard JSONSerialization.isValidJSONObject(body),
+              let data = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes]) else {
+            return (buildOverflowResult(summary: summary, notices: ledgerNotices), true)
+        }
+        let text = String(decoding: data, as: UTF8.self)
+        guard text.utf8.count <= MCPReplLimits.maxContentTextBytes else {
+            return (buildOverflowResult(summary: summary, notices: ledgerNotices), true)
+        }
+
+        var result = MCPProtocol.content(text, failed: false)
+        var structured = (result["structuredContent"] as? [String: Any]) ?? [:]
+        structured["contentTrust"] = "untrusted"
+        structured["repl"] = summaryPayload
+        result["structuredContent"] = structured
+
+        result = attachReplNotices(summary: summary, ledgerNotices: ledgerNotices, to: result)
+        guard MCPReplJSON.fitsEnvelopeLimits(result: result) else {
+            return (buildOverflowResult(summary: summary, notices: ledgerNotices), true)
+        }
+        return (result, false)
+    }
+
+    /// Assembles a failed `browser_repl` MCP result with `structuredContent.repl`, falling back to a bounded overflow result if oversized.
+    public static func buildFailureResult(
+        mcpCode: MCPError.Code,
+        replErrorCode: String,
+        message: String,
+        logs: [[String: Any]],
+        logsTruncated: Bool,
+        summary: MCPReplSafetySummary,
+        ledgerNotices: [String]
+    ) -> [String: Any] {
+        let summaryPayload = summary.payload()
+        var result = MCPError.content(message, code: mcpCode)
+        var structured = (result["structuredContent"] as? [String: Any]) ?? [:]
+        structured["contentTrust"] = "untrusted"
+        structured["repl"] = summaryPayload
+        structured["replError"] = ["code": replErrorCode, "message": message]
+        if !logs.isEmpty {
+            structured["logs"] = logs
+        }
+        if logsTruncated {
+            structured["logsTruncated"] = true
+        }
+        result["structuredContent"] = structured
+
+        result = attachReplNotices(summary: summary, ledgerNotices: ledgerNotices, to: result)
+        guard MCPReplJSON.fitsEnvelopeLimits(result: result) else {
+            return buildOverflowResult(summary: summary, notices: ledgerNotices, message: message)
+        }
+        return result
     }
 
     private static func fitsOverflowLimit(_ result: [String: Any]) -> Bool {
@@ -809,7 +943,7 @@ public enum MCPReplToolCatalog {
         enabledTools(disabledTools: disabledTools).compactMap { $0["name"] as? String }
     }
 
-    /// Compact tool metadata exposed to JavaScript via `cra.help()`.
+    /// Tool metadata exposed to JavaScript via `cra.help()` (compact summary) and `cra.help(toolName)` (includes full `inputSchema`).
     public static func helpCatalog(disabledTools: Set<String>) -> [[String: Any]] {
         enabledTools(disabledTools: disabledTools).compactMap { tool -> [String: Any]? in
             guard let name = tool["name"] as? String else { return nil }
@@ -826,7 +960,8 @@ public enum MCPReplToolCatalog {
                 "description": description,
                 "required": required,
                 "parameters": params,
-                "readOnly": MCPProtocol.readTools.contains(name),
+                "inputSchema": schema,
+                "readOnly": MCPReplPolicy.isAlwaysReadOnly(tool: name),
             ]
         }
     }
