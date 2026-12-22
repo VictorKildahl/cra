@@ -365,16 +365,6 @@ extension NSTextField {
     }
 }
 
-/// A row's name or subtitle. AppKit asks the view under the pointer whether it takes the click that brings Cra forward,
-/// and that is often the label: it answers as the row it sits on does (#1015).
-final class SidebarLabel: NSTextField {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        var view = superview
-        while let v = view, !(v is SidebarRowView) { view = v.superview }
-        return view?.acceptsFirstMouse(for: event) ?? super.acceptsFirstMouse(for: event)
-    }
-}
-
 extension NSView {
     /// The address button and each enabled Boost share the same twinkle, centred in their own bounds.
     @discardableResult

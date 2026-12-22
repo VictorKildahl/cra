@@ -561,6 +561,20 @@ extension AppDelegate {
             CraLog.note("row look \(label): \(tabs) newTab gap=\(newTab) toggle \(t)")
             return true
         }
+        // labelPixels=<label>[&scale=<n>] (#2374): "label pixels <label>: <off>/<all>[ <first off>]", the names showing in the
+        // main window and how many sit between a 1x screen's pixels. scale has them settle as macOS 15 needs it there (off: as
+        // this Mac draws them) and stays until the next.
+        if let label = dict["labelPixels"] {
+            SidebarLabel.debugScale = dict["scale"].flatMap(Double.init).map { CGFloat($0) }
+            func labels(in v: NSView?) -> [SidebarLabel] {
+                guard let v, !v.isHidden else { return [] }
+                return ((v as? SidebarLabel).map { [$0] } ?? []) + v.subviews.flatMap { labels(in: $0) }
+            }
+            let all = labels(in: main.window?.contentView).filter { !$0.stringValue.isEmpty && $0.frame.height > 0 }
+            all.forEach { $0.viewDidChangeBackingProperties() }
+            let off = all.filter { let y = $0.convert($0.bounds, to: nil).minY; return abs(y - y.rounded()) > 0.01 }
+            CraLog.note("label pixels \(label): \(off.count)/\(all.count)" + (off.first.map { " \($0.stringValue)" } ?? ""))
+        }
         // rowTops=<label>[&scale=<n>] (#2206): "row tops <label>: <title>=<pt>|… newTab=<pt>", how far down its row each
         // tab row's name starts in the window's sidebar, top to bottom, and "New Tab"'s. scale lays the rows out for a
         // screen of that scale first (1: a 1x screen's, on this one) and stays until the next.
