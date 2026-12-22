@@ -132,6 +132,21 @@ struct OnDeviceTranslationTests {
         #expect(try await steps(.hosted(asks: true)) == ["hosted asks=true"])
     }
 
+    /// GitHub #2393: a language that was only just downloaded is waited for, but not for ever.
+    @MainActor
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2393"))
+    func aFreshDownloadIsWaitedFor() async throws {
+        func pauses(readyAfter: Int) async throws -> Int {
+            var pauses = 0
+            _ = try await OnDeviceTranslation.translate(with: .downloadThenInstalled, ready: { pauses >= readyAfter }, pause: { pauses += 1 },
+                                                        installed: { [] }, download: {}, hosted: { _ in [] })
+            return pauses
+        }
+        #expect(try await pauses(readyAfter: 0) == 0)
+        #expect(try await pauses(readyAfter: 3) == 3)
+        #expect(try await pauses(readyAfter: 100) == 20)
+    }
+
     /// GitHub #2393: a download that was turned down ends the translation.
     @MainActor
     @Test(.bug("https://github.com/crabrowser/cra/issues/2393"))

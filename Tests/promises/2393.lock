@@ -1,4 +1,5 @@
 #2393  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::aDownloadTurnedDownTranslatesNothing  d37d986acf4e
+#2393  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::aFreshDownloadIsWaitedFor  c33c834703d6
 #2393  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::aMissingLanguageIsDownloadedBeforeTheWordsGo  b64f9ef05921
 #2393  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::languagesOnTheMacTranslateWithoutAPopUp  5ba5cecd718d
 #2393  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::macOS15AsksOnlyForAMissingLanguage  c4a8d70b438e

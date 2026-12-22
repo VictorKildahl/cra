@@ -63,14 +63,21 @@ public enum OnDeviceTranslation {
     }
 
     /// The page's words through `session` (#2393). `installed` and `hosted` translate with that kind of session;
-    /// `download` only asks the system for the languages, and throws when it is turned down.
+    /// `download` only asks the system for the languages, and throws when it is turned down. A language that was only
+    /// just downloaded gets ten seconds to be `ready`; `pause` waits half a second.
     @MainActor
-    public static func translate(with session: Session, installed: () async throws -> [String], download: () async throws -> Void,
+    public static func translate(with session: Session, ready: () async -> Bool = { true },
+                                 pause: () async throws -> Void = { try await Task.sleep(for: .milliseconds(500)) },
+                                 installed: () async throws -> [String], download: () async throws -> Void,
                                  hosted: (_ asks: Bool) async throws -> [String]) async throws -> [String] {
         switch session {
         case .installed: return try await installed()
         case .downloadThenInstalled:
             try await download()
+            for _ in 0..<20 {
+                if await ready() { break }
+                try await pause()
+            }
             return try await installed()
         case .hosted(let asks): return try await hosted(asks)
         }

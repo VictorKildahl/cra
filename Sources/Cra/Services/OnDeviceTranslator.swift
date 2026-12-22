@@ -48,7 +48,7 @@ enum OnDeviceTranslator {
         guard #available(macOS 15.0, *), let view,
               let from = OnDeviceTranslation.appleLanguage(source), let to = OnDeviceTranslation.appleLanguage(target) else { return done(nil) }
         let source = Locale.Language(identifier: from), target = Locale.Language(identifier: to)
-        OnDeviceTranslation.report(done: done, failed: { CraLog.note("translate on the Mac failed: \($0.localizedDescription)") }) {
+        OnDeviceTranslation.report(done: done, failed: { CraLog.note("translate on the Mac failed: \($0.localizedDescription) (\(($0 as NSError).domain) \(($0 as NSError).code))") }) {
             try await translate(texts, from: source, to: target, availability: availability, in: view, progress: progress)
         }
     }
@@ -62,7 +62,10 @@ enum OnDeviceTranslator {
         if #available(macOS 26.0, *) { ready = await TranslationSession(installedSource: source, target: target).isReady }
         let plan = OnDeviceTranslation.session(macOS: macOS, ready: ready, availability: availability)
         CraLog.note("translate session: \(plan)")
-        return try await OnDeviceTranslation.translate(with: plan) {
+        return try await OnDeviceTranslation.translate(with: plan, ready: {
+            guard #available(macOS 26.0, *) else { return true }
+            return await TranslationSession(installedSource: source, target: target).isReady
+        }) {
             guard #available(macOS 26.0, *) else { return texts }  // OnDeviceTranslation.session never says so there
             return try await run(texts, with: TranslationSession(installedSource: source, target: target), progress: progress)
         } download: {
