@@ -1,0 +1,39 @@
+# promise: #2320
+# ⇧⌘T brings a closed Peek back with its back and forward list, as Arc did (#2320, item 07). It opened on the page it was
+# closed on with nothing behind it.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+
+cra://open?url=${PAGE}?n=parent
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=first'))","userGesture":true}
+expect-log GET /page\.html\?n=first
+wait 1.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(location.href='${PAGE}?n=second','moving')","userGesture":true}&target=little
+until-log cra://debug?peekHistory=before peek history before: back=1 forward=0 url=\S+n=second$
+
+cra://debug?peekClose=first&attempt=closeButton
+expect-log peek close first: open=0
+wait 1
+cra://debug?peekReopen=1&x=0.6&y=0.4
+until-log cra://debug?peekHistory=reopened peek history reopened: back=1 forward=0 url=\S+n=second$
+
+# Back goes to the Peek's first page and Forward to its second; the page behind stays where it was.
+cra://action/goBack
+until-log cra://debug?peekHistory=back peek history back: back=0 forward=1 url=\S+n=first$
+cra://action/goForward
+until-log cra://debug?peekHistory=forward peek history forward: back=1 forward=0 url=\S+n=second$
+cra://action/goBack
+until-log cra://debug?peekHistory=again peek history again: back=0 forward=1 url=\S+n=first$
+
+# Closed on its first page, it comes back there with Forward still on.
+cra://debug?peekClose=second&attempt=escape
+expect-log peek close second: open=0
+wait 1
+cra://debug?peekReopen=1&x=0.6&y=0.4
+until-log cra://debug?peekHistory=on-first peek history on-first: back=0 forward=1 url=\S+n=first$
+cra://debug?back=parent
+expect-log back parent: selected=\S+n=parent back=0
+reject-log fault:

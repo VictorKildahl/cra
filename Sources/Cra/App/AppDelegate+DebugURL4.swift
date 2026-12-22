@@ -894,6 +894,13 @@ extension AppDelegate {
             }
             return true
         }
+        // peekHistory=<label>: "peek history <label>: back=0|1 forward=0|1 url=<url>", the front window's Peek (#2320).
+        if let label = dict["peekHistory"] {
+            let page = littleWindows.first { $0.isPeek && !$0.isParked && $0.peekParent === main }?.browser
+            CraLog.note("peek history \(label): "
+                + (page.map { "back=\($0.canGoBack ? 1 : 0) forward=\($0.canGoForward ? 1 : 0) url=\($0.currentURL)" } ?? "none"))
+            return true
+        }
         // peekReopen=<label>&x=&y=: ⇧⌘T in the front window with the pointer at x, y (fractions of the window, y
         // down), as the key does with the mouse's own (#944).
         if dict["peekReopen"] != nil, let w = main.window {

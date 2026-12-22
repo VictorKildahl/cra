@@ -5,7 +5,9 @@
 #2320  Packages/CraCore/Tests/CraCoreTests/ProfileMoveTests.swift::anotherProfileAsks  b9228229fe2e
 #2320  Packages/CraCore/Tests/CraCoreTests/ProfileMoveTests.swift::pagesThatStayInTheirProfileMoveUnasked  ee3a5c183e2e
 #2320  Packages/CraCore/Tests/CraCoreTests/ProfileMoveTests.swift::theWordsAreArcs  9f7ec4196fdc
+#2320  Packages/CraCore/Tests/CraCoreTests/ReopenClosedTabTests.swift::aClosedPeekKeepsItsHistory  5941cc4fbcbb
 #2320  Tests/Scenarios/archive-filter-one-reason.scenario  96b4256dc944
 #2320  Tests/Scenarios/boost-menu-actions.scenario  cd19ce5393a3
+#2320  Tests/Scenarios/peek-reopen-keeps-history.scenario  b44ca049b434
 #2320  Tests/Scenarios/tab-move-other-profile-asks.scenario  6dd573a1510a
 #2320  Tests/StoreTests.swift::movingToAnotherProfileIsAskedAbout  55a1569bfe33

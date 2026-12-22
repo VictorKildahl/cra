@@ -962,7 +962,9 @@ intensity slider dragged end to end (CraCore `SpaceStyleControls`; the app's `Wa
   buttons, which move left; back left past the start it grows (to 103.6 %). Let go far enough right and it
   closes into its link from there; otherwise it settles back in 0.19 s. A swipe that starts left does
   nothing. ⇧⌘T bringing back a Peek grows it from the pointer and closes it back there, shrinking. Cra:
-  CraCore `PeekSwipe`, `PeekLayout.reopenOrigin`; scenarios peek-swipe-dismiss and peek-reopen-from-pointer.
+  CraCore `PeekSwipe`, `PeekLayout.reopenOrigin`; scenarios peek-swipe-dismiss and peek-reopen-from-pointer. It comes
+  back with its back and forward list too (#2320): `ReopenClosedTab.ClosedPeek.history`, scenario
+  peek-reopen-keeps-history.
   The finger travel for the whole shrink (100 pt) and the close (60 pt) aren't in a recording.
 - Media grid: in a 305 pt column the tiles are 132 pt, 12 pt from the left, 16 pt apart, rows 8 pt
   apart; a video has a white ▶ over its picture.
