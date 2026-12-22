@@ -234,6 +234,22 @@ class LeftInEnglish(unittest.TestCase):
             self.assertNotIn('+ " and " +', path.read_text(encoding="utf-8"), path.name)
         self.assertIn("%@ and %@", l10n.keys())
 
+    def test_text_the_russian_catalog_could_not_reach_is_translated(self):
+        """Found reading the complete Russian catalog (PR #2445): English words put into translated sentences."""
+        core, app = ROOT / "Packages/CraCore/Sources/CraCore", ROOT / "Sources/Cra/UI"
+        keys = l10n.keys()
+        wanted = ("%@ from %@", "Return to Agent", "Return (Not Waiting)", "Return this tab to the waiting agent now.",
+                  "Move to Folder", "Move to Group", "New Folder", "New Group", "Split View", "Easel")
+        self.assertEqual([k for k in wanted if k not in keys], [])
+        # A name in a sentence of its own fits no language that declines it: "Move to %@" with "Folder" in it.
+        self.assertFalse("Move to %@" in keys)
+        self.assertNotIn('"1 Tab"', (core / "MediaPause.swift").read_text(encoding="utf-8"))
+        self.assertNotIn('" from "', (core / "DownloadRow.swift").read_text(encoding="utf-8"))
+        self.assertNotIn('buttonTitle = "', (core / "MCPHandoff.swift").read_text(encoding="utf-8"))
+        # What is shared goes into the question in Cra's language.
+        for path in ("Sidebar/List/SidebarMenus.swift", "Windows/AppDialog.swift", "../Services/EaselShare.swift"):
+            self.assertNotRegex((app / path).read_text(encoding="utf-8"), r'kind: (String = )?"')
+
 
 if __name__ == "__main__":
     unittest.main()

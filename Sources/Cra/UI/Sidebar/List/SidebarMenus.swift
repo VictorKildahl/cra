@@ -51,7 +51,7 @@ enum SidebarMenus {
 
     /// Arc asks before it makes a share link (AppDialog.shareLink): Copy Link to Folder goes on,
     /// Cancel or Escape stops; ticking "Never show me this again." and going on skips it from then on.
-    static func confirmShare(over window: NSWindow?, kind: String = "Folder", _ share: @escaping () -> Void) {
+    static func confirmShare(over window: NSWindow?, kind: String = L10n.tr("Folder"), _ share: @escaping () -> Void) {
         guard !UserDefaults.standard.bool(forKey: skipsShareWarningKey), let window = window ?? AppDialog.parentWindow else { share(); return }
         let dialog = AppDialog.shareLink(kind: kind)
         dialog.present(over: window) { response in
@@ -756,7 +756,7 @@ enum SidebarMenus {
         let link = FolderShareLink.url(for: FolderShareLink.picked(children.compactMap(store.item)))
         add(menu, L10n.tr("Share Split View…"), enabled: link != nil) {
             guard let link else { return }
-            confirmShare(over: window, kind: "Split View") {
+            confirmShare(over: window, kind: L10n.tr("Split View")) {
                 copy(link)
                 actions.showToast(L10n.tr("Copied Folder URL"))
             }
