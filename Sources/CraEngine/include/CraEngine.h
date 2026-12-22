@@ -681,6 +681,10 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 + (BOOL)anotherInstanceWasNotified;
 /// Called in the running instance when another launch is handed over.
 + (void)setRelaunchHandler:(void (^)(NSArray<NSString *> *urls))handler;
+/// A tool on this Mac wants to debug Cra over Chromium's DevTools protocol, with "Allow remote debugging" on at
+/// chrome://inspect (off until the user turns it on, #2427). Asked once per connection, on the main thread; the
+/// handler calls `answer` once, whenever the user has decided. Refused without a handler.
++ (void)setRemoteDebuggingHandler:(void (^)(void (^answer)(BOOL allow)))handler;
 /// An extension's chrome.tabs.create (engine/chromium/cra/bridge.mm): the
 /// handler gets the URL, the Chromium profile folder the extension runs in, whether the tab
 /// opens behind, and the page Chromium offers it through (the extension's current window).

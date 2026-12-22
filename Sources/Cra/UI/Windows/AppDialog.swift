@@ -64,10 +64,11 @@ final class AppDialog {
     init(title: String, message: String = "", actions: [DialogAction] = [DialogAction(L10n.tr("OK"))],
          input: String? = nil, placeholder: String = "", requiresInput: Bool = false, suppressionTitle: String? = nil,
          icon: Icon = .mark, list: ListBox? = nil, messageSpacing: CGFloat? = nil, width: CGFloat = 450, buttonSpacing: CGFloat = 38,
-         buttonOutset: CGFloat = 10.5, older: Bool = false, top: CGFloat? = nil, inputSpacing: CGFloat = 18) {
+         buttonOutset: CGFloat = 10.5, older: Bool = false, top: CGFloat? = nil, inputSpacing: CGFloat = 18,
+         needsClick: Bool = false) {
         self.title = title
         self.message = message
-        self.actions = DialogActions(actions)
+        self.actions = DialogActions(actions, needsClick: needsClick)
         self.icon = icon
         self.list = list
         self.messageSpacing = messageSpacing

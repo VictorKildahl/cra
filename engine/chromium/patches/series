@@ -127,3 +127,4 @@ cra-extension-tab-group-maker.patch
 cra-page-picture.patch
 extension-loaded-again.patch
 copy-session-storage.patch
+cra-remote-debugging.patch
