@@ -110,6 +110,7 @@ enum EaselCanvasTests {
         doubleClickStartsText()
         sizePillLikeArc()
         endlessCanvas()
+        pinchStaysCentred()
         captureEditor()
         reopenCaptureEditor()
         makeSpace()
@@ -192,6 +193,71 @@ enum EaselCanvasTests {
         canvas.zoomLevel = 0
         precondition(scroll.magnification == 1, "Actual Size goes back to 1×")
         print("Easel canvas: endless in every direction, zooms (#580)")
+    }
+
+    // promise: #2307
+    /// A trackpad pinch out keeps the title in the middle of the view, as ⌘− does and as Arc does. The
+    /// pinch is AppKit's own, from gesture events, with the pointer near the left edge.
+    @MainActor
+    static func pinchStaysCentred() {
+        let canvas = EaselCanvasView(document: Easel(items: []))
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = canvas
+        canvas.layoutSubtreeIfNeeded()
+        defer { window.close() }
+        let sheet = canvas.sheetView
+        guard let scroll = sheet.enclosingScrollView else { fatalError("the canvas scrolls") }
+        let title = sheet.subviews.compactMap { $0 as? NSTextField }.first!
+        var ended = false
+        let watch = NotificationCenter.default.addObserver(forName: NSScrollView.didEndLiveMagnifyNotification, object: scroll, queue: nil) { _ in ended = true }
+        defer { NotificationCenter.default.removeObserver(watch) }
+        /// A gesture event of the zoom kind (110 = 8): 113 is the step, 132 the phase (1 began, 2 changed, 4 ended).
+        /// AppKit zooms round the mouse, so the window (never shown) is put where the mouse is at `x` in it.
+        func pinch(_ step: Double, phase: Int64, x: CGFloat) -> NSEvent {
+            let mouse = NSEvent.mouseLocation
+            window.setFrameOrigin(NSPoint(x: mouse.x - x, y: mouse.y - 350))
+            let event = CGEvent(source: nil)!
+            event.type = CGEventType(rawValue: 29)!
+            event.setIntegerValueField(CGEventField(rawValue: 110)!, value: 8)
+            event.setDoubleValueField(CGEventField(rawValue: 113)!, value: step)
+            event.setIntegerValueField(CGEventField(rawValue: 132)!, value: phase)
+            return NSEvent(cgEvent: event)!
+        }
+        /// The title's middle from the view's, in points on screen.
+        func offCentre() -> CGFloat { (title.frame.midX - sheet.visibleRect.midX) * scroll.magnification }
+        func gesture(_ steps: [Double], x: CGFloat) {
+            ended = false
+            scroll.magnify(with: pinch(0, phase: 1, x: x))
+            for step in steps {
+                scroll.magnify(with: pinch(step, phase: 2, x: x))
+                precondition(abs(offCentre()) < 1, "during the pinch the title stays in the middle: \(offCentre()) pt off at \(scroll.magnification)")
+            }
+            scroll.magnify(with: pinch(0, phase: 4, x: x))
+            let limit = Date().addingTimeInterval(5)
+            while !ended, Date() < limit { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            precondition(ended, "the pinch ends")
+        }
+        precondition(pinch(0, phase: 1, x: 90).type == .magnify, "the event is a pinch")
+        precondition(abs(offCentre()) < 1, "it opens centred")
+        gesture([-0.1, -0.15, -0.2, -0.2], x: 90)
+        precondition(scroll.magnification < 0.6, "the pinch zooms out: \(scroll.magnification)")
+        precondition(abs(offCentre()) < 1, "after the pinch the title is in the middle: \(offCentre()) pt off")
+        // On out to where AppKit holds back near the smallest zoom, with the pointer at the other side.
+        gesture([-0.4, -0.5, -0.5, -0.5], x: 850)
+        precondition(scroll.magnification < 0.2, "the pinch goes on out: \(scroll.magnification)")
+        precondition(abs(offCentre()) < 1, "and still in the middle: \(offCentre()) pt off")
+        // Back in over the sheet it is still centred when it fits the view's width, then zooms at the pointer.
+        canvas.zoomLevel = 0
+        precondition(abs(offCentre()) < 1, "Actual Size is centred too: \(offCentre())")
+        ended = false
+        scroll.magnify(with: pinch(0, phase: 1, x: 800))
+        let under = sheet.convert(NSPoint(x: 800, y: 350), from: nil).x
+        scroll.magnify(with: pinch(0.5, phase: 2, x: 800))
+        let now = sheet.convert(NSPoint(x: 800, y: 350), from: nil).x
+        precondition(abs(now - under) < 1, "zooming in, the place under the pointer stays there: \(under) → \(now)")
+        scroll.magnify(with: pinch(0, phase: 4, x: 800))
+        print("Easel canvas: a pinch out keeps the page centred (#2307)")
     }
 
     // promise: #580

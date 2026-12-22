@@ -62,7 +62,7 @@ final class EaselCanvasView: NSView {
     private(set) var document: Easel
     var onTitle: (String) -> Void = { _ in }
     private let store: JSONStore<Easel>
-    private let scroll = NSScrollView()
+    private let scroll = EaselScrollView()
     private let sheet: EaselSheetView
     private let toolbar = EaselToolbar()
     /// Shown in a Peek, which has no backdrop behind the canvas (EaselBrowser.usePeekLook).
@@ -101,6 +101,7 @@ final class EaselCanvasView: NSView {
         center.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         center.addObserver(self, selector: #selector(settleNow), name: NSScrollView.didEndLiveScrollNotification, object: scroll)
         center.addObserver(self, selector: #selector(settleNow), name: NSScrollView.didEndLiveMagnifyNotification, object: scroll)
+        scroll.onPinch = { [weak self] before, pointer in self?.pinched(from: before, pointer: pointer) }
         addSubview(scroll)
         addSubview(toolbar)
         watchAppearance()
@@ -231,6 +232,36 @@ final class EaselCanvasView: NSView {
             scroll.reflectScrolledClipView(clip)
             settle()
         }
+    }
+
+    /// AppKit zoomed a step of a pinch round the pointer: keep the home sheet in the middle, as ⌘− and
+    /// Arc do (`Easel.pinched`, #2307). The next step goes on from here.
+    private func pinched(from before: NSRect, pointer: CGFloat) {
+        updateExtent(shrink: false)
+        guard let home = sheet.home else { return }
+        func rect(_ r: NSRect) -> Easel.Rect { .init(x: r.minX, y: r.minY, width: r.width, height: r.height) }
+        let now = sheet.visibleRect
+        let view = Easel.pinched(to: rect(now), from: rect(before), home: rect(home), pointer: Double(pointer))
+        guard abs(view.x - now.minX) > 0.001 else { return }
+        let clip = scroll.contentView
+        clip.scroll(to: NSPoint(x: clip.bounds.minX + view.x - now.minX, y: clip.bounds.minY))
+        scroll.reflectScrolledClipView(clip)
+    }
+}
+
+/// The canvas's scroll view: AppKit's own pinch, told step by step to the canvas (#2307).
+@MainActor
+final class EaselScrollView: NSScrollView {
+    /// What was in view before the step and where the pointer was, across, in the canvas's points.
+    var onPinch: (_ before: NSRect, _ pointer: CGFloat) -> Void = { _, _ in }
+
+    override func magnify(with event: NSEvent) {
+        guard let sheet = documentView, let window else { return super.magnify(with: event) }
+        let before = sheet.visibleRect
+        // Where the mouse is, not the event: AppKit zooms round the mouse.
+        let pointer = sheet.convert(window.mouseLocationOutsideOfEventStream, from: nil).x
+        super.magnify(with: event)
+        onPinch(before, pointer)
     }
 }
 

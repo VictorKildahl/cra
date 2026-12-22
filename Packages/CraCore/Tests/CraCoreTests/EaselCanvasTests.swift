@@ -64,3 +64,61 @@ struct EaselCanvasExtentTests {
         #expect(abs(Easel.zoomLevel(magnification: 1.2 * 1.2) - 2) < 1e-9)
     }
 }
+
+/// GitHub #2307: a pinch keeps the page centred like ⌘− does, and like Arc's centring scroll view.
+struct EaselPinchTests {
+    let home = Easel.home(width: 900)
+
+    /// A pinch as AppKit does it: the canvas point under the pointer stays under it. Then Cra's rule.
+    func pinch(_ view: Easel.Rect, to magnification: Double, at pointer: Double) -> Easel.Rect {
+        let width = 900 / magnification, height = 700 / magnification
+        let anchored = Easel.Rect(x: pointer - (pointer - view.x) * width / view.width, y: view.y, width: width, height: height)
+        return Easel.pinched(to: anchored, from: view, home: home, pointer: pointer)
+    }
+    func off(_ v: Easel.Rect) -> Double { v.x + v.width / 2 - 450 }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2307"))
+    func pinchingOutKeepsTheSheetCentred() {
+        var v = Easel.Rect(x: 0, y: 0, width: 900, height: 700)
+        for m in [0.9, 0.7, 0.5, 0.3, 0.1] {
+            v = pinch(v, to: m, at: v.x + v.width * 0.1)
+            #expect(abs(off(v)) < 0.001, "at \(m) the sheet's middle is the view's: \(v)")
+        }
+        // And back in, with the pointer over the sheet, until it's as wide as the view again.
+        for m in [0.3, 0.7, 1.0] {
+            v = pinch(v, to: m, at: 100)
+            #expect(abs(off(v)) < 0.001)
+        }
+        #expect(abs(v.x) < 0.001)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2307"))
+    func zoomedInItStaysUnderThePointerAndOnTheSheet() {
+        // In at the pointer: AppKit's own anchor, where that stays on the sheet.
+        let start = Easel.Rect(x: 0, y: 0, width: 900, height: 700)
+        let zoomed = pinch(start, to: 2, at: 800)
+        #expect(zoomed.x == 400 && zoomed.width == 450)
+        // Out again at the other side: held to the sheet's edge on the way, centred once it all fits.
+        let back = pinch(zoomed, to: 1.5, at: 420)
+        #expect(back.x + back.width <= 900 && back.x >= 0)
+        #expect(abs(off(pinch(back, to: 0.6, at: 420))) < 0.001)
+    }
+
+    /// The canvas has no edge (#580): a view scrolled off the sheet isn't pulled back to it, and an item
+    /// beside the sheet can be zoomed in on.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2307"))
+    func aViewAwayFromTheSheetStaysWhereItIs() {
+        let away = Easel.Rect(x: -4000, y: 0, width: 900, height: 700)
+        let out = pinch(away, to: 0.8, at: -3900)
+        #expect(out.x <= -4000 && out.x >= -4100, "no jump to the sheet: \(out)")
+        // Zoomed out and centred, the pointer over an item left of the sheet: in at the pointer.
+        let wide = pinch(.init(x: 0, y: 0, width: 900, height: 700), to: 0.25, at: 450)
+        let item = -800.0
+        let near = pinch(wide, to: 1, at: item)
+        #expect((item - near.x) / near.width == (item - wide.x) / wide.width, "the item stays under the pointer: \(near)")
+        // A view a little to the side never ends up further off on screen by pinching out.
+        let nudged = Easel.Rect(x: 30, y: 0, width: 900, height: 700)
+        let after = pinch(nudged, to: 0.5, at: 880)
+        #expect(abs(off(after)) <= 30.001 && off(after) * 0.5 <= 30)
+    }
+}

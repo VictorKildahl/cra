@@ -144,6 +144,10 @@ extension AppDelegate {
         if let target = dict["easelCanvas"], let canvas = (main.currentBrowser as? EaselBrowser)?.canvasView {
             canvas.debugCanvas(target); return true
         }
+        // easelPinch=<step>,<step>…: a trackpad pinch on the open easel; cra.log says the zoom and how far off centre the page is (#2307).
+        if let steps = dict["easelPinch"], let canvas = (main.currentBrowser as? EaselBrowser)?.canvasView {
+            canvas.debugPinch(steps); return true
+        }
         // easelTextColor=<shade>: the open easel's first text (one is added if there is none) picked and given
         // that colour from the picker; cra.log says whether the picker showed over it and the text's ink (#658).
         if let name = dict["easelTextColor"], let canvas = (main.currentBrowser as? EaselBrowser)?.canvasView {

@@ -45,6 +45,23 @@ extension Easel {
         return Rect(x: minX, y: minY, width: (out.x + out.width).rounded(.up) - minX, height: (out.y + out.height).rounded(.up) - minY)
     }
 
+    /// Where the view goes on a step of a pinch (#2307). `view` is where AppKit put it, with the canvas
+    /// point under the pointer still there; `before` is where it was. Across, Arc's centring scroll view:
+    /// a home sheet narrower than the view is in its middle, and a wider one fills it. The canvas goes on
+    /// past the sheet (#580), so a view that had strayed off it may stay as far off, and pinching in over
+    /// something beside the sheet keeps to the pointer.
+    public static func pinched(to view: Rect, from before: Rect, home: Rect, pointer: Double) -> Rect {
+        let overSheet = pointer >= home.x && pointer <= home.x + home.width
+        if view.width < before.width, !overSheet { return view }
+        func off(_ v: Rect) -> Double { v.x + v.width / 2 - (home.x + home.width / 2) }
+        func slack(_ v: Rect) -> Double { max(0, (home.width - v.width) / 2) }
+        let left = max(0, -off(before) - slack(before)), right = max(0, off(before) - slack(before))
+        let held = min(max(off(view), -slack(view) - left), slack(view) + right)
+        var out = view
+        out.x += held - off(view)
+        return out
+    }
+
     static func union(_ a: Rect, _ b: Rect) -> Rect {
         let minX = min(a.x, b.x), minY = min(a.y, b.y)
         return Rect(x: minX, y: minY, width: max(a.x + a.width, b.x + b.width) - minX, height: max(a.y + a.height, b.y + b.height) - minY)

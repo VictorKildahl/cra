@@ -133,6 +133,32 @@ extension EaselCanvasView {
         CraLog.note("easel canvas: zoom=\(String(format: "%.2f", scroll.magnification)) view=\(r(v)) extent=\(r(e)) room=\(room ? "yes" : "no")")
     }
 
+    /// cra://debug?easelPinch=<step>,<step>…: a trackpad pinch where the mouse is, each step AppKit's share of
+    /// the zoom (-0.1 is a tenth smaller), then the zoom and how far the page's middle is from the view's, in
+    /// points on screen, logged once the pinch has settled (#2307).
+    func debugPinch(_ steps: String) {
+        let sheet = sheetView
+        guard let scroll = sheet.enclosingScrollView else { CraLog.note("easel pinch: none"); return }
+        /// A gesture event of the zoom kind (110 = 8): 113 is the step, 132 the phase (1 began, 2 changed, 4 ended).
+        func pinch(_ step: Double, phase: Int64) {
+            guard let event = CGEvent(source: nil), let type = CGEventType(rawValue: 29), let kind = CGEventField(rawValue: 110),
+                  let zoom = CGEventField(rawValue: 113), let stage = CGEventField(rawValue: 132) else { return }
+            event.type = type
+            event.setIntegerValueField(kind, value: 8)
+            event.setDoubleValueField(zoom, value: step)
+            event.setIntegerValueField(stage, value: phase)
+            if let e = NSEvent(cgEvent: event), e.type == .magnify { scroll.magnify(with: e) }
+        }
+        pinch(0, phase: 1)
+        for step in steps.split(separator: ",").compactMap({ Double($0) }) { pinch(step, phase: 2) }
+        pinch(0, phase: 4)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            guard let home = sheet.home else { return }
+            let off = (home.midX - sheet.visibleRect.midX) * scroll.magnification
+            CraLog.note("easel pinch: zoom=\(String(format: "%.2f", scroll.magnification)) off=\(abs(Int(off.rounded())))")
+        }
+    }
+
     /// cra://debug?easelPick=<n>: what a picked item shows: the colour picker and its colour, and the menu's rows.
     func debugPick(_ n: Int) {
         guard let item = sheetView.pick(index: n) else { CraLog.note("easel pick: none"); return }
