@@ -2,7 +2,7 @@
 # Tests scripts/strip-release-binaries.sh on compiled Mach-O executables and a dylib:
 #   1. Extracts matching .dSYM bundles, verifies UUIDs and atos symbolication after removing .o files,
 #      strips executables fully and strips the dylib with -x (keeping exported symbols).
-#   2. Fails without stripping any binary when dsymutil fails, omits the DWARF payload, or produces a wrong UUID.
+#   2. Fails without stripping any binary when dsymutil fails, omits the DWARF payload, produces a wrong UUID, or finds no debug info.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -131,6 +131,20 @@ if CRA_DSYMUTIL="$T/wrong-uuid-dsymutil" scripts/strip-release-binaries.sh "$T/f
 fi
 for name in Cra CraPluginHost CraDockTile; do
   cmp -s "$T/fail-uuid/orig/$name" "$T/fail-uuid/bin/$name" || fail "$name was modified on UUID mismatch"
+done
+
+# 5. A dSYM with the right UUID and no debug info in it (the .o files were gone, or built without -g) names nothing.
+build_fixtures "$T/fail-empty"
+cp -R "$T/fail-empty/bin" "$T/fail-empty/orig"
+rm -rf "$T/fail-empty/obj"
+if scripts/strip-release-binaries.sh "$T/fail-empty/dSYMs" \
+  --exec "$T/fail-empty/bin/Cra" \
+  --exec "$T/fail-empty/bin/CraPluginHost" \
+  --dylib "$T/fail-empty/bin/CraDockTile" 2>/dev/null; then
+  fail "dSYMs without debug info did not fail strip-release-binaries.sh"
+fi
+for name in Cra CraPluginHost CraDockTile; do
+  cmp -s "$T/fail-empty/orig/$name" "$T/fail-empty/bin/$name" || fail "$name was modified when its dSYM was empty"
 done
 
 echo "Strip release binaries: dSYMs verified (UUID + atos), execs stripped, dylib exports kept, failures leave binaries untouched"

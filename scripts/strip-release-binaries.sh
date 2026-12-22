@@ -1,6 +1,7 @@
 #!/bin/bash
 # Extracts .dSYM bundles and strips release Mach-O binaries before load-path checks and signing.
-# Fails without modifying any binary if dsymutil fails, a DWARF payload is missing, or UUIDs differ.
+# Fails without modifying any binary if dsymutil fails, a DWARF payload is missing, UUIDs differ or
+# a dSYM holds no debug info.
 #   scripts/strip-release-binaries.sh <dsym-dir> [--exec <bin>]... [--dylib <bin>]...
 set -euo pipefail
 
@@ -62,6 +63,9 @@ for bin in "${ALL[@]}"; do
     echo "strip-release-binaries: UUID mismatch for $name (binary: ${bin_uuid:-none}, dSYM: ${dsym_uuid:-none})" >&2
     exit 1
   fi
+  # dsymutil only warns when the object files are gone, and the UUID still matches: such a dSYM names no address.
+  units="$("$DWARFDUMP" --debug-info --recurse-depth=0 "$dwarf" | grep -c DW_TAG_compile_unit || true)"
+  [ "${units:-0}" -gt 0 ] || { echo "strip-release-binaries: no debug info in $dsym" >&2; exit 1; }
 done
 
 for bin in "${EXECS[@]+"${EXECS[@]}"}"; do
