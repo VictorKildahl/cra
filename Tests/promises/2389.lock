@@ -1,0 +1,4 @@
+#2389  Packages/CraCore/Tests/CraCoreTests/L10nTests.swift::aSentenceTakesTextInItsSlotsWhereverATranslationPutsThem  fc67c7b79b88
+#2389  Packages/CraCore/Tests/CraCoreTests/L10nTests.swift::lookupFindsANumberedNameByItsKey  4b2ff120a61e
+#2389  Packages/CraCore/Tests/CraCoreTests/L10nTests.swift::textIsLowercasedByTheRulesOfCrasLanguage  b626297bc67b
+#2389  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aSuggestionsPlaceTakesItsSpaceWhereverATranslationPutsIt  245102acb9ba

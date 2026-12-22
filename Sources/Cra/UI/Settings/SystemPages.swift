@@ -213,15 +213,22 @@ struct SystemEnvironmentPage: View {
     /// Says which tabs stay in memory, before the user finds out.
     private var tabSleepNote: String {
         let s = store.settings
-        var note = L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory.")
-        if s.tabSleepTimerEnabled, TabSleepPolicy.timer(s.tabSleepAfter).keepsRecentTabs {
-            note += s.tabSleepForMemory ? L10n.tr(" So do the 10 tabs you used last, unless the Mac is short of memory.") : L10n.tr(" So do the 10 tabs you used last.")
-        }
+        let recent = s.tabSleepTimerEnabled && TabSleepPolicy.timer(s.tabSleepAfter).keepsRecentTabs
         // #458: Chrome's urgent discarding takes kept sites after every other tab; say so where it applies.
-        if !s.keepActiveSites.isEmpty, s.tabSleepForMemory {
-            note += L10n.tr(" Sites you keep active are the last to go when the Mac is short of memory.")
+        let kept = !s.keepActiveSites.isEmpty && s.tabSleepForMemory
+        // One whole note for each case, so a translation reads as one text (#2389).
+        switch (recent, s.tabSleepForMemory, kept) {
+        case (true, true, true):
+            return L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory. So do the 10 tabs you used last, unless the Mac is short of memory. Sites you keep active are the last to go when the Mac is short of memory.")
+        case (true, true, false):
+            return L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory. So do the 10 tabs you used last, unless the Mac is short of memory.")
+        case (true, false, _):
+            return L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory. So do the 10 tabs you used last.")
+        case (false, _, true):
+            return L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory. Sites you keep active are the last to go when the Mac is short of memory.")
+        case (false, _, false):
+            return L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory.")
         }
-        return note
     }
 }
 

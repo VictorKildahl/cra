@@ -142,6 +142,35 @@ class SpokenOnTheMac(unittest.TestCase):
         self.assertEqual(found, [])
 
 
+class Pieces(unittest.TestCase):
+    def test_a_key_that_starts_or_ends_with_a_space_is_part_of_a_sentence(self):
+        """#2389: "Open in " + name can't become "Work alanında aç"; "Open in %@" can."""
+        self.assertTrue(l10n.piece_of_a_sentence("Open in "))
+        self.assertTrue(l10n.piece_of_a_sentence(" them"))
+        self.assertTrue(l10n.piece_of_a_sentence("Expanded, "))
+        self.assertFalse(l10n.piece_of_a_sentence("Open in %@"))
+        self.assertFalse(l10n.piece_of_a_sentence("Click elements on the page to %@ them"))
+        self.assertFalse(l10n.piece_of_a_sentence(", "), "a separator that joins names in a list is whole (#2386)")
+        self.assertFalse(l10n.piece_of_a_sentence(" · "))
+
+    def test_check_refuses_a_piece_of_a_sentence(self):
+        piece = l10n.Key("Open in ", "tr")
+        piece.platforms, piece.places = {"mac"}, ["Sources/Cra/App/AppDelegate.swift:1"]
+        saved = l10n.keys
+        l10n.keys = lambda: {piece.text: piece}
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as stop:
+                l10n.check()
+        finally:
+            l10n.keys = saved
+        self.assertEqual(stop.exception.code, 1)
+        self.assertIn("AppDelegate.swift:1: 'Open in ' is part of a sentence", out.getvalue())
+
+    def test_no_key_in_cras_code_is_part_of_a_sentence(self):
+        self.assertEqual([k.text for k in l10n.keys().values() if l10n.piece_of_a_sentence(k.text)], [])
+
+
 class Check(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())

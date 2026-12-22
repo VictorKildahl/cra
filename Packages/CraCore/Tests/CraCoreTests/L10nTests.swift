@@ -44,6 +44,21 @@ struct L10nTests {
         #expect(L10nSlots.parts("") == [])
     }
 
+    /// #2389: a name or a styled word sits where a translation's grammar puts it, not after an English prefix.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2389"))
+    func aSentenceTakesTextInItsSlotsWhereverATranslationPutsThem() {
+        let s: L10nString = "Open in \(L10nSlots.at(0))"
+        #expect(s.key == "Open in %@")
+        #expect(L10nSlots.fill(s.english, ["Work"]) == "Open in Work")
+        let turkish = L10nFormat.fill("%@ alanında aç", s.args) ?? ""
+        #expect(L10nSlots.fill(turkish, ["Work"]) == "Work alanında aç")
+        #expect(L10nSlots.fill("No slot", ["Work"]) == "No slot")
+        #expect(L10nSlots.fill(L10nSlots.at(1), ["Work"]) == "", "a slot without a value reads as nothing")
+        #expect(L10nSlots.around(s.english) == ("Open in ", ""))
+        #expect(L10nSlots.around(turkish) == ("", " alanında aç"))
+        #expect(L10nSlots.around("No slot") == ("No slot", ""))
+    }
+
     // MARK: Placeholders
 
     @Test func placeholdersRead() {
@@ -113,6 +128,26 @@ struct L10nTests {
         #expect(ru.lookup("Close Tab") == "Закрыть вкладку")
         #expect(ru.lookup("Закрыть вкладку") == "Закрыть вкладку", "already translated")
         #expect(ru.lookup("Battery 100%") == "Battery 100%", "a percent sign in English text stays one")
+    }
+
+    /// #2389: a numbered command's name ("Go to Space 3", written `L10n.key("Go to Space \(n)")`) is found by its
+    /// key, "Go to Space %@", which is what scripts/l10n.py gives its translator.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2389"))
+    func lookupFindsANumberedNameByItsKey() {
+        let tr = L10nCatalog(language: "tr", strings: ["Go to Space %@": "%@. Alana Git", "Go to Tab 9": "Son Sekmeye Git"])
+        #expect(tr.lookup("Go to Space 3") == "3. Alana Git")
+        #expect(tr.lookup("Go to Tab 9") == "Son Sekmeye Git", "a translation of the whole name comes first")
+        #expect(tr.lookup("Move Tab to Space 3") == "Move Tab to Space 3", "not translated: English")
+        #expect(tr.lookup("Battery 100%") == "Battery 100%")
+    }
+
+    /// #2389: "Cra will check this page every 2 hours" lowercases a translated interval; Turkish has a dotted and a
+    /// dotless i, which plain `lowercased()` gets wrong ("İki" read "i̇ki", "I" read "i").
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2389"))
+    func textIsLowercasedByTheRulesOfCrasLanguage() {
+        #expect(L10n.lowercased("İki Saatte Bir", language: "tr") == "iki saatte bir")
+        #expect(L10n.lowercased("IŞIK", language: "tr") == "ışık")
+        #expect(L10n.lowercased("Every Hour", language: "en") == "every hour")
     }
 
     @Test func englishIsTheKeyFilledIn() {

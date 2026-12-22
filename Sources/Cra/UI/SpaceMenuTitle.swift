@@ -21,13 +21,15 @@ enum SpaceMenuTitle {
 
     static func plain(_ title: String) -> Value { named(title) }
 
-    static func named(_ name: String, prefix: String = "", suffix: String = "") -> Value {
-        let fullTitle = prefix + name + suffix
+    /// `sentence` with the Space's name in slot 0: `L10n.tr("Open in \(L10nSlots.at(0))")`, so a translation puts
+    /// the name where its grammar wants it (#2389).
+    static func named(_ name: String, in sentence: String = L10nSlots.at(0)) -> Value {
+        let fullTitle = L10nSlots.fill(sentence, [name])
         guard name.count > maximumDisplayedNameLength || width(name) > maximumDisplayedNameWidth else {
             return Value(title: fullTitle, fullTitle: fullTitle, displayedName: name)
         }
         let displayedName = clipped(name)
-        return Value(title: prefix + displayedName + suffix, fullTitle: fullTitle, displayedName: displayedName)
+        return Value(title: L10nSlots.fill(sentence, [displayedName]), fullTitle: fullTitle, displayedName: displayedName)
     }
 
     static func apply(_ value: Value, to item: NSMenuItem) {

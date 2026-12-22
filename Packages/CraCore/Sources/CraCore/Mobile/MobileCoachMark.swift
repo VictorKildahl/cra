@@ -4,7 +4,12 @@ import CoreGraphics
 /// "Tap *Browse for Me* / for a faster answer" above the field, and a thin purple-to-pink line
 /// that leaves the text, runs right and turns down onto the first question's Browse for Me chip.
 public enum MobileCoachMark {
-    public static let title = (before: L10n.tr("Tap "), emphasis: L10n.tr("Browse for Me"), after: L10n.tr("for a faster answer"))
+    /// The first line is one sentence with Browse for Me in its slot, so a translation can put it anywhere (#2389);
+    /// `after` is the second line.
+    public static var title: (before: String, emphasis: String, trail: String, after: String) {
+        let line = L10nSlots.around(L10n.tr("Tap \(L10nSlots.at(0))"))
+        return (line.before, L10n.tr("Browse for Me"), line.after, L10n.tr("for a faster answer"))
+    }
 
     /// Shown while the starter questions are and Browse for Me can be picked.
     public static func shows(startersShown: Bool, offersBrowseForMe: Bool) -> Bool {
