@@ -621,7 +621,7 @@ struct BlockingDemo: View {
 
     private var topAd: some View {
         VStack(spacing: 2) {
-            Text("ADVERTISEMENT").font(.system(size: 7, weight: .medium)).foregroundStyle(.gray)
+            Text(L10n.tr("ADVERTISEMENT")).font(.system(size: 7, weight: .medium)).foregroundStyle(.gray)
             HStack {
                 Text(L10n.tr("Loud Sound.")).font(.system(size: 11, weight: .heavy)).foregroundStyle(Color(red: 0.5, green: 0.8, blue: 1)).fixedSize()
                 Text(L10n.tr("Tiny Speaker.\nUnreal Battery.")).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
@@ -638,7 +638,7 @@ struct BlockingDemo: View {
 
     private var inlineAd: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("AD").font(.system(size: 8, weight: .heavy)).padding(.horizontal, 4).background(Color.yellow)
+            Text(L10n.tr("AD")).font(.system(size: 8, weight: .heavy)).padding(.horizontal, 4).background(Color.yellow)
             Text(L10n.tr("Snack o'clock!\nTry the new crunch.")).font(.system(size: 11, weight: .heavy)).foregroundStyle(.white)
         }
         .padding(10)

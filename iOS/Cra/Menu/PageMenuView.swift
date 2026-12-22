@@ -79,10 +79,10 @@ final class PageMenuView: UIView {
         plusGlyph.contentMode = .center
         plusGlyph.alpha = 0
         capsule.addSubview(plusGlyph)
-        configure(back, symbol: "chevron.left", size: 17, weight: .semibold, id: "menu-back", label: "Back", action: #selector(backTapped))
-        configure(forward, symbol: "chevron.right", size: 17, weight: .semibold, id: "menu-forward", label: "Forward", action: #selector(forwardTapped))
+        configure(back, symbol: "chevron.left", size: 17, weight: .semibold, id: "menu-back", label: L10n.tr("Back"), action: #selector(backTapped))
+        configure(forward, symbol: "chevron.right", size: 17, weight: .semibold, id: "menu-forward", label: L10n.tr("Forward"), action: #selector(forwardTapped))
         configure(link, symbol: "link", size: 17, weight: .medium, id: "menu-copy-link", label: L10n.tr("Copy Link"), action: #selector(linkTapped))
-        configure(reload, symbol: "arrow.clockwise", size: 17, weight: .medium, id: "menu-reload", label: "Reload", action: #selector(reloadTapped))
+        configure(reload, symbol: "arrow.clockwise", size: 17, weight: .medium, id: "menu-reload", label: L10n.tr("Reload"), action: #selector(reloadTapped))
         hostLabel.font = UIFont(MobilePageMenu.hostText)
         hostLabel.textColor = Palette.primaryText
         hostLabel.textAlignment = .center
@@ -562,7 +562,7 @@ final class PageMenuRow: UIControl {
         UIView.animate(withDuration: 0.25) {
             self.chevron.transform = open ? CGAffineTransform(rotationAngle: .pi / 2) : .identity
         }
-        accessibilityValue = open ? "Open" : nil
+        accessibilityValue = open ? L10n.tr("Open") : nil
     }
 
     func setZoomLabel(_ text: String?) {

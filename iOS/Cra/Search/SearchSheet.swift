@@ -167,7 +167,7 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         incognitoButton.addTarget(self, action: #selector(incognitoPressed), for: .touchDown)
         incognitoButton.addTarget(self, action: #selector(incognitoReleased),
                                   for: [.touchUpInside, .touchUpOutside, .touchCancel])
-        incognitoButton.accessibilityLabel = "Incognito"
+        incognitoButton.accessibilityLabel = L10n.tr("Incognito")
         incognitoButton.accessibilityIdentifier = "search-incognito"
         // The word sits in the field's own space, above the mic and under the mask, so it slides
         // over the mic and under the icon rather than following the toggle's width.
@@ -730,7 +730,7 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         overrideUserInterfaceStyle = isIncognito ? .dark : .unspecified
         fieldBackground.isIncognito = isIncognito
         applyAccessoryInk()
-        incognitoButton.accessibilityValue = isIncognito ? "On" : "Off"
+        incognitoButton.accessibilityValue = isIncognito ? L10n.tr("On") : L10n.tr("Off")
         if isHidden { snapIncognitoLabel() }
         let appearance: UIKeyboardAppearance = isIncognito ? .dark : .default
         if field.keyboardAppearance != appearance {
@@ -1197,7 +1197,7 @@ final class SuggestionRowView: UIControl {
 
         clipsToBounds = true
         deleteButton.backgroundColor = .systemRed
-        deleteButton.setTitle("Remove", for: .normal)
+        deleteButton.setTitle(L10n.tr("Remove"), for: .normal)
         deleteButton.setTitleColor(.white, for: .normal)
         deleteButton.titleLabel?.font = .systemFont(ofSize: 17, weight: .medium)
         deleteButton.titleLabel?.lineBreakMode = .byClipping

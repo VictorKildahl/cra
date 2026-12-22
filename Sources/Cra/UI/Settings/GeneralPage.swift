@@ -122,7 +122,7 @@ struct AddressBarTile: View {
 
     var body: some View {
         PictureChoiceTile(group: "Address bar", title: placement.title, detail: placement.detail,
-                          label: "\(placement.title): the address bar \(placement.detail.lowercased())",
+                          label: L10n.tr("\(placement.title): the address bar \(placement.detail.lowercased())"),
                           selected: selection == placement, choose: { selection = placement }) {
             if placement == .toolbar { SettingsArt.addressBarToolbar } else { SettingsArt.addressBarSidebar }
         }
@@ -140,7 +140,7 @@ private struct NewTabOpensTile: View {
         case .homePage: (L10n.tr("Home Page"), L10n.tr("A New Tab with search, as in Dia"), L10n.tr("a New Tab with the home page"))
         case .webPage: (L10n.tr("Web Page"), L10n.tr("A page or an extension’s"), L10n.tr("a new tab with your page"))
         }
-        PictureChoiceTile(group: "New tab opens", title: title, detail: detail, label: "\(title): ⌘T opens \(opens)",
+        PictureChoiceTile(group: "New tab opens", title: title, detail: detail, label: L10n.tr("\(title): ⌘T opens \(opens)"),
                           selected: selection == choice, choose: { selection = choice }) {
             switch choice {
             case .commandBar: SettingsArt.newTabCommandBar

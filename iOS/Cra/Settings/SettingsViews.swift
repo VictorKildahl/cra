@@ -298,7 +298,7 @@ struct AppSettingsList: View {
                     }
                     .accessibilityIdentifier("setting-kagi-link")
                 }
-                ValueRow(label: SettingLabel(title: "Languages", symbol: "character.bubble.fill", color: .green),
+                ValueRow(label: SettingLabel(title: L10n.tr("Languages"), symbol: "character.bubble.fill", color: .green),
                          selection: model.binding(\.answerLanguage),
                          options: [nil] + MobileLanguages.codes.map(Optional.some),
                          title: { code in code.map { Locale.current.localizedString(forLanguageCode: $0)?.capitalized ?? $0 } ?? L10n.tr("Same as iPhone") })

@@ -42,7 +42,7 @@ final class BlockTipView: UIView {
         close.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .medium)), for: .normal)
         close.tintColor = UIColor(white: 1, alpha: 0.6)
         close.accessibilityIdentifier = "block-tip-close"
-        close.accessibilityLabel = "Close"
+        close.accessibilityLabel = L10n.tr("Close")
         card.addSubview(close)
     }
 
