@@ -187,6 +187,7 @@ jobs on the same Apple silicon runner (Intel is cross-compiled) and a third job 
 |---|---|
 | `Cra.dmg` | `Cra-Intel.dmg` |
 | `Cra.zip` | `Cra-Intel.zip` |
+| `Cra-dSYMs.zip` | `Cra-Intel-dSYMs.zip` |
 | `appcast.xml` | `appcast-intel.xml` |
 
 plus one `SHA256SUMS.txt` for all four archives. The names carry no version so

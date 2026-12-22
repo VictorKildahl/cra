@@ -62,7 +62,13 @@ jobs:
 
       # A tar keeps the bundle's symlinks and modes, which an artifact's zip drops.
       - name: Pack
-        run: tar -cf build/Cra.tar -C build Cra.app
+        run: |
+          tar -cf build/Cra.tar -C build Cra.app
+          for dsym_bin in Cra CraPluginHost CraDockTile; do
+            [ -s "build/dSYMs/$dsym_bin.dSYM/Contents/Resources/DWARF/$dsym_bin" ] ||
+              { echo "Missing build/dSYMs/$dsym_bin.dSYM" >&2; exit 1; }
+          done
+          ditto -c -k --keepParent build/dSYMs build/Cra-dSYMs.zip
 
       - uses: actions/upload-artifact@v7
         with:
@@ -70,6 +76,12 @@ jobs:
           path: build/Cra.tar
           retention-days: 1
           compression-level: 1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cra-release-dsyms
+          path: build/Cra-dSYMs.zip
+          retention-days: 7
 
   scenarios:
     name: Scenarios (backdrop=${{ matrix.backdrop }}, ${{ matrix.shard }}/6)

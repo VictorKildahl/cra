@@ -47,6 +47,9 @@ final class TabRuntime {
     }
 
     var closeQuestion: PageCloseAsk?
+    /// Cra asked for the page loading now (a typed address, a tab opened for one), not a link in a page: a download it
+    /// turns out to be was clicked nowhere (#1747). Over once a page commits.
+    var addressLoad = false
     /// What Cra put on the page's document (PageStyle); a page from a Little Window brings its own.
     var style = PageStyle()
     var progress: Double = 0
@@ -521,6 +524,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
     /// The tab whose page the download being reported came from (set only during that report).
     private(set) var downloadSourceTab: UUID?
+    /// Whether an address started the download being reported, not a click in a page (#1747); asking ends it, so the
+    /// next download from the page that stayed is a click's again.
+    func takeDownloadOpenedByAddress() -> Bool {
+        guard let rt = downloadSourceTab.flatMap({ runtimes[$0] }), rt.addressLoad else { return false }
+        rt.addressLoad = false
+        return true
+    }
     var visibleRuntime: TabRuntime? { visibleTabID.flatMap { runtimes[$0] } }
 
     @discardableResult
@@ -558,7 +568,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                                            incognito: incognito, profilePath: profilePath, history: loadInitialURL ? history : nil, tab: tabID, duplicating: source)
         }
         if !incognito { SparePages.shared.refill(profilePath: profilePath, frame: container.bounds, clock: clock) }
-        return register(browser: browser, tabID: tabID)
+        let page = register(browser: browser, tabID: tabID)
+        page.addressLoad = loadInitialURL && tab.referrerID == nil
+        return page
     }
 
     /// Moving a tab between main windows keeps its pending close with the same live page.
@@ -2687,6 +2699,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if let runtime = runtimes[id] {
                 // Another page committed: the error page is gone (ErrorPageTitle.committed).
                 runtime.errorPageTitle.committed()
+                runtime.addressLoad = false
                 if runtime.errorPageTitle.namesTab { store.endErrorPage(id) }
                 let wasPlayingVideo = isShowingPlayingVideo
                 runtime.videoPlaying = false
@@ -3159,6 +3172,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// An address the user typed for the tab (⌘L): it stays in the tab and its space (#868).
     func noteExplicitNavigation(_ tabID: UUID) {
         redirectStates[tabID] = nil
+        runtimes[tabID]?.addressLoad = true
     }
 
     private func isRouteSpaceAvailable(_ sid: UUID) -> Bool {

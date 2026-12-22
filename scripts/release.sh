@@ -41,6 +41,7 @@ mkdir -p build/dist
 for ARCH in $ARCHS; do
   # build.sh's rule: the host CPU builds build/Cra.app, the other one build/<arch>/Cra.app.
   if [ "$ARCH" = "$(uname -m)" ]; then APP="build/Cra.app"; else APP="build/$ARCH/Cra.app"; fi
+  DSYMS="$(dirname "$APP")/dSYMs"
   if [ -n "$RESUME" ] && [ -f "$RESUME/$ARCH/Cra.app.zip" ] && ls "$RESUME/$ARCH"/*.dmg.submission >/dev/null 2>&1; then
     echo "Resuming $ARCH from $RESUME/$ARCH (submission $(cat "$RESUME/$ARCH"/*.dmg.submission))"
     rm -rf "$APP" && mkdir -p "$(dirname "$APP")"
@@ -48,6 +49,9 @@ for ARCH in $ARCHS; do
     cp "$RESUME/$ARCH"/*.dmg "$RESUME/$ARCH"/*.dmg.submission build/dist/
     scripts/fetch-sparkle.sh   # build.sh fetches it; the appcast below signs with it
     SUFFIX="$(scripts/asset-suffix.sh "$APP")"
+    [ -s "$RESUME/$ARCH/Cra$SUFFIX-dSYMs.zip" ] ||
+      { echo "Release stopped: missing Cra$SUFFIX-dSYMs.zip in $RESUME/$ARCH" >&2; exit 1; }
+    cp "$RESUME/$ARCH/Cra$SUFFIX-dSYMs.zip" "build/dist/Cra$SUFFIX-dSYMs.zip"
   else
     CRA_ARCH="$ARCH" scripts/build.sh release
     # A signed release claims Touch ID and iCloud Keychain passkeys and iCloud sync, as its profile grants, before
@@ -57,6 +61,12 @@ for ARCH in $ARCHS; do
         { echo "Release stopped (CRA_SKIP_ENTITLEMENTS=\"<why>\" to release anyway)" >&2; exit 1; }
     fi
     SUFFIX="$(scripts/asset-suffix.sh "$APP")"
+    for dsym_bin in Cra CraPluginHost CraDockTile; do
+      [ -s "$DSYMS/$dsym_bin.dSYM/Contents/Resources/DWARF/$dsym_bin" ] ||
+        { echo "Release stopped: missing dSYM $DSYMS/$dsym_bin.dSYM/Contents/Resources/DWARF/$dsym_bin" >&2; exit 1; }
+    done
+    rm -f "build/dist/Cra$SUFFIX-dSYMs.zip"
+    ditto -c -k --keepParent "$DSYMS" "build/dist/Cra$SUFFIX-dSYMs.zip"
     rm -f "build/dist/Cra$SUFFIX.dmg.submission"
     # The DMG holds the app as signed; its notarization covers both, and notarize-dist.sh packs it again stapled.
     scripts/package.sh "$APP"

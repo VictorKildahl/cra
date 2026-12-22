@@ -1739,32 +1739,32 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     /// Arc's download animation: the file drops onto the Library button and a download
-    /// glyph is thrown at it from the pointer (DownloadFlight). Measured on Arc 1.170: the
-    /// file stays 30 s after the glyph lands, then fades out over 0.15 s.
+    /// glyph is thrown at it from the pointer (DownloadFlight), unless an address started it. The file
+    /// stays 30 s from the start, then turns into the Library glyph (DownloadTuck, #1747).
     private func showDownloadInSidebar(_ download: CraDownloadInfo, name: String) {
         let type = UTType(filenameExtension: (name as NSString).pathExtension) ?? .data
         sidebarUI.recentDownload = RecentDownload(id: download.identifier, path: download.fullPath,
                                                   image: NSWorkspace.shared.icon(for: type))
-        var flight: TimeInterval = 0
         let anchor = sidebarUI.libraryAnchor, host = anchor?.window
         let onSpace = window?.isOnActiveSpace == true && !debugOffActiveSpace
         let shown = host?.isVisible == true && anchor?.isHiddenOrHasHiddenAncestor == false
+        let byAddress = browsers.takeDownloadOpenedByAddress()
         // Never at a window on a Space that isn't in front: the flight's panel brought it into view (#1459).
         if let window, let anchor, let host,
-           DownloadBin.flies(windowVisible: window.isVisible, onActiveSpace: onSpace, libraryShown: shown) {
+           DownloadBin.flies(windowVisible: window.isVisible, onActiveSpace: onSpace, libraryShown: shown, openedByAddress: byAddress) {
             // Aim at the bin's centre (screen coordinates are y-up, the offset is SwiftUI's y-down).
             let glyph = host.convertToScreen(anchor.convert(anchor.bounds, to: nil))
             let bin = NSPoint(x: glyph.midX + LibraryButtonView.binOffset.width, y: glyph.midY - LibraryButtonView.binOffset.height)
-            flight = DownloadFlight.launch(over: window, from: NSEvent.mouseLocation, to: bin)
+            DownloadFlight.launch(over: window, from: NSEvent.mouseLocation, to: bin)
             CraLog.note("Download \(download.identifier) flight: thrown")
         } else {
-            CraLog.note("Download \(download.identifier) flight: none (visible=\(window?.isVisible == true ? 1 : 0) onSpace=\(onSpace ? 1 : 0) library=\(shown ? 1 : 0))")
+            CraLog.note("Download \(download.identifier) flight: none (visible=\(window?.isVisible == true ? 1 : 0) onSpace=\(onSpace ? 1 : 0) library=\(shown ? 1 : 0)\(byAddress ? " address=1" : ""))")
         }
         DownloadHistory.shared.cancelBin(window: windowID)
-        putAwayBin(download.identifier, after: flight + 30)
+        putAwayBin(download.identifier, after: DownloadTuck.after)
     }
 
-    /// The bin leaves 30 s after it lands, but not while a download runs: its badge is how a
+    /// The bin leaves 30 s after its download starts, but not while a download runs: its badge is how a
     /// running download shows without hovering (#272). It goes 30 s after the last one ends, or
     /// once the ones left have stopped receiving (DownloadList.holdsBin, #491).
     private func putAwayBin(_ id: UInt32, after delay: TimeInterval) {
