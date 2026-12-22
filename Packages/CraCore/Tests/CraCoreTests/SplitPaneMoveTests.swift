@@ -32,6 +32,17 @@ struct SplitPaneMoveTests {
         return move.target
     }
 
+    /// The middle of the other pane is its place; over its own pane or outside the panes, the dragged one goes back.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1417"))
+    func aDraggedPaneDropsOnTheOtherPaneUnderThePointer() throws {
+        var move = try row([a, b], pane: a)
+        #expect(go(&move, 900, 400) == .place(b))
+        #expect(go(&move, 300, 400) == .home, "over its own pane")
+        #expect(go(&move, 900, 400) == .place(b))
+        #expect(go(&move, 900, 1200) == .home, "outside")
+        #expect(move.result(from: SplitData()) == nil)
+    }
+
     @Test func theMiddleOfAPaneTakesItsPlaceAndThePlacesKeepTheirSizes() throws {
         var data = SplitData()
         data.widthFactors = [a: 0.5, b: 0.3, c: 0.2]

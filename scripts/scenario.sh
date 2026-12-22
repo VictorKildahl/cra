@@ -158,6 +158,7 @@
 #   requires layer-backdrop <why>  reads what only the CABackdropLayer path draws: skipped with CRA_FLAGS=backdrop=material
 #   requires macos <major> <why>  checks what only that macOS and later do: skipped on an older one (#1318)
 #   requires alone <why>       runs by itself after the others in `all`, never beside them (runs_in_lane)
+#   site-icon <file>           the server's /favicon.ico is that picture of Tests/Fixtures/Pages (else it has none)
 #   port <n>                   serve ${PAGE} on a fixed port (snapshots show the address)
 # The fixture server answers an address with ?delay=<s> (or &delay=<s>) that many seconds late, and /auth with an
 # HTTP sign-in (401 Basic) until the browser sends a user name and password, and /redirect?to=<path> with a 302 there,
@@ -453,7 +454,8 @@ budget_problem() {
 FIXED_PORT=$(sed -n 's/^port \([0-9]*\).*/\1/p' "$FILE" | head -1)
 # Not `python3 -m http.server`: it looks up 127.0.0.1's name before it says its port, and on a CI
 # runner that lookup outlasted the wait for every scenario after the first (nightly, 3–6 Nov).
-python3 -I -u - "$FIXTURES/Pages" "${FIXED_PORT:-0}" "$OUT/posts" >"$OUT/server.log" 2>&1 <<'PYTHON' &
+SITE_ICON=$(sed -n 's/^site-icon \([^ ]*\).*/\1/p' "$FILE" | head -1)
+python3 -I -u - "$FIXTURES/Pages" "${FIXED_PORT:-0}" "$OUT/posts" "$SITE_ICON" >"$OUT/server.log" 2>&1 <<'PYTHON' &
 import functools, http.server, os, socketserver, sys
 class Server(http.server.ThreadingHTTPServer):
     def server_bind(self):
@@ -470,6 +472,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         import base64, html, re, time, urllib.parse
         self.no_store = "nostore=1" in self.path
+        if self.path == "/favicon.ico" and sys.argv[4]:
+            self.path = "/" + sys.argv[4]
         # /auth: a page behind a user name and password (HTTP Basic), as a router or an intranet asks for one:
         # 401 until the browser sends credentials, then a page titled with the user it signed in as.
         if self.path.startswith("/auth"):
@@ -1156,7 +1160,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       fi
       rm -rf "$APP" && mv "$next" "$APP"
       echo "  Cra.app replaced by $version${2:+ on another Chrome}" ;;
-    fresh|requires|port|seed|env|arg|extension|profile|home|home-file|data-symlink|crash-report|hold-fds|ends-a-page|info-plist-unreadable) ;;
+    fresh|requires|port|site-icon|seed|env|arg|extension|profile|home|home-file|data-symlink|crash-report|hold-fds|ends-a-page|info-plist-unreadable) ;;
     *) problem "unknown scenario line: $line" ;;
   esac
 done < "$FILE"

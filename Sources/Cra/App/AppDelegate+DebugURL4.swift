@@ -1040,6 +1040,7 @@ extension AppDelegate {
                 NSEvent.mouseEvent(with: type, location: barWindow.convertPoint(fromScreen: screen), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                    windowNumber: barWindow.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
             }
+            main.paneMoveDrag.debugNamesPanes = true
             if let e = event(.leftMouseDown, startScreen) { bar.mouseDown(with: e) }
             for i in 1...10 {
                 let f = turnsBack ? (i < 4 ? 1 : 0) : CGFloat(i) / 10
@@ -1067,6 +1068,7 @@ extension AppDelegate {
                 let places = shell.dropBaseFrames
                 let settled = !shell.panesSliding && shell.liftedPaneID == nil && shell.paneCards.allSatisfy { $0.frame == places[$0.tabID] && $0.alphaValue == 1 && $0.frozenWebBounds == nil }
                 let slide = shell.paneSlideReadout
+                main.paneMoveDrag.debugNamesPanes = false
                 CraLog.note("pane slide \(label): slides=\(slide.slides - slidesBefore.slides) cut=\(slide.cut - slidesBefore.cut) steps=\(slide.steps) settled=\(settled ? 1 : 0)")
             }
             return true

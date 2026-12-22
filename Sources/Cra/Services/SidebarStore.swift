@@ -276,7 +276,7 @@ final class SidebarStore {
     /// The tabs whose Back lists stay on disk at launch: the latest closed (PageHistory.kept), and every tab this launch
     /// began with, since auto-archive can close more at launch than those.
     var pageHistoriesKept: Set<UUID> {
-        PageHistory.kept(sidebarTabs: tabsAtLaunch.union(allTabs().map(\.id)), archive: archive.map(\.id))
+        PageHistory.kept(sidebarTabs: Set(allTabs().map(\.id)), launchTabs: tabsAtLaunch, archive: archive.map(\.id))
     }
 }
 

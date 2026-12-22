@@ -152,9 +152,16 @@ final class PaneMoveDrag {
 
     // MARK: Testing
 
-    /// "home", "place n=right", "stack under n=right", "line after n=right", "flip first": the pages by their query.
+    /// `cra://debug?paneDrag` turns it on: a person's own drag never writes what its pages' addresses hold to the log.
+    var debugNamesPanes = false
+
+    /// "home", "place n=right", "stack under n=right", "line after n=right", "flip first": the pages by their query,
+    /// each "-" outside a test.
     private func describe() -> String {
-        func name(_ id: UUID) -> String { owner?.store.item(id)?.tab.flatMap { URL(string: $0.url)?.query } ?? "-" }
+        func name(_ id: UUID) -> String {
+            guard debugNamesPanes else { return "-" }
+            return owner?.store.item(id)?.tab.flatMap { URL(string: $0.url)?.query } ?? "-"
+        }
         return switch move?.target {
         case .home, nil: "home"
         case .place(let p): "place \(name(p))"

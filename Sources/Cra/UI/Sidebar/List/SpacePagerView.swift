@@ -266,9 +266,8 @@ final class SpacePagerView: NSView {
                 continue
             }
             c.prepareControlGlass(glassPages.contains(i))
-            let resized = c.frame != f
-            if resized { c.frame = f }
-            let willLayout = width > 0 && height > 0 && (fresh || (resized && visible))
+            let willLayout = SpacePagerWindow.laysOut(fresh: fresh, visible: visible, from: c.frame, to: f)
+            if c.frame != f { c.frame = f }
             let caughtUp = c.setPagerVisible(visible, catchUpNow: !willLayout)
             // Lay out newly mounted, caught-up, or resized visible columns before a swipe or
             // render-server settle draws them so no intermediate page flashes blank.

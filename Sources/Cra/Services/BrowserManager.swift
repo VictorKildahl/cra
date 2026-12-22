@@ -1316,7 +1316,6 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             // Its page is gone, as a closed one's is: the card would play nothing (#275).
             self.nowPlaying?.remove(id)
             if rt.freezeVoted { self.setFreezingVote(rt, false) }
-            self.scheduleMemoryReclaim()
             self.delegate?.browserManagerDidUpdate(id)
         })
     }

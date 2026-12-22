@@ -925,7 +925,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // last 64, cached drawn shadow tiles, the command bar's search index, the next tab's spare page) go only at
         // critical pressure: macOS reports warning often on an 8 GB Mac.
         if TabSleepPolicy.dropsCachesUnderPressure(pressure) {
-            SparePages.shared.dropAll()
             for w in mainWindows { w.browsers.clearHiddenSnapshots() }
             favicons.trimForMemoryPressure()
             suggestionEngine?.evictCachedIndex()
