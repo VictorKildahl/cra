@@ -416,6 +416,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         }
 
+        // Made once the window is up, so the first ⌘T doesn't wait for it.
+        DispatchQueue.main.async { [weak self] in self?.ensureCommandBarPanel() }
         tabSwitcher.onShow = { [weak self] in self?.showTabSwitcherPanel() }
         tabSwitcher.onHide = { [weak self] in self?.hideTabSwitcherPanel() }
         tabSwitcher.onCommit = { [weak self] id in

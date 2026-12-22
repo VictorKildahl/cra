@@ -290,6 +290,7 @@ enum StoreTests {
             { deferredSecondaryLoadPreservesPreHydrationClearsAndMutations() },
             { safeStoragePrepareDefersKeychainLookup() },
             { launchAutoArchiveTabsKeptForPageHistoryPrune() },
+            { anImportWaitsForTheFilesBehindTheWindow() },
         ]
         var k = 1, n = 1
         if let i = arguments.firstIndex(of: "--rest") {
@@ -11981,6 +11982,12 @@ enum StoreTests {
             busy.flushSaves()
             expect(Set(savedArchive().urls) == Set(urls(["4", "3", "2", "1"])) && savedArchive().urls.count == 4,
                    "it is saved with everything that was there (\(savedArchive().urls))")
+            close("5", in: busy)
+            busy.flushSaves()
+            let relaunched = SidebarStore(clock: ManualScheduler(), deferSecondaryLoad: true)
+            relaunched.waitForSecondaryLoad()
+            expect(Set(relaunched.archive.compactMap(\.item.tab?.url)) == Set(urls(["5", "4", "3", "2", "1"])) && relaunched.archive.count == 5,
+                   "and the next launch has them all (\(relaunched.archive.compactMap(\.item.tab?.url)))")
         }
     }
 
@@ -12347,11 +12354,11 @@ enum StoreTests {
         _ = seedDisk()
         let syncGate = DispatchSemaphore(value: 0)
         let storeC = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { syncGate.wait() })
-        storeC.adoptHistory([HistoryEntry(url: "https://adopted.example/", title: "Adopted", lastVisit: clock.now, visitCount: 2)])
         let syncedItem = ArchivedItem(archivedAt: clock.now, reason: .manual, sourceSpaceID: storeC.focusedSpaceID,
                                       wasPinned: false, item: SidebarItem.tab("https://synced.example/", title: "Synced", parent: nil))
         storeC.takeSyncedArchive([syncedItem])
         for _ in 0..<4 { syncGate.signal() }
+        storeC.adoptHistory([HistoryEntry(url: "https://adopted.example/", title: "Adopted", lastVisit: clock.now, visitCount: 2)])
         storeC.waitForSecondaryLoad()
         expect(storeC.archive.map(\.id) == [syncedItem.id], "pre-hydration takeSyncedArchive wins over disk archive")
         expect(storeC.history["https://adopted.example/"]?.visitCount == 2, "pre-hydration adoptHistory survives hydration")
@@ -12395,23 +12402,43 @@ enum StoreTests {
     @MainActor
     private static func launchAutoArchiveTabsKeptForPageHistoryPrune() {
         let clock = ManualScheduler()
-        let store = SidebarStore(clock: clock)
-        let space = store.focusedSpaceID
-        var tabIDs: [UUID] = []
-        for i in 0..<(PageHistory.reopenable + 5) {
-            let tab = store.createTab(url: "https://launch-prune.example/\(i)", title: "Tab \(i)", in: space, select: false)
-            tabIDs.append(tab.id)
+        let seed = SidebarStore(clock: clock)
+        let tabs = (0..<(PageHistory.reopenable + 5)).map {
+            seed.createTab(url: "https://launch-prune.example/\($0)", title: "Tab \($0)", in: seed.focusedSpaceID, select: false).id
         }
-        let launchSidebarTabs = Set(store.allTabs().map(\.id))
-        clock.advance(by: 13 * 3600)
-        let archived = store.runAutoArchive()
-        expect(archived == tabIDs.count, "all \(tabIDs.count) tabs auto-archived at launch (got \(archived))")
+        seed.saveAll()
+        waitForPersistenceWrites()
 
-        let withoutSnapshot = PageHistory.kept(sidebarTabs: Set(store.allTabs().map(\.id)), archive: store.archive.map(\.id))
-        let withSnapshot = PageHistory.kept(sidebarTabs: launchSidebarTabs.union(store.allTabs().map(\.id)),
-                                            archive: store.archive.map(\.id))
-        expect(withoutSnapshot.count < tabIDs.count, "without pre-archive snapshot, excess auto-archived tabs would be pruned")
-        expect(Set(tabIDs).isSubset(of: withSnapshot), "pre-auto-archive sidebar snapshot keeps all auto-archived tab Back lists")
+        clock.advance(by: 13 * 3600)
+        let store = SidebarStore(clock: clock, deferSecondaryLoad: true)
+        let archived = store.runAutoArchive()
+        store.waitForSecondaryLoad()
+        expect(archived == tabs.count && Set(store.allTabs().map(\.id)).isDisjoint(with: tabs), "all auto-archived at launch (\(archived))")
+        expect(Set(tabs).isSubset(of: store.pageHistoriesKept), "each keeps its Back list, past the \(PageHistory.reopenable) latest closed")
+        let opened = store.createTab(url: "https://launch-prune.example/new", select: false).id
+        expect(store.pageHistoriesKept.contains(opened) && !store.pageHistoriesKept.contains(UUID()), "so does a tab opened since")
+    }
+
+    /// An import that comes while history.json and commandbar.json still load behind the window (#2408) finds them read.
+    @MainActor
+    private static func anImportWaitsForTheFilesBehindTheWindow() {
+        let clock = ManualScheduler()
+        let seed = SidebarStore(clock: clock)
+        for _ in 0..<3 { seed.recordVisit(url: "https://import-behind.example/", title: "Mine", profile: nil) }
+        seed.recordQuerySelection(query: "imp", url: "https://import-behind.example/")
+        seed.saveAll()
+        waitForPersistenceWrites()
+
+        let store = SidebarStore(clock: clock, deferSecondaryLoad: true)
+        expect(!store.isSecondaryLoaded, "still loading")
+        store.adoptHistory([HistoryEntry(url: "https://import-behind.example/", title: "Mine", lastVisit: clock.now, visitCount: 5)])
+        store.waitForSecondaryLoad()
+        expect(store.history["https://import-behind.example/"]?.visitCount == 5, "an imported entry takes the place of the one on disk")
+
+        let other = SidebarStore(clock: clock, deferSecondaryLoad: true)
+        let picks = other.adoptCommandBarPicks([.init(query: "imp", url: "https://elsewhere.example/", selectedAt: nil, kind: .page)])
+        other.waitForSecondaryLoad()
+        expect(picks == 0 && other.ranking.queriesToSelected["imp"] == "https://import-behind.example/", "Cra's own pick stays")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

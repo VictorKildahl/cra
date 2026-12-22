@@ -336,8 +336,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         installCommandFileWatcher()
         handoff.start()
         MCPServer.shared.start(app: self)
-        // Capture sidebar tab IDs before launch auto-archive so tabs archived during launch keep their Back lists.
-        let launchSidebarTabs = Set(store.allTabs().map(\.id))
         composition.startPeriodicWork(autoArchived: { [weak self] in self?.noteAutoArchived($0) }) { [weak self] in self?.sleepIdleTabs() }
         composition.sync.keybindingsChanged = { [weak self] in self?.bindings.reloadOverrides() }
         composition.sync.changeOpenEasel = { EaselFiles.changeOpen($0, $1) }
@@ -372,7 +370,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         logSidebarProblems()
         // Max ▸ Notify Me: watched pages checked in the background, whether or not Cra is in front.
         startNotifyMe()
-        // Non-visual launch services wait until after the first window frame is presented.
+        // What shows nothing at launch starts on the main thread's next turn, so it doesn't hold up the first window.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             ChromiumDockTile.install()
@@ -385,10 +383,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             LiveFolderManager.shared.start(store: self.store)
             self.store.whenSecondaryLoaded { [weak self] in
                 guard let self else { return }
-                let kept = PageHistory.kept(
-                    sidebarTabs: launchSidebarTabs.union(self.store.allTabs().map(\.id)),
-                    archive: self.store.archive.map(\.id))
-                PageHistoryStore.shared.pruneAsync(keeping: kept)
+                // Saved page histories of tabs that are gone (PageHistory, #273).
+                PageHistoryStore.shared.prune(keeping: self.store.pageHistoriesKept)
                 self.store.attributeHistoryProfiles()
                 self.composition.sync.start()
             }

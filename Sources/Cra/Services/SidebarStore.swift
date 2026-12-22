@@ -271,6 +271,13 @@ final class SidebarStore {
     @ObservationIgnored var onProfileNamesChanged: () -> Void = {}
     /// In-flight background load of archive, history, commandbar and quick actions when deferred at launch.
     @ObservationIgnored private var secondaryLoad: SecondaryLoad?
+    /// The sidebar's tabs as sidebar.json had them, before auto-archive ran at launch.
+    @ObservationIgnored private var tabsAtLaunch: Set<UUID> = []
+    /// The tabs whose Back lists stay on disk at launch: the latest closed (PageHistory.kept), and every tab this launch
+    /// began with, since auto-archive can close more at launch than those.
+    var pageHistoriesKept: Set<UUID> {
+        PageHistory.kept(sidebarTabs: tabsAtLaunch.union(allTabs().map(\.id)), archive: archive.map(\.id))
+    }
 }
 
 private final class SecondaryLoad: @unchecked Sendable {
@@ -403,6 +410,7 @@ extension SidebarStore {
         splitSharedFavorites(doc.favoritesContainerID)
         // Lists as the setting has them, also in a file an older Cra or a hand edit wrote.
         settings.sharedFavorites ? shareFavorites() : unshareFavorites()
+        tabsAtLaunch = Set(allTabs().map(\.id))
 
         if deferSecondaryLoad {
             pending.group.notify(queue: .main) { [weak self] in
@@ -4785,16 +4793,14 @@ extension SidebarStore {
         for d in drop { history[d.url] = nil }
     }
 
-    /// Entries an import brought from another browser (ImportedTypedHistory, #809), saved at once.
+    /// Entries an import brought from another browser (ImportedTypedHistory, #809), saved at once. They take the place
+    /// of what is there, so what is on disk is read first.
     func adoptHistory(_ entries: [HistoryEntry]) {
         guard !entries.isEmpty else { return }
+        waitForSecondaryLoad()
         for e in entries { history[e.url] = e }
         trimHistory()
-        if let pending = secondaryLoad {
-            pending.historySaveNow = true
-        } else {
-            historyFile.saveNow(Array(history.values))
-        }
+        historyFile.saveNow(Array(history.values))
     }
 
     /// The page set a title history takes (HistoryTitle): its visit's entry gets it, if it has one.
@@ -4881,6 +4887,7 @@ extension SidebarStore {
     /// are. How many came: none when Cra had a pick for every text already, and then nothing is saved.
     func adoptCommandBarPicks(_ picks: [ImportedCommandBarPicks.Pick]) -> Int {
         guard !picks.isEmpty else { return 0 }
+        waitForSecondaryLoad()
         let merged = ImportedCommandBarPicks.merging(picks, into: ranking)
         guard merged != ranking else { return 0 }
         let added = merged.queriesToSelected.count - ranking.queriesToSelected.count

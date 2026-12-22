@@ -3241,7 +3241,7 @@ enum BrowserManagerLifecycleTests {
         // pre-auto-archive sidebar snapshot preserves all 30 Back lists (not just archive.prefix(25)).
         let kept = PageHistory.kept(sidebarTabs: Set(launchSidebarTabs), archive: launchSidebarTabs)
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            pages.pruneAsync(keeping: kept) { continuation.resume() }
+            pages.prune(keeping: kept) { continuation.resume() }
         }
         for id in launchSidebarTabs {
             expect(pages.load(id) != nil, "Back list preserved for launch auto-archived tab \(id)")
@@ -3249,6 +3249,18 @@ enum BrowserManagerLifecycleTests {
         expect(pages.load(staleID) == nil, "stale removed tab's Back list is pruned")
         let staleFile = AppPaths.file("\(PageHistoryStore.folder)/\(staleID.uuidString).json")
         expect(!FileManager.default.fileExists(atPath: staleFile.path), "stale Back list file removed from disk")
+
+        // A tab opened while the pruning runs isn't in `kept`: its list was saved after the pruning was asked for.
+        let opened = UUID()
+        let asked = Date()
+        pages.save(PageHistory(engine: .chromium, url: "https://opened.test/", state: Data("opened".utf8), savedAt: now), for: opened, now: true)
+        let folder = AppPaths.file(PageHistoryStore.folder)
+        let openedFile = folder.appendingPathComponent("\(opened.uuidString).json")
+        expect(FileManager.default.fileExists(atPath: openedFile.path), "the new tab's Back list is on disk")
+        expect(!PageHistoryStore.prune(folder, keeping: kept, savedBefore: asked).contains(opened)
+               && FileManager.default.fileExists(atPath: openedFile.path), "a Back list saved while pruning runs stays")
+        expect(PageHistoryStore.prune(folder, keeping: kept, savedBefore: Date()).contains(opened)
+               && !FileManager.default.fileExists(atPath: openedFile.path), "and goes at a later launch once its tab is gone")
     }
 
     @MainActor
