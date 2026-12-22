@@ -119,6 +119,7 @@ a finding fails, and when one loses a finding the baseline comes down
   ([design-system.md](design-system.md)).
 - `design-circular-corner`: `NSBezierPath`/`CGPath` rounded rects, or a layer's corner with no `cornerCurve`.
 - `reduce-motion-direct-read`: Reduce Motion read around `ReduceMotion.isOn`, which scenarios can't switch.
+- `wait-before-readout`: a scenario's fixed `wait` before a readout that `until-log` can poll (see Scenarios).
 
 ## Faults
 
@@ -141,6 +142,18 @@ directives (`wait`, `repeat`, `budget`, `helpers`, `relaunch`, `expect-log`, `sn
 folder, behind your windows (`CRA_TEST_BACKGROUND`), with the fixture pages served from
 127.0.0.1. Logs, hitch log and snapshots land in `build/scenarios/<name>/`. Adding a journey
 is a text file; the invariants come for free.
+
+Read a state back with `until-log`, not a `wait` and `expect-log`. It asks again until the line comes, so a busy Mac
+gets the time it needs and any other goes on at once, and it prints how long it took:
+
+    # not this                                  # but this
+    wait 1.5                                    until-log cra://debug?littleOrder=back little order back: little0 main0
+    cra://debug?littleOrder=back
+    expect-log little order back: little0 main0
+
+Three cases keep a `wait`, with a comment on its line that says why: the passing time is the test (a tab sleeps,
+nothing may change), the line would match before the step too, so `until-log` would pass at once, or the command
+does something (a click, a `cdp` script), which `until-log` would do again.
 
 `web-features` runs the scenarios `Tests/web-features.tsv` names: every way a page reaches its browser (file
 pickers, print, dialogs, permission prompts, device choosers, full screen, sharing, payments, passkeys), each
