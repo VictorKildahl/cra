@@ -40,6 +40,96 @@ public enum OnDeviceTranslation {
         }
     }
 
+    /// How a page gets its session with Apple's translator (GitHub #2393).
+    public enum Session: Equatable, Sendable {
+        /// Straight from the framework, for languages already on the Mac: no view, so no system pop-up can open.
+        case installed
+        /// The system asks to download the languages first; the words then go through `installed`.
+        case downloadThenInstalled
+        /// From SwiftUI's `.translationTask`, which macOS 15 has only. `asks`: the system may ask for a download first.
+        case hosted(asks: Bool)
+    }
+
+    /// The first macOS that hands out a session for installed languages without a view
+    /// (`TranslationSession(installedSource:target:)`).
+    public static let firstMacOSWithInstalledSession = 26
+
+    /// The session to translate with. A hosted session put up the system's download pop-up for languages that were
+    /// already there, failed, and left a second pop-up nothing could close (#2393), so words go through one only where
+    /// macOS has no other. `ready`: what the installed session says of itself, which decides over `availability`.
+    public static func session(macOS: Int, ready: Bool, availability: Availability?) -> Session {
+        guard macOS >= firstMacOSWithInstalledSession else { return .hosted(asks: availability != .installed) }
+        return ready ? .installed : .downloadThenInstalled
+    }
+
+    /// The page's words through `session` (#2393). `installed` and `hosted` translate with that kind of session;
+    /// `download` only asks the system for the languages, and throws when it is turned down.
+    @MainActor
+    public static func translate(with session: Session, installed: () async throws -> [String], download: () async throws -> Void,
+                                 hosted: (_ asks: Bool) async throws -> [String]) async throws -> [String] {
+        switch session {
+        case .installed: return try await installed()
+        case .downloadThenInstalled:
+            try await download()
+            return try await installed()
+        case .hosted(let asks): return try await hosted(asks)
+        }
+    }
+
+    /// Runs `work` and says how it ended: `done` gets the words, or nil after `failed` got the reason.
+    @MainActor
+    public static func report(done: @escaping ([String]?) -> Void, failed: @escaping (Error) -> Void,
+                              _ work: @escaping () async throws -> [String]) {
+        Task { @MainActor in
+            do {
+                done(try await work())
+            } catch {
+                failed(error)
+                done(nil)
+            }
+        }
+    }
+
+    /// Answers a continuation once. SwiftUI runs `.translationTask` again when its view comes back, and answering a
+    /// continuation twice ends the app: only the first run works and answers.
+    @MainActor
+    public final class FirstRun<Value> {
+        private var waiting: CheckedContinuation<Value, Error>?
+
+        public init(_ continuation: CheckedContinuation<Value, Error>) { waiting = continuation }
+
+        public func run(_ work: () async throws -> Value) async {
+            guard let answer = waiting else { return }
+            waiting = nil
+            do {
+                answer.resume(returning: try await work())
+            } catch {
+                answer.resume(throwing: error)
+            }
+        }
+    }
+
+    /// `texts` translated in order, batch by batch (`MobileTranslate.batches`). `answers` starts a batch and hands over
+    /// each text's index and translation as it is done; `progress` gets them in parts, as `TranslationFlush` says
+    /// (#1311). A text with no answer stays as it was.
+    @MainActor
+    public static func collect<Answers: AsyncSequence>(
+        _ texts: [String], now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        progress: ([Int: String]) -> Void, answers: ([Int]) -> Answers
+    ) async throws -> [String] where Answers.Element == (index: Int, text: String) {
+        var out = texts
+        var flush = TranslationFlush()
+        for batch in MobileTranslate.batches(texts) {
+            for try await answer in answers(batch) where out.indices.contains(answer.index) {
+                out[answer.index] = answer.text
+                if let part = flush.add(answer.index, answer.text, now: now()) { progress(part) }
+            }
+        }
+        let rest = flush.finish()
+        if !rest.isEmpty { progress(rest) }
+        return out
+    }
+
     /// Apple's name (a BCP 47 identifier for `Locale.Language`) for a language as Chromium names it,
     /// nil for one Chromium couldn't tell ("und").
     public static func appleLanguage(_ chromium: String) -> String? {
