@@ -84,6 +84,12 @@ jobs:
       - name: Harness list
         run: python3 Tests/test_harnesses.py
 
+      # A translation that drops a value, or iPhone text that skips L10n, fails here (Discussion #240).
+      - name: Translations
+        run: |
+          python3 -I scripts/l10n.py check
+          python3 Tests/test_l10n.py
+
       # CraCore as the harnesses link it (scripts/harness-cracore.sh), kept between runs: a change that
       # leaves CraCore alone links the last one instead of building it. The script checks the sources,
       # flags and compiler itself, so a copy that doesn't match is rebuilt, never used. After a change to
