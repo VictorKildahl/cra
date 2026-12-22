@@ -52,6 +52,8 @@ built release app with a test profile. Note anything that fails in the release's
 - **#155:** a space on Auto, with one colour or two, changes look when macOS switches between
   light and dark. A space on Light or Dark doesn't.
 - **#37:** over scrolling text, the sidebar stays blurred in every frame, with no hover.
+- **#2459:** with a translucent theme and Reduce transparency off, hovering a tab's × lights up only its square, no
+  taller patch. By eye: it never shows in a screenshot or recording.
 - **#83, #132:** activating the window shows a flat fill for a moment, never a sharp unblurred
   frame. In full screen a solid space sits on the wallpaper tint, not near-black.
 - **#156:** with Reduce transparency on, the sidebar is one flat colour across activations and

@@ -310,6 +310,8 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
   stops the card and the work behind it.
 - `scripts/test-link-summary-image.sh`: the card's picture over a local server: images only, at most 4 MB, every
   redirect checked, nothing kept and no cookies sent.
+- `scripts/test-behind-window-capture.sh`: the sidebar's blur layer has every setting macOS gives the one in
+  `NSVisualEffectView`, read from both on the macOS it runs on (#2459).
 - `scripts/test-emoji-label.sh`: a space's emoji label in the dock and the space header, drawn
   clipped to its frame and with the cell's text cut at the baseline, as macOS 27 draws it: `EmojiLabel`
   shows the emoji's whole picture, in the same place (#399).

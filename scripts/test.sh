@@ -144,6 +144,7 @@ if [ "${1:-}" != core ]; then
   suite "Emoji label" scripts/test-emoji-label.sh
   suite "Sidebar names on whole pixels (#2374)" scripts/test-sidebar-label.sh
   suite "Resize handle cursor (#994)" scripts/test-resize-handle-cursor.sh
+  suite "Sidebar blur layer (#2459)" scripts/test-behind-window-capture.sh
   suite "Theme noise" scripts/test-theme-noise.sh
   suite "Chromium window corners" scripts/test-chromium-window-corners.sh
   suite "Tooltip cover (#770)" scripts/test-tooltip-cover.sh
