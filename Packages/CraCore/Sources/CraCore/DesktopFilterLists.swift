@@ -398,4 +398,56 @@ public struct DesktopHidingRules {
         cache.hidingRules = lines
         return cache
     }
+
+    public static func readStandard(_ text: String, address: String, fetched: Date,
+                                    youTube: Bool, popups: Bool) -> CachedBlocklist {
+        var title: String?
+        var hidingLines: [String] = []
+        var popupLines: [String] = []
+        let (active, _) = FilterConditions.active(text.split(whereSeparator: \.isNewline))
+        for raw in active {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty else { continue }
+            if title == nil, line.hasPrefix("!") || line.hasPrefix("#") {
+                let body = line.drop(while: { $0 == "!" || $0 == "#" || $0 == " " })
+                if body.lowercased().hasPrefix("title:") {
+                    let name = body.dropFirst("title:".count).trimmingCharacters(in: .whitespaces)
+                    if !name.isEmpty { title = String(name.prefix(80)) }
+                }
+            }
+            if line.hasPrefix("!") || line.hasPrefix("[") { continue }
+            let hasHash = line.utf8.contains(UInt8(ascii: "#"))
+            if youTube && hasHash && StandardYouTubeRules.isYouTubeOnly(line) {
+                if parse(line) != nil || Scriptlets.parse(line) != nil || ProceduralHiding.parse(line, trusted: true) != nil {
+                    hidingLines.append(line)
+                    continue
+                }
+            }
+            guard popups, line.utf8.contains(UInt8(ascii: "$")) else { continue }
+            guard PopupFilters.parse(line) != nil || DesktopNetworkRules.disabledRule(line).flatMap(PopupFilters.parse) != nil else {
+                continue
+            }
+            if hasHash, parse(line) != nil || Scriptlets.parse(line) != nil || ProceduralHiding.parse(line, trusted: true) != nil {
+                continue
+            }
+            switch ParsedBlocklist.classify(line) {
+            case .ignored, .comment, .domains(_, adblock: false):
+                continue
+            default:
+                popupLines.append(line)
+            }
+        }
+        return CachedBlocklist(
+            url: address,
+            title: title,
+            fetched: fetched,
+            domains: [],
+            hidingRules: hidingLines,
+            networkRules: popupLines,
+            hasNetworkSource: true,
+            isStandardSubset: true,
+            sourceHosts: nil,
+            skippedRules: 0
+        )
+    }
 }
