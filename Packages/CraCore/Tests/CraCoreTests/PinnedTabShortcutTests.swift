@@ -76,6 +76,26 @@ struct PinnedTabShortcutTests {
         #expect(restored.map(\.shortcuts) == [[keys], []])
     }
 
+    @Test func textEditingKeepsControlWithOrWithoutShift() {
+        let control = KeyChord.Modifiers.control
+        #expect(PinnedTabShortcut.leavesKeyToEditor(control.rawValue))
+        #expect(PinnedTabShortcut.leavesKeyToEditor(control.union(.shift).rawValue))
+        #expect(!PinnedTabShortcut.leavesKeyToEditor(control.union(.option).rawValue))
+        #expect(!PinnedTabShortcut.leavesKeyToEditor(control.union(.command).rawValue))
+        #expect(!PinnedTabShortcut.leavesKeyToEditor(KeyChord.Modifiers.command.rawValue))
+    }
+
+    @Test func recordingExplainsWhichPartOfTheShortcutIsMissing() {
+        let control = KeyChord.Modifiers.control.rawValue
+        #expect(PinnedTabShortcut.recordingIssue(key: "w", modifiers: 0) == .missingModifier)
+        #expect(PinnedTabShortcut.recordingIssue(key: nil, modifiers: control) == .unsupportedKey)
+        #expect(PinnedTabShortcut.recordingIssue(key: "ab", modifiers: control) == .unsupportedKey)
+        #expect(!PinnedTabShortcut.accepts(KeyChord(key: "ab", modifiers: control)))
+        for key in [KeyChord.space, KeyChord.left, "\u{F704}"] {
+            #expect(PinnedTabShortcut.recordingIssue(key: key, modifiers: control) == nil)
+        }
+    }
+
     @Test func onlyValidIDsAndModifiedShortcutsAreAccepted() {
         let id = PinnedTabShortcut.actionID(for: UUID())
         #expect(PinnedTabShortcut.tabID(for: "pinnedTab:") == nil)

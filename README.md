@@ -136,7 +136,8 @@ you'll use most:
 
 To jump to a specific pin or favorite from any space, go to **Settings ▸ Shortcuts ▸
 Pinned Tabs & Favorites**, choose the tab and click **Record Shortcut**. Use a combination
-with ⌘ or ⌃. The shortcut follows the tab when you rename it or move it to another space.
+with ⌘ or ⌃. Text fields keep ⌃ and ⌃⇧ for editing. To jump while typing, use ⌃⌥ or a
+shortcut with ⌘. The shortcut follows the tab when you rename it or move it to another space.
 Unpinning the tab pauses its shortcut. You can remove it under **Unavailable Tabs**.
 
 Pages get the first chance at shortcuts Cra doesn't reserve, like in Chrome, so ⌘F in

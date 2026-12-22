@@ -62,6 +62,7 @@ final class KeyBindingRegistry {
     /// Only assigned tab keys take part in event matching. The command bar already lists the tabs.
     private(set) var tabActions: [KeyAction] = []
     @ObservationIgnored var canSwitchToTab: (UUID) -> Bool = { _ in true }
+    @ObservationIgnored var textFieldHasKey: (NSEvent) -> Bool = { _ in false }
     @ObservationIgnored weak var recordingWindow: NSWindow?
 
     @ObservationIgnored private let overridesFile = JSONStore<KeyBindingOverrides>("keybindings.json")
@@ -114,7 +115,7 @@ extension KeyBindingRegistry {
 
     func action(_ id: String) -> KeyAction? { actions.first { $0.id == id } ?? tabActions.first { $0.id == id } }
 
-    /// A new tab shortcut must not shadow a command or a different tab. Conversely,
+    /// A new tab shortcut must not shadow a command (even one temporarily off) or a different tab. Conversely,
     /// editing a command must not silently take an assigned tab's keys.
     func tabConflict(_ chord: Shortcut, for id: String) -> KeyAction? {
         if PinnedTabShortcut.tabID(for: id) != nil,
@@ -126,11 +127,9 @@ extension KeyBindingRegistry {
     func menuConflict(_ chord: Shortcut, in menu: NSMenu?) -> String? {
         for item in menu?.items ?? [] {
             if let submenu = item.submenu, let title = menuConflict(chord, in: submenu) { return title }
-            let letter = item.keyEquivalent.lowercased()
-            guard !letter.isEmpty, letter == chord.key else { continue }
-            var mask = item.keyEquivalentModifierMask
-            if item.keyEquivalent != letter { mask.insert(.shift) }
-            if mask == chord.flags { return item.title }
+            if chord.matchesMenuEquivalent(item.keyEquivalent, modifiers: item.keyEquivalentModifierMask.rawValue) {
+                return item.title
+            }
         }
         return nil
     }
@@ -197,6 +196,7 @@ extension KeyBindingRegistry {
                                         press: press, typable: KeyboardLayoutCharacters.types) { return command }
         guard !tabActions.isEmpty, PinnedTabShortcut.hasModifier(press.modifiers),
               let action = KeyChord.first(in: tabActions, chords: { $0.shortcuts }, press: press, typable: KeyboardLayoutCharacters.types),
+              !PinnedTabShortcut.leavesKeyToEditor(press.modifiers) || !textFieldHasKey(event),
               let tab = PinnedTabShortcut.tabID(for: action.id), canSwitchToTab(tab) else { return nil }
         return action
     }

@@ -334,7 +334,8 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
 - `scripts/test-key-bindings.sh` checks the plugin commands, tab shortcuts, conflicts, sync
   and resets on its own `keybindings.json`. The `pinned-tab-shortcut` scenario switches between
   a favorite and a pin across spaces, verifies the page keeps its state and checks that
-  unpinning gives the keys back to the page.
+  unpinning gives the keys back to the page. It also types ⌃A in a page input, the sidebar
+  rename field and the command bar before using the same keys to switch tabs outside a field.
 - `scripts/test-sidebar-creation-menu.sh`: the sidebar + menu's real window and view off screen:
   rows and keys, clicks on enabled and disabled rows, Arc's open and close timings, and the +
   turning into an × on its spring.

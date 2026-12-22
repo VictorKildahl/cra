@@ -195,6 +195,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         store.tabPinned = { [unowned self] in TidyTitlesService.shared.tabPinned($0, store: self.store) }
         // The commands of Open folders on cards and their keys only while cards are on (⌥⌘T goes to the page with them off).
         bindings.offers = { [unowned self] in TabGroupEdits.offers(action: $0, cards: self.store.settings.folderCards) }
+        bindings.textFieldHasKey = { [weak self] event in
+            guard let self, let window = event.overlayOrWindow ?? NSApp.keyWindow else { return false }
+            return window === self.main?.openCommandPanel || self.textFieldHasKey(in: window)
+        }
         bindings.canSwitchToTab = { [weak self] id in
             guard let self, let main = self.main, !main.isStandalone, self.keyLittleWindow == nil,
                   let item = self.store.item(id), PinnedTabShortcut.accepts(item), self.store.isPinned(id),

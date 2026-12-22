@@ -39,11 +39,24 @@ public struct PinnedTabShortcut: Identifiable, Equatable {
     /// The sidebar receives Command and Control shortcuts. Leave typing, including
     /// Option characters, and plain arrow keys alone when a page has focus too.
     public static func accepts(_ chord: KeyChord) -> Bool {
-        hasModifier(chord.modifiers) && chord.key.count == 1
+        recordingIssue(key: chord.key, modifiers: chord.modifiers) == nil
+    }
+
+    public enum RecordingIssue { case missingModifier, unsupportedKey }
+
+    public static func recordingIssue(key: String?, modifiers: UInt) -> RecordingIssue? {
+        guard hasModifier(modifiers) else { return .missingModifier }
+        return key?.count == 1 ? nil : .unsupportedKey
     }
 
     public static func hasModifier(_ modifiers: UInt) -> Bool {
         !KeyChord.Modifiers(rawValue: modifiers).intersection([.command, .control]).isEmpty
+    }
+
+    /// Control and Control-Shift move the caret, select or delete text in macOS editors.
+    public static func leavesKeyToEditor(_ modifiers: UInt) -> Bool {
+        let held = KeyChord.Modifiers(rawValue: modifiers)
+        return held.contains(.control) && held.isDisjoint(with: [.command, .option])
     }
 
     public func matches(_ query: String) -> Bool {

@@ -427,10 +427,15 @@ struct ShortcutRecorder: View {
         case .record: break                                                 // ⇧⎋ and the like too (#855)
         }
         let isTab = PinnedTabShortcut.tabID(for: action.id) != nil
-        guard let s = Shortcut.from(event: e), !isTab || PinnedTabShortcut.accepts(s) else {
-            if isTab { warning = L10n.tr("Include Command or Control in your shortcut.") }
+        let recorded = Shortcut.from(event: e)
+        if isTab, let issue = PinnedTabShortcut.recordingIssue(key: recorded?.key, modifiers: e.modifierFlags.rawValue) {
+            switch issue {
+            case .missingModifier: warning = L10n.tr("Include Command or Control in your shortcut.")
+            case .unsupportedKey: warning = L10n.tr("Cra couldn’t record this key. Try another key.")
+            }
             return
         }
+        guard let s = recorded else { return }
         warning = nil
         if let conflict = bindings.tabConflict(s, for: action.id) {
             if let id = PinnedTabShortcut.tabID(for: conflict.id) {

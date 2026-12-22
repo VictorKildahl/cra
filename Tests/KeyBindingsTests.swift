@@ -56,9 +56,71 @@ enum KeyBindingsTests {
         notifyMeCommand(registry)
         exitKeys(registry)
         pinnedTabKeys(registry, file: file)
+        pinnedTabEditing(registry)
+        pinnedTabConflicts(registry)
+        recordedTabKeys()
 
         print("Key bindings: \(checks) checks, \(failures) failed")
         exit(failures == 0 ? 0 : 1)
+    }
+
+    @MainActor
+    static func pinnedTabEditing(_ registry: KeyBindingRegistry) {
+        let id = PinnedTabShortcut.actionID(for: UUID())
+        let previous = registry.textFieldHasKey
+        defer {
+            registry.textFieldHasKey = previous
+            registry.resetShortcuts(for: id)
+        }
+        for (flags, stays): (NSEvent.ModifierFlags, Bool) in [
+            (.control, true), ([.control, .shift], true), ([.control, .option], false), ([.control, .command], false)
+        ] {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                                         windowNumber: 0, context: nil, characters: "w", charactersIgnoringModifiers: "w",
+                                         isARepeat: false, keyCode: 13)!
+            let chord = Shortcut("w", flags)
+            registry.setShortcuts([chord], for: id)
+            registry.textFieldHasKey = { _ in false }
+            expect(registry.action(for: event)?.id == id, "\(chord.display) switches tabs outside a field")
+            registry.textFieldHasKey = { _ in true }
+            expect(registry.action(for: event)?.id == (stays ? nil : id), "\(chord.display) respects the focused editor")
+        }
+    }
+
+    @MainActor
+    static func pinnedTabConflicts(_ registry: KeyBindingRegistry) {
+        let id = PinnedTabShortcut.actionID(for: UUID())
+        let group = Shortcut("g", [.control, .command])
+        let oldOffers = registry.offers
+        defer {
+            registry.offers = oldOffers
+            registry.resetShortcuts(for: "newGroupWithTab")
+        }
+        registry.setShortcuts([group], for: "newGroupWithTab")
+        registry.offers = { TabGroupEdits.offers(action: $0, cards: false) }
+        expect(registry.tabConflict(group, for: id)?.id == "newGroupWithTab", "a command keeps its keys while cards are off")
+
+        let menu = NSMenu(title: "View")
+        menu.addItem(withTitle: "Bigger", action: nil, keyEquivalent: "+").keyEquivalentModifierMask = [.command, .shift]
+        menu.addItem(withTitle: "Left", action: nil, keyEquivalent: Shortcut.left).keyEquivalentModifierMask = [.control, .numericPad]
+        menu.addItem(withTitle: "Sidebar", action: nil, keyEquivalent: "S").keyEquivalentModifierMask = .command
+        expect(registry.menuConflict(Shortcut("=", [.shift, .command]), in: menu) == "Bigger", "recorded ⇧⌘= matches the menu's +")
+        expect(registry.menuConflict(Shortcut(Shortcut.left, .control), in: menu) == "Left", "extra arrow key flags do not hide a conflict")
+        expect(registry.menuConflict(Shortcut("s", [.shift, .command]), in: menu) == "Sidebar", "uppercase menu keys imply Shift")
+        expect(registry.menuConflict(Shortcut("s", .command), in: menu) == nil, "plain and shifted letters stay distinct")
+    }
+
+    static func recordedTabKeys() {
+        for (code, key, flags): (UInt16, String, NSEvent.ModifierFlags) in [
+            (49, Shortcut.space, [.control, .command]), (123, Shortcut.left, [.control, .command, .numericPad]),
+            (122, "\u{F704}", [.control, .option, .function])
+        ] {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                                         windowNumber: 0, context: nil, characters: key, charactersIgnoringModifiers: key,
+                                         isARepeat: false, keyCode: code)
+            let chord = event.flatMap(Shortcut.from(event:))
+            expect(chord?.key == key && chord.map(PinnedTabShortcut.accepts) == true, "a modified special key records as one tab key: \(code)")
+        }
     }
 
     @MainActor
