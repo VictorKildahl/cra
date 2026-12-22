@@ -4,7 +4,8 @@ import QuickLookThumbnailing
 import SwiftUI
 
 /// Library ▸ Media's files (MediaLibrary): the folders read off the main thread, top level only,
-/// as Arc reads them. Reading Desktop and Documents asks macOS for access the first time.
+/// as Arc reads them. Reading Desktop and Documents asks macOS for access the first time. While a Media page shows,
+/// its folders are watched and read again as files come and go, so a picture just saved or exported is there.
 @MainActor
 @Observable
 final class MediaScanner {
@@ -37,6 +38,13 @@ final class MediaScanner {
     /// Moves when a page's files change; the pages watch it and read theirs with `files(for:)`.
     private(set) var generation = 0
 
+    /// The folders read so far: only those are watched, since opening one macOS hasn't asked about yet would wait on
+    /// its question.
+    @ObservationIgnored private var read: Set<MediaLibrary.Folder> = []
+    @ObservationIgnored private lazy var watch = FolderWatch(scheduler: LiveScheduler.shared) { [weak self] in self?.foldersChanged() }
+    /// Back in Cra from the app that exported: a file saved over an old one where it is changes nothing in its folder.
+    @ObservationIgnored private var comingForward: NSObjectProtocol?
+
     func rescan(_ folders: [MediaLibrary.Folder], query: String = "", hidden: Set<String> = [], for page: UUID) {
         if let start = scans.ask(Request(folders: folders, query: query, hidden: hidden), for: page) { scan(start) }
     }
@@ -44,7 +52,35 @@ final class MediaScanner {
     func files(for page: UUID) -> [MediaLibrary.File] { scans.files(for: page) ?? [] }
 
     /// A page gone: its files go too.
-    func forget(_ page: UUID) { scans.forget(page) }
+    func forget(_ page: UUID) {
+        scans.forget(page)
+        watchFolders()
+    }
+
+    /// A page on something else than Media: nothing is watched for it.
+    func rest(_ page: UUID) {
+        scans.rest(page)
+        watchFolders()
+    }
+
+    private func foldersChanged() {
+        if let start = scans.foldersChanged() { scan(start) }
+    }
+
+    /// Watches the folders the pages on Media show, once they were read; none while no page does. True when one is new.
+    @discardableResult
+    private func watchFolders() -> Bool {
+        let shown = scans.requests.reduce(into: Set<MediaLibrary.Folder>()) { $0.formUnion($1.folders) }
+        if shown.isEmpty {
+            if let comingForward { NotificationCenter.default.removeObserver(comingForward) }
+            comingForward = nil
+        } else if comingForward == nil {
+            comingForward = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.foldersChanged() }
+            }
+        }
+        return watch.watch(Set(shown.intersection(read).compactMap { Self.url($0)?.path }))
+    }
 
     private func scan(_ request: Request) {
         // One scan at a time; those asked for meanwhile are read next, once each.
@@ -55,6 +91,9 @@ final class MediaScanner {
                 let (changed, next) = self.scans.finished(result)
                 if changed { self.generation &+= 1 }
                 if let next { self.scan(next) }
+                self.read.formUnion(request.folders)
+                // What came between a folder's read and its watch is read now.
+                if self.watchFolders() { self.foldersChanged() }
             }
         }
     }
@@ -356,10 +395,7 @@ enum MediaMenu {
             MenuItems.add(m, action.title(isVideo: video)) {
                 switch action {
                 case .copy:
-                    NSPasteboard.general.clearContents()
-                    var objects: [NSPasteboardWriting] = [url as NSURL]
-                    if !video, let image = NSImage(contentsOf: url) { objects.insert(image, at: 0) }
-                    NSPasteboard.general.writeObjects(objects)
+                    FileCopy.put(url, on: AppDelegate.pasteboard)
                 case .sendMessage: NSSharingService(named: .composeMessage)?.perform(withItems: [url])
                 case .airDrop: NSSharingService(named: .sendViaAirDrop)?.perform(withItems: [url])
                 case .showInFinder: NSWorkspace.shared.activateFileViewerSelecting([url])

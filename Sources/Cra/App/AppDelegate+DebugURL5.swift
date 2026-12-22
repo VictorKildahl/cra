@@ -100,8 +100,8 @@ extension AppDelegate {
             return true
         }
         // downloadsFolderFile=<name>: a file (a folder for a name ending in "/") in a test run's Downloads folder, as another
-        // app leaves one; =-<name> deletes it (#1747). downloadsHide=<name>: Hide from Cra on the hover list's row of that name.
-        if let name = dict["downloadsFolderFile"] { DownloadsFolderWatcher.writeTestFile(named: name); return true }
+        // app leaves one; =-<name> deletes it (#1747); &in=desktop: on the Desktop of its throwaway home (`home`). downloadsHide=<name>: Hide from Cra on the hover list's row of that name.
+        if let name = dict["downloadsFolderFile"] { DownloadsFolderWatcher.writeTestFile(named: name, onDesktop: dict["in"] == "desktop"); return true }
         if let name = dict["downloadsHide"] {
             guard let row = DownloadHistory.shared.recent().first(where: { $0.name == name }) else {
                 CraLog.note("downloads hide \(name): no such row"); return true
@@ -675,6 +675,12 @@ extension AppDelegate {
         if let label = dict["pasteboardImage"], ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil {
             let size = NSImage(pasteboard: Self.pasteboard).map { "\(Int($0.size.width))x\(Int($0.size.height))" }
             CraLog.note("pasteboard image \(label): \(size ?? "none")")
+            return true
+        }
+        // pasteboardItems=<label>: "pasteboard items <label>: 1 files=a.png", how many things a paste gets, and the files.
+        if let label = dict["pasteboardItems"], ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil {
+            let files = Self.pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+            CraLog.note("pasteboard items \(label): \(Self.pasteboard.pasteboardItems?.count ?? 0) files=\(files.map(\.lastPathComponent).joined(separator: ","))")
             return true
         }
         // chromeToast=<label>: "Cra chrome toast <label>: none" or "showing <ToastId>", Chrome's own toast over a

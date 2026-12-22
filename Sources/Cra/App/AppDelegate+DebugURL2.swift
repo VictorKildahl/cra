@@ -217,6 +217,33 @@ extension AppDelegate {
             CraLog.note("library restore \(text): " + ((main.shell.sidebarHost as? SidebarView)?.debugLibraryRestore(text) ?? "no sidebar"))
             return true
         }
+        // mediaFiles=<label>: "media files <label>: a.png | b.mp4", what Library ▸ Media shows, newest first.
+        if let label = dict["mediaFiles"] {
+            let files = (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugMediaFiles ?? []
+            CraLog.note("media files \(label): \(files.map(\.name).joined(separator: " | "))")
+            return true
+        }
+        // mediaPreview=<name>: that Media tile clicked, its preview open.
+        if let name = dict["mediaPreview"] {
+            let shown = (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugMediaPreview(name) ?? false
+            CraLog.note("media preview \(name): \(shown ? "open" : "no such tile")")
+            return true
+        }
+        // libraryCopy=<name>&from=media|list: the Copy item of that file's menu, on its Media tile or its row in the
+        // downloads list (Library ▸ Downloads' rows have the same menu). Only onto a CRA_TEST_PASTEBOARD board.
+        if let name = dict["libraryCopy"], ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil {
+            var menu: NSMenu?
+            if dict["from"] == "media" {
+                menu = (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugMediaMenu(name)
+            } else if let row = DownloadHistory.shared.recent().first(where: { $0.name == name }) {
+                menu = NSMenu()
+                menu.map { DownloadRowMenu.fill($0, for: row) }
+            }
+            let item = menu?.items.firstIndex { $0.title.hasPrefix("Copy ") }
+            if let menu, let item { menu.performActionForItem(at: item) }
+            CraLog.note("library copy \(name): \(item.flatMap { menu?.items[$0].title } ?? "no such file")")
+            return true
+        }
         // libraryFilter=<chip>[&as=<label>]: Library ▸ Archived Tabs' Filter chip clicked (auto, manual, little, space:<id>);
         // cra.log says the chips picked and the rows shown (#2320).
         if let chip = dict["libraryFilter"] {

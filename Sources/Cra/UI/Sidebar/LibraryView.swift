@@ -86,6 +86,11 @@ final class LibraryView: NSView {
     /// Scenarios: see LibraryListView.debugRestore.
     func debugRestore(_ text: String) -> String { list.debugRestore(text) }
 
+    /// Scenarios: the Media grid's files, a tile's menu and its preview (LibraryListView).
+    var debugMediaFiles: [MediaLibrary.File] { list.debugMediaFiles }
+    func debugMediaMenu(_ name: String) -> NSMenu? { list.debugMediaMenu(name) }
+    func debugMediaPreview(_ name: String) -> Bool { list.debugMediaPreview(name) }
+
     /// Scenarios (#2320): see LibraryListView.debugFilterChip.
     func debugFilterChip(_ id: String) -> String { list.debugFilterChip(id) }
 
@@ -590,6 +595,23 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         return "closed=\(closed.joined(separator: ",")) places=\(places.joined(separator: ",")) rows=\(shown)"
     }
 
+    /// Scenarios: the files the Media grid shows, newest first.
+    var debugMediaFiles: [MediaLibrary.File] {
+        rows.flatMap { row -> [MediaLibrary.File] in if case .media(let files) = row { files } else { [] } }
+    }
+
+    /// Scenarios: a Media tile's menu, as its right-click opens it, or its preview, as a click opens it.
+    func debugMediaMenu(_ name: String) -> NSMenu? {
+        debugMediaFiles.first { $0.name == name }.map { MediaMenu.make(for: $0, store: store) }
+    }
+
+    func debugMediaPreview(_ name: String) -> Bool {
+        let files = debugMediaFiles
+        guard let window, let index = files.firstIndex(where: { $0.name == name }) else { return false }
+        MediaPreviewController.shared.show(files, at: index, from: nil, over: window) { nil }
+        return true
+    }
+
     /// Scenarios: the archived row whose address holds `text`, its Restore pressed as the button's click sends it.
     func debugRestore(_ text: String) -> String {
         guard let i = rows.firstIndex(where: { if case .archived(let e) = $0 { return e.item.tab?.url.contains(text) == true } else { return false } })
@@ -710,6 +732,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     private func reload(pageChanged: Bool = false) {
         var out: [Row] = []
         mediaCard?.isHidden = true
+        if page != .media || !store.settings.mediaLibraryEnabled { MediaScanner.shared.rest(mediaPage) }
         switch page {
         case .media:
             guard store.settings.mediaLibraryEnabled else {
