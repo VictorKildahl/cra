@@ -39,3 +39,12 @@ click toolbar-button captureWindow
 wait 1
 cra://debug?portraitCapture=closed
 expect-log portrait capture closed: shown=0
+# The bar appears under the pointer, which lies still where the button comes: no preview.
+cra://action/toggleDeveloperMode
+wait 2
+cra://action/toggleDeveloperMode
+wait 2
+cra://debug?toolbarButton=capture
+wait 1
+cra://debug?portraitCapture=still
+expect-log portrait capture still: shown=0

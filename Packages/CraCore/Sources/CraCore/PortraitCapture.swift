@@ -8,6 +8,11 @@ import Foundation
 /// open a popover (Arc's WindowScreenshotPopoverContent) with a preview, a watermark switch, the site's colour,
 /// a colour slider and the desktop wallpaper; its Capture in Portrait Mode button copies the image.
 public enum PortraitCapture {
+    /// Whether the pointer coming over the developer bar's button opens the preview: only when a hand moved it there. The
+    /// bar also appears under a pointer that lies still (Developer Mode turned on, a window brought up), and AppKit says
+    /// "entered" then too. `secondsSinceMove` is the time since the pointer last moved.
+    public static func opensOnHover(secondsSinceMove: Double) -> Bool { secondsSinceMove < 0.5 }
+
     /// What the page sits on (Arc's `portraitCaptureBackground`, remembered).
     public enum Background: Int, Sendable, CaseIterable {
         /// The site's colour as a gradient (Use Website Color).

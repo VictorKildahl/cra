@@ -42,7 +42,8 @@ final class PortraitCapturePopover: NSObject, NSPopoverDelegate {
             }
             return
         }
-        guard !isShown else { return }
+        guard !isShown, PortraitCapture.opensOnHover(
+            secondsSinceMove: CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .mouseMoved)) else { return }
         cancelHover()
         hoverButton = button
         previewDeadline = .now + .milliseconds(150)

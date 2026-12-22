@@ -79,4 +79,13 @@ struct PortraitCaptureTests {
         #expect(P.Popover.pageRect(for: CGSize(width: 1387, height: 917)).size == CGSize(width: 140, height: 92))
         #expect(P.Popover.pageRect(for: CGSize(width: 400, height: 900)).height == 96)
     }
+
+    /// The developer bar appearing under a pointer that lies still isn't a hover (#2359).
+    @Test
+    func onlyAPointerThatJustMovedOpensThePreview() {
+        #expect(P.opensOnHover(secondsSinceMove: 0))
+        #expect(P.opensOnHover(secondsSinceMove: 0.2))
+        #expect(!P.opensOnHover(secondsSinceMove: 0.5))
+        #expect(!P.opensOnHover(secondsSinceMove: 30))
+    }
 }
