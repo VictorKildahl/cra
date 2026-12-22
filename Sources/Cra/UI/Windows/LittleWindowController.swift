@@ -343,6 +343,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     var cardFading = false
     /// The size the window takes when the card opens a page: the one the user left it at, or the default.
     private let openSize: NSSize
+    /// The size Cra last gave the window, or the last one remembered, and the displays then (LittleWindowPlacement.remembers).
+    var placedSize: NSSize?
+    var placedDisplays: [NSRect] = []
+    var sizeSettles: DispatchWorkItem?
     /// The page's DevTools, docked in the page area as the browser window docks them in a pane
     /// (#348). ⌥⌘I opens and closes them (DevToolsToggle).
     var devTools = DevToolsToggle()
@@ -802,6 +806,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             .map { LittleWindowPlacement.Other(isPeek: $0.isPeek, isShown: $0.window?.isVisible == true) }
         window.setFrame(LittleWindowPlacement.frame(size: window.frame.size, screen: placementScreen.visibleFrame,
                                                     cascade: LittleWindowPlacement.cascade(others)), display: false)
+        notePlacedSize()
     }
 
     /// The screen a new Little Window opens on: the one under the pointer (in a test instance, its display).
@@ -921,6 +926,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         window.minSize = LittleMetrics.minSize
         let screen = window.screen ?? placementScreen
         window.setFrame(LittleCard.expanded(from: window.frame, to: openSize, in: screen.visibleFrame), display: true)
+        notePlacedSize()
         for w in pageWindows {
             w.ignoresMouseEvents = false
             w.contentView?.isHidden = false
