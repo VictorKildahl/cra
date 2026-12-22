@@ -996,15 +996,12 @@
 "Type a feature name or shortcut (like “Command E”)" = "輸入功能名稱或快捷鍵（例如「Command E」）";
 "Custom Shortcuts" = "自訂快捷鍵";
 "Change shortcuts for your favorite actions, and even choose whether Cra or a website takes priority." = "更改常用動作的快捷鍵，也可選擇由 Cra 或網站優先處理。";
-"This shortcut conflicts with another shortcut: " = "此快捷鍵與另一個快捷鍵衝突：";
-"This shortcut conflicts with other shortcuts: " = "此快捷鍵與其他快捷鍵衝突：";
+"%@ is already in use by “%@”" = "「%2$@」已在使用 %1$@";
 "Reset Shortcut to Default" = "將快捷鍵重設為預設值";
 "Reset All Shortcuts" = "重設所有快捷鍵";
 "Remove Shortcut" = "移除快捷鍵";
 "Extension Shortcuts…" = "延伸功能快捷鍵…";
 "Priority" = "優先順序";
-"Press keys…" = "請按下按鍵…";
-"Record Shortcut" = "錄製快捷鍵";
 "Change Shortcut" = "更改快捷鍵";
 "Click, then press the new shortcut. Esc cancels, ⌫ removes it." = "點按後按下新的快捷鍵。按 Esc 取消，按 ⌫ 移除。";
 "Switch to the %@. item in the sidebar. A split counts as one." = "切換至側邊欄的第 %@ 個項目。分割顯示計為一個。";

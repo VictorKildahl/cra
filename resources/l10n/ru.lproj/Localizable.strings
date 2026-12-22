@@ -253,6 +253,7 @@
 "This won’t affect the names of any of the Spaces associated with this Profile." = "Названия пространств, связанных с этим профилем, останутся прежними.";
 "Deleting this Profile will permanently remove any cookies, history, preferences, and logins that belong to it." = "Все файлы cookie, история, настройки и данные для входа этого профиля будут удалены без возможности восстановления.";
 "Delete Profile" = "Удалить профиль";
+"%@ is already in use by “%@”" = "%1$@ уже назначено команде «%2$@»";
 "Remove Shortcut" = "Удалить сочетание клавиш";
 "Create a new tab." = "Создать вкладку.";
 "Open a new window." = "Открыть новое окно.";
@@ -470,8 +471,6 @@
 "Reset All Shortcuts" = "Сбросить все сочетания клавиш";
 "Extension Shortcuts…" = "Сочетания клавиш расширений…";
 "Priority" = "Приоритет";
-"Press keys…" = "Нажмите клавиши…";
-"Record Shortcut" = "Записать сочетание";
 "Change Shortcut" = "Изменить сочетание";
 "Click, then press the new shortcut. Esc cancels, ⌫ removes it." = "Нажмите здесь и введите новое сочетание. Esc отменяет ввод, ⌫ удаляет сочетание.";
 "Switch to the %@. item in the sidebar. A split counts as one." = "Перейти к элементу № %@ на боковой панели. Вкладки в режиме параллельного просмотра считаются одним элементом.";
@@ -526,8 +525,6 @@
 "When shortcuts conflict, Cra wins." = "Если сочетания клавиш совпадают, выполняется команда Cra.";
 "Press this shortcut once to use the website’s shortcut. Press it twice to use Cra’s shortcut." = "Нажмите сочетание один раз для команды сайта или дважды для команды Cra.";
 "When shortcuts conflict, the website wins." = "Если сочетания клавиш совпадают, выполняется команда сайта.";
-"This shortcut conflicts with another shortcut: %@" = "Это сочетание клавиш уже назначено команде «%@»";
-"This shortcut conflicts with other shortcuts: %@" = "Это сочетание клавиш уже назначено командам: %@";
 
 /* Пространства, папки и боковая панель */
 "Delete your “%@” Space?" = "Удалить пространство «%@»?";
