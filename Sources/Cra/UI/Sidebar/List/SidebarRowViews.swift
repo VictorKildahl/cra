@@ -2903,6 +2903,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             let fh = f.intrinsicContentSize.height
             f.frame = NSRect(x: x - SidebarText.inset, y: (h - fh) / 2, width: max(0, bounds.width - 6 - x + SidebarText.inset), height: fh)
         }
+        responsiveTitleX = x
         refreshResponsiveTitle()  // Responsive tab titles: the title's width is known only now.
         layoutFocusRing()
         sharedRing?.frame = fillRect
@@ -2910,17 +2911,16 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         refreshRegion()
     }
 
-    // Responsive tab titles: the title's width with the pointer off the row.
-    private var responsiveWidth: CGFloat = 0
+    // Responsive tab titles: where the name starts, from the last layout.
+    private var responsiveTitleX: CGFloat = 0
 
     /// Responsive tab titles: the model's shorter title when the page's title does not fit the row
     /// (ResponsiveTitles). With the switch off or no model, a tab with a name of its own, and a row in rename keep their
-    /// title (TabRowModel.responsiveTitle). On hover the close button takes 24 pt: the row keeps its resting width, so a
-    /// hover never swaps the title.
+    /// title (TabRowModel.responsiveTitle). On hover the close button takes 24 pt, so the width is the resting one, from
+    /// the row's own bounds: a hover never swaps the title, and a row under the pointer follows a resize.
     private func refreshResponsiveTitle() {
         guard let m = model, let font = titleLabel.font else { return }
-        if !isHovered || responsiveWidth <= 0 { responsiveWidth = titleLabel.frame.width - 2 * SidebarText.inset }
-        let width = responsiveWidth
+        let width = TabRowTrailing.layout(rowWidth: bounds.width, textX: responsiveTitleX, controls: []).textWidth
         guard m.responsiveTitle, width > 0 else {
             ResponsiveTitles.shared.forget(self)
             if titleLabel.stringValue != m.title { titleLabel.stringValue = m.title }
