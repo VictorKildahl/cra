@@ -14,8 +14,13 @@ enum BehindWindowCaptureTests {
     static func main() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        everySettingIsTheOneAppKitGivesItsOwnLayer()
-        theFiltersAreTheMaterials()
+        if appKit != nil {
+            everySettingIsTheOneAppKitGivesItsOwnLayer()
+            theFiltersAreTheMaterials()
+        } else {
+            print("AppKit makes no capture layer on this Mac (GitHub's runners): compared with the values recorded from its own")
+        }
+        theLayerHasTheRecordedValues()
         print(failures == 0 ? "behind-window capture: all passed" : "behind-window capture: \(failures) failed")
         exit(failures == 0 ? 0 : 1)
     }
@@ -68,16 +73,30 @@ enum BehindWindowCaptureTests {
         check(theirs == ours, "every setting is AppKit's")
     }
 
-    static func theFiltersAreTheMaterials() {
-        func read(_ layer: CALayer?) -> [String] {
-            (layer?.filters ?? []).compactMap { $0 as? NSObject }.map { filter in
-                let inputs = ["inputRadius", "inputNormalizeEdges", "inputAmount"].filter {
-                    (filter.value(forKey: "inputKeys") as? [String])?.contains($0) == true
-                }
-                return ([filter.value(forKey: "type").map { "\($0)" } ?? "?"] + inputs.map { "\($0)=\(filter.value(forKey: $0) ?? "nil")" })
-                    .joined(separator: " ")
-            }
+    /// What AppKit's own layer had on macOS 26.7.3, for the settings Cra makes: the check a Mac without that layer can do.
+    static func theLayerHasTheRecordedValues() {
+        guard let cra = BehindWindowCapture.makeLayer() else { return check(false, "Cra makes its layer") }
+        let recorded = ["allowsGroupBlending": "0", "allowsSubstituteColor": "1", "scale": "0.125", "windowServerAware": "1",
+                        "groupName": "NSCGSWindowBehindWindowCaptureBackdropGroup", "groupNamespace": "hostingNamespacedContext"]
+        let ours = settings(of: cra)
+        for (name, value) in recorded.sorted(by: { $0.key < $1.key }) {
+            check(ours[name] == value, "\(name) is \(ours[name] ?? "missing"), recorded \(value)")
         }
+        let filters = ["sdrNormalize", "gaussianBlur inputRadius=30 inputNormalizeEdges=1", "colorSaturate inputAmount=1.6"]
+        check(read(cra) == filters, "the filters are the recorded ones: \(read(cra))")
+    }
+
+    static func read(_ layer: CALayer?) -> [String] {
+        (layer?.filters ?? []).compactMap { $0 as? NSObject }.map { filter in
+            let inputs = ["inputRadius", "inputNormalizeEdges", "inputAmount"].filter {
+                (filter.value(forKey: "inputKeys") as? [String])?.contains($0) == true
+            }
+            return ([filter.value(forKey: "type").map { "\($0)" } ?? "?"] + inputs.map { "\($0)=\(filter.value(forKey: $0) ?? "nil")" })
+                .joined(separator: " ")
+        }
+    }
+
+    static func theFiltersAreTheMaterials() {
         let theirs = read(appKit), ours = read(BehindWindowCapture.makeLayer())
         check(!theirs.isEmpty && theirs == ours, "the filters are the material's: \(ours) and \(theirs)")
     }
