@@ -31,9 +31,11 @@
 #include "cra/profile_prefs.h"
 #include "cra/sidebar_bookmarks.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -2408,12 +2410,23 @@ void CDPDeliver(NSData* chunk) {
   message[@"error"] ? done(nil, json) : done(json, nil);
 }
 
+// Free, or on /dev/null: Cra holds 3 and 4 there from its first line until the pipe goes over them (dup2 swaps in one
+// step), so a file another thread opens meanwhile can't get one (crash-launch-pipe-race).
+bool CDPPipeCanUse(int fd) {
+  struct stat there;
+  if (fstat(fd, &there) != 0) {
+    return errno == EBADF;
+  }
+  struct stat null;
+  return S_ISCHR(there.st_mode) && stat("/dev/null", &null) == 0 && there.st_rdev == null.st_rdev;
+}
+
 // Makes the pipe pair on fds 3 and 4. False (and no pipe) when either is in use.
 bool CDPPipeSetUp() {
   if (g_cdp_write_fd >= 0) {
     return true;
   }
-  if (fcntl(3, F_GETFD) != -1 || fcntl(4, F_GETFD) != -1) {
+  if (!CDPPipeCanUse(3) || !CDPPipeCanUse(4)) {
     return false;
   }
   int to_chrome[2];
@@ -5350,6 +5363,9 @@ class HeldTaskRunner : public base::TaskRunner {
   return g_live_browsers;
 }
 
++ (BOOL)takesHeldPipeDescriptors {
+  return YES;
+}
 + (BOOL)anotherInstanceWasNotified {
   return g_exit_code == CHROME_RESULT_CODE_NORMAL_EXIT_PROCESS_NOTIFIED;
 }
