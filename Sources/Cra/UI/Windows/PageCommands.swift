@@ -147,7 +147,7 @@ enum PageCommands {
                 if let deadline {
                     try? await Task.sleep(until: deadline, clock: .continuous)
                     guard PortraitCapturePopover.shared.deadline(for: anchor?.view) == deadline,
-                          anchor?.view.window === window, window.isKeyWindow == true, host.commandBrowser === b else { return }
+                          anchor?.view.window === window, PortraitCapturePopover.takesHover(window), host.commandBrowser === b else { return }
                 }
                 PortraitCapturePopover.shared.show(relativeTo: place.rect, of: place.view, edge: place.edge, source: source) { [weak host] png, size in
                     guard let host else { return }

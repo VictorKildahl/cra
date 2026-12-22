@@ -13,7 +13,8 @@ cra://debug?activate=1
 wait 1
 cra://debug?toolbarButton=capture
 expect-log toolbar button point: [0-9]+ [0-9]+
-click page-top move
+# Clicked in the page first, as while you work in it: the page's own window has the keyboard then.
+click page-top
 wait 0.5
 cra://debug?portraitCapture=none
 expect-log portrait capture none: shown=0

@@ -48,10 +48,17 @@ final class PortraitCapturePopover: NSObject, NSPopoverDelegate {
         previewDeadline = .now + .milliseconds(150)
         hoverTask = Task { [weak button] in
             try? await Task.sleep(for: .milliseconds(65))
-            guard !Task.isCancelled, let button, button.window?.isKeyWindow == true,
+            guard !Task.isCancelled, let button, Self.takesHover(button.window),
                   !button.isHiddenOrHasHiddenAncestor, NSEvent.pressedMouseButtons == 0, !isShown else { return }
             button.action()
         }
+    }
+
+    /// Cra's window is the one in use. After a click in a Chromium page the page's own window has the keyboard, and the
+    /// browser window is only the main one.
+    static func takesHover(_ window: NSWindow?) -> Bool {
+        guard let window, NSApp.isActive else { return false }
+        return window.isKeyWindow || window.isMainWindow
     }
 
     private func checkExit() {
