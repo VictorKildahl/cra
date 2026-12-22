@@ -19,5 +19,6 @@
     "default"
   ],
   "showsWork" : false,
+  "showsWorkBehind" : false,
   "sidebarMark" : "none"
 }
