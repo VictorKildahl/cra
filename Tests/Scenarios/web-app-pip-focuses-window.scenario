@@ -1,7 +1,7 @@
 # promise: #1914
 # A web app's picture in picture widget asks for the app's window (window.focus() on its opener). The app's menu came up
 # but its window stayed behind Cra's: page-activate.patch answered for every window, web apps' own too, and Chrome never
-# brought it forward. Fails on engines up to 159.0.8154.113-9.
+# brought it forward. Fails on engines up to 159.0.8154.113-11.
 requires screen
 home
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
