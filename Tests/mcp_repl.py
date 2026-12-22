@@ -984,6 +984,30 @@ def run_regressions(cra: CraInstance, base_url: str, station: StationState):
         {"rc": eof_proc.returncode, "replies": eof_replies, "stderr": eof_proc.stderr.decode(errors="replace")},
     )
 
+    # 9b. The same half-close is how an agent that crashed looks: its script may finish reading, but not go on clicking.
+    piped_click = json.loads(json.dumps(piped_msgs))
+    piped_click[-1]["params"]["arguments"]["code"] = (
+        f"const t = await cra.tab_open({{ url: {json.dumps(base_url + '/repl-home')}, windowless: true }}); "
+        "await cra.sleep(300); "
+        "const r = await cra.callRaw('page_click', { tabId: t.tabId, selector: 'body' }); "
+        "return { clicked: r.ok, tabs: (await cra.tabs_list()) !== null };"
+    )
+    click_proc = subprocess.run(
+        [str(cra.executable), "--mcp", str(cra.socket_path)],
+        input=b"".join(json.dumps(m).encode("utf-8") + b"\n" for m in piped_click),
+        capture_output=True,
+        timeout=40,
+    )
+    click_replies = [json.loads(line) for line in click_proc.stdout.splitlines() if line.strip()]
+    click_call = next((r for r in click_replies if r.get("id") == 2), None)
+    check(
+        "a script stops clicking once its client has closed its side",
+        click_call is not None
+        and not click_call.get("result", {}).get("isError", True)
+        and json.loads(click_call["result"]["content"][0]["text"])["value"] == {"clicked": False, "tabs": True},
+        {"replies": click_replies, "stderr": click_proc.stderr.decode(errors="replace")},
+    )
+
     # 10. `cra` CLI --json and plain-text safety notice visibility
     cli_json = subprocess.run(
         [str(cra.executable), "--cli", "--json", "browser_repl", "code=return { cli: 'ok', n: 7 };"],

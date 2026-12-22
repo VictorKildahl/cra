@@ -223,7 +223,11 @@ extension MCPServer {
     /// Approve local agents without a confirmation prompt (Settings ▸ AI ▸ Agents).
     var approvesAgents: Bool {
         get { settings.approvesAgents }
-        set { settings.approvesAgents = newValue }
+        set {
+            settings.approvesAgents = newValue
+            // Every other call asks again; a script that's running wouldn't.
+            if !newValue { revokeReplPermissions(reason: "Approving local agents without asking was turned off.") }
+        }
     }
 
     /// How long the pill, the cursor and the row's face stay after an agent's last step
@@ -1375,7 +1379,7 @@ extension MCPServer {
                 _ = await BrowserHeadersService.shared.syncSessionRules(failingOwner: owner)
             }
             guard cdp.canContinue() else {
-                reject(.pageUnavailable, "Request was cancelled before running.")
+                reject(.pageUnavailable, "Operation cancelled: tab, connection or server changed.")
                 return
             }
             var resolvingRef: String?

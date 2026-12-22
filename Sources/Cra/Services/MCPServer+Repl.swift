@@ -310,6 +310,9 @@ extension MCPServer {
         let innerCanContinue: () -> Bool = { [weak self, weak run] in
             guard let self, let run else { return false }
             if isHeaderSet && run.headerOverridesAborted { return false }
+            // As outside a script: input stops once its client has closed its side, which is how an agent that crashed
+            // looks (`Cra --mcp` waits on for the answer). Reads and sleeps still finish for a piped call.
+            if run.clientID >= 0, MCPProtocol.requiresOpenPeer(request.tool), !MCPConnection.peerIsOpen(run.clientID) { return false }
             return self.isReplRunAlive(run)
         }
 
@@ -334,7 +337,6 @@ extension MCPServer {
                 self.removeReplRunIfFinishedAndDrained(run.id)
             }
 
-            let isError = mcpResult["isError"] as? Bool == true
             let structured = mcpResult["structuredContent"] as? [String: Any]
 
             self.syncHeaderNotices(for: run)
@@ -345,19 +347,8 @@ extension MCPServer {
             }
 
             if !run.finalized {
-                if isError {
-                    let inputStatus = (structured?["input"] as? [String: Any])?["status"] as? String
-                    let errCode = (structured?["error"] as? [String: Any])?["code"] as? String
-                    if inputStatus == "unknown" {
-                        run.ledger.recordCallUnknown(id: request.id, reason: "input_unknown")
-                    } else if errCode == "timed_out" && MCPReplPolicy.isMutating(tool: request.tool, arguments: request.arguments) {
-                        run.ledger.recordCallUnknown(id: request.id, reason: "timed_out")
-                    } else {
-                        run.ledger.recordCallFinish(id: request.id, succeeded: false)
-                    }
-                } else {
-                    run.ledger.recordCallFinish(id: request.id, succeeded: true)
-                }
+                run.ledger.recordCallResult(id: request.id, tool: request.tool, arguments: request.arguments,
+                                            result: mcpResult, runIsAlive: self.isReplRunAlive(run))
             }
 
             respond(Self.subcallResponse(from: mcpResult))

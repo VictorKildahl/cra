@@ -31,6 +31,7 @@ struct MCPReplHostTests {
         try testHelpAllowlistFiltering()
         try testExplicitTabLifecycleAndNoWithTab()
         try testBidirectionalLargePayloadNonDeadlock()
+        try testOversizedCallResultFailsOnlyThatCall()
         try testConsoleBoundsAndSleepAndCommitRace()
         try testImmediateReleaseOnExitDoesNotTrapSuspendedWriteSource()
         try testPrototypeAndGlobalTamperingHardening()
@@ -707,6 +708,23 @@ struct MCPReplHostTests {
     }
 
     // MARK: - 17. Bidirectional large-payload non-deadlock
+
+    /// A result over the pipe's 1 MiB line fails its call, and the script goes on.
+    private static func testOversizedCallResultFailsOnlyThatCall() throws {
+        let res = try runScript(
+            code: """
+            let code = null;
+            try { await cra.page_screenshot({ tabId: "t" }); } catch (e) { code = e.code; }
+            const tabs = await cra.tabs_list();
+            return { code, tabs: tabs.n };
+            """
+        ) { req, done in
+            done(.success(req.tool == "tabs_list" ? ["n": 2] : ["data": String(repeating: "x", count: 1_200_000)]))
+        }
+        precondition(res.outcome.reason == .completed, "\(res.outcome.reason)")
+        let value = res.outcome.value as? [String: Any]
+        precondition(value?["code"] as? String == "result_too_large" && value?["tabs"] as? Int == 2)
+    }
 
     private static func testBidirectionalLargePayloadNonDeadlock() throws {
         // 4 concurrent calls each sending ~200 KiB request AND receiving ~200 KiB response simultaneously

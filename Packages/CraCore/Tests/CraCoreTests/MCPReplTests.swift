@@ -532,6 +532,55 @@ struct MCPReplTests {
         #expect(notice?.contains("2 call(s) had unknown outcome") == true)
     }
 
+    /// A script that times out stops counting as running before its reply is written, so a page_wait or page_navigate in
+    /// flight can give up in between. It failed because the run ended, which says nothing about the page.
+    @Test func aCallCutOffByTheRunsEndHasAnUnknownOutcome() {
+        var ledger = MCPReplLedger()
+        ledger.recordCallStart(id: 1, tool: "page_navigate", arguments: ["tabId": "t1", "url": "https://example.com"])
+        let cancelled: [String: Any] = ["isError": true, "structuredContent": ["error": ["code": "page_unavailable"]]]
+        ledger.recordCallResult(id: 1, tool: "page_navigate", arguments: ["tabId": "t1"], result: cancelled, runIsAlive: false)
+        ledger.markInFlightUnknown(reason: "timed_out")
+        #expect(ledger.unknownOutcomes.map(\.reason) == ["timed_out"])
+        #expect(ledger.sideEffects == .unknown && ledger.failedCalls == 0)
+        #expect(ledger.plainTextSafetyNotice()?.contains("1 call(s) had unknown outcome [page_navigate(timed_out)]") == true)
+    }
+
+    @Test func aCallsOwnAnswerDecidesItsOutcome() {
+        func ledger(_ tool: String, _ result: [String: Any], runIsAlive: Bool) -> MCPReplLedger {
+            var ledger = MCPReplLedger()
+            ledger.recordCallStart(id: 1, tool: tool, arguments: [:])
+            ledger.recordCallResult(id: 1, tool: tool, arguments: [:], result: result, runIsAlive: runIsAlive)
+            return ledger
+        }
+        func input(_ status: String) -> [String: Any] { ["isError": true, "structuredContent": ["input": ["status": status]]] }
+        let gone: [String: Any] = ["isError": true, "structuredContent": ["error": ["code": "page_unavailable"]]]
+        let late: [String: Any] = ["isError": true, "structuredContent": ["error": ["code": "timed_out"]]]
+        // While the script runs, an error is a failure.
+        #expect(ledger("page_wait", gone, runIsAlive: true).failedCalls == 1)
+        // Input that never reached the page is a known failure, also as the run ends.
+        #expect(ledger("page_click", input("not_dispatched"), runIsAlive: false).failedCalls == 1)
+        #expect(ledger("page_click", input("unknown"), runIsAlive: true).unknownOutcomes.map(\.reason) == ["input_unknown"])
+        #expect(ledger("page_navigate", late, runIsAlive: true).unknownOutcomes.map(\.reason) == ["timed_out"])
+        #expect(ledger("page_read", late, runIsAlive: true).failedCalls == 1)
+        // A call that answered in time worked, whatever happened to the run after it.
+        #expect(ledger("page_navigate", ["isError": false], runIsAlive: false).completedCalls == 1)
+    }
+
+    /// Scripts that keep nothing in `state` don't use up the 32 sessions Cra keeps state for.
+    @Test func emptyStateKeepsNoSlot() {
+        var store = MCPReplStateStore()
+        let owner = UUID()
+        func commit(_ json: String) -> Bool {
+            let epoch = store.epoch(for: owner)
+            _ = store.reserveSlot(for: owner)
+            return store.commit(owner: owner, stateData: Data(json.utf8), expectedPermissionEpoch: epoch.permission, expectedOwnerEpoch: epoch.owner)
+        }
+        #expect(commit("{}") && store.liveOwnerCount == 0 && store.reservedOwnerCount == 0)
+        #expect(commit(#"{"tab":"a"}"#) && store.liveOwnerCount == 1)
+        #expect(commit("{}") && store.liveOwnerCount == 0, "a script that empties it gives the slot back")
+        #expect(store.stateObject(for: owner).isEmpty)
+    }
+
     @Test func safetySummaryStrictlyEnforces4KiBCapAndOverflowPreservesSummaryUnder8KiB() throws {
         var ledger = MCPReplLedger()
         // Stuff every bounded collection past its cap with worst-case strings and control chars.
@@ -1138,12 +1187,53 @@ struct MCPReplTests {
             #expect(reaped.wait(timeout: .now() + 10) == .success)
         }
 
-        // 3. Outbound queue overflow (> 2 MiB queued while child stops reading stdin).
+        // 3. Results that overflow the 2 MiB queue while the child isn't reading fail their own calls, not the run.
+        do {
+            let body = """
+            import json, os, sys, time
+            _ = sys.stdin.readline()
+            for i in range(1, 5):
+                sys.stdout.write(json.dumps({"type": "call", "id": i, "tool": "tabs_list", "arguments": {}}) + "\\n")
+            sys.stdout.flush()
+            while not os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "answered")):
+                time.sleep(0.02)
+            replies = [json.loads(sys.stdin.readline()) for _ in range(4)]
+            value = [r["error"]["code"] if not r["ok"] else "ok" for r in replies]
+            sys.stdout.write(json.dumps({"type": "result", "hasValue": True, "value": value, "state": {}}) + "\\n")
+            sys.stdout.flush()
+            """
+            let (dir, script) = try Self.writeFakeHelperScript(body)
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let sem = DispatchSemaphore(value: 0)
+            let reaped = DispatchSemaphore(value: 0)
+            let box = LockedBox<MCPReplRunOutcome?>(nil)
+            let answered = LockedBox(0)
+            let bigBlob = String(repeating: "B", count: 800_000)
+            let proc = MCPReplProcess(
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: 10_000),
+                onSubcall: { _, reply in
+                    reply(.success(["blob": bigBlob]))
+                    guard answered.withLock({ $0 += 1; return $0 }) == 4 else { return }
+                    try? Data().write(to: dir.appendingPathComponent("answered"))
+                },
+                onTerminal: { o in box.withLock { $0 = o }; sem.signal() },
+                onReaped: { reaped.signal() }
+            )
+            try proc.start()
+            #expect(sem.wait(timeout: .now() + 10) == .success)
+            #expect(box.withLock { $0 }?.reason == .completed)
+            #expect(box.withLock { $0 }?.value as? [String] == ["ok", "ok", "result_too_large", "result_too_large"])
+            #expect(proc.tryBeginCommit())
+            proc.finishCommit()
+            #expect(reaped.wait(timeout: .now() + 10) == .success)
+        }
+
+        // 3b. A child that keeps calling and never reads still can't grow the queue: the run ends at 2 MiB.
         do {
             let body = """
             import json, sys, time
             _ = sys.stdin.readline()
-            for i in range(1, 5):
+            for i in range(1, 4001):
                 sys.stdout.write(json.dumps({"type": "call", "id": i, "tool": "tabs_list", "arguments": {}}) + "\\n")
             sys.stdout.flush()
             time.sleep(10)
@@ -1153,10 +1243,10 @@ struct MCPReplTests {
             let sem = DispatchSemaphore(value: 0)
             let reaped = DispatchSemaphore(value: 0)
             let box = LockedBox<MCPReplRunOutcome?>(nil)
-            let bigBlob = String(repeating: "B", count: 800_000)
+            let bigBlob = String(repeating: "B", count: 1_015_000)
             let proc = MCPReplProcess(
                 configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: 10_000),
-                onSubcall: { _, reply in reply(.success(["blob": bigBlob])) },
+                onSubcall: { request, reply in reply(.success(["blob": request.id <= 2 ? bigBlob : "b"])) },
                 onTerminal: { o in box.withLock { $0 = o }; sem.signal() },
                 onReaped: { reaped.signal() }
             )

@@ -1030,8 +1030,27 @@ public final class MCPReplProcess: @unchecked Sendable {
                 }
                 payload["error"] = errObj
             }
-            self.enqueueJSONOnIOQueue(payload)
+            self.enqueueCallResultOnIOQueue(payload, id: id)
         }
+    }
+
+    /// A result the pipe can't carry (a large screenshot, or several at once) fails that call, which the script can catch.
+    /// The steps before it have already happened, so it doesn't end the run.
+    private func enqueueCallResultOnIOQueue(_ payload: [String: Any], id: Int) {
+        guard JSONSerialization.isValidJSONObject(payload),
+              let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]) else {
+            cancel(reason: .protocolError("Failed to encode outbound REPL IPC message."))
+            return
+        }
+        if MCPReplLimits.carriesCallResult(bytes: data.count + 1, queued: queuedWriteBytes) {
+            enqueueRawFrameOnIOQueue(data + Data([0x0A]))
+            return
+        }
+        enqueueJSONOnIOQueue([
+            "type": "call_result", "id": id, "ok": false,
+            "error": ["code": "result_too_large",
+                      "message": "The result is too large for browser_repl. The call itself ran. Ask for less, or fewer at once."],
+        ])
     }
 
     private func handleSleepMessageOnIOQueue(_ message: [String: Any]) {

@@ -93,6 +93,13 @@ public enum MCPReplLimits {
 
     public static let maxIPCLineBytes = 1_048_576
     public static let maxOutboundQueueBytes = 2_097_152
+    /// Kept free in the queue for the short messages that say a call failed.
+    static let queueReserveBytes = 65_536
+
+    /// Whether a call's result fits one line to the helper and the queue in front of it.
+    static func carriesCallResult(bytes: Int, queued: Int) -> Bool {
+        bytes <= maxIPCLineBytes && queued + bytes <= maxOutboundQueueBytes - queueReserveBytes
+    }
     public static let maxCumulativeIPCBytes = 8_388_608
     public static let sampledFootprintThresholdBytes: UInt64 = 128 * 1024 * 1024
     public static let watchdogIntervalMs = 100
@@ -434,7 +441,8 @@ public struct MCPReplStateStore: Sendable {
               ) == nil else {
             return false
         }
-        states[owner] = stateData
+        // An empty state is no state: it keeps no slot from the sessions that do keep something.
+        states[owner] = (parsed as? [String: Any])?.isEmpty == true ? nil : stateData
         reservedOwners.remove(owner)
         return true
     }
@@ -658,6 +666,25 @@ public struct MCPReplLedger: Sendable {
         if let index = activeCalls.firstIndex(where: { $0.id == id }) {
             let call = activeCalls.remove(at: index)
             recordUnknownOutcome(tool: call.tool, reason: reason)
+        }
+    }
+
+    /// What a call's answer says about it. One that fails because the run ended (`runIsAlive` false) stays in flight, and
+    /// `markInFlightUnknown` counts it as unknown: it may have reached the page before it gave up.
+    public mutating func recordCallResult(id: Int, tool: String, arguments: [String: Any], result: [String: Any], runIsAlive: Bool) {
+        guard result["isError"] as? Bool == true else {
+            recordCallFinish(id: id, succeeded: true)
+            return
+        }
+        let structured = result["structuredContent"] as? [String: Any]
+        let input = (structured?["input"] as? [String: Any])?["status"] as? String
+        let code = (structured?["error"] as? [String: Any])?["code"] as? String
+        if input == "unknown" {
+            recordCallUnknown(id: id, reason: "input_unknown")
+        } else if code == "timed_out" && MCPReplPolicy.isMutating(tool: tool, arguments: arguments) {
+            recordCallUnknown(id: id, reason: "timed_out")
+        } else if runIsAlive || input != nil {
+            recordCallFinish(id: id, succeeded: false)
         }
     }
 

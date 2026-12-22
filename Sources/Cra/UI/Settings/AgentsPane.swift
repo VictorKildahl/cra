@@ -142,7 +142,7 @@ struct AgentsPane: View {
             }
             SettingsCardDivider()
             SettingsSwitchRow("Let agents automate multiple browser actions",
-                              detail: "Agents can run scripts that combine permitted actions, including opening tabs, filling forms, and saving files.",
+                              detail: "One script can open tabs, fill in forms and save files.",
                               isOn: Binding(get: { server.allowsRepl }, set: { server.allowsRepl = $0 }), enabled: on) {
                 replArt
             }

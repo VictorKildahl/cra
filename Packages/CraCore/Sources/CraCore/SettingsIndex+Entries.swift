@@ -179,7 +179,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .ai, page: .agents, section: "", title: "Command line", detail: "", marked: true),
         SettingsEntry(tab: .ai, page: .agents, section: "", title: "What agents may do", detail: "", marked: true),
         SettingsEntry(tab: .ai, page: .agents, section: "What agents may do", title: "Let agents run JavaScript in pages", detail: "Scripts can read pages, passwords, network bodies, headers and mocks.", marked: true),
-        SettingsEntry(tab: .ai, page: .agents, section: "What agents may do", title: "Let agents automate multiple browser actions", detail: "Agents can run scripts that combine permitted actions, including opening tabs, filling forms, and saving files.", marked: true),
+        SettingsEntry(tab: .ai, page: .agents, section: "What agents may do", title: "Let agents automate multiple browser actions", detail: "One script can open tabs, fill in forms and save files.", marked: true),
         SettingsEntry(tab: .ai, page: .agents, section: "What agents may do", title: "Let agents read your history", detail: "Agents can search your history, not only open tabs.", marked: true),
         SettingsEntry(tab: .ai, page: .agents, section: "What agents may do", title: "Approve local agents without asking", detail: "Any program on this Mac can use Cra right away, without asking you first.", marked: true),
         SettingsEntry(tab: .ai, page: .agents, section: "What agents may do", title: "Keep an agent on screen for", detail: "How long the agent’s cursor and face stay after its last step.", marked: true),
