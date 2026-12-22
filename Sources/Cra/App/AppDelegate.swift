@@ -887,8 +887,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         MCPServer.shared.reclaimRunawayAgentTab(id)
     }
 
-    /// "Force tabs out of memory when the Mac is short of memory" (GitHub #153): while macOS
-    /// reports memory pressure, the pages hidden longest close, a few per sweep, until it doesn't.
+    /// "Free memory when the Mac runs short" (GitHub #153): while macOS
+    /// reports the shortage set there, the pages hidden longest close, a few per sweep, until it doesn't.
     func sweepForMemoryPressure(_ pressure: PerfSystemSample.Pressure) {
         // Caches that come back on their own (the switcher's thumbnails of hidden tabs, decoded favicons beyond the
         // last 64, cached drawn shadow tiles, the command bar's search index) go only at critical pressure: macOS
@@ -902,9 +902,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             SparePages.shared.dropAll()
         }
         let now = composition.clock.now
-        // Follow the same tabSleepOnMemoryPressure switch and 5-minute idle threshold as user tabs.
+        // An agent's tab closes for good rather than sleeps, so it goes only at "Running low", which someone chose.
         MCPServer.shared.sweepForMemoryPressure(agentPressure(pressure), enabled: store.settings.tabSleepOnMemoryPressure, now: now)
-        guard TabSleepPolicy.sweepsForPressure(pressure, enabled: store.settings.tabSleepOnMemoryPressure,
+        guard TabSleepPolicy.sweepsForPressure(pressure, enabled: store.settings.tabsSleep(under: pressure),
                                                lastSweep: lastPressureSweep, lastLevel: lastPressureSweepLevel, now: now) else { return }
         lastPressureSweep = now
         lastPressureSweepLevel = pressure

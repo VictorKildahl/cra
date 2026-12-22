@@ -311,6 +311,10 @@ on its own timer).
   a closed tab's back and forward list and its file's encoder (`PageHistoryStore.closed`), a removed item's change
   counter (`ItemTable`), and the Library's, the downloads' and the players' pictures, which had no limit.
 - Sleeping tabs ask Chromium to hand memory back as closed ones do, and critical memory pressure drops spare pages.
+- **Tabs sleep while macOS is critically short of memory** (`AppSettings.tabSleepAtCriticalMemory`, on by default):
+  memory follows the loaded tabs, and none slept while macOS was out of it. The pages out of sight longest go, never one
+  left in the last 5 minutes; Settings ▸ System ▸ Memory can start at the first warning, or never. An agent's tab closes
+  for good, so it goes only at the first.
 
 Tried and left out, no difference: macOS grouping Chromium's timers (`AlignWakeUps` with `TimerSlackMac`; idle CPU and
 wakeups at 1 and 12 tabs, against a control run with a switch that changes nothing) and compressing page strings
