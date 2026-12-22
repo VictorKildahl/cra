@@ -1,0 +1,77 @@
+# promise: web-tab-permission-space-switch
+# A favorite's permission prompt goes with its tab (X DM, 22 Dec 2026: Gmail's "wants to open a kind of link" card stayed
+# over every space and neither button took it down; the reporter saw it over their Gmail tab, not over a Peek). By its
+# place, 24 pt under the window's top and far in from the page's left edge, the card in their picture was a Peek's
+# (peek-permission-card); a tab whose address field shows asks in the popover. This pins the same request in the tab itself, in both forms: the
+# popover from the address field, and the card over the page while the sidebar is hidden. Another space takes the prompt
+# down, its own space brings it back, both buttons take it down for good, and one the page drops while it is still
+# coming up leaves nothing on screen. appWindows reads every window on screen, so one nobody knows of any more shows too.
+budget rss=1000 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}]}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/features.html?n=mail
+expect-log GET /features.html\?n=mail
+wait 2
+cra://action/favoriteTab
+wait 1
+
+# The popover from the address field.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"protocolHandler()","userGesture":true}
+expect-log permission popover: Allow 127\.0\.0\.1:[0-9]+ to open a kind of link, like email or calendar links\?$
+wait 1
+cra://debug?appWindows=asked
+expect-log app window asked: _NSPopoverWindow
+cra://action/nextSpace
+expect-log permission: 127\.0\.0\.1 wants .* → waits for its tab again
+until-log cra://debug?currentSpace=away&settled=1 current space away: Work .*settled=true
+cra://debug?appWindows=away
+expect-log app windows away: done
+reject-log app window away: .*(Popover|PermissionCard)
+cra://action/previousSpace
+expect-log permission: 127\.0\.0\.1 wants .* → asks now
+wait 2
+cra://debug?appWindows=back
+expect-log app window back: _NSPopoverWindow
+cra://debug?permissionCard=Not%20Now
+expect-log permission card: popover: .*calendar links\? .*; pressed Not Now
+wait 1
+cra://debug?appWindows=answered
+expect-log app windows answered: done
+reject-log app window answered: .*(Popover|PermissionCard)
+
+# Dropped by the page while the popover is still coming up.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(Notification.requestPermission(),setTimeout(()=>location.reload(),60),'asked and gone')","userGesture":true}
+expect-log permission: 127\.0\.0\.1 notifications: withdrawn by the page
+wait 2
+cra://debug?appWindows=dropped
+expect-log app windows dropped: done
+reject-log app window dropped: .*(Popover|PermissionCard)
+
+# The card over the page, with the sidebar hidden.
+cra://action/toggleSidebar
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(Notification.requestPermission().then(a=>document.title='answer '+a),'asked again')","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"asked again"
+wait 1
+cra://debug?permissionCard=1&label=hidden
+expect-log permission card: http://127\.0\.0\.1:[0-9]+/? wants to show notifications \(232x[0-9]+ at 12,12 on the page
+expect-log permission card panels hidden: 1$
+cra://action/nextSpace
+wait 2
+until-log cra://debug?permissionCard=1&label=elsewhere permission card panels elsewhere: 0$
+cra://action/previousSpace
+wait 2
+until-log cra://debug?permissionCard=1&label=home permission card panels home: 1$
+cra://debug?permissionCard=Allow&label=allowed
+expect-log permission card: http://127\.0\.0\.1:[0-9]+/? wants to show notifications .*; pressed Allow
+expect-log permission card panels allowed: 0$
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'title: '+document.title"}
+expect-log "value":"title: answer granted"
+cra://debug?appWindows=end
+expect-log app windows end: done
+reject-log app window end: .*(Popover|PermissionCard)
+reject-log fault:

@@ -938,23 +938,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
               !rt.browser.isClosed, store.item(id)?.isTab == true else { completion?(); return }
         rt.historyWork?.cancel()
         rt.historyWork = nil
-        if let page = rt.browser as? WebKitBrowser {
-            if let state = page.savedInteractionState {
-                PageHistoryStore.shared.save(PageHistory(engine: .webKit, url: page.currentURL, state: state, savedAt: clock.now), for: id, now: now)
-            }
-            completion?()
-            return
-        }
-        rt.browser.sendDevToolsMethod("Cra.getHistory", params: "{}") { [weak self, weak rt] result, _ in
-            MainActor.assumeIsolated {
-                defer { completion?() }
-                guard let self, let rt, self.runtimes[id] === rt, let result,
-                      let reply = try? JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any],
-                      let encoded = reply["history"] as? String, let state = Data(base64Encoded: encoded), !state.isEmpty,
-                      let url = reply["url"] as? String else { return }
-                PageHistoryStore.shared.save(PageHistory(engine: .chromium, url: url, state: state, index: reply["index"] as? Int ?? 0,
-                                                         savedAt: self.clock.now), for: id, now: now)
-            }
+        PageEngines.readHistory(of: rt.browser, at: { [clock] in clock.now }) { [weak self, weak rt] history in
+            defer { completion?() }
+            guard let self, let rt, self.runtimes[id] === rt, let history else { return }
+            PageHistoryStore.shared.save(history, for: id, now: now)
         }
     }
 
