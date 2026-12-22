@@ -83,8 +83,10 @@ final class DropBadgeView: NSView {
 
 @MainActor
 final class CombineDropPreview: NSView {
-    enum Kind: Equatable { case folder, split }
-    init(kind: Kind, target: Any, dragged: Any, depth: Int, palette: SpacePalette, favicons: Any) {
+    private(set) var leading: Bool
+    func move(toLeading leading: Bool) { self.leading = leading }
+    init(leading: Bool, target: Any, palette: SpacePalette, favicons: Any) {
+        self.leading = leading
         super.init(frame: .zero)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -116,7 +118,7 @@ final class SpaceListView {
     struct Settings { var switchTabsFromBehind = false }
     struct Store {
         var settings = Settings()
-        func item(_ id: UUID) -> Any? { nil }
+        func item(_ id: UUID) -> Any? { id }
     }
     var store = Store()
     var preparesControlGlass = false
@@ -186,6 +188,19 @@ private func makeRowHost(colors: SidebarColors, rowY: CGFloat, rowWidth: CGFloat
 }
 
 // MARK: - Tests
+
+@MainActor
+private func testSplitPreviewUsesRowFill() {
+    let host = makeRowHost(colors: SidebarColors(darkPalette(), glow: .full), rowY: 200)
+    let row = host.row
+    row.applyDecor(DropDecor(splitLeading: false), animated: false)
+    let preview = row.subviews.compactMap { $0 as? CombineDropPreview }.first
+    expect(preview?.frame == row.fillRect, "split preview keeps the tab's vertical margins")
+    row.applyDecor(DropDecor(splitLeading: true), animated: false)
+    expect(preview?.superview === row && preview?.leading == true, "crossing the middle moves the existing preview")
+    row.applyDecor(DropDecor(), animated: false)
+    expect(preview?.superview == nil, "leaving the target removes the preview")
+}
 
 @MainActor
 private func testUnselectedRowAttachesNoShadowOrHairlineLayers() {
@@ -438,6 +453,7 @@ struct SidebarRowLayersTests {
     @MainActor
     static func main() {
         _ = NSApplication.shared
+        testSplitPreviewUsesRowFill()
         testUnselectedRowAttachesNoShadowOrHairlineLayers()
         testArcLiftCreatesOnlyShadowWithoutNestedMask()
         testGlowFadeDetachedInMiddleAndAttachedAtEdges()

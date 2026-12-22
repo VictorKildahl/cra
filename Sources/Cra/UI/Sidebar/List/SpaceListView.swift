@@ -673,8 +673,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 guard !(folder && gapping) else { break }
                 d.badge = folder ? .init(symbol: "folder", label: L10n.tr("Move to Folder")) : .init(symbol: "rectangle.split.3x1", label: L10n.tr("Add to Split"))
             case .split(let t, let leading)? where t == id:
-                d.combine = .split(leading: leading)
-                d.combineDragged = drop.draggedID
+                d.splitLeading = leading
             default: break
             }
             return d
