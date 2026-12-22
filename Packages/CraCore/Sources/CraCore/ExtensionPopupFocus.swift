@@ -86,4 +86,43 @@ public enum ExtensionPopupFocus {
     public static func pressOnlyCloses(in window: Window, modalDialogUp: Bool) -> Bool {
         !keepsPopup(for: window) && closes(whileModalDialogUp: modalDialogUp)
     }
+
+    /// Why an extension's popup closed, to decide whether keyboard focus returns to a Peek still over the popup's
+    /// window (#2304).
+    public enum CloseCause: Equatable, Sendable {
+        /// Chrome closed its own bubble (Escape in the popup, or the popup calling `window.close()`).
+        case chrome
+        /// Cra closed the popup itself (⌘W, its close button, or toggling its extension button or shortcut).
+        case command
+        /// A press outside the popup closed it; `inHostWindow` is true when the press landed on the browser window
+        /// hosting the Peek (its card, dim backdrop, sidebar or toolbar), false for another window of Cra's.
+        case outsidePress(inHostWindow: Bool)
+        /// Another window took key focus; `inHostWindow` is true only when the browser window hosting the Peek itself
+        /// became key (not another browser window, Settings, a panel or a sheet).
+        case focusMoved(inHostWindow: Bool)
+        /// Replaced by another extension's popup opening right away.
+        case replaced
+    }
+
+    /// Whether closing an extension's popup returns keyboard focus to the Peek over the popup's window (#2304).
+    /// Escape, the popup closing itself, ⌘W or a press in the window behind the popup (which only closes it, #2130)
+    /// leave the Peek still in front, so keys go back to its page. Moving focus to another window, opening another
+    /// popup, or an overlay on the window (the command bar, a sheet, an alert) keeps the keys it took.
+    public static func returnsFocusToPeek(
+        cause: CloseCause,
+        hasFrontPeek: Bool,
+        newPopupShown: Bool = false,
+        otherWindowTookKeys: Bool = false,
+        hostOverlayHasKeys: Bool = false
+    ) -> Bool {
+        guard hasFrontPeek, !newPopupShown, !otherWindowTookKeys, !hostOverlayHasKeys else { return false }
+        switch cause {
+        case .chrome, .command:
+            return true
+        case .outsidePress(let inHostWindow), .focusMoved(let inHostWindow):
+            return inHostWindow
+        case .replaced:
+            return false
+        }
+    }
 }

@@ -1685,8 +1685,43 @@ extension MainWindowController {
     }
 
     /// The Peek on screen over this window: not waiting behind another tab, not on its way out.
-    private var frontPeek: LittleWindowController? {
+    var frontPeek: LittleWindowController? {
         peeks.first { !$0.isParked && !$0.closingPeek && $0.window?.isVisible == true }
+    }
+
+    /// When an extension's popup over this window closes while a Peek is still in front, keyboard focus goes back to
+    /// the Peek's page rather than nowhere or the tab behind it (#2304).
+    func returnFocusToPeekAfterExtensionPopup(cause: ExtensionPopupFocus.CloseCause) {
+        guard let peek = frontPeek else { return }
+        let key = NSApp.keyWindow
+        let otherWindow = key != nil
+            && key !== window
+            && key !== peek.window
+            && key !== peek.browser?.hostWindow
+        let overlayHasKeys = commandBar.isOpen
+            || ownFieldHasKeys
+            || findBarHasKeysHere
+            || window?.attachedSheet != nil
+            || peek.window?.attachedSheet != nil
+            || NSApp.modalWindow != nil
+            || peek.commandBar.isOpen
+            || peek.finder.barHasKeys
+            || siteControlCenter.isShown
+        guard ExtensionPopupFocus.returnsFocusToPeek(
+            cause: cause,
+            hasFrontPeek: true,
+            newPopupShown: ExtensionPopupWindow.isAnyShown,
+            otherWindowTookKeys: otherWindow,
+            hostOverlayHasKeys: overlayHasKeys
+        ) else { return }
+        // When the Peek is a panel of its own (sidebar=panels), drop the browser window's first responder so the tab
+        // behind the Peek blurs too. Focus the Peek's WebContents before focusPage()'s first-responder fallback so
+        // Blink regains focus even if the window wasn't yet key.
+        if let window, peek.window?.drawnIn !== window { window.makeFirstResponder(nil) }
+        peek.window?.makeKey()
+        peek.browser?.setFocused(true)
+        peek.focusPage()
+        CraLog.note("extension popup closed: focus returned to peek")
     }
 
     /// The Peek the sidebar's address field stands for (PeekAddress, #648): the one in front, while the

@@ -1,0 +1,4 @@
+#2304  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupFocusTests.swift::closingPopupOverAPeekReturnsFocusOnlyWhenThePeekStaysInFront  9ec9d836f9da
+#2304  Tests/ExtensionPopupWindowTests.swift::fallbackPopupReportsDismissalOwnerAndCause  bf49d049d240
+#2304  Tests/ExtensionPopupWindowTests.swift::reportsDismissalHostAndCause  a4d58d131fe1
+#2304  Tests/Scenarios/peek-extension-popup-focus.scenario  ec2322b7747b
