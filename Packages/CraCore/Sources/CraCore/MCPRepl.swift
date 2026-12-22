@@ -3,24 +3,24 @@ import CoreFoundation
 
 /// Policy governing which MCP tools are callable from inside `browser_repl` and which calls mutate state.
 public enum MCPReplPolicy {
-    /// Fixed 31-tool allowlist callable from `browser_repl`. Unknown or newly added tools are denied by default.
+    /// Fixed 38-tool allowlist callable from `browser_repl`. Unknown or newly added tools are denied by default.
     public static let allowedTools: Set<String> = [
-        // Tabs & Navigation (12)
+        // Tabs, Sidebar & Navigation (15)
         "tabs_list", "tabs_search", "tab_open", "tab_show", "tab_close", "tab_move", "tab_update",
+        "folder_create", "folder_rename", "folder_delete",
         "page_viewport", "page_navigate", "page_history", "page_wait", "page_dialog",
-        // Inspection (7)
+        // Inspection & Exports (11)
         "page_read", "page_snapshot", "page_screenshot", "page_console", "page_network", "page_styles", "site_notes",
+        "page_pdf", "page_download", "download_status", "download_cancel",
         // Input (8)
         "page_click", "page_hover", "page_scroll", "page_type", "page_fill", "page_press", "page_select", "page_drag",
         // Gated (4, still subject to disabledTools / allowsScripts / allowsHistory)
         "page_evaluate", "page_mock", "browser_headers", "history_search",
     ]
 
-    /// Tools explicitly excluded from `browser_repl` (10 excluded tools plus recursive `browser_repl`).
+    /// Tools explicitly excluded from `browser_repl` (structural conflicts plus local-file upload).
     public static let excludedTools: Set<String> = [
         "browser_repl", "page_batch", "tab_handoff", "page_upload",
-        "page_download", "download_status", "download_cancel", "page_pdf",
-        "folder_create", "folder_rename", "folder_delete",
     ]
 
     public static let disabledReason =
@@ -36,9 +36,6 @@ public enum MCPReplPolicy {
         }
         if !allowedTools.contains(tool) {
             return "\(tool) is not available inside browser_repl."
-        }
-        if tool == "page_screenshot", isTrueBoolean(arguments["saveToFile"]) {
-            return "page_screenshot with saveToFile=true is not available inside browser_repl."
         }
         return nil
     }
@@ -454,14 +451,12 @@ public struct MCPReplSafetySummary: Equatable, Sendable {
     public let unknownOutcomesTotal: Int
     public let blockers: [MCPReplBlocker]
     public let blockersTotal: Int
-    public let unclosedTempTabs: [String]
-    public let unclosedTempTabsTotal: Int
     public let headerWarnings: [String]
     public let headerWarningsTotal: Int
     public let headerOverridesAborted: Bool
 
     public var hasSafetyIssues: Bool {
-        unknownOutcomesTotal > 0 || blockersTotal > 0 || unclosedTempTabsTotal > 0
+        unknownOutcomesTotal > 0 || blockersTotal > 0
             || headerWarningsTotal > 0 || headerOverridesAborted
     }
 
@@ -470,7 +465,6 @@ public struct MCPReplSafetySummary: Equatable, Sendable {
         var warnings = headerWarnings
         var unknowns = unknownOutcomes
         var activeBlockers = blockers
-        var tempTabs = unclosedTempTabs
         var inFlight = inFlightTools
 
         func build() -> [String: Any] {
@@ -488,8 +482,6 @@ public struct MCPReplSafetySummary: Equatable, Sendable {
                 "blockers": activeBlockers.map { ["tool": $0.tool, "kind": $0.kind] },
                 "blockersTotal": blockersTotal,
                 "blockersTruncated": blockersTotal > activeBlockers.count,
-                "unclosedTempTabs": tempTabs,
-                "unclosedTempTabsTotal": unclosedTempTabsTotal,
                 "headerWarnings": warnings,
                 "headerWarningsTotal": headerWarningsTotal,
                 "headerWarningsTruncated": headerWarningsTotal > warnings.count,
@@ -508,8 +500,6 @@ public struct MCPReplSafetySummary: Equatable, Sendable {
                 unknowns.removeLast()
             } else if !activeBlockers.isEmpty {
                 activeBlockers.removeLast()
-            } else if !tempTabs.isEmpty {
-                tempTabs.removeLast()
             } else if !inFlight.isEmpty {
                 inFlight.removeLast()
             } else {
@@ -535,9 +525,6 @@ public struct MCPReplSafetySummary: Equatable, Sendable {
             let names = blockers.prefix(4).map { "\($0.tool):\($0.kind)" }.joined(separator: ", ")
             parts.append("\(blockersTotal) blocker(s) encountered\(names.isEmpty ? "" : " [\(names)]")")
         }
-        if unclosedTempTabsTotal > 0 {
-            parts.append("\(unclosedTempTabsTotal) temporary tab(s) could not be confirmed closed")
-        }
         if headerWarningsTotal > 0 {
             let first = headerWarnings.first.map { MCPReplLedger.truncateUTF8($0, maxBytes: 180) } ?? ""
             if headerWarningsTotal == 1 && !first.isEmpty {
@@ -551,7 +538,7 @@ public struct MCPReplSafetySummary: Equatable, Sendable {
     }
 }
 
-/// Append-only per-invocation ledger recording calls, side effects, blockers, temp tabs, and header notices.
+/// Append-only per-invocation ledger recording calls, side effects, blockers, and header notices.
 public struct MCPReplLedger: Sendable {
     private struct ActiveCall: Sendable {
         let id: Int
@@ -562,7 +549,6 @@ public struct MCPReplLedger: Sendable {
     public static let maxInFlightTools = 8
     public static let maxUnknownOutcomes = 8
     public static let maxBlockers = 8
-    public static let maxUnclosedTempTabs = 8
     public static let maxHeaderWarnings = 4
     public static let maxHeaderWarningLength = 240
     public static let maxNotices = 16
@@ -579,8 +565,6 @@ public struct MCPReplLedger: Sendable {
     public private(set) var unknownOutcomesTotal: Int = 0
     public private(set) var blockers: [MCPReplBlocker] = []
     public private(set) var blockersTotal: Int = 0
-    public private(set) var unclosedTempTabs: [String] = []
-    public private(set) var unclosedTempTabsTotal: Int = 0
     public private(set) var headerWarnings: [String] = []
     public private(set) var headerWarningsTotal: Int = 0
     public private(set) var headerOverridesAborted: Bool = false
@@ -665,15 +649,6 @@ public struct MCPReplLedger: Sendable {
         }
     }
 
-    public mutating func recordUnclosedTempTab(_ tabID: String) {
-        let cleaned = Self.sanitizeToken(tabID, maxBytes: 64)
-        if unclosedTempTabs.contains(cleaned) { return }
-        unclosedTempTabsTotal += 1
-        if unclosedTempTabs.count < Self.maxUnclosedTempTabs {
-            unclosedTempTabs.append(cleaned)
-        }
-    }
-
     public mutating func recordHeaderWarning(_ warning: String) {
         let trimmed = warning.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -710,8 +685,6 @@ public struct MCPReplLedger: Sendable {
             unknownOutcomesTotal: unknownOutcomesTotal,
             blockers: blockers,
             blockersTotal: blockersTotal,
-            unclosedTempTabs: unclosedTempTabs,
-            unclosedTempTabsTotal: unclosedTempTabsTotal,
             headerWarnings: headerWarnings,
             headerWarningsTotal: headerWarningsTotal,
             headerOverridesAborted: headerOverridesAborted
@@ -846,7 +819,6 @@ public enum MCPReplToolCatalog {
             let properties = schema["properties"] as? [String: [String: Any]] ?? [:]
             var params: [String: String] = [:]
             for (key, prop) in properties {
-                if name == "page_screenshot" && key == "saveToFile" { continue }
                 params[key] = prop["type"] as? String ?? "any"
             }
             return [

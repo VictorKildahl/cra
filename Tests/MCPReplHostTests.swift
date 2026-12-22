@@ -29,7 +29,7 @@ struct MCPReplHostTests {
         try testParentDeathKqueueSelfExit()
         try testCallRawNonThrowingFailureShape()
         try testHelpAllowlistFiltering()
-        try testWithTabTempTabTagging()
+        try testExplicitTabLifecycleAndNoWithTab()
         try testBidirectionalLargePayloadNonDeadlock()
         try testConsoleBoundsAndSleepAndCommitRace()
         try testImmediateReleaseOnExitDoesNotTrapSuspendedWriteSource()
@@ -583,6 +583,9 @@ struct MCPReplHostTests {
             return {
                 count: names.length,
                 hasTabsList: names.includes("tabs_list"),
+                hasFolderCreate: names.includes("folder_create"),
+                hasPagePdf: names.includes("page_pdf"),
+                hasPageDownload: names.includes("page_download"),
                 hasBatch: names.includes("page_batch"),
                 hasRepl: names.includes("browser_repl"),
                 hasHandoff: names.includes("tab_handoff"),
@@ -593,47 +596,56 @@ struct MCPReplHostTests {
                 batchIsNull: batch === null,
                 evalIsNull: evalHelp === null,
                 evalPropUndefined: typeof cra.page_evaluate === "undefined",
+                withTabUndefined: typeof cra.withTab === "undefined",
             };
             """,
             disabledTools: ["page_evaluate", "history_search"]
         )
         precondition(res.outcome.reason == .completed)
         let val = res.outcome.value as? [String: Any]
-        precondition((val?["count"] as? NSNumber)?.intValue == 29) // 31 allowed - 2 disabled
+        precondition((val?["count"] as? NSNumber)?.intValue == 36) // 38 allowed - 2 disabled
         precondition(val?["hasTabsList"] as? Bool == true)
+        precondition(val?["hasFolderCreate"] as? Bool == true)
+        precondition(val?["hasPagePdf"] as? Bool == true)
+        precondition(val?["hasPageDownload"] as? Bool == true)
         precondition(val?["hasBatch"] as? Bool == false)
         precondition(val?["hasRepl"] as? Bool == false)
         precondition(val?["hasHandoff"] as? Bool == false)
         precondition(val?["hasUpload"] as? Bool == false)
         precondition(val?["hasEvaluate"] as? Bool == false)
         precondition(val?["hasHistory"] as? Bool == false)
-        precondition(val?["shotHasSaveToFile"] as? Bool == false)
+        precondition(val?["shotHasSaveToFile"] as? Bool == true)
         precondition(val?["batchIsNull"] as? Bool == true)
         precondition(val?["evalIsNull"] as? Bool == true)
         precondition(val?["evalPropUndefined"] as? Bool == true)
+        precondition(val?["withTabUndefined"] as? Bool == true)
     }
 
-    // MARK: - 16. cra.withTab tempTab tagging (normal & error path)
+    // MARK: - 16. Explicit tab_open / try-finally tab_close lifecycle & no cra.withTab sugar
 
-    private static func testWithTabTempTabTagging() throws {
-        var calls: [(tool: String, tempTab: Bool, windowless: Bool)] = []
+    private static func testExplicitTabLifecycleAndNoWithTab() throws {
+        var calls: [(tool: String, windowless: Bool)] = []
         let okRes = try runScript(
             code: """
-            return await cra.withTab("https://example.test/page", async (tabId) => {
+            if (typeof cra.withTab !== "undefined") throw new Error("withTab must not exist");
+            const { tabId } = await cra.tab_open({ url: "https://example.test/page", windowless: true });
+            try {
                 const read = await cra.page_read({ tabId });
                 return { tabId, text: read.text };
-            });
+            } finally {
+                await cra.tab_close({ tabId });
+            }
             """
         ) { req, done in
             let windowless = (req.arguments["windowless"] as? Bool) ?? false
-            calls.append((req.tool, req.tempTab, windowless))
+            calls.append((req.tool, windowless))
             switch req.tool {
             case "tab_open":
-                done(.success(["tabId": "temp-123"]))
+                done(.success(["tabId": "tab-123"]))
             case "page_read":
                 done(.success(["text": "hello"]))
             case "tab_close":
-                precondition(req.arguments["tabId"] as? String == "temp-123")
+                precondition(req.arguments["tabId"] as? String == "tab-123")
                 done(.success(["closed": true]))
             default:
                 done(.failure(code: "failed", message: "Unexpected \(req.tool)"))
@@ -641,32 +653,33 @@ struct MCPReplHostTests {
         }
         precondition(okRes.outcome.reason == .completed)
         precondition(calls.count == 3)
-        precondition(calls[0].tool == "tab_open" && calls[0].tempTab == true && calls[0].windowless == true)
-        precondition(calls[1].tool == "page_read" && calls[1].tempTab == false)
+        precondition(calls[0].tool == "tab_open" && calls[0].windowless == true)
+        precondition(calls[1].tool == "page_read")
         precondition(calls[2].tool == "tab_close")
 
-        // Throwing callback must STILL invoke tab_close before propagating the error.
         var errCalls: [String] = []
         let errRes = try runScript(
             code: """
-            await cra.withTab({ url: "https://example.test/err", clean: true }, async (tabId) => {
-                throw new Error("inside withTab " + tabId);
-            });
+            const { tabId } = await cra.tab_open({ url: "https://example.test/err", windowless: true, clean: true });
+            try {
+                throw new Error("inside try " + tabId);
+            } finally {
+                await cra.tab_close({ tabId });
+            }
             """
         ) { req, done in
             errCalls.append(req.tool)
             if req.tool == "tab_open" {
-                precondition(req.tempTab == true)
                 precondition(req.arguments["windowless"] as? Bool == true)
                 precondition(req.arguments["clean"] as? Bool == true)
-                done(.success(["tabId": "temp-err-1"]))
+                done(.success(["tabId": "tab-err-1"]))
             } else if req.tool == "tab_close" {
-                precondition(req.arguments["tabId"] as? String == "temp-err-1")
+                precondition(req.arguments["tabId"] as? String == "tab-err-1")
                 done(.success(["closed": true]))
             }
         }
         if case .scriptError(let code, let msg) = errRes.outcome.reason {
-            precondition(code == "runtime_error" && msg.contains("inside withTab temp-err-1"))
+            precondition(code == "runtime_error" && msg.contains("inside try tab-err-1"))
         } else {
             fatalError("Expected runtime_error, got \(errRes.outcome.reason)")
         }
@@ -777,28 +790,21 @@ struct MCPReplHostTests {
         }
     }
 
-    // MARK: - 20. Prototype & global tampering hardening (I13/I7)
+    // MARK: - 20. Prototype & global tampering hardening (I13)
 
     private static func testPrototypeAndGlobalTamperingHardening() throws {
-        var sawTempTab = false
         var sawWindowless = false
         let res = try runScript(
             code: """
             globalThis.Boolean = () => false;
             Function.prototype.call = () => { throw new Error("hijacked call"); };
             Promise.reject = () => { throw new Error("hijacked reject"); };
-            Object.defineProperty(Object.prototype, "windowless", {
-                configurable: true,
-                set() { throw new Error("hijacked windowless setter"); },
-                get() { return false; },
-            });
-            return await cra.withTab({ url: "https://example.test/hardened" }, async (tabId) => {
-                return { tabId };
-            });
+            const opened = await cra.tab_open({ url: "https://example.test/hardened", windowless: true });
+            await cra.tab_close({ tabId: opened.tabId });
+            return { tabId: opened.tabId };
             """
         ) { req, done in
             if req.tool == "tab_open" {
-                sawTempTab = req.tempTab
                 sawWindowless = (req.arguments["windowless"] as? Bool) == true
                 done(.success(["tabId": "hardened-tab-1"]))
             } else if req.tool == "tab_close" {
@@ -806,8 +812,7 @@ struct MCPReplHostTests {
             }
         }
         precondition(res.outcome.reason == .completed, "Tampering test failed: \(res.outcome.reason)")
-        precondition(sawTempTab == true, "globalThis.Boolean tampering must not disable tempTab")
-        precondition(sawWindowless == true, "Object.prototype.windowless tampering must not bypass windowless=true")
+        precondition(sawWindowless == true, "tab_open arguments must remain intact under tampering")
         let val = res.outcome.value as? [String: Any]
         precondition(val?["tabId"] as? String == "hardened-tab-1")
     }

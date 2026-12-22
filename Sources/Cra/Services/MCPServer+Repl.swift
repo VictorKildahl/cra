@@ -18,7 +18,6 @@ final class ActiveReplRun {
 
     var process: MCPReplProcess?
     var ledger = MCPReplLedger()
-    var tempTabs: Set<UUID> = []
     var headerOverridesAborted = false
     var seenHeaderWarnings: Set<String> = []
     var finalized = false
@@ -54,10 +53,6 @@ final class ActiveReplRun {
 extension MCPServer {
     func hasActiveReplRun(for owner: UUID) -> Bool {
         replAdmission.activeInvocation(for: owner) != nil
-    }
-
-    func isTempReplTab(_ tabID: UUID) -> Bool {
-        activeReplRuns.values.contains { !$0.finalized && $0.tempTabs.contains(tabID) }
     }
 
     func handleHeaderAbortForRepl(owners: Set<UUID>?) {
@@ -332,22 +327,6 @@ extension MCPServer {
             let isError = mcpResult["isError"] as? Bool == true
             let structured = mcpResult["structuredContent"] as? [String: Any]
 
-            // Track and enforce cleanup of temporary tabs opened by `cra.withTab`.
-            if request.tempTab && request.tool == "tab_open" && !isError,
-               let tabID = Self.extractTabID(from: mcpResult) {
-                if run.finalized || run.isCancelledOrTerminated {
-                    if !self.closeReplTempTab(tabID, owner: run.owner) {
-                        run.ledger.recordUnclosedTempTab(tabID.uuidString)
-                    }
-                } else {
-                    run.tempTabs.insert(tabID)
-                }
-            } else if request.tool == "tab_close" && !isError,
-                      let rawID = request.arguments["tabId"] as? String,
-                      let closedID = UUID(uuidString: rawID) {
-                run.tempTabs.remove(closedID)
-            }
-
             self.syncHeaderNotices(for: run)
 
             if let blocker = structured?["blocker"] as? [String: Any],
@@ -380,7 +359,6 @@ extension MCPServer {
     private func cancelReplRun(_ run: ActiveReplRun, reason: MCPReplTerminationReason) {
         guard !run.finalized else { return }
         run.isCancelledOrTerminated = true
-        cleanupTempTabs(for: run)
         run.process?.cancel(reason: reason)
     }
 
@@ -395,7 +373,6 @@ extension MCPServer {
         run.isCancelledOrTerminated = true
         run.reply?.setOnCancel(nil)
 
-        cleanupTempTabs(for: run)
         run.ledger.markInFlightUnknown(reason: Self.terminationTag(for: outcome.reason))
         syncHeaderNotices(for: run)
 
@@ -444,7 +421,6 @@ extension MCPServer {
         }
 
         // Single synchronous @MainActor assembly -> envelope check -> atomic tryBeginCommit() -> state commit -> completion.
-        cleanupTempTabs(for: run)
         syncHeaderNotices(for: run)
 
         let summary = run.ledger.safetySummary()
@@ -492,17 +468,6 @@ extension MCPServer {
         for notice in snapshot.notices where run.seenHeaderWarnings.insert(notice).inserted {
             run.ledger.recordHeaderWarning(notice)
             run.ledger.recordNotice(notice)
-        }
-    }
-
-    private func cleanupTempTabs(for run: ActiveReplRun) {
-        guard !run.tempTabs.isEmpty else { return }
-        let tabs = Array(run.tempTabs)
-        run.tempTabs.removeAll()
-        for tabID in tabs {
-            if !closeReplTempTab(tabID, owner: run.owner) {
-                run.ledger.recordUnclosedTempTab(tabID.uuidString)
-            }
         }
     }
 
@@ -640,16 +605,6 @@ extension MCPServer {
         case .protocolError: return "protocol_error"
         case .helperExited: return "helper_exited"
         }
-    }
-
-    private static func extractTabID(from mcpResult: [String: Any]) -> UUID? {
-        guard let content = mcpResult["content"] as? [[String: Any]],
-              let text = content.first(where: { $0["type"] as? String == "text" })?["text"] as? String,
-              let dict = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any],
-              let raw = dict["tabId"] as? String else {
-            return nil
-        }
-        return UUID(uuidString: raw)
     }
 
     private static func subcallResponse(from mcpResult: [String: Any]) -> MCPReplSubcallResponse {

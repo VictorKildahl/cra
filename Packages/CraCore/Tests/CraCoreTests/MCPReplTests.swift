@@ -53,11 +53,13 @@ struct MCPReplTests {
 
     @Test func allowlistAndExclusionsArePinnedAndDisjoint() {
         let expectedAllowed: Set<String> = [
-            // Tabs & Navigation (12)
+            // Tabs, Sidebar & Navigation (15)
             "tabs_list", "tabs_search", "tab_open", "tab_show", "tab_close", "tab_move", "tab_update",
+            "folder_create", "folder_rename", "folder_delete",
             "page_viewport", "page_navigate", "page_history", "page_wait", "page_dialog",
-            // Inspection (7)
+            // Inspection & Exports (11)
             "page_read", "page_snapshot", "page_screenshot", "page_console", "page_network", "page_styles", "site_notes",
+            "page_pdf", "page_download", "download_status", "download_cancel",
             // Input (8)
             "page_click", "page_hover", "page_scroll", "page_type", "page_fill", "page_press", "page_select", "page_drag",
             // Gated (4)
@@ -65,13 +67,11 @@ struct MCPReplTests {
         ]
         let expectedExcluded: Set<String> = [
             "browser_repl", "page_batch", "tab_handoff", "page_upload",
-            "page_download", "download_status", "download_cancel", "page_pdf",
-            "folder_create", "folder_rename", "folder_delete",
         ]
 
-        #expect(MCPReplPolicy.allowedTools.count == 31)
+        #expect(MCPReplPolicy.allowedTools.count == 38)
         #expect(MCPReplPolicy.allowedTools == expectedAllowed)
-        #expect(MCPReplPolicy.excludedTools.count == 11)
+        #expect(MCPReplPolicy.excludedTools.count == 4)
         #expect(MCPReplPolicy.excludedTools == expectedExcluded)
         #expect(MCPReplPolicy.allowedTools.isDisjoint(with: MCPReplPolicy.excludedTools))
         #expect(MCPReplPolicy.disabledReason.contains("browser_repl"))
@@ -97,12 +97,12 @@ struct MCPReplTests {
         #expect(MCPReplPolicy.problem(subcall: "future_privileged_tool", arguments: [:]) == "future_privileged_tool is not available inside browser_repl.")
         #expect(MCPReplPolicy.problem(subcall: "", arguments: [:]) == " is not available inside browser_repl.")
 
-        // page_screenshot(saveToFile: true) is refused inside REPL; false / omitted / non-bool are allowed by policy.
-        #expect(MCPReplPolicy.problem(subcall: "page_screenshot", arguments: ["saveToFile": true]) == "page_screenshot with saveToFile=true is not available inside browser_repl.")
-        #expect(MCPReplPolicy.problem(subcall: "page_screenshot", arguments: ["saveToFile": NSNumber(value: true)]) == "page_screenshot with saveToFile=true is not available inside browser_repl.")
-        #expect(MCPReplPolicy.problem(subcall: "page_screenshot", arguments: ["saveToFile": false]) == nil)
-        #expect(MCPReplPolicy.problem(subcall: "page_screenshot", arguments: ["saveToFile": NSNumber(value: 1)]) == nil)
+        // page_screenshot(saveToFile: true) and export/folder tools are allowed inside REPL.
+        #expect(MCPReplPolicy.problem(subcall: "page_screenshot", arguments: ["saveToFile": true]) == nil)
         #expect(MCPReplPolicy.problem(subcall: "page_screenshot", arguments: ["format": "png"]) == nil)
+        #expect(MCPReplPolicy.problem(subcall: "folder_create", arguments: ["name": "Work"]) == nil)
+        #expect(MCPReplPolicy.problem(subcall: "page_pdf", arguments: ["tabId": "t"]) == nil)
+        #expect(MCPReplPolicy.problem(subcall: "page_download", arguments: ["tabId": "t", "url": "https://example.com"]) == nil)
     }
 
     @Test func mutatingClassificationCoversReadToolsAndClearFlags() {
@@ -497,12 +497,7 @@ struct MCPReplTests {
                 tool: "blocker_tool_\(i)_" + String(repeating: "b", count: 80),
                 kind: "dialog_\(i)_" + String(repeating: "k", count: 80)
             )
-            ledger.recordUnclosedTempTab("tab-\(i)-" + String(repeating: "t", count: 80))
         }
-        // Duplicate temp tab does not double-count.
-        let prevUnclosed = ledger.unclosedTempTabsTotal
-        ledger.recordUnclosedTempTab(ledger.unclosedTempTabs[0])
-        #expect(ledger.unclosedTempTabsTotal == prevUnclosed)
 
         for i in 1...8 {
             ledger.recordHeaderWarning("Warning #\(i): " + String(repeating: "W", count: 400))
@@ -521,8 +516,6 @@ struct MCPReplTests {
         #expect(ledger.unknownOutcomesTotal == 12)
         #expect(ledger.blockers.count == MCPReplLedger.maxBlockers)
         #expect(ledger.blockersTotal == 12)
-        #expect(ledger.unclosedTempTabs.count == MCPReplLedger.maxUnclosedTempTabs)
-        #expect(ledger.unclosedTempTabsTotal == 12)
         #expect(ledger.headerWarnings.count == MCPReplLedger.maxHeaderWarnings)
         #expect(ledger.headerWarningsTotal == 8)
         #expect(ledger.headerWarnings.allSatisfy { $0.count <= MCPReplLedger.maxHeaderWarningLength && $0.utf8.count <= MCPReplLedger.maxHeaderWarningLength })
@@ -552,14 +545,12 @@ struct MCPReplTests {
         concise.markHeaderOverridesAborted()
         concise.recordUnknownOutcome(tool: "page_click", reason: "timed_out")
         concise.recordBlocker(tool: "page_fill", kind: "dialog")
-        concise.recordUnclosedTempTab("tab-9")
         concise.recordHeaderWarning("warn 1")
         concise.recordHeaderWarning("warn 2")
         let conciseNotice = try #require(concise.plainTextSafetyNotice())
         #expect(conciseNotice.contains("aborted"))
         #expect(conciseNotice.contains("1 call(s) had unknown outcome"))
         #expect(conciseNotice.contains("1 blocker(s) encountered"))
-        #expect(conciseNotice.contains("1 temporary tab(s)"))
         #expect(conciseNotice.contains("2 header warning(s)"))
 
         // Overflow fallback preserves safety summary and stays strictly <= 8 KiB.
@@ -593,14 +584,15 @@ struct MCPReplTests {
         #expect(names.isSubset(of: MCPReplPolicy.allowedTools))
         #expect(names.isDisjoint(with: disabled))
         #expect(names.isDisjoint(with: MCPReplPolicy.excludedTools))
-        #expect(names.contains("tabs_list") && names.contains("page_read"))
+        #expect(names.contains("tabs_list") && names.contains("page_read") && names.contains("folder_create") && names.contains("page_pdf"))
+        #expect(!names.contains("page_upload"))
 
         let help = MCPReplToolCatalog.helpCatalog(disabledTools: disabled)
         #expect(help.count == names.count)
         let screenshotEntry = help.first { $0["name"] as? String == "page_screenshot" }
         let screenshotParams = screenshotEntry?["parameters"] as? [String: String]
         #expect(screenshotParams != nil)
-        #expect(screenshotParams?["saveToFile"] == nil)
+        #expect(screenshotParams?["saveToFile"] == "boolean")
     }
 
     @Test func settingsAllowsReplDefaultLegacyDecodeAndNonPersistedRuntimeOverride() {
@@ -629,7 +621,7 @@ struct MCPReplTests {
         start = json.loads(sys.stdin.readline())
         assert start["type"] == "start"
         # 1. Valid subcall (success)
-        sys.stdout.write(json.dumps({"type": "call", "id": 1, "tool": "tabs_list", "arguments": {}, "tempTab": False}) + "\\n")
+        sys.stdout.write(json.dumps({"type": "call", "id": 1, "tool": "tabs_list", "arguments": {}}) + "\\n")
         sys.stdout.flush()
         r1 = json.loads(sys.stdin.readline())
         assert r1["type"] == "call_result" and r1["id"] == 1 and r1["ok"] is True

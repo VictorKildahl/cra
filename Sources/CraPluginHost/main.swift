@@ -567,7 +567,7 @@ private let replBootstrapSource = #"""
         _emitTerminal("{\"kind\":\"error\",\"code\":" + _jsonStringify(code) + ",\"message\":" + _jsonStringify(msg) + "}");
     }
 
-    function dispatchToolCall(tool, argumentsObj, rawMode, tempTab) {
+    function dispatchToolCall(tool, argumentsObj, rawMode) {
         if (typeof tool !== "string" || tool.length === 0) {
             return _promiseReject(new _TypeError("Tool name must be a non-empty string."));
         }
@@ -592,7 +592,7 @@ private let replBootstrapSource = #"""
                 raw: rawMode,
                 tool: tool,
             });
-            _sendCall(id, tool, argsJson, !!tempTab);
+            _sendCall(id, tool, argsJson);
         });
     }
 
@@ -676,13 +676,13 @@ private let replBootstrapSource = #"""
                 const toolName = toolsCatalog[i].name;
                 if (typeof toolName === "string" && toolName.length > 0) {
                     craObj[toolName] = function (argumentsObj) {
-                        return dispatchToolCall(toolName, argumentsObj, false, false);
+                        return dispatchToolCall(toolName, argumentsObj, false);
                     };
                 }
             }
 
             craObj.callRaw = function (toolName, argumentsObj) {
-                return dispatchToolCall(toolName, argumentsObj, true, false);
+                return dispatchToolCall(toolName, argumentsObj, true);
             };
 
             craObj.sleep = function (ms) {
@@ -697,47 +697,6 @@ private let replBootstrapSource = #"""
                     if (fresh[i].name === toolName) return fresh[i];
                 }
                 return null;
-            };
-
-            craObj.withTab = async function (urlOrOptions, fn) {
-                if (typeof fn !== "function") {
-                    throw new _TypeError("cra.withTab(urlOrOptions, fn) requires a function callback.");
-                }
-                const openArgs = _create(null);
-                if (typeof urlOrOptions === "string") {
-                    openArgs.url = urlOrOptions;
-                    openArgs.windowless = true;
-                } else if (urlOrOptions !== null && typeof urlOrOptions === "object" && !_isArray(urlOrOptions)) {
-                    const keys = _ownKeys(urlOrOptions);
-                    for (let i = 0; i < keys.length; i += 1) {
-                        const k = keys[i];
-                        if (typeof k !== "string") {
-                            throw new _TypeError("cra.withTab options must not contain Symbol keys.");
-                        }
-                        const desc = _getOwnPropertyDescriptor(urlOrOptions, k);
-                        if (desc && desc.enumerable && !desc.get && !desc.set) {
-                            openArgs[k] = desc.value;
-                        }
-                    }
-                    openArgs.windowless = true;
-                } else {
-                    throw new _TypeError("cra.withTab first argument must be a URL string or options object.");
-                }
-                const opened = await dispatchToolCall("tab_open", openArgs, false, true);
-                const tabId = (opened && typeof opened === "object" && _hasOwn(opened, "tabId") && typeof opened.tabId === "string")
-                    ? opened.tabId
-                    : null;
-                try {
-                    return await fn(tabId);
-                } finally {
-                    if (tabId !== null) {
-                        try {
-                            const closeArgs = _create(null);
-                            closeArgs.tabId = tabId;
-                            await dispatchToolCall("tab_close", closeArgs, true, false);
-                        } catch (_) {}
-                    }
-                }
             };
 
             const frozenCra = _freeze(craObj);
@@ -966,7 +925,7 @@ private func runMCPRepl() -> Never {
         uncaughtException = value?.toString() ?? "JavaScript exception"
     }
 
-    let sendCallBlock: @convention(block) (Int, String, String, Bool) -> Void = { id, tool, argsJsonStr, tempTab in
+    let sendCallBlock: @convention(block) (Int, String, String) -> Void = { id, tool, argsJsonStr in
         guard !terminalEmitted else { return }
         guard let data = argsJsonStr.data(using: .utf8),
               let parsed = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any] else {
@@ -978,7 +937,6 @@ private func runMCPRepl() -> Never {
             "id": id,
             "tool": tool,
             "arguments": parsed,
-            "tempTab": tempTab,
         ])
     }
 

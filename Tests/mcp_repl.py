@@ -686,16 +686,22 @@ def run_regressions(cra: CraInstance, base_url: str, station: StationState):
         {"basic": basic, "structuredContent": basic_sc},
     )
 
-    help_res = repl_payload(client.repl("return { all: cra.help(), read: cra.help('page_read') };"))
+    help_res = repl_payload(client.repl("return { all: cra.help(), read: cra.help('page_read'), hasWithTab: typeof cra.withTab !== 'undefined' };"))
     help_names = {entry["name"] for entry in help_res["value"]["all"] if isinstance(entry, dict) and "name" in entry}
     check(
-        "cra.help() lists allowed enabled tools and excludes disallowed tools",
+        "cra.help() lists allowed enabled tools (incl. folder_* & exports) and excludes disallowed tools (and no withTab)",
         "tabs_list" in help_names
         and "page_read" in help_names
+        and "folder_create" in help_names
+        and "page_pdf" in help_names
+        and "page_download" in help_names
         and "page_batch" not in help_names
         and "browser_repl" not in help_names
+        and "tab_handoff" not in help_names
+        and "page_upload" not in help_names
+        and help_res["value"]["hasWithTab"] is False
         and (help_res["value"].get("read") or {}).get("name") == "page_read",
-        (sorted(help_names)[:15], help_res["value"].get("read")),
+        (sorted(help_names)[:15], help_res["value"].get("read"), help_res["value"]["hasWithTab"]),
     )
 
     # 4. state persistence, multi-owner isolation, and reset: true
@@ -718,69 +724,77 @@ def run_regressions(cra: CraInstance, base_url: str, station: StationState):
         (s_reset, o2),
     )
 
-    # 5. cra.withTab() cleanup: normal path, thrown error path, and timeout path
+    # 5. Explicit tab_open + try/finally tab_close, sidebar folder control, and screenshot saveToFile=true
     tabs_before = {t["id"] for t in tool_json(client.tool("tabs_list"))}
-    wt_ok = repl_payload(client.repl(
+    tab_ok = repl_payload(client.repl(
         """
-        return await cra.withTab(args.url, async (tabId) => {
+        const { tabId } = await cra.tab_open({ url: args.url, windowless: true });
+        try {
           await cra.page_wait({ tabId, selector: '#intro' });
           const doc = await cra.page_read({ tabId });
-          return { tabId, title: doc.title, hasIntro: doc.text.includes('Deterministic local fixture') };
-        });
+          const shot = await cra.page_screenshot({ tabId, saveToFile: true });
+          return { tabId, title: doc.title, hasIntro: doc.text.includes('Deterministic local fixture'), savedPath: shot.path };
+        } finally {
+          await cra.tab_close({ tabId });
+        }
         """,
         args={"url": base_url + "/repl-home"},
     ))
     tabs_after_ok = {t["id"] for t in tool_json(client.tool("tabs_list"))}
     check(
-        "cra.withTab() reads page and closes temp tab on normal completion",
-        wt_ok["value"]["title"] == "REPL Home Fixture"
-        and wt_ok["value"]["hasIntro"] is True
-        and wt_ok["value"]["tabId"] not in tabs_after_ok
+        "explicit tab_open + try/finally tab_close reads page, saves screenshot, and closes tab cleanly",
+        tab_ok["value"]["title"] == "REPL Home Fixture"
+        and tab_ok["value"]["hasIntro"] is True
+        and isinstance(tab_ok["value"].get("savedPath"), str)
+        and Path(tab_ok["value"]["savedPath"]).is_file()
+        and tab_ok["value"]["tabId"] not in tabs_after_ok
         and tabs_after_ok == tabs_before,
-        (wt_ok, tabs_before, tabs_after_ok),
+        (tab_ok, tabs_before, tabs_after_ok),
     )
 
-    wt_err = client.repl(
+    tab_err = client.repl(
         """
-        return await cra.withTab(args.url, async (tabId) => {
+        const { tabId } = await cra.tab_open({ url: args.url, windowless: true });
+        try {
           await cra.page_wait({ tabId, selector: '#intro' });
-          throw new Error('intentional_withTab_error');
-        });
+          throw new Error('intentional_repl_error');
+        } finally {
+          await cra.tab_close({ tabId });
+        }
         """,
         args={"url": base_url + "/repl-home"},
     )
     tabs_after_err = {t["id"] for t in tool_json(client.tool("tabs_list"))}
     check(
-        "cra.withTab() closes temp tab when callback throws",
-        wt_err["result"].get("isError") is True
-        and "intentional_withTab_error" in tool_error_text(wt_err)
+        "try/finally closes tab when script throws",
+        tab_err["result"].get("isError") is True
+        and "intentional_repl_error" in tool_error_text(tab_err)
         and tabs_after_err == tabs_before,
-        (wt_err, tabs_after_err),
+        (tab_err, tabs_after_err),
     )
 
-    wt_timeout = client.repl(
+    folder_res = repl_payload(client.repl(
         """
-        return await cra.withTab(args.url, async (tabId) => {
-          await cra.sleep(8000);
-          return tabId;
-        });
-        """,
-        args={"url": base_url + "/slow-page"},
-        timeout_ms=1200,
-    )
-    eventually(lambda: {t["id"] for t in tool_json(client.tool("tabs_list"))} == tabs_before, timeout=10)
+        await cra.folder_create({ name: 'ReplTempFolder' });
+        await cra.folder_rename({ folder: 'ReplTempFolder', name: 'ReplRenamedFolder' });
+        await cra.folder_delete({ folder: 'ReplRenamedFolder' });
+        return { ok: true };
+        """
+    ))
     check(
-        "cra.withTab() closes temp tab on timeout",
-        wt_timeout["result"].get("isError") is True,
-        wt_timeout,
+        "browser_repl can orchestrate sidebar folder_create, folder_rename, and folder_delete",
+        folder_res["value"] == {"ok": True},
+        folder_res,
     )
 
-    # 6. Disallowed tools inside REPL: page_batch, browser_repl recursion (via callRaw), page_screenshot(saveToFile: true)
+    # 6. Disallowed tools inside REPL: page_batch, browser_repl recursion, tab_handoff, page_upload
     raw_refusals = repl_payload(client.repl(
         """
         const batch = await cra.callRaw('page_batch', { tabId: 'x', steps: [] });
         const self = await cra.callRaw('browser_repl', { code: 'return 1;' });
-        return { batch, self };
+        const handoff = await cra.callRaw('tab_handoff', { tabId: 'x', action: 'status' });
+        const upload = await cra.callRaw('page_upload', { tabId: 'x', selector: 'input', paths: ['/tmp/a'] });
+        return { batch, self, handoff, upload };
         """
     ))["value"]
     check(
@@ -793,12 +807,13 @@ def run_regressions(cra: CraInstance, base_url: str, station: StationState):
         raw_refusals["self"].get("ok") is False and "recursive" in str(raw_refusals["self"].get("error", {})).lower(),
         raw_refusals["self"],
     )
-    save_file_res = client.repl("return await cra.page_screenshot({ tabId: 'x', saveToFile: true });")
     check(
-        "page_screenshot saveToFile=true refused with contentTrust=untrusted",
-        save_file_res["result"].get("isError") is True
-        and save_file_res["result"].get("structuredContent", {}).get("contentTrust") == "untrusted",
-        save_file_res,
+        "tab_handoff and page_upload refused via callRaw",
+        raw_refusals["handoff"].get("ok") is False
+        and "tab_handoff" in str(raw_refusals["handoff"].get("error", {}))
+        and raw_refusals["upload"].get("ok") is False
+        and "page_upload" in str(raw_refusals["upload"].get("error", {})),
+        (raw_refusals["handoff"], raw_refusals["upload"]),
     )
 
     # 7. allowsScripts=false blocks page_evaluate, page_mock, browser_headers, page_network(body:true) inside REPL
@@ -1057,11 +1072,12 @@ def run_task1_repl(client: MCPClient, base_url: str):
     calls_before = client.tool_calls
     t0 = time.perf_counter()
     code = """
-    return await cra.withTab(args.baseUrl + '/bench/catalog?page=1', async (tabId) => {
+    const { tabId } = await cra.tab_open({ url: args.startUrl, windowless: true });
+    try {
       const seen = new Map();
       const rx = /ITEM\\|(SKU-\\d+)\\|([a-z]+)\\|(\\d+\\.\\d{2})\\|(in-stock|out-of-stock)\\|([^\\s|]+)/g;
       for (let page = 1; page <= 5; page++) {
-        await cra.page_wait({ tabId, url: args.baseUrl + '/bench/catalog?page=' + page });
+        await cra.page_wait({ tabId, url: args.pagePrefix + page });
         const doc = await cra.page_read({ tabId });
         for (const m of doc.text.matchAll(rx)) {
           const sku = m[1], cat = m[2], price = Number(m[3]), inStock = m[4] === 'in-stock';
@@ -1081,9 +1097,17 @@ def run_task1_repl(client: MCPClient, base_url: str):
         avgPrice: Math.round(((totalCents / 100) / skus.length) * 100) / 100,
         skus
       };
-    });
+    } finally {
+      await cra.tab_close({ tabId });
+    }
     """
-    payload = repl_payload(client.repl(code, args={"baseUrl": base_url}, timeout_ms=45000))
+    payload = repl_payload(
+        client.repl(
+            code,
+            args={"startUrl": f"{base_url}/bench/catalog?page=1", "pagePrefix": f"{base_url}/bench/catalog?page="},
+            timeout_ms=45000,
+        )
+    )
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     return {
         "result": payload["value"],
@@ -1146,12 +1170,7 @@ def run_task2_repl(client: MCPClient, base_url: str, run_id: str):
     calls_before = client.tool_calls
     t0 = time.perf_counter()
     code = """
-    const opened = await cra.tab_open({
-      url: args.baseUrl + '/bench/orders?run=' + encodeURIComponent(args.runId),
-      windowless: true,
-      captureNetwork: true
-    });
-    const tabId = opened.tabId;
+    const { tabId } = await cra.tab_open({ url: args.url, windowless: true, captureNetwork: true });
     try {
       let filtered = [];
       let orderId = null;
@@ -1178,7 +1197,7 @@ def run_task2_repl(client: MCPClient, base_url: str, run_id: str):
       await cra.tab_close({ tabId });
     }
     """
-    payload = repl_payload(client.repl(code, args={"baseUrl": base_url, "runId": run_id}, timeout_ms=45000))
+    payload = repl_payload(client.repl(code, args={"url": f"{base_url}/bench/orders?run={run_id}"}, timeout_ms=45000))
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     return {
         "result": payload["value"],

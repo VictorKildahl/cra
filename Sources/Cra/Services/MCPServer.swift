@@ -892,7 +892,7 @@ extension MCPServer {
 
     private func protection(for id: UUID, entry: AgentTabEntry) -> MCPAgentTabReclaim.Protection {
         var flags: MCPAgentTabReclaim.Protection = []
-        if busyTabs[id] != nil || (batchTabs[id] ?? 0) > 0 || isTempReplTab(id) { flags.insert(.busy) }
+        if busyTabs[id] != nil || (batchTabs[id] ?? 0) > 0 { flags.insert(.busy) }
         if handoffs.isActive(tabID: id) || handoffWindows[id] != nil || handoffWaiters.hasActiveWaiter(tabID: id) {
             flags.insert(.handoff)
         }
@@ -2770,47 +2770,5 @@ extension MCPServer {
             peerIsOpen: peerAlive,
             completion: completion
         )
-    }
-
-    /// Closes a temporary windowless tab (or a `showsWork`-redirected sidebar tab) opened by `cra.withTab`.
-    /// Returns `true` when confirmed closed or already absent; `false` if still present and not closable.
-    func closeReplTempTab(_ id: UUID, owner: UUID) -> Bool {
-        if let agent = agentTabs[id] {
-            guard agent.owner == owner else { return false }
-            closeAgentTab(id)
-            return agentTabs[id] == nil
-        }
-        if shownWindowlessTabs[id] == owner, let app {
-            guard app.store.mcpTab(id) != nil else {
-                shownWindowlessTabs.removeValue(forKey: id)
-                return true
-            }
-            guard allowsTab(id, owner: owner, app: app) else { return false }
-            let inSplit = app.store.splitContaining(id) != nil
-            let isOwnedPane = inSplit && ownedTabs[owner]?.contains(id) == true
-            guard !app.store.isPinned(id), !inSplit || isOwnedPane else { return false }
-            let window = app.mainWindows.first(where: { !$0.isIncognito && $0.browsers.runtime(for: id) != nil })
-                ?? app.mainWindows.first(where: { $0.windowID == app.store.lastNormalWindowID && !$0.isIncognito })
-            transfers.removeValue(forKey: id)?.close()
-            shownWindowlessTabs.removeValue(forKey: id)
-            pages[id]?.detach()
-            if let window {
-                window.agentMovesTheFront = true
-                if inSplit { window.closeSplitPane(id) } else { window.closeTab(id) }
-            } else {
-                app.store.archiveTab(id, reason: .manual)
-            }
-            ownedTabs[owner]?.remove(id)
-            pages.removeValue(forKey: id)
-            pointerPositions.removeValue(forKey: id)
-            detachTabForHeaders(id)
-            if workingState.contains(tab: id) {
-                workingState.removeTab(id)
-                showWorking()
-                for w in app.mainWindows { w.dismissAgentPresence(dismissPerPageTabs: [id], hideCursorTabs: [id]) }
-            }
-            return app.store.mcpTab(id) == nil
-        }
-        return agentTabs[id] == nil && shownWindowlessTabs[id] == nil
     }
 }

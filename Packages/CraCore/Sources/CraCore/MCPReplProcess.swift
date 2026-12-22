@@ -20,13 +20,11 @@ public struct MCPReplSubcallRequest: @unchecked Sendable {
     public let id: Int
     public let tool: String
     public let arguments: [String: Any]
-    public let tempTab: Bool
 
-    public init(id: Int, tool: String, arguments: [String: Any], tempTab: Bool = false) {
+    public init(id: Int, tool: String, arguments: [String: Any]) {
         self.id = id
         self.tool = tool
         self.arguments = arguments
-        self.tempTab = tempTab
     }
 }
 
@@ -966,7 +964,6 @@ public final class MCPReplProcess: @unchecked Sendable {
             cancel(reason: .protocolError("Malformed subcall request from helper."))
             return
         }
-        let tempTab = boolField(message["tempTab"])
         totalAdmittedCalls += 1
         if totalAdmittedCalls > config.maxCalls {
             sendCallResponse(id: id, response: .failure(
@@ -975,7 +972,7 @@ public final class MCPReplProcess: @unchecked Sendable {
             ))
             return
         }
-        let request = MCPReplSubcallRequest(id: id, tool: tool, arguments: arguments, tempTab: tempTab)
+        let request = MCPReplSubcallRequest(id: id, tool: tool, arguments: arguments)
         onSubcall(request) { [weak self] response in
             self?.sendCallResponse(id: id, response: response)
         }
