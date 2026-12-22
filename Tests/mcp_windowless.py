@@ -23,6 +23,7 @@ from urllib.parse import quote
 parser = argparse.ArgumentParser()
 parser.add_argument("--app", default="build/CraDev.app")
 options = parser.parse_args()
+# open and osascript get this path, not the bundle ID: macOS finds no copy in a temporary folder by its ID.
 app = Path(options.app).resolve()
 with (app / "Contents/Info.plist").open("rb") as file:
     info = plistlib.load(file)
@@ -539,7 +540,7 @@ try:
     front = subprocess.run(["lsappinfo", "info", "-only", "bundleid", subprocess.run(["lsappinfo", "front"], capture_output=True, text=True).stdout.strip()],
                            capture_output=True, text=True).stdout
     before = next((m.group(1) for m in [re.search(r'bundleID="([^"]+)"', front)] if m), None)
-    subprocess.run(["osascript", "-e", f'tell application id "{bundle_id}" to activate'], capture_output=True)
+    subprocess.run(["osascript", "-e", f'tell application "{app}" to activate'], capture_output=True)
     time.sleep(1)
     check("coming to the front alone doesn't make it the user's", "now the user's" not in log_text(), log_text()[-1000:])
     # Back to the app that was in front, so a keypress meant for it doesn't land in this Cra and make it the user's.
@@ -563,13 +564,13 @@ try:
     ours.update(cra_pids())
     ready(taker, taken)
     eventually(lambda: "mcp pill shows:" in log_text(), 15)
-    subprocess.run(["open", "-g", "-b", bundle_id, "cra://debug?mcpStop=1"], capture_output=True)
+    subprocess.run(["open", "-g", "-a", str(app), "cra://debug?mcpStop=1"], capture_output=True)
     check("taking over ends the agent's session", eventually(lambda: taker.proc.poll() is not None, 15), log_text()[-1500:])
     check("taking over makes it the user's", "now the user's" in log_text(), log_text()[-1500:])
     taker.close()
     time.sleep(20)
     check("so it stays once no agent is connected", bool(cra_pids()) and "no agent is connected, quitting" not in log_text(), log_text()[-1500:])
-    subprocess.run(["osascript", "-e", f'tell application id "{bundle_id}" to quit'], capture_output=True)
+    subprocess.run(["osascript", "-e", f'tell application "{app}" to quit'], capture_output=True)
     eventually(lambda: not cra_pids(), 30)
     # A copy on another data folder running (a test copy, another session's build) never answers this folder's socket:
     # the bridge opens its own copy beside it at once, rather than waiting 45 s for that one.
