@@ -1023,7 +1023,7 @@ main window was on the left display, and Little Arc opened on the main one.
 
 | Arc | Cra |
 |---|---|
-| Arc's main window rose over the other app's window 0.5 s after the click and stayed in front; Little Arc came up on the other display 1.2 s later | *Deviation, Victor 20 Nov 2026 (GitHub #607):* the browser windows stay behind the app the link came from. macOS raises Cra's main window as Cra comes forward for the link; it goes back as soon as the link arrives, before the Little Window shows (`LittleWindowRaise`, `BrowserWindowsBehind`; scenario little-window-leaves-browser). Before the fix it stayed in front, as in Arc |
+| Arc's main window rose over the other app's window 0.5 s after the click and stayed in front; Little Arc came up on the other display 1.2 s later | *Deviation, Victor 20 Nov 2026 (GitHub #607):* the browser windows stay behind the app the link came from. macOS raises Cra's main window as Cra comes forward for the link; it goes back in the same turn, before it shows, as macOS marks an activation that brings a link (`LittleWindowRaise.comesForwardForLink`, `BrowserWindowsBehind`; scenarios little-window-leaves-browser, little-window-no-browser-flash). Until 22 Dec 2026 it went back only as the link arrived, and showed in front for 50 to 80 ms. Before the fix it stayed in front, as in Arc |
 
 ## Left for later, and why
 

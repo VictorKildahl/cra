@@ -48,6 +48,15 @@ struct LittleWindowRaiseTests {
         #expect(LittleWindowRaise.goesBack(10, behind: 30, in: after, isKey: false, clickedIfKey: true))
     }
 
+    /// The activation event's flags as macOS 27 gave them: Cra knows a link is coming before it arrives, and its browser
+    /// window never shows in front. Another app's activate and a reopen (the Dock) still raise it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/607"))
+    func aLinkIsKnownFromTheActivationBeforeItArrives() {
+        #expect(LittleWindowRaise.comesForwardForLink(activationFlags: 0x440))
+        #expect(!LittleWindowRaise.comesForwardForLink(activationFlags: 0x40))
+        #expect(!LittleWindowRaise.comesForwardForLink(activationFlags: 0))
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/607"))
     func onlyOtherAppsNormalWindowsOverItCount() {
         let elsewhere = StackedWindow(number: 32, pid: Self.slack, bounds: Self.right)        // on the other display
