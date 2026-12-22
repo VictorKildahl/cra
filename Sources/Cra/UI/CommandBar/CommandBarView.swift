@@ -616,8 +616,8 @@ final class CommandBarView: NSView {
         } else {
             // Centre the capitals of both the placeholder and typed text on the glyph and scope badge.
             let field = text.field
-            let capHeight = field.font?.capHeight ?? 0
-            let y = mid - field.firstBaselineOffsetFromTop + capHeight / 2
+            let y = CommandBarType.fieldTop(mid: mid, baseline: field.firstBaselineOffsetFromTop,
+                                            capHeight: field.font?.capHeight ?? 0, scale: window?.backingScaleFactor ?? 2)
             field.frame = NSRect(x: x - 1.5, y: y, width: max(0, right - x), height: 30)
         }
         if let card {
