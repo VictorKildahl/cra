@@ -160,15 +160,15 @@ enum BrowserManagerLifecycleTests {
                && SelectionTranslator.rectEdge(.left) == .minX,
                "popover side maps cleanly to AppKit NSRectEdge")
 
-        // Real OnDeviceTranslator.translateSelection path attaches a host and tears it down on dismiss.
+        // The real OnDeviceTranslator.translateSelection: closing the popover stops it before Apple is asked anything.
         translator.translateHandler = nil
         let subviewCountBefore = live.containerView.subviews.count
         manager.browser(live, requestsTranslationOfText: "Bonjour", at: NSRect(x: 50, y: 60, width: 100, height: 20))
-        expect(live.containerView.subviews.count == subviewCountBefore + 1,
-               "OnDeviceTranslator.translateSelection attaches its 1pt TranslationSession host")
+        expect(translator.activeState?.status == .loading, "a selection being translated says so")
         translator.dismiss()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         expect(live.containerView.subviews.count == subviewCountBefore && translator.activeState == nil,
-               "dismissing while translating cancels and removes the TranslationSession host view")
+               "dismissing while translating stops the work and leaves no TranslationSession view in the page")
     }
 
     /// Arc's ⌥⌘-click opens a link in a Little Window (#373): only when the switch is on and the page's own

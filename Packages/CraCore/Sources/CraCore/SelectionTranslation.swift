@@ -91,6 +91,12 @@ public enum SelectionTranslation {
         return "en"
     }
 
+    /// Whether a selection goes to Apple's translator at all. A pair Apple doesn't have, such as text already in the
+    /// Mac's language, never gets as far as the system's download pop-up (#2393).
+    public static func canTranslate(_ availability: OnDeviceTranslation.Availability?) -> Bool {
+        availability != .unsupported
+    }
+
     /// Converts a Chromium selection rect (top-left origin, page points) to AppKit coordinates
     /// (bottom-left origin) inside a view of `viewHeight`.
     public static func appKitRect(fromPageRect rect: CGRect, viewHeight: CGFloat) -> CGRect {

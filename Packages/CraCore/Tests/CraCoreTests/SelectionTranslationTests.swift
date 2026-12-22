@@ -133,4 +133,14 @@ import CraCore
         #expect(anchor?.side == .right)
         #expect(anchor?.rect.midX == 100)
     }
+
+    /// Text already in the Mac's language, or in one Apple doesn't have, must not bring up the system's download
+    /// pop-up (#2393): it never gets that far.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2131"))
+    func aPairAppleDoesntHaveAsksForNoDownload() {
+        #expect(!SelectionTranslation.canTranslate(.unsupported))
+        #expect(SelectionTranslation.canTranslate(.installed))
+        #expect(SelectionTranslation.canTranslate(.supported))
+        #expect(SelectionTranslation.canTranslate(nil))
+    }
 }
