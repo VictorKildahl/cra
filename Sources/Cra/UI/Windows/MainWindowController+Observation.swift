@@ -81,10 +81,10 @@ extension MainWindowController {
                 card.headerBannerView.onAbort = { BrowserHeadersService.shared.abortFromBanner(owners: owners) }
                 card.headerStripView.onExpand = { BrowserHeadersService.shared.expandBanner(owners: owners) }
             } else {
-                card.headerBannerView.onDismiss = nil
-                card.headerBannerView.onTogglePause = nil
-                card.headerBannerView.onAbort = nil
-                card.headerStripView.onExpand = nil
+                card.headerBannerViewIfLoaded?.onDismiss = nil
+                card.headerBannerViewIfLoaded?.onTogglePause = nil
+                card.headerBannerViewIfLoaded?.onAbort = nil
+                card.headerStripViewIfLoaded?.onExpand = nil
             }
             card.updateHeaderOverrideBanner(summary: summary, dismissed: dismissed)
         }

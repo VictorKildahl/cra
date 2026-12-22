@@ -278,6 +278,10 @@ enum StoreTests {
             { dynamicQuickActionsSurviveRelaunch() },
             { try quickActionFilesStayReadableByOlderCra() },
             { tabCountAndHasTabsMatchStore() },
+            { deferredSecondaryLoadMergesPreHydrationMutations() },
+            { deferredSecondaryLoadPreservesPreHydrationClearsAndMutations() },
+            { safeStoragePrepareDefersKeychainLookup() },
+            { launchAutoArchiveTabsKeptForPageHistoryPrune() },
         ]
         var k = 1, n = 1
         if let i = arguments.firstIndex(of: "--rest") {
@@ -11978,6 +11982,193 @@ enum StoreTests {
             $0.hasPrefix(".\(name).tmp-") || $0.hasPrefix(".\(name).bak.tmp-")
         } ?? []
         expect(leftovers.isEmpty, "temp files are cleaned up after aborted replace (\(leftovers))")
+    }
+
+    @MainActor
+    private static func deferredSecondaryLoadMergesPreHydrationMutations() {
+        let clock = ManualScheduler()
+        let seed = SidebarStore(clock: clock)
+        let space = seed.focusedSpaceID
+        let t1 = seed.createTab(url: "https://archived.example/one", title: "Archived One", in: space, select: false)
+        let t2 = seed.createTab(url: "https://archived.example/two", title: "Archived Two", in: space, select: false)
+        let liveTab = seed.createTab(url: "https://live.example/tab", title: "Live Tab", in: space, select: true)
+        seed.archiveTab(t1.id, reason: .manual)
+        clock.advance(by: 5)
+        seed.archiveTab(t2.id, reason: .manual)
+        seed.recordVisit(url: "https://old.example/1", title: "Old One", profile: nil)
+        seed.recordVisit(url: "https://old.example/1", title: "Old One", profile: nil)
+        seed.recordVisit(url: "https://old.example/2", title: "Old Two", profile: nil)
+        seed.recordQuerySelection(query: "old", url: "https://old.example/1")
+        seed.recordCommandUse("newTab")
+        seed.recordCommandUse("newTab")
+        seed.recordCommandUse("newTab")
+        expect(seed.saveQuickAction(alias: "docs", url: "https://docs.example") == nil, "quick action seeds cleanly")
+        seed.saveAll()
+        waitForPersistenceWrites()
+
+        let gate = DispatchSemaphore(value: 0)
+        clock.advance(by: 10)
+        let reloaded = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { gate.wait() })
+        expect(!reloaded.isSecondaryLoaded, "deferred store returns before secondary files finish decoding")
+        expect(reloaded.item(liveTab.id) != nil, "sidebar.json is already loaded synchronously")
+        expect(reloaded.archive.isEmpty && reloaded.history.isEmpty, "secondary stores start empty before hydration")
+
+        var waiterFired = false
+        reloaded.whenSecondaryLoaded { waiterFired = true }
+        expect(!waiterFired, "whenSecondaryLoaded waits until hydration completes")
+
+        // Mutate archive, history and ranking before disk hydration finishes.
+        reloaded.archiveTab(liveTab.id, reason: .manual)
+        reloaded.removeFromArchive(t2.id)
+        reloaded.recordVisit(url: "https://old.example/1", title: "Old One Updated", profile: nil)
+        reloaded.recordVisit(url: "https://fresh.example/new", title: "Fresh", profile: nil)
+        reloaded.deleteHistoryPage("https://old.example/2", profile: nil)
+        reloaded.recordQuerySelection(query: "new", url: "https://fresh.example/new")
+        reloaded.recordCommandUse("newTab")
+
+        for _ in 0..<4 { gate.signal() }
+        reloaded.waitForSecondaryLoad()
+
+        expect(reloaded.isSecondaryLoaded && waiterFired, "hydration finishes and notifies waiters")
+        let archiveIDs = Set(reloaded.archive.map(\.id))
+        expect(archiveIDs == [liveTab.id, t1.id], "pre-hydration archive add and remove merge with disk (\(archiveIDs))")
+        expect(reloaded.history["https://old.example/1"]?.visitCount == 3, "existing history visit counts merge")
+        expect(reloaded.history["https://old.example/1"]?.title == "Old One Updated", "newer pre-hydration title wins")
+        expect(reloaded.history["https://fresh.example/new"]?.visitCount == 1, "new pre-hydration visit survives hydration")
+        expect(reloaded.history["https://old.example/2"] == nil, "pre-hydration history deletion removes disk entry")
+        expect(reloaded.ranking.queriesToSelected["old"] == "https://old.example/1", "disk query ranking survives")
+        expect(reloaded.ranking.queriesToSelected["new"] == "https://fresh.example/new", "pre-hydration query ranking survives")
+        expect(reloaded.ranking.commandUsage["newTab"] == 4, "command usage counts merge cleanly")
+        expect(reloaded.quickActions.url(for: "docs") == "https://docs.example", "quick actions hydrate cleanly")
+
+        reloaded.flushSaves()
+        waitForPersistenceWrites()
+        let verified = SidebarStore(clock: clock)
+        expect(Set(verified.archive.map(\.id)) == [liveTab.id, t1.id], "merged archive persists without truncating disk")
+        expect(verified.history["https://old.example/1"]?.visitCount == 3, "merged history persists cleanly")
+        expect(verified.history["https://old.example/2"] == nil, "deleted history stays deleted on disk")
+        expect(verified.ranking.commandUsage["newTab"] == 4, "merged ranking persists cleanly")
+    }
+
+    @MainActor
+    private static func deferredSecondaryLoadPreservesPreHydrationClearsAndMutations() {
+        let clock = ManualScheduler()
+        func seedDisk() -> (t1: UUID, t2: UUID) {
+            let seed = SidebarStore(clock: clock)
+            let space = seed.focusedSpaceID
+            let t1 = seed.createTab(url: "https://clear.example/1", title: "Clear One", in: space, select: false)
+            let t2 = seed.createTab(url: "https://clear.example/2", title: "Clear Two", in: space, select: false)
+            seed.archiveTab(t1.id, reason: .manual)
+            clock.advance(by: 5)
+            seed.archiveTab(t2.id, reason: .manual)
+            seed.recordVisit(url: "https://clear-hist.example/1", title: "Hist One", profile: nil)
+            seed.recordVisit(url: "https://clear-hist.example/2", title: "Hist Two", profile: nil)
+            seed.recordQuerySelection(query: "clr", url: "https://clear-hist.example/1")
+            seed.recordCommandUse("closeTab")
+            seed.removeQuickAction("gh")
+            expect(seed.saveQuickAction(alias: "gh", url: "https://github.com") == nil, "quick action seeded")
+            seed.saveAll()
+            waitForPersistenceWrites()
+            return (t1.id, t2.id)
+        }
+
+        // 1. clearArchive before deferred hydration finishes stays cleared after hydration completes.
+        _ = seedDisk()
+        let clearArchiveGate = DispatchSemaphore(value: 0)
+        let storeA = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { clearArchiveGate.wait() })
+        expect(!storeA.isSecondaryLoaded, "storeA starts unhydrated")
+        storeA.clearArchive()
+        for _ in 0..<4 { clearArchiveGate.signal() }
+        storeA.waitForSecondaryLoad()
+        expect(storeA.archive.isEmpty, "clearArchive before hydration stays cleared after hydration")
+        storeA.flushSaves()
+        waitForPersistenceWrites()
+        let reloadA = SidebarStore(clock: clock)
+        expect(reloadA.archive.isEmpty, "clearArchive before hydration persists empty archive")
+
+        // 2. clearHistory(.allTime) before deferred hydration finishes clears archive, history and ranking.
+        _ = seedDisk()
+        let clearHistoryGate = DispatchSemaphore(value: 0)
+        let storeB = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { clearHistoryGate.wait() })
+        storeB.clearHistory(.allTime)
+        for _ in 0..<4 { clearHistoryGate.signal() }
+        storeB.waitForSecondaryLoad()
+        expect(storeB.archive.isEmpty, "clearHistory before hydration clears archive")
+        expect(storeB.history.isEmpty, "clearHistory before hydration clears history")
+        expect(storeB.ranking.queriesToSelected.isEmpty, "clearHistory before hydration clears query ranking")
+        let reloadB = SidebarStore(clock: clock)
+        expect(reloadB.archive.isEmpty && reloadB.history.isEmpty && reloadB.ranking.queriesToSelected.isEmpty,
+               "clearHistory before hydration persists cleared files")
+
+        // 3. Pre-hydration adoptHistory, takeSyncedArchive, reopenLastArchived, quickActions and saveAll.
+        _ = seedDisk()
+        let syncGate = DispatchSemaphore(value: 0)
+        let storeC = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { syncGate.wait() })
+        storeC.adoptHistory([HistoryEntry(url: "https://adopted.example/", title: "Adopted", lastVisit: clock.now, visitCount: 2)])
+        let syncedItem = ArchivedItem(archivedAt: clock.now, reason: .manual, sourceSpaceID: storeC.focusedSpaceID,
+                                      wasPinned: false, item: SidebarItem.tab("https://synced.example/", title: "Synced", parent: nil))
+        storeC.takeSyncedArchive([syncedItem])
+        for _ in 0..<4 { syncGate.signal() }
+        storeC.waitForSecondaryLoad()
+        expect(storeC.archive.map(\.id) == [syncedItem.id], "pre-hydration takeSyncedArchive wins over disk archive")
+        expect(storeC.history["https://adopted.example/"]?.visitCount == 2, "pre-hydration adoptHistory survives hydration")
+        expect(storeC.history["https://clear-hist.example/1"] != nil, "disk history merges alongside adopted history")
+
+        let seeded2 = seedDisk()
+        let opsGate = DispatchSemaphore(value: 0)
+        let storeD = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { opsGate.wait() })
+        for _ in 0..<4 { opsGate.signal() }
+        let reopened = storeD.reopenLastArchived()
+        expect(reopened?.id == seeded2.t2, "reopenLastArchived waits for hydration and restores latest archived tab")
+        expect(storeD.saveQuickAction(alias: "docs2", url: "https://docs2.example") == nil, "saveQuickAction works after hydration")
+        storeD.removeQuickAction("docs2")
+        expect(storeD.quickActions.url(for: "docs2") == nil, "removeQuickAction removes entry")
+        expect(storeD.quickActions.url(for: "gh") == "https://github.com", "disk quick action survives")
+    }
+
+    @MainActor
+    private static func safeStoragePrepareDefersKeychainLookup() {
+        let fm = FileManager.default
+        let cacheDir = AppPaths.chromiumCache
+        let marker = cacheDir.appendingPathComponent(SafeStorage.service)
+        try? fm.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+        try? fm.removeItem(at: marker)
+        defer {
+            try? fm.removeItem(at: marker)
+            SafeStorage.prepare(profileIsFree: false)
+        }
+
+        // Without marker: uses mock keychain and provides mock key.
+        SafeStorage.prepare(profileIsFree: false)
+        expect(!SafeStorage.usesKeychain, "without marker, SafeStorage uses mock keychain")
+        expect(SafeStorage.key == ChromiumCrypto.key(fromSecret: "mock_password"), "mock keychain returns mock key")
+
+        // With marker: sets usesKeychain without reading Keychain during prepare.
+        expect(fm.createFile(atPath: marker.path, contents: Data()), "marker file created")
+        SafeStorage.prepare(profileIsFree: false)
+        expect(SafeStorage.usesKeychain, "with marker, SafeStorage marks usesKeychain synchronously")
+    }
+
+    @MainActor
+    private static func launchAutoArchiveTabsKeptForPageHistoryPrune() {
+        let clock = ManualScheduler()
+        let store = SidebarStore(clock: clock)
+        let space = store.focusedSpaceID
+        var tabIDs: [UUID] = []
+        for i in 0..<(PageHistory.reopenable + 5) {
+            let tab = store.createTab(url: "https://launch-prune.example/\(i)", title: "Tab \(i)", in: space, select: false)
+            tabIDs.append(tab.id)
+        }
+        let launchSidebarTabs = Set(store.allTabs().map(\.id))
+        clock.advance(by: 13 * 3600)
+        let archived = store.runAutoArchive()
+        expect(archived == tabIDs.count, "all \(tabIDs.count) tabs auto-archived at launch (got \(archived))")
+
+        let withoutSnapshot = PageHistory.kept(sidebarTabs: Set(store.allTabs().map(\.id)), archive: store.archive.map(\.id))
+        let withSnapshot = PageHistory.kept(sidebarTabs: launchSidebarTabs.union(store.allTabs().map(\.id)),
+                                            archive: store.archive.map(\.id))
+        expect(withoutSnapshot.count < tabIDs.count, "without pre-archive snapshot, excess auto-archived tabs would be pruned")
+        expect(Set(tabIDs).isSubset(of: withSnapshot), "pre-auto-archive sidebar snapshot keeps all auto-archived tab Back lists")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

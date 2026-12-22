@@ -18,12 +18,36 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     let commandBar: CommandBarController
     private(set) var browsers: BrowserManager!
     private(set) var shell: ShellView!
-    var commandPanel: CommandBarPanel!
+    private var _commandPanel: CommandBarPanel?
+    private var _commandHost: CommandBarView?
+    var commandPanelIfLoaded: CommandBarPanel? { _commandPanel }
+    var commandPanel: CommandBarPanel! { ensureCommandBarPanel(); return _commandPanel }
     /// The ⌘T bar's panel while it is open: where a scripted key press goes (cra://debug?key=…).
-    var openCommandPanel: NSWindow? { commandBar.isOpen ? commandPanel : nil }
-    var commandHost: CommandBarView!
+    var openCommandPanel: NSWindow? { commandBar.isOpen ? _commandPanel : nil }
+    var commandHost: CommandBarView! { ensureCommandBarPanel(); return _commandHost }
     let tabSwitcher = TabSwitcher()
-    let tabSwitcherPanel = TabSwitcherPanel()
+    private var _tabSwitcherPanel: TabSwitcherPanel?
+    var tabSwitcherPanelIfLoaded: TabSwitcherPanel? { _tabSwitcherPanel }
+    var tabSwitcherPanel: TabSwitcherPanel {
+        if let panel = _tabSwitcherPanel { return panel }
+        let panel = TabSwitcherPanel()
+        panel.contentView = TabSwitcherView(switcher: tabSwitcher, favicons: app.favicons)
+        _tabSwitcherPanel = panel
+        return panel
+    }
+
+    private func ensureCommandBarPanel() {
+        guard _commandPanel == nil else { return }
+        let panel = CommandBarPanel()
+        let host = CommandBarView(controller: commandBar, favicons: app.favicons)
+        // An Incognito window's bar is dark on a light Mac or under View ▸ Appearance ▸ Light, as Arc's (#1702); a normal
+        // window's keeps no appearance of its own and follows the app (#187).
+        panel.appearance = IncognitoLook.commandBarDark(incognito: isIncognito).flatMap { NSAppearance(named: $0 ? .darkAqua : .aqua) }
+        panel.contentView = host
+        panel.delegate = self
+        _commandPanel = panel
+        _commandHost = host
+    }
     private var spaceEditor: NSWindow?
     private var importWindow: ImportWindowController?
     var scrollMonitor: Any?
@@ -395,14 +419,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         }
 
-        commandPanel = CommandBarPanel()
-        commandHost = CommandBarView(controller: commandBar, favicons: app.favicons)
-        // An Incognito window's bar is dark on a light Mac or under View ▸ Appearance ▸ Light, as Arc's (#1702); a normal
-        // window's keeps no appearance of its own and follows the app (#187).
-        commandPanel.appearance = IncognitoLook.commandBarDark(incognito: isIncognito).flatMap { NSAppearance(named: $0 ? .darkAqua : .aqua) }
-        commandPanel.contentView = commandHost
-        commandPanel.delegate = self
-        tabSwitcherPanel.contentView = TabSwitcherView(switcher: tabSwitcher, favicons: app.favicons)
         tabSwitcher.onShow = { [weak self] in self?.showTabSwitcherPanel() }
         tabSwitcher.onHide = { [weak self] in self?.hideTabSwitcherPanel() }
         tabSwitcher.onCommit = { [weak self] id in

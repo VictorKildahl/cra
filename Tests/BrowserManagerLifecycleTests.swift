@@ -420,6 +420,7 @@ enum BrowserManagerLifecycleTests {
         await failedPageSleepsWithoutItsErrorTitleCase()
         pageHistoryUnchangedCase()
         pageHistoryForgetCase()
+        await pageHistoryPrunePreservesLaunchAutoArchivedCase()
         reclaimMemoryNowCancelsDelayedReclaimCase()
         await discardedPageLoadCase()
         await discardedPageColoursCase()
@@ -3178,6 +3179,42 @@ enum BrowserManagerLifecycleTests {
         expect(!FileManager.default.fileExists(atPath: file.path), "the list's file is gone, the waiting save never wrote it")
         expect(!FileManager.default.fileExists(atPath: file.appendingPathExtension("bak").path), "its .bak too")
         expect(pages.load(id) == nil, "the tab has no list to open with")
+    }
+
+    @MainActor
+    private static func pageHistoryPrunePreservesLaunchAutoArchivedCase() async {
+        let pages = PageHistoryStore()
+        let now = Date()
+        // More than PageHistory.reopenable (25) tabs auto-archived during launch: the pre-auto-archive sidebar
+        // snapshot must keep every one of their Back lists while pruning truly removed tabs.
+        let launchSidebarTabs = (0..<(PageHistory.reopenable + 5)).map { _ in UUID() }
+        let staleID = UUID()
+        defer {
+            for id in launchSidebarTabs + [staleID] {
+                let file = AppPaths.file("\(PageHistoryStore.folder)/\(id.uuidString).json")
+                try? FileManager.default.removeItem(at: file)
+                try? FileManager.default.removeItem(at: file.appendingPathExtension("bak"))
+            }
+        }
+        for (i, id) in launchSidebarTabs.enumerated() {
+            pages.save(PageHistory(engine: .chromium, url: "https://launch-auto-archive.test/\(i)",
+                                   state: Data("state-\(i)".utf8), savedAt: now), for: id, now: true)
+        }
+        pages.save(PageHistory(engine: .chromium, url: "https://stale.test/", state: Data("stale".utf8), savedAt: now),
+                   for: staleID, now: true)
+
+        // After launch auto-archive empties the sidebar and puts all 30 tabs in the archive, unioning the
+        // pre-auto-archive sidebar snapshot preserves all 30 Back lists (not just archive.prefix(25)).
+        let kept = PageHistory.kept(sidebarTabs: Set(launchSidebarTabs), archive: launchSidebarTabs)
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            pages.pruneAsync(keeping: kept) { continuation.resume() }
+        }
+        for id in launchSidebarTabs {
+            expect(pages.load(id) != nil, "Back list preserved for launch auto-archived tab \(id)")
+        }
+        expect(pages.load(staleID) == nil, "stale removed tab's Back list is pruned")
+        let staleFile = AppPaths.file("\(PageHistoryStore.folder)/\(staleID.uuidString).json")
+        expect(!FileManager.default.fileExists(atPath: staleFile.path), "stale Back list file removed from disk")
     }
 
     @MainActor

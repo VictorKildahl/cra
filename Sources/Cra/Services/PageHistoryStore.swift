@@ -63,4 +63,30 @@ final class PageHistoryStore {
             try? FileManager.default.removeItem(at: dir.appendingPathComponent(name))
         }
     }
+
+    /// Runs launch pruning off the main thread without blocking first paint.
+    func pruneAsync(keeping kept: Set<UUID>, completion: (@MainActor () -> Void)? = nil) {
+        let dir = AppPaths.file(Self.folder)
+        DispatchQueue.global(qos: .utility).async {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+            var removed: [UUID] = []
+            for name in names {
+                let base = name.replacingOccurrences(of: ".json.bak", with: "").replacingOccurrences(of: ".json", with: "")
+                guard let id = UUID(uuidString: base), !kept.contains(id) else { continue }
+                try? FileManager.default.removeItem(at: dir.appendingPathComponent(name))
+                removed.append(id)
+            }
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    if let self {
+                        for id in removed {
+                            self.files[id] = nil
+                            self.latest[id] = nil
+                        }
+                    }
+                    completion?()
+                }
+            }
+        }
+    }
 }
