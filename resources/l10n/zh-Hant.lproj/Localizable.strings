@@ -103,7 +103,7 @@
 "Print" = "列印";
 "Copy URL" = "拷貝網址";
 "Copy URL as Markdown" = "將網址拷貝為 Markdown";
-"Copy URL as Quote" = "將網址拷貝為引用";
+"Copy URL as Quote" = "拷貝引文與來源連結";
 "Paste and Go" = "貼上並前往";
 "Find…" = "尋找…";
 "Find Next" = "尋找下一個";
@@ -320,7 +320,7 @@
 "Extension" = "延伸功能";
 "Space" = "空間";
 "Move Tab to %@" = "將分頁移至「%@」";
-"Archived %@" = "封存於 %@";
+"Archived %@" = "%@封存";
 "Allow Cra in System Settings ▸ General ▸ Login Items." = "請在「系統設定」▸「一般」▸「登入項目」中允許 Cra。";
 "Double-click to rename" = "按兩下以重新命名";
 "Couldn’t remove the old copy. Remove it on the Extensions page." = "無法移除舊版本。請前往「延伸功能」頁面移除。";
@@ -1499,8 +1499,8 @@
 "Profiles make your Spaces truly separate — with their own history, saved passwords, extensions, and other browsing data. No more flipping between work and personal accounts!" = "設定檔可讓你的空間徹底分開，各自擁有獨立的瀏覽記錄、已儲存密碼、延伸功能與其他瀏覽資料，從此無需在工作與個人帳號之間來回切換！";
 "What do you want to call this Profile?" = "你想為這個設定檔取什麼名稱？";
 "Personal" = "個人";
-"Select Text to Copy as a Quote" = "選取文字以拷貝為引用";
-"Copied URL as Quote" = "已將網址拷貝為引用";
+"Select Text to Copy as a Quote" = "請先選取要引用的文字";
+"Copied URL as Quote" = "已拷貝引文與來源連結";
 "Couldn’t Save the Page" = "無法儲存此網頁";
 "Page Saved" = "已儲存網頁";
 "Capture in Progress" = "正在擷取";
@@ -2643,7 +2643,7 @@
 "trigger.connectAgent" = "連接代理 AI 代理";
 "trigger.copyURL" = "拷貝網址 複製網址 連結 URL";
 "trigger.copyURLMarkdown" = "拷貝 Markdown 複製 Markdown 連結";
-"trigger.copyURLQuote" = "拷貝引用 複製引用 引言";
+"trigger.copyURLQuote" = "拷貝引文 複製引文 引用 來源連結 引言";
 "trigger.deleteSpace" = "刪除空間 移除空間";
 "trigger.devTools" = "開發者工具 檢查 檢閱 DevTools";
 "trigger.duplicateTab" = "複製分頁 再開一份";
