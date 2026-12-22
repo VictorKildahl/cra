@@ -437,7 +437,7 @@
 "Reset to original colors" = "重設為原始顏色";
 "Size" = "大小";
 "Change text size" = "變更文字大小";
-"Original" = "原始大小";
+"Original" = "原始";
 "Case" = "大小寫";
 "Change text case" = "變更文字大小寫";
 "Zap" = "消除";
@@ -833,7 +833,7 @@
 "Other Agent" = "其他 AI 代理";
 "Copy MCP Configuration" = "拷貝 MCP 設定";
 "Remove Cra from %@" = "從 %@ 移除 Cra";
-"Show Settings File in Finder" = "在 Finder 中顯示設定檔";
+"Show Settings File in Finder" = "在 Finder 中顯示設定檔案";
 "Enable Max" = "啟用 Max";
 "Turn on Apple Intelligence in System Settings" = "在「系統設定」中開啟 Apple Intelligence";
 "Press the %@ icon to let your Sidebar organize itself whenever you have six or more Today Tabs." = "當你有六個以上今日分頁時，點按 %@ 圖示即可讓側邊欄自動整理。";
@@ -1107,7 +1107,7 @@
 "Choose the languages websites show their pages in, for this space’s profile." = "選擇此空間設定檔的網站顯示語言。";
 "Look for a newer version of Cra." = "檢查是否有較新版本的 Cra。";
 "Sites with their own engine" = "使用獨立引擎的網站";
-"Set with Safari’s Engine in a site’s controls, or Open in Safari’s Engine in the command bar." = "可透過網站控制中心的「使用 Safari 引擎」或在指令列執行「以 Safari 引擎開啟」設定。";
+"Set with Safari’s Engine in a site’s controls, or Open in Safari’s Engine in the command bar." = "可透過網站控制中心的「Safari 引擎」或在指令列執行「在 Safari 引擎中開啟」來設定。";
 "Removing a site gives it back the engine Cra picks: Safari’s for streaming services that need its DRM, like Netflix and Spotify, and Chromium for the rest. Tabs already open on it keep their engine until Cra opens them again." = "移除網站後會恢復為 Cra 預設選擇的引擎：需要 DRM 的串流服務（如 Netflix 與 Spotify）使用 Safari 引擎，其餘網站使用 Chromium。已開啟的分頁會維持原引擎，直到下次重新開啟。";
 "Every site opens in the engine Cra picks. A site you move to Safari’s engine, or take back to Chromium, shows here." = "目前所有網站都以 Cra 選擇的引擎開啟。改用 Safari 引擎或切回 Chromium 的網站會顯示於此。";
 "Use the sidebar from your other Mac?" = "要使用另一部 Mac 的側邊欄嗎？";
@@ -1696,8 +1696,8 @@
 " Or turn on Sync through CloudKit below, which works with iCloud Drive off." = " 或在下方開啟「透過 CloudKit 同步」，即使關閉 iCloud 雲碟也能使用。";
 "This copy names a test zone (%@), which syncs only through CloudKit, and CloudKit is off in it." = "此版本指定了測試區（%@），僅能透過 CloudKit 同步，但其中的 CloudKit 目前已關閉。";
 "%@=\"%@\" isn't a test zone's name (1 to 64 of A-Z, a-z, 0-9, _ and -, not CraSync), so this copy doesn't sync." = "%@=\"%@\" 不是有效的測試區名稱（需為 1 至 64 個字元，限用 A-Z、a-z、0-9、_ 與 -，且不可為 CraSync），因此此版本不會進行同步。";
-"Your iCloud storage is full, so Sync with iCloud can't save. Free up space or get more in System Settings ▸ Apple Account ▸ iCloud." = "你的 iCloud 儲存空間已滿，「使用 iCloud 同步」無法儲存。請在「系統設定」▸「Apple 帳號」▸「iCloud」中釋放空間或升級容量。";
-"So much changed at once that iCloud can't take it in one go, so Sync with iCloud can't send it." = "單次變更內容過多，iCloud 無法一次處理，因此「使用 iCloud 同步」無法傳送。";
+"Your iCloud storage is full, so Sync with iCloud can't save. Free up space or get more in System Settings ▸ Apple Account ▸ iCloud." = "你的 iCloud 儲存空間已滿，「與 iCloud 同步」無法儲存。請在「系統設定」▸「Apple 帳號」▸「iCloud」中釋放空間或升級容量。";
+"So much changed at once that iCloud can't take it in one go, so Sync with iCloud can't send it." = "單次變更內容過多，iCloud 無法一次處理，因此「與 iCloud 同步」無法傳送。";
 "Cra couldn't read or write its copy of the bundle on this Mac. The next round tries again." = "Cra 無法讀取或寫入這部 Mac 上的同步套件副本，將在下一輪重試。";
 "Last attempt" = "上次嘗試";
 "Last success" = "上次成功";
@@ -2544,7 +2544,7 @@
 "One domain, network rule, exception or element filter per line." = "每行輸入一筆網域、網路規則、例外或元素過濾規則。";
 "Your Data and Settings" = "你的資料與設定";
 "Sync" = "同步";
-"Syncs even with iCloud Drive off." = "即使關閉 iCloud 雲端硬碟也能同步。";
+"Syncs even with iCloud Drive off." = "即使關閉 iCloud 雲碟也能同步。";
 "Updates" = "更新";
 "Opening and quitting" = "開啟與結束";
 "Memory" = "記憶體";
