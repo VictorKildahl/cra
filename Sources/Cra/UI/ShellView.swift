@@ -1446,6 +1446,9 @@ final class ShellView: NSView {
 
     func debugToolbar(_ command: String) -> String {
         switch command {
+        case "splitEnter", "splitExit":
+            let bar = focusedCard?.toolbarHost as? PaneToolbarView
+            return "split hover: " + (bar?.debugSplitHover(command == "splitEnter") ?? "missing")
         case "out": bringFloatingToolbarOut()
         case "in":
             toolbarTracker.reset()
