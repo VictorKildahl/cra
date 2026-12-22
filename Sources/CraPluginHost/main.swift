@@ -953,11 +953,23 @@ private func runMCPRepl() -> Never {
             "logsTruncated": logsTruncated,
         ])
         if !ok {
-            let minimalOk = io.enqueueJSON([
+            var truncated = ""
+            var usedBytes = 0
+            for ch in message {
+                let sz = String(ch).utf8.count
+                if usedBytes + sz > 256 { break }
+                truncated.append(ch)
+                usedBytes += sz
+            }
+            var fallback: [String: Any] = [
                 "type": "error",
                 "code": code,
-                "message": String(message.prefix(256)),
-            ])
+                "message": truncated,
+            ]
+            if !logs.isEmpty || logsTruncated {
+                fallback["logsTruncated"] = true
+            }
+            let minimalOk = io.enqueueJSON(fallback)
             if !minimalOk {
                 Darwin._exit(1)
             }

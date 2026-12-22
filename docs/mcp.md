@@ -930,7 +930,7 @@ python3 Tests/mcp_profiles.py --app build/Cra.app      # Profiles agents can acc
 python3 Tests/mcp_cli.py --app build/Cra.app           # cra: approval past the shell, kept sessions, --session, the agent on the pill, exit statuses
 python3 Tests/mcp_windowless.py --app build/Cra.app    # windowless sizes and colour scheme (page_viewport), clean profiles, a Cra the bridge opens and that quits
 python3 Tests/mcp_handoff.py --app build/Cra.app       # same-document tab_handoff, Little Window adoption, Return/Promote/Cancel/Take Over/disconnect cleanup
-python3 Tests/mcp_repl.py --app build/Cra.app          # browser_repl sandbox, state, permissions & A/B benchmark
+python3 Tests/mcp_repl.py --all --app build/Cra.app    # browser_repl sandbox, state, permissions & A/B benchmarks (omit --all for regressions only)
 ```
 
 `mcp_extended.py --with-pip` also checks Document Picture in Picture, which floats a window over

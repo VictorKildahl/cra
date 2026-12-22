@@ -1028,10 +1028,10 @@ struct MCPReplHostTests {
                         admissionLock.unlock()
                         precondition(subErr == nil)
                         DispatchQueue.global().async {
-                            done(.success(["wave": wave]))
                             admissionLock.lock()
                             admission.finishSubcall(invocationID: inv)
                             admissionLock.unlock()
+                            done(.success(["wave": wave]))
                         }
                     },
                     onTerminal: { outcome in

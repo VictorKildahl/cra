@@ -424,6 +424,7 @@ extension MCPServer {
         guard effectiveAllowsRepl,
               currentEpochs.permission == run.startPermissionEpoch,
               currentEpochs.owner == run.startOwnerEpoch,
+              (run.clientID < 0 || MCPConnection.peerCanReceive(run.clientID)),
               run.canContinue(),
               run.reply?.isPending != false,
               run.reply?.isCancelled != true else {

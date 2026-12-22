@@ -924,7 +924,7 @@ def run_regressions(cra: CraInstance, base_url: str, station: StationState):
     cra.command(f"cra://debug?headerBanner=abort&tab={hdr_tab}")
     eventually(
         lambda: cra.log_path.exists()
-        and "browser_headers session DNR applied: 0 rule(s)" in cra.log_path.read_text(errors="replace")[log_offset:],
+        and b"browser_headers session DNR applied: 0 rule(s)" in cra.log_path.read_bytes()[log_offset:],
         timeout=10,
     )
     station.abort_done.set()
@@ -1504,7 +1504,7 @@ def format_markdown_report(report: dict) -> str:
         "",
         "### End-to-End Multi-Step Benchmarks (Real Chromium + `MCPServer`, Single-Run Local HTTP Station)",
         "",
-        "| Task | Mode | MCP Round-Trips (Measured) | Cumulative Response Bytes (Measured) | Local Wall Time ms (Single-Run) |",
+        "| Task | Mode | MCP Round-Trips (Measured) | Cumulative JSON Response Bytes (Measured) | Local Wall Time ms (Single-Run) |",
         "| --- | --- | ---: | ---: | ---: |",
     ]
     for task in report["tasks"]:

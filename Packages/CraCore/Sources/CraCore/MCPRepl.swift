@@ -380,6 +380,7 @@ public struct MCPReplStateStore: Sendable {
     @discardableResult
     public mutating func reserveSlot(for owner: UUID) -> Bool {
         if states[owner] != nil || reservedOwners.contains(owner) {
+            reservedOwners.insert(owner)
             return true
         }
         guard occupiedSlotCount() < MCPReplLimits.maxStateOwners else {

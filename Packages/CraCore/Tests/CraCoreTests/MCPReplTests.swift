@@ -476,6 +476,20 @@ struct MCPReplTests {
         #expect(afterClearCommit)
         #expect(store.liveOwnerCount == 32)
         #expect(store.reservedOwnerCount == 0)
+
+        // Full-capacity reset race: an existing owner reserving + resetting keeps its slot locked against a rival owner.
+        let rival = UUID()
+        let reservedExisting = store.reserveSlot(for: owners[1])
+        #expect(reservedExisting)
+        let ep1Reset = store.reset(owner: owners[1])
+        #expect(store.liveOwnerCount == 31)
+        #expect(!store.canReserveStateSlot(for: rival))
+        let rivalReserved = store.reserveSlot(for: rival)
+        #expect(!rivalReserved)
+        let committedAfterReset = store.commit(owner: owners[1], stateData: sample, expectedPermissionEpoch: ep1Reset.permission, expectedOwnerEpoch: ep1Reset.owner)
+        #expect(committedAfterReset)
+        #expect(store.liveOwnerCount == 32)
+        #expect(store.reservedOwnerCount == 0)
     }
 
     // MARK: - 6. MCPReplLedger & MCPReplSafetySummary (<= 4 KiB Cap, Side Effects, Overflow <= 8 KiB)
@@ -1263,6 +1277,55 @@ struct MCPReplTests {
             #expect(sem.wait(timeout: .now() + 10) == .success)
             #expect(box.withLock { $0 }?.reason == .cancelled("immediate-cancel"))
             #expect(reaped.wait(timeout: .now() + 10) == .success)
+        }
+
+        // 8. Queued mutating subcall arriving before cancel must be blocked by synchronous `isRunning` check once cancel wins.
+        do {
+            let body = """
+            import json, sys, time
+            _ = sys.stdin.readline()
+            sys.stdout.write(json.dumps({"type": "call", "id": 1, "tool": "folder_create", "arguments": {"name": "Race"}}) + "\\n")
+            sys.stdout.flush()
+            time.sleep(5)
+            """
+            let (dir, script) = try Self.writeFakeHelperScript(body)
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let subcallQueued = DispatchSemaphore(value: 0)
+            let allowExecutor = DispatchSemaphore(value: 0)
+            let executorDone = DispatchSemaphore(value: 0)
+            let terminalSem = DispatchSemaphore(value: 0)
+            let reaped = DispatchSemaphore(value: 0)
+            let sideEffectsExecuted = LockedBox<Int>(0)
+            let executorQueue = DispatchQueue(label: "test.repl.queued.cancel")
+            var procRef: MCPReplProcess?
+            let proc = MCPReplProcess(
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: 10_000),
+                onSubcall: { _, reply in
+                    subcallQueued.signal()
+                    executorQueue.async {
+                        _ = allowExecutor.wait(timeout: .now() + 5)
+                        if procRef?.isRunning == true {
+                            sideEffectsExecuted.withLock { $0 += 1 }
+                            reply(.success(["created": true]))
+                        } else {
+                            reply(.failure(code: "failed", message: "browser_repl run is no longer active."))
+                        }
+                        executorDone.signal()
+                    }
+                },
+                onTerminal: { _ in terminalSem.signal() },
+                onReaped: { reaped.signal() }
+            )
+            procRef = proc
+            try proc.start()
+            #expect(subcallQueued.wait(timeout: .now() + 5) == .success)
+            proc.cancel(reason: .timedOut)
+            #expect(!proc.isRunning)
+            allowExecutor.signal()
+            #expect(executorDone.wait(timeout: .now() + 5) == .success)
+            #expect(sideEffectsExecuted.withLock { $0 } == 0)
+            #expect(terminalSem.wait(timeout: .now() + 5) == .success)
+            #expect(reaped.wait(timeout: .now() + 5) == .success)
         }
     }
     #endif
