@@ -45,6 +45,14 @@ public enum SpaceDock {
     /// An icon's size in Arc's cells, 22 pt and wider.
     public static let iconPointSize: CGFloat = 13
 
+    /// How long a dragged tab rests on a space's icon before the sidebar switches to that space (#2320, item 24: "The
+    /// 500 ms delay makes it easy to release before the Space opens", Arc "within 205 ms").
+    ///
+    /// Arc 1.178, measured 20 Dec 2026 from 60 fps frames of a recording against the pointer samples: the space came
+    /// 0.17 to 0.27 s after the pointer reached the icon, with no sign before the slide. Arc shut down on 22 Dec 2026,
+    /// so that is the last measurement of it. Cra waited 0.5 s, long enough to let go before the space opened.
+    public static let dragSwitchDelay: TimeInterval = 0.2
+
     /// An emoji's or symbol's size in a cell this wide: Arc's 13 pt from 18 pt of width, then three quarters
     /// of the width, never under 8 pt (a narrow sidebar's dock, Discussions #988).
     public static func iconSize(cellWidth w: CGFloat) -> CGFloat {
