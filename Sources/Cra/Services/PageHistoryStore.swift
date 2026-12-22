@@ -7,6 +7,8 @@ import Foundation
 final class PageHistoryStore {
     static let shared = PageHistoryStore()
     static let folder = "PageHistory"
+    /// Same-page updates (scroll position) coalesce into a 20 s window; navigating to a new address keeps the short 0.4 s save.
+    static let samePageSaveDelay: TimeInterval = 20
     private var files: [UUID: JSONStore<PageHistory>] = [:]
     /// What was saved this run, ahead of the debounced write.
     private var latest: [UUID: PageHistory] = [:]
@@ -34,14 +36,30 @@ final class PageHistoryStore {
     func save(_ history: PageHistory, for id: UUID, now: Bool = false) {
         // Any frame's load ends in a save, mostly of the list as it was (#1383): nothing new to write, but a save `now`
         // (quit) still writes what waits out its delay.
-        var unchanged = latest[id]
+        let previous = latest[id]
+        var unchanged = previous
         unchanged?.savedAt = history.savedAt
         if unchanged == history {
             if now { file(id).flush() }
             return
         }
+        let samePage = previous?.url == history.url
         latest[id] = history
-        if now { file(id).saveNow(history) } else { file(id).save(history) }
+        if now {
+            file(id).saveNow(history)
+        } else if samePage {
+            file(id).saveWithin(Self.samePageSaveDelay, history)
+        } else {
+            file(id).save(history)
+        }
+    }
+
+    func flushAll() {
+        for f in files.values { f.flush() }
+    }
+
+    func flushAllAsync() {
+        for f in files.values { f.flushAsync() }
     }
 
     /// Drops tab `id`'s list, its file and .bak, and any save still waiting to write it.

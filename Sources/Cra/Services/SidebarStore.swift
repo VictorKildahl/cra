@@ -62,16 +62,18 @@ final class SidebarStore {
     /// What the archive's next save writes: the entries put in front of it, or the whole file (ArchiveRecent).
     @ObservationIgnored private var archiveGrowth = ArchiveGrowth()
     @ObservationIgnored private var lastSavedPrefs: WindowPrefs?
+    @ObservationIgnored private var isLoadingInitialState = false
 
     var prefs = WindowPrefs() {
         didSet {
-            savePrefsIfChanged()
+            if !isLoadingInitialState { savePrefsIfChanged() }
             notifyItemReaders(of: oldValue)
         }
     }
 
     var settings = AppSettings() {
         didSet {
+            guard !isLoadingInitialState else { return }
             // Deliver the disable edge inline, including master-switch/replacement and same-turn off/on.
             if oldValue.askOnPage && !settings.askOnPage {
                 NotificationCenter.default.post(name: AskOnPage.disabledNotification, object: self)
@@ -273,6 +275,8 @@ final class SidebarStore {
 
 extension SidebarStore {
     private func loadInitialState() {
+        isLoadingInitialState = true
+        defer { isLoadingInitialState = false }
         // Decode archive.json, history.json, commandbar.json and the Quick Actions files concurrently while the main thread
         // decodes sidebar.json, windows.json, settings.json and runs startup repair.
         let group = DispatchGroup()
@@ -326,8 +330,10 @@ extension SidebarStore {
         profileFavorites = doc.profileFavorites ?? []
         spaceOrder = BlankWindow.spaceOrder(saved: doc.spaceOrder, spaces: doc.spaces)
         for it in doc.items { items[it.id] = it }
-        prefs = prefsStore.load(or: { WindowPrefs() })
-        var loaded = settingsStore.load(or: { AppSettings() })
+        let loadedPrefs = prefsStore.load(or: { WindowPrefs() })
+        prefs = loadedPrefs
+        let rawSettings = settingsStore.load(or: { AppSettings() })
+        var loaded = rawSettings
         loaded.migrateToolbarDefault(arcShowsToolbar: ArcImporter.showsToolbar)
         settings = loaded
         // Settings ▸ General ▸ "Reset pinned tabs when Cra opens" (PinnedLaunchReset): back on their pinned pages before
@@ -357,6 +363,10 @@ extension SidebarStore {
         for h in loadedHistory { history[h.url] = h }
         ranking = loadedRanking
         quickActions = loadedQuickActions
+        if settings != rawSettings { scheduleSettingsSave() }
+        if !loadedPrefs.windows.isEmpty && prefs.withoutIncognito != loadedPrefs.withoutIncognito {
+            schedulePrefsSave()
+        }
     }
 
     func withPinningWindow(_ windowID: UUID, _ change: () -> Void) {
@@ -506,6 +516,7 @@ extension SidebarStore {
     /// (`saveAll`), and what the user deletes goes at once (`clearHistory`, `deleteHistoryPage`).
     static let historySaveWindow: TimeInterval = 30
     static let rankingSaveWindow: TimeInterval = 10
+    static let sidebarMetadataSaveWindow: TimeInterval = 12
 
     private func scheduleHistorySave() {
         historyFile.saveWithin(Self.historySaveWindow) { [weak self] in self.map { Array($0.history.values) } }
@@ -515,8 +526,12 @@ extension SidebarStore {
         rankingFile.saveWithin(Self.rankingSaveWindow) { [weak self] in self?.ranking }
     }
 
-    func save() {
-        scheduleSidebarSave()
+    func save(sidebarWindow: TimeInterval? = nil) {
+        if let sidebarWindow {
+            sidebarFile.saveWithin(sidebarWindow) { [weak self] in self?.document }
+        } else {
+            scheduleSidebarSave()
+        }
         if archiveChanged {
             archiveChanged = false
             scheduleArchiveSave()
@@ -544,13 +559,47 @@ extension SidebarStore {
         }
     }
 
-    private func touch() {
+    /// Flushes all pending debounced writes off the main thread (used on app resign).
+    func flushSavesAsync() {
+        for file in [sidebarFile.flushAsync, archiveFile.flushAsync, prefsStore.flushAsync, settingsStore.flushAsync, historyFile.flushAsync, rankingFile.flushAsync] {
+            file()
+        }
+    }
+
+    /// Collects all favicon and custom icon keys referenced by live, pinned (`savedURL`), favorite, folder, archived, and history entries.
+    func referencedFaviconKeys() -> Set<String> {
+        var keys = Set<String>()
+        func addKey(_ key: String?) {
+            guard let key, !key.isEmpty else { return }
+            keys.insert(key)
+            for fallback in FaviconKey.chain(of: key) { keys.insert(fallback) }
+        }
+        func addURL(_ url: String) {
+            addKey(FaviconKey.sectionKey(for: url))
+            addKey(FaviconKey.key(for: url))
+        }
+        func collect(_ item: SidebarItem) {
+            if let tab = item.tab {
+                addKey(tab.customIconKey)
+                addKey(tab.faviconKey)
+                addURL(tab.url)
+                if tab.savedURL != tab.url { addURL(tab.savedURL) }
+            }
+            addKey(item.groupIconKey)
+        }
+        for item in items.all.values { collect(item) }
+        for archived in archive { collect(archived.item) }
+        for url in history.keys { addURL(url) }
+        return keys
+    }
+
+    private func touch(sidebarWindow: TimeInterval? = nil) {
         dissolveLinkGroups()
         pruneEmptyGroups()
         // Inside asOneChange each step still tidies the tree; the change is counted, saved and told once, at its end.
         if holdingChange { changeHeld = true; return }
         revision &+= 1
-        save()
+        save(sidebarWindow: sidebarWindow)
         changedHere()
     }
 
@@ -1228,7 +1277,7 @@ extension SidebarStore {
         let focused = focusedSpaceID(window: w)
         guard let id, let it = items[id], it.isTab else {
             updateWindow(w) { $0.selectedTabPerSpace[focused] = nil }
-            touch()
+            touch(sidebarWindow: Self.sidebarMetadataSaveWindow)
             return
         }
         // A shared favorite belongs to every space on its profile; callers that know which space
@@ -1252,7 +1301,7 @@ extension SidebarStore {
             if dates.count > 10 { dates.removeFirst(dates.count - 10) }
             ranking.recentlySwitchedToTabs[id] = dates
             scheduleRankingSave()
-            touch()
+            touch(sidebarWindow: Self.sidebarMetadataSaveWindow)
         } else {
             revision &+= 1
         }
@@ -5021,6 +5070,12 @@ final class ArchiveFile: @unchecked Sendable {
     func flush() {
         guard let next = take() else { return }
         persistenceQueue.sync { write(next.archive, added: next.added) }
+    }
+
+    /// Schedules any waiting archive save immediately on `persistenceQueue` without blocking the caller.
+    func flushAsync() {
+        guard let next = take() else { return }
+        persistenceQueue.async { [self] in write(next.archive, added: next.added) }
     }
 
     /// Writes archive.json whole before returning (quit, cleared history).

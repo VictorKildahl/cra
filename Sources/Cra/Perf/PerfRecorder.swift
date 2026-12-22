@@ -180,7 +180,8 @@ final class PerfRecorder: @unchecked Sendable {
                                  onStall: { [weak self] ms, end, mode in self?.passEnded(ms: ms, at: end, mode: mode) },
                                  onSlow: { [weak self] ms, start, mode in self?.slowPassSeen(ms: ms, at: start, mode: mode) },
                                  onHang: { [weak self] ms, start, mode in self?.hangStarted(ms: ms, at: start, mode: mode) },
-                                 onWatch: { [weak self] in self?.watchSlowSample() })
+                                 onWatch: { [weak self] in self?.watchSlowSample() },
+                                 keepWatching: { [weak self] in self?.slowSample != nil })
         observer = o
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + config.sampleInterval, repeating: config.sampleInterval, leeway: .milliseconds(500))
