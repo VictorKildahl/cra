@@ -35,6 +35,12 @@ final class SplitDropRegionView: NSView {
         refresh()
     }
 
+    /// The place a pane dragged by its bar leaves, with that pane's corner.
+    func cover(_ frame: NSRect, corner: CGFloat) {
+        cornerRadius = corner
+        if self.frame != frame { self.frame = frame }
+    }
+
     override func setFrameSize(_ newSize: NSSize) { super.setFrameSize(newSize); needsLayout = true }
 
     override func layout() {

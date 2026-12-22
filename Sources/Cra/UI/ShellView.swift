@@ -1935,8 +1935,7 @@ final class ShellView: NSView {
         }
         layoutDropRegion(layout, animated: animated)
         if let lifted = liftedPaneID.flatMap(card(for:)) {
-            dropRegion.cornerRadius = paneCornerRadius
-            if dropRegion.frame != lifted.frame { dropRegion.frame = lifted.frame }
+            dropRegion.cover(lifted.frame, corner: paneCornerRadius)
         }
         for (i, h) in handles.enumerated() {
             // The drop region's gap has no handle; the others wait for the drop.

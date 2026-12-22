@@ -145,7 +145,7 @@ final class PaneMoveDrag {
         fade.toValue = toAlpha
         let group = CAAnimationGroup()
         group.animations = [scale, fade]
-        group.duration = 0.14
+        group.duration = SplitPaneLayout.Constants.paneCardDuration
         group.timingFunction = SplitPaneLayout.Constants.dropSlotTiming
         layer.add(group, forKey: "lift")
     }
