@@ -2,6 +2,7 @@
 #2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::aNewBoostOffersOnlyShuffleUntilItsFirstEdit  e50acb5f3c2d
 #2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::renamingOrSwitchingOffIsNotAnEditToReset  f33dca6e693c
 #2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::resetTurnsOffOnlyResetOnASavedBoost  3361c088d49b
+#2320  Packages/CraCore/Tests/CraCoreTests/HistoryPageTests.swift::anEmptyLittleWindowOpensHistoryItself  80194df3bb69
 #2320  Packages/CraCore/Tests/CraCoreTests/LibraryFilterTests.swift::aReasonPickedReplacesTheOtherAndKeepsThePlace  fdf6614286ef
 #2320  Packages/CraCore/Tests/CraCoreTests/LinkRoutingTests.swift::restoredPageFollowsTheRouteThatNamesAPlace  7b6d479a6a73
 #2320  Packages/CraCore/Tests/CraCoreTests/ProfileMoveTests.swift::anotherProfileAsks  b9228229fe2e
@@ -12,6 +13,7 @@
 #2320  Tests/Scenarios/boost-menu-actions.scenario  cd19ce5393a3
 #2320  Tests/Scenarios/library-archive-preview.scenario  f7cffbc30854
 #2320  Tests/Scenarios/library-restore-follows-routes.scenario  becb86c9698b
+#2320  Tests/Scenarios/little-window-history.scenario  dfde31aa0b9f
 #2320  Tests/Scenarios/peek-reopen-keeps-history.scenario  b44ca049b434
 #2320  Tests/Scenarios/tab-move-other-profile-asks.scenario  6dd573a1510a
 #2320  Tests/StoreTests.swift::movingToAnotherProfileIsAskedAbout  55a1569bfe33

@@ -948,7 +948,7 @@ extension AppDelegate {
         // read its own windows without Screen Recording access.
         // target=import: the import window instead (#1917); target=settings: the Settings window; target=find: the find
         // bar's own panel (#1812); target=sitecontrols: the Site Control Center (#1815); target=capture: Capture over the page (#2154);
-        // target=dialog: the dialog sheet that is open.
+        // target=dialog: the dialog sheet that is open; target=little: the newest Little Window (#2320).
         if let out = dict["windowPicture"] {
             let w = switch dict["target"] {
             case "import": main.debugImportWindow
@@ -957,6 +957,7 @@ extension AppDelegate {
             case "find": main.debugFindPanel
             case "sitecontrols": main.debugSiteControlsWindow
             case "capture": main.captureOverlay?.sheetHost
+            case "little": littleWindows.last?.window
             default: main.window
             }
             CraLog.note("window picture: \(WindowPicture.write(w, to: out))")
