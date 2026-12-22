@@ -33,6 +33,9 @@ extension MainWindowController {
                 - CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)) {
             return
         }
+        // One bar at a time: ⌘T with a Peek's address bar open is this window's bar in its place. Both are drawn in this
+        // window, whose keys don't change hands, so the Peek's stayed over every tab and nothing took it away (#2435).
+        for peek in peeks { peek.commandBarGoesWithWindow() }
         // Settings ▸ Tabs ▸ "New tab opens": Home Page makes a New Tab that shows the home page, and the bar opens on its
         // box once it is on screen.
         let newTab = HomePage.newTab(opens: store.settings.newTabOpens, homeShown: homeShown,
