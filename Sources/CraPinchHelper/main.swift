@@ -1,12 +1,14 @@
 import AppKit
 
-// Takes the trackpad pinches over Cra's Picture in Picture window while another app is in front, and passes them to
-// Cra (PictureInPicturePinchTurn says why it's an app of its own, #2400). It asks for no permission and watches only
+// Takes the trackpad pinches over Cra's Picture in Picture window, once clicked, while another app is in front, and
+// passes them to Cra (PictureInPicturePinchTurn says why it's an app of its own, #2400). It asks for no permission and watches only
 // what macOS sends it. Cra starts it with a video in Picture in Picture and closes its input to end it.
 @MainActor
 final class PinchHelper: NSObject, NSApplicationDelegate {
     private var turn = PictureInPicturePinchTurn()
     private var giveBack: DispatchWorkItem?
+    /// The app getting the front back, until it has it: the video's window gets the keyboard then.
+    private var returning: Int32?
     /// Over the video's window while the helper is in front. Click-through: the controls, swipes and drags stay Cra's.
     private let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
@@ -27,6 +29,10 @@ final class PinchHelper: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.turn.spaceChanged() }
         }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
+            MainActor.assumeIsolated { self?.cameForward(app) }
+        }
         Thread.detachNewThread {
             while let text = readLine() {
                 guard case .touch(let frame) = PictureInPicturePinchLine(text) else { continue }
@@ -36,10 +42,20 @@ final class PinchHelper: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Also when it took longer than the linger: the front goes back at once then.
+    func applicationDidBecomeActive(_ notification: Notification) { waitToGiveBack() }
+
     func applicationDidResignActive(_ notification: Notification) {
         turn.leftFront()
         giveBack?.cancel()
         panel.orderOut(nil)
+    }
+
+    private func cameForward(_ app: Int32?) {
+        guard let app, app != ProcessInfo.processInfo.processIdentifier else { return }
+        turn.cameForward(app)
+        if app == returning { print(PictureInPicturePinchLine.returned.text) }
+        returning = nil
     }
 
     private func touched(_ frame: CGRect) {
@@ -67,11 +83,13 @@ final class PinchHelper: NSObject, NSApplicationDelegate {
     }
 
     private func returnFront() {
-        let heir = turn.heir(topmost: Self.topmostApp()).flatMap(NSRunningApplication.init(processIdentifier:))
-        turn.leftFront()
         panel.orderOut(nil)
-        guard NSApp.isActive else { return }
-        if heir?.activate() != true { NSApp.hide(nil) }   // it quit meanwhile: macOS picks the next app
+        guard let back = turn.giveBack(active: NSApp.isActive, topmost: Self.topmostApp()) else { return }
+        returning = back.keysToWindow ? back.heir : nil
+        if back.heir.flatMap(NSRunningApplication.init(processIdentifier:))?.activate() != true {
+            returning = nil
+            NSApp.hide(nil)   // it quit meanwhile: macOS picks the next app
+        }
     }
 
     /// The app with the front ordinary window on the Space on screen.

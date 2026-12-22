@@ -51,7 +51,11 @@ final class PictureInPictureChrome {
     private static let displayKey = "CraPictureInPictureDisplay"
     private static let displayFrameKey = "CraPictureInPictureDisplayFrame"
 
-    private var overlays: [ObjectIdentifier: PictureInPictureOverlay] = [:]
+    /// The pinch helper runs while there is one. Not from videoEntered to videoLeft: a closed tab's video never says it
+    /// left (BrowserManager.unload has let go of the page by then), and only its window's end is heard (#2400).
+    private var overlays: [ObjectIdentifier: PictureInPictureOverlay] = [:] {
+        didSet { if overlays.isEmpty { PictureInPicturePinchHelper.shared.stop() } else { PictureInPicturePinchHelper.shared.start() } }
+    }
 
     // MARK: In front for the window (#741)
 
@@ -138,6 +142,13 @@ final class PictureInPictureChrome {
         }
     }
 
+    /// The pinch helper took the keyboard from `overlay` for a pinch and gave the front back: the playback keys are the
+    /// video's again (#886), with Cra still behind (#2400).
+    func takeKeysBack(_ overlay: PictureInPictureOverlay) {
+        guard !PictureInPicturePinchHelper.craInFront else { return }
+        overlay.takePlaybackFocus()
+    }
+
     /// Back to the video's tab (a double click, or the Back to Tab button): the user is going into Cra, so the window
     /// stops being the focused one before the tab's window takes the keys, and a window manager follows them there.
     func backToTab() {
@@ -160,16 +171,10 @@ final class PictureInPictureChrome {
     private init() {}
 
     /// A video entered Picture in Picture; Chromium's window exists or is about to.
-    func videoEntered() {
-        adopt(attempt: 0)
-        PictureInPicturePinchHelper.shared.start()
-    }
+    func videoEntered() { adopt(attempt: 0) }
 
     /// The video left; Chromium closes its window, the overlay follows it.
-    func videoLeft() {
-        prune()
-        PictureInPicturePinchHelper.shared.stop()
-    }
+    func videoLeft() { prune() }
 
     private func adopt(attempt: Int) {
         guard let window = chromiumWindow() else {
@@ -548,6 +553,16 @@ final class PictureInPictureChrome {
         }
     }
 
+    /// `cra://debug?pipTouch=<fingers>`: that many fingers on the window, as the trackpad's touches reach it (#2400).
+    func debugTouch(_ fingers: Int) {
+        for o in overlays.values { (o.contentView as? PictureInPictureOverlayView)?.touched(fingers: fingers) }
+    }
+
+    /// `cra://debug?pipKeys=<label>`: whether the window has the keyboard, and the pinch helper runs (#2400).
+    func keysReadout() -> String {
+        "window=\(overlays.values.contains { $0.isKeyWindow } ? 1 : 0) cra=\(PictureInPicturePinchHelper.craInFront ? 1 : 0) helper=\(PictureInPicturePinchHelper.shared.isRunning ? 1 : 0)"
+    }
+
     /// `cra://debug?pipKey=space|force`: Chromium's window asked to become key the ways Chromium's
     /// own code can leave it open to that. `space`: `preventKeyWindow` back to NO by a Space change,
     /// as NativeWidgetMacNSWindow does after `orderFrontKeepWindowKeyState`; `force`: cleared and
@@ -871,12 +886,13 @@ final class PictureInPictureOverlayView: NSView {
         }
         // With another app in front macOS sends this window the fingers, and none of the pinch they make (#2400).
         allowedTouchTypes = .indirect
-        PictureInPicturePinchHelper.shared.magnified = { [weak self] in self?.helperMagnified($0, $1, at: $2) }
+        let helper = PictureInPicturePinchHelper.shared
+        helper.magnified = { [weak self] in self?.helperMagnified($0, $1, at: $2) }
+        helper.returned = { [weak self] in (self?.window as? PictureInPictureOverlay).map(PictureInPictureChrome.shared.takeKeysBack) }
         touchMonitor = NSEvent.addLocalMonitorForEvents(matching: .gesture) { [weak self] event in
             MainActor.assumeIsolated {
-                guard let self, let window = self.window, event.window === window || event.window === self.target, !NSApp.isActive,
-                      event.allTouches().filter({ !$0.phase.isDisjoint(with: .touching) }).count == 2 else { return }
-                PictureInPicturePinchHelper.shared.touched(window.frame)
+                guard let self, let window = self.window, event.window === window || event.window === self.target else { return }
+                self.touched(fingers: event.allTouches().filter { !$0.phase.isDisjoint(with: .touching) }.count)
             }
             return event
         }
@@ -1272,6 +1288,14 @@ final class PictureInPictureOverlayView: NSView {
         if phase == .began || (goesOn && helperPinch == .idle) { helperPinch = target.frame.contains(point) ? .owns : .elsewhere }
         if helperPinch == .owns { handleMagnify(phase, magnification, at: point) }
         if phase == .ended || phase == .cancelled { helperPinch = .idle }
+    }
+
+    /// Fingers on the trackpad over the window: with another app in front, the pinch they may make is the helper's.
+    func touched(fingers: Int) {
+        guard let window else { return }
+        let helper = PictureInPicturePinchHelper.shared
+        if PictureInPicturePinchTurn.takes(fingers: fingers, craInFront: PictureInPicturePinchHelper.craInFront,
+                                           clicked: window.isKeyWindow, helperInFront: helper.inFront) { helper.touched(window.frame) }
     }
 
     private var helperPinch: MagnifyOwnership = .idle
