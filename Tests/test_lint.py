@@ -134,6 +134,16 @@ class NoescapeBlockInCTypeTests(unittest.TestCase):
         self.assertFalse(lint.noescape_block_in_c_type("let b: @convention(block) () -> Void = {}\n"))
         self.assertFalse(lint.noescape_block_in_c_type("// @convention(c) (@convention(block) () -> Void) -> Void\n"))
 
+class BehindWindowBlurTests(unittest.TestCase):
+    # promise: #2276
+    def test_a_blur_of_the_desktop_is_found(self):
+        found = lambda line: bool(lint.BEHIND_WINDOW.search(lint.code(line)))
+        self.assertTrue(found("        blur.blendingMode = .behindWindow\n"))
+        self.assertTrue(found("        guard let c = ShellView.makeBehindWindowCapture() else { return }\n"))
+        self.assertFalse(found("    static func makeBehindWindowCapture() -> CALayer? {\n"))
+        self.assertFalse(found("        blur.blendingMode = OverlayGround.material(drawnInWindow: inWindow).blending\n"))
+        self.assertFalse(found("        blur.blendingMode = .withinWindow  // not .behindWindow: that is the desktop\n"))
+
 class LegacyNotificationsInAppTests(unittest.TestCase):
     def test_the_app_has_none(self):
         found, where = findings()

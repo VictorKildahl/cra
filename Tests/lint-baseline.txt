@@ -1,4 +1,11 @@
 # scripts/lint.py findings in code older than the rule. Only ever lower these.
+behind-window-blur	UI/CommandBar/CommandBarView.swift	1
+behind-window-blur	UI/ShellView.swift	3
+behind-window-blur	UI/Sidebar/FolderPreview.swift	1
+behind-window-blur	UI/Sidebar/NowPlayingFill.swift	1
+behind-window-blur	UI/Windows/ExtensionPopupWindow.swift	1
+behind-window-blur	UI/Windows/FloatingSidebarGround.swift	1
+behind-window-blur	UI/Windows/MainWindowController+SpaceMenu.swift	1
 importer-without-fixture	Services/Import/FirefoxImporter.swift:Firefox	1
 raw-observation-tracking	UI/Overlays.swift	2
 raw-observation-tracking	UI/Sidebar/DownloadsTray.swift	1

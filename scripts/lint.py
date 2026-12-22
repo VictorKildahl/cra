@@ -95,6 +95,11 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       An AppDelegate+DebugURL<n>.swift part that AppDelegate.handleInternalURL's cra://debug case doesn't call, or
       calls out of order. The case was split into parts so that an edit compiles one of them, not 4,000 lines; a part
       it forgets would compile, and its commands would never run.
+  behind-window-blur
+      A blur of what is behind the window (`blendingMode = .behindWindow`, ShellView.makeBehindWindowCapture()). In a
+      panel that is the browser window; in a view drawn in the browser window it is the desktop, and the view takes the
+      wallpaper's colour: the command bar (#2286) and the floating sidebar (#2276) did once they moved into the window
+      (#1927). Take the mode from CraCore's OverlayGround.material(drawnInWindow:), which knows both.
   perf-boundary
       The performance recorder stays removable (#91, docs/performance.md): outside its two folders
       only the files in PERF_CALLERS reach it, and inside Sources/Cra/Perf only PerfEngine.swift sees
@@ -272,6 +277,9 @@ def code(line):
     return line.split("//", 1)[0]
 
 
+BEHIND_WINDOW = re.compile(r"\bblendingMode\s*=\s*\.behindWindow\b|(?<!func )\bmakeBehindWindowCapture\(\)")
+
+
 def findings():
     out = collections.Counter()
     where = collections.defaultdict(list)
@@ -311,6 +319,8 @@ def findings():
                 hit("wait-until-exit", rel, i)
             if noescape_block_in_c_type(raw):
                 hit("noescape-block-in-c-type", rel, i)
+            if BEHIND_WINDOW.search(line):
+                hit("behind-window-blur", rel, i)
             if LEGACY_NOTIFICATIONS.search(line):
                 hit("legacy-notifications-in-app", rel, i)
             if 'sendDevToolsMethod("Page.captureScreenshot"' in line and rel != "Services/PageCapture.swift":
