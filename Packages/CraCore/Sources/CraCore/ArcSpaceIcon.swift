@@ -14,7 +14,7 @@ public enum ArcSpaceIcon {
         ("flash", "bolt.fill"), ("triangle", "triangle.fill"), ("medical", "asterisk"), ("notifications", "bell.fill"),
         ("bulb", "lightbulb.fill"), ("shapes", "triangle.circle.fill"), ("grid", "square.grid.2x2.fill"),
         ("apps", "circle.grid.3x3.fill"), ("layers", "square.stack.3d.up.fill"), ("server", "cylinder.split.1x2.fill"),
-        ("albums", "archivebox.fill"), ("copy", "square.on.square.fill"),
+        ("albums", "rectangle.stack.fill"), ("copy", "square.on.square.fill"),
         ("folder", "folder.fill"), ("fileTrayFull", "tray.full.fill"), ("calendar", "calendar"), ("mail", "envelope.fill"),
         ("checkbox", "checkmark.square.fill"), ("document", "doc.fill"), ("book", "book.fill"),
         ("chatBubbleEllipses", "ellipsis.bubble.fill"),

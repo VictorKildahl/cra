@@ -1,4 +1,5 @@
 import CraCore
+import Foundation
 import Testing
 
 /// Arc space icons import as the same icon in Cra: emoji, and the Icon tab's glyphs as the SF Symbol
@@ -78,5 +79,18 @@ struct ArcSpaceIconShapesTests {
         // A plain triangle and a plain circle are SF Symbols that look as Arc's do.
         #expect(ArcSpaceIcon.ionicon(forSymbol: "triangle.fill") == nil)
         #expect(ArcSpaceIcon.ionicon(forSymbol: "circle.fill") == nil)
+    }
+}
+
+/// Arc's albums icon, a stack of cards, came over as an archive box though SF Symbols has the same picture (found
+/// 22 Dec 2026 while fixing shapes).
+struct ArcSpaceIconAlbumsTests {
+    @Test func arcsAlbumsIconIsAStackOfCards() {
+        #expect(ArcSpaceIcon.icon(["icon": "albums"], symbolExists: { _ in true }) == .symbol("rectangle.stack.fill"))
+        #expect(SpaceIcon.pickerSymbols.contains("rectangle.stack.fill"))
+        // A space that has the archive box keeps it, and the picker's search still finds it.
+        #expect(ArcSpaceIcon.ionicon(forSymbol: "archivebox.fill") == nil)
+        let catalog = SFSymbolCatalog(platform: .macOS, version: OperatingSystemVersion(majorVersion: 15, minorVersion: 0, patchVersion: 0))
+        #expect(catalog.pickerResults(query: "archive", scope: .suggested, suggestions: SpaceIcon.pickerSymbols).contains("archivebox.fill"))
     }
 }
