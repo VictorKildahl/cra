@@ -477,6 +477,9 @@ struct PeekSource {
     /// `cra://debug?peekWait=<seconds>` (off: the 90 ms): a scenario on GitHub's slower virtual Mac, where the page's
     /// answer took longer and the Peek grew from the whole area, checks which link it uses, not how fast it answers.
     nonisolated(unsafe) static var forcedWait: TimeInterval?
+    /// `cra://debug?peekOpening=<seconds>` (off: `PeekLayout.openDuration`): a scenario of what the card shows while it
+    /// opens, on a machine whose page answers after the card has landed.
+    nonisolated(unsafe) static var forcedOpening: TimeInterval?
 
     /// A Runtime.evaluate result's value (returnByValue), when it is an object.
     static func value(_ result: String?) -> [String: Any]? {
@@ -654,7 +657,16 @@ final class PeekTransition {
     /// A new panel reaches the screen a frame or two after it is ordered in, and the main thread
     /// still has the page to focus: animations clocked from now lost their first 60 ms. They start
     /// this far ahead instead, held at their first frame until then.
-    static let lead: CFTimeInterval = 0.03
+    static let lead: CFTimeInterval = 1.0 / 60
+
+    /// Swap in the first page without restarting the geometry animations.
+    func updateOpeningCard(_ image: CGImage) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        card.contents = image
+        CATransaction.commit()
+        CraLog.note("peek opening card shows the page after \(Int((CACurrentMediaTime() - openingStart) * 1000)) ms")
+    }
 
     /// Expand's bounce (#1827): the card swells around `center` and settles, sampled from PeekLayout.expandPop.
     static func pop(_ view: NSView, around center: CGPoint) {
@@ -734,10 +746,14 @@ final class PeekTransition {
     /// How long `spring` runs before it rests.
     static func settles(_ spring: PeekControlLook.Spring) -> TimeInterval { backdropAnimation("opacity", spring).settlingDuration }
 
+    private var openingStart: CFTimeInterval = 0
+
     /// Out of the link (or the area) to the card's frame; `done` once it has landed.
     func open(done: @escaping () -> Void) {
+        openingStart = CACurrentMediaTime()
         let d = PeekLayout.openDuration
-        run(Self.samples(d) { PeekLayout.opening(from: self.source, to: self.cardFrame, at: $0) }, duration: d, keepEnd: false, done: done)
+        run(Self.samples(d) { PeekLayout.opening(from: self.source, to: self.cardFrame, at: $0) }, duration: PeekSource.forcedOpening ?? d,
+            keepEnd: false, done: done)
     }
 
     /// The card back into its link (or out to the area), from where it is or where a swipe left it; returns how long
@@ -745,7 +761,7 @@ final class PeekTransition {
     @discardableResult
     func close(to target: PeekLayout.CloseTarget, done: @escaping () -> Void) -> Double {
         let start = swipeMoment ?? .init(frame: cardFrame, sourceOpacity: 0, buttonsOpacity: 1)
-        let lead = swipeMoment == nil ? Self.lead : 1.0 / 60
+        let lead = swipeMoment == nil ? 0 : Self.lead
         // Arc's 0.16 s into the link or the area; from a swipe, eased from where it left the card (#1757).
         let swiped = swipeMoment != nil
         let duration = PeekLayout.closeDuration(to: target, swiped: swiped)
