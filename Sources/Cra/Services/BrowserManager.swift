@@ -2034,7 +2034,16 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 skip: { [weak browser] s in browser?.skipPictureInPicture(by: s) },
                 seek: { [weak browser] s in browser?.seekPictureInPicture(to: s) },
                 close: { [weak browser] in browser?.closePictureInPicture() },
-                minimize: { [weak self] in self?.minimizePictureInPicture(id) })
+                minimize: { [weak self] in self?.minimizePictureInPicture(id) },
+                captions: { [weak browser] last, answer in
+                    // Left waiting in the page until the video's subtitles differ from `last` (PictureInPictureCaptions).
+                    guard let browser, browser.isInPictureInPicture else { return }
+                    let params = Self.jsonObjectString(["expression": "window.__craCaptions?.next(\(Self.jsonString(last)))",
+                                                        "returnByValue": true, "awaitPromise": true])
+                    browser.evaluate(inIsolatedWorld: PageScript.world, params: params, completion: Self.replyOnMain { result, _ in
+                        answer(Self.stringResult(result).flatMap { try? JSONDecoder().decode(String.self, from: Data($0.utf8)) })
+                    })
+                })
             PictureInPictureChrome.shared.isPlaying = browser.isPictureInPicturePlaying
             PictureInPictureChrome.shared.time = (0, 0)   // the page says where its video is right after
             PictureInPictureChrome.shared.address = PictureInPictureLayout.address(of: browser.currentURL)
