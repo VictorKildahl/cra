@@ -3,6 +3,9 @@ import Foundation
 import Testing
 
 struct MCPReplTests {
+    /// How long a helper process may take: starting Python passed 10 s with other suites running beside this one.
+    static let patience: TimeInterval = 60
+
     // MARK: - Helpers
 
     private static func nestedDict(depth: Int) -> Any {
@@ -812,7 +815,7 @@ struct MCPReplTests {
             code: "return 1;",
             args: ["x": 99],
             state: [:],
-            timeoutMs: 10_000,
+            timeoutMs: Int(Self.patience) * 1000,
             watchdogIntervalMs: 50
         )
         let proc = MCPReplProcess(
@@ -835,7 +838,7 @@ struct MCPReplTests {
         )
 
         try proc.start()
-        #expect(terminalSem.wait(timeout: .now() + 10) == .success)
+        #expect(terminalSem.wait(timeout: .now() + Self.patience) == .success)
         let outcome = try #require(outcomeBox.withLock { $0 })
         #expect(outcome.reason == .completed)
         #expect(outcome.hasValue)
@@ -851,7 +854,7 @@ struct MCPReplTests {
         proc.cancel(message: "too late")
         proc.finishCommit()
         #expect(proc.isFinished)
-        #expect(reapedSem.wait(timeout: .now() + 10) == .success)
+        #expect(reapedSem.wait(timeout: .now() + Self.patience) == .success)
         #expect(proc.isReaped)
         #expect(proc.processIdentifier == 0)
     }
@@ -893,7 +896,7 @@ struct MCPReplTests {
         let config = MCPReplStartConfiguration(
             executable: script,
             code: "x",
-            timeoutMs: 10_000,
+            timeoutMs: Int(Self.patience) * 1000,
             maxCalls: 2,
             maxConcurrentSleeps: 1
         )
@@ -911,11 +914,11 @@ struct MCPReplTests {
         )
 
         try proc.start()
-        #expect(terminalSem.wait(timeout: .now() + 10) == .success)
+        #expect(terminalSem.wait(timeout: .now() + Self.patience) == .success)
         let outcome = try #require(outcomeBox.withLock { $0 })
         #expect(outcome.reason == .scriptError(code: "runtime_error", message: "boom"))
         #expect(outcome.logs == [MCPReplLogEntry(level: "error", text: "trace")])
-        #expect(reapedSem.wait(timeout: .now() + 10) == .success)
+        #expect(reapedSem.wait(timeout: .now() + Self.patience) == .success)
     }
 
     @Test func processWatchdogEnforcesTimeoutPeerDisconnectAndFootprint() throws {
@@ -939,9 +942,9 @@ struct MCPReplTests {
                 onReaped: { reapedA.signal() }
             )
             try procA.start()
-            #expect(semA.wait(timeout: .now() + 10) == .success)
+            #expect(semA.wait(timeout: .now() + Self.patience) == .success)
             #expect(boxA.withLock { $0 }?.reason == .timedOut)
-            #expect(reapedA.wait(timeout: .now() + 10) == .success)
+            #expect(reapedA.wait(timeout: .now() + Self.patience) == .success)
         }
 
         // B. Peer disconnect watchdog
@@ -951,7 +954,7 @@ struct MCPReplTests {
             let boxB = LockedBox<MCPReplRunOutcome?>(nil)
             let alive = LockedBox<Bool>(true)
             let procB = MCPReplProcess(
-                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: 10_000, watchdogIntervalMs: 25),
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: Int(Self.patience) * 1000, watchdogIntervalMs: 25),
                 isPeerAlive: { alive.withLock { $0 } },
                 onSubcall: { _, _ in },
                 onTerminal: { outcome in boxB.withLock { $0 = outcome }; semB.signal() },
@@ -959,9 +962,9 @@ struct MCPReplTests {
             )
             try procB.start()
             alive.withLock { $0 = false }
-            #expect(semB.wait(timeout: .now() + 10) == .success)
+            #expect(semB.wait(timeout: .now() + Self.patience) == .success)
             #expect(boxB.withLock { $0 }?.reason == .peerDisconnected)
-            #expect(reapedB.wait(timeout: .now() + 10) == .success)
+            #expect(reapedB.wait(timeout: .now() + Self.patience) == .success)
         }
 
         // C. Footprint threshold watchdog (1 byte threshold trips immediately on live child)
@@ -970,19 +973,19 @@ struct MCPReplTests {
             let reapedC = DispatchSemaphore(value: 0)
             let boxC = LockedBox<MCPReplRunOutcome?>(nil)
             let procC = MCPReplProcess(
-                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: 10_000, maxFootprintBytes: 1, watchdogIntervalMs: 25),
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: Int(Self.patience) * 1000, maxFootprintBytes: 1, watchdogIntervalMs: 25),
                 onSubcall: { _, _ in },
                 onTerminal: { outcome in boxC.withLock { $0 = outcome }; semC.signal() },
                 onReaped: { reapedC.signal() }
             )
             try procC.start()
-            #expect(semC.wait(timeout: .now() + 10) == .success)
+            #expect(semC.wait(timeout: .now() + Self.patience) == .success)
             if case .memoryLimitExceeded(let bytes) = boxC.withLock({ $0 })?.reason {
                 #expect(bytes > 1)
             } else {
                 Issue.record("expected memoryLimitExceeded, got \(String(describing: boxC.withLock { $0 }?.reason))")
             }
-            #expect(reapedC.wait(timeout: .now() + 10) == .success)
+            #expect(reapedC.wait(timeout: .now() + Self.patience) == .success)
         }
     }
 
@@ -1001,19 +1004,19 @@ struct MCPReplTests {
             let reaped = DispatchSemaphore(value: 0)
             let box = LockedBox<MCPReplRunOutcome?>(nil)
             let proc = MCPReplProcess(
-                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: 10_000),
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: Int(Self.patience) * 1000),
                 onSubcall: { _, _ in },
                 onTerminal: { o in box.withLock { $0 = o }; sem.signal() },
                 onReaped: { reaped.signal() }
             )
             try proc.start()
-            #expect(sem.wait(timeout: .now() + 10) == .success)
+            #expect(sem.wait(timeout: .now() + Self.patience) == .success)
             if case .protocolError(let msg) = box.withLock({ $0 })?.reason {
                 #expect(msg.contains("IPC line exceeded"))
             } else {
                 Issue.record("expected protocolError for oversized IPC line")
             }
-            #expect(reaped.wait(timeout: .now() + 10) == .success)
+            #expect(reaped.wait(timeout: .now() + Self.patience) == .success)
         }
 
         // 2. Unknown IPC frame type -> protocolError
@@ -1030,19 +1033,19 @@ struct MCPReplTests {
             let reaped = DispatchSemaphore(value: 0)
             let box = LockedBox<MCPReplRunOutcome?>(nil)
             let proc = MCPReplProcess(
-                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: 10_000),
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: Int(Self.patience) * 1000),
                 onSubcall: { _, _ in },
                 onTerminal: { o in box.withLock { $0 = o }; sem.signal() },
                 onReaped: { reaped.signal() }
             )
             try proc.start()
-            #expect(sem.wait(timeout: .now() + 10) == .success)
+            #expect(sem.wait(timeout: .now() + Self.patience) == .success)
             if case .protocolError(let msg) = box.withLock({ $0 })?.reason {
                 #expect(msg.contains("unknown IPC message type"))
             } else {
                 Issue.record("expected protocolError for unknown message type")
             }
-            #expect(reaped.wait(timeout: .now() + 10) == .success)
+            #expect(reaped.wait(timeout: .now() + Self.patience) == .success)
         }
 
         // 3. Helper exits abruptly via _exit(1) with 0 subcalls -> both onTerminal(.helperExited) and onReaped fire
@@ -1057,19 +1060,19 @@ struct MCPReplTests {
             let reaped = DispatchSemaphore(value: 0)
             let box = LockedBox<MCPReplRunOutcome?>(nil)
             let proc = MCPReplProcess(
-                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: 10_000),
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: Int(Self.patience) * 1000),
                 onSubcall: { _, _ in },
                 onTerminal: { o in box.withLock { $0 = o }; sem.signal() },
                 onReaped: { reaped.signal() }
             )
             try proc.start()
-            #expect(sem.wait(timeout: .now() + 10) == .success)
+            #expect(sem.wait(timeout: .now() + Self.patience) == .success)
             if case .helperExited = box.withLock({ $0 })?.reason {
                 // expected
             } else {
                 Issue.record("expected helperExited, got \(String(describing: box.withLock { $0 }?.reason))")
             }
-            #expect(reaped.wait(timeout: .now() + 10) == .success)
+            #expect(reaped.wait(timeout: .now() + Self.patience) == .success)
         }
 
         // 4. Spawn error & invalidStartPayload error descriptions
@@ -1133,7 +1136,7 @@ struct MCPReplTests {
                 configuration: MCPReplStartConfiguration(
                     executable: script,
                     code: String(repeating: "a", count: 200_000),
-                    timeoutMs: 10_000
+                    timeoutMs: Int(Self.patience) * 1000
                 ),
                 onSubcall: { _, _ in },
                 onTerminal: { o in box.withLock { $0 = o }; sem.signal() },
@@ -1142,14 +1145,14 @@ struct MCPReplTests {
             try proc.start()
             #expect(proc.processIdentifier > 0)
             #expect(!proc.isFinished)
-            #expect(sem.wait(timeout: .now() + 10) == .success)
+            #expect(sem.wait(timeout: .now() + Self.patience) == .success)
             let outcome = try #require(box.withLock { $0 })
             #expect(outcome.reason == .completed)
             #expect(outcome.logsTruncated)
             #expect(outcome.logs.count == 3)
             #expect(proc.tryBeginCommit())
             proc.finishCommit()
-            #expect(reaped.wait(timeout: .now() + 10) == .success)
+            #expect(reaped.wait(timeout: .now() + Self.patience) == .success)
             #expect(proc.sampleFootprintBytes() == nil)
         }
 
@@ -1174,17 +1177,17 @@ struct MCPReplTests {
             let reaped = DispatchSemaphore(value: 0)
             let box = LockedBox<MCPReplRunOutcome?>(nil)
             let proc = MCPReplProcess(
-                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: 10_000, maxConcurrentSleeps: 1),
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: Int(Self.patience) * 1000, maxConcurrentSleeps: 1),
                 onSubcall: { _, _ in hitCall.signal() },
                 onTerminal: { o in box.withLock { $0 = o }; sem.signal() },
                 onReaped: { reaped.signal() }
             )
             try proc.start()
-            #expect(hitCall.wait(timeout: .now() + 10) == .success)
+            #expect(hitCall.wait(timeout: .now() + Self.patience) == .success)
             proc.cancel(message: "stop-with-active-sleep")
-            #expect(sem.wait(timeout: .now() + 10) == .success)
+            #expect(sem.wait(timeout: .now() + Self.patience) == .success)
             #expect(box.withLock { $0 }?.reason == .cancelled("stop-with-active-sleep"))
-            #expect(reaped.wait(timeout: .now() + 10) == .success)
+            #expect(reaped.wait(timeout: .now() + Self.patience) == .success)
         }
 
         // 3. Results that overflow the 2 MiB queue while the child isn't reading fail their own calls, not the run.
@@ -1210,7 +1213,7 @@ struct MCPReplTests {
             let answered = LockedBox(0)
             let bigBlob = String(repeating: "B", count: 800_000)
             let proc = MCPReplProcess(
-                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: 10_000),
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: Int(Self.patience) * 1000),
                 onSubcall: { _, reply in
                     reply(.success(["blob": bigBlob]))
                     guard answered.withLock({ $0 += 1; return $0 }) == 4 else { return }
@@ -1220,12 +1223,12 @@ struct MCPReplTests {
                 onReaped: { reaped.signal() }
             )
             try proc.start()
-            #expect(sem.wait(timeout: .now() + 10) == .success)
+            #expect(sem.wait(timeout: .now() + Self.patience) == .success)
             #expect(box.withLock { $0 }?.reason == .completed)
             #expect(box.withLock { $0 }?.value as? [String] == ["ok", "ok", "result_too_large", "result_too_large"])
             #expect(proc.tryBeginCommit())
             proc.finishCommit()
-            #expect(reaped.wait(timeout: .now() + 10) == .success)
+            #expect(reaped.wait(timeout: .now() + Self.patience) == .success)
         }
 
         // 3b. A child that keeps calling and never reads still can't grow the queue: the run ends at 2 MiB.
@@ -1245,19 +1248,19 @@ struct MCPReplTests {
             let box = LockedBox<MCPReplRunOutcome?>(nil)
             let bigBlob = String(repeating: "B", count: 1_015_000)
             let proc = MCPReplProcess(
-                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: 10_000),
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: Int(Self.patience) * 1000),
                 onSubcall: { request, reply in reply(.success(["blob": request.id <= 2 ? bigBlob : "b"])) },
                 onTerminal: { o in box.withLock { $0 = o }; sem.signal() },
                 onReaped: { reaped.signal() }
             )
             try proc.start()
-            #expect(sem.wait(timeout: .now() + 10) == .success)
+            #expect(sem.wait(timeout: .now() + Self.patience) == .success)
             if case .protocolError(let msg) = box.withLock({ $0 })?.reason {
                 #expect(msg.contains("Outbound REPL IPC queue exceeded"))
             } else {
                 Issue.record("expected outbound queue protocolError, got \(String(describing: box.withLock { $0 }?.reason))")
             }
-            #expect(reaped.wait(timeout: .now() + 10) == .success)
+            #expect(reaped.wait(timeout: .now() + Self.patience) == .success)
         }
 
         // 4. Cumulative IPC limit (> 8 MiB across multiple valid lines).
@@ -1276,19 +1279,19 @@ struct MCPReplTests {
             let reaped = DispatchSemaphore(value: 0)
             let box = LockedBox<MCPReplRunOutcome?>(nil)
             let proc = MCPReplProcess(
-                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: 10_000),
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: Int(Self.patience) * 1000),
                 onSubcall: { _, _ in },
                 onTerminal: { o in box.withLock { $0 = o }; sem.signal() },
                 onReaped: { reaped.signal() }
             )
             try proc.start()
-            #expect(sem.wait(timeout: .now() + 10) == .success)
+            #expect(sem.wait(timeout: .now() + Self.patience) == .success)
             if case .protocolError(let msg) = box.withLock({ $0 })?.reason {
                 #expect(msg.contains("cumulative IPC limit"))
             } else {
                 Issue.record("expected cumulative IPC protocolError, got \(String(describing: box.withLock { $0 }?.reason))")
             }
-            #expect(reaped.wait(timeout: .now() + 10) == .success)
+            #expect(reaped.wait(timeout: .now() + Self.patience) == .success)
         }
 
         // 5. EPIPE when helper closes stdin before reading call_result, plus malformed frames & invalid state/result.
@@ -1313,13 +1316,13 @@ struct MCPReplTests {
             let reaped = DispatchSemaphore(value: 0)
             let box = LockedBox<MCPReplRunOutcome?>(nil)
             let proc = MCPReplProcess(
-                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: 10_000),
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: Int(Self.patience) * 1000),
                 onSubcall: { _, _ in },
                 onTerminal: { o in box.withLock { $0 = o }; sem.signal() },
                 onReaped: { reaped.signal() }
             )
             try proc.start()
-            #expect(sem.wait(timeout: .now() + 10) == .success)
+            #expect(sem.wait(timeout: .now() + Self.patience) == .success)
             let reason = box.withLock { $0 }?.reason
             if expectScriptErr {
                 if case .scriptError = reason {} else {
@@ -1330,7 +1333,7 @@ struct MCPReplTests {
                     Issue.record("expected protocolError for \(line), got \(String(describing: reason))")
                 }
             }
-            #expect(reaped.wait(timeout: .now() + 10) == .success)
+            #expect(reaped.wait(timeout: .now() + Self.patience) == .success)
         }
 
         // 6. EPIPE when helper closes stdin before reading call_result, then emits result cleanly.
@@ -1351,17 +1354,17 @@ struct MCPReplTests {
             let reaped = DispatchSemaphore(value: 0)
             let box = LockedBox<MCPReplRunOutcome?>(nil)
             let proc = MCPReplProcess(
-                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: 10_000),
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: Int(Self.patience) * 1000),
                 onSubcall: { _, reply in reply(.success(["ok": true])) },
                 onTerminal: { o in box.withLock { $0 = o }; sem.signal() },
                 onReaped: { reaped.signal() }
             )
             try proc.start()
-            #expect(sem.wait(timeout: .now() + 10) == .success)
+            #expect(sem.wait(timeout: .now() + Self.patience) == .success)
             #expect(box.withLock { $0 }?.reason == .completed)
             #expect(proc.tryBeginCommit())
             proc.finishCommit()
-            #expect(reaped.wait(timeout: .now() + 10) == .success)
+            #expect(reaped.wait(timeout: .now() + Self.patience) == .success)
         }
 
         // 7. Immediate cancel right after start() exercises setupSourcesOnIOQueue inactive path & clean reap.
@@ -1376,7 +1379,7 @@ struct MCPReplTests {
             let reaped = DispatchSemaphore(value: 0)
             let box = LockedBox<MCPReplRunOutcome?>(nil)
             let proc = MCPReplProcess(
-                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: 10_000),
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: Int(Self.patience) * 1000),
                 onSubcall: { _, _ in },
                 onTerminal: { o in box.withLock { $0 = o }; sem.signal() },
                 onReaped: { reaped.signal() }
@@ -1385,9 +1388,9 @@ struct MCPReplTests {
             #expect(proc.isRunning)
             proc.cancel(message: "immediate-cancel")
             #expect(!proc.isRunning)
-            #expect(sem.wait(timeout: .now() + 10) == .success)
+            #expect(sem.wait(timeout: .now() + Self.patience) == .success)
             #expect(box.withLock { $0 }?.reason == .cancelled("immediate-cancel"))
-            #expect(reaped.wait(timeout: .now() + 10) == .success)
+            #expect(reaped.wait(timeout: .now() + Self.patience) == .success)
         }
 
         // 8. Queued mutating subcall arriving before cancel must be blocked by synchronous `isRunning` check once cancel wins.
@@ -1410,11 +1413,11 @@ struct MCPReplTests {
             let executorQueue = DispatchQueue(label: "test.repl.queued.cancel")
             weak var weakProc: MCPReplProcess?
             let proc = MCPReplProcess(
-                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: 10_000),
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: Int(Self.patience) * 1000),
                 onSubcall: { _, reply in
                     executorQueue.async {
                         subcallQueued.signal()
-                        _ = allowExecutor.wait(timeout: .now() + 5)
+                        _ = allowExecutor.wait(timeout: .now() + Self.patience)
                         if weakProc?.isRunning == true {
                             sideEffectsExecuted.withLock { $0 += 1 }
                             reply(.success(["created": true]))
@@ -1429,14 +1432,14 @@ struct MCPReplTests {
             )
             weakProc = proc
             try proc.start()
-            #expect(subcallQueued.wait(timeout: .now() + 5) == .success)
+            #expect(subcallQueued.wait(timeout: .now() + Self.patience) == .success)
             proc.cancel(reason: .timedOut)
             #expect(!proc.isRunning)
             allowExecutor.signal()
-            #expect(executorDone.wait(timeout: .now() + 5) == .success)
+            #expect(executorDone.wait(timeout: .now() + Self.patience) == .success)
             #expect(sideEffectsExecuted.withLock { $0 } == 0)
-            #expect(terminalSem.wait(timeout: .now() + 5) == .success)
-            #expect(reaped.wait(timeout: .now() + 5) == .success)
+            #expect(terminalSem.wait(timeout: .now() + Self.patience) == .success)
+            #expect(reaped.wait(timeout: .now() + Self.patience) == .success)
         }
     }
     #endif
