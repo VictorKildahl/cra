@@ -1175,9 +1175,8 @@ struct DropDecor: Equatable {
     var nudge: CGFloat = 0
     /// "Move to Folder" / "Add to Split" on a folder or split the drop goes into.
     var badge: Badge?
-    /// The row turns into what the drop makes.
-    var combine: CombineDropPreview.Kind?
-    var combineDragged: UUID?
+    /// The empty half of a split preview, or nil outside a split target.
+    var splitLeading: Bool?
     /// On cards, a closed folder that takes the drop: its box grows down over Dia's gap by this much (SidebarDragGap).
     var growBox: CGFloat = 0
 
@@ -1245,7 +1244,7 @@ class SidebarRowView: NSView {
     var isHovered = false { didSet { if isHovered != oldValue { hoverChanged() } } }
     private(set) var decor = DropDecor()
     private var badgeView: DropBadgeView?
-    private var combineView: NSView?
+    private var combineView: CombineDropPreview?
     private var press: (event: NSEvent, point: NSPoint)?
     /// The hover/selection fill. Arc 1.170 draws it 36 pt tall on the 41 pt row pitch, so two
     /// filled rows keep a 5 pt gap (GitHub #10: Cra filled all 40 pt and rows touched).
@@ -1411,8 +1410,8 @@ class SidebarRowView: NSView {
 
     func refreshBackground() {
         var fill = baseFill()
-        if decor.combine != nil { fill = .clear } else if decor.badge != nil, fill == .clear { fill = colors.selectedFill }
-        let level = decor.combine == nil && decor.badge == nil ? (decor.growBox > 0 ? boxDepth : boxLevel()) : nil
+        if decor.splitLeading != nil { fill = .clear } else if decor.badge != nil, fill == .clear { fill = colors.selectedFill }
+        let level = decor.splitLeading == nil && decor.badge == nil ? (decor.growBox > 0 ? boxDepth : boxLevel()) : nil
         if level != nil || boxed {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -1496,7 +1495,7 @@ class SidebarRowView: NSView {
     }
 
     func setSelectionGlass(_ opacity: CGFloat?) {
-        guard let opacity, let list, list.preparesControlGlass, decor.combine == nil else {
+        guard let opacity, let list, list.preparesControlGlass, decor.splitLeading == nil else {
             if let selectionGlass {
                 if let list { list.returnSelectionGlass(selectionGlass) } else { selectionGlass.remove() }
                 self.selectionGlass = nil
@@ -1514,7 +1513,7 @@ class SidebarRowView: NSView {
 
     /// Selected tab glow's glide (CraCore SelectionGlide): a row that can carry it draws its own fill, hairline and glow,
     /// with no Liquid Glass over them (the glass is a view of its own and would not move with them).
-    var canGlide: Bool { selectionGlass == nil && decor.combine == nil && !boxed && colors.selectedTab != nil }
+    var canGlide: Bool { selectionGlass == nil && decor.splitLeading == nil && !boxed && colors.selectedTab != nil }
 
     /// Where the fill shows now, in this row's coordinates: part way along a glide, or where it rests.
     var shownFillRect: CGRect {
@@ -1617,7 +1616,7 @@ class SidebarRowView: NSView {
     func setLifted(_ selected: Bool) {
         // Selected tab glow: the open row's hairline and a glow round it, over a dark space as well as a light one, in
         // place of Arc's lift.
-        if let look = colors.selectedTab, decor.combine == nil {
+        if let look = colors.selectedTab, decor.splitLeading == nil {
             guard selected else {
                 hideShadowLayers()
                 return
@@ -1641,7 +1640,7 @@ class SidebarRowView: NSView {
             placeShadow()
             return
         }
-        let lifted = selected && !colors.isDark && decor.combine == nil
+        let lifted = selected && !colors.isDark && decor.splitLeading == nil
         guard lifted else {
             hideShadowLayers()
             return
@@ -1841,7 +1840,7 @@ class SidebarRowView: NSView {
         let old = decor
         decor = d
         if d.growBox != old.growBox { growBox(sliding: animated) }
-        let alpha: CGFloat = d.combine != nil ? 0 : (d.dimmed ? 0.4 : 1)
+        let alpha: CGFloat = d.splitLeading != nil ? 0 : (d.dimmed ? 0.4 : 1)
         for v in subviews where v !== combineView && v !== selectionGlass?.background {
             animated ? (v.animator().alphaValue = alpha) : (v.alphaValue = alpha)
         }
@@ -1859,19 +1858,20 @@ class SidebarRowView: NSView {
             badgeView = nil
             v.removeFromSuperview()
         }
-        if d.combine != old.combine || d.combineDragged != old.combineDragged {
-            combineView?.removeFromSuperview()
-            combineView = nil
-            if let kind = d.combine, let dragged = d.combineDragged, let list, let target = list.store.item(itemIDForCombine),
-               let draggedItem = list.store.item(dragged) {
-                let depth = list.depth(of: key)
-                let host = CombineDropPreview(kind: kind, target: target, dragged: draggedItem, depth: depth,
+        if let leading = d.splitLeading, let list, let target = list.store.item(itemIDForCombine) {
+            if let combineView {
+                combineView.move(toLeading: leading)
+            } else {
+                let host = CombineDropPreview(leading: leading, target: target,
                                               palette: list.palette, favicons: list.favicons)
-                host.frame = bounds
+                host.frame = fillRect
                 host.autoresizingMask = [.width, .height]
                 addSubview(host)
                 combineView = host
             }
+        } else {
+            combineView?.removeFromSuperview()
+            combineView = nil
         }
         refreshBackground()
     }

@@ -1086,10 +1086,9 @@ extension AppDelegate {
         if let c = dict["combine"], let content = main.window?.contentView {
             let tabs = store.children(of: store.focusedSpace.todayContainerID).filter { $0.tab != nil }
             guard tabs.count > 1 else { return true }
-            let kind = CombineDropPreview.Kind.split(leading: c == "leading")
             let pal = store.focusedSpace.theme.palette
-            let v = CombineDropPreview(kind: kind, target: tabs[0], dragged: tabs[1], depth: 0, palette: pal, favicons: favicons)
-            v.frame = NSRect(x: 10, y: content.bounds.height - 420, width: 300, height: CraMetrics.rowHeight)
+            let v = CombineDropPreview(leading: c == "leading", target: tabs[0], palette: pal, favicons: favicons)
+            v.frame = NSRect(x: 10, y: content.bounds.height - 420, width: 300, height: CraMetrics.rowHeight - 2 * SidebarRowView.fillInset)
             content.addSubview(v)
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { v.removeFromSuperview() }
             return true
