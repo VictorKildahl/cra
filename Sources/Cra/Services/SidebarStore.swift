@@ -1092,9 +1092,10 @@ extension SidebarStore {
     }
 
     @discardableResult
-    func createTab(url: String, title: String = "", in spaceID: UUID? = nil, pinned: Bool = false,
-                   select: Bool = true, parent: UUID? = nil, index: Int? = nil, window: UUID? = nil,
-                   referrer: UUID? = nil, container: UUID? = nil, fresh: Bool = false) -> SidebarItem {
+    func createTab(url: String, title: String = "", customTitle: String? = nil, in spaceID: UUID? = nil,
+                   pinned: Bool = false, select: Bool = true, parent: UUID? = nil, index: Int? = nil,
+                   window: UUID? = nil, referrer: UUID? = nil, container: UUID? = nil,
+                   fresh: Bool = false) -> SidebarItem {
         var sid = spaceID ?? focusedSpaceID(window: window), window = window, parent = parent, index = index
         // Chrome's Settings, Extensions, History and password pages never load in incognito: as in
         // Chrome they open in the normal window in use last, which comes to the front (#412).
@@ -1109,6 +1110,7 @@ extension SidebarStore {
         let requestedParent = parent ?? (pinned ? space.pinnedContainerID : space.todayContainerID)
         let parentID = liveFolder(containing: requestedParent) == nil ? requestedParent : space.todayContainerID
         var tab = SidebarItem.tab(url, title: title, parent: parentID)
+        tab.title = customTitle
         tab.data = .tab({
             var t = TabData(url: url, title: title)
             t.activeTabBeforeCreationID = selectedTabID(in: sid, window: window)
@@ -1422,23 +1424,24 @@ extension SidebarStore {
     }
 
     /// Arc's Duplicate (#600, checked in Arc 1.173.1): a copy of the tab's page right after it, in
-    /// the same list (a pinned tab's copy is pinned), left in the background. A favorite's copy is a
-    /// Today tab where new tabs go, and a split pane's copy goes right below its split, not into it as
-    /// one pane more. Every Duplicate, the menu bar's and the command bar's too, leaves it in the
-    /// background, as Arc's do; `select` opens it (the folder preview's).
+    /// the same list (a pinned tab's copy is pinned), left in the background, keeping any custom name
+    /// (#2376). A favorite's copy is a Today tab where new tabs go, and a split pane's copy goes right
+    /// below its split, not into it as one pane more. Every Duplicate, the menu bar's and the command
+    /// bar's too, leaves it in the background, as Arc's do; `select` opens it (the folder preview's).
     @discardableResult
     func duplicateTab(_ id: UUID, window: UUID? = nil, select: Bool = false) -> SidebarItem? {
         guard let it = items[id], let t = it.tab, var parent = it.parentID else { return nil }
         let space = spaceID(ofItem: id, window: window)
         let copy: SidebarItem
         if isFavorite(id) {
-            copy = createTab(url: t.url, title: t.savedTitle, in: space, select: select, window: window, container: t.containerID)
+            copy = createTab(url: t.url, title: t.savedTitle, customTitle: it.title, in: space, select: select, window: window,
+                             container: t.containerID)
         } else {
             var after = id
             if let split = items[parent], split.isSplit, let outer = split.parentID { (after, parent) = (split.id, outer) }
             let idx = (items[parent]?.children.firstIndex(of: after) ?? 0) + 1
             // A duplicate stays in the tab's container (#1535).
-            copy = createTab(url: t.url, title: t.savedTitle, in: space, pinned: false,
+            copy = createTab(url: t.url, title: t.savedTitle, customTitle: it.title, in: space, pinned: false,
                              select: select, parent: parent, index: idx, window: window, container: t.containerID)
         }
         duplicatePage(id, copy.id)

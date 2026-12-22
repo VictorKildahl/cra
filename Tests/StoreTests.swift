@@ -217,6 +217,7 @@ enum StoreTests {
             { reopenAndUndoBringBackAClosedGroup() },
             { reopenAndUndoBringBackACommandClickGroupThatWentWithItsTab() },
             { duplicateFavoritesAndSplits() },
+            { duplicateRenamedTabKeepsCustomName() },
             { tabContainersFollowTheirTabs() },
             { tabContainersShareTheirLoginsAcrossSpaces() },
             { aSpaceUsesAProfileOrContainers() },
@@ -7779,6 +7780,75 @@ enum StoreTests {
         guard store.isFavorite(pinnedSplit.id), let favoriteTwin = store.duplicateSplit(pinnedSplit.id) else { return expect(false, "a favorite split duplicates") }
         expect(store.children(of: space.todayContainerID).first?.id == favoriteTwin.id && !store.isFavorite(favoriteTwin.id),
                "a favorite split's copy is a Today split, as a favorite tab's is")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #2376
+    /// Duplicating a renamed tab preserves its custom name across Today, pinned, folder, favorite,
+    /// split-pane, and foreground copies, while leaving unrenamed tabs on their page title (#2376).
+    @MainActor
+    private static func duplicateRenamedTabKeepsCustomName() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "Renamed Duplicates", emoji: "🏷️").id
+        guard let space = store.space(sid) else { return expect(false, "the space is made") }
+
+        let regular = store.createTab(url: "https://example.com/regular", title: "Regular Page", in: sid)
+        store.rename(regular.id, to: "Custom Regular")
+        guard let bgCopy = store.duplicateTab(regular.id) else { return expect(false, "a renamed Today tab duplicates") }
+        expect(bgCopy.title == "Custom Regular" && bgCopy.displayTitle == "Custom Regular",
+               "a background duplicate keeps the tab's custom name (#2376)")
+        expect(bgCopy.tab?.savedTitle == "Regular Page", "the duplicate still carries the underlying page title")
+        expect(store.selectedTabID == regular.id && !bgCopy.isUnread && bgCopy.tab?.timeLastActiveAt == nil,
+               "the background duplicate stays unselected and read")
+
+        guard let fgCopy = store.duplicateTab(regular.id, select: true) else { return expect(false, "a renamed tab duplicates in front") }
+        expect(fgCopy.title == "Custom Regular" && fgCopy.displayTitle == "Custom Regular"
+               && store.item(fgCopy.id)?.title == "Custom Regular" && store.selectedTabID == fgCopy.id,
+               "a foreground duplicate returns and stores the custom name (#2376)")
+
+        // Later page title updates on the duplicate keep the custom name, and clearing it affects only the duplicate.
+        store.updateTab(bgCopy.id, title: "Updated Page")
+        expect(store.item(bgCopy.id)?.title == "Custom Regular"
+               && store.item(bgCopy.id)?.displayTitle == "Custom Regular"
+               && store.item(bgCopy.id)?.tab?.savedTitle == "Updated Page",
+               "a page title update on the duplicate does not overwrite its custom name")
+        store.rename(bgCopy.id, to: nil)
+        expect(store.item(bgCopy.id)?.title == nil && store.item(bgCopy.id)?.displayTitle == "Updated Page"
+               && store.item(regular.id)?.title == "Custom Regular",
+               "clearing the duplicate's custom name leaves the original tab's custom name untouched")
+
+        let pinned = store.createTab(url: "https://example.com/pinned", title: "Pinned Page", in: sid, pinned: true, select: false)
+        store.rename(pinned.id, to: "Custom Pinned")
+        guard let pinnedCopy = store.duplicateTab(pinned.id) else { return expect(false, "a renamed pinned tab duplicates") }
+        expect(pinnedCopy.title == "Custom Pinned" && pinnedCopy.displayTitle == "Custom Pinned" && store.isPinned(pinnedCopy.id),
+               "a renamed pinned tab's duplicate keeps its custom name (#2376)")
+
+        let folder = store.createFolder(named: "Work", in: space.pinnedContainerID)
+        let folderTab = store.createTab(url: "https://example.com/folder", title: "Folder Page", in: sid, select: false, parent: folder.id)
+        store.rename(folderTab.id, to: "Custom Folder Tab")
+        guard let folderCopy = store.duplicateTab(folderTab.id) else { return expect(false, "a renamed folder tab duplicates") }
+        expect(folderCopy.title == "Custom Folder Tab" && folderCopy.parentID == folder.id,
+               "a renamed tab in a folder duplicates with its custom name (#2376)")
+
+        let favorite = store.createTab(url: "https://example.com/fav", title: "Fav Page", in: sid, select: false)
+        store.addToFavorites(favorite.id, in: sid)
+        store.rename(favorite.id, to: "Custom Favorite")
+        guard let favCopy = store.duplicateTab(favorite.id) else { return expect(false, "a renamed favorite duplicates") }
+        expect(favCopy.title == "Custom Favorite" && favCopy.displayTitle == "Custom Favorite" && !store.isFavorite(favCopy.id),
+               "a renamed favorite's Today duplicate keeps its custom name (#2376)")
+
+        let left = store.createTab(url: "https://example.com/left", title: "Left Page", in: sid)
+        let right = store.createTab(url: "https://example.com/right", title: "Right Page", in: sid)
+        guard store.createSplit(with: [left.id, right.id]) != nil else { return expect(false, "the split is made") }
+        store.rename(left.id, to: "Custom Pane")
+        guard let paneCopy = store.duplicateTab(left.id) else { return expect(false, "a renamed split pane duplicates") }
+        expect(paneCopy.title == "Custom Pane" && paneCopy.displayTitle == "Custom Pane",
+               "a renamed split pane's duplicate keeps its custom name (#2376)")
+
+        let plain = store.createTab(url: "https://example.com/plain", title: "Plain Page", in: sid, select: false)
+        guard let plainCopy = store.duplicateTab(plain.id) else { return expect(false, "an unrenamed tab duplicates") }
+        expect(plainCopy.title == nil && plainCopy.displayTitle == "Plain Page",
+               "an unrenamed tab's duplicate keeps nil custom title")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
