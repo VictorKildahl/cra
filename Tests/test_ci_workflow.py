@@ -250,5 +250,39 @@ class PullRequestBaseTests(unittest.TestCase):
                 self.assertEqual(changed, ["Tests/Scenarios/space-creation.scenario"], expression)
 
 
+class ReleaseDSYMTests(unittest.TestCase):
+    """Release builds extract and verify dSYMs before stripping, and release packaging + CI preserve them."""
+
+    def test_build_strips_release_binaries_after_extracting_dsyms_and_before_signing(self):
+        build = (ROOT / "scripts/build.sh").read_text()
+        strip_script = (ROOT / "scripts/strip-release-binaries.sh").read_text()
+        self.assertIn('scripts/strip-release-binaries.sh "$STAGE/dSYMs"', build)
+        self.assertLess(build.index("scripts/strip-release-binaries.sh"), build.index("scripts/check-load-paths.sh"))
+        self.assertLess(build.index("scripts/check-load-paths.sh"), build.index("codesign --force"))
+        self.assertIn('FINAL_DSYMS="$(dirname "$FINAL_APP")/dSYMs"', build)
+        self.assertNotIn("2>/dev/null || true", strip_script)
+        self.assertIn('"$STRIP" -x "$bin"', strip_script)
+
+    def test_release_packaging_and_workflows_preserve_dsym_archives(self):
+        release_sh = (ROOT / "scripts/release.sh").read_text()
+        keep_pending = (ROOT / "scripts/keep-pending.sh").read_text()
+        release_yml = (ROOT / ".github/workflows/release.yml").read_text()
+        nightly_yml = (ROOT / ".github/workflows/nightly.yml").read_text()
+
+        self.assertIn('ditto -c -k --keepParent "$DSYMS" "build/dist/Cra$SUFFIX-dSYMs.zip"', release_sh)
+        self.assertIn('for dsym_bin in Cra CraPluginHost CraDockTile; do', release_sh)
+        self.assertIn('Cra$SUFFIX-dSYMs.zip', keep_pending)
+        self.assertIn('cp "$RESUME/$ARCH/Cra$SUFFIX-dSYMs.zip" "build/dist/Cra$SUFFIX-dSYMs.zip"', release_sh)
+
+        checksums = step(release_yml, "Checksums for both CPUs")
+        self.assertIsNotNone(checksums)
+        self.assertIn("Cra-dSYMs.zip", checksums)
+        self.assertIn("Cra-Intel-dSYMs.zip", checksums)
+        self.assertIn("sha256sum Cra*.zip Cra*.dmg Cra*.delta > SHA256SUMS.txt", checksums)
+
+        self.assertIn("name: cra-release-dsyms", nightly_yml)
+        self.assertIn("build/Cra-dSYMs.zip", nightly_yml)
+
+
 if __name__ == "__main__":
     unittest.main()
