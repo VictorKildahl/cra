@@ -2598,6 +2598,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return true
     }
 
+    /// Returns keyboard focus to a Peek still in front on the browser window an extension's popup hung from (#2304).
+    func extensionPopupDismissed(over host: NSWindow?, cause: ExtensionPopupFocus.CloseCause) {
+        var current = host, depth = 0
+        while let w = current, depth < 8 {
+            depth += 1
+            if let main = mainWindows.first(where: { $0.window === w }) {
+                main.returnFocusToPeekAfterExtensionPopup(cause: cause)
+                return
+            }
+            let drawn = w.drawnIn
+            current = drawn !== w ? drawn : w.parent
+        }
+    }
+
     /// A key a page in a browser window is about to get (the engine's key hook, before the page): an extension's shortcut
     /// comes first, as in Chrome and Arc. Cra hands ⌘ keys to the page that has the keyboard before the app-wide watch
     /// that runs extensions' shortcuts sees them (CraApplication.sendEvent), so the clipper's ⌘⇧O, and any ⌘ key set for

@@ -1085,6 +1085,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         ExtensionPopupWindow.style = { [weak app] in
             ExtensionPopupStyle(attachedToIcon: app?.store.settings.extensionPopupsAttachedToIcon == true)
         }
+        ExtensionPopupWindow.onDismiss = { [weak app] host, cause in
+            app?.extensionPopupDismissed(over: host, cause: cause)
+        }
         ExtensionActions.shared.watchPopups { [weak app] id in
             // The window in use is Cra's main window or one of its children at any depth: a popup Chrome opens
             // (chrome.action.openPopup()) is key itself, a child of the page's host strip, a child of the window.
