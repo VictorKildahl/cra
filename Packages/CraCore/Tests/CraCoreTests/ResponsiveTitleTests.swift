@@ -22,6 +22,8 @@ private struct Drive {
     var asked: [Board.Question] = []
     var askedAt: [Double] = []
     private var out: (question: Board.Question, at: Double)?
+    /// When the board asked to be run again, because a title that changed is still then.
+    private var wake: Double?
 
     init(_ titles: [String], delay: Double = 0.25, fixed: [String: String] = [:]) {
         self.titles = titles
@@ -46,14 +48,25 @@ private struct Drive {
 
     /// Every row lays out at `width`, then the board runs as the app's pump does on the next turn.
     mutating func layout(_ width: Double) {
-        for (row, title) in titles.enumerated() { set(row, board.show(row, title: title, width: width)) }
+        for (row, title) in titles.enumerated() { set(row, board.show(row, title: title, width: width, now: now)) }
+        run()
+    }
+
+    /// One row lays out with a title of its own, as a page that renamed itself does, then the board runs.
+    mutating func retitle(_ row: Int, _ title: String, width: Double) {
+        set(row, board.show(row, title: title, width: width, now: now))
         run()
     }
 
     mutating func run() {
         while true {
-            switch board.step() {
-            case .wait: return
+            switch board.step(now: now) {
+            case .wait:
+                wake = nil
+                return
+            case .sleep(let until):
+                wake = until
+                return
             case .change(let rows): for (row, text) in rows { set(row, text) }
             case .ask(let q):
                 asked.append(q)
@@ -64,12 +77,16 @@ private struct Drive {
         }
     }
 
-    /// The clock moves to `time`; each answer due by then arrives at its own time.
+    /// The clock moves to `time`; each answer due by then arrives at its own time, and so does each time the board
+    /// asked to be run again.
     mutating func advance(to time: Double) {
-        while let o = out, o.at <= time {
-            now = o.at
-            out = nil
-            board.answered(o.question, with: answer(o.question))
+        while let due = [out?.at, wake].compactMap({ $0 }).min(), due <= time {
+            now = due
+            if let o = out, o.at <= due {
+                out = nil
+                board.answered(o.question, with: answer(o.question))
+            }
+            if wake.map({ $0 <= due }) == true { wake = nil }
             run()
         }
         now = time
@@ -83,7 +100,7 @@ private struct Drive {
             layout(from + (to - from) * Double(i) / Double(steps))
             advance(to: now + 1 / 60)
         }
-        board.resizeEnded()
+        board.resizeEnded(now: now)
         run()
     }
 
@@ -155,7 +172,7 @@ struct ResponsiveTitleTests {
         #expect(Set(d.asked.map(\.key)).count == d.asked.count)
         #expect(d.labels[0] == d.labels[1])
         let before = d.asked.count
-        _ = d.board.show(7, title: titles[3], width: wide)
+        _ = d.board.show(7, title: titles[3], width: wide, now: d.now)
         d.run()
         d.advance(to: 10)
         #expect(d.asked.count == before)
@@ -224,7 +241,7 @@ struct ResponsiveTitleTests {
         d.board.resizeBegan()
         d.advance(to: 5)
         #expect(d.changes.isEmpty)
-        d.board.resizeEnded()
+        d.board.resizeEnded(now: d.now)
         d.run()
         let end = d.now
         d.advance(to: 15)
@@ -251,7 +268,7 @@ struct ResponsiveTitleTests {
         var d = Drive(Array(titles.prefix(4)))
         d.layout(wide)
         d.advance(to: 0.3)
-        d.set(9, d.board.show(9, title: titles[6], width: wide))
+        d.set(9, d.board.show(9, title: titles[6], width: wide, now: d.now))
         d.run()
         d.advance(to: 10)
         let first = d.changes.filter { $0.row != 9 }, late = d.changes.filter { $0.row == 9 }
@@ -259,15 +276,119 @@ struct ResponsiveTitleTests {
         #expect(late.map(\.time) == [1.25])
     }
 
-    /// The page's own title is not the model's: a page that changes its title shows the new one at once, during a
-    /// drag too.
-    @Test func aNewPageTitleShowsAtOnce() {
+    /// The page's own title is not the model's: a row that shows its page title follows a new one at once, during a
+    /// drag too. A row that shows a short title keeps it until the new title is still, so it doesn't jump back to a
+    /// long title on every change a page makes.
+    @Test func aNewPageTitleShowsAtOnceAndAShortTitleHoldsInstead() {
+        var d = Drive(["Hacker News"])
+        d.layout(wide)
+        d.advance(to: 5)
+        #expect(d.labels[0] == "Hacker News")
+        d.board.resizeBegan()
+        #expect(d.board.show(0, title: titles[5], width: 110, now: d.now) == titles[5])
+
+        var s = Drive([titles[0]])
+        s.layout(wide)
+        s.advance(to: 5)
+        let short = s.labels[0]
+        #expect(short != titles[0])
+        #expect(s.board.show(0, title: titles[5], width: wide, now: s.now) == short)
+    }
+
+    /// A title that changed is asked for only once it has been still (ResponsiveTitle.settle), and the row keeps the
+    /// short title it shows until the answer comes: a page with a timer or an unread count in its title made a question
+    /// on every change, and its row went back to the long title while it waited.
+    @Test func aChangedTitleIsAskedForOnlyOnceItIsStill() {
         var d = Drive([titles[0]])
         d.layout(wide)
         d.advance(to: 5)
-        d.board.resizeBegan()
-        #expect(d.board.show(0, title: "Hacker News", width: 120) == "Hacker News")
-        #expect(d.board.show(0, title: titles[5], width: 110) == titles[5])
+        let short = d.labels[0], asked = d.asked.count
+        #expect(short != titles[0])
+        d.retitle(0, titles[3], width: wide)
+        d.advance(to: 5 + ResponsiveTitle.settle - 0.1)
+        #expect(d.asked.count == asked, "nothing is asked while the page may change its title again")
+        #expect(d.labels[0] == short, "the row keeps the short title it shows")
+        d.advance(to: 5 + ResponsiveTitle.settle + d.delay + 0.1)
+        #expect(d.asked.count == asked + 1)
+        #expect(d.asked.last?.key.title == titles[3])
+        #expect(d.labels[0] != short && d.labels[0] != titles[3])
+    }
+
+    /// A page that keeps changing its title (a timer, an unread count, a score: 60 changes gave 60 questions in the
+    /// prototype) asks nothing and stays on the title it writes, which the row cuts. Its next title after a rest is
+    /// shortened again.
+    @Test func aTitleThatKeepsChangingStaysOnThePagesOwnTitle() {
+        var d = Drive([titles[5]])
+        d.layout(wide)
+        d.advance(to: 5)
+        let asked = d.asked.count
+        #expect(d.labels[0] != titles[5])
+        for i in 1...60 {
+            d.retitle(0, "(\(i)) \(titles[5])", width: wide)
+            d.advance(to: d.now + 0.5)
+        }
+        #expect(d.asked.count == asked, "a page that keeps changing its title asks nothing more")
+        #expect(d.labels[0] == "(60) \(titles[5])", "the row shows the page's own title")
+        d.advance(to: d.now + 10)
+        #expect(d.asked.count == asked, "and it stays on it while that title stands")
+        d.retitle(0, titles[7], width: wide)
+        d.advance(to: d.now + ResponsiveTitle.settle + d.delay + 0.1)
+        #expect(d.asked.count == asked + 1, "the next title that comes after a rest is shortened again")
+        #expect(d.labels[0] != titles[7])
+    }
+
+    /// The answers are capped, the oldest out first: they stayed until Cra quit.
+    @Test func theOldestAnswerGoesAtTheLimit() {
+        var d = Drive([titles[0]])
+        let keys = (0...ResponsiveTitle.answerLimit).map {
+            ResponsiveTitle.Key(title: "Page \($0) of a site with a long name", widthClass: 11)
+        }
+        for key in keys { d.board.answered(.init(key: key, characters: 20), with: "Page short") }
+        #expect(d.board.answers.count == ResponsiveTitle.answerLimit)
+        #expect(d.board.answers[keys[0]] == nil)
+        #expect(d.board.answers[keys[1]] != nil)
+        #expect(d.board.answers[keys[keys.count - 1]] != nil)
+    }
+
+    /// A Key holds no font, so after Settings ▸ Tabs ▸ Text size changes an answer written for the old size may not fit
+    /// any more: every answer goes and the rows ask again for the new size.
+    @Test func anotherTextSizeThrowsTheAnswersAway() {
+        var d = Drive([titles[0]])
+        d.layout(wide)
+        d.advance(to: 5)
+        let small = d.labels[0]
+        #expect(small != titles[0])
+        #expect(!d.board.answers.isEmpty)
+        // Settings ▸ Tabs ▸ Text size, two points up: 9 pt a character, so the short title shown no longer fits.
+        d.board.fontChanged(measure: { Double($0.count) * 9 })
+        #expect(d.board.answers.isEmpty)
+        d.run()
+        d.advance(to: d.now + d.delay + 0.1)
+        #expect(d.asked.count == 2)
+        #expect(d.labels[0] != small, "the row shows a title written for the new size")
+        #expect(d.labels[0] != titles[0])
+    }
+
+    /// A resize holds the titles of the window it runs in, and of no other: `resizing` held every window's rows, so a
+    /// drag in one window stopped the titles in all of them.
+    @Test func aResizeHoldsOnlyTheRowsOfItsOwnWindow() {
+        var d = Drive([titles[0], titles[3]])
+        d.layout(wide)
+        d.advance(to: 10)
+        let before = d.changes.count, held = d.labels[0]
+        // The sidebar of the window that holds row 0 is dragged; both windows lay out at 130 pt of title.
+        d.board.resizeBegan { $0 == 0 }
+        d.layout(130)
+        d.advance(to: d.now + 10)
+        #expect(d.changes[before...].allSatisfy { $0.row == 1 }, "only the other window's row changes")
+        #expect(!d.changes[before...].isEmpty)
+        #expect(d.labels[0] == held)
+        let ended = d.changes.count
+        d.board.resizeEnded(now: d.now)
+        d.run()
+        d.advance(to: d.now + 10)
+        #expect(!d.changes[ended...].isEmpty)
+        #expect(d.changes[ended...].allSatisfy { $0.row == 0 }, "the held row changes once the resize ends")
     }
 
     /// A short title of one word drops what tells the page apart ("Arc", "BBC", "Models", "PR" in the prototype's

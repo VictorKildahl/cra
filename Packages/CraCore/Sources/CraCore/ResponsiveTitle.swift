@@ -13,6 +13,17 @@ public enum ResponsiveTitle {
     /// words, usually the subject, so a row keeps that instead; asking again for a wider class would double the
     /// questions and give a title the row cuts anyway.
     public static let fewestWords = 2
+    /// A title that changed is asked for only after it has been this many seconds still. A page that writes a timer, an
+    /// unread count or a score into its title changes it about once a second, and each change was a question whose
+    /// answer came too late to use: 60 changes gave 60 questions. Three seconds is three such beats, and a page that
+    /// has stopped is shortened long before a reader looks at the row.
+    public static let settle = 3.0
+    /// A title that changed this many times, each sooner than `settle` after the one before, keeps the page's own
+    /// title: it never rests, so a shorter title would be out of date as soon as it came.
+    public static let restlessChanges = 3
+    /// The answers kept at most, the oldest out first. A Mac shows about 200 rows over its spaces, and a row asks for
+    /// one or two width classes, so the limit holds a full sidebar twice over; each answer is two short titles.
+    public static let answerLimit = 400
 
     /// One question to the model: a page title in a width class.
     public struct Key: Hashable, Sendable {
@@ -84,21 +95,30 @@ public enum ResponsiveTitle {
 }
 
 /// What each sidebar row shows of its tab's title, which question goes to the model next and when rows change. The
-/// app calls `show` from each row's layout, runs `step()` on the next turn of the run loop and after each answer, sends
-/// each `.ask` to the model and hands its answer to `answered`, and sets the titles each `.change` names.
+/// app calls `show` from each row's layout, runs `step(now:)` on the next turn of the run loop, after each answer and
+/// at the time a `.sleep` names, sends each `.ask` to the model and hands its answer to `answered`, and sets the titles
+/// each `.change` names. `now` is a clock in seconds that only goes forward.
 ///
 /// Rows change in batches, never one after another. The rows that start to wait for the model together (one layout
 /// pass: a launch, a space shown, the end of a resize) form a batch, and its rows change in one go when the last of
 /// its answers comes: the prototype swapped 11 rows one by one over 0.7 to 5.0 s at launch. A row that starts to wait
 /// while a batch is out goes in the next one, so a page that keeps changing its title can't hold the others.
 ///
-/// While a drag of the sidebar's edge or a live resize of the window runs (`resizeBegan` to `resizeEnded`), no row
-/// changes and nothing is asked: the label cuts what it shows. When it ends, every row that has to change goes in one
-/// batch for its final width, so it changes once: the prototype asked for every class a drag went through, and a drag
-/// from 260 to 164 pt changed 8 of 18 rows twice, the last 3 s after the drag ended.
+/// A title that changed is asked for only once it has been `ResponsiveTitle.settle` seconds still, and the row keeps
+/// the short title it shows until then: a page that writes a timer or an unread count into its title asked a question
+/// on every change, and the row went back to the long title while it waited. A title that keeps changing
+/// (`ResponsiveTitle.restlessChanges` changes, each sooner than `settle` after the one before) stays on the page's own
+/// title, which the label cuts.
+///
+/// While a drag of the sidebar's edge or a live resize of a window runs (`resizeBegan` to `resizeEnded`), the rows of
+/// that window don't change and nothing is asked for them: the label cuts what they show. Another window's rows go on
+/// as usual. When it ends, every row the resize held and that has to change goes in one batch for its final width, so
+/// it changes once: the prototype asked for every class a drag went through, and a drag from 260 to 164 pt changed 8 of
+/// 18 rows twice, the last 3 s after the drag ended.
 ///
 /// One question is out at a time (questions at once measured slower on the Mac's model), oldest first, and only for a
-/// key a row of the batch still waits for. Answers are kept per page title and width class, so no key is asked twice.
+/// key a row of the batch still waits for. Answers are kept per page title and width class, so no key is asked twice;
+/// the oldest goes once there are `ResponsiveTitle.answerLimit` of them, and they all go when the font changes.
 public struct ResponsiveTitleBoard<Row: Hashable> {
     public typealias Key = ResponsiveTitle.Key
 
@@ -106,6 +126,11 @@ public struct ResponsiveTitleBoard<Row: Hashable> {
         public let key: Key
         /// The characters of the title that fit the class: the prompt's limit.
         public let characters: Int
+
+        public init(key: Key, characters: Int) {
+            self.key = key
+            self.characters = characters
+        }
     }
 
     public enum Step: Equatable {
@@ -113,6 +138,8 @@ public struct ResponsiveTitleBoard<Row: Hashable> {
         case ask(Question)
         /// Set these rows' titles now.
         case change([Row: String])
+        /// Nothing to do until this time, when a title that changed has been still: run `step(now:)` again then.
+        case sleep(until: Double)
         /// Nothing to do until a row, an answer or the end of a resize comes.
         case wait
     }
@@ -134,24 +161,36 @@ public struct ResponsiveTitleBoard<Row: Hashable> {
         var width: Double
         /// What the row shows: its page title (cut by the label when it doesn't fit) or a short title.
         var shown: String
-        /// The width class the shown short title was written for.
-        var shownClass: Int?
+        /// The question the shown short title answers (its page title and width class); nil: `shown` is a page title.
+        var shownFor: Key?
+        /// When the title it shows now counts as still, from the change that brought it; nil: it never changed.
+        var stillAt: Double?
+        /// The title changes so far, each sooner than `ResponsiveTitle.settle` after the one before.
+        var changes = 0
+        /// The title keeps changing: the row shows the page's own title and asks nothing.
+        var restless = false
         var waits: Wait?
     }
 
     private enum Target {
-        case text(String, writtenFor: Int?)
+        case text(String, writtenFor: Key?)
         case ask(Question)
+        /// The title changed less than `ResponsiveTitle.settle` ago: the row keeps what it shows until this time.
+        case hold(until: Double)
     }
 
     /// The width of a text as a row draws it.
-    public var measure: (String) -> Double
+    public private(set) var measure: (String) -> Double
     /// The Mac has no model: rows keep their page titles and nothing is asked.
     public var unavailable = false
     /// The answers so far; nil: the row keeps its page title.
     public private(set) var answers: [Key: String?] = [:]
-    /// A drag of the sidebar's edge or a live resize of the window runs.
+    /// The answers in the order they came, so the oldest goes first at `ResponsiveTitle.answerLimit`.
+    private var answerOrder: [Key] = []
+    /// A drag of the sidebar's edge or a live resize of a window runs.
     public private(set) var resizing = false
+    /// Whether a row is in the window whose resize runs.
+    private var held: (Row) -> Bool = { _ in false }
     private var rows: [Row: RowState] = [:]
     private var queue: [Question] = []
     private var out: Question?
@@ -166,17 +205,38 @@ public struct ResponsiveTitleBoard<Row: Hashable> {
     /// Rows that wait for a batch to change.
     public var waiting: Int { rows.values.filter { $0.waits != nil }.count }
 
-    /// The text `row` shows now for `title` in `width` points. A row shown for the first time, or whose page changed
-    /// its title, shows what it can at once: that is not a change the model made. Else it keeps what it shows, and the
-    /// new title comes with its batch; a row in no batch whose title is known changes at once (a button that came
-    /// into the row, a double click on the sidebar's edge already ended as a resize).
-    public mutating func show(_ row: Row, title: String, width: Double) -> String {
-        let old = rows[row].flatMap { $0.title == title ? $0 : nil }
-        var r = old ?? RowState(title: title, width: width, shown: title)
+    /// The sidebar's font changed (Settings ▸ Tabs ▸ Text size): a `Key` holds no font, so a title that fitted at the
+    /// old size may not fit now. Every answer goes and the rows ask again for what they need.
+    public mutating func fontChanged(measure: @escaping (String) -> Double) {
+        self.measure = measure
+        answers = [:]
+        answerOrder = []
+        queue = []
+    }
+
+    /// The text `row` shows now for `title` in `width` points. A row shown for the first time shows what it can at
+    /// once: that is not a change the model made. A row whose page changed its title keeps the short title it shows
+    /// until the new title is still; a row that shows a page title follows the new one at once. Else it keeps what it
+    /// shows, and the new title comes with its batch; a row in no batch whose title is known changes at once (a button
+    /// that came into the row, a double click on the sidebar's edge already ended as a resize).
+    public mutating func show(_ row: Row, title: String, width: Double, now: Double) -> String {
+        var r = rows[row] ?? RowState(title: title, width: width, shown: title)
+        if r.title != title {
+            // A change that comes before the title it replaces was still is one of a restless page's.
+            r.changes = r.stillAt.map { now < $0 } == true ? r.changes + 1 : 1
+            r.restless = r.changes >= ResponsiveTitle.restlessChanges
+            r.stillAt = now + ResponsiveTitle.settle
+            r.title = title
+            r.waits = nil
+            if r.shownFor == nil || r.restless {
+                r.shown = title
+                r.shownFor = nil
+            }
+        }
         r.width = width
         defer { rows[row] = r }
-        if resizing { return r.shown }
-        switch target(r) {
+        if holds(row) { return r.shown }
+        switch target(r, now) {
         case .text(let text, let writtenFor):
             if text == r.shown {
                 r.waits = nil
@@ -184,12 +244,14 @@ public struct ResponsiveTitleBoard<Row: Hashable> {
                 r.waits = .held(batch: w.batch)
             } else {
                 r.shown = text
-                r.shownClass = writtenFor
+                r.shownFor = writtenFor
             }
         case .ask(let q):
             if case .key(q.key, _)? = r.waits { break }
             r.waits = .key(q.key, batch: next)
             enqueue(q)
+        case .hold:
+            r.waits = nil
         }
         return r.shown
     }
@@ -199,43 +261,50 @@ public struct ResponsiveTitleBoard<Row: Hashable> {
         rows[row] = nil
     }
 
-    public mutating func resizeBegan() {
+    /// A drag of the sidebar's edge, or a live resize of a window, began. `held` is which rows that window holds; by
+    /// default every row, as a board of one window's rows would.
+    public mutating func resizeBegan(_ held: @escaping (Row) -> Bool = { _ in true }) {
+        self.held = held
         resizing = true
     }
 
-    /// Every row that has to change for its final width goes in one batch.
-    public mutating func resizeEnded() {
+    /// Every row the resize held and that has to change for its final width goes in one batch.
+    public mutating func resizeEnded(now: Double) {
         guard resizing else { return }
+        let wasHeld = held
         resizing = false
-        open = nil
+        held = { _ in false }
         let batch = next
-        for (row, var r) in rows {
-            switch target(r) {
+        for (row, var r) in rows where wasHeld(row) {
+            switch target(r, now) {
             case .text(let text, _):
                 r.waits = text == r.shown ? nil : .held(batch: batch)
             case .ask(let q):
                 r.waits = .key(q.key, batch: batch)
                 enqueue(q)
+            case .hold:
+                r.waits = nil
             }
             rows[row] = r
         }
     }
 
-    public mutating func step() -> Step {
-        guard !resizing, out == nil else { return .wait }
+    public mutating func step(now: Double) -> Step {
+        guard out == nil else { return .wait }
+        enqueueStilled(now)
         while true {
             if open == nil {
-                guard rows.values.contains(where: { $0.waits?.batch == next }) else { return .wait }
+                guard rows.contains(where: { $0.value.waits?.batch == next && !holds($0.key) }) else { return sleeping(now) }
                 open = next
                 next += 1
             }
-            guard let batch = open else { return .wait }
-            let wanted = Set(rows.values.compactMap { r -> Key? in
-                if case .key(let k, batch)? = r.waits { return k }
+            guard let batch = open else { return sleeping(now) }
+            let wanted = Set(rows.compactMap { row, r -> Key? in
+                if case .key(let k, batch)? = r.waits, !holds(row) { return k }
                 return nil
             })
-            let anyWanted = Set(rows.values.compactMap { r -> Key? in
-                if case .key(let k, _)? = r.waits { return k }
+            let anyWanted = Set(rows.compactMap { row, r -> Key? in
+                if case .key(let k, _)? = r.waits, !holds(row) { return k }
                 return nil
             })
             queue.removeAll { answers[$0.key] != nil || !anyWanted.contains($0.key) }
@@ -244,7 +313,7 @@ public struct ResponsiveTitleBoard<Row: Hashable> {
                 return .ask(q)
             }
             open = nil
-            let changed = release(batch)
+            let changed = release(batch, now)
             if !changed.isEmpty { return .change(changed) }
         }
     }
@@ -252,7 +321,35 @@ public struct ResponsiveTitleBoard<Row: Hashable> {
     /// The model's answer to `question`, nil when it failed. Its rows change with their batch.
     public mutating func answered(_ question: Question, with raw: String?) {
         if out == question { out = nil }
-        answers[question.key] = .some(ResponsiveTitle.accept(raw, for: question.key, measure: measure))
+        let answer = ResponsiveTitle.accept(raw, for: question.key, measure: measure)
+        if answers.updateValue(answer, forKey: question.key) == nil { answerOrder.append(question.key) }
+        while answerOrder.count > ResponsiveTitle.answerLimit {
+            answers[answerOrder.removeFirst()] = nil
+        }
+    }
+
+    /// A row of the window whose resize runs: it shows what it shows, and nothing is asked for it, until the resize
+    /// ends.
+    private func holds(_ row: Row) -> Bool { resizing && held(row) }
+
+    /// A row whose title has been still long enough (ResponsiveTitle.settle) joins the batch rows join now, without
+    /// another layout pass.
+    private mutating func enqueueStilled(_ now: Double) {
+        for (row, var r) in rows where r.waits == nil && !holds(row) {
+            guard case .ask(let q) = target(r, now) else { continue }
+            r.waits = .key(q.key, batch: next)
+            enqueue(q)
+            rows[row] = r
+        }
+    }
+
+    /// Nothing to do: the time the first title that changed is still, or nothing at all.
+    private func sleeping(_ now: Double) -> Step {
+        let due = rows.compactMap { row, r -> Double? in
+            guard !holds(row), case .hold(let until) = target(r, now) else { return nil }
+            return until
+        }.min()
+        return due.map { .sleep(until: $0) } ?? .wait
     }
 
     private mutating func enqueue(_ q: Question) {
@@ -260,40 +357,45 @@ public struct ResponsiveTitleBoard<Row: Hashable> {
     }
 
     /// The batch's rows take the titles for their width, all at once.
-    private mutating func release(_ batch: Int) -> [Row: String] {
+    private mutating func release(_ batch: Int, _ now: Double) -> [Row: String] {
         var changed: [Row: String] = [:]
-        for (row, var r) in rows where r.waits?.batch == batch {
+        for (row, var r) in rows where r.waits?.batch == batch && !holds(row) {
             r.waits = nil
-            switch target(r) {
+            switch target(r, now) {
             case .text(let text, let writtenFor):
                 if text != r.shown {
                     r.shown = text
-                    r.shownClass = writtenFor
+                    r.shownFor = writtenFor
                     changed[row] = text
                 }
             case .ask(let q):
                 r.waits = .key(q.key, batch: next)
                 enqueue(q)
+            case .hold:
+                break
             }
             rows[row] = r
         }
         return changed
     }
 
-    /// The title when it fits; the short title shown while it fits and the row has not grown by more than one class
-    /// since it was written, so a small resize doesn't swap it; else the answer for the row's class.
-    private func target(_ r: RowState) -> Target {
+    /// The title when it fits; the page's own title for a page that keeps changing it; the short title shown while it
+    /// was written for this title, still fits and the row has not grown by more than one class since (so a small resize
+    /// doesn't swap it); the answer for the row's class; else a hold until the title is still, or a question.
+    private func target(_ r: RowState, _ now: Double) -> Target {
         if r.width <= 0 || measure(r.title) <= r.width { return .text(r.title, writtenFor: nil) }
+        if r.restless { return .text(r.title, writtenFor: nil) }
         let key = Key(title: r.title, widthClass: ResponsiveTitle.widthClass(r.width))
-        if r.shown != r.title, let made = r.shownClass, measure(r.shown) <= r.width, key.widthClass <= made + 1 {
+        if let made = r.shownFor, made.title == r.title, measure(r.shown) <= r.width, key.widthClass <= made.widthClass + 1 {
             return .text(r.shown, writtenFor: made)
         }
         if let answer = answers[key] {
-            return answer.map { .text($0, writtenFor: key.widthClass) } ?? .text(r.title, writtenFor: nil)
+            return answer.map { .text($0, writtenFor: key) } ?? .text(r.title, writtenFor: nil)
         }
         let characters = ResponsiveTitle.characters(of: r.title, fitting: Double(key.widthClass) * ResponsiveTitle.classWidth,
                                                      measure: measure)
         if unavailable || characters < ResponsiveTitle.fewestCharacters { return .text(r.title, writtenFor: nil) }
+        if let still = r.stillAt, now < still { return .hold(until: still) }
         return .ask(Question(key: key, characters: characters))
     }
 }

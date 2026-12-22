@@ -7,7 +7,8 @@ import FoundationModels
 // Responsive tab titles, after the Dia demo. When a tab's title does not fit its sidebar row, the Mac's own model writes
 // a shorter title for about that width (ResponsiveTitleBoard decides what each row shows and when). Settings ▸ Max ▸
 // Responsive tab titles turns it on, off by default; while it is off, or the Mac has no model, a row never calls in here
-// (TabRowModel.responsiveTitle) and shows the cut title, as before. Answers stay in memory only, for this launch.
+// (TabRowModel.responsiveTitle) and shows the cut title, as before. Answers stay in memory only, for this launch, at
+// most ResponsiveTitle.answerLimit of them, and they all go when Settings ▸ Tabs ▸ Text size changes the row's font.
 @MainActor
 final class ResponsiveTitles {
     static let shared = ResponsiveTitles()
@@ -21,32 +22,42 @@ final class ResponsiveTitles {
     private var entries: [ObjectIdentifier: Entry] = [:]
     private var font: NSFont?
     private var pumping = false
+    /// When a run waits for a title that changed to be still (ResponsiveTitleBoard's `.sleep`).
+    private var wakeAt: Double?
     /// What each row showed last, for cra://debug?responsiveTitles, and what the rows did since its last mark.
     private var shown: [ObjectIdentifier: (title: String, text: String)] = [:]
     private var changes: [ObjectIdentifier: Int] = [:]
     private var releases = 0
     private var changedDuringResize = 0
 
+    /// The window whose live resize or sidebar drag runs: only its rows hold their titles.
+    private weak var resizingWindow: NSWindow?
+
     private init() {
         // A live resize of a window holds the titles as a drag of the sidebar's edge does.
         let center = NotificationCenter.default
-        center.addObserver(forName: NSWindow.willStartLiveResizeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { ResponsiveTitles.shared.resizeBegan() }
+        center.addObserver(forName: NSWindow.willStartLiveResizeNotification, object: nil, queue: .main) { note in
+            MainActor.assumeIsolated { ResponsiveTitles.shared.resizeBegan(note.object as? NSWindow) }
         }
-        center.addObserver(forName: NSWindow.didEndLiveResizeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { ResponsiveTitles.shared.resizeEnded() }
+        center.addObserver(forName: NSWindow.didEndLiveResizeNotification, object: nil, queue: .main) { note in
+            MainActor.assumeIsolated { ResponsiveTitles.shared.resizeEnded(note.object as? NSWindow) }
         }
     }
+
+    /// A clock that only goes forward, for the wait a changed title keeps (ResponsiveTitleBoard).
+    private static var now: Double { ProcessInfo.processInfo.systemUptime }
 
     /// What `row` shows for `title` in `width` points of `font`. `apply` sets the row's title when it changes later.
     func title(for title: String, width: CGFloat, font: NSFont, row: AnyObject, apply: @escaping (String) -> Void) -> String {
         if self.font != font {
+            // Settings ▸ Tabs ▸ Text size: every row is rebuilt with the new font, and an answer for the old one may
+            // not fit (ResponsiveTitle.Key holds no font).
             self.font = font
-            board.measure = { Double(Self.width(of: $0, font: font)) }
+            board.fontChanged(measure: { Double(Self.width(of: $0, font: font)) })
         }
         let id = ObjectIdentifier(row)
         entries[id] = Entry(row: row, apply: apply)
-        let text = board.show(id, title: title, width: Double(width))
+        let text = board.show(id, title: title, width: Double(width), now: Self.now)
         if note(id, title: title, text: text) { releases += 1 }
         pump()
         return text
@@ -60,13 +71,26 @@ final class ResponsiveTitles {
         board.forget(id)
     }
 
-    /// A drag of the sidebar's edge, or a live resize of the window, began or ended.
-    func resizeBegan() { board.resizeBegan() }
+    /// A drag of the sidebar's edge, or a live resize, began in `window`: its rows hold their titles, and another
+    /// window's rows go on as usual. One pointer drags one window, so a second window that begins ends the first.
+    func resizeBegan(_ window: NSWindow?) {
+        guard let window else { return }
+        if let open = resizingWindow, open !== window { resizeEnded(open) }
+        resizingWindow = window
+        board.resizeBegan { [weak window] id in
+            guard let window else { return false }
+            return MainActor.assumeIsolated { ResponsiveTitles.shared.rowView(id)?.window === window }
+        }
+    }
 
-    func resizeEnded() {
-        board.resizeEnded()
+    func resizeEnded(_ window: NSWindow?) {
+        guard let window, resizingWindow === window else { return }
+        resizingWindow = nil
+        board.resizeEnded(now: Self.now)
         pump()
     }
+
+    private func rowView(_ id: ObjectIdentifier) -> NSView? { entries[id]?.row as? NSView }
 
     /// The board's next steps, on the next turn of the run loop, so the rows of one layout pass go together.
     private func pump() {
@@ -86,8 +110,19 @@ final class ResponsiveTitles {
             board.forget(id)
         }
         while true {
-            switch board.step() {
+            switch board.step(now: Self.now) {
             case .wait:
+                return
+            case .sleep(let until):
+                // A title changed a moment ago: the board asks for it once it has been still that long. One run waits
+                // at a time, for the first of them.
+                if let waiting = wakeAt, waiting <= until { return }
+                wakeAt = until
+                DispatchQueue.main.asyncAfter(deadline: .now() + max(0.05, until - Self.now)) { [weak self] in
+                    guard let self, wakeAt == until else { return }
+                    wakeAt = nil
+                    run()
+                }
                 return
             case .change(let rows):
                 var changed = false

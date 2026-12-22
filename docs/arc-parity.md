@@ -219,12 +219,16 @@ new tab opens in the open tab's folder, a pinned one included, from the keyboard
 Max ▸ Responsive tab titles (Cra's own, after Dia's demo of Responsive Tab Titles, Josh Miller, 10 Nov 2025), off by
 default, beside Tidy Tab Titles and dimmed while Apple Intelligence can't run: a tab title too long for its sidebar row
 shows a shorter title of two words or more that the Mac's Apple Intelligence model writes for about that width. A drag
-of the sidebar's edge, a live resize of the window or a double click on the edge holds every title and asks nothing;
-when it ends, each row changes once, for its final width. Rows that start to wait together (a launch, a Space shown, the
-end of a resize) change together when the last answer of their batch comes, since Josh called the demo "too jumpy". One
-question per page title and 16 pt width class, kept in memory until Cra quits and never saved. A one-word answer, or one
+of the sidebar's edge, a live resize of the window or a double click on the edge holds the titles of that window and asks
+nothing for them, while another window's rows go on; when it ends, each of its rows changes once, for its final width.
+Rows that start to wait together (a launch, a Space shown, the
+end of a resize) change together when the last answer of their batch comes, since Josh called the demo "too jumpy". A
+title that changed is asked for only once it has been three seconds still, and its row keeps the short title it shows
+until then; a page that keeps changing its title (a timer, an unread count) stays on the title it writes. One
+question per page title and 16 pt width class, kept in memory until Cra quits, 400 of them at most and the oldest out
+first, thrown away when Settings ▸ Tabs ▸ Text size changes the row's font, and never saved. A one-word answer, or one
 too wide for the row, leaves the row on its page title, cut as before; a tab with a name of its own or in rename keeps its
-title, and a hover never changes one. The model gets the page title and nothing else, and nothing leaves the Mac
+title, and a hover never changes one: the width is the row's resting width, from its own bounds. The model gets the page title and nothing else, and nothing leaves the Mac
 (`ResponsiveTitle`, `ResponsiveTitleBoard`, `ResponsiveTitles`, scenarios responsive-titles-drag and
 responsive-titles-off). Here Cra differs from Arc, whose Tidy Tab Titles renames a tab once, when it is pinned, and
 follows Dia's demo.
