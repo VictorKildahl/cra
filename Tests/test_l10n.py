@@ -109,6 +109,39 @@ class PlainText(unittest.TestCase):
         self.assertIn('iOS/Cra/Gone.swift no longer has "Old words"', problems[1])
 
 
+class SpokenOnTheMac(unittest.TestCase):
+    """What VoiceOver reads is text too: Settings' picture tiles read an English sentence around translated names
+    (found by the Turkish translation, #2428)."""
+
+    LABEL = re.compile(r"(?:[aA]ccessibilityLabel\(\s*(?:Text\(\s*)?|\blabel:\s*)$")
+
+    def english_in(self, swift):
+        """The spoken labels with words of their own, their values left out, that don't go through L10n."""
+        code, out = l10n.strip_comments(swift), []
+        for _, literal, before in l10n.literals(code):
+            if not self.LABEL.search(before) or (before.rstrip().endswith("label:") and "\\(" not in literal):
+                continue
+            own = literal
+            for a, b in reversed(l10n.interpolations(literal)):
+                inside = [text for _, text, start in l10n.literals(literal[a:b]) if not start.endswith("L10n.tr(")]
+                own = own[:a - 2] + " ".join(inside) + own[b + 1:]
+            if re.search(r"[A-Za-z]{2}", own) and own != '"Cra"':
+                out.append(literal)
+        return out
+
+    def test_an_english_sentence_around_values_is_found(self):
+        self.assertEqual(len(self.english_in('Tile(label: "\\(title): opens \\(place)")')), 1)
+        self.assertEqual(len(self.english_in('setAccessibilityLabel("\\(name)\\(on ? "" : ", off")")')), 1)
+        self.assertEqual(self.english_in('setAccessibilityLabel("\\(title), \\(subtitle)")'), [])
+        self.assertEqual(self.english_in('Tile(label: L10n.tr("\\(title): opens \\(place)"))'), [])
+
+    def test_every_label_voiceover_reads_goes_through_l10n(self):
+        found = []
+        for path in sorted((ROOT / "Sources/Cra/UI").rglob("*.swift")):
+            found += [f"{path.name}: {text}" for text in self.english_in(path.read_text(encoding="utf-8"))]
+        self.assertEqual(found, [])
+
+
 class Check(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
