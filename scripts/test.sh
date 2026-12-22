@@ -49,6 +49,7 @@ suite "Discord iPhone release post" python3 Tests/test_discord_release_ios.py
 suite "Taking an issue (/take, /drop)" python3 Tests/test_issue_take.py
 suite "Notarize dist (#720)" scripts/test-notarize-dist.sh
 suite "Load paths (#720)" scripts/test-load-paths.sh
+suite "Strip release binaries and dSYMs" scripts/test-strip-release-binaries.sh
 suite "Mach-O files (one file call)" scripts/test-macho-files.sh
 suite "Install app (CRA_INSTALL_DIR)" scripts/test-install-app.sh
 suite "Linked SDK (#876)" scripts/test-sdk-version.sh
