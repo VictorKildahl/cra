@@ -295,6 +295,7 @@ enum BrowserManagerLifecycleTests {
         unchangedFaviconCase()
         toolbarSamplerDecodeCase()
         await snapshotMemoryAndFreshnessCase()
+        await firstSnapshotIsTakenAgainCase()
         let store = SidebarStore()
         let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
         let observer = Observer()
@@ -5464,6 +5465,37 @@ enum BrowserManagerLifecycleTests {
         expect(captures() == 1, "a failed reading is taken again at the next load end")
         rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
         manager.closeAll()
+    }
+
+    /// A new tab's first preview is taken as its content paints, so leaving at once keeps one (#2369). A page that stays
+    /// is captured again once it has settled: that first one may show it half drawn.
+    @MainActor
+    private static func firstSnapshotIsTakenAgainCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        defer { manager.closeAll() }
+        func load(_ path: String) async -> TabRuntime {
+            let id = store.createTab(url: "https://example.test/\(path)").id
+            manager.show(id, focus: false)
+            let rt = manager.runtime(for: id)!
+            rt.browser.setLoading(true)
+            rt.browser.setLoading(false)
+            let deadline = Date().addingTimeInterval(1.5)
+            while rt.snapshot == nil, Date() < deadline {
+                if rt.browser.hasPending("Page.captureScreenshot") {
+                    rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
+                }
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            return rt
+        }
+        let first = await load("first")
+        expect(first.snapshot != nil, "a new page has a preview before the two seconds it takes to settle")
+        let settled = Date().addingTimeInterval(1.5)
+        while first.snapshotWork == nil, Date() < settled { try? await Task.sleep(for: .milliseconds(10)) }
+        expect(first.snapshotWork != nil, "a page that stays on screen is captured again once it has settled")
+        _ = await load("second")
+        expect(first.snapshot != nil && first.snapshotWork == nil, "a page left early keeps its first preview and isn't captured again")
     }
 
     // promise: #1554
