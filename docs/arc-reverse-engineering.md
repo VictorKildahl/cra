@@ -2669,6 +2669,19 @@ Arc's popup this time, so geometry is not measured.
   or empty pane keeps only the close, centred 21; the developer bar has Extensions Menu, pinned extensions, Split
   View Menu as 28 pt boxes edge to edge (centred 103, 75, 47, 19 with two pins), 16.5 pt after Inspect Element.
   Cra matches all three (toolbar-pinned-extensions scenario).
+- [O, giladgd's recordings and stills on #1815, Dec 2026, 1x, 60 fps] Under the pointer (CraCore
+  `SiteControlCenterMotion`, `SiteControlTip`):
+  - A boost's or setting's circle grows with the pointer anywhere on its row: its edge moves out 0.39 pt (2.5 %) over
+    0.1 s, and back. The row itself doesn't change.
+  - The Secure pill and the "…" step to about 102 % from one frame to the next, their fill unchanged. Pressed, they go to
+    97.5 % and their fill gains 9 % white, both over 0.1 s, and back on release. Cra also brightens them on hover (#1769).
+  - An extension's pin badge fades in and out over 0.1 s. It is a full 14 pt circle: 28 % white, or #F0F0F0 once pinned.
+    The pin is cut out of it and shows the tile behind. No gap shows round the badge at 1x.
+  - Every glyph in a circle is cut out of it, a boost's sparks too. A circle that is off is about 28 % white over the
+    popover (75 to 125, 90 to 137), where Cra's is an opaque #6A6A6F on dark.
+  - An extension's tip has its square bottom left corner 5.5 pt inside the tile's top right one; Pin's and Unpin's has its
+    square top left corner 1.5 pt right of and 2 pt below the badge's middle.
+  - By the reporter: plain http from this Mac (localhost) reads "Secure".
 - [O] The toolbar's sliders button is "Site Control Center" (32×28 at the bar's right end, after the pinned extension
   icons at a 36 pt pitch; `SiteControlCenterView` in ARC_SiteControlCenter). It opens an `AXPopover` 262 wide whose
   content column is 236 wide, inset 13; the popover's top sits 4 pt above the bar's bottom edge.

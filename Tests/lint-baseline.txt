@@ -46,7 +46,7 @@ design-circular-corner	UI/Sidebar/SidebarMorePanel.swift	2
 design-circular-corner	UI/Sidebar/SpaceCreationView.swift	2
 design-circular-corner	UI/Sidebar/SpacesManagerView.swift	4
 design-circular-corner	UI/Sidebar/TabHoverCardController.swift	1
-design-circular-corner	UI/SiteControlCenter.swift	3
+design-circular-corner	UI/SiteControlCenter.swift	2
 design-circular-corner	UI/SplitView/PageSplitDrop.swift	2
 design-circular-corner	UI/SplitView/PaneCardView.swift	5
 design-circular-corner	UI/SplitView/SplitLayoutMenu.swift	2
@@ -353,7 +353,7 @@ design-raw-radius	UI/Sidebar/SidebarRootView.swift	1
 design-raw-radius	UI/Sidebar/SpaceCreationView.swift	2
 design-raw-radius	UI/Sidebar/SpaceIconPicker.swift	6
 design-raw-radius	UI/Sidebar/SpacesManagerView.swift	3
-design-raw-radius	UI/SiteControlCenter.swift	7
+design-raw-radius	UI/SiteControlCenter.swift	4
 design-raw-radius	UI/SplitView/PageSplitDrop.swift	2
 design-raw-radius	UI/SplitView/PageStandInCard.swift	1
 design-raw-radius	UI/SplitView/SplitLayoutMenu.swift	2
