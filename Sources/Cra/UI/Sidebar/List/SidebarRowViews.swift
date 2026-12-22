@@ -391,7 +391,7 @@ extension NSTextField {
 extension NSView {
     /// The address button and each enabled Boost share the same twinkle, centred in their own bounds.
     @discardableResult
-    func addBoostSparks(color: NSColor, spread: CGFloat = 1) -> [CAShapeLayer] {
+    func addBoostSparks(color: NSColor) -> [CAShapeLayer] {
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let layer else { return [] }
         let middle = SiteControlsGlyph.box / 2
         let steps = 120
@@ -408,8 +408,8 @@ extension NSView {
             let star = CAShapeLayer()
             star.path = BoostSparks.star(radius: spark.radius)
             effectiveAppearance.performAsCurrentDrawingAppearance { star.fillColor = color.cgColor }
-            let dx = (spark.x - middle) * spread
-            let dy = (spark.y - middle) * spread
+            let dx = spark.x - middle
+            let dy = spark.y - middle
             star.position = CGPoint(x: bounds.midX + dx, y: bounds.midY + (isFlipped ? dy : -dy))
             star.setAffineTransform(CGAffineTransform(scaleX: 0, y: 0))
             let grow = CAKeyframeAnimation(keyPath: "transform")
@@ -423,6 +423,28 @@ extension NSView {
             layer.addSublayer(star)
             return star
         }
+    }
+}
+
+extension NSView {
+    /// The same sparks cut out of a round view instead of drawn on it, as in the Site Control Center (#1815): a mask
+    /// with the holes, which plays through the burst.
+    func cutBoostSparks(spread: CGFloat = 1) {
+        guard !ReduceMotion.isOn, let layer else { return }
+        let steps = 120
+        let times = (0...steps).map { Double($0) / Double(steps) * BoostSparks.period }
+        let mask = CAShapeLayer()
+        mask.frame = bounds
+        mask.fillRule = .evenOdd
+        mask.path = BoostSparks.circle(bounds, at: 0, spread: spread, flipped: isFlipped)
+        let twinkle = CAKeyframeAnimation(keyPath: "path")
+        twinkle.values = times.map { BoostSparks.circle(bounds, at: $0, spread: spread, flipped: isFlipped) }
+        twinkle.keyTimes = times.map { NSNumber(value: $0 / BoostSparks.period) }
+        twinkle.duration = BoostSparks.period
+        twinkle.repeatCount = .infinity
+        twinkle.isRemovedOnCompletion = false
+        mask.add(twinkle, forKey: "sparks")
+        layer.mask = mask
     }
 }
 
