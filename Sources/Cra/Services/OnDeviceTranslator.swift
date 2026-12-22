@@ -61,10 +61,13 @@ enum OnDeviceTranslator {
         var ready = false
         if #available(macOS 26.0, *) { ready = await TranslationSession(installedSource: source, target: target).isReady }
         let plan = OnDeviceTranslation.session(macOS: macOS, ready: ready, availability: availability)
-        CraLog.note("translate session: \(plan)")
+        CraLog.note("translate session: \(plan), ready \(ready), availability \(availability.map { "\($0)" } ?? "unknown")")
         return try await OnDeviceTranslation.translate(with: plan, ready: {
             guard #available(macOS 26.0, *) else { return true }
             return await TranslationSession(installedSource: source, target: target).isReady
+        }, missing: {
+            guard #available(macOS 26.0, *) else { return false }
+            return TranslationError.notInstalled ~= $0
         }) {
             guard #available(macOS 26.0, *) else { return texts }  // OnDeviceTranslation.session never says so there
             return try await run(texts, with: TranslationSession(installedSource: source, target: target), progress: progress)

@@ -42,7 +42,8 @@ public enum OnDeviceTranslation {
 
     /// How a page gets its session with Apple's translator (GitHub #2393).
     public enum Session: Equatable, Sendable {
-        /// Straight from the framework, for languages already on the Mac: no view, so no system pop-up can open.
+        /// Straight from the framework, for languages already on the Mac: no view, so no system pop-up can open. The
+        /// system asks for a download only if this session then says a language isn't there.
         case installed
         /// The system asks to download the languages first; the words then go through `installed`.
         case downloadThenInstalled
@@ -56,31 +57,35 @@ public enum OnDeviceTranslation {
 
     /// The session to translate with. A hosted session put up the system's download pop-up for languages that were
     /// already there, failed, and left a second pop-up nothing could close (#2393), so words go through one only where
-    /// macOS has no other. `ready`: what the installed session says of itself, which decides over `availability`.
+    /// macOS has no other. Either word is enough: `availability`, or `ready`, what the installed session says of itself.
+    /// The reporter's Mac had the languages and still asked, so "not ready" alone never brings the pop-up back.
     public static func session(macOS: Int, ready: Bool, availability: Availability?) -> Session {
         guard macOS >= firstMacOSWithInstalledSession else { return .hosted(asks: availability != .installed) }
-        return ready ? .installed : .downloadThenInstalled
+        return ready || availability == .installed ? .installed : .downloadThenInstalled
     }
 
     /// The page's words through `session` (#2393). `installed` and `hosted` translate with that kind of session;
     /// `download` only asks the system for the languages, and throws when it is turned down. A language that was only
-    /// just downloaded gets ten seconds to be `ready`; `pause` waits half a second.
+    /// just downloaded gets ten seconds to be `ready`; `pause` waits half a second. `missing`: the error means a
+    /// language isn't on the Mac after all, the one failure that is followed by a download.
     @MainActor
     public static func translate(with session: Session, ready: () async -> Bool = { true },
                                  pause: () async throws -> Void = { try await Task.sleep(for: .milliseconds(500)) },
+                                 missing: (Error) -> Bool = { _ in false },
                                  installed: () async throws -> [String], download: () async throws -> Void,
                                  hosted: (_ asks: Bool) async throws -> [String]) async throws -> [String] {
         switch session {
-        case .installed: return try await installed()
-        case .downloadThenInstalled:
-            try await download()
-            for _ in 0..<20 {
-                if await ready() { break }
-                try await pause()
-            }
-            return try await installed()
+        case .installed:
+            do { return try await installed() } catch where missing(error) {}
+        case .downloadThenInstalled: break
         case .hosted(let asks): return try await hosted(asks)
         }
+        try await download()
+        for _ in 0..<20 {
+            if await ready() { break }
+            try await pause()
+        }
+        return try await installed()
     }
 
     /// Runs `work` and says how it ended: `done` gets the words, or nil after `failed` got the reason.

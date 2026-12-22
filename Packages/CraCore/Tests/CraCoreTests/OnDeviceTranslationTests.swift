@@ -104,7 +104,29 @@ struct OnDeviceTranslationTests {
     @Test(.bug("https://github.com/crabrowser/cra/issues/2393"))
     func aMissingLanguageIsDownloadedBeforeTheWordsGo() {
         #expect(OnDeviceTranslation.session(macOS: 26, ready: false, availability: .supported) == .downloadThenInstalled)
-        #expect(OnDeviceTranslation.session(macOS: 26, ready: false, availability: .installed) == .downloadThenInstalled)
+        #expect(OnDeviceTranslation.session(macOS: 26, ready: false, availability: nil) == .downloadThenInstalled)
+    }
+
+    /// GitHub #2393: the languages were on the reporter's Mac and the system still wanted to ask. A session that says it
+    /// isn't ready is tried first; the system asks only if that one says a language is missing.
+    @MainActor
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2393"))
+    func installedLanguagesAreTriedBeforeTheSystemAsks() async throws {
+        struct Missing: Error {}
+        struct Other: Error {}
+        #expect(OnDeviceTranslation.session(macOS: 26, ready: false, availability: .installed) == .installed)
+        func steps(_ failures: [Error]) async -> (steps: [String], translated: Bool) {
+            var steps: [String] = [], failures = failures
+            let words = try? await OnDeviceTranslation.translate(
+                with: .installed, missing: { $0 is Missing },
+                installed: { steps.append("installed"); if !failures.isEmpty { throw failures.removeFirst() }; return [] },
+                download: { steps.append("download") }, hosted: { _ in steps.append("hosted"); return [] })
+            return (steps, words != nil)
+        }
+        let there = await steps([]), missing = await steps([Missing()]), other = await steps([Other()])
+        #expect(there.steps == ["installed"] && there.translated)
+        #expect(missing.steps == ["installed", "download", "installed"] && missing.translated)
+        #expect(other.steps == ["installed"] && !other.translated)
     }
 
     /// GitHub #2393: macOS 15 has only the hosted session, which asks for a download only when a language is missing.
