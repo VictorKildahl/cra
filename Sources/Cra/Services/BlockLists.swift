@@ -134,6 +134,10 @@ extension BlockLists {
         ChromiumFilterLists.directory.appendingPathComponent("accepted-filters.json")
     }
 
+    nonisolated private static var acceptedHashURL: URL {
+        ChromiumFilterLists.directory.appendingPathComponent("accepted-filters.sha256")
+    }
+
     func setPausedHosts(_ hosts: Set<String>) {
         guard hosts != pausedHosts else { return }
         pausedHosts = hosts
@@ -646,6 +650,7 @@ extension BlockLists {
                 guard let self, publishedKey == key else { return }
                 let folder = ChromiumFilterLists.directory
                 if (try? String(contentsOf: folder.appendingPathComponent("applied"), encoding: .utf8)) == revision {
+                    let dynamicReused = (try? String(contentsOf: folder.appendingPathComponent("applied-mode"), encoding: .utf8)) == "reused"
                     hadSyncedOnce = true
                     ChromiumFilterLists.noteDefaultProfileSynced(revision)
                     queue.async {
@@ -657,7 +662,7 @@ extension BlockLists {
                         } else {
                             Self.chromiumOwnsDomains = false
                         }
-                        CraLog.note("network filter revision active: " + revision)
+                        CraLog.note("network filter revision active: \(revision)\(dynamicReused ? " (dynamic rules reused)" : "")")
                     }
                     return
                 }
@@ -665,6 +670,7 @@ extension BlockLists {
                 try? await Task.sleep(nanoseconds: 200_000_000)
             }
             guard let self, publishedKey == key else { return }
+            ChromiumFilterLists.clearSyncedRevisions()
             queue.async {
                 guard ChromiumFilterLists.isCurrent(revision) else { return }
                 ChromiumFilterLists.expectNetworkRules(false)
@@ -677,7 +683,16 @@ extension BlockLists {
 
     nonisolated private static func keep(_ filters: AcceptedFilters) {
         do {
-            try JSONEncoder().encode(filters).write(to: acceptedURL, options: .atomic)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            let encoded = try encoder.encode(filters)
+            let digest = SHA256.hash(data: encoded).map { String(format: "%02x", $0) }.joined()
+            if (try? String(contentsOf: acceptedHashURL, encoding: .utf8)) == digest,
+               FileManager.default.fileExists(atPath: acceptedURL.path) {
+                return
+            }
+            try encoded.write(to: acceptedURL, options: .atomic)
+            try? Data(digest.utf8).write(to: acceptedHashURL, options: .atomic)
         } catch {
             CraLog.note("Could not save the accepted filters for restart: " + error.localizedDescription)
         }
