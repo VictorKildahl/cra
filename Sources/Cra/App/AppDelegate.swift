@@ -2320,6 +2320,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func openPeek(url: String, over parent: MainWindowController, fromTab tabID: UUID? = nil, reopenedAt: NSPoint? = nil,
                   opener: CraBrowser? = nil, fromLibrary: Bool = false, session: CraBrowser? = nil,
                   history: PageHistory? = nil) -> CraBrowser? {
+        // A Peek over an incognito window is incognito too, and Chrome's Settings and its other own pages crash there: they
+        // open in the normal window, as from an incognito tab (#412, crash-site-settings-incognito).
+        if opener == nil, parent.isIncognito, !IncognitoPages.allows(url) {
+            store.createTab(url: url, window: parent.windowID)
+            return nil
+        }
         for p in littleWindows where p.peekParent === parent && (!p.isParked || p.peekSourceTab == tabID) { p.closeWindow() }
         let w = LittleWindowController(app: self, url: opener == nil ? url : nil, peekOver: parent, opener: opener, fromTab: tabID, session: session,
                                        history: history)
