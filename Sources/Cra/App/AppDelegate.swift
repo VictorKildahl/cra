@@ -1151,11 +1151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard NSApp.isActive else { return }
         let elsewhere = mainWindows.filter { $0.window.map { $0.isVisible && !$0.isOnActiveSpace } ?? false }
         let videoOut = mainWindows.contains { $0.browsers?.hasVideoInPictureInPicture == true }
-        let onScreen = NSApp.windows.first {
-            PictureInPictureFront.isCraWindowOnScreen(shown: $0.isVisible, onActiveSpace: $0.isOnActiveSpace, takesMain: $0.canBecomeMain,
-                                                      panel: $0 is NSPanel, littleWindow: $0 is LittleWindow,
-                                                      pictureInPicture: PictureInPictureChrome.shared.isVideoWindow($0))
-        }
+        let onScreen = NSApp.windowOnShowingDesktop()
         guard PictureInPictureChrome.shared.raisesBrowserWindowComingForward(
             videoOut: videoOut, pointerDown: pointerDown, craWindowOnScreen: onScreen != nil, browserWindowElsewhere: !elsewhere.isEmpty
         ) else {
@@ -2791,9 +2787,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     /// The clipboard ⌥⌘V reads: the Mac's, or with CRA_TEST_PASTEBOARD a named one of the test copy's own,
-    /// so a scenario never touches what the user copied (cra://debug?setPasteboard=).
-    static let pasteboard: NSPasteboard = ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"]
-        .map { NSPasteboard(name: NSPasteboard.Name($0)) } ?? .general
+    /// so a scenario never touches what the user copied (cra://debug?setPasteboard=). It starts empty: macOS keeps a
+    /// named one until logout, with what the scenario's last run left there (capture-menu-stays passed only once, #2154).
+    static let pasteboard: NSPasteboard = {
+        guard let name = ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] else { return .general }
+        let own = NSPasteboard(name: NSPasteboard.Name(name))
+        own.clearContents()
+        return own
+    }()
 
     /// Pastes ⌥⌘V has made, numbering its log lines for a scenario (#1217).
     private var pasteAndGoPastes = 0

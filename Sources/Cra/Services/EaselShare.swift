@@ -17,7 +17,7 @@ enum EaselShare {
             toast(L10n.tr("This Easel Is Empty"))
             return
         }
-        SidebarMenus.confirmShare(over: window, kind: "Easel") { copyLink(easel, toast: toast) }
+        SidebarMenus.confirmShare(over: window, kind: L10n.tr("Easel")) { copyLink(easel, toast: toast) }
     }
 
     /// The link for `easel`, made off the main thread (its pictures are shrunk), then copied.

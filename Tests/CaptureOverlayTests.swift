@@ -27,6 +27,7 @@ enum CaptureOverlayTests {
         checkCopySaveAndMessageKeepTheCapture()
         checkArcsColours()
         checkEditRow()
+        checkEditOpensFromTheCapture()
         checkEditAgain()
         checkPixelsAreReadyToDraw()
         print("Capture overlay: \(checks) checks, \(failures) failed")
@@ -204,6 +205,26 @@ enum CaptureOverlayTests {
         second.finish()
         overlay.close()
         expect(second.discarded, "ending the capture discards the closed editor")
+    }
+
+    /// Edit's card comes out of the capture (#2154): the editor is told where the capture shows, each time it opens.
+    // promise: #2154
+    @MainActor
+    private static func checkEditOpensFromTheCapture() {
+        let fixture = Fixture()
+        let make = CaptureEditors.make
+        CaptureEditors.make = { StandInEditor(frame: $0, image: $1) }
+        defer { fixture.close(); CaptureEditors.make = make }
+        pressCapture(fixture)
+        fixture.answerScreenshots()
+        guard let overlay = fixture.main.captureOverlay else { fatalError("no capture overlay") }
+        overlay.lift(CGRect(x: 20, y: 20, width: 160, height: 120))
+        _ = overlay.debugMenu(typed: "", run: "Edit")
+        spin { overlay.editor != nil }
+        let from = (overlay.editor as? StandInEditor)?.openedFrom
+        expect(from?.size == CGSize(width: 160, height: 120) && from?.origin != CGPoint(x: 20, y: 20),
+               "the editor opens from where the capture shows, which a lifted picture has left: \(String(describing: from))")
+        overlay.close()
     }
 
     /// Arc's Edit row (#851): the capture opens in the image editor over the page, Escape and ⌘ keys stay in it
@@ -791,6 +812,9 @@ private final class StandInEditor: NSView, CaptureEditing {
     required init?(coder: NSCoder) { fatalError() }
 
     func focus() {}
+    private(set) var openedFrom: NSRect?
+    func open(from capture: NSRect) { openedFrom = capture }
+    func debug(_ command: String) -> String { "" }
     private(set) var discarded = false
     func discard() { discarded = true; removeFromSuperview() }
 

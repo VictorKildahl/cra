@@ -96,7 +96,9 @@ final class LinkSummaryPreviewController {
     }
 
     private func open(_ kind: LinkSummaryPolicy.Kind, for h: Hover, at rect: NSRect?, token: UUID) {
-        guard let parent = h.window, parent.isVisible else { return }
+        // Not over a window on another desktop: macOS would go there (#1930).
+        guard let parent = h.window, parent.isVisible,
+              ChildWindowRaise.raisesNow(windowVisible: true, onActiveSpace: parent.isOnActiveSpace) else { return }
         shown = h
         let request = h.context.request
         let p = panel ?? LinkSummaryPanel()

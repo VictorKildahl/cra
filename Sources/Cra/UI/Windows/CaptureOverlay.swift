@@ -730,7 +730,7 @@ final class CaptureView: NSView {
     /// Arc's Edit row: the capture opens in Arc's image editor over the page; a click on the dark page around it
     /// brings the capture back, with what was drawn, and the menu stays to copy, save or send it.
     func openEditor() {
-        guard editor == nil, case .captured = mode, let image = capturedImage,
+        guard editor == nil, case .captured(let rect) = mode, let image = capturedImage,
               let e = retainedEditor ?? CaptureEditors.make(bounds, image) else { return }
         retainedEditor = e
         e.frame = bounds
@@ -738,6 +738,7 @@ final class CaptureView: NSView {
         e.onDone = { [weak self] edited in self?.edited(edited) }
         addSubview(e)
         e.layoutSubtreeIfNeeded()
+        e.open(from: rect)
         e.focus()
     }
 

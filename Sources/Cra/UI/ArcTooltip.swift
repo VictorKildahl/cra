@@ -168,6 +168,8 @@ final class ArcTooltipController {
     private var shownTones: TooltipTones?
     /// Testing: the shown tip's pointed corner (#944), "none" for a tip with every corner round.
     var debugPointing: String { (panel?.contentView as? ArcTooltipLabel)?.pointing.map { "\($0)" } ?? "none" }
+    /// Testing: where the shown tip is on the screen.
+    var debugFrame: NSRect { panel?.frame ?? .zero }
     /// Testing: whether the pointed outline covers the shown tip (ArcTooltipLabel.debugOutline).
     var debugOutline: String { (panel?.contentView as? ArcTooltipLabel)?.debugOutline ?? "none" }
 
@@ -215,7 +217,7 @@ final class ArcTooltipController {
         guard let window = view.hostWindow, !view.text.isEmpty else { return }
         if let anchor = view as? ArcTooltipAnchorView, !anchor.allowsPresentation() { return }
         removePanel()
-        guard !Self.blockedBySheet(window) else { return }
+        guard window.takesHoverPanels, !Self.blockedBySheet(window) else { return }
         let p = LittleTooltipPanel()
         let option = NSEvent.modifierFlags.contains(.option) ? view.optionText : nil
         let spaceTones = tones(window)
@@ -239,13 +241,21 @@ final class ArcTooltipController {
         case .corner:
             let anchor = view.followsCursor ? NSPoint(x: mouse.x + 13, y: mouse.y - 14) : NSPoint(x: r.midX + 8, y: r.midY - 7)
             origin = NSPoint(x: anchor.x, y: anchor.y - size.height)
+        case .siteTile: origin = SiteControlTip.tile(r, size: size)
+        case .siteBadge: origin = SiteControlTip.badge(r, size: size)
         }
+        let hung = origin
         var above = false
         if let screen = window.screen?.visibleFrame {
             origin.x = min(max(origin.x, screen.minX + 4), screen.maxX - size.width - 4)
             if origin.y < screen.minY + 4 { origin.y = (view.followsCursor ? mouse.y : r.midY) + 7; above = true }
         }
         if view.followsCursor, view.placement == .corner { label.pointing = above ? .bottomLeading : .topLeading }
+        // Pushed along by the screen's edge, its corner no longer lies on what it names.
+        if origin == hung {
+            if view.placement == .siteTile { label.pointing = .bottomLeading }
+            if view.placement == .siteBadge { label.pointing = .topLeading }
+        }
         p.setFrame(NSRect(origin: origin, size: size), display: true)
         // Through Objective-C, which can catch: a remote view (ViewBridge) in the window's group threw while AppKit
         // ordered a tip in on a macOS 27.0 beta, past blockedBySheet, and quit Cra (crash-tooltip-attach-exception,
@@ -360,6 +370,10 @@ enum ArcTooltipPlacement {
     case above
     /// Beside it, centred (the dock's Library button).
     case trailing
+    /// Up and to the right from the top right corner of an extension's tile in the Site Control Center, and down and to
+    /// the right from its pin badge, each from a square corner (SiteControlTip, #1815).
+    case siteTile
+    case siteBadge
 }
 
 /// Tracks the pointer over an AppKit control without taking its clicks.

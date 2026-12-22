@@ -287,6 +287,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     var commandBarOpenedAt = Date.distantPast
     /// The window that took the keys from the bar and closed it (#429); nil when the bar closed itself.
     var commandBarLostKeysTo: CommandBarClosing.KeyHolder?
+    /// MainWindowController's: the open bar waits on another desktop until this window has the keys (#1930).
+    var commandBarWaitsOnItsDesktop = false
     var commandObserving = false
     var popup: LittlePopupPanel?
     /// Arc's extensions menu under the puzzle piece (#1157).
