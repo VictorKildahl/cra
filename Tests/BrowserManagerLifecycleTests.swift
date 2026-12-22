@@ -481,6 +481,7 @@ enum BrowserManagerLifecycleTests {
         await captureFreezeOverlayCase()
         pageColoursCase()
         await toolbarSampleCase()
+        await pagePictureCopyCase()
         await toolbarLiveAppearanceCase()
         syncedDocumentKeepsLivePagesCase()
         extensionPageRetryCase()
@@ -5438,6 +5439,74 @@ enum BrowserManagerLifecycleTests {
         await settle(rb, to: "#FF0000")
         expect(rb.themeColor == "#203040", "a reading of the page before a new load doesn't colour the new one")
         manager.closeAll()
+    }
+
+    /// The toolbar's colour and the switcher's thumbnail copied from the frame on screen, no screenshot taken; a copy
+    /// that comes back empty falls back to the screenshot, so an odd page loses nothing.
+    // promise: #2230
+    @MainActor
+    private static func pagePictureCopyCase() async {
+        func solid(_ c: (Int, Int, Int), _ w: Int, _ h: Int) -> CGImage {
+            let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            ctx.setFillColor(red: CGFloat(c.0) / 255, green: CGFloat(c.1) / 255, blue: CGFloat(c.2) / 255, alpha: 1)
+            ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            return ctx.makeImage()!
+        }
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        defer { manager.closeAll() }
+        let id = store.createTab(url: "https://example.test/picture").id
+        let rt = manager.ensureRuntime(for: id)!
+        let page = rt.browser
+        page.pictureSize = NSSize(width: 1200, height: 800)
+        expect(page.copyablePictureSize == .zero, "an engine without the copy has nothing to copy")
+        page.respondsTo.insert("pictureSize")
+        func screenshots() -> Int { page.replies.filter { $0.method == "Page.captureScreenshot" }.count }
+        func settle(_ done: () -> Bool) async {
+            for _ in 0..<200 where !done() { try? await Task.sleep(nanoseconds: 10_000_000) }
+        }
+
+        manager.show(id, focus: false)
+        page.setLoading(true)
+        page.setLoading(false)
+        rt.snapshotWork?.cancel()
+        expect(page.pictureCopies.count == 1 && screenshots() == 0, "the bar's colour is copied, no screenshot taken")
+        expect(page.pictureCopies.first?.rect.size == NSSize(width: 2, height: 12) && page.pictureCopies.first?.rect.minY == 0,
+               "only the corner is copied (got \(String(describing: page.pictureCopies.first?.rect)))")
+        page.answerCopy(with: solid((0x20, 0x30, 0x40), 4, 24))
+        await settle { rt.themeColor == "#203040" }
+        expect(rt.themeColor == "#203040", "the copied corner gives the bar its colour (got \(rt.themeColor))")
+
+        // A copy with nothing in it: the screenshot reads the page, as before.
+        page.setLoading(true)
+        page.setLoading(false)
+        rt.snapshotWork?.cancel()
+        page.answerCopy(with: nil)
+        expect(screenshots() == 1, "an empty copy falls back to a screenshot")
+        page.reply(to: "Page.captureScreenshot", with: screenshot(header: (0xF6, 0xF8, 0xFA), below: (0xFF, 0xFF, 0xFF)))
+        await settle { rt.themeColor == "#F6F8FA" }
+        expect(rt.themeColor == "#F6F8FA", "the screenshot gives the bar its colour (got \(rt.themeColor))")
+
+        // The thumbnail, at its own size.
+        await withCheckedContinuation { continuation in
+            manager.captureSnapshot(id) { continuation.resume() }
+            let pixels = page.pictureCopies.first?.pixels ?? .zero
+            expect(pixels.width > 0 && pixels.width <= TabSwitcherMetrics.thumbnail.width * 2 && screenshots() == 0,
+                   "the thumbnail is copied at its own size (got \(pixels))")
+            page.answerCopy(with: solid((1, 2, 3), Int(pixels.width), Int(pixels.height)))
+        }
+        expect(rt.snapshot != nil, "the copy is the tab's thumbnail")
+
+        // One capture at a time on a page (#1180): a copy waits for the screenshot before it.
+        page.captureScreenshot(params: "{}") { _, _ in }
+        var copied = false
+        page.copyPicture(.init(rect: CGRect(x: 0, y: 0, width: 1, height: 1), pixels: .zero)) { _ in copied = true }
+        expect(page.pictureCopies.isEmpty, "a copy waits for the page's running capture")
+        page.reply(to: "Page.captureScreenshot", with: "{}")
+        await settle { !page.pictureCopies.isEmpty }
+        page.answerCopy(with: nil)
+        expect(copied, "and runs once it has been answered")
     }
 
     /// Repaints need no navigation. A capture from the previous appearance must not tint the

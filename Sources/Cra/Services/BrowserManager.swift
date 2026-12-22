@@ -1004,19 +1004,39 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let navigation = rt.browser.navigationStarts
         let thumb = TabSwitcherMetrics.thumbnail
         let aspect = snapshotAspect(id) ?? thumb.width / thumb.height
-        rt.browser.captureScreenshot(params: #"{"format":"jpeg","quality":60,"optimizeForSpeed":true}"#) { [weak self, weak rt] shot, _ in
+        let keep: @MainActor (NSImage?) -> Void = { [weak self, weak rt] image in
+            // A tab put to sleep while its capture decoded keeps no thumbnail.
+            if let image, let rt, self?.runtimes[id] === rt, !rt.discarded {
+                rt.snapshot = image
+                rt.snapshotNavigation = navigation
+                rt.snapshotCapturedAt = self?.clock.now
+            }
+            completion?()
+        }
+        // The engine copies the thumbnail from the frame on screen at the thumbnail's own size (#2230).
+        if let copy = PagePicture.thumbnail(page: rt.browser.copyablePictureSize, scale: Double(rt.browser.containerView.window?.backingScaleFactor ?? 2),
+                                            aspect: aspect, limit: CGSize(width: thumb.width * 2, height: thumb.height * 2)) {
+            rt.browser.copyPicture(copy) { [weak rt] image in
+                if let image {
+                    keep(NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height)))
+                } else if let rt {
+                    Self.screenshotThumbnail(of: rt.browser, aspect: aspect, completion: keep)
+                } else {
+                    keep(nil)
+                }
+            }
+        } else {
+            Self.screenshotThumbnail(of: rt.browser, aspect: aspect, completion: keep)
+        }
+    }
+
+    /// The thumbnail from a screenshot of the whole page: an older engine, a Safari page, nothing to copy.
+    private static func screenshotThumbnail(of browser: CraBrowser, aspect: CGFloat, completion: @escaping @MainActor (NSImage?) -> Void) {
+        browser.captureScreenshot(params: #"{"format":"jpeg","quality":60,"optimizeForSpeed":true}"#) { shot, _ in
             DispatchQueue.global(qos: .utility).async {
                 let image = shot.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
                     .flatMap { $0["data"] as? String }.flatMap { Data(base64Encoded: $0) }.flatMap { Self.thumbnail(fromViewport: $0, aspect: aspect) }
-                DispatchQueue.main.async {
-                    // A tab put to sleep while its capture decoded keeps no thumbnail.
-                    if let image, let rt, self?.runtimes[id] === rt, !rt.discarded {
-                        rt.snapshot = image
-                        rt.snapshotNavigation = navigation
-                        rt.snapshotCapturedAt = self?.clock.now
-                    }
-                    completion?()
-                }
+                DispatchQueue.main.async { MainActor.assumeIsolated { completion(image) } }
             }
         }
     }
