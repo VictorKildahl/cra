@@ -51,6 +51,10 @@ struct SpacePalette {
     /// on a dark grey on macOS Dark (SidebarBackdrop.solidInactiveDark, #876).
     var oneColour = false
     var macOSDark = false
+    /// The docked sidebar's own answer to `darkGradient` and `oneColour`: a theme made in the editor has Arc's light
+    /// style, which keeps the lighter grey there but not in the floating sidebar (#2363).
+    var dockedDarkGradient = false
+    var dockedOneColour = false
     /// The sidebar's colour at the bottom of the tab list, opaque, as it shows over its material: what a
     /// now-playing card in the theme's colour is laid over (NowPlayingTint.theme, Ideas #366).
     var playerGround: Color = .clear
@@ -152,6 +156,8 @@ extension SpaceTheme {
         p.glass = glass
         p.oneColour = !glass && theme.solid && theme.lightTranslucency != true
         p.macOSDark = SystemAppearance.shared.macOSDark
+        p.dockedDarkGradient = !glass && theme.dockedOnDarkGradientGrey
+        p.dockedOneColour = !glass && theme.dockedOnDarkGrey
         return p
     }
 
