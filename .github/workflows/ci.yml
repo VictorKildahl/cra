@@ -99,7 +99,7 @@ jobs:
             build/harness-cracore
             !build/harness-cracore/.building.*
             !build/harness-cracore/inc-*.lock
-          key: harness-cracore-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ hashFiles('Packages/CraCore/Sources/CraCore/*.swift', 'Packages/CraCore/Sources/CraCore/Perf/*.swift', 'Packages/CraCore/Sources/CraCore/Mobile/*.swift', 'scripts/harness-cracore.sh') }}
+          key: harness-cracore-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ hashFiles('Packages/CraCore/Sources/CraCore/*.swift', 'Packages/CraCore/Sources/CraCore/Perf/*.swift', 'Packages/CraCore/Sources/CraCore/Mobile/*.swift', 'Packages/CraCore/Sources/CraCore/Design/*.swift', 'scripts/harness-cracore.sh') }}
           restore-keys: harness-cracore-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-
 
       # The harnesses' binaries from the last run (scripts/harness-cache/xcrun keys each on its compiler, arguments and

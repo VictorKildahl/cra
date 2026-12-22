@@ -85,8 +85,12 @@ public enum Design {
         /// The sidebar sliding in or out (SidebarMotion).
         public static let sidebarSlide: Double = SidebarMotion.duration
 
+        /// The fade that stands in with Reduce Motion on for something that otherwise grows, slides or springs in or out.
+        /// Cra's own, not measured.
+        public static let fade: Double = 0.15
+
         /// What a movement lasts with Reduce Motion on: nothing. A fade of colour or opacity alone may keep its
-        /// duration (`fade`); anything that moves, scales or springs takes this.
+        /// duration; anything that moves, scales or springs takes this, and what would then just appear fades (`fade`).
         public static func moving(_ duration: Double, reduceMotion: Bool) -> Double { reduceMotion ? 0 : duration }
     }
 

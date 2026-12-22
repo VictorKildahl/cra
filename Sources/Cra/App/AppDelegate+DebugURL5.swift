@@ -409,6 +409,11 @@ extension AppDelegate {
             if v == "check" { u.checkInstalledBundle(); return true }
             if v == "click" { if let n = u.notice { u.act(on: n) } else { CraLog.note("update notice click: none") }; return true }
             // =hover: whether the banner's ✕ shows with the pointer away and over it; =close also clicks it (#2002).
+            // =motion: what moved as the banner came in and moves in it now: "path,transform.scale,…", or "none".
+            if v == "motion" {
+                CraLog.note("update banner motion: " + ((main.shell.sidebarHost as? SidebarView)?.debugUpdateBannerMotion ?? "no sidebar"))
+                return true
+            }
             if v == "hover" || v == "close" {
                 let line = (main.shell.sidebarHost as? SidebarView)?.debugUpdateBannerClose(press: v == "close") ?? "no sidebar"
                 CraLog.note("update banner \(v): \(line)")

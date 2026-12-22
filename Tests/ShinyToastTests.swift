@@ -20,6 +20,7 @@ enum ShinyToastTests {
         twoFingersUpSendATimedToastAway()
         aDragUpSendsATimedToastAwayAndPressesNothing()
         theEngineNoticeHangsUnderItsIconAndFoldsIntoIt()
+        withReduceMotionAToastOnlyFades()
         print("Shiny toast: \(checks) checks passed")
     }
 
@@ -300,6 +301,39 @@ enum ShinyToastTests {
                    + "before a button at \(b.frame.minX) pt")
         }
         expect(buttons.allSatisfy { $0.frame.maxX <= label.superlayer!.bounds.width }, "in a \(size) window, the buttons stay inside the pill")
+    }
+
+    /// Reduce Motion on: the toast fades in at its size, doesn't bump for a second message, and fades away. Off: Arc's
+    /// spring, bump and shrink. It sprang whatever the setting said (design system audit, 21 Dec 2026).
+    @MainActor
+    private static func withReduceMotionAToastOnlyFades() {
+        defer { ReduceMotion.force(nil) }
+        for reduced in [false, true] {
+            ReduceMotion.force(reduced)
+            let state = "Reduce Motion \(reduced ? "on" : "off")", moved = reduced ? [] : ["transform.scale"]
+            let window = offscreenWindow(width: 1280)
+            let toast = ShinyToast()
+            toast.show("Copied", page: page(window), in: window, colors: colors)
+            // Its clock stands still while it is read: on a busy Mac a 0.2 s bump was over before the check came.
+            pill(window).speed = 0
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            expect(pill(window).movingKeyPaths == moved, "\(state): coming in moves \(moved), got \(pill(window).movingKeyPaths)")
+            expect(!(pill(window).animationKeys() ?? []).isEmpty, "\(state): it doesn't just appear")
+            expect(pill(window).opacity == 1, "\(state): it is there")
+            pill(window).removeAllAnimations()
+            toast.show("Copied again", page: page(window), in: window, colors: colors)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            expect(pill(window).movingKeyPaths == moved, "\(state): a second message moves \(moved), got \(pill(window).movingKeyPaths)")
+            pill(window).removeAllAnimations()
+            let layer = pill(window)
+            layer.speed = 1
+            toast.dismiss()
+            expect(layer.movingKeyPaths == moved, "\(state): going moves \(moved), got \(layer.movingKeyPaths)")
+            expect(layer.animation(forKey: "fade") != nil, "\(state): it fades away")
+            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            expect(!toast.isShown, "\(state): it is gone")
+            window.close()
+        }
     }
 
     @MainActor

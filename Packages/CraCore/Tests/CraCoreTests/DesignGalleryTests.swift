@@ -67,9 +67,12 @@ struct DesignGalleryTests {
         #expect(DesignGallery.radii.first { $0.role == "Glyph button" }?.arc == nil)
     }
 
-    /// The Peek bar's hover is white on a light page too (the audit's first bug): the gallery shows it until it's fixed.
-    @Test func peeksWhiteHoverIsShown() {
-        let peek = DesignGallery.glyphHoversToday.first { $0.role == "Peek bar" }
-        #expect(peek?.light.white == 1)
+    /// A white hover on a light bar can't be seen: the page toolbar's was (#694), then the Peek bar's until 22 Dec 2026.
+    @Test func everyBarsHoverShowsOnItsGround() {
+        for pair in DesignGallery.glyphHoversToday {
+            #expect(pair.light.white == 0, "\(pair.role) on a light ground")
+            #expect(pair.dark.white == 1, "\(pair.role) on a dark ground")
+        }
+        #expect(!DesignGallery.glyphHoversToday.contains { $0.role == "Peek bar" })
     }
 }

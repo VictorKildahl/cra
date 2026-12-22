@@ -1,0 +1,19 @@
+# The Peek card's own bar shows its hover on the bar it is on, as the page toolbar does (#694): black 5 % on a light one,
+# where its white hover didn't show, white on a dark page's as before (design system audit, 21 Dec 2026).
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "peekInEveryTab": true}
+
+cra://open?url=${ORIGIN}/toolbar-colour.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${ORIGIN}/toolbar-colour.html?n=light'))","userGesture":true}
+expect-log peek: from
+wait 3
+cra://debug?peekHover=light&hold=1
+expect-log peek hover light: bar=F6F8FA hover=black 5% url=black 5%$
+cra://action/closeTab
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${ORIGIN}/toolbar-dark.html?n=dark'))","userGesture":true}
+wait 3
+cra://debug?peekHover=dark&hold=1
+expect-log peek hover dark: bar=0D1117 hover=white 10% url=white 8%$

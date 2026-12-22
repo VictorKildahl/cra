@@ -11,7 +11,7 @@ wait 1
 cra://debug?key=%0D,36,0
 wait 2
 cra://debug?designGallery=typed
-expect-log design gallery typed: visible=1 sections=Corners,Inks,Motion,Shadows,Type,Components,As_drawn_today radii=12 inks=6 durations=4 type=7 shadows=3 today=5$
+expect-log design gallery typed: visible=1 sections=Corners,Inks,Motion,Shadows,Type,Components,As_drawn_today radii=12 inks=6 durations=4 type=7 shadows=3 today=4$
 expect-log design gallery: shown$
 # The command bar closed and opened nothing: the typed address never became a chrome:// tab.
 cra://debug?commandBarRows=after

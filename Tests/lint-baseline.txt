@@ -296,7 +296,7 @@ design-raw-ink	UI/Windows/LittleDownloadCardPanel.swift	1
 design-raw-ink	UI/Windows/LittleToolbarView.swift	2
 design-raw-ink	UI/Windows/MainWindowController+Library.swift	1
 design-raw-ink	UI/Windows/MainWindowController+SpaceMenu.swift	1
-design-raw-ink	UI/Windows/PeekChrome.swift	4
+design-raw-ink	UI/Windows/PeekChrome.swift	2
 design-raw-ink	UI/Windows/PeekDimPanel.swift	1
 design-raw-ink	UI/Windows/PermissionPromptView.swift	2
 design-raw-ink	UI/Windows/ProfileDialogs.swift	1

@@ -70,13 +70,13 @@ on screen, so it needs before and after pictures. Bugs come first.
 
 **Bugs**
 
-1. **The Peek bar's hover is always white** (`Windows/PeekChrome.swift:60,72`), so on a light page
-   it can't be seen. This is the #694 bug the pane toolbar already fixed; use
-   `Design.Ink.glyphHover(light:)`.
-2. **Toasts, Peek, the link summary card and the update banner scale and spring with Reduce Motion
-   on** (`ShinyToast.swift:660`, `PeekChrome.swift:737`, `LinkSummaryPreview.swift:274`,
-   `UpdateBanner.swift:240,518`). The same goes for the Peek badge, the Easel tiles, and list row
-   insert, remove and reorder (only folder toggles check it).
+1. *Fixed 22 Dec 2026:* the Peek bar's hover was always white, so on a light page it couldn't be seen
+   (`peek-bar-hover.scenario`).
+2. *Fixed 22 Dec 2026* for toasts, Peek, the link summary card and the update banners, which moved with
+   Reduce Motion on (`reduce-motion-overlays.scenario`, `test-shiny-toast.sh`, `test-link-summary-panel.sh`).
+   Still moving: the Peek badge, the Easel tiles, and list row insert, remove and reorder (only folder
+   toggles check it). The lift and press of the round buttons beside a Peek stay on purpose: Arc's run
+   under Reduce Motion too (#385).
 3. **Eight views read Reduce Motion directly**, so scenarios can't switch it (see `reduce-motion-direct-read`
    in the baseline).
 

@@ -121,8 +121,6 @@ public enum DesignGallery {
                   lightArc: nil, darkArc: "Arc 1.176.1", source: "FindBarButtons"),
             .init("Little Arc strip", light: .init(white: 0, alpha: 0.06), dark: .init(white: 1, alpha: 0.05),
                   lightArc: nil, darkArc: "Arc", source: "LittleChromeTones"),
-            .init("Peek bar", light: .init(white: 1, alpha: 0.1), dark: .init(white: 1, alpha: 0.1),
-                  lightArc: nil, darkArc: nil, source: "PeekChrome"),
             .init("Extension side panel", light: .init(white: 0, alpha: 0.08), dark: .init(white: 1, alpha: 0.08),
                   lightArc: nil, darkArc: nil, source: "ExtensionSidePanel"),
         ]

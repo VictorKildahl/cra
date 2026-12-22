@@ -801,6 +801,13 @@ extension AppDelegate {
         if let steps = dict["pipPinch"] { PictureInPictureChrome.shared.debugPinch(steps.split(separator: ",").compactMap { Double($0) }.map { CGFloat($0) }); return true }
         // peekBounce=<label>: the next Peek logs how far past its place its card goes as it opens, and where it rests (#2363).
         if let label = dict["peekBounce"] { PeekTransition.bounceLabel = label }
+        // peekMotion=<label>|off: each Peek logs how it opens and closes (PeekTransition.motionLabel).
+        if let label = dict["peekMotion"] { PeekTransition.motionLabel = label == "off" ? nil : label; return true }
+        // peekHover=<label>[&hold=1]: the fills under the pointer on the newest Peek's own bar (PeekBarView.debugHover).
+        if let label = dict["peekHover"] {
+            CraLog.note("peek hover \(label): " + (littleWindows.last?.shell.debugPeekBar?.debugHover(hold: dict["hold"] == "1") ?? "no bar"))
+            return true
+        }
         // peekShown=<label>: the page behind a Peek in each window, faded and drawn back or whole (PR #221).
         if let label = dict["peekShown"] {
             for m in mainWindows { NSLog("Cra peek shown %@: %@", label, m.peekBackdropShown()) }

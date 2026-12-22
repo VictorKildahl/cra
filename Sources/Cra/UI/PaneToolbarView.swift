@@ -291,7 +291,8 @@ final class PaneToolbarView: NSView {
         // The hover shows on the bar it's on: dark on a light bar, where white didn't show (#694).
         let hover = ToolbarColor.hover(light: onCard ? light : !palette.isDark)
         m.hover = NSColor(white: hover.white, alpha: hover.alpha)
-        if hover.white == 0 { m.urlHover = m.hover }
+        let urlHover = ToolbarColor.addressHover(light: onCard ? light : !palette.isDark)
+        m.urlHover = NSColor(white: urlHover.white, alpha: urlHover.alpha)
         if onCard {
             m.fill = cardHex.map { NSColor(hex: $0) } ?? .white
             m.fg = light ? NSColor.black.withAlphaComponent(0.6) : NSColor(hex: "#E4E0D4")
@@ -407,11 +408,11 @@ final class PaneToolbarView: NSView {
 
     /// Scenarios (#694): "hover=black 5% url=black 5%", the fills under the pointer on this bar.
     var debugHover: String {
-        func name(_ c: NSColor) -> String {
-            guard let g = c.usingColorSpace(.genericGray) else { return "?" }
-            return "\(g.whiteComponent > 0.5 ? "white" : "black") \(Int((g.alphaComponent * 100).rounded()))%"
-        }
-        return "hover=\(name(model.hover)) url=\(name(model.urlHover))"
+        "hover=\(Self.fillName(model.hover)) url=\(Self.fillName(model.urlHover))"
+    }
+    static func fillName(_ c: NSColor) -> String {
+        guard let g = c.usingColorSpace(.genericGray) else { return "?" }
+        return "\(g.whiteComponent > 0.5 ? "white" : "black") \(Int((g.alphaComponent * 100).rounded()))%"
     }
 
     /// Scenarios (#695): a pinned extension's right-click menu as its rows ("-" a separator, "▸" a
