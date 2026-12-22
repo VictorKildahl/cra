@@ -28,6 +28,9 @@ final class ArcTooltipController {
 
     private struct WeakAnchor { weak var view: (any ArcTooltipTarget)? }
 
+    /// Whose tip waits for the pointer to come back, its shortcut typed (#2154).
+    private var visit = TooltipVisit()
+
     /// Set while a list scrolls under the pointer: no tip shows or starts waiting, and the
     /// next one waits for the pointer to rest the full delay.
     var paused = false { didSet { if paused { dismiss() } } }
@@ -38,15 +41,50 @@ final class ArcTooltipController {
     var tones: (NSWindow) -> TooltipTones? = { _ in nil }
 
     private init() {
-        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] e in
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] e in
             self?.dismiss()
             return e
         }
-        // Modifier keys keep the tip up (Arc: allowedModifierKeys); ⌥ swaps in the option text.
+        // Modifier keys keep the tip up (Arc: allowedModifierKeys) and press their caps; ⌥ swaps in the option text.
         flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] e in
-            if let self, let v = self.shownFor, v.optionText != nil { self.show(for: v) }
+            if let self, let v = self.shownFor {
+                if v.optionText != nil, self.label?.keys.fired != true { self.show(for: v) }
+                self.label?.keys.hold(modifiers: e.modifierFlags.rawValue)
+            }
             return e
         }
+        // Keys let go in another app (⌘⇥) send Cra no event.
+        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.label?.keys.hold(modifiers: 0) }
+        }
+    }
+
+    private var label: ArcTooltipLabel? { panel?.contentView as? ArcTooltipLabel }
+
+    /// Every key press, from CraBrowserApplication: a key monitor misses the ⌘ keys CraApplication hands straight to a
+    /// page that has the keyboard, and those another monitor of Cra's runs first.
+    func keyDown(_ event: NSEvent) {
+        if !typedShortcut(event) { dismiss() }
+    }
+
+    /// Whether `event` is the shown tip's shortcut (#2154): every cap goes down, then the tip leaves until the pointer
+    /// comes back to its control. The key repeating while the tip leaves changes nothing.
+    private func typedShortcut(_ event: NSEvent) -> Bool {
+        guard let view = shownFor, let label, let press = Shortcut.press(event) else { return false }
+        let leaving = label.keys.fired
+        guard label.keys.press(press, typable: KeyboardLayoutCharacters.types) else { return false }
+        guard !leaving else { return true }
+        visit.shortcutTyped(over: ObjectIdentifier(view))
+        cancelPending()
+        let tip = panel
+        timer = Timer.scheduledTimer(withTimeInterval: TooltipKeys.firedStay, repeats: false) { [weak self, weak tip] _ in
+            MainActor.assumeIsolated {
+                guard let self, let tip, self.panel === tip else { return }
+                self.hide(fade: TooltipKeys.firedFade)
+                self.lastHiddenAt = .distantPast
+            }
+        }
+        return true
     }
 
     func mouseMoved(in view: any ArcTooltipTarget) {
@@ -56,6 +94,7 @@ final class ArcTooltipController {
             guard let v = a.view, v.hostWindow != nil else { return true }
             return !Self.ownsTip(v, at: mouse)
         }
+        visit.pointer(on: hovered.compactMap { $0.view.map { ObjectIdentifier($0) } })
         guard let target = hovered.compactMap(\.view).min(by: { $0.screenFrame.width * $0.screenFrame.height < $1.screenFrame.width * $1.screenFrame.height }),
               !target.text.isEmpty else {
             if shownFor != nil { hide() }
@@ -63,6 +102,11 @@ final class ArcTooltipController {
             return
         }
         if shownFor === target || paused { return }
+        guard visit.mayShow(ObjectIdentifier(target)) else {
+            cancelPending()
+            hide()
+            return
+        }
         startTip(for: target)
     }
 
@@ -128,6 +172,7 @@ final class ArcTooltipController {
     /// Withdraw this anchor's pending and displayed tip, without affecting other windows.
     func withdraw(_ view: any ArcTooltipTarget) {
         hovered.removeAll { $0.view === view || $0.view == nil }
+        visit.pointerLeft(ObjectIdentifier(view))
         if pendingFor === view { cancelPending() }
         if shownFor === view {
             removePanel()
@@ -137,6 +182,7 @@ final class ArcTooltipController {
 
     func mouseExited(_ view: any ArcTooltipTarget) {
         hovered.removeAll { $0.view === view || $0.view == nil }
+        visit.pointerLeft(ObjectIdentifier(view))
         if pendingFor === view { cancelPending() }
         if shownFor === view { hide() }
         // Leaving a close button for the rest of its row hands the tip back to the row.
@@ -190,9 +236,20 @@ final class ArcTooltipController {
     /// Testing: the pointer a tip shown by `debugShow(for:)` hangs from.
     private var debugPointer: NSPoint?
 
+    /// Testing: the shown tip's caps with the pressed ones in brackets, "[⇧] ⌘ C" ("none" without a tip), and whether
+    /// the pointer resting on the last `debugShow(_:in:at:)` tip's control may bring it (#2154).
+    var debugKeys: String {
+        let caps = label.map { l in zip(l.keys.caps, l.debugSunkCaps).map { $1 ? "[\($0)]" : $0 }.joined(separator: " ") } ?? "none"
+        return "caps=\(caps) returns=\(debugAnchor.map { visit.mayShow(ObjectIdentifier($0)) ? "1" : "0" } ?? "-")"
+    }
+    private weak var debugAnchor: ArcTooltipAnchorView?
+    /// Testing: the pointer leaves that control.
+    func debugLeave() { if let debugAnchor { mouseExited(debugAnchor) } }
+
     /// Testing: the tip for `help` over a rect of `view`, without a pointer.
     func debugShow(_ help: String, in view: NSView, at rect: NSRect) {
         let a = ArcTooltipAnchorView(frame: rect)
+        debugAnchor = a
         (a.text, a.keys) = TooltipShortcut.split(help)
         view.addSubview(a)
         show(for: a)
@@ -226,6 +283,8 @@ final class ArcTooltipController {
         let label = ArcTooltipLabel(text: option ?? view.text, keys: option == nil ? view.keys : [],
                                     subtitle: option == nil ? view.subtitle : nil, badge: option == nil ? view.badge : nil,
                                     colors: colors)
+        // Keys held for another app aren't this tip's, and Cra isn't told when they're let go.
+        if NSApp.isActive { label.keys.hold(modifiers: NSEvent.modifierFlags.rawValue) }
         let size = label.frame.size
         p.contentView = label
         // Buttons: off the bottom-trailing corner of a 16 pt box around the glyph.
@@ -290,13 +349,13 @@ final class ArcTooltipController {
         }
     }
 
-    private func hide() {
+    private func hide(fade: TimeInterval = 0.06) {
         guard let p = panel else { return }
         panel = nil
         shownFor = nil
         lastHiddenAt = Date()
         NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.06
+            ctx.duration = fade
             p.animator().alphaValue = 0
         }, completionHandler: {
             p.parent?.removeChildWindow(p)
@@ -520,6 +579,7 @@ extension View {
 /// 10 %, 12 pt medium text, then 19 pt key caps 6 pt on, 3 pt apart and 10 pt from the end: a face
 /// inset 1 pt on the sides and top and 2.5 pt at the bottom, over the darker edge (Arc 1.171, 2x
 /// captures of "View Library ⇧⌘L" and the space icons; Little Arc's larger tip is LittleTooltip).
+/// A cap whose key is held sinks onto its edge (TooltipKeys.face, #2154).
 /// A space icon's tip adds its profile in a pill between the text and the caps.
 final class ArcTooltipLabel: NSView {
     static let maxTextWidth: CGFloat = 280
@@ -556,12 +616,18 @@ final class ArcTooltipLabel: NSView {
     /// What it reads, for scenarios: the title, then " / " and the subtitle when it has one.
     var debugText: String { title.stringValue + (sub.superview == nil ? "" : " / " + sub.stringValue) }
     private var caps: [NSView] = []
+    private var faces: [(face: NSView, glyph: NSView)] = []
+    /// The caps' keys, and which are held.
+    var keys: TooltipKeys { didSet { if keys.down != oldValue.down { layoutFaces() } } }
+    /// Testing: which caps are drawn down.
+    var debugSunkCaps: [Bool] { faces.map { $0.face.frame.minY < TooltipKeys.face(side: Self.cap, down: false).minY } }
     private var pill: ProfilePill?
     private let multiline: Bool
 
     init(text: String, keys: [String], subtitle: String? = nil, badge: String? = nil, colors: Colors = .little) {
         let wraps = Self.width(of: text) > Self.maxTextWidth
         multiline = wraps || subtitle != nil
+        self.keys = TooltipKeys(caps: keys)
         super.init(frame: .zero)
         wantsLayer = true
         // Two or more lines get a rounded rectangle (Cra's choice; Arc's multi-line tip wasn't observed).
@@ -592,7 +658,7 @@ final class ArcTooltipLabel: NSView {
             edge.layer?.backgroundColor = colors.capEdge.cgColor
             edge.layer?.cornerRadius = 4.5
             edge.layer?.cornerCurve = .continuous
-            let face = NSView(frame: NSRect(x: 1, y: 2.5, width: Self.cap - 2, height: Self.cap - 3.5))
+            let face = NSView()
             face.wantsLayer = true
             face.layer?.backgroundColor = colors.cap.cgColor
             face.layer?.cornerRadius = 3.5
@@ -602,15 +668,24 @@ final class ArcTooltipLabel: NSView {
             glyph.stringValue = k
             glyph.textColor = colors.capGlyph
             glyph.alignment = .center
-            glyph.frame = NSRect(x: -SidebarText.inset, y: (face.frame.height - 13) / 2, width: face.frame.width + 2 * SidebarText.inset, height: 13)
             face.addSubview(glyph)
+            faces.append((face, glyph))
             caps.append(edge)
             addSubview(edge)
         }
+        layoutFaces()
         layoutContent()
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    private func layoutFaces() {
+        for (view, down) in zip(faces, keys.down) {
+            let r = TooltipKeys.face(side: Self.cap, down: down)
+            view.face.frame = r
+            view.glyph.frame = NSRect(x: -SidebarText.inset, y: (r.height - 13) / 2, width: r.width + 2 * SidebarText.inset, height: 13)
+        }
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

@@ -342,6 +342,13 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### Peek, Little Window, Picture in Picture, split view, Capture
 
+- **#2400:** with Cra in full screen, a video in Picture in Picture on a desktop and another app in front, pinch and swipe
+  over the window before any click: a pinch does nothing, and the app keeps the keyboard (type while you swipe). Click the
+  window once, then pinch, slowly and fast: it resizes each time and the desktop stays. A second later Space and the arrow
+  keys still control the video. Click in the other app and type: the text goes there, and a pinch does nothing again.
+  Click the window, pinch and at once swipe to Cra's Space: you stay there. Close the video's tab while it is in Picture
+  in Picture: no `CraPinchHelper` is left in Activity Monitor. (`PictureInPicturePinchHelperTests` checks which touches
+  count and whose turn it is; only a trackpad sends the pinch.)
 - **#741:** with a video in Picture in Picture and another app in front, pinch over the window: nothing happens, as in
   Arc (macOS gives a pinch only to the app in front). Click the window once: Cra comes forward (its menu bar), no
   browser window shows even for a moment, and a pinch now resizes it, again and again. The other app's windows stay

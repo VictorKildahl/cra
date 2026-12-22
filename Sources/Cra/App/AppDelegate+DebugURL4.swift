@@ -789,6 +789,8 @@ extension AppDelegate {
         if dict["pipLoseWindow"] != nil { for w in mainWindows { w.browsers.debugLosePictureInPictureWindow() }; return true }
         if dict["pipShow"] != nil { PictureInPictureChrome.shared.debugShow(); return true }
         if let what = dict["pipPointer"] { PictureInPictureChrome.shared.debugPointer(what); return true }
+        if let fingers = dict["pipTouch"].flatMap(Int.init) { PictureInPictureChrome.shared.debugTouch(fingers); return true }
+        if let label = dict["pipKeys"] { CraLog.note("pip keys \(label): \(PictureInPictureChrome.shared.keysReadout())"); return true }
         if let how = dict["pipKey"] { PictureInPictureChrome.shared.debugTakeKey(how); return true }
         // pipAttachThrows=<n>: the next n PiP overlays throw while AppKit orders them in (crash-pip-attach-exception).
         if let count = dict["pipAttachThrows"].flatMap(Int.init) { PictureInPictureChrome.shared.debugAttachThrows(count); return true }
