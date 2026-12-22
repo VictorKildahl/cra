@@ -938,12 +938,13 @@ extension AppDelegate {
         // before and after pictures (snapshot= draws layers alone and leaves out text, icons and glass). A process may
         // read its own windows without Screen Recording access.
         // target=import: the import window instead (#1917); target=settings: the Settings window; target=find: the find
-        // bar's own panel (#1812).
+        // bar's own panel (#1812); target=sitecontrols: the Site Control Center (#1815).
         if let out = dict["windowPicture"] {
             let w = switch dict["target"] {
             case "import": main.debugImportWindow
             case "settings": settingsWindow
             case "find": main.debugFindPanel
+            case "sitecontrols": main.debugSiteControlsWindow
             default: main.window
             }
             CraLog.note("window picture: \(WindowPicture.write(w, to: out))")
