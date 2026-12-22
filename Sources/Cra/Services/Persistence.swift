@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Folders of deleted profiles, removed before Chromium starts (it keeps a loaded
@@ -253,6 +254,11 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
     }
 
     @discardableResult
+    fileprivate func writeOnPersistenceQueue(_ value: T) -> Bool {
+        write(value)
+    }
+
+    @discardableResult
     private func write(_ value: T) -> Bool {
         let started = Perf.now()
         defer { Perf.time(.jsonSave, ms: Perf.ms(since: started)) }
@@ -269,5 +275,304 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
             CraLog.fault("\(url.lastPathComponent) not saved: \(error.localizedDescription)")
             return false
         }
+    }
+}
+
+/// Base JSON snapshot paired with an append-only NDJSON journal on `persistenceQueue`.
+/// Steady-state updates append small NDJSON lines; deletions, thresholds, torn loads, and quit compact into the base file.
+final class JournaledJSONStore<Snapshot: Codable, Op: Codable>: @unchecked Sendable {
+    private enum PendingCompact {
+        case eager(work: DispatchWorkItem, snapshot: Snapshot)
+        case lazy(work: DispatchWorkItem, make: () -> Snapshot?)
+
+        var work: DispatchWorkItem {
+            switch self {
+            case .eager(let work, _), .lazy(let work, _): return work
+            }
+        }
+    }
+
+    let base: JSONStore<Snapshot>
+    let journalURL: URL
+    private let compactThresholdOps: Int
+    private let compactThresholdBytes: Int
+    private let lock = NSLock()
+    private var pendingOps: [Op] = []
+    private var pendingAppendWork: DispatchWorkItem?
+    private var pendingAppendMakeSnapshot: (() -> Snapshot?)?
+    private var pendingCompact: PendingCompact?
+    private var needsFallbackCompaction = false
+    private var fallbackMakeSnapshot: (() -> Snapshot?)?
+    private var journalOps = 0
+    private var journalBytes = 0
+    private let encoder = NDJSONJournal.makeEncoder()
+    private let decoder = NDJSONJournal.makeDecoder()
+
+    init(_ baseName: String, journal journalName: String, compactThresholdOps: Int = 256, compactThresholdBytes: Int = 128 * 1024) {
+        base = JSONStore<Snapshot>(baseName, prettyPrinted: false)
+        journalURL = AppPaths.file(journalName)
+        self.compactThresholdOps = max(1, compactThresholdOps)
+        self.compactThresholdBytes = max(1024, compactThresholdBytes)
+    }
+
+    deinit {
+        pendingAppendWork?.cancel()
+        pendingCompact?.work.cancel()
+    }
+
+    func load(or fallback: () -> Snapshot, replay: (inout Snapshot, [Op]) -> Void) -> Snapshot {
+        let result = NDJSONJournal.load(
+            baseURL: base.url,
+            journalURL: journalURL,
+            opType: Op.self,
+            decoder: decoder,
+            loadBase: { base.load(or: fallback) },
+            replay: replay,
+            compact: { snapshot in persistenceQueue.sync { writeCompacted(snapshot) } }
+        )
+        lock.lock()
+        journalOps = result.journalOps
+        journalBytes = result.journalBytes
+        needsFallbackCompaction = false
+        fallbackMakeSnapshot = nil
+        lock.unlock()
+        return result.snapshot
+    }
+
+    func append(_ ops: [Op], delay: TimeInterval = 0.4, makeSnapshot: @escaping () -> Snapshot?) {
+        guard !ops.isEmpty else { return }
+        weak var scheduled: DispatchWorkItem?
+        let item = DispatchWorkItem { [weak self] in
+            self?.drainPendingAppend(matching: scheduled, sync: false)
+        }
+        scheduled = item
+        lock.lock()
+        // A pending lazy compaction reads the latest snapshot after this append; an eager compaction captured an older snapshot.
+        if case .lazy = pendingCompact {
+            lock.unlock()
+            return
+        }
+        let old = pendingAppendWork
+        pendingOps.append(contentsOf: ops)
+        pendingAppendMakeSnapshot = makeSnapshot
+        pendingAppendWork = item
+        lock.unlock()
+        old?.cancel()
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    func compact(delay: TimeInterval = 0.4, makeSnapshot: @escaping () -> Snapshot?) {
+        weak var scheduled: DispatchWorkItem?
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            guard let current = self.pendingCompact, current.work === scheduled else {
+                self.lock.unlock()
+                return
+            }
+            self.pendingCompact = nil
+            self.lock.unlock()
+            if case .lazy(_, let make) = current, let snapshot = make() {
+                persistenceQueue.async { [weak self] in _ = self?.writeCompacted(snapshot) }
+            }
+        }
+        scheduled = item
+        lock.lock()
+        let oldAppend = pendingAppendWork
+        let oldCompact = pendingCompact
+        pendingAppendWork = nil
+        pendingAppendMakeSnapshot = nil
+        pendingOps.removeAll(keepingCapacity: false)
+        pendingCompact = .lazy(work: item, make: makeSnapshot)
+        lock.unlock()
+        oldAppend?.cancel()
+        oldCompact?.work.cancel()
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    func compact(_ snapshot: Snapshot, delay: TimeInterval = 0) {
+        weak var scheduled: DispatchWorkItem?
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            guard let current = self.pendingCompact, current.work === scheduled else {
+                self.lock.unlock()
+                return
+            }
+            self.pendingCompact = nil
+            self.lock.unlock()
+            if case .eager(_, let value) = current {
+                _ = self.writeCompacted(value)
+            }
+        }
+        scheduled = item
+        lock.lock()
+        let oldAppend = pendingAppendWork
+        let oldCompact = pendingCompact
+        pendingAppendWork = nil
+        pendingAppendMakeSnapshot = nil
+        pendingOps.removeAll(keepingCapacity: false)
+        pendingCompact = .eager(work: item, snapshot: snapshot)
+        lock.unlock()
+        oldAppend?.cancel()
+        oldCompact?.work.cancel()
+        if delay <= 0 {
+            persistenceQueue.async(execute: item)
+        } else {
+            persistenceQueue.asyncAfter(deadline: .now() + delay, execute: item)
+        }
+    }
+
+    @discardableResult
+    func saveNow(_ snapshot: Snapshot) -> Bool {
+        lock.lock()
+        let oldAppend = pendingAppendWork
+        let oldCompact = pendingCompact
+        pendingAppendWork = nil
+        pendingAppendMakeSnapshot = nil
+        pendingOps.removeAll(keepingCapacity: false)
+        pendingCompact = nil
+        lock.unlock()
+        oldAppend?.cancel()
+        oldCompact?.work.cancel()
+        return persistenceQueue.sync { writeCompacted(snapshot) }
+    }
+
+    func flush() {
+        lock.lock()
+        let compact = pendingCompact
+        pendingCompact = nil
+        let appendWork = pendingAppendWork
+        lock.unlock()
+        compact?.work.cancel()
+        appendWork?.cancel()
+
+        if let compact {
+            switch compact {
+            case .eager(_, let value):
+                persistenceQueue.sync { _ = writeCompacted(value) }
+            case .lazy(_, let make):
+                if let built = make() {
+                    persistenceQueue.sync { _ = writeCompacted(built) }
+                }
+            }
+        }
+        drainPendingAppend(matching: nil, sync: true)
+        persistenceQueue.sync {}
+        compactIfFallbackPending(sync: true)
+    }
+
+    private func drainPendingAppend(matching scheduled: DispatchWorkItem?, sync: Bool) {
+        lock.lock()
+        if let scheduled, pendingAppendWork !== scheduled {
+            lock.unlock()
+            return
+        }
+        guard !pendingOps.isEmpty else {
+            pendingAppendWork = nil
+            pendingAppendMakeSnapshot = nil
+            lock.unlock()
+            return
+        }
+        let ops = pendingOps
+        let makeSnapshot = pendingAppendMakeSnapshot
+        let shouldCompact = needsFallbackCompaction
+            || (journalOps + ops.count) >= compactThresholdOps
+            || journalBytes >= compactThresholdBytes
+        pendingOps.removeAll(keepingCapacity: false)
+        pendingAppendWork = nil
+        pendingAppendMakeSnapshot = nil
+        lock.unlock()
+
+        if shouldCompact, let snapshot = makeSnapshot?() {
+            if sync {
+                persistenceQueue.sync { _ = writeCompacted(snapshot) }
+            } else {
+                persistenceQueue.async { [weak self] in _ = self?.writeCompacted(snapshot) }
+            }
+            return
+        }
+        if sync {
+            let ok = persistenceQueue.sync { writeJournalOps(ops, makeSnapshot: makeSnapshot) }
+            if !ok, let snapshot = makeSnapshot?() {
+                persistenceQueue.sync { _ = writeCompacted(snapshot) }
+            }
+        } else {
+            persistenceQueue.async { [weak self] in
+                guard let self else { return }
+                if !self.writeJournalOps(ops, makeSnapshot: makeSnapshot) {
+                    DispatchQueue.main.async { [weak self] in
+                        self?.compactIfFallbackPending(sync: false)
+                    }
+                }
+            }
+        }
+    }
+
+    private func compactIfFallbackPending(sync: Bool) {
+        lock.lock()
+        guard needsFallbackCompaction, let makeSnapshot = fallbackMakeSnapshot else {
+            lock.unlock()
+            return
+        }
+        let oldAppend = pendingAppendWork
+        pendingAppendWork = nil
+        pendingAppendMakeSnapshot = nil
+        pendingOps.removeAll(keepingCapacity: false)
+        lock.unlock()
+        oldAppend?.cancel()
+        guard let snapshot = makeSnapshot() else { return }
+        if sync {
+            persistenceQueue.sync { _ = writeCompacted(snapshot) }
+        } else {
+            persistenceQueue.async { [weak self] in _ = self?.writeCompacted(snapshot) }
+        }
+    }
+
+    private func writeJournalOps(_ ops: [Op], makeSnapshot: (() -> Snapshot?)?) -> Bool {
+        let started = Perf.now()
+        defer { Perf.time(.jsonSave, ms: Perf.ms(since: started)) }
+        let payload: Data
+        do {
+            payload = try NDJSONJournal.encode(ops, encoder: encoder)
+        } catch {
+            CraLog.fault("\(journalURL.lastPathComponent) append encoding failed: \(error)")
+            markFallbackCompaction(makeSnapshot)
+            return false
+        }
+        guard !payload.isEmpty else { return true }
+        guard NDJSONJournal.appendBytes(payload, to: journalURL) else {
+            CraLog.fault("\(journalURL.lastPathComponent) append failed, compacting base file: errno \(errno)")
+            markFallbackCompaction(makeSnapshot)
+            return false
+        }
+        lock.lock()
+        journalOps += ops.count
+        journalBytes += payload.count
+        lock.unlock()
+        Perf.count(.fileSaved, journalURL.lastPathComponent)
+        return true
+    }
+
+    private func markFallbackCompaction(_ makeSnapshot: (() -> Snapshot?)?) {
+        lock.lock()
+        needsFallbackCompaction = true
+        if let makeSnapshot { fallbackMakeSnapshot = makeSnapshot }
+        lock.unlock()
+    }
+
+    @discardableResult
+    private func writeCompacted(_ snapshot: Snapshot) -> Bool {
+        let ok = base.writeOnPersistenceQueue(snapshot)
+        if ok {
+            try? FileManager.default.removeItem(at: journalURL)
+            lock.lock()
+            journalOps = 0
+            journalBytes = 0
+            needsFallbackCompaction = false
+            fallbackMakeSnapshot = nil
+            lock.unlock()
+        }
+        return ok
     }
 }

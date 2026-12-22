@@ -1,0 +1,2 @@
+{"add":{"_0":{"archivedAt":"2026-11-01T10:15:00Z","item":{"children":[],"createdAt":"2026-11-01T09:00:00Z","data":{"tab":{"_0":{"faviconKey":"docs.example.com","muted":false,"savedTitle":"Guide","savedURL":"https:\/\/docs.example.com\/guide","url":"https:\/\/docs.example.com\/guide"}}},"id":"D0000000-0000-0000-0000-0000000000A3","isUnread":false},"reason":"manual","sourceSpaceID":"A0000000-0000-0000-0000-000000000001","wasPinned":false}}}
+{"remove":{"_0":["D0000000-0000-0000-0000-0000000000A2"]}}

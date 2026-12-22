@@ -57,6 +57,9 @@ final class SidebarStore {
     /// archive.json is by far the largest file; it is written only when the archive changed.
     @ObservationIgnored private var archiveChanged = false
     @ObservationIgnored private var lastSavedPrefs: WindowPrefs?
+    @ObservationIgnored private var pendingArchiveOps: [ArchiveJournalOp] = []
+    @ObservationIgnored private var archiveNeedsCompaction = false
+    @ObservationIgnored private var pendingHistoryOps: [HistoryJournalOp] = []
 
     var prefs = WindowPrefs() {
         didSet {
@@ -168,10 +171,10 @@ final class SidebarStore {
     // MARK: Persistence
 
     private let sidebarFile = JSONStore<SidebarDocument>("sidebar.json", prettyPrinted: false)
-    private let archiveFile = JSONStore<[ArchivedItem]>("archive.json", prettyPrinted: false)
+    private let archiveFile = JournaledJSONStore<[ArchivedItem], ArchiveJournalOp>("archive.json", journal: "archive.ndjson")
     private let prefsStore = JSONStore<WindowPrefs>("windows.json", prettyPrinted: false)
     private let settingsStore = JSONStore<AppSettings>("settings.json")
-    private let historyFile = JSONStore<[HistoryEntry]>("history.json", prettyPrinted: false)
+    private let historyFile = JournaledJSONStore<[HistoryEntry], HistoryJournalOp>("history.json", journal: "history.ndjson")
     private let rankingFile = JSONStore<RankingData>("commandbar.json", prettyPrinted: false)
 
     /// Every date the store stamps or compares (AppComposition passes the app's clock).
@@ -284,12 +287,12 @@ extension SidebarStore {
 
         group.enter()
         loadQueue.async {
-            loadedArchive = archiveStore.load(or: { [] })
+            loadedArchive = archiveStore.load(or: { [] }, replay: ArchiveJournal.replay)
             group.leave()
         }
         group.enter()
         loadQueue.async {
-            loadedHistory = historyStore.load(or: { [] })
+            loadedHistory = historyStore.load(or: { [] }, replay: HistoryJournal.replay)
             group.leave()
         }
         group.enter()
@@ -348,6 +351,9 @@ extension SidebarStore {
         group.wait()
         archive = loadedArchive
         archiveChanged = false
+        pendingArchiveOps.removeAll(keepingCapacity: false)
+        archiveNeedsCompaction = false
+        pendingHistoryOps.removeAll(keepingCapacity: false)
         for h in loadedHistory { history[h.url] = h }
         ranking = loadedRanking
         quickActions = loadedQuickActions
@@ -469,8 +475,34 @@ extension SidebarStore {
         sidebarFile.save(delay: delay) { [weak self] in self?.document }
     }
 
+    private func noteArchiveAdded(_ entry: ArchivedItem, dropped: [UUID] = []) {
+        guard !archiveNeedsCompaction else { return }
+        pendingArchiveOps.append(.add(entry))
+        if !dropped.isEmpty { pendingArchiveOps.append(.remove(dropped)) }
+    }
+
+    private func noteArchiveRemoved(_ ids: [UUID]) {
+        guard !ids.isEmpty, !archiveNeedsCompaction else { return }
+        pendingArchiveOps.append(.remove(ids))
+    }
+
+    private func compactArchiveNow() {
+        archiveChanged = false
+        pendingArchiveOps.removeAll(keepingCapacity: false)
+        archiveNeedsCompaction = false
+        archiveFile.compact(archive, delay: 0)
+    }
+
     private func scheduleArchiveSave() {
-        archiveFile.save(delay: 0.4) { [weak self] in self?.archive }
+        if !archiveNeedsCompaction && !pendingArchiveOps.isEmpty {
+            let ops = pendingArchiveOps
+            pendingArchiveOps.removeAll(keepingCapacity: false)
+            archiveFile.append(ops, delay: 0.4) { [weak self] in self?.archive }
+        } else {
+            pendingArchiveOps.removeAll(keepingCapacity: false)
+            archiveNeedsCompaction = false
+            archiveFile.compact(delay: 0.4) { [weak self] in self?.archive }
+        }
     }
 
     private func schedulePrefsSave(delay: TimeInterval = 0.4) {
@@ -487,7 +519,13 @@ extension SidebarStore {
     }
 
     private func scheduleHistorySave(delay: TimeInterval = 5) {
-        historyFile.save(delay: delay) { [weak self] in self.map { Array($0.history.values) } }
+        if !pendingHistoryOps.isEmpty {
+            let ops = pendingHistoryOps
+            pendingHistoryOps.removeAll(keepingCapacity: false)
+            historyFile.append(ops, delay: delay) { [weak self] in self.map { Array($0.history.values) } }
+        } else {
+            historyFile.compact(delay: delay) { [weak self] in self.map { Array($0.history.values) } }
+        }
     }
 
     private func scheduleRankingSave(delay: TimeInterval = 0.4) {
@@ -504,6 +542,9 @@ extension SidebarStore {
 
     func saveAll() {
         archiveChanged = false
+        pendingArchiveOps.removeAll(keepingCapacity: false)
+        archiveNeedsCompaction = false
+        pendingHistoryOps.removeAll(keepingCapacity: false)
         let cleanPrefs = prefs.withoutIncognito
         lastSavedPrefs = cleanPrefs
         sidebarFile.saveNow(document)
@@ -1536,9 +1577,16 @@ extension SidebarStore {
     /// its page was on: the command bar suggests it there only (#1019).
     func archiveLittleWindowPage(url: String, title: String, profile: UUID?) {
         let it = SidebarItem.tab(url, title: title, parent: nil)
-        archive.insert(ArchivedItem(archivedAt: clock.now, reason: .manual, sourceSpaceID: nil, wasPinned: false, item: it, fromLittleWindow: true,
-                                    sourceProfile: CommandBarProfileScope.key(profile)), at: 0)
-        if ArchiveLimit.overflow(archive.count) > 0 { archive.removeLast(ArchiveLimit.overflow(archive.count)) }
+        let entry = ArchivedItem(archivedAt: clock.now, reason: .manual, sourceSpaceID: nil, wasPinned: false, item: it, fromLittleWindow: true,
+                                 sourceProfile: CommandBarProfileScope.key(profile))
+        archive.insert(entry, at: 0)
+        var dropped: [UUID] = []
+        let overflow = ArchiveLimit.overflow(archive.count)
+        if overflow > 0 {
+            dropped = archive.suffix(overflow).map(\.id)
+            archive.removeLast(overflow)
+        }
+        noteArchiveAdded(entry, dropped: dropped)
         touch()
     }
 
@@ -1548,6 +1596,7 @@ extension SidebarStore {
     /// the main thread for over 30 s in the store harness (#1726). With none, the archive (and archive.json) stays as it was.
     func appendArchived(contentsOf entries: [ArchivedItem]) {
         guard !entries.isEmpty else { return }
+        archiveNeedsCompaction = true
         archive.append(contentsOf: entries)
         archive.sort { $0.archivedAt > $1.archivedAt }
     }
@@ -2321,6 +2370,7 @@ extension SidebarStore {
             let tabs = items[id]?.isSplit == true ? children(of: id).filter(\.isTab).map(\.id) : [id]
             archiveTabs(tabs, reason: .manual)
             archive.removeAll { tabs.contains($0.id) }
+            compactArchiveNow()
             return
         }
         guard let space = spaceID(ofItem: id).flatMap({ spaces[$0] }) else { return }
@@ -3469,14 +3519,21 @@ extension SidebarStore {
             closedIncognito.closed(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
                                                 sourceFolderID: folder, sourceIndex: index, clearBatchID: clearBatchID))
         } else if !it.isEmptyTab {
-            archive.insert(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
-                                        sourceFolderID: folder, sourceIndex: index, clearBatchID: clearBatchID), at: 0)
+            let entry = ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
+                                     sourceFolderID: folder, sourceIndex: index, clearBatchID: clearBatchID)
+            archive.insert(entry, at: 0)
             if !settings.reopenClosedTabKeepsSelection || selectedIn.contains(where: { w, space in focusedSpaceID(window: w) == space }) {
                 closedWhileUnselected.remove(id)
             } else {
                 closedWhileUnselected.insert(id)
             }
-            if ArchiveLimit.overflow(archive.count) > 0 { archive.removeLast(ArchiveLimit.overflow(archive.count)) }
+            var dropped: [UUID] = []
+            let overflow = ArchiveLimit.overflow(archive.count)
+            if overflow > 0 {
+                dropped = archive.suffix(overflow).map(\.id)
+                archive.removeLast(overflow)
+            }
+            noteArchiveAdded(entry, dropped: dropped)
         }
         if !selectedIn.isEmpty {
             for (w, sid) in selectedIn {
@@ -3545,7 +3602,10 @@ extension SidebarStore {
 
     /// The Archive with another Mac's merged in, through CloudKit (ArchiveSync, #2166).
     func takeSyncedArchive(_ merged: [ArchivedItem]) {
-        if merged != archive { archive = merged }
+        if merged != archive {
+            archiveNeedsCompaction = true
+            archive = merged
+        }
     }
 
     /// `inPlace` is ⇧⌘T's: a tab closed right in Today goes back at its place there, as Arc 1.176.0's Restore Last
@@ -3580,6 +3640,7 @@ extension SidebarStore {
             return items[id]
         }
         let entry = archive.remove(at: idx)
+        noteArchiveRemoved([entry.id])
         closedWhileUnselected.remove(id)
         return putBackClosed(entry, in: sid, select: select, inPlace: inPlace)
     }
@@ -3659,7 +3720,10 @@ extension SidebarStore {
     private func putBack(_ back: ReopenClosedGroup.Reopened, open: Set<UUID>, selected: UUID?) {
         var archived: [UUID: SidebarItem] = [:]
         for e in archive where back.rows[e.id] != nil { archived[e.id] = e.item }
-        if !archived.isEmpty { archive.removeAll { back.rows[$0.id] != nil } }
+        if !archived.isEmpty {
+            archive.removeAll { back.rows[$0.id] != nil }
+            noteArchiveRemoved(Array(archived.keys))
+        }
         for (id, parent) in back.rows {
             guard var it = archived[id] else {
                 // The row a ⌘-click group left loose in its place when it went with its tab (ReopenClosedGroup.goingWith).
@@ -3791,6 +3855,7 @@ extension SidebarStore {
         lastRemovedFavorite = nil
         let ids = Set(r.items.map(\.id))
         archive.removeAll { ids.contains($0.id) }
+        noteArchiveRemoved(Array(ids))
         for var it in r.items {
             if it.id == r.id { it.parentID = r.container }
             items[it.id] = it
@@ -3855,6 +3920,7 @@ extension SidebarStore {
             if undo, let batch = archive.first(where: { $0.id == id })?.clearBatchID {
                 let entries = archive.filter { $0.clearBatchID == batch }
                 archive.removeAll { $0.clearBatchID == batch }
+                noteArchiveRemoved(entries.map(\.id))
                 putBackClear(entries, window: w)
                 return decision.restoration
             }
@@ -3898,11 +3964,13 @@ extension SidebarStore {
         guard !ids.isEmpty else { return }
         let going = Set(ids)
         archive.removeAll { going.contains($0.id) }
+        compactArchiveNow()
         touch()
     }
 
     func clearArchive() {
         archive.removeAll()
+        compactArchiveNow()
         touch()
     }
 
@@ -4236,6 +4304,7 @@ extension SidebarStore {
     func forgetAutoArchived(_ ids: Set<UUID>) {
         guard !ids.isEmpty, archive.contains(where: { $0.reason == .auto && ids.contains($0.id) }) else { return }
         archive.removeAll { $0.reason == .auto && ids.contains($0.id) }
+        noteArchiveRemoved(Array(ids))
         touch()
     }
 
@@ -4573,6 +4642,7 @@ extension SidebarStore {
         e.lastVisit = clock.now
         if !title.isEmpty { e.title = title }
         history[url] = e
+        pendingHistoryOps.append(.put(e))
         trimHistory()
         scheduleHistorySave()
     }
@@ -4585,7 +4655,12 @@ extension SidebarStore {
     private func trimHistory() {
         guard history.count > Self.historyCap else { return }
         let drop = history.values.sorted { $0.lastVisit < $1.lastVisit }.prefix(history.count - Self.historyTrimTarget)
-        for d in drop { history[d.url] = nil }
+        var droppedURLs: [String] = []
+        for d in drop {
+            history[d.url] = nil
+            droppedURLs.append(d.url)
+        }
+        if !droppedURLs.isEmpty { pendingHistoryOps.append(.remove(droppedURLs)) }
     }
 
     /// Entries an import brought from another browser (ImportedTypedHistory, #809), saved at once.
@@ -4593,6 +4668,7 @@ extension SidebarStore {
         guard !entries.isEmpty else { return }
         for e in entries { history[e.url] = e }
         trimHistory()
+        pendingHistoryOps.removeAll(keepingCapacity: false)
         historyFile.saveNow(Array(history.values))
     }
 
@@ -4600,6 +4676,7 @@ extension SidebarStore {
     func retitleVisit(url: String, title: String) {
         guard let e = HistoryTitle.retitled(history[url], title: title) else { return }
         history[url] = e
+        pendingHistoryOps.append(.put(e))
         scheduleHistorySave()
     }
 
@@ -4615,7 +4692,10 @@ extension SidebarStore {
             DispatchQueue.main.async { [weak self] in
                 if let self, let urls {
                     let changed = CommandBarProfileScope.attributing(Array(self.history.values), chromiumURLs: urls)
-                    for e in changed { self.history[e.url] = e }
+                    for e in changed {
+                        self.history[e.url] = e
+                        self.pendingHistoryOps.append(.put(e))
+                    }
                     if !changed.isEmpty {
                         self.scheduleHistorySave()
                         CraLog.note("history: \(changed.count) entries from before profiles took theirs from Chromium")
@@ -4649,6 +4729,7 @@ extension SidebarStore {
         e.visited(in: profile)
         e.typedCount = (e.typedCount ?? 0) + 1
         history[key] = e
+        pendingHistoryOps.append(.put(e))
         scheduleHistorySave()
     }
 
@@ -4694,6 +4775,9 @@ extension SidebarStore {
         (history, ranking) = BrowsingDataClear.clearing(range, history: history, ranking: ranking)
         archive = BrowsingDataClear.keptArchive(archive, clearing: range)
         archiveChanged = false
+        pendingArchiveOps.removeAll(keepingCapacity: false)
+        archiveNeedsCompaction = false
+        pendingHistoryOps.removeAll(keepingCapacity: false)
         historyFile.saveNow(Array(history.values))
         rankingFile.saveNow(ranking)
         archiveFile.saveNow(archive)
@@ -4707,7 +4791,8 @@ extension SidebarStore {
     /// history.json (#2223), and the page still leaves the disk within a moment.
     func deleteHistoryPage(_ url: String, profile: UUID?) {
         (history, ranking) = SuggestionDeletion.deleting(url, profile: profile, history: history, ranking: ranking)
-        historyFile.save(Array(history.values), delay: 0)
+        pendingHistoryOps.removeAll(keepingCapacity: false)
+        historyFile.compact(Array(history.values), delay: 0)
         rankingFile.save(ranking, delay: 0)
         touch()
     }

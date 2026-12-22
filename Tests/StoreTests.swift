@@ -278,6 +278,9 @@ enum StoreTests {
             { dynamicQuickActionsSurviveRelaunch() },
             { try quickActionFilesStayReadableByOlderCra() },
             { tabCountAndHasTabsMatchStore() },
+            { archiveAndHistoryAppendToNDJSONJournalAndCompact() },
+            { archiveAndHistoryDeletionsCompactImmediately() },
+            { journaledStoreFallbackCompactionAndThresholds() },
         ]
         var k = 1, n = 1
         if let i = arguments.firstIndex(of: "--rest") {
@@ -11978,6 +11981,200 @@ enum StoreTests {
             $0.hasPrefix(".\(name).tmp-") || $0.hasPrefix(".\(name).bak.tmp-")
         } ?? []
         expect(leftovers.isEmpty, "temp files are cleaned up after aborted replace (\(leftovers))")
+    }
+
+    @MainActor
+    private static func archiveAndHistoryAppendToNDJSONJournalAndCompact() {
+        let fm = FileManager.default
+        let store = AppComposition(clock: ManualScheduler()).store
+        let t1 = store.createTab(url: "https://example.com/archive-1")
+        let t2 = store.createTab(url: "https://example.com/archive-2")
+        let t3 = store.createTab(url: "https://example.com/archive-3")
+        store.saveAll()
+        waitForPersistenceWrites()
+
+        Perf.attach(nil)
+        var savedFiles: [String] = []
+        Perf.attach { fact in
+            if case .count(.fileSaved, let key, _, _) = fact { savedFiles.append(key) }
+        }
+        defer { Perf.attach(nil) }
+
+        store.archiveTab(t1.id, reason: .manual)
+        store.archiveTab(t2.id, reason: .manual)
+        store.recordVisit(url: "https://example.com/visited-1", title: "Visited One", profile: nil)
+        store.flushSaves()
+        waitForPersistenceWrites()
+
+        expect(savedFiles.contains("archive.ndjson") && !savedFiles.contains("archive.json"),
+               "closing tabs appends to archive.ndjson instead of rewriting archive.json (\(savedFiles))")
+        expect(savedFiles.contains("history.ndjson") && !savedFiles.contains("history.json"),
+               "visits append to history.ndjson instead of rewriting history.json (\(savedFiles))")
+
+        // Restoring an archived tab appends a tombstone and stays reflected on reload.
+        _ = store.restoreArchived(t1.id)
+        store.flushSaves()
+        waitForPersistenceWrites()
+
+        // Append a truncated trailing line to simulate a power cut mid-append.
+        let archiveJournal = AppPaths.file("archive.ndjson")
+        if let handle = try? FileHandle(forWritingTo: archiveJournal) {
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data("{\"add\":truncated".utf8))
+            try? handle.close()
+        }
+
+        // Loading a torn journal replays valid ops and immediately compacts archive.json + removes archive.ndjson.
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        expect(reloaded.archive.map(\.id) == [t2.id],
+               "reloaded store replays archive.ndjson adds/removes and skips torn trailing line (\(reloaded.archive.map(\.id)))")
+        expect(!fm.fileExists(atPath: archiveJournal.path),
+               "loading a torn archive.ndjson compacts archive.json and removes archive.ndjson")
+        expect(reloaded.history["https://example.com/visited-1"]?.title == "Visited One",
+               "reloaded store replays history.ndjson entries")
+
+        // Closing another tab after a torn load appends cleanly to a fresh archive.ndjson.
+        reloaded.archiveTab(t3.id, reason: .manual)
+        reloaded.flushSaves()
+        waitForPersistenceWrites()
+        expect(fm.fileExists(atPath: archiveJournal.path), "next close writes a fresh archive.ndjson")
+        let afterNextAppend = AppComposition(clock: ManualScheduler()).store
+        expect(afterNextAppend.archive.map(\.id) == [t3.id, t2.id],
+               "next append after torn-load compaction is cleanly readable (\(afterNextAppend.archive.map(\.id)))")
+
+        // saveAll compacts both journals into their base JSON files and removes the .ndjson journals.
+        afterNextAppend.saveAll()
+        waitForPersistenceWrites()
+        expect(!fm.fileExists(atPath: AppPaths.file("archive.ndjson").path), "saveAll removes archive.ndjson after compaction")
+        expect(!fm.fileExists(atPath: AppPaths.file("history.ndjson").path), "saveAll removes history.ndjson after compaction")
+    }
+
+    @MainActor
+    private static func archiveAndHistoryDeletionsCompactImmediately() {
+        let fm = FileManager.default
+        let store = AppComposition(clock: ManualScheduler()).store
+        let secretURL = "https://secret.example.com/private-page"
+        let secretTitle = "Private Title Secret"
+        let keptURL = "https://kept.example.com/public-page"
+        let tSecret = store.createTab(url: secretURL, title: secretTitle)
+        let tKept = store.createTab(url: keptURL, title: "Public Title")
+        let tAfterDelete = store.createTab(url: "https://after.example.com/fresh", title: "Fresh")
+        store.saveAll()
+        waitForPersistenceWrites()
+
+        store.archiveTab(tSecret.id, reason: .manual)
+        store.archiveTab(tKept.id, reason: .manual)
+        store.recordVisit(url: secretURL, title: secretTitle, profile: nil)
+        store.recordVisit(url: keptURL, title: "Public Title", profile: nil)
+        store.flushSaves()
+        waitForPersistenceWrites()
+
+        expect(fm.fileExists(atPath: AppPaths.file("archive.ndjson").path), "archived tabs live in archive.ndjson before delete")
+        expect(fm.fileExists(atPath: AppPaths.file("history.ndjson").path), "visited pages live in history.ndjson before delete")
+
+        // Removing an archived tab compacts archive.json immediately and purges URL/title from disk.
+        store.removeFromArchive(tSecret.id)
+        waitForPersistenceWrites()
+        expect(!fm.fileExists(atPath: AppPaths.file("archive.ndjson").path), "removeFromArchive removes archive.ndjson immediately")
+        let archiveText = (try? String(contentsOf: AppPaths.file("archive.json"), encoding: .utf8)) ?? ""
+        expect(!archiveText.contains("secret.example.com") && !archiveText.contains(secretTitle),
+               "removeFromArchive purges deleted URL and title from archive.json")
+        expect(archiveText.contains("kept.example.com"), "removeFromArchive keeps remaining archived entries on disk")
+        expect(JSONStore<[ArchivedItem]>("archive.json").load(or: { [] }).map(\.id) == [tKept.id],
+               "compacted archive.json decodes to only the remaining archived entry")
+
+        // Deleting a history page compacts history.json immediately and purges URL/title from disk.
+        store.deleteHistoryPage(secretURL, profile: nil)
+        waitForPersistenceWrites()
+        expect(!fm.fileExists(atPath: AppPaths.file("history.ndjson").path), "deleteHistoryPage removes history.ndjson immediately")
+        let historyText = (try? String(contentsOf: AppPaths.file("history.json"), encoding: .utf8)) ?? ""
+        expect(!historyText.contains("secret.example.com") && !historyText.contains(secretTitle),
+               "deleteHistoryPage purges deleted URL and title from history.json")
+        expect(historyText.contains("kept.example.com"), "deleteHistoryPage keeps remaining history entries on disk")
+        expect(JSONStore<[HistoryEntry]>("history.json").load(or: { [] }).map(\.url) == [keptURL],
+               "compacted history.json decodes to only the remaining history entry")
+
+        // Closing another tab immediately after clearArchive before flush must not lose the new tab.
+        store.clearArchive()
+        store.archiveTab(tAfterDelete.id, reason: .manual)
+        store.flushSaves()
+        waitForPersistenceWrites()
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        expect(reloaded.archive.map(\.id) == [tAfterDelete.id],
+               "append queued behind eager clearArchive compaction preserves the new tab (\(reloaded.archive.map(\.id)))")
+
+        // clearHistory compacts and removes both journals.
+        reloaded.recordVisit(url: "https://temp.example.com/", title: "Temp", profile: nil)
+        reloaded.flushSaves()
+        waitForPersistenceWrites()
+        reloaded.clearHistory(.allTime)
+        waitForPersistenceWrites()
+        expect(!fm.fileExists(atPath: AppPaths.file("archive.ndjson").path), "clearHistory removes archive.ndjson")
+        expect(!fm.fileExists(atPath: AppPaths.file("history.ndjson").path), "clearHistory removes history.ndjson")
+        let clearedArchive = (try? String(contentsOf: AppPaths.file("archive.json"), encoding: .utf8)) ?? ""
+        let clearedHistory = (try? String(contentsOf: AppPaths.file("history.json"), encoding: .utf8)) ?? ""
+        expect(clearedArchive == "[]" && clearedHistory == "[]", "clearHistory leaves empty compacted base files")
+    }
+
+    @MainActor
+    private static func journaledStoreFallbackCompactionAndThresholds() {
+        let fm = FileManager.default
+        let suffix = UUID().uuidString
+        let journal = JournaledJSONStore<[Int], Int>(
+            "journal-test-\(suffix).json",
+            journal: "journal-test-\(suffix).ndjson",
+            compactThresholdOps: 3,
+            compactThresholdBytes: 1024
+        )
+        defer {
+            journal.base.remove()
+            try? fm.removeItem(at: journal.journalURL)
+            waitForPersistenceWrites()
+        }
+
+        // Below threshold stays in journal; reaching threshold compacts into base file.
+        var items = [1]
+        journal.append([1], delay: 0) { items }
+        journal.flush()
+        expect(fm.fileExists(atPath: journal.journalURL.path), "below threshold stays in journal")
+        items = [1, 2, 3]
+        journal.append([2, 3], delay: 0) { items }
+        journal.flush()
+        expect(!fm.fileExists(atPath: journal.journalURL.path), "reaching ops threshold compacts journal into base file")
+        expect(journal.load(or: { [] }) { snap, ops in snap.append(contentsOf: ops) } == [1, 2, 3],
+               "compacted base file holds all entries")
+
+        // Sync append failure (read-only journal file) immediately falls back to compacting base file.
+        try? Data("locked".utf8).write(to: journal.journalURL)
+        try? fm.setAttributes([.posixPermissions: 0o444], ofItemAtPath: journal.journalURL.path)
+        items = [1, 2, 3, 4]
+        journal.append([4], delay: 0.4) { items }
+        journal.flush()
+        expect(!fm.fileExists(atPath: journal.journalURL.path), "failed sync append falls back to compaction and removes .ndjson")
+        expect(journal.load(or: { [] }) { snap, ops in snap.append(contentsOf: ops) } == [1, 2, 3, 4],
+               "failed sync append preserves all entries in base file")
+
+        // Async append failure (read-only journal file) triggers fallback compaction on main queue.
+        try? Data("locked".utf8).write(to: journal.journalURL)
+        try? fm.setAttributes([.posixPermissions: 0o444], ofItemAtPath: journal.journalURL.path)
+        items = [1, 2, 3, 4, 5]
+        journal.append([5], delay: 0) { items }
+        let deadline = Date().addingTimeInterval(2)
+        while fm.fileExists(atPath: journal.journalURL.path) && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            waitForPersistenceWrites()
+        }
+        expect(!fm.fileExists(atPath: journal.journalURL.path), "failed async append falls back to compaction and removes .ndjson")
+        expect(journal.load(or: { [] }) { snap, ops in snap.append(contentsOf: ops) } == [1, 2, 3, 4, 5],
+               "failed async append preserves all entries in base file")
+
+        // Lazy compaction compacts the latest snapshot and supersedes earlier ops.
+        items = [1, 2, 3, 4, 5, 6]
+        journal.compact(delay: 0) { items }
+        journal.append([99], delay: 0) { items }
+        journal.flush()
+        expect(journal.load(or: { [] }) { snap, ops in snap.append(contentsOf: ops) } == [1, 2, 3, 4, 5, 6],
+               "lazy compaction writes the latest snapshot")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

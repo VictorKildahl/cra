@@ -455,6 +455,38 @@ struct ModelFixtureTests {
         #expect(try Self.roundTrips(archive.loaded) && Self.roundTrips(history.loaded) && Self.roundTrips(ranking.loaded))
     }
 
+    /// `archive.ndjson` and `history.ndjson` load byte-for-byte as recorded and replay deterministically onto
+    /// `archive.json` and `history.json`.
+    @Test func archiveAndHistoryJournalsLoadAndReplayAsRecorded() throws {
+        let sortedEncoder = NDJSONJournal.makeEncoder(sortedKeys: true)
+
+        let archiveInput = NDJSONJournal.decode(ArchiveJournalOp.self, from: try Self.data("input", "archive.ndjson"))
+        let archiveRecordedData = try Self.data("recorded", "archive.ndjson")
+        let archiveRecorded = NDJSONJournal.decode(ArchiveJournalOp.self, from: archiveRecordedData)
+        #expect(!archiveInput.hadTornTail && !archiveRecorded.hadTornTail)
+        #expect(archiveInput.ops == archiveRecorded.ops)
+        #expect(try NDJSONJournal.encode(archiveInput.ops, encoder: sortedEncoder) == archiveRecordedData)
+
+        var replayedArchive = try Self.load("archive.json", as: [ArchivedItem].self).loaded
+        ArchiveJournal.replay(&replayedArchive, ops: archiveInput.ops)
+        #expect(replayedArchive.map(\.id) == [
+            UUID(uuidString: "D0000000-0000-0000-0000-0000000000A3")!,
+            UUID(uuidString: "D0000000-0000-0000-0000-0000000000A1")!,
+        ])
+
+        let historyInput = NDJSONJournal.decode(HistoryJournalOp.self, from: try Self.data("input", "history.ndjson"))
+        let historyRecordedData = try Self.data("recorded", "history.ndjson")
+        let historyRecorded = NDJSONJournal.decode(HistoryJournalOp.self, from: historyRecordedData)
+        #expect(!historyInput.hadTornTail && !historyRecorded.hadTornTail)
+        #expect(historyInput.ops == historyRecorded.ops)
+        #expect(try NDJSONJournal.encode(historyInput.ops, encoder: sortedEncoder) == historyRecordedData)
+
+        var replayedHistory = try Self.load("history.json", as: [HistoryEntry].self).loaded
+        HistoryJournal.replay(&replayedHistory, ops: historyInput.ops)
+        #expect(replayedHistory.map(\.url) == ["https://docs.example.com/guide"])
+        #expect(replayedHistory.first?.profiles == ["default"] && replayedHistory.first?.typedCount == 1)
+    }
+
     /// keybindings.json keeps its bytes: KeyChord encodes exactly as the AppKit Shortcut did.
     /// A file from before the priorities (#374) loads with every action at its default.
     @Test func keybindingsSaveByteForByte() throws {
