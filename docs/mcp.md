@@ -609,9 +609,11 @@ made for the connection: none of your cookies, storage, history, saved passwords
 a site's first-time visitor sees it. The connection's clean pages share that profile, so a sign-in
 in one carries to the next, and no other connection or tab ever uses it. It counts as open to
 agents whichever profiles **Profiles agents can access** keeps, since it holds nothing of yours.
-Chromium keeps a loaded profile's files open until it quits, so the folders (`Agent Clean <id>`
-in the data folder's `Chromium` folder) are removed at the next launch, before Chromium starts
-(`MCPCleanProfile`, `ProfileCleanup`).
+The profile is off the record and goes when the connection ends. It is made on one empty profile of
+Cra's own, never on yours: an off-the-record profile reads the saved passwords, site settings and
+incognito extensions of the profile it is made on. Chromium keeps that empty profile's folder
+(`Agent Clean 00000000-…` in the data folder's `Chromium` folder) open until it quits, so it is
+removed at the next launch, before Chromium starts (`MCPCleanProfile`, `ProfileCleanup`).
 
 ### Human handoff
 

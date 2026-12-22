@@ -2244,9 +2244,17 @@ base::FilePath ProfileDir(NSString* profilePath) {
   return profilePath.length ? base::FilePath(UTF8(profilePath)) : profiles->user_data_dir().AppendASCII("Default");
 }
 
-// Per-connection non-primary DevTools off-the-record profiles for clean MCP tabs ("Agent Clean <UUID>"):
-// zero user extensions, zero profile folders on disk, isolated from the primary Incognito session, and
-// destroyed on disconnect even with DestroyProfileOnBrowserClose disabled.
+// The profile every clean MCP tab's off-the-record profile is made on. An off-the-record profile reads much of the one
+// it is made on: its saved passwords (ProfilePasswordStoreFactory redirects to the original), its site settings and the
+// extensions allowed in incognito. So it is an empty one of Cra's own and never the user's. Its name is a clean
+// profile's (MCPCleanProfile.isFolder), so the next launch removes the folder.
+base::FilePath AgentCleanBaseDir() {
+  return g_browser_process->profile_manager()->user_data_dir().AppendASCII(
+      "Agent Clean 00000000-0000-0000-0000-000000000000");
+}
+
+// A clean MCP session's ("Agent Clean <UUID>") own off-the-record profile on AgentCleanBaseDir: apart from every other
+// session's, and destroyed when its connection ends, though DestroyProfileOnBrowserClose is off (#2273).
 std::map<std::string, Profile::OTRProfileID>& AgentCleanOTRProfileIDs() {
   static auto* ids = new std::map<std::string, Profile::OTRProfileID>();
   return *ids;
@@ -3076,7 +3084,7 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   }
   ProfileManager* profiles = g_browser_process->profile_manager();
   _agentCleanSessionKey = _isAgent ? AgentCleanSessionKey(_profilePath) : "";
-  base::FilePath dir = _agentCleanSessionKey.empty() ? ProfileDir(_profilePath) : ProfileDir(nil);
+  base::FilePath dir = _agentCleanSessionKey.empty() ? ProfileDir(_profilePath) : AgentCleanBaseDir();
   if (Profile* profile = profiles->GetProfileByPath(dir)) {
     [self createPageInProfile:profile];
   } else {
@@ -5387,7 +5395,7 @@ class HeldTaskRunner : public base::TaskRunner {
   if (g_quitting || !g_browser_process || !g_browser_process->profile_manager()) {
     return;
   }
-  Profile* base_profile = g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(nil));
+  Profile* base_profile = g_browser_process->profile_manager()->GetProfileByPath(AgentCleanBaseDir());
   if (!base_profile || !base_profile->HasOffTheRecordProfile(otr_id)) {
     return;
   }
@@ -5402,6 +5410,13 @@ class HeldTaskRunner : public base::TaskRunner {
   }
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(&DestroyAgentCleanOTRProfile, otr->GetWeakPtr()));
+}
++ (NSInteger)agentCleanProfileCount {
+  if (g_quitting || !g_browser_process || !g_browser_process->profile_manager()) {
+    return 0;
+  }
+  Profile* base_profile = g_browser_process->profile_manager()->GetProfileByPath(AgentCleanBaseDir());
+  return base_profile ? static_cast<NSInteger>(base_profile->GetAllOffTheRecordProfiles().size()) : 0;
 }
 + (void)setRelaunchHandler:(void (^)(NSArray<NSString*>*))handler {
   g_relaunch_handler = [handler copy];

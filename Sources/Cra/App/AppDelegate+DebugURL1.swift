@@ -901,6 +901,12 @@ extension AppDelegate {
                 + "active=\(NSApp.isActive ? 1 : 0)")
             return true
         }
+        // agentCleanProfiles=<label>: how many clean MCP sessions (tab_open clean=true) still hold a profile (#2273).
+        if let label = dict["agentCleanProfiles"] {
+            let known = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.agentCleanProfileCount))
+            CraLog.note("agent clean profiles \(label): \(known ? CraEngineRuntime.agentCleanProfileCount() : -1)")
+            return true
+        }
         // keys=<label>: which window has the keyboard and what in it takes typed keys (#424).
         if let label = dict["keys"] {
             let key = NSApp.keyWindow
