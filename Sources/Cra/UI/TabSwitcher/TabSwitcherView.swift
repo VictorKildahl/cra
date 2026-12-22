@@ -5,11 +5,10 @@ import SwiftUI
 /// docs/arc-reverse-engineering.md "Tab switcher").
 enum TabSwitcherMetrics {
     static let maxItems = 5
-    static let card = CGSize(width: 180, height: 158)
+    static let card = CGSize(width: 182, height: 158)
     static let thumbnail = CGSize(width: 158, height: 105)
-    static let thumbnailOrigin = CGPoint(x: 11.5, y: 12)
-    static let cardSpacing: CGFloat = 2
-    static let paddingH: CGFloat = 16.5
+    static let thumbnailOrigin = CGPoint(x: 12, y: 12)
+    static let paddingH: CGFloat = 15
     static let paddingV: CGFloat = 16
     static let cornerRadius: CGFloat = 26
     static let cardCornerRadius: CGFloat = 8
@@ -23,7 +22,7 @@ enum TabSwitcherMetrics {
 
     static func panelSize(count: Int) -> CGSize {
         let n = CGFloat(max(count, 1))
-        return CGSize(width: paddingH * 2 + n * card.width + (n - 1) * cardSpacing, height: paddingV * 2 + card.height)
+        return CGSize(width: paddingH * 2 + n * card.width, height: paddingV * 2 + card.height)
     }
 
     static func windowSize(count: Int) -> CGSize {
@@ -75,11 +74,11 @@ final class TabSwitcherView: NSView {
         }
         appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         if let l = panel.layer {
-            // Arc: #1C1B1A inside a near-black outer line and a 23% white inner line.
-            l.backgroundColor = (dark ? NSColor(red: 28 / 255, green: 27 / 255, blue: 26 / 255, alpha: 1) : NSColor(white: 0.97, alpha: 1)).cgColor
+            // Arc 1.178.2: a neutral panel with a faint inner rim.
+            l.backgroundColor = (dark ? NSColor(white: 22 / 255, alpha: 1) : NSColor(white: 0.97, alpha: 1)).cgColor
             l.borderColor = NSColor.black.withAlphaComponent(dark ? 0.92 : 0.12).cgColor
             l.shadowOpacity = dark ? 0.3 : 0.18
-            innerLine.borderColor = NSColor.white.withAlphaComponent(dark ? 0.23 : 0.8).cgColor
+            innerLine.borderColor = NSColor.white.withAlphaComponent(dark ? 0.10 : 0.8).cgColor
         }
         while cards.count < items.count {
             let c = TabSwitcherCardView()
@@ -117,7 +116,7 @@ final class TabSwitcherView: NSView {
         innerLine.frame = panel.bounds.insetBy(dx: 1, dy: 1)
         CATransaction.commit()
         for (i, c) in cards.enumerated() {
-            c.frame = NSRect(x: M.paddingH + CGFloat(i) * (M.card.width + M.cardSpacing), y: M.paddingV,
+            c.frame = NSRect(x: M.paddingH + CGFloat(i) * M.card.width, y: M.paddingV,
                              width: M.card.width, height: M.card.height)
         }
     }
@@ -300,7 +299,7 @@ private final class TabSwitcherCardView: NSView {
         // The title row fills what is left under the thumbnail, centred.
         let rowTop = M.thumbnailOrigin.y + M.thumbnail.height
         let mid = h - (rowTop + (h - rowTop) / 2)
-        let f = NSRect(x: 13.5, y: mid - M.favicon / 2, width: M.favicon, height: M.favicon)
+        let f = NSRect(x: M.thumbnailOrigin.x + 2, y: mid - M.favicon / 2, width: M.favicon, height: M.favicon)
         favicon.frame = f
         placeholder.frame = f
         // Under a split, each pane's favicon centred under its thumbnail.
@@ -309,7 +308,7 @@ private final class TabSwitcherCardView: NSView {
             views.icon.frame = r
             views.placeholder.frame = r
         }
-        let tx = 13.5 + M.favicon + 8
+        let tx = f.maxX + 8
         title.frame = NSRect(x: tx - SidebarText.inset, y: mid - 17 / 2, width: bounds.width - tx - 10.5 + 2 * SidebarText.inset, height: 17)
         if !spacePill.isHidden {
             let pad: CGFloat = 6, icon: CGFloat = spaceIcon.isHidden ? 0 : 12, gap: CGFloat = spaceIcon.isHidden ? 0 : 4
@@ -346,6 +345,8 @@ extension SpaceTheme {
         let c = HexColor.components(hex) ?? (0.5, 0.5, 0.5)
         let lab = OKLab.from(r: c.r, g: c.g, b: c.b)
         let chroma = (lab.a * lab.a + lab.b * lab.b).squareRoot()
+        // A neutral Space uses a translucent selection over the panel.
+        if chroma < 0.001 { return dark ? .white.opacity(0.10) : .black.opacity(0.24) }
         let hue = atan2(lab.b, lab.a)
         let L = dark ? 0.60 : 0.885
         // Greys stay grey; anything with a clear hue gets Arc's near-full saturation.
