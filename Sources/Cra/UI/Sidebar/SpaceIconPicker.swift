@@ -422,7 +422,7 @@ private struct AppleIntelligenceSymbolsHeader: View {
         .padding(.horizontal, 4)
         .frame(height: 22)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(asking ? "Apple Intelligence, loading" : "Apple Intelligence")
+        .accessibilityLabel(asking ? L10n.tr("Apple Intelligence, loading") : L10n.tr("Apple Intelligence"))
     }
 }
 
@@ -508,7 +508,7 @@ struct SpaceImageTab: View {
                 }
                 return true
             }
-            Button(current == nil ? "Choose Image…" : "Choose Another…") {
+            Button(current == nil ? L10n.tr("Choose Image…") : L10n.tr("Choose Another…")) {
                 failed = false
                 SpaceIconImage.choose(completion: onPick)
             }
@@ -517,8 +517,8 @@ struct SpaceImageTab: View {
                 Toggle(L10n.tr("Tint with theme"), isOn: Binding(get: { tintOn ?? tinted }, set: { tintOn = $0; onTint($0) }))
                     .toggleStyle(.checkbox).font(.system(size: 12))
             }
-            Text(failed ? "That file isn't a picture Cra can read."
-                 : (tintOn ?? tinted) ? "Drawn in the theme's colour, as the symbols are." : "Shown in full colour when the space is open, faded when it isn't.")
+            Text(failed ? L10n.tr("That file isn't a picture Cra can read.")
+                 : (tintOn ?? tinted) ? L10n.tr("Drawn in the theme's colour, as the symbols are.") : L10n.tr("Shown in full colour when the space is open, faded when it isn't."))
                 .font(.system(size: 11))
                 .foregroundStyle(failed ? Color.red : Color.secondary)
                 .multilineTextAlignment(.center)
