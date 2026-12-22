@@ -3,7 +3,7 @@
 #944   Packages/CraCore/Tests/CraCoreTests/ChromePageAddressTests.swift::chromiumPagesShowAsCra  c664402358f9
 #944   Packages/CraCore/Tests/CraCoreTests/ChromePageAddressTests.swift::typedCraOpensTheChromiumPage  ecb31ea38621
 #944   Packages/CraCore/Tests/CraCoreTests/DeveloperExtensionsListTests.swift::extensionsAreListedByNameWhetherPinnedOrNot  d4a8378c53ec
-#944   Packages/CraCore/Tests/CraCoreTests/DeveloperExtensionsListTests.swift::thePopoverHasArcsMeasures  cdf20ac37c7d
+#944   Packages/CraCore/Tests/CraCoreTests/DeveloperExtensionsListTests.swift::thePopoverHasArcsMeasures  ed6a94faa3fb
 #944   Packages/CraCore/Tests/CraCoreTests/ExtensionPopupFrameTests.swift::onlyThePagesBottomCornersAreCut  f9a87ce84b81
 #944   Packages/CraCore/Tests/CraCoreTests/ExtensionPopupFrameTests.swift::theTitleBarAndLightsAreArcs  578769e93031
 #944   Packages/CraCore/Tests/CraCoreTests/KeywordSpaceTests.swift::aProfileWithoutAChoiceTakesArcsTabOnly  35411c4fe4c7
@@ -33,7 +33,7 @@
 #944   Packages/CraCore/Tests/CraCoreTests/TabTooltipTests.swift::oneTabPerWindowCarriesTheRenameHintOnEveryHover  584dcefb686b
 #944   Tests/Scenarios/command-bar-keyword-space.scenario  50021460a316
 #944   Tests/Scenarios/cra-chrome-pages.scenario  d2f5f436951c
-#944   Tests/Scenarios/developer-extensions.scenario  3039a7527b22
+#944   Tests/Scenarios/developer-extensions.scenario  66377fec5a3a
 #944   Tests/Scenarios/extension-popup-frame.scenario  f19513f358dd
 #944   Tests/Scenarios/peek-badge-hover.scenario  951b7782faf0
 #944   Tests/Scenarios/peek-leave-site.scenario  9fbedc33a5bf
