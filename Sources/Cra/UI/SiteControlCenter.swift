@@ -783,7 +783,11 @@ final class SiteActionButton: SiteHoverView {
     /// The fill, outline and glyph scaled about the button's middle (its layer's sublayers, from the layer's anchor at its corner).
     private func scaleTransform(_ s: CGFloat) -> CATransform3D {
         let mid = CGPoint(x: bounds.midX, y: bounds.midY)
-        return CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(mid.x, mid.y, 0), s, s, 1), -mid.x, -mid.y, 0)
+        // Keep the same edge travel on the wide Portrait button as on a Site Control Center tile.
+        let tileWidth = SiteControlCenterMetrics.tile.width
+        let scaleX = 1 + (s - 1) * tileWidth / max(bounds.width, tileWidth)
+        let centered = CATransform3DMakeTranslation(mid.x, mid.y, 0)
+        return CATransform3DTranslate(CATransform3DScale(centered, scaleX, s, 1), -mid.x, -mid.y, 0)
     }
 
     private func applyScale(animated: Bool) {

@@ -277,6 +277,7 @@ final class PortraitCaptureView: NSView {
                                                       colors: SiteControlCenterColors(dark: SystemAppearance.shared.isDark)) { [weak self] in
         self?.onCapture()
     }
+    private let watermark = PortraitWatermarkButton(frame: L.watermarkSwitch)
     private var dragging = false
 
     init(source: Source) {
@@ -286,6 +287,9 @@ final class PortraitCaptureView: NSView {
         setAccessibilityLabel("Capture in Portrait Mode")
         captureButton.frame = L.button
         addSubview(captureButton)
+        watermark.onClick = { [weak self] in self?.choices.hidesWatermark.toggle() }
+        addSubview(watermark)
+        updateWatermark()
         // A desktop picture can be 6K. Decode only a preview off the main thread.
         if let url = source.wallpaperURL {
             let pixels = Int(L.preview.width * 2)
@@ -310,7 +314,15 @@ final class PortraitCaptureView: NSView {
 
     private var choices: PortraitCapture.Choices {
         get { PortraitCaptureChoices.current }
-        set { PortraitCaptureChoices.current = newValue; needsDisplay = true }
+        set { PortraitCaptureChoices.current = newValue; updateWatermark(); needsDisplay = true }
+    }
+
+    private func updateWatermark() {
+        let c = choices
+        let color = c.background == .website ? source.siteColor : nil
+        let base = PortraitCapture.gradient(for: color ?? PortraitCapture.sliderColor(at: c.colorPosition)).leading
+        let light = c.background != .wallpaper && 0.299 * base.r + 0.587 * base.g + 0.114 * base.b > 0.5
+        watermark.update(hidden: c.hidesWatermark, ink: light ? .black : .white)
     }
 
     private var websiteDot: CGRect { dotRect(x: L.websiteDotX) }
@@ -329,7 +341,6 @@ final class PortraitCaptureView: NSView {
         PortraitCaptureRenderer.draw(source: source, choices: c, canvas: L.preview, page: page, frameWidth: L.previewFrame, rim: 0.5,
                                      outerRadius: 3.5, pageRadius: 2, watermark: nil)
         NSGraphicsContext.restoreGraphicsState()
-        drawWatermarkSwitch(on: !c.hidesWatermark)
         // The site's colour.
         let site = source.siteColor.map(PortraitCaptureRenderer.color) ?? PortraitCaptureRenderer.color(PortraitCapture.sliderColor(at: c.colorPosition))
         drawDot(at: L.websiteDotX, chosen: c.background == .website) { rect in
@@ -350,31 +361,6 @@ final class PortraitCaptureView: NSView {
                 rect.fill()
             }
             NSGraphicsContext.restoreGraphicsState()
-        }
-    }
-
-    private func drawWatermarkSwitch(on: Bool) {
-        let r = L.watermarkSwitch
-        NSColor(white: 1, alpha: 0.14).setFill()
-        NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8).fill()
-        let glyph = r.insetBy(dx: 6, dy: 6)
-        if let url = Bundle.main.url(forResource: "cra-mark-mono", withExtension: "png", subdirectory: "brand"), let mark = NSImage(contentsOf: url) {
-            let white = NSImage(size: glyph.size, flipped: false) { rect in
-                mark.draw(in: rect)
-                NSColor.white.set()
-                rect.fill(using: .sourceAtop)
-                return true
-            }
-            white.draw(in: glyph, from: .zero, operation: .sourceOver, fraction: 0.85, respectFlipped: true, hints: nil)
-        }
-        if !on {
-            NSColor(white: 1, alpha: 0.85).setStroke()
-            let slash = NSBezierPath()
-            slash.move(to: CGPoint(x: glyph.maxX - 1, y: glyph.minY + 1))
-            slash.line(to: CGPoint(x: glyph.minX + 1, y: glyph.maxY - 1))
-            slash.lineWidth = 1.5
-            slash.lineCapStyle = .round
-            slash.stroke()
         }
     }
 
@@ -416,8 +402,6 @@ final class PortraitCaptureView: NSView {
         if sliderHit.contains(p) {
             dragging = true
             pickColor(at: p.x)
-        } else if L.watermarkSwitch.contains(p) {
-            choices.hidesWatermark.toggle()
         } else if websiteDot.contains(p) {
             choices.background = .website
         } else if wallpaperDot.contains(p), source.wallpaper != nil {
@@ -460,15 +444,70 @@ final class PortraitCaptureView: NSView {
     /// Kept on the view: AppKit asks the same elements again and again.
     private lazy var axButtons: [Any] = [
         captureButton,
-        PortraitCaptureAXButton(view: self, rect: L.watermarkSwitch, label: { [weak self] in
-            self?.choices.hidesWatermark == true ? "Show Watermark" : "Hide Watermark"
-        }) { [weak self] in _ = self?.pick("watermark") },
+        watermark,
         PortraitCaptureAXButton(view: self, rect: websiteDot, label: { "Use Website Color" }) { [weak self] in _ = self?.pick("website") },
         PortraitCaptureAXButton(view: self, rect: wallpaperDot, label: { "Use Desktop Wallpaper" }) { [weak self] in _ = self?.pick("wallpaper") },
     ]
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityChildren() -> [Any]? { axButtons }
+}
+
+private final class PortraitWatermarkButton: SiteHoverView {
+    private lazy var tip = ArcTooltipAnchorView.attach(to: self, help: "")
+    private var slashed = false
+    private var ink = NSColor.white
+    private let mark = Bundle.main.url(forResource: "cra-mark-mono", withExtension: "png", subdirectory: "brand").flatMap { NSImage(contentsOf: $0) }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        alphaValue = 0.5
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func update(hidden: Bool, ink: NSColor) {
+        if hidden != slashed { tip.withdrawTip() }
+        slashed = hidden
+        self.ink = ink
+        tip.text = hidden ? "Show Watermark" : "Hide Watermark"
+        setAccessibilityLabel(tip.text)
+        needsDisplay = true
+    }
+
+    override func refresh() {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = ReduceMotion.isOn ? 0 : SiteHoverView.fadeDuration
+            animator().alphaValue = hovered ? 1 : 0.5
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let r = bounds
+        ink.withAlphaComponent(0.28).setFill()
+        NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8).fill()
+        let glyph = r.insetBy(dx: 6, dy: 6)
+        if let mark {
+            let tinted = NSImage(size: glyph.size, flipped: false) { [ink] rect in
+                mark.draw(in: rect)
+                ink.set()
+                rect.fill(using: .sourceAtop)
+                return true
+            }
+            tinted.draw(in: glyph, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        if slashed {
+            ink.setStroke()
+            let slash = NSBezierPath()
+            slash.move(to: CGPoint(x: glyph.maxX - 1, y: glyph.minY + 1))
+            slash.line(to: CGPoint(x: glyph.minX + 1, y: glyph.maxY - 1))
+            slash.lineWidth = 1.5
+            slash.lineCapStyle = .round
+            slash.stroke()
+        }
+    }
 }
 
 private final class PortraitCaptureAXButton: NSAccessibilityElement {
