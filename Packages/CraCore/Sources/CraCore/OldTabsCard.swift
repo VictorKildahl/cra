@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Settings ▸ Profiles ▸ "Ask to clean up tabs", one per profile under Archive tabs after: how long Not Now hides the
@@ -12,9 +13,9 @@ public enum CleanUpTabsAsk: String, CaseIterable, Identifiable, Sendable {
 
     public var label: String {
         switch self {
-        case .onceADay: "Once a day"
-        case .onceAWeek: "Once a week"
-        case .never: "Never"
+        case .onceADay: L10n.tr("Once a day")
+        case .onceAWeek: L10n.tr("Once a week")
+        case .never: L10n.tr("Never")
         }
     }
 
@@ -117,9 +118,10 @@ public enum OldTabsCard {
             self.offersDontAskAgain = offersDontAskAgain
         }
 
-        /// It shows from 10 tabs, so the count is never one.
-        public var title: String { "\(tabs.count) tabs haven’t been touched in a while" }
-        public static let message = "Cra can archive them for you. You can always reopen them from the Archive menu."
+        /// It shows from 10 tabs, so the count is never one; the plural form is there for a language that counts
+        /// differently (resources/l10n/en.lproj/Localizable.stringsdict).
+        public var title: String { L10n.plural("%lld tabs haven’t been touched in a while", one: "%lld tab hasn’t been touched in a while", tabs.count) }
+        public static var message: String { L10n.tr("Cra can archive them for you. You can always reopen them from the Archive menu.") }
     }
 
     /// The card for one Space, or nil. `today` is the Space's Today tabs (asked for only when the card may show), and a tab
@@ -135,6 +137,33 @@ public enum OldTabsCard {
         guard old.count >= minimumTabs else { return nil }
         return Card(spaceID: spaceID, tabs: old, due: due, offersDontAskAgain: answered?.declined == true)
     }
+
+    /// Whether a row of the card stacks, one item under the other, instead of sitting side by side in `width` with `gap`
+    /// between the items. `needs` is what each item asks for: its measured text and the room it keeps either side, never
+    /// an English string, so a longer translation stacks where English fits. `even` shares the row evenly between the
+    /// items, as the two buttons do, so the widest text decides for both of them; the links each take their own width.
+    /// At the default 228 pt sidebar a button's half of the row is 93 pt and "Clean Up Once" asks for 107, and at the
+    /// narrowest 164 pt (SidebarWidth.minimum) the two links ask for 169 of the card's 148 (#2362).
+    public static func stacks(needs: [Double], width: Double, gap: Double, even: Bool) -> Bool {
+        guard needs.count > 1, let widest = needs.max() else { return false }
+        let gaps = gap * Double(needs.count - 1)
+        return (even ? widest * Double(needs.count) : needs.reduce(0, +)) + gaps > width
+    }
+
+    /// The faint fill under a plain button of the card, as a share of white on a dark Space or of the text's ink on a
+    /// light one, at rest and under the pointer. Arc draws no such card, so this is Cra's approved mockup rather than a
+    /// Design token (docs/design-system.md).
+    public static func plainButtonFill(dark: Bool, hovering: Bool) -> CGFloat {
+        switch (dark, hovering) {
+        case (true, false): 0.13
+        case (true, true): 0.19
+        case (false, false): 0.08
+        case (false, true): 0.13
+        }
+    }
+
+    /// The corner of a button on the card, from the same mockup.
+    public static let buttonCorner: CGFloat = 7
 
     /// How many of `count` icons a row of `width` shows, each `step` wide with its gap: all when they fit, otherwise as
     /// many as leave room for the "+N" label of `moreWidth` after them.

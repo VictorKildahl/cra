@@ -144,12 +144,13 @@ struct ProfilesPane: View {
                     SettingsCardDivider()
                     SettingsCardRow {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Ask to clean up tabs").font(.system(size: 13))
-                            Text("A card in the sidebar, when 10 tabs of a Space are a day old")
-                                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            Text(L10n.tr("Ask to clean up tabs")).font(.system(size: Design.TypeSize.body))
+                            Text(L10n.tr("A card in the sidebar, when 10 tabs of a Space are a day old"))
+                                .font(.system(size: Design.TypeSize.caption)).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     } trailing: {
-                        Picker("Ask to clean up tabs", selection: ask) {
+                        Picker(L10n.tr("Ask to clean up tabs"), selection: ask) {
                             Text(CleanUpTabsAsk.onceADay.label).tag(CleanUpTabsAsk.onceADay)
                             Text(CleanUpTabsAsk.onceAWeek.label).tag(CleanUpTabsAsk.onceAWeek)
                             Divider()

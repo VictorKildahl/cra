@@ -126,7 +126,8 @@ final class UpdateBannerView: NSView {
     private func oldTabsCard(_ old: OldTabsCard.Card, icons: [OldTabsCardView.Icon]) -> OldTabsCardView {
         let v = OldTabsCardView(card: old, icons: icons)
         v.onAnswer = { [weak self] in self?.answer($0, old) }
-        if let sidebar { CraLog.note("old tabs card: asks in \(sidebar.store.space(old.spaceID)?.title ?? "?"), \(old.tabs.count) tabs") }
+        // The Space's name stays out of cra.log, which people attach to a report (#2362): the number of tabs is enough.
+        CraLog.note("old tabs card: asks, \(old.tabs.count) tabs")
         return v
     }
 
@@ -178,7 +179,7 @@ final class UpdateBannerView: NSView {
     private func answer(_ answer: OldTabsCard.Answer, _ old: OldTabsCard.Card) {
         guard let store = sidebar?.store else { return }
         let archived = store.answerOldTabsCard(answer, space: old.spaceID)
-        CraLog.note("old tabs card: \(answer.rawValue) in \(store.space(old.spaceID)?.title ?? "?"), \(archived) tabs archived")
+        CraLog.note("old tabs card: \(answer.rawValue), \(archived) tabs archived")
     }
 
     /// For cra://debug?oldTabsCard: the card for old tabs this banner shows, as "12 tabs, dontAskAgain=no, icons=10+2,
@@ -291,8 +292,9 @@ struct BannerPalette {
         hoverIcon = dark ? hsb(s * 0.4, 1) : hsb(s * 1.28, v * 0.78)
         heart = dark ? hsb(s * 0.5, 0.95, 0.45) : hsb(s * 0.735, v, 0.6)
         tile = dark ? NSColor.white.withAlphaComponent(0.03) : NSColor.black.withAlphaComponent(0.015)
-        buttonFill = dark ? white.withAlphaComponent(0.13) : ink.withAlphaComponent(0.08)
-        buttonHoverFill = dark ? white.withAlphaComponent(0.19) : ink.withAlphaComponent(0.13)
+        // The card for old tabs' own fills, from its mockup: Arc has no such card, so they are not a Design token.
+        buttonFill = (dark ? white : ink).withAlphaComponent(OldTabsCard.plainButtonFill(dark: dark, hovering: false))
+        buttonHoverFill = (dark ? white : ink).withAlphaComponent(OldTabsCard.plainButtonFill(dark: dark, hovering: true))
         mainFill = dark ? hsb(s * 0.3, 0.93) : ink
         mainText = dark ? ink : white
     }
@@ -743,8 +745,9 @@ final class SharingCard: BannerCard {
 
 /// The card for old tabs (OldTabsCard), after Dia's: "24 tabs haven't been touched in a while", the icons of their sites
 /// with "+N" for the rest, a line on what Clean Up does, Clean Up Once beside Clean Up Daily (the main one), and Not Now
-/// under them, with Don't Ask Again beside it on a card that came back. The ✕ is Not Now. No Esc or Return: the keys stay
-/// with the page. Measured from the approved mockup: 10 pt in, a 13 pt semibold title on up to two lines, 16 pt icons 5 pt
+/// under them, with Don't Ask Again beside it on a card that came back. A row whose text does not fit side by side stands
+/// one above the other instead, and the card's height counts that (#2362). The ✕ is Not Now. No Esc or Return: the keys
+/// stay with the page. Measured from the approved mockup: 10 pt in, a 13 pt semibold title, 16 pt icons 5 pt
 /// apart, an 11 pt line, 28 pt buttons 6 pt apart, and the links 11.5 pt under them. The icons are drawn as the tab rows
 /// draw them, and follow the favicon cache: the same picture as the tab's row, a one-colour glyph turned light on a dark
 /// Space, Arc's grey square while there is none (#2206).
@@ -758,14 +761,16 @@ final class OldTabsCardView: BannerCard {
     private let icons: [SidebarFaviconView]
     private var looks: [Icon]
     private let more = NSTextField.sidebarLabel(size: 11, weight: .semibold)
-    private let once = BannerButton(title: "Clean Up Once", style: .plain)
-    private let daily = BannerButton(title: "Clean Up Daily", style: .main)
-    private let notNow = BannerButton(title: "Not Now", style: .link)
+    private let once = BannerButton(title: L10n.tr("Clean Up Once"), style: .plain)
+    private let daily = BannerButton(title: L10n.tr("Clean Up Daily"), style: .main)
+    private let notNow = BannerButton(title: L10n.tr("Not Now"), style: .link)
     private let dontAsk: BannerButton?
     private var iconsShown = 0
 
     private static let pad: CGFloat = 10, iconSide: CGFloat = 16, iconGap: CGFloat = 5
     private static let buttonHeight: CGFloat = 28, buttonGap: CGFloat = 6, linkHeight: CGFloat = 16
+    /// Between two links side by side, and between two stacked under each other.
+    private static let linkGapAcross: CGFloat = 8, linkGap: CGFloat = 2
     /// The most icons the card takes, more than any sidebar is wide enough for.
     static let iconLimit = 30
 
@@ -784,11 +789,12 @@ final class OldTabsCardView: BannerCard {
             v.blank = .square
             return v
         }
-        dontAsk = card.offersDontAskAgain ? BannerButton(title: "Don’t Ask Again", style: .link) : nil
+        dontAsk = card.offersDontAskAgain ? BannerButton(title: L10n.tr("Don’t Ask Again"), style: .link) : nil
         super.init(frame: .zero)
         title.stringValue = card.title
         message.stringValue = OldTabsCard.Card.message
-        for (label, lines) in [(title, 2), (message, 3)] {
+        // At the narrowest sidebar, 164 pt, the title needs three lines and the line under the icons four (#2362).
+        for (label, lines) in [(title, 3), (message, 4)] {
             label.usesSingleLineMode = false
             label.maximumNumberOfLines = lines
             label.lineBreakMode = .byWordWrapping
@@ -873,23 +879,50 @@ final class OldTabsCardView: BannerCard {
         let mh = Self.textHeight(message, width: mw)
         if setting { message.frame = NSRect(x: pad - inset, y: y, width: mw + 2 * inset, height: mh) }
         y += mh + 10
+        // Clean Up Once beside Clean Up Daily while both titles fit half the row, otherwise one above the other, each as
+        // wide as the row; the links the same way (OldTabsCard.stacks). A translation is longer than the English, and at
+        // 164 pt nothing fits beside anything.
+        let row = max(0, w - 2 * pad), stacked = stacking(width: w)
         if setting {
-            let bw = max(0, (w - 2 * pad - Self.buttonGap) / 2)
-            once.frame = NSRect(x: pad, y: y, width: bw, height: Self.buttonHeight)
-            daily.frame = NSRect(x: w - pad - bw, y: y, width: bw, height: Self.buttonHeight)
-        }
-        y += Self.buttonHeight + 7
-        if setting {
-            // Not Now centred under the buttons, with Don't Ask Again beside it on a card that came back.
-            let links = [notNow] + (dontAsk.map { [$0] } ?? [])
-            let gap: CGFloat = 8
-            var x = (w - links.map(\.fittingWidth).reduce(0, +) - gap * CGFloat(links.count - 1)) / 2
-            for l in links {
-                l.frame = NSRect(x: x, y: y, width: l.fittingWidth, height: Self.linkHeight)
-                x += l.fittingWidth + gap
+            if stacked.buttons {
+                for (i, b) in [once, daily].enumerated() {
+                    b.frame = NSRect(x: pad, y: y + CGFloat(i) * (Self.buttonHeight + Self.buttonGap), width: row, height: Self.buttonHeight)
+                }
+            } else {
+                let bw = max(0, (row - Self.buttonGap) / 2)
+                once.frame = NSRect(x: pad, y: y, width: bw, height: Self.buttonHeight)
+                daily.frame = NSRect(x: w - pad - bw, y: y, width: bw, height: Self.buttonHeight)
             }
         }
-        return y + Self.linkHeight + 10
+        y += Self.buttonHeight * (stacked.buttons ? 2 : 1) + (stacked.buttons ? Self.buttonGap : 0) + 7
+        let links = [notNow] + (dontAsk.map { [$0] } ?? [])
+        if setting {
+            // Not Now centred under the buttons, with Don't Ask Again beside it on a card that came back, or under it.
+            if stacked.links {
+                for (i, l) in links.enumerated() {
+                    l.frame = NSRect(x: (w - l.fittingWidth) / 2, y: y + CGFloat(i) * (Self.linkHeight + Self.linkGap),
+                                     width: l.fittingWidth, height: Self.linkHeight)
+                }
+            } else {
+                var x = (w - links.map(\.fittingWidth).reduce(0, +) - Self.linkGapAcross * CGFloat(links.count - 1)) / 2
+                for l in links {
+                    l.frame = NSRect(x: x, y: y, width: l.fittingWidth, height: Self.linkHeight)
+                    x += l.fittingWidth + Self.linkGapAcross
+                }
+            }
+        }
+        let rows = stacked.links ? CGFloat(links.count) : 1
+        return y + rows * Self.linkHeight + (rows - 1) * Self.linkGap + 10
+    }
+
+    /// Whether the buttons, and the links, stand one above the other on a card `width` wide (OldTabsCard.stacks): what
+    /// each of them asks for is its own text, so a longer translation stacks where the English fits.
+    private func stacking(width w: CGFloat) -> (buttons: Bool, links: Bool) {
+        let links = [notNow] + (dontAsk.map { [$0] } ?? [])
+        return (OldTabsCard.stacks(needs: [once, daily].map { Double($0.fittingWidth) }, width: Double(max(0, w - 2 * Self.pad)),
+                                   gap: Double(Self.buttonGap), even: true),
+                OldTabsCard.stacks(needs: links.map { Double($0.fittingWidth) }, width: Double(w),
+                                   gap: Double(Self.linkGapAcross), even: false))
     }
 
     /// As many icons as fit beside "+N" (OldTabsCard.iconsShown), 3 pt before the label.
@@ -920,12 +953,14 @@ final class OldTabsCardView: BannerCard {
     }
 
     /// "text=whole" when the title and the line under the icons each have the height their cell needs to draw every line,
-    /// "text=cut" when one would lose a line.
+    /// "text=cut" when one would lose a line; then what the row of buttons and the row of links do at this width,
+    /// "buttons=stacked, links=side", so a scenario can read the narrow sidebar's layout (#2362).
     var debugText: String {
         let whole = [title, message].allSatisfy { label in
             label.frame.height >= ceil(label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: label.frame.width, height: 10_000)).height ?? 0)
         }
-        return "text=\(whole ? "whole" : "cut")"
+        let stacked = stacking(width: bounds.width)
+        return "text=\(whole ? "whole" : "cut"), buttons=\(stacked.buttons ? "stacked" : "side"), links=\(stacked.links ? "stacked" : "side")"
     }
 
     override func mouseUp(with event: NSEvent) { _ = handleClose(event) }
@@ -946,7 +981,7 @@ final class BannerButton: NSView {
         label = NSTextField.sidebarLabel(size: style == .link ? 11.5 : 12.5, weight: style == .link ? .medium : .semibold)
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 7
+        layer?.cornerRadius = OldTabsCard.buttonCorner
         layer?.cornerCurve = .continuous
         label.stringValue = title
         label.alignment = .center
@@ -960,8 +995,10 @@ final class BannerButton: NSView {
 
     override var isFlipped: Bool { true }
 
-    /// The width a link takes: its text and a little room either side.
-    var fittingWidth: CGFloat { ceil(label.attributedStringValue.size().width) + 2 * SidebarText.inset + 8 }
+    /// The width the whole title takes: its text, the inset the field keeps and the room either side — 4 pt for a link,
+    /// as before, and 6 for a button, so a title that fills its half of a row to the point stacks instead of touching
+    /// the button's edges (#2362). The card asks for it before it lays the row out (OldTabsCardView.stacking).
+    var fittingWidth: CGFloat { ceil(label.attributedStringValue.size().width) + 2 * (SidebarText.inset + (style == .link ? 4 : 6)) }
 
     func apply(_ p: BannerPalette) {
         palette = p

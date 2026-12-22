@@ -147,6 +147,35 @@ struct OldTabsCardTests {
         #expect(UsageStats.unreportedSettings.isSuperset(of: ["askToCleanUpTabs", "oldTabsCardAnswers"]))
     }
 
+    /// The buttons sit side by side while both titles fit half the row, the links while each fits its own width;
+    /// otherwise each row stands one above the other (#2362). At the sizes the card draws them, the English titles ask
+    /// for 107 pt ("Clean Up Once") and 105 ("Clean Up Daily"), and the links for 60 ("Not Now") and 101 ("Don't Ask
+    /// Again"). At the default 228 pt sidebar the card is 212 wide and the button row 192, so the buttons stack; at the
+    /// narrowest 164 (SidebarWidth.minimum) the card is 148 and the links stack as well.
+    @Test(arguments: [
+        // The two buttons, which share the row evenly: the wider title decides for both.
+        ([107.0, 105.0], 192.0, 6.0, true, true), ([107.0, 105.0], 128.0, 6.0, true, true),
+        ([107.0, 105.0], 220.0, 6.0, true, false), ([107.0, 105.0], 219.0, 6.0, true, true),
+        // A shorter pair of titles, as a sidebar one point wider than the row they need: they fit.
+        ([60.0, 60.0], 126.0, 6.0, true, false),
+        // The two links, each as wide as its own text: 60 and 101 with 8 between them need 169.
+        ([60.0, 101.0], 212.0, 8.0, false, false), ([60.0, 101.0], 148.0, 8.0, false, true),
+        ([60.0, 101.0], 169.0, 8.0, false, false), ([60.0, 101.0], 168.0, 8.0, false, true),
+        // A first card has one link and nothing to stack it with.
+        ([60.0], 20.0, 8.0, false, false), ([], 20.0, 8.0, false, false),
+    ])
+    func aRowStacksWhenItsTextDoesNotFitSideBySide(needs: [Double], width: Double, gap: Double, even: Bool, stacks: Bool) {
+        #expect(OldTabsCard.stacks(needs: needs, width: width, gap: gap, even: even) == stacks)
+    }
+
+    /// The rule reads the measured text, not an English string, so a row stacks on a sidebar where the English fits
+    /// once a translation of the same two titles asks for more.
+    @Test func aLongerTranslationStacksWhereEnglishFits() {
+        let english = [107.0, 105.0], translated = [138.0, 151.0]
+        #expect(!OldTabsCard.stacks(needs: english, width: 240, gap: 6, even: true))
+        #expect(OldTabsCard.stacks(needs: translated, width: 240, gap: 6, even: true))
+    }
+
     @Test(arguments: [
         // 24 icons 21 pt apart in 254 pt: as many as leave room for "+14" after them.
         (24, 254.0, 10),
