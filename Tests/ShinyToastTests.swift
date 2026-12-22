@@ -338,7 +338,11 @@ enum ShinyToastTests {
         ceil((text as NSString).size(withAttributes: [.font: ShinyToast.font]).width)
     }
 
+    /// What isn't so yet gets up to 5 s to come true: a toast leaves its window when Core Animation says its fade ended,
+    /// which on a busy CI runner took longer than the 0.4 s the tests wait.
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
+        let end = Date().addingTimeInterval(5)
+        while !condition(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
         guard condition() else { fatalError(message) }
         checks += 1
     }
