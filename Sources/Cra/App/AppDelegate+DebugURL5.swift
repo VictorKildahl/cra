@@ -1501,6 +1501,13 @@ extension AppDelegate {
             CraLog.note("tooltip \(label): shown=\(ArcTooltipController.shared.debugShown ? 1 : 0) pointing=\(ArcTooltipController.shared.debugPointing)")
             return true
         }
+        // tooltipKeys=<label>: the shown tip's key caps, the pressed ones in brackets, and whether its control may show it
+        // again; tooltipLeave=1: the pointer leaves that control (#2154).
+        if let label = dict["tooltipKeys"] {
+            CraLog.note("tooltip keys \(label): \(ArcTooltipController.shared.debugKeys)")
+            return true
+        }
+        if dict["tooltipLeave"] == "1" { ArcTooltipController.shared.debugLeave(); return true }
         // tooltipOutline=<label>: whether the shown tip's pointed outline covers all of it ("fits"), or its size
         // against the tip's; "none" for a tip with every corner round.
         if let label = dict["tooltipOutline"] {
