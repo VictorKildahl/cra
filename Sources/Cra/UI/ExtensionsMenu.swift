@@ -270,10 +270,10 @@ final class ExtensionsMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
         runAction(id: id)
     }
 
-    /// Dia runs the extension's toolbar action on the current tab (Chrome's popup, hung
-    /// under the toolbar's right end); see MainWindowController.runExtensionAction.
+    /// The extension's toolbar action on the current tab. No button was pressed, so its popup opens at the window's top
+    /// left, as Arc's does from this menu (measured in 1.178, #2434), not under the toolbar's right end, far from the menu.
     func runAction(id: String) {
-        app.main.runExtensionAction(id)
+        app.main.runExtensionAction(id, withoutButton: true)
     }
 
     @objc private func addExtension() { openTab("https://chromewebstore.google.com/category/extensions") }

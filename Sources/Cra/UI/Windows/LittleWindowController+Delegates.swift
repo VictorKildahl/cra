@@ -59,6 +59,7 @@ extension LittleWindowController {
 
     func windowWillClose(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
+        if sizeSettles != nil { rememberSize() }  // closed right after it was tiled
         fullScreenHost = nil  // closed in its video's full screen, macOS can still report it leaving: it stays closed
         handBackFocus()  // closes that skip windowShouldClose: the page's own window.close()
         browser?.endCaptureFreeze()
@@ -192,13 +193,36 @@ extension LittleWindowController {
         if popup != nil { closePopup() }
         // A toast that stays (the slow-response notice) keeps to the top right.
         if let content = window.contentView { toast.follow(page: content.convert(content.bounds, to: nil), in: window) }
+        guard !window.inLiveResize else { return }
+        // A window manager, macOS' tiling or the green button: once the size has stopped changing (#2430).
+        sizeSettles?.cancel()
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.rememberSize() } }
+        sizeSettles = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
 
-    /// Only a drag by the user sets the remembered size, not placement clamping
-    /// or the open animation.
     func windowDidEndLiveResize(_ notification: Notification) {
-        guard let window, (notification.object as? NSWindow) === window, !window.styleMask.contains(.fullScreen) else { return }
-        store.prefs.littleWindowSize = NSStringFromSize(window.frame.size)
+        guard (notification.object as? NSWindow) === window else { return }
+        rememberSize()
+    }
+
+    /// The size the window has now is Cra's own: not one to remember.
+    func notePlacedSize() {
+        placedSize = window?.frame.size
+        placedDisplays = NSScreen.screens.map(\.frame)
+    }
+
+    /// The next Little Window opens at the size the person gave this one, however they gave it.
+    func rememberSize() {
+        sizeSettles?.cancel()
+        sizeSettles = nil
+        guard !isPeek, !isCard, !pageFullscreen, let window, let placedSize, !window.styleMask.contains(.fullScreen) else { return }
+        let size = window.frame.size
+        let displaysChanged = NSScreen.screens.map(\.frame) != placedDisplays
+        if LittleWindowPlacement.remembers(size, placed: placedSize, displaysChanged: displaysChanged) {
+            store.prefs.littleWindowSize = NSStringFromSize(size)
+        }
+        notePlacedSize()
     }
 
     func windowWillStartLiveResize(_ notification: Notification) {
