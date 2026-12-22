@@ -2254,7 +2254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// A space a link from outside may name (cra://open, an Air Traffic Control Little Window):
     /// one that exists and isn't incognito, else nil, the space in use.
-    private func openableSpace(_ id: UUID?) -> UUID? {
+    func openableSpace(_ id: UUID?) -> UUID? {
         id.flatMap { store.space($0) != nil && !store.isIncognito(space: $0) ? $0 : nil }
     }
 

@@ -99,6 +99,13 @@ extension AppSettings {
         guard case .space(let id)? = linkRoutes.first(where: { $0.matches(url) })?.destination else { return nil }
         return id
     }
+
+    /// Where Library ▸ Archived Tabs ▸ Restore brings a page back, as in Arc (#2320): the space or the Little Window its
+    /// first matching route names. Nil is where it was closed: no match (the default never applies), or Most Recent Space.
+    public func destination(forRestoredURL url: String) -> LinkDestination? {
+        guard let route = linkRoutes.first(where: { $0.matches(url) })?.destination, route != .mostRecentSpace else { return nil }
+        return route
+    }
 }
 
 /// Arc's Peek opens links "to other sites": the registrable domain differs, so a link from
