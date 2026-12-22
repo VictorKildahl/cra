@@ -6,24 +6,16 @@ public enum PictureInPictureRequest {
     /// The engine the page runs in. They treat a video's `disablePictureInPicture` differently.
     public enum Engine: Equatable, Sendable { case chromium, webKit }
 
-    /// Whether the ask takes a video its page made with `disablePictureInPicture`.
-    ///
-    /// Netflix's player makes its video that way (`disablePictureInPicture` defaults to true in
-    /// its player script, cadmium-playercore 6.0065), so Cra found no video there and did
-    /// nothing. WebKit doesn't hold a request to the attribute: on macOS 27 both
-    /// `requestPictureInPicture()` and `webkitSetPresentationMode` open such a video, which is
-    /// how Safari's own Enter Picture in Picture takes Netflix's. Arc's player works on Netflix
-    /// too; its `arc::WebContents::MediaSession::PiPController` suggests it asks Chromium's media
-    /// session, not the page (read from the class's name, not traced).
-    ///
-    /// - A WebKit page: taken, for the user's ask (View ▸ Picture in Picture, the sidebar
-    ///   player's button) and as its tab is left, like any other video. The Site Control Center
-    ///   still turns leaving-the-tab off for a site.
-    /// - A Chromium page: never. Chromium answers a request for such a video with
-    ///   InvalidStateError, so Cra doesn't ask.
-    public static func takesOptedOutVideo(engine: Engine) -> Bool {
-        engine == .webKit
-    }
+    // A video its page made with `disablePictureInPicture` is taken like any other, for the user's ask (View ▸ Picture
+    // in Picture, the sidebar player's button) and as its tab is left; the Site Control Center still turns leaving the
+    // tab off for a site. Arc floats such a video too (#2320). Netflix's player makes its video that way
+    // (`disablePictureInPicture` defaults to true in its player script, cadmium-playercore 6.0065), so Cra found no
+    // video there and did nothing (#585).
+    //
+    // - A WebKit page: asked as it is. On macOS 27 both `requestPictureInPicture()` and `webkitSetPresentationMode`
+    //   open such a video, which is how Safari's own Enter Picture in Picture takes Netflix's.
+    // - A Chromium page: Chromium answers a request for such a video with InvalidStateError, so the flag comes off for
+    //   the request and goes back on when the video is home, or at once when the page refuses.
 
     /// The expression that looks for the page's video and, with `request`, asks it for Picture
     /// in Picture. It answers "ok" (the video is in Picture in Picture), "video" (there is one to
@@ -35,8 +27,7 @@ public enum PictureInPictureRequest {
     /// A WebKit that does refuse an opted-out video is asked again through WebKit's own
     /// presentation mode, the call Safari's menu ends in.
     public static func script(engine: Engine, automatic: Bool, request: Bool) -> String {
-        let optedOut = takesOptedOutVideo(engine: engine)
-        let refused = optedOut
+        let refused = engine == .webKit
             ? """
             e => {
                 if (v.disablePictureInPicture && v.webkitSupportsPresentationMode && v.webkitSupportsPresentationMode('picture-in-picture')) {
@@ -47,15 +38,26 @@ public enum PictureInPictureRequest {
               }
             """
             : "e => e.name + ': ' + e.message"
+        let ask = engine == .webKit
+            ? "v.requestPictureInPicture()"
+            : """
+            (() => {
+                if (!v.disablePictureInPicture) return v.requestPictureInPicture();
+                const optOut = () => { v.disablePictureInPicture = true; };
+                v.disablePictureInPicture = false;
+                v.addEventListener('leavepictureinpicture', optOut, { once: true });
+                return v.requestPictureInPicture().catch(e => { v.removeEventListener('leavepictureinpicture', optOut); optOut(); throw e; });
+              })()
+            """
         return """
         ((auto, request) => {
           if (document.pictureInPictureElement) return 'ok';
           const area = v => { const r = v.getBoundingClientRect(); return r.width * r.height; };
-          const v = [...document.querySelectorAll('video')].filter(v => (\(optedOut) || !v.disablePictureInPicture) && v.readyState >= 1)
+          const v = [...document.querySelectorAll('video')].filter(v => v.readyState >= 1)
             .filter(v => !auto || (!v.paused && !v.ended && !v.muted && v.volume > 0 && v.videoWidth > 0 && area(v) >= 20000))
             .sort((a, b) => ((b.paused ? 0 : 1) - (a.paused ? 0 : 1)) || (area(b) - area(a)))[0];
           if (!v) return 'none';
-          return request ? v.requestPictureInPicture().then(() => 'ok', \(refused)) : 'video';
+          return request ? \(ask).then(() => 'ok', \(refused)) : 'video';
         })(\(automatic), \(request))
         """
     }
