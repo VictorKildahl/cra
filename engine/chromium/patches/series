@@ -114,6 +114,7 @@ cra-returning-page-loads-fresh.patch
 cra-adaptive-dark-mode.patch
 cra-tabs-shown-index.patch
 cra-secure-input-field-blur.patch
+cra-password-dead-keys.patch
 cra-accessibility-selection-no-node.patch
 cra-helper-framework-gone.patch
 cra-feature-observer-after-performance-manager.patch
@@ -124,3 +125,6 @@ cra-dark-websites-background-threshold.patch
 cra-test-pasteboard.patch
 cra-extension-tab-group-maker.patch
 cra-page-picture.patch
+extension-loaded-again.patch
+copy-session-storage.patch
+cra-remote-debugging.patch

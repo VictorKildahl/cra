@@ -21,14 +21,14 @@ struct FolderIconPickTests {
     }
 
     /// Arc's 24 folder glyphs first, in Arc's order, then the space picker's symbols, so a folder can wear its
-    /// space's icon. The three the space picker draws as Arc's own artwork (planet, pizza, skull) are left out: on a
+    /// space's icon. Those the space picker draws as Arc's own artwork (planet, pizza, skull, shapes) are left out: on a
     /// folder they would be the SF Symbol, not what the space shows.
     @Test func suggestionsAreArcsFolderGlyphsThenTheSpacePickers() {
         let suggestions = FolderIconPick.pickerSuggestions
         #expect(Array(suggestions.prefix(24)) == FolderSymbol.allCases.map { FolderIconPick.arc($0).pickerID })
         let rest = Array(suggestions.dropFirst(24))
         #expect(rest == SpaceIcon.pickerSymbols.filter { ArcSpaceIcon.ionicon(forSymbol: $0) == nil })
-        #expect(rest.count == SpaceIcon.pickerSymbols.count - 3)
+        #expect(rest.count == SpaceIcon.pickerSymbols.count - ArcSpaceIcon.ioniconStandIns.count)
         #expect(Set(suggestions).count == suggestions.count)
         #expect(suggestions.allSatisfy { FolderIconPick(pickerID: $0) != nil })
     }

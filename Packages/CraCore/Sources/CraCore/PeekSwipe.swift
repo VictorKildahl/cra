@@ -27,20 +27,27 @@ import Foundation
 /// lost to the right and 0.90 of the width gained to the left; the rest (the grow, the settle in ~0.17 s, the
 /// buttons under the card, the close into the link) as above. The card follows that recording; the buttons keep
 /// the reporter's, which the second recording couldn't measure cleanly.
-/// How far the fingers travel for the whole shrink isn't in a recording; Cra takes `fullTravel`, and a close
-/// at `closeTravel`, Little Arc's address-bar swipe distance (LittleBarSwipe, #495).
+/// How far the fingers travel for it, when it closes and the haptic are Arc's own (Arc 1.177.0's swipe handler and card
+/// layout, read by Aawegg on #1826): the card is tugged 0.06 pt per point of finger travel, moves by the tug and
+/// scales by 1 − 0.001 × the tug, linearly, with no stop; the trackpad taps once as the travel crosses 152 pt moving
+/// right; let go, it closes moving right (over 50 pt/s) past 75 pt, or still (under 50 pt/s) past 152 pt. The
+/// recordings agree: × 0.964 is 600 pt of travel, and the tug is 0.89 of the width a 1118 pt card loses (0.91 / 0.90
+/// measured).
 public struct PeekSwipe: Sendable {
-    /// Finger travel (points) used to scale gesture progress.
-    public static let fullTravel: CGFloat = 100
-    /// Finger travel to the right a swipe needs when it ends to close the Peek.
-    public static let closeTravel: CGFloat = LittleBarSwipe.distance
-    /// The card's scale at progress 1 and at −1 (a long swipe goes further: `progress`).
-    public static let shrunkScale: CGFloat = 0.964
-    public static let grownScale: CGFloat = 1.036
-    /// How far the card's centre moves for the width it loses (to the right) or gains (to the left).
-    public static let shrinkShift: CGFloat = 0.91
-    public static let growShift: CGFloat = 0.90
-    /// How far the button column moves the other way, for the card's width change.
+    /// Points the card is pulled for each point of finger travel (Arc's `contentTugAmount`, × 0.06).
+    public static let tugPerPoint: CGFloat = 0.06
+    /// The card's scale lost per point of tug.
+    public static let scalePerTug: CGFloat = 0.001
+    /// Finger speed (points a second) above which the fingers are moving, one way or the other.
+    public static let flickSpeed: CGFloat = 50
+    /// Travel to the right a swipe needs when it ends moving right to close the Peek.
+    public static let flickCloseTravel: CGFloat = 75
+    /// Travel to the right a swipe needs when it ends still to close the Peek; crossing it moving right taps the
+    /// trackpad.
+    public static let closeTravel: CGFloat = 152
+    /// How far back the fingers' speed is read.
+    public static let speedWindow: Double = 0.1
+    /// How far the button column moves the other way, for the card's width change (the reporter's recording).
     public static let columnShrinkShift: CGFloat = 0.64
     public static let columnGrowShift: CGFloat = 0.78
     /// The way back when the swipe doesn't close it.
@@ -74,41 +81,40 @@ public struct PeekSwipe: Sendable {
 
     public init() {}
 
-    /// Where the card stops following the fingers one for one and starts to resist (progress).
-    public static let resistanceStart = 0.8
-    /// How much further it can go past `resistanceStart` however far the fingers travel (progress): it nears
-    /// 1.6, × 0.942 or × 1.058, and never gets there.
-    public static let resistanceRoom = 0.8
-
-    /// 0 at rest, 1 at `shrunkScale` and −1 at `grownScale`, and beyond them as the fingers go on.
-    ///
-    /// One for one up to `resistanceStart`, then the card keeps following with growing resistance, each point of
-    /// travel moving it less than the one before, as in Arc: giladgd's second recording of Arc (#944, #1728,
-    /// 15 Dec 2026, 1 px per pt) has a 1231 pt card down to 1172 pt (× 0.953, progress 1.3) with the fingers still
-    /// on the trackpad and up to 1293 (× 1.050, −1.4) swung back. Cra used to stop near 1 after about 100 pt.
-    public var progress: Double {
-        let raw = Double(travelX / Self.fullTravel)
-        let magnitude = abs(raw)
-        let excess = max(0, magnitude - Self.resistanceStart)
-        let room = Self.resistanceRoom
-        let resisted = min(magnitude, Self.resistanceStart) + room * excess / (room + excess)
-        return raw < 0 ? -resisted : resisted
-    }
+    /// How far the card is pulled (points, + to the right): 0.06 of the fingers' travel.
+    public var tug: CGFloat { travelX * Self.tugPerPoint }
+    /// The last move crossed `closeTravel` moving right: the trackpad taps.
+    public private(set) var crossedClose = false
+    /// The way the fingers last went faster than `flickSpeed`: +1 right, −1 left, 0 not yet.
+    public private(set) var direction = 0
+    /// Recent travel and when (seconds), for the fingers' speed.
+    private var samples: [(time: Double, x: CGFloat)] = []
 
     /// Two fingers touched (the scroll's `.mayBegin` or `.began`).
     public mutating func begin() {
         state = .undecided
         travelX = 0
         travelY = 0
+        crossedClose = false
+        direction = 0
+        samples = []
     }
 
-    /// One scroll event. `inverted` is the event's `isDirectionInvertedFromDevice` (natural scrolling), which
-    /// gives the fingers' own direction back. Returns whether the card follows the fingers now.
-    public mutating func move(dx: CGFloat, dy: CGFloat, inverted: Bool) -> Bool {
+    /// One scroll event at `time` (seconds, the event's timestamp). `inverted` is the event's
+    /// `isDirectionInvertedFromDevice` (natural scrolling), which gives the fingers' own direction back. Returns
+    /// whether the card follows the fingers now.
+    public mutating func move(dx: CGFloat, dy: CGFloat, inverted: Bool, at time: Double) -> Bool {
+        crossedClose = false
         guard state == .undecided || state == .tracking else { return false }
         let sign: CGFloat = inverted ? 1 : -1
+        let before = travelX
         travelX += dx * sign
         travelY += dy * sign
+        samples.append((time, travelX))
+        if let keep = samples.lastIndex(where: { time - $0.time >= Self.speedWindow }), keep > 0 { samples.removeFirst(keep) }
+        let v = speed(at: time)
+        if abs(v) > Self.flickSpeed { direction = v > 0 ? 1 : -1 }
+        if state == .tracking, before < Self.closeTravel, travelX >= Self.closeTravel, direction > 0 { crossedClose = true }
         if state == .undecided {
             guard max(abs(travelX), abs(travelY)) > Self.slop else { return false }
             state = abs(travelX) > abs(travelY) * 1.2 && travelX > 0 ? .tracking : .ignored
@@ -116,45 +122,53 @@ public struct PeekSwipe: Sendable {
         return state == .tracking
     }
 
-    /// The fingers let go (`cancelled`: the system took the gesture). Nil when the card never followed them.
-    public mutating func end(cancelled: Bool = false) -> Outcome? {
+    /// The fingers' speed sideways at `time` (points a second, + to the right), over the last `speedWindow`: 0 when
+    /// they haven't moved in that long.
+    public func speed(at time: Double) -> CGFloat {
+        guard let last = samples.last, time - last.time < Self.speedWindow,
+              let first = samples.first, last.time - first.time > 0.001 else { return 0 }
+        return (last.x - first.x) / CGFloat(last.time - first.time)
+    }
+
+    /// The fingers let go at `time` (`cancelled`: the system took the gesture). Nil when the card never followed
+    /// them. Arc's: moving right past `flickCloseTravel`, or still past `closeTravel`, closes; anything else,
+    /// moving left too, goes back.
+    public mutating func end(at time: Double, cancelled: Bool = false) -> Outcome? {
         defer { state = .idle }
-        guard state == .tracking else { return nil }
-        return !cancelled && travelX >= Self.closeTravel ? .close : .settle
+        guard state == .tracking, !cancelled else { return state == .tracking ? .settle : nil }
+        let v = speed(at: time)
+        if v > Self.flickSpeed { return travelX >= Self.flickCloseTravel ? .close : .settle }
+        if abs(v) <= Self.flickSpeed { return travelX >= Self.closeTravel ? .close : .settle }
+        return .settle
     }
 
-    /// The card's scale at `progress`, on past ±1 where a long swipe takes it.
-    public static func scale(at progress: Double) -> CGFloat {
-        let p = CGFloat(progress)
-        return p >= 0 ? 1 - (1 - shrunkScale) * p : 1 + (grownScale - 1) * -p
-    }
+    /// The card's scale at `tug`: 1 − 0.001 × the tug, growing when it's pulled left.
+    public static func scale(tug: CGFloat) -> CGFloat { 1 - scalePerTug * tug }
 
-    /// Where `card` (its resting frame, y up) is at `progress`.
-    public static func card(_ card: CGRect, at progress: Double) -> CGRect {
-        let s = scale(at: progress)
-        let dw = card.width * (s - 1)
-        let shift = -dw * (s < 1 ? shrinkShift : growShift)
+    /// Where `card` (its resting frame, y up) is at `tug`: scaled about its centre and moved sideways by the tug.
+    public static func card(_ card: CGRect, tug: CGFloat) -> CGRect {
+        let s = scale(tug: tug)
         let w = card.width * s, h = card.height * s
-        return CGRect(x: card.midX + shift - w / 2, y: card.midY - h / 2, width: w, height: h)
+        return CGRect(x: card.midX + tug - w / 2, y: card.midY - h / 2, width: w, height: h)
     }
 
-    /// Where the button `column` beside `card` (both resting frames, y up) is at `progress`: the same size,
+    /// Where the button `column` beside `card` (both resting frames, y up) is at `tug`: the same size,
     /// moving against the card sideways, its top with the card's top.
-    public static func column(_ column: CGRect, card: CGRect, at progress: Double) -> CGRect {
-        let moved = Self.card(card, at: progress)
+    public static func column(_ column: CGRect, card: CGRect, tug: CGFloat) -> CGRect {
+        let moved = Self.card(card, tug: tug)
         let dw = moved.width - card.width
         let dx = dw * (dw < 0 ? columnShrinkShift : columnGrowShift)
         return column.offsetBy(dx: dx, dy: moved.maxY - card.maxY)
     }
 
-    /// The swipe's look at `progress`: the card's frame and the buttons' place, from their resting frames.
-    public static func moment(card: CGRect, column: CGRect, at progress: Double) -> PeekLayout.Moment {
-        .init(frame: Self.card(card, at: progress), sourceOpacity: 0, buttonsOpacity: 1,
-              column: Self.column(column, card: card, at: progress))
+    /// The swipe's look at `tug`: the card's frame and the buttons' place, from their resting frames.
+    public static func moment(card: CGRect, column: CGRect, tug: CGFloat) -> PeekLayout.Moment {
+        .init(frame: Self.card(card, tug: tug), sourceOpacity: 0, buttonsOpacity: 1,
+              column: Self.column(column, card: card, tug: tug))
     }
 
-    /// The progress `t` seconds into settling back from `from`.
-    public static func settling(from: Double, at t: Double) -> Double {
-        from * (1 - PeekLayout.progress(t, delay: 0, duration: settleDuration, settleCurve))
+    /// The tug `t` seconds into settling back from `from`.
+    public static func settling(from: CGFloat, at t: Double) -> CGFloat {
+        from * CGFloat(1 - PeekLayout.progress(t, delay: 0, duration: settleDuration, settleCurve))
     }
 }

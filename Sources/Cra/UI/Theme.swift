@@ -1037,7 +1037,7 @@ enum CraMetrics {
     static let rowInset: CGFloat = 8
     static let rowLeading: CGFloat = 10
     static let contentInset: CGFloat = 10
-    static let contentCornerRadius: CGFloat = 6
+    static let contentCornerRadius: CGFloat = Design.Radius.pageCard
     static let toolbarHeight = CGFloat(PaneBar.height)
     static let developerToolbarHeight = CGFloat(PaneBar.developerHeight)
     /// Traffic lights, sidebar toggle and nav buttons share this centre line.

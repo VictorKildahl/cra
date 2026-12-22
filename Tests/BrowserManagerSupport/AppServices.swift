@@ -40,7 +40,7 @@ typealias PermissionPopover = AppDialog
 
 // Unrelated shell services required to typecheck the complete production manager.
 // The tab store deliberately remains observable so stale callbacks can be asserted.
-struct TestTab { var url: String; var savedTitle = ""; var muted = false; var faviconKey: String?; var themeColor: String?; var activeTabBeforeCreationID: UUID? }
+struct TestTab { var url: String; var savedTitle = ""; var muted = false; var faviconKey: String?; var themeColor: String?; var activeTabBeforeCreationID: UUID?; var referrerID: UUID? }
 struct TestItem {
     let id: UUID
     var tab: TestTab?
@@ -286,7 +286,7 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
         let sid = space ?? focusedSpace
         spaces.insert(sid)
         let previous = selectedTabPerSpace[sid]
-        let item = TestItem(id: UUID(), tab: TestTab(url: url, activeTabBeforeCreationID: previous))
+        let item = TestItem(id: UUID(), tab: TestTab(url: url, activeTabBeforeCreationID: previous, referrerID: referrer))
         items[item.id] = item
         createdAt[item.id] = (parent, index)
         itemSpaces[item.id] = sid

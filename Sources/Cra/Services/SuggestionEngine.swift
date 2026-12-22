@@ -107,47 +107,74 @@ final class SuggestionEngine {
         let q = ChromePageAddress.query(query.lowercased())
         var result = SuggestionResult(query: query)
         barProfile = profile(spaceShown: spaceShown)
+        let settings = store.settings
         if q.isEmpty {
-            result.items = Array(recentSuggestions(excluding: currentTabID).prefix(CommandBarRowWindow.recentRows(store.settings)))
+            result.items = Array(recentSuggestions(excluding: currentTabID).prefix(CommandBarRowWindow.recentRows(settings)))
             // Tab on the empty field lists the actions (Arc's typeTravel), with no hint at the end of it.
             result.scope = .actions
             return result
         }
 
-        var items: [Suggestion] = []
-        // A site search with no %s typed out in full ("ghcra" for github.com/VictorKildahl/cra) goes to its address
-        // on Return, above the search of the text, as in Chromium's omnibox (#1785).
-        let shortcut = ChromiumSearchEngine.shortcut(for: query, among: engines.keywords)
-        let typed = shortcut.map(shortcutRow) ?? typedRow(query: query)
-        // One clock reading for the keystroke, not two per matching row (#617).
-        now = Date()
+        // Hoist search engine snapshot once per query instead of copying the tuple at each use.
+        let currentEngines = engines
+        let shortcut = ChromiumSearchEngine.shortcut(for: query, among: currentEngines.keywords)
+        let typed = shortcut.map(shortcutRow) ?? typedRow(query: query, engine: currentEngines.default)
         let index = searchIndex
         let scoreQuery = CommandBarScore.Query(q)
         let learned = store.ranking.queriesToSelected[q]
-        let sourceCap = max(CommandBarRowWindow.rows(store.settings) * 3, 64)
-        items.append(contentsOf: tabSuggestions(q, query: scoreQuery, index: index, excluding: currentTabID, learned: learned))
-        // Incognito: the window's own tabs, search and commands; nothing from the normal profile.
-        if !incognito {
-            let canNarrow = narrowCache.map {
-                $0.archiveStamp == index.archive.stamp && $0.historyStamp == index.history.stamp
-                    && CommandBarScore.canNarrow(from: $0.query, to: q)
-            } ?? false
-            let recordHits = CommandBarScore.isNarrowable(q)
-            let archiveMatch = archiveSuggestions(q, query: scoreQuery, index: index,
-                                                  candidateIndices: canNarrow ? narrowCache?.archiveHits : nil,
-                                                  recordHits: recordHits, learned: learned, capacity: sourceCap)
-            let historyMatch = historySuggestions(q, query: scoreQuery, index: index, openURLs: index.openURLs,
-                                                  candidateIndices: canNarrow ? narrowCache?.historyHits : nil,
-                                                  recordHits: recordHits, learned: learned, capacity: sourceCap)
-            if recordHits {
-                narrowCache = QueryNarrowCache(query: q, archiveStamp: index.archive.stamp, historyStamp: index.history.stamp,
-                                               archiveHits: archiveMatch.hits, historyHits: historyMatch.hits)
+        let maxListedRows = CommandBarRowWindow.rows(settings)
+        let sourceCap = max(maxListedRows * 3, 64)
+        let isIncognito = incognito
+        let localKey = LocalResultKey(
+            query: q,
+            currentTabID: currentTabID,
+            spaceShown: spaceShown,
+            incognito: isIncognito,
+            tabStamp: index.tabs.stamp,
+            archiveStamp: index.archive.stamp,
+            historyStamp: index.history.stamp,
+            sourceCap: sourceCap,
+            folderCards: settings.folderCards,
+            learned: learned
+        )
+        var items: [Suggestion]
+        if let cached = localResultCache, cached.key == localKey {
+            now = cached.scoredAt
+            items = cached.items
+        } else {
+            // One clock reading for the keystroke, not two per matching row (#617).
+            now = Date()
+            localScoreCount += 1
+            var local: [Suggestion] = []
+            local.append(contentsOf: tabSuggestions(q, query: scoreQuery, index: index, excluding: currentTabID, learned: learned))
+            // Incognito: the window's own tabs, search and commands; nothing from the normal profile.
+            if !isIncognito {
+                let canNarrow = narrowCache.map {
+                    $0.archiveStamp == index.archive.stamp && $0.historyStamp == index.history.stamp
+                        && CommandBarScore.canNarrow(from: $0.query, to: q)
+                } ?? false
+                let recordHits = CommandBarScore.isNarrowable(q)
+                let archiveMatch = archiveSuggestions(q, query: scoreQuery, index: index,
+                                                      candidateIndices: canNarrow ? narrowCache?.archiveHits : nil,
+                                                      recordHits: recordHits, learned: learned, capacity: sourceCap)
+                let historyMatch = historySuggestions(q, query: scoreQuery, index: index, openURLs: index.openURLs,
+                                                      candidateIndices: canNarrow ? narrowCache?.historyHits : nil,
+                                                      recordHits: recordHits, learned: learned, capacity: sourceCap)
+                if recordHits {
+                    narrowCache = QueryNarrowCache(query: q, archiveStamp: index.archive.stamp, historyStamp: index.history.stamp,
+                                                   archiveHits: archiveMatch.hits, historyHits: historyMatch.hits)
+                }
+                local.append(contentsOf: archiveMatch.items)
+                local.append(contentsOf: historyMatch.items)
+                local.append(contentsOf: topDomainSuggestions(q, learned: learned))
             }
-            items.append(contentsOf: archiveMatch.items)
-            items.append(contentsOf: historyMatch.items)
-            items.append(contentsOf: topDomainSuggestions(q, learned: learned))
+            local.append(contentsOf: commandSuggestions(q, currentTabID: currentTabID, spaceShown: spaceShown, folderCards: settings.folderCards))
+            localResultCache = LocalResultCache(key: localKey, items: local, scoredAt: now)
+            items = local
         }
-        items.append(contentsOf: commandSuggestions(q, currentTabID: currentTabID, spaceShown: spaceShown))
+        if !isIncognito {
+            items.append(contentsOf: chromiumHistorySuggestions(q, query: scoreQuery, openURLs: index.openURLs, learned: learned))
+        }
 
         // CommandBarDedupe.kept returns rows already sorted by descending score with stable tiebreak order.
         items = dedupe(items)
@@ -201,13 +228,13 @@ final class SuggestionEngine {
             if let shortcut {
                 // Its page from history or the top sites would only repeat the row; an open tab still offers to switch.
                 items.removeAll { ($0.kind == .history || $0.kind == .topDomain) && $0.url == shortcut.url }
-                items.insert(typedRow(query: query, id: "typedSearch"), at: 1)
+                items.insert(typedRow(query: query, id: "typedSearch", engine: currentEngines.default), at: 1)
             }
         }
         if case .newTab = mode, let folderSpace, let space = store.space(folderSpace) {
             // The bar shows `maxRows` rows: a folder named as typed comes first, and otherwise at most one
             // whose name has a word starting with the query, so a letter or two never pushes the tabs out.
-            let folders = searchableFolders(in: space)
+            let folders = searchableFolders(in: space, cards: settings.folderCards, siteIcons: settings.siteIconsOnFolders)
             let named = folders.filter { $0.title.lowercased() == q }
             let begins = folders.filter { f in
                 f.title.lowercased() != q && f.title.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0.hasPrefix(q) }
@@ -224,14 +251,14 @@ final class SuggestionEngine {
             items.removeAll { $0.id == typed.id }
             items.insert(contentsOf: [action, typed], at: 0)
             completion = nil
-        } else if store.settings.searchSuggestions, store.quickActions.invocation(for: rawQuery, currentURL: nil) == nil {
+        } else if settings.searchSuggestions, store.quickActions.invocation(for: rawQuery, currentURL: nil) == nil {
             let at = items.firstIndex(where: \.loose) ?? items.count
             if at < Self.maxRows {
-                items.insert(contentsOf: searchSuggestions(query, after: items).prefix(Self.maxRows - at), at: at)
+                items.insert(contentsOf: searchSuggestions(query, after: items, engine: currentEngines.default).prefix(Self.maxRows - at), at: at)
             }
         }
         // Arc Max's ChatGPT in the Command Bar (#828): "Ask ChatGPT" for what is typed, third.
-        if ChatGPTCommandBar.offersAskRow(query: query, enabled: store.settings.chatGPTInCommandBar, looksLikeURL: isAddress(query)) {
+        if ChatGPTCommandBar.offersAskRow(query: query, enabled: settings.chatGPTInCommandBar, looksLikeURL: isAddress(query)) {
             let site = ChatGPTCommandBar.site
             items.insert(Suggestion(id: "askChatGPT", kind: .search, title: query, subtitle: "", url: site.searchURL(query),
                                     faviconKey: site.host, symbol: "magnifyingglass", trailing: ChatGPTCommandBar.ask, score: 0),
@@ -239,16 +266,16 @@ final class SuggestionEngine {
         }
         // Rows are scored without their subtitles; only the ones listed get them (#617). The bar holds
         // Arc's MaxSuggestions and shows five, the rest a scroll away (#805).
-        result.items = items.prefix(CommandBarRowWindow.rows(store.settings)).map(finished)
+        result.items = items.prefix(maxListedRows).map(finished)
         result.inlineCompletion = completion?.text
         result.completionRowID = completion?.candidateID
         result.scope = TabSearchScope.isOffered(by: query) ? .tabs
-            : SiteSearch.match(q, completion: completion?.text, keywords: engines.keywords,
-                               sites: ChatGPTCommandBar.sites(enabled: store.settings.chatGPTInCommandBar)).map(CommandBarScope.site)
+            : SiteSearch.match(q, completion: completion?.text, keywords: currentEngines.keywords,
+                               sites: ChatGPTCommandBar.sites(enabled: settings.chatGPTInCommandBar)).map(CommandBarScope.site)
         if case .site(let site) = result.scope {
             // A dynamic alias keeps Space for its arguments; Tab can still explicitly choose the site's search.
             result.scopeAcceptsSpace = store.quickActions.invocation(for: rawQuery, currentURL: nil) == nil
-                && SiteSearch.acceptsSpace(for: rawQuery, site: site, keywords: engines.keywords, spaceTriggers: spaceTriggersEnabled)
+                && SiteSearch.acceptsSpace(for: rawQuery, site: site, keywords: currentEngines.keywords, spaceTriggers: spaceTriggersEnabled)
         }
         return result
     }
@@ -368,12 +395,30 @@ final class SuggestionEngine {
         let historyHits: [Int]
     }
 
+    private struct LocalResultKey: Equatable {
+        let query: String
+        let currentTabID: UUID?
+        let spaceShown: UUID?
+        let incognito: Bool
+        let tabStamp: TabStamp
+        let archiveStamp: ArchiveStamp
+        let historyStamp: HistoryStamp
+        let sourceCap: Int
+        let folderCards: Bool
+        let learned: String?
+    }
+
+    private struct LocalResultCache {
+        let key: LocalResultKey
+        let items: [Suggestion]
+        let scoredAt: Date
+    }
+
     /// A space's Show in Sidebar rows, made once per opening, and again when Open folders on cards is turned on or off
     /// or Site icons on folders while the bar is open, as either changes the icon of every group (`cards`, `siteIcons`).
     private var folderRows: (space: UUID, cards: Bool, siteIcons: Bool, rows: [Suggestion])?
 
-    private func searchableFolders(in space: Space) -> [Suggestion] {
-        let cards = store.settings.folderCards, siteIcons = store.settings.siteIconsOnFolders
+    private func searchableFolders(in space: Space, cards: Bool, siteIcons: Bool) -> [Suggestion] {
         if let folderRows, folderRows.space == space.id, folderRows.cards == cards, folderRows.siteIcons == siteIcons {
             return folderRows.rows
         }
@@ -433,13 +478,15 @@ final class SuggestionEngine {
     private var archiveSlice: ArchiveSlice?
     private var historySlice: HistorySlice?
     private var narrowCache: QueryNarrowCache?
+    private var localResultCache: LocalResultCache?
     private var inFlightBuild: (build: InFlightBuild, workItem: DispatchWorkItem)?
     private var inBarSession = false
     private var onEnginesRefresh: (@MainActor () -> Void)?
-    /// Build counters for tests verifying persistent index reuse across openings.
+    /// Build and scoring counters for tests verifying persistent index and local-result cache reuse.
     private(set) var tabBuildCount = 0
     private(set) var archiveBuildCount = 0
     private(set) var historyBuildCount = 0
+    private(set) var localScoreCount = 0
     /// The profile of the space the bar is in: its archive and history rows are that profile's (#609).
     private var barProfile: UUID?
 
@@ -524,6 +571,7 @@ final class SuggestionEngine {
         folderRows = nil
         enginesRead = nil
         narrowCache = nil
+        localResultCache = nil
         remote.reset()
         chromium.reset()
         let profilePath = store.profilePath(space: store.focusedSpaceID)
@@ -542,6 +590,7 @@ final class SuggestionEngine {
         folderRows = nil
         enginesRead = nil
         narrowCache = nil
+        localResultCache = nil
         remote.reset()
         chromium.reset()
     }
@@ -671,6 +720,7 @@ final class SuggestionEngine {
         if deletedArchive { archiveSlice = nil }
         historySlice = nil
         narrowCache = nil
+        localResultCache = nil
         inFlightBuild?.workItem.cancel()
         inFlightBuild = nil
         indexGeneration &+= 1
@@ -682,6 +732,7 @@ final class SuggestionEngine {
         folderRows = nil
         enginesRead = nil
         narrowCache = nil
+        localResultCache = nil
     }
 
     /// Drops cached search index slices under critical memory pressure; rebuilt lazily on the next bar query.
@@ -691,6 +742,7 @@ final class SuggestionEngine {
         archiveSlice = nil
         historySlice = nil
         narrowCache = nil
+        localResultCache = nil
         inFlightBuild?.workItem.cancel()
         inFlightBuild = nil
         indexGeneration &+= 1
@@ -786,8 +838,7 @@ final class SuggestionEngine {
     }
 
     /// The engine's suggestions not already listed, as search rows (or site rows).
-    private func searchSuggestions(_ query: String, after items: [Suggestion]) -> [Suggestion] {
-        let engine = searchEngine
+    private func searchSuggestions(_ query: String, after items: [Suggestion], engine: ChromiumSearchEngine) -> [Suggestion] {
         let titles = Set(items.map { $0.title.lowercased() })
         let urls = Set(items.compactMap(\.url))
         return remote.items(for: query, engine: engine).compactMap { r in
@@ -812,13 +863,12 @@ final class SuggestionEngine {
     /// Whether text typed in the bar opens as an address, in the bar's profile.
     func isAddress(_ typed: String) -> Bool { store.isAddress(typed, profile: barProfile) }
 
-    private func typedRow(query: String, id: String = "typed") -> Suggestion {
+    private func typedRow(query: String, id: String = "typed", engine: ChromiumSearchEngine) -> Suggestion {
         if isAddress(query) {
             let url = Self.urlFromInput(query)
             return Suggestion(id: id, kind: .navigate, title: query, subtitle: L10n.tr("Open URL"), url: url,
                               faviconKey: FaviconKey.sectionKey(for: url), symbol: "globe", trailing: nil, score: 1000)
         }
-        let engine = searchEngine
         return Suggestion(id: id, kind: .search, title: query, subtitle: L10n.tr("Search \(engine.name)"),
                           url: engine.searchURL(query), faviconKey: nil, symbol: "magnifyingglass", trailing: nil, score: 1000)
     }
@@ -842,12 +892,15 @@ final class SuggestionEngine {
     private func tabSuggestions(_ q: String, query: CommandBarScore.Query, index: SearchIndex,
                                 excluding current: UUID?, learned: String?) -> [Suggestion] {
         var out: [Suggestion] = []
-        let slice = index.tabs
-        for (tab, key) in slice.rows where tab.id != current {
-            guard let t = tab.tab else { continue }
-            var score = Self.score(query, key)
-            let loose = score < Self.looseBelow && !(tab.title?.lowercased().hasPrefix(q) ?? false)
-            if let custom = tab.title?.lowercased(), custom.hasPrefix(q) { score += 40 }
+        let rows = index.tabs.rows
+        for i in rows.indices {
+            let baseScore = Self.score(query, rows[i].1)
+            let tab = rows[i].0
+            guard tab.id != current, let t = tab.tab else { continue }
+            var score = baseScore
+            let customPrefix = tab.title?.lowercased().hasPrefix(q) ?? false
+            let loose = score < Self.looseBelow && !customPrefix
+            if customPrefix { score += 40 }
             if score < 30 { continue }
             score += recencyBoost(t.timeLastActiveAt)
             score += Double(CommandBarRanking.recentSwitches(store.ranking.recentlySwitchedToTabs[tab.id], now: now)) * 3
@@ -872,7 +925,7 @@ final class SuggestionEngine {
     private func archiveSuggestions(_ q: String, query: CommandBarScore.Query, index: SearchIndex,
                                     candidateIndices: [Int]?, recordHits: Bool,
                                     learned: String?, capacity: Int) -> (items: [Suggestion], hits: [Int]) {
-        let slice = index.archive
+        let rows = index.archive.rows
         var top = CommandBarRanking.TopScored<(index: Int, score: Double, loose: Bool)>(capacity: capacity)
         var comparableCache: [String: String] = [:]
         var hits: [Int] = []
@@ -880,13 +933,14 @@ final class SuggestionEngine {
         let firstChar = q.count == 1
         var bestCompletion: (index: Int, score: Double, loose: Bool)?
         func visit(_ n: Int) {
-            let (entry, key) = slice.rows[n]
-            guard let t = entry.item.tab else { return }
-            let text = Self.score(query, key)
+            let text = Self.score(query, rows[n].1)
             guard text > 0 else { return }
             if recordHits { hits.append(n) }
             var score = text * 0.85
             if score < 30 { return }
+            let entry = rows[n].0
+            guard let t = entry.item.tab else { return }
+            let key = rows[n].1
             score += recencyBoost(entry.archivedAt) * 0.5
             if t.url == learned { score += 150 }
             let loose = text < Self.looseBelow
@@ -906,14 +960,14 @@ final class SuggestionEngine {
         if let candidateIndices {
             for n in candidateIndices { visit(n) }
         } else {
-            for n in slice.rows.indices { visit(n) }
+            for n in rows.indices { visit(n) }
         }
         var selected = top.items
         if let bestCompletion, !selected.contains(where: { $0.index == bestCompletion.index }) {
             selected.append(bestCompletion)
         }
         let out = selected.compactMap { row -> Suggestion? in
-            let (entry, _) = slice.rows[row.index]
+            let entry = rows[row.index].0
             guard let t = entry.item.tab else { return nil }
             return Suggestion(id: "arch:\(entry.id)", kind: .archived(entry.id), title: entry.item.displayTitle, subtitle: "",
                               url: t.url, faviconKey: t.faviconKey, symbol: nil, trailing: L10n.tr("Restore"), score: row.score,
@@ -925,7 +979,7 @@ final class SuggestionEngine {
     private func historySuggestions(_ q: String, query: CommandBarScore.Query, index: SearchIndex, openURLs: Set<String>,
                                     candidateIndices: [Int]?, recordHits: Bool,
                                     learned: String?, capacity: Int) -> (items: [Suggestion], hits: [Int]) {
-        let slice = index.history
+        let rows = index.history.rows
         var top = CommandBarRanking.TopScored<(index: Int, score: Double, loose: Bool)>(capacity: capacity)
         var comparableCache: [String: String] = [:]
         var hits: [Int] = []
@@ -933,13 +987,14 @@ final class SuggestionEngine {
         let firstChar = q.count == 1
         var bestCompletion: (index: Int, score: Double, loose: Bool)?
         func visit(_ n: Int) {
-            let (h, key) = slice.rows[n]
-            let text = Self.score(query, key)
+            let text = Self.score(query, rows[n].1)
             guard text > 0 else { return }
             if recordHits { hits.append(n) }
+            let h = rows[n].0
             guard !openURLs.contains(h.url) else { return }
             var score = text * 0.8
             if score < 30 { return }
+            let key = rows[n].1
             score += min(Double(h.visitCount), 20) * 1.5 + recencyBoost(h.lastVisit) * 0.6
             if h.url == learned { score += 150 }
             let loose = text < Self.looseBelow
@@ -959,19 +1014,25 @@ final class SuggestionEngine {
         if let candidateIndices {
             for n in candidateIndices { visit(n) }
         } else {
-            for n in slice.rows.indices { visit(n) }
+            for n in rows.indices { visit(n) }
         }
         var selected = top.items
         if let bestCompletion, !selected.contains(where: { $0.index == bestCompletion.index }) {
             selected.append(bestCompletion)
         }
-        var out: [Suggestion] = selected.map { row in
-            let (h, _) = slice.rows[row.index]
+        let out: [Suggestion] = selected.map { row in
+            let h = rows[row.index].0
             // Its favicon key (an address parse) comes in `finished`, for the rows shown (#617).
             return Suggestion(id: "hist:\(h.url)", kind: .history, title: h.title.isEmpty ? Self.humanURL(h.url) : h.title,
                               subtitle: "", url: h.url, faviconKey: nil,
                               symbol: "clock", trailing: nil, score: row.score, loose: row.loose)
         }
+        return (out, hits)
+    }
+
+    private func chromiumHistorySuggestions(_ q: String, query: CommandBarScore.Query, openURLs: Set<String>,
+                                            learned: String?) -> [Suggestion] {
+        var out: [Suggestion] = []
         // The pages only the profile's Chromium history has (#730), ranked the same way.
         for (h, key) in chromium.rows(for: q, profile: barProfile) where !openURLs.contains(h.url) {
             let text = Self.score(query, key)
@@ -983,7 +1044,7 @@ final class SuggestionEngine {
                                   subtitle: "", url: h.url, faviconKey: nil,
                                   symbol: "clock", trailing: nil, score: score, loose: text < Self.looseBelow))
         }
-        return (out, hits)
+        return out
     }
 
     private func topDomainSuggestions(_ q: String, learned: String?) -> [Suggestion] {
@@ -1004,9 +1065,9 @@ final class SuggestionEngine {
     /// A command's name score when the typed text starts its name (`nameScore`, ExtensionCommand.score).
     static let startsNameScore: Double = 80
 
-    private func commandSuggestions(_ q: String, currentTabID: UUID?, spaceShown: UUID?) -> [Suggestion] {
+    private func commandSuggestions(_ q: String, currentTabID: UUID?, spaceShown: UUID?, folderCards: Bool) -> [Suggestion] {
         guard q.count >= 2 else { return [] }
-        return actionRows(q, currentTabID: currentTabID, spaceShown: spaceShown).map { row in
+        return actionRows(q, currentTabID: currentTabID, spaceShown: spaceShown, folderCards: folderCards).map { row in
             var s = row.suggestion
             s.score += Double(min(row.uses, 10)) * 2
             return s
@@ -1015,7 +1076,7 @@ final class SuggestionEngine {
 
     /// Commands, space switches and moves the text names (all of them with nothing typed), each
     /// scored by its name alone, with how often it was run from the bar.
-    private func actionRows(_ q: String, currentTabID: UUID?, spaceShown: UUID?) -> [(suggestion: Suggestion, uses: Int)] {
+    private func actionRows(_ q: String, currentTabID: UUID?, spaceShown: UUID?, folderCards: Bool? = nil) -> [(suggestion: Suggestion, uses: Int)] {
         var out: [(suggestion: Suggestion, uses: Int)] = []
         func nameScore(_ name: String, triggers: [String]) -> Double {
             let n = name.lowercased()
@@ -1026,7 +1087,7 @@ final class SuggestionEngine {
             return 0
         }
         // The commands of cards only while Open folders on cards is on (TabGroupEdits.offers).
-        let cards = store.settings.folderCards
+        let cards = folderCards ?? store.settings.folderCards
         let pageURL = currentTabID.flatMap { store.item($0)?.tab?.url }
         for a in bindings.actions where a.inCommandBar && TabGroupEdits.offers(action: a.id, cards: cards) {
             if a.id == PageWatchCommand.id, !PageWatchCommand.offered(url: pageURL, incognito: incognito) { continue }
@@ -1114,7 +1175,7 @@ final class SuggestionEngine {
         // of a word in its own name (not its path, so "Blandet" doesn't list every folder inside it), or by the row's own
         // words, "pin to rel" (#1832; FolderMoveTarget.score). Group on cards.
         if currentTabID != nil {
-            let kind = TabGroupEdits.containerName(cards: store.settings.folderCards)
+            let kind = TabGroupEdits.containerName(cards: cards)
             let spaces = incognito ? [] : store.orderedSpaces
             for target in FolderMoveTarget.all(in: spaces, children: { self.store.children(of: $0) }) {
                 let m = target.score(query: q)
@@ -1205,7 +1266,7 @@ final class SuggestionEngine {
             guard let entry = store.archive.first(where: { $0.id == id }) else { break }
             let spaceName = entry.sourceSpaceID.flatMap { store.space($0)?.title } ?? ""
             s.spaceID = spaceName.isEmpty ? nil : entry.sourceSpaceID
-            s.subtitle = ["Archived \(Self.relative(entry.archivedAt))", spaceName, Self.humanURL(s.url ?? "")].filter { !$0.isEmpty }.joined(separator: " · ")
+            s.subtitle = [L10n.tr("Archived \(Self.relative(entry.archivedAt))"), spaceName, Self.humanURL(s.url ?? "")].filter { !$0.isEmpty }.joined(separator: " · ")
         case .history where s.id.hasPrefix("hist:"):
             s.subtitle = Self.humanURL(s.url ?? "")
             s.faviconKey = s.url.flatMap { FaviconKey.sectionKey(for: $0) }
@@ -1288,6 +1349,7 @@ final class SuggestionEngine {
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
+        f.locale = Locale(identifier: L10n.language)
         f.unitsStyle = .short
         return f
     }()

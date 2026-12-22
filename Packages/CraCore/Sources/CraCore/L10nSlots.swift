@@ -30,4 +30,28 @@ public enum L10nSlots {
         if !rest.isEmpty { out.append(.text(String(rest))) }
         return out
     }
+
+    /// The sentence with plain text in its slots: `values[n]` where it has `at(n)` (#2389). A name goes in this way,
+    /// rather than after an English prefix, so a translation puts it where its grammar wants it.
+    public static func fill(_ sentence: String, _ values: [String]) -> String {
+        parts(sentence).map { part in
+            switch part {
+            case .text(let words): words
+            case .slot(let index): values.indices.contains(index) ? values[index] : ""
+            }
+        }.joined()
+    }
+
+    /// What a sentence with one slot reads before and after it, for a label that draws the slot's words in a style
+    /// of their own (an attributed string, a struct that holds the pieces).
+    public static func around(_ sentence: String) -> (before: String, after: String) {
+        var before = "", after = "", seen = false
+        for part in parts(sentence) {
+            switch part {
+            case .text(let words): if seen { after += words } else { before += words }
+            case .slot: seen = true
+            }
+        }
+        return (before, after)
+    }
 }

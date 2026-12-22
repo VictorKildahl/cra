@@ -187,7 +187,7 @@ struct PrivacyPane: View {
     private var dnsFootnote: String? {
         let dns = SecureDNSSetting.shared
         guard let summary = dns.inEffect?.summary, !summary.isEmpty else { return nil }
-        return dns.isManaged ? L10n.tr("Set by your organization. ") + summary : summary
+        return dns.isManaged ? L10n.tr("Set by your organization. \(summary)") : summary
     }
 }
 

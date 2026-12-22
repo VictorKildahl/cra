@@ -88,6 +88,13 @@ enum EmbeddedDevTools {
 
     static func holder(of w: NSWindow?) -> Holder? { w.flatMap { holders.object(forKey: $0) } }
 
+    /// Whether `view` is part of a frontend docked in a card.
+    static func contains(_ view: NSView) -> Bool {
+        var v: NSView? = view
+        while let x = v { if x is Holder { return true }; v = x.superview }
+        return false
+    }
+
     /// The holder in `area`, if a frontend is in it.
     static func holder(in area: NSView) -> Holder? { area.subviews.lazy.compactMap { $0 as? Holder }.first }
 

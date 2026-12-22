@@ -1,0 +1,68 @@
+# promise: #2131
+# GitHub #2131: right-clicking selected text offers "Translate “…"" next to the other selection items and
+# translates strictly on-device via TranslationSession (macOS 15+) in Cra's own popover with a Copy button.
+# CRA_TEST_FAKE_TRANSLATE=1 stands in for Apple's models (uppercases the text) without downloading languages.
+# Also exercises a selection inside an iframe and on a zoomed page, and verifies navigation closes the popover.
+env CRA_TEST_FAKE_TRANSLATE=1
+# Copy writes to a board of the scenario's own, not the clipboard of whoever uses this Mac.
+env CRA_TEST_PASTEBOARD=cra.scenario.translate-selection
+arg -AppleLanguages
+arg (en)
+cra://open?url=${PAGE}/../translate-selection.html
+expect-log loaded 127.0.0.1
+wait 1
+
+# 1. Select main-document text and run Translate “…” from the page context menu.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const p=document.getElementById('main-text');const r=document.createRange();r.selectNodeContents(p);const s=getSelection();s.removeAllRanges();s.addRange(r);const b=p.getBoundingClientRect();return Math.round(b.left+40)+','+Math.round(b.top+10);})()","returnByValue":true}
+expect-log Cra cdp Runtime.evaluate
+cra://debug?nextPageMenuCommand=CRA_TRANSLATE_SELECTION
+expect-log Cra next page menu command CRA_TRANSLATE_SELECTION: set
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":80,"y":50,"button":"right","buttons":2,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":80,"y":50,"button":"right","buttons":0,"clickCount":1}
+until-log cra://debug?selectionTranslate=main selection translate main: open side=right x=1[78]\d y=80\d translated:BONJOUR LE MONDE
+cra://debug?selectionTranslate=copy
+expect-log selection translate copy: copied
+cra://debug?pasteboard=copied
+expect-log pasteboard copied: BONJOUR LE MONDE
+until-log cra://debug?selectionTranslate=afterCopy selection translate afterCopy: closed
+
+# 2. Select text inside an iframe and check the popover translates and anchors near the iframe text.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const f=document.getElementById('child-frame');const d=f.contentDocument;const p=d.getElementById('frame-text');const r=d.createRange();r.selectNodeContents(p);const s=f.contentWindow.getSelection();s.removeAllRanges();s.addRange(r);return 'ok';})()","returnByValue":true}
+expect-log Cra cdp Runtime.evaluate .*ok
+cra://debug?nextPageMenuCommand=CRA_TRANSLATE_SELECTION
+expect-log Cra next page menu command CRA_TRANSLATE_SELECTION: set
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":100,"y":130,"button":"right","buttons":2,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":100,"y":130,"button":"right","buttons":0,"clickCount":1}
+until-log cra://debug?selectionTranslate=iframe selection translate iframe: open side=right x=1[78]\d y=7[12]\d translated:SALUT DU CADRE
+cra://debug?selectionTranslate=close
+expect-log selection translate: closed
+
+# 2b. The same in a frame of another site, whose selection Chromium gives in that frame's own coordinates.
+cra://debug?nextPageMenuCommand=CRA_TRANSLATE_SELECTION
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":100,"y":302,"button":"right","buttons":2,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":100,"y":302,"button":"right","buttons":0,"clickCount":1}
+until-log cra://debug?selectionTranslate=othersite selection translate othersite: open side=right x=2[34]\d y=5[56]\d translated:BIENVENUE CHEZ NOUS
+cra://debug?selectionTranslate=close
+
+# 2c. Text already in the Mac's language says so.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const p=document.getElementById('english');const s=getSelection();s.selectAllChildren(p);const b=p.getBoundingClientRect();return 'english '+Math.round(b.top+14);})()","returnByValue":true}
+cra://debug?nextPageMenuCommand=CRA_TRANSLATE_SELECTION
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":100,"y":418,"button":"right","buttons":2,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":100,"y":418,"button":"right","buttons":0,"clickCount":1}
+until-log cra://debug?selectionTranslate=english selection translate english: open side=right x=4\d\d y=4[45]\d note:This text is already in English\.
+cra://debug?selectionTranslate=close
+
+# 3. Zoom the page in, select main text again, and check translation + dismissal on navigation.
+cra://action/zoomIn
+cra://action/zoomIn
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const p=document.getElementById('main-text');const r=document.createRange();r.selectNodeContents(p);const s=getSelection();s.removeAllRanges();s.addRange(r);return 'ok';})()","returnByValue":true}
+expect-log Cra cdp Runtime.evaluate .*ok
+cra://debug?nextPageMenuCommand=CRA_TRANSLATE_SELECTION
+expect-log Cra next page menu command CRA_TRANSLATE_SELECTION: set
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":100,"y":65,"button":"right","buttons":2,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":100,"y":65,"button":"right","buttons":0,"clickCount":1}
+until-log cra://debug?selectionTranslate=zoomed selection translate zoomed: open side=right x=2[23]\d y=79\d translated:BONJOUR LE MONDE
+cra://navigate?url=${PAGE}/../translate.html
+expect-log loaded 127.0.0.1
+until-log cra://debug?selectionTranslate=afterNav selection translate afterNav: closed

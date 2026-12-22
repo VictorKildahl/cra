@@ -7,8 +7,7 @@ import UniformTypeIdentifiers
 /// 40 pt thumbnail with 6 pt corners 8 pt in, the name at x 61 (14 pt, white 82 %) and
 /// "54 seconds ago" under it (12 pt, white 50 %); the last row ends 2 pt below the list
 /// area. The tab list is hidden from 3 pt above the first row and fades back in over the
-/// 170 pt above that. It opens 0.2 s into the hover, rows rising 5 pt and fading in bottom
-/// first 25 ms apart; it closes 0.07 s after the pointer leaves.
+/// 170 pt above that. When it opens and closes and how its rows move is CraCore's DownloadsTrayMotion (#1747).
 enum DownloadsTrayMetrics {
     static let rowPitch: CGFloat = 56
     static let thumbnail: CGFloat = 40
@@ -25,7 +24,20 @@ extension SidebarUIState {
         guard open != downloadsListOpen else { return }
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.downloadsListOpen = open } }
         downloadsListWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + (open ? 0.2 : 0.07), execute: work)
+        let delay = open ? DownloadsTrayMotion.openDelay(binShown: recentDownload != nil) : DownloadsTrayMotion.closeDelay(pointerInDock: pointerInDock)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// The bar with the Library button, the spaces and the +.
+    private var pointerInDock: Bool {
+        guard let dock = libraryAnchor?.superview, let window = dock.window else { return false }
+        return dock.bounds.contains(dock.convert(PointerHover.pointer(window), from: nil))
+    }
+
+    /// Out of the bar, the list has no time left to wait for the pointer (#1747).
+    func downloadsPointerLeftDock() {
+        guard downloadsListOpen, !libraryHovered, !downloadsListHovered else { return }
+        downloadsHoverChanged()
     }
 }
 
@@ -115,36 +127,65 @@ final class DownloadsTrayView: NSView {
         for r in rows where r.showsAge { r.refreshAge(now: now) }
     }
 
-    /// Rows rise 5 pt and fade in bottom first, 25 ms apart; they drop back faster.
+    /// Opening, the rows fan out of a stack over the Library button; closing, they fall back and fade, the bottom one
+    /// first (DownloadsTrayMotion, #1747). The download standing on the button moves between there and its row.
     private func animate(open: Bool) {
         shownOpen = open
         for r in rows { r.listOpen = open }
-        let n = rows.count
+        let still = ReduceMotion.isOn
         for (i, r) in rows.enumerated() {
             guard let layer = r.layer else { continue }
-            let fromBottom = Double(n - 1 - i)
-            let delay = open ? fromBottom * 0.025 : fromBottom * 0.015
-            let fromOpacity = layer.presentation()?.opacity ?? layer.opacity
-            let fromShift = (layer.presentation()?.value(forKeyPath: "sublayerTransform.translation.y") as? CGFloat) ?? (open ? 5 : 0)
+            let fromBottom = rows.count - 1 - i
+            let button = still ? nil : buttonOffset(of: r, opening: open)
+            let away = button?.offset ?? CGSize(width: 0, height: still ? 0 : open ? DownloadsTrayMotion.openOffset(row: fromBottom) : DownloadsTrayMotion.closeOffset)
+            // Turned back halfway, it goes on from where it is.
+            let moving = layer.animation(forKey: "openCloseY") != nil ? layer.presentation() : nil
+            let now = moving.map { CGSize(width: ($0.value(forKeyPath: "sublayerTransform.translation.x") as? CGFloat) ?? 0,
+                                          height: ($0.value(forKeyPath: "sublayerTransform.translation.y") as? CGFloat) ?? 0) }
+            let shown = moving?.opacity ?? (open ? 0 : 1)
+            let from = now ?? (open ? away : .zero), to = open ? CGSize.zero : away
+            let start = layer.convertTime(CACurrentMediaTime(), from: nil) + (open ? 0 : DownloadsTrayMotion.closeDelay(row: fromBottom))
+            func ease(_ keyPath: String, _ a: Any, _ b: Any) -> CABasicAnimation {
+                let move: CABasicAnimation
+                if open {
+                    let spring = CASpringAnimation(keyPath: keyPath)
+                    let w = DownloadsTrayMotion.openOmega
+                    (spring.mass, spring.stiffness, spring.damping) = (1, w * w, 2 * w)
+                    spring.duration = DownloadsTrayMotion.openDuration
+                    move = spring
+                } else {
+                    move = CABasicAnimation(keyPath: keyPath)
+                    move.duration = DownloadsTrayMotion.closeDuration
+                    move.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                }
+                (move.fromValue, move.toValue) = (a, b)
+                move.beginTime = start
+                move.fillMode = .backwards
+                return move
+            }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             r.alphaValue = open ? 1 : 0
-            layer.sublayerTransform = CATransform3DMakeTranslation(0, open ? 0 : 5, 0)
+            layer.sublayerTransform = CATransform3DIdentity
+            layer.add(ease("sublayerTransform.translation.x", from.width, to.width), forKey: "openCloseX")
+            layer.add(ease("sublayerTransform.translation.y", from.height, to.height), forKey: "openCloseY")
+            // The one from the button never fades: its picture is the button's, and only its words come and go.
+            layer.add(ease("opacity", button == nil ? shown : 1, button == nil ? (open ? 1 : 0) : 1), forKey: "openCloseFade")
+            r.wordsFade(button == nil ? nil : ease("opacity", open ? 0 : 1, open ? 1 : 0))
+            r.pictureGrows(button.map { ease("transform", NSValue(caTransform3D: r.pictureScale(open ? $0.scale : 1)),
+                                             NSValue(caTransform3D: r.pictureScale(open ? 1 : $0.scale))) })
             CATransaction.commit()
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = fromOpacity
-            fade.toValue = open ? 1 : 0
-            let move = CABasicAnimation(keyPath: "sublayerTransform.translation.y")
-            move.fromValue = fromShift
-            move.toValue = open ? 0 : 5
-            let group = CAAnimationGroup()
-            group.animations = [fade, move]
-            group.duration = open ? 0.12 : 0.05
-            group.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + delay
-            group.fillMode = .backwards
-            group.timingFunction = CAMediaTimingFunction(name: open ? .easeOut : .easeIn)
-            layer.add(group, forKey: "openClose")
         }
+    }
+
+    /// Where the Library button's file or badge stands from this row's picture, when it is this row's download and moves
+    /// with the list: into it as the list opens, back out only while it still runs.
+    private func buttonOffset(of row: DownloadsTrayRowView, opening: Bool) -> (offset: CGSize, scale: CGFloat)? {
+        guard let recent = ui.recentDownload, row.shows(recent), opening || DownloadsTrayMotion.returnsToButton(running: row.isRunning),
+              let button = ui.libraryAnchor as? LibraryButtonView, button.window != nil, button.window === window else { return nil }
+        let bin = row.convert(NSPoint(x: button.binFrame.midX, y: button.binFrame.midY), from: button), picture = row.pictureCentre
+        return (CGSize(width: bin.x - picture.x, height: bin.y - picture.y),
+                row.isRunning ? DownloadBin.badgeSize / DownloadBin.rowBadgeSize : button.binFrame.width / DownloadsTrayMetrics.thumbnail)
     }
 
     override func layout() {
@@ -235,6 +276,14 @@ final class DownloadsTrayView: NSView {
         guard ui.downloadsListHovered != h else { return }
         ui.downloadsListHovered = h
         ui.downloadsHoverChanged()
+    }
+}
+
+extension CALayer {
+    /// A scale about the layer's middle wherever its anchor point is (AppKit puts a view's layer's in its corner).
+    func scaledAboutCentre(_ scale: CGFloat) -> CATransform3D {
+        let x = bounds.width * (0.5 - anchorPoint.x), y = bounds.height * (0.5 - anchorPoint.y)
+        return CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(x, y, 0), scale, scale, 1), -x, -y, 0)
     }
 }
 
@@ -397,6 +446,35 @@ final class DownloadsTrayRowView: NSView, NSDraggingSource {
     }
 
     var isLive: Bool { if case .live? = listed { true } else { false } }
+    var isRunning: Bool { if case .live(let l)? = listed { l.running } else { false } }
+
+    /// Whether this row is the download standing on the Library button.
+    func shows(_ recent: RecentDownload) -> Bool {
+        switch listed {
+        case .live(let l)?: l.id == recent.id
+        case .finished(let e)?: !recent.path.isEmpty && e.path == recent.path
+        case nil: false
+        }
+    }
+
+    /// The middle of its picture, or of the badge in its place.
+    var pictureCentre: NSPoint { NSPoint(x: thumb.frame.midX, y: thumb.frame.midY) }
+
+    /// Its picture at `scale` about its middle (a view's layer turns about its corner).
+    func pictureScale(_ scale: CGFloat) -> CATransform3D { (badge.isHidden ? thumb : badge).layer?.scaledAboutCentre(scale) ?? CATransform3DIdentity }
+
+    func pictureGrows(_ animation: CAAnimation?) {
+        for v in [thumb, badge] { v.layer?.removeAnimation(forKey: "openClose") }
+        if let animation { (badge.isHidden ? thumb : badge).layer?.add(animation, forKey: "openClose") }
+    }
+
+    /// Everything but its picture, for a row that comes from the Library button.
+    func wordsFade(_ animation: CAAnimation?) {
+        for v in [name, age, cancel] as [NSView] {
+            v.layer?.removeAnimation(forKey: "openClose")
+            if let animation { v.layer?.add(animation, forKey: "openClose") }
+        }
+    }
 
     /// Scenarios (#1747): the ✕, as a click sends it.
     func debugPressCancel() -> Bool {

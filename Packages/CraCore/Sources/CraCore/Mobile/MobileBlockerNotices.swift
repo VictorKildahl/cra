@@ -16,12 +16,12 @@ public enum MobileBlockerNotices {
     /// "Cra just blocked 14 trackers": the text, and the number Arc Search draws in blue.
     public static func tipTitle(_ count: Int) -> (text: String, number: String) {
         let number = String(max(count, 0))
-        return (count == 1 ? L10n.tr("Cra just blocked \(number) tracker") : L10n.tr("Cra just blocked \(number) trackers"), number)
+        return (L10n.plural("Cra just blocked %lld trackers", one: "Cra just blocked %lld tracker", max(count, 0)), number)
     }
 
     /// Before and after the ⌃ glyph (drawn as the bar's chevron).
-    public static let tipDetail = (before: L10n.tr("See more and change block settings in the"), after: "menu")
-    public static let tipTab = "TIP"
+    public static let tipDetail = (before: L10n.tr("See more and change block settings in the"), after: L10n.tr("menu"))
+    public static let tipTab = L10n.tr("TIP")
 
     /// Measured on the recording (3 px per point, 440 pt wide): 20 pt in from the sides, 92 pt
     /// tall, its bottom 4 pt into the bar; the tab 66 × 22 pt, 5 pt above the card.

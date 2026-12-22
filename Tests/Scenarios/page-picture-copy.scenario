@@ -1,0 +1,10 @@
+# promise: #2230
+# The toolbar's colour and the switcher's thumbnail are copied from the frame on screen, only the part and size needed,
+# instead of two full-size screenshots a load. The copied corner is the same colour as the screenshot's, on a page with
+# a dark header and on a plain white one, and the thumbnail comes out at its own size.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://open?url=${ORIGIN}/toolbar-dark.html
+until-log cra://debug?pictureCopy=dark Cra picture copy dark: copied=#0D1117 screenshot=#0D1117 same=1 thumbnail=[23]\d\dx[12]\d\d$
+until-log cra://debug?toolbarColor=dark toolbar colour dark: bar=0D1117$
+cra://open?url=${PAGE}?n=plain
+until-log cra://debug?pictureCopy=plain Cra picture copy plain: copied=#FFFFFF screenshot=#FFFFFF same=1 thumbnail=[23]\d\dx[12]\d\d$

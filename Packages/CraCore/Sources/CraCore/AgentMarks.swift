@@ -144,18 +144,15 @@ extension MCPAgentPresence {
     public static func spaceFaceTip(agents: [String], tabs: Int, space: String) -> String {
         let names = Array(Set(agents.filter { !$0.isEmpty })).sorted()
         // One whole sentence for each case, so a translation has its own words for each (#2405).
-        let count = tabs == 1 ? L10n.tr("1 tab") : L10n.tr("\(tabs) tabs")
+        let count = L10n.plural("%lld tabs", one: "%lld tab", tabs)
         let there = !space.isEmpty
         switch names.count {
         case 0:
             return there ? L10n.tr("An agent is working in \(count) in \(space)") : L10n.tr("An agent is working in \(count)")
         case 1:
             return there ? L10n.tr("\(names[0]) is working in \(count) in \(space)") : L10n.tr("\(names[0]) is working in \(count)")
-        case 2:
-            return there ? L10n.tr("\(names[0]) and \(names[1]) are working in \(count) in \(space)")
-                : L10n.tr("\(names[0]) and \(names[1]) are working in \(count)")
         default:
-            let first = names.dropLast().joined(separator: ", "), last = names.last!
+            let first = names.dropLast().joined(separator: L10n.tr(", ")), last = names.last!
             return there ? L10n.tr("\(first) and \(last) are working in \(count) in \(space)")
                 : L10n.tr("\(first) and \(last) are working in \(count)")
         }

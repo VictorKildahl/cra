@@ -23,7 +23,7 @@ final class DotFieldView: UIView {
         // For the UI tests and VoiceOver: how many rings the field has sent.
         isAccessibilityElement = true
         accessibilityIdentifier = "dot-field"
-        accessibilityLabel = "Dots"
+        accessibilityLabel = L10n.tr("Dots")
         applyColors()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: DotFieldView, _) in view.applyColors() }
         NotificationCenter.default.addObserver(self, selector: #selector(reduceMotionChanged),
@@ -33,7 +33,7 @@ final class DotFieldView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override var accessibilityValue: String? {
-        get { "\(ripples.ringsStarted) \(ripples.ringsStarted == 1 ? "ring" : "rings")" }
+        get { L10n.plural("%lld rings", one: "%lld ring", ripples.ringsStarted) }
         set {}
     }
 

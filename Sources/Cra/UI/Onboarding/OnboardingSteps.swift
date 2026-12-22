@@ -81,23 +81,9 @@ struct PrivacyStep: View {
             TwoLineHeader(title: L10n.tr("Privacy in Cra,\nyou're in control"),
                           subtitle: L10n.tr("Cra works fully signed out. Your spaces, tabs and archive are plain files on your Mac."), c: c)
             VStack(alignment: .leading, spacing: 8) {
-                SelectableRow(c: c, checked: model.adAwayEnabled, toggle: { model.adAwayEnabled.toggle() }) {
-                    RowSymbol(name: "hand.raised.fill", c: c)
-                    RowTitle(title: L10n.tr("Enable AdAway"),
-                             caption: L10n.tr("Block third-party ad and tracker domains with this offline list."), c: c)
-                }
-                SelectableRow(c: c, checked: model.anudeepEnabled, toggle: { model.anudeepEnabled.toggle() }) {
-                    RowSymbol(name: "hand.raised.fill", c: c)
-                    RowTitle(title: L10n.tr("Enable Anudeep’s Blacklist"),
-                             caption: L10n.tr("Block additional advertising and tracking servers."), c: c)
-                }
-                SelectableRow(c: c, checked: model.sharesToImproveCra, toggle: { model.sharesToImproveCra.toggle() }) {
-                    RowSymbol(name: "chart.bar.fill", c: c)
-                    RowTitle(title: L10n.tr("Help improve Cra by sharing usage stats"),
-                             caption: L10n.tr("And crash reports. Never the sites you visit."), c: c)
-                }
+                ForEach(Self.rows) { view(of: $0) }
                 Link(destination: URL(string: SiteLinks.tagged("https://crabrowser.app/privacy", from: .privacy))!) {
-                    (Text(L10n.tr("Learn more")).underline() + Text(L10n.tr(" about what Cra shares and what it never does.")))
+                    Text(L10n.tr("\(L10nSlots.at(0)) about what Cra shares and what it never does."), slots: [Text(L10n.tr("Learn more")).underline()])
                         .font(.system(size: 12))
                         .foregroundStyle(c.body)
                 }
@@ -109,6 +95,41 @@ struct PrivacyStep: View {
             PrimaryButton(title: L10n.tr("Continue"), c: c, enabled: true) { model.continueFromPrivacy() }
                 .offset(x: -1, y: ImportMetrics.buttonTop)
         }
+    }
+}
+
+extension PrivacyStep {
+    struct Row: Identifiable {
+        let id: String
+        let symbol: String
+        let title: String
+        let caption: String
+        let isOn: ReferenceWritableKeyPath<ImportFlowModel, Bool>
+    }
+
+    static var rows: [Row] {
+        [Row(id: "adaway", symbol: "hand.raised.fill", title: L10n.tr("Enable AdAway"),
+             caption: L10n.tr("Block ads and trackers with an offline list."), isOn: \.adAwayEnabled),
+         Row(id: "anudeep", symbol: "hand.raised.fill", title: L10n.tr("Enable Anudeep’s Blacklist"),
+             caption: L10n.tr("Block additional advertising and tracking servers."), isOn: \.anudeepEnabled),
+         Row(id: "sharing", symbol: "chart.bar.fill", title: L10n.tr("Help improve Cra by sharing usage stats"),
+             caption: L10n.tr("And crash reports. Never the sites you visit."), isOn: \.sharesToImproveCra)]
+    }
+
+    private func view(of row: Row) -> some View {
+        SelectableRow(c: c, checked: model[keyPath: row.isOn], toggle: { model[keyPath: row.isOn].toggle() }) {
+            RowSymbol(name: row.symbol, c: c)
+            RowTitle(title: row.title, caption: row.caption, c: c, captionLines: 2)
+        }
+    }
+
+    /// For scenarios: the width each row wants with its texts on one line, and the rows wider than the column, whose
+    /// caption takes a second line.
+    var debugRows: String {
+        let wants = Self.rows.map { (id: $0.id, width: NSHostingView(rootView: view(of: $0).fixedSize()).fittingSize.width.rounded(.up)) }
+        let wraps = wants.filter { $0.width > ImportMetrics.columnWidth }.map(\.id)
+        return "column=\(Int(ImportMetrics.columnWidth)) wants=\(wants.map { String(Int($0.width)) }.joined(separator: ","))"
+            + " wraps=\(wraps.isEmpty ? "none" : wraps.joined(separator: ","))"
     }
 }
 
@@ -439,7 +460,7 @@ private struct LayoutTile: View {
         .contentShape(Rectangle())
         .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { model.classicLayout = toolbar } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.tr("\(placement.title): the address bar \(placement.detail.lowercased())"))
+        .accessibilityLabel(L10n.tr("\(placement.title): the address bar \(L10n.lowercased(placement.detail))"))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.classicLayout = toolbar }
     }

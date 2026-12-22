@@ -297,10 +297,14 @@ final class FloatingSidebarController {
     private func refreshPointerTracking() {
         guard !activation.isEmpty else { return }
         let needsPointer = isShown || sidebarHidden()
-        setPointerMonitoring(needsPointer)
+        let seen = window.occlusionState.contains(.visible) || pointerOverWindow != nil || debugRestingPointer != nil
+        // Covered, minimised, on another Space or hidden, every sample is dropped (`pointerMoved`), and with the global
+        // monitor each move of the mouse in another app woke Cra for one. The occlusion observer puts them back.
+        setPointerMonitoring(needsPointer && seen)
+        if !seen, staged || waitingAtEdge { cancelEdgeWait() }
         // Keep the old beat for dismissals (a menu's hold can expire without a move) or a missing monitor.
         let backstop = isShown || backgroundMonitors.count < 2 ? 0.25 : Self.backstopPoll
-        let watch = appActive && (window.occlusionState.contains(.visible) || pointerOverWindow != nil || debugRestingPointer != nil)
+        let watch = appActive && seen
         setPolling(needsPointer && (watch || waitingAtEdge), every: waitingAtEdge ? Self.edgePoll : backstop)
     }
 
@@ -347,7 +351,8 @@ final class FloatingSidebarController {
         poll = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.pointerMoved() }
         }
-        poll?.tolerance = min(0.01, interval / 4)
+        // The slow beat only catches what the events missed: macOS may join it with other wake-ups.
+        poll?.tolerance = interval > Self.edgePoll ? interval / 4 : min(0.01, interval / 4)
     }
 
     /// Whether the timer is sampling the pointer.
@@ -2443,6 +2448,12 @@ final class FloatingSidebarInWindowHost: NSView {
         let hit = super.hitTest(point)
         return hit === self || hit === subviews.first ? nil : hit
     }
+
+    /// A scroll the sidebar didn't use stops here, as it stopped at the panel. The lists send a sideways gesture on up
+    /// (SidebarListScrollView) for the space swipe, which the window's monitor reads before any view does, and AppKit hands
+    /// what reaches the window's content to the view under it: the page, whose history swipe went back or forward with
+    /// the space switch, and whose content scrolled under the sidebar (#2277).
+    override func scrollWheel(with event: NSEvent) {}
 }
 
 extension NSView {

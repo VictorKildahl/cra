@@ -47,12 +47,6 @@ public enum SplitPaneSwap {
 
     /// A pane's toolbar dragged this far (points) starts moving the pane instead of being a click.
     public static let dragThreshold: CGFloat = 3
-
-    /// Where a pane dragged by its toolbar would go if let go at `point`: the other pane under it, else nil (over its
-    /// own pane, a gap or outside the panes it goes back). `frames` are the panes' frames in the same coordinates.
-    public static func dropTarget(at point: CGPoint, dragged: UUID, frames: [UUID: CGRect]) -> UUID? {
-        frames.first { $0.key != dragged && $0.value.contains(point) }?.key
-    }
 }
 
 /// The tick a divider drag gives when it snaps panes to equal sizes: once as it snaps, not again while it stays

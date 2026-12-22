@@ -191,7 +191,7 @@ final class ArcTooltipController {
     /// Testing: the tip for `help` over a rect of `view`, without a pointer.
     func debugShow(_ help: String, in view: NSView, at rect: NSRect) {
         let a = ArcTooltipAnchorView(frame: rect)
-        (a.text, a.keys) = ArcTooltipLabel.split(help)
+        (a.text, a.keys) = TooltipShortcut.split(help)
         view.addSubview(a)
         show(for: a)
     }
@@ -390,7 +390,7 @@ final class ArcTooltipAnchorView: NSView, ArcTooltipTarget {
     static func attach(to control: NSView, help: String) -> ArcTooltipAnchorView {
         let a = ArcTooltipAnchorView(frame: control.bounds)
         a.autoresizingMask = [.width, .height]
-        (a.text, a.keys) = ArcTooltipLabel.split(help)
+        (a.text, a.keys) = TooltipShortcut.split(help)
         control.addSubview(a)
         return a
     }
@@ -496,7 +496,7 @@ extension View {
     /// `followsCursor` places it by the pointer (Arc's sidebar rows and tiles) instead of the control.
     func arcTooltip(_ help: String, followsCursor: Bool = false, subtitle: String? = nil,
                     optionHelp: String? = nil, onShow: (() -> Void)? = nil) -> some View {
-        let (text, keys) = ArcTooltipLabel.split(help)
+        let (text, keys) = TooltipShortcut.split(help)
         return modifier(ArcTooltipModifier(text: text, keys: keys, followsCursor: followsCursor, subtitle: subtitle,
                                            optionText: optionHelp, onShow: onShow))
     }
@@ -695,18 +695,6 @@ final class ArcTooltipLabel: NSView {
             c.frame = NSRect(x: x, y: (h - Self.cap) / 2, width: Self.cap, height: Self.cap)
             x += Self.cap + Self.capGap
         }
-    }
-
-    /// "Copy URL (⇧⌘C)" → ("Copy URL", ["⇧", "⌘", "C"]).
-    static func split(_ help: String) -> (String, [String]) {
-        guard help.hasSuffix(")"), let open = help.range(of: " (", options: .backwards) else { return (help, []) }
-        let shortcut = String(help[open.upperBound..<help.index(before: help.endIndex)])
-        let modifiers: Set<Character> = ["⌃", "⌥", "⇧", "⌘"]
-        guard let first = shortcut.first, modifiers.contains(first), shortcut.count <= 6 else { return (help, []) }
-        var caps = shortcut.prefix { modifiers.contains($0) }.map(String.init)
-        let key = shortcut.drop { modifiers.contains($0) }
-        if !key.isEmpty { caps.append(String(key)) }
-        return (String(help[..<open.lowerBound]), caps)
     }
 }
 

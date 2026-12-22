@@ -16,9 +16,28 @@ final class PaneCardView: NSView {
     /// Chrome's bars over the page, which Cra draws for the Chromium engine (PageInfoBar): above the page, which
     /// gets the rest of the web area.
     let infoBarStrip = InfoBarStrip()
-    /// Per-pane MCP `browser_headers` override banner and collapsed 6 pt strip.
-    let headerBannerView = HeaderOverrideBannerView()
-    let headerStripView = HeaderOverrideStripView()
+    /// Per-pane MCP `browser_headers` override banner and collapsed 6 pt strip, built lazily on first override.
+    private var _headerBannerView: HeaderOverrideBannerView?
+    private var _headerStripView: HeaderOverrideStripView?
+    var headerBannerViewIfLoaded: HeaderOverrideBannerView? { _headerBannerView }
+    var headerStripViewIfLoaded: HeaderOverrideStripView? { _headerStripView }
+    var headerBannerView: HeaderOverrideBannerView {
+        if let v = _headerBannerView { return v }
+        let v = HeaderOverrideBannerView()
+        v.isHidden = true
+        addSubview(v, positioned: .above, relativeTo: infoBarStrip)
+        _headerBannerView = v
+        return v
+    }
+    var headerStripView: HeaderOverrideStripView {
+        if let v = _headerStripView { return v }
+        let v = HeaderOverrideStripView()
+        v.isHidden = true
+        v.fillsEdgeToEdge = true
+        addSubview(v, positioned: .above, relativeTo: _headerBannerView ?? infoBarStrip)
+        _headerStripView = v
+        return v
+    }
     private(set) var headerBannerSummary: BrowserHeaders.BannerSummary?
     private(set) var headerBannerDismissed = false
     /// Hairline under the toolbar when the pane has no page (Arc draws it on the tinted card).
@@ -357,15 +376,8 @@ final class PaneCardView: NSView {
             needsLayout = true
         }
     }
-    /// Over the dimmed snapshot while another window has the page (ElsewhereStandIn): it says where the page is.
-    var elsewhereCard: NSView? {
-        didSet {
-            guard elsewhereCard !== oldValue else { return }
-            oldValue?.removeFromSuperview()
-            if let elsewhereCard { addSubview(elsewhereCard, positioned: .above, relativeTo: webArea) }
-            needsLayout = true
-        }
-    }
+    /// Scenarios (#2290): a card lies over the dimmed page another window has. Arc shows none.
+    var debugCardOverElsewhere: Bool { showsElsewhere && videoAway == nil && subviews.contains { "\(type(of: $0))".contains("StandIn") } }
     /// Arc's ring around the focused split pane (its focusBorderLayer, GitHub #178): 2 pt in the
     /// space's shadedDark, along the card's rounded edge, over the bar and the page. nil = none.
     var focusRing: NSColor? {
@@ -449,7 +461,6 @@ final class PaneCardView: NSView {
         (toolbarHost as? PaneToolbarView)?.paneTabID = id == ShellView.noTabID ? nil : id
         frozenWebBounds = nil
         videoAway = nil
-        elsewhereCard = nil
         showsElsewhere = false
         elsewhereSnapshot = nil
         elsewhereViewport = nil
@@ -484,11 +495,6 @@ final class PaneCardView: NSView {
         addSubview(elsewhereView)
         addSubview(webArea)
         addSubview(infoBarStrip)
-        headerBannerView.isHidden = true
-        headerStripView.isHidden = true
-        headerStripView.fillsEdgeToEdge = true
-        addSubview(headerBannerView)
-        addSubview(headerStripView)
         addSubview(toolbarBackground)
         addSubview(hairline)
         addSubview(floatingEdge)
@@ -604,14 +610,14 @@ final class PaneCardView: NSView {
         if hh > 0 && !headerBannerDismissed {
             headerBannerView.frame = NSRect(x: 0, y: bannerTop - hh, width: b.width, height: hh)
             headerBannerView.isHidden = false
-            headerStripView.isHidden = true
+            _headerStripView?.isHidden = true
         } else if hh > 0 && headerBannerDismissed {
             headerStripView.frame = NSRect(x: 0, y: bannerTop - hh, width: b.width, height: hh)
-            headerBannerView.isHidden = true
+            _headerBannerView?.isHidden = true
             headerStripView.isHidden = false
         } else {
-            headerBannerView.isHidden = true
-            headerStripView.isHidden = true
+            _headerBannerView?.isHidden = true
+            _headerStripView?.isHidden = true
         }
         let topInset = th + hh
         webArea.frame = NSRect(x: 0, y: bh, width: b.width, height: max(0, b.height - topInset - bh))
@@ -632,7 +638,6 @@ final class PaneCardView: NSView {
                                                             : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         elsewhereView.frame = fill
         videoAway?.frame = fill
-        elsewhereCard?.frame = fill
         elsewhereView.layer?.cornerRadius = pageBackground.layer?.cornerRadius ?? 0
         elsewhereView.layer?.maskedCorners = pageBackground.layer?.maskedCorners ?? []
         onBackdropCoverChange?()

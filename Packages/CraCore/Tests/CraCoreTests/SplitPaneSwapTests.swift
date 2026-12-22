@@ -65,16 +65,6 @@ struct SplitPaneSwapTests {
         #expect(SplitPaneSwap.menuEntry(pane: d, children: [a, b]) == nil)
     }
 
-    @Test(.bug("https://github.com/crabrowser/cra/issues/1417"))
-    func aDraggedPaneDropsOnTheOtherPaneUnderThePointer() {
-        let frames: [UUID: CGRect] = [a: CGRect(x: 0, y: 0, width: 400, height: 600),
-                                      b: CGRect(x: 410, y: 0, width: 400, height: 600)]
-        #expect(SplitPaneSwap.dropTarget(at: CGPoint(x: 600, y: 300), dragged: a, frames: frames) == b)
-        #expect(SplitPaneSwap.dropTarget(at: CGPoint(x: 200, y: 300), dragged: a, frames: frames) == nil, "over its own pane")
-        #expect(SplitPaneSwap.dropTarget(at: CGPoint(x: 405, y: 300), dragged: a, frames: frames) == nil, "over the gap")
-        #expect(SplitPaneSwap.dropTarget(at: CGPoint(x: 900, y: 300), dragged: a, frames: frames) == nil, "outside")
-    }
-
     // MARK: Snap
 
     func twoPanes(width: CGFloat = 1000) -> SplitPaneLayout {

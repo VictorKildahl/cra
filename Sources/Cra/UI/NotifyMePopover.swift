@@ -143,7 +143,7 @@ final class NotifyMePopoverView: NSView, NSTextFieldDelegate {
 
     override var isFlipped: Bool { true }
 
-    private static func frequencyTitle(_ interval: PageWatchInterval) -> String { L10n.tr("Check ") + interval.title }
+    private static func frequencyTitle(_ interval: PageWatchInterval) -> String { L10n.tr("Check \(interval.title)") }
 
     // MARK: Looks
 

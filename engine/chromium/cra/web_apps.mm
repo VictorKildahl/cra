@@ -126,6 +126,10 @@ class WebAppLinkThrottle : public content::NavigationThrottle {
 
 }  // namespace
 
+bool IsWebAppPage(content::WebContents* contents) {
+  return AppWindowOf(contents) != nullptr;
+}
+
 void SetWebAppLinkHandler(WebAppLinkHandler handler) {
   g_link_handler = [handler copy];
 }

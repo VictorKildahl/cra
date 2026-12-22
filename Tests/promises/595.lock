@@ -13,7 +13,7 @@
 #595   Packages/CraCore/Tests/CraCoreTests/SharedExtensionsTests.swift::removeSaysWhereItGoes  151df8282001
 #595   Packages/CraCore/Tests/CraCoreTests/SharedExtensionsTests.swift::removingASharedExtensionRemovesItFromEveryProfile  49fe67a39116
 #595   Packages/CraCore/Tests/CraCoreTests/SharedExtensionsTests.swift::savesWithoutAnEmptyRemovalList  f4ea27a263f2
-#595   Packages/CraCore/Tests/CraCoreTests/SharedExtensionsTests.swift::settingsSaysWhichProfilesHaveIt  feb9b08577e2
+#595   Packages/CraCore/Tests/CraCoreTests/SharedExtensionsTests.swift::settingsSaysWhichProfilesHaveIt  134bfcfff9b8
 #595   Packages/CraCore/Tests/CraCoreTests/SharedExtensionsTests.swift::sharingAgainPutsItBackEverywhere  adc6b0b96fec
 #595   Packages/CraCore/Tests/CraCoreTests/SharedExtensionsTests.swift::sharingInstallsInEveryProfileThatLacksIt  b54cc3edb5c8
 #595   Packages/CraCore/Tests/CraCoreTests/SharedExtensionsTests.swift::stoppingSharingLeavesEveryInstallAlone  992d5dd9002e

@@ -17,8 +17,9 @@ public enum MobileSyncIntro {
     /// iCloud signed in on the phone or not.
     public static func haveMacBody(iCloud: Bool) -> String {
         // Sync is on Settings' first tab, the one named after the user (General before #377; #897).
-        let mac = L10n.tr("In Cra on your Mac, open Settings and, on its first tab (the one with your name), turn on \(SettingsTab.syncSwitch). Your Spaces come over through iCloud.")
-        return iCloud ? mac : mac + L10n.tr(" Sign in to iCloud on this iPhone too.")
+        // One sentence for each case, so a translation reads whole (#2389).
+        iCloud ? L10n.tr("In Cra on your Mac, open Settings and, on its first tab (the one with your name), turn on \(SettingsTab.syncSwitch). Your Spaces come over through iCloud.")
+            : L10n.tr("In Cra on your Mac, open Settings and, on its first tab (the one with your name), turn on \(SettingsTab.syncSwitch). Your Spaces come over through iCloud. Sign in to iCloud on this iPhone too.")
     }
 
     public static let noMacTitle = L10n.tr("Get Cra on your computer first")
@@ -54,9 +55,9 @@ public enum MobileSyncIntro {
         public let symbol: String?
     }
     public static let guideSteps = [
-        GuideStep(label: L10n.tr("Step 1:"), text: "Open a {icon} share menu", symbol: "square.and.arrow.up"),
+        GuideStep(label: L10n.tr("Step 1:"), text: L10n.tr("Open a {icon} share menu"), symbol: "square.and.arrow.up"),
         GuideStep(label: L10n.tr("Step 2:"), text: L10n.tr("Scroll past the apps and\ntap \u{201C}More\u{201D}"), symbol: nil),
-        GuideStep(label: L10n.tr("Step 3:"), text: "Tap Edit, find \u{201C}Cra\u{201D}, tap {icon}", symbol: "plus.circle.fill"),
+        GuideStep(label: L10n.tr("Step 3:"), text: L10n.tr("Tap Edit, find \u{201C}Cra\u{201D}, tap {icon}"), symbol: "plus.circle.fill"),
     ]
     public static let guideButton = L10n.tr("Show share menu")
 }

@@ -1,0 +1,22 @@
+# The first visit to Media dims the search field, so it can't take the keys as it does on the Library's other pages.
+# The window takes them from the page instead: Esc still leaves the Library. Without that the page kept Esc and the
+# Library stayed open.
+budget rss=700 stalls50=30
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"mediaLibraryEnabled":false}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=media-welcome-escape
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+# A key in the page gives it the keyboard, as a click in it does.
+cra://debug?key=a,0,0&page=1&heard=before
+expect-log page key before: page
+cra://action/viewMedia
+wait 1
+cra://debug?libraryShown=welcome
+expect-log library shown welcome: media
+cra://debug?key=%1B,53,0
+expect-log library escape on media: leaves it, nothing in the window used it
+wait 1.5
+cra://debug?libraryShown=welcome-esc
+expect-log library shown welcome-esc: closed

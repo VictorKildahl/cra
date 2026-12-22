@@ -18,4 +18,10 @@ struct ToolbarHoverTests {
         #expect(!ToolbarColor.isLight(hex: "#2B6CB0"))
         #expect(ToolbarColor.hover(light: false) == .init(white: 1, alpha: 0.1))
     }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/694"))
+    func theAddressTakesTheButtonsHoverOnALightBar() {
+        #expect(ToolbarColor.addressHover(light: true) == ToolbarColor.hover(light: true))
+        #expect(ToolbarColor.addressHover(light: false) == .init(white: 1, alpha: 0.08))
+    }
 }

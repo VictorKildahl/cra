@@ -1,6 +1,6 @@
 name: Ideas housekeeping
 
-# Weekly: closes Ideas discussions older than 60 days with fewer than 5 upvotes,
+# Weekly: closes Ideas discussions older than 14 days with fewer than 4 upvotes or the label `shipped`,
 # with a comment saying why (scripts/ideas-housekeeping.py has the rules).
 on:
   schedule:

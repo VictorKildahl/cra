@@ -50,7 +50,7 @@ public struct BlockListCount: Equatable, Sendable {
     public var summary: String {
         guard applied > 0 || skipped > 0 else { return "" }
         var text = Self.rules(applied)
-        if skipped > 0 { text += " · \(Self.number(skipped)) Cra can’t use" }
+        if skipped > 0 { text += " · " + L10n.tr("\(Self.number(skipped)) Cra can’t use") }
         return text
     }
 
@@ -76,11 +76,12 @@ public struct BlockListCount: Equatable, Sendable {
     /// The Block lists row on the Privacy pane: what is in use now.
     public static func inUse(rules: Int, lists: Int) -> String {
         guard rules > 0, lists > 0 else { return L10n.tr("No block list is in use.") }
-        let from = lists == 1 ? L10n.tr("1 list") : L10n.tr("\(number(lists)) lists")
-        return L10n.tr("In use: \(Self.rules(rules)) from \(from).")
+        return L10n.tr("In use: \(Self.rules(rules)) from \(Self.lists(lists)).")
     }
 
-    static func rules(_ n: Int) -> String { n == 1 ? L10n.tr("1 rule") : L10n.tr("\(number(n)) rules") }
+    /// The count is a value of its own, so it keeps its separator ("26,332"); only the word is counted text.
+    static func rules(_ n: Int) -> String { L10n.tr("\(number(n)) \(L10n.plural("rules", one: "rule", n))") }
+    static func lists(_ n: Int) -> String { L10n.plural("%lld lists", one: "%lld list", n) }
 
     static func number(_ n: Int) -> String {
         let f = NumberFormatter()

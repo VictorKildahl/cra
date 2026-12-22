@@ -13,7 +13,7 @@ struct AgentTabEntry {
 final class MCPServer {
     private(set) var enabled = false
 
-    private(set) var status = "Off"
+    private(set) var listening = LocalAgentsListener.off
 
     private(set) var lastTool = ""
 
@@ -88,6 +88,8 @@ final class MCPServer {
     @ObservationIgnored var handoffCardTexts: [UUID: String] = [:]
 
     @ObservationIgnored var keptSessionOwners: Set<UUID> = []
+
+    @ObservationIgnored private var cleanSessionOwners: Set<UUID> = []
 
     /// Sessions `cra` commands name, kept between their connections (MCPSessionKeeper).
     @ObservationIgnored private var keeper = MCPSessionKeeper()
@@ -205,6 +207,18 @@ extension MCPServer {
     var showsWork: Bool {
         get { settings.showsWork }
         set { settings.showsWork = newValue }
+    }
+
+    /// With `showsWork`, agents' pages open behind the tab the user is on, not in front.
+    var showsWorkBehind: Bool {
+        get { settings.showsWorkBehind }
+        set { settings.showsWorkBehind = newValue }
+    }
+
+    /// Whether a tab the page of tab `id` opens in front opens behind instead (MCPOpenInView.keepsPagesTabBehind).
+    func keepsPagesTabBehind(_ id: UUID, onScreen: Bool) -> Bool {
+        MCPOpenInView.keepsPagesTabBehind(showsWork: showsWork, behind: showsWorkBehind,
+                                          agentWorksInPage: workingState.contains(tab: id), pageOnScreen: onScreen)
     }
 
     /// The pill only over the pages an agent works in, one per page (Settings ▸ AI ▸ Agents, Discussion #1123, off by
@@ -465,10 +479,10 @@ extension MCPServer {
             source.setCancelHandler { close(fd) }
             listener = source
             enabled = true
-            status = "On — local access to your tabs and signed-in sessions"
+            listening = .listening
             source.resume()
         } catch {
-            status = "Could not start: \(error.localizedDescription)"
+            listening = .failed(reason: error.localizedDescription)
             CraLog.note("mcp: could not start: \(error.localizedDescription)")
         }
     }
@@ -476,7 +490,7 @@ extension MCPServer {
     func stop() {
         generation = UUID()
         enabled = false
-        status = "Off"
+        listening = .off
         endpoint?.stop()
         endpoint = nil
         listener?.cancel()
@@ -493,6 +507,8 @@ extension MCPServer {
         for transfer in transfers.values { transfer.close() }; transfers.removeAll()
         for tab in agentTabs.values { MCPPage.removeBlocker(for: tab.browser); tab.browser.close() }
         agentTabs.removeAll()
+        for owner in cleanSessionOwners { endCleanSession(owner) }
+        cleanSessionOwners.removeAll()
         for timer in keepaliveTimers.values { timer.cancel() }
         keepaliveTimers.removeAll()
         batchTabs.removeAll()
@@ -965,6 +981,7 @@ extension MCPServer {
             MCPPage.removeBlocker(for: tab.browser); tab.browser.close(); agentTabs.removeValue(forKey: id)
             pages.removeValue(forKey: id)?.detach(); pointerPositions.removeValue(forKey: id)
         }
+        if cleanSessionOwners.remove(owner) != nil { endCleanSession(owner) }
         completeHandoffWaiters(forOwner: owner, state: "revoked")
         handoffs.removeSession(owner: owner)
         let cleared = workingState.endSession(owner, stopped: explicitStop, destroyedWindowlessTabs: destroyedWindowless, isLive: { retainsAgentSession($0) })
@@ -988,6 +1005,12 @@ extension MCPServer {
             }
         }
         detachPagesIfIdle()
+    }
+
+    private func endCleanSession(_ owner: UUID) {
+        let sel = #selector(CraEngineRuntime.endAgentCleanSession(_:))
+        guard CraEngineRuntime.responds(to: sel) else { return }
+        CraEngineRuntime.endAgentCleanSession(MCPCleanProfile.folderName(connection: owner))
     }
 
     /// No agent connected and no session kept: pages stop emulating focus and reporting events.
@@ -1588,13 +1611,15 @@ extension MCPServer {
             completion(MCPError.content("Opening a tab requires an HTTP(S) URL and a normal browser window.", code: validURL ? .pageUnavailable : .invalidArgument)); return
         }
         let captureNetwork = MCPNetworkLog.captureRequested(arguments)
-        // Settings ▸ AI ▸ Agents ▸ Show what agents do (#1557): the page comes to the front, a sidebar tab picked.
+        // Settings ▸ AI ▸ Agents ▸ Show what agents do (#1557): the page is a sidebar tab, picked or behind.
         var arguments = arguments
-        let asked = MCPOpenInView.Open(windowless: arguments["windowless"] as? Bool == true, select: arguments["select"] as? Bool == true)
+        let asked = MCPOpenInView.Open(windowless: arguments["windowless"] as? Bool == true, select: arguments["select"] as? Bool == true,
+                                       activate: arguments["activate"] as? Bool == true)
         let opens = MCPOpenInView.open(windowless: asked.windowless, select: asked.select, clean: arguments["clean"] as? Bool == true,
-                                       showsWork: showsWork)
+                                       activate: asked.activate, showsWork: showsWork, behind: showsWorkBehind)
         arguments["windowless"] = opens.windowless
         arguments["select"] = opens.select
+        arguments["activate"] = opens.activate
         if opens != asked { arguments[Self.shownBySettings] = true }
         if MCPOpenInView.redirectedFromWindowless(askedWindowless: asked.windowless, opened: opens) {
             arguments[Self.shownWindowless] = true
@@ -1608,7 +1633,7 @@ extension MCPServer {
                        window: window, owner: owner, app: app, canContinue: canContinue, completion: completion)
     }
 
-    /// The key openTab adds to the arguments when the user's setting, not the agent, put the page in front.
+    /// The key openTab adds to the arguments when the user's setting, not the agent, chose where the page opened.
     private static let shownBySettings = "\u{1}shownBySettings"
     private static let shownWindowless = "\u{1}shownWindowless"
 
@@ -1646,6 +1671,7 @@ extension MCPServer {
         let handoffCapable = !clean && (arguments["handoffCapable"] as? Bool == true)
         let profile: String?
         if clean {
+            cleanSessionOwners.insert(owner)
             profile = AppPaths.chromiumCache.appendingPathComponent(MCPCleanProfile.folderName(connection: owner), isDirectory: true).path
         } else {
             let found = space(named: arguments["space"] as? String, window: window.windowID)
@@ -1765,6 +1791,9 @@ extension MCPServer {
                       let candidateSpace = app.store.spaceID(ofItem: splitWithID, window: candidate.windowID) else { return false }
                 return app.store.visiblePaneTabIDs(in: candidateSpace, window: candidate.windowID).contains(splitWithID)
             }
+            guard !visible || select || !(showsWork && showsWorkBehind) else {
+                completion(MCPError.content("splitWith is visible, and the user's setting (Settings ▸ AI ▸ Agents ▸ Show what agents do) keeps agents' pages behind the tab they are on. Open the page without splitWith.", code: .failed)); return
+            }
             guard !visible || select else {
                 completion(MCPError.content("splitWith is visible; pass select=true to change its view.", code: .invalidArgument)); return
             }
@@ -1811,9 +1840,9 @@ extension MCPServer {
             tabID = tab.id
             reply = ["tabId": tab.id.uuidString, "status": "opened", "selected": select]
         }
-        // Tell the agent why the page is in front, when it asked for one out of sight (#1557).
+        // Tell the agent why the page isn't where it asked (#1557).
         if arguments[Self.shownBySettings] as? Bool == true {
-            reply["shownToUser"] = "The user's setting (Settings ▸ AI ▸ Agents ▸ Show what agents do) opens agents' pages in front of them."
+            reply["shownToUser"] = MCPOpenInView.note(behind: !select)
         }
         ownedTabs[owner, default: []].insert(tabID)
         if arguments[Self.shownWindowless] as? Bool == true { shownWindowlessTabs[tabID] = owner }

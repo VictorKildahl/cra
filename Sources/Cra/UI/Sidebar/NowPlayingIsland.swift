@@ -501,7 +501,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     var debugReadout: String {
         let left = transport.leading, right = transport.trailing
         defer { applies = 0 }
-        return "island h=\(Int(frame.height.rounded())) open=\(opened ? 1 : 0) line=\"\(line.stringValue)\" art=\(model?.artwork.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "none") fill=\(colors.fillHex)\(fill.isGlass ? " glass" + (fill.ground == .behindWindow ? "" : "/\(fill.ground.rawValue)") : "") times=\(elapsed.isHidden ? "-" : elapsed.stringValue)/\(remaining.isHidden ? "-" : remaining.stringValue) buttons=\(left)/\(right) layout=\(layoutReadout) call=\(callReadout) applies=\(applies) cover=\(fill.coverReadout)"
+        return "island h=\(Int(frame.height.rounded())) open=\(opened ? 1 : 0) line=\"\(line.stringValue)\" art=\(model?.artwork.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "none") fill=\(colors.fillHex)\(fill.isGlass ? " glass" + (fill.ground == .behindWindow ? "" : "/\(fill.ground.rawValue)") : "") times=\(elapsed.isHidden ? "-" : elapsed.stringValue)/\(remaining.isHidden ? "-" : remaining.stringValue) buttons=\(left)/\(right) layout=\(layoutReadout) call=\(callReadout) applies=\(applies)\(fill.blursReadout) cover=\(fill.coverReadout)"
     }
 
     /// "none", or what the call's buttons show: "mic:on,camera:off", "-dimmed" where the page has no handler.
@@ -681,7 +681,7 @@ final class NowPlayingBarsView: NSView {
             let a = CAKeyframeAnimation(keyPath: "bounds.size.height")
             a.values = (Self.heights[i] + [Self.heights[i][0]]).map { max(2.4, h * $0) }
             a.duration = 1.1 + 0.17 * Double(i)
-            a.repeatCount = .infinity
+            a.repeatAsAmbient()
             a.calculationMode = .cubic
             b.add(a, forKey: "level")
         }

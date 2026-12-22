@@ -334,6 +334,18 @@ extension AppDelegate {
         if let label = dict["homePageScope"] { CraLog.note("home page scope \(label): \(main.homePage.debugScope)"); return true }
         if let p = dict["homePageScroll"], let points = Int32(p) { CraLog.note("home page scroll \(p): \(main.homePage.debugScroll(points))"); return true }
         if let text = dict["homePageType"] { main.homePage.onType?(text); return true }
+        // newTabPaste=<text>: ⌘T, then <text> pasted where the keys are in the same turn, as a ⌘V pressed right after it is
+        // handled when Cra is busy. Logs what had the keys and how long ⌘T took to come back.
+        if let text = dict["newTabPaste"] {
+            let began = CACurrentMediaTime()
+            main.openCommandBar(.newTab)
+            let ms = Int(((CACurrentMediaTime() - began) * 1000).rounded())
+            let holder = main.openCommandPanel?.isVisible == true ? main.openCommandPanel : main.window
+            let editor = holder?.firstResponder as? NSTextView
+            editor?.insertText(text, replacementRange: editor?.selectedRange() ?? NSRange(location: 0, length: 0))
+            CraLog.note("new tab paste \(text): keys=\(editor?.isFieldEditor == true ? "field" : "none") after \(ms) ms")
+            return true
+        }
         if let host = dict["homePageTile"] {
             guard let site = main.homePage.sites.first(where: { $0.host == host }) else { CraLog.note("home page tile \(host): none"); return true }
             main.openHomeSite(site, modifiers: dict["command"] == "1" ? .command : [])
@@ -675,6 +687,12 @@ extension AppDelegate {
             // A Peek drawn in the browser window (PeekInWindow.swift) is clicked there, at the same point of its card.
             let inCard = NSPoint(x: g[0], y: w.frame.height - g[1]), card = w, w = w.drawnIn
             let point = w === card ? inCard : w.convertPoint(fromScreen: NSPoint(x: card.frame.minX + inCard.x, y: card.frame.minY + inCard.y))
+            // sideButton=back|forward, swipe=1: that button, or the swipe Logi Options+ posts for it, through the event queue.
+            if let b = dict["sideButton"] {
+                TestGesture.sideButton(back: b == "back", swipe: dict["swipe"] == "1", at: point, in: w)
+                CraLog.note("side button \(b) at \(Int(g[0])),\(Int(g[1])): sent as \(dict["swipe"] == "1" ? "a swipe" : "a button")")
+                return true
+            }
             if let b = dict["button"], let button = ["back": MouseButtonSpaceSwitch.back, "forward": MouseButtonSpaceSwitch.forward][b] {
                 let taken = TestGesture.otherMouseUp(at: point, in: w).map { main.mouseButtonSwitchesSpace(button, $0) } ?? false
                 CraLog.note("mouse \(b) at \(Int(g[0])),\(Int(g[1])): \(taken ? "switched space" : "passed on")")
@@ -899,6 +917,26 @@ extension AppDelegate {
                 ? (CraEngineRuntime.holdsSecureInput ? "1" : "0") : "?"
             CraLog.note("secure input \(label): system=\(IsSecureEventInputEnabled() ? 1 : 0) held=\(held) "
                 + "active=\(NSApp.isActive ? 1 : 0)")
+            return true
+        }
+        // pageInputContext=<label>: whether macOS's text input reaches the focused view, which a keyboard layout's dead keys
+        // (' then Space) compose through, and whether the Mac types with a plain layout or an input method (#2310). Says
+        // whether a composition is pending, never its text.
+        if let label = dict["pageInputContext"] {
+            let view = debugWindow(dict).window?.firstResponder as? NSView
+            let source = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
+            let type = TISGetInputSourceProperty(source, kTISPropertyInputSourceType)
+                .map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String }
+            let pending = (view as? NSTextInputClient)?.hasMarkedText() == true
+            CraLog.note("page input context \(label): context=\(view?.inputContext == nil ? 0 : 1) "
+                + "layout=\(type == kTISTypeKeyboardLayout as String ? 1 : 0) pending=\(pending ? 1 : 0) "
+                + "secure=\(IsSecureEventInputEnabled() ? 1 : 0)")
+            return true
+        }
+        // agentCleanProfiles=<label>: how many clean MCP sessions (tab_open clean=true) still hold a profile (#2273).
+        if let label = dict["agentCleanProfiles"] {
+            let known = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.agentCleanProfileCount))
+            CraLog.note("agent clean profiles \(label): \(known ? CraEngineRuntime.agentCleanProfileCount() : -1)")
             return true
         }
         // keys=<label>: which window has the keyboard and what in it takes typed keys (#424).
@@ -1145,6 +1183,17 @@ extension AppDelegate {
         // spaceDockDrag=<cell>,<dx> | release: a held, dragged space in the dock, then layout passes (#1764).
         if let arg = dict["spaceDockDrag"] {
             CraLog.note("space dock drag: \(SpaceDockView.debugDrag(ui: main.sidebarUI, arg) ?? "none")")
+            return true
+        }
+        // spaceDockFit=<label>: "space dock fit <label>: <n> spaces, library itself|a space, plus itself|a space, row between
+        // them|over them, open <n> in view|cut off": what a press on the middle of each button lands on, and where the row of spaces ends (#2429).
+        if let label = dict["spaceDockFit"] {
+            CraLog.note("space dock fit \(label): \(SpaceDockView.debugFit(ui: main.sidebarUI) ?? "none")")
+            return true
+        }
+        // spaceDockWheel=<dx>: "space dock wheel <dx>: scrolls the row from <pt> to <pt>|switches space" (#2429).
+        if let dx = dict["spaceDockWheel"].flatMap({ Int32($0) }) {
+            CraLog.note("space dock wheel \(dx): \(SpaceDockView.debugWheel(ui: main.sidebarUI, dx: dx) ?? "none")")
             return true
         }
         if let label = dict["spaceDock"] {

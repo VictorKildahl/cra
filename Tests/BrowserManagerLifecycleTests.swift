@@ -61,6 +61,116 @@ enum BrowserManagerLifecycleTests {
                "a closed page's opens nothing to keep")
     }
 
+    // promise: #2131
+    @MainActor
+    private static func selectionTranslationCase(_ manager: BrowserManager, _ store: SidebarStore, live: CraBrowser, closed: CraBrowser, tab: UUID) {
+        let translator = SelectionTranslator.shared
+        var shownAnchors: [SelectionTranslation.PopoverAnchor] = []
+        var pendingDone: ((String?) -> Void)?
+        var copiedTexts: [String] = []
+        translator.showPopoverHandler = { _, anchor, _ in
+            shownAnchors.append(anchor)
+            return true
+        }
+        translator.translateHandler = { _, _, done in
+            pendingDone = done
+        }
+        translator.copyHandler = { text in
+            copiedTexts.append(text)
+        }
+        defer {
+            translator.dismiss()
+            translator.showPopoverHandler = nil
+            translator.translateHandler = nil
+            translator.copyHandler = nil
+        }
+
+        live.containerView.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+        closed.containerView.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+
+        // Closed pages and whitespace-only selections do not show a popover.
+        manager.browser(closed, requestsTranslationOfText: "Bonjour", at: NSRect(x: 40, y: 60, width: 100, height: 20))
+        manager.browser(live, requestsTranslationOfText: "  \n\t ", at: NSRect(x: 40, y: 60, width: 100, height: 20))
+        expect(shownAnchors.isEmpty && translator.activeState == nil && translator.debugReadout == "closed",
+               "selection translate ignores closed pages and whitespace-only selections")
+
+        // Live page: trims whitespace, flips page coordinates, translates on-device, and Copy copies + closes.
+        manager.browser(live, requestsTranslationOfText: "  Bonjour le monde  ", at: NSRect(x: 50, y: 60, width: 150, height: 20))
+        expect(shownAnchors.count == 1
+               && shownAnchors[0].side == .right
+               && shownAnchors[0].rect.midX == 200
+               && shownAnchors[0].rect.midY == 730
+               && translator.activeState?.status == .loading
+               && !translator.copyTranslation(),
+               "selection translate opens loading popover anchored next to the selection")
+        pendingDone?("Hello world")
+        expect(translator.activeState?.status == .translated("Hello world")
+               && translator.debugReadout.contains("translated:Hello world"),
+               "on-device translation populates the popover")
+        expect(translator.copyTranslation() && copiedTexts == ["Hello world"] && translator.activeState == nil,
+               "Copy writes the translated text and closes the popover")
+
+        // Failed translation updates status and keeps Copy disabled; a second request replaces the first.
+        manager.browser(live, requestsTranslationOfText: "Hola", at: NSRect(x: 1000, y: 60, width: 150, height: 20))
+        let firstDone = pendingDone
+        manager.browser(live, requestsTranslationOfText: "Ciao", at: NSRect(x: 200, y: 60, width: 800, height: 20))
+        firstDone?("Stale")
+        expect(translator.activeState?.sourceText == "Ciao" && translator.activeState?.status == .loading,
+               "a stale translation callback cannot overwrite a newer popover")
+        pendingDone?(nil)
+        expect(translator.activeState?.status == .note("Couldn’t translate selection.") && !translator.copyTranslation(),
+               "a failed translation shows an error state and disables Copy")
+
+        // Navigating to another page closes the active popover.
+        manager.browser(live, didChangeURL: "https://example.test/next")
+        expect(translator.activeState == nil, "navigating to another page closes the selection translation popover")
+
+        // Switching to another tab closes the previous tab's active popover.
+        let otherTabID = store.createTab(url: "https://example.test/other").id
+        manager.browser(live, requestsTranslationOfText: "Merci", at: NSRect(x: 50, y: 60, width: 100, height: 20))
+        expect(translator.activeState?.sourceText == "Merci", "popover opens before switching tabs")
+        manager.show(otherTabID, focus: true)
+        expect(translator.activeState == nil, "switching tabs closes the selection translation popover")
+
+        // Closing/unloading the tab closes its active popover.
+        let otherBrowser = manager.runtime(for: otherTabID)!.browser
+        otherBrowser.containerView.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+        manager.browser(otherBrowser, requestsTranslationOfText: "Danke", at: NSRect(x: 50, y: 60, width: 100, height: 20))
+        expect(translator.activeState?.sourceText == "Danke", "popover opens on the active tab")
+        manager.unload(otherTabID)
+        expect(translator.activeState == nil, "closing a tab closes its selection translation popover")
+        otherBrowser.finishClose()
+        manager.show(tab, focus: true)
+
+        // Closing the host window closes the active popover.
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        live.containerView.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+        window.contentView?.addSubview(live.containerView)
+        manager.browser(live, requestsTranslationOfText: "Salut", at: NSRect(x: 50, y: 60, width: 100, height: 20))
+        expect(translator.activeState?.sourceText == "Salut", "popover tracks active state in a window")
+        NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
+        expect(translator.activeState == nil, "closing the window dismisses the selection translation popover")
+        live.containerView.removeFromSuperview()
+
+        // AppKit edge mapping covers all 4 sides.
+        expect(SelectionTranslator.rectEdge(.below) == .minY
+               && SelectionTranslator.rectEdge(.above) == .maxY
+               && SelectionTranslator.rectEdge(.right) == .maxX
+               && SelectionTranslator.rectEdge(.left) == .minX,
+               "popover side maps cleanly to AppKit NSRectEdge")
+
+        // The real OnDeviceTranslator.translateSelection: closing the popover stops it before Apple is asked anything.
+        translator.translateHandler = nil
+        let subviewCountBefore = live.containerView.subviews.count
+        manager.browser(live, requestsTranslationOfText: "Bonjour", at: NSRect(x: 50, y: 60, width: 100, height: 20))
+        expect(translator.activeState?.status == .loading, "a selection being translated says so")
+        translator.dismiss()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        expect(live.containerView.subviews.count == subviewCountBefore && translator.activeState == nil,
+               "dismissing while translating stops the work and leaves no TranslationSession view in the page")
+    }
+
     /// Arc's ⌥⌘-click opens a link in a Little Window (#373): only when the switch is on and the page's own
     /// last click had ⌥⌘, not a click made with other keys while ⌥⌘ are down by the time Chromium asks.
     // promise: #373
@@ -285,6 +395,7 @@ enum BrowserManagerLifecycleTests {
         mainDocumentLoadingCase()
         fullscreenVideoOwnSpaceCase()
         downloadSourceAdoptionCase()
+        downloadOpenedByAddressCase()
         fullscreenTabClosedCase()
         askedPageCloseCase()
         fullscreenTabLeftCase()
@@ -343,6 +454,7 @@ enum BrowserManagerLifecycleTests {
         manager.browser(old.browser, requestsSplitPaneWithURL: "https://example.test/stale-entry")
         expect(observer.splitLinks.map(\.url) == ["https://example.test/entry"] && observer.splitLinks.first?.tab == id,
                "Open Link in Split View reaches the window with the live page's tab, a closed page's doesn't")
+        selectionTranslationCase(manager, store, live: replacement.browser, closed: old.browser, tab: id)
         await optionClickSplitCase(manager, observer, live: replacement.browser, closed: old.browser, tab: id)
         pageViewTabCase(manager, replacement, tab: id)
         optionCommandLittleWindowCase(manager, store, observer, live: replacement.browser, closed: old.browser, tab: id)
@@ -420,7 +532,10 @@ enum BrowserManagerLifecycleTests {
         await failedPageSleepsWithoutItsErrorTitleCase()
         pageHistoryUnchangedCase()
         pageHistoryForgetCase()
+        await pageHistoryPrunePreservesLaunchAutoArchivedCase()
+        await pageHistoryClosedCase()
         reclaimMemoryNowCancelsDelayedReclaimCase()
+        await discardReclaimsMemoryAndKeepsSparesCase()
         await discardedPageLoadCase()
         await discardedPageColoursCase()
         await sleepCountsCase()
@@ -433,6 +548,7 @@ enum BrowserManagerLifecycleTests {
         await suspendedMediaSleepsCase()
         await sweepThatClosesNothingCase()
         devToolsCase()
+        undockedDevToolsWindowCase()
         devToolsFrontendCase()
         devToolsPickerKeysCase()
         extensionTabActivationCase()
@@ -471,12 +587,15 @@ enum BrowserManagerLifecycleTests {
         await playerPausesOutsideDocumentCase()
         await islandHidesOutsideDocumentTimeCase()
         frameLoadKeepsReadingCase()
+        await subframeDuringToolbarReadCase()
+        await frameLoadReadsAskOnPageAgainCase()
         captureAfterAGonePageCase()
         failedReadingReadsAgainCase()
         uncommittedLoadSkipsCapturesCase()
         await captureFreezeOverlayCase()
         pageColoursCase()
         await toolbarSampleCase()
+        await pagePictureCopyCase()
         await toolbarLiveAppearanceCase()
         syncedDocumentKeepsLivePagesCase()
         extensionPageRetryCase()
@@ -489,6 +608,7 @@ enum BrowserManagerLifecycleTests {
         await widevineFailureCase()
         liveTabOpenerCase()
         await backgroundTabToastCase()
+        agentKeepsTabsBehindCase()
         popupFilterCase()
         uBlockOriginChosenCase()
         backgroundTabsBelowCurrentCase()
@@ -1196,6 +1316,43 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    // promise: #1747
+    /// A download an address started isn't thrown from the pointer: nothing was clicked. One from a page's link is, and
+    /// so is the next one from a page that stayed.
+    @MainActor
+    private static func downloadOpenedByAddressCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        var byAddress: [Bool] = []
+        observer.onDownload = { _ in byAddress.append(manager.takeDownloadOpenedByAddress()) }
+        func download(_ id: UUID) -> Bool {
+            let browser = manager.runtime(for: id)!.browser
+            byAddress = []
+            browser.delegate?.browser(browser, didUpdateDownload: CraDownloadInfo())
+            return byAddress == [true]
+        }
+
+        let typed = store.createTab(url: "https://example.test/file.zip").id
+        _ = manager.ensureRuntime(for: typed)
+        expect(download(typed), "a tab opened for an address that turns out to be a file")
+        expect(!download(typed), "the next download from it is a click's again")
+        manager.noteExplicitNavigation(typed)
+        expect(download(typed), "an address typed into an open tab")
+        manager.noteExplicitNavigation(typed)
+        let page = manager.runtime(for: typed)!.browser
+        page.hasCommittedLoad = true
+        manager.browser(page, didChangeCommittedLoad: true)
+        expect(!download(typed), "a click on the page an address brought up")
+
+        let link = store.createTab(url: "https://example.test/linked.zip", referrer: typed).id
+        _ = manager.ensureRuntime(for: link)
+        expect(!download(link), "a tab a page's link opened for a file")
+        expect(!manager.takeDownloadOpenedByAddress(), "no download is being reported")
+        manager.closeAll()
+    }
+
     /// Both runtime handoff paths notify the destination before its delegate takes reports.
     @MainActor
     private static func downloadSourceAdoptionCase() {
@@ -1402,6 +1559,42 @@ enum BrowserManagerLifecycleTests {
         manager.browser(page, requestsNewTabWithURL: "cra://action/nextTab", inBackground: true)
         expect(observer.backgroundTabs.count == 2, "a cra:// link opens nothing, so nothing is said")
         manager.closeAll()
+    }
+
+    /// Settings ▸ AI ▸ Agents ▸ Show what agents do ▸ In the background: a tab the page of an agent's hidden tab opens in front
+    /// (target=_blank, window.open) opens behind, and one already open isn't switched to. Any other page's tab still shows.
+    @MainActor
+    private static func agentKeepsTabsBehindCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        defer { store.settings.reuseExistingTabs = false; manager.closeAll() }
+        store.settings.reuseExistingTabs = false
+        let agents = store.createTab(url: "https://example.test/agents").id
+        let reused = store.createTab(url: "https://example.test/agent-reuse").id
+        let mine = store.createTab(url: "https://example.test/mine", select: true).id
+        manager.show(mine, focus: false)
+        let page = manager.ensureRuntime(for: agents)!.browser
+        manager.agentKeepsTabsBehind = { tab, onScreen in tab == agents && !onScreen }
+        let stays = { store.selectedTabID(window: nil) == mine && manager.visibleTabID == mine }
+
+        let host = manager.browser(page, popupHostForURL: "https://example.test/agent-popup", inBackground: false)
+        expect(host != nil && stays() && observer.backgroundTabs.count == 1, "an agent's hidden page opens its pop-up behind the user's tab")
+        manager.browser(page, requestsNewTabWithURL: "https://example.test/agent-link", inBackground: false)
+        expect(stays() && observer.backgroundTabs.count == 2, "and its link's new tab")
+
+        store.settings.reuseExistingTabs = true
+        let count = store.items.count
+        _ = manager.browser(page, popupHostForURL: "https://example.test/agent-reuse", inBackground: false)
+        manager.browser(page, requestsNewTabWithURL: "https://example.test/agent-reuse", inBackground: false)
+        expect(stays() && store.items.count == count && store.item(reused) != nil, "and doesn't switch to a tab already open there")
+        store.settings.reuseExistingTabs = false
+
+        store.selectTab(agents, window: nil)
+        manager.show(agents, focus: false)
+        _ = manager.browser(page, popupHostForURL: "https://example.test/agent-watched", inBackground: false)
+        expect(store.selectedTabID(window: nil) != agents, "with the agent's tab on screen its pop-up shows, as any page's")
     }
 
     /// uBlock Origin chosen in Settings ▸ Privacy: a Chromium page gets none of Cra's lists, neither hiding nor `$popup` rules,
@@ -3180,6 +3373,84 @@ enum BrowserManagerLifecycleTests {
         expect(pages.load(id) == nil, "the tab has no list to open with")
     }
 
+    /// A closed tab's back and forward list leaves memory once it is on disk (one stayed for every tab of the session),
+    /// and is read back when the tab opens again (⇧⌘T), also before it was written.
+    @MainActor
+    private static func pageHistoryClosedCase() async {
+        let id = UUID()
+        let file = AppPaths.file("\(PageHistoryStore.folder)/\(id.uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file); try? FileManager.default.removeItem(at: file.appendingPathExtension("bak")) }
+        func written() async {
+            waitForPersistenceWrites()
+            await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        }
+        let pages = PageHistoryStore()
+        var history = PageHistory(engine: .chromium, url: "https://example.test/closed", state: Data("list".utf8), savedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        pages.save(history, for: id)
+        pages.closed(id)
+        expect(pages.load(id)?.state == history.state, "opened again before the write, the tab has its list")
+        await written()
+        expect(pages.held == 0, "written, it isn't kept in memory (\(pages.held) held)")
+        expect(pages.load(id)?.state == history.state, "opened again later, the list comes from its file")
+        // Closed, opened and browsed on before the write is done: the new save isn't dropped.
+        pages.closed(id)
+        history.index = 1
+        pages.save(history, for: id)
+        await written()
+        expect(pages.held == 1 && pages.load(id)?.index == 1, "a tab opened again meanwhile keeps its new list")
+        pages.closed(id)
+        await written()
+        expect(pages.held == 0 && pages.load(id)?.index == 1, "which is written when it closes")
+    }
+
+    @MainActor
+    private static func pageHistoryPrunePreservesLaunchAutoArchivedCase() async {
+        let pages = PageHistoryStore()
+        let now = Date()
+        // More than PageHistory.reopenable (25) tabs auto-archived during launch: the pre-auto-archive sidebar
+        // snapshot must keep every one of their Back lists while pruning truly removed tabs.
+        let launchSidebarTabs = (0..<(PageHistory.reopenable + 5)).map { _ in UUID() }
+        let staleID = UUID()
+        defer {
+            for id in launchSidebarTabs + [staleID] {
+                let file = AppPaths.file("\(PageHistoryStore.folder)/\(id.uuidString).json")
+                try? FileManager.default.removeItem(at: file)
+                try? FileManager.default.removeItem(at: file.appendingPathExtension("bak"))
+            }
+        }
+        for (i, id) in launchSidebarTabs.enumerated() {
+            pages.save(PageHistory(engine: .chromium, url: "https://launch-auto-archive.test/\(i)",
+                                   state: Data("state-\(i)".utf8), savedAt: now), for: id, now: true)
+        }
+        pages.save(PageHistory(engine: .chromium, url: "https://stale.test/", state: Data("stale".utf8), savedAt: now),
+                   for: staleID, now: true)
+
+        // After launch auto-archive empties the sidebar and puts all 30 tabs in the archive, unioning the
+        // pre-auto-archive sidebar snapshot preserves all 30 Back lists (not just archive.prefix(25)).
+        let kept = PageHistory.kept(sidebarTabs: Set(launchSidebarTabs), archive: launchSidebarTabs)
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            pages.prune(keeping: kept) { continuation.resume() }
+        }
+        for id in launchSidebarTabs {
+            expect(pages.load(id) != nil, "Back list preserved for launch auto-archived tab \(id)")
+        }
+        expect(pages.load(staleID) == nil, "stale removed tab's Back list is pruned")
+        let staleFile = AppPaths.file("\(PageHistoryStore.folder)/\(staleID.uuidString).json")
+        expect(!FileManager.default.fileExists(atPath: staleFile.path), "stale Back list file removed from disk")
+
+        // A tab opened while the pruning runs isn't in `kept`: its list was saved after the pruning was asked for.
+        let opened = UUID()
+        let asked = Date()
+        pages.save(PageHistory(engine: .chromium, url: "https://opened.test/", state: Data("opened".utf8), savedAt: now), for: opened, now: true)
+        let folder = AppPaths.file(PageHistoryStore.folder)
+        let openedFile = folder.appendingPathComponent("\(opened.uuidString).json")
+        expect(FileManager.default.fileExists(atPath: openedFile.path), "the new tab's Back list is on disk")
+        expect(!PageHistoryStore.prune(folder, keeping: kept, savedBefore: asked).contains(opened)
+               && FileManager.default.fileExists(atPath: openedFile.path), "a Back list saved while pruning runs stays")
+        expect(PageHistoryStore.prune(folder, keeping: kept, savedBefore: Date()).contains(opened)
+               && !FileManager.default.fileExists(atPath: openedFile.path), "and goes at a later launch once its tab is gone")
+    }
+
     @MainActor
     private static func reclaimMemoryNowCancelsDelayedReclaimCase() {
         let clock = ManualScheduler()
@@ -3197,6 +3468,47 @@ enum BrowserManagerLifecycleTests {
         clock.advance(by: 20)
         expect(reclaimCount() == 1, "reclaimMemoryNow cancels the pending delayed reclaim")
         manager.closeAll()
+    }
+
+    @MainActor
+    private static func discardReclaimsMemoryAndKeepsSparesCase() async {
+        SparePages.shared.dropAll()
+        let clock = ManualScheduler()
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        manager.protectedRecentTabs = 0
+        manager.secondsSinceInput = { MemoryReclaim.quietInput + 5 }
+
+        let a = store.createTab(url: "https://example.test/sleep-reclaim").id
+        let b = store.createTab(url: "https://example.test/carrier").id
+        manager.show(a, focus: false)
+        let ra = manager.runtime(for: a)!
+        clock.advance(by: SparePage.refillDelay)
+        expect(SparePages.shared.allSpares.count == 1, "warm spare exists before tab sleep")
+
+        manager.show(b, focus: false)
+        let rb = manager.runtime(for: b)!
+        clock.advance(by: 120)
+        manager.sleepIdleTabs(TabSleepPolicy(hiddenFor: 60))
+        ra.browser.reply(to: isolatedProbe, with: idleReply)
+        await drainMainQueue()
+        ra.browser.reply(to: "Runtime.evaluate", with: idleReply)
+        await drainMainQueue()
+        await finishSleep(ra.browser)
+
+        expect(ra.discarded && ra.snapshot == nil, "discard marks tab discarded and clears thumbnail")
+        expect(SparePages.shared.allSpares.count == 1, "normal tab discard keeps warm SparePages spare alive")
+
+        let reclaimCount = {
+            [ra, rb].reduce(0) { $0 + $1.browser.replies.filter { $0.method == "Cra.reclaimMemory" }.count }
+        }
+        let reclaimBefore = reclaimCount()
+        clock.advance(by: MemoryReclaim.settle)
+        let reclaimAfter = reclaimCount()
+        expect(reclaimAfter == reclaimBefore + 1, "discard schedules Cra.reclaimMemory on a live carrier")
+
+        manager.closeAll()
+        SparePages.shared.dropAll()
     }
 
     // promise: #214
@@ -3684,6 +3996,20 @@ enum BrowserManagerLifecycleTests {
         manager.browser(rt.browser, didChangeTranslateState: "{}")
         expect(rt.translation?.offersTranslation == true, "a page with no translate client's empty state changes nothing")
         manager.closeAll()
+    }
+
+    /// Developer Tools' own shortcut typed in undocked DevTools closes them (#2414): their window is known as DevTools'.
+    // promise: #2414
+    @MainActor
+    private static func undockedDevToolsWindowCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let id = store.createTab(url: "https://example.test/undocked").id
+        manager.show(id, focus: false)
+        let undocked = NSWindow(), other = NSWindow()
+        expect(!manager.isDevToolsWindow(undocked), "a tab without DevTools has no DevTools window")
+        manager.runtime(for: id)!.browser.devToolsWindow = undocked
+        expect(manager.isDevToolsWindow(undocked) && !manager.isDevToolsWindow(other), "only the window its DevTools are in")
     }
 
     /// ⌥⌘I pressed again while Chromium is still closing DevTools opens them once they are gone,
@@ -5355,6 +5681,74 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    /// The toolbar's colour and the switcher's thumbnail copied from the frame on screen, no screenshot taken; a copy
+    /// that comes back empty falls back to the screenshot, so an odd page loses nothing.
+    // promise: #2230
+    @MainActor
+    private static func pagePictureCopyCase() async {
+        func solid(_ c: (Int, Int, Int), _ w: Int, _ h: Int) -> CGImage {
+            let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            ctx.setFillColor(red: CGFloat(c.0) / 255, green: CGFloat(c.1) / 255, blue: CGFloat(c.2) / 255, alpha: 1)
+            ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            return ctx.makeImage()!
+        }
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        defer { manager.closeAll() }
+        let id = store.createTab(url: "https://example.test/picture").id
+        let rt = manager.ensureRuntime(for: id)!
+        let page = rt.browser
+        page.pictureSize = NSSize(width: 1200, height: 800)
+        expect(page.copyablePictureSize == .zero, "an engine without the copy has nothing to copy")
+        page.respondsTo.insert("pictureSize")
+        func screenshots() -> Int { page.replies.filter { $0.method == "Page.captureScreenshot" }.count }
+        func settle(_ done: () -> Bool) async {
+            for _ in 0..<200 where !done() { try? await Task.sleep(nanoseconds: 10_000_000) }
+        }
+
+        manager.show(id, focus: false)
+        page.setLoading(true)
+        page.setLoading(false)
+        rt.snapshotWork?.cancel()
+        expect(page.pictureCopies.count == 1 && screenshots() == 0, "the bar's colour is copied, no screenshot taken")
+        expect(page.pictureCopies.first?.rect.size == NSSize(width: 2, height: 12) && page.pictureCopies.first?.rect.minY == 0,
+               "only the corner is copied (got \(String(describing: page.pictureCopies.first?.rect)))")
+        page.answerCopy(with: solid((0x20, 0x30, 0x40), 4, 24))
+        await settle { rt.themeColor == "#203040" }
+        expect(rt.themeColor == "#203040", "the copied corner gives the bar its colour (got \(rt.themeColor))")
+
+        // A copy with nothing in it: the screenshot reads the page, as before.
+        page.setLoading(true)
+        page.setLoading(false)
+        rt.snapshotWork?.cancel()
+        page.answerCopy(with: nil)
+        expect(screenshots() == 1, "an empty copy falls back to a screenshot")
+        page.reply(to: "Page.captureScreenshot", with: screenshot(header: (0xF6, 0xF8, 0xFA), below: (0xFF, 0xFF, 0xFF)))
+        await settle { rt.themeColor == "#F6F8FA" }
+        expect(rt.themeColor == "#F6F8FA", "the screenshot gives the bar its colour (got \(rt.themeColor))")
+
+        // The thumbnail, at its own size.
+        await withCheckedContinuation { continuation in
+            manager.captureSnapshot(id) { continuation.resume() }
+            let pixels = page.pictureCopies.first?.pixels ?? .zero
+            expect(pixels.width > 0 && pixels.width <= TabSwitcherMetrics.thumbnail.width * 2 && screenshots() == 0,
+                   "the thumbnail is copied at its own size (got \(pixels))")
+            page.answerCopy(with: solid((1, 2, 3), Int(pixels.width), Int(pixels.height)))
+        }
+        expect(rt.snapshot != nil, "the copy is the tab's thumbnail")
+
+        // One capture at a time on a page (#1180): a copy waits for the screenshot before it.
+        page.captureScreenshot(params: "{}") { _, _ in }
+        var copied = false
+        page.copyPicture(.init(rect: CGRect(x: 0, y: 0, width: 1, height: 1), pixels: .zero)) { _ in copied = true }
+        expect(page.pictureCopies.isEmpty, "a copy waits for the page's running capture")
+        page.reply(to: "Page.captureScreenshot", with: "{}")
+        await settle { !page.pictureCopies.isEmpty }
+        page.answerCopy(with: nil)
+        expect(copied, "and runs once it has been answered")
+    }
+
     /// Repaints need no navigation. A capture from the previous appearance must not tint the
     /// toolbar, and if the new capture still sees the old colour it gets exactly one retry.
     @MainActor
@@ -5442,6 +5836,80 @@ enum BrowserManagerLifecycleTests {
         rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
         expect(rt.toolbarReadLoad != rt.browser.navigationStarts, "the last page's colour isn't the new page's")
         manager.closeAll()
+    }
+
+    @MainActor
+    private static func subframeDuringToolbarReadCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        let id = store.createTab(url: "https://example.test/speedometer").id
+        let rt = manager.ensureRuntime(for: id)!
+        func captures() -> Int { rt.browser.replies.filter { $0.method == "Page.captureScreenshot" }.count }
+
+        manager.show(id, focus: false)
+        rt.browser.setLoading(true)
+        rt.browser.setLoading(false)
+        rt.snapshotWork?.cancel()
+        expect(captures() == 1, "main page load ends and starts toolbar read")
+
+        // A child iframe starts loading while the toolbar screenshot is still in flight.
+        rt.browser.setFrameLoading(true)
+        rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
+        for _ in 0..<200 where rt.themeColor != "#203040" {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        expect(rt.themeColor == "#203040", "subframe load does not discard a valid main-page toolbar reading")
+        rt.browser.setFrameLoading(false)
+        expect(captures() == 0, "subframe load end does not trigger another toolbar capture")
+
+        observer.updatedTabs = []
+        rt.browser.setFrameLoading(true)
+        rt.browser.setFrameLoading(false)
+        expect(observer.updatedTabs.isEmpty, "subframe loads after main document finish do not spam browserManagerDidUpdate")
+        manager.closeAll()
+    }
+
+    /// A frame's load drops what Ask on Page read of the page; its end tells the window, which reads the page again.
+    @MainActor
+    private static func frameLoadReadsAskOnPageAgainCase() async {
+        let store = SidebarStore(), observer = Observer()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        manager.delegate = observer
+        defer { manager.closeAll() }
+        let id = store.createTab(url: "https://example.test/article").id
+        manager.show(id, focus: false)
+        let browser = manager.visibleRuntime!.browser
+        browser.setLoading(true)
+        browser.setLoading(false)
+        manager.runtime(for: id)?.snapshotWork?.cancel()
+        browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
+        for _ in 0..<200 where manager.runtime(for: id)?.themeColor != "#203040" { try? await Task.sleep(nanoseconds: 10_000_000) }
+        await resolveAskDocument(manager)
+        expect(manager.askOnPageContext() != nil, "the loaded page can be asked about")
+
+        observer.updatedTabs = []
+        browser.setFrameLoading(true)
+        expect(manager.askOnPageContext() == nil, "a frame's load drops the read document")
+        browser.setFrameLoading(false)
+        expect(observer.updatedTabs == [id], "the end of a frame's load tells the window to read the page for Ask on Page again")
+        await resolveAskDocument(manager)
+        expect(manager.askOnPageContext() != nil, "and the page can be asked about again")
+
+        // The card opened while a frame loads: nothing was read yet, and the load's end has the page read.
+        manager.invalidateAskOnPageDocument()
+        browser.setFrameLoading(true)
+        manager.refreshAskOnPageDocument()
+        observer.updatedTabs = []
+        browser.setFrameLoading(false)
+        expect(observer.updatedTabs == [id], "a card opened during a frame's load gets the page once it ends")
+
+        observer.updatedTabs = []
+        manager.invalidateAskOnPageDocument()
+        browser.setFrameLoading(true)
+        browser.setFrameLoading(false)
+        expect(observer.updatedTabs.isEmpty, "without Ask on Page a frame's load still updates nothing")
     }
 
     // promise: crash-capture-queue-reused-page

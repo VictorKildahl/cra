@@ -583,7 +583,7 @@ private final class SpaceManagerAddButton: NSButton, PointerHovering {
         isBordered = false
         image = SidebarSymbols.image("plus", size: 15, weight: .semibold)
         imagePosition = .imageOnly
-        toolTip = "New Space"
+        toolTip = L10n.tr("New Space")
         setAccessibilityLabel(L10n.tr("New Space"))
         wantsLayer = true
         layer?.cornerRadius = side / 2

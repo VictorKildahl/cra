@@ -1,0 +1,18 @@
+# A closed browser window or Little Window leaves memory, with its views, observers and models: each one still held
+# would add up over a session.
+budget rss=700
+cra://open?url=${PAGE}?n=home
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?windowsHeld=start
+expect-log windows held start: 1 in memory, 1 open$
+cra://action/newWindow
+wait 1.5
+cra://open?url=${PAGE}?n=second
+wait 1
+cra://action/closeWindow
+wait 1
+cra://action/newLittleWindow
+wait 1.5
+cra://action/closeLittleWindows
+until-log cra://debug?windowsHeld=closed windows held closed: 1 in memory, 1 open$

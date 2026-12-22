@@ -6,8 +6,10 @@ English is the key. Code writes `L10n.tr("Close Tab")`, `L10n.tr("Switch to \\(n
 and the Settings kit's headers are read the way scripts/settings-index.py reads them. Each language is a folder
 resources/l10n/<code>.lproj with Localizable.strings (and Localizable.stringsdict for counted text).
 
-    scripts/l10n.py check            the files read, every translation fits its key, counted text is safe
-                                     (scripts/test.sh runs this; a missing translation never fails it)
+    scripts/l10n.py check            the files read, every translation fits its key, counted text is safe, no key is
+                                     part of a sentence (words that start or end with a space), and no iPhone text
+                                     skips L10n (scripts/test.sh runs this; a missing translation never fails it)
+    scripts/l10n.py plain            the iPhone text that skips L10n and isn't in Tests/l10n-english.tsv
     scripts/l10n.py status [code]    how much of Cra each language translates, Mac and iPhone; with a code, what's left
     scripts/l10n.py update <code>    adds what <code> doesn't translate yet to its file, commented out, for its translator
     scripts/l10n.py keys             every key, where it is written (--platform mac|ios)
@@ -90,19 +92,34 @@ def views_in_text(source):
     return out
 
 
-# A choice between English words inside a value (`\(n == 1 ? "item" : "items")`): every translation has to use the
-# value, so the English word shows in all of them. Each case gets a key of its own (#2405).
-WORD_IN_VALUE = re.compile(r'\?\s*"([^"\\]*)"\s*:\s*"([^"\\]*)"')
+# A `:` that names an argument (`one: "%lld tab"`), not the second half of a choice.
+ARGUMENT = re.compile(r"[(,]\s*\w+\s*:\s*$")
 
 
 def words_in_values(source):
-    """The line of every L10n text in this Swift that picks between English words inside a value."""
+    """The line of every L10n text in this Swift that picks between English words inside a value, as in
+    `\\(n == 1 ? "item" : "items")`: every translation has to use the value, so the English word shows in all of them.
+    Each case gets a key of its own, or the count goes through L10n.plural (#2405)."""
     code, out = strip_comments(source), []
     for m in CALL.finditer(code):
         e = scan_literal(code, m.end()) if code.startswith('"', m.end()) else -1
-        if e > 0 and any(re.search("[A-Za-z]", a + b) for a, b in WORD_IN_VALUE.findall(code[m.end():e])):
+        if e > 0 and any(picks_words(code[m.end() + a:m.end() + b]) for a, b in interpolations(code[m.end():e])):
             out.append(source.count("\n", 0, m.start()) + 1)
     return out
+
+
+def picks_words(value):
+    """Whether a value's code has a choice (`a ? b : c`) with an English text for one of its cases."""
+    for at, literal, _ in literals(value):
+        before = value[:at].rstrip()
+        chosen = (before.endswith("?") and not before.endswith("??")) \
+            or (before.endswith(":") and re.search(r"(?<!\?)\?(?![?.])", before) and not ARGUMENT.search(before))
+        own = literal
+        for a, b in reversed(interpolations(literal)):
+            own = own[:a - 2] + own[b + 1:]
+        if chosen and re.search("[A-Za-z]", own):
+            return True
+    return False
 
 
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "'": "'", "\\": "\\", "0": "\0"}
@@ -240,6 +257,145 @@ def keys():
                         continue  # a value spliced in: the row can't find it; tr() at the call site if it matters
                     add(key_of(literal), "text", "mac", f"{rel}:{src.count(chr(10), 0, m.start()) + 1}")
     return found
+
+
+# MARK: iPhone text that skips L10n
+
+# Every literal in these that reads like words goes through L10n, or is listed with its reason in ENGLISH_LIST.
+PLAIN_SOURCES = ["Packages/CraCore/Sources/CraCore/Mobile", "iOS/Cra", "iOS/CraShare", "iOS/CraWidgets"]
+ENGLISH_LIST = os.path.join(ROOT, "Tests", "l10n-english.tsv")
+# What stands right before a literal nobody reads: names of pictures and files, launch options, logs, what a model is told.
+UNREAD = re.compile(
+    r"(?:\bL10n\.(?:tr|key|plural)\(\s*|\b(?:one|english):\s*|\baccessibilityIdentifier\s*(?:=|\()\s*|\b(?:UI)?Image\((?:named:\s*)?|"
+    r"\b(?:systemName|systemImage|systemImageName|symbol|id|identifier|forResource|withExtension|flag|forHTTPHeaderField):\s*|"
+    r"\b(?:appendingPathComponent|LaunchOptions\.value|fatalError|preconditionFailure|assertionFailure|NSLog|tracePageSwipe|"
+    r"NSSelectorFromString|setLocalizedDateFormatFromTemplate|evaluateJavaScript|print)\(\s*(?:String\(format:\s*)?|"
+    r"@Guide\(description:\s*|[=!]=\s*|\bcase\s+)$")
+TOKEN = re.compile(r"^(?:[a-z0-9]+(?:[-_.:/][A-Za-z0-9]*)*|[A-Za-z0-9]*[a-z][A-Z][A-Za-z0-9]*|[a-z][\w+.-]*:\S*)$")
+HTML_TEXT = re.compile(r">([^<>{}();=]*[A-Za-z]{2}[^<>{}();=]*)<")
+
+
+def reads_like_words(text):
+    """Whether `text` (a key, its values as %@) is something a person would read: a capitalised word, two words in a
+    row, a counted word ("1 day"), or capitals ("OK"). One lower-case word can't be told from an identifier, so it
+    isn't caught."""
+    if re.search(r"(?:^|\s)(?:\d+|%@)\s+[a-z]{3,}\b", text):
+        return True
+    text = text.replace("%@", " ").strip()
+    if not text or TOKEN.match(text):
+        return False
+    return bool(re.search(r"[A-Z][a-z]|[a-z]{2,}\s+[a-z]{2,}|^[A-Z]{2,}(?:\s+[A-Z]+)*$", text))
+
+
+def interpolations(literal):
+    """(start, end) of the code inside each `\\(…)` of a literal's source."""
+    i, out = 0, []
+    while True:
+        i = literal.find("\\(", i)
+        if i < 0:
+            return out
+        depth, k = 1, i + 2
+        while k < len(literal) and depth:
+            if literal[k] == '"':
+                e = scan_literal(literal, k)
+                k = e if e > 0 else k + 1
+                continue
+            depth += literal[k] == "("
+            depth -= literal[k] == ")"
+            k += 1
+        out.append((i + 2, k - 1))
+        i = k
+
+
+def literals(code, base=0):
+    """(offset, source, what stands before it) for every literal in `code`, those inside a value too."""
+    i = 0
+    while i < len(code):
+        if code[i] != '"':
+            i += 1
+            continue
+        if code.startswith('"""', i):
+            e = code.find('"""', i + 3)
+            e = len(code) if e < 0 else e + 3
+        else:
+            e = scan_literal(code, i)
+            if e < 0:
+                i += 1
+                continue
+        source = code[i:e]
+        yield base + i, source, code[max(0, i - 80):i]
+        for a, b in interpolations(source):
+            yield from literals(source[a:b], base + i + a)
+        i = e
+
+
+def plain_in(source):
+    """[(line, text)]: what a person reads in this Swift that doesn't go through L10n."""
+    code, out = strip_comments(source), []
+    for offset, literal, before in literals(code):
+        line = source.count("\n", 0, offset) + 1
+        bare = literal
+        for a, b in reversed(interpolations(literal)):
+            bare = bare[:a - 2] + "%@" + bare[b + 1:]
+        if literal.startswith('"""') or "<" in bare:
+            # A page Cra writes: the text between its tags. Scripts and what a model is told have none.
+            for m in HTML_TEXT.finditer(bare):
+                if reads_like_words(m.group(1)):
+                    out.append((line, m.group(1).strip()))
+            continue
+        if re.search(r"\bL10n\.tr\(\s*$", before):
+            # English words picked inside a value ("\\(n == 1 ? "tab" : "tabs")") stay English in every translation.
+            for a, b in interpolations(literal):
+                for _, inner, lead in literals(literal[a:b]):
+                    if re.search(r"[?:]\s*$", lead) and re.fullmatch(r'"[a-z]{2,}"', inner):
+                        out.append((line, inner[1:-1]))
+        if UNREAD.search(before):
+            continue
+        text = key_of(literal)
+        if reads_like_words(text):
+            out.append((line, text))
+    return out
+
+
+def english_list():
+    """({(file, text): reason}, errors) from Tests/l10n-english.tsv: file, text, why it stays English."""
+    out, errors = {}, []
+    if not os.path.exists(ENGLISH_LIST):
+        return out, errors
+    for n, line in enumerate(read_text(ENGLISH_LIST).splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) != 3 or not all(p.strip() for p in parts):
+            errors.append(f"Tests/l10n-english.tsv:{n}: a line is file, text and reason, with tabs between")
+            continue
+        out[(parts[0], parts[1])] = parts[2]
+    return out, errors
+
+
+def plain():
+    """The errors for iPhone text that skips L10n, and for lines of the list nothing needs any more."""
+    allowed, errors = english_list()
+    used = set()
+    for folder in PLAIN_SOURCES:
+        for dp, dns, fns in os.walk(os.path.join(ROOT, folder)):
+            dns.sort()
+            for fn in sorted(fns):
+                if not fn.endswith(".swift"):
+                    continue
+                path = os.path.join(dp, fn)
+                rel = os.path.relpath(path, ROOT)
+                for line, text in plain_in(read_text(path)):
+                    shown = escape_strings(text)
+                    if (rel, shown) in allowed:
+                        used.add((rel, shown))
+                    else:
+                        errors.append(f"{rel}:{line}: \"{shown}\" skips L10n: write L10n.tr(…), or list it in "
+                                      "Tests/l10n-english.tsv with why nobody reads it")
+    for rel, shown in allowed:
+        if (rel, shown) not in used:
+            errors.append(f"Tests/l10n-english.tsv: {rel} no longer has \"{shown}\"")
+    return errors
 
 
 # MARK: Translators' files
@@ -431,9 +587,19 @@ def translated_keys(code):
     return {k for k, v, _ in entries if fits(v, k)} | {k for k, v in plurals.items() if plural_problem(v) is None}
 
 
+def piece_of_a_sentence(key):
+    """A key with words in it that starts or ends with a space is part of a sentence the code finishes in English word
+    order, which a translation can't reorder (#2389). A separator such as ", " has no letter and is whole."""
+    return key != key.strip() and any(c.isalpha() for c in key)
+
+
 def check():
     errors, warnings = [], []
     found = keys()
+    for k in found.values():
+        if piece_of_a_sentence(k.text):
+            errors.append(f"{k.places[0]}: {k.text!r} is part of a sentence: write the whole sentence, with a value in it "
+                          "(L10n.tr(\"Open in \\(name)\")) or a styled word in a slot (L10nSlots.at(0))")
     english_plurals, errs = plural_keys(os.path.join(L10N, "en.lproj", "Localizable.stringsdict"))
     errors += errs
     for k in found.values():
@@ -457,9 +623,10 @@ def check():
                         errors.append(problem)
                 for line in words_in_values(text):
                     problem = (f"{os.path.relpath(path, ROOT)}:{line}: L10n.tr picks between English words in a value, which "
-                               "every translation shows in English: give each case its own L10n.tr")
+                               "every translation shows in English: give each case its own L10n.tr, or count with L10n.plural")
                     if problem not in errors:
                         errors.append(problem)
+    errors += plain()
     known = set(found)
     for code in languages():
         folder = os.path.join(L10N, f"{code}.lproj")
@@ -573,6 +740,10 @@ def main(argv):
     cmd = argv[1]
     if cmd == "check":
         check()
+    elif cmd == "plain":
+        problems = plain()
+        print("\n".join(problems) or "l10n: every iPhone text goes through L10n")
+        sys.exit(1 if problems else 0)
     elif cmd == "status":
         status(argv[2] if len(argv) > 2 else None)
     elif cmd == "update" and len(argv) > 2:

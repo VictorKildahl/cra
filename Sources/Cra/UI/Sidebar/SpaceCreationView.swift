@@ -103,7 +103,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
 
     /// Follows the window's draft: the name's button, the icon, the profile's name.
     private func observe() {
-        observeChanges(of: { [ui] in ui.spaceCreation }) { [weak self] draft in self?.show(draft) }
+        observeChanges(for: self, of: { $0.ui.spaceCreation }) { page, draft in page.show(draft) }
     }
 
     private func show(_ draft: SpaceCreationDraft?) {

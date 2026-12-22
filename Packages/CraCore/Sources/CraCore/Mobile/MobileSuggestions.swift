@@ -4,9 +4,20 @@ import Foundation
 /// The rows under the iPhone app's search field: what was typed, pages the phone knows that
 /// match it, then the search engine's completions, four in all (Arc Search's count).
 public enum MobileSuggestions {
+    /// Where a page is, its space's name drawn on its own: `prefix` + `space` + `suffix` (#2389).
     public struct Place: Equatable {
         public var prefix: String
         public var space: String
+        public var suffix: String
+
+        /// `sentence` with the space's name in slot 0 (`L10n.tr("Today in \(L10nSlots.at(0))")`), so a translation
+        /// puts the name where its grammar wants it.
+        public init(_ sentence: String, space: String) {
+            (prefix, suffix) = L10nSlots.around(sentence)
+            self.space = space
+        }
+
+        public var text: String { prefix + space + suffix }
     }
 
     public struct Row: Equatable, Identifiable {
@@ -63,7 +74,7 @@ public enum MobileSuggestions {
             }
         }.map { _, entry in
             Site(title: MobileSpaces.tabTitle(item: entry.item, tab: entry.tab), url: entry.tab.url,
-                 place: Place(prefix: entry.pinned ? L10n.tr("Pinned in ") : L10n.tr("Today in "), space: entry.space))
+                 place: Place(entry.pinned ? L10n.tr("Pinned in \(L10nSlots.at(0))") : L10n.tr("Today in \(L10nSlots.at(0))"), space: entry.space))
         }
     }
 
@@ -156,8 +167,8 @@ public enum MobileSuggestions {
 
     /// The questions Arc Search 1.49 puts under the empty field after its onboarding (Victor's
     /// recording, 1:21), in its order.
-    public static let starterQueries = ["how do i make my boss like me", "lebron vs lebron jr", "tips for seasonal depression",
-                                        "will tiktok be banned"]
+    public static let starterQueries = [L10n.tr("how do i make my boss like me"), L10n.tr("lebron vs lebron jr"), L10n.tr("tips for seasonal depression"),
+                                        L10n.tr("will tiktok be banned")]
 
     /// Arc Search 1.13's "initial search suggestions" for someone new: with nothing typed, no
     /// favorites and no search made yet, sample questions fill the rows (Arc Search's own examples).

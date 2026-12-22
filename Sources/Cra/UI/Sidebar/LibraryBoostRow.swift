@@ -77,7 +77,7 @@ final class BoostRowCell: NSView, NSTextFieldDelegate {
         detail.stringValue = b.host
         detail.textColor = ink.withAlphaComponent(0.5)
         toggle.set(on: b.enabled, tint: tint, knob: knob, ink: ink, sameBoost: sameBoost)
-        setAccessibilityLabel("\(b.name), \(b.host)\(b.enabled ? "" : ", off")")
+        setAccessibilityLabel(b.enabled ? "\(b.name), \(b.host)" : L10n.tr("\(b.name), \(b.host), off"))
         refresh()
         needsLayout = true
     }

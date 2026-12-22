@@ -344,7 +344,7 @@ public enum InstantLinks {
 
     /// The words that ask for a folder or a split, taken out of a search ("folder of pizza" → "pizza").
     static func withoutFormatWords(_ s: String) -> String {
-        let pattern = L10n.tr("\\b(?:give me a folder of|a folder of|folder of|in a folder|in a split view|split view of|split view with|")
+        let pattern = "\\b(?:give me a folder of|a folder of|folder of|in a folder|in a split view|split view of|split view with|"
             + "in a split|split of|in split|in una cartella|una cartella di|cartella con|cartella di)\\b"
         let stripped = s.replacingOccurrences(of: pattern, with: " ", options: [.regularExpression, .caseInsensitive])
         return stripped.split(separator: " ").joined(separator: " ")

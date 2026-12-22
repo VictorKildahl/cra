@@ -2632,6 +2632,9 @@ Arc's popup this time, so geometry is not measured.
   sidebar button: the toolbar's extension buttons have no AX names, so it wasn't pressed. Cra
   (`ExtensionPopupCorner`): the shortcut and ⌘T's "Extension:" row open the popup at that corner; a button still hangs
   it under the button. Scenario `extension-popup-corner`.
+- [O, Arc 1.178.2, 22 Dec 2026, live, GitHub #2434] A popup picked from the menu bar's Extensions menu (Lighthouse, the
+  row pressed through accessibility, the saved popup frame removed first and put back after) opens at that same corner:
+  a window at 0, 33 put the 450 × 561 popup at 40, 43. Cra: the same (scenario `extension-popup-from-menu-bar`).
 - [O] Windows an extension creates: ArcCore `createPopupBrowser:withDelegate:` / `didCreateNewBrowser:`,
   `ChromiumBrowser.browserType: BrowserType {normal, popup, pictureInPicture}` and `OpenDisposition.popup`. Popup-type
   browsers stay popups; Arc's tabs live in normal Chrome windows.
@@ -2777,7 +2780,7 @@ iconOffsetXAnimator, iconBounceAnimator, lazy g / vx0 / vy0 / projectileMotionDu
 - Bin: the file's Quick Look thumbnail (a .txt showed its text on a white page), 32 pt, ~8 pt corners, resting 9 pt
   right of and 12 pt above the Library glyph's centre (the glyph's box peeks out under it). It appears with the launch
   6 pt high, drops to 12 pt low at ~0.15 s, back to −2 pt, settled by ~0.4 s. Faint grey while Arc's window is in
-  the background, white when it is key. It leaves 30 s after the glyph lands (appeared 8.47 s, faded 39.37-39.53 s
+  the background, white when it is key. It leaves 30 s after it appears (appeared 8.47 s, faded 39.37-39.53 s
   in a 60 fps capture), fading over 0.15 s, the same with Arc in front or behind.
 - With Tidy Downloads on, Arc also shows a "Download renamed to:" card above the bin (see "Tidy Downloads").
 - Cra: DownloadFlight (overlay panel, Core Animation keyframes sampled from the same projectile) and DownloadBin in
@@ -2795,6 +2798,20 @@ iconOffsetXAnimator, iconBounceAnimator, lazy g / vx0 / vy0 / projectileMotionDu
   in over ~0.18 s. Closes ~0.07 s after the pointer leaves: rows gone within ~0.05 s (bottom first), the fade
   out over ~0.13 s. Arc's own "View Library ⇧⌘L" tooltip shows meanwhile (beside the button, see "Space dock
   tooltip").
+- Read again frame by frame from the recordings on #1747 (15 Dec 2026, 1x, about 50 fps), and what Cra follows now
+  (CraCore `DownloadMotion.swift`):
+  - A download lands with the glyph: the file or its running badge falls from -6 pt to 12 pt, past -2 pt and to rest in
+    0.4 s, fading in over 0.15 s, and the Library glyph goes down half as far with it. The badge doesn't scale in. A
+    download an address started lands the same, without the thrown glyph.
+  - The thrown glyph falls on past the button and out of the window's bottom edge.
+  - The file leaves 30.0 s after the download's start: it turns 45° anticlockwise into the glyph, shrinking to about half
+    and fading in 0.15 s, then the glyph swells to about 1.23 and settles in 0.25 s.
+  - The list opens 0.125 s after the pointer arrives, at once when a download stands on the button. Rows ride one
+    critically damped spring (ω about 45) from 24 + 42 · i pt below their places, i counting from the bottom. Closing
+    starts 0.07 s after the pointer leaves, 0.5 s while it is in the bar beside the button: rows fall 56 pt and fade in
+    0.11 s, 15 ms apart, bottom first, and the tab list, the player and the banner come back 0.11 s after they start.
+  - The download on the button grows into its row as the list opens. A running one travels back as it closes; a finished
+    one doesn't come back.
 - Not only Arc's own downloads ([O live] Arc 1.177.0, 18 Dec 2026, #1747; files made in ~/Downloads from Terminal,
   the hover list read after each): whatever is at the top level of the Downloads folder joins the list, newest first
   by the date it last changed (a file made just now but dated 2024 never showed; one created in 2024 and changed just
@@ -3017,6 +3034,10 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
   icon starts 35 pt above the window midpoint and the title starts 32 pt below it. The icon matches the
   regular 48 pt `arrow.down.circle`. The two description lines start 60 and 77 pt below the midpoint.
   At 1x and 2x its fully covered pixels are about 25 % of the way from the dark background to white.
+- [S, Arc 1.178.2, 22 Dec 2026] Arc's Media page follows its folders: `HomeButton.MediaPage` has a `MediaObservationID`,
+  and `FileQueryClient` a `FileMonitor` on a vnode dispatch source (`OS_dispatch_source_vnode`). Cra: `FolderWatch`, the
+  same kind of source on each folder the page shows, while it shows.
+  [U] Which file types Arc's Media page takes, and what its Copy Image puts on the clipboard.
 - [O recording at 2x, Arc 1.177, 18 Dec 2026] Hovering a Media tile grows it about its centre. On a wide video,
   the rim grows from 114 to 120 pt and the backing lightens from about 4% to 13% of white ink. Both settle
   in about a tenth of a second and return when the pointer leaves.
@@ -3075,10 +3096,14 @@ GitHub issue #4: opening in window B a tab that window A shows left A with no ta
   `ContentPlaceholderClient` (registerPlaceholder, placeholderSnapshots; `Placeholder` has data and sidebarItemID),
   `ContentSnapshotClient`, `BlurredItemContent` (item, image, colorScheme), `BlurredSnapshotView`, a
   "BlurredBackground" colour asset.
-- [U] not observed live (two Arc windows need keyboard focus): the blur radius, whether text sits on the
+- [O] Arc 1.178.2, live 22 Dec 2026 (GitHub #2290): no blur, no text, no card. The window without the page shows its last
+  picture sharp at 0.6 over the backdrop, its bar dimmed, the address cut to the host and the extension buttons gone.
+  One click anywhere in it brings the page back within 0.2 s; that click only does that (a link under it is not
+  followed, the second click follows it). Another window size letterboxes the picture on dark grey.
+- [U] 1.170, not observed live: the blur radius, whether text sits on the
   placeholder, and exactly when the untargeted reparent fires.
 - Cra: both windows keep the tab selected (SidebarStore no longer clears the other window's selection). The window
-  in use holds the page; another window that has the tab open shows a blurred copy of its last snapshot
+  in use holds the page; another window that has the tab open shows a dimmed picture of it, as Arc does (#2290)
   (`PaneCardView.elsewhereSnapshot`, the tab switcher's thumbnail) and takes the page back when it becomes key or
   main. Windows restored at launch leave the page to the window in use, else the first one. Verified on a renamed
   test bundle with two windows on the same tab: page and blur swap each time the other window becomes main.
@@ -3460,6 +3485,16 @@ Theme palettes in a hand-built space can be borrowed; only the `background` styl
 - [O] Space dock with many spaces (5, 7, 8, 12, 16, 22 spaces): cells share the 217 pt between Library and +
   (300 pt sidebar) in half points, at most 34; below 22 pt the open space keeps 22 and the others split the
   rest (17.5 / 13 / 9 pt with 12 / 16 / 22 spaces).
+- [O] Space dock with more spaces than fit (Arc 1.178.2, 22 Dec 2026, #2429; offline Arc with 22, 50 and 80 spaces,
+  2x window captures at 300 pt, 80 also at 210 pt): a cell never gets narrower than 8 pt. The row keeps its start at
+  the Library button's end and is cut off before the + button, through an emoji if one is there; both buttons keep their
+  place. At launch the row isn't scrolled to the open space. Next Space to the 42nd of 80 scrolled it to the middle
+  (its 22 pt cell centred at 143 pt, the room's middle at 148.5; the last cell ends flush with the room). A sideways
+  wheel over the row scrolls the row, to its end, instead of switching spaces, and the pointer resting there hovers
+  nothing until it moves; a hovered cell widens in place, without moving the row.
+- Cra (#2429): `SpaceDock.minCellWidth`, `scroll(centring:_:room:)` and `scroll(to:_:room:)`,
+  `SpaceDockView.scrollsRow(at:in:)`. Unlike Arc, Cra has the open space in the middle at launch as well. Pinned by
+  `SpaceDockTests` and `space-dock-many-spaces`.
 - [O] Space dock dots (Arc 1.171, 8 Nov 2026, #252; offline Arc with 4 and 12 spaces, 2x window captures,
   light #CDB68F and dark #2A2536 sidebars): a space with no icon (`customInfo.iconType` absent, Remove Icon) is
   an 8 pt dot centred in its cell, level with the + glyph. Ink: black on light, white on dark, 0.5 for the open
@@ -5398,6 +5433,15 @@ instead of the AppKit `FindInPageView`. Tags as above; [B?] read off disassembly
   on average, 8 at most, away from the middle; every saturated colour of one lightness becomes one colour.
   A handle dropped exactly in the middle still halves saturation and picks a hue in Arc; Cra's middle is no tint.
   `Boost.tint` (CraCore) holds it, `cc::ColorFilter::MakeCraColorize` (cra-boost-tint.patch) draws it.
+- [O live] The three sliders (#1857, 22 Dec 2026, Arc 1.178.2, Victor's Arc, a page of 48 known colours, each slider
+  stepped by 10 through AX, read in sRGB): they run 0–100 with 50 in the middle and are part of the same formula, within
+  1/255. With T = strength^1.2 (ps = T/2 above), c, b, s the sliders as 0–1:
+  lightness 0.4·T·(1 − c) + 0.4·(b − 0.5) + (1 − 0.6·T·(1 − c))·l, saturation T·(1 − s) + s·(the colour's own), hue as above.
+  With the handle at rest (T ≈ 0.70) black…white is 0.14…0.93 of lightness in the middle; 0.28…0.86 at contrast 0 and
+  0…1 at 100; 0…0.73 at brightness 0 and 0.34…1 at 100. Original Saturation 0 gives every colour the handle's saturation,
+  100 leaves the page's own (greys stay grey). So no slider takes the page to black or to one grey.
+  Moving a slider on a new Boost also turns the tint on, at the resting handle (red, 40 pt out): Cra's page keeps the
+  site's own hues until the handle is moved, with the sliders reaching as far (contrast ×0.73…1.27, brightness ×0.8…1.2).
 - [O live] The small Boost handle (#478): in Arc either dot can be dragged
   on its own and both change the page; Cra's small dot only followed the big one. Arc's model names the
   small handle's place `secondaryHueOffset`, so Cra stores `Boost.darkHue` (turns clockwise from the big handle,
@@ -5701,6 +5745,13 @@ Read from the arm64 slice's Swift field metadata (`__swift5_fieldmd`, case and f
   pinned tab with a referrer and no history keeps Go back disabled, and pressing it does nothing. The mouse's back
   button (a synthetic button-3 event over the page) did nothing on a referrer tab with no history, Go back
   enabled: it stays the page's own history.
+- [O live] The same in Arc 1.178.2, 22 Dec 2026, Victor's Arc, asked again after a report on Discord that the button
+  closes the tab. HID events over the page, each tried first on a page with history, where it went back: button 3,
+  and the swipe event Logi Options+ posts for its own Back (gesture 29, subtype 16, direction 4). On a tab a
+  target=_blank link opened, Go back enabled, both left the tab open and in front.
+- [O disasm] 1.178.2: the swipe event reaches `WebContentsHostView swipeWithEvent:` (ArcCore 0x487c210), which goes
+  to Chrome's own GoBack (0x84c17ac) and not to `WillExternallyNavigate`. That GoBack can close a tab to its opener
+  (Chrome's BackToOpener), which the live test shows doesn't happen in Arc.
 - Cra: `BackToReferrer` (CraCore) decides history / close / nothing (pinned tabs and split panes: history only);
   `TabData.referrerID` is saved, set by `BrowserManager.openLinkTab` and popup tabs. `PageHistory` (CraCore) +
   `PageHistoryStore` keep each tab's list in PageHistory/<tab id>.json: Chromium's serialized navigations from
@@ -6199,6 +6250,9 @@ link, toolbar hidden with ⇧⌘D), a Little Arc's link icon and the developer b
   layout and colours. A tab switch takes it down unanswered and it asks again when the tab is back
   (`PermissionAsk.stepsAside`). Cra keeps its own question ("<origin> wants to …", locked by #137 and #286).
   `cra://debug?permissionCard[=<button>]`, scenario permission-card.
+  In a Little Window and a Peek the card is up only while the page is in sight, and a Peek that expands asks in its
+  tab (`LittleWindowController+Permissions`): drawn in the browser window (#1927), a Peek left its card behind over
+  every tab and space. Scenario peek-permission-card.
 
 ## Instant Links (Arc 1.172.2, 12 Nov 2026, live with Max on + binary)
 

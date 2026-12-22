@@ -39,11 +39,12 @@ struct SplitPaneLookTests {
         #expect(hovered > rest * 2)
     }
 
-    /// The focused one of several panes glows on a dark space, white, 50 % at its edge over 8 pt.
+    /// The focused one of several panes glows on a dark space, white, as Arc 1.178.2 draws it: brightest at
+    /// the ring and gone sooner than the first fit (0.5 over 8 pt).
     @Test(.bug("https://github.com/crabrowser/cra/issues/1522"))
     func theFocusedPaneGlowsOnADarkSpace() {
         let glow = SplitPaneLook.glow(panes: 2, focused: true, fullscreen: false, darkSpace: true)
-        #expect(glow == SplitPaneLook.Glow(white: 1, alpha: 0.5, sigma: 8))
+        #expect(glow == SplitPaneLook.Glow(white: 1, alpha: 0.46, sigma: 6.5))
     }
 
     /// No glow on the other pane, on a lone page, on a page in full screen, or on a light space.
