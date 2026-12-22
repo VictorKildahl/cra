@@ -74,7 +74,9 @@
 #include "chrome/grit/generated_resources.h"
 #include "components/renderer_context_menu/render_view_context_menu_base.h"
 #include "content/public/browser/context_menu_params.h"
+#include "third_party/blink/public/common/context_menu_data/edit_flags.h"
 #include "third_party/blink/public/mojom/context_menu/context_menu.mojom.h"
+#include "third_party/blink/public/mojom/forms/form_control_type.mojom.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/menus/simple_menu_model.h"
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
@@ -331,6 +333,7 @@ void (^g_page_ended_handler)(CraBrowser*, NSString*, NSInteger) = nil;
 void (^g_view_source_handler)(CraBrowser*, NSString*) = nil;
 void (^g_relaunch_handler)(NSArray<NSString*>*) = nil;
 NSString* _Nullable (^g_image_search_title)(NSString*) = nil;
+NSString* _Nullable (^g_selection_translate_title)(NSString*, BOOL, BOOL, BOOL) = nil;
 // The "Open Link in New Tab" item: its title and whether its tab opens behind (LinkMenu, GitHub #276).
 NSString* g_link_menu_title = @"Open Link in New Tab";
 BOOL g_link_menu_background = YES;
@@ -342,6 +345,7 @@ constexpr int kMenuOpenLinkNewTab = cra::kCraMenuFirst;
 constexpr int kMenuOpenLinkSplitView = cra::kCraMenuFirst + 1;
 constexpr int kMenuOpenLinkLittleWindow = cra::kCraMenuFirst + 2;
 constexpr int kMenuCaptureImage = cra::kCraMenuFirst + 3;
+constexpr int kMenuTranslateSelection = cra::kCraMenuFirst + 4;
 // The app's answer where a download goes; `save_as` when the page's menu asked a place for it (#2321).
 void (^g_download_destination_handler)(NSString* _Nullable, NSString*, BOOL save_as, void (^)(NSString* _Nullable)) = nil;
 // Chrome windows an extension opened as popups (windows.create type popup), which stay Chrome's.
@@ -1822,6 +1826,28 @@ void BuildArcMenu(content::WebContents* contents, const content::ContextMenuPara
     model->RemoveItemAt(*search);
     model->InsertItemAt(*copy, IDC_CONTENT_CONTEXT_SEARCHWEBFOR, label);
   }
+  // Selected text: macOS on-device "Translate “…”" next to the other selection items (#2131).
+  // The app (SelectionTranslation) decides eligibility and the localized title.
+  if (g_selection_translate_title &&
+      [page.delegate respondsToSelector:@selector(browser:requestsTranslationOfText:atRect:)]) {
+    if (NSString* title = g_selection_translate_title(
+            base::SysUTF16ToNSString(params.selection_text), !params.link_url.is_empty(),
+            params.form_control_type == blink::mojom::FormControlType::kInputPassword,
+            (params.edit_flags & blink::ContextMenuDataEditFlags::kCanTranslate) != 0);
+        title.length > 0) {
+      std::optional<size_t> insert_at;
+      if (std::optional<size_t> look_up = model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_LOOK_UP)) {
+        insert_at = *look_up + 1;
+      } else if (std::optional<size_t> search_now = model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_SEARCHWEBFOR)) {
+        insert_at = *search_now + 1;
+      } else if (std::optional<size_t> copy_now = model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_COPY)) {
+        insert_at = *copy_now;
+      }
+      if (insert_at) {
+        model->InsertItemAt(*insert_at, kMenuTranslateSelection, base::SysNSStringToUTF16(title));
+      }
+    }
+  }
   // "Search Image with Google" becomes Chrome's own "Search <engine> for Image" (CraCore's PageMenuLabels).
   if (std::optional<size_t> lens = model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_SEARCHLENSFORIMAGE);
       lens && g_image_search_title) {
@@ -1878,6 +1904,15 @@ bool PageMenuCommand(content::WebContents* contents, const content::ContextMenuP
     case kMenuCaptureImage:
       if ([delegate respondsToSelector:@selector(browser:requestsCaptureOfImageAt:)]) {
         [delegate browser:page requestsCaptureOfImageAt:NSMakePoint(params.x, params.y)];
+      }
+      return true;
+    case kMenuTranslateSelection:
+      if ([delegate respondsToSelector:@selector(browser:requestsTranslationOfText:atRect:)]) {
+        NSRect rect = !params.selection_rect.IsEmpty()
+                          ? NSMakeRect(params.selection_rect.x(), params.selection_rect.y(),
+                                       params.selection_rect.width(), params.selection_rect.height())
+                          : (params.x >= 0 && params.y >= 0 ? NSMakeRect(params.x, params.y, 1, 1) : NSZeroRect);
+        [delegate browser:page requestsTranslationOfText:base::SysUTF16ToNSString(params.selection_text) atRect:rect];
       }
       return true;
     // View Page Source and View Frame Source go where ⌥⌘U goes, a view-source: tab in front (#348).
@@ -5293,6 +5328,9 @@ class HeldTaskRunner : public base::TaskRunner {
 + (void)setImageSearchTitle:(NSString* _Nullable (^)(NSString*))block {
   g_image_search_title = [block copy];
 }
++ (void)setSelectionTranslateTitle:(NSString* _Nullable (^)(NSString*, BOOL, BOOL, BOOL))block {
+  g_selection_translate_title = [block copy];
+}
 + (void)setDocumentStartScript:(NSString*)script isolatedScript:(NSString*)isolatedScript world:(NSString*)world {
   NSMutableArray<NSString*>* all = [NSMutableArray array];
   for (NSDictionary* params in @[
@@ -5443,6 +5481,7 @@ class HeldTaskRunner : public base::TaskRunner {
     @"IDC_CONTENT_CONTEXT_COPYIMAGE" : @(IDC_CONTENT_CONTEXT_COPYIMAGE),
     @"IDC_CONTENT_CONTEXT_SAVEIMAGEAS" : @(IDC_CONTENT_CONTEXT_SAVEIMAGEAS),
     @"IDC_CONTENT_CONTEXT_TRANSLATE" : @(IDC_CONTENT_CONTEXT_TRANSLATE),
+    @"CRA_TRANSLATE_SELECTION" : @(kMenuTranslateSelection),
     @"IDC_RELOAD" : @(IDC_RELOAD),
     @"IDC_BACK" : @(IDC_BACK),
     @"IDC_FORWARD" : @(IDC_FORWARD),

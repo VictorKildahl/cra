@@ -1,4 +1,5 @@
 import AppKit
+import NaturalLanguage
 import SwiftUI
 import Translation
 
@@ -26,13 +27,17 @@ enum OnDeviceTranslator {
         if isFake { return done(.installed) }
         guard !isChromiumOnly, #available(macOS 15.0, *) else { return done(nil) }
         Task { @MainActor in
-            let status = await LanguageAvailability().status(from: Locale.Language(identifier: from), to: Locale.Language(identifier: to))
-            switch status {
-            case .installed: done(.installed)
-            case .supported: done(.supported)
-            case .unsupported: done(.unsupported)
-            @unknown default: done(nil)
-            }
+            done(await availability(from: Locale.Language(identifier: from), to: Locale.Language(identifier: to)))
+        }
+    }
+
+    @available(macOS 15.0, *)
+    private static func availability(from source: Locale.Language, to target: Locale.Language) async -> OnDeviceTranslation.Availability? {
+        switch await LanguageAvailability().status(from: source, to: target) {
+        case .installed: return .installed
+        case .supported: return .supported
+        case .unsupported: return .unsupported
+        @unknown default: return nil
         }
     }
 
@@ -92,22 +97,63 @@ enum OnDeviceTranslator {
         }
     }
 
-    /// `work` with a session from a 1 pt view in `view`'s window, which stays until the work is over.
+    /// `work` with a session from a 1 pt view in `view`'s window, which stays until the work is over or cancelled.
+    /// Without a `source` the session finds the language out itself.
     @available(macOS 15.0, *)
-    private static func hosted<T>(from source: Locale.Language, to target: Locale.Language, in view: NSView,
+    private static func hosted<T>(from source: Locale.Language?, to target: Locale.Language, in view: NSView,
                                   _ work: @escaping (TranslationSession) async throws -> T) async throws -> T {
-        var host: NSView?
-        defer { host?.removeFromSuperview() }
-        return try await withCheckedThrowingContinuation { continuation in
-            let first = OnDeviceTranslation.FirstRun(continuation)
-            let task = TranslationTaskView(configuration: .init(source: source, target: target)) { @MainActor session in
-                await first.run { try await work(session) }
+        let host = SessionHost()
+        defer { host.view?.removeFromSuperview() }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let first = OnDeviceTranslation.FirstRun(continuation)
+                host.cancel = { first.cancel() }
+                let task = TranslationTaskView(configuration: .init(source: source, target: target)) { @MainActor session in
+                    await first.run { try await work(session) }
+                }
+                let hosting = NSHostingView(rootView: task)
+                hosting.frame = NSRect(x: 0, y: 0, width: 1, height: 1)
+                view.addSubview(hosting)
+                host.view = hosting
             }
-            let hosting = NSHostingView(rootView: task)
-            hosting.frame = NSRect(x: 0, y: 0, width: 1, height: 1)
-            view.addSubview(hosting)
-            host = hosting
+        } onCancel: {
+            Task { @MainActor in host.cancel() }
         }
+    }
+
+    /// A selected text, translated on the Mac into its preferred language (#2131) the way a page is: with the installed
+    /// session, so the system asks only for a language that is missing (#2393). Text too short to tell the language of
+    /// goes to a hosted session, which finds out or asks. The closure it returns stops the work and takes its view away,
+    /// for a popover that closes first; `done` then hears nothing.
+    @discardableResult
+    static func translateSelection(_ text: String, in view: NSView?, done: @escaping (String?) -> Void) -> () -> Void {
+        if isFake {
+            done(text.uppercased())
+            return {}
+        }
+        guard #available(macOS 15.0, *), let view else {
+            done(nil)
+            return {}
+        }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        let from = OnDeviceTranslation.appleLanguage(recognizer.dominantLanguage?.rawValue ?? "und")
+        let target = Locale.Language(identifier: SelectionTranslation.targetLanguage(preferredLanguages: Locale.preferredLanguages))
+        let work = OnDeviceTranslation.report(done: { done($0?.first) },
+                                              failed: { CraLog.note("selection translate on the Mac failed: \($0.localizedDescription)") }) {
+            guard let from else {
+                return try await hosted(from: nil, to: target, in: view) { session in
+                    try await session.prepareTranslation()
+                    return [try await session.translate(text).targetText]
+                }
+            }
+            let source = Locale.Language(identifier: from)
+            let availability = await availability(from: source, to: target)
+            try Task.checkCancellation()
+            guard SelectionTranslation.canTranslate(availability) else { throw TranslationError.unsupportedLanguagePairing }
+            return try await translate([text], from: source, to: target, availability: availability, in: view, progress: { _ in })
+        }
+        return { work.cancel() }
     }
 }
 
@@ -128,6 +174,13 @@ extension OnDeviceTranslator {
             done(out)
         }
     }
+}
+
+/// The view a hosted session runs from, and what ends its work early.
+@MainActor
+private final class SessionHost {
+    var view: NSView?
+    var cancel: () -> Void = {}
 }
 
 @available(macOS 15.0, *)

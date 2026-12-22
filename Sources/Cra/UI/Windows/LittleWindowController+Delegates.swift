@@ -330,6 +330,7 @@ extension LittleWindowController {
 
     func browser(_ browser: CraBrowser, didChangeURL url: String) {
         if browser === self.browser {
+            SelectionTranslator.shared.dismiss(ifOwnedBy: browser.containerView)
             finder.addressChanged()
             if handoff != nil {
                 updateHandoffURL(url)

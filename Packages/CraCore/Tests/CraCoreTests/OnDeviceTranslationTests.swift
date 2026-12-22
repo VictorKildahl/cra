@@ -239,4 +239,40 @@ struct OnDeviceTranslationTests {
         }
         #expect(runs == 1)
     }
+
+    /// GitHub #2131: a selection's popover closed while Apple was still asked, before its view ran and while it did. The
+    /// wait ends at once, and an answer that comes later is dropped.
+    @MainActor
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2131"))
+    func aCancelledRunStopsWaiting() async {
+        var first: OnDeviceTranslation.FirstRun<Int>?, runs = 0
+        for started in [false, true] {
+            await #expect(throws: CancellationError.self) {
+                let _: Int = try await withCheckedThrowingContinuation { continuation in
+                    let run = OnDeviceTranslation.FirstRun(continuation)
+                    first = run
+                    Task { @MainActor in
+                        if started { await run.run { runs += 1; run.cancel(); return 1 } } else { run.cancel() }
+                    }
+                }
+            }
+        }
+        await first?.run { runs += 1; return 2 }
+        #expect(runs == 1)
+    }
+
+    /// GitHub #2131: a popover that closed hears nothing more, neither words nor a failure.
+    @MainActor
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2131"))
+    func aCancelledTranslationReportsNothing() async {
+        var worked = 0, heard = 0
+        let before = OnDeviceTranslation.report(done: { _ in heard += 1 }, failed: { _ in heard += 1 }) { worked += 1; return [] }
+        before.cancel()
+        await before.value
+        #expect(worked == 0 && heard == 0)
+        var during: Task<Void, Never>?
+        during = OnDeviceTranslation.report(done: { _ in heard += 1 }, failed: { _ in heard += 1 }) { worked += 1; during?.cancel(); return ["x"] }
+        await during?.value
+        #expect(worked == 1 && heard == 0)
+    }
 }
