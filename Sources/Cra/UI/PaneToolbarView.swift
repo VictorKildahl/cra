@@ -49,8 +49,6 @@ final class PaneToolbarView: NSView {
         var fill = NSColor.clear
         /// The page's site refreshes ignoring the cache: ↻ has its second head (#942).
         var reloadIgnoresCache = false
-        /// The page's site is in Developer Mode, even in a split pane whose bar stays the plain one: ↻ never turns into ✕.
-        var developerMode = false
         /// What ↻ shows while the page loads (RefreshButton, #1733): ✕ only half a second into a load.
         var refreshGlyph = RefreshButton.Glyph.reload
         var fg = NSColor.labelColor
@@ -206,7 +204,7 @@ final class PaneToolbarView: NSView {
     private func sync(rearm: Bool = false) {
         var m = observation.track({ build() }, rearm: rearm) { [weak self] in self?.sync() }
         let refresh = refreshTracker.update(key: m.tabID?.uuidString ?? "", isLoading: m.isLoading,
-                                            ignoresCache: m.reloadIgnoresCache, developerMode: m.developerMode, now: Date())
+                                            ignoresCache: m.reloadIgnoresCache, developerMode: m.kind == .developer, now: Date())
         m.refreshGlyph = refresh.glyph
         recheckRefresh(after: refresh.recheck)
         guard m != model else { return }
@@ -250,9 +248,8 @@ final class PaneToolbarView: NSView {
             m.kind = .emptyPane
         } else if let item, let t = item.tab {
             m.tabID = item.id
-            m.kind = !m.inSplit && store.settings.isDeveloperMode(url: t.url) ? .developer : .normal
+            m.kind = store.settings.isDeveloperMode(url: t.url) ? .developer : .normal
             m.reloadIgnoresCache = store.settings.refreshesIgnoringCache(url: t.url)
-            m.developerMode = store.settings.isDeveloperMode(url: t.url)
             m.url = t.url
             let human = SuggestionEngine.humanURL(t.url)
             // The host as people read it: Cyrillic, not Punycode (IDNDisplay, #1148).
@@ -305,7 +302,6 @@ final class PaneToolbarView: NSView {
             if m.kind != .emptyPane { m.hairline = palette.isDark ? NSColor.white.withAlphaComponent(0.07) : NSColor.black.withAlphaComponent(0.07) }
         }
         m.placeholder = NSColor(palette.textTertiary)
-        m.closeTint = m.kind == .emptyPane ? NSColor(palette.textSecondary) : m.fgDim
         m.dividerColor = light ? NSColor.black.withAlphaComponent(0.15) : NSColor.white.withAlphaComponent(0.22)
         if m.kind == .developer {
             // Arc's developer bar (GitHub #42): the space's colour under faint stripes, whatever the
@@ -322,6 +318,7 @@ final class PaneToolbarView: NSView {
             m.hover = NSColor.white.withAlphaComponent(0.08)
             m.stripes = true
         }
+        m.closeTint = m.kind == .emptyPane ? NSColor(palette.textSecondary) : m.fgDim
         return m
     }
 
@@ -539,7 +536,13 @@ final class PaneToolbarView: NSView {
         let b = button(key) { ToolbarGlyphButton() }
         b.configure(symbol: symbol, image: nil, help: help, enabled: enabled, width: width, iconSize: iconSize, weight: weight,
                     tint: tint ?? model.fgDim, hover: model.hover, animated: animated, disabledOpacity: model.kind == .normal ? 0.45 : 0.4)
-        b.action = { [weak self] in if let self { action(self) } }
+        b.action = { [weak self] in
+            guard let self else { return }
+            if self.model.kind == .developer, !self.model.focusedPane, let id = self.paneTabID {
+                self.actions.focusPane(id)
+            }
+            action(self)
+        }
         b.secondaryAction = history.map { direction in
             { [weak self] view in if let self { self.actions.showBackForwardMenu(self.paneTabID, direction, view) } }
         }
@@ -599,10 +602,7 @@ final class PaneToolbarView: NSView {
                               help: enabled ? (m.reloadIgnoresCache ? L10n.tr("Refresh (Ignore Cache) (⌘R)") : L10n.tr("Refresh (⌘R)")) : "", enabled: enabled, width: 37,
                               iconSize: shows == .stop ? navSize : reloadSize, weight: navWeight,
                               animated: enabled) { if !wide { $0.navigate("reload") } }
-                // A right-click (or ⌃-click) shows the reload menu: Force Refresh, Clear Cookies, Clear Cache and the
-                // developer items, with Clear Site Data while this bar's site is in Developer Mode (a split pane's
-                // too, though its bar stays the plain one). Its commands act on the focused page, so a split pane's
-                // bar focuses its own first, while the menu opens: the window catches up before a row is picked.
+                // Reload commands act on the focused page, so focus this pane before opening the menu.
                 b.menuProvider = bar.reloadMenu ? { [weak self] in
                     guard let self else { return nil }
                     if let id = self.paneTabID { self.actions.focusPane(id) }
@@ -843,6 +843,14 @@ final class PaneToolbarView: NSView {
             placeButton(v)
         }
         if !devGroup.isEmpty {
+            // Reserve room for the site control and address in narrow split panes.
+            let toolsWidth = devGroup.reduce(CGFloat.zero) { total, view in
+                total + (view === devDivider ? 28 : view === devSecondDivider ? 17 : widthOf(view))
+            }
+            let compact = m.inSplit && rx < toolsWidth + 16 + 80
+            for view in devGroup { view.isHidden = compact && view !== buttons["copy"] }
+            if compact { devGroup.removeAll { $0.isHidden } }
+
             // Centre each rule between its neighbours, preserving the group spacing (#88, #1295).
             func placeRule(_ rule: NSView, span: CGFloat) {
                 rx -= span
