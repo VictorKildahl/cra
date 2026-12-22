@@ -160,10 +160,16 @@ final class PictureInPictureChrome {
     private init() {}
 
     /// A video entered Picture in Picture; Chromium's window exists or is about to.
-    func videoEntered() { adopt(attempt: 0) }
+    func videoEntered() {
+        adopt(attempt: 0)
+        PictureInPicturePinchHelper.shared.start()
+    }
 
     /// The video left; Chromium closes its window, the overlay follows it.
-    func videoLeft() { prune() }
+    func videoLeft() {
+        prune()
+        PictureInPicturePinchHelper.shared.stop()
+    }
 
     private func adopt(attempt: Int) {
         guard let window = chromiumWindow() else {
@@ -828,9 +834,12 @@ final class PictureInPictureOverlayView: NSView {
             releasePointer()
             magnifyMonitor.map(NSEvent.removeMonitor)
             backgroundMagnifyMonitor.map(NSEvent.removeMonitor)
+            touchMonitor.map(NSEvent.removeMonitor)
+            touchMonitor = nil
             magnifyMonitor = nil
             backgroundMagnifyMonitor = nil
             magnifyOwnership = .idle
+            helperPinch = .idle
             recoverMagnifyAfterSpaceChange = false
         }
     }
@@ -859,6 +868,17 @@ final class PictureInPictureOverlayView: NSView {
                 return self.routeMagnify(event, at: screenPoint)
             }
             return taken ? nil : event
+        }
+        // With another app in front macOS sends this window the fingers, and none of the pinch they make (#2400).
+        allowedTouchTypes = .indirect
+        PictureInPicturePinchHelper.shared.magnified = { [weak self] in self?.helperMagnified($0, $1, at: $2) }
+        touchMonitor = NSEvent.addLocalMonitorForEvents(matching: .gesture) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self, let window = self.window, event.window === window || event.window === self.target, !NSApp.isActive,
+                      event.allTouches().filter({ !$0.phase.isDisjoint(with: .touching) }).count == 2 else { return }
+                PictureInPicturePinchHelper.shared.touched(window.frame)
+            }
+            return event
         }
         // Observe magnify only while PiP exists. A global monitor sees only copies
         // of events sent to other apps, and cannot intercept those apps' gestures.
@@ -1236,28 +1256,52 @@ final class PictureInPictureOverlayView: NSView {
     }
 
     private func handleMagnify(_ event: NSEvent, screenPoint: NSPoint? = nil) {
+        guard let target else { return }
+        // Non-key panels can report a sentinel in locationInWindow even for a
+        // gesture addressed to them. The underlying event still has its screen position.
+        let point = screenPoint ?? (event.windowNumber != 0 ? Self.screenLocation(of: event)
+            : NSPoint(x: target.frame.minX + event.locationInWindow.x, y: target.frame.minY + event.locationInWindow.y))
+        handleMagnify(event.phase, event.magnification, at: point)
+    }
+
+    /// A step of a pinch macOS sent the helper in front in Cra's place (#2400). One that began off the video isn't the
+    /// window's. It can have begun before the helper was in front: then its first step here is a later one.
+    func helperMagnified(_ phase: NSEvent.Phase, _ magnification: CGFloat, at point: NSPoint) {
+        guard let target else { return }
+        let goesOn = phase == .changed || phase == .stationary
+        if phase == .began || (goesOn && helperPinch == .idle) { helperPinch = target.frame.contains(point) ? .owns : .elsewhere }
+        if helperPinch == .owns { handleMagnify(phase, magnification, at: point) }
+        if phase == .ended || phase == .cancelled { helperPinch = .idle }
+    }
+
+    private var helperPinch: MagnifyOwnership = .idle
+    private var touchMonitor: Any?
+
+    private func handleMagnify(_ phase: NSEvent.Phase, _ magnification: CGFloat, at point: NSPoint) {
         guard gesture == nil else { return }
         defer { syncPinchControls() }
-        switch fingers.magnify(Self.phase(event), swipeMoved: swipe?.hasMoved ?? false) {
+        switch fingers.magnify(Self.phase(phase), swipeMoved: swipe?.hasMoved ?? false) {
         case .startPinch(let fromSwipe):
             if fromSwipe { dropSwipe() }
             endPinch(animated: false)   // one whose end never came
-            beginPinch(at: event, screenPoint: screenPoint)
-            pinched(with: event, screenPoint: screenPoint)
+            beginPinch(at: point)
+            pinched(by: magnification, at: point)
         case .pinch:
-            pinched(with: event, screenPoint: screenPoint)
+            pinched(by: magnification, at: point)
         case .endPinch:
-            endPinch(animated: event.phase != .cancelled, recoverOutside: event.phase == .cancelled)
+            endPinch(animated: phase != .cancelled, recoverOutside: phase == .cancelled)
         case .pinchOnce(let fromSwipe):
             if fromSwipe { dropSwipe() }
-            beginPinch(at: event, screenPoint: screenPoint); pinched(with: event, screenPoint: screenPoint); endPinch()
+            beginPinch(at: point); pinched(by: magnification, at: point); endPinch()
         case .ignore, .startSwipe, .swipe, .endSwipe:
             break
         }
     }
 
-    private static func phase(_ event: NSEvent) -> PictureInPictureFingers.Phase {
-        switch event.phase {
+    private static func phase(_ event: NSEvent) -> PictureInPictureFingers.Phase { phase(event.phase) }
+
+    private static func phase(_ phase: NSEvent.Phase) -> PictureInPictureFingers.Phase {
+        switch phase {
         case .mayBegin: .mayBegin
         case .began: .began
         case .changed, .stationary: .changed
@@ -1287,32 +1331,23 @@ final class PictureInPictureOverlayView: NSView {
                                   maxSize: limits.max, visible: limits.visible)
     }
 
-    private func beginPinch(at event: NSEvent, screenPoint: NSPoint?) {
+    private func beginPinch(at point: NSPoint) {
         guard gesture == nil, let target else { return }
         let frame = target.frame
         let cornerReference = returningCorner(for: target) ?? tentativeSwipeCorner
         tentativeSwipeCorner = nil
         finishPinchMotion()
         land()
-        let p: NSPoint
-        if screenPoint != nil || event.windowNumber != 0 {
-            // Non-key panels can report a sentinel in locationInWindow even for a
-            // gesture addressed to them. The underlying event still has its screen position.
-            let screen = screenPoint ?? Self.screenLocation(of: event)
-            p = NSPoint(x: screen.x - frame.minX, y: screen.y - frame.minY)
-        } else {
-            p = event.locationInWindow
-        }
+        let p = NSPoint(x: point.x - frame.minX, y: point.y - frame.minY)
         let anchor = CGPoint(x: p.x / max(frame.width, 1),
                              y: p.y / max(frame.height, 1))
         pinch = PictureInPicturePinch(frame: frame, anchor: anchor, cornerReference: cornerReference, tracksElasticEdges: true)
         pressedOn = nil
     }
 
-    private func pinched(with event: NSEvent, screenPoint: NSPoint?) {
+    private func pinched(by magnification: CGFloat, at point: NSPoint) {
         guard let target else { return }
-        if pinch == nil { beginPinch(at: event, screenPoint: screenPoint) }
-        let magnification = event.magnification
+        if pinch == nil { beginPinch(at: point) }
         guard var p = pinch else { return }
         let limits = resizeLimits(for: target, from: p.startFrame)
         let rest = p.magnify(by: magnification, minSize: limits.min, maxSize: limits.max, visible: limits.visible)

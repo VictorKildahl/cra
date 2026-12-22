@@ -22,6 +22,7 @@ enum PictureInPictureOverlayTests {
         aPinchOnItsOwnResizes()
         aPinchAfterRestingFingersResizes()
         aPinchTheAppIsHandedResizes()
+        aPinchTheHelperPassesOnResizes()
         aBackgroundPinchStaysWithTheVideoThatItStartedOn()
         pinchKeepsThePointUnderThePointer()
         for step in [1.0 / 60, 1.0 / 120] {
@@ -230,6 +231,35 @@ enum PictureInPictureOverlayTests {
         }
         expect(target.frame == opened, "another window's pinch leaves it: \(target.frame)")
         other.close()
+        close(target, overlay)
+    }
+
+    // promise: #2400
+    /// With another app in front macOS sends the pinch to Cra's helper, which passes it on step by step.
+    @MainActor
+    private static func aPinchTheHelperPassesOnResizes() {
+        let (target, overlay) = pip()
+        let view = overlay.contentView as! PictureInPictureOverlayView
+        let start = target.frame
+        let onVideo = NSPoint(x: start.midX, y: start.midY), elsewhere = NSPoint(x: start.maxX + 30, y: start.midY)
+        // Begun beside the window and moved onto it: not the window's.
+        view.helperMagnified(.began, 0, at: elsewhere)
+        view.helperMagnified(.changed, 0.3, at: onVideo)
+        view.helperMagnified(.ended, 0, at: onVideo)
+        waitForPinch(on: overlay)
+        expect(target.frame == start, "a pinch begun beside the window leaves it: \(target.frame)")
+        // Begun before the helper was in front: its first step here is a change.
+        view.helperMagnified(.changed, 0.1, at: onVideo)
+        view.helperMagnified(.changed, 0.1, at: onVideo)
+        view.helperMagnified(.ended, 0, at: onVideo)
+        waitForPinch(on: overlay)
+        let open = target.frame
+        expect(open.width > start.width, "fingers apart open it: \(start.size) → \(open.size)")
+        view.helperMagnified(.began, 0, at: onVideo)
+        view.helperMagnified(.changed, -0.1, at: onVideo)
+        view.helperMagnified(.ended, 0, at: onVideo)
+        waitForPinch(on: overlay)
+        expect(target.frame.width < open.width, "together close it: \(open.size) → \(target.frame.size)")
         close(target, overlay)
     }
 

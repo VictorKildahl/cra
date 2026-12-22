@@ -341,9 +341,12 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### Peek, Little Window, Picture in Picture, split view, Capture
 
-- **#741:** with a video in Picture in Picture and another app in front, pinch over the window: nothing happens, as in
-  Arc (macOS gives a pinch only to the app in front). Click the window once: Cra comes forward (its menu bar), no
-  browser window shows even for a moment, and a pinch now resizes it, again and again. The other app's windows stay
+- **#2400:** with Cra in full screen, a video in Picture in Picture on a desktop and another app in front, pinch over the
+  window without a click, slowly and fast: it resizes each time and the desktop stays. A second later, type: the text
+  goes to that app. Swipe the window with two fingers, then type again. Pinch and at once swipe to Cra's Space: you stay
+  there. (`PictureInPicturePinchHelperTests` checks whose turn it is; only a trackpad sends the pinch.)
+- **#741:** with a video in Picture in Picture and another app in front, click the window once: Cra comes forward (its
+  menu bar), no browser window shows even for a moment, and a pinch resizes it, again and again. The other app's windows stay
   in front of Cra's browser window. Do it once from another app's full-screen Space too (#206): you stay on that Space.
   (`pip-pinch-background` checks the click's decision in a test copy, which never comes forward.)
 - **#2326:** with Dark websites on, Gmail in a light theme and in a picture theme is drawn dark, and YouTube's own
