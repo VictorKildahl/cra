@@ -3724,14 +3724,23 @@ final class SpaceListDocument: NSView {
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     private var press = WindowDragGesture(source: "sidebar empty space")
+    private var allowsWindowDrag: Bool {
+        SidebarWindowDrag.movesWindow(in: .emptySpace,
+                                      disableEmptySpaceDrag: list?.store.settings.disableSidebarEmptyWindowDrag ?? false)
+    }
     override func mouseDown(with event: NSEvent) {
         list?.actions.pressEmptySpace()
-        guard event.clickCount == 2, let list else { return press.begin(event) }
+        guard event.clickCount == 2, let list else {
+            if allowsWindowDrag { press.begin(event) } else { _ = press.finish() }
+            return
+        }
         _ = press.finish()
         CraLog.note("sidebar empty space double-click: new tab")
         list.actions.openCommandBar(.newTab)
     }
-    override func mouseDragged(with event: NSEvent) { press.drag(event) }
+    override func mouseDragged(with event: NSEvent) {
+        if allowsWindowDrag { press.drag(event) } else { _ = press.finish() }
+    }
     override func mouseUp(with event: NSEvent) { _ = press.finish() }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { list?.dragUpdated(sender, entered: true) ?? [] }
