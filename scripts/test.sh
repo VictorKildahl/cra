@@ -62,6 +62,7 @@ suite "Scenario files" scripts/test-scenario-files.sh
 suite "Scenario helpers, built once" scripts/test-scenario-helper.sh
 suite "Scenario runs stop when the Mac starts no Cra" scripts/test-scenario-wedge.sh
 suite "Scenario lines" scripts/test-scenario-line.sh
+suite "Scenario until-log (Discussion #1641)" scripts/test-until-log.sh
 suite "Scenario stalls" scripts/test-scenario-stalls.sh
 if [ "${1:-}" != core ]; then
   suite "Browser manager" Tests/test-browser-manager.sh

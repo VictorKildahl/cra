@@ -119,6 +119,11 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       macOS' Reduce motion read straight from NSWorkspace or SwiftUI's accessibilityReduceMotion instead of
       ReduceMotion.isOn. Those miss cra://debug?reduceMotion and CRA_TEST_REDUCE, so no scenario can see what the view
       does with the switch on or off (GitHub's virtual Mac has it on).
+  wait-before-readout
+      A scenario's fixed `wait` right before one of READOUTS and its expect-log. It is too short on a busy Mac, which
+      reads the state before it settled, and too long on any other: 223 minutes of waits in a full run, 22 Dec 2026. Write
+      `until-log <readout> <regex>` (Discussion #1641). Where the passing time is the test (nothing may change, a tab
+      sleeps), or the line would match before the step too, keep the wait and say why in a comment on it.
 """
 import collections
 import os
@@ -264,6 +269,23 @@ def debug_url_parts_not_called(parts, app):
     called = re.findall(r"(debugURL\d+)\(", chain.group(1)) if chain else []
     want = [name for _, name in declared]
     return [] if called == want else [name for name in want if name not in called] or want
+
+
+# cra://debug commands that only read, so until-log can send them again (checked in AppDelegate+DebugURL*.swift).
+READOUTS = {"browserWindows", "commandBarRows", "currentSpace", "libraryShown", "littleFocus", "littleOrder", "peeks",
+            "peekShown", "selectedTab", "sidebarShown", "themeShown", "todayOrder", "windowState"}
+READOUT_LINE = re.compile(r"cra://debug\?(\w+)=[^&\s]*(?:&(?:icons|section|settled)=[^&\s]*)*(?:\s+#\s.*)?$")
+
+
+def waits_before_readouts(lines):
+    """Line numbers of the scenario's bare waits that a readout and its expect-log follow."""
+    steps = [(i, line.strip()) for i, line in enumerate(lines, 1) if line.strip() and not line.lstrip().startswith("#")]
+    found = []
+    for (i, wait), (_, ask), (_, expect) in zip(steps, steps[1:], steps[2:]):
+        readout = READOUT_LINE.match(ask)
+        if re.fullmatch(r"wait\s+[\d.]+", wait) and readout and readout.group(1) in READOUTS and expect.startswith("expect-log "):
+            found.append(i)
+    return found
 
 
 def waits_until_exit(line):
@@ -456,6 +478,12 @@ def findings():
         with open(project, encoding="utf-8") as f:
             for rel, i in widget_cracore_links(widget_sources(), f.read()):
                 hit("widget-without-cracore", rel, i)
+    scenarios = os.path.join("Tests", "Scenarios")
+    for n in sorted(os.listdir(os.path.join(ROOT, scenarios))):
+        if n.endswith(".scenario"):
+            with open(os.path.join(ROOT, scenarios, n), encoding="utf-8") as f:
+                for i in waits_before_readouts(f):
+                    hit("wait-before-readout", os.path.join(scenarios, n), i)
     return out, where
 
 
