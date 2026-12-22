@@ -224,6 +224,14 @@
 "Show Space Header" = "显示空间标头";
 "OK" = "好";
 "On" = "开";
+"hides the sidebar" = "隐藏侧边栏";
+"opens a Little Window" = "打开小窗口";
+"brings back the tab you closed" = "重新打开刚关闭的标签页";
+"copies the page's link" = "复制当前网页的链接";
+"goes to the next space" = "切换到下一个空间";
+"pins a tab" = "固定标签页";
+"opens the link you copied" = "打开已复制的链接";
+"floats the video over every window" = "让视频悬浮在所有窗口上方";
 "Toggle Sidebar" = "显示/隐藏侧边栏";
 "Cra Help" = "Cra 帮助";
 "Report an Issue…" = "报告问题…";
