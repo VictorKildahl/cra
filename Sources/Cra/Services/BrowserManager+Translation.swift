@@ -40,7 +40,7 @@ extension BrowserManager {
                                                     chromiumTranslated: state.translated, google: self.store.settings.translateWithGoogle)
             CraLog.note("page \(rt.browser.isIncognito ? "(incognito)" : CraLog.host(state.url)) translate: "
                         + "\(engine == .onDevice ? "on the Mac" : "by Chromium") \(state.source)→\(to)")
-            if engine == .onDevice { return self.translateOnDevice(rt, from: state.source, to: to) }
+            if engine == .onDevice { return self.translateOnDevice(rt, from: state.source, to: to, availability: availability) }
             // A page Cra translated gets its own words back before Chromium reads it.
             guard rt.onDeviceTranslation != nil else { return self.translateWithChromium(id, to: target) }
             rt.onDeviceTranslation = nil
@@ -90,7 +90,8 @@ extension BrowserManager {
 
     /// The page's text, translated on the Mac and written back in place (MobileTranslate's scripts, which keep
     /// the originals on the page for Show Original). The page's words never leave the Mac.
-    private func translateOnDevice(_ rt: TabRuntime, from source: String, to target: String) {
+    private func translateOnDevice(_ rt: TabRuntime, from source: String, to target: String,
+                                   availability: OnDeviceTranslation.Availability?) {
         guard let url = rt.chromiumTranslation?.url else { return }
         let page = OnDeviceTranslation.Page(url: url, target: target, pending: true)
         rt.onDeviceTranslation = page
@@ -106,7 +107,7 @@ extension BrowserManager {
             // Each part is written as it comes, so the top of the page reads translated while the rest is still
             // being translated (#1311); the end writes them all once more, in case a part's write was lost.
             var parts = 0
-            OnDeviceTranslator.translate(texts, from: source, to: target, in: rt.browser.containerView.window?.contentView,
+            OnDeviceTranslator.translate(texts, from: source, to: target, availability: availability, in: rt.browser.containerView.window?.contentView,
                                          progress: { [weak self, weak rt] part in
                 guard let self, let rt, current() else { return }
                 parts += 1
