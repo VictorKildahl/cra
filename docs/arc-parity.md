@@ -479,6 +479,10 @@ a Previews card keeps that card, and the row keeps Arc's close button and shows 
 - Command bar (⌘T / File ▸ New Tab…), 7 Nov 2026, 57 fps region recordings of both apps: Arc's bar is
   there complete from one frame to the next, no fade or scale; Cra's too. Matches.
 
+- The address bar in a split (#2320, item 13): over the focused pane's middle, 80 pt inside the window's edge when the
+  pane is nearer (giladgd's pictures of Arc, Dec 2026; `CommandBarPlacement.topLeft`, scenario
+  split-address-bar-over-pane). A new tab's bar stays in the window's middle.
+
 - Command bar tone in dark mode (#502, Jelena Jansson's research, 18 Nov 2026): Arc's bar is see-through,
   (26,26,26) over a black page, ≈ 30 over a mid-dark photo, 45–48 over a white page. Cra's stayed at 45–50
   over anything ((46,45,45) at 0.97 over `.hudWindow`). Since 20 Nov the tint is a neutral 26 grey at 0.85

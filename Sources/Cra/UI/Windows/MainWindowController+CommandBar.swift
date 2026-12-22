@@ -168,8 +168,24 @@ extension MainWindowController {
         let wf = window.frame
         // The field stays put and rows hang below it, its top where Arc's is (CraCore CommandBarPlacement, #2006),
         // so a shorter list while typing doesn't move what you type into.
-        let top = CGFloat(CommandBarPlacement.top(windowMinY: Double(wf.minY), windowHeight: Double(wf.height)))
-        commandPanel.setFrame(NSRect(x: wf.midX - w / 2, y: top - h, width: w, height: h), display: true)
+        var place = CGPoint(x: wf.midX - w / 2, y: CGFloat(CommandBarPlacement.top(windowMinY: Double(wf.minY), windowHeight: Double(wf.height))))
+        if let pane = commandBarPaneOnScreen {
+            place = CommandBarPlacement.topLeft(pane: pane, window: wf, width: Double(w), height: Double(CommandBarView.height(forRows: 5)))
+        }
+        commandPanel.setFrame(NSRect(x: place.x, y: place.y - h, width: w, height: h), display: true)
+    }
+
+    /// The split pane whose address the bar edits, or the empty one it fills (#2320); nil for a new tab's bar and
+    /// without a split.
+    private var commandBarPaneOnScreen: CGRect? {
+        guard commandBar.mode == .editURL || commandBarEmptyPane != nil,
+              selectedTabID.flatMap({ store.splitContaining($0) }) != nil else { return nil }
+        return focusedPaneFrameOnScreen
+    }
+
+    var focusedPaneFrameOnScreen: CGRect? {
+        guard let window, let card = shell.focusedCard else { return nil }
+        return window.convertToScreen(shell.contentContainer.convert(card.frame, to: nil))
     }
 
     /// The bar's panel off screen, back at its own level.

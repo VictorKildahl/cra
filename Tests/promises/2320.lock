@@ -2,6 +2,9 @@
 #2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::aNewBoostOffersOnlyShuffleUntilItsFirstEdit  e50acb5f3c2d
 #2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::renamingOrSwitchingOffIsNotAnEditToReset  f33dca6e693c
 #2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::resetTurnsOffOnlyResetOnASavedBoost  3361c088d49b
+#2320  Packages/CraCore/Tests/CraCoreTests/CommandBarPlacementTests.swift::aSmallWindowKeepsTheBarInItsMiddle  53f414044b0d
+#2320  Packages/CraCore/Tests/CraCoreTests/CommandBarPlacementTests.swift::inASplitTheAddressBarIsOverItsPane  497da6dbe7c6
+#2320  Packages/CraCore/Tests/CraCoreTests/CommandBarPlacementTests.swift::overAStackedPaneTheWholeListStaysInTheWindow  34c145b62312
 #2320  Packages/CraCore/Tests/CraCoreTests/HistoryPageTests.swift::anEmptyLittleWindowOpensHistoryItself  80194df3bb69
 #2320  Packages/CraCore/Tests/CraCoreTests/EmojiCatalogTests.swift::aCommonWordFindsItsEmoji  de79d15f13f4
 #2320  Packages/CraCore/Tests/CraCoreTests/EmojiCatalogTests.swift::aKeywordMatchesFromItsStart  ae8eb3e77c45
@@ -22,6 +25,7 @@
 #2320  Tests/Scenarios/little-window-history.scenario  dfde31aa0b9f
 #2320  Tests/Scenarios/peek-reopen-keeps-history.scenario  b44ca049b434
 #2320  Tests/Scenarios/space-emoji-search.scenario  f6b96ce74950
+#2320  Tests/Scenarios/split-address-bar-over-pane.scenario  4bcf033996e5
 #2320  Tests/Scenarios/tab-move-other-profile-asks.scenario  6dd573a1510a
 #2320  Tests/StoreTests.swift::movingToAnotherProfileIsAskedAbout  55a1569bfe33
 #2320  Tests/StoreTests.swift::restoredTabGoesToTheSpaceItsRouteNames  b52b2ec3521c

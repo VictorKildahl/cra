@@ -1,0 +1,26 @@
+# promise: #2320
+# ⌘L in a split opens the address bar over the focused pane (giladgd, #2320 item 13): on the pane's middle, 80 pt inside
+# the window's edge when the pane is too near it (CraCore CommandBarPlacement.topLeft). ⌘T stays in the window's middle.
+budget rss=1100 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
+cra://debug?windowSize=1400x900
+cra://open?url=${PAGE}?n=left
+wait 2
+cra://action/addSplitView
+wait 1
+# The new empty pane's bar is over it as well.
+until-log cra://debug?commandBarPlace=empty command bar place empty: .*, 80\.\d inside the window's right edge
+cra://navigate?url=${PAGE}?n=right
+wait 2
+cra://commandbar?mode=edit
+until-log cra://debug?commandBarPlace=right command bar place right: .*, 80\.\d inside the window's right edge
+cra://action/closeTab
+wait 1
+cra://debug?paneFocus=n=left
+wait 1
+cra://commandbar?mode=edit
+until-log cra://debug?commandBarPlace=left command bar place left: .*, -?0\.\d right of the pane's middle
+cra://action/closeTab
+wait 1
+cra://action/newTab
+until-log cra://debug?commandBarPlace=new command bar place new: .*, -?0\.\d right of the window's middle
