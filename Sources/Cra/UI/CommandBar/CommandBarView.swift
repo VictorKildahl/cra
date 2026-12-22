@@ -181,13 +181,13 @@ final class CommandBarView: NSView {
         keycap.wantsLayer = true
         keycap.layer?.cornerRadius = CommandBarScopeHint.keycapCornerRadius
         keycap.layer?.cornerCurve = .continuous
-        keycapLabel.stringValue = L10n.tr("Tab")
+        keycapLabel.stringValue = CommandBarScopeHint.tabKey
         keycap.addSubview(keycapLabel)
         orLabel.stringValue = CommandBarScopeHint.connector
         spaceKeycap.wantsLayer = true
         spaceKeycap.layer?.cornerRadius = CommandBarScopeHint.keycapCornerRadius
         spaceKeycap.layer?.cornerCurve = .continuous
-        spaceKeycapLabel.stringValue = L10n.tr("Space")
+        spaceKeycapLabel.stringValue = CommandBarScopeHint.spaceKey
         spaceKeycap.addSubview(spaceKeycapLabel)
         list.wantsLayer = true
         list.layer?.masksToBounds = true

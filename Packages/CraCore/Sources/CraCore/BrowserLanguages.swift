@@ -2,7 +2,7 @@ import Foundation
 
 /// The languages a profile asks websites for, most wanted first (GitHub #209): Chromium's
 /// `intl.accept_languages`, which becomes the Accept-Language header and `navigator.languages`.
-/// It is not Cra's interface language, which stays English (#34).
+/// It is not Cra's interface language, which follows the Mac's (Discussion #240).
 ///
 /// Arc has no control of its own for it. Its Translate bubble's "Language Settings" item and
 /// Settings ▸ Advanced ▸ More Settings open Chromium's page, arc://settings/languages, which is
@@ -41,10 +41,10 @@ public enum BrowserLanguages {
         return list.isEmpty ? nil : list
     }
 
-    /// A code's English name, as Cra's interface is English: "da" is "Danish", "en-GB" "English
+    /// A code's name in Cra's language: in English "da" is "Danish", "en-GB" "English
     /// (United Kingdom)". A code Foundation doesn't know stays as it is.
     public static func name(_ code: String) -> String {
-        Locale(identifier: "en_US").localizedString(forIdentifier: code) ?? code
+        L10n.languageName(code) ?? code
     }
 
     /// The row's summary: "Danish, English (United Kingdom), English".
