@@ -690,6 +690,21 @@ extension AppDelegate {
             CraLog.note("little windows \(label): listed=\(littleWindows.count) closed=\(closed.count) closedOnScreen=\(closed.filter(\.isVisible).count)")
             return true
         }
+        // boostEditorWindow=<label>: what the Boost editor sits beside, whose page its Zap and picker work on and, beside
+        // a Peek, the gap to the card and the card's buttons.
+        if let label = dict["boostEditorWindow"] {
+            let editor = BoostEditorController.shared
+            let peek = littleWindows.first { $0.window != nil && $0.window === editor.ownerWindow }
+            let at = !editor.isOpen ? "none" : peek.map { $0.isPeek ? "peek" : "little" } ?? (editor.parentWindow === main.window ? "browser" : "other")
+            let tools = editor.tools.map { t in t === main.boostTools ? "browser" : peek.map { $0.isPeek ? "peek" : "little" } ?? "other" } ?? "none"
+            var line = "boost editor window \(label): \(at) tools=\(tools) open=\(editor.isOpen ? 1 : 0)"
+            if let peek, let parent = peek.peekParent, let f = editor.panelFrame {
+                line += " gap=\(Int((f.minX - parent.peekFrame().maxX).rounded()))"
+                line += " buttons=\(peek.controls?.debugControls.map(\.rawValue).joined(separator: ",") ?? "-")"
+            }
+            CraLog.note(line)
+            return true
+        }
         // customSearchEngine=add&address=<address with %s>, =edit&keyword=<k>&name=<n>&newKeyword=<k2>, =remove&keyword=<k>:
         // Settings ▸ Profiles' engines, through the calls its rows make, on profile=<id>'s card, else Default's. SearchEngines
         // logs "search engines: added|changed|removed|not added|not changed …".

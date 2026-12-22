@@ -121,6 +121,22 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         "Hoefler Text", "Chalkboard", "SignPainter", "Papyrus", "Apple Chancery", "Luminari", "Wingdings",
     ]
 
+    /// What a click on a Boost's row in Library ▸ Boosts opens: the site in a Peek with the editor beside it, as in Arc
+    /// 1.178. Cra's own Boosts (BuiltInBoosts) have no editor.
+    public struct LibraryOpen: Equatable, Sendable {
+        public var url: String
+        public var editor: Bool
+
+        public init(url: String, editor: Bool) {
+            self.url = url
+            self.editor = editor
+        }
+    }
+
+    public var libraryOpen: LibraryOpen {
+        LibraryOpen(url: "https://\(host)/", editor: !BuiltInBoosts.isBuiltIn(id))
+    }
+
     /// Five cells per row, independent of the order used on disk.
     public static let editorFontIndices = [
         "-apple-system", "Helvetica Neue", "Avenir", "Futura", "DIN Alternate",

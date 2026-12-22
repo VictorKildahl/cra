@@ -55,6 +55,7 @@ extension LittleWindowController {
         devTools.didOpen()
         syncFloatingBar()
         syncDevToolsWindow()
+        BoostEditorController.shared.devToolsChanged()
     }
 
     func browserDidCloseDevTools(_ browser: CraBrowser) {
@@ -62,6 +63,7 @@ extension LittleWindowController {
         clearDevTools()
         layoutPageWindows()
         perform(devTools.didClose())
+        BoostEditorController.shared.devToolsChanged()
     }
 
     /// The docked frontend placed the page (also streamed while its splitter is dragged).

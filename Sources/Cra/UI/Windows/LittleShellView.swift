@@ -36,6 +36,21 @@ final class LittleShellView: NSView {
     }
     private var hasBar: Bool { ToolbarAutoHide.littleWindowHasBar(barless: hidesBar, pageFullscreen: pageFullscreen) }
     private var barHeight: CGFloat { hasBar ? (isPeek ? PeekLayout.barHeight : LittleMetrics.barHeight) : 0 }
+    /// Arc's Zap shelf (BoostZap) under the page, inside the window's rim, with the window's bottom corners; the page
+    /// ends above it.
+    var bottomBar: NSView? {
+        didSet {
+            guard bottomBar !== oldValue else { return }
+            oldValue?.removeFromSuperview()
+            if let bottomBar {
+                bottomBar.wantsLayer = true
+                addSubview(bottomBar)
+            }
+            needsLayout = true
+        }
+    }
+    /// The shelf's height, 0 without one or while the page (a video) has the whole window.
+    var bottomBarHeight: CGFloat { bottomBar == nil || pageFullscreen ? 0 : CGFloat(BoostZap.shelfHeight) }
     /// A page with no toolbar over it (an easel in Peek).
     var hidesBar = false { didSet { syncBarVisibility(); needsLayout = true } }
     /// The page (a video) is in full screen: it has the whole window, with no bar above or over it.
@@ -254,6 +269,23 @@ final class LittleShellView: NSView {
             top += bannerH
         }
         var pageFrame = NSRect(x: inset, y: b.minY + inset, width: max(0, b.width - 2 * inset), height: max(0, b.height - top - inset))
+        let shelfH = min(bottomBarHeight, pageFrame.height)
+        if let bottomBar {
+            bottomBar.isHidden = shelfH == 0
+            bottomBar.frame = NSRect(x: pageFrame.minX, y: pageFrame.minY, width: pageFrame.width, height: shelfH)
+            if let layer = bottomBar.layer {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                layer.cornerRadius = pageCornerRadius
+                layer.cornerCurve = .continuous
+                layer.masksToBounds = true
+                // A flipped view's layer has its bottom edge at MaxY.
+                layer.maskedCorners = bottomBar.isFlipped ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+                CATransaction.commit()
+            }
+            pageFrame.origin.y += shelfH
+            pageFrame.size.height -= shelfH
+        }
         if !isCard, let _ = headerBannerSummary {
             if !headerBannerDismissed && pageFrame.width >= 120 && pageFrame.height >= HeaderOverrideBannerView.height + 40 {
                 let bannerH = HeaderOverrideBannerView.height
@@ -283,8 +315,9 @@ final class LittleShellView: NSView {
         }
         page.frame = pageFrame
         page.layer?.cornerRadius = pageCornerRadius
-        let corners: CACornerMask = floatsBar ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
-            : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        // The bottom corners are the shelf's while there is one.
+        let bottom: CACornerMask = shelfH > 0 ? [] : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        let corners: CACornerMask = floatsBar ? bottom.union([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) : bottom
         if page.layer?.maskedCorners != corners { page.layer?.maskedCorners = corners }
         for sub in page.subviews where sub.frame != page.bounds { sub.frame = page.bounds }
         onPageFrame?(convert(page.frame, to: nil))

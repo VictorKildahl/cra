@@ -50,7 +50,7 @@ extension LittleWindowController {
                 self?.expandPeek(commandClick: NSApp.currentEvent?.modifierFlags.contains(.command) == true)
             },
         ]
-        if easel == nil {
+        if easel == nil, !fromLibrary {
             buttons.append(.init(control: .addToSplit, symbol: "square.split.2x1", help: L10n.tr("Add To Split")) { [weak self] in self?.promoteToSplit() })
         }
         let controls = PeekControlsPanel(buttons: buttons)

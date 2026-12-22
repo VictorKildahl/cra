@@ -3166,6 +3166,12 @@ GitHub issue #4: opening in window B a tab that window A shows left A with no ta
   <space>" makes it a tab. Same site =
   registrable domain (`SiteKey`). Verified on a test bundle with a CDP click in a favorite: Peek opened, the tab
   stayed, promote and ⌘W worked.
+- [O live, Arc 1.178.2, 22 Dec 2026, #2322] What peeks from a pinned tab, HID clicks to another host: a plain link, a
+  `<button>` whose script sets `window.location`, and a link whose script calls `preventDefault()` and sets
+  `window.location` all open a Peek (not clicked from a favorite). The Peek is a page of its own: a `sessionStorage`
+  value set in the pinned tab was not in the Peek after a redirect brought it back to the same site (read once "Open in
+  <space>" had made that same page a tab). So a site that keeps its sign-in's state in `sessionStorage` comes back
+  signed out in Arc's Peek too. Cra does the same (scenario `pinned-button-opens-peek`).
 
 ### Favorites per profile (Arc 1.171, 3 Nov 2026, offline Arc, issue #154)
 Offline Arc (fake home with Arc's own second profile "Work" = Profile 1, see "One space") with spaces Personal and
