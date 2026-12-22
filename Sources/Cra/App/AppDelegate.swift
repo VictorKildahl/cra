@@ -196,6 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         store.tabPinned = { [unowned self] in TidyTitlesService.shared.tabPinned($0, store: self.store) }
         // The commands of Open folders on cards and their keys only while cards are on (⌥⌘T goes to the page with them off).
         bindings.offers = { [unowned self] in TabGroupEdits.offers(action: $0, cards: self.store.settings.folderCards) }
+        bindings.shortcutContext = { [unowned self] event in self.sharedShortcutContext(for: event) }
         // On the next turn: the incognito window's own caller may still bring itself forward (#412).
         store.pageLeftIncognito = { [unowned self] id in
             DispatchQueue.main.async {
@@ -2692,17 +2693,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let onlyCloseTab = fromBar || fromSettings
             guard window.windowController is MainWindowController || window === self.main.window || onlyCloseTab else { return event }
             if !onlyCloseTab, self.undoClosedTab(event) { return nil }
-            guard let action = self.bindings.action(for: event), !onlyCloseTab || action.id == "closeTab" else { return event }
+            guard let resolved = self.bindings.resolvedAction(for: event), !onlyCloseTab || resolved.action.id == "closeTab" else { return event }
+            let action = resolved.action
             // Let the menu bar take it first (normal path); only act when it cannot. A row the menu hides
             // still matches its key and runs nothing: Close Tab with no tab selected, where ⌘W is the
-            // window's (FileMenu.shows, #644).
+            // window's (FileMenu.shows, #644). When a shared shortcut chose a command behind a menu bar
+            // item (e.g. New Group with Tab over Find Next on ⌘G, #2368), skip the menu bar so the earlier
+            // item does not steal the key.
             let rowHidden = !FileMenu.shows(action.id, tabSelected: self.store.selectedTabID != nil)
-            if !rowHidden, NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return nil }
+            if !rowHidden, !resolved.bypassesMenuBar, NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return nil }
             // A dimmed row's key goes on to an extension that has it, as in Arc: Obsidian Web Clipper's ⌘⇧O in a
             // browser window, where Show Little Window "Open In" Menu can't run (#744).
-            if ExtensionCommands.extensionTakes(craMenuRanIt: false, craRowHidden: rowHidden), self.runExtensionCommand(event) { return nil }
+            if !resolved.bypassesMenuBar, ExtensionCommands.extensionTakes(craMenuRanIt: false, craRowHidden: rowHidden), self.runExtensionCommand(event) { return nil }
             self.perform(action.id)
             return nil
+        }
+    }
+
+    /// Context for disambiguating commands that share a shortcut (SharedShortcut, #2368).
+    private func sharedShortcutContext(for event: NSEvent) -> SharedShortcut.Context {
+        let window = event.overlayOrWindow ?? event.window ?? NSApp.keyWindow
+        let inLittle = keyLittleWindow != nil
+            || ExtensionPopupWindow.isPopup(window)
+            || (window != nil && littleWindows.contains { !$0.isParked && ($0.window === window || window?.hangs(on: $0.window) == true || ($0.window?.drawnIn === window && $0.hasKeysInWindow)) })
+        if inLittle { return SharedShortcut.Context(littleWindowInFront: true) }
+        if window?.firstResponder is NSText { return SharedShortcut.Context() }
+        var owner: MainWindowController?
+        var cursor = window
+        while let w = cursor, owner == nil {
+            if let m = mainWindows.first(where: { $0.window === w }) { owner = m; break }
+            cursor = w.parent
+        }
+        guard let browser = owner ?? (window == nil ? main : nil) else { return SharedShortcut.Context() }
+        return SharedShortcut.Context(
+            canGroupPickedRows: canGroupPickedRows(in: browser),
+            findOpen: browser.overlay.findVisible,
+            littleWindowInFront: false
+        )
+    }
+
+    /// Whether the browser window's focused space has picked sidebar rows that can form a new group.
+    private func canGroupPickedRows(in browser: MainWindowController) -> Bool {
+        let space = browser.focusedSpaceID
+        let picked = browser.sidebarUI.multiSelection.filter { store.spaceID(ofItem: $0) == space }
+        guard !picked.isEmpty else { return false }
+        let order = store.pickableRows(in: space, window: browser.windowID).map(\.id)
+        let targets = TabGroupEdits.targetsForNewGroup(picked: picked, order: order, folders: store.folderChain(of:), open: nil)
+        switch targets.count {
+        case 0: return false
+        case 1: return store.newGroupPlace(with: targets[0]) != nil
+        default: return store.newGroupPlace(with: targets) != nil
         }
     }
 
@@ -3067,6 +3107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// returning false lets the bridge pass the key on to the menu bar (⌘Q, ⌘H…).
     func handleUnhandledKey(_ event: NSEvent) -> Bool {
         if undoClosedTab(event) { return true }
+        let resolved = bindings.resolvedAction(for: event)
         // Chromium's page view takes every key equivalent before the menu bar, ⌘ or not, and
         // hands one the page left alone back to the menu bar through its own window's command
         // dispatcher (⌘C, ⌘V, ⌘A, ⌘Z exist only as Edit menu items). An embedded page sits in
@@ -3074,13 +3115,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // the keys it shows, which AppKit fits to the keyboard layout (Turkish Q: Zoom In ⌘.,
         // Stop ⌘ç, Back ⌘ğ), the way the sidebar's keys go (GitHub #212). ⌃, ⌥ and F-keys too:
         // a System Settings App Shortcut such as ⌃` for Hide/Show Sidebar is a menu key (#253).
-        if !event.modifierFlags.intersection([.command, .control, .option, .function]).isEmpty,
+        // Skip the menu bar when a shared shortcut resolved to a command behind a menu item (#2368).
+        if resolved?.bypassesMenuBar != true,
+           !event.modifierFlags.intersection([.command, .control, .option, .function]).isEmpty,
            let window = event.window ?? NSApp.keyWindow,
            !window.responds(to: NSSelectorFromString("commandDispatcher")),
            NSApp.mainMenu?.performKeyEquivalent(with: event) == true {
             return true
         }
-        if let action = bindings.action(for: event) {
+        if let action = resolved?.action {
             perform(action.id)
             return true
         }

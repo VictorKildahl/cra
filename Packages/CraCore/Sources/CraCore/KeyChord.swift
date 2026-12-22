@@ -119,6 +119,23 @@ public struct KeyChord: Codable, Hashable {
         return byPlace
     }
 
+    /// Every entry matching `press` in the winning tier: all character matches when any entry
+    /// matches by character, else all place matches, in list order (`first` returns its first).
+    public static func matches<T>(in entries: [T], chords: (T) -> [KeyChord], press: Press,
+                                  typable: (String) -> Bool) -> [T] {
+        var byCharacter: [T] = []
+        var byPlace: [T] = []
+        for entry in entries {
+            let hits = chords(entry).compactMap { $0.match(press, typable: typable) }
+            if hits.contains(.character) {
+                byCharacter.append(entry)
+            } else if !hits.isEmpty {
+                byPlace.append(entry)
+            }
+        }
+        return byCharacter.isEmpty ? byPlace : byCharacter
+    }
+
     public static let tab = "\t"
     // AppKit's function-key characters (NSLeftArrowFunctionKey...).
     public static let left = "\u{F702}"
