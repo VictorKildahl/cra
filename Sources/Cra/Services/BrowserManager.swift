@@ -52,6 +52,8 @@ final class TabRuntime {
     var progress: Double = 0
     var lastCanGoBack: Bool?
     var lastCanGoForward: Bool?
+    /// Ask on Page has nothing read of this page until the load under way ends, a frame's too: the window reads it then.
+    var askOnPageAwaitsLoad = false
     /// Whether a title the page sets now goes in its history entry (HistoryTitle).
     var historyTitle = HistoryTitle()
     /// Whether the document showing now reported a title since it started (PageTitleAfterLoad, #1560).
@@ -2519,6 +2521,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if loading, let rt = runtimes[id] {
             let before = rt.navigationRevision
             rt.navigationRevision &+= 1
+            if askOnPageDocument?.context.tabID == id || askOnPageDocumentRead?.context.tabID == id { rt.askOnPageAwaitsLoad = true }
             invalidateAskOnPageDocument(for: id)
             // A load that left the bar's search above (a frame's, or a link's until its new address shows) leaves it the
             // bar's: the page's answers still count, and the new address ends it and has the new page searched once it
@@ -2557,11 +2560,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if !loading, id == visibleTabID { Perf.phase("firstPageLoaded") }
         let showingLoadChanged = wasShowingLoad != browser.showsPageLoading
         let navChanged = runtimes[id].map { $0.lastCanGoBack != canGoBack || $0.lastCanGoForward != canGoForward } ?? true
+        var askOnPageReads = false
         if let rt = runtimes[id] {
             rt.lastCanGoBack = canGoBack
             rt.lastCanGoForward = canGoForward
+            if !loading { (askOnPageReads, rt.askOnPageAwaitsLoad) = (rt.askOnPageAwaitsLoad, false) }
         }
-        if showingLoadChanged || navChanged || newPage {
+        if showingLoadChanged || navChanged || newPage || askOnPageReads {
             delegate?.browserManagerDidUpdate(id)
         }
     }

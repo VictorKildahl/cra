@@ -472,6 +472,7 @@ enum BrowserManagerLifecycleTests {
         await islandHidesOutsideDocumentTimeCase()
         frameLoadKeepsReadingCase()
         await subframeDuringToolbarReadCase()
+        await frameLoadReadsAskOnPageAgainCase()
         captureAfterAGonePageCase()
         failedReadingReadsAgainCase()
         uncommittedLoadSkipsCapturesCase()
@@ -5476,6 +5477,47 @@ enum BrowserManagerLifecycleTests {
         rt.browser.setFrameLoading(false)
         expect(observer.updatedTabs.isEmpty, "subframe loads after main document finish do not spam browserManagerDidUpdate")
         manager.closeAll()
+    }
+
+    /// A frame's load drops what Ask on Page read of the page; its end tells the window, which reads the page again.
+    @MainActor
+    private static func frameLoadReadsAskOnPageAgainCase() async {
+        let store = SidebarStore(), observer = Observer()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        manager.delegate = observer
+        defer { manager.closeAll() }
+        let id = store.createTab(url: "https://example.test/article").id
+        manager.show(id, focus: false)
+        let browser = manager.visibleRuntime!.browser
+        browser.setLoading(true)
+        browser.setLoading(false)
+        manager.runtime(for: id)?.snapshotWork?.cancel()
+        browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
+        for _ in 0..<200 where manager.runtime(for: id)?.themeColor != "#203040" { try? await Task.sleep(nanoseconds: 10_000_000) }
+        await resolveAskDocument(manager)
+        expect(manager.askOnPageContext() != nil, "the loaded page can be asked about")
+
+        observer.updatedTabs = []
+        browser.setFrameLoading(true)
+        expect(manager.askOnPageContext() == nil, "a frame's load drops the read document")
+        browser.setFrameLoading(false)
+        expect(observer.updatedTabs == [id], "the end of a frame's load tells the window to read the page for Ask on Page again")
+        await resolveAskDocument(manager)
+        expect(manager.askOnPageContext() != nil, "and the page can be asked about again")
+
+        // The card opened while a frame loads: nothing was read yet, and the load's end has the page read.
+        manager.invalidateAskOnPageDocument()
+        browser.setFrameLoading(true)
+        manager.refreshAskOnPageDocument()
+        observer.updatedTabs = []
+        browser.setFrameLoading(false)
+        expect(observer.updatedTabs == [id], "a card opened during a frame's load gets the page once it ends")
+
+        observer.updatedTabs = []
+        manager.invalidateAskOnPageDocument()
+        browser.setFrameLoading(true)
+        browser.setFrameLoading(false)
+        expect(observer.updatedTabs.isEmpty, "without Ask on Page a frame's load still updates nothing")
     }
 
     // promise: crash-capture-queue-reused-page
