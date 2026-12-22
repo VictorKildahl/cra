@@ -746,7 +746,8 @@ extension AppDelegate {
         // (Turkish Q's ⌘- is "-",24,1048576), through the app's event queue (#212); the
         // characters are percent-encoded. zoomLevel logs the page's zoom. page=1 (devtools=1: its DevTools'): straight to the
         // current page, as the keyboard reaches a page that has it (a background copy has no key window);
-        // with target=little, the newest Little Window's or Peek's page (#402).
+        // with target=little, the newest Little Window's or Peek's page (#402). pressedAgo=<seconds>: a page=1 press that
+        // took that long to come (#2366).
         // appKey=<keyCode>: a key-down with no characters through the application's sendEvent:, the way a real key
         // comes in, to whatever has the keyboard (key=… goes to a window directly). #794: Eisu (102) and Kana (104).
         if let code = dict["appKey"].flatMap(UInt16.init), let w = NSApp.keyWindow {
@@ -781,7 +782,8 @@ extension AppDelegate {
                     ? [EmbeddedDevTools.holder(of: devTools).flatMap { $0.superview != nil ? $0 : nil } ?? devTools?.contentView].compactMap { $0 }
                     : [page.hostWindow?.contentView, page.containerView].compactMap { $0 }
                 TestGesture.pageKey(String(k[0]), keyCode: code, modifiers: flags, in: roots, window: w, fromKeyboard: dict["source"] == "keyboard",
-                                    throughApp: dict["app"] == "1", throughQueue: dict["queue"] == "1", label: dict["heard"])
+                                    throughApp: dict["app"] == "1", throughQueue: dict["queue"] == "1", label: dict["heard"],
+                                    pressedAgo: dict["pressedAgo"].flatMap(Double.init) ?? 0)
             } else {
                 // The ⌘T bar, while it is open, has the keyboard; target=find sends it to the find bar's panel.
                 // target=popup: an extension's popup has the keyboard, as after a click in it (#727).
