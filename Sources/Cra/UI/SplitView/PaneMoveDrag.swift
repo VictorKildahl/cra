@@ -61,6 +61,9 @@ final class PaneMoveDrag {
         place(card, at: shell.convert(inWindow, from: nil))
         guard move?.move(to: point) == true else { return }
         CraLog.note("pane move: \(describe())")
+        // As the room a dragged tab opens says it, with Links ▸ "Stack panes in a split" on.
+        shell.dropRegion.label = owner.store.settings.splitStacks
+            ? splitID.flatMap { owner.store.item($0)?.split }.flatMap { move?.label(from: $0) } : nil
         show()
     }
 

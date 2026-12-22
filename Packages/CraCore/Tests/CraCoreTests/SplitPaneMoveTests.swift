@@ -178,6 +178,45 @@ struct SplitPaneMoveTests {
         #expect(move.result(from: data) == nil)
     }
 
+    /// The empty place says where the pane goes, in a dragged tab's words (Victor, 22 Dec 2026).
+    @Test func theEmptyPlaceSaysWhereThePaneGoes() throws {
+        let plain = SplitData()
+        var two = try row([a, b], pane: a)
+        #expect(two.label(from: plain) == nil, "picked up, nothing to say yet")
+        #expect(go(&two, 900, 400) == .place(b))
+        #expect(two.label(from: plain) == "Add Right Split")
+        _ = go(&two, 300, 60)
+        #expect(two.label(from: plain) == "Add Bottom Split")
+        _ = go(&two, 900, 780)
+        #expect(two.label(from: plain) == "Add Top Split")
+        #expect(go(&two, 300, 400) == .home)
+        #expect(two.label(from: plain) == nil, "back home")
+
+        var three = try row([a, b, c], pane: c)
+        _ = go(&three, 600, 400)
+        #expect(three.label(from: plain) == "Add Split Here")
+        _ = go(&three, 200, 400)
+        #expect(three.label(from: plain) == "Add Left Split")
+        _ = go(&three, 200, 20)
+        #expect(three.label(from: plain) == "Add Bottom Split")
+    }
+
+    @Test func theEmptyPlaceSaysWhereAStackedPaneGoes() throws {
+        var (move, data) = try stacked(pane: b)
+        #expect(go(&move, 300, 200) == .place(c))
+        #expect(move.label(from: data) == "Add Bottom Split", "c's place under a")
+        (move, data) = try stacked(pane: c)
+        #expect(go(&move, 570, 200) == .line(c, after: true))
+        #expect(move.label(from: data) == "Add Split Here", "between the two columns")
+        #expect(go(&move, 1190, 400) == .line(b, after: true))
+        #expect(move.label(from: data) == "Add Right Split")
+        #expect(go(&move, 300, 420) == .stack(a, after: true))
+        #expect(move.label(from: data) == nil, "where it already is")
+        var grid = try row([a, b, c], pane: a, stacking: false, grid: true)
+        #expect(go(&grid, 1000, 400) == .place(c))
+        #expect(grid.label(from: SplitData()) == "Add Split Here")
+    }
+
     @Test func outsideThePanesItGoesBack() throws {
         var move = try row([a, b], pane: a)
         #expect(go(&move, 900, 400) == .place(b))

@@ -155,6 +155,26 @@ public struct SplitPaneMove: Equatable, Sendable {
         }
     }
 
+    /// What the empty place says while the pane is held there, in the words a tab dragged from the sidebar has
+    /// (`SplitDropProposal.label`): where the pane ends up among the others. Nil when letting go changes nothing.
+    public func label(from data: SplitData) -> String? {
+        guard let result = result(from: data) else { return nil }
+        let orientation = result.data.orientation
+        if case .stack(_, let after) = target {
+            return SplitDropProposal.label(for: .stack(.init(index: 0, after: after)), panes: result.children.count, orientation: orientation)
+        }
+        func label(at index: Int, of count: Int, _ orientation: SplitOrientation) -> String {
+            SplitDropProposal.label(for: .insert(.init(index: index, orientation: orientation)), panes: count - 1, orientation: orientation)
+        }
+        // A grid's place is at two edges at once, or none.
+        if grid { return label(at: 1, of: 3, orientation) }
+        let stacked = SplitStacks.applies(result.data.stacks, ids: result.children, enabled: stacking) ? result.data.stacks?.lines : nil
+        let lines = stacked ?? result.children.map { [$0] }
+        guard let l = lines.firstIndex(where: { $0.contains(pane) }), let i = lines[l].firstIndex(of: pane) else { return nil }
+        guard lines[l].count > 1 else { return label(at: l, of: lines.count, orientation) }
+        return label(at: i, of: lines[l].count, orientation == .horizontal ? .vertical : .horizontal)
+    }
+
     /// The split's lines, one per pane when it has no stacks.
     private var lines: SplitStacks { stacks ?? .lines(of: children, widthFactors: widthFactors) }
 

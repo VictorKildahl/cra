@@ -4,6 +4,7 @@
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 
+cra://debug?reduceMotion=off
 cra://debug?windowSize=1200x800
 cra://open?url=${PAGE}?n=left
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)

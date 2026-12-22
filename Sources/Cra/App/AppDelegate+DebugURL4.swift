@@ -1003,7 +1003,8 @@ extension AppDelegate {
         // `back=1` goes over the other pane in one step and back 0.1 s later, so the second slide cuts the first short.
         // `at=<x>,<y>` lets go at that share of the split's width and height from its top left instead of in the middle of `to`.
         // Just before that, "pane held <label>: <query>,<query> stored=<query>,<query> lifted=<1|0>": the panes in the order
-        // shown, the order still stored, and whether the pane is out. `esc=1` presses Escape there first.
+        // shown, the order still stored, and whether the pane is out, then "pane held label <label>: Add Bottom Split whole
+        // in <w>x<h>", what its empty place says ("none" with nothing to say). `esc=1` presses Escape there first.
         if let label = dict["paneDrag"], let shell = main.shell, let window = main.window {
             let slidesBefore = shell.paneSlideReadout, turnsBack = dict["back"] == "1"
             func pane(_ key: String) -> PaneCardView? { dict[key].flatMap { t in shell.paneCards.first { store.item($0.tabID)?.tab?.url.contains(t) == true } } }
@@ -1030,6 +1031,7 @@ extension AppDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.33) {
                 let stored = self.store.splitContaining(from.tabID)?.children ?? []
                 CraLog.note("pane held \(label): \(shell.paneCards.map { query($0.tabID) }.joined(separator: ",")) stored=\(stored.map(query).joined(separator: ",")) lifted=\(shell.liftedPaneID == nil ? 0 : 1)")
+                CraLog.note("pane held label \(label): \(shell.dropRegion.labelReadout)")
                 if dict["esc"] == "1", let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                                                   windowNumber: window.windowNumber, context: nil, characters: "\u{1b}",
                                                                   charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) {
