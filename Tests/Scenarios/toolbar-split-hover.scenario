@@ -1,0 +1,23 @@
+# The page and the focused split pane use the same split symbol and fade in both directions.
+budget rss=1100 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://debug?reduceMotion=off
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=left
+wait 2
+cra://debug?toolbar=splitEnter
+expect-log split hover: page square\.split\.2x1 .* inside=true fading=true
+cra://debug?toolbar=splitExit
+expect-log split hover: page square\.split\.2x1 .* inside=false fading=true
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+wait 2
+cra://debug?toolbar=splitEnter
+expect-log split hover: pane square\.split\.2x1 .* inside=true fading=true
+cra://debug?toolbar=splitExit
+expect-log split hover: pane square\.split\.2x1 .* inside=false fading=true
+cra://debug?reduceMotion=on
+cra://debug?toolbar=splitEnter
+expect-log split hover: pane square\.split\.2x1 .* inside=true fading=false
+cra://debug?toolbar=splitExit
+expect-log split hover: pane square\.split\.2x1 .* inside=false fading=false
