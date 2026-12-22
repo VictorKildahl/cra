@@ -393,7 +393,8 @@ extension MCPServer {
         case .peerDisconnected:
             canDeliverReply = false
         default:
-            canDeliverReply = run.canContinue() && run.reply?.isPending != false && run.reply?.isCancelled != true
+            canDeliverReply = (run.clientID < 0 || MCPConnection.peerCanReceive(run.clientID))
+                && run.canContinue() && run.reply?.isPending != false && run.reply?.isCancelled != true
         }
 
         if canDeliverReply {
@@ -424,7 +425,6 @@ extension MCPServer {
         guard effectiveAllowsRepl,
               currentEpochs.permission == run.startPermissionEpoch,
               currentEpochs.owner == run.startOwnerEpoch,
-              (run.clientID < 0 || MCPConnection.peerCanReceive(run.clientID)),
               run.canContinue(),
               run.reply?.isPending != false,
               run.reply?.isCancelled != true else {
@@ -432,11 +432,16 @@ extension MCPServer {
             return
         }
 
-        // Single synchronous @MainActor assembly -> envelope check -> atomic tryBeginCommit() -> state commit -> completion.
+        // Single synchronous @MainActor assembly -> envelope check -> socket check -> atomic tryBeginCommit() -> state commit -> completion.
         syncHeaderNotices(for: run)
 
         let summary = run.ledger.safetySummary()
         let (validatedResult, overflowed) = buildSuccessResult(outcome: outcome, summary: summary, run: run)
+
+        if run.clientID >= 0 && !MCPConnection.peerCanReceive(run.clientID) {
+            cancelReplRun(run, reason: .peerDisconnected)
+            return
+        }
 
         guard let process = run.process, process.tryBeginCommit() else {
             // A concurrent watchdog timeout or cancel won on `stateLock`; its `onTerminal` handles delivery.

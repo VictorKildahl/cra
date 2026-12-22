@@ -187,6 +187,7 @@ private final class ReplPipeIO {
     private var writeOffset = 0
     private var queuedWriteBytes = 0
     private(set) var stdoutBroken = false
+    private(set) var readLimitError: String?
 
     func configureNonBlocking() {
         for fd in [STDIN_FILENO, STDOUT_FILENO] {
@@ -313,6 +314,7 @@ private final class ReplPipeIO {
             let count = Darwin.read(STDIN_FILENO, &chunk, chunk.count)
             if count > 0 {
                 if cumulativeReadBytes + count > Self.maxCumulativeBytes {
+                    readLimitError = "browser_repl exceeded the \(Self.maxCumulativeBytes / (1024 * 1024)) MiB cumulative IPC receive limit."
                     return false
                 }
                 cumulativeReadBytes += count
@@ -320,7 +322,10 @@ private final class ReplPipeIO {
                 for idx in 0..<count {
                     if chunk[idx] == 0x0A {
                         let len = idx - start
-                        if readBuffer.count + len > Self.maxLineBytes { return false }
+                        if readBuffer.count + len > Self.maxLineBytes {
+                            readLimitError = "browser_repl received an IPC line exceeding the \(Self.maxLineBytes / (1024 * 1024)) MiB limit."
+                            return false
+                        }
                         if len > 0 {
                             readBuffer.append(contentsOf: chunk[start..<idx])
                         }
@@ -331,7 +336,10 @@ private final class ReplPipeIO {
                 }
                 let tail = count - start
                 if tail > 0 {
-                    if readBuffer.count + tail > Self.maxLineBytes { return false }
+                    if readBuffer.count + tail > Self.maxLineBytes {
+                        readLimitError = "browser_repl received an IPC line exceeding the \(Self.maxLineBytes / (1024 * 1024)) MiB limit."
+                        return false
+                    }
                     readBuffer.append(contentsOf: chunk[start..<count])
                 }
             } else if count == 0 {
@@ -402,6 +410,7 @@ private let replBootstrapSource = #"""
     const _jsonStringify = JSON.stringify;
     const _jsonParse = JSON.parse;
     const _Promise = Promise;
+    const _promiseResolve = Promise.resolve.bind(Promise);
     const _promiseReject = Promise.reject.bind(Promise);
     const _promiseThen = _uncurry(Promise.prototype.then);
     const _Error = Error;
@@ -568,18 +577,27 @@ private let replBootstrapSource = #"""
     }
 
     function dispatchToolCall(tool, argumentsObj, rawMode) {
+        function failLocal(errObj) {
+            if (rawMode) {
+                return _promiseResolve({
+                    ok: false,
+                    error: { code: "invalid_argument", message: extractErrorMessage(errObj) },
+                });
+            }
+            return _promiseReject(errObj);
+        }
         if (typeof tool !== "string" || tool.length === 0) {
-            return _promiseReject(new _TypeError("Tool name must be a non-empty string."));
+            return failLocal(new _TypeError("Tool name must be a non-empty string."));
         }
         const argVal = argumentsObj === undefined ? _create(null) : argumentsObj;
         if (argVal === null || typeof argVal !== "object" || _isArray(argVal)) {
-            return _promiseReject(new _TypeError("Tool arguments must be a plain JSON object."));
+            return failLocal(new _TypeError("Tool arguments must be a plain JSON object."));
         }
         let argsJson;
         try {
             argsJson = serializePlainJSON(argVal, 0, maxPayloadDepth, new _Set(), "arguments");
         } catch (err) {
-            return _promiseReject(err);
+            return failLocal(err);
         }
 
         const id = nextRequestID;
@@ -736,7 +754,7 @@ private let replBootstrapSource = #"""
 
             let userFn;
             try {
-                userFn = new _AsyncFunction("cra", "args", "state", "console", "\"use strict\";\n" + code);
+                userFn = new _AsyncFunction("__cra_env", "\"use strict\";\nconst { cra, args, state, console } = __cra_env;\n" + code);
             } catch (err) {
                 finishWithError("syntax_error", extractErrorMessage(err));
                 return;
@@ -744,7 +762,7 @@ private let replBootstrapSource = #"""
 
             let runPromise;
             try {
-                runPromise = userFn(frozenCra, args, state, consoleObj);
+                runPromise = userFn({ cra: frozenCra, args: args, state: state, console: consoleObj });
             } catch (err) {
                 finishWithError("runtime_error", extractErrorMessage(err));
                 return;
@@ -1145,6 +1163,10 @@ private func runMCPRepl() -> Never {
             break
         }
         if !io.pollStep(readStdin: true) {
+            if let limitErr = io.readLimitError, !io.stdoutBroken {
+                emitError(code: "ipc_limit_exceeded", message: limitErr)
+                break
+            }
             Darwin._exit(1)
         }
     }

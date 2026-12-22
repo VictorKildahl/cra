@@ -38,8 +38,9 @@ struct MCPReplHostTests {
         try testPeerDisconnectWatchdog()
         try testFourSlotAdmissionReclamationStress()
         try testOversizedSubcallRejectsImmediatelyWithIPCError()
+        try testFreezeContractStateConstCallRawValidationAndCumulativeReceiveCap()
 
-        print("MCP REPL host tests passed (24 suites)")
+        print("MCP REPL host tests passed (25 suites)")
     }
 
     // MARK: - Helper runner
@@ -1084,5 +1085,65 @@ struct MCPReplHostTests {
         precondition(val?["caughtTool"] as? String == "page_fill")
         precondition(val?["rawOk"] as? Bool == false)
         precondition(val?["rawCode"] as? String == "ipc_error")
+    }
+
+    // MARK: - 25. JS contract freeze checks: const state binding, callRaw local validation, and 8 MiB receive cap
+
+    private static func testFreezeContractStateConstCallRawValidationAndCumulativeReceiveCap() throws {
+        // 1. Reassigning `state = { ... }` must throw loudly (TypeError) instead of silently losing state.
+        let reassignRes = try runScript(
+            code: """
+            state = { lost: true };
+            return state;
+            """,
+            timeoutMs: 10_000
+        )
+        if case .scriptError(let code, _) = reassignRes.outcome.reason {
+            precondition(code == "runtime_error", "Expected runtime_error on state reassignment, got \(code)")
+        } else {
+            fatalError("Expected scriptError on state reassignment, got \(reassignRes.outcome.reason)")
+        }
+
+        // 2. cra.callRaw returns structured {ok:false, error:{code:"invalid_argument"}} on local validation errors (never throws).
+        let rawValRes = try runScript(
+            code: """
+            const badName = await cra.callRaw("", {});
+            const badNull = await cra.callRaw("page_read", null);
+            const badArr = await cra.callRaw("page_read", [1, 2]);
+            const badBig = await cra.callRaw("page_read", { n: 1n });
+            return { badName, badNull, badArr, badBig };
+            """,
+            timeoutMs: 10_000
+        )
+        precondition(rawValRes.outcome.reason == .completed, "Expected callRaw local validation to resolve, got \(rawValRes.outcome.reason)")
+        let val = rawValRes.outcome.value as? [String: Any]
+        for key in ["badName", "badNull", "badArr", "badBig"] {
+            let obj = val?[key] as? [String: Any]
+            let err = obj?["error"] as? [String: Any]
+            precondition(obj?["ok"] as? Bool == false, "\(key) must resolve ok:false")
+            precondition(err?["code"] as? String == "invalid_argument", "\(key) expected invalid_argument, got \(err ?? [:])")
+        }
+
+        // 3. Exceeding the 8 MiB cumulative IPC receive limit returns structured ipc_limit_exceeded with preserved logs.
+        let bigChunk = String(repeating: "Z", count: 200_000)
+        let capRes = try runScript(
+            code: """
+            console.log("before-cap");
+            for (let i = 0; i < 60; i++) {
+                await cra.page_read({ tabId: "t1" });
+            }
+            return "unreachable";
+            """,
+            timeoutMs: 15_000
+        ) { _, done in
+            done(.success(["text": bigChunk]))
+        }
+        if case .scriptError(let code, let msg) = capRes.outcome.reason {
+            precondition(code == "ipc_limit_exceeded", "Expected ipc_limit_exceeded, got \(code): \(msg)")
+        } else {
+            fatalError("Expected structured ipc_limit_exceeded, got \(capRes.outcome.reason)")
+        }
+        precondition(capRes.outcome.logs.contains(where: { $0.text == "before-cap" }), "Logs should be preserved on ipc_limit_exceeded")
+        precondition(capRes.reaped)
     }
 }

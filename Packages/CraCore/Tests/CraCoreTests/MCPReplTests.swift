@@ -1297,14 +1297,14 @@ struct MCPReplTests {
             let reaped = DispatchSemaphore(value: 0)
             let sideEffectsExecuted = LockedBox<Int>(0)
             let executorQueue = DispatchQueue(label: "test.repl.queued.cancel")
-            var procRef: MCPReplProcess?
+            weak var weakProc: MCPReplProcess?
             let proc = MCPReplProcess(
                 configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: 10_000),
                 onSubcall: { _, reply in
-                    subcallQueued.signal()
                     executorQueue.async {
+                        subcallQueued.signal()
                         _ = allowExecutor.wait(timeout: .now() + 5)
-                        if procRef?.isRunning == true {
+                        if weakProc?.isRunning == true {
                             sideEffectsExecuted.withLock { $0 += 1 }
                             reply(.success(["created": true]))
                         } else {
@@ -1316,7 +1316,7 @@ struct MCPReplTests {
                 onTerminal: { _ in terminalSem.signal() },
                 onReaped: { reaped.signal() }
             )
-            procRef = proc
+            weakProc = proc
             try proc.start()
             #expect(subcallQueued.wait(timeout: .now() + 5) == .success)
             proc.cancel(reason: .timedOut)
