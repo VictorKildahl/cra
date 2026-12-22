@@ -436,7 +436,12 @@ extension LittleWindowController {
         if isPeek, !closingPeek {
             if hasPage, !promoted, !closedForDownload, let parent = peekParent {
                 closedPeekBefore = parent.closedPeek
-                parent.closedPeek = (currentURL, peekSourceTab, store.clock.now)
+                let now = store.clock.now
+                parent.closedPeek = .init(url: currentURL, tabID: peekSourceTab, closedAt: now)
+                // Its back and forward list, for ⇧⌘T (#2320). An Incognito page's is never kept.
+                if let browser, browser.isCreated, !isIncognito {
+                    PageEngines.readHistory(of: browser, at: { now }) { [weak parent] in parent?.closedPeek?.take($0, ofCloseAt: now) }
+                }
             }
             // Out of sight (its window closing, ⌘Q to the menu bar): nothing to animate.
             if isParked {

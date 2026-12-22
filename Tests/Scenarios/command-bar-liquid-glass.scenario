@@ -1,3 +1,4 @@
+# promise: #2433
 # Settings ▸ Design ▸ Command bar ▸ Liquid Glass command bar (Discussion #2011, not in Arc): with it on, ⌘T's bar wears
 # macOS 26's Liquid Glass in place of its frosted material, under a thinner tint (CommandBarTones.glassPanel); off, as
 # by default, it is Arc's panel.
@@ -10,17 +11,18 @@ wait 1
 cra://action/newTab
 wait 1
 cra://debug?commandBarGlass=off
-expect-log command bar glass off: open=1 glass=0 material=shown panel=#1A1A1A at 0\.85$
+expect-log command bar glass off: open=1 glass=0 style=none material=shown panel=#1A1A1A at 0\.85$
 # ⌘T again closes the bar.
 cra://action/newTab
 wait 1
-# On: the glass in the material's place, the same grey at 0.45.
+# On: the regular glass in the material's place, which blurs the page so the rows read over a white one too (#2433),
+# under the same grey at 0.45.
 cra://debug?commandBarGlass=set&set=1
 expect-log command bar glass set: open=0
 cra://action/newTab
 wait 1
 cra://debug?commandBarGlass=on
-expect-log command bar glass on: open=1 glass=1 material=hidden panel=#1A1A1A at 0\.45$
+expect-log command bar glass on: open=1 glass=1 style=regular material=hidden panel=#1A1A1A at 0\.45$
 cra://action/newTab
 wait 1
 cra://debug?settingsSearch=liquid glass command bar&pick=1
