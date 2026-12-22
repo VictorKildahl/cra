@@ -398,6 +398,27 @@ extension AppDelegate {
             }
             return true
         }
+        // pictureCopy=<label> (#2230): the toolbar colour of the current page from the engine's copy of its corner and from
+        // a screenshot of the page, and the size of the thumbnail the engine copies. The two colours are the same.
+        if let label = dict["pictureCopy"] {
+            guard let browser = main.currentBrowser else { CraLog.note("Cra picture copy \(label): no page"); return true }
+            let bar = ToolbarSampler.scrollbarWidth, canvas = ToolbarSampler.canvasHex, page = browser.copyablePictureSize
+            let limit = CGSize(width: TabSwitcherMetrics.thumbnail.width * 2, height: TabSwitcherMetrics.thumbnail.height * 2)
+            ToolbarSampler.copied(from: browser, scrollbarWidth: bar, canvas: canvas) { copied in
+                ToolbarSampler.screenshot(of: browser, scrollbarWidth: bar, canvas: canvas) { shot in
+                    func log(_ thumb: CGImage?) {
+                        CraLog.note("Cra picture copy \(label): copied=\(copied?.hex ?? "none") screenshot=\(shot?.hex ?? "none") "
+                            + "same=\(copied != nil && copied?.hex == shot?.hex ? 1 : 0) thumbnail=\(thumb.map { "\($0.width)x\($0.height)" } ?? "none")")
+                    }
+                    guard let copy = PagePicture.thumbnail(page: page, scale: 2, aspect: Double(limit.width / limit.height), limit: limit) else {
+                        log(nil)
+                        return
+                    }
+                    browser.copyPicture(copy) { log($0) }
+                }
+            }
+            return true
+        }
         // pageColours=<label>&seconds=<s>[&target=little]: the colours on screen at the centre of the current page,
         // or of the next Little Window or Peek to open, every frame for that long, as runs: a page opening on a
         // dark site shows Arc's canvas until it draws, never Chromium's white (X, 22 Nov). &at=<x>,<y>: that point,

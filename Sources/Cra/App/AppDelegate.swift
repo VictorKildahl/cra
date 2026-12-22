@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private lazy var extensionsMenu = ExtensionsMenu(app: self)
     lazy var extensionInstallPrompts = ExtensionInstallPrompts(clock: composition.clock)
     let passwordSavePrompts = PasswordSavePrompts()
+    private lazy var debuggingPrompts = DebuggingPrompts { [weak self] in self?.windowsForQuestions() ?? [] }
     private lazy var spacesMenu = SpacesMenu(app: self)
     /// Windows as they went to the Dock, the last one minimized last (the reopen's pick, #2069).
     private let minimizedOrder = NSPointerArray.weakObjects()
@@ -725,6 +726,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         observeChanges(of: { [store] in store.settings.soundEffects }) { CaptureSound.enabled = $0 }
         observeLinkMenu()
+        askBeforeRemoteDebugging()
         logSecureDNS()
         // Extensions' shortcuts outside Global scope: Chrome catches them on its own window, which Cra never
         // shows, so Cra catches them first, pages included, as Chrome does (#701).
@@ -986,6 +988,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
+    /// "Allow remote debugging" at chrome://inspect lets a tool on this Mac ask for control of Cra (#2427): Cra asks the
+    /// user each time one connects.
+    private func askBeforeRemoteDebugging() {
+        guard CraEngineRuntime.responds(to: #selector(CraEngineRuntime.setRemoteDebuggingHandler(_:))) else { return }
+        CraEngineRuntime.setRemoteDebuggingHandler { [weak self] answer in
+            MainActor.assumeIsolated {
+                guard let self else { return answer(false) }
+                self.debuggingPrompts.ask(answer)
+            }
+        }
+    }
+
+    /// The browser windows a question of Cra's own can hang from: the one in use first, incognito ones last.
+    private func windowsForQuestions() -> [NSWindow] {
+        let inUse = main.map { [$0] } ?? []
+        let ordered = inUse + mainWindows.filter { $0 !== main }
+        return (ordered.filter { !$0.isIncognito } + ordered.filter(\.isIncognito)).compactMap(\.window)
+    }
+
     /// The page context menu's "Open Link in New Tab" (LinkMenu), read when the next menu opens:
     /// behind the page as in Arc unless Settings ▸ Tabs says to switch (#276). It and the image
     /// search item read in Chromium's language, as Arc's do.
@@ -999,6 +1020,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard let lensTemplate = CraEngineRuntime.chromiumString(.searchLensForImage),
                   let webTemplate = CraEngineRuntime.chromiumString(.searchWebForImage) else { return nil }
             return PageMenuLabels.imageSearch(lensLabel: lens, lensTemplate: lensTemplate, webTemplate: webTemplate)
+        }
+        if CraEngineRuntime.responds(to: #selector(CraEngineRuntime.setSelectionTranslateTitle(_:))) {
+            CraEngineRuntime.setSelectionTranslateTitle { selection, hasLink, isPassword, canTranslate in
+                SelectionTranslation.menuTitleIfOffered(
+                    text: selection,
+                    hasLink: hasLink,
+                    isPassword: isPassword,
+                    canTranslate: canTranslate,
+                    macOS: ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+                )
+            }
         }
     }
 
@@ -2248,10 +2280,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// `opener`: a page's pop-up (#1371), which `opener` fills: the Peek hosts it and returns its browser.
     @discardableResult
     /// `fromLibrary`: Library ▸ Boosts' card, with only ✕ and ⤢ beside it as in Arc.
+    /// `session`: the page whose link it is, when the Peek starts with a copy of its sessionStorage (#2322).
     func openPeek(url: String, over parent: MainWindowController, fromTab tabID: UUID? = nil, reopenedAt: NSPoint? = nil,
-                  opener: CraBrowser? = nil, fromLibrary: Bool = false) -> CraBrowser? {
+                  opener: CraBrowser? = nil, fromLibrary: Bool = false, session: CraBrowser? = nil) -> CraBrowser? {
         for p in littleWindows where p.peekParent === parent && (!p.isParked || p.peekSourceTab == tabID) { p.closeWindow() }
-        let w = LittleWindowController(app: self, url: opener == nil ? url : nil, peekOver: parent, opener: opener, fromTab: tabID)
+        let w = LittleWindowController(app: self, url: opener == nil ? url : nil, peekOver: parent, opener: opener, fromTab: tabID, session: session)
         if opener != nil { w.state.url = url }
         w.fromLibrary = fromLibrary
         littleWindows.append(w)

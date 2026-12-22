@@ -60,6 +60,13 @@ extension BrowserManager {
         translatePage(id)
     }
 
+    /// The page menu's "Translate “…”" on selected text: translated on the Mac by Apple's framework and shown in Cra's
+    /// own popover at the selection (SelectionTranslator, #2131). Nothing leaves the Mac.
+    func browser(_ browser: CraBrowser, requestsTranslationOfText text: String, at rect: NSRect) {
+        guard tabID(of: browser) != nil else { return }
+        SelectionTranslator.shared.present(text: text, atPageRect: rect, in: browser.containerView)
+    }
+
     /// Arc's Show Original.
     func revertTranslation(_ id: UUID) {
         guard let rt = runtimes[id], let source = rt.translation, source.translated || source.pending else { return }

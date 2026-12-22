@@ -61,6 +61,116 @@ enum BrowserManagerLifecycleTests {
                "a closed page's opens nothing to keep")
     }
 
+    // promise: #2131
+    @MainActor
+    private static func selectionTranslationCase(_ manager: BrowserManager, _ store: SidebarStore, live: CraBrowser, closed: CraBrowser, tab: UUID) {
+        let translator = SelectionTranslator.shared
+        var shownAnchors: [SelectionTranslation.PopoverAnchor] = []
+        var pendingDone: ((String?) -> Void)?
+        var copiedTexts: [String] = []
+        translator.showPopoverHandler = { _, anchor, _ in
+            shownAnchors.append(anchor)
+            return true
+        }
+        translator.translateHandler = { _, _, done in
+            pendingDone = done
+        }
+        translator.copyHandler = { text in
+            copiedTexts.append(text)
+        }
+        defer {
+            translator.dismiss()
+            translator.showPopoverHandler = nil
+            translator.translateHandler = nil
+            translator.copyHandler = nil
+        }
+
+        live.containerView.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+        closed.containerView.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+
+        // Closed pages and whitespace-only selections do not show a popover.
+        manager.browser(closed, requestsTranslationOfText: "Bonjour", at: NSRect(x: 40, y: 60, width: 100, height: 20))
+        manager.browser(live, requestsTranslationOfText: "  \n\t ", at: NSRect(x: 40, y: 60, width: 100, height: 20))
+        expect(shownAnchors.isEmpty && translator.activeState == nil && translator.debugReadout == "closed",
+               "selection translate ignores closed pages and whitespace-only selections")
+
+        // Live page: trims whitespace, flips page coordinates, translates on-device, and Copy copies + closes.
+        manager.browser(live, requestsTranslationOfText: "  Bonjour le monde  ", at: NSRect(x: 50, y: 60, width: 150, height: 20))
+        expect(shownAnchors.count == 1
+               && shownAnchors[0].side == .right
+               && shownAnchors[0].rect.midX == 200
+               && shownAnchors[0].rect.midY == 730
+               && translator.activeState?.status == .loading
+               && !translator.copyTranslation(),
+               "selection translate opens loading popover anchored next to the selection")
+        pendingDone?("Hello world")
+        expect(translator.activeState?.status == .translated("Hello world")
+               && translator.debugReadout.contains("translated:Hello world"),
+               "on-device translation populates the popover")
+        expect(translator.copyTranslation() && copiedTexts == ["Hello world"] && translator.activeState == nil,
+               "Copy writes the translated text and closes the popover")
+
+        // Failed translation updates status and keeps Copy disabled; a second request replaces the first.
+        manager.browser(live, requestsTranslationOfText: "Hola", at: NSRect(x: 1000, y: 60, width: 150, height: 20))
+        let firstDone = pendingDone
+        manager.browser(live, requestsTranslationOfText: "Ciao", at: NSRect(x: 200, y: 60, width: 800, height: 20))
+        firstDone?("Stale")
+        expect(translator.activeState?.sourceText == "Ciao" && translator.activeState?.status == .loading,
+               "a stale translation callback cannot overwrite a newer popover")
+        pendingDone?(nil)
+        expect(translator.activeState?.status == .note("Couldn’t translate selection.") && !translator.copyTranslation(),
+               "a failed translation shows an error state and disables Copy")
+
+        // Navigating to another page closes the active popover.
+        manager.browser(live, didChangeURL: "https://example.test/next")
+        expect(translator.activeState == nil, "navigating to another page closes the selection translation popover")
+
+        // Switching to another tab closes the previous tab's active popover.
+        let otherTabID = store.createTab(url: "https://example.test/other").id
+        manager.browser(live, requestsTranslationOfText: "Merci", at: NSRect(x: 50, y: 60, width: 100, height: 20))
+        expect(translator.activeState?.sourceText == "Merci", "popover opens before switching tabs")
+        manager.show(otherTabID, focus: true)
+        expect(translator.activeState == nil, "switching tabs closes the selection translation popover")
+
+        // Closing/unloading the tab closes its active popover.
+        let otherBrowser = manager.runtime(for: otherTabID)!.browser
+        otherBrowser.containerView.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+        manager.browser(otherBrowser, requestsTranslationOfText: "Danke", at: NSRect(x: 50, y: 60, width: 100, height: 20))
+        expect(translator.activeState?.sourceText == "Danke", "popover opens on the active tab")
+        manager.unload(otherTabID)
+        expect(translator.activeState == nil, "closing a tab closes its selection translation popover")
+        otherBrowser.finishClose()
+        manager.show(tab, focus: true)
+
+        // Closing the host window closes the active popover.
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        live.containerView.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+        window.contentView?.addSubview(live.containerView)
+        manager.browser(live, requestsTranslationOfText: "Salut", at: NSRect(x: 50, y: 60, width: 100, height: 20))
+        expect(translator.activeState?.sourceText == "Salut", "popover tracks active state in a window")
+        NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
+        expect(translator.activeState == nil, "closing the window dismisses the selection translation popover")
+        live.containerView.removeFromSuperview()
+
+        // AppKit edge mapping covers all 4 sides.
+        expect(SelectionTranslator.rectEdge(.below) == .minY
+               && SelectionTranslator.rectEdge(.above) == .maxY
+               && SelectionTranslator.rectEdge(.right) == .maxX
+               && SelectionTranslator.rectEdge(.left) == .minX,
+               "popover side maps cleanly to AppKit NSRectEdge")
+
+        // The real OnDeviceTranslator.translateSelection: closing the popover stops it before Apple is asked anything.
+        translator.translateHandler = nil
+        let subviewCountBefore = live.containerView.subviews.count
+        manager.browser(live, requestsTranslationOfText: "Bonjour", at: NSRect(x: 50, y: 60, width: 100, height: 20))
+        expect(translator.activeState?.status == .loading, "a selection being translated says so")
+        translator.dismiss()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        expect(live.containerView.subviews.count == subviewCountBefore && translator.activeState == nil,
+               "dismissing while translating stops the work and leaves no TranslationSession view in the page")
+    }
+
     /// Arc's ⌥⌘-click opens a link in a Little Window (#373): only when the switch is on and the page's own
     /// last click had ⌥⌘, not a click made with other keys while ⌥⌘ are down by the time Chromium asks.
     // promise: #373
@@ -285,6 +395,7 @@ enum BrowserManagerLifecycleTests {
         mainDocumentLoadingCase()
         fullscreenVideoOwnSpaceCase()
         downloadSourceAdoptionCase()
+        downloadOpenedByAddressCase()
         fullscreenTabClosedCase()
         askedPageCloseCase()
         fullscreenTabLeftCase()
@@ -343,6 +454,7 @@ enum BrowserManagerLifecycleTests {
         manager.browser(old.browser, requestsSplitPaneWithURL: "https://example.test/stale-entry")
         expect(observer.splitLinks.map(\.url) == ["https://example.test/entry"] && observer.splitLinks.first?.tab == id,
                "Open Link in Split View reaches the window with the live page's tab, a closed page's doesn't")
+        selectionTranslationCase(manager, store, live: replacement.browser, closed: old.browser, tab: id)
         await optionClickSplitCase(manager, observer, live: replacement.browser, closed: old.browser, tab: id)
         pageViewTabCase(manager, replacement, tab: id)
         optionCommandLittleWindowCase(manager, store, observer, live: replacement.browser, closed: old.browser, tab: id)
@@ -483,6 +595,7 @@ enum BrowserManagerLifecycleTests {
         await captureFreezeOverlayCase()
         pageColoursCase()
         await toolbarSampleCase()
+        await pagePictureCopyCase()
         await toolbarLiveAppearanceCase()
         syncedDocumentKeepsLivePagesCase()
         extensionPageRetryCase()
@@ -1200,6 +1313,43 @@ enum BrowserManagerLifecycleTests {
         defer { window.close() }
         window.contentView!.addSubview(runtime.browser.containerView)
         expect(PageProbe.viewState(runtime).hasSuffix(" display=none"), "the view state names the display the page's window is on")
+        manager.closeAll()
+    }
+
+    // promise: #1747
+    /// A download an address started isn't thrown from the pointer: nothing was clicked. One from a page's link is, and
+    /// so is the next one from a page that stayed.
+    @MainActor
+    private static func downloadOpenedByAddressCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        var byAddress: [Bool] = []
+        observer.onDownload = { _ in byAddress.append(manager.takeDownloadOpenedByAddress()) }
+        func download(_ id: UUID) -> Bool {
+            let browser = manager.runtime(for: id)!.browser
+            byAddress = []
+            browser.delegate?.browser(browser, didUpdateDownload: CraDownloadInfo())
+            return byAddress == [true]
+        }
+
+        let typed = store.createTab(url: "https://example.test/file.zip").id
+        _ = manager.ensureRuntime(for: typed)
+        expect(download(typed), "a tab opened for an address that turns out to be a file")
+        expect(!download(typed), "the next download from it is a click's again")
+        manager.noteExplicitNavigation(typed)
+        expect(download(typed), "an address typed into an open tab")
+        manager.noteExplicitNavigation(typed)
+        let page = manager.runtime(for: typed)!.browser
+        page.hasCommittedLoad = true
+        manager.browser(page, didChangeCommittedLoad: true)
+        expect(!download(typed), "a click on the page an address brought up")
+
+        let link = store.createTab(url: "https://example.test/linked.zip", referrer: typed).id
+        _ = manager.ensureRuntime(for: link)
+        expect(!download(link), "a tab a page's link opened for a file")
+        expect(!manager.takeDownloadOpenedByAddress(), "no download is being reported")
         manager.closeAll()
     }
 
@@ -5529,6 +5679,74 @@ enum BrowserManagerLifecycleTests {
         await settle(rb, to: "#FF0000")
         expect(rb.themeColor == "#203040", "a reading of the page before a new load doesn't colour the new one")
         manager.closeAll()
+    }
+
+    /// The toolbar's colour and the switcher's thumbnail copied from the frame on screen, no screenshot taken; a copy
+    /// that comes back empty falls back to the screenshot, so an odd page loses nothing.
+    // promise: #2230
+    @MainActor
+    private static func pagePictureCopyCase() async {
+        func solid(_ c: (Int, Int, Int), _ w: Int, _ h: Int) -> CGImage {
+            let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            ctx.setFillColor(red: CGFloat(c.0) / 255, green: CGFloat(c.1) / 255, blue: CGFloat(c.2) / 255, alpha: 1)
+            ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            return ctx.makeImage()!
+        }
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        defer { manager.closeAll() }
+        let id = store.createTab(url: "https://example.test/picture").id
+        let rt = manager.ensureRuntime(for: id)!
+        let page = rt.browser
+        page.pictureSize = NSSize(width: 1200, height: 800)
+        expect(page.copyablePictureSize == .zero, "an engine without the copy has nothing to copy")
+        page.respondsTo.insert("pictureSize")
+        func screenshots() -> Int { page.replies.filter { $0.method == "Page.captureScreenshot" }.count }
+        func settle(_ done: () -> Bool) async {
+            for _ in 0..<200 where !done() { try? await Task.sleep(nanoseconds: 10_000_000) }
+        }
+
+        manager.show(id, focus: false)
+        page.setLoading(true)
+        page.setLoading(false)
+        rt.snapshotWork?.cancel()
+        expect(page.pictureCopies.count == 1 && screenshots() == 0, "the bar's colour is copied, no screenshot taken")
+        expect(page.pictureCopies.first?.rect.size == NSSize(width: 2, height: 12) && page.pictureCopies.first?.rect.minY == 0,
+               "only the corner is copied (got \(String(describing: page.pictureCopies.first?.rect)))")
+        page.answerCopy(with: solid((0x20, 0x30, 0x40), 4, 24))
+        await settle { rt.themeColor == "#203040" }
+        expect(rt.themeColor == "#203040", "the copied corner gives the bar its colour (got \(rt.themeColor))")
+
+        // A copy with nothing in it: the screenshot reads the page, as before.
+        page.setLoading(true)
+        page.setLoading(false)
+        rt.snapshotWork?.cancel()
+        page.answerCopy(with: nil)
+        expect(screenshots() == 1, "an empty copy falls back to a screenshot")
+        page.reply(to: "Page.captureScreenshot", with: screenshot(header: (0xF6, 0xF8, 0xFA), below: (0xFF, 0xFF, 0xFF)))
+        await settle { rt.themeColor == "#F6F8FA" }
+        expect(rt.themeColor == "#F6F8FA", "the screenshot gives the bar its colour (got \(rt.themeColor))")
+
+        // The thumbnail, at its own size.
+        await withCheckedContinuation { continuation in
+            manager.captureSnapshot(id) { continuation.resume() }
+            let pixels = page.pictureCopies.first?.pixels ?? .zero
+            expect(pixels.width > 0 && pixels.width <= TabSwitcherMetrics.thumbnail.width * 2 && screenshots() == 0,
+                   "the thumbnail is copied at its own size (got \(pixels))")
+            page.answerCopy(with: solid((1, 2, 3), Int(pixels.width), Int(pixels.height)))
+        }
+        expect(rt.snapshot != nil, "the copy is the tab's thumbnail")
+
+        // One capture at a time on a page (#1180): a copy waits for the screenshot before it.
+        page.captureScreenshot(params: "{}") { _, _ in }
+        var copied = false
+        page.copyPicture(.init(rect: CGRect(x: 0, y: 0, width: 1, height: 1), pixels: .zero)) { _ in copied = true }
+        expect(page.pictureCopies.isEmpty, "a copy waits for the page's running capture")
+        page.reply(to: "Page.captureScreenshot", with: "{}")
+        await settle { !page.pictureCopies.isEmpty }
+        page.answerCopy(with: nil)
+        expect(copied, "and runs once it has been answered")
     }
 
     /// Repaints need no navigation. A capture from the previous appearance must not tint the

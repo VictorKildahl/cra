@@ -1,0 +1,28 @@
+# promise: #2427
+# A developer's tool (Playwright, the Chrome DevTools MCP server) debugs Cra once "Allow remote debugging" is on at
+# chrome://inspect, as in Chrome: it did nothing, because Cra always starts Chromium with a debugging pipe of its own.
+# Cra asks before every connection, in its own dialog.
+budget rss=900
+
+# Off until the user turns it on: nothing listens.
+debug-tool before
+expect-log debug tool before: no server
+
+cra://open?url=chrome://inspect/#remote-debugging
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'off:'+document.getElementById('remote-debugging-enabled').disabled"} "value":"off:false"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('remote-debugging-enabled').click()"}
+
+# Don't Allow refuses the tool, and it hears so.
+debug-tool refused
+expect-log remote debugging question: over=window
+until-log cra://debug?answerDialog=Don%E2%80%99t%20Allow remote debugging answered: allowed=0 refused=1
+expect-log debug tool refused: refused 403
+
+# Allow lets that one in; the next one is asked about again.
+debug-tool allowed hold
+until-log cra://debug?answerDialog=Allow remote debugging answered: allowed=1 refused=0
+expect-log debug tool allowed: connected Chrome/
+debug-tool next
+until-log cra://debug?answerDialog=Don%E2%80%99t%20Allow remote debugging answered: allowed=0 refused=1
+expect-log debug tool next: refused 403
+reject-log debug tool allowed: closed

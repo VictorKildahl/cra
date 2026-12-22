@@ -85,7 +85,7 @@ design-raw-duration	UI/Sidebar/LibraryView.swift	2
 design-raw-duration	UI/Sidebar/List/FolderGlyphView.swift	1
 design-raw-duration	UI/Sidebar/List/SidebarJumpPill.swift	2
 design-raw-duration	UI/Sidebar/List/SidebarRowViews.swift	2
-design-raw-duration	UI/Sidebar/List/SidebarView.swift	11
+design-raw-duration	UI/Sidebar/List/SidebarView.swift	9
 design-raw-duration	UI/Sidebar/List/SpaceColumnView.swift	2
 design-raw-duration	UI/Sidebar/List/SpaceListView.swift	2
 design-raw-duration	UI/Sidebar/NewSpacePlusView.swift	1

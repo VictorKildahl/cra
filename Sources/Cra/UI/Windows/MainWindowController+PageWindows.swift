@@ -1325,7 +1325,9 @@ extension MainWindowController {
         // Incognito windows peek too, on their off-the-record profile (Arc, #907).
         guard PeekTrigger.opens(url, from: pageURL, shiftClick: shiftClick, newTab: newTab,
                                                fromPinned: store.isPinned(tabID), settings: store.settings) else { return false }
-        app.openPeek(url: url, over: self, fromTab: tabID)
+        let page = browsers.runtimes[tabID]?.browser
+        let session = PeekPage.startsWithTheTabsSession(newTab: newTab, shiftClick: shiftClick, webKit: page is WebKitBrowser) ? page : nil
+        app.openPeek(url: url, over: self, fromTab: tabID, session: session)
         return true
     }
 

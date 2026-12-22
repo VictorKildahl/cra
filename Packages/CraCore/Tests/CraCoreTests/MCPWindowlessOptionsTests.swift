@@ -169,6 +169,14 @@ struct MCPCleanProfileTests {
         }
     }
 
+    /// The empty profile under them counts as a clean one: agents may use it whichever profiles are open to them, it
+    /// goes at the next launch, and no connection's own name is ever its.
+    @Test func theEmptyProfileUnderThemIsACleanOne() {
+        #expect(MCPCleanProfile.isFolder(MCPCleanProfile.baseFolder))
+        #expect(MCPCleanProfile.leftovers(in: ["Default", MCPCleanProfile.baseFolder]) == [MCPCleanProfile.baseFolder])
+        #expect(MCPCleanProfile.folderName(connection: UUID()) != MCPCleanProfile.baseFolder)
+    }
+
     /// At launch every clean profile's folder goes, and nothing else in the Chromium folder.
     @Test func launchRemovesOnlyCleanProfiles() {
         let a = MCPCleanProfile.folderName(connection: UUID())
