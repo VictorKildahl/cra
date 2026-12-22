@@ -1,7 +1,7 @@
 import SwiftUI
 
-// The miniature drawings on Settings ▸ Max rows for Cra's own features. A drawing is to scale, so its sizes are the
-// points it draws with and not the design tokens (scripts/lint.py, DESIGN_EXEMPT).
+// The miniature drawing on the Settings ▸ Max row for Responsive tab titles, Cra's own feature. It is to scale, so its
+// sizes are the points it draws with and not the design tokens (scripts/lint.py, DESIGN_EXEMPT).
 
 /// Responsive tab titles' picture: two rows of one width, the page title cut by its row above the short title that
 /// fits it whole, with sparkles round them, on periwinkle. The short title is never cut: it is 39 pt of the row's 51.
