@@ -255,6 +255,9 @@ final class SidebarStore {
 
     @ObservationIgnored private var lastRemovedFavorite: RemovedFavorite?
 
+    /// The empty spaces Delete Space took, newest last, for ⌘Z (undoDeleteSpace). In memory only.
+    @ObservationIgnored private var deletedSpaces: [SpaceDeletion.Deleted] = []
+
     // MARK: Tab groups (Tidy Tabs)
 
     /// Spaces whose Today tabs the model is sorting: the divider draws its squiggle meanwhile.
@@ -4607,6 +4610,59 @@ extension SidebarStore {
         }
         prefs.windows = windows
         touch()
+    }
+
+    /// Delete Space on an empty space, which goes without asking: ⌘Z brings it back (undoDeleteSpace). Whether it went.
+    func deleteEmptySpace(_ id: UUID) -> Bool {
+        guard spaceOrder.count > 1, !isStandalone(space: id), var space = spaces[id] else { return false }
+        // The theme it was saved with, not one being previewed.
+        if let stored = storedThemes[id] { space.theme = stored }
+        let own = [space.favoritesContainerID, space.pinnedContainerID, space.todayContainerID].filter { !isProfileList($0) }
+        guard let deleted = SpaceDeletion.Deleted(space, lists: own.compactMap { items[$0] }, order: spaceOrder, at: clock.now) else {
+            return false
+        }
+        deleteSpace(id)
+        // ⌘Z now brings the space back, not the tidy or the new group before it (Arc's undo stack).
+        lastTidy = nil
+        lastMadeGroup = nil
+        deletedSpaces.append(deleted)
+        return true
+    }
+
+    /// ⌘Z after Delete Space on an empty space (#2320): the space goes back to its place, the same one with its name, icon,
+    /// theme and profile, and window `windowID` shows it. Something closed, or a favorite removed, since comes back first.
+    func undoDeleteSpace(in windowID: UUID? = nil, peek: ReopenClosedTab.ClosedPeek? = nil) -> Bool {
+        // Sync may have brought it back already.
+        deletedSpaces.removeAll { spaces[$0.space.id] != nil }
+        guard let last = deletedSpaces.last else { return false }
+        if let favorite = undoableRemovedFavorite, last.deletedAt < favorite.removedAt { return false }
+        let w = self.window(windowID).id
+        // The space stands where a removed favorite does among what was closed: it comes back when it went last.
+        let decision = ReopenClosedTab.next(
+            closedPinned: closedPinnedTabs, closedPeek: peek,
+            archived: archive.map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
+            isPinnedTabAvailable: { [weak self] id in self?.items[id] != nil && self?.isPinned(id) == true },
+            isTabSelected: { [weak self] id in id == self?.selectedTabID(window: w) },
+            isInCurrentSpace: closedInSpace(focusedSpaceID(window: w)),
+            removedFavorite: ReopenClosedTab.RemovedFavorite(id: last.space.id, removedAt: last.deletedAt))
+        guard decision?.restoration == .favorite(last.space.id) else { return false }
+        deletedSpaces.removeLast()
+        var space = last.space
+        // Its profile may have been deleted since, which a space keeps from happening while it's there.
+        if let p = space.profileID, profile(p) == nil { space.profileID = nil }
+        for list in last.lists { items[list.id] = list }
+        // Favorites were shared when it went, and may not be now.
+        if items[space.favoritesContainerID] == nil {
+            let favorites = SidebarItem.container(.favorites(spaceID: space.id))
+            items[favorites.id] = favorites
+            space.favoritesContainerID = favorites.id
+        }
+        spaces[space.id] = space
+        spaceOrder.insert(space.id, at: last.place(in: spaceOrder))
+        if settings.sharedFavorites { shareFavorites() }
+        focusSpace(space.id, window: w)
+        touch()
+        return true
     }
 
     /// Arc's "Export “<space>” into Folder": the space's favorites, pinned and Today items go into
