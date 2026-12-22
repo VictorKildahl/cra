@@ -163,7 +163,7 @@ extension MainWindowController {
     /// (screen x of the clicked button; nil = the extension's toolbar button or the card's right end),
     /// its top at `buttonBottomY` (nil = under the URL bar).
     /// `shownBefore`: the extension whose popup was open as the command bar came up and took its focus (#1654).
-    /// `withoutButton`: its keyboard shortcut or its command bar row ran it, so its popup opens at the window's top left,
+    /// `withoutButton`: its keyboard shortcut, its command bar row or the menu bar's Extensions menu ran it, so its popup opens at the window's top left,
     /// as Arc's does (ExtensionPopupCorner, #1703).
     func runExtensionAction(_ id: String, buttonRightX: CGFloat? = nil, buttonBottomY: CGFloat? = nil,
                             triggerFrame: NSRect? = nil, shownBefore: String? = nil, withoutButton: Bool = false) {
