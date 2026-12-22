@@ -10,8 +10,14 @@
 #2320  Packages/CraCore/Tests/CraCoreTests/EmojiCatalogTests.swift::aKeywordMatchesFromItsStart  ae8eb3e77c45
 #2320  Packages/CraCore/Tests/CraCoreTests/EmojiCatalogTests.swift::aNameWordAndAKeywordCanBeMixed  661823da88b8
 #2320  Packages/CraCore/Tests/CraCoreTests/EmojiCatalogTests.swift::aNamesCapitalsAndAccentsDontMatter  152c32ea5686
+#2320  Packages/CraCore/Tests/CraCoreTests/EmojiCatalogTests.swift::aPersonOrAHandComesInFiveTones  81b7d7b45a20
+#2320  Packages/CraCore/Tests/CraCoreTests/EmojiCatalogTests.swift::aToneBelongsToItsEmoji  e164d30451cb
 #2320  Packages/CraCore/Tests/CraCoreTests/EmojiCatalogTests.swift::caseAndTheSpacesAroundItDontMatter  354325799719
+#2320  Packages/CraCore/Tests/CraCoreTests/EmojiCatalogTests.swift::everyToneIsOneEmojiOfItsOwn  e12c0558549e
 #2320  Packages/CraCore/Tests/CraCoreTests/EmojiCatalogTests.swift::namesComeBeforeKeywords  27f1cb24a2a0
+#2320  Packages/CraCore/Tests/CraCoreTests/EmojiCatalogTests.swift::whatHasOneLookIsPickedByItsClick  7d43579c80f1
+#2320  Packages/CraCore/Tests/CraCoreTests/HistoryPageTests.swift::anEmptyLittleWindowOpensHistoryItself  80194df3bb69
+#2320  Packages/CraCore/Tests/CraCoreTests/IconPickerEscapeTests.swift::withSkinTonesOpenEscClosesOnlyThem  fbde9f46493d
 #2320  Packages/CraCore/Tests/CraCoreTests/LibraryFilterTests.swift::aReasonPickedReplacesTheOtherAndKeepsThePlace  fdf6614286ef
 #2320  Packages/CraCore/Tests/CraCoreTests/LinkRoutingTests.swift::restoredPageFollowsTheRouteThatNamesAPlace  7b6d479a6a73
 #2320  Packages/CraCore/Tests/CraCoreTests/ProfileMoveTests.swift::anotherProfileAsks  b9228229fe2e
@@ -26,6 +32,7 @@
 #2320  Tests/Scenarios/peek-reopen-keeps-history.scenario  b44ca049b434
 #2320  Tests/Scenarios/space-emoji-search.scenario  f6b96ce74950
 #2320  Tests/Scenarios/split-address-bar-over-pane.scenario  4bcf033996e5
+#2320  Tests/Scenarios/space-emoji-skin-tones.scenario  8d945d13c57a
 #2320  Tests/Scenarios/tab-move-other-profile-asks.scenario  6dd573a1510a
 #2320  Tests/StoreTests.swift::movingToAnotherProfileIsAskedAbout  55a1569bfe33
 #2320  Tests/StoreTests.swift::restoredTabGoesToTheSpaceItsRouteNames  b52b2ec3521c

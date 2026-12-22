@@ -197,6 +197,16 @@ extension AppDelegate {
         if let label = dict["iconPicker"] { CraLog.note("icon picker \(label): \(IconPickerEscapeView.readout)"); return true }
         // emojiPicker=<label>: what the Emoji tab's search found (its text, how many, the first), or "closed".
         if let label = dict["emojiPicker"] { CraLog.note("emoji picker \(label): \(SpaceIconPicker.emojiReadout ?? "closed")"); return true }
+        // emojiTones=<label>[&click=<emoji>]: a click on an emoji of the picker's grid or its open skin tones, then the
+        // tones open (or "none", or "closed" with no picker) and the open space's emoji.
+        if let label = dict["emojiTones"] {
+            if let emoji = dict["click"] { SpaceIconPicker.debugClick?(emoji) }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(700))
+                CraLog.note("emoji tones \(label): \(SpaceIconPicker.tonesReadout) space=\(main.focusedSpace.emoji)")
+            }
+            return true
+        }
         // symbolPicker=<label>: the Icon tab's grid while it is on screen (scope, search text, how many symbols,
         // the first one), or "closed", then the open space's symbol.
         if let label = dict["symbolPicker"] {

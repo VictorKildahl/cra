@@ -74,4 +74,46 @@ struct EmojiCatalogTests {
         #expect(!EmojiCatalog.all.contains { $0.name.isEmpty || $0.name.contains("|") })
         #expect(EmojiCatalog.all.first { $0.emoji == "😨" }?.name == "fearful face")
     }
+
+    private func entry(_ emoji: String) throws -> EmojiCatalog.Entry {
+        try #require(EmojiCatalog.all.first { $0.emoji == emoji }, "\(emoji)")
+    }
+
+    /// Arc's strip under a clicked 👍: the default, then light to dark. Compared by scalars, as Unicode writes them.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"), arguments: [
+        ("👍", ["👍", "👍🏻", "👍🏼", "👍🏽", "👍🏾", "👍🏿"]),
+        ("☝️", ["☝️", "☝🏻", "☝🏼", "☝🏽", "☝🏾", "☝🏿"]),
+        ("👩‍⚕️", ["👩‍⚕️", "👩🏻‍⚕️", "👩🏼‍⚕️", "👩🏽‍⚕️", "👩🏾‍⚕️", "👩🏿‍⚕️"]),
+        ("🤝", ["🤝", "🤝🏻", "🤝🏼", "🤝🏽", "🤝🏾", "🤝🏿"]),
+        ("🧑‍🤝‍🧑", ["🧑‍🤝‍🧑", "🧑🏻‍🤝‍🧑🏻", "🧑🏼‍🤝‍🧑🏼", "🧑🏽‍🤝‍🧑🏽", "🧑🏾‍🤝‍🧑🏾", "🧑🏿‍🤝‍🧑🏿"]),
+    ])
+    func aPersonOrAHandComesInFiveTones(emoji: String, tones: [String]) throws {
+        #expect(try entry(emoji).tones.map { Array($0.unicodeScalars) } == tones.map { Array($0.unicodeScalars) })
+    }
+
+    /// Families have no tones in Unicode, and wrestlers' are newer than the emoji macOS 14 draws.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"), arguments: ["🏠", "😨", "👨‍👩‍👦", "🤼", "🇩🇰"])
+    func whatHasOneLookIsPickedByItsClick(emoji: String) throws {
+        #expect(try entry(emoji).tones.isEmpty)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func everyToneIsOneEmojiOfItsOwn() {
+        let toned = EmojiCatalog.all.filter(\.hasTones)
+        #expect(toned.count > 300)
+        for entry in toned {
+            #expect(entry.tones.count == 6 && Set(entry.tones).count == 6 && entry.tones.allSatisfy { $0.count == 1 }, "\(entry.emoji)")
+        }
+    }
+
+    /// The grid opens on, and marks, the emoji of a space that wears it in a tone.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func aToneBelongsToItsEmoji() {
+        func marked(_ icon: String) -> [String] { EmojiCatalog.all.filter { $0.isShown(by: icon) }.map(\.emoji) }
+        #expect(marked("👍🏽") == ["👍"])
+        #expect(marked("👍") == ["👍"])
+        #expect(marked("👩🏿‍⚕️") == ["👩‍⚕️"])
+        #expect(marked("🏠") == ["🏠"])
+        #expect(marked("").isEmpty)
+    }
 }

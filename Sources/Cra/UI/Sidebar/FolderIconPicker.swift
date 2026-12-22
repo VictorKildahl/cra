@@ -47,7 +47,7 @@ struct FolderIconPicker: View {
         }
         .foregroundStyle(.primary)
         .frame(width: Self.size.width, height: Self.size.height)
-        .background(IconPickerEscapeWatch(searchText: query) { query = "" })
+        .background(IconPickerEscapeWatch(searchText: query, clearSearch: { query = "" }))
         .onAppear { searchFocused = true }
     }
 
