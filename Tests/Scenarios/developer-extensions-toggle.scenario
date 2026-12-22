@@ -1,0 +1,31 @@
+# promise: #2375
+# Clicking the puzzle repeatedly alternates between shown and closed.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=20   # turning developer mode on stalls (a reload)
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=devext
+wait 3
+cra://action/toggleDeveloperMode
+wait 2
+cra://debug?devExtensions=bar
+expect-log dev extensions bar: symbol=puzzlepiece popover=closed barPins=none$
+cra://debug?activate=1
+wait 1
+click toolbar-button extensions
+wait 0.3
+cra://debug?devExtensions=press1
+expect-log dev extensions press1: symbol=puzzlepiece popover=rows= size=250x96 icons= barPins=none$
+click toolbar-button extensions
+wait 0.3
+cra://debug?devExtensions=press2
+expect-log dev extensions press2: symbol=puzzlepiece popover=closed barPins=none$
+click toolbar-button extensions
+wait 0.3
+cra://debug?devExtensions=press3
+expect-log dev extensions press3: symbol=puzzlepiece popover=rows= size=250x96 icons= barPins=none$
+click toolbar-button extensions
+wait 0.3
+cra://debug?devExtensions=press4
+expect-log dev extensions press4: symbol=puzzlepiece popover=closed barPins=none$
