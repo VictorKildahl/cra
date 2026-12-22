@@ -110,16 +110,16 @@ public enum PeekLayout {
     public static func backdropTransform(scale: CGFloat, around center: CGPoint, anchor: CGPoint) -> CGAffineTransform {
         backdropTransform(scale: CGSize(width: scale, height: scale), around: center, anchor: anchor)
     }
-    /// Arc's open, frame by frame at 60 fps, from the start of the link picture's fade: the picture
-    /// fades out on an ease-out over 0.075 s (0.40, 0.21, 0.065 a frame apart). The frame's centre
-    /// and width go from the link's to the card's on an ease-out cubic over 0.205 s from 0.016 s;
-    /// its height lags, on an ease-out cubic over 0.21 s from 0.028 s. The page fades to
-    /// `pageAlpha` on `backdropSpring`. The buttons fade in once the picture is gone.
+    /// Arc's open: the picture of the link fades out on an ease-out over 0.075 s (0.40, 0.21, 0.065 a frame apart, at
+    /// 60 fps). The card goes from the link to its place on Arc's own spring (its binary, #1757), so every Peek ends with
+    /// the same small bounce: 0.44 % of the way past its place at 0.24 s, then back (#2363, and giladgd's recording: 658
+    /// for a 656 pt card). The frame's centre and width lead, its height is `openHeightLag` behind (Arc: 47.9 % when
+    /// the width is at 60.3 %). At `openMotionDuration` less than half a point a side is left of the bounce, and it
+    /// is in its place. The page fades to `pageAlpha` on `backdropSpring`. The buttons fade in once the picture is gone.
     public static let openFadeDuration: Double = 0.075
-    public static let openScaleDelay: Double = 0.016
-    public static let openScaleDuration: Double = 0.205
-    public static let openHeightDelay: Double = 0.028
-    public static let openHeightDuration: Double = 0.21
+    public static let openSpring = backdropReturnSpring
+    public static let openHeightLag: Double = 0.014
+    public static let openMotionDuration: Double = 0.37
     public static let openButtonsDelay: Double = 0.075
     public static let openButtonsDuration: Double = 0.06
     /// Arc's close: the frame goes back to the link in 0.16 s (near linear, width and height
@@ -150,7 +150,7 @@ public enum PeekLayout {
     }
     /// How long the whole open runs.
     public static var openDuration: Double {
-        max(openScaleDelay + openScaleDuration, openHeightDelay + openHeightDuration, openButtonsDelay + openButtonsDuration)
+        max(openMotionDuration, openButtonsDelay + openButtonsDuration)
     }
 
     /// A CSS-style cubic Bézier timing curve from (0, 0) to (1, 1).
@@ -206,8 +206,9 @@ public enum PeekLayout {
 
     /// The open, `t` seconds in, growing from `source` (the link) to `card`.
     public static func opening(from source: CGRect, to card: CGRect, at t: Double) -> Moment {
-        let p = progress(t, delay: openScaleDelay, duration: openScaleDuration, .easeOutCubic)
-        let q = progress(t, delay: openHeightDelay, duration: openHeightDuration, .easeOutCubic)
+        let landed = t >= openMotionDuration
+        let p = landed ? 1 : openSpring.progress(at: t)
+        let q = landed ? 1 : openSpring.progress(at: t - openHeightLag)
         return Moment(frame: frame(from: source, to: card, p: p, q: q),
                       sourceOpacity: 1 - progress(t, delay: 0, duration: openFadeDuration, .easeOut),
                       buttonsOpacity: progress(t, delay: openButtonsDelay, duration: openButtonsDuration, .easeOut))

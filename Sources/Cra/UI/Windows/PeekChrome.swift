@@ -752,8 +752,27 @@ final class PeekTransition {
     func open(done: @escaping () -> Void) {
         openingStart = CACurrentMediaTime()
         let d = PeekLayout.openDuration
-        run(Self.samples(d) { PeekLayout.opening(from: self.source, to: self.cardFrame, at: $0) }, duration: PeekSource.forcedOpening ?? d,
-            keepEnd: false, done: done)
+        let runs = PeekSource.forcedOpening ?? d
+        run(Self.samples(d) { PeekLayout.opening(from: self.source, to: self.cardFrame, at: $0) }, duration: runs, keepEnd: false, done: done)
+        if let label = Self.bounceLabel { noteBounce(label, over: runs) }
+    }
+
+    /// `cra://debug?peekBounce=<label>`: the next Peek logs how far past its place the card goes as it opens (#2363).
+    static var bounceLabel: String?
+
+    private func noteBounce(_ label: String, over duration: Double) {
+        Self.bounceLabel = nil
+        var widest: CGFloat = 0
+        for ms in stride(from: 200, through: Int(duration * 1000), by: 10) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.lead + Double(ms) / 1000) { [clip] in
+                widest = max(widest, clip.presentation()?.bounds.width ?? 0)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.lead + duration + 0.1) { [clip, cardFrame, source] in
+            let way = max(1, cardFrame.width - source.width)
+            CraLog.note(String(format: "Cra peek bounce %@: past=%.2f%% rests=%.2f", label, 100 * (widest - cardFrame.width) / way,
+                               clip.bounds.width - cardFrame.width))
+        }
     }
 
     /// The card back into its link (or out to the area), from where it is or where a swipe left it; returns how long
