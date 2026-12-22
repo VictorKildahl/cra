@@ -24,6 +24,8 @@ enum EaselHooks {
 protocol EaselLive: AnyObject {
     var onFrame: (NSImage) -> Void { get set }
     var onFail: () -> Void { get set }
+    /// Whether its easel's window is in sight: out of sight, no pictures are taken.
+    var isSeen: () -> Bool { get set }
     func click(at p: Easel.Point, open: @escaping (String) -> Void)
     func close()
 }
@@ -1196,6 +1198,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
                 self.liveFrameCount += 1
                 if let item = self.item(id) { self.setNeedsDisplay(self.rect(item.frame).insetBy(dx: -2, dy: -2)) }
             }
+            live.isSeen = { [weak self] in self?.window?.occlusionState.contains(.visible) == true }
             live.onFail = { [weak self] in
                 guard let self else { return }
                 self.lives[id] = nil

@@ -10,7 +10,12 @@ import SwiftUI
 @Observable
 final class MediaScanner {
     static let shared = MediaScanner()
-    @ObservationIgnored private var thumbnails = NSCache<NSString, NSImage>()
+    /// A tile is about 300 KB and the grid holds up to 500 of them.
+    @ObservationIgnored private let thumbnails = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.totalCostLimit = 32 << 20
+        return cache
+    }()
 
     static func url(_ folder: MediaLibrary.Folder) -> URL? {
         let fm = FileManager.default
@@ -100,7 +105,7 @@ final class MediaScanner {
 
     /// A Quick Look thumbnail, cached; nil until it is drawn, then `done` runs on the main thread.
     func thumbnail(_ file: MediaLibrary.File, size: CGFloat, done: @escaping @MainActor (NSImage) -> Void) -> NSImage? {
-        let key = "\(file.path)|\(file.date.timeIntervalSince1970)" as NSString
+        let key = "\(file.path)|\(file.date.timeIntervalSince1970)|\(Int(size))" as NSString
         if let image = thumbnails.object(forKey: key) { return image }
         let scale = NSScreen.main?.backingScaleFactor ?? 2
         let request = QLThumbnailGenerator.Request(fileAt: URL(fileURLWithPath: file.path), size: CGSize(width: size, height: size),
@@ -109,7 +114,7 @@ final class MediaScanner {
             guard let image = rep?.nsImage else { return }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    self?.thumbnails.setObject(image, forKey: key)
+                    self?.thumbnails.setObject(image, forKey: key, cost: Int(image.size.width * scale * image.size.height * scale * 4))
                     done(image)
                 }
             }

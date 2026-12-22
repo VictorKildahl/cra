@@ -5,4 +5,5 @@ env CRA_PSEUDO_L10N=1
 wait 2
 expect-log cra language: pseudo
 cra://debug?l10nMenus=bar
-expect-log l10n menus bar: language=pseudo titles=[0-9]+ untranslated=0$
+# Every item still does something: an action id built from a translated title (View ▸ Appearance ▸ Light) made a dead one.
+expect-log l10n menus bar: language=pseudo titles=[0-9]+ dead=0 untranslated=0$

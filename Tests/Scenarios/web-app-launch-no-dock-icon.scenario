@@ -1,0 +1,32 @@
+# promise: #2334
+# A site's app opened on its own, with Cra quit: its launcher starts Cra hidden with --no-startup-window (#2072), and
+# Cra now runs it with no Dock icon, as Safari's web apps run with no browser in the Dock (Victor's choice, #2334). Cra
+# came up in the Dock beside the app. Opened itself (its icon: the reopen event), Cra comes back with its icon and its
+# browser windows. With no launcher running here (the scenario starts Cra as one would), nothing makes it quit.
+home
+budget perfcpu=0.2   # the relaunched Cra's recorder, as in web-app-launch-no-browser-window
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${ORIGIN}/webapp/index.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?appsAlone=opened
+expect-log apps alone opened: launchers=0 staying=0 away=0 heldBack=0 dock=regular browser shown=1 of 1
+relaunch cra://debug?relaunch=webApp
+expect-log launch: a web app's launcher started Cra, browser windows wait until Cra is opened
+cra://debug?appsAlone=started
+expect-log apps alone started: launchers=0 staying=0 away=0 heldBack=1 dock=accessory browser shown=0 of 1
+# Show All in another app's menu (or macOS, as Cra finishes launching) unhides it: still no browser window.
+cra://debug?appsAloneUnhide=1
+expect-log launch: unhidden with no Dock icon, hidden again
+wait 1
+cra://debug?appsAlone=unhidden
+expect-log apps alone unhidden: launchers=0 staying=0 away=0 heldBack=1 dock=accessory browser shown=0 of 1
+# The same while macOS still calls Cra a regular app, as it can for a moment at launch: the browser came up with the app.
+cra://debug?appsAloneUnhide=regular
+wait 1
+cra://debug?appsAlone=unhiddenRegular
+expect-log apps alone unhiddenRegular: launchers=0 staying=0 away=0 heldBack=1 dock=accessory browser shown=0 of 1
+cra://debug?reopen=1
+expect-log launch: browser windows held back for a web app come up \(reopen\)
+wait 1
+cra://debug?appsAlone=reopened
+expect-log apps alone reopened: launchers=0 staying=0 away=0 heldBack=0 dock=regular browser shown=1 of 1

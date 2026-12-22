@@ -615,7 +615,7 @@ final class SidebarGlyphButton: NSView {
     }
 
     func setHelp(_ help: String) {
-        if let tip { (tip.text, tip.keys) = ArcTooltipLabel.split(help) } else if !help.isEmpty { tip = ArcTooltipAnchorView.attach(to: self, help: help) }
+        if let tip { (tip.text, tip.keys) = TooltipShortcut.split(help) } else if !help.isEmpty { tip = ArcTooltipAnchorView.attach(to: self, help: help) }
     }
 
     /// Scenarios (#1769): the tooltip's text, "-" without one.
@@ -2624,7 +2624,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         a.toValue = (red.blended(withFraction: CGFloat(RecordingDot.pulseWhite), of: .white) ?? red).cgColor
         a.duration = RecordingDot.pulseHalfPeriod
         a.autoreverses = true
-        a.repeatCount = .infinity
+        a.repeatAsAmbient()
         a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         layer.add(a, forKey: "pulse")
     }
@@ -2655,7 +2655,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         return shown.isEmpty ? "none" : shown.map { "\($0.1)@\(Int($0.0.frame.minX))" }.joined(separator: " ")
     }
     private lazy var agentFace = AgentFaceView()
-    /// Mark in the sidebar ▸ Glow around the row (Discussion #1227), or ▸ Tinted row (#1123), made the first time it shows.
+    /// Mark in the sidebar ▸ Glow around the row (Discussion #1227), or ▸ Tinted row (#1123), there while it shows.
     private var agentGlow: AgentRowGlowLayer?
     private var agentTint: AgentTintLayer?
 
@@ -2672,8 +2672,9 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             layer?.insertSublayer(tint, at: 1)
             agentTint = tint
         }
-        agentGlow?.isHidden = mark != .glow
-        agentTint?.isHidden = mark != .tint
+        // Gone with their endless animations, not hidden with them running: most rows an agent worked in never see it again.
+        if mark != .glow { agentGlow?.removeFromSuperlayer(); agentGlow = nil }
+        if mark != .tint { agentTint?.removeFromSuperlayer(); agentTint = nil }
         if mark == .glow || mark == .tint { needsLayout = true }
     }
 
@@ -4629,7 +4630,7 @@ final class DividerRowView: SidebarRowView {
         func readKeys() {
             guard let tip else { return }
             let keys = KeyBindingRegistry.shared.action("clearToday")?.primary?.display
-            (tip.text, tip.keys) = ArcTooltipLabel.split(L10n.tr("Clear Today tabs") + (keys.map { " (\($0))" } ?? ""))
+            (tip.text, tip.keys) = TooltipShortcut.split(L10n.tr("Clear Today tabs") + (keys.map { " (\($0))" } ?? ""))
         }
 
         /// A press a test posted (`TestGesture.posted`) is taken, as on the rows: with the floating sidebar drawn in the

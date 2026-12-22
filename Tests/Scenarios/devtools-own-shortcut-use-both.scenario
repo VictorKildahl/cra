@@ -1,0 +1,26 @@
+# promise: #2414
+# Developer Tools set to ⇧⌘D and left on Use Both: DevTools have that key themselves (Restore last dock position), and
+# with the keys in them they took the first press, moved from right to bottom, and Cra's toast offered the next. Now one
+# press closes them, and they open again where they were. A shortcut DevTools want for something else is still theirs first.
+budget rss=900 stalls50=40
+# ⇧⌘D is Hide Toolbar until it is given away, as Settings ▸ Shortcuts does.
+seed keybindings.json {"toggleToolbar":[],"devTools":[{"key":"d","modifiers":1179648,"priority":"promptAfterConsumedByWebView"}]}
+cra://open?url=${PAGE}?n=dev
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/devTools
+wait 6
+cra://debug?devToolsShown=open
+expect-log tab devtools open: windows=0 open=1 drawn=1 docked=1 side=right .*focus=devtools
+
+cra://debug?key=d,2,1179648&page=1&devtools=1
+wait 3
+cra://debug?devToolsShown=pressed
+reject-log shortcut toggleToolbar
+expect-log tab devtools pressed: windows=0 open=0
+reject-log shortcut devTools: the page kept it
+
+# Open again: still on the right.
+cra://action/devTools
+wait 6
+cra://debug?devToolsShown=again
+expect-log tab devtools again: windows=0 open=1 drawn=1 docked=1 side=right

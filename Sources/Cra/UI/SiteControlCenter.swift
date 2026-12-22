@@ -848,12 +848,15 @@ private final class SiteSettingRow: SiteHoverView {
     private let chevron: SiteHoverView?
     /// A boost's row (the readout's `boosts=`), with its chevron or without (a Peek's, #2309).
     let isBoost: Bool
+    /// The Safari's Engine row (the readout's engine help), whatever its title is called in Cra's language.
+    let isEngine: Bool
     private let accessory: (() -> Void)?
 
     init(symbol: String, title: String, subtitle: String, active: Bool, colors: SiteControlCenterColors, action: @escaping () -> Void,
          accessory: (() -> Void)? = nil) {
         self.accessory = accessory
         isBoost = symbol == BoostGlyph.symbol
+        isEngine = symbol == "safari"
         chevron = accessory.map { edit in
             let button = SiteHoverView(frame: NSRect(x: 0, y: 4.5, width: 27, height: 24))
             button.wantsLayer = true
@@ -1376,7 +1379,7 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         // The Safari's Engine switch's help, its tooltip (#1203).
         var help = "none"
         func helpOf(_ v: NSView) {
-            if v is SiteSettingRow, v.accessibilityLabel()?.hasPrefix(L10n.tr("Safari’s Engine")) == true { help = v.toolTip ?? "none" }
+            if let row = v as? SiteSettingRow, row.isEngine { help = row.toolTip ?? "none" }
             v.subviews.forEach(helpOf)
         }
         helpOf(root)

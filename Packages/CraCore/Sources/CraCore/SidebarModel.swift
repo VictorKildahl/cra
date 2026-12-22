@@ -947,8 +947,12 @@ public struct AppSettings: Codable, Equatable {
     /// saved (tabSleepEnabled, tabSleep) must not turn this off on update.
     public var tabSleepTimerEnabled: Bool = true
     public var tabSleepAfter: TabSleepThreshold = .fourHours
-    /// Tabs ▸ "Force tabs out of memory when the Mac is short of memory" (GitHub #153), off like Arc.
+    /// Settings ▸ Memory ▸ "Free memory when the Mac runs short", at "Running low" (GitHub #153): from macOS's first
+    /// warning on. Off like Arc.
     public var tabSleepOnMemoryPressure: Bool = false
+    /// The same row at "Critically low": only once macOS calls the shortage critical. On by default, unlike Arc
+    /// (Victor, 22 Dec 2026): memory follows the loaded tabs, and none slept while macOS was out of it.
+    public var tabSleepAtCriticalMemory: Bool = true
     /// GitHub #1311: pages are translated by Chromium's Google Translate instead of on the Mac (OnDeviceTranslation).
     /// Off by default, so page text stays on the Mac.
     public var translateWithGoogle: Bool = false
@@ -1625,6 +1629,7 @@ extension AppSettings {
         tabSleepTimerEnabled = try c.decodeIfPresent(Bool.self, forKey: .tabSleepTimerEnabled) ?? true
         tabSleepAfter = (try? c.decodeIfPresent(TabSleepThreshold.self, forKey: .tabSleepAfter)) ?? .fourHours
         tabSleepOnMemoryPressure = try c.decodeIfPresent(Bool.self, forKey: .tabSleepOnMemoryPressure) ?? false
+        tabSleepAtCriticalMemory = (try? c.decodeIfPresent(Bool.self, forKey: .tabSleepAtCriticalMemory)) ?? true
         translateWithGoogle = (try? c.decodeIfPresent(Bool.self, forKey: .translateWithGoogle)) ?? false
         adBlocker = (try? c.decodeIfPresent(AdBlocker.self, forKey: .adBlocker)) ?? .cra
         keepActiveSites = (try? c.decodeIfPresent([KeepActiveSite].self, forKey: .keepActiveSites)) ?? []
@@ -1881,6 +1886,16 @@ public enum WebsiteAppearance: String, Codable, CaseIterable, Sendable {
         case "light": return .light
         case "dark": return .dark
         default: return .automatic
+        }
+    }
+
+    /// The menu and command bar action that chooses it, as keybindings.json saves it: the same in every language. It was
+    /// built from `title`, so a translated Cra's View ▸ Appearance items did nothing (PR #2390).
+    public var actionID: String {
+        switch self {
+        case .automatic: "appearanceAutomatic"
+        case .light: "appearanceLight"
+        case .dark: "appearanceDark"
         }
     }
 

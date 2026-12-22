@@ -9,18 +9,20 @@ extension AppDelegate {
     /// True when one of its commands took the URL, false to go on to the next part.
     func debugURL6(_ u: URL, _ dict: [String: String]) -> Bool {
         // l10nMenus=<label>: the menu bar's titles, two levels down, that aren't in the pseudo-language
-        // (CRA_PSEUDO_L10N=1, scenario l10n-pseudo, #240). AppKit's own (Services, the window list) are left out.
+        // (CRA_PSEUDO_L10N=1, scenario l10n-pseudo, #240), and how many items do nothing (dead: an item made for an
+        // action id Cra doesn't have). AppKit's own (Services, the window list) are left out.
         if let label = dict["l10nMenus"] {
             // AppKit's own rows, in the Mac's language whatever Cra's is, and the engine's name and number.
             let notOurs: Set<String> = ["Services", "Writing Tools", "AutoFill", "Start Dictation…", "Emoji & Symbols",
                                         EngineVersion.label(chromium: CraEngineRuntime.chromiumVersion())]
-            var titles: [String] = []
+            var titles: [String] = [], dead: [String] = []
             func walk(_ menu: NSMenu, depth: Int) {
                 guard menu !== NSApp.servicesMenu else { return }
                 menu.delegate?.menuNeedsUpdate?(menu)
                 for item in menu.items where !item.isSeparatorItem && !item.isHidden && !notOurs.contains(item.title) {
                     if menu === NSApp.windowsMenu, item.target is NSWindow { continue }
                     titles.append(item.title)
+                    if item.action == nil, item.submenu == nil, item.title != L10n.tr("Websites will use:") { dead.append(item.title) }
                     if depth < 2, let sub = item.submenu { walk(sub, depth: depth + 1) }
                 }
             }
@@ -29,7 +31,7 @@ extension AppDelegate {
                 if let sub = top.submenu { walk(sub, depth: 1) }
             }
             let left = L10nPseudo.untranslated(titles)
-            CraLog.note("l10n menus \(label): language=\(L10n.language) titles=\(titles.count) untranslated=\(left.count)"
+            CraLog.note("l10n menus \(label): language=\(L10n.language) titles=\(titles.count) dead=\(dead.count)\(dead.isEmpty ? "" : " " + dead.joined(separator: " | ")) untranslated=\(left.count)"
                         + (left.isEmpty ? "" : " " + left.prefix(60).joined(separator: " | ")))
             return true
         }
@@ -1234,7 +1236,33 @@ extension AppDelegate {
             let browsers = Set(mainWindows.compactMap { $0.window?.windowNumber })
             let app = listed.firstIndex { ($0[kCGWindowOwnerName as String] as? String) == name }
             let browser = listed.firstIndex { ($0[kCGWindowNumber as String] as? Int).map(browsers.contains) ?? false }
-            CraLog.note("web app \(name): window=\(app == nil ? 0 : 1) inFront=\(app.map { a in browser.map { a < $0 } ?? true } == true ? 1 : 0)")
+            // over=<pid>: and in front of that other app's windows (#2334).
+            let other = dict["over"].flatMap(Int.init).map { pid in listed.firstIndex { ($0[kCGWindowOwnerPID as String] as? Int) == pid } }
+            let over = other.map { o in " over=\(app.map { a in o.map { a < $0 } ?? false } == true ? 1 : 0)\(o == nil ? " (no window of the other app)" : "")" } ?? ""
+            CraLog.note("web app \(name): window=\(app == nil ? 0 : 1) inFront=\(app.map { a in browser.map { a < $0 } ?? true } == true ? 1 : 0)\(over)")
+            return true
+        }
+        // clickNextDialog=<button>: the next modal question (a quit's, which holds the commands while it is up) gets a click
+        // on that button, the way a person's click arrives; "next dialog <title>: <button> answered" once it closed (#2334).
+        if let button = dict["clickNextDialog"] { Self.clickNextDialog(button); return true }
+        // appsAloneCheck=1: what a launcher's start does after WebAppLaunch.waitForItsApp: Cra quits when no app opened (#2334).
+        if dict["appsAloneCheck"] != nil { quitIfOnlyForApps("no app opened after its launcher started Cra"); return true }
+        // appsAloneUnhide=1: Cra unhidden from outside, as Show All in another app's menu does (#2334); =regular: with macOS
+        // calling Cra a regular app then, as it can while Cra launches.
+        if let how = dict["appsAloneUnhide"] {
+            if how == "regular" { NSApp.setActivationPolicy(.regular) }
+            NSApp.unhide(nil)
+            return true
+        }
+        // appsAlone=<label>: the installed sites' apps open (their launchers running), whether a quit left Cra running
+        // for them, whether Cra is in the Dock, the browser windows on screen and the Little Windows (#2334).
+        if let label = dict["appsAlone"] {
+            let onScreen = Set((CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
+                .compactMap { $0[kCGWindowNumber as String] as? Int })
+            let shown = mainWindows.filter { $0.window.map { onScreen.contains($0.windowNumber) } ?? false }.count
+            let dock = NSApp.activationPolicy() == .regular ? "regular" : NSApp.activationPolicy() == .accessory ? "accessory" : "prohibited"
+            CraLog.note("apps alone \(label): launchers=\(InstalledAppLaunchers.shared.count) staying=\(stayingForApps ? 1 : 0) "
+                + "away=\(inMenuBar ? 1 : 0) heldBack=\(windowsHeldBack ? 1 : 0) dock=\(dock) browser shown=\(shown) of \(mainWindows.count) little=\(littleWindows.count)")
             return true
         }
         if dict["windows"] != nil {
@@ -1258,5 +1286,53 @@ extension AppDelegate {
                   (main.shell.layer?.isOpaque ?? false) ? 1 : 0, (w.contentView === main.shell) ? 1 : 0)
         }
         return false
+    }
+
+    /// Waits up to 30 s for a dialog to show, then clicks `button` in it. Timers in the common modes run inside a modal
+    /// question's loop too. First "next dialog <title>: dock=<policy> front=<no other app's window over it> key=<0|1>".
+    private static func clickNextDialog(_ button: String) {
+        let started = Date()
+        let poll = Timer(timeInterval: 0.25, repeats: true) { timer in
+            MainActor.assumeIsolated {
+                guard let dialog = AppDialog.presented, dialog.isShowing, let panel = dialog.window else {
+                    if Date().timeIntervalSince(started) > 30 { timer.invalidate(); CraLog.note("next dialog: none to click \(button) in") }
+                    return
+                }
+                timer.invalidate()
+                // Laid out and in place before the click.
+                later(0.5) {
+                    CraLog.note("next dialog \(dialog.title): dock=\(NSApp.activationPolicy() == .regular ? "regular" : "accessory") "
+                        + "front=\(isInFront(panel) ? 1 : 0) key=\(panel.isKeyWindow ? 1 : 0)")
+                    click(button, in: dialog, panel, triesLeft: 5)
+                }
+            }
+        }
+        RunLoop.main.add(poll, forMode: .common)
+    }
+
+    /// A button takes a click only in the window with the keyboard. A scenario's copy starts behind the other apps, so it
+    /// is clicked again while the scenario brings Cra forward (`app front`, a click on its Dock icon).
+    private static func click(_ button: String, in dialog: AppDialog, _ panel: NSWindow, triesLeft: Int) {
+        let clicked = DialogClick.post(button, in: panel)
+        later(1.5) {
+            if dialog.isShowing, clicked, triesLeft > 0 { return click(button, in: dialog, panel, triesLeft: triesLeft - 1) }
+            let answered = !dialog.isShowing
+            CraLog.note("next dialog \(dialog.title): \(button) \(answered ? "answered" : clicked ? "not answered" : "not found")")
+            if !answered, let cancel = dialog.actions.cancelIndex { dialog.select(cancel) }
+        }
+    }
+
+    private static func later(_ seconds: TimeInterval, _ run: @escaping @MainActor () -> Void) {
+        RunLoop.main.add(Timer(timeInterval: seconds, repeats: false) { _ in MainActor.assumeIsolated { run() } }, forMode: .common)
+    }
+
+    /// No other app's ordinary window lies over `window`.
+    private static func isInFront(_ window: NSWindow) -> Bool {
+        let above = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow], CGWindowID(window.windowNumber)) as? [[String: Any]] ?? []
+        return window.isVisible && !above.contains {
+            let bounds = ($0[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } ?? .zero
+            let mine = CGRect(x: window.frame.minX, y: (NSScreen.screens.first?.frame.maxY ?? 0) - window.frame.maxY, width: window.frame.width, height: window.frame.height)
+            return $0[kCGWindowLayer as String] as? Int == 0 && $0[kCGWindowOwnerPID as String] as? pid_t != getpid() && bounds.intersects(mine)
+        }
     }
 }

@@ -709,6 +709,8 @@ final class SparklesView: NSView {
     /// Position as a fraction of the view, size in points, delay in seconds.
     private static let stars: [(x: CGFloat, y: CGFloat, size: CGFloat, delay: CFTimeInterval)] = [
         (1.0, 0.2333, 8, 0), (0.06, 0.88, 2.5, 0.5), (0.42, 0.12, 2, 0.9), (0.62, 0.84, 1.8, 1.3), (0.24, 0.1, 1.6, 0.25)]
+    /// About half a minute; they start again when the card comes back on screen.
+    private static let twinkles: Float = 20
     private var layers: [CAShapeLayer] = []
     var color = NSColor.systemPurple { didSet { for l in layers { l.fillColor = color.cgColor } } }
 
@@ -764,7 +766,9 @@ final class SparklesView: NSView {
             group.animations = [scale, fade]
             group.duration = 1.6
             group.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            group.repeatCount = .infinity
+            // The card stays until it's closed, for hours on a Mac nobody touches: the stars come to rest.
+            group.repeatCount = Self.twinkles
+            group.preferredFrameRateRange = AmbientMotion.frameRate
             group.beginTime = now + s.delay
             group.fillMode = .backwards
             l.add(group, forKey: "twinkle")
