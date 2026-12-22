@@ -315,7 +315,7 @@ struct SettingsRoot: View {
         case .newTabs: NewTabsPage()
         case .views: LinksPane()
         case .containers: ContainersPage(actions: actions)
-        case .max: MaxPane()
+        case .max: MaxPane(nav: nav)
         case .agents: AgentsPane(actions: actions)
         case .about: SystemAboutPage(actions: actions)
         case .environment: SystemEnvironmentPage()

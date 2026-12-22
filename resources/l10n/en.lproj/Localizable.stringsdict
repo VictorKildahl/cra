@@ -245,5 +245,69 @@
 			<string>YEARS</string>
 		</dict>
 	</dict>
+	<key>%lld rings</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld ring</string>
+			<key>other</key>
+			<string>%lld rings</string>
+		</dict>
+	</dict>
+	<key>Cra just blocked %lld trackers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Cra just blocked %lld tracker</string>
+			<key>other</key>
+			<string>Cra just blocked %lld trackers</string>
+		</dict>
+	</dict>
+	<key>It opens as a new Easel in this space, with %lld items. Changes you make stay on this Mac.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>It opens as a new Easel in this space, with %lld item. Changes you make stay on this Mac.</string>
+			<key>other</key>
+			<string>It opens as a new Easel in this space, with %lld items. Changes you make stay on this Mac.</string>
+		</dict>
+	</dict>
+	<key>Read %lld web pages</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Read %lld web page</string>
+			<key>other</key>
+			<string>Read %lld web pages</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

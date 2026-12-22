@@ -25,9 +25,9 @@ struct AgentsPane: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(on ? L10n.tr("Agents can use Cra") : L10n.tr("Agents can’t use Cra yet")).font(.system(size: 17, weight: .semibold))
-                if server.status.hasPrefix(L10n.tr("Could not start")) {
-                    // The server's own words when it couldn't listen, as the switch row used to show them.
-                    Text(server.status).font(.system(size: 12)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                if let failure = server.listening.failure {
+                    // Why the server couldn't listen, as the switch row used to show it.
+                    Text(failure).font(.system(size: 12)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text(on ? ((allowed.isEmpty && !server.approvesAgents) ? L10n.tr("Pick your agent below, then ask it to do something in Cra.") : server.lastTool.isEmpty ? L10n.tr("Last tool: none yet") : L10n.tr("Last tool: \(server.lastTool)"))
                             : L10n.tr("Pick your agent below and Cra turns this on."))

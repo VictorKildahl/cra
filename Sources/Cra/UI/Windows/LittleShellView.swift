@@ -152,6 +152,8 @@ final class LittleShellView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    var debugPeekBar: PeekBarView? { toolbarHost as? PeekBarView }
+
     func setPeekBar(_ bar: PeekBarView) {
         toolbarHost.removeFromSuperview()
         toolbarHost = bar

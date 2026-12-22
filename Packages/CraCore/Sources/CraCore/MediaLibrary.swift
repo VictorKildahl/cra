@@ -154,6 +154,22 @@ public enum MediaLibrary {
             return (changed, nil)
         }
 
+        /// Something changed in the folders: what every page shows is read again, once each, also what the running walk
+        /// reads, which may have passed the new file already. The walk to start now, or nil when one runs or no page asks.
+        public mutating func foldersChanged() -> Request? {
+            for request in wanted.values where !queue.contains(request) { queue.append(request) }
+            guard scanning == nil, !queue.isEmpty else { return nil }
+            scanning = queue.removeFirst()
+            return scanning
+        }
+
+        /// What the pages on screen want read: their folders are the ones to watch.
+        public var requests: [Request] { Array(wanted.values) }
+
+        /// `owner`'s page is on something else than Media now: nothing is read or watched for it, and its files stay, to
+        /// show at once when it comes back.
+        public mutating func rest(_ owner: Owner) { wanted[owner] = nil }
+
         /// What `owner`'s last walk found, nil before its first.
         public func files(for owner: Owner) -> [File]? { results[owner] }
 

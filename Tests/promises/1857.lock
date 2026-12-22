@@ -1,4 +1,7 @@
 #1857  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::aSiteHasOneBoostOnAtATime  473108c116ed
-#1857  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::theFilterAsOneMatrixMatchesTheStylesheet  195421e8d00b
+#1857  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::theFilterAsOneMatrixMatchesTheStylesheet  4d5de7e2f6ed
+#1857  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::theSlidersNeverTakeThePageAway  85456317082d
+#1857  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::theSlidersUnderATintAreArcs  f5c218c3dda0
 #1857  Tests/Scenarios/boost-editor.scenario  f4ea8f9b33d1
+#1857  Tests/Scenarios/boost-sliders.scenario  817d764c333a
 #1857  Tests/Scenarios/boost-webkit-capture.scenario  03a6f2fbd88e

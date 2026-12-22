@@ -334,6 +334,18 @@ extension AppDelegate {
         if let label = dict["homePageScope"] { CraLog.note("home page scope \(label): \(main.homePage.debugScope)"); return true }
         if let p = dict["homePageScroll"], let points = Int32(p) { CraLog.note("home page scroll \(p): \(main.homePage.debugScroll(points))"); return true }
         if let text = dict["homePageType"] { main.homePage.onType?(text); return true }
+        // newTabPaste=<text>: ⌘T, then <text> pasted where the keys are in the same turn, as a ⌘V pressed right after it is
+        // handled when Cra is busy. Logs what had the keys and how long ⌘T took to come back.
+        if let text = dict["newTabPaste"] {
+            let began = CACurrentMediaTime()
+            main.openCommandBar(.newTab)
+            let ms = Int(((CACurrentMediaTime() - began) * 1000).rounded())
+            let holder = main.openCommandPanel?.isVisible == true ? main.openCommandPanel : main.window
+            let editor = holder?.firstResponder as? NSTextView
+            editor?.insertText(text, replacementRange: editor?.selectedRange() ?? NSRange(location: 0, length: 0))
+            CraLog.note("new tab paste \(text): keys=\(editor?.isFieldEditor == true ? "field" : "none") after \(ms) ms")
+            return true
+        }
         if let host = dict["homePageTile"] {
             guard let site = main.homePage.sites.first(where: { $0.host == host }) else { CraLog.note("home page tile \(host): none"); return true }
             main.openHomeSite(site, modifiers: dict["command"] == "1" ? .command : [])
@@ -675,6 +687,12 @@ extension AppDelegate {
             // A Peek drawn in the browser window (PeekInWindow.swift) is clicked there, at the same point of its card.
             let inCard = NSPoint(x: g[0], y: w.frame.height - g[1]), card = w, w = w.drawnIn
             let point = w === card ? inCard : w.convertPoint(fromScreen: NSPoint(x: card.frame.minX + inCard.x, y: card.frame.minY + inCard.y))
+            // sideButton=back|forward, swipe=1: that button, or the swipe Logi Options+ posts for it, through the event queue.
+            if let b = dict["sideButton"] {
+                TestGesture.sideButton(back: b == "back", swipe: dict["swipe"] == "1", at: point, in: w)
+                CraLog.note("side button \(b) at \(Int(g[0])),\(Int(g[1])): sent as \(dict["swipe"] == "1" ? "a swipe" : "a button")")
+                return true
+            }
             if let b = dict["button"], let button = ["back": MouseButtonSpaceSwitch.back, "forward": MouseButtonSpaceSwitch.forward][b] {
                 let taken = TestGesture.otherMouseUp(at: point, in: w).map { main.mouseButtonSwitchesSpace(button, $0) } ?? false
                 CraLog.note("mouse \(b) at \(Int(g[0])),\(Int(g[1])): \(taken ? "switched space" : "passed on")")

@@ -2,10 +2,11 @@ import AppKit
 import CoreText
 import SwiftUI
 
-/// Arc's space icons with no SF Symbol (planet, pizza, skull), drawn from the Ionicons font Arc draws them from (#944).
+/// Arc's space icons with no SF Symbol (planet, pizza, skull, shapes), drawn from the Ionicons font Arc draws them from (#944).
 /// A space stores the SF Symbol stand-in (ArcSpaceIcon.ioniconStandIns), which older Cra and the iPhone show.
 enum IoniconSpaceGlyph {
-    private static let characters = ["planet": "\u{f472}", "pizza": "\u{f46f}", "skull": "\u{f52c}"]
+    private static let characters = ["planet": "\u{f472}", "pizza": "\u{f46f}", "skull": "\u{f52c}",
+                                     "shapes": "\u{f517}"]
     /// Drawn and read on the main thread, as every space icon is.
     nonisolated(unsafe) private static var cache: [String: NSImage] = [:]
     nonisolated(unsafe) private static let cgFont: CGFont? = {

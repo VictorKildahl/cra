@@ -15,6 +15,10 @@ final class DownloadHistory {
 
     /// Quick Look thumbnails by path, made on demand.
     private(set) var thumbnails: [String: NSImage] = [:]
+    /// The pictures' paths, the oldest first. More than the list ever shows at once (200 downloads, the screenshots and the
+    /// Downloads folder's files): with fewer kept, a full list would let go of a picture it is showing and ask again.
+    @ObservationIgnored private var thumbnailOrder: [String] = []
+    private static let thumbnailLimit = 600
 
     @ObservationIgnored private let file = JSONStore<[Entry]>("downloads.json")
 
@@ -79,6 +83,9 @@ extension DownloadHistory {
 
     /// Running or paused: quitting would cancel it.
     var hasRunningDownloads: Bool { live.contains(where: \.running) }
+
+    /// An incognito window's: they end with its session, so putting the browser away for an open app cancels them (#2334).
+    var hasRunningIncognitoDownloads: Bool { live.contains { $0.incognito && $0.running } }
 
     /// The ring on the Library button: the running downloads' progress together (#272).
     func progress(incognito: Bool = false) -> Double? { DownloadList.progress(live.filter { $0.incognito == incognito }) }
@@ -256,6 +263,7 @@ extension DownloadHistory {
         guard let i = entries.lastIndex(where: { $0.path == old && (id == nil || $0.id == id) }) else { return }
         entries[i].path = new
         thumbnails[new] = thumbnails.removeValue(forKey: old)
+        if let k = thumbnailOrder.firstIndex(of: old) { thumbnailOrder[k] = new }
         file.save(DownloadList.saved(entries))
     }
 
@@ -295,6 +303,8 @@ extension DownloadHistory {
                 guard let self else { return }
                 self.loading.remove(path)
                 self.thumbnails[path] = image ?? NSWorkspace.shared.icon(forFile: path)
+                self.thumbnailOrder.append(path)
+                while self.thumbnailOrder.count > Self.thumbnailLimit { self.thumbnails[self.thumbnailOrder.removeFirst()] = nil }
             }
         }
     }

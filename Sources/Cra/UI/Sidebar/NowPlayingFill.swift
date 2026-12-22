@@ -129,11 +129,12 @@ final class NowPlayingFillView: NSView {
     /// The auto-hiding sidebar's material, made the first time the card is glass in its panel; under everything. Kept
     /// far larger than the card, which clips it, as the capture is (placeGround): sized with the card, it was resized on
     /// every frame of the open animation, and on macOS 27 an open card could keep a strip across its top without it,
-    /// the tab rows behind showing through (GitHub #1276).
+    /// the tab rows behind showing through (GitHub #1276). With the sidebar drawn in the browser window (#1927) it blurs
+    /// what that window draws under it: behind the window is the desktop, and the card took the wallpaper's colour (#2276).
     private func makeMaterial() -> NSVisualEffectView {
         if let material { return material }
         let m = NSVisualEffectView(frame: groundFrame)
-        m.blendingMode = .behindWindow
+        m.blendingMode = OverlayGround.material(drawnInWindow: FloatingSidebarController.inWindow).blending
         m.state = .active
         addSubview(m, positioned: .below, relativeTo: overlay)
         material = m
@@ -253,6 +254,12 @@ final class NowPlayingFillView: NSView {
         let cover = short.isEmpty ? "full" : short.joined(separator: ",") + "/\(size(bounds))"
         guard let material, !material.isHidden else { return cover + controlGlassReadout }
         return cover + " material=\(size(material.frame))" + controlGlassReadout
+    }
+
+    /// cra://debug: " blurs=within" or " blurs=behind" while the card stands on the floating sidebar's material (#2276).
+    var blursReadout: String {
+        guard let material, !material.isHidden else { return "" }
+        return " blurs=\(material.groundReadout)"
     }
 
     /// The glass overlay's size while shown, e.g. "612x833", or nil while hidden.

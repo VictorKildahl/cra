@@ -13,7 +13,7 @@ struct AgentTabEntry {
 final class MCPServer {
     private(set) var enabled = false
 
-    private(set) var status = "Off"
+    private(set) var listening = LocalAgentsListener.off
 
     private(set) var lastTool = ""
 
@@ -465,10 +465,10 @@ extension MCPServer {
             source.setCancelHandler { close(fd) }
             listener = source
             enabled = true
-            status = "On — local access to your tabs and signed-in sessions"
+            listening = .listening
             source.resume()
         } catch {
-            status = "Could not start: \(error.localizedDescription)"
+            listening = .failed(reason: error.localizedDescription)
             CraLog.note("mcp: could not start: \(error.localizedDescription)")
         }
     }
@@ -476,7 +476,7 @@ extension MCPServer {
     func stop() {
         generation = UUID()
         enabled = false
-        status = "Off"
+        listening = .off
         endpoint?.stop()
         endpoint = nil
         listener?.cancel()

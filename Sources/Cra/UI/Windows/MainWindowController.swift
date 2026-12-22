@@ -53,6 +53,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The frames a Library settle has drawn so far.
     var librarySettleFrames = 0
     var librarySettleLink: CADisplayLink?
+    /// The window's notification observers, removed when it goes.
+    let observers = ObserverBag()
     /// Frames of the Library's slide on which the space pages' mask was still easing after the column (#717).
     var libraryMaskTrailFrames = 0
     /// Shows the lists' overlay knob again once a swipe's scroller flash has faded.
@@ -115,11 +117,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var homeIntroSeen: Set<String> = []
     /// Set while the home page's own box or a key opens its search (not ⌘T).
     var homeSearchFromPage = false
-    /// What a ⌘T with New tab opens ▸ Home Page still has to do once its New Tab's bar is open a turn later (⌥⌘G's
-    /// ChatGPT scope, cra://commandbar's query).
-    var afterHomeTabBar: (() -> Void)?
-    /// Set from openHomeTab until its New Tab's bar opens, the turn after: only then does what's asked of the bar wait.
-    var homeTabBarPending = false
     /// The home page just came in (Cra's first window, a window whose last tab closed): its search opens on the box, caret
     /// blinking, once the window is the one in use (startHomeSearch).
     var homeSearchWaits = false
@@ -520,11 +517,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         shell.onAnimatePaneFrames = { [weak self] frames, d, timing in self?.animatePageWindows(to: frames, duration: d, timing: timing) }
         // A Peek keeps to the page area while the sidebar slides in or out under it (#402).
         shell.onSidebarSlideFrame = { [weak self] in self?.peeks.filter { !$0.isParked }.forEach { $0.repositionPeek() } }
-        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        observers.observe(NSApplication.didBecomeActiveNotification) { [weak self] _ in
             MainActor.assumeIsolated { self?.commandBarCraCameBack() }
             Task { @MainActor in self?.refreshMaterialActive(); self?.sidebarUI.appActive = true }
         }
-        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        observers.observe(NSApplication.didResignActiveNotification) { [weak self] _ in
             MainActor.assumeIsolated { self?.commandBarCraLeft() }
             Task { @MainActor in
                 self?.refreshMaterialActive()
@@ -544,7 +541,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // However the window is ordered (in front, out, put away, AppleScript's visible), its drawn shadow goes with it,
         // as it is no longer attached to it (#1693).
         (window as? CraWindow)?.onOrdered = { [weak self] in self?.drawnShadow?.place() }
-        NotificationCenter.default.addObserver(forName: DownloadHistory.hidRow, object: nil, queue: .main) { [weak self] note in
+        observers.observe(DownloadHistory.hidRow) { [weak self] note in
             guard let row = note.object as? DownloadHistory.Listed else { return }
             MainActor.assumeIsolated { self?.takeBinIfHidden(row) }
         }
@@ -552,7 +549,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didBecomeMainNotification,
                      NSWindow.didResignMainNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
                      ExtensionPopupWindow.shownChanged] {
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            observers.observe(name) { [weak self] _ in
                 MainActor.assumeIsolated { self?.refreshMaterialActive() }
             }
         }
@@ -2181,6 +2178,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// For scenarios (#1917): the import window, and its browser step's cards in order.
     var debugImportWindow: NSWindow? { importWindow?.window }
     func debugImportList() -> String { importWindow?.debugShowSources() ?? "no import window" }
+    func debugImportPreview(_ action: String) -> String { importWindow?.debugPreview(action) ?? "no import window" }
+    func debugImportPrivacy() -> String { importWindow?.debugShowPrivacy() ?? "no import window" }
     func debugImportDefaultBrowserStep(_ action: String) -> String { importWindow?.debugDefaultBrowserStep(action) ?? "no import window" }
 
     /// The first launch's intro over the onboarding cover, while it plays (#1877).

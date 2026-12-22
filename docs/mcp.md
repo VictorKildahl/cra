@@ -451,7 +451,7 @@ optional `setting` names the `mcp.json` switch (`allowsScripts` or `allowsHistor
 tool on; optional `reason` names `handed_off` or `handoff_terminal` for handoff refusals, or
 `reclaimed_idle`, `reclaimed_memory_pressure`, or `reclaimed_runaway` when a windowless tab was
 reclaimed: after 30 minutes idle, after 5 minutes idle under macOS memory pressure when Settings'
-"Force tabs out of memory when the Mac is short of memory" is enabled, or when its renderer process
+"Free memory when the Mac runs short" is set to "Running low", or when its renderer process
 exclusively crossed the 8 GB runaway limit (tabs with active tool calls, `page_batch`, handoffs, or
 in-flight transfers are protected). Error
 payloads never echo page text, selectors, URLs, or secrets. Clients offering

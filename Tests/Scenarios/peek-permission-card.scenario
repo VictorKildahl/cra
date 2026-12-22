@@ -1,0 +1,74 @@
+# promise: web-peek-permission-card
+# A Peek's permission card goes with its Peek (X DM, 22 Dec 2026: "neither option removes it and it persists in the
+# window across spaces", Gmail and Teams). Since a Peek is drawn in the browser window (#1927) its card hangs on the
+# browser window, and nothing took it down with the Peek: closed or expanded, the card stayed over every tab and space
+# with nobody behind its buttons. Now a Peek waiting behind another tab takes its card with it and asks again when it is
+# back, an expanded one asks in its tab, a closed one asks nothing more and blocks nothing, and a page that reloads
+# takes its card down.
+budget rss=1000 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+
+cra://open?url=${PAGE}?n=hub
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/pinTab
+wait 0.5
+
+# Closed with its card up: the card goes, and the site isn't blocked for it.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=closed'))","userGesture":true}
+wait 2
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(Notification.requestPermission(),'asked')","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"asked"
+wait 1
+cra://debug?permissionCard=1&label=asked
+expect-log permission card: http://127\.0\.0\.1:[0-9]+/? wants to show notifications \(232x[0-9]+ at 12,12 on the page; key window unchanged\)
+expect-log permission card panels asked: 1$
+cra://action/closeLittleWindows
+wait 1.5
+cra://debug?permissionCard=1&label=closed
+expect-log permission card: none
+expect-log permission card panels closed: 0$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"navigator.permissions.query({name:'notifications'}).then(p=>'closed: '+p.state)","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"closed: prompt"
+
+# Reloaded with its card up: Chromium dropped the request, and the card goes with it.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=kept'))","userGesture":true}
+wait 2
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(Notification.requestPermission(),'asked again')","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"asked again"
+wait 1
+cra://debug?permissionCard=1&label=reloading
+expect-log permission card panels reloading: 1$
+cra://debug?target=little&cdp=Page.reload
+expect-log permission: 127\.0\.0\.1 notifications: withdrawn by the page
+wait 1
+until-log cra://debug?permissionCard=1&label=reloaded permission card panels reloaded: 0$
+
+# Another tab in front: the card waits with its Peek, and is back with it.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(Notification.requestPermission().then(a=>document.title='answer '+a),'asked third')","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"asked third"
+wait 1
+cra://open?url=${PAGE}?n=other
+expect-log permission: 127\.0\.0\.1 wants notifications → waits for its tab again
+wait 1
+until-log cra://debug?permissionCard=1&label=parked permission card panels parked: 0$
+cra://action/previousTab
+expect-log permission: 127\.0\.0\.1 wants notifications → asks now
+wait 1
+until-log cra://debug?permissionCard=1&label=back permission card panels back: 1$
+expect-log permission card: http://127\.0\.0\.1:[0-9]+/? wants to show notifications \(232x[0-9]+ at 12,12 on the page
+
+# Expanded: its tab asks, from the address field, and Allow answers the page.
+cra://debug?peekExpand=plain
+expect-log permission popover: Allow 127\.0\.0\.1:[0-9]+ to show notifications\?$
+wait 1
+cra://debug?permissionCard=Allow&label=expanded
+expect-log permission card: popover: .*; pressed Allow
+expect-log permission card panels expanded: 0$
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'expanded: '+location.search+' '+document.title"}
+expect-log Cra cdp Runtime.evaluate .*"value":"expanded: \?n=kept answer granted"
+cra://debug?permissionCard=1
+expect-log permission card: none
+reject-log fault:

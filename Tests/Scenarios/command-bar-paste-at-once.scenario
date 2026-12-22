@@ -1,0 +1,14 @@
+# Arc's ⌘T bar takes the keys at once too: a ⌘V handled in the same turn as ⌘T goes in its field and stays there
+# (home-page-paste-at-once has the New Tab page's search, Victor, 22 Dec 2026). commandBarEdit types a letter after it and reads
+# the field, so a paste wiped by the bar's own opening text shows.
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "newTabOpens": "commandBar"}
+cra://debug?windowSize=1280x800
+wait 1
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?newTabPaste=first.example
+expect-log new tab paste first\.example: keys=field
+wait 1
+cra://debug?commandBarEdit=x
+expect-log command bar edit: query="first\.examplex" field="first\.examplex

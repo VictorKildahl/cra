@@ -75,7 +75,7 @@ enum TestGesture {
     /// Within a microsecond: the queue hands the event back on the window server's nanosecond clock.
     static func posted(_ event: NSEvent) -> Bool { postedPresses.contains { abs($0 - event.timestamp) < 1e-6 } }
 
-    private static func post(_ e: NSEvent) {
+    static func post(_ e: NSEvent) {
         if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(e.type) {
             postedPresses.append(e.timestamp)
             if postedPresses.count > 16 { postedPresses.removeFirst() }

@@ -14,14 +14,10 @@ extension MainWindowController {
     /// (#663); ⌘L and the rest keep the centred bar.
     /// Arc's ⌥⌘G (gptMessage, #828): the ⌘T bar scoped to ChatGPT, or the plain bar with the switch off.
     func newChatGPTMessage() {
-        let scope = { [weak self] in
-            guard let self, self.commandBar.isOpen,
-                  ChatGPTCommandBar.newMessage(enabled: self.store.settings.chatGPTInCommandBar) == .scopedToChatGPT else { return }
-            self.commandBar.openScoped(to: ChatGPTCommandBar.site)
-        }
         openCommandBar(.newTab)
-        // With New tab opens ▸ Home Page the bar opens on the New Tab's box a turn later: scoped then.
-        if homeTabBarPending { afterHomeTabBar = scope } else { scope() }
+        guard commandBar.isOpen,
+              ChatGPTCommandBar.newMessage(enabled: store.settings.chatGPTInCommandBar) == .scopedToChatGPT else { return }
+        commandBar.openScoped(to: ChatGPTCommandBar.site)
     }
 
     /// `group`: the group whose + row opened the bar (Open folders on cards); its new tab goes at the group's end.
@@ -123,6 +119,7 @@ extension MainWindowController {
         if !HitchMonitor.background { NSApp.activate(ignoringOtherApps: true) }
         // Key immediately (typing never waits); CommandBarView fades itself in.
         commandPanel.makeKeyAndOrderFront(nil)
+        commandHost.takeKeys()
         observeCommandBar()
     }
 
@@ -279,6 +276,11 @@ extension MainWindowController {
         let query = commandBar.query
         // address: what opens is an address entered, not a search; counted for the completion (#667).
         func open(_ url: String, address: Bool = false) {
+            // cra://design is Cra's own page, the design system's gallery, in a window of its own (no tab).
+            if DesignGallery.isGallery(url) {
+                DesignGalleryWindow.shared.show()
+                return
+            }
             var url = url, entered = address
             // Another app's address opens that app, with no tab (#604).
             switch AppLinkPrompt.openTyped(url) {

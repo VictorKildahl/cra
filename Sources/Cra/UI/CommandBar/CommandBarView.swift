@@ -315,6 +315,9 @@ final class CommandBarView: NSView {
         sync()
     }
 
+    /// The panel is on screen: its field takes the keys now (CommandTextField.takeKeys).
+    func takeKeys() { text.takeKeys() }
+
     private func scheduleSync() {
         observation.schedule { [weak self] in self?.sync() }
     }

@@ -3,6 +3,7 @@
 # as the window shows it, not a phone-width shot. It starts on the site's colour (the toolbar's, #1F6FEB here) with
 # the watermark on; the slider picks a colour, the switch drops the watermark, and its button copies Arc's
 # 5088 px wide framed image and closes it. The choices stay for the next time.
+# The colour is read from a capture: its red is 31 on an sRGB screen and 32 on a Display P3 one.
 budget rss=700 stalls50=10
 cra://debug?windowSize=1280x800
 cra://open?url=${ORIGIN}/portrait-capture.html
@@ -11,7 +12,7 @@ wait 2
 cra://action/capturePortrait
 wait 1.5
 cra://debug?portraitCapture=open
-expect-log portrait capture open: shown=1 background=website position=0\.50 watermark=1 site=31/111/235 wallpaper=[01] image=5088x[0-9]+
+expect-log portrait capture open: shown=1 background=website position=0\.50 watermark=1 site=3[12]/111/235 wallpaper=[01] image=5088x[0-9]+
 cra://debug?portraitCapturePick=color:0.25
 cra://debug?portraitCapture=color
 expect-log portrait capture color: shown=1 background=color position=0\.25 watermark=1

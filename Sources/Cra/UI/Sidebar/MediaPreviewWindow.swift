@@ -88,7 +88,9 @@ private final class MediaPreviewOverlay: NSWindow {
         root.layoutSubtreeIfNeeded()
         parent.addChildWindow(self, ordered: .above)
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard let self, !self.closing, e.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return e }
+            guard let self, !self.closing else { return e }
+            if Self.copyKey.matches(e) { self.copyFile(); return nil }
+            guard e.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return e }
             return self.handle(e) ? nil : e
         }
         let reduce = ReduceMotion.isOn
@@ -212,6 +214,14 @@ private final class MediaPreviewOverlay: NSWindow {
         let url = URL(fileURLWithPath: files[index].path)
         NSWorkspace.shared.open(url)
         close(animated: true)
+    }
+
+    /// ⌘C copies what the preview shows, as its menu's Copy Image does. It went to the page behind the preview.
+    private static let copyKey = Shortcut("c", .command)
+
+    private func copyFile() {
+        FileCopy.put(URL(fileURLWithPath: files[index].path), on: AppDelegate.pasteboard)
+        CraLog.note("media preview copies its file")
     }
 
     /// The ⋯ menu: Arc's media menu (the tile's right-click), CraCore MediaLibrary.Action.

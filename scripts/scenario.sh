@@ -42,6 +42,8 @@
 #   until-log <cra://…>… <regex>  sends those commands (no spaces in them) every half second until a line logged since
 #                               matches, as for expect-log, for 30 s: a readout of work that takes longer on a slow Mac
 #   reject-log <regex>          no such line logged so far
+#   expect-exit <regex>         Cra quits by itself within 20 s, having logged such a line (the last line: nothing can
+#                               follow it), as it does once the last app it stayed for closes (#2334)
 #   snapshot <View[,n]> <name>  the nth visible view of that class drawn to PNG and compared with
 #                               Tests/Snapshots/<name>.png (CRA_SNAPSHOT_RECORD=1 records it)
 #   fresh                       no seeded settings: onboarding shows, as on a new Mac
@@ -71,6 +73,7 @@
 #                               the browser window: Slack beside it, the app the user was in over it (bystander) (#659)
 #   cover front                 the same app, its window over the browser window and right above the front one of Cra's
 #                               windows, so every one of them is behind it (Settings too, #1411)
+#   cover app                   the same app, its window over the open installed site's app's (its launcher's, #2334)
 #   cover link                  that app, once in front, brings Cra forward, as for a link clicked in it (#607)
 #   bystander                   a second app's window over the browser window, as `cover`, that nothing brings forward:
 #                               the app in use on the browser window's display while a link comes from Slack (#659)
@@ -100,6 +103,8 @@
 #   click toolbar-button <key>  click the focused toolbar button, or append move to hover it (#1295)
 #   click content-empty         a real click the same way on the middle of the content area beside the sidebar, which
 #                               shows nothing when the space has no tab open (#2278)
+#   click elsewhere-page        a real click the same way on the middle of the page a window shows dimmed because another
+#                               window has it; cra://debug?windowsSideBySide=1 first, so nothing covers it (#2290)
 #   click sidebar-empty         a real click the same way on the docked sidebar's empty space, under its rows (#722)
 #   click sidebar-sliders       a real click the same way on the sidebar address field's Site Control Center button (#1514)
 #   click new-tab-row           a real click the same way on the middle of the sidebar's New Tab row, in the floating sidebar too
@@ -748,6 +753,7 @@ sleep 2
 [ -n "$LAUNCH_SLOT" ] && rmdir "$LAUNCH_SLOT" 2>/dev/null; LAUNCH_SLOT=""
 
 PACE=0.2
+EXPECTED_EXIT=""
 RSS_BUDGET=1500 MAXSTALL=1500 STALLS50=10 STALLS16='' LAUNCHSTALL=1000 PERFCPU=0.1
 BASELINE=""
 
@@ -760,7 +766,9 @@ while IFS= read -r raw || [ -n "$raw" ]; do
   line="$(scenario_line "$raw")" || continue
   line="$(expand "$line")"
   [ -z "$line" ] && continue
-  alive || { problem "Cra exited during: $line"; break; }
+  [ -n "$EXPECTED_EXIT" ] && { problem "a line after expect-exit: $line"; break; }
+  # Cra may have quit already, between this line and the one before it, where expect-exit waits for that (it looks for a crash).
+  [ "${line%% *}" = expect-exit ] || alive || { problem "Cra exited during: $line"; break; }
   read -r -a words <<< "$line"
   set -- "${words[@]}"
   case "$1" in
@@ -831,6 +839,17 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         done
       done
       [ -n "$found" ] || problem "no log line matching: $re (after ${cmds[*]} every half second for 30 s)" ;;
+    expect-exit)
+      shift; re="$*"
+      [ -n "$re" ] || { problem "expect-exit: give the line Cra logs as it decides to quit"; break; }
+      for _ in $(seq 1 400); do alive || break; sleep 0.05; done
+      grep -Eq "$re" "$DATA"/cra*.log "$OUT/stdout.log" 2>/dev/null || problem "no log line matching: $re"
+      if alive; then problem "Cra did not quit by itself within 20 s"; else EXPECTED_EXIT=1; echo "  Cra quit by itself"; fi
+      # Its helpers (the network service writing its cache) end a moment later, before the data folder is removed.
+      for _ in $(seq 1 200); do pgrep -f -- "$DATA" >/dev/null || break; sleep 0.05; done
+      # A crash is no quit. A relaunched Cra isn't this shell's child, so its signal shows only as Crashpad's dump. Chrome's
+      # shutdown watchdog writes one too, for a quit that took over 10 s on a loaded Mac, and says so.
+      [ -z "$(find "$DATA" -name '*.dmp' -print -quit 2>/dev/null)" ] || grep -q "Teardown watchdog expired" "$OUT/stdout.log" || problem "Cra crashed instead of quitting (a minidump in its data folder)" ;;
     reject-log)
       shift; re="$*"
       ! grep -Eq "$re" "$DATA"/cra*.log "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" 2>/dev/null || problem "a log line matching: $re" ;;
@@ -873,6 +892,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       else
         if [ "${2:-}" = "at" ]; then "$OUT/cover" "$PID" "$3" >"$OUT/cover.log" 2>&1 & COVER=$!
         elif [ "${2:-}" = "front" ]; then "$OUT/cover" "$PID" front >"$OUT/cover.log" 2>&1 & COVER=$!
+        elif [ "${2:-}" = "app" ]; then "$OUT/cover" "$(pgrep -f "$(basename "$DATA")/home/Applications/.*app_mode_loader" | head -1)" >"$OUT/cover.log" 2>&1 & COVER=$!
         else "$OUT/cover" "$PID" >"$OUT/cover.log" 2>&1 & COVER=$!; fi
         for _ in $(seq 1 50); do grep -q '^covering' "$OUT/cover.log" && break; sleep 0.2; done
         if grep -q '^covering' "$OUT/cover.log"; then
@@ -940,6 +960,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         toolbar-empty) ask="toolbarDoubleClick=point"; mark="toolbar empty point:" ;;
         page-top) ask="pageTop=point"; mark="page top point:" ;;
         content-empty) ask="contentEmpty=point"; mark="content empty point:" ;;
+        elsewhere-page) ask="elsewherePage=point"; mark="elsewhere page point:" ;;
         screen-top) ask="screenTop=point"; mark="screen top point:" ;;
         sidebar-empty) ask="sidebarEmpty=point"; mark="sidebar empty point:" ;;
         sidebar-sliders) ask="sidebarSliders=point"; mark="sidebar sliders point:" ;;
@@ -1157,7 +1178,7 @@ if alive; then
   total=$(( rss + $(ps -o rss= -p "$(pgrep -P "$PID" | paste -sd, -)" 2>/dev/null | awk '{s+=$1} END {print s+0}') ))
   echo "  memory: Cra $((rss / 1024)) MB, with helpers $((total / 1024)) MB (budget $RSS_BUDGET MB for Cra)"
   [ $((rss / 1024)) -le "$RSS_BUDGET" ] || budget_problem "Cra uses $((rss / 1024)) MB, budget $RSS_BUDGET MB"
-else
+elif [ -z "$EXPECTED_EXIT" ]; then
   problem "Cra is not running at the end"
 fi
 # Start-up, then what counts from the first command (scenario-stalls.sh).

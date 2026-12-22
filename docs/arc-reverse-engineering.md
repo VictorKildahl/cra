@@ -3017,6 +3017,10 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
   icon starts 35 pt above the window midpoint and the title starts 32 pt below it. The icon matches the
   regular 48 pt `arrow.down.circle`. The two description lines start 60 and 77 pt below the midpoint.
   At 1x and 2x its fully covered pixels are about 25 % of the way from the dark background to white.
+- [S, Arc 1.178.2, 22 Dec 2026] Arc's Media page follows its folders: `HomeButton.MediaPage` has a `MediaObservationID`,
+  and `FileQueryClient` a `FileMonitor` on a vnode dispatch source (`OS_dispatch_source_vnode`). Cra: `FolderWatch`, the
+  same kind of source on each folder the page shows, while it shows.
+  [U] Which file types Arc's Media page takes, and what its Copy Image puts on the clipboard.
 - [O recording at 2x, Arc 1.177, 18 Dec 2026] Hovering a Media tile grows it about its centre. On a wide video,
   the rim grows from 114 to 120 pt and the backing lightens from about 4% to 13% of white ink. Both settle
   in about a tenth of a second and return when the pointer leaves.
@@ -3075,10 +3079,14 @@ GitHub issue #4: opening in window B a tab that window A shows left A with no ta
   `ContentPlaceholderClient` (registerPlaceholder, placeholderSnapshots; `Placeholder` has data and sidebarItemID),
   `ContentSnapshotClient`, `BlurredItemContent` (item, image, colorScheme), `BlurredSnapshotView`, a
   "BlurredBackground" colour asset.
-- [U] not observed live (two Arc windows need keyboard focus): the blur radius, whether text sits on the
+- [O] Arc 1.178.2, live 22 Dec 2026 (GitHub #2290): no blur, no text, no card. The window without the page shows its last
+  picture sharp at 0.6 over the backdrop, its bar dimmed, the address cut to the host and the extension buttons gone.
+  One click anywhere in it brings the page back within 0.2 s; that click only does that (a link under it is not
+  followed, the second click follows it). Another window size letterboxes the picture on dark grey.
+- [U] 1.170, not observed live: the blur radius, whether text sits on the
   placeholder, and exactly when the untargeted reparent fires.
 - Cra: both windows keep the tab selected (SidebarStore no longer clears the other window's selection). The window
-  in use holds the page; another window that has the tab open shows a blurred copy of its last snapshot
+  in use holds the page; another window that has the tab open shows a dimmed picture of it, as Arc does (#2290)
   (`PaneCardView.elsewhereSnapshot`, the tab switcher's thumbnail) and takes the page back when it becomes key or
   main. Windows restored at launch leave the page to the window in use, else the first one. Verified on a renamed
   test bundle with two windows on the same tab: page and blur swap each time the other window becomes main.
@@ -5398,6 +5406,15 @@ instead of the AppKit `FindInPageView`. Tags as above; [B?] read off disassembly
   on average, 8 at most, away from the middle; every saturated colour of one lightness becomes one colour.
   A handle dropped exactly in the middle still halves saturation and picks a hue in Arc; Cra's middle is no tint.
   `Boost.tint` (CraCore) holds it, `cc::ColorFilter::MakeCraColorize` (cra-boost-tint.patch) draws it.
+- [O live] The three sliders (#1857, 22 Dec 2026, Arc 1.178.2, Victor's Arc, a page of 48 known colours, each slider
+  stepped by 10 through AX, read in sRGB): they run 0–100 with 50 in the middle and are part of the same formula, within
+  1/255. With T = strength^1.2 (ps = T/2 above), c, b, s the sliders as 0–1:
+  lightness 0.4·T·(1 − c) + 0.4·(b − 0.5) + (1 − 0.6·T·(1 − c))·l, saturation T·(1 − s) + s·(the colour's own), hue as above.
+  With the handle at rest (T ≈ 0.70) black…white is 0.14…0.93 of lightness in the middle; 0.28…0.86 at contrast 0 and
+  0…1 at 100; 0…0.73 at brightness 0 and 0.34…1 at 100. Original Saturation 0 gives every colour the handle's saturation,
+  100 leaves the page's own (greys stay grey). So no slider takes the page to black or to one grey.
+  Moving a slider on a new Boost also turns the tint on, at the resting handle (red, 40 pt out): Cra's page keeps the
+  site's own hues until the handle is moved, with the sliders reaching as far (contrast ×0.73…1.27, brightness ×0.8…1.2).
 - [O live] The small Boost handle (#478): in Arc either dot can be dragged
   on its own and both change the page; Cra's small dot only followed the big one. Arc's model names the
   small handle's place `secondaryHueOffset`, so Cra stores `Boost.darkHue` (turns clockwise from the big handle,
@@ -5701,6 +5718,13 @@ Read from the arm64 slice's Swift field metadata (`__swift5_fieldmd`, case and f
   pinned tab with a referrer and no history keeps Go back disabled, and pressing it does nothing. The mouse's back
   button (a synthetic button-3 event over the page) did nothing on a referrer tab with no history, Go back
   enabled: it stays the page's own history.
+- [O live] The same in Arc 1.178.2, 22 Dec 2026, Victor's Arc, asked again after a report on Discord that the button
+  closes the tab. HID events over the page, each tried first on a page with history, where it went back: button 3,
+  and the swipe event Logi Options+ posts for its own Back (gesture 29, subtype 16, direction 4). On a tab a
+  target=_blank link opened, Go back enabled, both left the tab open and in front.
+- [O disasm] 1.178.2: the swipe event reaches `WebContentsHostView swipeWithEvent:` (ArcCore 0x487c210), which goes
+  to Chrome's own GoBack (0x84c17ac) and not to `WillExternallyNavigate`. That GoBack can close a tab to its opener
+  (Chrome's BackToOpener), which the live test shows doesn't happen in Arc.
 - Cra: `BackToReferrer` (CraCore) decides history / close / nothing (pinned tabs and split panes: history only);
   `TabData.referrerID` is saved, set by `BrowserManager.openLinkTab` and popup tabs. `PageHistory` (CraCore) +
   `PageHistoryStore` keep each tab's list in PageHistory/<tab id>.json: Chromium's serialized navigations from
@@ -6199,6 +6223,9 @@ link, toolbar hidden with ⇧⌘D), a Little Arc's link icon and the developer b
   layout and colours. A tab switch takes it down unanswered and it asks again when the tab is back
   (`PermissionAsk.stepsAside`). Cra keeps its own question ("<origin> wants to …", locked by #137 and #286).
   `cra://debug?permissionCard[=<button>]`, scenario permission-card.
+  In a Little Window and a Peek the card is up only while the page is in sight, and a Peek that expands asks in its
+  tab (`LittleWindowController+Permissions`): drawn in the browser window (#1927), a Peek left its card behind over
+  every tab and space. Scenario peek-permission-card.
 
 ## Instant Links (Arc 1.172.2, 12 Nov 2026, live with Max on + binary)
 

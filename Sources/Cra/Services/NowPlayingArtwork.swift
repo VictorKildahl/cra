@@ -41,7 +41,7 @@ final class NowPlayingArtwork {
         switch route {
         case .decode: return finish(url, Self.decodeDataURL(url))
         case .none:
-            failed.insert(url)
+            noteFailed(url)
             return
         case .pageNetwork, .direct: break
         }
@@ -58,9 +58,16 @@ final class NowPlayingArtwork {
         }
     }
 
+    /// Not asked for again while it's remembered. A page's data: picture is its own address, megabytes of it, and a day of
+    /// music brings many.
+    private func noteFailed(_ url: String) {
+        if failed.count >= 50 { failed.removeAll() }
+        failed.insert(url)
+    }
+
     private func finish(_ url: String, _ data: Data?) {
         guard let data, let image = NSImage(data: data), image.isValid, image.size.width > 0 else {
-            failed.insert(url)
+            noteFailed(url)
             return
         }
         pictures[url] = Picture(image: image)

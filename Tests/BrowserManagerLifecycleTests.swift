@@ -531,6 +531,7 @@ enum BrowserManagerLifecycleTests {
         await failedPageSleepsWithoutItsErrorTitleCase()
         pageHistoryUnchangedCase()
         pageHistoryForgetCase()
+        await pageHistoryClosedCase()
         reclaimMemoryNowCancelsDelayedReclaimCase()
         await discardedPageLoadCase()
         await discardedPageColoursCase()
@@ -544,6 +545,7 @@ enum BrowserManagerLifecycleTests {
         await suspendedMediaSleepsCase()
         await sweepThatClosesNothingCase()
         devToolsCase()
+        undockedDevToolsWindowCase()
         devToolsFrontendCase()
         devToolsPickerKeysCase()
         extensionTabActivationCase()
@@ -582,6 +584,8 @@ enum BrowserManagerLifecycleTests {
         await playerPausesOutsideDocumentCase()
         await islandHidesOutsideDocumentTimeCase()
         frameLoadKeepsReadingCase()
+        await subframeDuringToolbarReadCase()
+        await frameLoadReadsAskOnPageAgainCase()
         captureAfterAGonePageCase()
         failedReadingReadsAgainCase()
         uncommittedLoadSkipsCapturesCase()
@@ -3291,6 +3295,36 @@ enum BrowserManagerLifecycleTests {
         expect(pages.load(id) == nil, "the tab has no list to open with")
     }
 
+    /// A closed tab's back and forward list leaves memory once it is on disk (one stayed for every tab of the session),
+    /// and is read back when the tab opens again (⇧⌘T), also before it was written.
+    @MainActor
+    private static func pageHistoryClosedCase() async {
+        let id = UUID()
+        let file = AppPaths.file("\(PageHistoryStore.folder)/\(id.uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file); try? FileManager.default.removeItem(at: file.appendingPathExtension("bak")) }
+        func written() async {
+            waitForPersistenceWrites()
+            await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        }
+        let pages = PageHistoryStore()
+        var history = PageHistory(engine: .chromium, url: "https://example.test/closed", state: Data("list".utf8), savedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        pages.save(history, for: id)
+        pages.closed(id)
+        expect(pages.load(id)?.state == history.state, "opened again before the write, the tab has its list")
+        await written()
+        expect(pages.held == 0, "written, it isn't kept in memory (\(pages.held) held)")
+        expect(pages.load(id)?.state == history.state, "opened again later, the list comes from its file")
+        // Closed, opened and browsed on before the write is done: the new save isn't dropped.
+        pages.closed(id)
+        history.index = 1
+        pages.save(history, for: id)
+        await written()
+        expect(pages.held == 1 && pages.load(id)?.index == 1, "a tab opened again meanwhile keeps its new list")
+        pages.closed(id)
+        await written()
+        expect(pages.held == 0 && pages.load(id)?.index == 1, "which is written when it closes")
+    }
+
     @MainActor
     private static func reclaimMemoryNowCancelsDelayedReclaimCase() {
         let clock = ManualScheduler()
@@ -3795,6 +3829,20 @@ enum BrowserManagerLifecycleTests {
         manager.browser(rt.browser, didChangeTranslateState: "{}")
         expect(rt.translation?.offersTranslation == true, "a page with no translate client's empty state changes nothing")
         manager.closeAll()
+    }
+
+    /// Developer Tools' own shortcut typed in undocked DevTools closes them (#2414): their window is known as DevTools'.
+    // promise: #2414
+    @MainActor
+    private static func undockedDevToolsWindowCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let id = store.createTab(url: "https://example.test/undocked").id
+        manager.show(id, focus: false)
+        let undocked = NSWindow(), other = NSWindow()
+        expect(!manager.isDevToolsWindow(undocked), "a tab without DevTools has no DevTools window")
+        manager.runtime(for: id)!.browser.devToolsWindow = undocked
+        expect(manager.isDevToolsWindow(undocked) && !manager.isDevToolsWindow(other), "only the window its DevTools are in")
     }
 
     /// ⌥⌘I pressed again while Chromium is still closing DevTools opens them once they are gone,
@@ -5553,6 +5601,80 @@ enum BrowserManagerLifecycleTests {
         rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
         expect(rt.toolbarReadLoad != rt.browser.navigationStarts, "the last page's colour isn't the new page's")
         manager.closeAll()
+    }
+
+    @MainActor
+    private static func subframeDuringToolbarReadCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        let id = store.createTab(url: "https://example.test/speedometer").id
+        let rt = manager.ensureRuntime(for: id)!
+        func captures() -> Int { rt.browser.replies.filter { $0.method == "Page.captureScreenshot" }.count }
+
+        manager.show(id, focus: false)
+        rt.browser.setLoading(true)
+        rt.browser.setLoading(false)
+        rt.snapshotWork?.cancel()
+        expect(captures() == 1, "main page load ends and starts toolbar read")
+
+        // A child iframe starts loading while the toolbar screenshot is still in flight.
+        rt.browser.setFrameLoading(true)
+        rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
+        for _ in 0..<200 where rt.themeColor != "#203040" {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        expect(rt.themeColor == "#203040", "subframe load does not discard a valid main-page toolbar reading")
+        rt.browser.setFrameLoading(false)
+        expect(captures() == 0, "subframe load end does not trigger another toolbar capture")
+
+        observer.updatedTabs = []
+        rt.browser.setFrameLoading(true)
+        rt.browser.setFrameLoading(false)
+        expect(observer.updatedTabs.isEmpty, "subframe loads after main document finish do not spam browserManagerDidUpdate")
+        manager.closeAll()
+    }
+
+    /// A frame's load drops what Ask on Page read of the page; its end tells the window, which reads the page again.
+    @MainActor
+    private static func frameLoadReadsAskOnPageAgainCase() async {
+        let store = SidebarStore(), observer = Observer()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        manager.delegate = observer
+        defer { manager.closeAll() }
+        let id = store.createTab(url: "https://example.test/article").id
+        manager.show(id, focus: false)
+        let browser = manager.visibleRuntime!.browser
+        browser.setLoading(true)
+        browser.setLoading(false)
+        manager.runtime(for: id)?.snapshotWork?.cancel()
+        browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
+        for _ in 0..<200 where manager.runtime(for: id)?.themeColor != "#203040" { try? await Task.sleep(nanoseconds: 10_000_000) }
+        await resolveAskDocument(manager)
+        expect(manager.askOnPageContext() != nil, "the loaded page can be asked about")
+
+        observer.updatedTabs = []
+        browser.setFrameLoading(true)
+        expect(manager.askOnPageContext() == nil, "a frame's load drops the read document")
+        browser.setFrameLoading(false)
+        expect(observer.updatedTabs == [id], "the end of a frame's load tells the window to read the page for Ask on Page again")
+        await resolveAskDocument(manager)
+        expect(manager.askOnPageContext() != nil, "and the page can be asked about again")
+
+        // The card opened while a frame loads: nothing was read yet, and the load's end has the page read.
+        manager.invalidateAskOnPageDocument()
+        browser.setFrameLoading(true)
+        manager.refreshAskOnPageDocument()
+        observer.updatedTabs = []
+        browser.setFrameLoading(false)
+        expect(observer.updatedTabs == [id], "a card opened during a frame's load gets the page once it ends")
+
+        observer.updatedTabs = []
+        manager.invalidateAskOnPageDocument()
+        browser.setFrameLoading(true)
+        browser.setFrameLoading(false)
+        expect(observer.updatedTabs.isEmpty, "without Ask on Page a frame's load still updates nothing")
     }
 
     // promise: crash-capture-queue-reused-page

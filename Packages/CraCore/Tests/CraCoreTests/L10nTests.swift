@@ -358,6 +358,18 @@ struct L10nTests {
         #expect(L10n.tr("L10nTests probe") == "L10nTests probe")
     }
 
+    /// What Cra asks of these, not what it shows, is the same in every language (PR #2390).
+    @Test func statesAndActionIDsDontFollowTheLanguage() {
+        defer { L10n.install(.english) }
+        let failed = LocalAgentsListener.failed(reason: "L10nTests reason")
+        #expect(failed.failure == "Could not start: L10nTests reason")
+        L10n.install(L10nCatalog(language: "ru", strings: ["Could not start: %@": "Не удалось запустить: %@"]))
+        #expect(failed.failure == "Не удалось запустить: L10nTests reason")
+        #expect(LocalAgentsListener.off.failure == nil && LocalAgentsListener.listening.failure == nil)
+        #expect(WebsiteAppearance.allCases.map(\.actionID) == ["appearanceAutomatic", "appearanceLight", "appearanceDark"],
+                "keybindings.json holds these")
+    }
+
     @Test func settingsSearchFindsAnEntryByItsTranslation() {
         // A title no other suite searches for: they run side by side, and they all expect English.
         let entry = SettingsEntry(tab: .general, section: "", title: "L10nTests settings probe", detail: "", marked: true)

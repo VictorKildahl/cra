@@ -177,6 +177,7 @@ final class AgentFaceView: NSView {
                     self.face.look(pick == 0 ? CGVector(dx: -1, dy: 0) : pick == 1 ? CGVector(dx: 1, dy: 0.3) : .zero, duration: 0.25)
                 }
             }
+            glance?.tolerance = 0.4
         }
     }
 

@@ -96,6 +96,12 @@ public enum PeekLayout {
         .init(alpha: veiled ? pageAlpha : 1, inset: veiled && !edgeToEdge ? pageInset : 0)
     }
 
+    /// Reduce Motion on: the card fades in and out where it is, neither out of its link nor back into it, the page behind
+    /// changes its size at once as it fades, and Expand doesn't bounce. Arc's motion otherwise.
+    public static func stillMoment(card: CGRect, column: CGRect? = nil, shown: Double) -> Moment {
+        Moment(frame: card, sourceOpacity: 1 - shown, buttonsOpacity: shown, column: column)
+    }
+
     /// The spring the page behind moves on: drawing back (`veiled`), or coming back whole.
     public static func backdropSpring(veiled: Bool) -> PeekControlLook.Spring { veiled ? backdropSpring : backdropReturnSpring }
 
@@ -152,6 +158,7 @@ public enum PeekLayout {
     public static var openDuration: Double {
         max(openMotionDuration, openButtonsDelay + openButtonsDuration)
     }
+    public static func openDuration(reduceMotion: Bool) -> Double { reduceMotion ? Design.Motion.fade : openDuration }
 
     /// A CSS-style cubic Bézier timing curve from (0, 0) to (1, 1).
     public struct Curve: Sendable, Equatable {
@@ -205,7 +212,8 @@ public enum PeekLayout {
     }
 
     /// The open, `t` seconds in, growing from `source` (the link) to `card`.
-    public static func opening(from source: CGRect, to card: CGRect, at t: Double) -> Moment {
+    public static func opening(from source: CGRect, to card: CGRect, at t: Double, reduceMotion: Bool = false) -> Moment {
+        if reduceMotion { return stillMoment(card: card, shown: progress(t, delay: 0, duration: Design.Motion.fade, .easeOut)) }
         let landed = t >= openMotionDuration
         let p = landed ? 1 : openSpring.progress(at: t)
         let q = landed ? 1 : openSpring.progress(at: t - openHeightLag)
@@ -413,7 +421,8 @@ public enum PeekLayout {
     /// How long a close runs. Arc's own close (above) takes 0.16 s into the link or out to the area; a close that carries
     /// on from a swipe eases from where the fingers left the card (`closingToOrigin`, #944). Every close into a link took
     /// that slower path for a while, 0.27 s with a slow start, and a Peek closed visibly later than Arc's (#1757).
-    public static func closeDuration(to target: CloseTarget, swiped: Bool) -> Double {
+    public static func closeDuration(to target: CloseTarget, swiped: Bool, reduceMotion: Bool = false) -> Double {
+        if reduceMotion { return Design.Motion.fade }
         switch target {
         case .link where swiped: return originCloseDuration
         case .link: return closeDuration(scale: closeScaleDuration)
@@ -422,7 +431,12 @@ public enum PeekLayout {
     }
 
     /// The close, `t` seconds in, from `start` (the card, or where a swipe left it) to `target`.
-    public static func closing(from start: Moment, to target: CloseTarget, swiped: Bool, at t: Double) -> Moment {
+    public static func closing(from start: Moment, to target: CloseTarget, swiped: Bool, at t: Double, reduceMotion: Bool = false) -> Moment {
+        if reduceMotion {
+            var moment = stillMoment(card: start.frame, column: start.column, shown: 1 - progress(t, delay: 0, duration: Design.Motion.fade, .easeOut))
+            moment.buttonsOpacity *= start.buttonsOpacity
+            return moment
+        }
         var moment: Moment
         switch target {
         case .link(let rect) where swiped: return closingToOrigin(from: start, to: rect, at: t)

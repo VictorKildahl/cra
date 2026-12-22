@@ -1227,6 +1227,35 @@ enum FloatingSidebarTests {
         var floatingLightsShift: CGSize?
     }
 
+    /// The views and layers under `view` that blur what is behind the window: in a sidebar drawn in the browser window
+    /// that is the desktop, and the sidebar takes the wallpaper's colour (#2276).
+    @MainActor
+    private static func desktopBlurs(in view: NSView) -> [String] {
+        var found: [String] = []
+        func layers(_ layer: CALayer, of owner: NSView) {
+            if NSStringFromClass(type(of: layer)) == "CABackdropLayer", (layer.value(forKey: "windowServerAware") as? Bool) == true {
+                found.append("a capture in \(type(of: owner))")
+            }
+            for l in layer.sublayers ?? [] where !(l.delegate is NSView) { layers(l, of: owner) }
+        }
+        func views(_ v: NSView) {
+            // A material's own layers are AppKit's: its blending mode says what it blurs.
+            if let material = v as? NSVisualEffectView {
+                if material.blendingMode == .behindWindow { found.append("\(type(of: material))") }
+            } else if let layer = v.layer { layers(layer, of: v) }
+            for s in v.subviews { views(s) }
+        }
+        views(view)
+        return found
+    }
+
+    // promise: #2276
+    @MainActor
+    private static func nothingInItBlursTheDesktop(_ host: NSView) {
+        let found = desktopBlurs(in: host)
+        expect(found.isEmpty, "nothing in it blurs what is behind the browser window, the desktop (#2276): \(found)")
+    }
+
     /// With CRA_FLAGS=sidebar=window (#1927) the sidebar's panels are never ordered in: each one's content is a view above
     /// the page in the browser window, following the panel's frame, so no window of the sidebar's can join a Space. The
     /// window's own lights stand in for the panel's copies in its top row, except in full screen.
@@ -1260,6 +1289,7 @@ enum FloatingSidebarTests {
                "the sidebar's content is drawn in the browser window")
         expect(shell.sidebarHost.floatingSidebarPanel === panel && shell.sidebarHost.sheetWindow === panel,
                "a view in it still knows its floating panel, so its sheets are asked from the sidebar (#1519)")
+        nothingInItBlursTheDesktop(host)
         let expected = shell.convert(window.convertFromScreen(panel.frame), from: nil)
         expect(abs(host.frame.minX - expected.minX) < 0.5 && abs(host.frame.width - expected.width) < 0.5
                && abs(host.frame.height - expected.height) < 0.5, "the host lies where its panel's frame is")

@@ -30,7 +30,7 @@ extension LittleWindowController {
                                onClick: { [weak self] in self?.attemptPeekClose(.background) },
                                onScroll: { [weak self] in self?.peekScrolled($0) })
         self.dim = dim
-        (window as? LittleWindow)?.onCardChange = { [weak self] in self?.syncPeekShadow() }
+        (window as? LittleWindow)?.onCardChange = { [weak self] in self?.syncPeekShadow(); self?.syncPermissionCard() }
         hostPeekPanel(dim, in: pw)
         hostPeekPanel(window, in: pw)
         syncBarFocusWatch()
@@ -307,10 +307,11 @@ extension LittleWindowController {
     /// does, so only with System Settings' "Swipe between pages" on two fingers, as Chromium's history swipe.
     private func peekScrolled(_ event: NSEvent) {
         guard event.hasPreciseScrollingDeltas, NSEvent.isSwipeTrackingFromScrollEventsEnabled else { return }
-        peekSwipe(event.phase, dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, inverted: event.isDirectionInvertedFromDevice)
+        peekSwipe(event.phase, dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, inverted: event.isDirectionInvertedFromDevice,
+                  at: debugSwipeClock ?? event.timestamp)
     }
 
-    private func peekSwipe(_ phase: NSEvent.Phase, dx: CGFloat, dy: CGFloat, inverted: Bool) {
+    private func peekSwipe(_ phase: NSEvent.Phase, dx: CGFloat, dy: CGFloat, inverted: Bool, at time: TimeInterval) {
         guard isPeek, !closingPeek, !openingPeek, !isParked else { return }
         if case .settling = swipeLook { return }
         switch phase {
@@ -318,19 +319,25 @@ extension LittleWindowController {
             swipe.begin()
         case .began:
             swipe.begin()
-            if swipe.move(dx: dx, dy: dy, inverted: inverted) { followSwipe() }
+            if swipe.move(dx: dx, dy: dy, inverted: inverted, at: time) { followSwipe() }
         case .changed:
-            if swipe.move(dx: dx, dy: dy, inverted: inverted) { followSwipe() }
+            if swipe.move(dx: dx, dy: dy, inverted: inverted, at: time) { followSwipe() }
+            // Arc taps the trackpad as a swipe moving right crosses the line past which letting go closes it (#1826).
+            if swipe.crossedClose {
+                NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+                CraLog.note("peek swipe haptic at \(String(format: "%.0f", swipe.travelX)) pt")
+            }
         case .ended, .cancelled:
-            guard let outcome = swipe.end(cancelled: phase == .cancelled) else { return }
-            CraLog.note("peek swipe let go at \(String(format: "%.2f", swipe.progress)): \(outcome == .close ? "closes" : "settles back")")
+            let speed = swipe.speed(at: time), travel = swipe.travelX
+            guard let outcome = swipe.end(at: time, cancelled: phase == .cancelled) else { return }
+            CraLog.note("peek swipe let go at \(String(format: "%.0f", travel)) pt \(String(format: "%+.0f", speed)) pt/s tug=\(String(format: "%.1f", swipe.tug)): \(outcome == .close ? "closes" : "settles back")")
             switch outcome {
             case .close:
                 attemptPeekClose(.swipe)
                 // A Peek on a call asks first (#425): the card goes back meanwhile.
-                if !closingPeek { settleSwipe(from: swipe.progress) }
+                if !closingPeek { settleSwipe(from: swipe.tug) }
             case .settle:
-                settleSwipe(from: swipe.progress)
+                settleSwipe(from: swipe.tug)
             }
         default:
             break
@@ -342,7 +349,7 @@ extension LittleWindowController {
     private func followSwipe() {
         switch swipeLook {
         case .following(let t):
-            t.follow(swipeMoment(swipe.progress))
+            t.follow(swipeMoment(swipe.tug))
         case .picturing, .settling:
             break
         case .none:
@@ -351,10 +358,10 @@ extension LittleWindowController {
     }
 
     /// The card and its buttons at `progress`, in the browser window's coordinates.
-    private func swipeMoment(_ progress: Double) -> PeekLayout.Moment {
+    private func swipeMoment(_ tug: CGFloat) -> PeekLayout.Moment {
         guard let window, let pw = peekParent?.window else { return .init(frame: .zero, sourceOpacity: 0, buttonsOpacity: 1) }
         return PeekSwipe.moment(card: pw.convertFromScreen(window.frame), column: controls.map { pw.convertFromScreen($0.frame) } ?? .zero,
-                                at: progress)
+                                tug: tug)
     }
 
     private func makeSwipePicture() {
@@ -397,7 +404,7 @@ extension LittleWindowController {
                       case .picturing(let pending) = self.swipeLook, pending == request else { return }
                 self.showRealCard(false)
                 self.swipeLook = .following(t)
-                t.follow(self.swipeMoment(self.swipe.progress))
+                t.follow(self.swipeMoment(self.swipe.tug))
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { make(nil) }
@@ -421,15 +428,15 @@ extension LittleWindowController {
         controls?.alphaValue = alpha
     }
 
-    /// Back to its place from `progress` (Arc's 0.19 s ease-out), then the real card takes over again.
-    private func settleSwipe(from progress: Double) {
+    /// Back to its place from `tug` (Arc's 0.19 s ease-out), then the real card takes over again.
+    private func settleSwipe(from tug: CGFloat) {
         guard case .following(let t) = swipeLook else {
             if case .picturing = swipeLook { transition?.remove(); transition = nil }
             endSwipe()
             return
         }
         swipeLook = .settling
-        t.settle(from: progress) { [weak self, weak t] in
+        t.settle(from: tug) { [weak self, weak t] in
             guard let self, case .settling = self.swipeLook else { return }
             self.showRealCard(true)
             self.swipeLook = .none
@@ -451,7 +458,9 @@ extension LittleWindowController {
     /// `cra://debug?peekSwipe=…`: a two-finger swipe over the page around the card, `points` sideways in 10 pt
     /// steps, made of the scroll events a trackpad sends and handed to the click catcher as the window server
     /// hands them (#944). `begin`: the fingers touch first; `lift`: they let go at the end.
-    func debugSwipe(_ label: String, fingersRight: Bool, points: CGFloat, begin: Bool, lift: Bool) {
+    /// `speed` points a second for the steps, and `rest` seconds still before the fingers lift: the events carry
+    /// those times (debugSwipeClock), as a trackpad's would.
+    func debugSwipe(_ label: String, fingersRight: Bool, points: CGFloat, begin: Bool, lift: Bool, speed: CGFloat = 600, rest: Double = 0) {
         guard let dim else { CraLog.note("peek swipe \(label): no Peek"); return }
         let at = NSPoint(x: dim.frame.minX + 30, y: dim.frame.midY)
         func event(_ phase: CGScrollPhase, dx: CGFloat) -> NSEvent? {
@@ -467,7 +476,16 @@ extension LittleWindowController {
         let step: CGFloat = 10 * (fingersRight == inverted ? 1 : -1)
         let events = (begin ? [event(.began, dx: 0)] : []) + (0..<Int(points / 10)).map { _ in event(.changed, dx: step) }
             + (lift ? [event(.ended, dx: 0)] : [])
-        for e in events.compactMap({ $0 }) { dim.scroll(e) }
+        // Never behind an earlier command's last step; real events go back to their own times after.
+        var clock = max(debugSwipeLast, ProcessInfo.processInfo.systemUptime)
+        let stepTime = Double(10 / max(speed, 1))
+        for e in events.compactMap({ $0 }) {
+            if e.phase == .changed { clock += stepTime } else if e.phase == .ended { clock += rest }
+            debugSwipeClock = clock
+            dim.scroll(e)
+        }
+        debugSwipeClock = nil
+        debugSwipeLast = clock
         CraLog.note("peek swipe \(label): \(swipeReadout()) pages=\(NSEvent.isSwipeTrackingFromScrollEventsEnabled ? 1 : 0)")
     }
 
@@ -490,7 +508,7 @@ extension LittleWindowController {
                 look = "following"
             }
         }
-        return "state=\(swipe.state) progress=\(String(format: "%.2f", swipe.progress)) look=\(look) card=\(window.map { $0.alphaValue > 0 ? "shown" : "hidden" } ?? "-") open=\(closingPeek ? 0 : 1)"
+        return "state=\(swipe.state) travel=\(String(format: "%.0f", swipe.travelX)) tug=\(String(format: "%.1f", swipe.tug)) look=\(look) card=\(window.map { $0.alphaValue > 0 ? "shown" : "hidden" } ?? "-") open=\(closingPeek ? 0 : 1)"
     }
 
     func endPeek() {

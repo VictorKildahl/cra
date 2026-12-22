@@ -221,6 +221,7 @@ extension LittleWindowController {
         guard let old = browser else { return }
         closeCapture()
         endDevTools(of: old)
+        dropPermissionRequests(.tabGone)
         old.delegate = nil
         if let w = old.hostWindow, w.hangs(on: window) { window?.removeChildWindow(w); w.orderOut(nil) }
         old.containerView.removeFromSuperview()
