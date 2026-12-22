@@ -438,7 +438,7 @@ extension KeyBindingRegistry {
         }
         for n in 1...9 {
             // Arc: ⌘9 is "Go to last Sidebar Item", as in Chrome.
-            list.append(KeyAction(id: "item\(n)", name: n == 9 ? "Go to Last Tab" : "Go to Tab \(n)", section: .tabs,
+            list.append(KeyAction(id: "item\(n)", name: n == 9 ? L10n.key("Go to Last Tab") : L10n.key("Go to Tab \(n)"), section: .tabs,
                                   shortcuts: [Shortcut("\(n)", cmd)], triggers: ["\(n). tab", "\(n). item"], inCommandBar: false))
             list.append(KeyAction(id: "space\(n)", name: L10n.key("Go to Space \(n)"), section: .spaces,
                                   shortcuts: [Shortcut("\(n)", .control)], inCommandBar: false))

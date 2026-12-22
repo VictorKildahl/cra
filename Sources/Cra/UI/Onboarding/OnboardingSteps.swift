@@ -83,7 +83,7 @@ struct PrivacyStep: View {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Self.rows) { view(of: $0) }
                 Link(destination: URL(string: SiteLinks.tagged("https://crabrowser.app/privacy", from: .privacy))!) {
-                    (Text(L10n.tr("Learn more")).underline() + Text(L10n.tr(" about what Cra shares and what it never does.")))
+                    Text(L10n.tr("\(L10nSlots.at(0)) about what Cra shares and what it never does."), slots: [Text(L10n.tr("Learn more")).underline()])
                         .font(.system(size: 12))
                         .foregroundStyle(c.body)
                 }
@@ -460,7 +460,7 @@ private struct LayoutTile: View {
         .contentShape(Rectangle())
         .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { model.classicLayout = toolbar } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.tr("\(placement.title): the address bar \(placement.detail.lowercased())"))
+        .accessibilityLabel(L10n.tr("\(placement.title): the address bar \(L10n.lowercased(placement.detail))"))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.classicLayout = toolbar }
     }
