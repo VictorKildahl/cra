@@ -18,6 +18,10 @@ final class ExtensionSidePanelCard: NSView {
     var cornerRadius: CGFloat = CraMetrics.contentCornerRadius {
         didSet { if cornerRadius != oldValue { applyLook() } }
     }
+    /// The card's corners one by one where the window's differ (macOS 27, #2275), as PaneCardView's.
+    var cornerRadii: WindowCorners? {
+        didSet { if cornerRadii != oldValue { applyCornerRadii(); syncShadow() } }
+    }
     var castsShadow = true { didSet { syncShadow() } }
     /// Where the header sits: in the card (Cra's), or above it on the window's colour (Dia's).
     var look = ExtensionSidePanelLook.headerInCard {
@@ -71,7 +75,15 @@ final class ExtensionSidePanelCard: NSView {
         pageArea.layer?.masksToBounds = above
         hairline.isHidden = above
         title.font = .systemFont(ofSize: look.titleSize, weight: look.titleIsMedium ? .medium : .regular)
+        applyCornerRadii()
         syncShadow()
+    }
+
+    private func applyCornerRadii() {
+        let (card, other): (NSView, NSView) = look == .headerAbove ? (pageArea, self) : (self, pageArea)
+        if let layer = other.layer, LayerCorners.hasMask(layer) { layer.mask = nil }
+        guard let layer = card.layer, cornerRadii != nil || LayerCorners.hasMask(layer) else { return }
+        LayerCorners.apply(layer, radii: cornerRadii ?? WindowCorners(uniform: Double(cornerRadius)), flipped: card.isFlipped)
     }
 
     /// The panel page follows the app's appearance, as pages do. A header in the card matches it; a header
@@ -109,6 +121,7 @@ final class ExtensionSidePanelCard: NSView {
         if let line = l.hairline { hairline.frame = line }
         pageArea.frame = l.page
         EmbeddedPages.place(pageArea.subviews, in: pageArea.bounds)
+        applyCornerRadii()  // the mask has the card's size
         syncShadow()
     }
 
@@ -120,11 +133,21 @@ final class ExtensionSidePanelCard: NSView {
     }
 
     /// The rounded card in the panel's coordinates: the whole panel, or the page under a header above it.
-    private var cardFrame: NSRect { look == .headerAbove ? pageArea.frame : bounds }
+    var cardFrame: NSRect { look == .headerAbove ? pageArea.frame : bounds }
 
     /// For `cra://debug?sidePanelLook=`: the header, the card and the page, in `view`'s coordinates.
     func debugFrames(in view: NSView) -> (header: NSRect, card: NSRect, page: NSRect) {
         (convert(header.frame, to: view), convert(cardFrame, to: view), convert(pageArea.frame, to: view))
+    }
+
+    /// For the same readout, where the corners differ: ` corners=<tl>,<tr>,<bl>,<br> masked=<0|1> shadow=<0|1>`, whether the
+    /// card is clipped to them and its shadow follows them. Empty for one radius.
+    var cornersReadout: String {
+        guard let r = cornerRadii else { return "" }
+        let view: NSView = look == .headerAbove ? pageArea : self
+        let card = view.layer
+        return String(format: " corners=%.0f,%.0f,%.0f,%.0f masked=%d shadow=%d", r.topLeft, r.topRight, r.bottomLeft, r.bottomRight,
+                      card.map(LayerCorners.hasMask) == true && card?.mask?.frame == card?.bounds ? 1 : 0, shadowView.cornerRadii == r ? 1 : 0)
     }
 
     // The same shadow as a page card (PaneCardView): a sibling behind the card.
@@ -147,6 +170,7 @@ final class ExtensionSidePanelCard: NSView {
         shadowView.isHidden = !on
         guard on else { return }
         shadowView.cornerRadius = cornerRadius
+        shadowView.cornerRadii = cornerRadii
         let card = look == .headerAbove ? superview.map { convert(cardFrame, to: $0) } ?? frame : frame
         let f = card.insetBy(dx: -CardShadowView.pad, dy: -CardShadowView.pad)
         if shadowView.frame != f { shadowView.frame = f }
@@ -461,7 +485,7 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
 
     private func resize(by dx: CGFloat) {
         let container = Double(shell.contentContainer.bounds.width)
-        let w = ExtensionSidePanelWidth.clamp(Double(shell.sidePanelWidth - dx), container: container, gap: Double(SplitPaneLayout.Constants.gap),
+        let w = ExtensionSidePanelWidth.clamp(Double(shell.sidePanelWidth - dx), container: container, gap: Double(shell.splitGap),
                                               pages: shell.sidePanelPageMinimum)
         Self.savedWidth = CGFloat(w)
         shell.sidePanelWidth = CGFloat(w)
@@ -539,9 +563,9 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
         if let cv = host.contentView, cv.frame.size != target.size { cv.frame = NSRect(origin: .zero, size: target.size) }
         // The panel's round, which a narrow margin makes larger (#366), on the corners the card's look rounds.
         if let cv = host.contentView, let layer = cv.layer {
-            if layer.cornerRadius != shell.sidePanel.cornerRadius { layer.cornerRadius = shell.sidePanel.cornerRadius }
-            let corners = shell.sidePanel.pageCorners(flipped: cv.isFlipped)
-            if layer.maskedCorners != corners { layer.maskedCorners = corners }
+            let card = shell.sidePanel
+            LayerCorners.apply(layer, radii: card.cornerRadii ?? WindowCorners(uniform: Double(card.cornerRadius)),
+                               corners: card.pageCorners(flipped: cv.isFlipped), flipped: cv.isFlipped)
         }
         host.contentView?.isHidden = false
         if !host.isVisible {
