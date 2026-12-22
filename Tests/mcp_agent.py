@@ -2190,7 +2190,9 @@ try:
         clock = line.split(" ")[1]
         h, m, s = clock.split(":")
         return int(h) * 3600 + int(m) * 60 + float(s)
-    shows = [stamp(l) for l in log.splitlines() if "mcp pill shows:" in l]
+    # From cra.log, stamped as the words change: browser.log's lines (stderr) get their time when they are written, up
+    # to 0.2 s later on a busy Mac.
+    shows = [stamp(l) for l in (profile / "cra.log").read_text(errors="replace").splitlines() if "mcp pill shows:" in l]
     steps = [l for l in log.splitlines() if "mcp pill: " in l]
     check("the pill's words change at most once per 0.7 s", len(shows) >= 2 and all(b - a >= 0.68 for a, b in zip(shows, shows[1:])), shows[:20])
     check("quick steps fold into fewer changes of the pill", len(shows) < len(steps), [len(shows), len(steps)])
