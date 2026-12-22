@@ -581,7 +581,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard let self else { return }
             for (i, w) in mainWindows.enumerated() {
                 guard let window = w.window, LaunchShimmer.plays(launching: true, onboarding: isOnboarding,
-                    enteringFullScreen: i < fullScreen.count && fullScreen[i], reduceMotion: ReduceMotion.isOn) else { continue }
+                    enteringFullScreen: i < fullScreen.count && fullScreen[i], reduceMotion: ReduceMotion.isOn,
+                    showLaunchAnimation: store.settings.showLaunchAnimation) else { continue }
                 LaunchShimmerPanel.play(over: window, name: "main\(i)")
             }
         }

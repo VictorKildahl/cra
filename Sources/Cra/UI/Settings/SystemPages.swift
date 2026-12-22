@@ -136,6 +136,10 @@ struct SystemEnvironmentPage: View {
             SettingsCard {
                 SettingsTileRow("Play Cra sound effects", symbol: "speaker.wave.2.fill", tile: .blue, isOn: $store.settings.soundEffects)
                 SettingsCardDivider()
+                // #2347: the launch shimmer is a light band over the whole window; a switch for people sensitive to it,
+                // separate from Reduce Motion so the other animations stay.
+                SettingsTileRow("Show launch animation", symbol: "sparkles", tile: .blue, isOn: $store.settings.showLaunchAnimation)
+                SettingsCardDivider()
                 SettingsTileRow("Haptic feedback when reordering tabs", symbol: "hand.tap.fill", tile: .blue, isOn: $store.settings.hapticFeedbackOnReorder)
                 SettingsCardDivider()
                 // GitHub #1392, not in Arc: the ticks of a sideways swipe between spaces, and of the new-space ring.
