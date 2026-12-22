@@ -1,0 +1,8 @@
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::anchorCentersOnViewportForEmptyOrHugeSelections  0957823dd6d5
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::anchorFallsBackToLargestSpaceWhenNoSideFitsFullPopover  a5b2007ab86f
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::anchorPicksSideWithMostRoomWhenPopoverFits  32d38ad175a9
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::appKitRectFlipsPageCoordinatesFromTopLeft  486dcd8e4c2b
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::availabilityRequiresMacOS14Point4  2e4415a9a2d8
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::canOfferGatesOnSelectionLinkPasswordEditFlagsAndMacOS  572ad1b597df
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::menuTitleQuotesCollapsesWhitespaceAndTruncatesCleanly  02e1e5d75514
+#2131  Tests/BrowserManagerLifecycleTests.swift::selectionTranslationCase  9e82307f35c7

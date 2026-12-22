@@ -54,6 +54,15 @@ enum BrowserManagerLifecycleTests {
     /// that is no tab's any more keeps nothing.
     // promise: #1530
     @MainActor
+    private static func openedPageKeptCase(_ manager: BrowserManager, live: CraBrowser, closed: CraBrowser) {
+        expect(manager.browser(live, keepsOpenedPageForURL: "https://example.test/print-placeholder"),
+               "a tab's page keeps the page it opened and holds (#1530)")
+        expect(!manager.browser(closed, keepsOpenedPageForURL: "https://example.test/print-placeholder"),
+               "a closed page's opens nothing to keep")
+    }
+
+    // promise: #2131
+    @MainActor
     private static func selectionTranslationCase(_ manager: BrowserManager, live: CraBrowser, closed: CraBrowser) {
         let translator = SelectionTranslator.shared
         var presented: [(text: String, anchor: SelectionTranslation.PopoverAnchor, host: NSView)] = []
@@ -129,14 +138,6 @@ enum BrowserManagerLifecycleTests {
         }
         translator.dismiss()
         expect(translator.activeState == nil, "dismissing the native SwiftUI translation host clears active state")
-    }
-
-    @MainActor
-    private static func openedPageKeptCase(_ manager: BrowserManager, live: CraBrowser, closed: CraBrowser) {
-        expect(manager.browser(live, keepsOpenedPageForURL: "https://example.test/print-placeholder"),
-               "a tab's page keeps the page it opened and holds (#1530)")
-        expect(!manager.browser(closed, keepsOpenedPageForURL: "https://example.test/print-placeholder"),
-               "a closed page's opens nothing to keep")
     }
 
     /// Arc's ⌥⌘-click opens a link in a Little Window (#373): only when the switch is on and the page's own

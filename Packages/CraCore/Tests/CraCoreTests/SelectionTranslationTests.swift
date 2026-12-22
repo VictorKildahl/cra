@@ -3,7 +3,8 @@ import Testing
 import CraCore
 
 @Suite struct SelectionTranslationTests {
-    @Test func availabilityRequiresMacOS14Point4() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2131"))
+    func availabilityRequiresMacOS14Point4() {
         #expect(!SelectionTranslation.isSupported(macOSMajor: 14, macOSMinor: 0))
         #expect(!SelectionTranslation.isSupported(macOSMajor: 14, macOSMinor: 3))
         #expect(SelectionTranslation.isSupported(macOSMajor: 14, macOSMinor: 4))
@@ -11,7 +12,8 @@ import CraCore
         #expect(SelectionTranslation.isSupported(macOSMajor: 27, macOSMinor: 3))
     }
 
-    @Test func canOfferGatesOnSelectionLinkPasswordEditFlagsAndMacOS() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2131"))
+    func canOfferGatesOnSelectionLinkPasswordEditFlagsAndMacOS() {
         #expect(SelectionTranslation.canOffer(text: "Bonjour", hasLink: false, isPassword: false,
                                               canTranslate: true, macOSMajor: 15, macOSMinor: 0))
         #expect(!SelectionTranslation.canOffer(text: "   \n\t ", hasLink: false, isPassword: false,
@@ -26,7 +28,8 @@ import CraCore
                                                canTranslate: true, macOSMajor: 14, macOSMinor: 3))
     }
 
-    @Test func menuTitleQuotesCollapsesWhitespaceAndTruncatesCleanly() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2131"))
+    func menuTitleQuotesCollapsesWhitespaceAndTruncatesCleanly() {
         #expect(SelectionTranslation.menuTitle(for: "Bonjour") == "Translate \u{201C}Bonjour\u{201D}")
         #expect(SelectionTranslation.menuTitle(for: "  hello \n\t world  ") == "Translate \u{201C}hello world\u{201D}")
         #expect(SelectionTranslation.menuTitle(for: "   \n ") == nil)
@@ -40,7 +43,8 @@ import CraCore
                 == "Translate \u{201C}Supercali\u{2026}\u{201D}")
     }
 
-    @Test func appKitRectFlipsPageCoordinatesFromTopLeft() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2131"))
+    func appKitRectFlipsPageCoordinatesFromTopLeft() {
         let flipped = SelectionTranslation.appKitRect(fromPageRect: CGRect(x: 40, y: 100, width: 120, height: 20),
                                                       viewHeight: 800)
         #expect(flipped == CGRect(x: 40, y: 680, width: 120, height: 20))
@@ -49,7 +53,8 @@ import CraCore
                                                 viewHeight: 0) == .zero)
     }
 
-    @Test func anchorPicksSideWithMostRoomWhenPopoverFits() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2131"))
+    func anchorPicksSideWithMostRoomWhenPopoverFits() {
         let viewport = CGRect(x: 0, y: 0, width: 1200, height: 800)
 
         // Selection near top-left: most room is on the right (1000 pt) vs bottom (700 pt).
@@ -80,7 +85,8 @@ import CraCore
         #expect(aboveAnchor?.rect.midY == 60)
     }
 
-    @Test func anchorCentersOnViewportForEmptyOrHugeSelections() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2131"))
+    func anchorCentersOnViewportForEmptyOrHugeSelections() {
         let viewport = CGRect(x: 0, y: 0, width: 1000, height: 800)
 
         let empty = SelectionTranslation.anchor(selection: .zero, in: viewport)
@@ -97,7 +103,8 @@ import CraCore
                                             in: .zero) == nil)
     }
 
-    @Test func anchorFallsBackToLargestSpaceWhenNoSideFitsFullPopover() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2131"))
+    func anchorFallsBackToLargestSpaceWhenNoSideFitsFullPopover() {
         let tinyViewport = CGRect(x: 0, y: 0, width: 300, height: 200)
         let selection = CGRect(x: 20, y: 80, width: 80, height: 20)
         let anchor = SelectionTranslation.anchor(selection: selection, in: tinyViewport)
