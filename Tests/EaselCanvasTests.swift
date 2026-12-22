@@ -106,6 +106,7 @@ enum EaselCanvasTests {
         longText()
         severalItems()
         resizeLikeArc()
+        untitledTitle()
         hoverLikeArc()
         doubleClickStartsText()
         sizePillLikeArc()
@@ -360,6 +361,131 @@ enum EaselCanvasTests {
         sheet.undo(nil); sheet.undo(nil); sheet.undo(nil)
         precondition(item(note.id).fixedWidth == nil && item(note.id).frame.width == fitted.width, "Undo takes the width back: \(item(note.id))")
         print("Easel canvas: shapes resize from their edges, text boxes take a dragged width and keep it (#680)")
+    }
+
+    /// An Easel without a name (an X DM, 22 Dec 2026): "Untitled Easel" is a see-through version of the canvas's ink, in a window of
+    /// the other appearance too (it was the system's placeholder black on the dark canvas), with the caret in front of its
+    /// U (it was in the middle of the words). Typing centres the name; clearing it brings the words back.
+    @MainActor
+    static func untitledTitle() {
+        for dark in [true, false] {
+            NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            let empty = Easel.Item(kind: .text("", size: 18), frame: .init(x: 100, y: 450, width: 240, height: 27))
+            let sheet = EaselSheetView(document: Easel(items: [empty]))
+            let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: dark ? .aqua : .darkAqua)
+            let grey = MidGrey(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
+            window.contentView = grey
+            sheet.frame = grey.bounds
+            grey.addSubview(sheet)
+            sheet.layoutSubtreeIfNeeded()
+            defer { window.close() }
+            let fields = sheet.subviews.compactMap { $0 as? NSTextField }
+            let title = fields.first { $0.identifier == nil }!, note = fields.first { $0.identifier != nil }!
+
+            /// Where the ink in `area` starts and ends, and how far it takes a mid grey toward white (1) or black (-1).
+            func drawn(_ area: NSRect) -> (minX: Double, maxX: Double, level: Double)? {
+                let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(area.width), pixelsHigh: Int(area.height), bitsPerSample: 8,
+                                           samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+                grey.cacheDisplay(in: grey.convert(area, from: sheet), to: rep)
+                var from = Int.max, to = -1, level = 0.0
+                for x in 0..<rep.pixelsWide {
+                    for y in 0..<rep.pixelsHigh {
+                        let ink = (Double(rep.colorAt(x: x, y: y)!.redComponent) - 0.5) * 2
+                        guard abs(ink) > 0.08 else { continue }
+                        (from, to) = (min(from, x), max(to, x))
+                        if abs(ink) > abs(level) { level = ink }
+                    }
+                }
+                return to < 0 ? nil : (area.minX + Double(from), area.minX + Double(to), level)
+            }
+            let band = NSRect(x: 40, y: 70, width: 760, height: 60)
+            func caret() -> Double {
+                let editor = title.currentEditor() as! NSTextView
+                let onScreen = editor.firstRect(forCharacterRange: editor.selectedRange(), actualRange: nil)
+                return sheet.convert(window.convertFromScreen(onScreen), from: nil).minX
+            }
+            func isSeeThroughInk(_ level: Double) -> Bool { dark ? (0.2...0.6).contains(level) : (-0.6 ... -0.2).contains(level) }
+            func expectUntitled(_ when: String) {
+                guard let words = drawn(band) else { fatalError("\(when): the words show") }
+                precondition(isSeeThroughInk(words.level), "\(when), dark=\(dark): see-through \(dark ? "white" : "black"), not \(words.level)")
+                precondition(abs((words.minX + words.maxX) / 2 - 450) < 5, "\(when): the words are centred: \(words)")
+                guard title.currentEditor() != nil else { return }
+                precondition(caret() <= words.minX + 1 && words.minX - caret() < 6, "\(when): the caret is in front of the U: \(caret()) and \(words.minX)")
+            }
+
+            expectUntitled("new")
+            precondition(sheet.document.title == "Untitled Easel", "the sidebar and Library still have a name for it")
+            let hint = drawn(note.frame)
+            precondition(hint.map { isSeeThroughInk($0.level) } == true, "an empty text box's words too: \(String(describing: hint))")
+            // The whole title box still takes the click, left of the words too.
+            for x in [title.frame.midX, 60, 780] {
+                precondition(sheet.hitTest(sheet.convert(NSPoint(x: x, y: 100), to: sheet.superview)) === title, "a click at \(x) reaches the title")
+            }
+            window.makeFirstResponder(title)
+            expectUntitled("clicked")
+            let pill = sheet.subviews.compactMap { $0 as? EaselSizePill }.first!
+            let pillAt = pill.frame
+
+            var editor = title.currentEditor() as! NSTextView
+            func type(_ s: String) { editor.insertText(s, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+            // An input method's unfinished letters stay unfinished while the name moves to the middle.
+            editor.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+            precondition(title.currentEditor() === editor && editor.hasMarkedText(), "typing through an input method goes on")
+            type("日")
+            precondition(sheet.document.title == "日", "and gives one name: \(sheet.document.title)")
+            editor.selectAll(nil); type("P"); type("lan")
+            precondition(title.currentEditor() === editor && sheet.document.title == "Plan", "typing goes on past the first letter")
+            let name = drawn(band)!
+            precondition(abs((name.minX + name.maxX) / 2 - 450) < 5 && abs(name.level) > 0.85, "a name is centred, in full ink: \(name)")
+            precondition(abs(caret() - name.maxX) < 6, "the caret after it: \(caret())")
+            precondition(pill.frame == pillAt, "the Aa pill stays put")
+            editor.selectAll(nil); editor.deleteBackward(nil)
+            expectUntitled("cleared")
+            precondition(sheet.document.title == "Untitled Easel", "cleared: no name")
+            pill.onStyle(); pill.onStep(4)
+            expectUntitled("in another font and size")
+            window.makeFirstResponder(sheet)
+            expectUntitled("left empty")
+            let whole = drawn(band)!
+            window.makeFirstResponder(title)
+            editor = title.currentEditor() as! NSTextView
+            type("Trip")
+            window.makeFirstResponder(sheet)
+            let kept = drawn(band)!
+            precondition(abs((kept.minX + kept.maxX) / 2 - 450) < 5, "a name stays centred when typing ends: \(kept)")
+            // A name longer than its box stays on its line, the caret in view at its end.
+            window.makeFirstResponder(title)
+            editor = title.currentEditor() as! NSTextView
+            editor.selectAll(nil); type(String(repeating: "A long name for a trip ", count: 6))
+            precondition(caret() <= 880 && caret() > 700, "a long name scrolls along: \(caret())")
+            editor.selectAll(nil); type("Trip")
+            window.makeFirstResponder(sheet)
+            // A named title clicked again and cleared, as in an easel opened later.
+            window.makeFirstResponder(title)
+            editor = title.currentEditor() as! NSTextView
+            editor.selectAll(nil); editor.deleteBackward(nil)
+            expectUntitled("a name cleared later")
+            let cleared = drawn(band)!
+            precondition(abs((cleared.maxX - cleared.minX) - (whole.maxX - whole.minX)) <= 1, "to its last letter: \(cleared), \(whole)")
+            type("Trip")
+            window.makeFirstResponder(sheet)
+            // Back to the name the last two sessions started from (one step: it was the same), then to before it.
+            sheet.undo(nil)
+            precondition(title.stringValue == "Trip", "undone to the name")
+            sheet.undo(nil)
+            expectUntitled("undone")
+            sheet.redo(nil)
+            let again = drawn(band)!
+            precondition(title.stringValue == "Trip" && abs((again.minX + again.maxX) / 2 - 450) < 5, "redone: \(again)")
+            NSApp.appearance = NSAppearance(named: dark ? .aqua : .darkAqua)
+            sheet.undo(nil)
+            sheet.appearanceChanged()
+            precondition(drawn(band).map { isSeeThroughInk(-$0.level) } == true, "the words follow the appearance")
+        }
+        NSApp.appearance = nil
+        print("Easel canvas: an easel without a name says so in see-through ink, the caret in front of it")
     }
 
     // promise: #2247
@@ -1058,5 +1184,13 @@ enum EaselCanvasTests {
         EaselHooks.live = nil
         EaselHooks.fetchLink = nil
         print("Easel canvas: undo, copy and paste, layering, colours, links, guides and live captures passed")
+    }
+}
+
+/// A mid grey under a sheet whose drawing is measured, so see-through ink reads as how far it moves the grey.
+private final class MidGrey: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor(deviceRed: 0.5, green: 0.5, blue: 0.5, alpha: 1).setFill()
+        bounds.fill()
     }
 }

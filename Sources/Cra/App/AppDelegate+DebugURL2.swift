@@ -153,6 +153,11 @@ extension AppDelegate {
         if let name = dict["easelTextColor"], let canvas = (main.currentBrowser as? EaselBrowser)?.canvasView {
             CraLog.note("easel text color \(name): " + canvas.sheetView.debugTextColor(name)); return true
         }
+        // easelTitle=<text>|-: the open easel's title typed over (- clears it); cra.log says "easel title <text>: typed=… words=…
+        // caret=… centred=… dark=…", the ink of what it shows and how far from its first letter the caret is.
+        if let text = dict["easelTitle"], let canvas = (main.currentBrowser as? EaselBrowser)?.canvasView {
+            CraLog.note("easel title \(text): " + canvas.sheetView.debugTitle(text)); return true
+        }
         // easelPick=<n>: the open easel's n-th item (from 0) picked; cra.log says what shows over it and its menu.
         if let n = dict["easelPick"].flatMap(Int.init), let canvas = (main.currentBrowser as? EaselBrowser)?.canvasView {
             canvas.debugPick(n); return true
