@@ -423,6 +423,7 @@ enum BrowserManagerLifecycleTests {
         await pageHistoryPrunePreservesLaunchAutoArchivedCase()
         await pageHistoryClosedCase()
         reclaimMemoryNowCancelsDelayedReclaimCase()
+        await discardReclaimsMemoryAndKeepsSparesCase()
         await discardedPageLoadCase()
         await discardedPageColoursCase()
         await sleepCountsCase()
@@ -3317,6 +3318,47 @@ enum BrowserManagerLifecycleTests {
         clock.advance(by: 20)
         expect(reclaimCount() == 1, "reclaimMemoryNow cancels the pending delayed reclaim")
         manager.closeAll()
+    }
+
+    @MainActor
+    private static func discardReclaimsMemoryAndKeepsSparesCase() async {
+        SparePages.shared.dropAll()
+        let clock = ManualScheduler()
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        manager.protectedRecentTabs = 0
+        manager.secondsSinceInput = { MemoryReclaim.quietInput + 5 }
+
+        let a = store.createTab(url: "https://example.test/sleep-reclaim").id
+        let b = store.createTab(url: "https://example.test/carrier").id
+        manager.show(a, focus: false)
+        let ra = manager.runtime(for: a)!
+        clock.advance(by: SparePage.refillDelay)
+        expect(SparePages.shared.allSpares.count == 1, "warm spare exists before tab sleep")
+
+        manager.show(b, focus: false)
+        let rb = manager.runtime(for: b)!
+        clock.advance(by: 120)
+        manager.sleepIdleTabs(TabSleepPolicy(hiddenFor: 60))
+        ra.browser.reply(to: isolatedProbe, with: idleReply)
+        await drainMainQueue()
+        ra.browser.reply(to: "Runtime.evaluate", with: idleReply)
+        await drainMainQueue()
+        await finishSleep(ra.browser)
+
+        expect(ra.discarded && ra.snapshot == nil, "discard marks tab discarded and clears thumbnail")
+        expect(SparePages.shared.allSpares.count == 1, "normal tab discard keeps warm SparePages spare alive")
+
+        let reclaimCount = {
+            [ra, rb].reduce(0) { $0 + $1.browser.replies.filter { $0.method == "Cra.reclaimMemory" }.count }
+        }
+        let reclaimBefore = reclaimCount()
+        clock.advance(by: MemoryReclaim.settle)
+        let reclaimAfter = reclaimCount()
+        expect(reclaimAfter == reclaimBefore + 1, "discard schedules Cra.reclaimMemory on a live carrier")
+
+        manager.closeAll()
+        SparePages.shared.dropAll()
     }
 
     // promise: #214

@@ -74,7 +74,7 @@ extension MainWindowController {
         // panel's close went to it and the panel stayed on screen over the page that loaded (Victor, 11 Dec 2026; scenario
         // home-page-switch-to-command-bar). The page's search takes over from a panel on screen (the sidebar address's,
         // then ⌘T or ⌘L): the panel goes.
-        if !commandBarOnHome, homePage.searching { homePage.endSearch() }
+        if !commandBarOnHome, hasHomePage, homePage.searching { homePage.endSearch() }
         if commandBarOnHome, commandPanelIfLoaded?.isVisible == true { orderOutCommandPanel() }
         if commandBarOnHome { homeSearchWaits = false }
         commandBar.developer = commandBarOverDeveloperBar ? devBar.map {
@@ -185,7 +185,7 @@ extension MainWindowController {
             bar.developerPanelClosed(ending, text: commandBar.query)
         }
         sidebarUI.newTabPlaceholderActive = false
-        if homePage.searching {
+        if hasHomePage, homePage.searching {
             homePage.endSearch()
             // The page's search has no panel; one on screen anyway goes as well, never left over the page.
             guard commandPanelIfLoaded?.isVisible == true else {

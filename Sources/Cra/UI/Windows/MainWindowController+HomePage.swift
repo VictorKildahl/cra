@@ -12,6 +12,7 @@ extension MainWindowController {
     }
 
     func makeHomePage() -> HomePageView {
+        hasHomePage = true
         let page = HomePageView(favicons: app.favicons)
         // A click or a key while the search is already open in the page goes on with it, not a new one.
         page.onSearch = { [weak self] in
@@ -250,7 +251,7 @@ extension MainWindowController {
         var view = responder as? NSView
         if let editor = responder as? NSTextView, editor.isFieldEditor { view = editor.delegate as? NSView }
         guard let view else { return true }
-        return view.window !== window || view === homePage || view.isDescendant(of: homePage)
+        return view.window !== window || (hasHomePage && (view === homePage || view.isDescendant(of: homePage)))
     }
 
     /// A tile: the site in the New Tab on screen, else in a new tab; ⌘ (or a middle click, or Open in New Tab) behind.
