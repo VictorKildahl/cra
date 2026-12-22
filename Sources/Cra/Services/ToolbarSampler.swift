@@ -44,7 +44,7 @@ enum ToolbarSampler {
                         DispatchQueue.main.asyncAfter(deadline: .now() + ToolbarSample.canvasRetryDelay) {
                             MainActor.assumeIsolated {
                                 // A page that has gone on to load something else is read again by the caller.
-                                guard let browser, !browser.isLoading else { completion(nil); return }
+                                guard let browser, !browser.showsPageLoading else { completion(nil); return }
                                 sample(browser, background: background, attempt: attempt + 1, completion: completion)
                             }
                         }
