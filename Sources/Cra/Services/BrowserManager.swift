@@ -1805,6 +1805,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         rt.browser.setFocused(false)
         owner.redirectStates[pinnedID] = nil
         owner.log(pinnedID, "hands its page to a separated Today tab")
+        // A muted page stays muted, so its new tab has to say so: its row's speaker and Mute read the tab.
+        if store.item(pinnedID)?.tab?.muted == true { store.setMuted(separatedID, true) }
         let adopted = adopt(rt.browser, for: separatedID, from: "a pinned tab's", style: rt.style)
         adopted.themeColor = rt.themeColor
         adopted.toolbarReadLoad = rt.toolbarReadLoad

@@ -486,6 +486,7 @@ enum BrowserManagerLifecycleTests {
         moveWhileAskingCase(explicitHandoff: true)
         splitCopyWhileAskingCase()
         separatePinnedTabKeepsLivePageCase()
+        separatedTabKeepsMuteCase()
         await snapshotCase()
         await crossSiteHandoverCase()
         loadingTabCase()
@@ -1538,6 +1539,22 @@ enum BrowserManagerLifecycleTests {
                "a discarded pinned tab falls back to loading the separated tab fresh")
 
         other.closeAll()
+        manager.closeAll()
+    }
+
+    // promise: #2457
+    @MainActor
+    private static func separatedTabKeepsMuteCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        for muted in [true, false] {
+            let pinned = store.createTab(url: "https://example.test/away").id
+            store.setMuted(pinned, muted)
+            manager.show(pinned, focus: true)
+            let separated = store.createTab(url: "https://example.test/away").id
+            expect(manager.separatePage(from: pinned, to: separated), "the pinned tab's page moves, muted or not")
+            expect(store.item(separated)?.tab?.muted == muted, "the separated tab is \(muted ? "muted" : "not muted"), as the page it took is")
+        }
         manager.closeAll()
     }
 
