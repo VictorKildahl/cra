@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import CraCore
@@ -9,6 +10,8 @@ struct FilterSnapshotPublishTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
+
+    private static func sha256(_ data: Data) -> [UInt8] { Array(SHA256.hash(data: data)) }
 
     private static func sampleRule(id: Int = 1, domain: String = "ads.example") -> DesktopNetworkRules.Rule {
         DesktopNetworkRules.Rule(
@@ -26,21 +29,23 @@ struct FilterSnapshotPublishTests {
 
         let p1 = try FilterSnapshotPublish.encodePayload(rules: rules, siteExceptions: exceptions)
         let p2 = try FilterSnapshotPublish.encodePayload(rules: rules, siteExceptions: exceptions)
-        let rev1 = FilterSnapshotPublish.revision(for: p1)
-        let rev2 = FilterSnapshotPublish.revision(for: p2)
+        let rev1 = FilterSnapshotPublish.revision(for: p1, sha256: Self.sha256)
+        let rev2 = FilterSnapshotPublish.revision(for: p2, sha256: Self.sha256)
 
         #expect(rev1 == rev2)
         #expect(UUID(uuidString: rev1) != nil)
 
         let changedRules = [Self.sampleRule(id: 1, domain: "trackers.example")]
         let revChangedRule = FilterSnapshotPublish.revision(
-            for: try FilterSnapshotPublish.encodePayload(rules: changedRules, siteExceptions: exceptions)
+            for: try FilterSnapshotPublish.encodePayload(rules: changedRules, siteExceptions: exceptions),
+            sha256: Self.sha256
         )
         #expect(revChangedRule != rev1)
 
         let changedExceptions = DesktopNetworkRules.siteExceptions(for: ["other.example"], after: 0)
         let revChangedException = FilterSnapshotPublish.revision(
-            for: try FilterSnapshotPublish.encodePayload(rules: rules, siteExceptions: changedExceptions)
+            for: try FilterSnapshotPublish.encodePayload(rules: rules, siteExceptions: changedExceptions),
+            sha256: Self.sha256
         )
         #expect(revChangedException != rev1)
 
@@ -61,7 +66,7 @@ struct FilterSnapshotPublishTests {
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let rules = [Self.sampleRule()]
-        let first = try FilterSnapshotPublish.writeIfNeeded(rules: rules, siteExceptions: [], in: dir)
+        let first = try FilterSnapshotPublish.writeIfNeeded(rules: rules, siteExceptions: [], in: dir, sha256: Self.sha256)
         #expect(first.action == .write)
 
         let rulesURL = dir.appendingPathComponent("rules.json")
@@ -70,7 +75,7 @@ struct FilterSnapshotPublishTests {
         #expect(lstat(rulesURL.path, &rulesStatBefore) == 0)
         #expect(lstat(revisionURL.path, &revStatBefore) == 0)
 
-        let second = try FilterSnapshotPublish.writeIfNeeded(rules: rules, siteExceptions: [], in: dir)
+        let second = try FilterSnapshotPublish.writeIfNeeded(rules: rules, siteExceptions: [], in: dir, sha256: Self.sha256)
         #expect(second.action == .reuse)
         #expect(second.revision == first.revision)
 
@@ -82,9 +87,32 @@ struct FilterSnapshotPublishTests {
 
         // If rules.json is deleted, publishing again writes it back.
         try FileManager.default.removeItem(at: rulesURL)
-        let restored = try FilterSnapshotPublish.writeIfNeeded(rules: rules, siteExceptions: [], in: dir)
+        let restored = try FilterSnapshotPublish.writeIfNeeded(rules: rules, siteExceptions: [], in: dir, sha256: Self.sha256)
         #expect(restored.action == .write)
         #expect(FileManager.default.fileExists(atPath: rulesURL.path))
+    }
+
+    @Test("a rules.json that is cut short or another revision's is written again, though the revision matches")
+    func damagedRulesFileIsWrittenAgain() throws {
+        let dir = try Self.makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let rulesURL = dir.appendingPathComponent("rules.json")
+        let rules = [Self.sampleRule()]
+        let first = try FilterSnapshotPublish.writeIfNeeded(rules: rules, in: dir, sha256: Self.sha256)
+        let good = try Data(contentsOf: rulesURL)
+
+        // A file cut short, then the state a quit between the two writes leaves: another
+        // revision's rules beside this revision.
+        let other = try FilterSnapshotPublish.encodePayload(rules: [Self.sampleRule(domain: "other.example")])
+        let leftOver = FilterSnapshotPublish.snapshotData(
+            revision: FilterSnapshotPublish.revision(for: other, sha256: Self.sha256), payloadData: other
+        )
+        for damaged in [Data(good.prefix(good.count / 2)), leftOver] {
+            try damaged.write(to: rulesURL)
+            let again = try FilterSnapshotPublish.writeIfNeeded(rules: rules, in: dir, sha256: Self.sha256)
+            #expect(again == .init(revision: first.revision, action: .write))
+            #expect(try Data(contentsOf: rulesURL) == good)
+        }
     }
 
     @Test("failed revision clears failed marker and writes a distinct retry revision.json")
@@ -93,7 +121,7 @@ struct FilterSnapshotPublishTests {
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let rules = [Self.sampleRule()]
-        let first = try FilterSnapshotPublish.writeIfNeeded(rules: rules, siteExceptions: [], in: dir)
+        let first = try FilterSnapshotPublish.writeIfNeeded(rules: rules, siteExceptions: [], in: dir, sha256: Self.sha256)
         #expect(first.action == .write)
 
         let revisionURL = dir.appendingPathComponent("revision.json")
@@ -108,6 +136,7 @@ struct FilterSnapshotPublishTests {
             rules: rules,
             siteExceptions: [],
             in: dir,
+            sha256: Self.sha256,
             retryToken: { tokens.removeFirst() }
         )
         #expect(retried.action == .retry)
@@ -126,6 +155,7 @@ struct FilterSnapshotPublishTests {
             rules: rules,
             siteExceptions: [],
             in: dir,
+            sha256: Self.sha256,
             retryToken: { tokens.removeFirst() }
         )
         #expect(retriedAgain.action == .retry)
@@ -138,7 +168,7 @@ struct FilterSnapshotPublishTests {
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let rules = [Self.sampleRule()]
-        let first = try FilterSnapshotPublish.writeIfNeeded(rules: rules, siteExceptions: [], in: dir)
+        let first = try FilterSnapshotPublish.writeIfNeeded(rules: rules, siteExceptions: [], in: dir, sha256: Self.sha256)
         let failedURL = dir.appendingPathComponent("failed")
         try Data(first.revision.utf8).write(to: failedURL, options: .atomic)
 
@@ -147,7 +177,7 @@ struct FilterSnapshotPublishTests {
         let appliedModeURL = dir.appendingPathComponent("applied-mode")
         try Data(first.revision.utf8).write(to: appliedURL, options: .atomic)
         try Data("updated".utf8).write(to: appliedModeURL, options: .atomic)
-        let off = try FilterSnapshotPublish.writeIfNeeded(rules: [], siteExceptions: [], in: dir)
+        let off = try FilterSnapshotPublish.writeIfNeeded(rules: [], siteExceptions: [], in: dir, sha256: Self.sha256)
         #expect(off.action == .write)
         #expect(off.revision != first.revision)
         #expect(!FileManager.default.fileExists(atPath: failedURL.path))
@@ -155,7 +185,7 @@ struct FilterSnapshotPublishTests {
         #expect(!FileManager.default.fileExists(atPath: appliedModeURL.path))
 
         // Turning blocking back on writes the original ruleset cleanly.
-        let onAgain = try FilterSnapshotPublish.writeIfNeeded(rules: rules, siteExceptions: [], in: dir)
+        let onAgain = try FilterSnapshotPublish.writeIfNeeded(rules: rules, siteExceptions: [], in: dir, sha256: Self.sha256)
         #expect(onAgain.action == .write)
         #expect(onAgain.revision == first.revision)
     }

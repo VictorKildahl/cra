@@ -16,11 +16,11 @@ public enum FilterSnapshotPublish {
     }
 
     public enum Action: Equatable, Sendable {
-        /// New ruleset or missing `rules.json`: write `rules.json` and `revision.json`.
+        /// New ruleset, or a `rules.json` that is missing, damaged or another revision's: write `rules.json` and `revision.json`.
         case write
-        /// Same revision previously failed: clear `failed` and write a fresh `revision.json` token so the watcher re-sends.
+        /// Same revision previously failed: clear `failed` and write both files with a fresh `revision.json` token so the watcher re-sends.
         case retry
-        /// Exact revision is already on disk with `rules.json` present and not failed: write nothing.
+        /// Exact revision is already on disk with its own `rules.json` and not failed: write nothing.
         case reuse
     }
 
@@ -43,9 +43,10 @@ public enum FilterSnapshotPublish {
         return try encoder.encode(Payload(rules: rules, siteExceptions: siteExceptions))
     }
 
-    /// Deterministic RFC 4122 UUID derived from SHA-256 of the serialized rule payload.
-    public static func revision(for payloadData: Data) -> String {
+    /// Deterministic RFC 4122 UUID from the payload's SHA-256, which the app passes in (CraCore has no CryptoKit).
+    public static func revision(for payloadData: Data, sha256: (Data) -> [UInt8]) -> String {
         var bytes = Array(sha256(payloadData).prefix(16))
+        precondition(bytes.count == 16, "a SHA-256 is 32 bytes")
         bytes[6] = (bytes[6] & 0x0F) | 0x50
         bytes[8] = (bytes[8] & 0x3F) | 0x80
         let uuid = uuid_t(
@@ -65,11 +66,11 @@ public enum FilterSnapshotPublish {
     public static func action(
         revision: String,
         currentRevision: String?,
-        rulesFileExists: Bool,
+        rulesFileMatches: Bool,
         failedRevision: String?
     ) -> Action {
         if failedRevision == revision { return .retry }
-        if currentRevision == revision, rulesFileExists { return .reuse }
+        if currentRevision == revision, rulesFileMatches { return .reuse }
         return .write
     }
 
@@ -88,114 +89,37 @@ public enum FilterSnapshotPublish {
         rules: [DesktopNetworkRules.Rule],
         siteExceptions: [DesktopNetworkRules.Rule] = [],
         in directory: URL,
+        sha256: (Data) -> [UInt8],
         retryToken: () -> String = { UUID().uuidString }
     ) throws -> Result {
-        let fm = FileManager.default
         let payloadData = try encodePayload(rules: rules, siteExceptions: siteExceptions)
-        let revision = revision(for: payloadData)
+        let revision = revision(for: payloadData, sha256: sha256)
+        let snapshot = snapshotData(revision: revision, payloadData: payloadData)
         let rulesURL = directory.appendingPathComponent("rules.json")
         let revisionURL = directory.appendingPathComponent("revision.json")
         let failedURL = directory.appendingPathComponent("failed")
-        let appliedURL = directory.appendingPathComponent("applied")
-        let appliedModeURL = directory.appendingPathComponent("applied-mode")
 
         let currentRevision: String? = (try? Data(contentsOf: revisionURL))
             .flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }?["revision"]
         let failedRevision = (try? String(contentsOf: failedURL, encoding: .utf8))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let rulesExist = fm.fileExists(atPath: rulesURL.path)
+        // The file's own bytes, not only that it is there: a write cut short or a damaged file would
+        // otherwise fail in the worker at every launch and never be written again.
+        let rulesMatch = (try? Data(contentsOf: rulesURL)) == snapshot
 
         let decided = action(
             revision: revision,
             currentRevision: currentRevision,
-            rulesFileExists: rulesExist,
+            rulesFileMatches: rulesMatch,
             failedRevision: failedRevision
         )
-        switch decided {
-        case .reuse:
-            return Result(revision: revision, action: .reuse)
-        case .retry:
-            try? fm.removeItem(at: failedURL)
-            try? fm.removeItem(at: appliedURL)
-            try? fm.removeItem(at: appliedModeURL)
-            if !rulesExist {
-                try snapshotData(revision: revision, payloadData: payloadData).write(to: rulesURL, options: .atomic)
-            }
-            try revisionFileData(revision: revision, retryToken: retryToken()).write(to: revisionURL, options: .atomic)
-            return Result(revision: revision, action: .retry)
-        case .write:
-            if failedRevision != nil {
-                try? fm.removeItem(at: failedURL)
-            }
-            try? fm.removeItem(at: appliedURL)
-            try? fm.removeItem(at: appliedModeURL)
-            try snapshotData(revision: revision, payloadData: payloadData).write(to: rulesURL, options: .atomic)
-            try revisionFileData(revision: revision).write(to: revisionURL, options: .atomic)
-            return Result(revision: revision, action: .write)
+        guard decided != .reuse else { return Result(revision: revision, action: .reuse) }
+        for marker in ["failed", "applied", "applied-mode"] {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(marker))
         }
-    }
-
-    /// Standard FIPS 180-4 SHA-256 (CraCore depends only on Foundation).
-    static func sha256(_ data: Data) -> [UInt8] {
-        let k: [UInt32] = [
-            0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-            0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-            0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-            0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-            0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-            0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-            0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-            0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-        ]
-        var h: [UInt32] = [
-            0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-            0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-        ]
-
-        var message = [UInt8](data)
-        let bitLength = UInt64(message.count) * 8
-        message.append(0x80)
-        while (message.count % 64) != 56 { message.append(0) }
-        for shift in stride(from: 56, through: 0, by: -8) {
-            message.append(UInt8((bitLength >> shift) & 0xFF))
-        }
-
-        var w = [UInt32](repeating: 0, count: 64)
-        for chunkStart in stride(from: 0, to: message.count, by: 64) {
-            for i in 0..<16 {
-                let j = chunkStart + i * 4
-                w[i] = (UInt32(message[j]) << 24) | (UInt32(message[j + 1]) << 16)
-                    | (UInt32(message[j + 2]) << 8) | UInt32(message[j + 3])
-            }
-            for i in 16..<64 {
-                let s0 = (w[i - 15] >> 7 | w[i - 15] << 25) ^ (w[i - 15] >> 18 | w[i - 15] << 14) ^ (w[i - 15] >> 3)
-                let s1 = (w[i - 2] >> 17 | w[i - 2] << 15) ^ (w[i - 2] >> 19 | w[i - 2] << 13) ^ (w[i - 2] >> 10)
-                w[i] = w[i - 16] &+ s0 &+ w[i - 7] &+ s1
-            }
-
-            var a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7]
-            for i in 0..<64 {
-                let s1 = (e >> 6 | e << 26) ^ (e >> 11 | e << 21) ^ (e >> 25 | e << 7)
-                let ch = (e & f) ^ (~e & g)
-                let temp1 = hh &+ s1 &+ ch &+ k[i] &+ w[i]
-                let s0 = (a >> 2 | a << 30) ^ (a >> 13 | a << 19) ^ (a >> 22 | a << 10)
-                let maj = (a & b) ^ (a & c) ^ (b & c)
-                let temp2 = s0 &+ maj
-                hh = g; g = f; f = e; e = d &+ temp1
-                d = c; c = b; b = a; a = temp1 &+ temp2
-            }
-            h[0] &+= a; h[1] &+= b; h[2] &+= c; h[3] &+= d
-            h[4] &+= e; h[5] &+= f; h[6] &+= g; h[7] &+= hh
-        }
-
-        var digest = [UInt8]()
-        digest.reserveCapacity(32)
-        for word in h {
-            digest.append(UInt8((word >> 24) & 0xFF))
-            digest.append(UInt8((word >> 16) & 0xFF))
-            digest.append(UInt8((word >> 8) & 0xFF))
-            digest.append(UInt8(word & 0xFF))
-        }
-        return digest
+        try snapshot.write(to: rulesURL, options: .atomic)
+        try revisionFileData(revision: revision, retryToken: decided == .retry ? retryToken() : nil)
+            .write(to: revisionURL, options: .atomic)
+        return Result(revision: revision, action: decided)
     }
 }

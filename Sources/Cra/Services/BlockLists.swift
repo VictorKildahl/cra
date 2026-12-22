@@ -134,10 +134,6 @@ extension BlockLists {
         ChromiumFilterLists.directory.appendingPathComponent("accepted-filters.json")
     }
 
-    nonisolated private static var acceptedHashURL: URL {
-        ChromiumFilterLists.directory.appendingPathComponent("accepted-filters.sha256")
-    }
-
     func setPausedHosts(_ hosts: Set<String>) {
         guard hosts != pausedHosts else { return }
         pausedHosts = hosts
@@ -686,13 +682,8 @@ extension BlockLists {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             let encoded = try encoder.encode(filters)
-            let digest = SHA256.hash(data: encoded).map { String(format: "%02x", $0) }.joined()
-            if (try? String(contentsOf: acceptedHashURL, encoding: .utf8)) == digest,
-               FileManager.default.fileExists(atPath: acceptedURL.path) {
-                return
-            }
+            if (try? Data(contentsOf: acceptedURL)) == encoded { return }
             try encoded.write(to: acceptedURL, options: .atomic)
-            try? Data(digest.utf8).write(to: acceptedHashURL, options: .atomic)
         } catch {
             CraLog.note("Could not save the accepted filters for restart: " + error.localizedDescription)
         }

@@ -1,3 +1,4 @@
+import CryptoKit
 import CraEngine
 import Darwin
 import Foundation
@@ -89,7 +90,8 @@ enum ChromiumFilterLists {
     @discardableResult
     static func publish(_ rules: [DesktopNetworkRules.Rule], siteExceptions: [DesktopNetworkRules.Rule] = []) throws -> String {
         try snapshotQueue.sync {
-            let outcome = try FilterSnapshotPublish.writeIfNeeded(rules: rules, siteExceptions: siteExceptions, in: directory)
+            let outcome = try FilterSnapshotPublish.writeIfNeeded(rules: rules, siteExceptions: siteExceptions, in: directory,
+                                                                  sha256: { Array(SHA256.hash(data: $0)) })
             expectBlockNetworkRules(!rules.isEmpty)
             return outcome.revision
         }
