@@ -130,6 +130,16 @@ struct PeekTriggerTests {
         #expect(!PeekPage.engineMakes(newTab: true, shiftClick: false, webKit: true))
     }
 
+    /// A pinned tab's sign-in link opened in a Peek without what the site had kept for the tab, so the sign-in came back
+    /// to the site signed out.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2322"))
+    func aPeekInTheTabsPlaceStartsWithItsSession() {
+        #expect(PeekPage.startsWithTheTabsSession(newTab: false, shiftClick: false, webKit: false), "the link would have loaded in the tab")
+        #expect(!PeekPage.startsWithTheTabsSession(newTab: true, shiftClick: false, webKit: false), "target=_blank: a page of its own")
+        #expect(!PeekPage.startsWithTheTabsSession(newTab: false, shiftClick: true, webKit: false), "Shift-click: a page of its own")
+        #expect(!PeekPage.startsWithTheTabsSession(newTab: false, shiftClick: false, webKit: true), "WebKit's pages can't share theirs")
+    }
+
     /// A ⇧⌘-clicked link on a pinned tab or a favorite opens in a Today tab in front, as in Arc 1.178, to the same host or
     /// another; a Chromium page's link with target=_blank peeked, as its pop-up does (popUpPeeks, #1771).
     @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))

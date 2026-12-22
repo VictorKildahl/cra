@@ -126,3 +126,4 @@ cra-test-pasteboard.patch
 cra-extension-tab-group-maker.patch
 cra-page-picture.patch
 extension-loaded-again.patch
+copy-session-storage.patch

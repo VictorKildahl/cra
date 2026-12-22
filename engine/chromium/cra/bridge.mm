@@ -3089,12 +3089,16 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   std::unique_ptr<content::WebContents> made = content::WebContents::Create(params);
   CraBrowser* source = _duplicateSource;
   _duplicateSource = nil;
-  if (source && source->_contents && source->_contents->GetBrowserContext() == profile &&
-      source->_contents->GetLastCommittedURL() == GURL(UTF8(_pendingURL))) {
-    // As in WebContentsImpl::Clone, CopyStateFrom clones each session storage namespace
-    // independently. Keep Cra's initial visibility and install the copy before any load.
-    made->GetController().CopyStateFrom(&source->_contents->GetController(), /*needs_reload=*/true);
-    _pendingURL = nil;
+  if (source && source->_contents && source->_contents->GetBrowserContext() == profile) {
+    if (source->_contents->GetLastCommittedURL() == GURL(UTF8(_pendingURL))) {
+      // As in WebContentsImpl::Clone, CopyStateFrom clones each session storage namespace
+      // independently. Keep Cra's initial visibility and install the copy before any load.
+      made->GetController().CopyStateFrom(&source->_contents->GetController(), /*needs_reload=*/true);
+      _pendingURL = nil;
+    } else {
+      // A Peek for a link that would have loaded in `source`: what the site kept for the tab, not its history (#2322).
+      made->GetController().CraCopySessionStorageFrom(&source->_contents->GetController());
+    }
   }
   [self applyCanvasBaseTo:made.get()];
   if (_sidePanel) {

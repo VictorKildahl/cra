@@ -359,7 +359,9 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// gives undefined, and `runtime.getContexts()` lists it as SIDE_PANEL (GitHub #265).
 - (instancetype)initWithFrame:(NSRect)frame extensionSidePanelURL:(NSString *)url
                      delegate:(nullable id<CraBrowserDelegate>)delegate profilePath:(nullable NSString *)profilePath;
-/// Duplicate a live page in the same Chromium profile, including its session storage (#1893).
+/// Duplicate a live page in the same Chromium profile, including its session storage (#1893). At another address than
+/// `source` is at, the page starts with a copy of the session storage only, no history: a Peek for a link that would
+/// have loaded in `source` (#2322).
 - (instancetype)initWithFrame:(NSRect)frame url:(NSString *)url delegate:(nullable id<CraBrowserDelegate>)delegate
                     incognito:(BOOL)incognito profilePath:(nullable NSString *)profilePath
                   duplicating:(CraBrowser *)source;

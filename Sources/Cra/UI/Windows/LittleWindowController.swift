@@ -372,8 +372,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// `opener` is the page a link or popup came from; `fromTab` the tab a Peek came from, or a container's tab whose
     /// ⌥⌘-clicked link the window opens (#1751): it takes that tab's profile and container.
     /// `space` is the space a cra://open asked for (#168).
+    /// `session` is the page whose sessionStorage a Peek's page starts with a copy of (PeekPage.startsWithTheTabsSession).
     init(app: AppDelegate, url: String?, peekOver parent: MainWindowController? = nil, opener: CraBrowser? = nil, fromTab: UUID? = nil,
-         space: UUID? = nil, adopting adoptedBrowser: CraBrowser? = nil, handoff: AgentHandoffSession? = nil) {
+         space: UUID? = nil, adopting adoptedBrowser: CraBrowser? = nil, handoff: AgentHandoffSession? = nil, session: CraBrowser? = nil) {
         self.app = app
         self.handoff = handoff
         self.isHandoff = handoff != nil
@@ -581,7 +582,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                 : app.store.container(state.containerID).map(app.store.containerPath) ?? app.store.profilePath(profile: state.profileID)
             if isPeek { shell.layoutSubtreeIfNeeded() }
             let b = PageEngines.makeBrowser(frame: shell.page.bounds, url: url.map { $0.isEmpty ? "about:blank" : $0 }, delegate: self,
-                                            incognito: isIncognito, profilePath: profilePath, opener: opener)
+                                            incognito: isIncognito, profilePath: profilePath, opener: opener,
+                                            duplicating: session?.currentURL == url ? nil : session)
             attach(b)
             openedURL = url
             state.url = (url == "about:blank" ? "" : url) ?? ""
