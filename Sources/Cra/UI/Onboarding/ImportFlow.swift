@@ -105,7 +105,7 @@ final class ImportFlowModel {
     // Default browser step: Dia's NewDefaultBrowserViewModel options.
     var setAsDefault = true
 
-    var launchAtLogin = false
+    var launchAtLogin = LoginItemChoice()
 
     private(set) var applyingSystemOptions = false
 
@@ -178,7 +178,6 @@ final class ImportFlowModel {
         self.onFinish = onFinish
         step = firstRun ? .cover : .source
         setAsDefault = !system.isDefaultBrowser
-        launchAtLogin = system.launchesAtLogin
         if firstRun { startIntro() }
     }
 
@@ -242,7 +241,7 @@ extension ImportFlowModel {
                 applyingSystemOptions = true
                 systemError = nil
                 if setAsDefault && !system.isDefaultBrowser { await system.makeDefaultBrowser() }
-                if launchAtLogin != system.launchesAtLogin, let err = system.setLaunchAtLogin(launchAtLogin) { systemError = err }
+                if let on = launchAtLogin.change(current: system.launchesAtLogin), let err = system.setLaunchAtLogin(on) { systemError = err }
                 applyingSystemOptions = false
                 // A refusal is worth reading before the step goes away.
                 if systemError != nil { return }
@@ -771,7 +770,7 @@ final class ImportWindowController: NSWindowController, NSWindowDelegate {
         case "show": model.step = .defaultBrowser
         case "continue":
             model.setAsDefault = false
-            model.launchAtLogin = model.system.launchesAtLogin
+            model.launchAtLogin = LoginItemChoice()
             model.continueFromDefaultBrowser()
         default: break
         }

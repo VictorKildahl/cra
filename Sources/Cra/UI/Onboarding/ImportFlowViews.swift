@@ -122,7 +122,8 @@ private struct DefaultBrowserStep: View {
                     RowTitle(title: L10n.tr("Set Cra as default browser"),
                              caption: system.isDefaultBrowser ? L10n.tr("Cra already opens your links") : L10n.tr("Open links and web pages in Cra by default"), c: c)
                 }
-                SelectableRow(c: c, checked: model.launchAtLogin, toggle: { model.launchAtLogin.toggle() }) {
+                SelectableRow(c: c, checked: model.launchAtLogin.isOn(current: system.launchesAtLogin),
+                              toggle: { model.launchAtLogin.toggle(current: system.launchesAtLogin) }) {
                     RowTitle(title: L10n.tr("Open Cra at login"), caption: L10n.tr("Automatically open Cra when you sign in"), c: c)
                 }
             }
