@@ -9,6 +9,9 @@ import Observation
 @MainActor
 @Observable
 final class FaviconCache {
+    nonisolated static let keysDidChange = Notification.Name("CraFaviconCacheKeysDidChange")
+    nonisolated static let changedKeysUserInfoKey = "keys"
+
     /// Bumped only for real icon updates (`store`, `removeCustomIcon`, `reset`),
     /// never for disk read-throughs, LRU evictions, or memory-pressure trims, so
     /// reading more keys than `capacity` in one sidebar pass settles without thrashing.
@@ -202,6 +205,7 @@ extension FaviconCache {
         cachedBytes = 0
         storeCheck.forgetAll()
         revision &+= 1
+        NotificationCenter.default.post(name: Self.keysDidChange, object: self)
     }
 
     func trimForMemoryPressure(keep: Int = 64) {
@@ -297,7 +301,11 @@ extension FaviconCache {
         guard Self.isCustom(key) else { return }
         let removed = removeCached(key)
         storeCheck.forget(key)
-        if removed { revision &+= 1 }
+        if removed {
+            revision &+= 1
+            NotificationCenter.default.post(name: Self.keysDidChange, object: self,
+                                            userInfo: [Self.changedKeysUserInfoKey: Set([key])])
+        }
         try? FileManager.default.removeItem(at: AppPaths.favicons.appendingPathComponent(Self.fileName(key)))
     }
 
@@ -315,7 +323,7 @@ extension FaviconCache {
         // alpha last, by turns on GitHub), so the pixels are compared drawn into one layout, not as encoded.
         let fingerprint = Self.fingerprint(of: scaled)
         var toWrite: [(key: String, file: URL, onlyIfMissing: Bool)] = []
-        var storedAny = false
+        var changedKeys: Set<String> = []
         for key in keys {
             let change: FaviconStoreCheck.Change
             if let fingerprint {
@@ -344,11 +352,15 @@ extension FaviconCache {
                 mainColors[key] = nil
                 attemptedDiskLoad.remove(key)
                 touch(key)
-                storedAny = true
+                changedKeys.insert(key)
                 if persist { toWrite.append((key, file, false)) }
             }
         }
-        if storedAny { revision &+= 1 }
+        if !changedKeys.isEmpty {
+            revision &+= 1
+            NotificationCenter.default.post(name: Self.keysDidChange, object: self,
+                                            userInfo: [Self.changedKeysUserInfoKey: changedKeys])
+        }
         evictIfNeeded()
         guard !toWrite.isEmpty else { return }
         guard let cg = scaled.cgImage(forProposedRect: nil, context: nil, hints: nil) else {

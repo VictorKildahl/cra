@@ -20,7 +20,7 @@ final class SearchSuggestions {
     private var task: Task<Void, Never>?
 
     /// No cookies: the request says nothing about who is typing beyond the text itself.
-    private let session: URLSession = {
+    private lazy var session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 3
         c.httpAdditionalHeaders = ["Accept-Language": SearchSuggestions.acceptLanguage]
@@ -50,6 +50,7 @@ final class SearchSuggestions {
         let key = "\(engine.suggestURL)|\(q)"
         guard cache[key] == nil, let url = engine.suggestURL(query) else { return }
         pending = q
+        let session = self.session
         task = Task { [session, weak self] in
             let answer = Self.debugHeld ? await self?.debugWait(q) : try? await session.data(from: url)
             guard !Task.isCancelled, let self else { return }

@@ -129,13 +129,36 @@ enum SidebarSymbols {
         return result
     }
 
+    private struct ImageKey: Hashable {
+        let name: String
+        let size: CGFloat
+        let weight: NSFont.Weight
+    }
+    private static let cacheLock = NSLock()
+    private nonisolated(unsafe) static var imageCache: [ImageKey: NSImage] = [:]
+
     static func image(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
-        if name == portraitCapture { return portraitCaptureImage(size: size) }
-        if name == ignoreCacheReload { return ignoreCacheReloadImage(size: size, weight: weight) }
-        if name == siteControls { return siteControlsImage(size: size) }
-        if name == siteControlsBoosted { return siteControlsImage(size: size, boosted: true) }
-        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: size, weight: weight))
+        let key = ImageKey(name: name, size: size, weight: weight)
+        cacheLock.lock()
+        if let cached = imageCache[key] {
+            cacheLock.unlock()
+            return cached
+        }
+        cacheLock.unlock()
+        let built: NSImage?
+        if name == portraitCapture { built = portraitCaptureImage(size: size) }
+        else if name == ignoreCacheReload { built = ignoreCacheReloadImage(size: size, weight: weight) }
+        else if name == siteControls { built = siteControlsImage(size: size) }
+        else if name == siteControlsBoosted { built = siteControlsImage(size: size, boosted: true) }
+        else {
+            built = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: size, weight: weight))
+        }
+        guard let built else { return nil }
+        cacheLock.lock()
+        imageCache[key] = built
+        cacheLock.unlock()
+        return built
     }
 
     /// A glyph before an address or a search: Arc's short-handled magnifier (ArcGlassImage) in place of SF's
@@ -1198,6 +1221,31 @@ extension NSView {
         spring.fillMode = .forwards
         spring.isRemovedOnCompletion = !down
         layer.add(spring, forKey: "press_bounce")
+    }
+}
+
+/// Manages a tab row's speaker button lazily so silent rows never allocate an NSView or SF Symbol.
+@MainActor
+final class TabRowSoundButton<Button: NSView> {
+    private(set) var view: Button?
+    private(set) var isShown = false
+
+    @discardableResult
+    func sync(in row: NSView, audible: Bool, muted: Bool, editing: Bool,
+              make: () -> Button, configure: (Button) -> Void) -> Bool {
+        let sound = (muted || audible) && !editing
+        if sound {
+            let button = view ?? make()
+            view = button
+            if button.superview == nil { row.addSubview(button) }
+            configure(button)
+            button.isHidden = false
+        } else if let button = view {
+            button.isHidden = true
+        }
+        let changed = sound != isShown
+        isShown = sound
+        return changed
     }
 }
 
@@ -2636,21 +2684,16 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// Arc 1.171: a playing or muted tab shows a speaker between the favicon and the title (17.5 pt
     /// wide, 8 pt before the title, in the glyph tone); clicking it mutes or unmutes the tab
     /// (31 Oct 2026, issue #28).
-    private lazy var soundButton = SidebarGlyphButton(symbol: Self.soundSymbol, size: Self.closeSize, iconSize: 13,
-                                                     help: L10n.tr("Mute Tab"), colors: colors, hoverFade: .tabRowButton) { [weak self] in
-        guard let self, let m = self.model, let list = self.list else { return }
-        list.store.setMuted(m.id, !m.muted)
-        list.actions.performAction("muteTab:\(m.id)")
-    }
+    private let soundControl = TabRowSoundButton<SidebarGlyphButton>()
     private static let soundSymbol = "speaker.wave.3"
     private static let soundGlyphWidth: CGFloat = 17.5
-    private var showsSound = false
     private lazy var peekBadge = SidebarFaviconView()
 
     /// For cra://debug?rowControls: the row's trailing controls left to right, with their x (#944).
     var debugTrailing: String {
-        let names: [(NSView, String)] = [(peekBadge, "peek"), (closeButton, "close"), (unreadDot, "unread"), (soundButton, "sound"),
+        var names: [(NSView, String)] = [(peekBadge, "peek"), (closeButton, "close"), (unreadDot, "unread"),
                                          (agentFace, "agent"), (shareInsteadButton, "share")]
+        if let sound = soundControl.view { names.append((sound, "sound")) }
         let shown = names.filter { $0.0.superview != nil && !$0.0.isHidden }.sorted { $0.0.frame.minX < $1.0.frame.minX }
         return shown.isEmpty ? "none" : shown.map { "\($0.1)@\(Int($0.0.frame.minX))" }.joined(separator: " ")
     }
@@ -2732,16 +2775,21 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             needsLayout = true
         }
         if showsCaptureDot { syncCapturePulse() }
-        let sound = (m.muted || m.audible) && !m.editing
-        if sound {
-            if soundButton.superview == nil { addSubview(soundButton) }
-            soundButton.colors = colors
-            soundButton.rowGlyph = true
-            soundButton.setSymbol(m.muted ? "speaker.slash" : Self.soundSymbol, iconSize: 13,
-                                  help: m.muted ? L10n.tr("Unmute Tab") : L10n.tr("Mute Tab"))
+        if soundControl.sync(in: self, audible: m.audible, muted: m.muted, editing: m.editing, make: { [weak self] in
+            SidebarGlyphButton(symbol: Self.soundSymbol, size: Self.closeSize, iconSize: 13,
+                               help: L10n.tr("Mute Tab"), colors: self?.colors ?? SidebarColors(), hoverFade: .tabRowButton) { [weak self] in
+                guard let self, let m = self.model, let list = self.list else { return }
+                list.store.setMuted(m.id, !m.muted)
+                list.actions.performAction("muteTab:\(m.id)")
+            }
+        }, configure: { button in
+            button.colors = colors
+            button.rowGlyph = true
+            button.setSymbol(m.muted ? "speaker.slash" : Self.soundSymbol, iconSize: 13,
+                             help: m.muted ? L10n.tr("Unmute Tab") : L10n.tr("Mute Tab"))
+        }) {
+            needsLayout = true
         }
-        soundButton.isHidden = !sound
-        if sound != showsSound { showsSound = sound; needsLayout = true }
         if m.agent && !isHovered && !m.editing {
             agentFace.show(fill: colors.textPrimary)
             shown.append(agentFace)
@@ -2816,9 +2864,9 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         } else {
             x += CraMetrics.favicon + CGFloat(SidebarRowLook.tabTitleGap)
         }
-        if showsSound {
-            let s = soundButton.size
-            soundButton.frame = NSRect(x: x - (s.width - Self.soundGlyphWidth) / 2, y: (h - s.height) / 2, width: s.width, height: s.height)
+        if soundControl.isShown, let button = soundControl.view {
+            let s = button.size
+            button.frame = NSRect(x: x - (s.width - Self.soundGlyphWidth) / 2, y: (h - s.height) / 2, width: s.width, height: s.height)
             x += Self.soundGlyphWidth + 8
         }
         // The unread dot and a peek badge are centred where the close button shows on hover, which

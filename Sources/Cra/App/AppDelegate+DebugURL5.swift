@@ -1165,9 +1165,9 @@ extension AppDelegate {
                 let windowsPayload: [[String: Any]] = mainWindows.map { win in
                     let panesPayload: [[String: Any]] = win.shell.paneCards.map { card in
                         let shown: String
-                        if !card.headerBannerView.isHidden {
+                        if card.headerBannerViewIfLoaded?.isHidden == false {
                             shown = "banner"
-                        } else if !card.headerStripView.isHidden {
+                        } else if card.headerStripViewIfLoaded?.isHidden == false {
                             shown = "strip"
                         } else {
                             shown = "none"
@@ -1178,8 +1178,8 @@ extension AppDelegate {
                             "paused": card.headerBannerSummary?.isPaused == true,
                             "inset": Int(card.headerBannerInset),
                         ]
-                        if !card.headerBannerView.isHidden {
-                            row["text"] = card.headerBannerView.displayedText
+                        if let banner = card.headerBannerViewIfLoaded, !banner.isHidden {
+                            row["text"] = banner.displayedText
                         }
                         if let sessions = card.headerBannerSummary?.sessionNames, !sessions.isEmpty {
                             row["sessions"] = sessions

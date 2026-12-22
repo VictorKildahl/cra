@@ -24,8 +24,23 @@ enum SafeStorage {
     private(set) static var usesKeychain = false
     /// The key Cra's profile is encrypted with, for the importer. nil when the Keychain
     /// did not hand out the secret.
-    private(set) static var key: Data?
+    static var key: Data? {
+        keyLock.lock()
+        defer { keyLock.unlock() }
+        guard prepared else { return nil }
+        if !usesKeychain { return mockKey }
+        if !keyLoaded {
+            loadedKey = keychainSecret().map(ChromiumCrypto.key(fromSecret:))
+            keyLoaded = true
+            if loadedKey == nil { NSLog("Cra: no secret from the \(service) Keychain item") }
+        }
+        return loadedKey
+    }
 
+    private static let keyLock = NSLock()
+    private static var prepared = false
+    private static var loadedKey: Data?
+    private static var keyLoaded = false
     private static let mockKey = ChromiumCrypto.key(fromSecret: "mock_password")
     /// Present once the profile is encrypted with the Keychain secret.
     private static var marker: URL { AppPaths.chromiumCache.appendingPathComponent("Cra Safe Storage") }
@@ -37,19 +52,31 @@ enum SafeStorage {
     /// (no other Cra has the databases open).
     static func prepare(profileIsFree: Bool) {
         if FileManager.default.fileExists(atPath: marker.path) {
+            // Defer Keychain lookup and PBKDF2 until a credential importer reads `key`.
+            keyLock.lock()
+            prepared = true
             usesKeychain = true
-            key = keychainSecret().map(ChromiumCrypto.key(fromSecret:))
-            if key == nil { NSLog("Cra: no secret from the \(service) Keychain item") }
+            loadedKey = nil
+            keyLoaded = false
+            keyLock.unlock()
             return
         }
-        key = mockKey
+        keyLock.lock()
+        prepared = true
+        usesKeychain = false
+        loadedKey = mockKey
+        keyLoaded = true
+        keyLock.unlock()
         guard profileIsFree, isSignedByTeam, frameworkUsesCraItem, let secret = keychainSecret() else { return }
         let newKey = ChromiumCrypto.key(fromSecret: secret)
         guard migrate(to: newKey) else { return }
         try? FileManager.default.createDirectory(at: AppPaths.chromiumCache, withIntermediateDirectories: true)
         guard FileManager.default.createFile(atPath: marker.path, contents: Data()) else { return }
+        keyLock.lock()
         usesKeychain = true
-        key = newKey
+        loadedKey = newKey
+        keyLoaded = true
+        keyLock.unlock()
     }
 
     /// The item's secret, made the way Chromium makes one (16 random bytes, base64) when

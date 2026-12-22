@@ -1,6 +1,6 @@
 #1417  Packages/CraCore/Tests/CraCoreTests/CommandBarShortcutTests.swift::aCommandThatOpensTheBarForItsNewTabKeepsIt  88163166e771
+#1417  Packages/CraCore/Tests/CraCoreTests/SplitPaneMoveTests.swift::aDraggedPaneDropsOnTheOtherPaneUnderThePointer  bb32158a9a3f
 #1417  Packages/CraCore/Tests/CraCoreTests/SplitPaneSwapTests.swift::aDragFromEqualPanesTicksOnlyAfterLeavingTheSnap  49b4716b6c3c
-#1417  Packages/CraCore/Tests/CraCoreTests/SplitPaneSwapTests.swift::aDraggedPaneDropsOnTheOtherPaneUnderThePointer  60a196357ea9
 #1417  Packages/CraCore/Tests/CraCoreTests/SplitPaneSwapTests.swift::aGridKeepsItsSizes  cfc80ee906b9
 #1417  Packages/CraCore/Tests/CraCoreTests/SplitPaneSwapTests.swift::nothingToSwapWithoutTwoPanesOfTheSplit  c80ddd0e74f9
 #1417  Packages/CraCore/Tests/CraCoreTests/SplitPaneSwapTests.swift::stackAndGridDragsSayWhenTheySnap  63da698289a4

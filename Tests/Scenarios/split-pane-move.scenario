@@ -1,0 +1,59 @@
+# A split's pane dragged by its bar lifts out, and the window shows the split as it would be with the pane let go where
+# the pointer is, its empty place saying where that is ("Add Bottom Split") as a dragged tab's does: turned the other way at the top or bottom of two panes, stacked at the top or bottom of one of three,
+# with a column of its own at the side of a stack. Nothing is stored until it is let go, and Escape puts it back.
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://debug?reduceMotion=off
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=a
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=b
+wait 2
+
+# Two panes, the first held over the bottom: shown under the other, still stored as it was, and stored once let go.
+cra://debug?paneDrag=under&pane=n=a&at=0.7,0.9
+expect-log pane held under: n=b,n=a stored=n=a,n=b lifted=1$
+expect-log pane held label under: Add Bottom Split whole in
+expect-log pane move: landed flip last$
+expect-log pane drag under: n=b,n=a focused=n=a
+expect-log pane slide under: slides=[12] cut=[01] steps=([3-9]|\d\d) settled=1$
+cra://debug?paneLengths=under
+expect-log pane lengths under: .* vertical$
+
+# Held at the right edge, then Escape: shown side by side, and back one over the other.
+cra://debug?paneDrag=escape&pane=n=a&at=0.95,0.5&esc=1
+expect-log pane held escape: n=b,n=a stored=n=b,n=a lifted=1$
+expect-log pane held label escape: Add Right Split whole in
+expect-log pane move: cancelled$
+expect-log pane drag escape: n=b,n=a focused=n=a
+expect-log pane slide escape: .* settled=1$
+cra://debug?paneLengths=escaped
+expect-log pane lengths escaped: .* vertical$
+
+# The same let go there: side by side.
+cra://debug?paneDrag=beside&pane=n=a&at=0.95,0.5
+expect-log pane move: landed flip last$
+expect-log pane slide beside: .* settled=1$
+cra://debug?paneLengths=beside
+expect-log pane lengths beside: .* horizontal$
+
+# A third pane, then the first one stacked under the last.
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=c
+wait 2
+cra://debug?paneDrag=stack&pane=n=b&at=0.85,0.92
+expect-log pane move: landed stack under n=[ac]$
+expect-log pane slide stack: .* settled=1$
+cra://debug?paneFrames=stacked
+
+# Let go outside the panes: nothing changes.
+cra://debug?paneDrag=outside&pane=n=b&at=0.5,1.4
+expect-log pane held label outside: none$
+expect-log pane slide outside: .* settled=1$
+# Out of the stack, to a column of its own at the left.
+cra://debug?paneDrag=column&pane=n=b&at=0.02,0.5
+expect-log pane move: landed line before n=[ac]$
+expect-log pane slide column: .* settled=1$

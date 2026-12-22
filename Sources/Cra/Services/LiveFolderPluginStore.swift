@@ -121,23 +121,27 @@ extension LiveFolderPluginStore {
 
     private func loadPackages() async {
         let builtin = Bundle.main.resourceURL!.appendingPathComponent("live-folder-plugins", isDirectory: true)
-        let roots = [builtin, Self.directory]
-        var directories: [URL] = []
-        var errors: [String] = []
-        for root in roots {
-            do {
-                guard FileManager.default.fileExists(atPath: root.path) else { continue }
-                directories += try FileManager.default.contentsOfDirectory(at: root,
-                    includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
-                    .filter { try $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true }
-                    .sorted { $0.lastPathComponent < $1.lastPathComponent }
-            } catch { errors.append(error.localizedDescription) }
-        }
-        let catalog = LiveFolderPluginCatalog(directories: directories)
-        packages = catalog.packages
-        errors += catalog.failures.map { "\($0.directory.lastPathComponent): \($0.message)" }
+        let userDir = Self.directory
+        let scanned: (packages: [LiveFolderPluginPackage], errors: [String]) = await Task.detached(priority: .utility) {
+            var directories: [URL] = []
+            var errors: [String] = []
+            for root in [builtin, userDir] {
+                do {
+                    guard FileManager.default.fileExists(atPath: root.path) else { continue }
+                    directories += try FileManager.default.contentsOfDirectory(at: root,
+                        includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+                        .filter { try $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true }
+                        .sorted { $0.lastPathComponent < $1.lastPathComponent }
+                } catch { errors.append(error.localizedDescription) }
+            }
+            let catalog = LiveFolderPluginCatalog(directories: directories)
+            errors += catalog.failures.map { "\($0.directory.lastPathComponent): \($0.message)" }
+            return (catalog.packages, errors)
+        }.value
+        packages = scanned.packages
+        var errors = scanned.errors
         var loadedEntries: [String: Entry] = [:]
-        for package in catalog.packages {
+        for package in scanned.packages {
             do {
                 if !package.isInside(builtin),
                    package.manifest.legacySource != nil || package.manifest.legacyCommand != nil {

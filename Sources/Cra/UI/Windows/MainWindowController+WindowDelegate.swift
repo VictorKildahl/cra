@@ -148,7 +148,7 @@ extension MainWindowController {
             leaveIfCovered()
             startCoverageRecheck()
         }
-        guard (notification.object as? NSWindow) === commandPanel, commandBar.isOpen else { return }
+        guard let panel = commandPanelIfLoaded, (notification.object as? NSWindow) === panel, commandBar.isOpen else { return }
         // A page made behind the bar takes the keys while it opens: it takes them back. A click took them
         // (#807): that closes it, however soon after ⌘T.
         let click = NSApp.currentEvent.map { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0.type) && !commandPanel.owns($0) } ?? false
