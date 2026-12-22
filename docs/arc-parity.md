@@ -980,7 +980,9 @@ intensity slider dragged end to end (CraCore `SpaceStyleControls`; the app's `Wa
   a curved arrow (restore). A click on the row itself previews its page in a Peek over the Library, with ✕ and ⤢, and
   the tab stays archived; Expand (⌘O) opens it in the space on screen (#2320, giladgd's recording of Arc; Cra: scenario
   library-archive-preview). Restore follows an Air Traffic Control route that names a space or a Little Window, else the
-  tab goes back to the space it was closed in (#2320; scenario library-restore-follows-routes). Downloads' empty page: "Come back after you've found some cool stuff to
+  tab goes back to the space it was closed in (#2320; scenario library-restore-follows-routes). A click on a
+  downloaded picture previews it over the dimmed Library like a Media pick; other files open in their app (#2320, giladgd's
+  picture of Arc; Cra: scenario library-download-picture-previews). Downloads' empty page: "Come back after you've found some cool stuff to
   save." Cra's Open Downloads Folder and Clear Archive moved to the rail buttons' right-click.
 - A media pick's menu (its tile's right-click and the preview's ⋯): Copy Image, —, Send via iMessage,
   AirDrop, —, Show in Finder, —, Hide from Arc (Cra: "Hide from Cra"; the file stays on disk).
