@@ -14,6 +14,10 @@ struct PageWatchStatusTests {
                          history: event.map { [PageWatchEvent(checkedAt: checked ?? now, outcome: $0, summary: summary)] } ?? [])
     }
 
+    @Test func recentFailureIncludesTheTime() {
+        #expect(PageWatchStatus.line(for: watch(last: 10, event: .failed), now: now) == "Couldn't load the page just now")
+    }
+
     @Test func neverChecked() {
         #expect(PageWatchStatus.line(for: watch(), now: now) == "Not checked yet")
     }

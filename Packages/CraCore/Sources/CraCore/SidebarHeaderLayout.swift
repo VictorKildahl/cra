@@ -140,11 +140,11 @@ public enum SidebarMoreMenu {
     /// The rows, top to bottom. Reload and Toggle Sidebar (Arc 1.17x, 9 Nov 2026); on a Developer Mode page Force Reload
     /// ⇧⌘R and Clear Cookies between them (the reporter's Arc screenshot, Discussion #1336).
     public static func rows(developerMode: Bool) -> [Row] {
-        let reload = Row(action: "reload", title: "Reload", needsTab: true)
-        let toggle = Row(action: "toggleSidebar", title: "Toggle Sidebar", needsTab: false)
+        let reload = Row(action: "reload", title: L10n.tr("Reload"), needsTab: true)
+        let toggle = Row(action: "toggleSidebar", title: L10n.tr("Toggle Sidebar"), needsTab: false)
         guard developerMode else { return [reload, toggle] }
-        return [reload, Row(action: "hardReload", title: "Force Reload", needsTab: true),
-                Row(action: "clearCookies", title: "Clear Cookies", needsTab: true), toggle]
+        return [reload, Row(action: "hardReload", title: L10n.tr("Force Reload"), needsTab: true),
+                Row(action: "clearCookies", title: L10n.tr("Clear Cookies"), needsTab: true), toggle]
     }
 
     /// The panel's fill: black with 15 % of the theme's shadedDark, half the tooltip's 30 %

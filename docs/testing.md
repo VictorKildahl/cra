@@ -114,6 +114,12 @@ a finding fails, and when one loses a finding the baseline comes down
   anything ([performance.md](performance.md)).
 - `perf-boundary`: the recorder reached from a file outside its list, or `CraEngine` imported in
   `Sources/Cra/Perf` anywhere but `PerfEngine.swift`, so it stays removable and testable.
+- `design-raw-radius`, `design-raw-duration`, `design-raw-font-size`, `design-raw-ink`: a number for one of those in a
+  view under `Sources/Cra/UI`, where CraCore's `Design` tokens or the surface's measured enum belong
+  ([design-system.md](design-system.md)).
+- `design-circular-corner`: `NSBezierPath`/`CGPath` rounded rects, or a layer's corner with no `cornerCurve`.
+- `reduce-motion-direct-read`: Reduce Motion read around `ReduceMotion.isOn`, which scenarios can't switch.
+- `wait-before-readout`: a scenario's fixed `wait` before a readout that `until-log` can poll (see Scenarios).
 
 ## Faults
 
@@ -126,7 +132,7 @@ one. Every launch checks the sidebar and logs a fault for each broken link.
 
     scripts/scenario.sh fifty-tabs      # one
     scripts/scenario.sh all             # every one, about 6 minutes
-    CRA_SCENARIO_SHARD=2/4 scripts/scenario.sh all   # every 4th from the 2nd (Nightly runs 4 per backdrop)
+    CRA_SCENARIO_SHARD=2/6 scripts/scenario.sh all   # every 6th from the 2nd (Nightly runs 6 per backdrop)
     CRA_LANES=3 scripts/scenario.sh all # the ones that don't take the screen 3 at a time, then the rest
     scripts/scenario.sh web-features    # what pages ask the browser for: a release's gate
 
@@ -136,6 +142,18 @@ directives (`wait`, `repeat`, `budget`, `helpers`, `relaunch`, `expect-log`, `sn
 folder, behind your windows (`CRA_TEST_BACKGROUND`), with the fixture pages served from
 127.0.0.1. Logs, hitch log and snapshots land in `build/scenarios/<name>/`. Adding a journey
 is a text file; the invariants come for free.
+
+Read a state back with `until-log`, not a `wait` and `expect-log`. It asks again until the line comes, so a busy Mac
+gets the time it needs and any other goes on at once, and it prints how long it took:
+
+    # not this                                  # but this
+    wait 1.5                                    until-log cra://debug?littleOrder=back little order back: little0 main0
+    cra://debug?littleOrder=back
+    expect-log little order back: little0 main0
+
+Three cases keep a `wait`, with a comment on its line that says why: the passing time is the test (a tab sleeps,
+nothing may change), the line would match before the step too, so `until-log` would pass at once, or the command
+does something (a click, a `cdp` script), which `until-log` would do again.
 
 `web-features` runs the scenarios `Tests/web-features.tsv` names: every way a page reaches its browser (file
 pickers, print, dialogs, permission prompts, device choosers, full screen, sharing, payments, passkeys), each
@@ -197,7 +215,7 @@ compare that view with Arc 1:1 on screen, and put both in the PR.
 
 `.github/workflows/nightly.yml`: every scenario on both backdrop paths, the harnesses under
 AddressSanitizer, ThreadSanitizer and UBSan (`CRA_TEST_SWIFTC_FLAGS`), 400 000 fuzzed inputs
-(`scripts/fuzz.sh`), and on Mondays mutation testing. Xcode's toolchain has no libFuzzer on
+(`scripts/fuzz.sh`), and on Sunday nights mutation testing. Xcode's toolchain has no libFuzzer on
 macOS, so the fuzzer mutates the fixtures itself with a fixed seed; a crash leaves its input
 in `build/fuzz/crash-input`. One job builds the release app and the eight scenario jobs share
 it; each runs its off-screen scenarios three at a time (`CRA_LANES=3`).

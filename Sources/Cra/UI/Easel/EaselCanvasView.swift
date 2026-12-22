@@ -24,6 +24,8 @@ enum EaselHooks {
 protocol EaselLive: AnyObject {
     var onFrame: (NSImage) -> Void { get set }
     var onFail: () -> Void { get set }
+    /// Whether its easel's window is in sight: out of sight, no pictures are taken.
+    var isSeen: () -> Bool { get set }
     func click(at p: Easel.Point, open: @escaping (String) -> Void)
     func close()
 }
@@ -62,7 +64,7 @@ final class EaselCanvasView: NSView {
     private(set) var document: Easel
     var onTitle: (String) -> Void = { _ in }
     private let store: JSONStore<Easel>
-    private let scroll = NSScrollView()
+    private let scroll = EaselScrollView()
     private let sheet: EaselSheetView
     private let toolbar = EaselToolbar()
     /// Shown in a Peek, which has no backdrop behind the canvas (EaselBrowser.usePeekLook).
@@ -89,7 +91,7 @@ final class EaselCanvasView: NSView {
         layer?.backgroundColor = EaselLook.color(EaselLook.tones.canvas).cgColor
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
-        // Endless in every direction, and zoomable (#580; Arc: fixed width, grows down).
+        // Endless down and to the right, and zoomable (#580); like Arc's page it starts at the title (#2308).
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
         scroll.allowsMagnification = true
@@ -101,6 +103,7 @@ final class EaselCanvasView: NSView {
         center.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         center.addObserver(self, selector: #selector(settleNow), name: NSScrollView.didEndLiveScrollNotification, object: scroll)
         center.addObserver(self, selector: #selector(settleNow), name: NSScrollView.didEndLiveMagnifyNotification, object: scroll)
+        scroll.onPinch = { [weak self] before, pointer in self?.pinched(from: before, pointer: pointer) }
         addSubview(scroll)
         addSubview(toolbar)
         watchAppearance()
@@ -176,8 +179,8 @@ final class EaselCanvasView: NSView {
 
     // MARK: The endless canvas (#580)
 
-    /// The sheet's bounds are the part of the endless canvas that exists now (`Easel.extent`), in the
-    /// items' own points, so an item can sit anywhere, left of or above the home sheet too.
+    /// The sheet's bounds are the part of the canvas that exists now (`Easel.extent`), in the items' own points:
+    /// from the home sheet's top left (#2308), or an older easel's item further up or left, on down and right.
     private var adjusting = false
     private var placed = false
 
@@ -186,6 +189,10 @@ final class EaselCanvasView: NSView {
 
     /// Fit the canvas round what is there now, once a scroll, zoom or edit is over.
     func settle() { updateExtent(shrink: true) }
+
+    /// The canvas in the pane, in its own points. Not `visibleRect`, which leaves out what an open Library pushes past
+    /// the window's edge: a page centred in that would be off its middle once the Library closes.
+    private var view: NSRect { scroll.contentView.documentVisibleRect }
 
     /// Grow (or, with `shrink`, fit) the canvas to the home sheet, the items and the view, with a
     /// view's room past them. When its top or left edge moves, the view moves by as much, so the
@@ -196,7 +203,7 @@ final class EaselCanvasView: NSView {
         let home = Easel.home(width: max(Double(bounds.width), 300))
         sheet.home = NSRect(x: home.x, y: home.y, width: home.width, height: home.height)
         // Before the first fit the view is on the home sheet's top left.
-        let visible = placed ? sheet.visibleRect : NSRect(origin: .zero, size: clip.bounds.size)
+        let visible = placed ? view : NSRect(origin: .zero, size: clip.bounds.size)
         let current = sheet.bounds
         let e = Easel.extent(home: home, items: sheet.document.items.map(\.frame),
                              visible: .init(x: visible.minX, y: visible.minY, width: visible.width, height: visible.height),
@@ -217,7 +224,7 @@ final class EaselCanvasView: NSView {
     var zoomLevel: Double {
         get { Easel.zoomLevel(magnification: Double(scroll.magnification)) }
         set {
-            let visible = sheet.visibleRect
+            let visible = view
             let middle = NSPoint(x: visible.midX, y: visible.midY)
             adjusting = true
             scroll.magnification = CGFloat(Easel.magnification(zoomLevel: newValue))
@@ -226,11 +233,44 @@ final class EaselCanvasView: NSView {
             // measured on the view as it is (insets and scrollers included).
             updateExtent(shrink: false)
             let clip = scroll.contentView
-            let now = sheet.visibleRect
-            clip.scroll(to: NSPoint(x: clip.bounds.minX + middle.x - now.midX, y: clip.bounds.minY + middle.y - now.midY))
+            let now = view
+            // No further than the canvas goes, as a scroll: zooming out from the title keeps it at the top (#2308).
+            var to = clip.bounds
+            to.origin = NSPoint(x: to.minX + middle.x - now.midX, y: to.minY + middle.y - now.midY)
+            clip.scroll(to: clip.constrainBoundsRect(to).origin)
             scroll.reflectScrolledClipView(clip)
             settle()
         }
+    }
+
+    /// AppKit zoomed a step of a pinch round the pointer: keep the home sheet in the middle, as ⌘− and
+    /// Arc do (`Easel.pinched`, #2307). The next step goes on from here.
+    private func pinched(from before: NSRect, pointer: CGFloat) {
+        updateExtent(shrink: false)
+        guard let home = sheet.home else { return }
+        func rect(_ r: NSRect) -> Easel.Rect { .init(x: r.minX, y: r.minY, width: r.width, height: r.height) }
+        let now = view
+        let to = Easel.pinched(to: rect(now), from: rect(before), home: rect(home), pointer: Double(pointer))
+        guard abs(to.x - now.minX) > 0.001 else { return }
+        let clip = scroll.contentView
+        clip.scroll(to: NSPoint(x: clip.bounds.minX + to.x - now.minX, y: clip.bounds.minY))
+        scroll.reflectScrolledClipView(clip)
+    }
+}
+
+/// The canvas's scroll view: AppKit's own pinch, told step by step to the canvas (#2307).
+@MainActor
+final class EaselScrollView: NSScrollView {
+    /// What was in view before the step and where the pointer was, across, in the canvas's points.
+    var onPinch: (_ before: NSRect, _ pointer: CGFloat) -> Void = { _, _ in }
+
+    override func magnify(with event: NSEvent) {
+        guard let sheet = documentView, let window else { return super.magnify(with: event) }
+        let before = documentVisibleRect
+        // Where the mouse is, not the event: AppKit zooms round the mouse.
+        let pointer = sheet.convert(window.mouseLocationOutsideOfEventStream, from: nil).x
+        super.magnify(with: event)
+        onPinch(before, pointer)
     }
 }
 
@@ -331,16 +371,20 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     init(document: Easel) {
         self.document = document
         super.init(frame: .zero)
-        title.stringValue = document.title
+        matchAppearance()
+        title.stringValue = document.typedTitle
         title.isBordered = false
         title.drawsBackground = false
         title.focusRingType = .none
-        title.alignment = .center
-        title.font = Self.font(document.titleStyle, size: document.titleSize ?? 34, title: true)
         title.textColor = Self.ink
-        title.placeholderString = "Untitled Easel"
+        title.placeholderString = L10n.tr("Untitled Easel")
+        // One line: empty, the field is only as wide as the words above, and a point too little would wrap them.
+        title.cell?.wraps = false
+        title.cell?.isScrollable = true
+        styleTitle()
         title.delegate = self
         title.onFocus = { [weak self] in self?.selected = nil; self?.titlePicked = true }
+        title.onEnd = { [weak self] in self?.placeTitle() }
         addSubview(title)
         sizePill.isHidden = true
         sizePill.onStep = { [weak self] step in self?.resizeSelectedText(by: step) }
@@ -369,15 +413,52 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
         if let field = hit as? EaselTextField, field !== title, field.currentEditor() == nil { return self }
+        // Without a name the title field is only as wide as its words (`placeTitle`): the box beside them is still the title's.
+        if hit === self, !title.isHidden, titleBox.contains(convert(point, from: superview)) { return title }
         return hit
     }
 
     override func layout() {
         super.layout()
+        placeTitle()
+        for item in document.items { texts[item.id]?.frame = rect(item.frame) }
+    }
+
+    /// Arc's title box, centred over the home sheet.
+    private var titleBox: NSRect {
         let area = home ?? bounds
         let w = min(CGFloat(Easel.titleWidth), area.width - 40)
-        title.frame = NSRect(x: area.minX + (area.width - w) / 2, y: CGFloat(Easel.titleTop) + 24, width: w, height: 48)
-        for item in document.items { texts[item.id]?.frame = rect(item.frame) }
+        return NSRect(x: area.minX + (area.width - w) / 2, y: CGFloat(Easel.titleTop) + 24, width: w, height: 48)
+    }
+
+    /// The title's font: its Aa look and size.
+    private func styleTitle() {
+        title.font = Self.font(document.titleStyle, size: document.titleSize ?? 34, title: true)
+        placeTitle()
+    }
+
+    private static func width(of text: String, font: NSFont?) -> Double {
+        Double((text as NSString).size(withAttributes: font.map { [.font: $0] }).width)
+    }
+
+    /// The title field in its box: centred round its name, or with none, fitted to the placeholder's words
+    /// (`Easel.titleField`), so the caret is in front of them. While it is typed in, this comes after anything that reads
+    /// `title.stringValue`: reading that gives the editor the field's alignment back.
+    private func placeTitle() {
+        let editor = title.currentEditor() as? NSTextView
+        let isEmpty = (editor?.string ?? title.stringValue).isEmpty, box = titleBox
+        let alignment: NSTextAlignment = isEmpty ? .left : .center
+        if let editor {
+            // The field's own alignment waits for the typing to end: setting it takes the keyboard away.
+            if editor.alignment != alignment { editor.alignment = alignment }
+        } else if title.alignment != alignment {
+            title.alignment = alignment
+        }
+        let words = Self.width(of: title.placeholderString ?? "", font: title.font)
+        // The field keeps 2 pt beside its text, and 4 in an editor that began with a name: 4, or the last letter is cut.
+        let field = Easel.titleField(x: box.minX, width: box.width, placeholderWidth: words, inset: 4, isEmpty: isEmpty)
+        let frame = NSRect(x: field.x, y: box.minY, width: field.width, height: box.height)
+        if title.frame != frame { title.frame = frame }
     }
 
     private func rect(_ r: Easel.Rect) -> NSRect { NSRect(x: r.x, y: r.y, width: r.width, height: r.height) }
@@ -392,7 +473,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     private func point(_ e: NSEvent) -> Easel.Point { let p = convert(e.locationInWindow, from: nil); return .init(p.x, p.y) }
 
     /// A change, undoable as `name` (Arc's undo labels: Move, Delete, Paste…).
-    private func commit(_ name: String = "Change", record: Bool = true, _ change: (inout Easel) -> Void) {
+    private func commit(_ name: String = L10n.tr("Change"), record: Bool = true, _ change: (inout Easel) -> Void) {
         let before = document
         change(&document)
         guard document != before else { return }
@@ -418,8 +499,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
                 addTextField(for: item)
             }
         }
-        if title.stringValue != easel.title, easel.title != "Untitled Easel" || !title.stringValue.isEmpty { title.stringValue = easel.title }
-        title.font = Self.font(easel.titleStyle, size: easel.titleSize ?? 34, title: true)
+        if title.stringValue != easel.typedTitle { title.stringValue = easel.typedTitle }
+        styleTitle()
         picked = picked.filter(ids.contains)
         placeSizePill()
         needsDisplay = true
@@ -772,7 +853,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             // Alignment Guides; ⌘ held doesn't snap).
             guard let before = dragBefore else { return }
             let snap = Self.usesGuides && !event.modifierFlags.contains(.command)
-            let moved = before.moving(picked, by: .init(p.x - start.x, p.y - start.y), snap: snap)
+            let page = home.map { Easel.Rect(x: Double($0.minX), y: Double($0.minY), width: Double($0.width), height: Double($0.height)) }
+            let moved = before.moving(picked, by: .init(p.x - start.x, p.y - start.y), snap: snap, within: page)
             document = moved.easel
             guides = moved.guides
             for id in picked { if let item = item(id) { texts[id]?.frame = rect(item.frame) } }
@@ -791,7 +873,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         if let space = spaceDrag {
             spaceDrag = nil
             if space.before != document {
-                history.record(space.before, "Move")
+                history.record(space.before, L10n.tr("Move"))
                 onChange(document)
                 window?.invalidateCursorRects(for: self)
             }
@@ -803,16 +885,16 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         case .pointer:
             if let solo = soloOnUp, dragBefore == nil { selected = solo }
             if let before = dragBefore, before != document {
-                history.record(before, resizing == nil ? "Move" : "Resize")
+                history.record(before, resizing == nil ? L10n.tr("Move") : L10n.tr("Resize"))
                 onChange(document)
                 window?.invalidateCursorRects(for: self)
             }
         case .freehand:
-            if stroke.count > 1, let item = Easel.freehand(stroke) { commit("Draw") { $0.items.append(item) }; selected = nil }
+            if stroke.count > 1, let item = Easel.freehand(stroke) { commit(L10n.tr("Draw")) { $0.items.append(item) }; selected = nil }
         default:
             // A drag draws the box it spans; a click places Arc's 200 pt rectangle or ellipse.
             if let start = dragStart, let item = Easel.shape(tool, from: start, to: point(event)) {
-                commit("Draw") { $0.items.append(item) }
+                commit(L10n.tr("Draw")) { $0.items.append(item) }
                 selected = item.id
                 onToolDone()
             }
@@ -872,7 +954,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     /// A capture sent here from a page (the capture menu's row for this easel): on the canvas at
     /// once, picked, and in view.
     func insert(_ item: Easel.Item) {
-        commit("Add Capture") { $0.items.append(item) }
+        commit(L10n.tr("Add Capture")) { $0.items.append(item) }
         selected = item.id
         scrollToVisible(rect(item.frame).insetBy(dx: -40, dy: -40))
     }
@@ -882,7 +964,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         guard !ids.isEmpty else { return }
         for id in ids { texts.removeValue(forKey: id)?.removeFromSuperview() }
         picked = []
-        commit("Delete") { $0.items.removeAll { ids.contains($0.id) } }
+        commit(L10n.tr("Delete")) { $0.items.removeAll { ids.contains($0.id) } }
     }
 
     /// Edit ▸ Select All (⌘A) on the canvas: every item (#580).
@@ -921,42 +1003,42 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         menu.autoenablesItems = false
         let id = item.id
         let group = picked.count > 1 && picked.contains(id) ? picked : [id]
-        add(menu, "Bring to Front", enabled: !document.isFront(group)) { [weak self] in self?.commit("Bring to Front") { $0.bringToFront(group) } }
-        add(menu, "Send to Back", enabled: !document.isBack(group)) { [weak self] in self?.commit("Send to Back") { $0.sendToBack(group) } }
-        add(menu, "Delete") { [weak self] in self?.deleteSelected() }
+        add(menu, L10n.tr("Bring to Front"), enabled: !document.isFront(group)) { [weak self] in self?.commit(L10n.tr("Bring to Front")) { $0.bringToFront(group) } }
+        add(menu, L10n.tr("Send to Back"), enabled: !document.isBack(group)) { [weak self] in self?.commit(L10n.tr("Send to Back")) { $0.sendToBack(group) } }
+        add(menu, L10n.tr("Delete")) { [weak self] in self?.deleteSelected() }
         menu.addItem(.separator())
-        add(menu, "Cut", key: "x") { [weak self] in self?.cut(nil) }
-        add(menu, "Copy", key: "c") { [weak self] in self?.copy(nil) }
-        add(menu, "Paste", key: "v", enabled: canPaste) { [weak self] in self?.paste(nil) }
+        add(menu, L10n.tr("Cut"), key: "x") { [weak self] in self?.cut(nil) }
+        add(menu, L10n.tr("Copy"), key: "c") { [weak self] in self?.copy(nil) }
+        add(menu, L10n.tr("Paste"), key: "v", enabled: canPaste) { [weak self] in self?.paste(nil) }
         menu.addItem(.separator())
-        add(menu, "Duplicate") { [weak self] in self?.duplicateSelected() }
+        add(menu, L10n.tr("Duplicate")) { [weak self] in self?.duplicateSelected() }
         var extra: [() -> Void] = []
         guard group.count == 1 else { return menu }
         switch item.kind {
         case .capture(let c):
             if c.canGoLive {
                 if c.live == true {
-                    extra.append { self.add(menu, "Show Screenshot") { [weak self] in self?.setLive(false, for: id) } }
+                    extra.append { self.add(menu, L10n.tr("Show Screenshot")) { [weak self] in self?.setLive(false, for: id) } }
                 } else {
-                    extra.append { self.add(menu, "Show Live Website") { [weak self] in self?.confirmLive(id) } }
+                    extra.append { self.add(menu, L10n.tr("Show Live Website")) { [weak self] in self?.confirmLive(id) } }
                 }
             }
             extra.append {
-                self.add(menu, "Copy Capture URL") {
+                self.add(menu, L10n.tr("Copy Capture URL")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(CleanURL.withoutTrackers(c.url), forType: .string)
                 }
             }
         case .image:
-            extra.append { self.add(menu, item.altText == nil ? "Add Alt Text…" : "Edit Alt Text…") { [weak self] in self?.editAltText(id) } }
+            extra.append { self.add(menu, item.altText == nil ? L10n.tr("Add Alt Text…") : L10n.tr("Edit Alt Text…")) { [weak self] in self?.editAltText(id) } }
         default:
             break
         }
         if Easel.canBeThumbnail(item.kind) {
             if document.thumbnail == id {
-                extra.append { self.add(menu, "Reset to Default Thumbnail") { [weak self] in self?.commit("Reset Thumbnail") { $0.thumbnail = nil } } }
+                extra.append { self.add(menu, L10n.tr("Reset to Default Thumbnail")) { [weak self] in self?.commit(L10n.tr("Reset Thumbnail")) { $0.thumbnail = nil } } }
             } else {
-                extra.append { self.add(menu, "Set as Easel Thumbnail") { [weak self] in self?.commit("Set Thumbnail") { $0.thumbnail = id } } }
+                extra.append { self.add(menu, L10n.tr("Set as Easel Thumbnail")) { [weak self] in self?.commit(L10n.tr("Set Thumbnail")) { $0.thumbnail = id } } }
             }
         }
         if !extra.isEmpty {
@@ -975,22 +1057,22 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     func canvasMenu(at p: NSPoint) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        add(menu, "Paste", key: "v", enabled: canPaste) { [weak self] in self?.paste(nil) }
+        add(menu, L10n.tr("Paste"), key: "v", enabled: canPaste) { [weak self] in self?.paste(nil) }
         menu.addItem(.separator())
         let palettes = NSMenu()
         let current: Easel.Palette = document.palette == .chill ? .chill : .vibrant
         for palette in Easel.Palette.menu {
             let row = EaselMenuItem(title: palette.title) { [weak self] in
-                self?.commit("Change Palette") { $0.palette = palette == .vibrant ? nil : palette }
+                self?.commit(L10n.tr("Change Palette")) { $0.palette = palette == .vibrant ? nil : palette }
             }
             row.state = current == palette ? .on : .off
             palettes.addItem(row)
         }
-        let paletteRow = NSMenuItem(title: "Color Palette", action: nil, keyEquivalent: "")
+        let paletteRow = NSMenuItem(title: L10n.tr("Color Palette"), action: nil, keyEquivalent: "")
         paletteRow.submenu = palettes
         menu.addItem(paletteRow)
         menu.addItem(.separator())
-        let guidesRow = EaselMenuItem(title: "Use Alignment Guides") { Self.usesGuides.toggle() }
+        let guidesRow = EaselMenuItem(title: L10n.tr("Use Alignment Guides")) { Self.usesGuides.toggle() }
         guidesRow.state = Self.usesGuides ? .on : .off
         menu.addItem(guidesRow)
         return menu
@@ -998,17 +1080,17 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
 
     static func shadeName(_ shade: Easel.Shade) -> String {
         switch shade {
-        case .black: "Black"
-        case .gray: "Gray"
-        case .white: "White"
-        case .pink: "Pink"
-        case .red: "Red"
-        case .yellow: "Yellow"
-        case .lightGreen: "Light Green"
-        case .darkGreen: "Dark Green"
-        case .lightBlue: "Light Blue"
-        case .darkBlue: "Dark Blue"
-        case .purple: "Purple"
+        case .black: L10n.tr("Black")
+        case .gray: L10n.tr("Gray")
+        case .white: L10n.tr("White")
+        case .pink: L10n.tr("Pink")
+        case .red: L10n.tr("Red")
+        case .yellow: L10n.tr("Yellow")
+        case .lightGreen: L10n.tr("Light Green")
+        case .darkGreen: L10n.tr("Dark Green")
+        case .lightBlue: L10n.tr("Light Blue")
+        case .darkBlue: L10n.tr("Dark Blue")
+        case .purple: L10n.tr("Purple")
         }
     }
 
@@ -1045,18 +1127,18 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     func editAltText(_ id: UUID) {
         guard let window, let i = document.items.firstIndex(where: { $0.id == id }) else { return }
         let alert = NSAlert()
-        alert.messageText = "Alt Text"
-        alert.informativeText = "Describe this image for people who can't see it."
+        alert.messageText = L10n.tr("Alt Text")
+        alert.informativeText = L10n.tr("Describe this image for people who can't see it.")
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
         field.stringValue = document.items[i].altText ?? ""
         alert.accessoryView = field
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: L10n.tr("Save"))
+        alert.addButton(withTitle: L10n.tr("Cancel"))
         alert.window.initialFirstResponder = field
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn, let self, let i = self.document.items.firstIndex(where: { $0.id == id }) else { return }
             let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            self.commit("Edit Alt Text") { $0.items[i].altText = text.isEmpty ? nil : text }
+            self.commit(L10n.tr("Edit Alt Text")) { $0.items[i].altText = text.isEmpty ? nil : text }
         }
     }
 
@@ -1083,10 +1165,10 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         let y = 220.0
         for (tool, a, b) in [(Easel.Tool.rectangle, Easel.Point(120, y), Easel.Point(300, y + 120)), (.ellipse, .init(340, y), .init(500, y + 120)),
                              (.arrow, .init(540, y + 120), .init(700, y))] {
-            if let item = Easel.Item.drawn(tool, from: a, to: b) { commit("Draw") { $0.items.append(item) } }
+            if let item = Easel.Item.drawn(tool, from: a, to: b) { commit(L10n.tr("Draw")) { $0.items.append(item) } }
         }
         let wave = (0...20).map { Easel.Point(740 + Double($0) * 8, y + 60 + sin(Double($0) / 2) * 40) }
-        if let item = Easel.freehand(wave) { commit("Draw") { $0.items.append(item) } }
+        if let item = Easel.freehand(wave) { commit(L10n.tr("Draw")) { $0.items.append(item) } }
     }
 
     // MARK: Live captures
@@ -1116,6 +1198,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
                 self.liveFrameCount += 1
                 if let item = self.item(id) { self.setNeedsDisplay(self.rect(item.frame).insetBy(dx: -2, dy: -2)) }
             }
+            live.isSeen = { [weak self] in self?.window?.occlusionState.contains(.visible) == true }
             live.onFail = { [weak self] in
                 guard let self else { return }
                 self.lives[id] = nil
@@ -1178,7 +1261,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     func setLive(_ live: Bool, for id: UUID) {
         guard let i = document.items.firstIndex(where: { $0.id == id }), case .capture(var c) = document.items[i].kind else { return }
         c.live = live ? true : nil
-        commit(live ? "Show Live Website" : "Show Screenshot") { $0.items[i].kind = .capture(c) }
+        commit(live ? L10n.tr("Show Live Website") : L10n.tr("Show Screenshot")) { $0.items[i].kind = .capture(c) }
     }
 
     // MARK: Copy and paste (Arc's object menu: Cut, Copy, Paste, Duplicate)
@@ -1260,7 +1343,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             }
             pasted.append(copy)
         }
-        commit("Paste") { $0.items.append(contentsOf: pasted) }
+        commit(L10n.tr("Paste")) { $0.items.append(contentsOf: pasted) }
         for item in pasted { if case .text = item.kind { addTextField(for: item) } }
         picked = pasted.map(\.id)
     }
@@ -1284,7 +1367,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             }
             return copy
         }
-        commit("Duplicate") { $0.items.append(contentsOf: copies) }
+        commit(L10n.tr("Duplicate")) { $0.items.append(contentsOf: copies) }
         for copy in copies { if case .text = copy.kind { addTextField(for: copy) } }
         picked = copies.map(\.id)
     }
@@ -1311,7 +1394,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         let item = Easel.Item(kind: .image(file: name), frame: .init(x: center.x - size.width / 2, y: center.y - size.height / 2,
                                                                      width: size.width, height: size.height))
         images[name] = image
-        commit("Add Image") { $0.items.append(item) }
+        commit(L10n.tr("Add Image")) { $0.items.append(item) }
         selected = item.id
     }
 
@@ -1323,7 +1406,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         let center = point ?? NSPoint(x: visible.midX, y: visible.midY)
         let item = Easel.Item(kind: .link(Easel.Link(url: url, title: title)),
                               frame: .init(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height))
-        commit("Add Link") { $0.items.append(item) }
+        commit(L10n.tr("Add Link")) { $0.items.append(item) }
         selected = item.id
         let easel = document.id
         EaselHooks.fetchLink?(url) { [weak self] meta, picture, icon in
@@ -1378,7 +1461,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         placeColorPicker()
         let box: Easel.Rect
         if titlePicked {
-            box = Easel.Rect(x: title.frame.minX, y: title.frame.minY, width: title.frame.width, height: title.frame.height)
+            let b = titleBox
+            box = Easel.Rect(x: b.minX, y: b.minY, width: b.width, height: b.height)
         } else if let id = selected, let item = document.items.first(where: { $0.id == id }), case .text = item.kind {
             box = item.frame
         } else {
@@ -1407,7 +1491,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     func setShade(_ shade: Easel.Shade) {
         let ids = picked
         guard !ids.isEmpty else { return }
-        commit("Change Color") {
+        commit(L10n.tr("Change Color")) {
             for i in $0.items.indices where ids.contains($0.items[i].id) { $0.items[i].shade = shade; $0.items[i].color = nil }
         }
         for item in document.items where ids.contains(item.id) { texts[item.id]?.textColor = textColor(of: item) }
@@ -1422,12 +1506,40 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     /// cra://debug?easelLook: the title's colour.
     var debugTitleColor: NSColor? { title.textColor }
 
+    /// The sheet in the appearance its colours are for, whatever its window's: macOS draws "Untitled Easel" and an empty text
+    /// box's words in the view's own, see-through black in a light window over a dark canvas.
+    private func matchAppearance() { appearance = NSAppearance(named: Self.dark ? .darkAqua : .aqua) }
+
     /// The app's appearance changed (#1042): the title, the texts and the shapes take the other palette.
     func appearanceChanged() {
+        matchAppearance()
         title.textColor = Self.ink
         for item in document.items { texts[item.id]?.textColor = textColor(of: item) }
         sizePill.needsDisplay = true  // white in Light, black in Dark (#2243)
         needsDisplay = true
+    }
+
+    /// Scenarios: the caret in the title, its text replaced by `text` (- clears it), then what it shows: "typed=<text|->
+    /// words=#RRGGBB@0.55 caret=<pt from where the words start> centred=<0|1> dark=<0|1>".
+    func debugTitle(_ text: String) -> String {
+        window?.makeFirstResponder(title)
+        guard let editor = title.currentEditor() as? NSTextView else { return "no editor" }
+        editor.selectAll(nil)
+        if text == "-" { editor.deleteBackward(nil) } else { editor.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+        let typed = editor.string
+        let shown = typed.isEmpty ? title.placeholderString ?? "" : typed
+        var ink: NSColor?
+        title.effectiveAppearance.performAsCurrentDrawingAppearance {
+            ink = (typed.isEmpty ? NSColor.placeholderTextColor : title.textColor)?.usingColorSpace(.sRGB)
+        }
+        let hex = ink.map { String(format: "#%02X%02X%02X@%.2f", Int(($0.redComponent * 255).rounded()), Int(($0.greenComponent * 255).rounded()),
+                                   Int(($0.blueComponent * 255).rounded()), $0.alphaComponent) } ?? "-"
+        let caret = window.map { w in
+            convert(w.convertFromScreen(editor.firstRect(forCharacterRange: editor.selectedRange(), actualRange: nil)), from: nil).minX
+        } ?? 0
+        let start = titleBox.midX - Self.width(of: shown, font: title.font) / 2
+        let centred = abs(title.frame.midX - titleBox.midX) < 1
+        return "typed=\(typed.isEmpty ? "-" : typed) words=\(hex) caret=\(Int((caret - start).rounded())) centred=\(centred ? 1 : 0) dark=\(Self.dark ? 1 : 0)"
     }
 
     /// Scenarios (#658): the first text box picked, the picker's colour `name` applied as a click on its dot
@@ -1436,7 +1548,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         func firstText() -> Easel.Item? { document.items.first { if case .text = $0.kind { return true } else { return false } } }
         if firstText() == nil {
             let text = Easel.Item(kind: .text("Colour me", size: 24), frame: .init(x: 120, y: 420, width: 240, height: 40))
-            commit("Text") { $0.items.append(text) }
+            commit(L10n.tr("Text")) { $0.items.append(text) }
             addTextField(for: text)
         }
         guard let item = firstText() else { return "no text" }
@@ -1467,12 +1579,12 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
 
     private func cycleSelectedStyle() {
         if titlePicked {
-            commit("Change Font") { $0.titleStyle = ($0.titleStyle ?? .standard).next }
-            title.font = Self.font(document.titleStyle, size: document.titleSize ?? 34, title: true)
+            commit(L10n.tr("Change Font")) { $0.titleStyle = ($0.titleStyle ?? .standard).next }
+            styleTitle()
             return
         }
         guard let id = selected, let i = document.items.firstIndex(where: { $0.id == id }), case .text(_, let size) = document.items[i].kind else { return }
-        commit("Change Font") { $0.items[i].style = ($0.items[i].style ?? .standard).next }
+        commit(L10n.tr("Change Font")) { $0.items[i].style = ($0.items[i].style ?? .standard).next }
         texts[id]?.font = Self.font(document.items[i].style, size: size, title: false)
         refitText(id, record: false)
     }
@@ -1480,15 +1592,15 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     private func resizeSelectedText(by step: Double) {
         if titlePicked {
             let new = min(96, max(14, (document.titleSize ?? 34) + step))
-            commit("Change Text Size") { $0.titleSize = new }
-            title.font = Self.font(document.titleStyle, size: new, title: true)
+            commit(L10n.tr("Change Text Size")) { $0.titleSize = new }
+            styleTitle()
             return
         }
         guard let id = selected, let i = document.items.firstIndex(where: { $0.id == id }),
               case .text(let string, let size) = document.items[i].kind else { return }
         let new = min(96, max(10, size + step))
         let frame = fittedTextFrame(document.items[i], string: string, size: new)
-        commit("Change Text Size") {
+        commit(L10n.tr("Change Text Size")) {
             $0.items[i].kind = .text(string, size: new)
             $0.items[i].frame = frame
         }
@@ -1500,7 +1612,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     /// A new text box at `p`, picked and ready to type: the Text tool's click, or a double-click on empty canvas (#2244).
     private func startText(at p: Easel.Point) {
         let item = Easel.newText(at: p)
-        commit("Add Text") { $0.items.append(item) }
+        commit(L10n.tr("Add Text")) { $0.items.append(item) }
         addTextField(for: item)
         selected = item.id
         window?.makeFirstResponder(texts[item.id])
@@ -1534,7 +1646,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     func controlTextDidBeginEditing(_ obj: Notification) {
         guard let f = obj.object as? NSTextField else { return }
         // A whole typing session is one undo step.
-        history.record(document, "Typing")
+        history.record(document, L10n.tr("Typing"))
         if f === title { selected = nil; titlePicked = true; return }
         guard let id = f.identifier.flatMap({ UUID(uuidString: $0.rawValue) }) else { return }
         selected = id
@@ -1560,7 +1672,9 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     func controlTextDidChange(_ obj: Notification) {
         guard let f = obj.object as? NSTextField else { return }
         if f === title {
-            commit(record: false) { $0.title = f.stringValue.isEmpty ? "Untitled Easel" : f.stringValue }
+            let name = f.stringValue
+            commit(record: false) { $0.title = name.isEmpty ? L10n.tr("Untitled Easel") : name }
+            placeTitle()
             return
         }
         guard let id = f.identifier.flatMap({ UUID(uuidString: $0.rawValue) }),
@@ -1657,11 +1771,21 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
 /// pill comes up before anything is typed.
 final class EaselTextField: NSTextField {
     var onFocus: () -> Void = {}
+    /// Typing ended and the field has its own drawing back (its editor is gone, as it isn't yet for the delegate).
+    var onEnd: () -> Void = {}
+    override func textDidEndEditing(_ notification: Notification) {
+        super.textDidEndEditing(notification)
+        onEnd()
+    }
     override func becomeFirstResponder() -> Bool {
         let took = super.becomeFirstResponder()
         if took { onFocus() }
         return took
     }
+
+    /// Only here so that AppKit leaves the drawing to the cell. Without it a field at rest draws its placeholder twice (the
+    /// cell and a label view inside it, macOS 26): darker than its colour until the field is clicked.
+    override func draw(_ dirtyRect: NSRect) { super.draw(dirtyRect) }
 }
 
 /// Arc's text-size pill (AX "add", "FontIcon", "remove", 24 pt buttons on black).
@@ -1750,7 +1874,7 @@ final class EaselToolbar: NSView {
         .rectangle: "square", .arrow: "arrow.up.right", .freehand: "scribble",
     ]
     private static let names: [Easel.Tool: String] = [
-        .pointer: "Select", .image: "Image", .text: "Text", .ellipse: "Ellipse", .rectangle: "Rectangle", .arrow: "Arrow", .freehand: "Draw",
+        .pointer: L10n.key("Select"), .image: L10n.key("Image"), .text: L10n.key("Text"), .ellipse: L10n.key("Ellipse"), .rectangle: L10n.key("Rectangle"), .arrow: L10n.key("Arrow"), .freehand: L10n.key("Draw"),
     ]
     // Measured on a gold space: bar #100D00 (backgroundExtra), picked #716328, glyphs #FAEEC2.
     private static var bar: NSColor { EaselLook.color(EaselLook.tones.toolBar) }
@@ -1788,8 +1912,8 @@ final class EaselToolbar: NSView {
             }
             let symbol: String, name: String?
             switch item {
-            case .tool(let t): (symbol, name) = (Self.symbols[t] ?? "circle", Self.names[t])
-            case .duplicate: (symbol, name) = ("square.on.square", "Duplicate")
+            case .tool(let t): (symbol, name) = (Self.symbols[t] ?? "circle", Self.names[t].map(L10n.lookup))
+            case .duplicate: (symbol, name) = ("square.on.square", L10n.tr("Duplicate"))
             }
             if let img = NSImage(systemSymbolName: symbol, accessibilityDescription: name)?.withSymbolConfiguration(config) {
                 img.draw(in: NSRect(x: r.midX - img.size.width / 2, y: r.midY - img.size.height / 2, width: img.size.width, height: img.size.height))
@@ -1843,7 +1967,7 @@ final class EaselToolbar: NSView {
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .toolbar }
-    override func accessibilityLabel() -> String? { "Easel tools" }
+    override func accessibilityLabel() -> String? { L10n.tr("Easel tools") }
 }
 
 extension NSColor {

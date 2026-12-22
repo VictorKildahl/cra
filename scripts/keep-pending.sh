@@ -18,5 +18,7 @@ for ARCH in ${CRA_ARCHS:-arm64 x86_64}; do
   mkdir -p "$OUT/$ARCH"
   ditto -c -k --keepParent "$APP" "$OUT/$ARCH/Cra.app.zip"
   cp "$DMG" "$DMG.submission" "$OUT/$ARCH/"
+  DSYM_ZIP="build/dist/Cra$SUFFIX-dSYMs.zip"
+  [ -f "$DSYM_ZIP" ] && cp "$DSYM_ZIP" "$OUT/$ARCH/"
   echo "Kept $ARCH: $(basename "$DMG"), submission $(cat "$DMG.submission")"
 done

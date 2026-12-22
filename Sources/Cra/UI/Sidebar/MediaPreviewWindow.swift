@@ -88,7 +88,9 @@ private final class MediaPreviewOverlay: NSWindow {
         root.layoutSubtreeIfNeeded()
         parent.addChildWindow(self, ordered: .above)
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard let self, !self.closing, e.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return e }
+            guard let self, !self.closing else { return e }
+            if Self.copyKey.matches(e) { self.copyFile(); return nil }
+            guard e.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return e }
             return self.handle(e) ? nil : e
         }
         let reduce = ReduceMotion.isOn
@@ -214,6 +216,14 @@ private final class MediaPreviewOverlay: NSWindow {
         close(animated: true)
     }
 
+    /// ⌘C copies what the preview shows, as its menu's Copy Image does. It went to the page behind the preview.
+    private static let copyKey = Shortcut("c", .command)
+
+    private func copyFile() {
+        FileCopy.put(URL(fileURLWithPath: files[index].path), on: AppDelegate.pasteboard)
+        CraLog.note("media preview copies its file")
+    }
+
     /// The ⋯ menu: Arc's media menu (the tile's right-click), CraCore MediaLibrary.Action.
     private func fileMenu(at point: NSPoint) {
         guard let store = (NSApp.delegate as? AppDelegate)?.store else { return }
@@ -267,13 +277,13 @@ private final class MediaPreviewPanel: NSView {
     private let backdrop = CALayer()
     private let wash = CALayer()
     private let header = NSView()
-    private let closeButton = HeaderButton(symbol: "xmark", label: "Close")
-    private let backButton = HeaderButton(symbol: "chevron.left", label: "Previous")
-    private let forwardButton = HeaderButton(symbol: "chevron.right", label: "Next")
+    private let closeButton = HeaderButton(symbol: "xmark", label: L10n.tr("Close"))
+    private let backButton = HeaderButton(symbol: "chevron.left", label: L10n.tr("Previous"))
+    private let forwardButton = HeaderButton(symbol: "chevron.right", label: L10n.tr("Next"))
     private let name = NSTextField(labelWithString: "")
     private let age = NSTextField(labelWithString: "")
-    private let moreButton = HeaderButton(symbol: "ellipsis", label: "More", filled: true)
-    private let openButton = HeaderButton(symbol: "arrow.up.right", label: "Open in Preview", title: "Open in Preview", filled: true)
+    private let moreButton = HeaderButton(symbol: "ellipsis", label: L10n.tr("More"), filled: true)
+    private let openButton = HeaderButton(symbol: "arrow.up.right", label: L10n.tr("Open in Preview"), title: L10n.tr("Open in Preview"), filled: true)
     private let picture = NSImageView()
     private var player: AVPlayerView?
     private var mediaSize = NSSize(width: 4, height: 3)
@@ -321,8 +331,8 @@ private final class MediaPreviewPanel: NSView {
         backButton.isEnabled = canBack
         forwardButton.isEnabled = canForward
         let url = URL(fileURLWithPath: file.path)
-        let app = NSWorkspace.shared.urlForApplication(toOpen: url).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? "Preview"
-        openButton.setTitle("Open in \(app)")
+        let app = NSWorkspace.shared.urlForApplication(toOpen: url).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? L10n.tr("Preview")
+        openButton.setTitle(L10n.tr("Open in \(app)"))
         stop()
         let ext = url.pathExtension.lowercased()
         isVideo = ["mov", "mp4", "m4v"].contains(ext)

@@ -152,8 +152,12 @@ tab, and goes at once on Take Over. It is drawn above the page, so pages can't s
 Settings ▸ AI ▸ Agents ▸ **Show what agents do** (off until you turn it on, `showsWork` in
 `mcp.json`) opens pages an agent creates with `tab_open` as selected sidebar tabs in front of you,
 overriding `windowless=true` and `select=false` (except `windowless=true` with `clean=true`, which
-has no sidebar profile and stays windowless). When the setting changes how a page opens, the
-`tab_open` reply includes `shownToUser` explaining why.
+has no sidebar profile and stays windowless). With **Open them ▸ In the background** under it
+(`showsWorkBehind`), they are tabs behind the one you are on instead: `select=true` and
+`activate=true` don't move you, `splitWith` a tab on screen is refused, and a tab opened by a page an
+agent works in out of your sight (a `target=_blank` link, `window.open`) opens behind too. `tab_show`
+still shows a tab. When the setting changes how a page opens, the `tab_open` reply includes
+`shownToUser` explaining why.
 
 ## How an agent works in Cra
 
@@ -169,7 +173,7 @@ or minimised windows and with Cra in the background:
   refused. `select=true` focuses the new pane. Use the pane `tabId` with page tools. Pass
   `captureNetwork=true` to start `page_network` capture before the initial load (unavailable on
   sites that open in Safari's engine). With **Show what agents do** on, `tab_open` opens as a
-  selected sidebar tab instead (except `windowless=true` with `clean=true`) and returns
+  sidebar tab instead, selected or behind as set there (except `windowless=true` with `clean=true`) and returns
   `shownToUser`.
 - The first time a client works in a page, Cra turns on DevTools focus emulation for it, so the
   page runs as a focused, visible page: input lands, animations run, and screenshots work.
@@ -451,7 +455,7 @@ optional `setting` names the `mcp.json` switch (`allowsScripts` or `allowsHistor
 tool on; optional `reason` names `handed_off` or `handoff_terminal` for handoff refusals, or
 `reclaimed_idle`, `reclaimed_memory_pressure`, or `reclaimed_runaway` when a windowless tab was
 reclaimed: after 30 minutes idle, after 5 minutes idle under macOS memory pressure when Settings'
-"Force tabs out of memory when the Mac is short of memory" is enabled, or when its renderer process
+"Free memory when the Mac runs short" is set to "Running low", or when its renderer process
 exclusively crossed the 8 GB runaway limit (tabs with active tool calls, `page_batch`, handoffs, or
 in-flight transfers are protected). Error
 payloads never echo page text, selectors, URLs, or secrets. Clients offering
@@ -609,9 +613,11 @@ made for the connection: none of your cookies, storage, history, saved passwords
 a site's first-time visitor sees it. The connection's clean pages share that profile, so a sign-in
 in one carries to the next, and no other connection or tab ever uses it. It counts as open to
 agents whichever profiles **Profiles agents can access** keeps, since it holds nothing of yours.
-Chromium keeps a loaded profile's files open until it quits, so the folders (`Agent Clean <id>`
-in the data folder's `Chromium` folder) are removed at the next launch, before Chromium starts
-(`MCPCleanProfile`, `ProfileCleanup`).
+The profile is off the record and goes when the connection ends. It is made on one empty profile of
+Cra's own, never on yours: an off-the-record profile reads the saved passwords, site settings and
+incognito extensions of the profile it is made on. Chromium keeps that empty profile's folder
+(`Agent Clean 00000000-…` in the data folder's `Chromium` folder) open until it quits, so it is
+removed at the next launch, before Chromium starts (`MCPCleanProfile`, `ProfileCleanup`).
 
 ### Human handoff
 

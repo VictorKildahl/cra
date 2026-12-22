@@ -620,7 +620,7 @@ extension MainWindowController {
         let url = dir.appendingPathComponent(PageCommands.captureFileName())
         guard (try? png.write(to: url)) != nil, let service = NSSharingService(named: .composeMessage),
               service.canPerform(withItems: [url]) else {
-            showCaptureToast("Messages Isn't Available", in: peek)
+            showCaptureToast(L10n.tr("Messages Isn't Available"), in: peek)
             done()
             return
         }
@@ -799,7 +799,8 @@ extension MainWindowController {
     }
 
     func hideTabSwitcherPanel() {
-        if tabSwitcherPanel.parent != nil { window?.removeChildWindow(tabSwitcherPanel) }
-        tabSwitcherPanel.orderOut(nil)
+        guard let panel = tabSwitcherPanelIfLoaded else { return }
+        if panel.parent != nil { window?.removeChildWindow(panel) }
+        panel.orderOut(nil)
     }
 }

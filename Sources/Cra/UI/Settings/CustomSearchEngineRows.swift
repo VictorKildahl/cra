@@ -35,15 +35,15 @@ struct CustomSearchEngineRows: View {
             .help(engine.address)
         } trailing: {
             Button { startEditing(engine) } label: { Image(systemName: "pencil").font(.system(size: 12)) }
-                .help("Change the name and the keyword")
-                .accessibilityLabel("Edit \(engine.name)")
+                .help(L10n.tr("Change the name and the keyword"))
+                .accessibilityLabel(L10n.tr("Edit \(engine.name)"))
             Button { remove(engine) } label: {
                 Image(systemName: "minus.circle.fill").font(.system(size: 13))
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(.background, .secondary)
             }
-            .help("Remove")
-            .accessibilityLabel("Remove \(engine.name)")
+            .help(L10n.tr("Remove"))
+            .accessibilityLabel(L10n.tr("Remove \(engine.name)"))
         }
         .buttonStyle(.borderless)
     }
@@ -51,8 +51,8 @@ struct CustomSearchEngineRows: View {
     private func editRow(_ engine: CustomSearchEngine) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                TextField("Name", text: $name, prompt: Text("Name"))
-                TextField("Keyword", text: $keyword, prompt: Text("Keyword")).frame(width: 110)
+                TextField(L10n.tr("Name"), text: $name, prompt: Text(L10n.tr("Name")))
+                TextField(L10n.tr("Keyword"), text: $keyword, prompt: Text(L10n.tr("Keyword"))).frame(width: 110)
             }
             .textFieldStyle(.roundedBorder)
             .onSubmit { save(engine) }
@@ -60,8 +60,8 @@ struct CustomSearchEngineRows: View {
             HStack {
                 Text(verbatim: engine.address).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
-                Button("Cancel") { stopEditing() }
-                Button("Save") { save(engine) }
+                Button(L10n.tr("Cancel")) { stopEditing() }
+                Button(L10n.tr("Save")) { save(engine) }
             }
             .controlSize(.small)
         }
@@ -71,14 +71,14 @@ struct CustomSearchEngineRows: View {
 
     private var addRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Add a search engine").font(.system(size: 13))
-            Text(verbatim: "Its address, with %s where the search words go. Every profile gets it.")
+            Text(L10n.tr("Add a search engine")).font(.system(size: 13))
+            Text(verbatim: L10n.tr("Its address, with %s where the search words go. Every profile gets it."))
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
-                TextField("Address", text: $address, prompt: Text(verbatim: "https://example.com/search?q=%s"))
+                TextField(L10n.tr("Address"), text: $address, prompt: Text(verbatim: "https://example.com/search?q=%s"))
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(add)
-                Button("Add", action: add).disabled(!CustomSearchEngine.canAdd(address))
+                Button(L10n.tr("Add"), action: add).disabled(!CustomSearchEngine.canAdd(address))
             }
             if editing == nil {
                 if problem == nil, let hint = CustomSearchEngine.addHint(for: address) {

@@ -1,0 +1,51 @@
+# What a click in a pinned tab that goes to another host opens, however the page does it: a button whose script sets
+# window.location and a link whose script takes the click over both open a Peek, as a plain link does. Measured in Arc
+# 1.178.2 on 22 Dec 2026, for #2322 (a site's Log in button: its sign-in opens in the Peek). So asking Chromium for a
+# clicked link alone (NavigationHandle::WasInitiatedByLinkClick) would take Cra away from Arc. The tab stays put and
+# keeps what its page holds.
+arg --host-resolver-rules=MAP nas.local 127.0.0.1
+budget rss=1100 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=app
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/pinTab
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.body.innerHTML = '<style>button,a{position:fixed;left:0;width:100%;height:20%;display:block}</style><button style=top:0>button</button><a style=top:30% href=${LOCALNET}/page.html?n=link>link</a><a style=top:60% href=${LOCALNET}/page.html?n=scripted>scripted</a>'; document.querySelector('button').onclick = () => { sessionStorage.setItem('signin', 'kept'); location.href = '${LOCALNET}/page.html?n=button'; }; document.links[1].onclick = e => { e.preventDefault(); location.href = e.currentTarget.href; }; [0,1,2].map(i => document.querySelectorAll('button,a')[i].textContent).join()"}
+expect-log "value":"button,link,scripted"
+
+# The button.
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":60,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":60,"button":"left","clickCount":1}
+wait 2
+cra://debug?peeks=button
+expect-log Cra peeks button: shown \S+nas\.local\S+n=button$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'tab at ' + location.search + ' holds ' + sessionStorage.getItem('signin')"}
+expect-log "value":"tab at \?n=app holds kept"
+cra://debug?peekClose=button&attempt=closeButton
+wait 1
+cra://debug?peeks=closed
+expect-log Cra peeks closed: none$
+
+# The link whose script takes the click over.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.links[1].style.top = '0'; document.querySelector('button').remove(); 'moved'"}
+expect-log "value":"moved"
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":60,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":60,"button":"left","clickCount":1}
+wait 2
+cra://debug?peeks=scripted
+expect-log Cra peeks scripted: shown \S+nas\.local\S+n=scripted$
+cra://debug?peekClose=scripted&attempt=closeButton
+wait 1
+
+# The plain link.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.links[1].remove(); document.links[0].style.top = '0'; 'plain'"}
+expect-log "value":"plain"
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":60,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":60,"button":"left","clickCount":1}
+wait 2
+cra://debug?peeks=plain
+expect-log Cra peeks plain: shown \S+nas\.local\S+n=link$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'still at ' + location.search"}
+expect-log "value":"still at \?n=app"
+reject-log fault:

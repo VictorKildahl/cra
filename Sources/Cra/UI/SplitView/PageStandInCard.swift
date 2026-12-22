@@ -1,16 +1,13 @@
 import SwiftUI
 
-/// What a pane card shows over the snapshot of a page that is somewhere else: a full-screen video in its own Space
-/// (VideoSpaceStandIn) or a tab open in another window (ElsewhereStandIn). Arc's dialog card and buttons
-/// (DialogSurface, DialogButton), as Cra's other cards over a page. Over the video's blurred snapshot it dims the page
-/// area too, so a missing snapshot is never a bare black page area; a page in another window is dimmed already, as Arc
-/// dims it, over the window's backdrop (PageElsewhere.look, #2290).
+/// What a pane card shows over the blurred snapshot of a full-screen video in its own Space (VideoSpaceStandIn). Arc's
+/// dialog card and buttons (DialogSurface, DialogButton), as Cra's other cards over a page. It dims the page area too,
+/// so a missing snapshot is never a bare black page area. A tab open in another window has no card: its page shows
+/// dimmed, as Arc shows it (PageElsewhere.look, #2290).
 struct PageStandInCard<Buttons: View>: View {
     let symbol: String
     let title: String
     let message: String
-    /// The black laid over the whole page area behind the card.
-    var dim: Double = 0.35
     @ViewBuilder let buttons: Buttons
 
     var body: some View {
@@ -35,21 +32,6 @@ struct PageStandInCard<Buttons: View>: View {
         .frame(width: 320)
         .modifier(DialogSurface(cornerRadius: 16))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.opacity(dim))
-    }
-}
-
-/// Over the dimmed snapshot of a tab whose page another window has (PageElsewhere): where the page is, and the way to
-/// bring it here. A click anywhere in this window does that too, as in Arc; the card says so, where Arc shows only
-/// the dimmed page (Discord, Abid, 13 Dec 2026: people took Cra's blurred one for a blank window). No dim of its own:
-/// the page already has Arc's (#2290).
-struct ElsewhereStandIn: View {
-    let showHere: () -> Void
-
-    var body: some View {
-        PageStandInCard(symbol: "macwindow.on.rectangle", title: "Open in another window",
-                        message: "A page shows in one window at a time. Click here to see it in this window.", dim: 0) {
-            DialogButton(title: "Show Here", key: "", enabled: true, style: .accent, action: showHere)
-        }
+        .background(Color.black.opacity(0.35))
     }
 }

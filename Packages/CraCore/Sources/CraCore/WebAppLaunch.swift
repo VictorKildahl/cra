@@ -30,4 +30,50 @@ public enum WebAppLaunch {
         let resolved = { (u: URL) in u.resolvingSymlinksInPath().path }
         return resolved(folder) == resolved(URL(fileURLWithPath: defaultFolder, isDirectory: true).standardizedFileURL) ? nil : folder.path
     }
+
+    /// Whether a running app is the launcher of a site this Cra installed as an app: Chrome names each launcher
+    /// `<Cra's bundle identifier>.app.<app id>` (`.app.<profile>-<app id>` for a profile's app,
+    /// web_app::GetBundleIdentifierForShim), and it runs while the app has a window open (#2334). Its Info.plist names
+    /// the app's folder in the data folder it belongs to (CrAppModeUserDataDir, `launcherAppFolder`): another Cra
+    /// under the same identifier on another folder (a test copy) has launchers of its own, which aren't this one's.
+    public static func isAppLauncher(bundleID: String?, craBundleID: String, launcherAppFolder: String? = nil,
+                                     chromiumFolder: String? = nil) -> Bool {
+        guard let bundleID, !craBundleID.isEmpty else { return false }
+        let prefix = craBundleID + ".app."
+        guard bundleID.hasPrefix(prefix), bundleID.count > prefix.count else { return false }
+        guard let launcherAppFolder, !launcherAppFolder.isEmpty, let chromiumFolder, !chromiumFolder.isEmpty else { return true }
+        let resolved = { (path: String) in URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL.resolvingSymlinksInPath().path }
+        return resolved(userDataFolder(ofLauncherAppFolder: launcherAppFolder)) == resolved(chromiumFolder)
+    }
+
+    /// Whether Cra opens a running launcher's Info.plist to see whose it is: only in an Applications folder, where Chrome
+    /// makes them. In a folder macOS protects (an app dragged to the Desktop, a disk) that read alone would ask the person
+    /// "Cra would like to access files in your Desktop folder", so a launcher there counts by its identifier (#2334).
+    public static func readsInfo(ofLauncherAt path: String) -> Bool {
+        let folders = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL.pathComponents.dropLast()
+        guard let applications = folders.firstIndex(of: "Applications") else { return false }
+        return Set(folders[..<applications]).isDisjoint(with: ["Desktop", "Documents", "Downloads", "Mobile Documents", "Volumes"])
+    }
+
+    /// Whether a running launcher stands for an app that is open: it has a Dock icon. Chrome also runs a launcher in the
+    /// background, with no window and no icon, to post the site's notifications under its own name (#2071,
+    /// AppShimManager::LaunchShimInBackgroundMode), for as long as one is in Notification Center: that isn't an open app,
+    /// and Cra waiting for it would stay hidden with nothing to show for it (#2334).
+    public static func isOpenApp(hasDockIcon: Bool) -> Bool { hasDockIcon }
+
+    /// Whether a Cra an app's launcher started, hidden, shows its browser windows when it is unhidden: with a Dock icon a
+    /// person did it (the icon clicked, ⌘⇥); with none it was macOS, or Show All in another app's menu (#2334).
+    public static func unhidingShowsBrowser(hasDockIcon: Bool) -> Bool { hasDockIcon }
+
+    /// How long a Cra an app's launcher started waits for that app before it quits: a launcher that ended while Cra was
+    /// starting would leave it running hidden with no app (#2334).
+    public static let waitForItsApp: TimeInterval = 60
+
+    /// Chromium's user data folder from a launcher's CrAppModeUserDataDir, which is the app's own folder in it:
+    /// `<user data>/<profile>/Web Applications/<app>`, three folders down (GetMultiProfileAppDataDir).
+    public static func userDataFolder(ofLauncherAppFolder folder: String) -> String {
+        var url = URL(fileURLWithPath: folder, isDirectory: true).standardizedFileURL
+        for _ in 0..<3 { url = url.deletingLastPathComponent() }
+        return url.path
+    }
 }

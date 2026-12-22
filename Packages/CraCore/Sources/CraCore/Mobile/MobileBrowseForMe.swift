@@ -322,10 +322,10 @@ public enum MobileBrowseForMe {
     // MARK: The loading screen
 
     public static func readingLabel(_ count: Int) -> String {
-        count == 1 ? "Reading 1 web page" : "Reading \(count) web pages"
+        L10n.plural("Reading %lld web pages", one: "Reading %lld web page", count)
     }
 
-    public static let makingLabel = "Making a website for you"
+    public static let makingLabel = L10n.tr("Making a website for you")
 
     // MARK: The page
 
@@ -493,13 +493,13 @@ public enum MobileBrowseForMe {
         </style></head><body><main>
         <a class="query" href="\(escape(editAddress(query: capsuleEdit)))"><svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6.3" cy="6.3" r="4.8"/><path d="M10 10l3.6 3.6"/></svg><span>\(escape(query))</span></a>
         \(pictures.isEmpty ? "" : "<div class=\"shots\">\(pictures.joined())</div>")
-        <div class="read">Read \(sources.count) web page\(sources.count == 1 ? "" : "s")</div>
+        <div class="read">\(escape(L10n.plural("Read %lld web pages", one: "Read %lld web page", sources.count)))</div>
         <div class="cards">\(cards.joined())</div>
         <h1>\(escape(answer.title.isEmpty ? query : answer.title))</h1>
         <ul>\(points.joined())</ul>
         \(sections.joined())
         \(followUps.isEmpty ? "" : "<div class=\"chips\">\(followUps.joined())</div>")
-        \(sourceLinks.isEmpty ? "" : "<h2>Sources</h2><ul class=\"sources\">\(sourceLinks.joined())</ul>")
+        \(sourceLinks.isEmpty ? "" : "<h2>\(escape(L10n.tr("Sources")))</h2><ul class=\"sources\">\(sourceLinks.joined())</ul>")
         </main></body></html>
         """
     }

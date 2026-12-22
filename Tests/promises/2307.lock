@@ -1,0 +1,5 @@
+#2307  Packages/CraCore/Tests/CraCoreTests/EaselCanvasTests.swift::aViewAwayFromTheSheetStaysWhereItIs  0a158f42a8bd
+#2307  Packages/CraCore/Tests/CraCoreTests/EaselCanvasTests.swift::pinchingOutKeepsTheSheetCentred  7784a35adc90
+#2307  Packages/CraCore/Tests/CraCoreTests/EaselCanvasTests.swift::zoomedInItStaysUnderThePointerAndOnTheSheet  07b64817ee8e
+#2307  Tests/EaselCanvasTests.swift::pinchStaysCentred  443a53efd179
+#2307  Tests/Scenarios/easel-pinch-centred.scenario  146829b2504d

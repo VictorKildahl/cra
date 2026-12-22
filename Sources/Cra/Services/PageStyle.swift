@@ -114,15 +114,16 @@ final class PageStyle {
               ["http", "https"].contains(scheme.lowercased()), let host = url.host else { return }
         let active = !BlockLists.shared.isPaused(url: browser.currentURL)
         let cookies = active && settings.blockCookieBanners
-        let warnings = active && settings.removesAdblockWarnings
+        let listsBlock = BlockLists.shared.blocks(on: PageEngines.engine(of: browser))
+        let warnings = active && listsBlock && settings.removesAdblockWarnings
         let options = (cookies ? 1 : 0) + (warnings ? 2 : 0)
         if options != recoveryOptions, let recovery = Self.pageRecovery {
             recoveryOptions = options
             let selectors = CookieBanners.selectors.joined(separator: ",")
             Self.runPageScript("(\(recovery))(\(cookies),\(warnings),\(BrowserManager.jsonString(selectors)))", in: browser)
         }
-        applyProceduralHiding(to: browser, host: host)
-        let css = BlockLists.shared.style(for: host)
+        applyProceduralHiding(to: browser, selectors: listsBlock ? BlockLists.shared.procedural(for: host) : [])
+        let css = listsBlock ? BlockLists.shared.style(for: host) : ""
         guard hasElementHidingStyle || !css.isEmpty else { return }
         // Important declarations in a layer outrank unlayered site author styles.
         let layered = css.isEmpty ? "" : "@layer cra-list-filters {\n" + css + "\n}"
@@ -132,8 +133,7 @@ final class PageStyle {
 
     /// The lists' procedural hiding for the page's site, in Cra's world (FilterPageScripts, #845): a promoted post
     /// found by the text in it, again as the page adds posts. An empty list takes back what an earlier one hid.
-    private func applyProceduralHiding(to browser: CraBrowser, host: String) {
-        let selectors = BlockLists.shared.procedural(for: host)
+    private func applyProceduralHiding(to browser: CraBrowser, selectors: [String]) {
         guard hasProceduralHiding || !selectors.isEmpty,
               let expression = FilterPageScripts.proceduralExpression(selectors),
               let params = try? JSONSerialization.data(withJSONObject: ["expression": expression]),

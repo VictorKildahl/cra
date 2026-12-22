@@ -73,6 +73,8 @@ final class SiteControlCenterView: NSView {
     private let protectedMedia: String?
     /// The Safari's Engine row, nil without it (a page that uses no DRM).
     private let safariEngine: SafariEngineRow?
+    /// The page's engine, which decides who blocks its ads (AdBlocker).
+    private let engine: PageEngine
     /// Only the Safari part, for the compass in the address field (SafariEngineNotice): the Protected Media card and
     /// the Safari's Engine switch.
     private let safariPart: Bool
@@ -84,7 +86,8 @@ final class SiteControlCenterView: NSView {
     var debugURL: String { url }
 
     init(url: String, secure: Bool, dark: Bool, themeColor: String? = nil, profile: String, incognito: Bool = false, tab: UUID?, protectedMedia: String? = nil,
-         safariEngine: SafariEngineRow? = nil, safariPart: Bool = false, actions: SiteControlCenterActions, store: SidebarStore) {
+         safariEngine: SafariEngineRow? = nil, engine: PageEngine = .chromium, safariPart: Bool = false, actions: SiteControlCenterActions, store: SidebarStore) {
+        self.engine = engine
         self.protectedMedia = protectedMedia
         self.safariEngine = safariEngine
         self.safariPart = safariPart
@@ -188,12 +191,12 @@ final class SiteControlCenterView: NSView {
         var y: CGFloat = 9
         // The four raised action buttons.
         let share = actions.share
-        let second: (String, String, () -> Void) = actions.newBoost.map { (BoostGlyph.symbol, "New Boost", $0) } ?? ("link", "Copy URL", actions.copyURL)
+        let second: (String, String, () -> Void) = actions.newBoost.map { (BoostGlyph.symbol, L10n.tr("New Boost"), $0) } ?? ("link", L10n.tr("Copy URL"), actions.copyURL)
         // Arc's name for it, with the shortcut in its tip (#2154); the tip follows a shortcut changed in Settings.
         let captureKeys = KeyBindingRegistry.shared.action("capturePage")?.primary.map { " (\($0.display))" } ?? ""
-        for (i, (symbol, help, run)) in [("square.and.arrow.up", "Share", {}), second,
-                                         ("camera", "Capture a portion of this page" + captureKeys, actions.capture),
-                                         ("text.viewfinder", "Capture the full page", actions.captureFullPage)].enumerated() {
+        for (i, (symbol, help, run)) in [("square.and.arrow.up", L10n.tr("Share"), {}), second,
+                                         ("camera", L10n.tr("Capture a portion of this page") + captureKeys, actions.capture),
+                                         ("text.viewfinder", L10n.tr("Capture the full page"), actions.captureFullPage)].enumerated() {
             let b = SiteActionButton(symbol: symbol, help: help, colors: colors, action: run)
             if i == 0 { b.onClick = { [weak b] in if let b { share(b) } } }
             b.frame = NSRect(x: x + CGFloat(i) * (M.tile.width + M.gap), y: y, width: M.tile.width, height: M.tile.height)
@@ -210,7 +213,7 @@ final class SiteControlCenterView: NSView {
         }
         do {
             // Extensions: a 4-column grid of tiles, then "+".
-            let ext = SiteSectionView(title: "Extensions", hoverText: "Manage", colors: colors, onHeaderClick: actions.manageExtensions)
+            let ext = SiteSectionView(title: L10n.tr("Extensions"), hoverText: L10n.tr("Manage"), colors: colors, onHeaderClick: actions.manageExtensions)
             extensionTiles = [:]
             var tiles: [NSView] = orderedExtensions.map { e in
                 let off = protectedMedia.flatMap { ExtensionStore.runsOnWebKitPage(e) ? nil : ExtensionStore.offOnProtectedMedia($0) }
@@ -229,7 +232,7 @@ final class SiteControlCenterView: NSView {
                 extensionTiles[e.extensionID] = tile
                 return tile
             }
-            let add = SiteTile(colors: colors, help: "Add Extension", action: actions.addExtension)
+            let add = SiteTile(colors: colors, help: L10n.tr("Add Extension"), action: actions.addExtension)
             add.setGlyph(SidebarSymbols.image("plus", size: 14, weight: .medium), tint: colors.text)
             tiles.append(add)
             for (i, t) in tiles.enumerated() {
@@ -248,9 +251,9 @@ final class SiteControlCenterView: NSView {
         // Boosts: the site's own, on or off.
         let boosts = Boost.onSite(of: url, from: BoostStore.shared.boosts)
         if !boosts.isEmpty, actions.listsBoosts {
-            let section = SiteSectionView(title: "Boosts", hoverText: "Manage", colors: colors, onHeaderClick: actions.manageBoosts)
+            let section = SiteSectionView(title: L10n.tr("Boosts"), hoverText: L10n.tr("Manage"), colors: colors, onHeaderClick: actions.manageBoosts)
             for (i, b) in boosts.enumerated() {
-                let row = SiteSettingRow(symbol: BoostGlyph.symbol, title: b.name, subtitle: b.enabled ? "Enabled" : "Disabled", active: b.enabled,
+                let row = SiteSettingRow(symbol: BoostGlyph.symbol, title: b.name, subtitle: b.enabled ? L10n.tr("Enabled") : L10n.tr("Disabled"), active: b.enabled,
                                          colors: colors, action: { [actions] in actions.toggleBoost(b.id) },
                                          // A built-in has no editor: only its switch is kept (BuiltInBoosts).
                                          accessory: BuiltInBoosts.isBuiltIn(b.id) ? nil : actions.editBoost.map { edit in { edit(b.id) } })
@@ -264,20 +267,21 @@ final class SiteControlCenterView: NSView {
         }
         // Settings: three switch rows.
         // Arc: "More" opens Chromium's settings for the site, in a Peek (#1815).
-        let settings = SiteSectionView(title: "Settings", hoverText: "More", colors: colors, onHeaderClick: actions.siteSettings)
+        let settings = SiteSectionView(title: L10n.tr("Settings"), hoverText: L10n.tr("More"), colors: colors, onHeaderClick: actions.siteSettings)
         let developer = store.settings.isDeveloperMode(url: url)
         // Per site like Arc (#326); Settings ▸ Tabs keeps the default for the others.
         let autoPiP = store.settings.allowsAutoPictureInPicture(url: url)
         let store = store, url = url
         var rowsSpec: [(String, String, String, Bool, () -> Void)] = [
-            ("hammer.fill", "Developer Mode", developer ? "On" : "Off", developer, { store.settings.toggleDeveloperMode(url: url) }),
-            ("gearshape.fill", "Automatic Picture-In-Picture", autoPiP ? "Allowed" : "Disabled",
+            ("hammer.fill", L10n.tr("Developer Mode"), developer ? L10n.tr("On") : L10n.tr("Off"), developer, { store.settings.toggleDeveloperMode(url: url) }),
+            ("gearshape.fill", L10n.tr("Automatic Picture-In-Picture"), autoPiP ? L10n.tr("Allowed") : L10n.tr("Disabled"),
              autoPiP, { store.settings.toggleAutoPictureInPicture(url: url) }),
         ]
-        // WebKit pages block with the same lists (WebKitContentBlocking), so the switch is on both engines.
-        if let host = AppSettings.filterHost(url) {
+        // WebKit pages block with the same lists (WebKitContentBlocking), so the switch is on both engines. It pauses Cra's
+        // lists, so it isn't there on a page uBlock Origin blocks: that has its own switch, behind its icon.
+        if store.settings.adBlocker.blocker(on: engine) == .cra, let host = AppSettings.filterHost(url) {
             let active = store.settings.pausedFilterHosts?.contains(host) != true
-            rowsSpec.insert(("shield.fill", "Ad Blocking", active ? "On" : "Off · Reload page",
+            rowsSpec.insert(("shield.fill", L10n.tr("Ad Blocking"), active ? L10n.tr("On") : L10n.tr("Off · Reload page"),
                              active, { store.settings.toggleFilters(on: host) }), at: 1)
         }
         // Adaptive Dark Mode / Dark websites (#1452): whether this site is drawn dark or kept light.
@@ -288,13 +292,13 @@ final class SiteControlCenterView: NSView {
             && (store.settings.darkenWebsites || (pagesDark && DarkWebsitesSetting.engineSupportsAdaptiveDark))
         if showsDarkWebsiteRow {
             let dark = store.settings.darkensSite(url: url)
-            rowsSpec.append(("moon.fill", "Dark Website", dark ? "On" : "Off", dark, { store.settings.toggleAdaptiveDarkWebsite(url: url) }))
+            rowsSpec.append(("moon.fill", L10n.tr("Dark Website"), dark ? L10n.tr("On") : L10n.tr("Off"), dark, { store.settings.toggleAdaptiveDarkWebsite(url: url) }))
         }
         // A page that plays DRM, or one in WebKit: which engine plays this site, or for a mixed
         // site (YouTube) its protected videos or just this one (docs/protected-media.md).
         if let row = safariEngine {
             let press = actions.pressSafariEngine
-            rowsSpec.append(("safari", "Safari’s Engine", row.state, row.isOn, { press(row) }))
+            rowsSpec.append(("safari", L10n.tr("Safari’s Engine"), row.state, row.isOn, { press(row) }))
         }
         for (i, r) in rowsSpec.enumerated() {
             let row = SiteSettingRow(symbol: r.0, title: r.1, subtitle: r.2, active: r.3, colors: colors, action: r.4)
@@ -332,7 +336,7 @@ final class SiteControlCenterView: NSView {
 
     /// The Safari's Engine switch's help says what doesn't carry over to Safari's engine (#1203), as its tooltip.
     private func explain(_ row: SiteSettingRow, _ engineRow: SafariEngineRow) {
-        let siteName = URL(string: url)?.host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? "This site"
+        let siteName = URL(string: url)?.host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? L10n.tr("This site")
         row.toolTip = engineRow.help(site: siteName)
         row.setAccessibilityHelp(row.toolTip)
     }
@@ -354,7 +358,7 @@ final class SiteControlCenterView: NSView {
             addSubview(divider)
             y += 1 + 10
             let press = actions.pressSafariEngine
-            let row = SiteSettingRow(symbol: "safari", title: "Safari’s Engine", subtitle: engineRow.state, active: engineRow.isOn,
+            let row = SiteSettingRow(symbol: "safari", title: L10n.tr("Safari’s Engine"), subtitle: engineRow.state, active: engineRow.isOn,
                                      colors: colors, action: { press(engineRow) })
             explain(row, engineRow)
             row.frame = NSRect(x: x, y: y, width: 208, height: 33)
@@ -429,7 +433,7 @@ struct SiteControlCenterColors {
 }
 
 /// A view that tracks the pointer and acts on release, the base of the popover's controls.
-private class SiteHoverView: NSView {
+class SiteHoverView: NSView {
     var hovered = false { didSet { if hovered != oldValue { refresh(); onHover() } } }
     var onClick: () -> Void = {}
     var onHover: () -> Void = {}
@@ -622,10 +626,10 @@ private final class SiteExtensionTile: SiteTile {
         pinGlyph.imageScaling = .scaleNone
         pinGlyph.frame = NSRect(x: 0, y: 0, width: 14, height: 14)
         badge.addSubview(pinGlyph)
-        _ = ArcTooltipAnchorView.attach(to: badge, help: pinned ? "Unpin" : "Pin")
+        _ = ArcTooltipAnchorView.attach(to: badge, help: pinned ? L10n.tr("Unpin") : L10n.tr("Pin"))
         badge.setAccessibilityElement(true)
         badge.setAccessibilityRole(.button)
-        badge.setAccessibilityLabel(pinned ? "Unpin" : "Pin")
+        badge.setAccessibilityLabel(pinned ? L10n.tr("Unpin") : L10n.tr("Pin"))
         pinGlyph.setAccessibilityElement(false)
         refresh()
     }
@@ -675,7 +679,7 @@ private final class SiteExtensionTile: SiteTile {
         didSet {
             guard ringed != oldValue else { return }
             ring.isHidden = !ringed
-            setAccessibilityValue(ringed ? "Selected" : nil)
+            setAccessibilityValue(ringed ? L10n.tr("Selected") : nil)
         }
     }
 
@@ -702,18 +706,38 @@ private final class SiteExtensionTile: SiteTile {
 }
 
 /// Arc draws these raised: a top-lit gradient, a light top edge and a dark outline.
-private final class SiteActionButton: SiteHoverView {
+final class SiteActionButton: SiteHoverView {
     private let colors: SiteControlCenterColors
     private let fill = CAGradientLayer()
     private let highlight = CAGradientLayer()
     private let highlightMask = CAShapeLayer()
     private let outline = CAShapeLayer()
-    private let glyph = NSImageView()
+    private let content: NSView
     private var tip: ArcTooltipAnchorView?
     /// The keys its tip shows (cra://debug?siteControls=, #2154).
     var tipKeys: String { tip?.keys.joined() ?? "" }
 
-    init(symbol: String, help: String, colors: SiteControlCenterColors, action: @escaping () -> Void) {
+    convenience init(symbol: String, help: String, colors: SiteControlCenterColors, action: @escaping () -> Void) {
+        let glyph = NSImageView()
+        glyph.image = symbol == BoostGlyph.symbol ? BoostGlyph.creationImage() : SidebarSymbols.image(symbol, size: 15)
+        glyph.contentTintColor = colors.text
+        glyph.imageScaling = .scaleNone
+        self.init(content: glyph, colors: colors, action: action)
+        tip = ArcTooltipAnchorView.attach(to: self, help: help)
+        setAccessibilityLabel(tip?.text)
+    }
+
+    convenience init(title: String, colors: SiteControlCenterColors, action: @escaping () -> Void) {
+        let label = NSTextField(labelWithString: title)
+        label.font = .systemFont(ofSize: 13)
+        label.textColor = colors.text
+        label.sizeToFit()
+        self.init(content: label, colors: colors, action: action)
+        setAccessibilityLabel(title)
+    }
+
+    private init(content: NSView, colors: SiteControlCenterColors, action: @escaping () -> Void) {
+        self.content = content
         self.colors = colors
         super.init(frame: .zero)
         onClick = action
@@ -733,13 +757,8 @@ private final class SiteActionButton: SiteHoverView {
         outline.strokeColor = colors.actionOutline.cgColor
         outline.lineWidth = 0.5
         layer?.addSublayer(outline)
-        glyph.image = symbol == BoostGlyph.symbol ? BoostGlyph.creationImage() : SidebarSymbols.image(symbol, size: 15)
-        glyph.contentTintColor = colors.text
-        glyph.imageScaling = .scaleNone
-        addSubview(glyph)
-        tip = ArcTooltipAnchorView.attach(to: self, help: help)
+        addSubview(content)
         setAccessibilityElement(true)
-        setAccessibilityLabel(tip?.text)
         setAccessibilityRole(.button)
         refresh()
     }
@@ -768,7 +787,11 @@ private final class SiteActionButton: SiteHoverView {
     /// The fill, outline and glyph scaled about the button's middle (its layer's sublayers, from the layer's anchor at its corner).
     private func scaleTransform(_ s: CGFloat) -> CATransform3D {
         let mid = CGPoint(x: bounds.midX, y: bounds.midY)
-        return CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(mid.x, mid.y, 0), s, s, 1), -mid.x, -mid.y, 0)
+        // Keep the same edge travel on the wide Portrait button as on a Site Control Center tile.
+        let tileWidth = SiteControlCenterMetrics.tile.width
+        let scaleX = 1 + (s - 1) * tileWidth / max(bounds.width, tileWidth)
+        let centered = CATransform3DMakeTranslation(mid.x, mid.y, 0)
+        return CATransform3DTranslate(CATransform3DScale(centered, scaleX, s, 1), -mid.x, -mid.y, 0)
     }
 
     private func applyScale(animated: Bool) {
@@ -812,7 +835,11 @@ private final class SiteActionButton: SiteHoverView {
         highlightMask.path = CGPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerWidth: 6.5, cornerHeight: 6.5, transform: nil)
         outline.path = CGPath(roundedRect: bounds, cornerWidth: 7, cornerHeight: 7, transform: nil)
         CATransaction.commit()
-        glyph.frame = bounds
+        if let label = content as? NSTextField {
+            label.frame.origin = NSPoint(x: bounds.midX - label.frame.width / 2, y: bounds.midY - label.frame.height / 2)
+        } else {
+            content.frame = bounds
+        }
     }
 }
 
@@ -821,12 +848,15 @@ private final class SiteSettingRow: SiteHoverView {
     private let chevron: SiteHoverView?
     /// A boost's row (the readout's `boosts=`), with its chevron or without (a Peek's, #2309).
     let isBoost: Bool
+    /// The Safari's Engine row (the readout's engine help), whatever its title is called in Cra's language.
+    let isEngine: Bool
     private let accessory: (() -> Void)?
 
     init(symbol: String, title: String, subtitle: String, active: Bool, colors: SiteControlCenterColors, action: @escaping () -> Void,
          accessory: (() -> Void)? = nil) {
         self.accessory = accessory
         isBoost = symbol == BoostGlyph.symbol
+        isEngine = symbol == "safari"
         chevron = accessory.map { edit in
             let button = SiteHoverView(frame: NSRect(x: 0, y: 4.5, width: 27, height: 24))
             button.wantsLayer = true
@@ -894,7 +924,7 @@ private final class SiteSettingRow: SiteHoverView {
         setAccessibilityRole(.button)
         if let chevron { addSubview(chevron) }
         if let accessory {
-            setAccessibilityCustomActions([NSAccessibilityCustomAction(name: "Edit") { accessory(); return true }])
+            setAccessibilityCustomActions([NSAccessibilityCustomAction(name: L10n.tr("Edit")) { accessory(); return true }])
         }
     }
 
@@ -940,12 +970,12 @@ private final class SiteProtectedMediaCard: NSView {
     init(service: String, width: CGFloat, colors: SiteControlCenterColors, learnMore: @escaping () -> Void) {
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: 10))
         let header = NSTextField.sidebarLabel(size: 14, weight: .bold)
-        header.stringValue = "Protected Media"
+        header.stringValue = L10n.tr("Protected Media")
         header.textColor = colors.header
         header.frame = NSRect(x: -SidebarText.inset, y: 0, width: width + SidebarText.inset, height: 17)
         addSubview(header)
         var y: CGFloat = 25
-        let body = NSTextField(wrappingLabelWithString: "\(service) plays with Safari’s engine, which has the DRM it needs. Here, that means:")
+        let body = NSTextField(wrappingLabelWithString: L10n.tr("\(service) plays with Safari’s engine, which has the DRM it needs. Here, that means:"))
         body.font = .systemFont(ofSize: 13)
         body.textColor = colors.text
         body.isSelectable = false
@@ -954,8 +984,8 @@ private final class SiteProtectedMediaCard: NSView {
         body.frame = NSRect(x: 0, y: y, width: width, height: bodyH)
         addSubview(body)
         y += bodyH + 9
-        for (symbol, text) in [("person.crop.circle", "You sign in here once"), ("puzzlepiece.extension", "Extensions can’t reach the page"),
-                               ("hammer", "Web Inspector instead of DevTools")] {
+        for (symbol, text) in [("person.crop.circle", L10n.tr("You sign in here once")), ("puzzlepiece.extension", L10n.tr("Extensions can’t reach the page")),
+                               ("hammer", L10n.tr("Web Inspector instead of DevTools"))] {
             let glyph = NSImageView(frame: NSRect(x: 0, y: y, width: 18, height: 18))
             glyph.image = SidebarSymbols.image(symbol, size: 13, weight: .medium)
             glyph.contentTintColor = colors.secondary
@@ -972,14 +1002,14 @@ private final class SiteProtectedMediaCard: NSView {
             addSubview(label)
             y += max(24, h + 8)
         }
-        let link = SiteLinkLabel(text: "Learn more", colors: colors, action: learnMore)
+        let link = SiteLinkLabel(text: L10n.tr("Learn more"), colors: colors, action: learnMore)
         link.frame = NSRect(x: 0, y: y + 2, width: 90, height: 18)
         addSubview(link)
         y += 22
         setFrameSize(NSSize(width: width, height: y))
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Protected Media. \(service) plays with Safari’s engine. You sign in here once, extensions don’t run here, Web Inspector instead of DevTools.")
+        setAccessibilityLabel(L10n.tr("Protected Media. \(service) plays with Safari’s engine. You sign in here once, extensions don’t run here, Web Inspector instead of DevTools."))
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -1032,7 +1062,7 @@ private final class SiteSecurityPill: SiteHoverView {
         lock.contentTintColor = colors.text
         lock.imageScaling = .scaleNone
         let label = NSTextField.sidebarLabel(size: 14, weight: .semibold)
-        label.stringValue = secure ? "Secure" : "Not Secure"
+        label.stringValue = secure ? L10n.tr("Secure") : L10n.tr("Not Secure")
         label.textColor = colors.text
         let lw = lock.image?.size.width ?? 10
         let tw = ceil(label.attributedStringValue.size().width)
@@ -1041,9 +1071,9 @@ private final class SiteSecurityPill: SiteHoverView {
         label.frame = NSRect(x: 10 + lw + 6 - SidebarText.inset, y: (32 - 17) / 2, width: tw + 2 * SidebarText.inset, height: 17)
         addSubview(lock)
         addSubview(label)
-        _ = ArcTooltipAnchorView.attach(to: self, help: secure ? "Your connection to this site is secure" : "Your connection to this site is not secure")
+        _ = ArcTooltipAnchorView.attach(to: self, help: secure ? L10n.tr("Your connection to this site is secure") : L10n.tr("Your connection to this site is not secure"))
         setAccessibilityElement(true)
-        setAccessibilityLabel(secure ? "Secure" : "Not Secure")
+        setAccessibilityLabel(label.stringValue)
         setAccessibilityRole(clickable ? .button : .staticText)
     }
 
@@ -1072,8 +1102,8 @@ private final class SiteMoreButton: SiteHoverView {
         glyph.contentTintColor = colors.text
         glyph.imageScaling = .scaleNone
         addSubview(glyph)
-        _ = ArcTooltipAnchorView.attach(to: self, help: "More")
-        setAccessibilityLabel("More")
+        _ = ArcTooltipAnchorView.attach(to: self, help: L10n.tr("More"))
+        setAccessibilityLabel(L10n.tr("More"))
         setAccessibilityRole(.button)
         onClick = { [weak self] in
             guard let self else { return }
@@ -1169,7 +1199,7 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
 
     /// `safariPart`: only the Protected Media card and the Safari's Engine switch, for the compass in the address field.
     func show(relativeTo rect: NSRect, of view: NSView, url: String, secure: Bool, dark: Bool, themeColor: String? = nil, profile: String, incognito: Bool = false, tab: UUID?,
-              protectedMedia: String? = nil, safariEngine: SafariEngineRow? = nil, toggleChecked: Bool = false,
+              protectedMedia: String? = nil, safariEngine: SafariEngineRow? = nil, engine: PageEngine = .chromium, toggleChecked: Bool = false,
               store: SidebarStore, actions: SiteControlCenterActions, safariPart: Bool = false) {
         if !toggleChecked, closesInstead() { endPicking(); return }
         if let popover, popover.isShown { replacing = true; popover.performClose(nil); replacing = false }
@@ -1200,7 +1230,7 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         acts.editBoost = actions.editBoost.map { edit in { [weak p] id in p?.performClose(nil); edit(id) } }
         acts.manageBoosts = closing(actions.manageBoosts)
         let content = SiteControlCenterView(url: url, secure: secure, dark: dark, themeColor: themeColor, profile: profile, incognito: incognito, tab: tab, protectedMedia: protectedMedia,
-                                            safariEngine: safariEngine, safariPart: safariPart, actions: acts, store: store)
+                                            safariEngine: safariEngine, engine: engine, safariPart: safariPart, actions: acts, store: store)
         let host = NSViewController()
         host.view = content
         host.preferredContentSize = content.frame.size
@@ -1349,7 +1379,7 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         // The Safari's Engine switch's help, its tooltip (#1203).
         var help = "none"
         func helpOf(_ v: NSView) {
-            if v is SiteSettingRow, v.accessibilityLabel()?.hasPrefix("Safari’s Engine") == true { help = v.toolTip ?? "none" }
+            if let row = v as? SiteSettingRow, row.isEngine { help = row.toolTip ?? "none" }
             v.subviews.forEach(helpOf)
         }
         helpOf(root)
@@ -1473,7 +1503,7 @@ final class SharePicker: NSObject, @preconcurrency NSSharingServicePickerDelegat
             item.image?.size = NSSize(width: 16, height: 16)
         }
         guard !sub.items.isEmpty else { return }
-        let share = NSMenuItem(title: "Share", action: nil, keyEquivalent: "")
+        let share = NSMenuItem(title: L10n.tr("Share"), action: nil, keyEquivalent: "")
         share.submenu = sub
         menu.addItem(share)
     }

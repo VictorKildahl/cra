@@ -106,9 +106,9 @@ public enum CustomBlocklist {
         f.numberStyle = .decimal
         f.locale = Locale(identifier: "en_US")
         let n = { (value: Int) in f.string(from: NSNumber(value: value)) ?? String(value) }
-        var text = domains == 1 ? "1 domain" : "\(n(domains)) domains"
+        var text = domains == 1 ? L10n.tr("1 domain") : L10n.tr("\(n(domains)) domains")
         if skippedRules > 0 {
-            text += " · \(n(skippedRules)) " + (skippedRules == 1 ? "rule" : "rules") + " Cra can’t use"
+            text += " · " + (skippedRules == 1 ? L10n.tr("1 rule Cra can’t use") : L10n.tr("\(n(skippedRules)) rules Cra can’t use"))
         }
         return text
     }
@@ -121,9 +121,9 @@ public enum CustomBlocklist {
         f.numberStyle = .decimal
         f.locale = Locale(identifier: "en_US")
         let n = { (value: Int) in f.string(from: NSNumber(value: value)) ?? String(value) }
-        var text = rules.appliedRules == 1 ? "1 rule" : "\(n(rules.appliedRules)) rules"
+        var text = rules.appliedRules == 1 ? L10n.tr("1 rule") : L10n.tr("\(n(rules.appliedRules)) rules")
         if rules.skippedRules > 0 {
-            text += " · \(n(rules.skippedRules)) " + (rules.skippedRules == 1 ? "rule" : "rules") + " Cra can’t use"
+            text += " · " + (rules.skippedRules == 1 ? L10n.tr("1 rule Cra can’t use") : L10n.tr("\(n(rules.skippedRules)) rules Cra can’t use"))
         }
         return text
     }
@@ -291,6 +291,8 @@ public struct CachedBlocklist: Equatable {
     /// fetches it again.
     private static let formatVersion = "5"
     public var hasNetworkSource = false
+    // Standard keeps only YouTube or $popup subsets from uBlock/EasyList until subscribed.
+    public var isStandardSubset = false
     // Mixed lists keep the original hosts independently of their legacy ABP domain projection.
     public var sourceHosts: [String]?
     public var plainDomains: [String] { sourceHosts ?? domains }
@@ -302,6 +304,37 @@ public struct CachedBlocklist: Equatable {
         self.fetched = fetched
         domains = list.domains
         skippedRules = list.skippedRules
+    }
+
+    public init(url: String, title: String? = nil, fetched: Date, domains: [String] = [],
+                hidingRules: [String] = [], networkRules: [String] = [],
+                hasNetworkSource: Bool = true, isStandardSubset: Bool = false,
+                sourceHosts: [String]? = nil, skippedRules: Int = 0) {
+        self.url = url
+        self.title = title
+        self.fetched = fetched
+        self.domains = domains
+        self.hidingRules = hidingRules
+        self.networkRules = networkRules
+        self.hasNetworkSource = hasNetworkSource
+        self.isStandardSubset = isStandardSubset
+        self.sourceHosts = sourceHosts
+        self.skippedRules = skippedRules
+    }
+
+    public func compactedForStandard(youTube: Bool, popups: Bool) -> CachedBlocklist {
+        CachedBlocklist(
+            url: url,
+            title: title,
+            fetched: fetched,
+            domains: [],
+            hidingRules: youTube ? StandardYouTubeRules.rules(self) : [],
+            networkRules: popups ? StandardPopupRules.rules(self) : [],
+            hasNetworkSource: hasNetworkSource,
+            isStandardSubset: true,
+            sourceHosts: nil,
+            skippedRules: 0
+        )
     }
 
     private static func dateFormatter() -> ISO8601DateFormatter { ISO8601DateFormatter() }
@@ -324,6 +357,7 @@ public struct CachedBlocklist: Equatable {
         lines.append("# fetched: " + Self.dateFormatter().string(from: fetched))
         lines.append("# skipped: \(skippedRules)")
         if hasNetworkSource { lines.append("# network-format: " + Self.formatVersion) }
+        if isStandardSubset { lines.append("# standard-subset: 1") }
         if let sourceHosts {
             lines.append("# separate-hosts: 1")
             lines.append(contentsOf: sourceHosts.map { "# host: " + $0 })
@@ -355,6 +389,7 @@ public struct CachedBlocklist: Equatable {
             else if let v = value("host"), let domain = ParsedBlocklist.domain(v[...]) { sourceHosts?.append(domain) }
             else if let v = value("net") { networkRules.append(v) }
             else if value("network-format") == Self.formatVersion { hasNetworkSource = true }
+            else if value("standard-subset") == "1" { isStandardSubset = true }
             else if let v = value("url") { url = v }
             else if let v = value("title") { title = v }
             else if let v = value("fetched") { fetched = Self.dateFormatter().date(from: v) }

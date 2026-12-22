@@ -1,0 +1,16 @@
+#2131  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::aCancelledRunStopsWaiting  96b16411c058
+#2131  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::aCancelledTranslationReportsNothing  a45f4fde12fd
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::aPairAppleDoesntHaveAsksForNoDownload  67678aa2e2e5
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::anchorCentersOnViewportForEmptyOrHugeSelections  a94abf780844
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::anchorFallsBackToLargestSpaceWhenNoSideFitsFullPopover  787a9d868a54
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::anchorPicksSideWithMostRoomWhenPopoverFits  049586784b55
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::appKitRectFlipsPageCoordinatesFromTopLeft  486dcd8e4c2b
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::availabilityRequiresMacOS15  07f814d88279
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::canOfferGatesOnSelectionLinkPasswordEditFlagsAndMacOS  e9179acc113d
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::menuTitleIfOfferedCombinesEligibilityAndLocalizedTitle  564ccd924d44
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::menuTitleQuotesCollapsesWhitespaceAndNeverSplitsEmoji  17f18b5d0f46
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::targetLanguagePicksFirstUsablePreferredLanguage  842d7cb53dc2
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::thePopoverSaysWhyThereIsNoTranslation  77124d3413a6
+#2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::theTextsLanguageDecidesWhatHappens  8019ae3f9201
+#2131  Tests/BrowserManagerLifecycleTests.swift::selectionTranslationCase  271e4f274d0c
+#2131  Tests/Scenarios/translate-selection.scenario  05f426808333

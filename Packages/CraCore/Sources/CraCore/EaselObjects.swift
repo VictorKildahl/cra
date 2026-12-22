@@ -16,9 +16,9 @@ extension Easel {
         case vibrant, chill, theme
         public var title: String {
             switch self {
-            case .chill: "Chill"
-            case .vibrant: "Vibrant"
-            case .theme: "Theme"
+            case .chill: L10n.tr("Chill")
+            case .vibrant: L10n.tr("Vibrant")
+            case .theme: L10n.tr("Theme")
             }
         }
         /// The rows of Arc's Color Palette menu, in its order.

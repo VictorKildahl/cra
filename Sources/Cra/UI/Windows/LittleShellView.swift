@@ -23,8 +23,6 @@ final class LittleShellView: NSView {
     var showsPuzzle: () -> Bool = { false }
     /// Whether the strip shows its Back arrow (`LittleNavButtons`: only with a page behind), which moves the pill.
     var showsBack: () -> Bool = { false }
-    /// While the window grows open, lay out for this (final) size anchored top-left.
-    var frozenSize: NSSize? { didSet { needsLayout = true } }
     /// Arc's Peek card: its own 32 pt bar, the page edge to edge, 8 pt corners all round.
     var isPeek = false {
         didSet {
@@ -36,6 +34,21 @@ final class LittleShellView: NSView {
     }
     private var hasBar: Bool { ToolbarAutoHide.littleWindowHasBar(barless: hidesBar, pageFullscreen: pageFullscreen) }
     private var barHeight: CGFloat { hasBar ? (isPeek ? PeekLayout.barHeight : LittleMetrics.barHeight) : 0 }
+    /// Arc's Zap shelf (BoostZap) under the page, inside the window's rim, with the window's bottom corners; the page
+    /// ends above it.
+    var bottomBar: NSView? {
+        didSet {
+            guard bottomBar !== oldValue else { return }
+            oldValue?.removeFromSuperview()
+            if let bottomBar {
+                bottomBar.wantsLayer = true
+                addSubview(bottomBar)
+            }
+            needsLayout = true
+        }
+    }
+    /// The shelf's height, 0 without one or while the page (a video) has the whole window.
+    var bottomBarHeight: CGFloat { bottomBar == nil || pageFullscreen ? 0 : CGFloat(BoostZap.shelfHeight) }
     /// A page with no toolbar over it (an easel in Peek).
     var hidesBar = false { didSet { syncBarVisibility(); needsLayout = true } }
     /// The page (a video) is in full screen: it has the whole window, with no bar above or over it.
@@ -54,8 +67,7 @@ final class LittleShellView: NSView {
         didSet {
             guard floatsBar != oldValue else { return }
             barRevealed = false
-            // Over the page while it floats, under it otherwise (the window's open animation grows
-            // the page from under the strip).
+            // Over the page while it floats, under it otherwise.
             addSubview(toolbarHost, positioned: floatsBar ? .above : .below, relativeTo: page)
             syncBarVisibility()
             needsLayout = true
@@ -79,7 +91,7 @@ final class LittleShellView: NSView {
         barRevealed = revealed
         guard animated, window != nil else { syncBarVisibility(); needsLayout = true; layoutSubtreeIfNeeded(); return }
         if revealed { toolbarHost.isHidden = false }
-        let target = barFrame(in: layoutBounds)
+        let target = barFrame(in: bounds)
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = revealed ? ToolbarAutoHide.revealDuration : ToolbarAutoHide.hideDuration
             ctx.timingFunction = CAMediaTimingFunction(name: revealed ? .easeOut : .easeIn)
@@ -139,6 +151,8 @@ final class LittleShellView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    var debugPeekBar: PeekBarView? { toolbarHost as? PeekBarView }
 
     func setPeekBar(_ bar: PeekBarView) {
         toolbarHost.removeFromSuperview()
@@ -222,12 +236,6 @@ final class LittleShellView: NSView {
         onPointer?(nil)
     }
 
-    /// The area laid out: the final size while the window grows open, anchored top left.
-    private var layoutBounds: NSRect {
-        let size = frozenSize ?? bounds.size
-        return NSRect(x: 0, y: bounds.height - size.height, width: size.width, height: size.height)
-    }
-
     /// The strip's frame: across the top, or just above the window while a floating bar is away.
     private func barFrame(in b: NSRect) -> NSRect {
         let barH = barHeight
@@ -236,7 +244,7 @@ final class LittleShellView: NSView {
 
     override func layout() {
         super.layout()
-        let b = layoutBounds
+        let b = bounds
         let fullscreen = window?.styleMask.contains(.fullScreen) ?? false
         if isCard {
             CATransaction.begin()
@@ -254,6 +262,23 @@ final class LittleShellView: NSView {
             top += bannerH
         }
         var pageFrame = NSRect(x: inset, y: b.minY + inset, width: max(0, b.width - 2 * inset), height: max(0, b.height - top - inset))
+        let shelfH = min(bottomBarHeight, pageFrame.height)
+        if let bottomBar {
+            bottomBar.isHidden = shelfH == 0
+            bottomBar.frame = NSRect(x: pageFrame.minX, y: pageFrame.minY, width: pageFrame.width, height: shelfH)
+            if let layer = bottomBar.layer {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                layer.cornerRadius = pageCornerRadius
+                layer.cornerCurve = .continuous
+                layer.masksToBounds = true
+                // A flipped view's layer has its bottom edge at MaxY.
+                layer.maskedCorners = bottomBar.isFlipped ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+                CATransaction.commit()
+            }
+            pageFrame.origin.y += shelfH
+            pageFrame.size.height -= shelfH
+        }
         if !isCard, let _ = headerBannerSummary {
             if !headerBannerDismissed && pageFrame.width >= 120 && pageFrame.height >= HeaderOverrideBannerView.height + 40 {
                 let bannerH = HeaderOverrideBannerView.height
@@ -283,8 +308,9 @@ final class LittleShellView: NSView {
         }
         page.frame = pageFrame
         page.layer?.cornerRadius = pageCornerRadius
-        let corners: CACornerMask = floatsBar ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
-            : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        // The bottom corners are the shelf's while there is one.
+        let bottom: CACornerMask = shelfH > 0 ? [] : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        let corners: CACornerMask = floatsBar ? bottom.union([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) : bottom
         if page.layer?.maskedCorners != corners { page.layer?.maskedCorners = corners }
         for sub in page.subviews where sub.frame != page.bounds { sub.frame = page.bounds }
         onPageFrame?(convert(page.frame, to: nil))
@@ -368,8 +394,6 @@ struct BrowserWindowsBehind {
 /// A panel like Little Arc's, so it can open on another app's full-screen Space (#186), that
 /// otherwise acts as the window it was: main when titled, Escape left to the page and the app.
 final class LittleWindow: NSPanel {
-    /// Arc's open animation: ~120 ms from a small rectangle to the full frame.
-    override func animationResizeTime(_ newFrame: NSRect) -> TimeInterval { LittleMetrics.openDuration }
     /// A Peek is borderless (Arc's card has no title bar) but still takes the keyboard, unless it
     /// waits on its tab out of sight (#242).
     var isParked = false
@@ -717,7 +741,7 @@ private final class LittlePopupShadowView: NSView {
 final class LittleHandoffBannerView: NSView {
     static let height: CGFloat = 34
     private let label = NSTextField(labelWithString: "")
-    private let returnButton = NSButton(title: "Return to Agent", target: nil, action: nil)
+    private let returnButton = NSButton(title: L10n.tr("Return to Agent"), target: nil, action: nil)
     private let bottomHairline = NSView()
     private var lastPresentation: MCPHandoffBanner.Presentation?
     private var reduceTransparencyObserver: NSObjectProtocol?
@@ -843,10 +867,10 @@ final class LittleHandoffBannerView: NSView {
             if presentation.buttonVisible {
                 if presentation.buttonProminent {
                     returnButton.font = .systemFont(ofSize: 11, weight: .semibold)
-                    returnButton.title = presentation.buttonTitle ?? "Return to Agent"
+                    returnButton.title = presentation.buttonTitle ?? L10n.tr("Return to Agent")
                 } else {
                     returnButton.attributedTitle = NSAttributedString(
-                        string: presentation.buttonTitle ?? "Return (Not Waiting)",
+                        string: presentation.buttonTitle ?? L10n.tr("Return (Not Waiting)"),
                         attributes: [
                             .font: NSFont.systemFont(ofSize: 11, weight: .medium),
                             .foregroundColor: NSColor.secondaryLabelColor,

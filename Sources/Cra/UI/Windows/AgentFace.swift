@@ -136,10 +136,10 @@ final class AgentFaceView: NSView {
         super.init(frame: NSRect(x: 0, y: 0, width: side + 4, height: side + 4))
         wantsLayer = true
         layer?.addSublayer(face)
-        if ownsPointer { _ = ArcTooltipAnchorView.attach(to: self, help: "An agent is working in this tab") }
+        if ownsPointer { _ = ArcTooltipAnchorView.attach(to: self, help: L10n.tr("An agent is working in this tab")) }
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
-        setAccessibilityLabel("Agent working")
+        setAccessibilityLabel(L10n.tr("Agent working"))
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -177,6 +177,7 @@ final class AgentFaceView: NSView {
                     self.face.look(pick == 0 ? CGVector(dx: -1, dy: 0) : pick == 1 ? CGVector(dx: 1, dy: 0.3) : .zero, duration: 0.25)
                 }
             }
+            glance?.tolerance = 0.4
         }
     }
 

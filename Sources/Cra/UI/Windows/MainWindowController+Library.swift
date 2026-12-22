@@ -228,7 +228,7 @@ extension MainWindowController {
 
     func observePressesThatClose() {
         for name in [NSWindow.willCloseNotification, NSPopover.willCloseNotification] {
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in
+            observers.observe(name, queue: nil) { [weak self] note in
                 let closing = (note.object as AnyObject?).map(ObjectIdentifier.init)
                 MainActor.assumeIsolated {
                     guard let self, closing != self.window.map(ObjectIdentifier.init), let press = NSApp.currentEvent,
@@ -473,6 +473,8 @@ extension MainWindowController {
                 if inSidebar, let page = self.sidebarUI.libraryPage {
                     overSidebar = page != .spaces || self.spacesStripAtEnd(event)
                 }
+                // A row of spaces too long for the dock scrolls (Arc, #2429).
+                if overSidebar, SpaceDockView.scrollsRow(at: event.locationInWindow, in: event.window) { overSidebar = false }
                 self.swipeAxis = overSidebar ? .undecided : .vertical
                 if overSidebar { self.hideListKnobs(at: event.timestamp) }
                 self.swipeX = 0
@@ -1100,9 +1102,12 @@ extension MainWindowController {
     func pointerOverSidebar() -> Bool {
         let host = shell.sidebarHost
         guard (shell.sidebarVisible || shell.floatingSidebar), !isStandalone, let window = host.window else { return false }
-        let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+        let resting = floatingSidebar?.debugRestingPointer
+        let location = resting ?? NSEvent.mouseLocation
+        let point = window.convertPoint(fromScreen: location)
         guard host.bounds.contains(host.convert(point, from: nil)) else { return false }
-        return NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
+        // A scenario rests its own pointer over Cra even when this copy is behind other apps.
+        return resting != nil || NSWindow.windowNumber(at: location, belowWindowWithWindowNumber: 0) == window.windowNumber
     }
 
     /// Shift + wheel, or a sideways wheel, over the sidebar: past a flick the next or previous
@@ -1115,6 +1120,7 @@ extension MainWindowController {
         // which leaves the Library when it heads for the next space, and over the rail it leaves at
         // once (Arc).
         if sidebarUI.libraryPage == .spaces, spacesStripCanScroll(event, dx: dx) { return false }
+        if SpaceDockView.scrollsRow(at: event.locationInWindow, in: event.window) { return false }
         let step = wheelSpaceSwitch.step(dx: dx, inverted: event.isDirectionInvertedFromDevice, at: event.timestamp)
         guard step != 0 else { return true }
         stepSidebarPage(step)

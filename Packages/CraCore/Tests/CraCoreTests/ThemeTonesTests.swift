@@ -86,7 +86,7 @@ struct ThemeTonesTests {
         #expect(abs(measured.r * 255 - 253) <= 1 && abs(measured.g * 255 - 253) <= 1 && abs(measured.b * 255 - 255) <= 1)
         let dark = PeekControlTones(theme: theme, darkAppearance: true, systemDark: true)
         #expect(dark.fill == TooltipTones(theme: theme, darkAppearance: true).fill)
-        #expect(dark.ink == LittleStripTones(target: theme, systemDark: true).spaceName)
+        #expect(dark.ink == RGB.white.mixed(with: dark.fill, 0.06))
         func lum(_ c: RGB) -> Double { 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
         #expect(lum(light.fill) > 0.97)
         #expect(lum(dark.fill) < 0.2)

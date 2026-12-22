@@ -54,7 +54,7 @@ extension MainWindowController {
             ?? (shell.sidebarHost as? SidebarView)?.siteControlsButtonFrameOnScreen
         let midX = button.map(\.midX) ?? ((toolbarBottomOnScreen()?.cardMaxX ?? window.frame.maxX) - 40)
         let rect = content.convert(window.convertFromScreen(NSRect(x: midX - 16, y: y + 4, width: 32, height: 28)), from: nil)
-        func told(_ interval: PageWatchInterval) { showToast("Cra will check this page " + interval.title.lowercased()) }
+        func told(_ interval: PageWatchInterval) { showToast(L10n.tr("Cra will check this page \(L10n.lowercased(interval.title))")) }
         var model = NotifyMeModel(host: URL(string: tab.url)?.host(percentEncoded: false) ?? "", pageTitle: item.displayTitle,
                                   watch: existing, notificationsOff: PageWatchNotifier.shared.permission == .denied)
         model.confirm = { lookFor, interval in
@@ -72,7 +72,7 @@ extension MainWindowController {
         model.stopWatching = { [weak self] in
             guard let existing else { return }
             service.remove(id: existing.id)
-            self?.showToast("Cra stopped watching this page")
+            self?.showToast(L10n.tr("Cra stopped watching this page"))
         }
         notifyMePopover.show(relativeTo: rect, of: content, model: model)
     }
@@ -163,7 +163,7 @@ extension MainWindowController {
     /// (screen x of the clicked button; nil = the extension's toolbar button or the card's right end),
     /// its top at `buttonBottomY` (nil = under the URL bar).
     /// `shownBefore`: the extension whose popup was open as the command bar came up and took its focus (#1654).
-    /// `withoutButton`: its keyboard shortcut or its command bar row ran it, so its popup opens at the window's top left,
+    /// `withoutButton`: its keyboard shortcut, its command bar row or the menu bar's Extensions menu ran it, so its popup opens at the window's top left,
     /// as Arc's does (ExtensionPopupCorner, #1703).
     func runExtensionAction(_ id: String, buttonRightX: CGFloat? = nil, buttonBottomY: CGFloat? = nil,
                             triggerFrame: NSRect? = nil, shownBefore: String? = nil, withoutButton: Bool = false) {
@@ -346,6 +346,7 @@ extension MainWindowController {
         // The cards, for a scenario: a tab by its title, a split as its panes' titles (#554).
         let cards = items.map { $0.panes.isEmpty ? $0.title : "split(" + $0.panes.map(\.title).joined(separator: " | ") + ")" }
         CraLog.note("tab switcher: \(items.count) cards: \(cards.joined(separator: ", "))")
+        CraLog.note("tab switcher previews: \(items.filter { $0.snapshot != nil }.count)/\(items.count)")
         tabSwitcher.debugOpen(items, held: held)
     }
 
@@ -356,7 +357,8 @@ extension MainWindowController {
         let onScreen = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
             .compactMap { $0[kCGWindowNumber as String] as? Int }
         let over = peeks.compactMap(\.window).first.map { peek in
-            (onScreen.firstIndex(of: tabSwitcherPanel.windowNumber) ?? .max) < (onScreen.firstIndex(of: peek.windowNumber) ?? .max)
+            let switcherIdx = tabSwitcherPanelIfLoaded.flatMap { onScreen.firstIndex(of: $0.windowNumber) } ?? .max
+            return switcherIdx < (onScreen.firstIndex(of: peek.windowNumber) ?? .max)
                 ? " overPeek=1" : " overPeek=0"
         } ?? ""
         CraLog.note("tab switcher state: " + tabSwitcher.debugState + (tabSwitcher.isOpen ? over : ""))
@@ -387,7 +389,7 @@ extension MainWindowController {
         if let floating = floatingSidebar, ExtensionPicker.revealsSidebar(press: press, open: siteControlCenter.isShown, toolbarSliders: toolbarSliders,
                                                                          sidebarShown: sidebarVisible, contentFullscreen: shell.contentFullscreen) {
             siteControlsComing = true
-            floating.show(why: "Open Extensions") { [weak self] in
+            floating.show(why: L10n.tr("Open Extensions")) { [weak self] in
                 self?.siteControlsComing = false
                 self?.openExtensions(press, isPickerKey: isPickerKey)
             }
@@ -537,6 +539,7 @@ extension MainWindowController {
             actions.manageBoosts = { [weak self] in self?.showLibrary(.boosts) }
         }
         siteControlCenterSpaceID = focusedSpaceID
+        let engine = page.map(PageEngines.engine(of:)) ?? .chromium
         let show = { [weak self] (safariEngine: SafariEngineRow?) in
             guard let self, let window = self.window, window.isVisible else { return }
             // The space's colour for a light popover's circles and pinned badge (#1215).
@@ -545,7 +548,7 @@ extension MainWindowController {
                                         themeColor: theme.flatMap { $0.accent ?? $0.colors.first },
                                         profile: self.profileDirectoryName, incognito: self.pageIsIncognito, tab: peek == nil ? self.selectedTabID : nil,
                                         protectedMedia: peek == nil ? self.browsers.visibleTabID.flatMap { self.sidebarUI.navState(for: $0).protectedMedia } : nil,
-                                        safariEngine: safariEngine, toggleChecked: true, store: self.store, actions: actions)
+                                        safariEngine: safariEngine, engine: engine, toggleChecked: true, store: self.store, actions: actions)
         }
         // The Safari's Engine row (ProtectedVideoPages.row): on for a WebKit page, or what moved it
         // there for one video; for a mixed site's Chromium page what Cra saw it ask and what was
@@ -920,140 +923,39 @@ extension MainWindowController {
     /// with an id, that boost (a Site Control Center row's chevron).
     func openBoostEditor(_ id: UUID? = nil) {
         guard let window, let url = selectedTabID.flatMap({ store.item($0)?.tab?.url }),
-              let boost = id.flatMap(BoostStore.shared.boost) ?? BoostStore.shared.newBoost(for: url) else { showToast("Boosts Work on Websites"); return }
-        BoostEditorController.shared.open(boost, over: window, page: .init(
-            zap: { [weak self] on in self?.setZapping(on) },
-            dim: { [weak self] on in self?.zapBrowser?.executeJavaScript(BoostZap.dimExpression(on)) },
-            pick: { [weak self] on in self?.setPicking(on) },
+              let boost = id.flatMap(BoostStore.shared.boost) ?? BoostStore.shared.newBoost(for: url) else { showToast(L10n.tr("Boosts Work on Websites")); return }
+        BoostEditorController.shared.open(boost, over: window, tools: boostTools)
+    }
+
+    func openBoostInPeek(_ boost: Boost) {
+        let open = boost.libraryOpen
+        app.openPeek(url: open.url, over: self, fromLibrary: true)
+        guard open.editor, let peek = app.littleWindows.last(where: { $0.peekParent === self }) else { return }
+        peek.openBoostEditor(boost.id)
+    }
+
+    func makeBoostTools() -> BoostPageTools {
+        BoostPageTools(
+            page: { [weak self] in self?.currentBrowser },
+            shelf: { [weak self] model in
+                guard let self else { return false }
+                self.zapCard?.bottomBar = nil
+                self.zapCard = nil
+                guard let model, let card = self.shell.focusedCard else { return false }
+                let colors = ZapShelfColors.current(theme: self.focusedSpace.theme, toolbarHex: card.toolbarColor)
+                card.bottomBar = ZapShelfHostingView(rootView: ZapShelfView(model: model, colors: colors))
+                self.zapCard = card
+                return true
+            },
             toggleDevTools: { [weak self] in self?.browsers.runDevTools(.toggle) },
             devToolsOpen: { [weak self] in self?.browsers.visibleTabHasDevTools ?? false },
-            reload: { [weak self] in self?.currentBrowser?.reload() }))
+            shelfMetrics: { [weak self] in (self?.zapCard?.bottomBarHeight ?? 0, self?.zapCard?.webArea.frame.height ?? 0) })
     }
 
-    /// The code panel's eyedropper (BoostPicker): the page outlines the element under the pointer
-    /// and the ones like it, and holds a click; Cra polls for it and offers Arc's menu there. The
-    /// poll puts the picker back after a navigation.
-    /// Testing without the pointer (cra://debug?boostPick=1|0|copyThis|copyRelated|zapRelated):
-    /// on (answering the menu with that action) or off.
-    func debugPick(_ value: String) {
-        pickAnswer = BoostPicker.Action(rawValue: value)
-        setPicking(value != "0")
-    }
-
-    private func setPicking(_ on: Bool) {
-        pickTimer?.invalidate()
-        pickTimer = nil
-        pickBrowser?.executeJavaScript(BoostPicker.stopExpression)
-        pickBrowser = nil
-        guard on, let b = currentBrowser else { return }
-        pickBrowser = b
-        b.executeJavaScript(BoostPicker.script)
-        let t = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.pollPick() } }
-        RunLoop.main.add(t, forMode: .common)
-        pickTimer = t
-    }
-
-    private func pollPick() {
-        guard let b = pickBrowser else { return }
-        guard b === currentBrowser else { setPicking(false); BoostEditorController.shared.stopPicking(); return }
-        let expression = BoostPicker.script + ";" + BoostPicker.takeExpression
-        guard let data = try? JSONSerialization.data(withJSONObject: ["expression": expression, "returnByValue": true]),
-              let params = String(data: data, encoding: .utf8) else { return }
-        b.sendDevToolsMethod("Runtime.evaluate", params: params) { [weak self, weak b] result, _ in
-            MainActor.assumeIsolated {
-                let o = result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-                guard let self, let b, b === self.pickBrowser,
-                      let pick = BoostPicker.parse((o?["result"] as? [String: Any])?["value"] as? String ?? "") else { return }
-                self.offerPick(pick, on: b)
-            }
-        }
-    }
-
-    /// Arc's menu after a click with the picker: copy this element's selector, or the related
-    /// ones', or zap them all.
-    private func offerPick(_ pick: BoostPicker.Pick, on b: CraBrowser) {
-        CraLog.note("boost pick this=\(pick.this) related=\(pick.related) (\(pick.relatedCount))")
-        defer { b.executeJavaScript(BoostPicker.resumeExpression) }
-        if let answer = pickAnswer { runPick(answer, pick); return }
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        for action in BoostPicker.Action.allCases {
-            let item = BlockMenuItem(title: action.title) { [weak self] in self?.runPick(action, pick) }
-            item.isEnabled = action.isEnabled(for: pick)
-            menu.addItem(item)
-        }
-        let view = b.containerView
-        let p = pick.point(inViewWidth: view.bounds.width)
-        menu.popUp(positioning: nil, at: NSPoint(x: p.x, y: view.isFlipped ? p.y : view.bounds.height - p.y), in: view)
-    }
-
-    private func runPick(_ action: BoostPicker.Action, _ pick: BoostPicker.Pick) {
-        guard action.isEnabled(for: pick) else { return }
-        let selector = action.selector(for: pick)
-        switch action {
-        case .copyThis, .copyRelated:
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(selector, forType: .string)
-            CraLog.note("boost pick copied \(selector)")
-        case .zapRelated:
-            BoostEditorController.shared.addZapped([selector])
-        }
-    }
-
-    /// Arc's Zap (BoostZap): the page highlights what's under the pointer and asks before it zaps;
-    /// the shelf under the page lists what's zapped. Cra polls the page for its answers, which go
-    /// straight into the boost (the page hides them through the boost's stylesheet).
     /// Testing without the pointer (cra://debug?boostZap=1|0): Zap on or off, as its button does.
     func debugZap(_ on: Bool) {
         guard let model = BoostEditorController.shared.editing else { return CraLog.note("zap: no editor") }
         if model.zapping != on { model.toggleZap() }
-    }
-
-    private func setZapping(_ on: Bool) {
-        zapTimer?.invalidate()
-        zapTimer = nil
-        zapBrowser?.executeJavaScript(BoostZap.stopExpression)
-        zapBrowser = nil
-        zapCard?.bottomBar = nil
-        zapCard = nil
-        guard on, let b = currentBrowser, let card = shell.focusedCard, let model = BoostEditorController.shared.editing else { return }
-        zapBrowser = b
-        zapCard = card
-        b.executeJavaScript(BoostZap.script)
-        let colors = ZapShelfColors.current(theme: focusedSpace.theme, toolbarHex: card.toolbarColor)
-        card.bottomBar = ZapShelfHostingView(rootView: ZapShelfView(model: model, colors: colors))
-        CraLog.note("zap on: shelf under the page")
-        let t = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.pollZap() } }
-        RunLoop.main.add(t, forMode: .common)
-        zapTimer = t
-    }
-
-    private func pollZap() {
-        guard let b = zapBrowser else { return }
-        // Arc's Zap belongs to the page it started on.
-        guard b === currentBrowser else { BoostEditorController.shared.stopZapping(); return }
-        // The script goes in again after a navigation; then it answers what it zapped.
-        let expression = BoostZap.script + ";" + BoostZap.takeExpression
-        guard let data = try? JSONSerialization.data(withJSONObject: ["expression": expression, "returnByValue": true]),
-              let params = String(data: data, encoding: .utf8) else { return }
-        b.sendDevToolsMethod("Runtime.evaluate", params: params) { result, _ in
-            MainActor.assumeIsolated {
-                let o = result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-                let selectors = BoostZap.parseTaken((o?["result"] as? [String: Any])?["value"] as? String ?? "")
-                if !selectors.isEmpty { BoostEditorController.shared.addZapped(selectors) }
-            }
-        }
-    }
-
-    /// Testing the shelf without the pointer (cra://debug?zapHover=<cell>|-1, zapUnzap=<cell>,
-    /// zapPress=this|related|cancel): the pointer on a cell, a cell's click, a popover button.
-    func debugZapShelf(hover: Int?, unzap: Int?, press: String?) {
-        guard let model = BoostEditorController.shared.editing else { return CraLog.note("zap shelf: no editor") }
-        if let hover { model.hoveredZap = hover < 0 ? nil : hover }
-        if let unzap, model.boost.zapped.indices.contains(unzap) { model.unzap(model.boost.zapped[unzap]) }
-        if let press { zapBrowser?.executeJavaScript("window.__craZap&&window.__craZap.press('\(press)')") }
-        let hint = BoostZap.hint(zapped: model.boost.zapped, hovered: model.hoveredZap)
-        CraLog.note("zap shelf: cells=\(model.boost.zapped.count) hint=\(hint) bar=\(zapCard?.bottomBarHeight ?? 0) page=\(Int(zapCard?.webArea.frame.height ?? 0))")
     }
 
 }

@@ -107,18 +107,18 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
             SidebarGlyphButton(symbol: symbol, size: size, height: size, iconSize: iconSize, help: help, colors: colors.buttonColors, action: action)
         }
         var forward: (NowPlaying.Action) -> Void = { _ in }
-        pip = button("pip", 24, 12, "Open Picture in Picture") { forward(.pictureInPicture) }
-        close = button("xmark", 24, 12, "Close Mini Player") { forward(.dismiss) }
-        back = button("globe", 28, 16, "Back to Tab") { forward(.show) }
-        leading = button("backward.end.fill", 36, 17, "Previous Track") { forward(.previous) }
-        playPause = button("pause.fill", 36, 20, "Pause") { forward(.togglePlayback) }
-        trailing = button("forward.end.fill", 36, 17, "Next Track") { forward(.next) }
-        volume = button("speaker.wave.3.fill", 28, 13, "Adjust Tab Volume") { forward(.toggleMute) }
+        pip = button("pip", 24, 12, L10n.tr("Open Picture in Picture")) { forward(.pictureInPicture) }
+        close = button("xmark", 24, 12, L10n.tr("Close Mini Player")) { forward(.dismiss) }
+        back = button("globe", 28, 16, L10n.tr("Back to Tab")) { forward(.show) }
+        leading = button("backward.end.fill", 36, 17, L10n.tr("Previous Track")) { forward(.previous) }
+        playPause = button("pause.fill", 36, 20, L10n.tr("Pause")) { forward(.togglePlayback) }
+        trailing = button("forward.end.fill", 36, 17, L10n.tr("Next Track")) { forward(.next) }
+        volume = button("speaker.wave.3.fill", 28, 13, L10n.tr("Adjust Tab Volume")) { forward(.toggleMute) }
         let restSize = CGFloat(NowPlayingIsland.restCallButton)
-        restMicrophone = button("mic", restSize, Self.restCallIcon, "Toggle Microphone") { forward(.call(.microphone)) }
-        restCamera = button("video.fill", restSize, Self.restCallIcon, "Toggle Camera") { forward(.call(.camera)) }
-        microphone = button("mic", 36, Self.openCallIcon, "Toggle Microphone") { forward(.call(.microphone)) }
-        camera = button("video.fill", 36, Self.openCallIcon, "Toggle Camera") { forward(.call(.camera)) }
+        restMicrophone = button("mic", restSize, Self.restCallIcon, L10n.tr("Toggle Microphone")) { forward(.call(.microphone)) }
+        restCamera = button("video.fill", restSize, Self.restCallIcon, L10n.tr("Toggle Camera")) { forward(.call(.camera)) }
+        microphone = button("mic", 36, Self.openCallIcon, L10n.tr("Toggle Microphone")) { forward(.call(.microphone)) }
+        camera = button("video.fill", 36, Self.openCallIcon, L10n.tr("Toggle Camera")) { forward(.call(.camera)) }
         fill = NowPlayingFillView(colors: colors)
         super.init(frame: .zero)
         Self.all.add(self)
@@ -155,7 +155,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
             l.onLayout = { [weak self] in self?.layouts += 1 }
         }
         remaining.alignment = .right
-        volume.exposeAsButton("Adjust Tab Volume")
+        volume.exposeAsButton(L10n.tr("Adjust Tab Volume"))
         slider.isHidden = true
         slider.onChange = { [weak self] v in self?.act(.setVolume(v)) }
         pip.isHidden = true
@@ -236,15 +236,15 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         restCover.fallback = m.icon
         cover.image = m.artwork
         cover.fallback = m.icon
-        back.setGlyph(m.icon.map(Self.iconImage) ?? SidebarSymbols.image("globe", size: 14, weight: .medium), help: "Back to Tab")
+        back.setGlyph(m.icon.map(Self.iconImage) ?? SidebarSymbols.image("globe", size: 14, weight: .medium), help: L10n.tr("Back to Tab"))
         restCover.alphaValue = m.playing ? 1 : 0.55
         end.playing = m.playing
         if old?.playing != m.playing {
-            playPause.setSymbol(m.playing ? "pause.fill" : "play.fill", iconSize: 20, help: m.playing ? "Pause" : "Play")
+            playPause.setSymbol(m.playing ? "pause.fill" : "play.fill", iconSize: 20, help: m.playing ? L10n.tr("Pause") : L10n.tr("Play"))
         }
         if old.map({ $0.muted != m.muted || $0.volume != m.volume }) ?? true {
             let symbol = m.muted ? "speaker.slash.fill" : m.volume <= 0 ? "speaker.fill" : m.volume < 0.5 ? "speaker.wave.1.fill" : "speaker.wave.3.fill"
-            volume.setSymbol(symbol, iconSize: 13, help: "Adjust Tab Volume")
+            volume.setSymbol(symbol, iconSize: 13, help: L10n.tr("Adjust Tab Volume"))
         }
         if !slider.isTracking { slider.value = m.volume }
         pip.isHidden = !m.hasVideo || m.call != nil
@@ -290,10 +290,10 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         transport = NowPlayingIsland.transport(hasPrevious: m.hasPrevious, hasNext: m.hasNext, canSeek: NowPlayingIsland.canSeek(m.media))
         func show(_ b: SidebarGlyphButton, _ t: NowPlayingIsland.Transport, enabled: Bool) {
             switch t {
-            case .skipBack: b.setSymbol("gobackward.15", iconSize: 18, help: "Back 15 Seconds")
-            case .skipAhead: b.setSymbol("goforward.15", iconSize: 18, help: "Ahead 15 Seconds")
-            case .previousTrack: b.setSymbol("backward.end.fill", iconSize: 16, help: enabled ? "Previous Track" : "")
-            case .nextTrack: b.setSymbol("forward.end.fill", iconSize: 16, help: enabled ? "Next Track" : "")
+            case .skipBack: b.setSymbol("gobackward.15", iconSize: 18, help: L10n.tr("Back 15 Seconds"))
+            case .skipAhead: b.setSymbol("goforward.15", iconSize: 18, help: L10n.tr("Ahead 15 Seconds"))
+            case .previousTrack: b.setSymbol("backward.end.fill", iconSize: 16, help: enabled ? L10n.tr("Previous Track") : "")
+            case .nextTrack: b.setSymbol("forward.end.fill", iconSize: 16, help: enabled ? L10n.tr("Next Track") : "")
             }
             b.colors = colors.buttonColors
             b.enabled = enabled
@@ -326,7 +326,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
             scrubber.isHidden = true
             elapsed.isHidden = false
             remaining.isHidden = true
-            show("Live", in: elapsed)
+            show(L10n.tr("Live"), in: elapsed)
         case .times(let e, let r, let fraction):
             scrubber.isHidden = false
             elapsed.isHidden = false
@@ -501,7 +501,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     var debugReadout: String {
         let left = transport.leading, right = transport.trailing
         defer { applies = 0 }
-        return "island h=\(Int(frame.height.rounded())) open=\(opened ? 1 : 0) line=\"\(line.stringValue)\" art=\(model?.artwork.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "none") fill=\(colors.fillHex)\(fill.isGlass ? " glass" + (fill.ground == .behindWindow ? "" : "/\(fill.ground.rawValue)") : "") times=\(elapsed.isHidden ? "-" : elapsed.stringValue)/\(remaining.isHidden ? "-" : remaining.stringValue) buttons=\(left)/\(right) layout=\(layoutReadout) call=\(callReadout) applies=\(applies) cover=\(fill.coverReadout)"
+        return "island h=\(Int(frame.height.rounded())) open=\(opened ? 1 : 0) line=\"\(line.stringValue)\" art=\(model?.artwork.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "none") fill=\(colors.fillHex)\(fill.isGlass ? " glass" + (fill.ground == .behindWindow ? "" : "/\(fill.ground.rawValue)") : "") times=\(elapsed.isHidden ? "-" : elapsed.stringValue)/\(remaining.isHidden ? "-" : remaining.stringValue) buttons=\(left)/\(right) layout=\(layoutReadout) call=\(callReadout) applies=\(applies)\(fill.blursReadout) cover=\(fill.coverReadout)"
     }
 
     /// "none", or what the call's buttons show: "mic:on,camera:off", "-dimmed" where the page has no handler.
@@ -536,7 +536,7 @@ final class NowPlayingCoverView: NSView {
         iconLayer.contentsGravity = .resizeAspect
         iconLayer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
         layer?.addSublayer(iconLayer)
-        _ = ArcTooltipAnchorView.attach(to: self, help: "Back to Tab")
+        _ = ArcTooltipAnchorView.attach(to: self, help: L10n.tr("Back to Tab"))
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -580,7 +580,7 @@ final class NowPlayingIslandEndButton: NSView {
         super.init(frame: frame)
         wantsLayer = true
         layer?.cornerRadius = 6
-        tip = ArcTooltipAnchorView.attach(to: self, help: "Play")
+        tip = ArcTooltipAnchorView.attach(to: self, help: L10n.tr("Play"))
         glyph.imageScaling = .scaleNone
         addSubview(bars)
         addSubview(glyph)
@@ -615,7 +615,7 @@ final class NowPlayingIslandEndButton: NSView {
         CATransaction.setDisableActions(true)
         layer?.backgroundColor = hovering ? colors.hover.cgColor : nil
         CATransaction.commit()
-        tip?.text = playing ? "Pause" : "Play"
+        tip?.text = playing ? L10n.tr("Pause") : L10n.tr("Play")
         needsLayout = true
     }
 
@@ -681,7 +681,7 @@ final class NowPlayingBarsView: NSView {
             let a = CAKeyframeAnimation(keyPath: "bounds.size.height")
             a.values = (Self.heights[i] + [Self.heights[i][0]]).map { max(2.4, h * $0) }
             a.duration = 1.1 + 0.17 * Double(i)
-            a.repeatCount = .infinity
+            a.repeatAsAmbient()
             a.calculationMode = .cubic
             b.add(a, forKey: "level")
         }

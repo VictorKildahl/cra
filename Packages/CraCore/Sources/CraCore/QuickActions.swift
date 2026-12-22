@@ -54,18 +54,18 @@ public struct QuickActions: Equatable, Sendable {
         let name = alias.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard (1...32).contains(name.count), name.first?.isLetter == true || name.first?.isNumber == true,
               name.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }), !TypedURL.looksLikeURL(name) else {
-            return "Use up to 32 letters, numbers, dashes or underscores. Start with a letter or number."
+            return L10n.tr("Use up to 32 letters, numbers, dashes or underscores. Start with a letter or number.")
         }
-        guard name == old || entries[name] == nil else { return "That alias is already in use." }
+        guard name == old || entries[name] == nil else { return L10n.tr("That alias is already in use.") }
 
         let destination: QuickAction
         switch action {
         case .url(let url):
             let address = url.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard Self.validURL(address) != nil else { return "Enter an HTTP or HTTPS URL without a username or password." }
+            guard Self.validURL(address) != nil else { return L10n.tr("Enter an HTTP or HTTPS URL without a username or password.") }
             destination = .url(address)
         case .javaScript(let script):
-            guard !script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "Enter a JavaScript snippet." }
+            guard !script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return L10n.tr("Enter a JavaScript snippet.") }
             destination = .javaScript(script)
         }
 

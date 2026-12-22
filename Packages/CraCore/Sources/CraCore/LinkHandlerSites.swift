@@ -38,9 +38,9 @@ public enum LinkHandlerSites {
 
         /// What the row says under the site's name: "Opens email links", "Asked to open email links".
         public var detail: String {
-            blocked ? "Asked to open \(LinkHandlerSites.kind(of: scheme)), turned down"
-                : isDefault ? "Opens \(LinkHandlerSites.kind(of: scheme))"
-                : "Can open \(LinkHandlerSites.kind(of: scheme))"
+            blocked ? L10n.tr("Asked to open \(LinkHandlerSites.kind(of: scheme)), turned down")
+                : isDefault ? L10n.tr("Opens \(LinkHandlerSites.kind(of: scheme))")
+                : L10n.tr("Can open \(LinkHandlerSites.kind(of: scheme))")
         }
     }
 
@@ -49,19 +49,19 @@ public enum LinkHandlerSites {
     public static func kind(of scheme: String) -> String {
         let s = scheme.lowercased()
         switch s {
-        case "mailto": return "email links"
-        case "webcal": return "calendar links"
-        case "tel", "callto": return "phone links"
-        case "sms", "smsto", "mms": return "text message links"
-        case "geo": return "map links"
-        case "magnet": return "magnet links"
-        case "irc", "ircs", "im", "xmpp", "matrix": return "chat links"
-        case "news", "nntp", "snews": return "newsgroup links"
-        case "bitcoin": return "bitcoin links"
-        case "ssh": return "SSH links"
+        case "mailto": return L10n.tr("email links")
+        case "webcal": return L10n.tr("calendar links")
+        case "tel", "callto": return L10n.tr("phone links")
+        case "sms", "smsto", "mms": return L10n.tr("text message links")
+        case "geo": return L10n.tr("map links")
+        case "magnet": return L10n.tr("magnet links")
+        case "irc", "ircs", "im", "xmpp", "matrix": return L10n.tr("chat links")
+        case "news", "nntp", "snews": return L10n.tr("newsgroup links")
+        case "bitcoin": return L10n.tr("bitcoin links")
+        case "ssh": return L10n.tr("SSH links")
         default:
-            if s.hasPrefix("web+"), s.count > 4 { return "\(s.dropFirst(4)) links" }
-            return "\(s): links"
+            if s.hasPrefix("web+"), s.count > 4 { return L10n.tr("\(s.dropFirst(4)) links") }
+            return L10n.tr("\(s): links")
         }
     }
 

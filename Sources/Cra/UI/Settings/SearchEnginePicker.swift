@@ -21,10 +21,10 @@ struct SearchEnginePicker: View {
                     Image(systemName: token == nil ? "key" : "key.fill").font(.system(size: 12))
                 }
                 .buttonStyle(.borderless)
-                .help(token.map { "Kagi private session link \(KagiSessionLink.masked($0))" } ?? "Add a Kagi private session link…")
-                .accessibilityLabel("Kagi Private Session Link")
+                .help(token.map { L10n.tr("Kagi private session link \(KagiSessionLink.masked($0))") } ?? L10n.tr("Add a Kagi private session link…"))
+                .accessibilityLabel(L10n.tr("Kagi Private Session Link"))
             }
-            Picker("Search engine", selection: Binding(get: { selected }, set: pick)) {
+            Picker(L10n.tr("Search engine"), selection: Binding(get: { selected }, set: pick)) {
                 ForEach(engines, id: \.keyword) { Text($0.name).tag($0.keyword) }
             }
             .labelsHidden()
@@ -62,11 +62,12 @@ struct SearchEnginePicker: View {
                 ?? NSApp.keyWindow else { return }
         let shared = ExtensionStore.canShareData && ExtensionStore.shared.shares.isShared(blocker.extensionID)
         let alert = NSAlert()
-        alert.messageText = "“\(blocker.name)” sets your search engine"
-        alert.informativeText = "Turn it off to search with \(engine.name)"
-            + (shared ? " in every profile it’s in." : ".") + " You can turn it on again in Extensions."
-        alert.addButton(withTitle: "Turn Off")
-        alert.addButton(withTitle: "Cancel")
+        alert.messageText = L10n.tr("“\(blocker.name)” sets your search engine")
+        alert.informativeText = shared
+            ? L10n.tr("Turn it off to search with \(engine.name) in every profile it’s in. You can turn it on again in Extensions.")
+            : L10n.tr("Turn it off to search with \(engine.name). You can turn it on again in Extensions.")
+        alert.addButton(withTitle: L10n.tr("Turn Off"))
+        alert.addButton(withTitle: L10n.tr("Cancel"))
         alert.beginSheetModal(for: window) { response in
             if response == .alertFirstButtonReturn {
                 SearchEngines.shared.turnOff(blocker, andPick: engine, profileID: profileID, store: store)
@@ -79,23 +80,22 @@ struct SearchEnginePicker: View {
     private func askForKagiLink(token: String?) {
         guard let window = NSApp.keyWindow else { return }
         let alert = NSAlert()
-        alert.messageText = "Kagi Private Session Link"
-        alert.informativeText = "Paste the private session link from Kagi's Account settings. Searches from this profile, "
-            + "its incognito spaces included, then use your Kagi account without signing in. Anyone with the link can search as you."
+        alert.messageText = L10n.tr("Kagi Private Session Link")
+        alert.informativeText = L10n.tr("Paste the private session link from Kagi's Account settings. Searches from this profile, its incognito spaces included, then use your Kagi account without signing in. Anyone with the link can search as you.")
         let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 22))
-        field.placeholderString = token.map { "Set (\(KagiSessionLink.masked($0)))" } ?? "https://kagi.com/search?token=…"
+        field.placeholderString = token.map { L10n.tr("Set (\(KagiSessionLink.masked($0)))") } ?? "https://kagi.com/search?token=…"
         alert.accessoryView = field
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
-        if token != nil { alert.addButton(withTitle: "Remove") }
+        alert.addButton(withTitle: L10n.tr("Save"))
+        alert.addButton(withTitle: L10n.tr("Cancel"))
+        if token != nil { alert.addButton(withTitle: L10n.tr("Remove")) }
         alert.window.initialFirstResponder = field
         alert.beginSheetModal(for: window) { response in
             switch response {
             case .alertFirstButtonReturn:
                 guard let pasted = KagiSessionLink.token(in: field.stringValue) else {
                     let wrong = NSAlert()
-                    wrong.messageText = "That isn't a Kagi session link"
-                    wrong.informativeText = "Copy the private session link from kagi.com ▸ Settings ▸ Account and paste it whole."
+                    wrong.messageText = L10n.tr("That isn't a Kagi session link")
+                    wrong.informativeText = L10n.tr("Copy the private session link from kagi.com ▸ Settings ▸ Account and paste it whole.")
                     wrong.beginSheetModal(for: window)
                     return
                 }

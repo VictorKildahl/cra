@@ -256,21 +256,45 @@
     }
 
     state.tasks = (selectors || []).map(s => { try { return compile(s); } catch (_) { return null; } }).filter(Boolean);
-    if (!state.tasks.length) {
-        if (state.observer) { state.observer.disconnect(); state.observer = null; }
+    function pauseObserver() {
+        if (state.observer) state.observer.disconnect();
         if (state.timer) { if (win.clearTimeout) win.clearTimeout(state.timer); state.timer = 0; }
-    } else if (!state.observer && win.MutationObserver) {
-        state.observer = new win.MutationObserver(() => {
-            if (state.timer) return;
-            state.timer = win.setTimeout(() => {
-                state.timer = 0;
-                const t0 = Date.now();
-                pass();
-                // A page that changes all the time doesn't get a pass on every change.
-                state.delay = Date.now() - t0 > 30 ? 500 : 100;
-            }, state.delay || 100);
-        });
+    }
+    function resumeObserver() {
+        if (!state.observer || !state.tasks.length || doc.hidden) return;
         state.observer.observe(doc, { childList: true, subtree: true, characterData: true });
+    }
+    if (!state.tasks.length) {
+        pauseObserver();
+        state.observer = null;
+        if (state.onVisibility && doc.removeEventListener) {
+            doc.removeEventListener('visibilitychange', state.onVisibility);
+            state.onVisibility = null;
+        }
+    } else {
+        if (!state.observer && win.MutationObserver) {
+            state.observer = new win.MutationObserver(() => {
+                if (doc.hidden || state.timer) return;
+                state.timer = win.setTimeout(() => {
+                    state.timer = 0;
+                    if (doc.hidden) return;
+                    const t0 = Date.now();
+                    pass();
+                    // A page that changes all the time doesn't get a pass on every change.
+                    state.delay = Date.now() - t0 > 30 ? 500 : 100;
+                }, state.delay || 100);
+            });
+            resumeObserver();
+        }
+        if (!state.onVisibility && doc.addEventListener) {
+            state.onVisibility = () => {
+                if (doc.hidden) { pauseObserver(); return; }
+                if (!state.tasks.length) return;
+                pass();
+                resumeObserver();
+            };
+            doc.addEventListener('visibilitychange', state.onVisibility);
+        }
     }
     return pass();
 })

@@ -44,7 +44,7 @@ expect-log sidebar shown detached: visible=0 .* presentation=hidden
 cra://debug?windowState=detached
 expect-log window state detached: main0 .* lightsHidden=1 .* floating=none
 
-# Presses faster than the slide (85 ms) settle in one place: three end docked, a fourth hides it.
+# Presses faster than the slide (260 ms) settle in one place: three end docked, a fourth hides it.
 pace 0.03
 cra://action/toggleSidebar
 cra://action/toggleSidebar

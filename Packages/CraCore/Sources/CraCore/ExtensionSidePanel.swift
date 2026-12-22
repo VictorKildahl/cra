@@ -290,3 +290,44 @@ public enum ExtensionSidePanelWidth {
         container - gap - pages >= minimum
     }
 }
+
+/// When an extension's side panel takes keyboard focus and when closing it gives focus back (#2350).
+/// Chrome focuses the panel's contents when opened (crrev.com/c/7640468), and returns focus to the
+/// page when a focused panel closes; switching tabs, re-navigating an already-open panel, or settling
+/// a tab's panel to the window does not steal focus.
+public enum ExtensionSidePanelFocus {
+    /// Surfaces in or beside the window that already own keyboard focus.
+    public struct Context: Equatable, Sendable {
+        /// Another non-host window of Cra's (Settings, Little Window, command bar, find bar, another browser) is key.
+        public var otherWindowIsKey: Bool
+        /// One of Cra's own text fields in this window (sidebar rename, address bar) is first responder.
+        public var ownFieldHasKeys: Bool
+        /// The find bar drawn in this window holds first responder.
+        public var findBarHasKeys: Bool
+        /// A Peek drawn in this window currently holds focus.
+        public var peekHasKeys: Bool
+
+        public init(otherWindowIsKey: Bool = false, ownFieldHasKeys: Bool = false,
+                    findBarHasKeys: Bool = false, peekHasKeys: Bool = false) {
+            self.otherWindowIsKey = otherWindowIsKey
+            self.ownFieldHasKeys = ownFieldHasKeys
+            self.findBarHasKeys = findBarHasKeys
+            self.peekHasKeys = peekHasKeys
+        }
+
+        public var isBlocked: Bool {
+            otherWindowIsKey || ownFieldHasKeys || findBarHasKeys || peekHasKeys
+        }
+    }
+
+    /// Whether opening a panel in `slot` moves keyboard focus to the side panel.
+    public static func focusesOnShow(slot: ExtensionSidePanelSlot, shownSlot: ExtensionSidePanelSlot?,
+                                     newPage: Bool, context: Context) -> Bool {
+        newPage && slot == shownSlot && !context.isBlocked
+    }
+
+    /// Whether closing or hiding a side panel returns keyboard focus to the visible page.
+    public static func returnsToPage(hadFocus: Bool, peekOpen: Bool, context: Context) -> Bool {
+        hadFocus && !peekOpen && !context.isBlocked
+    }
+}

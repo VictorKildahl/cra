@@ -51,6 +51,7 @@ enum FloatingSidebarTests {
         mixedGroundFinishesAndCancels()
         hiddenSidebarForgetsTheSwipe()
         tintHandoffAndColourProbe()
+        colourProbeAtAPoint()
         fullScreenTitleBarBacking()
         scenarioPointerStandsForAnActiveUser()
         coveredWindowStopsPolling()
@@ -91,7 +92,9 @@ enum FloatingSidebarTests {
         sidebar.hide(animated: true)
         expect(!sidebar.isShown && shell.sidebarDetached, "animated hide remains in flight before completion")
         sidebar.show()
-        drainAnimations()
+        // The panel keeps its room for the reveal's swing until the slide's completion, which a busy machine delivers after
+        // the layers have stopped (CI, 21 Dec 2026): the widths below are read without that room.
+        drainAnimations(until: { abs(panel.frame.width - (shell.sidebarWidth + FloatingSidebarGeometry.margin)) < 0.5 })
         expect(sidebar.isShown && shell.sidebarDetached && panel.parent === window && panel.isVisible,
                "an old hide completion must not remove a newly revealed panel")
         expect(shell.sidebarHost.window === panel, "the revealed sidebar retains its native panel owner")
@@ -1224,6 +1227,35 @@ enum FloatingSidebarTests {
         var floatingLightsShift: CGSize?
     }
 
+    /// The views and layers under `view` that blur what is behind the window: in a sidebar drawn in the browser window
+    /// that is the desktop, and the sidebar takes the wallpaper's colour (#2276).
+    @MainActor
+    private static func desktopBlurs(in view: NSView) -> [String] {
+        var found: [String] = []
+        func layers(_ layer: CALayer, of owner: NSView) {
+            if NSStringFromClass(type(of: layer)) == "CABackdropLayer", (layer.value(forKey: "windowServerAware") as? Bool) == true {
+                found.append("a capture in \(type(of: owner))")
+            }
+            for l in layer.sublayers ?? [] where !(l.delegate is NSView) { layers(l, of: owner) }
+        }
+        func views(_ v: NSView) {
+            // A material's own layers are AppKit's: its blending mode says what it blurs.
+            if let material = v as? NSVisualEffectView {
+                if material.blendingMode == .behindWindow { found.append("\(type(of: material))") }
+            } else if let layer = v.layer { layers(layer, of: v) }
+            for s in v.subviews { views(s) }
+        }
+        views(view)
+        return found
+    }
+
+    // promise: #2276
+    @MainActor
+    private static func nothingInItBlursTheDesktop(_ host: NSView) {
+        let found = desktopBlurs(in: host)
+        expect(found.isEmpty, "nothing in it blurs what is behind the browser window, the desktop (#2276): \(found)")
+    }
+
     /// With CRA_FLAGS=sidebar=window (#1927) the sidebar's panels are never ordered in: each one's content is a view above
     /// the page in the browser window, following the panel's frame, so no window of the sidebar's can join a Space. The
     /// window's own lights stand in for the panel's copies in its top row, except in full screen.
@@ -1257,6 +1289,7 @@ enum FloatingSidebarTests {
                "the sidebar's content is drawn in the browser window")
         expect(shell.sidebarHost.floatingSidebarPanel === panel && shell.sidebarHost.sheetWindow === panel,
                "a view in it still knows its floating panel, so its sheets are asked from the sidebar (#1519)")
+        nothingInItBlursTheDesktop(host)
         let expected = shell.convert(window.convertFromScreen(panel.frame), from: nil)
         expect(abs(host.frame.minX - expected.minX) < 0.5 && abs(host.frame.width - expected.width) < 0.5
                && abs(host.frame.height - expected.height) < 0.5, "the host lies where its panel's frame is")
@@ -1697,8 +1730,9 @@ enum FloatingSidebarTests {
 
     /// Lets the slide and spring play out: 0.6 s, then on a loaded machine (CI's runner, where Core Animation ran late and a
     /// check read the panel mid-slide, 7 Dec 2026) as long as any window's layers still animate, up to 5 s more, and a turn
-    /// of the run loop for the completion that follows.
-    private static func drainAnimations() {
+    /// of the run loop for the completion that follows. `until` is for a check that reads what a completion leaves behind:
+    /// it can come after the layers stop, so the wait goes on until that holds, within the same 5 s.
+    private static func drainAnimations(until done: () -> Bool = { true }) {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
         func animating(_ layer: CALayer?) -> Bool {
             guard let layer else { return false }
@@ -1711,6 +1745,7 @@ enum FloatingSidebarTests {
             waited = true
         }
         if waited { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        while !done(), Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
     }
 
     // promise: #1461
@@ -2261,6 +2296,38 @@ extension FloatingSidebarTests {
             $0.range(of: "^(F[0-9A-F]|E[0-9A-F])[0-4][0-9A-F][0-4][0-9A-F]$", options: .regularExpression) != nil
         } == true),
                "multi-point probe reads the window's true colour even off screen (got \(multi?.joined(separator: ",") ?? "nil"))")
+        probe.orderOut(nil)
+    }
+
+    // promise: #2332
+    @MainActor
+    private static func colourProbeAtAPoint() {
+        let probe = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 40, height: 40), styleMask: .borderless,
+                             backing: .buffered, defer: false)
+        probe.isReleasedWhenClosed = false
+        probe.backgroundColor = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
+        probe.orderFrontRegardless()
+        // A page's menu is sampled where it is, that many points from the view's top left, not at the centre.
+        final class Flipped: NSView { override var isFlipped: Bool { true } }
+        let size = NSRect(x: 0, y: 0, width: 40, height: 40), menu = NSPoint(x: 6, y: 4)
+        expect(WindowColourProbe.point(menu, in: NSView(frame: size)) == NSPoint(x: 6, y: 36)
+               && WindowColourProbe.point(menu, in: Flipped(frame: size)) == menu,
+               "a point from the top left is the same place in a flipped view and one that isn't")
+        let patch = NSView(frame: NSRect(x: 0, y: 28, width: 14, height: 12))
+        patch.wantsLayer = true
+        patch.layer?.backgroundColor = NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1).cgColor
+        probe.contentView!.addSubview(patch)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+        var runs: [String: String] = [:]
+        WindowColourProbe.record(seconds: 0.1, at: menu, view: { probe.contentView }) { runs["menu"] = $0 }
+        WindowColourProbe.record(seconds: 0.1, view: { probe.contentView }) { runs["centre"] = $0 }
+        let sampled = Date(timeIntervalSinceNow: 3)
+        while runs.count < 2, Date() < sampled { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.025)) }
+        // "none" where the window server gives no picture, as on a Mac without a session.
+        expect(runs["menu"] == "none" || runs["menu"]?.range(of: "^[0-4][0-9A-F][0-4][0-9A-F][EF][0-9A-F]x", options: .regularExpression) != nil,
+               "a sample at a point reads the blue patch there (got \(runs["menu"] ?? "nil"))")
+        expect(runs["centre"] == "none" || runs["centre"]?.range(of: "^[EF][0-9A-F][0-4][0-9A-F][0-4][0-9A-F]x", options: .regularExpression) != nil,
+               "without a point it reads the red centre (got \(runs["centre"] ?? "nil"))")
         probe.orderOut(nil)
     }
 

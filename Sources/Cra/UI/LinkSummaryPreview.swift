@@ -281,6 +281,10 @@ final class LinkSummaryPanel: NSPanel {
         guard abs(target.height - frame.height) > 0.5 || abs(target.minY - frame.minY) > 0.5 else { return }
         // The shell keeps its margins by autoresizing while the window animates. (An NSWindow
         // setFrame override runs on the animator proxy here, not the window, and crashed.)
+        if ReduceMotion.isOn {
+            setFrame(target, display: true)
+            return layoutShell()
+        }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.2
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -304,7 +308,7 @@ final class LinkSummaryPanel: NSPanel {
     }
 
     /// A vertical scale of the card and its shadow about the card's top (or bottom, when above
-    /// its link) edge.
+    /// its link) edge. With Reduce Motion on only the fade.
     private func squash(from: CGFloat, to: CGFloat, opacity: [Float], at times: [Double], duration: Double,
                         timing: CAMediaTimingFunctionName, completion: (() -> Void)?) {
         guard let layer = shell.layer else { completion?(); return }
@@ -323,7 +327,7 @@ final class LinkSummaryPanel: NSPanel {
         fade.values = opacity
         fade.keyTimes = times.map { NSNumber(value: $0) }
         let group = CAAnimationGroup()
-        group.animations = [scale, fade]
+        group.animations = ReduceMotion.isOn ? [fade] : [scale, fade]
         group.duration = duration
         group.fillMode = .forwards
         group.isRemovedOnCompletion = false
@@ -366,7 +370,7 @@ final class LinkSummaryCardView: NSView {
     private typealias L = LinkSummaryCardLayout
     private let banner = CALayer()
     private let summary = NSTextField(wrappingLabelWithString: "")
-    private let empty = NSTextField(labelWithString: "No preview available")
+    private let empty = NSTextField(labelWithString: L10n.tr("No preview available"))
     private let title = NSTextField(wrappingLabelWithString: "")
     private let address = NSTextField(labelWithString: "")
     private var rows: [(icon: NSImageView, text: NSTextField)] = []
@@ -583,14 +587,14 @@ final class LinkSummaryCardView: NSView {
         guard let link else { return }
         let menu = NSMenu()
         menu.appearance = NSAppearance(named: .darkAqua)
-        for (title, symbol, action) in [("Copy as Text", "doc.on.doc", #selector(copyAsText)), ("Copy as Image", "photo.on.rectangle", #selector(copyAsImage))] {
+        for (title, symbol, action) in [(L10n.tr("Copy as Text"), "doc.on.doc", #selector(copyAsText)), (L10n.tr("Copy as Image"), "photo.on.rectangle", #selector(copyAsImage))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
             menu.addItem(item)
         }
         // Arc's Share is a submenu of the share services, not the share sheet.
-        let shareItem = NSMenuItem(title: "Share", action: nil, keyEquivalent: "")
+        let shareItem = NSMenuItem(title: L10n.tr("Share"), action: nil, keyEquivalent: "")
         shareItem.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: nil)
         let services = NSMenu()
         for service in Self.shareServices(for: [link]) {
@@ -620,7 +624,7 @@ final class LinkSummaryCardView: NSView {
     /// Plain text and rich text (bold labels), as Arc puts both on the pasteboard.
     @objc private func copyAsText() {
         guard let r = shown?.result else { return }
-        let text = LinkSummaryShare.text(r, attribution: "AI Summary by \(LinkSummaryShareImage.brand)")
+        let text = LinkSummaryShare.text(r, attribution: L10n.tr("AI Summary by \(LinkSummaryShareImage.brand)"))
         let rich = NSMutableAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 13)])
         for d in r.details where !d.label.isEmpty {
             let range = (text as NSString).range(of: d.label + ":")
@@ -673,7 +677,7 @@ final class LinkSummaryShareButton: NSView {
         glyph.contentsScale = scale
         // Drawn at the symbol's own size (13 pt, as Arc's measures), centred by the layer.
         let ink = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular).applying(.init(paletteColors: [NSColor(white: 0.9, alpha: 1)]))
-        let symbol = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: "Share")?.withSymbolConfiguration(ink)
+        let symbol = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: L10n.tr("Share"))?.withSymbolConfiguration(ink)
         var rect = NSRect(origin: .zero, size: symbol?.size ?? .zero)
         glyph.contents = symbol?.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: scale)])
         CATransaction.commit()

@@ -20,7 +20,7 @@ final class AppIconManager {
 
     private init() {
         let stored = UserDefaults.standard.string(forKey: Keys.selected) ?? Self.defaultID
-        let custom = NSImage(contentsOf: Self.customURL)
+        let custom = FileManager.default.fileExists(atPath: Self.customURL.path) ? NSImage(contentsOf: Self.customURL) : nil
         let known = Self.isPreset(stored) || (stored == Self.customID && custom != nil)
         selectedID = known ? stored : Self.defaultID
         customImage = custom
@@ -113,7 +113,7 @@ extension AppIconManager {
 
     /// What Settings ▸ Icon calls an icon, nil for an id it doesn't know.
     static func name(of id: String) -> String? {
-        if id == customID { return "Your own icon" }
+        if id == customID { return L10n.tr("Your own icon") }
         return AppIconComposition.name(of: id) ?? readyMade.first { $0.id == id }?.name
     }
 
@@ -142,8 +142,10 @@ extension AppIconManager {
         // Before applyToBundle: its note is lost if the take-off finishes before CraLog.startSession opens the log, which
         // is how long the main thread takes from here, and registering the observer took long enough to lose it.
         iconStyleObserver = IconStyleObserver { [weak self] in self?.iconStyleChanged() }
-        setDockImage()
-        applyToBundle()
+        if AppIconBundle.dockImage(picked: shownID, defaultID: Self.defaultID, bundleIconStale: bundleIconStale) != nil {
+            setDockImage()
+        }
+        if bundleIconStale { applyToBundle() }
         // Posted before the global default says the new appearance, so read a moment later.
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { _ in

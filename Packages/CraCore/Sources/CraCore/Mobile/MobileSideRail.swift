@@ -118,9 +118,9 @@ public enum MobileDuoLayout: String, Codable, CaseIterable, Identifiable, Sendab
 
     public var label: String {
         switch self {
-        case .sideColumn: return "Side Column"
-        case .bottomBar: return "Bottom Bar"
-        case .barWhenClosed: return "Bar When Closed"
+        case .sideColumn: return L10n.tr("Side Column")
+        case .bottomBar: return L10n.tr("Bottom Bar")
+        case .barWhenClosed: return L10n.tr("Bar When Closed")
         }
     }
 }

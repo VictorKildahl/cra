@@ -138,7 +138,7 @@ public enum PictureInPictureLayout {
     /// Chrome's words for a file on this Mac.
     public static func address(of url: String) -> String {
         guard let u = URL(string: url) else { return "" }
-        if u.isFileURL { return "File on your device" }
+        if u.isFileURL { return L10n.tr("File on your device") }
         return u.host ?? ""
     }
 }

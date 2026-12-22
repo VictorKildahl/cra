@@ -107,27 +107,27 @@ public struct SharedBoost: Codable, Equatable, Sendable {
     /// Why this boost can't be shared or installed; empty when it can.
     public var problems: [String] {
         var out: [String] = []
-        if v != Self.version { out.append("Made by a newer Cra (format \(v)).") }
+        if v != Self.version { out.append(L10n.tr("Made by a newer Cra (format \(v)).")) }
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if n.isEmpty { out.append("It has no name.") }
-        if n.count > Self.nameLimit { out.append("Its name is longer than \(Self.nameLimit) characters.") }
-        if (about?.count ?? 0) > Self.aboutLimit { out.append("Its description is longer than \(Self.aboutLimit) characters.") }
-        if !Self.isHost(host) { out.append("“\(host)” isn’t a site.") }
-        if let by, !Self.isGitHubName(by) { out.append("“\(by)” isn’t a GitHub user name.") }
-        if let preview, Self.webURL(preview) == nil { out.append("Its preview page isn’t a web address.") }
+        if n.isEmpty { out.append(L10n.tr("It has no name.")) }
+        if n.count > Self.nameLimit { out.append(L10n.tr("Its name is longer than \(Self.nameLimit) characters.")) }
+        if (about?.count ?? 0) > Self.aboutLimit { out.append(L10n.tr("Its description is longer than \(Self.aboutLimit) characters.")) }
+        if !Self.isHost(host) { out.append(L10n.tr("“\(host)” isn’t a site.")) }
+        if let by, !Self.isGitHubName(by) { out.append(L10n.tr("“\(by)” isn’t a GitHub user name.")) }
+        if let preview, Self.webURL(preview) == nil { out.append(L10n.tr("Its preview page isn’t a web address.")) }
         func range(_ value: Double?, _ r: ClosedRange<Double>, _ what: String) {
-            if let value, !r.contains(value) { out.append("\(what) is out of range.") }
+            if let value, !r.contains(value) { out.append(L10n.tr("\(what) is out of range.")) }
         }
-        range(hue, 0...1, "The hue")
-        range(strength, 0...1, "The tint")
-        range(darkHue, 0...1, "The secondary hue")
-        range(contrast, 0...100, "Contrast")
-        range(brightness, 0...100, "Brightness")
-        range(saturation, 0...100, "Saturation")
-        range(textScale, 0.5...3, "The text size")
-        if let font, !Boost.fonts.contains(font) { out.append("“\(font)” isn’t one of the editor’s fonts.") }
-        if let textCase, Boost.TextCase(rawValue: textCase) == nil { out.append("“\(textCase)” isn’t a text case.") }
-        if (zapped?.count ?? 0) > Self.zappedLimit { out.append("It hides more than \(Self.zappedLimit) things.") }
+        range(hue, 0...1, L10n.tr("The hue"))
+        range(strength, 0...1, L10n.tr("The tint"))
+        range(darkHue, 0...1, L10n.tr("The secondary hue"))
+        range(contrast, 0...100, L10n.tr("Contrast"))
+        range(brightness, 0...100, L10n.tr("Brightness"))
+        range(saturation, 0...100, L10n.tr("Saturation"))
+        range(textScale, 0.5...3, L10n.tr("The text size"))
+        if let font, !Boost.fonts.contains(font) { out.append(L10n.tr("“\(font)” isn’t one of the editor’s fonts.")) }
+        if let textCase, Boost.TextCase(rawValue: textCase) == nil { out.append(L10n.tr("“\(textCase)” isn’t a text case.")) }
+        if (zapped?.count ?? 0) > Self.zappedLimit { out.append(L10n.tr("It hides more than \(Self.zappedLimit) things.")) }
         for selector in zapped ?? [] {
             if selector.count > 500 || selector.contains(where: { "{};<>".contains($0) }) || selector.contains("/*") {
                 out.append("“\(selector.prefix(40))” isn’t a selector.")
@@ -136,10 +136,10 @@ public struct SharedBoost: Codable, Equatable, Sendable {
             }
         }
         if let css {
-            if css.count > Self.cssLimit { out.append("Its CSS is longer than \(Self.cssLimit) characters.") }
+            if css.count > Self.cssLimit { out.append(L10n.tr("Its CSS is longer than \(Self.cssLimit) characters.")) }
             if let issue = Self.fetchIssue(css) { out.append(issue) }
         }
-        if out.isEmpty && isEmpty { out.append("It doesn’t change anything.") }
+        if out.isEmpty && isEmpty { out.append(L10n.tr("It doesn’t change anything.")) }
         return out
     }
 
@@ -157,17 +157,17 @@ public struct SharedBoost: Codable, Equatable, Sendable {
             let next = lower.index(after: i)
             guard next < lower.endIndex, let ch = lower[next].unicodeScalars.first,
                   ch.isASCII, CharacterSet.punctuationCharacters.union(.symbols).contains(ch)
-            else { return "Its CSS escapes a letter or number (only punctuation may be escaped)." }
+            else { return L10n.tr("Its CSS escapes a letter or number (only punctuation may be escaped).") }
         }
         for banned in ["@import", "javascript:", "-moz-binding", "behavior:", "behavior :"] where lower.contains(banned) {
-            return "Its CSS uses \(banned), which can load or run something."
+            return L10n.tr("Its CSS uses \(banned), which can load or run something.")
         }
         // A function token is a name right before "(" (no space or comment between them).
         var name = ""
         for c in lower {
             if c == "(" {
                 let bare = name.replacingOccurrences(of: #"^-[a-z]+-"#, with: "", options: .regularExpression)
-                if fetchingFunctions.contains(bare) { return "Its CSS uses \(name)(), which loads from the web." }
+                if fetchingFunctions.contains(bare) { return L10n.tr("Its CSS uses \(name)(), which loads from the web.") }
                 name = ""
             } else if c.isLetter || c.isNumber || c == "-" || c == "_" {
                 name.append(c)

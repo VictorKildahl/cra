@@ -282,15 +282,18 @@ public struct SharedExtensions: Codable, Equatable, Sendable {
         let name = { (folder: String) in names[folder] ?? folder }
         guard isShared(id) else {
             let inProfiles = installedIn.map { set in allProfiles.filter(set.contains) + set.subtracting(allProfiles).sorted() } ?? allProfiles
-            if allProfiles.count > 1, Set(allProfiles).isSubset(of: Set(inProfiles)) { return "In every profile" }
-            return inProfiles.isEmpty ? "In no profile" : "In " + Self.joined(inProfiles.map(name))
+            if allProfiles.count > 1, Set(allProfiles).isSubset(of: Set(inProfiles)) { return L10n.tr("In every profile") }
+            return inProfiles.isEmpty ? L10n.tr("In no profile") : L10n.tr("In \(Self.joined(inProfiles.map(name)))")
         }
         let targets = profiles(of: id, allProfiles: allProfiles)
-        var line = targets.count == allProfiles.count ? "Shared with every profile" : "Shared with " + Self.joined(targets.map(name))
+        var line = targets.count == allProfiles.count ? L10n.tr("Shared with every profile") : L10n.tr("Shared with \(Self.joined(targets.map(name)))")
         let missing = targets.filter { !(installedIn?.contains($0) ?? true) }
         if !missing.isEmpty {
-            line += " · " + Self.joined(missing.map(name)) + (missing.count == 1 ? " gets it when one of its spaces opens"
-                                                                                : " get it when one of their spaces opens")
+            let profiles = Self.joined(missing.map(name))
+            let pending = missing.count == 1
+                ? L10n.tr("\(profiles) gets it when one of its spaces opens")
+                : L10n.tr("\(profiles) get it when one of their spaces opens")
+            line += " · " + pending
         }
         return line
     }
@@ -298,7 +301,8 @@ public struct SharedExtensions: Codable, Equatable, Sendable {
     /// "A", "A and B", "A, B and C".
     static func joined(_ names: [String]) -> String {
         guard names.count > 1 else { return names.first ?? "" }
-        return names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
+        let first = names.dropLast().joined(separator: L10n.tr(", "))
+        return L10n.tr("\(first) and \(names[names.count - 1])")
     }
 }
 
@@ -307,9 +311,9 @@ public struct SharedExtensions: Codable, Equatable, Sendable {
 /// profile.
 public enum ExtensionRemoval {
     public static func message(isShared: Bool, isCraCopy: Bool, profileCount: Int?) -> String {
-        if isShared { return "It is shared, so it will be removed from every profile, each with its data." }
-        if isCraCopy, profileCount.map({ $0 > 1 }) ?? true { return "It will be removed from every profile that has it." }
-        return "It will be removed from this profile, with its data."
+        if isShared { return L10n.tr("It is shared, so it will be removed from every profile, each with its data.") }
+        if isCraCopy, profileCount.map({ $0 > 1 }) ?? true { return L10n.tr("It will be removed from every profile that has it.") }
+        return L10n.tr("It will be removed from this profile, with its data.")
     }
 
     /// The profiles whose chrome://extensions page can remove a Web Store extension that isn't shared (#842):

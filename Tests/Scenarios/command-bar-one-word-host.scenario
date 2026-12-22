@@ -1,0 +1,52 @@
+# promise: #2344
+# A company's short links ("go/docs", GoLinks): typed in ⌘T they searched the web, though http://go/docs worked. As in
+# Chrome, text like that is a search until the host was entered as an address once, and from then on it opens there over
+# HTTP; a slash at the end makes it an address the first time too. "and/or" stays a search. The rule is TypedURLTests;
+# this is the bar: its row, Return, and the history that remembers the host. The test server stands in for "go".
+budget rss=900 stalls50=40
+port 47344
+arg --host-resolver-rules=MAP go 127.0.0.1:47344
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "searchSuggestions": false, "searchEngine": "duckduckgo"}
+pace 0.5
+
+cra://open?url=${PAGE}?n=start
+expect-log loaded 127\.0\.0\.1
+# Never entered: a search, except with the slash at the end.
+cra://commandbar?query=go/page.html
+wait 1
+cra://debug?commandBarRows=before
+expect-log Cra command bar rows before: open=1 mode=newTab selected=0 other:https://duckduckgo\.com/\S*
+reject-log Cra command bar rows before:.*http://go/
+cra://dismiss
+wait 1
+cra://commandbar?query=go/
+wait 1
+cra://debug?commandBarRows=slash
+expect-log Cra command bar rows slash: open=1 mode=newTab selected=0 other:http://go/
+
+# Entered once as an address.
+cra://dismiss
+wait 1
+cra://commandbar?query=http://go/page.html?n=first
+wait 1
+cra://debug?commandBarReturn=first
+expect-log command bar return first: pressed
+expect-log loaded go \(HTTP 200\)
+wait 1
+
+# From then on the short form opens there, a page never seen before too.
+cra://commandbar?query=go/page.html?n=second
+wait 1
+cra://debug?commandBarRows=after
+expect-log Cra command bar rows after: open=1 mode=newTab selected=0 other:http://go/page\.html\?n=second
+cra://debug?commandBarReturn=second
+expect-log command bar return second: pressed
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'page:'+location.href"}
+expect-log Cra cdp Runtime.evaluate .*"value":"page:http://go/page\.html\?n=second"
+
+# Other words with a slash are still searched.
+cra://commandbar?query=and/or
+wait 1
+cra://debug?commandBarRows=words
+expect-log Cra command bar rows words: open=1 mode=newTab selected=0 other:https://duckduckgo\.com/\S*

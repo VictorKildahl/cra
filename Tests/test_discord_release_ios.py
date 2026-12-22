@@ -35,6 +35,11 @@ EXPECTED = (
 )
 
 
+def tagged(role):
+    """The expected post with its role tagged on the last line, and nobody else allowed a ping."""
+    return {"content": f"{EXPECTED}\n<@&{role}>", "allowed_mentions": {"parse": [], "roles": [role]}}
+
+
 class FakeWorld:
     """Discord and Apple's lookup, recorded."""
 
@@ -127,7 +132,7 @@ class PostTests(unittest.TestCase):
     def test_posts_the_live_version(self):
         world = FakeWorld()
         world.run("ios")
-        self.assertEqual(world.posts, [{"content": EXPECTED, "allowed_mentions": {"parse": []}}])
+        self.assertEqual(world.posts, [tagged(dr.RELEASE_ALERTS)])
 
     def test_publishes_the_post_to_servers_that_follow_announcements(self):
         world = FakeWorld()
@@ -144,7 +149,7 @@ class PostTests(unittest.TestCase):
         # Victor, 21 Dec 2026: an iPhone release goes out in 📱・ios too, after #announcements, unpublished (a chat channel).
         world = FakeWorld()
         world.run("ios")
-        self.assertEqual(world.platform, [(dr.IOS, world.posts[0])])
+        self.assertEqual(world.platform, [(dr.IOS, tagged(dr.IOS_ROLE))])
         self.assertEqual(world.published, ["m1"])
 
     def test_the_ios_channel_gets_it_once(self):
@@ -175,6 +180,9 @@ class PostTests(unittest.TestCase):
         payload = world.run("ios", "--dry-run")
         self.assertEqual(world.posts, [])
         self.assertEqual(payload["content"], EXPECTED)
+        self.assertEqual(world.platform, [])
+        self.assertIn(f"<@&{dr.RELEASE_ALERTS}>", world.output)
+        self.assertIn(f"<@&{dr.IOS_ROLE}>", world.output)
 
 
 if __name__ == "__main__":

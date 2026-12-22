@@ -18,8 +18,8 @@ struct LinksPane: View {
                     // Arc's Little Window switches, each with a picture of what it does (Victor, 30 Nov 2026).
                     SettingsFeatureCard {
                         // Arc: "Open Little Arc when I press ⌥⌘N in any app" (#195).
-                        SettingsSwitchRow("Open Little Window when I press \(shortcut) in any app",
-                                          detail: "\(shortcut) opens a Little Window from anywhere.",
+                        SettingsSwitchRow(L10n.tr("Open Little Window when I press \(shortcut) in any app"),
+                                          detail: L10n.tr("\(shortcut) opens a Little Window from anywhere."),
                                           isOn: $store.settings.littleWindowShortcutEverywhere) { SettingsArt.littleWindowShortcut }
                         SettingsCardDivider()
                         // Arc: "Open Little Arc when clicking on links with ⌥⌘ held" (#373), on by default as Arc's (#1771).
@@ -43,7 +43,7 @@ struct LinksPane: View {
                                            detail: "Unused Little Windows close after this long.",
                                            picture: { SettingsArt.littleWindowArchive },
                                            trailing: {
-                                               Picker("Archive Little Windows after", selection: $store.settings.littleWindowArchiveAfter) {
+                                               Picker(L10n.tr("Archive Little Windows after"), selection: $store.settings.littleWindowArchiveAfter) {
                                                    ForEach(LittleWindowArchive.allCases, id: \.self) { Text($0.label).tag($0) }
                                                }
                                                .labelsHidden().fixedSize()
@@ -97,7 +97,7 @@ struct LinksPane: View {
                                           isOn: $store.settings.splitMiddleClickAddsPane) { SettingsArt.splitMiddleClickAddsPane }
                         SettingsCardDivider()
                         SettingsSwitchRow("More than four panes in a split",
-                                          detail: "Up to \(SplitPaneLimit.more) panes in a split, not Arc’s four.",
+                                          detail: L10n.tr("Up to \(SplitPaneLimit.more) panes in a split, not Arc’s four."),
                                           isOn: $store.settings.splitMorePanes) { SettingsArt.splitMorePanes }
                         SettingsCardDivider()
                         // Not in Arc (Discussion #1050), off by default: Arc's splits are one row or one column.
@@ -134,12 +134,12 @@ private struct LinksHero: View {
             VStack(spacing: 4) {
                 HStack(spacing: 6) {
                     HStack(spacing: 5) { ForEach(0..<3) { _ in Circle().fill(Color.white.opacity(0.55)).frame(width: 6, height: 6) } }
-                    Text("Work").font(.system(size: 6.5)).padding(.horizontal, 5).padding(.vertical, 2)
+                    Text(L10n.tr("Work")).font(.system(size: 6.5)).padding(.horizontal, 5).padding(.vertical, 2)
                         .background(Capsule().fill(Color.white.opacity(0.5)))
                     Spacer(minLength: 0)
                     HStack(spacing: 3) { Image(systemName: "lock.fill").font(.system(size: 5)); Text("crabrowser.app").font(.system(size: 7.5)) }
                     Spacer(minLength: 0)
-                    Text("Open in Work ⌘O").font(.system(size: 6.5)).padding(.horizontal, 6).padding(.vertical, 3)
+                    Text(L10n.tr("Open in Work ⌘O")).font(.system(size: 6.5)).padding(.horizontal, 6).padding(.vertical, 3)
                         .background(RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.75)))
                 }
                 .padding(.horizontal, 8)

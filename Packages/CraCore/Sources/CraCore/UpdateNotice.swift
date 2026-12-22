@@ -27,23 +27,23 @@ public enum UpdateNotice: Equatable, Sendable {
     /// Arc's banner title, also the toast's text.
     public var title: String {
         switch self {
-        case .ready: "An update is ready!"
-        case .available: "New Cra Version Available"
+        case .ready: L10n.tr("An update is ready!")
+        case .available: L10n.tr("New Cra Version Available")
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .ready: "Click to restart"
-        case .available(let version): "Cra \(version)"
+        case .ready: L10n.tr("Click to restart")
+        case .available(let version): L10n.tr("Cra \(version)")
         }
     }
 
     /// The toast's button: what clicking the banner does.
     public var button: String {
         switch self {
-        case .ready: "Restart"
-        case .available: "Update"
+        case .ready: L10n.tr("Restart")
+        case .available: L10n.tr("Update")
         }
     }
 

@@ -36,12 +36,19 @@ final class ExtensionPopupWindow: NSWindow {
     /// How popups show: Arc's titled window, or a popover attached to the button (Settings ▸ Extensions ▸ Popups,
     /// #1379). Read when a popup opens; the app points it at its settings.
     static var style: () -> ExtensionPopupStyle = { .window }
+    /// Called once a popup has finished closing, with the window it hung from and why it closed, so a Peek still in
+    /// front on that window can take keyboard focus back (#2304).
+    static var onDismiss: ((NSWindow?, ExtensionPopupFocus.CloseCause) -> Void)?
+    /// Whether either a native Chrome popup or Cra's fallback page window is currently open.
+    static var isAnyShown: Bool { current?.bubble != nil || ExtensionPageWindow.shown != nil }
 
     private static var current: ExtensionPopupWindow?
     /// When the mouse-down that closed the last popup happened (event time), if one did.
     private static var closingClick: TimeInterval?
 
     private weak var bubble: NSWindow?
+    /// The window this popup hung from (`parent` before `dismiss` detaches it, #2304).
+    private weak var hostWindow: NSWindow?
     /// The point (screen) the popup hangs from: its top right under its button, or its top left at the window's corner
     /// when no button opened it (`edge`, ExtensionPopupCorner, #1703).
     private var anchor = NSPoint.zero
@@ -130,7 +137,7 @@ final class ExtensionPopupWindow: NSWindow {
     /// there as Chrome resizes the page) or its top left at the window's corner, moved by the user's last drag.
     static func present(_ bubble: NSWindow, anchor: NSPoint, edge: ExtensionPopupCorner.Edge = .topRight, extensionID: String? = nil,
                         profile: String? = nil) {
-        current?.dismiss(closingBubble: false)
+        current?.dismiss(closingBubble: false, cause: .replaced)
         let w = ExtensionPopupWindow(style: style())
         w.bubble = bubble
         w.anchor = anchor
@@ -151,6 +158,7 @@ final class ExtensionPopupWindow: NSWindow {
 
         // Above the page (and the main window), below the popup.
         let host = bubble.parent?.parent ?? bubble.parent
+        w.hostWindow = host
         bubble.parent?.removeChildWindow(bubble)
         bubble.hasShadow = false
         w.layout()
@@ -170,7 +178,7 @@ final class ExtensionPopupWindow: NSWindow {
                 if let w, w.bubble != nil {
                     CraLog.note("extension popup closed by Chrome: active=\(NSApp.isActive ? 1 : 0) key=\(NSApp.keyWindow.map(w.describe) ?? "none")")
                 }
-                w?.dismiss(closingBubble: false)
+                w?.dismiss(closingBubble: false, cause: .chrome)
             }
         })
         // Chrome closes its popup when the popup loses focus, but only once it had focus: shown
@@ -196,7 +204,8 @@ final class ExtensionPopupWindow: NSWindow {
                 guard Date().timeIntervalSince(shownAt) > 0.3 else { return }
                 // #1498: which window took the keys and closed it, for a report from a signed build.
                 CraLog.note("extension popup closed by focus: \(w.describe(key))")
-                w.dismiss(closingBubble: true)
+                let inHost = key === w.hostWindow || key === w.rootHostWindow
+                w.dismiss(closingBubble: true, cause: .focusMoved(inHostWindow: inHost))
             }
         })
         // A click in a Cra window that doesn't take focus for it (the floating sidebar's panel becomes key
@@ -522,8 +531,22 @@ final class ExtensionPopupWindow: NSWindow {
         }
     }
 
-    override func performClose(_ sender: Any?) { dismiss(closingBubble: true) }
-    override func close() { dismiss(closingBubble: true) }
+    override func performClose(_ sender: Any?) { dismiss(closingBubble: true, cause: .command) }
+    override func close() { dismiss(closingBubble: true, cause: .command) }
+
+    /// The top-level window owning `window` in its parent chain (e.g. the browser window above a Peek panel or
+    /// floating sidebar panel, #2304).
+    private static func rootWindow(of window: NSWindow?) -> NSWindow? {
+        var current = window, depth = 0
+        while let w = current, depth < 8 {
+            depth += 1
+            guard let parent = w.parent, parent !== w else { return w }
+            current = parent
+        }
+        return current
+    }
+
+    private var rootHostWindow: NSWindow? { Self.rootWindow(of: hostWindow ?? parent) }
 
     /// `event` is the mouse-down that took focus from a popup, closing it. AppKit makes the
     /// clicked window key before it asks the view whether it takes that click.
@@ -543,7 +566,8 @@ final class ExtensionPopupWindow: NSWindow {
         guard !ExtensionPopupFocus.keepsPopup(for: focus) else { return false }
         if event.type == .leftMouseDown { Self.closingClick = event.timestamp }
         let onlyCloses = ExtensionPopupFocus.pressOnlyCloses(in: focus, modalDialogUp: NSApp.modalWindow != nil)
-        dismiss(closingBubble: true)
+        let inHost = rootHostWindow != nil && Self.rootWindow(of: target) === rootHostWindow
+        dismiss(closingBubble: true, cause: .outsidePress(inHostWindow: inHost))
         guard onlyCloses else { return false }
         Self.swallowRest(of: event)
         // The window pressed takes the keys back on the press, as Arc's does. The floating sidebar's panel takes them only
@@ -688,7 +712,7 @@ final class ExtensionPopupWindow: NSWindow {
         return NSPoint(x: c.x, y: frame.height - c.y)
     }
 
-    private func dismiss(closingBubble: Bool) {
+    private func dismiss(closingBubble: Bool, cause: ExtensionPopupFocus.CloseCause) {
         // Not under the page's alert, confirm or prompt: closing the popup there closes its page while the dialog
         // goes, and Chrome focuses that page on its way out (crash-extension-popup-alert). It closes once answered.
         if closingBubble, bubble != nil, !ExtensionPopupFocus.closes(whileModalDialogUp: NSApp.modalWindow != nil) { return }
@@ -699,6 +723,8 @@ final class ExtensionPopupWindow: NSWindow {
         workspaceObserver = nil
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         clickMonitor = nil
+        let dismissedHost = hostWindow ?? parent
+        let hadBubble = bubble != nil
         if let bubble {
             removeChildWindow(bubble)
             // Not right away: the key change that got here can come from inside Chrome ordering
@@ -706,16 +732,30 @@ final class ExtensionPopupWindow: NSWindow {
             // that trips a CHECK in Chrome (crash 29 Oct, right after wake). A bubble Chrome has
             // hidden or closed meanwhile is Chrome's to finish.
             if closingBubble {
-                DispatchQueue.main.async { [weak bubble] in
-                    if let bubble, bubble.isVisible { bubble.close() }
+                DispatchQueue.main.async { [weak bubble, weak dismissedHost] in
+                    if let bubble, bubble.isVisible {
+                        bubble.close()
+                        // Run on the turn after bubble.close() so Chromium's own popup-teardown tasks finish first.
+                        DispatchQueue.main.async { [weak dismissedHost] in
+                            Self.onDismiss?(dismissedHost, cause)
+                        }
+                    } else {
+                        Self.onDismiss?(dismissedHost, cause)
+                    }
                 }
             }
         }
         bubble = nil
+        hostWindow = nil
         parent?.removeChildWindow(self)
         orderOut(nil)
         if Self.current === self { Self.current = nil }
         NotificationCenter.default.post(name: Self.shownChanged, object: nil)
+        if hadBubble, !closingBubble {
+            DispatchQueue.main.async { [weak dismissedHost] in
+                Self.onDismiss?(dismissedHost, cause)
+            }
+        }
     }
 }
 
@@ -893,18 +933,18 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
     static func closeIfShowing(id: String, owner: NSWindow) -> Bool {
         guard let w = current, w.owner === owner, w.extensionID == id, !w.closing else { return false }
         CraLog.note("extension page window toggled closed")
-        w.close()
+        w.close(cause: .command)
         return true
     }
 
     static func dismiss(owner: NSWindow) {
         guard let w = current, w.owner === owner else { return }
-        w.close()
+        w.close(cause: .replaced)
     }
 
     static func open(url: String, anchor: NSPoint, app: AppDelegate, owner: NSWindow, profilePath: String? = nil,
                      triggerFrame: NSRect? = nil, showOnFirstFrame: Bool = false) {
-        current?.close()
+        current?.close(cause: .replaced)
         let w = ExtensionPageWindow(url: url, anchor: anchor, app: app, owner: owner, profilePath: profilePath,
                                     triggerFrame: triggerFrame, showOnFirstFrame: showOnFirstFrame)
         current = w
@@ -984,9 +1024,10 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         let point = owner.convertPoint(fromScreen: target.convertPoint(toScreen: event.locationInWindow))
         let sameButton = !event.modifierFlags.contains(.control) && triggerInOwner?.contains(point) == true
         // Handle the down before AppKit moves focus. The same button must not receive the
-        // press and reopen the popup on release. A different control still receives its click.
+        // press and reopen the popup on release. A different control still receives its click, so we do not return
+        // focus to a Peek behind the popup when passing that click through.
         CraLog.note(sameButton ? "extension page window toggled closed at its button" : "extension page window closed by an outside click")
-        close()
+        close(cause: sameButton ? .command : .outsidePress(inHostWindow: false))
         return sameButton
     }
 
@@ -1282,13 +1323,19 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
             guard let self, !self.closing else { return }
             let key = NSApp.keyWindow
             if key === self || (key != nil && key === self.browser?.hostWindow) { return }
-            self.close()
+            let inHost = key === self.owner || (self.owner?.parent != nil && key === self.owner?.parent)
+            self.close(cause: .focusMoved(inHostWindow: inHost))
         }
     }
 
     override func close() {
+        close(cause: .command)
+    }
+
+    private func close(cause: ExtensionPopupFocus.CloseCause) {
         guard !closing else { return }
         closing = true
+        let dismissedOwner = owner
         if let pointerMonitor { NSEvent.removeMonitor(pointerMonitor); self.pointerMonitor = nil }
         revealTimeout?.cancel()
         measureTimer?.invalidate()
@@ -1299,6 +1346,9 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         parent?.removeChildWindow(self)
         super.close()
         if Self.current === self { Self.current = nil }
+        DispatchQueue.main.async { [weak dismissedOwner] in
+            ExtensionPopupWindow.onDismiss?(dismissedOwner, cause)
+        }
     }
 
     // MARK: CraBrowserDelegate
@@ -1330,7 +1380,7 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
     func browser(_ browser: CraBrowser, devToolsPageBounds bounds: NSRect) {}
     func browser(_ browser: CraBrowser, devToolsDocked docked: Bool) {}
     func browser(_ browser: CraBrowser, handleKeyEvent event: NSEvent) -> Bool {
-        if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "w" { close(); return true }
+        if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "w" { close(cause: .command); return true }
         return app.handleReservedKey(event)
     }
     /// Esc that the page left alone closes the popup, as Chrome's does (ExtensionViewHost::HandleKeyboardEvent) and Arc's:
@@ -1338,7 +1388,7 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
     func browser(_ browser: CraBrowser, handleUnhandledKeyEvent event: NSEvent) -> Bool {
         if event.keyCode == 53, event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty {
             CraLog.note("extension page window closed by Esc")
-            close()
+            close(cause: .chrome)
             return true
         }
         return app.handleUnhandledKey(event)
@@ -1350,7 +1400,7 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         // window.close() from the popup page (Bitwarden's, once it has filled a login).
         CraLog.note("extension page window: its page closed it")
         browser.containerView.removeFromSuperview()
-        if !closing, browser === self.browser { close() }
+        if !closing, browser === self.browser { close(cause: .chrome) }
     }
 }
 

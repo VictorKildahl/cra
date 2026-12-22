@@ -279,8 +279,9 @@ built release app with a test profile. Note anything that fails in the release's
   scenario never sees a real button or that key, so only this check proves the monitor does.
   With Options+'s own Back and Forward assignments (the gesture, an MX Ergo's default) the same
   holds: Console logs `Cra: mouse swipe back:`. In Split View the pane under the pointer goes back,
-  not the focused one, and a tab a link opened closes back to its opener. A test can't make a swipe
-  event, so only this check proves the swipe monitor.
+  not the focused one, and a tab a link opened stays open when it has nothing behind it, as in Arc (only
+  the toolbar's Back, ⌘[ and a two-finger swipe close it). The scenario `mouse-back-link-tab` sends both
+  the button and the swipe event; this check is that a real mouse and Options+ send those.
 - **#714:** ⌥← / ⌥→ typed on the keyboard reach the page: on a YouTube video with chapters they skip to the
   previous and next chapter, and the tab stays (Console: `Cra: mouse key back: left for the page, typed on the
   keyboard`). Then the #233 check above with Logi Options+'s ⌥← / ⌥→ keystrokes: they must still go back and
@@ -321,8 +322,9 @@ built release app with a test profile. Note anything that fails in the release's
   windows.
 - **#194:** in Google Docs, ⇧⌘C copies the URL instead of opening Word count; DevTools still
   gets ⇧⌘C.
-- **#192:** in a page's rich text field, ⇧⌘V pastes plain text and Edit ▸ Paste and Match Style
-  is enabled.
+- **#192:** in a page's rich text field, ⇧⌘V pastes plain text. (That Edit ▸ Paste and Match Style is enabled
+  there, also after an installed site's window has opened (#2333): `paste-match-style-delegate`, and
+  `paste-match-style-web-app` from the real menu.)
 - **#33:** hover the player stack: check the volume slider, the Picture in Picture button, and
   the light card in a light space.
 - **#382:** rest the pointer where ⌘T's third row will appear and press ⌘T without touching the
@@ -345,6 +347,12 @@ built release app with a test profile. Note anything that fails in the release's
   browser window shows even for a moment, and a pinch now resizes it, again and again. The other app's windows stay
   in front of Cra's browser window. Do it once from another app's full-screen Space too (#206): you stay on that Space.
   (`pip-pinch-background` checks the click's decision in a test copy, which never comes forward.)
+- **#2394:** with Cra in full screen and a YouTube video playing, swipe on the trackpad to a desktop, resize the Picture
+  in Picture window by a corner, and swipe back without a click: the video comes home. Once more with a slow swipe back.
+  One left alone comes home too, and one opened with the page's own button stays (#2017). (`WindowCoverageTests` checks
+  the decision; ⌃→ from a scenario brought Cra forward another way and the video home without the fix.)
+- **#2326:** with Dark websites on, Gmail in a light theme and in a picture theme is drawn dark, and YouTube's own
+  dark theme keeps its look with no flash as it loads (the fixture stands in for Gmail, which needs an account).
 - **#1061:** play a YouTube video aloud, then switch away and back quickly a dozen times (about 1.5 s on the other tab,
   sometimes right after switching to another video). Every return puts the video back in the page, never "Playing in
   picture-in-picture" over a black player; if one ever sticks, `document.exitPictureInPicture()` in DevTools settles at
@@ -356,6 +364,12 @@ built release app with a test profile. Note anything that fails in the release's
   a normal tab, a pinned tab, a target=_blank link and a WebKit tab (a DRM site, whose page gets no posted click). With the switch off, ⌥⌘-click opens Split View (#298);
   with ⇧ or ⌃ down as well, it is another click. (`option-command-click-little-window` posts the click through
   the app's event queue; a click from the hardware, with the keys held on the keyboard, is this line.)
+- **Little Window opening:** with the pointer on a link in another app (Mail, Notes), click it and record the screen at
+  60 fps, once with Cra hidden and once with that app's window over Cra's browser window. The strip, "Open in" and a
+  blank page area grow together out of the pointer, in front of the other app's window from the first frame: five to
+  seven sizes on the way, none held longer than 50 ms, the full size within 150 ms of the first. The page loads at
+  full size and takes the keyboard. With Reduce Motion on, the window opens at full size. ⌥⌘N always shows its card
+  at its final size with the command bar in it.
 - **#435:** with Settings ▸ Links ▸ "Hide the Little Window toolbar until you need it" on, open a Little Window
   over another app and rest the pointer at its top edge: the bar and the traffic lights slide in over the page,
   which doesn't move; move down past the bar and they go. Open "Open in"'s list and the command bar from the bar:
@@ -551,6 +565,11 @@ built release app with a test profile. Note anything that fails in the release's
   comes back as it was when the first tab returns. A second tab opens its own panel. MetaMask's
   panel stays on every tab. extension-side-panel-tab-switch covers this with a stand-in
   extension; only the real one shows what Claude in Chrome sets up.
+- **#2350:** in a foreground window, open an extension side panel whose page calls `textarea.focus()`
+  on load using its keyboard shortcut: the caret blinks inside the field (`document.hasFocus()` is
+  true), typing lands in it without clicking, pressing the shortcut again closes the panel, and
+  focus returns to the web page. `extension-side-panel-focus` pins responder handoff and typing in
+  the background copy, where `NSApp.isActive` is false and `document.hasFocus()` stays false.
 
 ### Profiles, privacy, media and the engine
 
@@ -686,6 +705,14 @@ built release app with a test profile. Note anything that fails in the release's
   name, as Chrome's and Safari's web apps do, and clicking it opens the site. A site allowed before the update gets
   Chrome's prompt to turn its notifications on in macOS when its window comes forward. The `web-app-notification-icon`
   scenario checks that Chrome hands the notification to the site's launcher; only a real Mac shows the banner.
+- **#2334, installed sites' apps on their own:** on a release build with a site installed as an app (Fastmail), open it,
+  then quit Cra with ⌘Q and once more with the Dock icon's Quit: the app's window stays and keeps working, Cra's icon
+  leaves the Dock and its browser windows go (⌘Q asks "Quit Cra?" first, as ever). Close the app's window: Cra is no
+  longer running (Activity Monitor). With
+  Cra quit, open the app from Applications ▸ Cra Apps: only the app's icon shows in the Dock, never Cra's (not even for
+  a moment), and opening Cra from Applications brings its icon and windows back. Log out with the app open: Cra and the
+  app both quit, no question in the way. The `web-app-outlives-quit` and `web-app-launch-no-dock-icon` scenarios start
+  Cra as a launcher would and quit it from its menu; only a real Mac shows the Dock and LaunchServices' launch.
 
 ### Notify Me
 
@@ -954,7 +981,6 @@ issue when a change touches that code anyway.
 | #47 | Move `SpaceListView.revealActiveRow` (scroll the least that shows the row) |
 | #139 | Move `navigatedAway` (pinned, URL differs from the saved one) out of `SpaceListView` |
 | #3 #21 #86 #195 | Default bindings (⇧⌘J, ⌃⌘1–9, ⇧⌘T, ⌥⌘N) live in `App/KeyBindings.swift`, a known exception |
-| #192 | A `validate=pasteAsPlainText` hook logging whether the item is enabled while a page has focus |
 | #21 | An `undoKey` hook logging whether ⌘Z undoes typing or reopens a tab |
 | #49 | `SuggestionEngine` (at most five rows, never the current tab), a known exception |
 | #171 | `themeShown` also logs the window's appearance and effective appearance (menus and sheets follow it) |

@@ -763,7 +763,8 @@ final class ShellView: NSView {
     /// Show these panes (tab ids in pane order). Empty = the no-tab state.
     /// Adding or removing panes animates like Arc (collapsed ↔ expanded).
     func setPanes(_ ids: [UUID], factors: [UUID: CGFloat], orientation: SplitOrientation, grid: SplitGridFactors? = nil,
-                  stacks: SplitStacks? = nil, focused: UUID?, empty: Set<UUID>, animated: Bool) {
+                  stacks: SplitStacks? = nil, focused: UUID?, empty: Set<UUID>, animated: Bool, moving: Bool = false) {
+        let placesBefore = moving ? dropBaseFrames : [:]
         let shownIDs = ids.isEmpty ? [ShellView.noTabID] : ids
         let previous = paneCards.map(\.tabID)
         let structural = previous != shownIDs || orientation != splitOrientation
@@ -780,6 +781,8 @@ final class ShellView: NSView {
 
         guard structural else {
             for c in paneCards { c.hasPage = c.tabID != ShellView.noTabID && !empty.contains(c.tabID) }
+            // A dragged pane's preview may change only the stacks. A slide on its way there already goes on.
+            if moving, slidesPanes, placesBefore != dropBaseFrames { return startPaneSlide(from: cardFrames) }
             needsLayout = true
             return
         }
@@ -797,7 +800,10 @@ final class ShellView: NSView {
             return
         }
 
-        let oldFrames = Dictionary(uniqueKeysWithValues: paneCards.map { ($0.tabID, $0.frame) })
+        // Where the panes are on screen, halfway through a slide too.
+        let oldFrames = cardFrames
+        let rearranged = SplitPaneSlide.applies(from: previous, to: shownIDs) || (moving && previous == shownIDs)
+        if !rearranged { finishPaneSlide() }
         var cards: [PaneCardView] = []
         for id in shownIDs {
             if let existing = paneCards.first(where: { $0.tabID == id }) {
@@ -834,6 +840,10 @@ final class ShellView: NSView {
             handles.append(h)
         }
         while handles.count > max(0, paneCards.count - 1) { handles.removeLast().removeFromSuperview() }
+
+        // The same panes in other places slide there. A page in a window of its own can't ride in its card.
+        if rearranged, animated, slidesPanes { return startPaneSlide(from: oldFrames) }
+        if rearranged { finishPaneSlide() }
 
         let target = paneLayout(in: contentContainer.bounds)
         // Observed on Arc 1.170 (per-window frames at 27 fps): a new pane
@@ -892,6 +902,122 @@ final class ShellView: NSView {
         }
     }
 
+    // MARK: Rearranging
+
+    /// The panes sliding to their new places (CraCore SplitPaneSlide). `layoutContentChildren` puts each card where the
+    /// slide has it: real frames every display frame, as the sidebar's slide does, so a pane's bar, ring and shadow keep
+    /// its size as two panes of different sizes trade places.
+    private var paneSlide: SplitPaneSlide?
+    private var paneSlideLink: CADisplayLink?
+    /// For `cra://debug?paneDrag`: slides begun, those begun while another still ran, and the most steps one drew with
+    /// its panes between places.
+    private(set) var paneSlideReadout = (slides: 0, cut: 0, steps: 0)
+    private var paneSlideSteps = 0
+    var panesSliding: Bool { paneSlide != nil }
+    private var slidesPanes: Bool { window != nil && EmbeddedPages.isEnabled && !contentFullscreen && !ReduceMotion.isOn }
+    private var cardFrames: [UUID: NSRect] { Dictionary(uniqueKeysWithValues: paneCards.map { ($0.tabID, $0.frame) }) }
+
+    /// The pane a drag has lifted out by its bar (PaneMoveDrag): its place shows empty, as the room a dragged tab opens
+    /// does. Its card stays where it is laid out, clear: it holds the page, and the bar the drag's events go to.
+    private(set) var liftedPaneID: UUID?
+
+    func liftPane(_ id: UUID?) {
+        guard id != liftedPaneID else { return }
+        let landed = liftedPaneID.flatMap(card(for:))
+        liftedPaneID = id
+        if let id, let card = card(for: id) {
+            dropRegion.isDark = isDarkTheme
+            dropRegion.label = nil
+            if dropRegion.superview !== contentContainer { contentContainer.addSubview(dropRegion, positioned: .below, relativeTo: sidePanel) }
+            dropRegion.alphaValue = 1
+            card.alphaValue = 0
+        }
+        if let landed {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = ReduceMotion.isOn ? 0 : 0.12
+                // As an NSView: PaneCardView's own `alphaValue` is called directly, and the animator is not a card.
+                (landed as NSView).animator().alphaValue = 1
+            } completionHandler: { [weak self] in
+                guard let self else { return }
+                if self.liftedPaneID == nil, self.dropPreview == nil { self.dropRegion.removeFromSuperview() }
+                self.refreshBackdropCutout()
+            }
+        }
+        orderSlidingPanes()
+        needsLayout = true
+        refreshBackdropCutout()
+    }
+
+    /// The focused pane passes over the others as they slide, but a lifted one's empty place lies under them. The others
+    /// go down rather than it up, so what lies over the panes (the find bar, the side panel) stays over it.
+    private func orderSlidingPanes() {
+        let level = { (id: UUID) -> CGFloat in id == self.liftedPaneID ? -2 : id == self.focusedPaneID ? 0 : -1 }
+        for c in paneCards { c.layer?.zPosition = paneSlide == nil && liftedPaneID == nil ? 0 : level(c.tabID) }
+        dropRegion.layer?.zPosition = liftedPaneID == nil ? 0 : -2
+    }
+
+    private func startPaneSlide(from frames: [UUID: NSRect]) {
+        let slide = SplitPaneSlide(from: frames, started: CACurrentMediaTime())
+        if paneSlide != nil { paneSlideReadout.cut += 1 }
+        paneSlide = slide
+        paneSlideReadout.slides += 1
+        paneSlideSteps = 0
+        orderSlidingPanes()
+        onAnimatePaneFrames?(paneWebFrames(paneLayout(in: contentContainer.bounds)), slide.duration, SplitPaneLayout.Constants.dropSlotTiming)
+        layoutContentChildren()
+        refreshBackdropCutout()
+        if paneSlideLink == nil {
+            let link = displayLink(target: self, selector: #selector(stepPaneSlide))
+            link.add(to: .main, forMode: .common)
+            paneSlideLink = link
+        }
+        // A display link stops when the window leaves the screen; the slide still ends.
+        let number = paneSlideReadout.slides
+        DispatchQueue.main.asyncAfter(deadline: .now() + slide.duration + 0.25) { [weak self] in
+            if self?.paneSlideReadout.slides == number { self?.finishPaneSlide() }
+        }
+    }
+
+    @objc private func stepPaneSlide(_ link: CADisplayLink) {
+        guard paneSlide?.advance(toFrame: link.targetTimestamp, interval: link.duration) == true else { return finishPaneSlide() }
+        paneSlideSteps += 1
+        paneSlideReadout.steps = max(paneSlideReadout.steps, paneSlideSteps)
+        layoutContentChildren()
+    }
+
+    /// Puts the panes in their places at once, and the pages with them. Nothing to do when none slide.
+    private func finishPaneSlide() {
+        paneSlideLink?.invalidate()
+        paneSlideLink = nil
+        guard paneSlide != nil else { return }
+        paneSlide = nil
+        for c in paneCards {
+            c.frozenWebBounds = nil
+            c.needsLayout = true
+        }
+        orderSlidingPanes()
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        refreshBackdropCutout()
+        // A card that slid under a resting pointer, or out from under it, gets no mouseEntered or mouseExited (#1546).
+        PointerHover.sweep(window: window)
+    }
+
+    /// Where `card` is on its way to `target`, its page at the size it ends up with.
+    private func slideFrame(_ card: PaneCardView, to target: NSRect) -> NSRect {
+        guard let slide = paneSlide else { return target }
+        let now = slide.frame(of: card.tabID, to: target)
+        let bar = barInset(card, panes: paneCards.count, fullscreen: contentFullscreen)
+        let around = bar + card.headerBannerHeight(forCardSize: target.size, topBarInset: bar) + card.bottomBarHeight
+        let page = SplitPaneSlide.pageBounds(final: CGSize(width: target.width, height: max(0, target.height - around)),
+                                             areaHeight: max(0, now.height - around))
+        if card.frozenWebBounds != page {
+            card.frozenWebBounds = page
+            card.needsLayout = true
+        }
+        return now
+    }
+
     /// The tabs calls share (TabSharing): their cards are ringed in yellow.
     var sharedTabIDs: Set<UUID> = [] { didSet { if sharedTabIDs != oldValue { updateFocusRings() } } }
 
@@ -915,7 +1041,7 @@ final class ShellView: NSView {
     /// The side panel's width in `bounds` (the content area), 0 when none shows: none open, a
     /// page in full screen, or no room beside the page.
     private func sidePanelShownWidth(in bounds: NSRect) -> CGFloat {
-        let gap = Double(SplitPaneLayout.Constants.gap)
+        let gap = Double(splitGap)
         let pages = sidePanelPageMinimum
         guard sidePanelWidth > 0, hasTab, !contentFullscreen,
               ExtensionSidePanelWidth.fits(container: Double(bounds.width), gap: gap, pages: pages) else { return 0 }
@@ -928,14 +1054,15 @@ final class ShellView: NSView {
         let grid = showsGrid ? SplitGridLayout.size(panes: paneCards.count, orientation: splitOrientation).columns
             : shownStackLines.map { lines in splitOrientation == .horizontal ? lines.count : lines.map(\.count).max() ?? 1 }
         return ExtensionSidePanelWidth.pageMinimum(panes: grid ?? paneCards.count, paneMinimum: Double(SplitPaneLayout.Constants.minimumPaneLength),
-                                                   gap: Double(SplitPaneLayout.Constants.gap), sideBySide: grid != nil || splitOrientation == .horizontal)
+                                                   gap: Double(splitGap), sideBySide: grid != nil || splitOrientation == .horizontal)
     }
 
-    /// The panes' share of `bounds`: all of it, less the side panel and its gap on the right.
+    /// The panes' share of `bounds`: all of it, less the side panel and its gap on the right, as wide as a split's: it
+    /// follows Settings ▸ Design ▸ Pages ▸ Page edges too (#2275).
     private func paneArea(in bounds: NSRect) -> NSRect {
         let w = sidePanelShownWidth(in: bounds)
         guard w > 0 else { return bounds }
-        return NSRect(x: bounds.minX, y: bounds.minY, width: bounds.width - w - SplitPaneLayout.Constants.gap, height: bounds.height)
+        return NSRect(x: bounds.minX, y: bounds.minY, width: bounds.width - w - splitGap, height: bounds.height)
     }
 
     private func paneLayout(in bounds: NSRect) -> SplitPaneLayout.Result {
@@ -1013,6 +1140,7 @@ final class ShellView: NSView {
     func setDropPreview(_ preview: SplitDropProposal.Target?, animated: Bool = true) {
         let preview = preview?.opensRegion == true ? preview : nil
         guard preview != dropPreview else { return }
+        finishPaneSlide()
         let opening = dropPreview == nil
         dropPreview = preview
         if preview != nil, dropRegion.superview !== contentContainer {
@@ -1080,6 +1208,7 @@ final class ShellView: NSView {
     }
 
     /// The panes as they are without the drop region (where a drop is decided from).
+    var paneMoveArea: CGRect { paneArea(in: contentContainer.bounds) }
     var dropBaseFrames: [UUID: CGRect] { paneLayout(in: contentContainer.bounds, preview: nil).frames }
 
     /// A drag over the shell itself (the drop region, the gaps, a pane's toolbar) goes where one
@@ -1110,6 +1239,7 @@ final class ShellView: NSView {
     private(set) var dividerSnapTicks = 0
 
     private func beginPaneDrag(_ index: Int) {
+        finishPaneSlide()
         dragStartFactors = paneFactors
         dragStartGrid = gridFactors
         dragStartStacks = showsStacks ? splitStacks : nil
@@ -1336,7 +1466,7 @@ final class ShellView: NSView {
     }
 
     private func syncToolbarPolling() {
-        let watch = toolbarFocusWatch != nil && floatingCard != nil && NSApp.isActive
+        let watch = toolbarFocusWatch != nil && floatingCard != nil && NSApp.isActive && window?.occlusionState.contains(.visible) == true
         let receivesPointer = watch && toolbarReceivesPointer
         if !receivesPointer, !toolbarMoves.isEmpty {
             toolbarMoves.forEach(NSEvent.removeMonitor)
@@ -1363,7 +1493,7 @@ final class ShellView: NSView {
         toolbarPoll = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.sampleToolbarPointer() }
         }
-        toolbarPoll?.tolerance = 0.015
+        toolbarPoll?.tolerance = interval >= 0.2 ? interval / 4 : 0.015
     }
 
     private func toolbarPointerMoved() {
@@ -1446,6 +1576,9 @@ final class ShellView: NSView {
 
     func debugToolbar(_ command: String) -> String {
         switch command {
+        case "splitEnter", "splitExit":
+            let bar = focusedCard?.toolbarHost as? PaneToolbarView
+            return "split hover: " + (bar?.debugSplitHover(command == "splitEnter") ?? "missing")
         case "out": bringFloatingToolbarOut()
         case "in":
             toolbarTracker.reset()
@@ -1642,7 +1775,7 @@ final class ShellView: NSView {
 
     /// While a card moves its hole would trail it, so the blur covers the window again until the next layout.
     private var cardsMoving: Bool {
-        animatingFrames || contentContainer.layer?.animationKeys()?.isEmpty == false
+        animatingFrames || paneSlide != nil || liftedPaneID != nil || contentContainer.layer?.animationKeys()?.isEmpty == false
             || paneCards.contains { $0.layer?.animationKeys()?.isEmpty == false }
     }
 
@@ -1790,7 +1923,8 @@ final class ShellView: NSView {
             // Edge to edge every card is square, unless Rounded corners keeps the round (#582).
             let several = paneCards.count + (dropPreview == nil ? 0 : 1) > 1
             c.cornerRadius = several ? paneCornerRadius : cardCornerRadius
-            if !animatingPanes, let f = layout.frames[c.tabID] {
+            if !animatingPanes, let place = layout.frames[c.tabID] {
+                let f = slideFrame(c, to: place)
                 if animated { c.animator().frame = f } else if c.frame != f { c.frame = f }
             }
             // On macOS 27 a corner by a rounded screen corner rounds more (#1819); nil up to macOS 26.
@@ -1801,9 +1935,12 @@ final class ShellView: NSView {
             c.layoutSubtreeIfNeeded()
         }
         layoutDropRegion(layout, animated: animated)
+        if let lifted = liftedPaneID.flatMap(card(for:)) {
+            dropRegion.cover(lifted.frame, corner: paneCornerRadius)
+        }
         for (i, h) in handles.enumerated() {
             // The drop region's gap has no handle; the others wait for the drop.
-            h.isHidden = i >= layout.gaps.count || dropPreview != nil
+            h.isHidden = i >= layout.gaps.count || dropPreview != nil || liftedPaneID != nil
             if i < layout.dividers.count, h.orientation != layout.dividers[i].axis { h.orientation = layout.dividers[i].axis }
             if !animatingPanes, i < layout.gaps.count {
                 if animated { h.animator().frame = layout.gaps[i] } else { h.frame = layout.gaps[i] }
@@ -1867,15 +2004,20 @@ final class ShellView: NSView {
 
     private func layoutSidePanel(in cb: NSRect) {
         let w = sidePanelShownWidth(in: cb)
+        // Notify before hiding the card: setting isHidden resigns firstResponder from the panel's view before
+        // ExtensionSidePanelController.place(nil) can tell it had focus and return it to the page (#2350).
+        if w == 0 { onSidePanelFrame?(nil) }
         sidePanel.isHidden = w == 0
         sidePanelHandle.isHidden = w == 0
-        guard w > 0 else { onSidePanelFrame?(nil); return }
-        let gap = SplitPaneLayout.Constants.gap
+        guard w > 0 else { return }
+        let gap = splitGap
         let f = NSRect(x: cb.maxX - w, y: cb.minY, width: w, height: cb.height)
         if sidePanel.frame != f { sidePanel.frame = f }
         sidePanel.cornerRadius = paneCornerRadius
         sidePanel.castsShadow = !fillsWindow
         sidePanel.layoutSubtreeIfNeeded()
+        // Its corner in a rounder window corner stays concentric with it, as the page's does (#2275, after #1819).
+        sidePanel.cornerRadii = cardRadii(for: sidePanel.convert(sidePanel.cardFrame, to: self), uniform: paneCornerRadius)
         // The handle covers the gap and reaches a little into the cards on both sides.
         sidePanelHandle.frame = NSRect(x: f.minX - gap - 3, y: cb.minY, width: gap + 6, height: cb.height)
         onSidePanelFrame?(contentContainer.convert(sidePanel.convert(sidePanel.pageArea.frame, to: contentContainer), to: nil))
@@ -1883,7 +2025,8 @@ final class ShellView: NSView {
 
     /// For `cra://debug?sidePanelLook=`: the side panel's look and where its header, card and page are in the content
     /// area, from its top left (`x,y wxh`), with the card's round and its gap to the panes, e.g. `look=headerAbove
-    /// panel=870,0 360x780 header=870,0 360x40 card=870,40 360x740 page=870,40 360x740 round=6 gap=10`.
+    /// panel=870,0 360x780 header=870,0 360x40 card=870,40 360x740 page=870,40 360x740 round=6 gap=10`,
+    /// then its corners one by one where they differ (ExtensionSidePanelCard.cornersReadout).
     var sidePanelReadout: String {
         guard !sidePanel.isHidden else { return "look=\(sidePanelLook.rawValue) shown=0" }
         let h = contentContainer.bounds.height
@@ -1891,7 +2034,7 @@ final class ShellView: NSView {
         let f = sidePanel.debugFrames(in: contentContainer)
         let panes = paneCards.filter { !$0.isHidden }.map(\.frame.maxX).max() ?? contentContainer.bounds.minX
         return "look=\(sidePanelLook.rawValue) panel=\(box(sidePanel.frame)) header=\(box(f.header)) card=\(box(f.card)) "
-            + "page=\(box(f.page)) round=\(String(format: "%.0f", sidePanel.cornerRadius)) gap=\(String(format: "%.0f", sidePanel.frame.minX - panes))"
+            + "page=\(box(f.page)) round=\(String(format: "%.0f", sidePanel.cornerRadius)) gap=\(String(format: "%.0f", sidePanel.frame.minX - panes))\(sidePanel.cornersReadout)"
     }
 
     /// Chrome-style hosting: the status bubble moves into a click-through panel above the
@@ -1942,6 +2085,7 @@ final class ShellView: NSView {
         // A slide still running is replaced: what rode along with it finishes now, once, after its readout, so a
         // dock that ends this way still says how far the page moved (on a slow machine the next slide came first,
         // and sidebar-dock-floating's "page moved 0 pt" went missing).
+        finishPaneSlide()
         if sidebarSlide != nil { endSlideReadout() }
         finishSlideCompanions()
         slideAlongside = alongside
@@ -1968,14 +2112,14 @@ final class ShellView: NSView {
         layoutContentChildren()
         startSlideReadout()
         animatingFrames = true
-        // Arc 1.172.1's ⌘S at 60 fps (CraCore SidebarMotion): about 43 / 72 / 89 / 97 % of the travel
-        // after frames 1–4.
+        // CraCore SidebarMotion's curve: slower than Arc's 85 ms, so no frame moves more than about a
+        // quarter of the way at 60 Hz (#2191).
         let c = SidebarMotion.curve
         let timing = CAMediaTimingFunction(controlPoints: Float(c.0), Float(c.1), Float(c.2), Float(c.3))
         if freeze { onAnimatePaneFrames?(webTargets, duration, timing) }
         // Real frames each display frame: a layer animation left the toolbar and page at their final size.
         // Timed from its first drawn frame (SidebarMotion.Slide / SettleClock, #1957) so a stall before the
-        // display link's first tick doesn't skip past the 85 ms slide and snap in a frame or two.
+        // display link's first tick doesn't skip past the slide and snap in a frame or two.
         sidebarSlide = SidebarSlide(fromSidebar: sidebarHost.frame, toSidebar: target.sidebar, fromContent: contentContainer.frame,
                                     toContent: target.content, motion: SidebarMotion.Slide(started: CACurrentMediaTime(), duration: duration),
                                     visible: visible, floating: floating, fullscreen: fullscreen)
@@ -2026,6 +2170,8 @@ final class ShellView: NSView {
     /// For the sidebar-toggle-lights scenario: the most the shown close button was off its spot in the sliding
     /// sidebar's top row, over the frames it showed (#2022).
     private var slideLightsLag: (max: CGFloat, frames: Int)?
+    /// For the sidebar-slide scenarios: how evenly the slide's frames came, and how long each one's work took.
+    private var slidePacing = SlideFramePacing()
     private func sampleSlideLights() {
         guard Self.samplesSidebarSlide, let close = window?.standardWindowButton(.closeButton), !close.isHidden,
               close.alphaValue > 0.01 else { return }
@@ -2042,6 +2188,12 @@ final class ShellView: NSView {
             return finishSidebarSlide()
         }
         sidebarSlide = s
+        let stepStarted = CACurrentMediaTime()
+        defer {
+            if Self.samplesSidebarSlide {
+                slidePacing.record(frame: link.targetTimestamp, interval: link.duration, step: CACurrentMediaTime() - stepStarted)
+            }
+        }
         let content = SidebarSlidePage.frame(from: s.fromContent, to: s.toContent, progress: p)
         if !sidebarDetached { sidebarHost.frame = SidebarSlidePage.frame(from: s.fromSidebar, to: s.toSidebar, progress: p) }
         contentContainer.frame = content
@@ -2089,6 +2241,7 @@ final class ShellView: NSView {
         slideSampler?.invalidate()
         slideSampler = nil
         slideLightsLag = nil
+        slidePacing = SlideFramePacing()
         lastSidebarSlidePageDrift = nil
         guard Self.samplesSidebarSlide else { slidingPage = nil; return }
         slidingPage = SidebarSlidePage()
@@ -2121,6 +2274,12 @@ final class ShellView: NSView {
             CraLog.note("sidebar slide: lights off the sidebar's top row by \(Int(lights.max.rounded())) pt over \(lights.frames) frames")
         }
         slideLightsLag = nil
+        if Self.samplesSidebarSlide, slidePacing.frames > 0 {
+            let ms = { (t: TimeInterval) in Int((t * 1000).rounded()) }
+            CraLog.note("sidebar slide timing: \(slidePacing.frames) frames, \(slidePacing.late) late, worst gap \(ms(slidePacing.worstGap)) ms, "
+                        + "worst frame's work \(ms(slidePacing.worstStep)) ms (\(FeatureFlags.current.sidebarSlide.rawValue))")
+        }
+        slidePacing = SlideFramePacing()
     }
 }
 

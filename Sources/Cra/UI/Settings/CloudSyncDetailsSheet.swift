@@ -15,7 +15,7 @@ struct CloudSyncDetailsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Sync with iCloud").font(.headline)
+            Text(L10n.tr("Sync with iCloud")).font(.headline)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
                 ForEach(sync.cloudDetails.rows(date: Self.date), id: \.label) { row in
                     GridRow {
@@ -25,18 +25,18 @@ struct CloudSyncDetailsSheet: View {
                     }
                 }
             }
-            Text("Fetch Everything Again reads every record in iCloud again. Use it when another Mac’s changes never arrive.")
+            Text(L10n.tr("Fetch Everything Again reads every record in iCloud again. Use it when another Mac’s changes never arrive."))
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button(copied ? "Copied" : "Copy Report") {
+                Button(copied ? L10n.tr("Copied") : L10n.tr("Copy Report")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(sync.cloudDetails.report(date: Self.date), forType: .string)
                     copied = true
                 }
-                Button("Fetch Everything Again") { sync.fetchEverythingAgain() }
+                Button(L10n.tr("Fetch Everything Again")) { sync.fetchEverythingAgain() }
                 Spacer()
-                Button("Done") { done() }.keyboardShortcut(.defaultAction)
+                Button(L10n.tr("Done")) { done() }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)

@@ -13,15 +13,39 @@ struct TabSleepPolicyTests {
             + minutes.map { TabSleepPolicy.Page(id: UUID(), hiddenAt: now.addingTimeInterval(-$0 * 60)) }
     }
 
-    /// A settings file without the keys is 0.1.28: 4 hours, the 10 tabs used last kept, no
-    /// sweep for memory pressure.
+    /// A settings file without the keys: 4 hours, the 10 tabs used last kept, and tabs sleep for memory only once macOS
+    /// calls the shortage critical (Victor approved that change to Arc's "never", 22 Dec 2026).
     @Test(.bug("https://github.com/crabrowser/cra/issues/153"), .bug("https://github.com/crabrowser/cra/issues/136")) func defaultsAreArcs() throws {
         let s = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(s.tabSleepTimerEnabled && s.tabSleepAfter == .fourHours && !s.tabSleepOnMemoryPressure)
         let policy = TabSleepPolicy.timer(s.tabSleepAfter)
         // A pass asks at most 16 pages since #616 (Victor approved the change, 20 Nov 2026).
         #expect(policy == TabSleepPolicy(hiddenFor: 4 * 3600, keepsRecentTabs: true, limit: 16))
-        #expect(!TabSleepPolicy.sweepsForPressure(.critical, enabled: s.tabSleepOnMemoryPressure, lastSweep: nil, now: now))
+        #expect(TabSleepPolicy.sweepsForPressure(.critical, enabled: s.tabsSleep(under: .critical), lastSweep: nil, now: now))
+        #expect(!TabSleepPolicy.sweepsForPressure(.warning, enabled: s.tabsSleep(under: .warning), lastSweep: nil, now: now))
+    }
+
+    /// A file an earlier Cra saved has only the old switch: on, it still sleeps tabs from the first warning; off, which it
+    /// was unless someone turned it on, tabs sleep at critical now.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/153")) func theOldSwitchKeepsItsMeaning() throws {
+        func settings(_ json: String) throws -> AppSettings { try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8)) }
+        let on = try settings(#"{"tabSleepOnMemoryPressure": true}"#), off = try settings(#"{"tabSleepOnMemoryPressure": false}"#)
+        #expect(on.tabsSleep(under: .warning) && on.tabsSleep(under: .critical) && on.tabSleepMemoryLevel == .warning)
+        #expect(!off.tabsSleep(under: .warning) && off.tabsSleep(under: .critical) && off.tabSleepMemoryLevel == .critical)
+    }
+
+    /// The row in Settings: off means no tab sleeps for memory, and it stays off when the file is read again.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/153")) func theMemorySwitchAndItsLevel() throws {
+        var s = AppSettings()
+        #expect(s.tabSleepForMemory && s.tabSleepMemoryLevel == .critical)
+        s.tabSleepMemoryLevel = .warning
+        s.tabSleepForMemory = true
+        #expect(s.tabSleepMemoryLevel == .warning && s.tabsSleep(under: .warning), "on already: the level stays")
+        s.tabSleepForMemory = false
+        let read = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
+        #expect(!read.tabSleepForMemory && !read.tabsSleep(under: .critical) && !read.tabsSleep(under: .warning))
+        s.tabSleepForMemory = true
+        #expect(s.tabSleepMemoryLevel == .critical && s.tabsSleep(under: .critical) && !s.tabsSleep(under: .warning))
     }
 
     /// 0.1.22–0.1.27 saved their own switch; it neither turns the clock off nor sets its time.

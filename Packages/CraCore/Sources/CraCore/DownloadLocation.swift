@@ -24,6 +24,11 @@ public struct DownloadLocation: Codable, Equatable, Sendable {
         lastSaveFolder = try c.decodeIfPresent(String.self, forKey: .lastSaveFolder).flatMap { $0.hasPrefix("/") ? $0 : nil }
     }
 
+    /// Whether a download opens the save panel: every one while the profile asks, and a download the page's menu
+    /// asks a place for (Save Image As…, Save Link As…, an extension's saveAs: true; Chromium's prompt disposition)
+    /// always, as in Chrome and Arc (#2321).
+    public func asksWhereToSave(saveAs: Bool) -> Bool { askWhereToSave || saveAs }
+
     /// The key AppSettings.downloadLocations files a profile under (nil is Default).
     public static func key(profileID: UUID?) -> String { profileID?.uuidString ?? "Default" }
 

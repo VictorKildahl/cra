@@ -1,0 +1,32 @@
+# promise: #2334
+# As web-app-focus-started-alone, in an app left open when Cra was quit: its page brings its own window forward, not Cra's
+# browser window or its Dock icon.
+requires screen
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "warnBeforeQuitting": false, "warnBeforeQuittingDefaultMigrated": true}
+cra://open?url=${ORIGIN}/webapp/index.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?installApp=
+expect-log installed apps: Fixture App \(Default, launcher in Cra Apps\)
+cra://debug?openApp=Fixture%20App
+expect-log app launchers: an app opened, 1 running
+wait 4
+cra://debug?quit=menu
+expect-log apps: quit \(appMenu\) keeps Cra running for 1 open app
+wait 1
+cra://debug?clickInApp=%23pip
+expect-log app click: #pip in http://127\.0\.0\.1:[0-9]+/webapp/index\.html
+wait 2
+# Another app's window over the app's.
+cover app
+wait 1
+cra://debug?webAppInFront=Fixture%20App&over=${COVER}
+expect-log web app Fixture App: window=1 inFront=1 over=0$
+cra://debug?clickInApp=%23focus-opener&inFloating=1
+expect-log app click: #focus-opener in
+wait 2
+cra://debug?webAppInFront=Fixture%20App&over=${COVER}
+expect-log web app Fixture App: window=1 inFront=1 over=1$
+cra://debug?appsAlone=focused
+expect-log apps alone focused: launchers=1 staying=1 away=1 heldBack=0 dock=accessory browser shown=0 of 1 little=0

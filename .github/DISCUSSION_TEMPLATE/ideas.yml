@@ -36,4 +36,4 @@ body:
   - type: markdown
     attributes:
       value: |
-        Nothing in Cra leaves the Mac: no cloud AI, no account, no server, no telemetry. Ideas in those directions will be closed. An idea open for 60 days with fewer than 5 upvotes is closed automatically.
+        Nothing in Cra leaves the Mac: no cloud AI, no account, no server, no telemetry. Ideas in those directions will be closed. An idea open for 14 days with fewer than 4 upvotes is closed automatically.

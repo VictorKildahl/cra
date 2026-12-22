@@ -1,0 +1,7 @@
+#2360  Packages/CraCore/Tests/CraCoreTests/CrashedPageTests.swift::aLowSplitPaneKeepsTheLine  f9559fc979c0
+#2360  Packages/CraCore/Tests/CraCoreTests/CrashedPageTests.swift::aTranslationPutsTheLinkWhereItReads  7bf56618efef
+#2360  Packages/CraCore/Tests/CraCoreTests/CrashedPageTests.swift::itReadsAsArcs  9c654ee71e39
+#2360  Packages/CraCore/Tests/CraCoreTests/CrashedPageTests.swift::onlyAPageThatDidNotEndNormallyShowsTheCard  54fdf257e060
+#2360  Packages/CraCore/Tests/CraCoreTests/CrashedPageTests.swift::theErrorCodeIsNotCutOff  61d57e975033
+#2360  Packages/CraCore/Tests/CraCoreTests/CrashedPageTests.swift::theFaceAndTheLineSitWhereArcsDo  6fb51252c5ae
+#2360  Tests/Scenarios/crashed-page.scenario  ab6c726e6dcc

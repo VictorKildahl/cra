@@ -46,6 +46,4 @@ cra://debug?spacesMenuChange=removeFirstIcon
 cra://debug?menuRows=Tabs&icons=visible&label=peek-plain
 expect-log menu rows peek-plain: New Tab…\|Pin Tab\|Open in Personal\|New Folder…\|
 cra://debug?key=o,31,1048576
-wait 1.5
-cra://debug?peekShown=expanded
-expect-log Cra peek shown expanded: veiled=0
+until-log cra://debug?peekShown=expanded Cra peek shown expanded: veiled=0

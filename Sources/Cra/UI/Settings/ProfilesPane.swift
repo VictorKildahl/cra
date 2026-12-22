@@ -20,7 +20,7 @@ struct ProfilesPane: View {
         @Bindable var store = store
         let current = store.profiles.contains { $0.id == selected } ? selected : nil
         VStack(alignment: .leading, spacing: 20) {
-            Text("Profiles help keep your data separate across Spaces — like history, logins, cookies, and extensions. You can use any Profile across one or more Spaces.")
+            Text(L10n.tr("Profiles help keep your data separate across Spaces — like history, logins, cookies, and extensions. You can use any Profile across one or more Spaces."))
                 .font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .top, spacing: 10) {
                 list(current: current)
@@ -41,7 +41,7 @@ struct ProfilesPane: View {
     private func list(current: UUID?) -> some View {
         let name = store.profileName(current)
         return VStack(spacing: 0) {
-            Text("Your Profiles").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
+            Text(L10n.tr("Your Profiles")).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
                 .padding(.leading, 12)
                 .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
             Rectangle().fill(Color.settingsHairline).frame(height: 1)
@@ -53,15 +53,15 @@ struct ProfilesPane: View {
             Spacer(minLength: 0)
             Rectangle().fill(Color.settingsHairline).frame(height: 1)
             HStack(spacing: 0) {
-                barButton("plus", help: "Create Profile…") { actions.newProfile() }
+                barButton("plus", help: L10n.tr("Create Profile…")) { actions.newProfile() }
                 barDivider
-                barButton("minus", help: current == nil ? "The default Profile cannot be deleted." : "Delete “\(name)”…") {
+                barButton("minus", help: current == nil ? L10n.tr("The default Profile cannot be deleted.") : L10n.tr("Delete “\(name)”…")) {
                     if let p = store.profile(current) { delete(p) }
                 }
                 .disabled(current == nil || !store.spaces(usingProfile: current).isEmpty)
                 barDivider
                 // Arc renames every profile, its default one too (#666).
-                barButton("rectangle.and.pencil.and.ellipsis", help: "Rename “\(name)”…") { rename(current) }
+                barButton("rectangle.and.pencil.and.ellipsis", help: L10n.tr("Rename “\(name)”…")) { rename(current) }
                 Spacer(minLength: 0)
             }
             .frame(height: 33)
@@ -78,7 +78,7 @@ struct ProfilesPane: View {
             HStack {
                 Text(name).font(.system(size: 13)).lineLimit(1)
                 Spacer(minLength: 8)
-                Text(count == 1 ? "1 Space" : "\(count) Spaces").font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(L10n.plural("%lld Spaces", count)).font(.system(size: 11)).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 12)
             .frame(height: 40)
@@ -112,33 +112,33 @@ struct ProfilesPane: View {
             set: { store.settings.setAutoArchive($0, profileID: profileID, otherProfiles: store.profiles.map(\.id)) })
         VStack(alignment: .leading, spacing: 0) {
             SettingsCard {
-                SettingsCardRow { Text("Search engine").font(.system(size: 13)) } trailing: { SearchEnginePicker(store: store, profileID: profileID) }
+                SettingsCardRow { Text(L10n.tr("Search engine")).font(.system(size: 13)) } trailing: { SearchEnginePicker(store: store, profileID: profileID) }
                 // Not in Arc's card: the engines added here, for every profile (CustomSearchEngine).
                 CustomSearchEngineRows(store: store, profileID: profileID)
                 SettingsCardDivider()
-                SettingsCardRow { Text("Manage search").font(.system(size: 13)) } trailing: {
-                    Button("Search Settings…") { actions.openProfilePage(SearchEngines.settingsPage, profileID) }
+                SettingsCardRow { Text(L10n.tr("Manage search")).font(.system(size: 13)) } trailing: {
+                    Button(L10n.tr("Search Settings…")) { actions.openProfilePage(SearchEngines.settingsPage, profileID) }
                 }
                 SettingsCardDivider()
-                SettingsCardRow { Text("Include search engine suggestions").font(.system(size: 13)) } trailing: {
-                    Toggle("Include search engine suggestions", isOn: $store.settings.searchSuggestions)
+                SettingsCardRow { Text(L10n.tr("Include search engine suggestions")).font(.system(size: 13)) } trailing: {
+                    Toggle(L10n.tr("Include search engine suggestions"), isOn: $store.settings.searchSuggestions)
                         .settingsSwitch().labelsHidden()
                 }
             }
             SettingsCard {
-                SettingsCardRow { Text("Archive tabs after").font(.system(size: 13)) } trailing: {
-                    Picker("Archive tabs after", selection: archive) {
+                SettingsCardRow { Text(L10n.tr("Archive tabs after")).font(.system(size: 13)) } trailing: {
+                    Picker(L10n.tr("Archive tabs after"), selection: archive) {
                         ForEach(AutoArchiveThreshold.allCases) { Text($0.label).tag(AutoArchiveChoice.after($0)) }
                         Divider()
-                        Text("Never").tag(AutoArchiveChoice.never)
+                        Text(L10n.tr("Never")).tag(AutoArchiveChoice.never)
                     }
                     .labelsHidden().fixedSize()
                 }
                 SettingsCardDivider()
                 // Arc's "New documents": the app the command bar's "New …" command opens (#375).
-                SettingsCardRow { Text("New documents").font(.system(size: 13)).fixedSize() } trailing: { documentPicker(profileID) }
+                SettingsCardRow { Text(L10n.tr("New documents")).font(.system(size: 13)).fixedSize() } trailing: { documentPicker(profileID) }
                 SettingsCardDivider()
-                SettingsCardRow { Text("Download location").font(.system(size: 13)).fixedSize() } trailing: { downloadPicker(profileID) }
+                SettingsCardRow { Text(L10n.tr("Download location")).font(.system(size: 13)).fixedSize() } trailing: { downloadPicker(profileID) }
                 SettingsCardDivider()
                 // Not in Arc's card: the website languages are Chromium's, per profile (#209).
                 languageRow(profileID: profileID)
@@ -157,8 +157,8 @@ struct ProfilesPane: View {
             }
             if profileID == nil, ArcProfileRebuilder.isAvailable {
                 // Spaces an Arc import left on Default, back on their Arc profiles (#131).
-                Button("Rebuild from Arc…") { actions.rebuildArcProfiles() }
-                    .help("Put spaces imported from Arc back on the profiles they use in Arc, with their sign-ins and extensions.")
+                Button(L10n.tr("Rebuild from Arc…")) { actions.rebuildArcProfiles() }
+                    .help(L10n.tr("Put spaces imported from Arc back on the profiles they use in Arc, with their sign-ins and extensions."))
                     .padding(.top, 14)
             }
         }
@@ -168,11 +168,11 @@ struct ProfilesPane: View {
 
     /// Arc's five rows, in its order, with the Chromium page each opens and the colour of its tile.
     static let dataPages: [(title: String, symbol: String, color: Color, url: String)] = [
-        ("Privacy and Security", "lock.fill", Color(.sRGB, red: 0.20, green: 0.45, blue: 0.95), "chrome://settings/privacy"),
+        (L10n.tr("Privacy and Security"), "lock.fill", Color(.sRGB, red: 0.20, green: 0.45, blue: 0.95), "chrome://settings/privacy"),
         ("Passwords", "key.fill", Color(.sRGB, red: 0.30, green: 0.72, blue: 0.35), "chrome://password-manager/passwords"),
-        ("Credit Cards", "creditcard.and.123", Color(.sRGB, red: 0.90, green: 0.75, blue: 0.20), "chrome://settings/payments"),
-        ("Notifications", "bell.fill", Color(.sRGB, red: 0.92, green: 0.55, blue: 0.25), "chrome://settings/content/notifications"),
-        ("Clear Browsing Data", "trash.fill", Color(.sRGB, red: 0.90, green: 0.28, blue: 0.30), BrowsingDataClear.pageURL),
+        (L10n.tr("Credit Cards"), "creditcard.and.123", Color(.sRGB, red: 0.90, green: 0.75, blue: 0.20), "chrome://settings/payments"),
+        (L10n.tr("Notifications"), "bell.fill", Color(.sRGB, red: 0.92, green: 0.55, blue: 0.25), "chrome://settings/content/notifications"),
+        (L10n.tr("Clear Browsing Data"), "trash.fill", Color(.sRGB, red: 0.90, green: 0.28, blue: 0.30), BrowsingDataClear.pageURL),
     ]
 
     private func dataRow(_ page: (title: String, symbol: String, color: Color, url: String), profileID: UUID?) -> some View {
@@ -209,8 +209,8 @@ struct ProfilesPane: View {
                     panel.canChooseFiles = false
                     panel.canCreateDirectories = true
                     panel.directoryURL = folder
-                    panel.prompt = "Select"
-                    panel.message = "Choose where \(name) saves downloaded files."
+                    panel.prompt = L10n.tr("Select")
+                    panel.message = L10n.tr("Choose where \(name) saves downloaded files.")
                     guard panel.runModal() == .OK, let url = panel.url else { return }
                     l.folder = url.standardizedFileURL.path == DownloadDestinations.downloadsFolder.standardizedFileURL.path ? nil : url.path
                     l.askWhereToSave = false
@@ -219,11 +219,11 @@ struct ProfilesPane: View {
                 }
                 store.settings.setDownloadLocation(l, profileID: profileID)
             })
-        return Picker("Download location", selection: choice) {
+        return Picker(L10n.tr("Download location"), selection: choice) {
             Label(FileManager.default.displayName(atPath: folder.path), systemImage: "folder").tag(DownloadChoice.folder)
-            Text("Other…").tag(DownloadChoice.other)
+            Text(L10n.tr("Other…")).tag(DownloadChoice.other)
             Divider()
-            Text("Ask Where to Save Each File").tag(DownloadChoice.ask)
+            Text(L10n.tr("Ask Where to Save Each File")).tag(DownloadChoice.ask)
         }
         .labelsHidden()
         .fixedSize()
@@ -235,7 +235,7 @@ struct ProfilesPane: View {
         let app = Binding<NewDocumentApp?>(
             get: { store.settings.newDocumentApp(profileID: profileID) },
             set: { store.settings.setNewDocumentApp($0, profileID: profileID) })
-        return Picker("Default Document App", selection: app) {
+        return Picker(L10n.tr("Default Document App"), selection: app) {
             Text("——").tag(NewDocumentApp?.none)
             ForEach(NewDocumentApp.allCases) { Text($0.name).tag(NewDocumentApp?.some($0)) }
         }
@@ -248,15 +248,15 @@ struct ProfilesPane: View {
         let hasSpace = !store.spaces(usingProfile: profileID).isEmpty
         return SettingsCardRow {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Website languages").font(.system(size: 13))
-                Text(summary.isEmpty ? "Chromium’s default languages" : summary)
+                Text(L10n.tr("Website languages")).font(.system(size: 13))
+                Text(summary.isEmpty ? L10n.tr("Chromium’s default languages") : summary)
                     .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                     .help(summary)
             }
         } trailing: {
-            Button("Change…") { actions.openProfilePage(BrowserLanguages.settingsPage, profileID) }
+            Button(L10n.tr("Change…")) { actions.openProfilePage(BrowserLanguages.settingsPage, profileID) }
                 .disabled(!hasSpace)
-                .help(hasSpace ? "Open Chromium’s language settings for this Profile." : "Set this Profile on a Space first.")
+                .help(hasSpace ? L10n.tr("Open Chromium’s language settings for this Profile.") : L10n.tr("Set this Profile on a Space first."))
         }
     }
 
@@ -271,14 +271,14 @@ struct ProfilesPane: View {
             set: { SpellCheckSetting.set($0, profilePath: path); spellCheckChanges += 1 })
         return SettingsCardRow {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Check spelling while typing").font(.system(size: 13))
-                Text("Underlines misspelled words in text fields, in the website languages above.")
+                Text(L10n.tr("Check spelling while typing")).font(.system(size: 13))
+                Text(L10n.tr("Underlines misspelled words in text fields, in the website languages above."))
                     .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         } trailing: {
-            Toggle("Check spelling while typing", isOn: on).settingsSwitch().labelsHidden()
+            Toggle(L10n.tr("Check spelling while typing"), isOn: on).settingsSwitch().labelsHidden()
                 .disabled(!hasSpace)
-                .help(hasSpace ? "" : "Set this Profile on a Space first.")
+                .help(hasSpace ? "" : L10n.tr("Set this Profile on a Space first."))
         }
     }
 
@@ -296,9 +296,9 @@ struct ProfilesPane: View {
 
     private func rename(_ id: UUID?) {
         guard let window = AppDialog.parentWindow else { return }
-        let dialog = AppDialog(title: "Rename your Profile",
-                               message: "This won’t affect the names of any of the Spaces associated with this Profile.",
-                               actions: [DialogAction("Save"), .cancel], input: store.profileName(id), placeholder: "Profile name", requiresInput: true,
+        let dialog = AppDialog(title: L10n.tr("Rename your Profile"),
+                               message: L10n.tr("This won’t affect the names of any of the Spaces associated with this Profile."),
+                               actions: [DialogAction(L10n.tr("Save")), .cancel], input: store.profileName(id), placeholder: L10n.tr("Profile name"), requiresInput: true,
                                icon: .none, width: 496, buttonSpacing: 30, buttonOutset: 0)
         dialog.present(over: window) { response in
             guard response == .alertFirstButtonReturn, let name = dialog.input else { return }
@@ -308,9 +308,9 @@ struct ProfilesPane: View {
 
     private func delete(_ profile: BrowserProfile) {
         guard let window = AppDialog.parentWindow else { return }
-        let dialog = AppDialog(title: "Delete “\(profile.name)”?",
-                               message: "Deleting this Profile will permanently remove any cookies, history, preferences, and logins that belong to it.",
-                               actions: [DialogAction("Delete Profile", role: .destructive), .cancel])
+        let dialog = AppDialog(title: L10n.tr("Delete “\(profile.name)”?"),
+                               message: L10n.tr("Deleting this Profile will permanently remove any cookies, history, preferences, and logins that belong to it."),
+                               actions: [DialogAction(L10n.tr("Delete Profile"), role: .destructive), .cancel])
         dialog.present(over: window) { response in
             if response == .alertFirstButtonReturn { store.deleteProfile(profile.id) }
         }

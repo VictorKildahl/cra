@@ -91,7 +91,7 @@ public struct AutoArchiveNotice: Equatable, Sendable {
 
     /// Arc's words; one tab is "1 tab", where Arc's single format says "1 tabs".
     public static func text(count: Int) -> String {
-        count == 1 ? "Auto archived 1 tab" : "Auto archived \(count) tabs"
+        count == 1 ? L10n.tr("Auto archived 1 tab") : L10n.tr("Auto archived \(count) tabs")
     }
 
     /// A pass archived `count` tabs. With the toast switched off (`AppSettings.autoArchiveToast`, #1422) nothing is counted.

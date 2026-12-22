@@ -138,7 +138,7 @@ feature	location permission	scenarios page-permission-prompts	navigator.geolocat
 feature	camera and microphone permission	scenarios permission-doubled-request,permission-element-system-denied	getUserMedia, <permission> element
 feature	MIDI permission	scenarios permission-card	navigator.requestMIDIAccess
 feature	window management permission	scenarios page-permission-prompts	window.getScreenDetails
-feature	permission waits for its tab	scenarios permission-waits-for-its-tab	a background tab's request
+feature	permission waits for its tab	scenarios permission-waits-for-its-tab,peek-permission-card	a background tab's request
 feature	HTTP sign-in	scenarios page-dialog-sign-in,page-dialog-sign-in-tab-closed	a page behind HTTP Basic, Digest or NTLM
 feature	password save	scenarios page-save-password	"Save password?" after a sign-in form
 feature	select menu	scenarios page-pickers	<select>
@@ -163,7 +163,7 @@ feature	share picker	scenarios page-share-picker	navigator.share
 feature	Cast dialog	scenarios page-cast-dialog,tab-menu-cast	View ▸ Cast…, the page menu's Cast…, a sidebar tab's Cast… and PresentationRequest.start(): Chrome's Cast dialog, on the page's top edge as in Arc
 feature	FedCM sign-in	scenarios fedcm-sign-in-dialog,host-paints-active	navigator.credentials.get({identity})
 feature	external app link	scenarios external-app-links,app-link-blank-window,app-link-first-load-redirect	mailto:, zoommtg: and other apps' links
-feature	downloads	scenarios download-actions,download-history-quiet,download-stuck-bin,download-arrow-off-primary,download-erased-by-extension	a link that downloads, <a download>
+feature	downloads	scenarios download-actions,save-image-as-asks,download-history-quiet,download-stuck-bin,download-arrow-off-primary,download-erased-by-extension	a link that downloads, <a download>
 feature	translate	scenarios translate	a page in another language
 feature	infobars	scenarios debugger-infobar	Chrome's bars over a page
 feature	extension dialogs	scenarios extension-popup-shown,extension-window-focus	an extension's popup and windows
@@ -174,3 +174,4 @@ feature	full screen and pointer notices	scenarios page-fullscreen-keyboard-lock,
 feature	file drop	scenarios extension-crx-drop,page-file-drop	a file from the Finder let go on a page (a .crx on chrome://extensions, a site's drop zone)
 feature	page canvas before the first frame	scenarios page-pre-frame-canvas	a new page, a Peek or a site moving to another process before it draws: Arc's black (websites dark) or white, never Chromium's white or Chrome's grey
 feature	Leave site? on close	scenarios tab-leave-site,tab-leave-site-handoff,peek-leave-site,quit-leave-site,site-saves-on-close	a page with a beforeunload that asks, closed by the user: a tab asks "Leave site?" before it closes and Cancel keeps it, a Peek asks once it has closed and Cancel brings it back, as in Arc; quitting asks and Cancel stops the quit (#944); its beforeunload and unload run either way (#705)
+feature	link between pages	scenarios same-site-link-no-flash,cross-site-link-no-white	a link between pages, same site or another, clicked or followed by a script, with a view transition or without, and Back and Forward: no frame that is neither page (#2332, #2070)

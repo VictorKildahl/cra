@@ -49,7 +49,7 @@ struct GeneralPage: View {
                         TextField("", text: $store.settings.newTabPageAddress, prompt: Text(NewTabPage.chromeNewTab))
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 200)
-                            .accessibilityLabel("New tab web page")
+                            .accessibilityLabel(L10n.tr("New tab web page"))
                     })
                 }
                 .padding(.top, 8)
@@ -61,13 +61,13 @@ struct GeneralPage: View {
             SettingsFeatureCard {
                 SettingsPlainRow("Default browser",
                                  detail: system.isDefaultBrowser
-                                     ? "Links you click in other apps open in Cra."
-                                     : "Links you click in other apps open in \(system.defaultBrowserName ?? "another browser"). Cra works best as your default browser.",
+                                     ? L10n.tr("Links you click in other apps open in Cra.")
+                                     : L10n.tr("Links you click in other apps open in \(system.defaultBrowserName ?? L10n.tr("another browser")). Cra works best as your default browser."),
                                  trailing: {
                     if system.isDefaultBrowser {
-                        Label("Default", systemImage: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(.secondary)
+                        Label(L10n.tr("Default"), systemImage: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(.secondary)
                     } else {
-                        Button(system.isPromptingDefault ? "Confirm in the Dialog…" : "Make Default") {
+                        Button(system.isPromptingDefault ? L10n.tr("Confirm in the Dialog…") : L10n.tr("Make Default")) {
                             Task { await system.makeDefaultBrowser() }
                         }
                         .disabled(system.isPromptingDefault)
@@ -78,13 +78,13 @@ struct GeneralPage: View {
                 // profile's; Profiles sets the others'.
                 SettingsPlainRow("Search engine",
                                  detail: store.profiles.isEmpty
-                                     ? "What the command bar searches with."
-                                     : "What \(store.defaultProfileName ?? "Default") searches with. Profiles sets the rest.",
+                                     ? L10n.tr("What the command bar searches with.")
+                                     : L10n.tr("What \(store.defaultProfileName ?? "Default") searches with. Profiles sets the rest."),
                                  trailing: { SearchEnginePicker(store: store, profileID: nil) })
                 SettingsCardDivider()
                 SettingsPlainRow("Web engine", detail: webEngine == .chromium
-                                     ? "Chromium, with WebKit for protected video like Netflix."
-                                     : "Safari’s engine. Extensions don’t run there.",
+                                     ? L10n.tr("Chromium, with WebKit for protected video like Netflix.")
+                                     : L10n.tr("Safari’s engine. Extensions don’t run there."),
                                  trailing: {
                     WebEngineMenu(engine: Binding(get: { webEngine }, set: { webEngine = $0; PageEngines.setDefaultEngine($0) }))
                         .fixedSize()
@@ -109,7 +109,7 @@ struct GeneralPage: View {
             }
             if let error { SettingsFootnote(error).foregroundStyle(.red) }
         }
-        .onAppear { system.refresh() }
+        .onAppear { system.refreshSoon() }
     }
 }
 
@@ -120,9 +120,17 @@ struct AddressBarTile: View {
     let placement: AddressBarPlacement
     @Binding var selection: AddressBarPlacement
 
+    /// VoiceOver's name for the tile: a whole sentence for each, as a language can't always lower-case one into another.
+    private var spoken: String {
+        switch placement {
+        case .sidebar: L10n.tr("\(placement.title): the address bar at the top of the sidebar")
+        case .toolbar: L10n.tr("\(placement.title): the address bar in a toolbar above the page")
+        }
+    }
+
     var body: some View {
         PictureChoiceTile(group: "Address bar", title: placement.title, detail: placement.detail,
-                          label: "\(placement.title): the address bar \(placement.detail.lowercased())",
+                          label: spoken,
                           selected: selection == placement, choose: { selection = placement }) {
             if placement == .toolbar { SettingsArt.addressBarToolbar } else { SettingsArt.addressBarSidebar }
         }
@@ -136,11 +144,11 @@ private struct NewTabOpensTile: View {
 
     var body: some View {
         let (title, detail, opens): (String, String, String) = switch choice {
-        case .commandBar: ("Command Bar", "Over the page, as in Arc", "the command bar over the page")
-        case .homePage: ("Home Page", "A New Tab with search, as in Dia", "a New Tab with the home page")
-        case .webPage: ("Web Page", "A page or an extension’s", "a new tab with your page")
+        case .commandBar: (L10n.tr("Command Bar"), L10n.tr("Over the page, as in Arc"), L10n.tr("the command bar over the page"))
+        case .homePage: (L10n.tr("Home Page"), L10n.tr("A New Tab with search, as in Dia"), L10n.tr("a New Tab with the home page"))
+        case .webPage: (L10n.tr("Web Page"), L10n.tr("A page or an extension’s"), L10n.tr("a new tab with your page"))
         }
-        PictureChoiceTile(group: "New tab opens", title: title, detail: detail, label: "\(title): ⌘T opens \(opens)",
+        PictureChoiceTile(group: "New tab opens", title: title, detail: detail, label: L10n.tr("\(title): ⌘T opens \(opens)"),
                           selected: selection == choice, choose: { selection = choice }) {
             switch choice {
             case .commandBar: SettingsArt.newTabCommandBar

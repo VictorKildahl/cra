@@ -22,10 +22,10 @@ extension MCPAgentPresence {
 
         public var title: String {
             switch self {
-            case .none: "Face only"
-            case .glow: "Glow around the row"
-            case .tint: "Tinted row"
-            case .spaceFace: "Face on the space"
+            case .none: L10n.tr("Face only")
+            case .glow: L10n.tr("Glow around the row")
+            case .tint: L10n.tr("Tinted row")
+            case .spaceFace: L10n.tr("Face on the space")
             }
         }
 
@@ -143,14 +143,18 @@ extension MCPAgentPresence {
     /// in Work". `agents` are the names of the agents at work there, in any order (each named once, sorted).
     public static func spaceFaceTip(agents: [String], tabs: Int, space: String) -> String {
         let names = Array(Set(agents.filter { !$0.isEmpty })).sorted()
-        let who: String
+        // One whole sentence for each case, so a translation has its own words for each (#2405).
+        let count = L10n.plural("%lld tabs", one: "%lld tab", tabs)
+        let there = !space.isEmpty
         switch names.count {
-        case 0: who = "An agent is"
-        case 1: who = "\(names[0]) is"
-        case 2: who = "\(names[0]) and \(names[1]) are"
-        default: who = names.dropLast().joined(separator: ", ") + " and \(names.last!) are"
+        case 0:
+            return there ? L10n.tr("An agent is working in \(count) in \(space)") : L10n.tr("An agent is working in \(count)")
+        case 1:
+            return there ? L10n.tr("\(names[0]) is working in \(count) in \(space)") : L10n.tr("\(names[0]) is working in \(count)")
+        default:
+            let first = names.dropLast().joined(separator: L10n.tr(", ")), last = names.last!
+            return there ? L10n.tr("\(first) and \(last) are working in \(count) in \(space)")
+                : L10n.tr("\(first) and \(last) are working in \(count)")
         }
-        let place = space.isEmpty ? "" : " in \(space)"
-        return "\(who) working in \(tabs) tab\(tabs == 1 ? "" : "s")\(place)"
     }
 }

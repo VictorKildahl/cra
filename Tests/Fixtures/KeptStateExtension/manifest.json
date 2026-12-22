@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Kept State Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: registers a content script and an alarm and turns on a block list once, when it is installed, as Tampermonkey does with its scripts, and says on each page what is left of them, how often it was installed and whether this launch was a start-up (GitHub #2402).",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAk3uO0BW/7vMhoxGkzxtI8iTfI7dosmF7tWNdfIw4cey44AZJKXbXqxpbKGQYzNE2tpY611kG0EWcA87AvLC0LcFUiHuuO9tprGiQgl9FzJC58KdwsZYjQvl00hqqCj0TGMqyh9gyMGBsEtSEgAcxG8fqFE3/Ge8Fzx6NlWmBWZUVVfu83EKq/9ZcH4OEndbWfxJ/ZR9RgAlpk54vo3uP1o6NnMTp72fKRGTKmLDDfxAHEh0pkpty3KT9XULUPxTISvGPqtdUCdU0J8gQFrk45a0PgxfE20+FoF9CbAYxoJuG1u/Y94jI+gKg3Ub2P1psTw+9dVOFa6RLC20HXkW2gwIDAQAB",
+  "permissions": ["storage", "scripting", "alarms", "declarativeNetRequest"],
+  "declarative_net_request": { "rule_resources": [{ "id": "kept", "enabled": false, "path": "rules.json" }] },
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "worker.js" },
+  "content_scripts": [{ "js": ["state.js"], "matches": ["http://127.0.0.1/*"] }]
+}

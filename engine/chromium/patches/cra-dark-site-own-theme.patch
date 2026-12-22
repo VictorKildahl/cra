@@ -17,43 +17,69 @@
  #include "third_party/blink/renderer/core/css/property_registration.h"
  #include "third_party/blink/renderer/core/css/property_registry.h"
  #include "third_party/blink/renderer/core/css/resolver/media_query_result.h"
-@@ -4343,10 +4346,50 @@
+@@ -92,6 +95,7 @@
+ #include "third_party/blink/renderer/core/dom/scriptable_document_parser.h"
+ #include "third_party/blink/renderer/core/dom/shadow_root.h"
+ #include "third_party/blink/renderer/core/frame/frame_owner.h"
++#include "third_party/blink/renderer/core/frame/local_dom_window.h"
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/frame/settings.h"
+ #include "third_party/blink/renderer/core/frame/viewport_data.h"
+@@ -4343,10 +4347,120 @@
    } else {
      style_recalc_root_.Clear();
    }
 +  UpdateRootPaintsDark();
    UpdateColorSchemeBackground();
    GetStyleResolver().PropagateStyleToViewport();
- }
- 
++}
++
++// Cra (#2109): whether an element paints a background of its own, and a dark
++// one, as the page styled it (force dark changes colours only as they paint).
++static std::optional<bool> CraPaintsDarkBackground(const Element* element) {
++  const ComputedStyle* style = element ? element->GetComputedStyle() : nullptr;
++  if (!style) {
++    return std::nullopt;
++  }
++  const Color color =
++      style->VisitedDependentColor(GetCSSPropertyBackgroundColor());
++  if (color.Alpha() < 0.5f) {
++    return std::nullopt;
++  }
++  const SkColor4f rgb = color.toSkColor4f();
++  return 0.2126f * rgb.fR + 0.7152f * rgb.fG + 0.0722f * rgb.fB < 0.2f;
++}
++
 +void StyleEngine::UpdateRootPaintsDark() {
-+  // Cra (#2109): the page's own background, as the page styled it (force dark
-+  // changes colours only as they paint): the body's when it paints one, as it
-+  // covers most of the page, else the root's.
-+  bool paints_dark = false;
++  // Cra (#2109): the page's own background: the body's when it paints one, as
++  // it covers most of the page, else the root's.
++  bool candidate = false;
 +  const Settings* settings = GetDocument().GetSettings();
 +  if (settings && settings->GetForceDarkModeEnabled() &&
 +      !GetDocument().Printing()) {
-+    auto dark = [](const Element* element) -> std::optional<bool> {
-+      const ComputedStyle* style =
-+          element ? element->GetComputedStyle() : nullptr;
-+      if (!style) {
-+        return std::nullopt;
-+      }
-+      const Color color =
-+          style->VisitedDependentColor(GetCSSPropertyBackgroundColor());
-+      if (color.Alpha() < 0.5f) {
-+        return std::nullopt;
-+      }
-+      const SkColor4f rgb = color.toSkColor4f();
-+      return 0.2126f * rgb.fR + 0.7152f * rgb.fG + 0.0722f * rgb.fB < 0.2f;
-+    };
-+    std::optional<bool> page = dark(GetDocument().body());
++    std::optional<bool> page = CraPaintsDarkBackground(GetDocument().body());
 +    if (!page.has_value()) {
-+      page = dark(GetDocument().documentElement());
++      page = CraPaintsDarkBackground(GetDocument().documentElement());
 +    }
-+    paints_dark = page.value_or(false);
++    candidate = page.value_or(false);
 +  }
++  const bool was_candidate = root_candidate_dark_;
++  root_candidate_dark_ = candidate;
++  if (!candidate) {
++    SetRootPaintsDark(false);
++    return;
++  }
++  // Cra (#2326): a dark body is the page's look only when it is also what
++  // shows. Gmail paints its body rgb(17,17,17) under a light app that covers
++  // it. Taken at once (YouTube's dark theme shows no flash of force dark), then
++  // checked against what covers the page, once laid out.
++  if (!was_candidate) {
++    SetRootPaintsDark(true);
++  }
++  ScheduleRootPaintsDarkCheck();
+ }
+ 
++void StyleEngine::SetRootPaintsDark(bool paints_dark) {
 +  if (paints_dark == root_paints_dark_) {
 +    return;
 +  }
@@ -65,10 +91,62 @@
 +                                     WrapWeakPersistent(this)));
 +}
 +
++void StyleEngine::ScheduleRootPaintsDarkCheck() {
++  if (root_check_pending_) {
++    return;
++  }
++  root_check_pending_ = true;
++  // At most four checks a second, however often the page restyles.
++  const base::TimeDelta delay =
++      std::max(base::TimeDelta(), last_root_check_ + base::Milliseconds(250) -
++                                      base::TimeTicks::Now());
++  GetDocument()
++      .GetTaskRunner(TaskType::kInternalDefault)
++      ->PostDelayedTask(FROM_HERE,
++                        BindOnce(&StyleEngine::CheckRootPaintsDark,
++                                 WrapWeakPersistent(this)),
++                        delay);
++}
++
++void StyleEngine::CheckRootPaintsDark() {
++  Document& document = GetDocument();
++  LocalDOMWindow* window = document.domWindow();
++  if (!document.IsActive() || !window || !root_candidate_dark_) {
++    root_check_pending_ = false;
++    return;
++  }
++  // Cra (#2326): what shows at five points of the window, the middle and the
++  // middle of each quarter: the nearest element there that paints a background.
++  // The hit tests update style and layout; a restyle meanwhile schedules no
++  // check of its own (one is pending: this one).
++  const double width = window->innerWidth();
++  const double height = window->innerHeight();
++  constexpr std::pair<double, double> kPoints[] = {
++      {0.5, 0.5}, {0.25, 0.25}, {0.75, 0.25}, {0.25, 0.75}, {0.75, 0.75}};
++  int dark = 0;
++  int light = 0;
++  for (const auto& [fx, fy] : kPoints) {
++    for (Element* element = document.ElementFromPoint(width * fx, height * fy);
++         element; element = FlatTreeTraversal::ParentElement(*element)) {
++      if (std::optional<bool> paints = CraPaintsDarkBackground(element)) {
++        ++(*paints ? dark : light);
++        break;
++      }
++    }
++  }
++  last_root_check_ = base::TimeTicks::Now();
++  root_check_pending_ = false;
++  // Nothing there paints a background (not laid out yet): the body's word.
++  if (!root_candidate_dark_ || dark + light == 0) {
++    return;
++  }
++  SetRootPaintsDark(dark > light);
++}
++
  void StyleEngine::ViewportDefiningElementDidChange() {
    // Guarded by if-test in UpdateStyleAndLayoutTree().
    DCHECK(GetDocument().documentElement());
-@@ -4594,7 +4637,8 @@
+@@ -4594,7 +4708,8 @@
    mojom::blink::PreferredContrast old_preferred_contrast = preferred_contrast_;
    preferred_contrast_ = settings->GetPreferredContrast();
    bool old_force_dark_mode_enabled = force_dark_mode_enabled_;
@@ -80,7 +158,15 @@
  
 --- a/third_party/blink/renderer/core/css/style_engine.h
 +++ b/third_party/blink/renderer/core/css/style_engine.h
-@@ -1261,6 +1261,11 @@
+@@ -35,6 +35,7 @@
+ 
+ #include "base/auto_reset.h"
+ #include "base/gtest_prod_util.h"
++#include "base/time/time.h"
+ #include "third_party/blink/public/common/css/forced_colors.h"
+ #include "third_party/blink/public/mojom/css/preferred_color_scheme.mojom-blink-forward.h"
+ #include "third_party/blink/public/mojom/css/preferred_contrast.mojom-blink-forward.h"
+@@ -1261,6 +1262,20 @@
    Color forced_background_color_;
  
    bool force_dark_mode_enabled_{false};
@@ -89,6 +175,15 @@
 +  // theme), so force dark is left off for it, as for color-scheme: dark.
 +  bool root_paints_dark_{false};
 +  void UpdateRootPaintsDark();
++  // Cra (#2326): the body (or root) paints dark, so the page may be dark of its
++  // own; whether it is, is checked against what covers the page (Gmail's light
++  // app over its dark body is not), at most every 250 ms.
++  bool root_candidate_dark_{false};
++  bool root_check_pending_{false};
++  base::TimeTicks last_root_check_;
++  void SetRootPaintsDark(bool paints_dark);
++  void ScheduleRootPaintsDarkCheck();
++  void CheckRootPaintsDark();
  
    friend class NodeTest;
    friend class StyleCascadeTest;

@@ -29,7 +29,7 @@ enum HomeRowMark {
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "New Tab"
+        image.accessibilityDescription = L10n.tr("New Tab")
         return image
     }()
 }

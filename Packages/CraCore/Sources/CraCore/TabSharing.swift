@@ -11,7 +11,7 @@ public enum TabSharing {
     /// The rings' width, on the row and on the card.
     public static let ringWidth: Double = 2
     /// Arc's tooltip on the button.
-    public static let shareInsteadHelp = "Share this tab instead"
+    public static let shareInsteadHelp = L10n.tr("Share this tab instead")
     public static let shareInsteadSymbol = "rectangle.inset.filled.and.person.filled"
 
     /// What a page card's ring shows.

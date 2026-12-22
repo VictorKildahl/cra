@@ -24,7 +24,10 @@ while IFS= read -r name; do
   case " $SAMPLES " in *" $name "*) ;; *) { "$TEST_DIR/perf-tests" "$name" > "$TEST_DIR/$name.log" 2>&1; echo $? > "$TEST_DIR/$name.rc"; } & ;; esac
 done < <("$TEST_DIR/perf-tests" --list)
 for name in $SAMPLES; do
-  printf '%s\n' "${names[@]}" | grep -qx "$name" || { echo "no perf test $name to run one at a time"; exit 1; }
+  # Matched in the shell, not down a pipe: `printf … | grep -q` lost the race under `set -o pipefail` when grep found
+  # the name and left before printf had written the rest, so the pipeline failed on the broken pipe and a perf test
+  # that is listed was reported as missing (two runs of scripts/test.sh, 21 Dec 2026).
+  case " ${names[*]} " in *" $name "*) ;; *) echo "no perf test $name to run one at a time"; exit 1 ;; esac
 done
 ( set +e; for name in $SAMPLES; do "$TEST_DIR/perf-tests" "$name" > "$TEST_DIR/$name.log" 2>&1; echo $? > "$TEST_DIR/$name.rc"; done ) &
 wait

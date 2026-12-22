@@ -292,8 +292,8 @@ struct SettingsRoot: View {
             }
             .buttonStyle(.plain)
             .keyboardShortcut("f", modifiers: .command)
-            .help("Search Settings (⌘F)")
-            .accessibilityLabel("Search Settings")
+            .help(L10n.tr("Search Settings (⌘F)"))
+            .accessibilityLabel(L10n.tr("Search Settings"))
             .padding(.trailing, 8)
         }
         .ignoresSafeArea(.container, edges: .top)
@@ -315,7 +315,7 @@ struct SettingsRoot: View {
         case .newTabs: NewTabsPage()
         case .views: LinksPane()
         case .containers: ContainersPage(actions: actions)
-        case .max: MaxPane()
+        case .max: MaxPane(nav: nav)
         case .agents: AgentsPane(actions: actions)
         case .about: SystemAboutPage(actions: actions)
         case .environment: SystemEnvironmentPage()
@@ -470,7 +470,7 @@ private struct SettingsSearchField: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Search every setting", text: $nav.query)
+            TextField(L10n.tr("Search every setting"), text: $nav.query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .focused($focused)
@@ -481,7 +481,7 @@ private struct SettingsSearchField: View {
             if !nav.query.isEmpty {
                 Button { nav.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Clear")
+                    .accessibilityLabel(L10n.tr("Clear"))
             }
         }
         .padding(.horizontal, 10)
@@ -532,9 +532,9 @@ private struct SettingsSearchResults: View {
         let results = nav.results
         Group {
             if nav.query.trimmingCharacters(in: .whitespaces).isEmpty {
-                hint("Type what you’re looking for: a setting, a switch or a tab.")
+                hint(L10n.tr("Type what you’re looking for: a setting, a switch or a tab."))
             } else if results.isEmpty {
-                hint("No settings match “\(nav.query)”.")
+                hint(L10n.tr("No settings match “\(nav.query)”."))
             } else {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) {
@@ -577,10 +577,10 @@ private struct SettingsSearchRow: View {
                     .foregroundStyle(Color.settingsAccent)
                     .frame(width: 22, height: 18)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.title).font(.system(size: 13))
+                    Text(L10n.lookup(entry.title)).font(.system(size: 13))
                     Text(place).font(.system(size: 11)).foregroundStyle(.secondary)
                     if !entry.detail.isEmpty {
-                        Text(entry.detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
+                        Text(L10n.lookup(entry.detail)).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

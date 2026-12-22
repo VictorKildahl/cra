@@ -1,0 +1,75 @@
+# promise: #2051
+# Settings ▸ Tabs ▸ "Open folders on cards" (#971, #2051): with the gap open between two open groups' cards, Dia 1.62.2
+# keeps the drop between them only in the middle of that room. The 6 pt under the upper card as drawn go into the upper
+# group's end, and a band above the lower card as drawn goes into the lower group at its top, 4 pt for a tab and 6 pt for
+# a group (SidebarDragGap.between, intoAbove, intoBelow). Home, a closed ⌘-click group at the end of the open folder
+# Happy, dragged into the 6 pt between Happy's card and the Tidy Tabs group Tabs below it: the gap opens between the two
+# and stays while the pointer rests, and 5 pt under Happy's card as drawn the drop is Happy's end, Home's own place.
+# Delta, a tab dragged up from below between Tabs and Archive: near the bottom of the gap, in the 4 pt band above
+# Archive's card as drawn, it goes into Archive at its top. Without the bands the whole gap was between. A row step is f
+# of that row at rest, a `gap:<f>` step f of the gap as drawn.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "folderCards": true}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000004"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["E0000000-0000-0000-0000-000000000009"],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000003","F0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000009","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=pinned","savedURL":"http://127.0.0.1:9/?n=pinned","savedTitle":"Pinned"}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","title":"Happy","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002","F0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","title":"Home","children":["E0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"folder":{}},"linkGroup":true},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=lamp","savedTitle":"Lamp"}}}},{"id":"F0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","title":"Tabs","children":["E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=t1","savedTitle":"T1"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"F0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=t2","savedTitle":"T2"}}}},{"id":"F0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","title":"Archive","children":["E0000000-0000-0000-0000-000000000006"],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000004","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=old","savedTitle":"Old"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=delta","savedTitle":"Delta"}}}}]}
+wait 3
+cra://debug?groupRows=rest
+expect-log group rows rest: Pinned d0, Happy d0, Alpha d1, Beta d1, Home d1, Tabs d0 glyph=[^,]+, T1 d1, T2 d1, Archive d0, Old d1, Delta d0$
+# Home into the room between Happy's card and Tabs' card, 8 pt under its row at rest: the gap opens between the two.
+cra://debug?reorder=room&drag=F0000000-0000-0000-0000-000000000002&path=F0000000-0000-0000-0000-000000000002:1.2&hold=0&keep=1
+expect-log reorder room: ticks=[0-9]+ places=insert 1$
+wait 0.5
+cra://debug?dragGap=room
+expect-log drag gap room: gap [0-9]+ d0 after Beta before Tabs moved=.* line=none$
+# The pointer still there, with Happy closed up and Tabs' card slid under it: still between, no flip to Home's place.
+cra://debug?reorder=still&drag=F0000000-0000-0000-0000-000000000002&path=F0000000-0000-0000-0000-000000000002:1.2&hold=0&keep=1
+expect-log reorder still: ticks=[0-9]+ places=insert 1$
+wait 0.5
+cra://debug?dragGap=still
+expect-log drag gap still: gap [0-9]+ d0 after Beta before Tabs moved=.* line=none$
+# On the middle of the gap, Home's own row at rest: it stays between.
+cra://debug?reorder=gapmid&drag=F0000000-0000-0000-0000-000000000002&path=gap:0.5&hold=0&keep=1
+expect-log reorder gapmid: ticks=[0-9]+ places=insert 1$
+wait 0.5
+cra://debug?dragGap=gapmid
+expect-log drag gap gapmid: gap [0-9]+ d0 after Beta before Tabs moved=.* line=none$
+# 5 pt under Happy's card as drawn, in its 6 pt band: Happy's end, which is Home's own place, and Happy is as it was.
+cra://debug?reorder=happyend&drag=F0000000-0000-0000-0000-000000000002&path=gap:0.1&hold=0&keep=1
+expect-log reorder happyend: ticks=[0-9]+ places=none$
+wait 0.5
+cra://debug?dragGap=happyend
+expect-log drag gap happyend: gap [0-9]+ d1 after Beta before Tabs moved=none .*line=none$
+# Back into the room, and let go: Home is between Happy and Tabs, a group in Today.
+cra://debug?reorder=back&drag=F0000000-0000-0000-0000-000000000002&path=F0000000-0000-0000-0000-000000000002:1.2&hold=0&keep=1
+expect-log reorder back: ticks=[0-9]+ places=insert 1$
+wait 0.5
+cra://debug?dragDrop=between
+expect-log drag drop between: insert 1$
+wait 0.5
+cra://debug?groupRows=between
+expect-log group rows between: Pinned d0, Happy d0, Alpha d1, Beta d1, Home d0, Tabs d0 glyph=[^,]+, T1 d1, T2 d1, Archive d0, Old d1, Delta d0$
+# Delta, from below, into the room between Tabs' card and Archive's, 8 pt under T2 at rest: the gap opens between them.
+cra://debug?reorder=below&drag=E0000000-0000-0000-0000-000000000007&path=E0000000-0000-0000-0000-000000000005:1.2&hold=0&keep=1
+expect-log reorder below: ticks=[0-9]+ places=insert 3$
+wait 0.5
+cra://debug?dragGap=below
+expect-log drag gap below: gap [0-9]+ d0 after T2 before Archive moved=Archive\+[0-9]+.* line=none$
+cra://debug?reorder=belowmid&drag=E0000000-0000-0000-0000-000000000007&path=gap:0.5&hold=0&keep=1
+expect-log reorder belowmid: ticks=[0-9]+ places=insert 3$
+wait 0.5
+# Near the bottom of the gap, in Dia's 4 pt band above Archive's card as drawn: into Archive, at its top.
+cra://debug?reorder=band&drag=E0000000-0000-0000-0000-000000000007&path=gap:0.96&hold=0&keep=1
+expect-log reorder band: ticks=[0-9]+ places=into$
+wait 0.5
+cra://debug?dragGap=band
+expect-log drag gap band: gap [0-9]+ d1 after Archive before Old .*line=none$
+# Back into the room, and let go: Delta is between Tabs and Archive.
+cra://debug?reorder=below2&drag=E0000000-0000-0000-0000-000000000007&path=E0000000-0000-0000-0000-000000000005:1.2&hold=0&keep=1
+expect-log reorder below2: ticks=[0-9]+ places=insert 3$
+wait 0.5
+cra://debug?dragDrop=below
+expect-log drag drop below: insert 3$
+wait 0.5
+cra://debug?groupRows=below
+expect-log group rows below: Pinned d0, Happy d0, Alpha d1, Beta d1, Home d0, Tabs d0 glyph=[^,]+, T1 d1, T2 d1, Delta d0, Archive d0, Old d1$
+cra://debug?checkStore=1

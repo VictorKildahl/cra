@@ -150,10 +150,10 @@ public enum PowerSaving: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .off: "Off"
-        case .lowBattery: "At 20% battery"
-        case .onBattery: "On battery"
-        case .always: "Always"
+        case .off: L10n.tr("Off")
+        case .lowBattery: L10n.tr("At 20% battery")
+        case .onBattery: L10n.tr("On battery")
+        case .always: L10n.tr("Always")
         }
     }
 

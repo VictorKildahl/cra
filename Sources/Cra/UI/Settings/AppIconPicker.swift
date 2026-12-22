@@ -23,7 +23,7 @@ struct IconPane: View {
                         SettingsHeader("Icon").padding(.top, 10).padding(.leading, 6)
                         IconTileRow {
                             ForEach(AppIconComposition.markTiles(current: current), id: \.part.id) { tile in
-                                IconTile(name: tile.part.name, label: "\(tile.part.name) mark", image: icons.picture(for: tile.id),
+                                IconTile(name: tile.part.name, label: L10n.tr("\(tile.part.name) mark"), image: icons.picture(for: tile.id),
                                          selected: tile.selected) { icons.pick(mark: tile.part.id) }
                             }
                         }
@@ -31,7 +31,7 @@ struct IconPane: View {
                         SettingsHeader("Background").padding(.top, 10).padding(.leading, 6)
                         IconTileRow {
                             ForEach(AppIconComposition.backgroundTiles(current: current), id: \.part.id) { tile in
-                                IconTile(name: tile.part.name, label: "\(tile.part.name) background", image: icons.picture(for: tile.id),
+                                IconTile(name: tile.part.name, label: L10n.tr("\(tile.part.name) background"), image: icons.picture(for: tile.id),
                                          selected: tile.selected) { icons.pick(background: tile.part.id) }
                             }
                         }
@@ -46,7 +46,7 @@ struct IconPane: View {
             SettingsCard {
                 IconTileRow {
                     ForEach(AppIconManager.readyMade) { option in
-                        IconTile(name: option.name, label: "\(option.name) app icon", image: icons.picture(for: option.id),
+                        IconTile(name: option.name, label: L10n.tr("\(option.name) app icon"), image: icons.picture(for: option.id),
                                  selected: current == option.id) { icons.select(option.id) }
                     }
                 }
@@ -54,13 +54,13 @@ struct IconPane: View {
 
             SettingsHeader("Your own").padding(.top, 14)
             SettingsCard {
-                IconRow(name: "Your own icon", image: icons.customImage, selected: current == AppIconManager.customID) {
+                IconRow(name: L10n.tr("Your own icon"), image: icons.customImage, selected: current == AppIconManager.customID) {
                     if icons.customImage == nil { chooseImage() } else { icons.select(AppIconManager.customID) }
                 } trailing: {
                     if icons.customImage != nil {
-                        Button("Remove") { icons.removeCustom(); error = nil }
+                        Button(L10n.tr("Remove")) { icons.removeCustom(); error = nil }
                     }
-                    Button("Choose Image…") { chooseImage() }
+                    Button(L10n.tr("Choose Image…")) { chooseImage() }
                 }
                 .dropDestination(for: URL.self) { urls, _ in
                     guard let url = urls.first else { return false }
@@ -80,13 +80,13 @@ struct IconPane: View {
             let background = AppIconComposition.backgrounds.first(where: { $0.id == parts.background }) {
             "\(mark.name) mark on \(background.name)"
         } else if current == AppIconManager.customID {
-            "An image of your own"
+            L10n.tr("An image of your own")
         } else {
             "Ready-made"
         }
         return VStack(spacing: 2) {
             IconArt(image: icons.dockLook(for: current), canvas: previewCanvas)
-            Text("CURRENT ICON").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.settingsAccent)
+            Text(L10n.tr("CURRENT ICON")).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.settingsAccent)
             Text(name).font(.system(size: 14, weight: .semibold))
             Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
         }
@@ -96,14 +96,14 @@ struct IconPane: View {
         .padding(.horizontal, 8)
         .frame(width: previewWidth)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Current icon: \(name), \(detail)")
+        .accessibilityLabel(L10n.tr("Current icon: \(name), \(detail)"))
     }
 
     private func chooseImage() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
-        panel.message = "Choose an image for Cra’s icon"
-        panel.prompt = "Use as Icon"
+        panel.message = L10n.tr("Choose an image for Cra’s icon")
+        panel.prompt = L10n.tr("Use as Icon")
         let done: (NSApplication.ModalResponse) -> Void = { response in
             if response == .OK, let url = panel.url { use(url) }
         }
@@ -115,7 +115,7 @@ struct IconPane: View {
             try icons.setCustom(from: url)
             error = nil
         } catch {
-            self.error = "“\(url.lastPathComponent)” isn’t an image Cra can read."
+            self.error = L10n.tr("“\(url.lastPathComponent)” isn’t an image Cra can read.")
         }
     }
 }
@@ -279,7 +279,7 @@ private struct IconRow<Trailing: View>: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(name).font(.system(size: 14, weight: .semibold))
                         if selected {
-                            Text("CURRENT ICON").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.settingsAccent)
+                            Text(L10n.tr("CURRENT ICON")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.settingsAccent)
                         }
                     }
                     .padding(.leading, 8)
@@ -292,7 +292,7 @@ private struct IconRow<Trailing: View>: View {
         }
         .frame(height: tileCanvas + 14)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(name) app icon")
+        .accessibilityLabel(L10n.tr("\(name) app icon"))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
