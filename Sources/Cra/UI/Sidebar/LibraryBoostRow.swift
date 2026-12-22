@@ -4,7 +4,7 @@ import AppKit
 /// the site's icon on a 44 pt light tile with a white rim, the boost's name (14 pt) over its site;
 /// under the pointer a rounded card and a 36 × 24 pt switch 10 pt from the right (on: the theme's
 /// dark shade with a light knob). A boost that's off keeps its row but its tile dims under a
-/// diagonal stroke. Right-click: Rename, Delete; on a Boost built into Cra, Turn Off or Turn On.
+/// diagonal stroke. A click: Boost.libraryOpen. Right-click: Rename, Delete; on a Boost built into Cra, Turn Off or Turn On.
 final class BoostRowCell: NSView, NSTextFieldDelegate {
     private static let tileCorner: CGFloat = 10
     private let card = FlippedView()
@@ -77,7 +77,7 @@ final class BoostRowCell: NSView, NSTextFieldDelegate {
         detail.stringValue = b.host
         detail.textColor = ink.withAlphaComponent(0.5)
         toggle.set(on: b.enabled, tint: tint, knob: knob, ink: ink, sameBoost: sameBoost)
-        setAccessibilityLabel("\(b.name), \(b.host)\(b.enabled ? "" : ", off")")
+        setAccessibilityLabel(b.enabled ? "\(b.name), \(b.host)" : L10n.tr("\(b.name), \(b.host), off"))
         refresh()
         needsLayout = true
     }
@@ -178,6 +178,14 @@ final class BoostRowCell: NSView, NSTextFieldDelegate {
 
     override func mouseEntered(with event: NSEvent) { hovering = true; needsLayout = true }
     override func mouseExited(with event: NSEvent) { hovering = false; needsLayout = true }
+    /// A scenario's click reaches the row in a window behind others, as the switch's does.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { event.map(TestGesture.posted) == true }
+    /// AppKit asks the view that is hit about the first mouse, so only the switch and the rename field are hit themselves.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        if hit.isDescendant(of: toggle) || editor.map(hit.isDescendant(of:)) == true { return hit }
+        return self
+    }
     override func mouseDown(with event: NSEvent) { downAt = event.locationInWindow }
     override func mouseUp(with event: NSEvent) {
         defer { downAt = nil }
@@ -202,7 +210,7 @@ private final class BoostSwitch: NSView {
         knob.shadowOffset = CGSize(width: 0, height: -0.5)
         setAccessibilityElement(true)
         setAccessibilityRole(.checkBox)
-        setAccessibilityLabel("Boost on")
+        setAccessibilityLabel(L10n.tr("Boost on"))
     }
 
     required init?(coder: NSCoder) { fatalError() }

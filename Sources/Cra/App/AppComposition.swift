@@ -13,10 +13,10 @@ final class AppComposition {
     let sync: SettingsSyncService
     private var periodic: [ScheduledWork] = []
 
-    init(clock: Scheduler? = nil, flags: FeatureFlags = .current) {
+    init(clock: Scheduler? = nil, flags: FeatureFlags = .current, deferSecondaryLoad: Bool = false) {
         self.clock = clock ?? LiveScheduler.shared
         self.flags = flags
-        store = SidebarStore(clock: self.clock)
+        store = SidebarStore(clock: self.clock, deferSecondaryLoad: deferSecondaryLoad)
         sync = SettingsSyncService(store: store, clock: self.clock)
     }
 

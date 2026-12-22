@@ -161,6 +161,8 @@ struct SharedExtensionsTests {
                 "a folder of Cra's that loads everywhere")
         #expect(shares.profilesLine(id: bitwarden, installedIn: ["Default"], allProfiles: ["Default"], names: names) == "In Personal",
                 "one profile is named, not 'every'")
+        #expect(shares.profilesLine(id: bitwarden, installedIn: Set(all), allProfiles: all + ["Other"], names: names)
+                == "In Personal, Work and Hobbies")
         shares.share(ublock)
         #expect(shares.profilesLine(id: ublock, installedIn: Set(all), allProfiles: all, names: names) == "Shared with every profile")
         #expect(shares.profilesLine(id: ublock, installedIn: ["Default"], allProfiles: all, names: names)

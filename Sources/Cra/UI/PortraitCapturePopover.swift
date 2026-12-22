@@ -15,12 +15,71 @@ final class PortraitCapturePopover: NSObject, NSPopoverDelegate {
         /// The site's colour (the toolbar's), for Use Website Color.
         var siteColor: PortraitCapture.RGB?
         /// The desktop picture of the window's screen, when the Mac gives one.
+        var wallpaperURL: URL?
         var wallpaper: NSImage?
     }
 
     private var popover: NSPopover?
     private(set) weak var content: PortraitCaptureView?
     var isShown: Bool { popover?.isShown == true }
+
+    private var hoverTask: Task<Void, Never>?
+    private var previewDeadline: ContinuousClock.Instant?
+    private weak var hoverButton: ToolbarGlyphButton?
+
+    func cancelHover() {
+        hoverTask?.cancel()
+        hoverTask = nil
+        hoverButton = nil
+        previewDeadline = nil
+    }
+
+    /// Prepare the page during the dwell so capture time does not add to the hover delay.
+    func hover(_ button: ToolbarGlyphButton, inside: Bool) {
+        guard inside else {
+            if hoverButton === button {
+                if isShown { checkExit() } else { cancelHover() }
+            }
+            return
+        }
+        guard !isShown, PortraitCapture.opensOnHover(
+            secondsSinceMove: CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .mouseMoved)) else { return }
+        cancelHover()
+        hoverButton = button
+        previewDeadline = .now + .milliseconds(150)
+        hoverTask = Task { [weak button] in
+            try? await Task.sleep(for: .milliseconds(65))
+            guard !Task.isCancelled, let button, Self.takesHover(button.window),
+                  !button.isHiddenOrHasHiddenAncestor, NSEvent.pressedMouseButtons == 0, !isShown else { return }
+            button.action()
+        }
+    }
+
+    /// Cra's window is the one in use. After a click in a Chromium page the page's own window has the keyboard, and the
+    /// browser window is only the main one.
+    static func takesHover(_ window: NSWindow?) -> Bool {
+        guard let window, NSApp.isActive else { return false }
+        return window.isKeyWindow || window.isMainWindow
+    }
+
+    private func checkExit() {
+        hoverTask?.cancel()
+        hoverTask = Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            let point = NSEvent.mouseLocation
+            if let b = hoverButton, let w = b.window, w.convertToScreen(b.convert(b.bounds, to: nil)).contains(point) { return }
+            if content?.window?.frame.contains(point) == true { return }
+            cancelHover()
+            popover?.animates = false
+            popover?.close()
+        }
+    }
+
+    func deadline(for view: NSView?) -> ContinuousClock.Instant? {
+        guard let view, hoverButton === view else { return nil }
+        return previewDeadline
+    }
 
     func show(relativeTo rect: NSRect, of view: NSView, edge: NSRectEdge, source: Source, capture: @escaping (Data, CGSize) -> Void) {
         popover?.performClose(nil)
@@ -33,6 +92,10 @@ final class PortraitCapturePopover: NSObject, NSPopoverDelegate {
         let v = PortraitCaptureView(source: source)
         v.onCapture = { [weak p] in
             let choices = PortraitCaptureChoices.current
+            var source = source
+            if choices.background == .wallpaper, let url = source.wallpaperURL {
+                source.wallpaper = NSImage(contentsOf: url)
+            }
             guard let image = PortraitCaptureRenderer.render(source: source, choices: choices) else { return }
             // Closed at once, not animated: the click is the capture, as in Arc.
             p?.close()
@@ -49,12 +112,28 @@ final class PortraitCapturePopover: NSObject, NSPopoverDelegate {
         p.contentViewController = host
         popover = p
         content = v
+        if hoverButton === view {
+            v.onExit = { [weak self] in self?.checkExit() }
+        }
         p.show(relativeTo: rect, of: view, preferredEdge: edge)
     }
 
     func close() { popover?.performClose(nil) }
 
+    // AppKit sends the outside click to the transient popover before its anchor.
+    // Keep the preview for that first click, then let the next one dismiss it (#1295).
+    func popoverShouldClose(_ popover: NSPopover) -> Bool {
+        guard NSApp.currentEvent?.type == .leftMouseDown, let button = hoverButton,
+              let window = button.window,
+              window.convertToScreen(button.convert(button.bounds, to: nil)).contains(NSEvent.mouseLocation) else { return true }
+        cancelHover()
+        content?.onExit = nil
+        return false
+    }
+
     func popoverDidClose(_ notification: Notification) {
+        guard notification.object as? NSPopover === popover else { return }
+        cancelHover()
         popover = nil
         content = nil
     }
@@ -108,7 +187,7 @@ enum PortraitCaptureRenderer {
     /// "Captured with Cra": Cra's mark and the words, white, in Arc's 254 × 32 shape (ArcCaptureWatermark).
     static let watermark: NSImage = {
         let font = NSFont.systemFont(ofSize: 22, weight: .semibold)
-        let text = NSAttributedString(string: "Captured with Cra", attributes: [.font: font, .foregroundColor: NSColor.black])
+        let text = NSAttributedString(string: L10n.tr("Captured with Cra"), attributes: [.font: font, .foregroundColor: NSColor.black])
         let textSize = text.size()
         let size = NSSize(width: (40 + textSize.width + 1).rounded(.up), height: 32)
         return NSImage(size: size, flipped: false) { rect in
@@ -201,18 +280,51 @@ enum PortraitCaptureRenderer {
 /// The popover's content: one view that draws Arc's controls and answers clicks on them.
 @MainActor
 final class PortraitCaptureView: NSView {
+    var onExit: (() -> Void)? {
+        didSet {
+            guard onExit != nil else { return }
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited], owner: self))
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) { onExit?() }
+
     typealias Source = PortraitCapturePopover.Source
     private typealias L = PortraitCapture.Popover
-    let source: Source
+    private(set) var source: Source
     var onCapture: () -> Void = {}
-    private var buttonDown = false
+    private lazy var captureButton = SiteActionButton(title: L10n.tr("Capture in Portrait Mode"),
+                                                      colors: SiteControlCenterColors(dark: SystemAppearance.shared.isDark)) { [weak self] in
+        self?.onCapture()
+    }
+    private let watermark = PortraitWatermarkButton(frame: L.watermarkSwitch)
     private var dragging = false
 
     init(source: Source) {
         self.source = source
         super.init(frame: NSRect(origin: .zero, size: L.size))
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Capture in Portrait Mode")
+        setAccessibilityLabel(L10n.tr("Capture in Portrait Mode"))
+        captureButton.frame = L.button
+        addSubview(captureButton)
+        watermark.onClick = { [weak self] in self?.choices.hidesWatermark.toggle() }
+        addSubview(watermark)
+        updateWatermark()
+        // A desktop picture can be 6K. Decode only a preview off the main thread.
+        if let url = source.wallpaperURL {
+            let pixels = Int(L.preview.width * 2)
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let options = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                               kCGImageSourceThumbnailMaxPixelSize: pixels,
+                               kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+                guard let image = CGImageSourceCreateWithURL(url as CFURL, nil),
+                      let thumbnail = CGImageSourceCreateThumbnailAtIndex(image, 0, options) else { return }
+                DispatchQueue.main.async {
+                    self?.source.wallpaper = NSImage(cgImage: thumbnail, size: .zero)
+                    self?.needsDisplay = true
+                }
+            }
+        }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -222,7 +334,15 @@ final class PortraitCaptureView: NSView {
 
     private var choices: PortraitCapture.Choices {
         get { PortraitCaptureChoices.current }
-        set { PortraitCaptureChoices.current = newValue; needsDisplay = true }
+        set { PortraitCaptureChoices.current = newValue; updateWatermark(); needsDisplay = true }
+    }
+
+    private func updateWatermark() {
+        let c = choices
+        let color = c.background == .website ? source.siteColor : nil
+        let base = PortraitCapture.gradient(for: color ?? PortraitCapture.sliderColor(at: c.colorPosition)).leading
+        let light = c.background != .wallpaper && 0.299 * base.r + 0.587 * base.g + 0.114 * base.b > 0.5
+        watermark.update(hidden: c.hidesWatermark, ink: light ? .black : .white)
     }
 
     private var websiteDot: CGRect { dotRect(x: L.websiteDotX) }
@@ -234,7 +354,6 @@ final class PortraitCaptureView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let c = choices
-        drawButton()
         // The preview: the background with the page in its small frame (no watermark: the switch says it).
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(roundedRect: L.preview, xRadius: L.previewRadius, yRadius: L.previewRadius).addClip()
@@ -242,7 +361,6 @@ final class PortraitCaptureView: NSView {
         PortraitCaptureRenderer.draw(source: source, choices: c, canvas: L.preview, page: page, frameWidth: L.previewFrame, rim: 0.5,
                                      outerRadius: 3.5, pageRadius: 2, watermark: nil)
         NSGraphicsContext.restoreGraphicsState()
-        drawWatermarkSwitch(on: !c.hidesWatermark)
         // The site's colour.
         let site = source.siteColor.map(PortraitCaptureRenderer.color) ?? PortraitCaptureRenderer.color(PortraitCapture.sliderColor(at: c.colorPosition))
         drawDot(at: L.websiteDotX, chosen: c.background == .website) { rect in
@@ -263,49 +381,6 @@ final class PortraitCaptureView: NSView {
                 rect.fill()
             }
             NSGraphicsContext.restoreGraphicsState()
-        }
-    }
-
-    /// Arc's dark button: #272727 to #161616 top to bottom, a 1 pt light top edge, 8 pt corners, 13 pt title.
-    private func drawButton() {
-        let r = L.button
-        let path = NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8)
-        let top = NSColor(white: buttonDown ? 0.11 : 0.153, alpha: 1), bottom = NSColor(white: buttonDown ? 0.06 : 0.086, alpha: 1)
-        NSGradient(starting: top, ending: bottom)?.draw(in: path, angle: 90)
-        NSGraphicsContext.saveGraphicsState()
-        path.addClip()
-        NSColor(white: 1, alpha: 0.22).setFill()
-        CGRect(x: r.minX, y: r.minY, width: r.width, height: 1).fill()
-        NSGraphicsContext.restoreGraphicsState()
-        let title = NSAttributedString(string: "Capture in Portrait Mode", attributes: [
-            .font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor(white: 1, alpha: 0.85),
-        ])
-        let s = title.size()
-        title.draw(at: NSPoint(x: r.midX - s.width / 2, y: r.midY - s.height / 2))
-    }
-
-    private func drawWatermarkSwitch(on: Bool) {
-        let r = L.watermarkSwitch
-        NSColor(white: 1, alpha: 0.14).setFill()
-        NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8).fill()
-        let glyph = r.insetBy(dx: 6, dy: 6)
-        if let url = Bundle.main.url(forResource: "cra-mark-mono", withExtension: "png", subdirectory: "brand"), let mark = NSImage(contentsOf: url) {
-            let white = NSImage(size: glyph.size, flipped: false) { rect in
-                mark.draw(in: rect)
-                NSColor.white.set()
-                rect.fill(using: .sourceAtop)
-                return true
-            }
-            white.draw(in: glyph, from: .zero, operation: .sourceOver, fraction: 0.85, respectFlipped: true, hints: nil)
-        }
-        if !on {
-            NSColor(white: 1, alpha: 0.85).setStroke()
-            let slash = NSBezierPath()
-            slash.move(to: CGPoint(x: glyph.maxX - 1, y: glyph.minY + 1))
-            slash.line(to: CGPoint(x: glyph.minX + 1, y: glyph.maxY - 1))
-            slash.lineWidth = 1.5
-            slash.lineCapStyle = .round
-            slash.stroke()
         }
     }
 
@@ -344,14 +419,9 @@ final class PortraitCaptureView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
-        if L.button.contains(p) {
-            buttonDown = true
-            needsDisplay = true
-        } else if sliderHit.contains(p) {
+        if sliderHit.contains(p) {
             dragging = true
             pickColor(at: p.x)
-        } else if L.watermarkSwitch.contains(p) {
-            choices.hidesWatermark.toggle()
         } else if websiteDot.contains(p) {
             choices.background = .website
         } else if wallpaperDot.contains(p), source.wallpaper != nil {
@@ -362,16 +432,10 @@ final class PortraitCaptureView: NSView {
     override func mouseDragged(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         if dragging { pickColor(at: p.x) }
-        else if buttonDown != L.button.contains(p) { buttonDown.toggle(); needsDisplay = true }
     }
 
     override func mouseUp(with event: NSEvent) {
-        let p = convert(event.locationInWindow, from: nil)
         dragging = false
-        guard buttonDown else { return }
-        buttonDown = false
-        needsDisplay = true
-        if L.button.contains(p) { onCapture() }
     }
 
     private func pickColor(at x: CGFloat) {
@@ -398,17 +462,72 @@ final class PortraitCaptureView: NSView {
     // MARK: Accessibility: Arc's buttons, pressable.
 
     /// Kept on the view: AppKit asks the same elements again and again.
-    private lazy var axButtons: [PortraitCaptureAXButton] = [
-        PortraitCaptureAXButton(view: self, rect: L.button, label: { "Capture in Portrait Mode" }) { [weak self] in self?.onCapture() },
-        PortraitCaptureAXButton(view: self, rect: L.watermarkSwitch, label: { [weak self] in
-            self?.choices.hidesWatermark == true ? "Show Watermark" : "Hide Watermark"
-        }) { [weak self] in _ = self?.pick("watermark") },
+    private lazy var axButtons: [Any] = [
+        captureButton,
+        watermark,
         PortraitCaptureAXButton(view: self, rect: websiteDot, label: { "Use Website Color" }) { [weak self] in _ = self?.pick("website") },
         PortraitCaptureAXButton(view: self, rect: wallpaperDot, label: { "Use Desktop Wallpaper" }) { [weak self] in _ = self?.pick("wallpaper") },
     ]
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityChildren() -> [Any]? { axButtons }
+}
+
+private final class PortraitWatermarkButton: SiteHoverView {
+    private lazy var tip = ArcTooltipAnchorView.attach(to: self, help: "")
+    private var slashed = false
+    private var ink = NSColor.white
+    private let mark = Bundle.main.url(forResource: "cra-mark-mono", withExtension: "png", subdirectory: "brand").flatMap { NSImage(contentsOf: $0) }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        alphaValue = 0.5
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func update(hidden: Bool, ink: NSColor) {
+        if hidden != slashed { tip.withdrawTip() }
+        slashed = hidden
+        self.ink = ink
+        tip.text = hidden ? L10n.tr("Show Watermark") : L10n.tr("Hide Watermark")
+        setAccessibilityLabel(tip.text)
+        needsDisplay = true
+    }
+
+    override func refresh() {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = ReduceMotion.isOn ? 0 : SiteHoverView.fadeDuration
+            animator().alphaValue = hovered ? 1 : 0.5
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let r = bounds
+        ink.withAlphaComponent(0.28).setFill()
+        NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8).fill()
+        let glyph = r.insetBy(dx: 6, dy: 6)
+        if let mark {
+            let tinted = NSImage(size: glyph.size, flipped: false) { [ink] rect in
+                mark.draw(in: rect)
+                ink.set()
+                rect.fill(using: .sourceAtop)
+                return true
+            }
+            tinted.draw(in: glyph, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        if slashed {
+            ink.setStroke()
+            let slash = NSBezierPath()
+            slash.move(to: CGPoint(x: glyph.maxX - 1, y: glyph.minY + 1))
+            slash.line(to: CGPoint(x: glyph.minX + 1, y: glyph.maxY - 1))
+            slash.lineWidth = 1.5
+            slash.lineCapStyle = .round
+            slash.stroke()
+        }
+    }
 }
 
 private final class PortraitCaptureAXButton: NSAccessibilityElement {

@@ -75,9 +75,7 @@ cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=pg
 expect-log Cra cdp Runtime.evaluate .*"value":"placed pg1"
 cra://debug?clickAt=760,400&mods=655360
 expect-log n=pg1 HTTP
-wait 1
-cra://debug?todayOrder=pinned&section=pinned
-expect-log today order pinned: Work\{\S+n=pinned , \S+n=pg1\}$
+until-log cra://debug?todayOrder=pinned&section=pinned today order pinned: Work\{\S+n=pinned , \S+n=pg1\}$
 cra://debug?todayOrder=pinnedToday
 expect-log today order pinnedToday: Reading\{\S+n=g2 , \S+n=page , \S+n=second , \S+n=g1\} \| \S+n=loose$
 cra://debug?selectedTab=pinned
@@ -116,9 +114,7 @@ cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=s1
 expect-log Cra cdp Runtime.evaluate .*"value":"placed s1"
 cra://debug?clickAt=760,400&mods=131072
 expect-log n=s1 HTTP
-wait 1
-cra://debug?peeks=shift
-expect-log Cra peeks shift: .*shown \S+n=s1
+until-log cra://debug?peeks=shift Cra peeks shift: .*shown \S+n=s1
 cra://debug?todayOrder=shift
 expect-log today order shift: Reading\{\S+n=g2 , \S+n=page , \S+n=second , \S+n=g1\} \| \S+n=loose$
 cra://debug?peekClose=shift&attempt=escape
@@ -131,8 +127,6 @@ cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=of
 expect-log Cra cdp Runtime.evaluate .*"value":"placed off1"
 cra://debug?clickAt=760,400&mods=655360
 expect-log n=off1 HTTP
-wait 1
-cra://debug?peeks=off
-expect-log Cra peeks off: .*shown \S+n=off1
+until-log cra://debug?peeks=off Cra peeks off: .*shown \S+n=off1
 cra://debug?todayOrder=off
 expect-log today order off: Reading\{\S+n=g2 , \S+n=page , \S+n=second , \S+n=g1\} \| \S+n=loose$

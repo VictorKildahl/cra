@@ -11,7 +11,7 @@ extension GroupColor {
     }
 
     /// What VoiceOver reads for its swatch: Dia's color by name, a custom one as its hex.
-    var accessibilityName: String { isCustom ? "Custom color \(rawValue)" : rawValue.capitalized }
+    var accessibilityName: String { isCustom ? L10n.tr("Custom color \(rawValue)") : rawValue.capitalized }
 }
 
 /// One color's swatch: Dia's at the top of a group's menu (GroupColorSwatches), or a custom color's under Recent in the
@@ -61,7 +61,7 @@ final class GroupColorSwatch: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(color.accessibilityName)
-        if removes { setAccessibilityHelp("Removes the group's color") }
+        if removes { setAccessibilityHelp(L10n.tr("Removes the group's color")) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -220,9 +220,9 @@ final class GroupColorRingButton: NSView {
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel("Custom Color…")
+        setAccessibilityLabel(L10n.tr("Custom Color…"))
         setAccessibilitySelected(custom != nil)
-        if removes { setAccessibilityHelp("Removes the group's color") }
+        if removes { setAccessibilityHelp(L10n.tr("Removes the group's color")) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -316,7 +316,7 @@ final class GroupColorSwatches: NSView {
         addSubview(ringButton)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Color")
+        setAccessibilityLabel(L10n.tr("Color"))
     }
 
     required init?(coder: NSCoder) { fatalError() }

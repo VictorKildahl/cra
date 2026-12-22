@@ -32,6 +32,7 @@ extension BrowserManager: AskOnPagePageSource {
 
     /// Resolve actual document type before enabling Ask, without reading any body/title/input text.
     func refreshAskOnPageDocument() {
+        if let rt = visibleRuntime, rt.browser.isLoading { rt.askOnPageAwaitsLoad = true }
         guard let rt = visibleRuntime, !rt.browser.isLoading, let context = findPageContext(),
               AskOnPagePolicy.canAsk(page: URL(string: context.url), incognito: context.incognito, documentKind: .unknown) else {
             invalidateAskOnPageDocument()

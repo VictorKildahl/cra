@@ -16,18 +16,18 @@ public enum ShortcutPriority: String, CaseIterable, Codable, Hashable, Sendable 
     /// The pop-up's item: Arc's names, with Cra for Arc.
     public var title: String {
         switch self {
-        case .preferCra: "Prefer Cra"
-        case .useBoth: "Use Both"
-        case .preferWebsites: "Prefer Websites"
+        case .preferCra: L10n.tr("Prefer Cra")
+        case .useBoth: L10n.tr("Use Both")
+        case .preferWebsites: L10n.tr("Prefer Websites")
         }
     }
 
     /// The line under the pop-up: Arc's wording, with Cra for Arc.
     public var subtitle: String {
         switch self {
-        case .preferCra: "When shortcuts conflict, Cra wins."
-        case .useBoth: "Press this shortcut once to use the website’s shortcut. Press it twice to use Cra’s shortcut."
-        case .preferWebsites: "When shortcuts conflict, the website wins."
+        case .preferCra: L10n.tr("When shortcuts conflict, Cra wins.")
+        case .useBoth: L10n.tr("Press this shortcut once to use the website’s shortcut. Press it twice to use Cra’s shortcut.")
+        case .preferWebsites: L10n.tr("When shortcuts conflict, the website wins.")
         }
     }
 
@@ -40,6 +40,14 @@ public enum ShortcutPriority: String, CaseIterable, Codable, Hashable, Sendable 
         case .useBoth: repeatOffered
         case .preferWebsites: false
         }
+    }
+
+    /// Does Cra take a press of `action` typed in DevTools before they see it? Only the shortcut that closes them, also
+    /// with Use Both: DevTools are no website whose shortcut comes first, and ⇧⌘D is their "Restore last dock
+    /// position", so the first press moved them and only the second closed them (#2414). The rest of a Use Both
+    /// shortcut's presses go to DevTools first, as to a page.
+    public func takesBeforeDevTools(_ action: String) -> Bool {
+        self != .preferWebsites && action == "devTools"
     }
 
     /// Each action's priority until the user picks one: Arc's for the actions Arc has (`arcDefaults`, #2135).

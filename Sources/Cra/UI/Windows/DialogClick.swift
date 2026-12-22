@@ -13,12 +13,15 @@ enum DialogClick {
     /// Each target's frame in its window's SwiftUI root, by title.
     static var frames: [String: CGRect] = [:]
 
-    /// Clicks the middle of the target `title` in `window`. False when it has no frame there.
+    /// Clicks the middle of the target `title` in `window`. False when it has no frame there. `title` is the
+    /// English one; a button drawn in another language (#240) is found by its translation.
     @discardableResult
     static func post(_ title: String, in window: NSWindow) -> Bool {
-        guard let frame = frames[title], let root = window.contentView, root.bounds.contains(NSPoint(x: frame.midX, y: frame.midY)) else { return false }
-        let mid = NSPoint(x: frame.midX, y: root.isFlipped ? frame.midY : root.bounds.height - frame.midY)
-        let at = root.convert(mid, to: nil)
+        // SwiftUI's global frames start at the window's top edge, over the title bar strip a panel that is no sheet has
+        // above its content ("Downloads in progress" with no browser window, #2334).
+        guard let frame = frames[title] ?? frames[L10n.lookup(title)] else { return false }
+        let at = NSPoint(x: frame.midX, y: window.frame.height - frame.midY)
+        guard window.contentView?.frame.contains(at) == true else { return false }
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             guard let event = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,

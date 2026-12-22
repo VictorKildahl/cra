@@ -142,6 +142,8 @@ cp "$ICON_OUT/segments-glass.png" "$APP/Contents/Resources/app-icons/segments-gl
 LAYERED_OUT="$(scripts/layered-app-icons.sh)"
 cp -R "$LAYERED_OUT/"*.prefPane "$LAYERED_OUT/"*.png "$APP/Contents/Resources/app-icons/"
 [ -d resources/licenses ] && cp -R resources/licenses "$APP/Contents/Resources/licenses"
+# Cra's own text in other languages (#240): every language's file, shipped or not (shipped.txt says which).
+cp -R resources/l10n "$APP/Contents/Resources/l10n"
 [ -d resources/fonts ] && cp -R resources/fonts "$APP/Contents/Resources/fonts"
 cp -R resources/live-folder-plugins "$APP/Contents/Resources/live-folder-plugins"
 
@@ -206,6 +208,12 @@ for exe in "$APP/Contents/MacOS/$EXE" "$APP/Contents/MacOS/CraPluginHost" \
   [ -e "$exe" ] || continue
   lipo "$exe" -verify_arch "$ARCH" || { echo "$exe has no $ARCH code: $(lipo -archs "$exe")" >&2; exit 1; }
 done
+if [ "$CONFIG" = release ]; then
+  scripts/strip-release-binaries.sh "$STAGE/dSYMs" \
+    --exec "$APP/Contents/MacOS/$EXE" \
+    --exec "$APP/Contents/MacOS/CraPluginHost" \
+    --dylib "$DOCK_TILE/Contents/MacOS/CraDockTile"
+fi
 # Three checks that only read Cra's own binaries, at once; the build fails after all three if any failed.
 CHECK_PIDS=()
 # Cra's own binaries carry the SDK they were built with, so AppKit gives them this macOS's windows (#876).
@@ -428,6 +436,11 @@ if [ -d "$FINAL_APP" ]; then
   mv "$APP/Contents" "$FINAL_APP/Contents"
 else
   mv "$APP" "$FINAL_APP"
+fi
+if [ "$CONFIG" = release ]; then
+  FINAL_DSYMS="$(dirname "$FINAL_APP")/dSYMs"
+  [ ! -d "$FINAL_DSYMS" ] || mv "$FINAL_DSYMS" "$STAGE/old-dSYMs"
+  mv "$STAGE/dSYMs" "$FINAL_DSYMS"
 fi
 # The stage (with the old app, ~450 MB) is deleted in the background: nothing reads it again.
 trap - EXIT

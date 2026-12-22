@@ -17,7 +17,7 @@ public enum BuiltInBoosts {
     /// same stylesheet and script come as a Boost.
     public static let webStore: Boost = {
         var b = Boost(id: UUID(uuidString: "CA000000-B005-4000-8000-000000000001")!, host: "chromewebstore.google.com",
-                      name: "Add to \(productName)")
+                      name: L10n.tr("Add to \(productName)"))
         b.css = (webStoreHidden + [googlesSwitchToChrome]).joined(separator: ",\n") + " { display: none !important; }"
         b.js = webStoreScript
         return b

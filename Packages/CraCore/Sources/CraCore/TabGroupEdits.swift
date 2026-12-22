@@ -13,13 +13,13 @@ public enum TabGroupEdits {
     /// What a menu row calls the container it makes or names: Arc's Folder, and on cards Group, as cards draw every folder
     /// as Dia draws a group (New Group, Move to Group ▸, Export into Group, Share Group…, and the command bar's Show in
     /// Sidebar and Pin to rows of a group).
-    public static func containerName(cards: Bool) -> String { cards ? "Group" : "Folder" }
+    public static func containerName(cards: Bool) -> String { cards ? L10n.tr("Group") : L10n.tr("Folder") }
 
     /// The Share row of a folder's menu, which copies its crabrowser.app link (FolderShareLink, #357): Arc's Share
     /// Folder…, and on cards Share Group…, as New Group in the same menu says Group. Its question and its toast say the
     /// same word (`containerName`).
     public static func shareRow(cards: Bool) -> String {
-        "Share \(containerName(cards: cards))…"
+        L10n.tr("Share \(containerName(cards: cards))…")
     }
 
     /// The commands only cards offer: Settings ▸ Shortcuts and the command bar list them, and their keys run them, while
@@ -86,7 +86,7 @@ public enum TabGroupEdits {
     /// as its ✕ does, and a pinned group, which shows no ✕, has Delete (Dia). Arc's folder menu says what the row does to
     /// the tabs.
     public static func removeRow(belowLine: Bool, cards: Bool) -> String {
-        cards ? (belowLine ? "Close" : "Delete") : "Delete Folder (archives tabs)"
+        cards ? (belowLine ? L10n.tr("Close") : L10n.tr("Delete")) : L10n.tr("Delete Folder (archives tabs)")
     }
 
     /// Whether removing a group writes the record a header's ✕ writes (#1207), so one ⇧⌘T or ⌘Z brings back the whole
@@ -154,6 +154,20 @@ public enum TabGroupEdits {
         return []
     }
 
+    /// The rows New Group with Tab (shortcut or command bar) groups (#2368): with rows picked in the sidebar, every
+    /// pick in sidebar order (a row inside a picked folder going with its folder, as `SidebarRowPicks.acted` does);
+    /// otherwise the open tab alone. A pick no longer listed (its folder closed since) still counts and goes after the
+    /// listed ones (as in `CleanURL.tabsToCopy`), unless a picked folder holds it.
+    public static func targetsForNewGroup(picked: Set<UUID>, order: [UUID], folders: (UUID) -> [UUID], open: UUID?) -> [UUID] {
+        guard !picked.isEmpty else { return open.map { [$0] } ?? [] }
+        let listed = SidebarRowPicks.acted(picked, order: order, folders: folders)
+        let listedSet = Set(listed)
+        let hidden = picked
+            .filter { !listedSet.contains($0) && !folders($0).contains(where: picked.contains) }
+            .sorted { $0.uuidString < $1.uuidString }
+        return listed + hidden
+    }
+
     /// New Group with N Tabs on tabs picked with ⌘/⇧-click (#356), `picks` in sidebar order: a group named "Group N" as
     /// New Group with Tab names one, in the place of the first pick in Today, or of the first pick when no pick is in
     /// Today, so in Pinned when every pick is pinned. Arc's New Folder put a folder at the top of Pinned, because Arc had
@@ -192,7 +206,7 @@ public enum TabGroupEdits {
     /// The name the + menu, the Tabs menu, a space's menu and the command bar give the command `id`, whose name is `name`:
     /// on cards Arc's New Folder is Dia's New Group (`newGroup(inToday:)`). Every other command keeps its name.
     public static func commandName(_ id: String, name: String, cards: Bool) -> String {
-        cards && id == "newFolder" ? "New \(containerName(cards: cards))" : name
+        cards && id == "newFolder" ? L10n.key("New Group") : name
     }
 
     /// New Group where Arc's New Folder is, on cards: the + menu, the Tabs menu, a space's menu and the command bar. An
@@ -459,19 +473,19 @@ public enum TabGroupEdits {
     /// The submenu of a tab's menu that lists the folders of its space (discussion #987; Arc's tab menu has none): Move to
     /// Folder, and on cards Move to Group, as cards draw each folder it lists as a group (`containerName`).
     public static func moveToRow(cards: Bool) -> String {
-        "Move to \(containerName(cards: cards))"
+        L10n.tr("Move to \(containerName(cards: cards))")
     }
 
     /// The last row of that submenu, which makes a folder at the top of Pinned with the tab in it, its name ready to
     /// type: New Folder, and on cards New Group, as New Group in a folder's menu says (`containerName`).
     public static func moveToNewRow(cards: Bool) -> String {
-        "New \(containerName(cards: cards))"
+        L10n.tr("New \(containerName(cards: cards))")
     }
 
     /// The name a new folder gets when none is given, before it is typed over (SidebarStore.createFolder(with:), the
     /// agent's folder_create): Arc's New Folder, and on cards New Group (`containerName`).
     public static func newName(cards: Bool) -> String {
-        "New \(containerName(cards: cards))"
+        L10n.tr("New \(containerName(cards: cards))")
     }
 
     /// Where Arc's New Folder puts its empty folder in a space's Pinned that holds `count` rows (the menu bar's Tabs, the
@@ -485,6 +499,6 @@ public enum TabGroupEdits {
     /// The tooltip of the button on a Tidy Tabs group's header that makes a folder in Pinned from the group: Arc's Create
     /// Folder, and on cards Create Group, as cards draw that folder as a group (`containerName`).
     public static func createFolderHelp(cards: Bool) -> String {
-        "Create \(containerName(cards: cards))"
+        L10n.tr("Create \(containerName(cards: cards))")
     }
 }

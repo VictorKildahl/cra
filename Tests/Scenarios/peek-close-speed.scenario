@@ -2,7 +2,7 @@
 # A Peek closes as fast as Arc's: 0.16 s into the link it came from, measured frame by frame on Arc (#989), whether its
 # Close button, Escape or a click behind it closes it. For a while every close into a link took the eased path a swipe
 # carries on with, 0.27 s with a slow start, and Cra's Peek closed visibly later than Arc's (cipher-neo, #1757). A swipe
-# let go far enough right still eases on from where it left the card.
+# let go far enough right (held past 152 pt, #1826) still eases on from where it left the card.
 budget rss=900 stalls50=40
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
@@ -37,7 +37,7 @@ wait 1.5
 # Swiped away: eased on from where the fingers left it.
 cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('plain').focus();String(!!window.open('${PAGE}?n=swipe'))","userGesture":true}
 wait 1.5
-cra://debug?peekSwipe=away&fingers=right&points=90&lift=0
+cra://debug?peekSwipe=away&fingers=right&points=160&lift=0
 wait 0.5
 cra://debug?peekSwipe=away-lift&points=0&begin=0
 expect-log peek closes .* from the swipe in 0\.27 s$

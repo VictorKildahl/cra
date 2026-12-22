@@ -405,6 +405,8 @@ final class SidebarActions {
     /// The Library in the sidebar: open it on a page, leave it, restore an archived tab from it.
     var showLibrary: (LibraryPage) -> Void = { _ in }
     var closeLibrary: () -> Void = {}
+    /// A click on a Boost's row in Library ▸ Boosts.
+    var openBoost: (Boost) -> Void = { _ in }
     /// The Library's gift button: Share Cra with a Friend, as a sheet on this window.
     var shareCra: () -> Void = {}
     var restoreArchived: (UUID) -> Void = { _ in }
@@ -432,10 +434,14 @@ final class SidebarActions {
     var separatePane: (UUID) -> Void = { _ in }
     /// Split view: put the panes in a layout from the pane's split menu, that pane the big one (Links ▸ "Stack panes in a split").
     var applySplitLayout: (SplitLayoutPreset, UUID) -> Void = { _, _ in }
-    /// Split view: two panes trade places (the pane menu's Swap Panes, a pane dragged onto another; #1417).
+    /// Split view: two panes trade places (the pane menu's Swap Panes; #1417).
     var swapPanes: (UUID, UUID) -> Void = { _, _ in }
-    /// Split view: a pane dragged by its bar is at this screen point; it trades places with the pane there (#1417).
+    /// Split view: a pane dragged by its bar is at this screen point; the split shows how it would land there.
     var movePane: (UUID, NSPoint) -> Void = { _, _ in }
+    /// Split view: a pane's bar began to be dragged.
+    var beginPaneMove: () -> Void = {}
+    /// Split view: that pane was let go, and lands where it shows.
+    var endPaneMove: () -> Void = {}
     /// Split view: pane-level navigation (goBack/goForward/reload by tab).
     var paneNavigate: (UUID, String) -> Void = { _, _ in }
     /// Split view: open the command bar for one pane (edit its URL / fill an empty pane).

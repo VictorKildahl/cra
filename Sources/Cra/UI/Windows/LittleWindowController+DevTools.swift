@@ -55,6 +55,7 @@ extension LittleWindowController {
         devTools.didOpen()
         syncFloatingBar()
         syncDevToolsWindow()
+        BoostEditorController.shared.devToolsChanged()
     }
 
     func browserDidCloseDevTools(_ browser: CraBrowser) {
@@ -62,6 +63,7 @@ extension LittleWindowController {
         clearDevTools()
         layoutPageWindows()
         perform(devTools.didClose())
+        BoostEditorController.shared.devToolsChanged()
     }
 
     /// The docked frontend placed the page (also streamed while its splitter is dragged).
@@ -265,20 +267,6 @@ extension LittleWindowController {
         closeWindow()
     }
 
-    func browser(_ browser: CraBrowser, requestsPermissionForOrigin origin: String, kinds: UInt, completion: @escaping (Bool) -> Void) {
-        // The main window's card, in the page's top left corner as in a Little Arc (#371). A quiet
-        // notification deny here would save a block for the site that its tabs then hit too (#137).
-        let card = PermissionPopover(title: PermissionPrompt.message(origin: origin, kinds: kinds),
-                                     actions: [DialogAction("Allow"), DialogAction("Not Now", role: .cancel)])
-        guard window != nil else { completion(false); return }
-        let page = shell.page
-        permissionCards.append(card)
-        card.present(relativeTo: page.bounds, of: page) { [weak self, weak card] resp in
-            self?.permissionCards.removeAll { $0 === card }
-            completion(resp == .alertFirstButtonReturn)
-        }
-    }
-
     /// Chromium's extension install prompt for this window's page (#998): Cra's sheet over this window, as over a main one.
     func browser(_ browser: CraBrowser, asksExtensionInstall prompt: [String: Any], icon: NSImage?, acceptDelay: TimeInterval,
                  completion: @escaping (Bool) -> Void) -> (() -> Void)? {
@@ -305,6 +293,7 @@ extension LittleWindowController {
         // Leave on "Leave site?", or a page with nothing to ask (#944): the window goes with it below.
         closeQuestion?.pageClosed()
         self.browser = nil
+        dropPermissionRequests(.tabGone)
         clearDevTools()
         if let pendingHandoff = handoff {
             handoff = nil

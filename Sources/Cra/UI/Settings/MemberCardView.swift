@@ -36,7 +36,7 @@ struct SyncPane: View {
             .padding(.bottom, SettingsMetrics.paneBottom)
         }
         .scrollIndicators(.automatic)
-        .onAppear { system.refresh() }
+        .onAppear { system.refreshSoon() }
         .sheet(isPresented: $nav.sharing) { ShareCraSheet() }
     }
 }
@@ -52,16 +52,16 @@ private struct YourDataSection: View {
             SettingsFeatureCard {
                 SettingsPlainRow("Import from another browser",
                                  detail: importDetail,
-                                 trailing: { Button("Import…") { actions.importData() } })
+                                 trailing: { Button(L10n.tr("Import…")) { actions.importData() } })
                 SettingsCardDivider()
                 SettingsPlainRow("Export spaces and pinned tabs",
                                  detail: "Save favorites and pinned tabs as a bookmarks file.",
-                                 trailing: { Button("Export…") { SidebarExport.run(store, in: NSApp.keyWindow) } })
+                                 trailing: { Button(L10n.tr("Export…")) { SidebarExport.run(store, in: NSApp.keyWindow) } })
                 SettingsCardDivider()
                 // Arc 1.176's Export Data (GitHub #1200).
                 SettingsPlainRow("Export spaces and tabs as text",
                                  detail: "Save every space and its tabs as Markdown.",
-                                 trailing: { Button("Export Data") { SidebarExport.runDataExport(store, in: NSApp.keyWindow) } })
+                                 trailing: { Button(L10n.tr("Export Data")) { SidebarExport.runDataExport(store, in: NSApp.keyWindow) } })
             }
         }
     }
@@ -69,8 +69,8 @@ private struct YourDataSection: View {
     private var importDetail: String {
         let names = ImportSource.allCases.filter { !$0.kind.takesExportedFile && $0.isAvailable }.map(\.name)
         return names.isEmpty
-            ? "Bring bookmarks, tabs and passwords from Safari."
-            : "Bring tabs and passwords from \(names.prefix(2).joined(separator: ", ")) and more."
+            ? L10n.tr("Bring bookmarks, tabs and passwords from Safari.")
+            : L10n.tr("Bring tabs and passwords from \(names.prefix(2).joined(separator: ", ")) and more.")
     }
 }
 
@@ -81,9 +81,9 @@ private struct DefaultBrowserBanner: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text("Cra isn’t your default browser.").font(.system(size: 13))
+            Text(L10n.tr("Cra isn’t your default browser.")).font(.system(size: 13))
             Button(action: action) {
-                Label(prompting ? "Confirm in the Dialog…" : "Make Cra your default", systemImage: "heart.fill")
+                Label(prompting ? L10n.tr("Confirm in the Dialog…") : L10n.tr("Make Cra your default"), systemImage: "heart.fill")
                     .font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
                     .padding(.horizontal, 10).frame(height: 24)
                     .background(RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(Color.settingsAccent))
@@ -123,18 +123,18 @@ private struct MemberCardColumn: View {
             HStack(spacing: 34) {
                 if let image = Self.render(card) {
                     ShareLink(item: Image(nsImage: image), message: Text(ShareCra.text),
-                              preview: SharePreview("My Cra card", image: Image(nsImage: image))) {
+                              preview: SharePreview(L10n.tr("My Cra card"), image: Image(nsImage: image))) {
                         Image(systemName: "square.and.arrow.up")
                     }
-                    .help("Share your card")
+                    .help(L10n.tr("Share your card"))
                 }
                 Button { save(card) } label: { Image(systemName: "square.and.arrow.down") }
-                    .help("Save your card as a picture")
+                    .help(L10n.tr("Save your card as a picture"))
                 Button { copy(card) } label: { Image(systemName: copied ? "checkmark" : "doc.on.doc") }
-                    .help("Copy your card")
+                    .help(L10n.tr("Copy your card"))
                 // Discussion #1585: a name of your own for the card, outside the card with the other actions.
                 Button { showingNameEditor = true } label: { Image(systemName: "pencil") }
-                    .help("Edit the name on your card")
+                    .help(L10n.tr("Edit the name on your card"))
                     .popover(isPresented: $showingNameEditor) {
                         MemberNameEditor(name: Binding(get: { store.settings.memberName },
                                                        set: { store.settings.memberName = $0 }),
@@ -189,16 +189,16 @@ private struct MemberNameEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Name on your card").font(.headline)
-            TextField("Full name", text: $draft, prompt: Text(macName))
+            Text(L10n.tr("Name on your card")).font(.headline)
+            TextField(L10n.tr("Full name"), text: $draft, prompt: Text(macName))
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 240)
             HStack {
-                Button("Reset") { name = nil; showing = false }
-                    .help("Use your macOS full name")
+                Button(L10n.tr("Reset")) { name = nil; showing = false }
+                    .help(L10n.tr("Use your macOS full name"))
                 Spacer()
-                Button("Cancel") { showing = false }
-                Button("Done") {
+                Button(L10n.tr("Cancel")) { showing = false }
+                Button(L10n.tr("Done")) {
                     let trimmed = draft.split(whereSeparator: \.isWhitespace).joined(separator: " ")
                     name = trimmed.isEmpty ? nil : trimmed
                     showing = false
@@ -323,7 +323,7 @@ struct MemberCardFace: View {
                 .frame(height: 15)
                 .overlay(RoundedRectangle(cornerRadius: 2).stroke(theme.deep, lineWidth: 1))
                 Spacer(minLength: 4)
-                Text("OPEN\nSOURCE").font(.system(size: 9, weight: .regular, design: .serif))
+                Text(L10n.tr("OPEN\nSOURCE")).font(.system(size: 9, weight: .regular, design: .serif))
                     .multilineTextAlignment(.trailing).lineSpacing(-2)
             }
             .foregroundStyle(theme.deep)
@@ -418,14 +418,14 @@ private struct MemberStamp: View {
             VStack(spacing: 0) {
                 switch stamp {
                 case .early(let year):
-                    Text("EARLY").font(.system(size: 6.5, weight: .heavy))
+                    Text(L10n.tr("EARLY")).font(.system(size: 6.5, weight: .heavy))
                     Text("’\(year % 100)").font(.system(size: 13, weight: .heavy, design: .rounded))
                 case .months(let n):
                     Text("\(n)").font(.system(size: 15, weight: .heavy, design: .rounded))
-                    Text(n == 1 ? "MONTH" : "MONTHS").font(.system(size: 5.5, weight: .heavy))
+                    Text(L10n.plural("MONTHS", n)).font(.system(size: 5.5, weight: .heavy))
                 case .anniversary(let n):
                     Text("\(n)").font(.system(size: 15, weight: .heavy, design: .rounded))
-                    Text(n == 1 ? "YEAR" : "YEARS").font(.system(size: 5.5, weight: .heavy))
+                    Text(L10n.plural("YEARS", n)).font(.system(size: 5.5, weight: .heavy))
                 }
             }
             .foregroundStyle(color)
@@ -528,12 +528,12 @@ private struct ShareCraCard: View {
     var body: some View {
         SettingsCard {
             SettingsCardRow {
-                Text("Share Cra with a Friend").font(.system(size: 13))
+                Text(L10n.tr("Share Cra with a Friend")).font(.system(size: 13))
             } trailing: {
-                Button(action: share) { Label("Share Cra", systemImage: "gift") }
+                Button(action: share) { Label(L10n.tr("Share Cra"), systemImage: "gift") }
             }
             SettingsCardDivider()
-            Text("Cra is free and open source, and it grows by word of mouth. Know someone who’d like it? Send them the link.")
+            Text(L10n.tr("Cra is free and open source, and it grows by word of mouth. Know someone who’d like it? Send them the link."))
                 .font(.system(size: 13)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, SettingsMetrics.cardRowInset)
@@ -567,16 +567,16 @@ struct ShareCraSheet: View {
                 .keyboardShortcut(.cancelAction)
             }
             BrandMark(size: 64).padding(.top, 4)
-            Text("Share Cra\nwith a friend")
+            Text(L10n.tr("Share Cra\nwith a friend"))
                 .font(.system(size: 44, weight: .black, design: .rounded))
                 .multilineTextAlignment(.center).lineSpacing(-6)
                 .foregroundStyle(.white)
                 .padding(.top, 14)
-            Text("Thanks for sharing Cra!").font(.system(size: 15)).foregroundStyle(.white.opacity(0.85))
+            Text(L10n.tr("Thanks for sharing Cra!")).font(.system(size: 15)).foregroundStyle(.white.opacity(0.85))
                 .padding(.top, 14)
             ticket.padding(.top, 26)
             ShareLink(item: URL(string: ShareCra.link)!, message: Text(ShareCra.message)) {
-                Label("Share…", systemImage: "square.and.arrow.up").font(.system(size: 13, weight: .medium))
+                Label(L10n.tr("Share…"), systemImage: "square.and.arrow.up").font(.system(size: 13, weight: .medium))
             }
             .buttonStyle(.plain)
             .foregroundStyle(.white.opacity(0.85))

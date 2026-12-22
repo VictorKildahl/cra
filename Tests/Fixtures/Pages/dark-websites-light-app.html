@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A light app over a dark body</title>
+<!-- #2326: Gmail paints its body dark (rgb(17,17,17)) under its light app, which covers the whole page. -->
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: rgb(17, 17, 17); }
+  #app { position: fixed; inset: 0; background: #fff; color: #202124; font: 16px -apple-system, sans-serif; }
+  #chip { position: absolute; left: 10px; top: 10px; width: 30px; height: 30px; background: rgb(241, 241, 241); }
+</style>
+<body><div id="app"><div id="chip"></div><p style="margin: 80px 60px">Inbox</p></div></body>

@@ -1,4 +1,4 @@
-#153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::defaultsAreArcs  36054bc6039e
+#153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::defaultsAreArcs  d525e47b67bc
 #153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::earlierSwitchIsIgnored  e76746fb1993
 #153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::eightHoursKeepsThemToo  b3da3d8b8221
 #153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::fourHoursKeepsTheTenUsedLast  727fd73ab07f
@@ -7,6 +7,8 @@
 #153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::pressureTakesTheOldestPastTheGrace  44378c844b70
 #153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::recentlyAudibleStays  b6d5f2bd8b83
 #153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::shortTimesCloseTheTenUsedLast  265e87cd7a23
+#153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::theMemorySwitchAndItsLevel  9f23023e00dc
+#153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::theOldSwitchKeepsItsMeaning  aa96cadba919
 #153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::thresholds  7e443a1abcb3
 #153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::unknownTimeFallsBack  57fecfb31c5a
 #153   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::visiblePagesStay  27ed11767d85
@@ -14,3 +16,4 @@
 #153   Tests/BrowserManagerLifecycleTests.swift::pressureSweepCase  b9895c19bf83
 #153   Tests/BrowserManagerLifecycleTests.swift::recentlyAudibleCase  1d3a7c7d2db1
 #153   Tests/BrowserManagerLifecycleTests.swift::shortTimerCase  a9d9c860bc51
+#153   Tests/Scenarios/tab-sleep-critical-memory.scenario  e3cdc8bbd428

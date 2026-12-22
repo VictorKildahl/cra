@@ -34,6 +34,25 @@ extension Easel {
     }
 }
 
+/// An easel without a name. Its file, sidebar row and Library tile say "Untitled Easel"; the title box on the canvas is
+/// empty and shows those words as a placeholder, so typing replaces them.
+extension Easel {
+    /// Whether nobody has named it (the words in English too: a file from before Cra's language was changed).
+    public var isUntitled: Bool { title.isEmpty || title == L10n.tr("Untitled Easel") || title == L10n.key("Untitled Easel") }
+
+    /// What the title box holds.
+    public var typedTitle: String { isUntitled ? "" : title }
+
+    /// The title field in its box `x`…`x + width`. With a name it fills the box and centres the text. Empty, it is as
+    /// wide as the placeholder (`placeholderWidth`, with `inset` on both sides), in the middle of the box, and left-aligned:
+    /// an empty centred field has its caret in the middle of the words, not in front of them.
+    public static func titleField(x: Double, width: Double, placeholderWidth: Double, inset: Double, isEmpty: Bool) -> (x: Double, width: Double) {
+        guard isEmpty else { return (x, width) }
+        let fitted = min(width, placeholderWidth.rounded(.up) + inset * 2)
+        return (x + (width - fitted) / 2, fitted)
+    }
+}
+
 /// What a key that ends a line does while a text box on an Easel is being typed in (#580).
 public enum EaselTextKey: Equatable, Sendable {
     /// A new line in the text.
@@ -58,7 +77,7 @@ public enum EaselTextKey: Equatable, Sendable {
 /// and centred on it from top to bottom.
 extension Easel {
     /// What an empty text box says, as Arc's.
-    public static let textPlaceholder = "Start typing to enter text"
+    public static let textPlaceholder = L10n.tr("Start typing to enter text")
 
     /// A new, empty text box at `p`.
     public static func newText(at p: Point) -> Item {

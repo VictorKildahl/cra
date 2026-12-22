@@ -46,10 +46,10 @@ public enum CaptureMenuLayout {
     public static func sections(easels: [Destination], filter: String = "", maxHeight: CGFloat = .infinity) -> [[Row]] {
         let needle = filter.trimmingCharacters(in: .whitespaces).lowercased()
         func keep(_ rows: [Row]) -> [Row] { needle.isEmpty ? rows : rows.filter { $0.title.lowercased().contains(needle) } }
-        let actions = keep([Row(.copy, "Copy"), Row(.save, "Save..."), Row(.message, "Send via iMessage...")])
-        let again = keep([Row(.edit, "Edit"), Row(.retake, "Retake")])
-        let named = easels.map { Row(.easel($0.id), $0.title.isEmpty ? "Untitled Easel" : $0.title) }
-        let newEasel = keep([Row(.newEasel, "New Easel")])
+        let actions = keep([Row(.copy, L10n.tr("Copy")), Row(.save, L10n.tr("Save...")), Row(.message, L10n.tr("Send via iMessage..."))])
+        let again = keep([Row(.edit, L10n.tr("Edit")), Row(.retake, L10n.tr("Retake"))])
+        let named = easels.map { Row(.easel($0.id), $0.title.isEmpty ? L10n.tr("Untitled Easel") : $0.title) }
+        let newEasel = keep([Row(.newEasel, L10n.tr("New Easel"))])
         var listed = Array(keep(named).prefix(easelLimit))
         func all() -> [[Row]] { [actions, again, newEasel + listed].filter { !$0.isEmpty } }
         while !listed.isEmpty, height(all()) > maxHeight { listed.removeLast() }

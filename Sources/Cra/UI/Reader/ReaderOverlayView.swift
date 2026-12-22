@@ -37,8 +37,8 @@ final class ReaderOverlayView: NSView, WKNavigationDelegate, WKUIDelegate {
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         configuration.websiteDataStore = .nonPersistent()
         web = ReaderWebView(frame: .zero, configuration: configuration)
-        aa = ReaderChromeButton(symbol: "textformat.size", help: "Reader Settings")
-        close = ReaderChromeButton(symbol: "xmark", help: "Hide Reader (⌥⌘R)")
+        aa = ReaderChromeButton(symbol: "textformat.size", help: L10n.tr("Reader Settings"))
+        close = ReaderChromeButton(symbol: "xmark", help: L10n.tr("Hide Reader (⌥⌘R)"))
         super.init(frame: .zero)
         wantsLayer = true
         web.navigationDelegate = self
@@ -62,7 +62,7 @@ final class ReaderOverlayView: NSView, WKNavigationDelegate, WKUIDelegate {
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Reader")
+        setAccessibilityLabel(L10n.tr("Reader"))
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -245,8 +245,8 @@ final class ReaderSettingsController: NSViewController {
         font.target = self
         font.action = #selector(pickFont)
 
-        for (b, symbol, help, action) in [(smaller, "textformat.size.smaller", "Smaller Text", #selector(shrink)),
-                                          (larger, "textformat.size.larger", "Larger Text", #selector(grow))] {
+        for (b, symbol, help, action) in [(smaller, "textformat.size.smaller", L10n.tr("Smaller Text"), #selector(shrink)),
+                                          (larger, "textformat.size.larger", L10n.tr("Larger Text"), #selector(grow))] {
             b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: help)
             b.bezelStyle = .rounded
             b.toolTip = help
@@ -288,7 +288,7 @@ final class ReaderSettingsController: NSViewController {
             stack.spacing = 6
             return stack
         }
-        let stack = NSStackView(views: [row("Font", font), row("Text Size", size), row("Width", width), row("Page", theme)])
+        let stack = NSStackView(views: [row(L10n.tr("Font"), font), row(L10n.tr("Text Size"), size), row(L10n.tr("Width"), width), row(L10n.tr("Page"), theme)])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 14
@@ -303,7 +303,7 @@ final class ReaderSettingsController: NSViewController {
         font.selectedSegment = ReaderSettings.Font.allCases.firstIndex(of: settings.font) ?? 0
         width.selectedSegment = ReaderSettings.Width.allCases.firstIndex(of: settings.width) ?? 1
         theme.selectedSegment = ReaderSettings.Theme.allCases.firstIndex(of: settings.theme) ?? 0
-        sizeLabel.stringValue = "\(Int(settings.shownSize)) pt"
+        sizeLabel.stringValue = L10n.tr("\(Int(settings.shownSize)) pt")
         smaller.isEnabled = settings.canShrink
         larger.isEnabled = settings.canGrow
     }

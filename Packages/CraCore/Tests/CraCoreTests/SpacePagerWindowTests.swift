@@ -63,4 +63,17 @@ struct SpacePagerWindowTests {
         #expect(SpacePagerWindow.crossedRange(count: 5, fromPage: 4.4, toIndex: 4) == 4...4)
         #expect(SpacePagerWindow.crossedRange(count: 5, fromPage: -0.4, toIndex: 0) == 0...0)
     }
+
+    /// A space moved to another place among the spaces slides along the strip at the same size.
+    @Test(.bug("https://github.com/crabrowser/cra/pull/2409"))
+    func aColumnThatOnlyMovesCatchesUpWithoutALayout() {
+        let old = CGRect(x: 0, y: 0, width: 240, height: 600)
+        let moved = old.offsetBy(dx: 240, dy: 0), wider = CGRect(x: 0, y: 0, width: 260, height: 600)
+        #expect(!SpacePagerWindow.laysOut(fresh: false, visible: true, from: old, to: moved))
+        #expect(!SpacePagerWindow.laysOut(fresh: false, visible: true, from: old, to: old))
+        #expect(SpacePagerWindow.laysOut(fresh: false, visible: true, from: old, to: wider))
+        #expect(!SpacePagerWindow.laysOut(fresh: false, visible: false, from: old, to: wider), "a hidden one waits until it shows")
+        #expect(SpacePagerWindow.laysOut(fresh: true, visible: false, from: old, to: old))
+        #expect(!SpacePagerWindow.laysOut(fresh: true, visible: true, from: .zero, to: .zero), "no room yet")
+    }
 }

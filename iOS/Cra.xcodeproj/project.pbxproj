@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		C0A000000000000000000030 /* CraCore in Frameworks */ = {isa = PBXBuildFile; productRef = C0A000000000000000000031 /* CraCore */; };
+		C0A0000000000000000002A1 /* l10n in Resources */ = {isa = PBXBuildFile; fileRef = C0A0000000000000000002A0 /* l10n */; };
+		C0A0000000000000000002A2 /* l10n in Resources */ = {isa = PBXBuildFile; fileRef = C0A0000000000000000002A0 /* l10n */; };
 		C0A000000000000000000052 /* domains.txt in Resources */ = {isa = PBXBuildFile; fileRef = C0A000000000000000000050 /* domains.txt */; };
 		C0A000000000000000000053 /* NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = C0A000000000000000000051 /* NOTICE.txt */; };
 		C0A000000000000000000056 /* filters.txt in Resources */ = {isa = PBXBuildFile; fileRef = C0A000000000000000000055 /* filters.txt */; };
@@ -63,6 +65,7 @@
 		C0A000000000000000000011 /* Cra.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Cra.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0A000000000000000000021 /* CraUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CraUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0A000000000000000000005 /* Support */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Support; sourceTree = "<group>"; };
+		C0A0000000000000000002A0 /* l10n */ = {isa = PBXFileReference; lastKnownFileType = folder; name = l10n; path = ../resources/l10n; sourceTree = "<group>"; };
 		C0A000000000000000000050 /* domains.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = domains.txt; path = ../resources/blocklist/domains.txt; sourceTree = "<group>"; };
 		C0A000000000000000000051 /* NOTICE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = NOTICE.txt; path = ../resources/blocklist/NOTICE.txt; sourceTree = "<group>"; };
 		C0A0000000000000000001F0 /* Ionicons.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = Ionicons.ttf; path = ../resources/fonts/Ionicons.ttf; sourceTree = "<group>"; };
@@ -147,6 +150,7 @@
 		C0A000000000000000000054 /* Blocklist */ = {
 			isa = PBXGroup;
 			children = (
+				C0A0000000000000000002A0 /* l10n */,
 				C0A000000000000000000050 /* domains.txt */,
 				C0A000000000000000000051 /* NOTICE.txt */,
 				C0A000000000000000000055 /* filters.txt */,
@@ -319,6 +323,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C0A0000000000000000002A1 /* l10n in Resources */,
 				C0A000000000000000000052 /* domains.txt in Resources */,
 				C0A000000000000000000053 /* NOTICE.txt in Resources */,
 				C0A000000000000000000056 /* filters.txt in Resources */,
@@ -345,6 +350,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C0A0000000000000000002A2 /* l10n in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -25,7 +25,7 @@ public enum GmailPreview {
     }
 
     /// Arc's line for an inbox with nothing unread.
-    public static let emptyText = "No unread emails, you can exhale!"
+    public static let emptyText = L10n.tr("No unread emails, you can exhale!")
 
     /// The feed for a Gmail favorite's account (u/0 unless the favorite names another).
     public static func feedURL(for favorite: String) -> String? {

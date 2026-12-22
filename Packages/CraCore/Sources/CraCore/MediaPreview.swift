@@ -54,7 +54,7 @@ public enum MediaPreview {
         let f = RelativeDateTimeFormatter()
         f.locale = locale
         f.unitsStyle = .full
-        if now.timeIntervalSince(date) < 60 { return "Just now" }
+        if now.timeIntervalSince(date) < 60 { return L10n.tr("Just now") }
         return f.localizedString(for: min(date, now), relativeTo: now)
     }
 }

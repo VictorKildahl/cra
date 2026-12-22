@@ -1,0 +1,106 @@
+# promise: #2332
+# A link to another page of the same site never shows a frame that is neither page. Cra showed the page's bare
+# background, without its menu or anything else on it, for a frame on about one link in five, sometimes fading out over
+# a quarter of a second (reported from WordPress's admin; Chrome and Dia don't). The page left lends the next one its
+# picture until the next page's own compositor has drawn, but its compositor was emptied as it was hidden, and taking an
+# old page out of the back/forward cache cross-faded the page area (cra-page-compositor.patch, bridge.mm).
+# It came and went, so every kind of link is followed many times, and every frame is read (cra://debug?pageColours=)
+# where a page's content differs from its background: on the dark menu both pages have (20,300: #1D2327, 282F34 on
+# screen), and on the square in the middle, blue on one page and red on the other (507BD0 or a step off, CA564A).
+# Any other colour is a frame that is neither page. How many links fit in a watch depends on how busy the Mac is, so
+# only a few are asked for. A tab's first page waits for the ad filter's rules, seconds on a busy Mac, with nothing in
+# the tab yet, and its first picture can come seconds after it has loaded: each watch starts once the page it leaves
+# from is on screen (until-log).
+budget rss=1100 stalls50=60 perfcpu=1
+pace 0.2
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "websiteAppearance": "light"}
+
+# Links without a view transition, clicked: the next page answers late and waits for its stylesheet.
+cra://open?url=${ORIGIN}/admin-menu.html?page=dashboard
+expect-log GET /admin-menu.html\?page=dashboard
+wait 3
+until-log cra://debug?pageColours=start1&seconds=0.3&at=20,300 Cra page colours start1: 282F34x[0-9]+$
+cra://debug?pageColours=clicked-menu&seconds=7&at=20,300
+cra://debug?pageColours=clicked-middle&seconds=7
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":40,"y":60,"button":"left","buttons":1,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":40,"y":60,"button":"left","buttons":0,"clickCount":1}
+wait 1.5
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":40,"y":95,"button":"left","buttons":1,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":40,"y":95,"button":"left","buttons":0,"clickCount":1}
+wait 1.5
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":40,"y":60,"button":"left","buttons":1,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":40,"y":60,"button":"left","buttons":0,"clickCount":1}
+wait 5
+expect-log GET /admin-menu.html\?page=posts&delay=0.3
+expect-log Cra page colours clicked-menu: 282F34x[0-9]+$
+expect-log Cra page colours clicked-middle: ((507[BC]D0|CA564A)x[0-9]+ ?){2,}$
+
+# Back and Forward between them, the pages kept for it.
+cra://debug?pageColours=back-menu&seconds=8&at=20,300
+cra://debug?pageColours=back-middle&seconds=8
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(history.back(),'back')"}
+wait 1.2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(history.back(),'back')"}
+wait 1.2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(history.forward(),'forward')"}
+wait 1.2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(history.forward(),'forward')"}
+wait 1.2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(history.back(),'back')"}
+wait 4.5
+expect-log Cra page colours back-menu: 282F34x[0-9]+$
+expect-log Cra page colours back-middle: ((507[BC]D0|CA564A)x[0-9]+ ?){2,}$
+
+# The same links followed by the page's own script, with no click on them, more of them than the back/forward cache
+# keeps, so old pages go while the page area is watched.
+cra://open?url=${ORIGIN}/admin-menu.html?page=dashboard%26auto=0.6
+expect-log GET /admin-menu.html\?page=dashboard&auto=0.6
+wait 2
+until-log cra://debug?pageColours=start2&seconds=0.3&at=20,300 Cra page colours start2: 282F34x[0-9]+$
+cra://debug?pageColours=script-menu&seconds=14&at=20,300
+cra://debug?pageColours=script-middle&seconds=14
+wait 15
+expect-log Cra page colours script-menu: 282F34x[0-9]+$
+expect-log Cra page colours script-middle: ((507[BC]D0|CA564A)x[0-9]+ ?){4,}$
+
+# A site that says no-store.
+cra://open?url=${ORIGIN}/admin-menu.html?page=dashboard%26nostore=1%26auto=0.6
+expect-log GET /admin-menu.html\?page=dashboard&nostore=1&auto=0.6
+wait 2
+until-log cra://debug?pageColours=start3&seconds=0.3&at=20,300 Cra page colours start3: 282F34x[0-9]+$
+cra://debug?pageColours=nostore-menu&seconds=9&at=20,300
+cra://debug?pageColours=nostore-middle&seconds=9
+wait 10
+expect-log Cra page colours nostore-menu: 282F34x[0-9]+$
+expect-log Cra page colours nostore-middle: ((507[BC]D0|CA564A)x[0-9]+ ?){3,}$
+
+# Pages that opt into view transitions, as WordPress's admin does: the browser cross-fades the two, so the square goes
+# through the colours between blue and red, but never the light background of either page (F3F3F4, F7F1EC).
+# Watched for long enough that a busy Mac's late answer to a click is still seen; one that never comes is a miss.
+cra://open?url=${ORIGIN}/view-transition.html?page=a%26warm=1
+expect-log GET /view-transition.html\?page=a&warm=1
+wait 2
+until-log cra://debug?pageColours=start4&seconds=0.3&at=20,300 Cra page colours start4: 282F34x[0-9]+$
+cra://debug?pageColours=vt-clicked-menu&seconds=12&at=20,300
+cra://debug?pageColours=vt-clicked-middle&seconds=12
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":300,"button":"left","buttons":1,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":300,"button":"left","buttons":0,"clickCount":1}
+wait 2
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":300,"button":"left","buttons":1,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":300,"button":"left","buttons":0,"clickCount":1}
+wait 11
+expect-log GET /view-transition.html\?page=b&delay=0.3
+expect-log Cra page colours vt-clicked-menu: 282F34x[0-9]+$
+expect-log Cra page colours vt-clicked-middle: 507[BC]D0x[0-9]+ (.* )?CA564Ax[0-9]+
+reject-log Cra page colours vt-clicked-middle: (.* )?[C-F][0-9A-F][C-F][0-9A-F][C-F][0-9A-F]x
+
+cra://open?url=${ORIGIN}/view-transition.html?page=a%26warm=1%26auto=0.8
+expect-log GET /view-transition.html\?page=a&warm=1&auto=0.8
+wait 2
+until-log cra://debug?pageColours=start5&seconds=0.3&at=20,300 Cra page colours start5: 282F34x[0-9]+$
+cra://debug?pageColours=vt-script-menu&seconds=14&at=20,300
+cra://debug?pageColours=vt-script-middle&seconds=14
+wait 15
+expect-log Cra page colours vt-script-menu: 282F34x[0-9]+$
+expect-log Cra page colours vt-script-middle: (.* )?507[BC]D0x[0-9]+ (.* )?CA564Ax[0-9]+ (.* )?507[BC]D0x[0-9]+
+reject-log Cra page colours vt-script-middle: (.* )?[C-F][0-9A-F][C-F][0-9A-F][C-F][0-9A-F]x

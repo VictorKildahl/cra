@@ -193,7 +193,8 @@ extension AppDelegate {
             return true
         }
         // littleShown=<label>: the newest Little Window's "Open in" space, page profile, its address
-        // pill's padlock and text (#330), and how many browser windows are in front of it on screen (#500).
+        // pill's padlock and text (#330), how many browser windows are in front of it on screen (#500) and how many
+        // windows of other apps are over it.
         // littleCommit=<typed>: the newest Little Window's command bar commits its "Switch to"
         // row for what was typed, as ↩ on it does (#316).
         if let typed = dict["littleCommit"] { littleWindows.last?.debugCommit(typed); return true }
@@ -371,6 +372,30 @@ extension AppDelegate {
             let area = shell.contentContainer.convert(shell.contentContainer.bounds, to: nil)
             let onScreen = w.convertPoint(toScreen: NSPoint(x: area.midX, y: area.midY))
             CraLog.note("content empty point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
+            return true
+        }
+        // windowsSideBySide=1: the first two browser windows on the left and right half of the screen, so a click reaches
+        // the one that isn't in use (#2290).
+        if dict["windowsSideBySide"] == "1" {
+            guard mainWindows.count > 1, let visible = main.window?.screen?.visibleFrame else {
+                CraLog.note("windows side by side: needs two"); return true
+            }
+            let half = (visible.width / 2).rounded(.down)
+            for (i, w) in mainWindows.prefix(2).enumerated() {
+                w.window?.setFrame(NSRect(x: visible.minX + CGFloat(i) * half, y: visible.minY, width: half, height: visible.height), display: true)
+            }
+            return true
+        }
+        // elsewherePage=point: the middle of the first page a window shows dimmed because another window has it (#2290):
+        // "elsewhere page point: <x> <y>", top-left screen points.
+        if dict["elsewherePage"] == "point" {
+            guard let (w, card) = mainWindows.lazy.compactMap({ m in m.shell.paneCards.first(where: \.showsElsewhere).flatMap { c in m.window.map { ($0, c) } } }).first,
+                  let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("elsewhere page point: none"); return true
+            }
+            let area = card.webArea.convert(card.webArea.bounds, to: nil)
+            let onScreen = w.convertPoint(toScreen: NSPoint(x: area.midX, y: area.midY))
+            CraLog.note("elsewhere page point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
             return true
         }
         if dict["pageTop"] == "point" {
@@ -863,6 +888,9 @@ extension AppDelegate {
                 // over=<n>: other apps' windows still in front of the browser window and over it. A Little
                 // Window opened from another app left the browser window where it was; it rose over them (#607).
                 shown += " over=" + (main.window.map { String(LittleWindowRaise.othersOver($0.windowNumber, in: info)) } ?? "-")
+                // under=<n>: other apps' windows in front of the Little Window and over it. It opens in front of the
+                // app the link came from.
+                shown += " under=" + (w.window.map { String(LittleWindowRaise.othersOver($0.windowNumber, in: info)) } ?? "-")
             }
             CraLog.note("little shown \(label): windows=\(littleWindows.count) space=\(space) profile=\(profile)\(shown)")
             return true

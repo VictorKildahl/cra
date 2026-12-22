@@ -3,8 +3,7 @@
 # profile's Download location is a folder (the default). Cra saved it straight to Downloads. The right-click goes
 # through Chromium's real menu and the hook picks Save Image As…; the save panel's question is held (no panel on
 # screen) and answered as Cancel, which saves nothing.
-# Needs an engine with #2321's bridge change (round -10): it joins web-features' downloads row with that pin, since
-# scripts/release.sh refuses a build whose web-features scenarios fail.
+# Needs engine -11 or later, the first with #2321's bridge change.
 budget rss=700 stalls50=10
 env CRA_TEST_HOLD_DOWNLOAD_DESTINATION=1
 cra://open?url=${ORIGIN}/copy-image.html

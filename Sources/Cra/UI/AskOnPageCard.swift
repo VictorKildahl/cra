@@ -62,6 +62,9 @@ final class AskOnPageController {
         let host = NSHostingView(rootView: AskOnPageView(state: state, overlay: overlay, controller: self))
         host.autoresizingMask = [.width, .height]
         host.sizingOptions = []
+        // Drawn in the browser window (#1927), the card sits inside the title bar's safe area: ignore it so
+        // SwiftUI's card aligns with MaterialCardView instead of shifting down below its top edge (#2398).
+        host.safeAreaRegions = []
         container.addSubview(host)
         container.wantsLayer = true
         return container
@@ -322,7 +325,7 @@ struct AskOnPageView: View {
                 }
             findControls
             if !state.inConversation {
-                iconButton("xmark", label: "Close") { controller?.onClose() }
+                iconButton("xmark", label: L10n.tr("Close")) { controller?.onClose() }
             }
         }
         .padding(12).padding(.leading, 6)
@@ -336,29 +339,29 @@ struct AskOnPageView: View {
 
     @ViewBuilder private var findControls: some View {
             if !state.inConversation, !overlay.findQuery.isEmpty, let matches = overlay.findMatchCount {
-                let countLabel = matches == 0 ? "No matches" : "\(overlay.findActiveMatch)/\(matches)"
+                let countLabel = matches == 0 ? L10n.tr("No matches") : "\(overlay.findActiveMatch)/\(matches)"
                 Text(countLabel)
                     .font(.system(size: 13, weight: .medium, design: .rounded)).monospacedDigit()
                     .foregroundStyle(.primary.opacity(0.5))
                     .lineLimit(1).truncationMode(.middle)
                     .help(countLabel).accessibilityLabel(countLabel)
                 if matches > 0 {
-                    iconButton("arrow.up", label: "Previous") { controller?.onFind(overlay.findQuery, false) }
-                    iconButton("arrow.down", label: "Next") { controller?.onFind(overlay.findQuery, true) }
+                    iconButton("arrow.up", label: L10n.tr("Previous")) { controller?.onFind(overlay.findQuery, false) }
+                    iconButton("arrow.down", label: L10n.tr("Next")) { controller?.onFind(overlay.findQuery, true) }
                 }
             }
             // Arc shows Ask with the field still empty (the reporter's capture); it asks once there is text.
             if state.canAsk {
                 let ready = AskOnPagePolicy.showsAskButton(query: overlay.findQuery, canAsk: state.canAsk)
                 Button { if ready { controller?.ask(overlay.findQuery) } } label: {
-                    Text("Ask").font(.callout.weight(.semibold)).foregroundStyle(.white)
+                    Text(L10n.tr("Ask")).font(.callout.weight(.semibold)).foregroundStyle(.white)
                         .fixedSize()
                         .padding(.vertical, 5).padding(.horizontal, 12)
                         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(state.tone.button)))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("askOnPageAsk")
-                .accessibilityLabel("Submit")
+                .accessibilityLabel(L10n.tr("Submit"))
             }
     }
 
@@ -380,7 +383,7 @@ struct AskOnPageView: View {
         }
         .buttonStyle(.plain)
         .onHover { closeHovered = $0 }
-        .accessibilityLabel("Close")
+        .accessibilityLabel(L10n.tr("Close"))
     }
 }
 
@@ -452,10 +455,10 @@ private struct AskOnPageMessageView: View {
             if let line = AskOnPagePrompt.fractionLine(message.fractionRead) {
                 Text(line).font(.subheadline.bold()).foregroundStyle(.primary.opacity(0.5))
             } else if message.isPartialPage {
-                Text("This page was long, so I read part of it.").font(.subheadline.bold()).foregroundStyle(.primary.opacity(0.5))
+                Text(L10n.tr("This page was long, so I read part of it.")).font(.subheadline.bold()).foregroundStyle(.primary.opacity(0.5))
             }
             if message.olderMessagesHidden {
-                Text("[Older messages hidden]").font(.subheadline).foregroundStyle(.secondary)
+                Text(L10n.tr("[Older messages hidden]")).font(.subheadline).foregroundStyle(.secondary)
             }
             if let answer = message.answer {
                 ForEach(Array(answer.quotes.enumerated()), id: \.offset) { index, quote in
@@ -476,7 +479,7 @@ private struct AskOnPageMessageView: View {
                     }
                 }
             } else if state.service.isLoading {
-                Text("Loading Content").font(.body).redacted(reason: .placeholder)
+                Text(L10n.tr("Loading Content")).font(.body).redacted(reason: .placeholder)
                     .opacity(reduceMotion ? 1 : (pulse ? 0.4 : 1))
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: pulse)
                     .onAppear { pulse = !reduceMotion }
@@ -526,7 +529,7 @@ private struct AskOnPageQuote: View {
                     if quote.state == .notFound || status == .notFound {
                         HStack(spacing: 4) {
                             Image(systemName: "exclamationmark.triangle.fill")
-                            Text("Quote not found. Make sure it’s accurate!")
+                            Text(L10n.tr("Quote not found. Make sure it’s accurate!"))
                         }
                         .font(.system(size: 11, weight: .bold)).foregroundStyle(.red)
                         .padding(.top, 4)
@@ -534,7 +537,7 @@ private struct AskOnPageQuote: View {
                         Button(action: find) {
                             HStack(spacing: 4) {
                                 if status == .loading { ProgressView().controlSize(.mini) }
-                                Text("Find on Page")
+                                Text(L10n.tr("Find on Page"))
                                 Image(systemName: "arrow.forward").offset(x: hovered && !reduceMotion ? 4 : 0)
                             }
                             .font(.system(size: 11, weight: .bold))

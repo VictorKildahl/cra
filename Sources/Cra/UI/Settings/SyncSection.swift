@@ -16,20 +16,20 @@ struct SyncSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) { content }
             .sheet(isPresented: $showsDetails) { CloudSyncDetailsSheet { showsDetails = false }.environment(sync) }
-            .alert("Use the sidebar from your other Mac?", isPresented: Binding(get: { sync.pendingChoice != nil }, set: { _ in })) {
-                Button("Use That Sidebar") { sync.useRemote() }
-                Button("Replace It with This Mac’s") { sync.useLocal() }
-                Button("Cancel", role: .cancel) { sync.disable() }
+            .alert(L10n.tr("Use the sidebar from your other Mac?"), isPresented: Binding(get: { sync.pendingChoice != nil }, set: { _ in })) {
+                Button(L10n.tr("Use That Sidebar")) { sync.useRemote() }
+                Button(L10n.tr("Replace It with This Mac’s")) { sync.useLocal() }
+                Button(L10n.tr("Cancel"), role: .cancel) { sync.disable() }
             } message: {
-                if let found = sync.pendingChoice { Text(Self.describe(found) + " Using it replaces this Mac’s sidebar, settings and shortcuts, and adds its easels without removing any of this Mac’s.") }
+                if let found = sync.pendingChoice { Text(L10n.tr("\(Self.describe(found)) Using it replaces this Mac’s sidebar, settings and shortcuts, and adds its easels without removing any of this Mac’s.")) }
             }
-            .alert("Import these settings?", isPresented: Binding(get: { importing != nil }, set: { if !$0 { importing = nil } })) {
-                Button("Import") {
-                    if let (url, _) = importing { sync.importBundle(from: url) { notice = $0 ?? "Settings imported." } }
+            .alert(L10n.tr("Import these settings?"), isPresented: Binding(get: { importing != nil }, set: { if !$0 { importing = nil } })) {
+                Button(L10n.tr("Import")) {
+                    if let (url, _) = importing { sync.importBundle(from: url) { notice = $0 ?? L10n.tr("Settings imported.") } }
                 }
-                Button("Cancel", role: .cancel) {}
+                Button(L10n.tr("Cancel"), role: .cancel) {}
             } message: {
-                if let (_, s) = importing { Text(Self.describe(s) + " Importing replaces this Mac’s sidebar, settings and shortcuts, and adds its easels without removing any of this Mac’s.") }
+                if let (_, s) = importing { Text(L10n.tr("\(Self.describe(s)) Importing replaces this Mac’s sidebar, settings and shortcuts, and adds its easels without removing any of this Mac’s.")) }
             }
     }
 
@@ -46,14 +46,14 @@ struct SyncSection: View {
                     .disabled(!sync.iCloudAvailable)
             }) {
                 // macOS doesn't tell apps which Apple Account is signed in; System Settings shows it.
-                Button("iCloud Settings…") { NSWorkspace.shared.open(Self.appleAccountSettings) }
+                Button(L10n.tr("iCloud Settings…")) { NSWorkspace.shared.open(Self.appleAccountSettings) }
             }
             // Per Mac, off by default until CloudKit is the only way (#1670, CloudKitSwitch). Takes effect at once.
             SettingsCardDivider()
             SettingsPlainRow("Sync through CloudKit",
                              detail: "Syncs even with iCloud Drive off.",
                              trailing: {
-                Toggle("Sync through CloudKit", isOn: Binding(get: { sync.cloudKitSwitch.usesCloudKit }, set: { sync.setThroughCloudKit($0) }))
+                Toggle(L10n.tr("Sync through CloudKit"), isOn: Binding(get: { sync.cloudKitSwitch.usesCloudKit }, set: { sync.setThroughCloudKit($0) }))
                     .settingsSwitch().labelsHidden()
                     .disabled(!sync.cloudKitSwitch.canChange)
             }) {
@@ -66,19 +66,19 @@ struct SyncSection: View {
                 SettingsCardDivider()
                 SettingsCardRow {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Sync folder").font(.system(size: 13))
+                        Text(L10n.tr("Sync folder")).font(.system(size: 13))
                         Text((path as NSString).abbreviatingWithTildeInPath)
                             .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     }
                 } trailing: {
-                    Button("Stop Syncing") { sync.disable() }
+                    Button(L10n.tr("Stop Syncing")) { sync.disable() }
                 }
             } else if sync.location == nil {
                 SettingsCardDivider()
                 SettingsCardRow {
-                    Text("Or sync through a folder in Dropbox, OneDrive or a similar service").font(.system(size: 13))
+                    Text(L10n.tr("Or sync through a folder in Dropbox, OneDrive or a similar service")).font(.system(size: 13))
                 } trailing: {
-                    Button("Use a Folder…") { chooseFolder() }
+                    Button(L10n.tr("Use a Folder…")) { chooseFolder() }
                 }
             }
             if sync.location != nil {
@@ -87,25 +87,25 @@ struct SyncSection: View {
                     Text(status).font(.system(size: 13)).foregroundStyle(sync.error == nil ? .secondary : Color.red)
                 } trailing: {
                     if !sync.otherDevices.isEmpty {
-                        Text("Also on " + sync.otherDevices.joined(separator: ", ")).font(.system(size: 13)).foregroundStyle(.secondary)
+                        Text(L10n.tr("Also on \(sync.otherDevices.joined(separator: ", "))")).font(.system(size: 13)).foregroundStyle(.secondary)
                     }
                     // CloudKit: what the rounds did, Copy Report and Fetch Everything Again (#1670).
                     if sync.cloud != nil, sync.location == .iCloud {
-                        Button("Details…") { showsDetails = true }
+                        Button(L10n.tr("Details…")) { showsDetails = true }
                     }
                 }
             }
             SettingsCardDivider()
             SettingsCardRow {
-                Text("Settings file").font(.system(size: 13))
+                Text(L10n.tr("Settings file")).font(.system(size: 13))
             } trailing: {
-                Button("Export…") { exportBundle() }
+                Button(L10n.tr("Export…")) { exportBundle() }
                     .disabled(sync.transferring)
-                Button("Import…") { importBundle() }
+                Button(L10n.tr("Import…")) { importBundle() }
                     .disabled(sync.transferring)
             }
         }
-        SettingsFootnote(notice ?? "Spaces, tabs, settings and shortcuts sync. Logins and history stay on each Mac.")
+        SettingsFootnote(notice ?? L10n.tr("Spaces, tabs, settings and shortcuts sync. Logins and history stay on each Mac."))
     }
 
     static let appleAccountSettings = URL(string: "x-apple.systempreferences:com.apple.systempreferences.AppleIDSettings")!
@@ -117,12 +117,12 @@ struct SyncSection: View {
 
     private var status: String {
         if let error = sync.error { return error }
-        if sync.awaitingDownload { return "Waiting for iCloud to download your other Mac’s sidebar…" }
-        if sync.pendingChoice != nil { return "Waiting for your choice" }
+        if sync.awaitingDownload { return L10n.tr("Waiting for iCloud to download your other Mac’s sidebar…") }
+        if sync.pendingChoice != nil { return L10n.tr("Waiting for your choice") }
         // CloudKit: "Synced" only once every change here is in iCloud (CloudSyncProgress).
         if sync.location == .iCloud, let line = sync.cloudProgress?.line { return line }
-        guard let date = sync.lastSync else { return "Not synced yet" }
-        return "Synced " + Self.relative.localizedString(for: date, relativeTo: Date())
+        guard let date = sync.lastSync else { return L10n.tr("Not synced yet") }
+        return L10n.tr("Synced \(Self.relative.localizedString(for: date, relativeTo: Date()))")
     }
 
     private static let relative: RelativeDateTimeFormatter = {
@@ -133,7 +133,7 @@ struct SyncSection: View {
 
     private static func describe(_ s: SyncBundleSummary) -> String {
         let when = s.writtenAt.formatted(date: .abbreviated, time: .shortened)
-        return "\(s.device) saved \(s.spaces) \(s.spaces == 1 ? "space" : "spaces") and \(s.tabs) \(s.tabs == 1 ? "tab" : "tabs") on \(when)."
+        return L10n.tr("\(s.device) saved \(L10n.plural("%lld spaces", s.spaces)) and \(L10n.plural("%lld tabs", s.tabs)) on \(when).")
     }
 
     private func enableICloud() {
@@ -153,23 +153,23 @@ struct SyncSection: View {
     }
 
     private func chooseFolder() {
-        let panel = folderPanel(prompt: "Sync Here", message: "Choose a folder your Macs share, in Dropbox, OneDrive or a similar service. Cra keeps its files in a “Cra” folder inside it.")
+        let panel = folderPanel(prompt: L10n.tr("Sync Here"), message: L10n.tr("Choose a folder your Macs share, in Dropbox, OneDrive or a similar service. Cra keeps its files in a “Cra” folder inside it."))
         guard panel.runModal() == .OK, let url = panel.url else { return }
         notice = nil
         if case .failed(let reason) = sync.enable(folder: url) { notice = reason }
     }
 
     private func exportBundle() {
-        let panel = folderPanel(prompt: "Export", message: "Choose where to save a “Cra” folder with your sidebar, settings, shortcuts and easels.")
+        let panel = folderPanel(prompt: L10n.tr("Export"), message: L10n.tr("Choose where to save a “Cra” folder with your sidebar, settings, shortcuts and easels."))
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        sync.export(to: url) { notice = $0.map { "Not exported: \($0)" } ?? "Exported to \((url.path as NSString).abbreviatingWithTildeInPath)/Cra." }
+        sync.export(to: url) { notice = $0.map { L10n.tr("Not exported: \($0)") } ?? L10n.tr("Exported to \((url.path as NSString).abbreviatingWithTildeInPath)/Cra.") }
     }
 
     private func importBundle() {
-        let panel = folderPanel(prompt: "Import", message: "Choose the folder that holds the exported “Cra” folder, or that folder itself.")
+        let panel = folderPanel(prompt: L10n.tr("Import"), message: L10n.tr("Choose the folder that holds the exported “Cra” folder, or that folder itself."))
         guard panel.runModal() == .OK, let url = panel.url else { return }
         sync.summary(ofBundleIn: url) { summary in
-            if let summary { importing = (url, summary) } else { notice = "The folder holds no Cra settings." }
+            if let summary { importing = (url, summary) } else { notice = L10n.tr("The folder holds no Cra settings.") }
         }
     }
 }

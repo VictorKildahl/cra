@@ -13,10 +13,11 @@ you can send. Code is welcome too, within the few rules below.
 - **New ideas go to Discussions.** A feature Arc never had goes in
   [Ideas](https://github.com/crabrowser/cra/discussions/categories/ideas), where others
   can upvote it. Issues are for bugs and for Arc features Cra is missing; an idea opened as
-  an issue is labelled `not now` and closed, and may be moved there. An idea is closed
-  when it ships, when it's declined, or when it's still under 5 upvotes after 60 days
-  (`scripts/ideas-housekeeping.py`, weekly); one labelled `planned` stays open. What makes
-  a good one is under [Features Arc never had](#features-arc-never-had).
+  an issue is labelled `not now` and closed, and may be moved there. An idea that shipped
+  is labelled `shipped` and closed once it's 14 days old, and so is one still under 4 upvotes
+  by then (`scripts/ideas-housekeeping.py`, weekly). One with more upvotes stays until it
+  ships or is declined, and one labelled `planned` until it ships. What makes a good one is
+  under [Features Arc never had](#features-arc-never-had).
 - **No cloud AI.** Arc Max-style cloud features (anything that needs an
   API key or sends pages away) are out of scope. The exception is features powered by the device's
   own on-device Apple Intelligence model, which never send anything off it. On the Mac: Ask on
@@ -24,12 +25,10 @@ you can send. Code is welcome too, within the few rules below.
   search queries go to the search engine as a normal search would), shown only when Apple
   Intelligence is turned on. On the iPhone: Browse for Me and Summarize, shown on every iPhone
   that can run Apple Intelligence and asking to turn it on when it's off.
-- **English only, for now.** Like Arc, the interface isn't translated: keeping every
-  language in step with a UI that changes most days is more than one maintainer can carry.
-  Web pages and Chromium's own dialogs already follow the system language. If you'd like
-  Cra in your language, upvote the
-  [localization idea](https://github.com/crabrowser/cra/discussions/240) instead of
-  opening an issue or a PR.
+- **Translations by their own maintainers.** Cra's own text follows the system language once a
+  language is 90 % translated, each language kept by a volunteer (see
+  [Translating Cra](#translating-cra)). Web pages and Chromium's own dialogs already follow the
+  system language.
 - **No account, and nothing shared without asking.** Everything stays on the user's Mac. The
   one exception is opt-in: anonymous usage stats and crash reports, off until the user turns
   them on ([docs/sharing.md](docs/sharing.md)). A feature doesn't add to what they send.
@@ -60,8 +59,7 @@ new feature fits when:
 - **It stays out of the way.** People who never use it don't see new settings, badges or
   prompts.
 - **One person can keep it working.** Cra has one maintainer and a UI that changes most
-  days, which counts against anything that needs constant upkeep (it's why translations are
-  "not now").
+  days, which counts against anything that needs constant upkeep from that one person.
 
 What feels out of place: anything that needs a sign-in or a server, AI that sends pages
 away, a second design language, or a feature that's mostly settings.
@@ -121,6 +119,10 @@ are a good place to start.
    `scripts/coverage.py` is CI's gate: of the lines you added or changed in files a test
    compiles, at least 70 % must run under a test. Run it before you push; on GitHub it
    fails only after the pull request has waited its turn for a runner.
+   Not finished yet? Open it as a draft. A draft runs no tests or builds on GitHub, since there
+   are few Macs there to run them; they start when you mark it ready for review.
+   A draft that has been quiet for 3 days is closed (`scripts/draft-housekeeping.py`, daily),
+   unless you asked something there and we haven't answered. Reply on it and we reopen it.
 4. Don't touch the release pipeline, signing or the engine pin unless that's the point of
    the PR. Releases are cut by the maintainer.
 5. A speed-up says how much: the number before and after, on the same data, and how it was
@@ -138,6 +140,52 @@ A Boost for the gallery on crabrowser.app/boosts needs no Swift: one `boost.json
 The website, crabrowser.app, is open too: [crabrowser/cra-website](https://github.com/crabrowser/cra-website)
 takes fixes to help pages, copy and layout under the same rules (`/take`, the CLA, CI before merging). Its
 [CONTRIBUTING.md](https://github.com/crabrowser/cra-website/blob/main/CONTRIBUTING.md) has the details.
+
+## Translating Cra
+
+Cra shows its own text (menus, the command bar, Settings, dialogs, the sidebar, the iPhone app) in the Mac's or
+iPhone's language, once that language is translated well enough. There is no language picker: Cra follows the
+system. Websites keep their own language.
+
+- **One maintainer per language.** Say on [Discussion #240](https://github.com/crabrowser/cra/discussions/240)
+  which language you take. That person keeps the language's file and reviews other people's changes to it.
+- **Your own words.** Translate by hand. Machine translation, filled in and sent as finished work, doesn't ship
+  under anyone's name.
+- **90 % to ship.** A language joins `resources/l10n/shipped.txt` once it translates 90 % of Cra's text on that
+  platform ("ru" for both apps, "ru mac" or "ru ios" for one). After that, new text shows in English until it is
+  translated, and the language stays.
+- **Credit.** The release notes of the release that ships a language, and of every release that brings its
+  translations further, name its translators.
+
+How:
+
+1. `scripts/l10n.py update <code>` (for example `ru`, `zh-Hans`, `pt-BR`) makes or fills
+   `resources/l10n/<code>.lproj/Localizable.strings`: every string still to translate, commented out, with the file
+   it comes from. Translate a line by writing the value and removing the `//`:
+
+   ```
+   "Close Tab" = "Закрыть вкладку";
+   "Switch to %@" = "Перейти в %@";
+   "%@ in %@" = "%2$@ в %1$@";
+   ```
+
+   English is the key. `%@` is a value Cra fills in (a name, a number); keep each one, and number them (`%1$@`,
+   `%2$@`) to change their order. `"trigger.<command id>" = "words";` adds words the command bar finds that command
+   by, as Arc's "little arc" finds Little Arc.
+2. Counted text ("1 tab", "5 tabs") goes in `Localizable.stringsdict`, with your language's forms (one, few, many,
+   other). Copy an entry from `resources/l10n/en.lproj/Localizable.stringsdict` and translate its forms.
+3. See it in Cra before it ships: every Cra carries the languages that don't ship yet too.
+   `defaults write dk.kildahl.cra CraPreviewLanguage <code>` and a restart show yours (`defaults delete
+   dk.kildahl.cra CraPreviewLanguage` goes back); a Cra you built (`scripts/build.sh`) shows your latest file, or
+   run it with `CRA_L10N_LANGUAGE=<code>` for one run.
+   `CRA_PSEUDO_L10N=1` shows every translated string accented, longer and in [brackets]: text cut short or left
+   in plain English shows up at a glance.
+4. `scripts/l10n.py check` (part of `scripts/test.sh`) catches a value that drops a `%@` or a broken file, and
+   `scripts/l10n.py status <code>` says how far the language is on the Mac and the iPhone. Send it as a pull request.
+
+For code: text a person reads goes through `L10n.tr("…")` (CraCore's `L10n`), counted text through
+`L10n.plural("%lld …", n)` with its English forms in `resources/l10n/en.lproj/Localizable.stringsdict`. Settings rows
+written with the Settings kit are found and translated by themselves.
 
 ## Chromium
 

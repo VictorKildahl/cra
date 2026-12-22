@@ -104,14 +104,14 @@ final class RiseHomeView: HomeDesignView {
         bar.addSubview(divider)
         target.onClick = { [weak self] in self?.host?.designSearch() }
         target.setAccessibilityRole(.button)
-        target.setAccessibilityLabel("Search or enter address")
+        target.setAccessibilityLabel(L10n.tr("Search or enter address"))
         bar.addSubview(target)
         // Arc's short-handled glass, as the ⌘T bar's (#1400, #1441), at the size setGlyph draws it.
         glyph.image = SidebarSymbols.addressImage("magnifyingglass", size: 15)
         glyph.imageScaling = .scaleNone
         bar.addSubview(glyph)
         placeholderLabel.font = .systemFont(ofSize: 17, weight: .medium)
-        placeholderLabel.stringValue = "Search or enter address"
+        placeholderLabel.stringValue = L10n.tr("Search or enter address")
         placeholderLabel.lineBreakMode = .byTruncatingTail
         bar.addSubview(placeholderLabel)
         scopePill.wantsLayer = true
@@ -131,15 +131,15 @@ final class RiseHomeView: HomeDesignView {
             v.isHidden = true
             bar.addSubview(v)
         }
-        chip.title = "Open a tab or file"
+        chip.title = L10n.tr("Open a tab or file")
         chip.onPress = { [weak self] in self?.chipMenu() }
         bar.addSubview(chip)
         mic.kind = .mic
         mic.symbol = "mic"
-        mic.toolTip = "Dictate"
+        mic.toolTip = L10n.tr("Dictate")
         mic.onPress = { [weak self] in self?.dictate() }
         bar.addSubview(mic)
-        go.title = "Go"
+        go.title = L10n.tr("Go")
         go.onPress = { [weak self] in self?.goPressed() }
         mic.squared = true
         bar.addSubview(go)
@@ -331,7 +331,7 @@ final class RiseHomeView: HomeDesignView {
         super.searchBegan(search)
         search.setFont(size: 17, weight: .medium)
         // Ending in "…" on a narrow bar rather than cut through a letter.
-        setPlaceholder("Search or enter address")
+        setPlaceholder(L10n.tr("Search or enter address"))
         bar.addSubview(search.field)
         let list = search.list
         list.style = .light(height: 36, pitch: 40, radius: 8, titleSize: 15)
@@ -397,9 +397,9 @@ final class RiseHomeView: HomeDesignView {
     }
 
     private func syncGo() {
-        setPlaceholder(search?.controller.scope == nil ? "Search or enter address" : search?.controller.placeholder ?? "")
+        setPlaceholder(search?.controller.scope == nil ? L10n.tr("Search or enter address") : search?.controller.placeholder ?? "")
         guard let c = search?.controller, c.isOpen else {
-            go.title = "Go"
+            go.title = L10n.tr("Go")
             go.enabled = false
             setGlyph(.symbol("magnifyingglass"))
             for v in [scopePill, scopeHint, scopeKey, scopeOr, scopeSpaceKey, infoBadge] as [NSView] { v.isHidden = true }
@@ -411,7 +411,7 @@ final class RiseHomeView: HomeDesignView {
         if let row, case .search = row.kind, let host = row.url.flatMap({ URL(string: $0)?.host }) {
             go.title = FrequentSites.title(host: FrequentSites.hostKey("https://\(host)/") ?? host, frontPageTitle: nil)
         } else {
-            go.title = "Go"
+            go.title = L10n.tr("Go")
         }
         go.enabled = !c.query.trimmingCharacters(in: .whitespaces).isEmpty || c.selectedIndex > 0
         // The glyph before the text, by the ⌘T bar's rule (CommandBarGlyph): the row Return runs says what it does.
@@ -506,7 +506,7 @@ final class RiseHomeView: HomeDesignView {
             menu.addItem(item)
         }
         if !tabs.isEmpty { menu.addItem(.separator()) }
-        let file = NSMenuItem(title: "Open File…", action: #selector(openFile), keyEquivalent: "")
+        let file = NSMenuItem(title: L10n.tr("Open File…"), action: #selector(openFile), keyEquivalent: "")
         file.target = self
         file.image = NSImage(systemSymbolName: "doc", accessibilityDescription: nil)
         menu.addItem(file)
@@ -565,19 +565,19 @@ final class RiseHomeView: HomeDesignView {
             item.state = extras.choices.shows(e) ? .on : .off
             menu.addItem(item)
             if e == .sites {
-                let add = NSMenuItem(title: "Add Website…", action: #selector(addWebsite), keyEquivalent: "")
+                let add = NSMenuItem(title: L10n.tr("Add Website…"), action: #selector(addWebsite), keyEquivalent: "")
                 add.target = self
                 add.indentationLevel = 1
                 add.isEnabled = !rowIsFull
                 menu.addItem(add)
                 if extras.removedSites > 0 {
-                    let back = NSMenuItem(title: "Show Removed Sites (\(extras.removedSites))", action: #selector(showRemovedSites), keyEquivalent: "")
+                    let back = NSMenuItem(title: L10n.tr("Show Removed Sites (\(extras.removedSites))"), action: #selector(showRemovedSites), keyEquivalent: "")
                     back.target = self
                     back.indentationLevel = 1
                     menu.addItem(back)
                 }
                 // #1920, not in Arc: this space's row apart from the others'.
-                let own = NSMenuItem(title: "Sites for This Space Only", action: #selector(toggleOwnSites), keyEquivalent: "")
+                let own = NSMenuItem(title: L10n.tr("Sites for This Space Only"), action: #selector(toggleOwnSites), keyEquivalent: "")
                 own.target = self
                 own.indentationLevel = 1
                 own.state = extras.ownSites ? .on : .off
@@ -600,11 +600,11 @@ final class RiseHomeView: HomeDesignView {
         let menu = pageMenu()
         // An incognito or Blank Window's space has a theme of its own that isn't edited, and no background.
         if !extras.isPrivate {
-            let theme = NSMenuItem(title: "Edit Theme…", action: #selector(editThemeFromMenu), keyEquivalent: "")
+            let theme = NSMenuItem(title: L10n.tr("Edit Theme…"), action: #selector(editThemeFromMenu), keyEquivalent: "")
             theme.target = self
             theme.image = NSImage(systemSymbolName: "paintbrush.pointed", accessibilityDescription: nil)
             menu.insertItem(theme, at: 0)
-            let background = NSMenuItem(title: "Background", action: nil, keyEquivalent: "")
+            let background = NSMenuItem(title: L10n.tr("Background"), action: nil, keyEquivalent: "")
             background.image = NSImage(systemSymbolName: "photo", accessibilityDescription: nil)
             background.submenu = backgroundMenu()
             menu.insertItem(background, at: 1)
@@ -631,7 +631,7 @@ final class RiseHomeView: HomeDesignView {
             menu.addItem(item)
         }
         menu.addItem(.separator())
-        let choose = NSMenuItem(title: "Choose a Picture…", action: #selector(chooseBackgroundPicture), keyEquivalent: "")
+        let choose = NSMenuItem(title: L10n.tr("Choose a Picture…"), action: #selector(chooseBackgroundPicture), keyEquivalent: "")
         choose.target = self
         menu.addItem(choose)
         return menu
@@ -674,7 +674,7 @@ final class RiseHomeView: HomeDesignView {
 
     /// Add Website…: a sheet on the window asking for the address; the site goes first in the row.
     @objc private func addWebsite() {
-        siteSheet(title: "Add a Website", detail: "It shows in the row of sites under the search.", button: "Add", name: "", url: "") { [weak self] url, name in
+        siteSheet(title: L10n.tr("Add a Website"), detail: L10n.tr("It shows in the row of sites under the search."), button: L10n.tr("Add"), name: "", url: "") { [weak self] url, name in
             self?.host?.designExtra(.addWebsite(url: url, name: name))
         }
     }
@@ -689,11 +689,11 @@ final class RiseHomeView: HomeDesignView {
         let form = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 60))
         let nameField = NSTextField(frame: NSRect(x: 64, y: 32, width: 236, height: 22))
         let urlField = NSTextField(frame: NSRect(x: 64, y: 2, width: 236, height: 22))
-        nameField.placeholderString = "Optional"
+        nameField.placeholderString = L10n.tr("Optional")
         nameField.stringValue = name
         urlField.placeholderString = "example.com"
         urlField.stringValue = url
-        for (label, field) in [("Name", nameField), ("URL", urlField)] {
+        for (label, field) in [(L10n.tr("Name"), nameField), (L10n.tr("URL"), urlField)] {
             let l = NSTextField(labelWithString: label)
             l.alignment = .right
             l.frame = NSRect(x: 0, y: field.frame.minY + 3, width: 56, height: 17)
@@ -704,7 +704,7 @@ final class RiseHomeView: HomeDesignView {
         urlField.nextKeyView = nameField
         alert.accessoryView = form
         alert.addButton(withTitle: button)
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: L10n.tr("Cancel"))
         alert.window.initialFirstResponder = url.isEmpty ? urlField : nameField
         alert.beginSheetModal(for: window) { response in
             guard response == .alertFirstButtonReturn else { return }
@@ -810,7 +810,7 @@ final class RiseHomeView: HomeDesignView {
         t.onPin = nil
         t.onHide = { [weak self] in self?.host?.designExtra(.removeSite(site)) }
         t.onEdit = { [weak self] in
-            self?.siteSheet(title: "Edit “\(site.title)”", detail: "The card opens this address.", button: "Save", name: site.title,
+            self?.siteSheet(title: L10n.tr("Edit “\(site.title)”"), detail: L10n.tr("The card opens this address."), button: L10n.tr("Save"), name: site.title,
                             url: site.url) { url, name in self?.host?.designExtra(.editSite(site, url: url, name: name)) }
         }
         t.onMove = { [weak self] step in self?.host?.designExtra(.moveSite(site.host, step)) }
@@ -1032,7 +1032,7 @@ final class RiseCapsule: NSView {
         if bounds.contains(convert(event.locationInWindow, from: nil)) { onPress?() }
     }
     override func accessibilityPerformPress() -> Bool { onPress?(); return true }
-    override func accessibilityLabel() -> String? { kind == .mic ? "Dictate" : title }
+    override func accessibilityLabel() -> String? { kind == .mic ? L10n.tr("Dictate") : title }
 }
 
 /// The mark's clip: its bottom is the bar's top, and it lets every click but the mark's through to the page.
@@ -1263,13 +1263,13 @@ final class RiseSiteTile: HomeSiteControl, HomeIconRefreshing {
         pressTarget = square
         hoverLift = 3
         remove.isBordered = false
-        remove.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Hide")?
+        remove.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: L10n.tr("Hide"))?
             .withSymbolConfiguration(.init(pointSize: 15, weight: .regular))
         remove.target = self
         remove.action = #selector(removePressed)
-        remove.toolTip = "Hide"
+        remove.toolTip = L10n.tr("Hide")
         addSubview(remove)
-        pin.image = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: "Pinned")?
+        pin.image = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: L10n.tr("Pinned"))?
             .withSymbolConfiguration(.init(pointSize: 8, weight: .semibold))
         pin.imageScaling = .scaleNone
         addSubview(pin)
@@ -1337,8 +1337,8 @@ extension RiseHomeView {
         themeButton.kind = .mic
         themeButton.raised = true
         themeButton.symbol = "slider.vertical.3"
-        themeButton.toolTip = "Customize New Tab"
-        themeButton.setAccessibilityLabel("Customize New Tab")
+        themeButton.toolTip = L10n.tr("Customize New Tab")
+        themeButton.setAccessibilityLabel(L10n.tr("Customize New Tab"))
         themeButton.onPress = { [weak self] in self?.customizeMenu() }
         themeButton.wantsLayer = true
         addSubview(themeButton, positioned: .below, relativeTo: shadowA)

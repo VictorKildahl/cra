@@ -10,16 +10,16 @@ public enum AddressBarPlacement: String, CaseIterable, Sendable {
     /// The name under onboarding's layout picture.
     public var title: String {
         switch self {
-        case .sidebar: "Sidebar"
-        case .toolbar: "Toolbar"
+        case .sidebar: L10n.tr("Sidebar")
+        case .toolbar: L10n.tr("Toolbar")
         }
     }
 
     /// Where that puts the address bar, as Settings lists it.
     public var detail: String {
         switch self {
-        case .sidebar: "At the top of the sidebar"
-        case .toolbar: "In a toolbar above the page"
+        case .sidebar: L10n.tr("At the top of the sidebar")
+        case .toolbar: L10n.tr("In a toolbar above the page")
         }
     }
 }

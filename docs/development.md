@@ -379,7 +379,9 @@ behave. Check those by hand, and say how in the PR.
 Scenario hooks for a command file (`cra://debug?…`): `checkStore=1` logs a fault per broken
 sidebar link, `pageJS=<js>` runs script in the focused page (as its own, no click, in either engine), `installExtension=<folder>` and
 `removeExtension=<id>`, `extensionAction=<id>`, `sidePanelJS=<js>` (the value in the extension side panel's
-page, to cra.log), `sidePanelHeaderAboveOn=1|0` (Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name
+page, to cra.log), `sidePanelFocus=<label>` (whether `side-panel`, `page`, or `other` holds keyboard
+focus, #2350; `key=…&page=1&target=focused` sends keys to whichever `RenderWidgetHostViewCocoa`
+already holds `firstResponder`), `sidePanelHeaderAboveOn=1|0` (Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name
 above its page" switched), `sidePanelLook=<label>` (the panel's look and parts in the content area from its top left:
 `side panel look <label>: setting=… look=… panel=… header=… card=… page=… round=… gap=…`),
 `extensionPopupsAttachedOn=1|0` (Settings ▸ Extensions ▸ Popups ▸ "Attach popups to their icon" switched, #1379; a
@@ -484,6 +486,11 @@ checks through its `pw` cookie.
 `cra://debug?dragEnd=<text>` ends a drag of the window's tab whose URL holds the text, let go
 with nothing taking it, the way a drag out of the sidebar ends: outside every Cra window it opens
 in a new Blank Window (`&at=x,y` picks the point, from the screen's top left).
+`cra://debug?downloadMotion=<label>` logs how the download on the Library button last came or went (`last=landed glyph=down with it`,
+`last=tucked glyph=bounces`), whether it stands there or is in the open list, and whether the list is open (#1747).
+`cra://debug?downloadsDockWait=<label>` puts the hover checks' pointer on the Library button, then in the bar beside it, and logs
+whether the list is still open 0.3 s and 0.8 s later. `cra://debug?sidebarSlow=<n>` plays the sidebar's animations n times slower,
+for `windowPicture=` to catch what lies between two states.
 `cra://debug?blankMoveTo=<n>` picks the nth space in the Blank Window's "Move to…".
 `cra://debug?extensionInstallAsk=<name>` offers Cra's extension install sheet (#998) a made-up prompt, built as the
 engine's dictionary (`ExtensionInstallAsk.Key`) and shown over the front window by `AppDelegate.askExtensionInstall`,

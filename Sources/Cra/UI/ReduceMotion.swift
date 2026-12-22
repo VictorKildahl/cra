@@ -18,3 +18,17 @@ enum ReduceMotion {
 
     @MainActor static func force(_ on: Bool?) { forced = on }
 }
+
+extension CALayer {
+    /// What the animations under way on this layer and those in it move, for tests: "transform.scale", "path", … A fade, a
+    /// colour or new contents move nothing, so with Reduce Motion on this is empty.
+    var movingKeyPaths: [String] {
+        func paths(_ a: CAAnimation) -> [String] {
+            (a as? CAAnimationGroup)?.animations?.flatMap(paths) ?? (a as? CAPropertyAnimation)?.keyPath.map { [$0] } ?? []
+        }
+        let own = (animationKeys() ?? []).compactMap { animation(forKey: $0) }.flatMap(paths).filter { path in
+            ["transform", "sublayerTransform", "position", "bounds", "path", "shadowPath"].contains { path.hasPrefix($0) }
+        }
+        return own + (sublayers ?? []).flatMap(\.movingKeyPaths)
+    }
+}

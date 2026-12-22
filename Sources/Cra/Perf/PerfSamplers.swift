@@ -57,13 +57,10 @@ struct PerfProcessSampler {
         var mib = [CTL_KERN, KERN_PROCARGS2, pid]
         var size = 0
         guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > 0 else { return nil }
-        var buffer = [UInt8](repeating: 0, count: size)
-        guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0 else { return nil }
-        for arg in buffer.prefix(size).split(separator: 0) {
-            let s = String(decoding: arg, as: UTF8.self)
-            if s.hasPrefix(prefix) { return String(s.dropFirst(prefix.count)) }
+        return withUnsafeTemporaryAllocation(byteCount: size, alignment: MemoryLayout<Int32>.alignment) { buffer in
+            guard sysctl(&mib, 3, buffer.baseAddress, &size, nil, 0) == 0 else { return nil }
+            return ProcessArguments.value(prefix, in: UnsafeRawBufferPointer(rebasing: buffer.prefix(size)))
         }
-        return nil
     }
 
     /// Chromium's audio service, the utility process that plays and records sound (#286).

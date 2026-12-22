@@ -1,0 +1,27 @@
+# ⌘T with New tab opens ▸ Home Page takes the keys at once (Victor, 22 Dec 2026: "when opening the new tab page, i want to
+# be able to paste instantly, there is like 1 sec delay before i can enter the url"). The New Tab's search opened a turn of
+# the main thread after the tab, and its field took the keys another turn later. What was pressed in between, such as ⌘V, went
+# nowhere, for as long as those turns took on a busy Mac. Here the paste comes in the same turn as ⌘T: from a page, and on a
+# New Tab already open. command-bar-paste-at-once is the same for Arc's bar.
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "newTabOpens": "homePage"}
+cra://debug?windowSize=1280x800
+wait 2
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?homePage=page
+expect-log home page page: shown=0 bar=0
+cra://debug?newTabPaste=first.example
+expect-log new tab paste first\.example: keys=field
+wait 1
+cra://debug?homePage=first
+expect-log home page first: shown=1 on=newtab .*bar=1 onBox=1 inPage=1 rows=[1-5]
+cra://debug?commandBarField=first
+expect-log command bar field first: .*first\.example
+# ⌘T again on that New Tab: a fresh search, with the second paste in it.
+cra://debug?newTabPaste=second.example
+expect-log new tab paste second\.example: keys=field
+wait 1
+cra://debug?commandBarField=second
+expect-log command bar field second: .*second\.example

@@ -30,7 +30,7 @@ public enum ExtensionCommand {
     }
 
     /// The row's title, as Arc words it.
-    public static func title(name: String) -> String { "Extension: \(name)" }
+    public static func title(name: String) -> String { L10n.tr("Extension: \(name)") }
 
     /// The key the row's icon (the extension's toolbar icon) is kept under.
     public static func iconKey(_ extensionID: String) -> String { "extension-action:" + extensionID }

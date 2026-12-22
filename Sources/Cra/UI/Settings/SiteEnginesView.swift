@@ -13,8 +13,8 @@ struct SiteEnginesView: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Sites with their own engine").font(.system(size: 13, weight: .bold))
-                    Text("Set with Safari’s Engine in a site’s controls, or Open in Safari’s Engine in the command bar.")
+                    Text(L10n.tr("Sites with their own engine")).font(.system(size: 13, weight: .bold))
+                    Text(L10n.tr("Set with Safari’s Engine in a site’s controls, or Open in Safari’s Engine in the command bar."))
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
@@ -23,7 +23,7 @@ struct SiteEnginesView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-                .help("Close")
+                .help(L10n.tr("Close"))
                 .keyboardShortcut(.cancelAction)
                 .padding(.leading, 24)
             }
@@ -32,7 +32,7 @@ struct SiteEnginesView: View {
             Divider()
             list
             Divider()
-            Text("Removing a site gives it back the engine Cra picks: Safari’s for streaming services that need its DRM, like Netflix and Spotify, and Chromium for the rest. Tabs already open on it keep their engine until Cra opens them again.")
+            Text(L10n.tr("Removing a site gives it back the engine Cra picks: Safari’s for streaming services that need its DRM, like Netflix and Spotify, and Chromium for the rest. Tabs already open on it keep their engine until Cra opens them again."))
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -51,14 +51,14 @@ struct SiteEnginesView: View {
                             .frame(width: 16)
                         Text(row.site).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 8)
-                        Text(row.engine == .webKit ? "Safari’s Engine" : "Chromium").font(.system(size: 12)).foregroundStyle(.secondary)
+                        Text(row.engine == .webKit ? L10n.tr("Safari’s Engine") : "Chromium").font(.system(size: 12)).foregroundStyle(.secondary)
                         Button { remove(row.site) } label: {
                             Image(systemName: "minus.circle.fill").font(.system(size: 13))
                                 .symbolRenderingMode(.palette)
                                 .foregroundStyle(.background, .secondary)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Remove \(row.site)")
+                        .accessibilityLabel(L10n.tr("Remove \(row.site)"))
                     }
                 }
             }
@@ -68,7 +68,7 @@ struct SiteEnginesView: View {
         }
         .overlay {
             if rows.isEmpty {
-                Text("Every site opens in the engine Cra picks. A site you move to Safari’s engine, or take back to Chromium, shows here.")
+                Text(L10n.tr("Every site opens in the engine Cra picks. A site you move to Safari’s engine, or take back to Chromium, shows here."))
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 300)

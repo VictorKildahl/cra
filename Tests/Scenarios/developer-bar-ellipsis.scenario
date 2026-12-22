@@ -1,0 +1,10 @@
+# A long attributed address must end with an ellipsis instead of clipping the last glyph.
+budget rss=700 stalls50=10
+port 47189
+cra://debug?windowSize=960x700
+cra://open?url=${PAGE}?n=abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/toggleDeveloperMode
+wait 2
+snapshot PaneToolbarView developer-bar-ellipsis

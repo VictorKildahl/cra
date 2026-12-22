@@ -18,7 +18,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
 
     /// The switch on the first tab that turns Sync on. The iPhone's "Turn on Sync on your Mac" names it
     /// by this name, so the two can't drift apart (GitHub #897).
-    public static let syncSwitch = "Sync with iCloud"
+    public static let syncSwitch = L10n.tr("Sync with iCloud")
 
     /// The tab Settings opens on, as Arc's always opens on its first.
     public static var first: SettingsTab { allCases[0] }
@@ -32,15 +32,15 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     public func title(fullName: String) -> String {
         switch self {
         case .sync: return fullName.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "Cra"
-        case .general: return "General"
-        case .profiles: return "Profiles"
-        case .design: return "Design"
-        case .tabs: return "Tabs & Links"
+        case .general: return L10n.tr("General")
+        case .profiles: return L10n.tr("Profiles")
+        case .design: return L10n.tr("Design")
+        case .tabs: return L10n.tr("Tabs & Links")
         case .ai: return "AI"
-        case .shortcuts: return "Shortcuts"
-        case .system: return "System"
-        case .privacy: return "Privacy"
-        case .extensions: return "Extensions"
+        case .shortcuts: return L10n.tr("Shortcuts")
+        case .system: return L10n.tr("System")
+        case .privacy: return L10n.tr("Privacy")
+        case .extensions: return L10n.tr("Extensions")
         }
     }
 
@@ -72,21 +72,21 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .addressBar: return "Address bar"
-        case .sidebar: return "Sidebar"
-        case .pages: return "Pages"
-        case .appIcon: return "App icon"
-        case .commandBar: return "Command bar"
-        case .previews: return "Previews"
-        case .behavior: return "Behavior"
-        case .newTabs: return "New tabs"
-        case .views: return "Views"
-        case .containers: return "Containers"
-        case .max: return "Max"
-        case .agents: return "Agents"
-        case .about: return "About"
-        case .environment: return "Environment"
-        case .reports: return "Reports"
+        case .addressBar: return L10n.tr("Address bar")
+        case .sidebar: return L10n.tr("Sidebar")
+        case .pages: return L10n.tr("Pages")
+        case .appIcon: return L10n.tr("App icon")
+        case .commandBar: return L10n.tr("Command bar")
+        case .previews: return L10n.tr("Previews")
+        case .behavior: return L10n.tr("Behavior")
+        case .newTabs: return L10n.tr("New tabs")
+        case .views: return L10n.tr("Views")
+        case .containers: return L10n.tr("Containers")
+        case .max: return L10n.tr("Max")
+        case .agents: return L10n.tr("Agents")
+        case .about: return L10n.tr("About")
+        case .environment: return L10n.tr("Environment")
+        case .reports: return L10n.tr("Reports")
         }
     }
 }

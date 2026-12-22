@@ -1,0 +1,28 @@
+# promise: #2322
+# A link that would have loaded in the tab and opens in a Peek instead: the Peek starts with a copy of what the page kept
+# for its tab (sessionStorage), so a sign-in that comes back to the site finds the note the site left there. A pinned
+# tab's sign-in at A Better Routeplanner came back signed out. The copy is the Peek's own: the tab keeps what it had.
+budget rss=1200 stalls50=40
+arg --host-resolver-rules=MAP watch.example 127.0.0.1
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+
+cra://open?url=${PAGE}?n=site
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"sessionStorage.setItem('note','left');(a=>(a.href='${WATCHED}/page.html?n=signin',a.textContent='sign in',document.body.append(a),a.click(),'clicked'))(document.createElement('a'))","userGesture":true}
+expect-log peek: from
+expect-log GET /page\.html\?n=signin
+until-log cra://debug?peeks=open Cra peeks open: shown \S+n=signin$
+# Another site: it sees nothing of the note, and there is nothing to go back to.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'signin+note='+sessionStorage.getItem('note')+' back='+(history.length>1)"}
+expect-log "value":"signin\+note=null back=false"
+# Signed in, it sends the Peek back to the site.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(location.href='${PAGE}?n=signedin','sent+back')"}
+expect-log GET /page\.html\?n=signedin
+until-log cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'back+note='+sessionStorage.getItem('note')"} "value":"back\+note=left"
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(sessionStorage.setItem('note','changed'),'changed+in+peek')"}
+expect-log "value":"changed\+in\+peek"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'tab+note='+sessionStorage.getItem('note')"}
+expect-log "value":"tab\+note=left"
+reject-log fault:

@@ -17,7 +17,8 @@ final class CoachMarkView: UIView {
         label.textAlignment = .center
         label.attributedText = Self.text()
         label.isAccessibilityElement = true
-        label.accessibilityLabel = MobileCoachMark.title.before + MobileCoachMark.title.emphasis + " " + MobileCoachMark.title.after
+        let title = MobileCoachMark.title
+        label.accessibilityLabel = title.before + title.emphasis + title.trail + " " + title.after
         label.accessibilityIdentifier = "coach-mark"
         addSubview(label)
         gradient.colors = [Palette.rgb(MobileCoachMark.lineStart).cgColor, Palette.rgb(MobileCoachMark.lineEnd).cgColor]
@@ -43,13 +44,14 @@ final class CoachMarkView: UIView {
         style.maximumLineHeight = MobileCoachMark.lineSpacing + 3
         // White in dark mode as recorded; the light backdrop is pale, so the text colour there.
         let attributes: [NSAttributedString.Key: Any] = [.font: plain, .foregroundColor: Palette.primaryText, .paragraphStyle: style]
-        let text = NSMutableAttributedString(string: MobileCoachMark.title.before, attributes: attributes)
+        let title = MobileCoachMark.title
+        let text = NSMutableAttributedString(string: title.before, attributes: attributes)
         var emphasis = attributes
         if let descriptor = UIFont.systemFont(ofSize: size, weight: .bold).fontDescriptor.withSymbolicTraits([.traitItalic, .traitBold]) {
             emphasis[.font] = UIFont(descriptor: descriptor, size: size)
         }
-        text.append(NSAttributedString(string: MobileCoachMark.title.emphasis, attributes: emphasis))
-        text.append(NSAttributedString(string: "\n" + MobileCoachMark.title.after, attributes: attributes))
+        text.append(NSAttributedString(string: title.emphasis, attributes: emphasis))
+        text.append(NSAttributedString(string: title.trail + "\n" + title.after, attributes: attributes))
         return text
     }
 

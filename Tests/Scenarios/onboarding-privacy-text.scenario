@@ -1,0 +1,12 @@
+# Onboarding's privacy step shows each row's caption whole: the ad blocker's was wider than its row and ended in "…"
+# (@MadLadLol on X, 21 Dec 2026). Each row reports the width it wants on one line, against the column's; a translation
+# that is wider takes a second line instead of being cut.
+fresh
+budget rss=600 stalls50=10
+wait 3
+cra://debug?importPrivacy=rows
+expect-log import privacy rows: step=privacy column=440 wants=[0-9]+,[0-9]+,[0-9]+ wraps=none$
+wait 1
+cra://debug?windowPicture=${DATA}/privacy.png&target=import
+expect-log window picture: [0-9]+x[0-9]+$
+reject-log fault:

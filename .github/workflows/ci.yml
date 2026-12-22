@@ -5,11 +5,15 @@ on:
   push:
     branches: [main]
     paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+  # A draft takes no macOS runner (Victor, 22 Dec 2026): its jobs are skipped until it is marked ready for review, which
+  # starts the checks. Made a draft again, its run stops: this event's run replaces it (concurrency) and skips its jobs.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths-ignore: ['**.md', 'docs/**', 'LICENSE']
   # Once a day main runs every job, the Intel build among them, whatever changed (a run with no base runs everything).
+  # In the evening, because GitHub starts it 6-7 hours late: 03:17 ran at 09:14-10:37 UTC, among the day's pull requests.
   schedule:
-    - cron: '17 3 * * *'
+    - cron: '17 19 * * *'
 
 # On main a run finishes even when the next push comes (that one waits, and only the newest waiting push runs): a
 # cancelled run saves none of its caches, so the next one compiled the harnesses and CraCore again and took 9-12 min
@@ -27,6 +31,8 @@ jobs:
   # runs everything.
   changes:
     name: What changed
+    # The builds need this job, so skipping it on a draft skips them too.
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -60,6 +66,7 @@ jobs:
 
   test:
     name: Tests
+    if: github.event.pull_request.draft != true
     # No Chromium download: Packages/CraCore and the harnesses compile only the files they test.
     runs-on: xcode-27
     permissions:
@@ -76,6 +83,12 @@ jobs:
       # coverage.py runs every scripts/test-*.sh as a harness: each must be one (Tests/test_harnesses.py).
       - name: Harness list
         run: python3 Tests/test_harnesses.py
+
+      # A translation that drops a value, or iPhone text that skips L10n, fails here (Discussion #240).
+      - name: Translations
+        run: |
+          python3 -I scripts/l10n.py check
+          python3 Tests/test_l10n.py
 
       # CraCore as the harnesses link it (scripts/harness-cracore.sh), kept between runs: a change that
       # leaves CraCore alone links the last one instead of building it. The script checks the sources,
@@ -99,7 +112,7 @@ jobs:
             build/harness-cracore
             !build/harness-cracore/.building.*
             !build/harness-cracore/inc-*.lock
-          key: harness-cracore-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ hashFiles('Packages/CraCore/Sources/CraCore/*.swift', 'Packages/CraCore/Sources/CraCore/Perf/*.swift', 'Packages/CraCore/Sources/CraCore/Mobile/*.swift', 'scripts/harness-cracore.sh') }}
+          key: harness-cracore-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ hashFiles('Packages/CraCore/Sources/CraCore/*.swift', 'Packages/CraCore/Sources/CraCore/Perf/*.swift', 'Packages/CraCore/Sources/CraCore/Mobile/*.swift', 'Packages/CraCore/Sources/CraCore/Design/*.swift', 'scripts/harness-cracore.sh') }}
           restore-keys: harness-cracore-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-
 
       # The harnesses' binaries from the last run (scripts/harness-cache/xcrun keys each on its compiler, arguments and
