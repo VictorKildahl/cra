@@ -234,7 +234,7 @@ final class CommandBarView: NSView {
     }
     /// Liquid Glass command bar (#2011): "glass=1 material=hidden" while the glass is in the material's place.
     var debugGlass: String {
-        "glass=\(glass.background?.superview === self ? 1 : 0) material=\(material.isHidden ? "hidden" : "shown")"
+        "glass=\(glass.background?.superview === self ? 1 : 0) style=\(glass.styleReadout) material=\(material.isHidden ? "hidden" : "shown")"
     }
     /// cra://debug?overlayGround (#2286), its command= part: "within" while the material blurs the page under the bar, "behind" while it
     /// blurs what is behind the bar's window.
@@ -350,7 +350,8 @@ final class CommandBarView: NSView {
         let panel = glassy ? CommandBarTones.glassPanel(dark: dark) : CommandBarTones.panel(dark: dark)
         tint.layer?.backgroundColor = Self.ink(panel.rgb, panel.alpha).cgColor
         if glassy {
-            glass.show(in: self, opacity: 1, dark: dark, cornerRadius: compact ? CGFloat(SidebarAddressPanel.cornerRadius) : 12)
+            glass.show(in: self, opacity: 1, dark: dark, cornerRadius: compact ? CGFloat(SidebarAddressPanel.cornerRadius) : 12,
+                       regular: CommandBarTones.glass == .regular)
             glass.fit(to: bounds)
         } else {
             glass.remove()
@@ -526,6 +527,7 @@ final class CommandBarView: NSView {
                 space = s.spaceID.flatMap(c.store.space)
             default: space = nil
             }
+            r.onGlass = glassy
             r.show(s, icon: icon, selected: i == c.selectedIndex, highlight: highlight,
                    space: space,
                    dark: dark, compact: compact, deletable: c.canDelete(row: i))
@@ -962,7 +964,9 @@ final class CommandBarRowView: NSView {
     private let pill = NSView()
     private let spaceIcon = NSImageView()
     private let pillName = NSTextField.sidebarLabel(size: 14, weight: .semibold)
-    private var shown: (Suggestion, NSImage?, Bool, NSColor, Space?, Bool, Bool, Bool)?
+    /// The bar wears Liquid Glass: the quieter words are a step stronger (CommandBarTones.secondaryText, #2433).
+    var onGlass = false
+    private var shown: (Suggestion, NSImage?, Bool, NSColor, Space?, Bool, Bool, Bool, Bool)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -1031,13 +1035,14 @@ final class CommandBarRowView: NSView {
     func show(_ s: Suggestion, icon image: NSImage?, selected: Bool, highlight: NSColor, space: Space?, dark: Bool, compact: Bool = false,
               deletable: Bool = false) {
         if let o = shown, o.0 == s, o.1 === image, o.2 == selected, o.3 == highlight, o.4 == space, o.5 == dark, o.6 == compact,
-           o.7 == deletable { return }
-        shown = (s, image, selected, highlight, space, dark, compact, deletable)
+           o.7 == deletable, o.8 == onGlass { return }
+        shown = (s, image, selected, highlight, space, dark, compact, deletable, onGlass)
         layer?.backgroundColor = (selected ? highlight : .clear).cgColor
         // Selection changes all foregrounds too, including when reusable rows keep their content.
         // Arc 1.172.1 live (dark): titles (214,214,214), "Switch to Tab" and URLs (117,117,117), white when selected.
         let ink: NSColor = selected ? .white : (dark ? NSColor(white: 0.84, alpha: 1) : NSColor.black.withAlphaComponent(0.85))
-        let secondaryInk = selected ? NSColor.white.withAlphaComponent(0.85) : (dark ? NSColor(white: 0.46, alpha: 1) : NSColor.black.withAlphaComponent(0.40))
+        let secondary = CommandBarTones.secondaryText(dark: dark, glass: onGlass)
+        let secondaryInk = selected ? NSColor.white.withAlphaComponent(0.85) : CommandBarView.ink(secondary.rgb, secondary.alpha)
         if let image {
             icon.isHidden = false
             emoji.isHidden = true
