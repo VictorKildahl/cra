@@ -22,6 +22,7 @@ final class MediaScanner {
         switch folder {
         case .documents: return fm.urls(for: .documentDirectory, in: .userDomainMask).first
         case .desktop: return fm.urls(for: .desktopDirectory, in: .userDomainMask).first
+        case .captures: return LibraryCaptures.folder
         case .downloads: return DownloadsFolder.current
         case .screenshots:
             // macOS's screenshot folder (Screenshot ▸ Options ▸ Save to), the Desktop by default.
@@ -68,7 +69,7 @@ final class MediaScanner {
         watchFolders()
     }
 
-    private func foldersChanged() {
+    func foldersChanged() {
         if let start = scans.foldersChanged() { scan(start) }
     }
 

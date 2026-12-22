@@ -1,0 +1,19 @@
+# On a second launch with unchanged filter lists, Cra reuses the content-based revision without
+# re-indexing Chromium's dynamic DNR ruleset, while keeping the blocked domain stopped.
+budget rss=800 stalls50=30
+arg --host-resolver-rules=MAP omtrdc.net 127.0.0.1, MAP *.omtrdc.net 127.0.0.1, MAP allowed.example 127.0.0.1
+pace 0.5
+
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+expect-log network filter revision active:
+
+relaunch
+
+cra://open?url=${PAGE}?n=second
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+expect-log network filter revision active: [0-9A-F-]+ \(dynamic rules reused\)
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('http://nwfbr.tt.omtrdc.net:'+location.port+'/page.html?probe=reused-blocked',{mode:'no-cors'}).then(()=>'sent',e=>'blocked:'+e.name)","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"blocked:TypeError"
+reject-log probe=reused-blocked

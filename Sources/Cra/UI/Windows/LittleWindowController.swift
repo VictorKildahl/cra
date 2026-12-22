@@ -1108,6 +1108,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key, persist: false) }
             movedToTab = true
             movePage(b, to: tab.id, in: parent)
+            if fromLibrary { parent.leaveLibrary() }
             parent.showWindow(nil)
             parent.window?.makeKeyAndOrderFront(nil)
             return
@@ -1136,6 +1137,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         }
         shell.handoffBanner = nil
         movePage(b, to: tab.id, in: target)
+        // Expanded from the Library, the page goes to the space on screen, which the Library covered (#2320).
+        if fromLibrary { target.leaveLibrary() }
         target.showWindow(nil)
         if !HitchMonitor.background {
             target.window?.makeKeyAndOrderFront(nil)

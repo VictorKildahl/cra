@@ -5075,6 +5075,7 @@ its button (and the user's clipboard put back).
   the Aa pill changes the look and the size. Picked, a text has no colours to choose, and the outline under the pointer follows
   the band. Cra: `Easel.CaptureText`.
 - [O, same recording] Save to Library's circle fills with a check and the row reads "Saved to Library"; the menu stays.
+  [?] What a second click does; Cra's takes the capture out of the Library again.
 - [?] A scripted HID click on an element did not capture (no menu after 0.6 s), so the click result, Copy's toast text
   and Retake were not observed. Arc's strings have "Confirmation toast when copying a captured image" (text inline).
 - Cra (CaptureOverlay, ContentCapture in CraCore): the same mode over a Page.captureScreenshot picture in a panel over

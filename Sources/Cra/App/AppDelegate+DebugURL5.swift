@@ -1505,6 +1505,11 @@ extension AppDelegate {
             ShortcutRecorder.debugPress(dict["key"], keyCode: dict["code"].flatMap(UInt16.init) ?? 0, modifiers: flags)
             return true
         }
+        // shortcutWarning=<label>: why Settings ▸ Shortcuts didn't take the keys pressed last (#2439).
+        if let label = dict["shortcutWarning"] {
+            CraLog.note("shortcut warning \(label): \(ShortcutRecorder.current?.warning ?? "-")")
+            return true
+        }
         // shortcutsPane=<label>: Settings ▸ Shortcuts' width, how often the big key's face came alive, the action recording
         // now, what Capture Full Page's key chip drew, and every action marked for sharing its keys, as id:keys:whose (#2156).
         if let label = dict["shortcutsPane"] {
