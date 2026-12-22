@@ -11,13 +11,18 @@
 "New Window" = "Новое окно";
 "New Incognito Window" = "Новое окно в режиме инкогнито";
 "Hide Sidebar" = "Скрыть боковую панель";
+"Show Sidebar" = "Показать боковую панель";
 "Hide Toolbar" = "Скрыть панель инструментов";
+"Show Toolbar" = "Показать панель инструментов";
 "Collapse Pinned Tabs" = "Свернуть закреплённые вкладки";
+"Expand Pinned Tabs" = "Развернуть закреплённые вкладки";
 "Show Reader" = "Открыть режим чтения";
+"Hide Reader" = "Закрыть режим чтения";
 "Unpin Tab" = "Открепить вкладку";
 "Pin Tab" = "Закрепить вкладку";
 "Pin/Unpin Tab" = "Закрепить или открепить вкладку";
 "Picture in Picture" = "Картинка в картинке";
+"Exit Picture in Picture" = "Выйти из режима «Картинка в картинке»";
 "You need at least one space." = "Должно остаться хотя бы одно пространство.";
 "This will archive all the tabs and folders inside it." = "Все вкладки и папки этого пространства будут перемещены в архив.";
 "Delete" = "Удалить";
@@ -37,7 +42,10 @@
 "Find" = "Найти";
 "View" = "Вид";
 "Appearance" = "Внешний вид";
-"Websites will use:" = "Внешний вид сайтов:";
+"Websites will use:" = "Тема сайтов:";
+"Automatic" = "Автоматически";
+"Light" = "Светлая";
+"Dark" = "Тёмная";
 "Developer" = "Разработчикам";
 "Enter Full Screen" = "Перейти в полноэкранный режим";
 "Spaces" = "Пространства";
@@ -93,6 +101,8 @@
 "Clear Site Data and Refresh" = "Удалить данные сайта и обновить страницу";
 "Open Passwords" = "Открыть пароли";
 "Toggle Developer Mode for this Site" = "Включить или выключить режим разработчика для этого сайта";
+"Turn on Developer Mode for this Site" = "Включить режим разработчика для этого сайта";
+"Turn off Developer Mode for this Site" = "Выключить режим разработчика для этого сайта";
 "Zoom to Actual Size" = "Фактический размер";
 "Zoom In" = "Увеличить";
 "Zoom Out" = "Уменьшить";
@@ -148,7 +158,7 @@
 "Open Extensions" = "Открыть расширения";
 "Go Back" = "Назад";
 "Go Forward" = "Вперед";
-"View History" = "Открыть архив вкладок";
+"View History" = "Показать всю историю";
 "View Archive…" = "Открыть архив…";
 "Clear Archive" = "Очистить архив";
 "Open Library…" = "Открыть Библиотеку…";
@@ -378,6 +388,45 @@
 "Support Cra…" = "Поддержать Cra…";
 "Delete Folder (archives tabs)" = "Удалить папку и переместить вкладки в архив";
 
+"Search or Enter URL…" = "Введите запрос или URL…";
+"Quick Action" = "Быстрое действие";
+"Show in Sidebar" = "Показать на боковой панели";
+"Extension" = "Расширение";
+"Delete Suggestion" = "Удалить подсказку";
+"About search suggestions" = "О подсказках при поиске";
+"Search Settings…" = "Настроить поиск…";
+"Dismiss" = "Закрыть";
+"We talk to your search engine to help us suggest results." = "Cra получает подсказки от поисковика.";
+
+"Command bar" = "Панель команд";
+"Fill the command bar with the site’s color" = "Окрашивать панель команд в цвет сайта";
+"Site searches, like YouTube’s, take the site’s color." = "При поиске на сайте, например на YouTube, панель меняет цвет.";
+"Liquid Glass command bar" = "Эффект Liquid Glass на панели команд";
+"The command bar is drawn in Liquid Glass. macOS 26 or later." = "Доступно в macOS 26 и новее.";
+"Recent tabs" = "Недавние вкладки";
+"Recent tabs listed before you type." = "Показываются до ввода запроса.";
+"None" = "Нет";
+"Results" = "Результаты";
+"Results listed as you type." = "Появляются по мере ввода запроса.";
+"Only this space’s tabs" = "Только вкладки этого пространства";
+"Find open tabs in this space only." = "Искать открытые вкладки только в текущем пространстве.";
+"Quick Actions" = "Быстрые действия";
+"Aliases that open URLs or run JavaScript from the command bar." = "Короткие команды для открытия сайтов и запуска JavaScript.";
+"Edit…" = "Изменить…";
+
+"Type an alias and any arguments in the command bar, then press Return." = "Введите на панели команд имя и нужные аргументы. Нажмите Return.";
+"Alias" = "Имя";
+"Destination" = "Тип";
+"Add" = "Добавить";
+"Quick Action JavaScript" = "Код JavaScript для быстрого действия";
+"Edit %@" = "Изменить %@";
+"Remove %@" = "Удалить %@";
+"Add an alias above. Quick Actions stay on this Mac." = "Укажите имя выше. Действия хранятся только на этом Mac.";
+"Use up to 32 letters, numbers, dashes or underscores. Start with a letter or number." = "До 32 букв, цифр, дефисов и знаков подчёркивания. Начните с буквы или цифры.";
+"That alias is already in use." = "Это имя уже занято.";
+"Enter an HTTP or HTTPS URL without a username or password." = "Введите адрес HTTP или HTTPS без имени пользователя и пароля.";
+"Enter a JavaScript snippet." = "Введите код JavaScript.";
+
 /* Words the command bar also finds a command by: "trigger.<action id>" = "words, comma or space separated"; */
 "trigger.capturePage" = "скриншот снимок скрин экрана";
 "trigger.cast" = "трансляция трансляцию передать";
@@ -405,6 +454,7 @@
 "trigger.stop" = "стоп отменить загрузку";
 "trigger.taskManager" = "диспетчер процессы задачи";
 "trigger.toggleSidebar" = "боковая панель сайдбар показать скрыть";
-"trigger.viewArchive" = "архив закрытые";
+"trigger.viewArchive" = "история историю посещения посещений";
+"trigger.showArchive" = "архив закрытые закрытых";
 "trigger.viewDownloads" = "скачанные загрузки скачивания файлы";
 "trigger.viewSource" = "исходник исходный код";
