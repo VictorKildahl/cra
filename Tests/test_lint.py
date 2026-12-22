@@ -234,5 +234,24 @@ class DesignRuleTests(unittest.TestCase):
         self.assertEqual(over, {}, "a view writes a number or a circular corner: take it from CraCore's Design tokens")
 
 
+class WaitBeforeReadoutTests(unittest.TestCase):
+    """A scenario polls a readout instead of sleeping before it (Discussion #1641)."""
+
+    def found(self, *lines):
+        return lint.waits_before_readouts([line + "\n" for line in lines])
+
+    def test_a_fixed_wait_before_a_readout_is_found(self):
+        self.assertEqual(self.found("cra://action/newTab", "wait 1.5", "# the tab", "cra://debug?selectedTab=a", "expect-log selected tab a: x"), [2])
+        self.assertEqual(self.found("wait 1", "cra://debug?currentSpace=a&settled=1", "expect-log current space a: Work"), [1])
+
+    def test_a_wait_that_says_why_stays(self):
+        self.assertEqual(self.found("wait 3   # nothing may change", "cra://debug?selectedTab=a", "expect-log selected tab a: x"), [])
+
+    def test_a_command_that_does_something_or_that_nothing_reads_is_fine(self):
+        self.assertEqual(self.found("wait 1", "cra://debug?selectTab=2", "expect-log selected"), [])
+        self.assertEqual(self.found("wait 1", "cra://debug?selectedTab=a&press=1", "expect-log selected"), [])
+        self.assertEqual(self.found("wait 1", "cra://debug?selectedTab=a", "wait 1"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

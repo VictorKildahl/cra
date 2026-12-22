@@ -284,5 +284,19 @@ class ReleaseDSYMTests(unittest.TestCase):
         self.assertIn("build/Cra-dSYMs.zip", nightly_yml)
 
 
+class NightlyShardTests(unittest.TestCase):
+    def test_every_scenario_is_in_one_of_the_nightlys_jobs(self):
+        # The job list and the n of k/n are written apart: a list of 4 with k/6 would leave a third of them out, unseen.
+        nightly = (ROOT / ".github/workflows/nightly.yml").read_text()
+        shards = re.search(r"\|\| '(\[1, [\d, ]+\])'\)", nightly)
+        self.assertIsNotNone(shards, "nightly.yml has no list of scenario jobs")
+        jobs = [int(n) for n in re.findall(r"\d+", shards.group(1))]
+        self.assertEqual(jobs, list(range(1, len(jobs) + 1)))
+        self.assertEqual(re.findall(r"CRA_SCENARIO_SHARD: \$\{\{ matrix\.shard \}\}/(\d+)", nightly), [str(len(jobs))])
+        self.assertEqual(set(re.findall(r"matrix\.shard \}\}/(\d+)", nightly)), {str(len(jobs))}, "a job's name or summary says another count")
+        # At night they may all run at once: both backdrops' jobs.
+        self.assertEqual(max(int(n) for n in re.findall(r'echo "scenarios=(\d+)"', nightly)), 2 * len(jobs))
+
+
 if __name__ == "__main__":
     unittest.main()
