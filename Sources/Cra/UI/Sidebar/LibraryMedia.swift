@@ -347,42 +347,94 @@ final class MediaTile: NSView, NSDraggingSource {
     }
 }
 
-/// Arc's card over the Media page until it is turned on: "Your Media in the Library", what it
-/// does, a Show Media button and the privacy line under it (Arc 1.172.1).
+/// The first visit is a preview only. Never populate these rows from the user's folders.
 struct MediaOptInCard: View {
-    let dark: Bool
+    private typealias Look = MediaWelcomeLook
+    var dark: Bool
+    let close: () -> Void
     let show: () -> Void
 
+    private let accent = LinearGradient(
+        colors: [Color(red: 0.88, green: 0.57, blue: 0.73), Color(red: 0.26, green: 0.40, blue: 0.98)],
+        startPoint: .topLeading, endPoint: .bottomTrailing)
+
     var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "photo.on.rectangle.angled")
-                .font(.system(size: 28, weight: .medium))
-                .foregroundStyle(Color(red: 0.55, green: 0.47, blue: 0.93))
-                .padding(.top, 4)
-            Text(L10n.tr("Your Media in the Library")).font(.system(size: 13, weight: .semibold))
-            Text(L10n.tr("Quickly grab screenshots, images, and videos from your computer by showing them in the Cra Library!"))
-                .font(.system(size: 11.5)).multilineTextAlignment(.center).foregroundStyle(.primary.opacity(0.8))
-                .fixedSize(horizontal: false, vertical: true)
-            Button(action: show) {
-                Text(L10n.tr("Show Media")).font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity).frame(height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(LinearGradient(colors: [Color(red: 0.85, green: 0.55, blue: 0.80), Color(red: 0.40, green: 0.42, blue: 0.95)],
-                                             startPoint: .leading, endPoint: .trailing)))
+        GeometryReader { proxy in
+            ZStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 0) {
+                    section(L10n.tr("Today"), count: 5)
+                    section(L10n.tr("Yesterday"), count: max(0, Int(proxy.size.height / 60) - 5))
+                }
+                .padding(.horizontal, 11)
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
+
+                ScrollView(.vertical, showsIndicators: false) {
+                    prompt.padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: proxy.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .buttonStyle(.plain)
-            .padding(.top, 4)
-            HStack(alignment: .top, spacing: 4) {
-                Image(systemName: "lock.fill").font(.system(size: 8))
-                Text(L10n.tr("Media never leaves your computer and is not viewable by anyone but you.")).font(.system(size: 10))
-            }
-            .foregroundStyle(.secondary)
         }
-        .padding(16)
-        .frame(width: 222)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(dark ? Color(white: 0.18) : .white)
-            .shadow(color: .black.opacity(0.15), radius: 10, y: 3))
         .environment(\.colorScheme, dark ? .dark : .light)
+        .clipped()
+    }
+
+    @ViewBuilder private func section(_ title: String, count: Int) -> some View {
+        Text(title).font(.system(size: Look.sectionTitleSize, weight: .semibold))
+            .foregroundStyle(.primary.opacity(Look.sectionTitleInk))
+            .frame(height: 27, alignment: .top)
+        ForEach(0..<count, id: \.self) { _ in
+            RoundedRectangle(cornerRadius: Look.rowCorner, style: .continuous)
+                .fill(.primary.opacity(Look.rowFill)).frame(height: 48).padding(.bottom, 12)
+        }
+    }
+
+    private var prompt: some View {
+        let shape = RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous)
+        return VStack(spacing: 0) {
+            Image(systemName: "photo.on.rectangle.angled")
+                .resizable().fontWeight(.semibold).frame(width: 43, height: 36)
+                .foregroundStyle(LinearGradient(
+                    colors: [Color(red: 0.7, green: 0.53, blue: 0.8), Color(red: 0.48, green: 0.47, blue: 0.91)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing))
+                .accessibilityHidden(true)
+            Text(L10n.tr("Your Media in the Library"))
+                .font(.system(size: Look.titleSize, weight: .bold)).padding(.top, 10)
+            Text(L10n.tr("Quickly grab screenshots, images, and videos from your computer by showing them in the Cra Library!"))
+                .font(.system(size: Look.bodySize)).tracking(-0.2).lineSpacing(2)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+            Button(action: show) {
+                Text(L10n.tr("Show Media")).font(.system(size: Look.buttonTitleSize)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 41)
+                    .background(accent, in: RoundedRectangle(cornerRadius: Look.buttonCorner))
+                    .overlay(RoundedRectangle(cornerRadius: Look.buttonCorner).strokeBorder(.white.opacity(Look.buttonEdge)))
+                    .shadow(color: .blue.opacity(0.18), radius: 5, y: 2)
+            }
+            .buttonStyle(.plain).padding(.top, 11)
+            HStack(alignment: .top, spacing: 6) {
+                Image(systemName: "lock.shield").font(.system(size: Look.lockSize))
+                Text(L10n.tr("Media never leaves your computer and is not viewable by anyone but you."))
+                    .font(.system(size: Look.noteSize))
+            }
+            .padding(.horizontal, -2)
+            .foregroundStyle(.primary.opacity(Look.noteInk)).padding(.top, 11)
+        }
+        .padding(.horizontal, 13.5).padding(.top, 31).padding(.bottom, 14)
+        .frame(width: 249)
+        .background {
+            shape.fill(dark ? Color(white: Look.darkCard) : .white)
+                .shadow(color: Color(red: 0.96, green: 0.55, blue: 0.64).opacity(0.5), radius: 22, x: -9, y: -12)
+                .shadow(color: Color(red: 0.22, green: 0.37, blue: 1).opacity(0.56), radius: 21, x: 10, y: 13)
+                .overlay(shape.fill(accent.opacity(0.08)))
+                .overlay(shape.strokeBorder(accent.opacity(0.5), lineWidth: 0.5))
+        }
+        .overlay(alignment: .topTrailing) {
+            Button(action: close) {
+                Image(systemName: "xmark").font(.system(size: Look.closeSize, weight: .bold))
+                    .frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).padding(14).accessibilityLabel(L10n.tr("Close"))
+        }
     }
 }
 

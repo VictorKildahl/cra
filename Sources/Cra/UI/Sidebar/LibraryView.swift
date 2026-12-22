@@ -705,7 +705,8 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     func focusSearch() {
         DispatchQueue.main.async { [weak self] in
             guard let self, let w = self.window else { return }
-            w.makeFirstResponder(self.field)
+            // Media's first visit has no search yet: the window takes the keys from the page, so Esc still leaves the Library.
+            w.makeFirstResponder(self.mediaCard?.isHidden == false ? nil : self.field)
         }
     }
 
@@ -733,6 +734,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     private func reload(pageChanged: Bool = false) {
         var out: [Row] = []
         mediaCard?.isHidden = true
+        searchBox.alphaValue = 1
         if page != .media || !store.settings.mediaLibraryEnabled { MediaScanner.shared.rest(mediaPage) }
         switch page {
         case .media:
@@ -851,17 +853,19 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         menuGlyph.contentTintColor = label
         filterLabel.textColor = label
         empty.ink = ink
+        if let mediaCard, mediaCard.rootView.dark != colors.isDark { mediaCard.rootView.dark = colors.isDark }
     }
 
     /// Arc's opt-in card, over the page until Show Media is pressed.
     private func showMediaCard() {
-        let card = MediaOptInCard(dark: colors.isDark) { [store] in store.settings.mediaLibraryEnabled = true }
+        let card = MediaOptInCard(dark: colors.isDark, close: actions.closeLibrary) { [store] in store.settings.mediaLibraryEnabled = true }
         if let mediaCard { mediaCard.rootView = card } else {
             let host = NSHostingView(rootView: card)
             addSubview(host)
             mediaCard = host
         }
         mediaCard?.isHidden = false
+        searchBox.alphaValue = 0.5
         needsLayout = true
     }
 
@@ -936,11 +940,8 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count))
         }
         empty.frame = scroll.frame
-        if let card = mediaCard {
-            let size = card.fittingSize
-            card.frame = NSRect(x: ((w - size.width) / 2).rounded(), y: max(56, ((bounds.height - size.height) / 2).rounded()),
-                                width: size.width, height: size.height)
-        }
+        let start = searchBox.frame.maxY + 10
+        mediaCard?.frame = NSRect(x: 0, y: start, width: w, height: max(0, bounds.height - start))
     }
 
     // MARK: Search

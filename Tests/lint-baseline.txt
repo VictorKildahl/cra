@@ -171,7 +171,6 @@ design-raw-font-size	UI/Sidebar/FolderIconPicker.swift	1
 design-raw-font-size	UI/Sidebar/FolderPreview.swift	3
 design-raw-font-size	UI/Sidebar/LibraryEaselGrid.swift	1
 design-raw-font-size	UI/Sidebar/LibraryFilterPanel.swift	4
-design-raw-font-size	UI/Sidebar/LibraryMedia.swift	6
 design-raw-font-size	UI/Sidebar/LibraryView.swift	2
 design-raw-font-size	UI/Sidebar/List/GroupColorPicker.swift	3
 design-raw-font-size	UI/Sidebar/List/SidebarRowViews.swift	2
@@ -255,7 +254,7 @@ design-raw-ink	UI/Sidebar/FavoritePreviewCard.swift	2
 design-raw-ink	UI/Sidebar/FolderPreviewColors.swift	4
 design-raw-ink	UI/Sidebar/LibraryBoostRow.swift	7
 design-raw-ink	UI/Sidebar/LibraryEaselGrid.swift	3
-design-raw-ink	UI/Sidebar/LibraryMedia.swift	3
+design-raw-ink	UI/Sidebar/LibraryMedia.swift	1
 design-raw-ink	UI/Sidebar/LibraryView.swift	17
 design-raw-ink	UI/Sidebar/List/FolderGlyphView.swift	2
 design-raw-ink	UI/Sidebar/List/GroupColorPicker.swift	3
@@ -339,7 +338,7 @@ design-raw-radius	UI/Sidebar/FolderPreview.swift	1
 design-raw-radius	UI/Sidebar/LibraryBoostRow.swift	1
 design-raw-radius	UI/Sidebar/LibraryEaselGrid.swift	3
 design-raw-radius	UI/Sidebar/LibraryFilterPanel.swift	2
-design-raw-radius	UI/Sidebar/LibraryMedia.swift	3
+design-raw-radius	UI/Sidebar/LibraryMedia.swift	1
 design-raw-radius	UI/Sidebar/LibraryView.swift	5
 design-raw-radius	UI/Sidebar/List/GroupColorPicker.swift	2
 design-raw-radius	UI/Sidebar/List/SidebarRowViews.swift	5
