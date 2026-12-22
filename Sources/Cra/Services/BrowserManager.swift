@@ -872,8 +872,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                                                          isLoading: rt.browser.isLoading, hasCommittedLoad: rt.browser.hasCommittedLoad) == nil {
                     if needsSnapshot(rt) { scheduleSnapshot(id) }
                     if rt.toolbarSamplePending { sampleToolbarColor(id) }
-                    if rt.readerProbePending { probeReader(id, rt.browser) }
                 }
+                // Not held back by a frame still loading (an ad): the article itself had loaded, and no later event asks again.
+                if rt.readerProbePending { probeReader(id, rt.browser) }
                 log(id, "shown: \(site(rt.browser.currentURL, id, rt.browser))\(rt.browser.isLoading ? ", loading" : "")\(rt.browser.isCreated ? "" : ", page not created yet")")
                 // A loading page is probed once it has loaded (didChangeLoading), or says it never did.
                 scheduleProbe(id, rt, after: rt.browser.isLoading ? 12 : 3)
