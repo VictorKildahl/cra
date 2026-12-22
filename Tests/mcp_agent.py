@@ -1717,6 +1717,8 @@ try:
         resumed_list = value(client.tool("browser_headers", action="list"))
         check("resuming header overrides re-enables all stored rules immediately",
               resumed_echo is not None and resumed_list.get("paused") is None, (resumed_echo, resumed_list))
+        check("a request between Resume and Chromium having the rules back isn't reported as a conflict",
+              not resumed_list.get("conflicts"), resumed_list)
         value(client.tool("browser_headers", action="clear", id="e2e-while-paused"))
 
         value(other_client.tool("tab_close", tabId=other_tab))

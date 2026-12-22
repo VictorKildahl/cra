@@ -535,6 +535,31 @@ public enum BrowserHeaders {
 
     // MARK: - Runtime Store
 
+    /// Which sessions' requests are checked for conflicts. Resume counts a session as active at once, but
+    /// Chromium gets the rules back a moment later: a request in between goes out unchanged, and that isn't a conflict.
+    public struct ConflictWatch: Equatable, Sendable {
+        private var resumes: [UUID: Int] = [:]
+        private var lastResume = 0
+
+        public init() {}
+
+        /// The user resumed `owners`; pass the returned number to `rulesAreBack` once Chromium has answered.
+        public mutating func resumed(_ owners: Set<UUID>) -> Int {
+            lastResume += 1
+            for owner in owners { resumes[owner] = lastResume }
+            return lastResume
+        }
+
+        /// A session paused and resumed again since keeps waiting for its own, newer answer.
+        public mutating func rulesAreBack(after resume: Int) {
+            resumes = resumes.filter { $0.value != resume }
+        }
+
+        public func checked(_ tabOwners: Set<UUID>, paused: Set<UUID>) -> Set<UUID> {
+            tabOwners.subtracting(paused).filter { resumes[$0] == nil }
+        }
+    }
+
     public struct Store: Equatable, Sendable {
         public private(set) var rules: [Rule] = []
 
