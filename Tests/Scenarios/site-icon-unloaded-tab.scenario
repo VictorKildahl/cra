@@ -11,8 +11,6 @@ seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-0000000000
 wait 4
 expect-log "GET / HTTP/1\.1"
 expect-log "GET /favicon\.ico HTTP/1\.1"
-wait 1
-cra://debug?rowLook=came
-expect-log row look came: .*Never loaded\{icon=favicon
+until-log cra://debug?rowLook=came row look came: .*Never loaded\{icon=favicon
 reject-log GET /page\.html\?n=never-loaded
 cra://debug?checkStore=1
