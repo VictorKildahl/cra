@@ -7,7 +7,8 @@ in github.com/unicode-org/cldr, both of the same release).
 
 Keeps fully-qualified emoji up to Emoji 15.0 (the set Arc 1.171's picker shows) without skin-tone
 variants, in Unicode's order, grouped like the category bar of Arc's space icon picker (People & Body
-joins Smileys, Component is dropped). A keyword the name already has is left out.
+joins Smileys, Component is dropped). A keyword the name already has is left out. An emoji that comes in skin tones
+is marked, and `toned` here, the same rule as EmojiCatalog.toned, is checked against every one Unicode lists.
 """
 import os
 import sys
@@ -40,13 +41,50 @@ for path in annotations:
             keywords.setdefault(a.get("cp"), a.text or "")
 
 
+# Everyone in the emoji in the medium tone, by the emoji without tones and U+FE0F, as Unicode writes it.
+MEDIUM = 0x1F3FD
+medium = {}
+HANDSHAKE = 0x1F91D
+BASES = set()  # what Unicode puts a tone after
+
+
+def bare(text):
+    return "".join(c for c in text if ord(c) not in TONES and c != "\uFE0F")
+
+
+def toned(emoji, tone):
+    """A tone after everyone in it, in place of U+FE0F. The handshake between two people has none of its own."""
+    out = ""
+    for c in emoji:
+        if out and ord(out[-1]) == tone and c == "\uFE0F":
+            continue
+        out += c
+        if ord(c) in BASES and not (ord(c) == HANDSHAKE and len(emoji) > 1):
+            out += chr(tone)
+    return out
+
+
+for line in open(src, encoding="utf-8"):
+    if "; fully-qualified" not in line or line.startswith("#"):
+        continue
+    text = "".join(chr(int(c, 16)) for c in line.split(";", 1)[0].split())
+    if float(line.split("#", 1)[1].split()[1][1:]) > MAX_VERSION:
+        continue
+    BASES |= {ord(a) for a, b in zip(text, text[1:]) if ord(b) in TONES}
+    if TONES & set(map(ord, text)) == {MEDIUM}:
+        medium[bare(text)] = text
+
+
 def row(emoji, name):
-    """"<emoji> <name>", then "|" and the words its keywords add to the name."""
+    """"<emoji> <name>", then "|" and the words its keywords add to the name, then "|t" if it comes in skin tones."""
     extra = []
     for word in keywords.get(emoji.replace("\uFE0F", ""), "").replace("|", " ").lower().split():
         if word not in name.lower() and word not in extra and not set(word) & set('\\"'):
             extra.append(word)
-    return f"{emoji} {name}" + ("|" + " ".join(extra) if extra else "")
+    tones = bare(emoji) in medium
+    if tones and toned(emoji, MEDIUM) != medium[bare(emoji)]:
+        sys.exit(f"{emoji} {name}: the tone goes elsewhere: {toned(emoji, MEDIUM)!a}, Unicode has {medium[bare(emoji)]!a}")
+    return f"{emoji} {name}" + ("|" + " ".join(extra) if extra or tones else "") + ("|t" if tones else "")
 
 
 version = "?"
@@ -75,7 +113,7 @@ out = [
     "// Data © 1991-2025 Unicode, Inc., under the Unicode License v3 (SPDX: Unicode-3.0, https://www.unicode.org/license.txt).",
     "",
     "extension EmojiCatalog {",
-    "    /// Category, then one \"<emoji> <name>|<keyword> <keyword>\" per line.",
+    "    /// Category, then one \"<emoji> <name>|<keyword> <keyword>|t\" per line (t: it comes in skin tones).",
     "    static let data: [(String, String)] = [",
 ]
 for key, names in GROUPS:

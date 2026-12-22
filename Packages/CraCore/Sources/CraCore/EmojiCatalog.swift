@@ -10,10 +10,24 @@ public enum EmojiCatalog {
         let keywords: [String]
         /// The name as a search reads it ("flag: denmark").
         let searchName: String
+        /// It comes in the five skin tones too.
+        public let hasTones: Bool
 
-        init(emoji: String, name: String, keywords: [String]) {
+        /// What a click on it offers, as Arc's strip does (#2320): itself, then light to dark. Empty: it has one look, and
+        /// the click picks it.
+        public var tones: [String] {
+            hasTones ? [emoji] + EmojiCatalog.toneScalars.map { EmojiCatalog.toned(emoji, $0) } : []
+        }
+
+        /// It is what `icon` shows, in whatever tone: 👍 for a space with 👍🏽.
+        public func isShown(by icon: String) -> Bool {
+            emoji == icon || hasTones && EmojiCatalog.bare(emoji) == EmojiCatalog.bare(icon)
+        }
+
+        init(emoji: String, name: String, keywords: [String], hasTones: Bool = false) {
             self.emoji = emoji
             self.name = name
+            self.hasTones = hasTones
             self.keywords = keywords.map(EmojiCatalog.folded)
             searchName = EmojiCatalog.folded(name)
         }
@@ -39,15 +53,36 @@ public enum EmojiCatalog {
     public static let categories: [Category] = data.map { key, text in
         let entries = text.split(separator: "\n").compactMap { line -> Entry? in
             guard let space = line.firstIndex(of: " ") else { return nil }
-            let fields = line[line.index(after: space)...].split(separator: "|", maxSplits: 1)
-            guard let name = fields.first else { return nil }
+            let fields = line[line.index(after: space)...].split(separator: "|", omittingEmptySubsequences: false)
+            guard let name = fields.first, !name.isEmpty else { return nil }
             return Entry(emoji: String(line[..<space]), name: String(name),
-                         keywords: fields.count > 1 ? fields[1].split(separator: " ").map(String.init) : [])
+                         keywords: fields.count > 1 ? fields[1].split(separator: " ").map(String.init) : [],
+                         hasTones: fields.count > 2)
         }
         return Category(id: key, symbol: symbols[key] ?? "circle", entries: entries)
     }
 
     public static let all: [Entry] = categories.flatMap(\.entries)
+
+    /// Light to dark.
+    private static let toneScalars: [Unicode.Scalar] = ["\u{1F3FB}", "\u{1F3FC}", "\u{1F3FD}", "\u{1F3FE}", "\u{1F3FF}"]
+
+    /// Everyone in `emoji` in one tone. It goes right after each person or hand, in place of U+FE0F: 👩‍⚕️ is 👩🏽‍⚕️. The
+    /// handshake between two people (🧑‍🤝‍🧑) has none of its own. scripts/make-emoji-catalog.py checks the rule on every
+    /// emoji with tones.
+    private static func toned(_ emoji: String, _ tone: Unicode.Scalar) -> String {
+        let scalars = emoji.unicodeScalars
+        var out = String.UnicodeScalarView()
+        for scalar in scalars where !(scalar == "\u{FE0F}" && out.last == tone) {
+            out.append(scalar)
+            if scalar.properties.isEmojiModifierBase, scalar != "🤝" || scalars.count == 1 { out.append(tone) }
+        }
+        return String(out)
+    }
+
+    private static func bare(_ emoji: String) -> String {
+        String(String.UnicodeScalarView(emoji.unicodeScalars.filter { $0 != "\u{FE0F}" && !toneScalars.contains($0) }))
+    }
 
     /// Without case and accents, in every language the same: "São Tomé" is "sao tome".
     private static func folded(_ text: String) -> String {
