@@ -1,10 +1,10 @@
 import CoreGraphics
 import Foundation
 
-/// Where an extension's popup opens when no button was pressed for it: its keyboard shortcut, or its "Extension: <name>"
-/// row in the command bar (#1703). Arc 1.177 opens it in its titled window at the browser window's top left, 40 pt in
+/// Where an extension's popup opens when no button was pressed for it: its keyboard shortcut, its "Extension: <name>"
+/// row in the command bar (#1703), or its row in the menu bar's Extensions menu (#2434). Arc 1.177 opens it in its titled window at the browser window's top left, 40 pt in
 /// from the window's left edge and 10 pt down from its top, over the sidebar, or over the toolbar with the sidebar hidden,
-/// wherever the window is on screen (measured live, 15 Dec 2026). A popup from a button hangs under that button.
+/// wherever the window is on screen (measured live, 15 Dec 2026; from the menu in 1.178, 22 Dec 2026). A popup from a button hangs under that button.
 public enum ExtensionPopupCorner {
     /// Which corner of the popup's frame its anchor holds.
     public enum Edge: Sendable, Equatable {

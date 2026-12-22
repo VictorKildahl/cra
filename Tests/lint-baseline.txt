@@ -55,7 +55,7 @@ design-circular-corner	UI/TranslatePopover.swift	1
 design-circular-corner	UI/Windows/CaptureEditor.swift	1
 design-circular-corner	UI/Windows/CaptureOverlay.swift	7
 design-circular-corner	UI/Windows/ExtensionPopupWindow.swift	1
-design-circular-corner	UI/Windows/ExtensionSidePanel.swift	2
+design-circular-corner	UI/Windows/ExtensionSidePanel.swift	1
 design-circular-corner	UI/Windows/LaunchShimmerPanel.swift	1
 design-circular-corner	UI/Windows/LittleExtensionsPopup.swift	1
 design-circular-corner	UI/Windows/LittleShellView.swift	2
