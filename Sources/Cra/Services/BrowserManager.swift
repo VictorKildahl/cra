@@ -934,13 +934,19 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
     }
 
-    private func scheduleSnapshot(_ id: UUID, after delay: TimeInterval = 1) {
+    /// `again`: captured once more that long after this capture, if the page is still on screen.
+    private func scheduleSnapshot(_ id: UUID, after delay: TimeInterval = 1, again: TimeInterval? = nil) {
         guard let rt = runtimes[id] else { return }
         rt.snapshotWork?.cancel()
         // Not before the page has drawn its content: the capture would put its empty document on screen (#2070).
         let work = DispatchWorkItem { [weak self] in
             guard let browser = self?.runtimes[id]?.browser else { return }
-            browser.whenContentPainted { self?.captureSnapshot(id) }
+            browser.whenContentPainted {
+                self?.captureSnapshot(id) {
+                    guard let self, let again, self.visibleTabIDs.contains(id) else { return }
+                    self.scheduleSnapshot(id, after: again)
+                }
+            }
         }
         rt.snapshotWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
@@ -2537,10 +2543,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // the whole page off the GPU: only a new main-frame page is captured again.
         let newPage = runtimes[id].map { $0.readNavigation != browser.navigationStarts } ?? false
         let readyToCapture = !loading && browser.hasCommittedLoad
-        // A new tab may leave the screen before the usual settling delay. Take its first
-        // thumbnail as soon as content has painted. Existing previews can wait for video and layout.
+        // Two seconds on, the page (a video player especially) has settled before it is captured. A tab without a preview
+        // may leave the screen before then, so it is captured as soon as its content has painted too.
         if readyToCapture, newPage, visibleTabIDs.contains(id), let rt = runtimes[id] {
-            scheduleSnapshot(id, after: rt.snapshot == nil ? 0 : 2)
+            if rt.snapshot == nil { scheduleSnapshot(id, after: 0, again: 2) } else { scheduleSnapshot(id, after: 2) }
         }
         if let rt = runtimes[id] { rt.toolbarSamplePending = readyToCapture && newPage }
         if readyToCapture { sampleToolbarColor(id) }
