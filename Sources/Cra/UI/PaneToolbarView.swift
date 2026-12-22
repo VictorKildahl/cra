@@ -1071,7 +1071,6 @@ final class ToolbarGlyphButton: NSView {
     private var turnsOnPress = false
     fileprivate var fadesOnHover = false
     private var hovering = false { didSet { if hovering != oldValue { refreshFill(animated: true) } } }
-    private var pressing = false { didSet { if pressing != oldValue { refreshFill(animated: true) } } }
     private var shown: (String?, NSImage?, CGFloat, NSColor, Bool, NSFont.Weight)?
     /// The symbol it shows, for scenarios.
     var debugSymbol: String { shown?.0 ?? "-" }
@@ -1199,8 +1198,7 @@ final class ToolbarGlyphButton: NSView {
     }
 
     private func refreshFill(animated: Bool = false) {
-        let tint = pressing ? hover.withAlphaComponent(hover.alphaComponent * 1.4) : hover
-        let fill = enabled && (hovering || pressing) ? tint : restFill
+        let fill = enabled && hovering ? hover : restFill
         SidebarHoverFade.fill(fill.cgColor, on: layer, fade: animated && fadesOnHover ? .field : nil)
     }
 
@@ -1223,8 +1221,7 @@ final class ToolbarGlyphButton: NSView {
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
-    private func setPressed(_ on: Bool) {
-        if fadesOnHover { pressing = on }
+    private func scaleForPress(_ on: Bool) {
         guard scalesOnPress, let layer else { return }
         SidebarPressFill.scaleButton(layer, pressed: on, animated: window != nil)
     }
@@ -1238,18 +1235,18 @@ final class ToolbarGlyphButton: NSView {
         contextClick = event.modifierFlags.contains(.control) && menuProvider != nil
         if contextClick, let menu = menuProvider?() { NSMenu.popUpContextMenu(menu, with: event, for: self) }
         if !contextClick, enabled {
-            setPressed(true)
+            scaleForPress(true)
             if turnsOnPress { imageView.pressTurn(true) }
         }
     }
     override func mouseDragged(with event: NSEvent) {
         guard !contextClick, enabled else { return }
         let inside = bounds.contains(convert(event.locationInWindow, from: nil))
-        setPressed(inside)
+        scaleForPress(inside)
         if turnsOnPress { imageView.pressTurn(inside) }
     }
     override func mouseUp(with event: NSEvent) {
-        setPressed(false)
+        scaleForPress(false)
         if turnsOnPress { imageView.pressTurn(false) }
         let pressedHere = receivedMouseDown
         receivedMouseDown = false
