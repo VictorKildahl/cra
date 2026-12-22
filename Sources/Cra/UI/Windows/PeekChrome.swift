@@ -104,6 +104,8 @@ final class PeekControlsPanel: NSPanel {
 
     private let views: [PeekControlButton]
     private let controls: [PeekControl]
+    /// For scenarios: the buttons beside the card, top to bottom.
+    var debugControls: [PeekControl] { controls }
     /// Each button's round frame (screen), as the window last placed them.
     private var frames: [NSRect] = []
     /// The Close button's pill is up (GitHub #425): its frame, and the panel, are wide enough for it.

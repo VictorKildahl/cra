@@ -405,6 +405,8 @@ final class SidebarActions {
     /// The Library in the sidebar: open it on a page, leave it, restore an archived tab from it.
     var showLibrary: (LibraryPage) -> Void = { _ in }
     var closeLibrary: () -> Void = {}
+    /// A click on a Boost's row in Library ▸ Boosts.
+    var openBoost: (Boost) -> Void = { _ in }
     /// The Library's gift button: Share Cra with a Friend, as a sheet on this window.
     var shareCra: () -> Void = {}
     var restoreArchived: (UUID) -> Void = { _ in }

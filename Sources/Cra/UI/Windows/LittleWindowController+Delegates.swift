@@ -73,6 +73,7 @@ extension LittleWindowController {
         // later showed or let go of that page window, AppKit put its parent back on screen, a blank Little Window behind
         // the browser window that stayed for as long as Cra ran. One more for each Little Window or Peek closed that way.
         if let window {
+            BoostEditorController.shared.windowClosing(window)
             for child in window.childWindows ?? [] {
                 window.removeChildWindow(child)
                 child.orderOut(nil)

@@ -430,6 +430,8 @@ extension LittleWindowController {
         guard let window, window.isVisible || isParked else { return }
         // Its page is being asked: the answer closes it or brings it back (#944).
         guard closeQuestion == nil else { return }
+        // A Boost's editor beside it goes as it starts to close, as in Arc, not after the Peek's animation.
+        BoostEditorController.shared.windowClosing(window)
         if isPeek, !closingPeek {
             if hasPage, !promoted, !closedForDownload, let parent = peekParent {
                 closedPeekBefore = parent.closedPeek
