@@ -658,6 +658,7 @@ extension MainWindowController {
         CraLog.note("floating sidebar \(step) sheet: \(floatingSidebar?.sheetCoverReadout ?? "no controller")")
     }
 
+    var debugSiteControlsWindow: NSWindow? { siteControlCenter.debugWindow }
     func debugSiteControlsRead(label: String = "1") { siteControlCenter.debugRead(label: label) }
     func debugSiteControlsPress(_ label: String, accessory: Bool) { siteControlCenter.debugPress(label, accessory: accessory) }
 

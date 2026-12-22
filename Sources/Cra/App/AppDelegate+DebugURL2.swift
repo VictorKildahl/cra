@@ -63,6 +63,9 @@ extension AppDelegate {
         // captureState=<label> (#2154): "capture state <label>: open=<0|1> away=<0|1>", whether the capture is still up after a
         // menu row, and whether a row's sheet or window holds its keys.
         if let label = dict["captureState"] { CraLog.note("capture state \(label): \(main.debugCaptureState)"); return true }
+        // captureEditor=<label>|type:<text>|done (#2154): the capture's editor (CaptureEditorView.debug), "capture editor <label>: closed"
+        // when it isn't open.
+        if let what = dict["captureEditor"] { CraLog.note("capture editor \(what): \(main.debugCaptureEditor(what))"); return true }
         // captureOverlays=<label>: "capture overlays <label>: shown=<n> slowest=<ms> ms", the capture overlays built so far and
         // the longest one took on the main thread (its page's pixels and grey copy are made off it, CapturePixels).
         if let label = dict["captureOverlays"] {
@@ -938,12 +941,14 @@ extension AppDelegate {
         // before and after pictures (snapshot= draws layers alone and leaves out text, icons and glass). A process may
         // read its own windows without Screen Recording access.
         // target=import: the import window instead (#1917); target=settings: the Settings window; target=find: the find
-        // bar's own panel (#1812).
+        // bar's own panel (#1812); target=sitecontrols: the Site Control Center (#1815); target=capture: Capture over the page (#2154).
         if let out = dict["windowPicture"] {
             let w = switch dict["target"] {
             case "import": main.debugImportWindow
             case "settings": settingsWindow
             case "find": main.debugFindPanel
+            case "sitecontrols": main.debugSiteControlsWindow
+            case "capture": main.captureOverlay?.sheetHost
             default: main.window
             }
             CraLog.note("window picture: \(WindowPicture.write(w, to: out))")

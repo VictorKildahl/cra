@@ -115,6 +115,8 @@ extension MainWindowController {
         reclaimPages()
         // Cra's first window: its home page's search opens once the window is in use.
         startHomeSearch()
+        // Back on its desktop, a bar that waited there takes the keys (#1930), once AppKit is done handing them out.
+        if commandBarWaitsOnItsDesktop { DispatchQueue.main.async { [weak self] in self?.commandBarCraCameBack() } }
     }
 
     func windowDidBecomeMain(_ notification: Notification) {

@@ -243,6 +243,7 @@ extension LittleWindowController {
             pageCheckedOnKey = Date()
             checkPageDraws("became key")
         }
+        if commandBarWaitsOnItsDesktop { DispatchQueue.main.async { [weak self] in self?.commandBarCraCameBack() } }
         guard let host = browser?.hostWindow else { return }
         ChromiumPageFocus.focus(host)
     }

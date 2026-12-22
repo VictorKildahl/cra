@@ -36,3 +36,26 @@ enum WindowSpaces {
         return LittleWindowActivation.space(types: list.map { spaceType(cid, $0.uint64Value) })
     }
 }
+
+extension NSWindow {
+    /// Whether a hover card, a tip or an agent's pill may be ordered in over this window now (ChildWindowRaise, #1930): a window on another
+    /// desktop still gets the pointer's rests, and a panel ordered in over it takes macOS to that desktop.
+    var takesHoverPanels: Bool {
+        var top = self
+        while let parent = top.parent { top = parent }
+        let away = (top.windowController as? MainWindowController)?.debugOffActiveSpace == true
+        return ChildWindowRaise.raisesNow(windowVisible: isVisible, onActiveSpace: isOnActiveSpace && !away)
+    }
+}
+
+extension NSApplication {
+    /// One of Cra's windows (browser, Little, Settings) on the desktop in front, `besides` and what hangs from it left out.
+    func windowOnShowingDesktop(besides: NSWindow? = nil) -> NSWindow? {
+        windows.first {
+            if let besides, $0 === besides || $0.parent === besides { return false }
+            return PictureInPictureFront.isCraWindowOnScreen(shown: $0.isVisible, onActiveSpace: $0.isOnActiveSpace, takesMain: $0.canBecomeMain,
+                                                             panel: $0 is NSPanel, littleWindow: $0 is LittleWindow,
+                                                             pictureInPicture: PictureInPictureChrome.shared.isVideoWindow($0))
+        }
+    }
+}

@@ -232,12 +232,22 @@ extension MainWindowController {
 
     /// Cra is in front again: the bar that waited takes the keys back. A click that brought Cra back
     /// closes it, as any click outside the bar does; the clicked window takes the keys before the
-    /// panel could lose them, so it never hears of that click otherwise.
+    /// panel could lose them, so it never hears of that click otherwise. On another desktop than the one in front it
+    /// waits while a Cra window is here (#1930), until its own window takes the keys (windowDidBecomeKey).
     func commandBarCraCameBack() {
+        commandBarWaitsOnItsDesktop = false
         guard commandBar.isOpen, let panel = commandPanelIfLoaded else { return }
-        if CommandBarClosing.keysOnCraBack(barInPage: commandBarOnHome && homePage.searching) == .pageField {
+        switch CommandBarClosing.keysOnCraBack(barInPage: commandBarOnHome && homePage.searching,
+                                               barsWindowShowsOrHasKeys: isOnShowingDesktop || window?.isKeyWindow == true,
+                                               otherWindowShows: NSApp.windowOnShowingDesktop(besides: window) != nil) {
+        case .pageField:
             if let field = homePage.search?.field, field.currentEditor() == nil { window?.makeFirstResponder(field) }
             return
+        case .waits:
+            CraLog.note("command bar: waits on its own desktop")
+            commandBarWaitsOnItsDesktop = true
+            return
+        case .panel: break
         }
         panel.level = .floating
         if let e = NSApp.currentEvent, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(e.type), !panel.owns(e) {

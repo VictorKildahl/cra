@@ -151,6 +151,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var commandBarClosingClick = DismissingClick()
     /// The window that took the keys from the bar and closed it (#429); nil when the bar closed itself.
     var commandBarLostKeysTo: CommandBarClosing.KeyHolder?
+    /// Cra came forward on another desktop than the open bar's: it takes the keys once its window has them (#1930).
+    var commandBarWaitsOnItsDesktop = false
     let toast = ShinyToast()
     /// The page whose protected-video prompt this window last showed (its tab and page key), and
     /// whether the toast still shows it (false once another toast took its place or it was answered).

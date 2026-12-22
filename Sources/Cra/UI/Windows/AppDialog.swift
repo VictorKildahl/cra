@@ -124,7 +124,7 @@ extension AppDialog {
     /// #357), word for word: Arc 1.17x's Dialogs.SheetWindow, captured at 2x on 11 Nov 2026 (560 pt
     /// card, the envelope 62 × 49.5 pt at 48.5, 44.5). Arc names the picked tabs a Folder too.
     /// Arc's warning before a share link, worded for what is shared: "Folder", or "Split View" (#600).
-    static func shareLink(kind: String = "Folder") -> AppDialog {
+    static func shareLink(kind: String = L10n.tr("Folder")) -> AppDialog {
         AppDialog(title: L10n.tr("Send this \(kind) to anyone, on any browser."),
                   message: L10n.tr("Anyone with this link can view your \(kind). Viewers won’t receive future updates and this permalink cannot be deleted."),
                   actions: [DialogAction(L10n.tr("Copy Link to \(kind)")), .cancel], suppressionTitle: L10n.tr("Never show me this again."),
