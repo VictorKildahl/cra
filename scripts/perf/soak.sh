@@ -5,14 +5,15 @@
 #
 #   scripts/perf/soak.sh build/Cra.app build/perf/<label>
 #   ROUNDS=<n> (default 30)  EVERY=<rounds between readings> (default 5)  REST=<seconds before a reading> (default 20)
+#   IDLE=<seconds> (default 60) of quiet measured at the end, after 45 s for what waits to be written
 #   SEED=<folder>  files its data folder starts with, for a profile the size of a real one (a big history.json)
 #   PARTS="tabs bar sidebar windows spaces" (default: all) finds which part grows
 #
 # soak.jsonl has a line per reading: the round, the main process's own footprint and the whole tree's (fp.swift), and
-# last a quiet minute's CPU and wakeups. The first readings warm caches up: compare the slope after round 10
+# last a quiet stretch's CPU and wakeups. The first readings warm caches up: compare the slope after round 10
 # (soak.py prints it). The footprint counts compressed memory, so a busy Mac changes the pace, not the slope.
 set -uo pipefail
-APP="$1"; OUT="$2"; ROUNDS="${ROUNDS:-30}"; EVERY="${EVERY:-5}"; REST="${REST:-20}"
+APP="$1"; OUT="$2"; ROUNDS="${ROUNDS:-30}"; EVERY="${EVERY:-5}"; REST="${REST:-20}"; IDLE="${IDLE:-60}"
 PARTS=" ${PARTS:-tabs bar sidebar windows spaces} "
 B="$(cd "$(dirname "$0")" && pwd)"
 TOOLS="$B/../../build/perf"
@@ -70,5 +71,5 @@ for r in $(seq 1 "$ROUNDS"); do
   kill -0 $PID 2>/dev/null || { echo "Cra ended in round $r"; exit 1; }
   if [ $((r % EVERY)) = 0 ]; then sleep "$REST"; read_ "$r" round; fi
 done
-sleep 30; read_ "$ROUNDS" idle-start; sleep 60; read_ "$ROUNDS" idle-end
+sleep 45; read_ "$ROUNDS" idle-start; sleep "$IDLE"; read_ "$ROUNDS" idle-end
 echo "done $OUT"
