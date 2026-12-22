@@ -188,6 +188,10 @@ final class EaselCanvasView: NSView {
     /// Fit the canvas round what is there now, once a scroll, zoom or edit is over.
     func settle() { updateExtent(shrink: true) }
 
+    /// The canvas in the pane, in its own points. Not `visibleRect`, which leaves out what an open Library pushes past
+    /// the window's edge: a page centred in that would be off its middle once the Library closes.
+    private var view: NSRect { scroll.contentView.documentVisibleRect }
+
     /// Grow (or, with `shrink`, fit) the canvas to the home sheet, the items and the view, with a
     /// view's room past them. When its top or left edge moves, the view moves by as much, so the
     /// canvas under it stays put.
@@ -197,7 +201,7 @@ final class EaselCanvasView: NSView {
         let home = Easel.home(width: max(Double(bounds.width), 300))
         sheet.home = NSRect(x: home.x, y: home.y, width: home.width, height: home.height)
         // Before the first fit the view is on the home sheet's top left.
-        let visible = placed ? sheet.visibleRect : NSRect(origin: .zero, size: clip.bounds.size)
+        let visible = placed ? view : NSRect(origin: .zero, size: clip.bounds.size)
         let current = sheet.bounds
         let e = Easel.extent(home: home, items: sheet.document.items.map(\.frame),
                              visible: .init(x: visible.minX, y: visible.minY, width: visible.width, height: visible.height),
@@ -218,7 +222,7 @@ final class EaselCanvasView: NSView {
     var zoomLevel: Double {
         get { Easel.zoomLevel(magnification: Double(scroll.magnification)) }
         set {
-            let visible = sheet.visibleRect
+            let visible = view
             let middle = NSPoint(x: visible.midX, y: visible.midY)
             adjusting = true
             scroll.magnification = CGFloat(Easel.magnification(zoomLevel: newValue))
@@ -227,8 +231,11 @@ final class EaselCanvasView: NSView {
             // measured on the view as it is (insets and scrollers included).
             updateExtent(shrink: false)
             let clip = scroll.contentView
-            let now = sheet.visibleRect
-            clip.scroll(to: NSPoint(x: clip.bounds.minX + middle.x - now.midX, y: clip.bounds.minY + middle.y - now.midY))
+            let now = view
+            // No further than the canvas goes, as a scroll: zooming out from the title keeps it at the top (#2308).
+            var to = clip.bounds
+            to.origin = NSPoint(x: to.minX + middle.x - now.midX, y: to.minY + middle.y - now.midY)
+            clip.scroll(to: clip.constrainBoundsRect(to).origin)
             scroll.reflectScrolledClipView(clip)
             settle()
         }
@@ -240,11 +247,11 @@ final class EaselCanvasView: NSView {
         updateExtent(shrink: false)
         guard let home = sheet.home else { return }
         func rect(_ r: NSRect) -> Easel.Rect { .init(x: r.minX, y: r.minY, width: r.width, height: r.height) }
-        let now = sheet.visibleRect
-        let view = Easel.pinched(to: rect(now), from: rect(before), home: rect(home), pointer: Double(pointer))
-        guard abs(view.x - now.minX) > 0.001 else { return }
+        let now = view
+        let to = Easel.pinched(to: rect(now), from: rect(before), home: rect(home), pointer: Double(pointer))
+        guard abs(to.x - now.minX) > 0.001 else { return }
         let clip = scroll.contentView
-        clip.scroll(to: NSPoint(x: clip.bounds.minX + view.x - now.minX, y: clip.bounds.minY))
+        clip.scroll(to: NSPoint(x: clip.bounds.minX + to.x - now.minX, y: clip.bounds.minY))
         scroll.reflectScrolledClipView(clip)
     }
 }
@@ -257,7 +264,7 @@ final class EaselScrollView: NSScrollView {
 
     override func magnify(with event: NSEvent) {
         guard let sheet = documentView, let window else { return super.magnify(with: event) }
-        let before = sheet.visibleRect
+        let before = documentVisibleRect
         // Where the mouse is, not the event: AppKit zooms round the mouse.
         let pointer = sheet.convert(window.mouseLocationOutsideOfEventStream, from: nil).x
         super.magnify(with: event)

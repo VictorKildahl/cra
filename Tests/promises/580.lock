@@ -7,7 +7,7 @@
 #580   Packages/CraCore/Tests/CraCoreTests/EaselSelectionTests.swift::groupLayersTogether  8a0c0a02432c
 #580   Packages/CraCore/Tests/CraCoreTests/EaselSelectionTests.swift::pickedItemsMoveTogetherAndSnapAsOne  8adbad7376b1
 #580   Packages/CraCore/Tests/CraCoreTests/EaselTextBoxTests.swift::longTextWidensThenWrapsAndReturnStartsALine  7499188a4995
-#580   Tests/EaselCanvasTests.swift::endlessCanvas  1eed2a32d8be
+#580   Tests/EaselCanvasTests.swift::endlessCanvas  d2336ba4c277
 #580   Tests/EaselCanvasTests.swift::longText  bb1d30ef94bc
 #580   Tests/EaselCanvasTests.swift::severalItems  a13b537a4e22
-#580   Tests/Scenarios/easel.scenario  dfc053fc0205
+#580   Tests/Scenarios/easel.scenario  dac2873c0225

@@ -188,6 +188,14 @@ enum EaselCanvasTests {
         precondition(abs(sheet.visibleRect.midX - middle.x) < 2 && abs(sheet.visibleRect.midY - middle.y) < 2,
                      "zooming keeps the middle of the view where it was: \(middle) → \(sheet.visibleRect)")
         precondition(abs(canvas.zoomLevel - 2) < 0.001, "the zoom level reads back for View ▸ Zoom")
+        // Zoomed out from the title, the view stops at the canvas's edge as a scroll does: the title stays at the top
+        // (#2308), where keeping the view's middle would show empty space above it that a scroll then snaps away.
+        canvas.zoomLevel = 0
+        clip.scroll(to: .zero)
+        scroll.reflectScrolledClipView(clip)
+        canvas.zoomLevel = -1
+        precondition(sheet.visibleRect.minY == 0 && sheet.bounds.minX <= sheet.visibleRect.minX,
+                     "⌘− from the title keeps it at the top: \(sheet.visibleRect) in \(sheet.bounds)")
         canvas.zoomLevel = -6
         precondition(abs(scroll.magnification - Easel.magnification(zoomLevel: -6)) < 0.001, "Zoom Out shrinks the canvas: \(scroll.magnification)")
         clip.scroll(to: .zero)
