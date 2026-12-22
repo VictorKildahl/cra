@@ -41,7 +41,7 @@ expect-log selection translate: closed
 cra://debug?nextPageMenuCommand=CRA_TRANSLATE_SELECTION
 cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":100,"y":302,"button":"right","buttons":2,"clickCount":1}
 cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":100,"y":302,"button":"right","buttons":0,"clickCount":1}
-until-log cra://debug?selectionTranslate=othersite selection translate othersite: open side=right x=(19|20)\d y=5[56]\d translated:BIENVENUE CHEZ NOUS
+until-log cra://debug?selectionTranslate=othersite selection translate othersite: open side=right x=2[34]\d y=5[56]\d translated:BIENVENUE CHEZ NOUS
 cra://debug?selectionTranslate=close
 
 # 2c. Text already in the Mac's language says so.

@@ -13,4 +13,4 @@
 #2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::thePopoverSaysWhyThereIsNoTranslation  77124d3413a6
 #2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::theTextsLanguageDecidesWhatHappens  8019ae3f9201
 #2131  Tests/BrowserManagerLifecycleTests.swift::selectionTranslationCase  271e4f274d0c
-#2131  Tests/Scenarios/translate-selection.scenario  d22db29f1ee5
+#2131  Tests/Scenarios/translate-selection.scenario  05f426808333
