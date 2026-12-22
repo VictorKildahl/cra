@@ -54,7 +54,7 @@ struct QuickActionsView: View {
                     .frame(height: 160)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .accessibilityLabel(L10n.tr("Quick Action JavaScript"))
-                Text("args: words after the alias · currentURL: page URL or null\nReturn an HTTP(S) URL, or null to search normally.")
+                Text(L10n.tr("args: words after the alias · currentURL: page URL or null\nReturn an HTTP(S) URL, or null to search normally."))
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

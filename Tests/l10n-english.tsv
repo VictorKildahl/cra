@@ -79,7 +79,6 @@ iOS/Cra/Browser/PrivateDiskTrace.swift	; on disk: %@	only a UI test reads it (a 
 iOS/Cra/Browser/PrivateDiskTrace.swift	in memory: %@	only a UI test reads it (a trace or readout behind a -Cra launch option)
 iOS/Cra/Downloads/DownloadManager.swift	Add %@ Passes	a stand-in for Wallet's sheet in tests (-CraFakeWallet)
 iOS/Cra/Downloads/DownloadManager.swift	Add 1 Pass	a stand-in for Wallet's sheet in tests (-CraFakeWallet)
-iOS/Cra/Downloads/DownloadManager.swift	Cancel	a stand-in for Wallet's sheet in tests (-CraFakeWallet)
 iOS/Cra/Intents/AppShortcuts.swift	Browse for Me	NOT COVERED: iOS reads App Shortcuts from the app's metadata, before Cra runs
 iOS/Cra/Intents/AppShortcuts.swift	Browse for Me with %@	NOT COVERED: iOS reads App Shortcuts from the app's metadata, before Cra runs
 iOS/Cra/Intents/AppShortcuts.swift	Opens Cra listening for what to search for.	NOT COVERED: iOS reads App Shortcuts from the app's metadata, before Cra runs

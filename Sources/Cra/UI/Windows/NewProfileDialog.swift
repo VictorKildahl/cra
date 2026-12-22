@@ -73,8 +73,8 @@ struct NewProfileDialog: View {
             HStack(spacing: 4) {
                 Image(systemName: "clock.arrow.2.circlepath").font(.system(size: 11, weight: .semibold))
                 // Arc's line with Sync off; with it on, the profile reaches the other Macs, its logins and history don't.
-                let note = ProfileSyncNote.runs(syncOn: syncOn)
-                Text(note.lead) + Text(note.bold).bold() + Text(note.tail)
+                let note = ProfileSyncNote.text(syncOn: syncOn)
+                Text(note.sentence, slots: [Text(note.bold).bold()])
             }
             .font(.system(size: 11))
             .foregroundStyle(Color(hex: "#8F929E"))
@@ -94,8 +94,7 @@ struct NewProfileDialog: View {
         .onAppear {
             focused = true
             // For a scenario: the line under the name as it shows (#1453).
-            let note = ProfileSyncNote.runs(syncOn: syncOn)
-            CraLog.note("new profile dialog: \(note.lead)*\(note.bold)*\(note.tail)")
+            CraLog.note("new profile dialog: \(ProfileSyncNote.plain(syncOn: syncOn))")
         }
     }
 }

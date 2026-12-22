@@ -107,7 +107,12 @@ public enum PickedTabsMenu {
         case "openInSplitView": L10n.tr("Open in Split View")
         case "duplicate": L10n.tr("Duplicate")
         case "moveTo": L10n.tr("Move to")
-        case "newFolder": picks.cards ? L10n.tr("New Group with \(n) \(picks.anyEasel || picks.anyFolder ? "Items" : "Tabs")") : L10n.tr("New Folder with \(n) Items")
+        case "newFolder":
+            if picks.cards {
+                picks.anyEasel || picks.anyFolder ? L10n.tr("New Group with \(n) Items") : L10n.tr("New Group with \(n) Tabs")
+            } else {
+                L10n.tr("New Folder with \(n) Items")
+            }
         case "archive": picks.anyFolder ? L10n.tr("Delete") : picks.anyEasel ? L10n.tr("Archive Items") : L10n.tr("Archive Tabs")
         case "archiveBelow": L10n.tr("Archive Tabs Below")
         default: id

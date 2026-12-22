@@ -412,7 +412,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         window.minSize = LittleMetrics.minSize
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
-        window.title = "Little Window"
+        window.title = L10n.tr("Little Window")
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = LittlePalette.barNS
         window.contentView = shell

@@ -250,7 +250,7 @@ struct SpacesView: View {
     /// Open or Closed; `-CraFolderGlyphReadout YES` adds what the glyph draws for a UI test (#1446): "star inside",
     /// "💡 alone" or nothing for the plain folder, and the White or Black colour.
     private func folderValue(open: Bool, look: MobileSpaces.FolderLook?) -> String {
-        let state = open ? L10n.tr("Open") : L10n.tr("Closed")
+        let state = MobileSpaces.openState(open)
         guard LaunchOptions.value("CraFolderGlyphReadout") == "YES", let look else { return state }
         var parts = [state]
         if let plugin = look.livePlugin, UIImage(named: "live-folder-\(plugin)") != nil {

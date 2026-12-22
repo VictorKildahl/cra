@@ -484,7 +484,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if hiddenByResize, !UserDefaults.standard.bool(forKey: Self.hiddenSidebarByDragKey) {
                 UserDefaults.standard.set(true, forKey: Self.hiddenSidebarByDragKey)
                 let keys = KeyBindingRegistry.shared.action("toggleSidebar")?.primary?.display ?? "⌘S"
-                showToast(L10n.tr("You can use"), keyCap: (keys, "to easily show and hide your Sidebar!"))
+                showToast(L10n.tr("You can use"), keyCap: (keys, L10n.tr("to easily show and hide your Sidebar!")))
             }
             hiddenByResize = false
             store.prefs.sidebarWidth = Double(shell.sidebarWidth)

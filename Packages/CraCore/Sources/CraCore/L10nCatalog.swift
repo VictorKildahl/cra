@@ -72,6 +72,11 @@ public struct L10nCatalog: @unchecked Sendable {
         return text(L10nString(stringLiteral: english))
     }
 
+    /// The translation of `key`, else `english`: for a word that needs a translation of its own (L10n.lookup).
+    public func lookup(_ key: String, english: String) -> String {
+        isPseudo ? lookup(english) : strings[key] ?? english
+    }
+
     /// Counted text, as `%lld tabs` with `count`: the language's `.stringsdict` form for that count, else English's,
     /// else the key with the count in it.
     public func plural(_ key: String, one: String? = nil, _ count: Int) -> String {

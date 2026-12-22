@@ -40,7 +40,9 @@
 #                               "ws closed", or a request the fixture server answered ("GET /page.html?n=1 HTTP/1.1")
 #   expect-file <file> <regex>  a line in a file written to the scenario's data folder
 #   until-log <cra://…>… <regex>  sends those commands (no spaces in them) every half second until a line logged since
-#                               matches, as for expect-log, for 30 s: a readout of work that takes longer on a slow Mac
+#                               matches, as for expect-log, for 30 s, and says how long that took. The way to read a state
+#                               back: a fixed wait before a readout is too short on a busy Mac and too long on any other
+#                               (Discussion #1641). Only for a command that reads: one that clicks would click again
 #   reject-log <regex>          no such line logged so far
 #   expect-exit <regex>         Cra quits by itself within 20 s, having logged such a line (the last line: nothing can
 #                               follow it), as it does once the last app it stayed for closes (#2334)
@@ -763,6 +765,8 @@ BASELINE=""
 
 # shellcheck source=scenario-line.sh
 source "$ROOT/scripts/scenario-line.sh"
+# shellcheck source=until-log.sh
+source "$ROOT/scripts/until-log.sh"
 # shellcheck source=scenario-stalls.sh
 source "$ROOT/scripts/scenario-stalls.sh"
 echo "$NAME (pid $PID, logs in ${OUT#"$ROOT"/})"
@@ -832,17 +836,9 @@ while IFS= read -r raw || [ -n "$raw" ]; do
     until-log)
       shift; cmds=()
       while [[ "${1:-}" == cra://* ]]; do cmds+=("$1"); shift; done
-      re="$*"; found=""
-      # Only what is logged from here on: an earlier readout with the same label must not answer for this one.
-      files=("$DATA"/cra*.log "$DATA/chromium.log" "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log"); sizes=()
-      for f in "${files[@]}"; do sizes+=("$(stat -f %z "$f" 2>/dev/null || echo 0)"); done
-      for _ in $(seq 1 60); do
-        for c in "${cmds[@]}"; do send "$c"; done; sleep 0.5
-        for k in "${!files[@]}"; do
-          tail -c +$((sizes[k] + 1)) "${files[k]}" 2>/dev/null | grep -Eq "$re" && { found=1; break 2; }
-        done
-      done
-      [ -n "$found" ] || problem "no log line matching: $re (after ${cmds[*]} every half second for 30 s)" ;;
+      re="$*"
+      until_log "$re" 30 "$(printf '%s\n' "$DATA"/cra*.log "$DATA/chromium.log" "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log")" "${cmds[@]}" \
+        || problem "no log line matching: $re (after ${cmds[*]} every half second for 30 s)" ;;
     expect-exit)
       shift; re="$*"
       [ -n "$re" ] || { problem "expect-exit: give the line Cra logs as it decides to quit"; break; }

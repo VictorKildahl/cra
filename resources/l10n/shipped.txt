@@ -2,3 +2,4 @@
 # "ru mac" for one of them. A language joins once `scripts/l10n.py status` shows it translates 90 % of Cra's text
 # on that platform; after that, new text shows in English until it is translated, and the language stays.
 # CONTRIBUTING.md ("Translating Cra") says how.
+zh-Hans mac

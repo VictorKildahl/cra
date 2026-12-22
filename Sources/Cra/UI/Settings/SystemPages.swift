@@ -204,12 +204,10 @@ struct SystemEnvironmentPage: View {
     }
 
     private var keepActiveDetail: String {
-        let lead = L10n.tr("These sites never go to sleep.")
-        switch store.settings.keepActiveSites.count {
-        case 0: return lead
-        case 1: return lead + " 1 site listed."
-        case let n: return lead + " \(n) sites listed."
-        }
+        let n = store.settings.keepActiveSites.count
+        guard n > 0 else { return L10n.tr("These sites never go to sleep.") }
+        let listed = L10n.plural("%lld sites listed.", one: "%lld site listed.", n)
+        return L10n.tr("These sites never go to sleep. \(listed)")
     }
 
     /// Says which tabs stay in memory, before the user finds out.

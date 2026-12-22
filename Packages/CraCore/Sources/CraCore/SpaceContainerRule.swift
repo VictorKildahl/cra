@@ -107,15 +107,15 @@ public enum SpaceContainerRule {
     /// to, nil when a new one is made.
     public static func question(space: String, profile: String, containerProfile: String, tabs: Int, target: String?) -> Question {
         let one = tabs == 1
-        let these = one ? "1 tab in “\(space)” is in a container of \(containerProfile)"
+        let these = one ? L10n.tr("1 tab in “\(space)” is in a container of \(containerProfile)")
             : L10n.tr("\(tabs) tabs in “\(space)” are in containers of \(containerProfile)")
-        let them = one ? "it" : "them"
-        let destination = target.map { "to “\($0)”, a space on \(containerProfile)," } ?? "to a new space on \(containerProfile)"
+        let destination = target.map { L10n.tr("to “\($0)”, a space on \(containerProfile),") }
+            ?? L10n.tr("to a new space on \(containerProfile)")
         return Question(
             title: L10n.tr("Containers Belong to a Profile"),
-            message: L10n.tr("\(these), but “\(space)” uses the \(profile) profile. Move \(them) \(destination) to keep ")
-                + (one ? "its container" : "their containers") + " and sign-ins, or keep \(them) here: "
-                + (one ? "it leaves its container and loads" : "they leave their containers and load") + " again with \(profile)’s sign-ins.",
+            message: one
+                ? L10n.tr("\(these), but “\(space)” uses the \(profile) profile. Move it \(destination) to keep its container and sign-ins, or keep it here: it leaves its container and loads again with \(profile)’s sign-ins.")
+                : L10n.tr("\(these), but “\(space)” uses the \(profile) profile. Move them \(destination) to keep their containers and sign-ins, or keep them here: they leave their containers and load again with \(profile)’s sign-ins."),
             move: L10n.tr("Move to a space on \(containerProfile)"), keep: L10n.tr("Keep in \(space)"))
     }
 }
