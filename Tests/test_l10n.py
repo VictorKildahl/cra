@@ -45,6 +45,51 @@ class Views(unittest.TestCase):
         self.assertEqual(l10n.views_in_text('Text(L10n.tr("Press the \\(L10nSlots.at(0)) icon"), slots: [Text(Image(nsImage: icon))])'), [])
 
 
+class PlainText(unittest.TestCase):
+    """iPhone text that skips L10n fails the check, so a new screen can't ship words no translator sees."""
+
+    def plain(self, swift):
+        return [text for _, text in l10n.plain_in(swift)]
+
+    def test_words_a_person_reads_are_found(self):
+        self.assertEqual(self.plain('alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))'), ["Cancel"])
+        self.assertEqual(self.plain('button.accessibilityLabel = "Show Bottom Bar"'), ["Show Bottom Bar"])
+        self.assertEqual(self.plain('Text("ADVERTISEMENT"); alert(title: "OK")'), ["ADVERTISEMENT", "OK"])
+        self.assertEqual(self.plain('let title = "Read \\(count) pages"'), ["Read %@ pages"])
+        self.assertEqual(self.plain('Text(open ? L10n.tr("Open") : "Closed")'), ["Closed"])
+        self.assertEqual(self.plain('case .oneDay: return "1 day"'), ["1 day"])
+        self.assertEqual(self.plain('let left = "\\(count) tabs"'), ["%@ tabs"])
+        self.assertEqual(self.plain('let html = """\n<h2>Sources</h2><p>\\(body)</p>\n"""'), ["Sources"])
+
+    def test_words_inside_a_value_are_found(self):
+        self.assertEqual(self.plain('Text(L10n.tr("Blocked \\(n) \\(n == 1 ? "tracker" : "trackers")"))'), ["tracker", "trackers"])
+        self.assertEqual(self.plain('Text("\\(host ?? "All sites")")'), ["All sites"])
+
+    def test_text_through_l10n_and_names_nobody_reads_pass(self):
+        for swift in ('Text(L10n.tr("Close Tab"))', 'L10n.plural("%lld Tabs", one: "%lld Tab", n)',
+                      'view.accessibilityIdentifier = "Bar Tabs"', 'Image("LaunchMark")', 'UIImage(systemName: "xmark.circle")',
+                      'if LaunchOptions.value("CraTrace") == "YES" {}', 'fatalError("init(coder:) is not used")',
+                      '// a comment with "Some Words"', 'let id = "menu-row-displayOptions"', 'URL(string: "https://example.com/Some")'):
+            self.assertEqual(self.plain(swift), [], swift)
+
+    def test_every_iphone_text_goes_through_l10n_or_is_listed(self):
+        self.assertEqual(l10n.plain(), [])
+
+    def test_a_listed_text_that_is_gone_fails(self):
+        saved = l10n.ENGLISH_LIST
+        with tempfile.TemporaryDirectory() as folder:
+            copy = Path(folder) / "l10n-english.tsv"
+            copy.write_text(Path(saved).read_text(encoding="utf-8") + "iOS/Cra/Gone.swift\tOld words\ta reason\nno tabs\n", encoding="utf-8")
+            l10n.ENGLISH_LIST = str(copy)
+            try:
+                problems = l10n.plain()
+            finally:
+                l10n.ENGLISH_LIST = saved
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("with tabs between", problems[0])
+        self.assertIn('iOS/Cra/Gone.swift no longer has "Old words"', problems[1])
+
+
 class Check(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())

@@ -1,0 +1,130 @@
+# iPhone text that stays English on purpose (Discussion #240): file, text, why, with tabs between.
+# scripts/l10n.py check fails on any other text in the iPhone app that skips L10n, and on a line here nothing needs.
+# "NOT COVERED" is text a person does read, in a place that can't load Cra's tables yet.
+Packages/CraCore/Sources/CraCore/Mobile/MobileBrowseForMe.swift	%@ for beginners	a made-up answer for tests
+Packages/CraCore/Sources/CraCore/Mobile/MobileBrowseForMe.swift	About %@	a made-up answer for tests
+Packages/CraCore/Sources/CraCore/Mobile/MobileBrowseForMe.swift	Answer in %@.\n\n%@\n\nWEB PAGES:\n	what the model is told
+Packages/CraCore/Sources/CraCore/Mobile/MobileBrowseForMe.swift	Write the search query in %@.\n\n%@\n\nFOLLOW-UP QUESTION: %@	what the model is told
+Packages/CraCore/Sources/CraCore/Mobile/MobileBrowseForMe.swift	Write the search query in %@.\n\nQUESTION: %@	what the model is told
+Packages/CraCore/Sources/CraCore/Mobile/MobileBrowseForMe.swift	what about next year	a made-up answer for tests
+Packages/CraCore/Sources/CraCore/Mobile/MobileDarkWebsites.swift	window.__craDarkWebsites && window.__craDarkWebsites.off();	a script
+Packages/CraCore/Sources/CraCore/Mobile/MobileExternalLinks.swift	App Store	a product name
+Packages/CraCore/Sources/CraCore/Mobile/MobileOnboarding.swift	-Preview	part of an asset's name
+Packages/CraCore/Sources/CraCore/Mobile/MobileOnboarding.swift	AppIcon-	part of an asset's name
+Packages/CraCore/Sources/CraCore/Mobile/MobileOnboarding.swift	Cra	a product name
+Packages/CraCore/Sources/CraCore/Mobile/MobileSearchEngine.swift	Bing	a product name
+Packages/CraCore/Sources/CraCore/Mobile/MobileSearchEngine.swift	Ecosia	a product name
+Packages/CraCore/Sources/CraCore/Mobile/MobileSearchEngine.swift	Google	a product name
+Packages/CraCore/Sources/CraCore/Mobile/MobileSearchEngine.swift	Kagi	a product name
+Packages/CraCore/Sources/CraCore/Mobile/MobileSearchEngine.swift	Perplexity	a product name
+Packages/CraCore/Sources/CraCore/Mobile/MobileSearchEngine.swift	Startpage	a product name
+Packages/CraCore/Sources/CraCore/Mobile/MobileSettings.swift	Cra	a product name
+Packages/CraCore/Sources/CraCore/Mobile/MobileSettings.swift	English	a language's English name, for the model
+Packages/CraCore/Sources/CraCore/Mobile/MobileSpacesRowLook.swift	title %@; icon %@ at x %@; title at x %@; rows %@ apart	only a UI test reads it (a trace or readout behind a -Cra launch option)
+Packages/CraCore/Sources/CraCore/Mobile/MobileSummary.swift	Point %@	a made-up answer for tests
+Packages/CraCore/Sources/CraCore/Mobile/MobileSummary.swift	\\nTitle: %@\\n%@\\n	what the model is told
+Packages/CraCore/Sources/CraCore/Mobile/MobileUsageDescriptions.swift	WebKit's Save to Photos on a long-pressed image (#713)	a note for tests on why Info.plist has the key; the text iOS shows is Info.plist's
+Packages/CraCore/Sources/CraCore/Mobile/MobileUsageDescriptions.swift	WebKit's Take Photo or Video in a file upload, and a page's camera	a note for tests on why Info.plist has the key; the text iOS shows is Info.plist's
+Packages/CraCore/Sources/CraCore/Mobile/MobileUsageDescriptions.swift	search by voice	a note for tests on why Info.plist has the key; the text iOS shows is Info.plist's
+Packages/CraCore/Sources/CraCore/Mobile/MobileUsageDescriptions.swift	search by voice, and a page's microphone	a note for tests on why Info.plist has the key; the text iOS shows is Info.plist's
+Packages/CraCore/Sources/CraCore/Mobile/MobileUserAgent.swift	 Safari/	part of a web request
+Packages/CraCore/Sources/CraCore/Mobile/MobileUserAgent.swift	Version/	part of a web request
+Packages/CraCore/Sources/CraCore/Mobile/MobileUserAgent.swift	Version/%@.%@ Mobile/15E148 Safari/604.1	part of a web request
+Packages/CraCore/Sources/CraCore/Mobile/MobileWidgetLook.swift	Search	NOT COVERED: the widgets don't link CraCore (#2063), so they have no tables
+iOS/Cra/AI/BrowseForMe.swift	Accept-Language	part of a web request
+iOS/Cra/AI/BrowseForMe.swift	Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1	part of a web request
+iOS/Cra/AI/BrowseForMe.swift	User-Agent	part of a web request
+iOS/Cra/AI/BrowseForMe.swift	What %@ says about %@.	a made-up result for tests
+iOS/Cra/App/AppDelegate.swift	Default	the scene configuration's name in Info.plist
+iOS/Cra/App/SceneDelegate.swift	DECLINES	a launch option's value
+iOS/Cra/App/SceneDelegate.swift	REFUSES	a launch option's value
+iOS/Cra/App/SceneDelegate.swift	YES	a launch option's value
+iOS/Cra/Browser/BrowserGestures.swift	under the keyboard %@ of %@	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	 at once	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	%@ at once	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	%@ from 	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	%@ from the left	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	%@ stays	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	, band hidden	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	, band showing	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	, slab fading in	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	, slab whole	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	Grow	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	Menu Close	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	New Tab Drawer	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	New Tab Drawer Drag	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	Pull	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	Tab Open	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	Tab Stack	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	Viewport	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	capsule into the plus	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	changes %@ apart %@	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	changes 0 apart 0 range 0	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	gone at once	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	incognito %%@ under black %%.2f status %%@ plus %%.2f bar page %%@	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	live under picture	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	page hidden	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	page showing	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	pull %@ band %@ page %@	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	pull 0 band 0 page 0	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/BrowserViewController.swift	the front	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/PageSwipe.swift	a bar slid away	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/PageSwipe.swift	an open bar	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/PageSwipe.swift	card behind the bar	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/PageSwipe.swift	card over the bar	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/PageSwipe.swift	swiped along the bar	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/PressHaptics.swift	Haptics played	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/PrivacyCover.swift	at background: %@	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/PrivateDiskTrace.swift	; on disk: %@	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Browser/PrivateDiskTrace.swift	in memory: %@	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Downloads/DownloadManager.swift	Add %@ Passes	a stand-in for Wallet's sheet in tests (-CraFakeWallet)
+iOS/Cra/Downloads/DownloadManager.swift	Add 1 Pass	a stand-in for Wallet's sheet in tests (-CraFakeWallet)
+iOS/Cra/Downloads/DownloadManager.swift	Cancel	a stand-in for Wallet's sheet in tests (-CraFakeWallet)
+iOS/Cra/Intents/AppShortcuts.swift	Browse for Me	NOT COVERED: iOS reads App Shortcuts from the app's metadata, before Cra runs
+iOS/Cra/Intents/AppShortcuts.swift	Browse for Me with %@	NOT COVERED: iOS reads App Shortcuts from the app's metadata, before Cra runs
+iOS/Cra/Intents/AppShortcuts.swift	Opens Cra listening for what to search for.	NOT COVERED: iOS reads App Shortcuts from the app's metadata, before Cra runs
+iOS/Cra/Intents/AppShortcuts.swift	Opens Cra ready to search, or searches for what you give it.	NOT COVERED: iOS reads App Shortcuts from the app's metadata, before Cra runs
+iOS/Cra/Intents/AppShortcuts.swift	Question	NOT COVERED: iOS reads App Shortcuts from the app's metadata, before Cra runs
+iOS/Cra/Intents/AppShortcuts.swift	Reads pages about your question and makes one page of the answer, on this device. Where it can't, it searches instead.	NOT COVERED: iOS reads App Shortcuts from the app's metadata, before Cra runs
+iOS/Cra/Intents/AppShortcuts.swift	Search	NOT COVERED: iOS reads App Shortcuts from the app's metadata, before Cra runs
+iOS/Cra/Intents/AppShortcuts.swift	Search for	NOT COVERED: iOS reads App Shortcuts from the app's metadata, before Cra runs
+iOS/Cra/Intents/AppShortcuts.swift	Search with %@	NOT COVERED: iOS reads App Shortcuts from the app's metadata, before Cra runs
+iOS/Cra/Intents/AppShortcuts.swift	Voice Search	NOT COVERED: iOS reads App Shortcuts from the app's metadata, before Cra runs
+iOS/Cra/Intents/AppShortcuts.swift	Voice Search with %@	NOT COVERED: iOS reads App Shortcuts from the app's metadata, before Cra runs
+iOS/Cra/Menu/PageMenuView.swift	Menu type	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Settings/SettingsViews.swift	Cra %@ (%@)	a product name
+iOS/Cra/Settings/SettingsViews.swift	Ionicons	a product name
+iOS/Cra/Settings/SettingsViews.swift	NOTICE	a file's name
+iOS/Cra/Spaces/ShareGuidePictures.swift	Cra	a product name
+iOS/Cra/Spaces/SharePromptView.swift	 from other	where the English sentence is broken in two lines; a translation isn't split
+iOS/Cra/Spaces/SharePromptView.swift	 links from	where the English sentence is broken in two lines; a translation isn't split
+iOS/Cra/Spaces/SpacesView.swift	%@ inside	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Spaces/SyncedSidebar.swift	A Story	a made-up sidebar for tests
+iOS/Cra/Spaces/SyncedSidebar.swift	Docs	a made-up sidebar for tests
+iOS/Cra/Spaces/SyncedSidebar.swift	Extra %@	a made-up sidebar for tests
+iOS/Cra/Spaces/SyncedSidebar.swift	Ideas	a made-up sidebar for tests
+iOS/Cra/Spaces/SyncedSidebar.swift	Inbox	a made-up sidebar for tests
+iOS/Cra/Spaces/SyncedSidebar.swift	Play	a made-up sidebar for tests
+iOS/Cra/Spaces/SyncedSidebar.swift	Pull Requests	a made-up sidebar for tests
+iOS/Cra/Spaces/SyncedSidebar.swift	Work	a made-up sidebar for tests
+iOS/Cra/Tabs/TabStackFlight.swift	%@ into the button	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Tabs/TabStackFlight.swift	%@ out of the button	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Tabs/TabStackFlight.swift	, each under the cards to its right	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Tabs/TabStackFlight.swift	, landed off their cards	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Tabs/TabStackFlight.swift	, landed on their cards	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Tabs/TabStackFlight.swift	, over the row	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Tabs/TabStackFlight.swift	button rises	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Tabs/TabStackFlight.swift	page into the button	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Tabs/TabSwitcherView.swift	favicon alone	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Tabs/TabSwitcherView.swift	kept, let go at %%.0f pt/s, %%.0f pt up, %%@	only a UI test reads it: it is on a view that holds the cards, not one VoiceOver stops on
+iOS/Cra/Tabs/TabSwitcherView.swift	let go at %%.0f pt/s, %%.2f to %%d	only a UI test reads it: it is on a view that holds the cards, not one VoiceOver stops on
+iOS/Cra/Tabs/TabSwitcherView.swift	thrown at %%.0f pt/s, swiped at %%.0f, %%@	only a UI test reads it: it is on a view that holds the cards, not one VoiceOver stops on
+iOS/Cra/Tabs/TabSwitcherView.swift	title to %@	only a UI test reads it (a trace or readout behind a -Cra launch option)
+iOS/Cra/Theme/FidgetLogoView.swift	Cra	a product name
+iOS/CraWidgets/CraWidgets.swift	Cra	a product name
+iOS/CraWidgets/CraWidgets.swift	Open Cra	NOT COVERED: the widgets don't link CraCore (#2063), so they have no tables
+iOS/CraWidgets/CraWidgets.swift	Opens Cra listening for what to search for.	NOT COVERED: the widgets don't link CraCore (#2063), so they have no tables
+iOS/CraWidgets/CraWidgets.swift	Search	NOT COVERED: the widgets don't link CraCore (#2063), so they have no tables
+iOS/CraWidgets/CraWidgets.swift	Spaces	NOT COVERED: the widgets don't link CraCore (#2063), so they have no tables
+iOS/CraWidgets/CraWidgets.swift	Voice	NOT COVERED: the widgets don't link CraCore (#2063), so they have no tables
+iOS/CraWidgets/CraWidgets.swift	Voice Search	NOT COVERED: the widgets don't link CraCore (#2063), so they have no tables

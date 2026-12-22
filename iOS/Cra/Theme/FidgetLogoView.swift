@@ -27,7 +27,7 @@ final class FidgetLogoView: UIImageView {
 
     /// How far the logo has been turned, in whole and part turns (for tests and VoiceOver).
     override var accessibilityValue: String? {
-        get { String(format: "%.1f turns", abs(angle) / (2 * .pi)) }
+        get { L10n.tr("\(String(format: "%.1f", abs(angle) / (2 * .pi))) turns") }
         set {}
     }
 

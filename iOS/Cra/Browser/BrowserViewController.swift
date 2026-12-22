@@ -491,7 +491,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         barReveal.addTarget(self, action: #selector(revealBar), for: .touchUpInside)
         barReveal.isHidden = true
         barReveal.accessibilityIdentifier = "bar-reveal"
-        barReveal.accessibilityLabel = "Show Bottom Bar"
+        barReveal.accessibilityLabel = L10n.tr("Show Bottom Bar")
         view.addSubview(bar)
         menuDim.frame = view.bounds
         menuDim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
