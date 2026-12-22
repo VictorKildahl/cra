@@ -63,7 +63,6 @@ design-circular-corner	UI/Windows/MainWindowController+PageWindows.swift	1
 design-circular-corner	UI/Windows/PeekChrome.swift	2
 design-circular-corner	UI/Windows/PeekDimPanel.swift	1
 design-circular-corner	UI/Windows/PermissionPromptView.swift	1
-design-raw-duration	UI/ArcTooltip.swift	1
 design-raw-duration	UI/AskOnPageCard.swift	1
 design-raw-duration	UI/Boosts/BoostEditor.swift	2
 design-raw-duration	UI/CommandBar/CommandBarView.swift	2

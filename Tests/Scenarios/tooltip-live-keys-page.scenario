@@ -1,0 +1,27 @@
+# promise: #2154
+# The same with the keyboard in a page, where it usually is: CraApplication hands a page's ⌘ keys straight to its window,
+# past the app's key monitors, so a tip that listened there neither left on its shortcut nor closed on another key.
+# Needs the window key, hence the screen. ⌃⌥⇧⌘8 is no shortcut of Cra's.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=tip
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?tooltip=Test%20%28%E2%8C%83%E2%8C%A5%E2%87%A7%E2%8C%988%29
+wait 0.5
+cra://debug?tooltipKeys=page
+expect-log tooltip keys page: caps=\S+ \S+ \S+ \S+ 8 returns=1$
+cra://debug?key=8,28,1966080&page=1&app=1
+wait 1
+cra://debug?tooltipKeys=page-fired
+expect-log tooltip keys page-fired: caps=none returns=0$
+cra://debug?tooltip=Copy%20URL%20%28%E2%87%A7%E2%8C%98C%29
+wait 0.5
+cra://debug?key=8,28,1966080&page=1&app=1
+wait 1
+cra://debug?tooltipKeys=page-other
+expect-log tooltip keys page-other: caps=none returns=1$
