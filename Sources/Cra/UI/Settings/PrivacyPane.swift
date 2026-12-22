@@ -163,7 +163,7 @@ struct PrivacyPane: View {
     private var uBlockOriginDetail: String {
         if case .failed(let why) = uBlockOrigin.phase { return why }
         return switch uBlockOrigin.copies {
-        case .none: L10n.tr("Not installed. Cra gets it from uBlock Origin’s releases, and Chrome asks first.")
+        case .none: L10n.tr("Not installed yet, so most pages have no ad blocking. Chrome asks before adding it.")
         case .old: L10n.tr("The Web Store’s copy no longer updates. Replacing it resets its settings: back them up first.")
         case .both: L10n.tr("The Web Store’s old copy is still here. Removing it deletes its settings: back them up first.")
         case .current: L10n.tr("Version \(uBlockOrigin.installed?.version ?? ""). Chrome updates it from uBlock Origin’s releases.")
