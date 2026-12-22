@@ -1,0 +1,65 @@
+# promise: #2435
+# The address bar open over a Peek (⌘L) doesn't outlive what brings something else on screen: ⌘T opens the browser
+# window's own bar in its place, another tab or a new one hides the Peek with its bar, and Expand and Add To Split take
+# the page out of it. In 1.0.3 that bar stayed over every tab, ⌘T's own bar behind it, and no key took it away (drale2k,
+# #2435; closing the Peek is peek-bar-goes-with-page, #2372).
+env CRA_FLAGS=sidebar=window
+budget rss=1000 stalls50=60
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=other
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+# ⌘T with the Peek's bar open: one bar, the window's; Escape leaves none.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?key=l,37,1048576
+wait 1
+cra://debug?commandBarRows=peek-l
+expect-log Cra command bar rows peek-l peek: open=1 mode=editURL
+cra://debug?key=t,17,1048576
+wait 1
+cra://debug?commandBarRows=peek-t
+expect-log Cra command bar rows peek-t: open=1 mode=newTab
+reject-log Cra command bar rows peek-t peek:
+cra://dismiss
+wait 1
+cra://debug?overlaysLeft=after-t
+expect-log overlays left after-t: shown=0 orphaned=0$
+
+# ⌘L again, then a new tab, as one picked in ⌘T's bar: the Peek waits on its tab, its bar is gone.
+cra://debug?key=l,37,1048576
+wait 1
+cra://debug?overlaysLeft=again
+expect-log overlays left again: shown=[1-9] orphaned=0$
+cra://open?url=${PAGE}?n=new
+wait 1.5
+cra://debug?peeks=parked
+expect-log Cra peeks parked: hidden \S+n=peek$
+cra://debug?overlaysLeft=parked
+expect-log overlays left parked: shown=0 orphaned=0$
+
+# Expand with the bar open.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=expand'))","userGesture":true}
+wait 1.5
+cra://debug?key=l,37,1048576
+wait 1
+cra://debug?peekExpand=plain
+wait 1.5
+cra://debug?overlaysLeft=expanded
+expect-log overlays left expanded: shown=0 orphaned=0$
+
+# Add To Split with the bar open.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=split'))","userGesture":true}
+wait 1.5
+cra://debug?key=l,37,1048576
+wait 1
+cra://debug?peekAddToSplit=added
+wait 1.5
+cra://debug?overlaysLeft=split
+expect-log overlays left split: shown=0 orphaned=0$
+reject-log fault:
