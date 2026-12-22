@@ -69,7 +69,25 @@ public struct L10nCatalog: @unchecked Sendable {
     public func lookup(_ english: String) -> String {
         // Text already in the pseudo-language (a row given L10n.tr's text, then looked up where it shows) stays once.
         if isPseudo, L10nPseudo.isPseudo(english) { return english }
-        return text(L10nString(stringLiteral: english))
+        let literal = L10nString(stringLiteral: english)
+        // A numbered name ("Go to Space 3", from `L10n.key("Go to Space \(n)")`) has the number where its key has
+        // `%@` (#2389).
+        if !isPseudo, strings[literal.key] == nil, let numbered = Self.numbered(english), strings[numbered.key] != nil {
+            return text(numbered)
+        }
+        return text(literal)
+    }
+
+    /// `english` with each run of digits as a value: "Go to Space 3" is key "Go to Space %@" with "3".
+    private static func numbered(_ english: String) -> L10nString? {
+        var key = "", args: [String] = [], digits = ""
+        for c in english {
+            if c.isASCII, c.isNumber { digits.append(c); continue }
+            if !digits.isEmpty { key += "%@"; args.append(digits); digits = "" }
+            key += c == "%" ? "%%" : String(c)
+        }
+        if !digits.isEmpty { key += "%@"; args.append(digits) }
+        return args.isEmpty ? nil : L10nString(key: key, args: args)
     }
 
     /// Counted text, as `%lld tabs` with `count`: the language's `.stringsdict` form for that count, else English's,

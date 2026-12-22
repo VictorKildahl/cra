@@ -527,7 +527,7 @@ struct BlockingDemo: View {
                     if !blocks { topAd.transition(.move(edge: .top).combined(with: .opacity)) }
                     masthead
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(L10n.tr("Things to Do / ")).foregroundStyle(.gray) + Text(L10n.tr("Outdoors")).bold().foregroundStyle(.black)
+                        Text(L10n.tr("Things to Do / \(L10nSlots.at(0))"), slots: [Text(L10n.tr("Outdoors")).bold().foregroundStyle(.black)]).foregroundStyle(.gray)
                     }
                     .font(.system(size: 9))
                     .padding(.horizontal, 16)

@@ -6,7 +6,8 @@ English is the key. Code writes `L10n.tr("Close Tab")`, `L10n.tr("Switch to \\(n
 and the Settings kit's headers are read the way scripts/settings-index.py reads them. Each language is a folder
 resources/l10n/<code>.lproj with Localizable.strings (and Localizable.stringsdict for counted text).
 
-    scripts/l10n.py check            the files read, every translation fits its key, counted text is safe
+    scripts/l10n.py check            the files read, every translation fits its key, counted text is safe, no key is
+                                     part of a sentence (words that start or end with a space)
                                      (scripts/test.sh runs this; a missing translation never fails it)
     scripts/l10n.py status [code]    how much of Cra each language translates, Mac and iPhone; with a code, what's left
     scripts/l10n.py update <code>    adds what <code> doesn't translate yet to its file, commented out, for its translator
@@ -416,9 +417,19 @@ def translated_keys(code):
     return {k for k, v, _ in entries if fits(v, k)} | {k for k, v in plurals.items() if plural_problem(v) is None}
 
 
+def piece_of_a_sentence(key):
+    """A key with words in it that starts or ends with a space is part of a sentence the code finishes in English word
+    order, which a translation can't reorder (#2389). A separator such as ", " has no letter and is whole."""
+    return key != key.strip() and any(c.isalpha() for c in key)
+
+
 def check():
     errors, warnings = [], []
     found = keys()
+    for k in found.values():
+        if piece_of_a_sentence(k.text):
+            errors.append(f"{k.places[0]}: {k.text!r} is part of a sentence: write the whole sentence, with a value in it "
+                          "(L10n.tr(\"Open in \\(name)\")) or a styled word in a slot (L10nSlots.at(0))")
     english_plurals, errs = plural_keys(os.path.join(L10N, "en.lproj", "Localizable.stringsdict"))
     errors += errs
     for k in found.values():

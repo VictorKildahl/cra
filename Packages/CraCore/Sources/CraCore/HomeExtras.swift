@@ -61,7 +61,7 @@ public enum HomeDefaultBrowser {
     /// The button that goes back to the other browser, by its short name ("Google Chrome" is "Chrome").
     public static func switchBackLabel(previous: String?) -> String {
         var name = previous?.trimmingCharacters(in: .whitespaces) ?? ""
-        for maker in ["Google ", L10n.tr("Microsoft ")] where name.hasPrefix(maker) && name.count > maker.count { name.removeFirst(maker.count) }
+        for maker in ["Google ", "Microsoft "] where name.hasPrefix(maker) && name.count > maker.count { name.removeFirst(maker.count) }
         if name.hasSuffix(" Browser") && name.count > 8 { name.removeLast(8) }
         return name.isEmpty ? L10n.tr("Switch Back") : L10n.tr("Switch Back to \(name)")
     }
