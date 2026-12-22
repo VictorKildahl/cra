@@ -178,6 +178,17 @@ def clean_folders():
     chromium = profile / "Chromium"
     return sorted(p.name for p in chromium.iterdir() if p.name.startswith("Agent Clean ")) if chromium.exists() else []
 
+CLEAN_BASE = "Agent Clean 00000000-0000-0000-0000-000000000000"
+
+def clean_profiles(label, count):
+    """Waits until the engine holds `count` clean sessions' profiles (cra://debug?agentCleanProfiles)."""
+    def now():
+        command("cra://debug?agentCleanProfiles=" + label)
+        time.sleep(0.5)
+        lines = [l for l in (folder / "browser.log").read_text(errors="replace").splitlines() if "agent clean profiles " + label + ": " in l]
+        return bool(lines) and lines[-1].endswith(": " + str(count))
+    return eventually(now, 75)
+
 def cra_pids():
     found = subprocess.run(["pgrep", "-f", str(executable)], capture_output=True, text=True).stdout.split()
     mine = {str(c.proc.pid) for c in clients}
@@ -420,7 +431,9 @@ try:
     ready(other, stranger)
     check("another connection's clean profile is its own", cookies_seen["/fresh-other"][-1] == "" and js(other, stranger, "localStorage.getItem('k')") is None)
     check("the user's tabs don't get the clean page's cookie", js(client, sidebar, "document.cookie").find("visit=agent") < 0)
-    check("each connection has a clean profile folder", len(clean_folders()) == 2, clean_folders())
+    # On the user's profile there would be no folder at all, and a clean page could read its saved passwords.
+    check("clean pages are made on an empty profile of Cra's own", clean_folders() == [CLEAN_BASE], clean_folders())
+    check("each connection has a clean profile", clean_profiles("two", 2))
     check("clean needs windowless", failure(client.tool("tab_open", {"url": url + "/x", "clean": True})) == "clean=true needs windowless=true.")
     check("clean takes no space", "space doesn't apply" in (failure(client.tool("tab_open", {"url": url + "/x", "windowless": True, "clean": True, "space": "Space"})) or ""))
     # Windowless agent pages block external app links without handing them to macOS.
@@ -466,11 +479,14 @@ try:
     check("main-frame navigation clears external link blocker", True)
     value(client.tool("tab_close", {"tabId": ext_tab}))
     other.close()
+    # #2273: five ended sessions still held 2.4 GB.
+    check("a clean profile goes with its connection", clean_profiles("one", 1))
     client.close()
+    check("none stays when the last agent is gone", clean_profiles("none", 0))
     quit_browser()
-    check("clean profiles stay until Chromium quits", len(clean_folders()) == 2)
+    check("the empty profile's folder stays until Chromium quits", clean_folders() == [CLEAN_BASE])
     launch()
-    check("the next launch removes clean profiles", clean_folders() == [])
+    check("the next launch removes it", clean_folders() == [])
     check("and keeps the user's profile", (profile / "Chromium" / "Default").exists())
     quit_browser()
 

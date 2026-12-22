@@ -98,6 +98,7 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
 #include "chrome/browser/ui/exclusive_access/keyboard_lock_controller.h"
+#include "chrome/browser/profiles/profile_destroyer.h"
 #include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/ui/browser_tabstrip.h"
 #include "chrome/browser/ui/browser_window/public/browser_collection_observer.h"
@@ -2284,6 +2285,51 @@ base::FilePath ProfileDir(NSString* profilePath) {
   return profilePath.length ? base::FilePath(UTF8(profilePath)) : profiles->user_data_dir().AppendASCII("Default");
 }
 
+// The profile every clean MCP tab's off-the-record profile is made on. An off-the-record profile reads much of the one
+// it is made on: its saved passwords (ProfilePasswordStoreFactory redirects to the original), its site settings and the
+// extensions allowed in incognito. So it is an empty one of Cra's own and never the user's. Its name is a clean
+// profile's (MCPCleanProfile.isFolder), so the next launch removes the folder.
+base::FilePath AgentCleanBaseDir() {
+  return g_browser_process->profile_manager()->user_data_dir().AppendASCII(
+      "Agent Clean 00000000-0000-0000-0000-000000000000");
+}
+
+// A clean MCP session's ("Agent Clean <UUID>") own off-the-record profile on AgentCleanBaseDir: apart from every other
+// session's, and destroyed when its connection ends, though DestroyProfileOnBrowserClose is off (#2273).
+std::map<std::string, Profile::OTRProfileID>& AgentCleanOTRProfileIDs() {
+  static auto* ids = new std::map<std::string, Profile::OTRProfileID>();
+  return *ids;
+}
+
+std::string AgentCleanSessionKey(NSString* profile_path) {
+  if (!profile_path.length) {
+    return "";
+  }
+  NSString* folder = profile_path.lastPathComponent;
+  if (![folder hasPrefix:@"Agent Clean "]) {
+    return "";
+  }
+  return UTF8(folder);
+}
+
+Profile* AgentCleanProfile(Profile* original_profile, const std::string& key) {
+  auto& ids = AgentCleanOTRProfileIDs();
+  auto it = ids.find(key);
+  if (it == ids.end()) {
+    it = ids.emplace(key, Profile::OTRProfileID::CreateUniqueForDevTools()).first;
+  }
+  return original_profile->GetOffTheRecordProfile(it->second, /*create_if_needed=*/true);
+}
+
+void DestroyAgentCleanOTRProfile(base::WeakPtr<Profile> weak_profile) {
+  if (g_quitting) {
+    return;
+  }
+  if (Profile* profile = weak_profile.get()) {
+    ProfileDestroyer::DestroyOTRProfileWhenAppropriateWithTimeout(profile, base::Seconds(60));
+  }
+}
+
 // AuthServerAllowlist as an MDM sets it for Chrome or Edge (e.g. "*.example.com"), which Cra's own bundle id
 // doesn't get; CRA_AUTH_SERVER_ALLOWLIST overrides it for machines without such a profile.
 NSString* ManagedAuthServerAllowlist() {
@@ -2979,6 +3025,7 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   NSView* __weak _devToolsFrontendView;
   // An agent page (MCP) renders while never on screen.
   base::ScopedClosureRunner _agentCapture;
+  std::string _agentCleanSessionKey;
   // The identifiers of the document-start scripts installed in the page, and the generation they're from (#845).
   NSMutableArray<NSString*>* _documentStartIdentifiers;
   NSUInteger _documentStartGeneration;
@@ -3077,7 +3124,8 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
     return self;
   }
   ProfileManager* profiles = g_browser_process->profile_manager();
-  base::FilePath dir = ProfileDir(_profilePath);
+  _agentCleanSessionKey = _isAgent ? AgentCleanSessionKey(_profilePath) : "";
+  base::FilePath dir = _agentCleanSessionKey.empty() ? ProfileDir(_profilePath) : AgentCleanBaseDir();
   if (Profile* profile = profiles->GetProfileByPath(dir)) {
     [self createPageInProfile:profile];
   } else {
@@ -3103,7 +3151,9 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   if (_isClosed || g_quitting) {
     return;
   }
-  if (_isIncognito) {
+  if (!_agentCleanSessionKey.empty()) {
+    profile = AgentCleanProfile(profile->GetOriginalProfile(), _agentCleanSessionKey);
+  } else if (_isIncognito) {
     profile = profile->GetPrimaryOTRProfile(/*create_if_needed=*/true);
   }
   // Until a page is first shown, Chromium keeps the visibility it was made with, whatever Cra's container
@@ -5418,14 +5468,50 @@ class HeldTaskRunner : public base::TaskRunner {
   return cra_blocker::ShouldBlock(cra_blocker::WebHost(requestURL.UTF8String ?: ""),
                                   cra_blocker::WebHost(pageURL.UTF8String ?: ""));
 }
-// The last incognito window closed: the off-the-record profile's Browser closes, so Chrome destroys the profile
-// and the next incognito page starts a fresh one.
+// The last incognito window closed: the primary off-the-record profile's Browser closes, so Chrome destroys
+// it and the next incognito page starts a fresh one without disturbing clean MCP off-the-record sessions.
 + (void)endIncognitoSession {
   for (PageHost* host : AllHosts()) {
-    if (host->browser() && host->browser()->GetProfile()->IsOffTheRecord()) {
+    if (host->browser() && host->browser()->GetProfile()->IsPrimaryOTRProfile()) {
       host->browser()->GetWindow()->Close();
     }
   }
+}
+// A clean MCP session ended: close its hidden host Browser and destroy its off-the-record profile.
++ (void)endAgentCleanSession:(NSString*)sessionKey {
+  std::string key = UTF8(sessionKey);
+  auto& ids = AgentCleanOTRProfileIDs();
+  auto it = ids.find(key);
+  if (it == ids.end()) {
+    return;
+  }
+  Profile::OTRProfileID otr_id = it->second;
+  ids.erase(it);
+  if (g_quitting || !g_browser_process || !g_browser_process->profile_manager()) {
+    return;
+  }
+  Profile* base_profile = g_browser_process->profile_manager()->GetProfileByPath(AgentCleanBaseDir());
+  if (!base_profile || !base_profile->HasOffTheRecordProfile(otr_id)) {
+    return;
+  }
+  Profile* otr = base_profile->GetOffTheRecordProfile(otr_id, /*create_if_needed=*/false);
+  if (!otr) {
+    return;
+  }
+  for (PageHost* host : AllHosts()) {
+    if (host->browser() && host->browser()->GetProfile() == otr) {
+      host->browser()->GetWindow()->Close();
+    }
+  }
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(&DestroyAgentCleanOTRProfile, otr->GetWeakPtr()));
+}
++ (NSInteger)agentCleanProfileCount {
+  if (g_quitting || !g_browser_process || !g_browser_process->profile_manager()) {
+    return 0;
+  }
+  Profile* base_profile = g_browser_process->profile_manager()->GetProfileByPath(AgentCleanBaseDir());
+  return base_profile ? static_cast<NSInteger>(base_profile->GetAllOffTheRecordProfiles().size()) : 0;
 }
 + (void)setRelaunchHandler:(void (^)(NSArray<NSString*>*))handler {
   g_relaunch_handler = [handler copy];

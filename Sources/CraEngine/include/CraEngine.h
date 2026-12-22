@@ -672,6 +672,11 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// The last incognito window closed: the next incognito page starts a fresh
 /// off-the-record profile (no cookies or storage carried over).
 + (void)endIncognitoSession;
+/// A clean MCP session ("Agent Clean <UUID>") ended: closes its host browser and destroys its
+/// off-the-record profile.
++ (void)endAgentCleanSession:(NSString *)sessionKey;
+/// How many clean MCP sessions still have an off-the-record profile (tests: none stays after its connection, #2273).
++ (NSInteger)agentCleanProfileCount;
 /// YES when another Cra is running and was told about this launch (exit quietly): after -runMessageLoop returns.
 + (BOOL)anotherInstanceWasNotified;
 /// Called in the running instance when another launch is handed over.
