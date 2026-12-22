@@ -1659,7 +1659,6 @@
 "This Window" = "此視窗";
 "No block list is in use." = "目前未使用任何封鎖清單。";
 "In use: %@ from %@." = "使用中：%@（來自 %@）。";
-"%@ rules" = "%@ 條規則";
 "Pop-up Blocked" = "已封鎖彈出式視窗";
 "Pop-ups Blocked" = "已封鎖彈出式視窗";
 "%@ Pop-ups Blocked on This Page" = "已在此網頁封鎖 %@ 個彈出式視窗";
@@ -1990,9 +1989,7 @@
 "Allow %@ to use a browser permission?" = "允許 %@ 使用瀏覽器權限嗎？";
 "Allow %@ to %@?" = "允許 %@ %@嗎？";
 "Copy Links" = "拷貝連結";
-"Share %@ Items…" = "分享 %@ 個項目…";
 "New Group with %@ %@" = "以 %@ %@ 建立新群組";
-"New Folder with %@ Items" = "以 %@ 個項目建立新檔案夾";
 "Archive Items" = "封存項目";
 "Archive Tabs" = "封存分頁";
 "File on your device" = "裝置上的檔案";

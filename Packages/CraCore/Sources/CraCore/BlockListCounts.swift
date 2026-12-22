@@ -79,8 +79,9 @@ public struct BlockListCount: Equatable, Sendable {
         return L10n.tr("In use: \(Self.rules(rules)) from \(Self.lists(lists)).")
     }
 
-    static func rules(_ n: Int) -> String { n == 1 ? L10n.tr("1 rule") : L10n.tr("\(number(n)) rules") }
-    static func lists(_ n: Int) -> String { n == 1 ? L10n.tr("1 list") : L10n.tr("\(number(n)) lists") }
+    /// The count is a value of its own, so it keeps its separator ("26,332"); only the word is counted text.
+    static func rules(_ n: Int) -> String { L10n.tr("\(number(n)) \(L10n.plural("rules", one: "rule", n))") }
+    static func lists(_ n: Int) -> String { L10n.plural("%lld lists", one: "%lld list", n) }
 
     static func number(_ n: Int) -> String {
         let f = NumberFormatter()
