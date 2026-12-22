@@ -19,6 +19,7 @@
 #2320  Packages/CraCore/Tests/CraCoreTests/HistoryPageTests.swift::anEmptyLittleWindowOpensHistoryItself  80194df3bb69
 #2320  Packages/CraCore/Tests/CraCoreTests/IconPickerEscapeTests.swift::withSkinTonesOpenEscClosesOnlyThem  fbde9f46493d
 #2320  Packages/CraCore/Tests/CraCoreTests/LibraryFilterTests.swift::aReasonPickedReplacesTheOtherAndKeepsThePlace  fdf6614286ef
+#2320  Packages/CraCore/Tests/CraCoreTests/SpaceDockTests.swift::aDraggedTabOpensASpaceInArcsWait  367bef96446c
 #2320  Packages/CraCore/Tests/CraCoreTests/LinkRoutingTests.swift::restoredPageFollowsTheRouteThatNamesAPlace  7b6d479a6a73
 #2320  Packages/CraCore/Tests/CraCoreTests/ProfileMoveTests.swift::anotherProfileAsks  b9228229fe2e
 #2320  Packages/CraCore/Tests/CraCoreTests/ProfileMoveTests.swift::pagesThatStayInTheirProfileMoveUnasked  ee3a5c183e2e

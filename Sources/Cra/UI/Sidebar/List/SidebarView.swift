@@ -3297,7 +3297,8 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         targeted = true
         if !selected {
             let id = spaceID
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            // Arc's wait, not half a second (SpaceDock.dragSwitchDelay, #2320 item 24).
+            DispatchQueue.main.asyncAfter(deadline: .now() + SpaceDock.dragSwitchDelay) { [weak self] in
                 guard let self, self.targeted else { return }
                 self.store.focusSpace(id, window: self.ui.windowID)
             }
