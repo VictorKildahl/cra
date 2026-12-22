@@ -215,7 +215,7 @@ final class ArcTooltipController {
         guard let window = view.hostWindow, !view.text.isEmpty else { return }
         if let anchor = view as? ArcTooltipAnchorView, !anchor.allowsPresentation() { return }
         removePanel()
-        guard !Self.blockedBySheet(window) else { return }
+        guard window.takesHoverPanels, !Self.blockedBySheet(window) else { return }
         let p = LittleTooltipPanel()
         let option = NSEvent.modifierFlags.contains(.option) ? view.optionText : nil
         let spaceTones = tones(window)

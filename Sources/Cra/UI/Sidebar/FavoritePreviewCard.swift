@@ -264,7 +264,7 @@ final class FavoritePreviewCard {
     }
 
     private func showIfReady() {
-        guard wantsShow, panel == nil, let tile, let window = tile.window, let view = content() else { return }
+        guard wantsShow, panel == nil, let tile, let window = tile.window, window.takesHoverPanels, let view = content() else { return }
         let p = PreviewPanel(content: view)
         let t = window.convertToScreen(tile.convert(tile.bounds, to: nil))
         if let list = target?.beside, list.window === window {
@@ -423,9 +423,10 @@ final class MeetingReminder {
     /// The tile the card hangs beside: only it changes or closes the card while it's on screen (#758).
     private weak var owner: NSView?
 
-    /// In a visible window's current space: a Calendar favorite in another space's column isn't.
+    /// In a visible window's current space: a Calendar favorite in another space's column isn't, nor is one in a window
+    /// on another desktop, where the card took macOS to that desktop as a meeting began (#1930).
     private static func isOnScreen(_ tile: NSView) -> Bool {
-        guard let window = tile.window, window.isVisible, !tile.isHiddenOrHasHiddenAncestor else { return false }
+        guard let window = tile.window, window.isVisible, window.takesHoverPanels, !tile.isHiddenOrHasHiddenAncestor else { return false }
         return !tile.visibleRect.isEmpty
     }
 
