@@ -103,7 +103,8 @@ extension TabSwitcher {
             self.onShow()
         }
         showWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + TabSwitcherMetrics.showDelay, execute: work)
+        let wait = TabSwitcherReveal.wait(pressedAt: event?.timestamp, now: ProcessInfo.processInfo.systemUptime)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
     }
 
     /// Testing: open on the second card without a held key. `held`: as if those keys were held, so
