@@ -30,7 +30,7 @@ extension LittleWindowController {
                                onClick: { [weak self] in self?.attemptPeekClose(.background) },
                                onScroll: { [weak self] in self?.peekScrolled($0) })
         self.dim = dim
-        (window as? LittleWindow)?.onCardChange = { [weak self] in self?.syncPeekShadow() }
+        (window as? LittleWindow)?.onCardChange = { [weak self] in self?.syncPeekShadow(); self?.syncPermissionCard() }
         hostPeekPanel(dim, in: pw)
         hostPeekPanel(window, in: pw)
         syncBarFocusWatch()

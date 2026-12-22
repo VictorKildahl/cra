@@ -6199,6 +6199,9 @@ link, toolbar hidden with ⇧⌘D), a Little Arc's link icon and the developer b
   layout and colours. A tab switch takes it down unanswered and it asks again when the tab is back
   (`PermissionAsk.stepsAside`). Cra keeps its own question ("<origin> wants to …", locked by #137 and #286).
   `cra://debug?permissionCard[=<button>]`, scenario permission-card.
+  In a Little Window and a Peek the card is up only while the page is in sight, and a Peek that expands asks in its
+  tab (`LittleWindowController+Permissions`): drawn in the browser window (#1927), a Peek left its card behind over
+  every tab and space. Scenario peek-permission-card.
 
 ## Instant Links (Arc 1.172.2, 12 Nov 2026, live with Max on + binary)
 

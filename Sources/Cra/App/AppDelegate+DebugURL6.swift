@@ -912,9 +912,10 @@ extension AppDelegate {
             return true
         }
         // permissionCard[=<button>]: the permission card up, where it sits on its page and
-        // whether it took the window's key, then presses that button (#371).
+        // whether it took the window's key, then presses that button (#371). label=<label>: then how many cards are on screen.
         if let button = dict["permissionCard"] {
             CraLog.note(PermissionPopover.debug(press: button.isEmpty || button == "1" ? nil : button))
+            if let label = dict["label"] { CraLog.note("permission card panels \(label): \(PermissionPopover.panelsShown)") }
             return true
         }
         // pickedMenu=<n>[&label=][&run=<row>]: the menu on n picked tabs, see testPickedMenu (#356).
