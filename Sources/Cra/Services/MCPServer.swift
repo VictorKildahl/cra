@@ -939,7 +939,8 @@ extension MCPServer {
         if lastPill?.tab == id { lastPill = nil }
         showWorking()
         for window in app?.mainWindows ?? [] {
-            window.dismissAgentPresence(dismissPerPageTabs: [id], hideCursorTabs: [id], removeWindowPillTabs: [id])
+            window.dismissAgentPresence(dismissPerPageTabs: [id], hideCursorTabs: [id],
+                                        removeWindowPillTabs: MCPAgentTabReclaim.closeTakesWindowPill(reason: reason) ? [id] : [])
         }
     }
 
