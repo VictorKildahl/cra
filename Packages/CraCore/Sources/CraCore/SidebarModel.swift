@@ -121,11 +121,14 @@ public struct TabData: Codable, Equatable {
     /// The line under the tab's title in the sidebar. Arc 1.171 (TabCellState.subtitle) has only
     /// two: the host and port of a site in developer mode (GitHub #88), else a live folder pull
     /// request's author. A pinned tab that left its page shows Arc's slash, never its host (#139).
+    /// A plugin's live tab (a Jira issue's status, a feed item's author) shows its line while the
+    /// tab is on its item, whatever the host; a GitHub author also shows on the rest of github.com.
     public func sidebarSubtitle(developerMode: Bool) -> String? {
         if developerMode, let u = URL(string: url), let host = u.host?.replacingOccurrences(of: "www.", with: "") {
             return u.port.map { "\(host):\($0)" } ?? host
         }
-        if let liveSubtitle, URL(string: url)?.host == "github.com" { return liveSubtitle }
+        let onLiveItem = liveItemURL.map { LiveItemPage.shows(url, item: $0) } ?? false
+        if let liveSubtitle, onLiveItem || URL(string: url)?.host == "github.com" { return liveSubtitle }
         return nil
     }
 }
