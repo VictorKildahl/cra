@@ -299,6 +299,9 @@ on its own timer).
   much history; quitting writes both. A file whose bytes are what Cra last wrote isn't written again. Sync's history has
   no indentation, and what only the pages changed (address, title, icon, colour) goes up after 30 s
   (`SettingsSync.pagesSettleDelay`); what the user did still goes up after 3 s.
+- **The archive**: every tab closed rewrote all of `archive.json`. What is only put in front of it now goes to
+  `archive-recent.json` (`ArchiveRecent`), tied to the checksum of the `archive.json` it belongs to. The big file is
+  written whole when an entry leaves it, past 200 new ones, and at quit, and the small one goes then.
 - **Out of sight, at rest**: the floating sidebar's pointer monitors, the toolbar's poll and an easel's live pictures
   stop while the window is covered, minimised or on another Space. The recorder pauses while the displays sleep, and
   sync looks every 5 minutes with nobody at the Mac.

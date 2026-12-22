@@ -76,12 +76,33 @@ enum AppPaths {
 /// Where every JSONStore encodes and writes, one file at a time and in call order. Off the
 /// main thread, which is also Chromium's UI thread: encoding a 2000-entry archive.json
 /// took ~30 ms there, two to four dropped frames after every tab switch.
-private let persistenceQueue = DispatchQueue(label: "dk.kildahl.cra.persistence", qos: .utility)
+let persistenceQueue = DispatchQueue(label: "dk.kildahl.cra.persistence", qos: .utility)
 
 /// Returns once every write already running or queued to run now has finished (a save still waiting out its delay is
 /// not one). StoreTests calls it before it empties the data folder between tests.
 func waitForPersistenceWrites() {
     persistenceQueue.sync {}
+}
+
+/// A file as it was left: another file under its name, or the same one written to since, has another stamp.
+struct FileStamp: Equatable {
+    let inode: UInt64, size: Int64, seconds: Int, nanoseconds: Int
+    init?(_ url: URL) {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return nil }
+        inode = info.st_ino
+        size = info.st_size
+        seconds = info.st_mtimespec.tv_sec
+        nanoseconds = info.st_mtimespec.tv_nsec
+    }
+}
+
+/// What a store last wrote to its file, and the file that left.
+struct WrittenFile {
+    let digest: SHA256.Digest
+    let stamp: FileStamp
+
+    static func checksum(_ digest: SHA256.Digest) -> String { digest.map { String(format: "%02x", $0) }.joined() }
 }
 
 /// One JSON file, loaded once, saved with a short debounce. Writes are atomic
@@ -99,31 +120,13 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
         }
     }
 
-    /// A file as it was left: another file under its name, or the same one written to since, has another stamp.
-    private struct FileStamp: Equatable {
-        let inode: UInt64, size: Int64, seconds: Int, nanoseconds: Int
-        init?(_ url: URL) {
-            var info = stat()
-            guard lstat(url.path, &info) == 0 else { return nil }
-            inode = info.st_ino
-            size = info.st_size
-            seconds = info.st_mtimespec.tv_sec
-            nanoseconds = info.st_mtimespec.tv_nsec
-        }
-    }
-
-    private struct Written {
-        let digest: SHA256.Digest
-        let stamp: FileStamp
-    }
-
     let url: URL
     private let lock = NSLock()
     private var pending: Pending?
     /// When `pending` runs (`saveWithin` keeps it). Read and set under `lock`.
     private var pendingDue: DispatchTime?
     /// What this store last wrote and the file it left, so the same bytes are not written again. On `persistenceQueue`.
-    private var written: Written?
+    private(set) var written: WrittenFile?
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder = {
         let d = JSONDecoder()
@@ -325,8 +328,9 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
         }
     }
 
+    /// Encodes and writes at once; only on `persistenceQueue`.
     @discardableResult
-    private func write(_ value: T) -> Bool {
+    func write(_ value: T) -> Bool {
         let started = Perf.now()
         defer { Perf.time(.jsonSave, ms: Perf.ms(since: started)) }
         let data: Data
@@ -339,7 +343,7 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
         if let written, written.digest == digest, let now = FileStamp(url), now == written.stamp { return true }
         do {
             try Self.replace(url, with: data)
-            written = FileStamp(url).map { Written(digest: digest, stamp: $0) }
+            written = FileStamp(url).map { WrittenFile(digest: digest, stamp: $0) }
             Perf.count(.fileSaved, url.lastPathComponent)
             return true
         } catch {
