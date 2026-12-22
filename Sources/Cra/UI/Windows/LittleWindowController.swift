@@ -1353,6 +1353,11 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         captureImage(at: point)
     }
 
+    func browser(_ browser: CraBrowser, requestsTranslationOfText text: String, at rect: NSRect) {
+        guard browser === self.browser else { return }
+        SelectionTranslator.shared.present(text: text, atPageRect: rect, in: browser.containerView)
+    }
+
     /// A click the engine may make a Little Window or a split view of (Chromium's split view click and ⌘-click, every link
     /// click on WebKit, before its own way): where its keys ask in a Peek or a Little Window (WindowLinkClick, #1771).
     func browser(_ browser: CraBrowser, opensLittleWindowForURL url: String, clickModifiers: UInt, clickAge: TimeInterval) -> Bool {

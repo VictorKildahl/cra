@@ -73,7 +73,9 @@
 #include "chrome/grit/generated_resources.h"
 #include "components/renderer_context_menu/render_view_context_menu_base.h"
 #include "content/public/browser/context_menu_params.h"
+#include "third_party/blink/public/common/context_menu_data/edit_flags.h"
 #include "third_party/blink/public/mojom/context_menu/context_menu.mojom.h"
+#include "third_party/blink/public/mojom/forms/form_control_type.mojom.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/menus/simple_menu_model.h"
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
@@ -336,6 +338,7 @@ constexpr int kMenuOpenLinkNewTab = cra::kCraMenuFirst;
 constexpr int kMenuOpenLinkSplitView = cra::kCraMenuFirst + 1;
 constexpr int kMenuOpenLinkLittleWindow = cra::kCraMenuFirst + 2;
 constexpr int kMenuCaptureImage = cra::kCraMenuFirst + 3;
+constexpr int kMenuTranslateSelection = cra::kCraMenuFirst + 4;
 // The app's answer where a download goes; `save_as` when the page's menu asked a place for it (#2321).
 void (^g_download_destination_handler)(NSString* _Nullable, NSString*, BOOL save_as, void (^)(NSString* _Nullable)) = nil;
 // Chrome windows an extension opened as popups (windows.create type popup), which stay Chrome's.
@@ -1768,6 +1771,31 @@ void TidySeparators(ui::SimpleMenuModel* model) {
   }
 }
 
+bool CanOfferSelectionTranslate(CraBrowser* page, const content::ContextMenuParams& params) {
+  if (@available(macOS 14.4, *)) {
+    return [page.delegate respondsToSelector:@selector(browser:requestsTranslationOfText:atRect:)] &&
+           params.form_control_type != blink::mojom::FormControlType::kInputPassword && params.link_url.is_empty() &&
+           (params.edit_flags & blink::ContextMenuDataEditFlags::kCanTranslate) != 0 &&
+           !base::CollapseWhitespace(params.selection_text, /*trim_sequences_with_line_breaks=*/true).empty();
+  }
+  return false;
+}
+
+std::u16string SelectionTranslateMenuTitle(const std::u16string& selection) {
+  constexpr size_t kMaxPreviewLength = 32;
+  std::u16string collapsed = base::CollapseWhitespace(selection, /*trim_sequences_with_line_breaks=*/true);
+  if (collapsed.size() > kMaxPreviewLength) {
+    std::u16string prefix = collapsed.substr(0, kMaxPreviewLength - 1);
+    size_t last_space = prefix.rfind(u' ');
+    if (last_space != std::u16string::npos && last_space > 0) {
+      prefix = prefix.substr(0, last_space);
+    }
+    base::TrimWhitespace(prefix, base::TRIM_TRAILING, &prefix);
+    collapsed = prefix + u"\u2026";
+  }
+  return u"Translate \u201C" + collapsed + u"\u201D";
+}
+
 // Arc's page menus are Chrome's with a few changes (Arc 1.172).
 void BuildArcMenu(content::WebContents* contents, const content::ContextMenuParams& params, ui::SimpleMenuModel* model) {
   CraBrowser* page = BrowserFor(contents);
@@ -1815,6 +1843,20 @@ void BuildArcMenu(content::WebContents* contents, const content::ContextMenuPara
     std::u16string label = model->GetLabelAt(*search);
     model->RemoveItemAt(*search);
     model->InsertItemAt(*copy, IDC_CONTENT_CONTEXT_SEARCHWEBFOR, label);
+  }
+  // Selected text: macOS on-device "Translate “…”" next to the other selection items (macOS 14.4+).
+  if (CanOfferSelectionTranslate(page, params)) {
+    std::optional<size_t> insert_at;
+    if (std::optional<size_t> look_up = model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_LOOK_UP)) {
+      insert_at = *look_up + 1;
+    } else if (std::optional<size_t> search_now = model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_SEARCHWEBFOR)) {
+      insert_at = *search_now + 1;
+    } else if (std::optional<size_t> copy_now = model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_COPY)) {
+      insert_at = *copy_now;
+    }
+    if (insert_at) {
+      model->InsertItemAt(*insert_at, kMenuTranslateSelection, SelectionTranslateMenuTitle(params.selection_text));
+    }
   }
   // "Search Image with Google" becomes Chrome's own "Search <engine> for Image" (CraCore's PageMenuLabels).
   if (std::optional<size_t> lens = model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_SEARCHLENSFORIMAGE);
@@ -1872,6 +1914,13 @@ bool PageMenuCommand(content::WebContents* contents, const content::ContextMenuP
     case kMenuCaptureImage:
       if ([delegate respondsToSelector:@selector(browser:requestsCaptureOfImageAt:)]) {
         [delegate browser:page requestsCaptureOfImageAt:NSMakePoint(params.x, params.y)];
+      }
+      return true;
+    case kMenuTranslateSelection:
+      if ([delegate respondsToSelector:@selector(browser:requestsTranslationOfText:atRect:)]) {
+        NSRect rect = NSMakeRect(params.selection_rect.x(), params.selection_rect.y(),
+                                 params.selection_rect.width(), params.selection_rect.height());
+        [delegate browser:page requestsTranslationOfText:base::SysUTF16ToNSString(params.selection_text) atRect:rect];
       }
       return true;
     // View Page Source and View Frame Source go where ⌥⌘U goes, a view-source: tab in front (#348).
@@ -5386,6 +5435,7 @@ class HeldTaskRunner : public base::TaskRunner {
     @"IDC_CONTENT_CONTEXT_COPYIMAGE" : @(IDC_CONTENT_CONTEXT_COPYIMAGE),
     @"IDC_CONTENT_CONTEXT_SAVEIMAGEAS" : @(IDC_CONTENT_CONTEXT_SAVEIMAGEAS),
     @"IDC_CONTENT_CONTEXT_TRANSLATE" : @(IDC_CONTENT_CONTEXT_TRANSLATE),
+    @"CRA_TRANSLATE_SELECTION" : @(kMenuTranslateSelection),
     @"IDC_RELOAD" : @(IDC_RELOAD),
     @"IDC_BACK" : @(IDC_BACK),
     @"IDC_FORWARD" : @(IDC_FORWARD),

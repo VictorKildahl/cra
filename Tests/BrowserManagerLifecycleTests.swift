@@ -54,6 +54,84 @@ enum BrowserManagerLifecycleTests {
     /// that is no tab's any more keeps nothing.
     // promise: #1530
     @MainActor
+    private static func selectionTranslationCase(_ manager: BrowserManager, live: CraBrowser, closed: CraBrowser) {
+        let translator = SelectionTranslator.shared
+        var presented: [(text: String, anchor: SelectionTranslation.PopoverAnchor, host: NSView)] = []
+        var tornDown = 0
+        var lastDismiss: (() -> Void)?
+        translator.makeHost = { text, anchor, _, onDismiss in
+            let host = NSView()
+            presented.append((text, anchor, host))
+            lastDismiss = onDismiss
+            return (host, { tornDown += 1 })
+        }
+        defer {
+            translator.dismiss()
+            translator.makeHost = nil
+        }
+
+        live.containerView.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+        closed.containerView.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+
+        // A closed page's menu action and whitespace-only selections do not show a popover.
+        manager.browser(closed, requestsTranslationOfText: "Bonjour", at: NSRect(x: 40, y: 60, width: 100, height: 20))
+        manager.browser(live, requestsTranslationOfText: "  \n\t ", at: NSRect(x: 40, y: 60, width: 100, height: 20))
+        expect(presented.isEmpty && translator.activeState == nil,
+               "selection translate ignores closed pages and whitespace-only selections")
+
+        // A live page's selection trims whitespace, flips page coordinates, and attaches one host view.
+        manager.browser(live, requestsTranslationOfText: "  Bonjour le monde  ", at: NSRect(x: 50, y: 60, width: 150, height: 20))
+        expect(presented.count == 1
+               && presented[0].text == "Bonjour le monde"
+               && presented[0].anchor.edge == .leading
+               && presented[0].anchor.rect.midX == 200
+               && presented[0].anchor.rect.midY == 730
+               && presented[0].host.superview === live.containerView
+               && translator.activeState?.text == "Bonjour le monde",
+               "selection translate anchors the native popover next to the selection on the live page")
+
+        // Starting a second translation tears down and detaches the previous popover so they never stack.
+        manager.browser(live, requestsTranslationOfText: "Hola", at: NSRect(x: 1000, y: 60, width: 150, height: 20))
+        expect(presented.count == 2
+               && tornDown == 1
+               && presented[0].host.superview == nil
+               && presented[1].host.superview === live.containerView
+               && presented[1].anchor.edge == .trailing,
+               "a second selection translate replaces the previous popover without stacking")
+
+        // System dismissal cleans up the host view and active state.
+        lastDismiss?()
+        expect(tornDown == 2 && presented[1].host.superview == nil && translator.activeState == nil,
+               "dismissing the popover tears down and detaches its host view")
+
+        // Window close tears down an active popover.
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView?.addSubview(live.containerView)
+        manager.browser(live, requestsTranslationOfText: "Ciao", at: NSRect(x: 50, y: 60, width: 100, height: 20))
+        expect(translator.activeState?.text == "Ciao", "selection translate tracks an active popover in a window")
+        NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
+        expect(translator.activeState == nil && presented.last?.host.superview == nil,
+               "closing the page's window dismisses the active translation popover")
+        live.containerView.removeFromSuperview()
+
+        // Default native SwiftUI host path builds and tears down cleanly across all anchor edges.
+        translator.makeHost = nil
+        for (rect, expectedEdge) in [
+            (NSRect(x: 200, y: 60, width: 800, height: 20), SelectionTranslation.AnchorEdge.top),
+            (NSRect(x: 200, y: 740, width: 800, height: 20), .bottom),
+            (NSRect(x: 50, y: 60, width: 150, height: 20), .leading),
+            (NSRect(x: 1000, y: 60, width: 150, height: 20), .trailing),
+        ] {
+            let didPresent = translator.present(text: "Guten Tag", atPageRect: rect, in: live.containerView)
+            expect(didPresent && translator.activeState?.text == "Guten Tag" && translator.activeState?.anchor.edge == expectedEdge,
+                   "native SwiftUI translation host attaches cleanly for edge \(expectedEdge)")
+        }
+        translator.dismiss()
+        expect(translator.activeState == nil, "dismissing the native SwiftUI translation host clears active state")
+    }
+
+    @MainActor
     private static func openedPageKeptCase(_ manager: BrowserManager, live: CraBrowser, closed: CraBrowser) {
         expect(manager.browser(live, keepsOpenedPageForURL: "https://example.test/print-placeholder"),
                "a tab's page keeps the page it opened and holds (#1530)")
@@ -343,6 +421,7 @@ enum BrowserManagerLifecycleTests {
         manager.browser(old.browser, requestsSplitPaneWithURL: "https://example.test/stale-entry")
         expect(observer.splitLinks.map(\.url) == ["https://example.test/entry"] && observer.splitLinks.first?.tab == id,
                "Open Link in Split View reaches the window with the live page's tab, a closed page's doesn't")
+        selectionTranslationCase(manager, live: replacement.browser, closed: old.browser)
         await optionClickSplitCase(manager, observer, live: replacement.browser, closed: old.browser, tab: id)
         pageViewTabCase(manager, replacement, tab: id)
         optionCommandLittleWindowCase(manager, store, observer, live: replacement.browser, closed: old.browser, tab: id)
