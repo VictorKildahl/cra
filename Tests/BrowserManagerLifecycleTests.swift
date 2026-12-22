@@ -63,81 +63,102 @@ enum BrowserManagerLifecycleTests {
 
     // promise: #2131
     @MainActor
-    private static func selectionTranslationCase(_ manager: BrowserManager, live: CraBrowser, closed: CraBrowser) {
+    private static func selectionTranslationCase(_ manager: BrowserManager, _ store: SidebarStore, live: CraBrowser, closed: CraBrowser, tab: UUID) {
         let translator = SelectionTranslator.shared
-        var presented: [(text: String, anchor: SelectionTranslation.PopoverAnchor, host: NSView)] = []
-        var tornDown = 0
-        var lastDismiss: (() -> Void)?
-        translator.makeHost = { text, anchor, _, onDismiss in
-            let host = NSView()
-            presented.append((text, anchor, host))
-            lastDismiss = onDismiss
-            return (host, { tornDown += 1 })
+        var shownAnchors: [SelectionTranslation.PopoverAnchor] = []
+        var pendingDone: ((String?) -> Void)?
+        var copiedTexts: [String] = []
+        translator.showPopoverHandler = { _, anchor, _ in
+            shownAnchors.append(anchor)
+            return true
+        }
+        translator.translateHandler = { _, _, done in
+            pendingDone = done
+        }
+        translator.copyHandler = { text in
+            copiedTexts.append(text)
         }
         defer {
             translator.dismiss()
-            translator.makeHost = nil
+            translator.showPopoverHandler = nil
+            translator.translateHandler = nil
+            translator.copyHandler = nil
         }
 
         live.containerView.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
         closed.containerView.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
 
-        // A closed page's menu action and whitespace-only selections do not show a popover.
+        // Closed pages and whitespace-only selections do not show a popover.
         manager.browser(closed, requestsTranslationOfText: "Bonjour", at: NSRect(x: 40, y: 60, width: 100, height: 20))
         manager.browser(live, requestsTranslationOfText: "  \n\t ", at: NSRect(x: 40, y: 60, width: 100, height: 20))
-        expect(presented.isEmpty && translator.activeState == nil,
+        expect(shownAnchors.isEmpty && translator.activeState == nil && translator.debugReadout == "closed",
                "selection translate ignores closed pages and whitespace-only selections")
 
-        // A live page's selection trims whitespace, flips page coordinates, and attaches one host view.
+        // Live page: trims whitespace, flips page coordinates, translates on-device, and Copy copies + closes.
         manager.browser(live, requestsTranslationOfText: "  Bonjour le monde  ", at: NSRect(x: 50, y: 60, width: 150, height: 20))
-        expect(presented.count == 1
-               && presented[0].text == "Bonjour le monde"
-               && presented[0].anchor.edge == .leading
-               && presented[0].anchor.rect.midX == 200
-               && presented[0].anchor.rect.midY == 730
-               && presented[0].host.superview === live.containerView
-               && translator.activeState?.text == "Bonjour le monde",
-               "selection translate anchors the native popover next to the selection on the live page")
+        expect(shownAnchors.count == 1
+               && shownAnchors[0].side == .right
+               && shownAnchors[0].rect.midX == 200
+               && shownAnchors[0].rect.midY == 730
+               && translator.activeState?.status == .loading
+               && !translator.copyTranslation(),
+               "selection translate opens loading popover anchored next to the selection")
+        pendingDone?("Hello world")
+        expect(translator.activeState?.status == .translated("Hello world")
+               && translator.debugReadout.contains("translated:Hello world"),
+               "on-device translation populates the popover")
+        expect(translator.copyTranslation() && copiedTexts == ["Hello world"] && translator.activeState == nil,
+               "Copy writes the translated text and closes the popover")
 
-        // Starting a second translation tears down and detaches the previous popover so they never stack.
+        // Failed translation updates status and keeps Copy disabled; a second request replaces the first.
         manager.browser(live, requestsTranslationOfText: "Hola", at: NSRect(x: 1000, y: 60, width: 150, height: 20))
-        expect(presented.count == 2
-               && tornDown == 1
-               && presented[0].host.superview == nil
-               && presented[1].host.superview === live.containerView
-               && presented[1].anchor.edge == .trailing,
-               "a second selection translate replaces the previous popover without stacking")
+        let firstDone = pendingDone
+        manager.browser(live, requestsTranslationOfText: "Ciao", at: NSRect(x: 200, y: 60, width: 800, height: 20))
+        firstDone?("Stale")
+        expect(translator.activeState?.sourceText == "Ciao" && translator.activeState?.status == .loading,
+               "a stale translation callback cannot overwrite a newer popover")
+        pendingDone?(nil)
+        expect(translator.activeState?.status == .failed && !translator.copyTranslation(),
+               "a failed translation shows an error state and disables Copy")
 
-        // System dismissal cleans up the host view and active state.
-        lastDismiss?()
-        expect(tornDown == 2 && presented[1].host.superview == nil && translator.activeState == nil,
-               "dismissing the popover tears down and detaches its host view")
+        // Navigating to another page closes the active popover.
+        manager.browser(live, didChangeURL: "https://example.test/next")
+        expect(translator.activeState == nil, "navigating to another page closes the selection translation popover")
 
-        // Window close tears down an active popover.
+        // Switching to another tab closes the previous tab's active popover.
+        let otherTabID = store.createTab(url: "https://example.test/other").id
+        manager.browser(live, requestsTranslationOfText: "Merci", at: NSRect(x: 50, y: 60, width: 100, height: 20))
+        expect(translator.activeState?.sourceText == "Merci", "popover opens before switching tabs")
+        manager.show(otherTabID, focus: true)
+        expect(translator.activeState == nil, "switching tabs closes the selection translation popover")
+
+        // Closing/unloading the tab closes its active popover.
+        let otherBrowser = manager.runtime(for: otherTabID)!.browser
+        otherBrowser.containerView.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+        manager.browser(otherBrowser, requestsTranslationOfText: "Danke", at: NSRect(x: 50, y: 60, width: 100, height: 20))
+        expect(translator.activeState?.sourceText == "Danke", "popover opens on the active tab")
+        manager.unload(otherTabID)
+        expect(translator.activeState == nil, "closing a tab closes its selection translation popover")
+        otherBrowser.finishClose()
+        manager.show(tab, focus: true)
+
+        // Closing the host window closes the active popover.
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
                               styleMask: [.titled], backing: .buffered, defer: false)
+        live.containerView.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
         window.contentView?.addSubview(live.containerView)
-        manager.browser(live, requestsTranslationOfText: "Ciao", at: NSRect(x: 50, y: 60, width: 100, height: 20))
-        expect(translator.activeState?.text == "Ciao", "selection translate tracks an active popover in a window")
+        manager.browser(live, requestsTranslationOfText: "Salut", at: NSRect(x: 50, y: 60, width: 100, height: 20))
+        expect(translator.activeState?.sourceText == "Salut", "popover tracks active state in a window")
         NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
-        expect(translator.activeState == nil && presented.last?.host.superview == nil,
-               "closing the page's window dismisses the active translation popover")
+        expect(translator.activeState == nil, "closing the window dismisses the selection translation popover")
         live.containerView.removeFromSuperview()
 
-        // Default native SwiftUI host path builds and tears down cleanly across all anchor edges.
-        translator.makeHost = nil
-        for (rect, expectedEdge) in [
-            (NSRect(x: 200, y: 60, width: 800, height: 20), SelectionTranslation.AnchorEdge.top),
-            (NSRect(x: 200, y: 740, width: 800, height: 20), .bottom),
-            (NSRect(x: 50, y: 60, width: 150, height: 20), .leading),
-            (NSRect(x: 1000, y: 60, width: 150, height: 20), .trailing),
-        ] {
-            let didPresent = translator.present(text: "Guten Tag", atPageRect: rect, in: live.containerView)
-            expect(didPresent && translator.activeState?.text == "Guten Tag" && translator.activeState?.anchor.edge == expectedEdge,
-                   "native SwiftUI translation host attaches cleanly for edge \(expectedEdge)")
-        }
-        translator.dismiss()
-        expect(translator.activeState == nil, "dismissing the native SwiftUI translation host clears active state")
+        // AppKit edge mapping covers all 4 sides.
+        expect(SelectionTranslator.rectEdge(.below) == .minY
+               && SelectionTranslator.rectEdge(.above) == .maxY
+               && SelectionTranslator.rectEdge(.right) == .maxX
+               && SelectionTranslator.rectEdge(.left) == .minX,
+               "popover side maps cleanly to AppKit NSRectEdge")
     }
 
     /// Arc's ⌥⌘-click opens a link in a Little Window (#373): only when the switch is on and the page's own
@@ -422,7 +443,7 @@ enum BrowserManagerLifecycleTests {
         manager.browser(old.browser, requestsSplitPaneWithURL: "https://example.test/stale-entry")
         expect(observer.splitLinks.map(\.url) == ["https://example.test/entry"] && observer.splitLinks.first?.tab == id,
                "Open Link in Split View reaches the window with the live page's tab, a closed page's doesn't")
-        selectionTranslationCase(manager, live: replacement.browser, closed: old.browser)
+        selectionTranslationCase(manager, store, live: replacement.browser, closed: old.browser, tab: id)
         await optionClickSplitCase(manager, observer, live: replacement.browser, closed: old.browser, tab: id)
         pageViewTabCase(manager, replacement, tab: id)
         optionCommandLittleWindowCase(manager, store, observer, live: replacement.browser, closed: old.browser, tab: id)

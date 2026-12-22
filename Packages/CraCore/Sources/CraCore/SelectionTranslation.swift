@@ -1,14 +1,14 @@
 import CoreGraphics
 import Foundation
 
-/// Decisions for translating selected text on the Mac via macOS's native on-device translation
-/// popover (SwiftUI `.translationPresentation`, macOS 14.4+). Nothing leaves the Mac.
+/// Decisions for translating selected text on the Mac via Apple's on-device `TranslationSession`
+/// (macOS 15+) in Cra's own popover (#2131). Nothing leaves the Mac.
 public enum SelectionTranslation {
-    /// The first macOS version whose public `.translationPresentation` modifier shows the system
-    /// translation popover.
-    public static let firstMacOS = (major: 14, minor: 4)
+    /// The first macOS version whose `TranslationSession` guarantees on-device translation.
+    public static let firstMacOS = 15
 
-    /// Maximum preview length inside `Translate “…”` before truncating with an ellipsis.
+    /// Maximum preview length (in extended grapheme clusters) inside `Translate “…”` before
+    /// truncating with an ellipsis.
     public static let maxMenuPreviewLength = 32
 
     /// Selections covering at least this fraction of the visible page width or height anchor the
@@ -16,33 +16,33 @@ public enum SelectionTranslation {
     public static let maxEdgeAnchorCoverage: CGFloat = 0.8
 
     /// Default popover dimensions used when choosing which side of a selection has room.
-    public static let defaultPopoverSize = CGSize(width: 340, height: 240)
+    public static let defaultPopoverSize = CGSize(width: 300, height: 140)
 
     /// Size of the point anchor rect placed at the chosen edge of a selection.
     public static let pointAnchorSize: CGFloat = 1
 
-    /// Which edge of the anchor the popover's arrow attaches to (maps 1:1 to SwiftUI `Edge`).
-    public enum AnchorEdge: Equatable, Sendable {
-        case top
-        case bottom
-        case leading
-        case trailing
+    /// Which side of the selection the popover opens on (maps 1:1 to AppKit `NSRectEdge`).
+    public enum PopoverSide: String, Equatable, Sendable {
+        case below
+        case above
+        case right
+        case left
     }
 
-    /// Where to place the popover host view in AppKit (bottom-left origin) coordinates.
+    /// Where to place the popover anchor in AppKit (bottom-left origin) view coordinates.
     public struct PopoverAnchor: Equatable, Sendable {
         public var rect: CGRect
-        public var edge: AnchorEdge
+        public var side: PopoverSide
 
-        public init(rect: CGRect, edge: AnchorEdge) {
+        public init(rect: CGRect, side: PopoverSide) {
             self.rect = rect
-            self.edge = edge
+            self.side = side
         }
     }
 
-    /// Whether the running macOS version supports `.translationPresentation`.
-    public static func isSupported(macOSMajor: Int, macOSMinor: Int) -> Bool {
-        macOSMajor > firstMacOS.major || (macOSMajor == firstMacOS.major && macOSMinor >= firstMacOS.minor)
+    /// Whether the running macOS version supports on-device `TranslationSession`.
+    public static func isSupported(macOS: Int) -> Bool {
+        macOS >= firstMacOS
     }
 
     /// Trimmed selection text, or nil when the selection is empty or whitespace-only.
@@ -54,21 +54,41 @@ public enum SelectionTranslation {
     /// Whether the page context menu should offer "Translate “…”" for the current selection.
     /// Password inputs, links, empty/whitespace selections, and non-translatable contexts are excluded.
     public static func canOffer(text: String, hasLink: Bool, isPassword: Bool, canTranslate: Bool,
-                                macOSMajor: Int, macOSMinor: Int) -> Bool {
-        isSupported(macOSMajor: macOSMajor, macOSMinor: macOSMinor)
+                                macOS: Int) -> Bool {
+        isSupported(macOS: macOS)
             && !hasLink
             && !isPassword
             && canTranslate
             && trimmedText(text) != nil
     }
 
-    /// Context menu title `Translate “<preview>”` with collapsed whitespace and clean truncation,
-    /// or nil when the selection has no visible characters.
+    /// Localized context menu title `Translate “<preview>”` with collapsed whitespace and
+    /// grapheme-cluster-safe truncation (never splits an emoji), or nil when empty.
     public static func menuTitle(for text: String, maxPreviewLength: Int = maxMenuPreviewLength) -> String? {
         guard let trimmed = trimmedText(text) else { return nil }
         let collapsed = collapseWhitespace(trimmed)
         let preview = truncatePreview(collapsed, maxLength: max(1, maxPreviewLength))
-        return "Translate \u{201C}\(preview)\u{201D}"
+        return L10n.tr("Translate “\(preview)”")
+    }
+
+    /// Single entry point for the engine's context menu hook: returns the localized item title when
+    /// the menu should include "Translate “…”", or nil to omit it.
+    public static func menuTitleIfOffered(text: String, hasLink: Bool, isPassword: Bool, canTranslate: Bool,
+                                          macOS: Int) -> String? {
+        guard canOffer(text: text, hasLink: hasLink, isPassword: isPassword, canTranslate: canTranslate,
+                       macOS: macOS) else { return nil }
+        return menuTitle(for: text)
+    }
+
+    /// Target language identifier (BCP 47) for on-device selection translation, taken from the
+    /// Mac's preferred languages, defaulting to `"en"`.
+    public static func targetLanguage(preferredLanguages: [String]) -> String {
+        for raw in preferredLanguages {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            if let mapped = OnDeviceTranslation.appleLanguage(trimmed) { return mapped }
+        }
+        return "en"
     }
 
     /// Converts a Chromium selection rect (top-left origin, page points) to AppKit coordinates
@@ -90,7 +110,7 @@ public enum SelectionTranslation {
             || clipped.height >= visibleBounds.height * maxEdgeAnchorCoverage
         if coversViewport {
             let center = CGPoint(x: visibleBounds.midX, y: visibleBounds.midY)
-            return PopoverAnchor(rect: pointRect(centeredAt: center), edge: .top)
+            return PopoverAnchor(rect: pointRect(centeredAt: center), side: .below)
         }
 
         let leftSpace = clipped.minX - visibleBounds.minX
@@ -98,34 +118,31 @@ public enum SelectionTranslation {
         let topSpace = visibleBounds.maxY - clipped.maxY
         let bottomSpace = clipped.minY - visibleBounds.minY
 
-        // In SwiftUI `.translationPresentation(arrowEdge:)`, the arrow edge is the side of the popover
-        // touching the anchor: `.top` puts the popover below the anchor, `.bottom` puts it above,
-        // `.leading` puts it to the right, `.trailing` puts it to the left.
         struct Candidate {
             let space: CGFloat
             let required: CGFloat
             let point: CGPoint
-            let edge: AnchorEdge
+            let side: PopoverSide
             var fits: Bool { required <= 0 || space >= required }
         }
 
         let candidates: [Candidate] = [
             Candidate(space: bottomSpace, required: popoverSize.height,
-                      point: CGPoint(x: clipped.midX, y: clipped.minY), edge: .top),
+                      point: CGPoint(x: clipped.midX, y: clipped.minY), side: .below),
             Candidate(space: topSpace, required: popoverSize.height,
-                      point: CGPoint(x: clipped.midX, y: clipped.maxY), edge: .bottom),
+                      point: CGPoint(x: clipped.midX, y: clipped.maxY), side: .above),
             Candidate(space: rightSpace, required: popoverSize.width,
-                      point: CGPoint(x: clipped.maxX, y: clipped.midY), edge: .leading),
+                      point: CGPoint(x: clipped.maxX, y: clipped.midY), side: .right),
             Candidate(space: leftSpace, required: popoverSize.width,
-                      point: CGPoint(x: clipped.minX, y: clipped.midY), edge: .trailing),
+                      point: CGPoint(x: clipped.minX, y: clipped.midY), side: .left),
         ]
 
         let fitting = candidates.filter(\.fits)
         guard let best = (fitting.isEmpty ? candidates : fitting).max(by: { $0.space < $1.space }) else {
             let center = CGPoint(x: visibleBounds.midX, y: visibleBounds.midY)
-            return PopoverAnchor(rect: pointRect(centeredAt: center), edge: .top)
+            return PopoverAnchor(rect: pointRect(centeredAt: center), side: .below)
         }
-        return PopoverAnchor(rect: pointRect(centeredAt: best.point), edge: best.edge)
+        return PopoverAnchor(rect: pointRect(centeredAt: best.point), side: best.side)
     }
 
     private static func pointRect(centeredAt point: CGPoint) -> CGRect {
@@ -137,14 +154,14 @@ public enum SelectionTranslation {
         var result = ""
         result.reserveCapacity(text.count)
         var inSpace = false
-        for scalar in text.unicodeScalars {
-            if CharacterSet.whitespacesAndNewlines.contains(scalar) {
+        for ch in text {
+            if ch.isWhitespace || ch.isNewline {
                 if !inSpace {
                     result.append(" ")
                     inSpace = true
                 }
             } else {
-                result.unicodeScalars.append(scalar)
+                result.append(ch)
                 inSpace = false
             }
         }

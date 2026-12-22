@@ -176,8 +176,8 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// translate popover does (on the Mac from macOS 15); without it Chromium translates. Engine only.
 - (void)browserRequestsPageTranslation:(CraBrowser *)browser;
 /// The page's context menu on selected text: "Translate “…”", shown on the Mac via Apple's on-device
-/// translation popover (macOS 14.4+). `rect` is the selection's bounds in page points from the top left
-/// (zero when unknown). Without it the menu has no such item.
+/// `TranslationSession` in Cra's own popover (macOS 15+, #2131). `rect` is the selection's bounds in
+/// page points from the top left (zero when unknown). Without it the menu has no such item.
 - (void)browser:(CraBrowser *)browser requestsTranslationOfText:(NSString *)text atRect:(NSRect)rect;
 /// A video of this page entered or left Chromium's Picture in Picture window
 /// (whether the page, the user or Cra asked for it).
@@ -567,6 +567,10 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// Gets the Google Lens item's title when an image's menu opens (main thread) and gives the title
 /// of the image search item that replaces it, or nil to keep Chromium's item.
 + (void)setImageSearchTitle:(NSString *_Nullable (^)(NSString *lensTitle))block;
+/// Asks the app whether the page context menu should offer "Translate “…”" for the current selection
+/// (main thread) and what localized title to show, or nil to omit the item (#2131).
++ (void)setSelectionTranslateTitle:(NSString *_Nullable (^)(NSString *selection, BOOL hasLink,
+                                                            BOOL isPassword, BOOL canTranslate))block;
 /// Run in every frame of every page browser before the page's own scripts (and once in the
 /// document already loaded): `script` in the page's world, `isolatedScript` in the isolated
 /// world named `world` (invisible to the page). Set before browsers are created; set again (the filter

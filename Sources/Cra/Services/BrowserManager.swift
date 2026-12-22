@@ -655,6 +655,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         devToolsDockedState[tabID] = nil
         if visibleTabID == tabID { visibleTabID = nil; askOnPageFocusRevision &+= 1 }
         visibleTabIDs.removeAll { $0 == tabID }
+        SelectionTranslator.shared.dismiss(ifOwnedBy: rt.browser.containerView)
         handOffPermissions(of: tabID, browser: rt.browser)
         if let host = rt.hostWindow {
             // Embedded page views live in the pane card, outside their host window.
@@ -797,9 +798,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         visibleTabID = focused.flatMap { newSet.contains($0) ? $0 : nil } ?? shown.first
         if visibleTabID != previousFocus || wasVisible != Set(shown) { clearLinkStatus() }
         if visibleTabID != previousFocus {
+            if let prevID = previousFocus, let prevView = runtimes[prevID]?.browser.containerView {
+                SelectionTranslator.shared.dismiss(ifOwnedBy: prevView)
+            }
             askOnPageFocusRevision &+= 1
             invalidateAskOnPageDocument()
             stopFinding(false)
+        }
+        for id in wasVisible where !newSet.contains(id) {
+            SelectionTranslator.shared.dismiss(ifOwnedBy: runtimes[id]?.browser.containerView)
         }
         if wasVisible != Set(shown) {
             // A page that stays on screen as a split forms or dissolves needs a new crop.
@@ -1087,6 +1094,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // A page closes asynchronously. Retire ownership first so reopening the tab
         // creates a new browser, and late callbacks cannot mutate its replacement.
         if let dyingBrowser = runtimes[tabID]?.browser {
+            SelectionTranslator.shared.dismiss(ifOwnedBy: dyingBrowser.containerView)
             dropPermissions(.tabGone) { $0.browser === dyingBrowser }
             MCPPage.removeBlocker(for: dyingBrowser)
         }
@@ -2481,6 +2489,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, didChangeURL url: String) {
         guard let id = tabID(of: browser) else { return }
+        SelectionTranslator.shared.dismiss(ifOwnedBy: browser.containerView)
         if statusOwner == id { clearLinkStatus() }
         if findOwner?.tabID == id { stopFinding(false); findAfterLoad.loadStopped(id) }
         runtimes[id]?.navigationRevision &+= 1

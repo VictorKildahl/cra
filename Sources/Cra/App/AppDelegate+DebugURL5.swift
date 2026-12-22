@@ -1302,6 +1302,20 @@ extension AppDelegate {
         }
         // Arc's translate UI (#310): what shows, and a press on its parts.
         if let step = dict["translate"] { main.debugTranslate(step); return true }
+        // Selection translation popover (#2131): state readout, copy, or close for scenarios.
+        if let step = dict["selectionTranslate"] {
+            switch step {
+            case "copy":
+                let copied = SelectionTranslator.shared.copyTranslation()
+                CraLog.note("selection translate copy: \(copied ? "copied" : "none")")
+            case "close":
+                SelectionTranslator.shared.dismiss()
+                CraLog.note("selection translate: closed")
+            default:
+                CraLog.note("selection translate \(step): \(SelectionTranslator.shared.debugReadout)")
+            }
+            return true
+        }
         // Notify Me's popover, checks and what they found (Tests/Scenarios/page-watch.scenario; NotifyMeDebug.swift).
         if let step = dict["pageWatch"] { main.debugPageWatch(step, label: dict["label"] ?? "now"); return true }
         // notifications=<label>: Cra's notification center, which Notify Me and Chromium's page banners share, and the

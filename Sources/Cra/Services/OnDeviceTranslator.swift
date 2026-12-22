@@ -80,6 +80,37 @@ enum OnDeviceTranslator {
         view.addSubview(hosting)
         host = hosting
     }
+
+    /// Translates a selected string on the Mac via `TranslationSession` (macOS 15+, #2131),
+    /// auto-detecting the source language and translating into the Mac's preferred language.
+    /// Nothing leaves the Mac. Returns nil on macOS 14 or when translation fails / is cancelled.
+    static func translateSelection(_ text: String, in view: NSView?, done: @escaping (String?) -> Void) {
+        if isFake { return done(text.uppercased()) }
+        guard #available(macOS 15.0, *), let view else { return done(nil) }
+        let target = SelectionTranslation.targetLanguage(preferredLanguages: Locale.preferredLanguages)
+        var host: NSView?
+        let finish: (String?) -> Void = { result in
+            DispatchQueue.main.async {
+                host?.removeFromSuperview()
+                host = nil
+                done(result)
+            }
+        }
+        let task = TranslationTaskView(configuration: .init(source: nil, target: Locale.Language(identifier: target))) { session in
+            do {
+                try await session.prepareTranslation()
+                let response = try await session.translate(text)
+                finish(response.targetText)
+            } catch {
+                CraLog.note("selection translate on the Mac failed: \(error.localizedDescription)")
+                finish(nil)
+            }
+        }
+        let hosting = NSHostingView(rootView: task)
+        hosting.frame = NSRect(x: 0, y: 0, width: 1, height: 1)
+        view.addSubview(hosting)
+        host = hosting
+    }
 }
 
 extension OnDeviceTranslator {
