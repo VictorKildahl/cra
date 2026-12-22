@@ -86,6 +86,7 @@
 #include "chrome/browser/devtools/chrome_devtools_manager_delegate.h"
 #include "chrome/browser/devtools/devtools_toggle_action.h"
 #include "chrome/browser/devtools/devtools_window.h"
+#include "chrome/browser/cra_debugging_hook.h"
 #include "chrome/browser/cra_engine_hooks.h"
 #include "chrome/browser/cra_extension_install_hook.h"
 #include "chrome/browser/cra_password_prompt_hook.h"
@@ -333,6 +334,7 @@ void (^g_process_event_handler)(NSString*, NSString*, NSString* _Nullable) = nil
 void (^g_page_ended_handler)(CraBrowser*, NSString*, NSInteger) = nil;
 void (^g_view_source_handler)(CraBrowser*, NSString*) = nil;
 void (^g_relaunch_handler)(NSArray<NSString*>*) = nil;
+void (^g_remote_debugging_handler)(void (^)(BOOL)) = nil;
 NSString* _Nullable (^g_image_search_title)(NSString*) = nil;
 NSString* _Nullable (^g_selection_translate_title)(NSString*, BOOL, BOOL, BOOL) = nil;
 // The "Open Link in New Tab" item: its title and whether its tab opens behind (LinkMenu, GitHub #276).
@@ -1974,6 +1976,20 @@ void Relaunch(const base::CommandLine& command_line) {
   }
 }
 
+// A tool on this Mac asks to debug Cra (#2427): the app asks the user. Without a handler, or while quitting, no.
+void AskDebugging(base::OnceCallback<void(bool)> answer) {
+  if (!g_remote_debugging_handler || g_quitting) {
+    std::move(answer).Run(false);
+    return;
+  }
+  __block base::OnceCallback<void(bool)> pending = std::move(answer);
+  g_remote_debugging_handler(^(BOOL allow) {
+    if (pending) {
+      std::move(pending).Run(allow);
+    }
+  });
+}
+
 bool IsCraPage(const content::WebContents* contents) {
   return BrowserFor(const_cast<content::WebContents*>(contents)) != nil;
 }
@@ -2834,6 +2850,7 @@ void RunReadyBlocks() {
   g_page_menu_command = &PageMenuCommand;
   g_page_menu_show = &PageMenuShow;
   g_relaunch = &Relaunch;
+  g_debugging_approval = &AskDebugging;
   g_link_open = &LinkOpen;
   g_external_protocol = &ExternalProtocol;
   // A copy on its own data folder (a scenario's) leaves the Mac's apps for links alone (#1103).
@@ -5521,6 +5538,9 @@ class HeldTaskRunner : public base::TaskRunner {
 }
 + (void)setRelaunchHandler:(void (^)(NSArray<NSString*>*))handler {
   g_relaunch_handler = [handler copy];
+}
++ (void)setRemoteDebuggingHandler:(void (^)(void (^answer)(BOOL allow)))handler {
+  g_remote_debugging_handler = [handler copy];
 }
 + (void)setExtensionTabHandler:(CraBrowser* _Nullable (^)(NSString*, NSString* _Nullable, BOOL,
                                                           CraBrowser* _Nullable))handler {

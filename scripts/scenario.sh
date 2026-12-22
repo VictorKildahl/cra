@@ -143,6 +143,9 @@
 #                               that is starting (crash-app-replaced-at-launch), and puts the file back 3 s later; fails
 #                               unless that Cra ends without a signal and a new one from the same bundle reads commands.
 #                               The scenario runs its own copy of the app, as replace-app does
+#   debug-tool <label> [hold]   a developer's tool connects to Chromium's remote debugging server, as Playwright does, and
+#                               logs "debug tool <label>: connected Chrome/…", "refused 403" or "no server"; with hold it
+#                               stays until Cra ends the connection (scripts/scenario-debug-tool.py) (#2427)
 #   replace-app [chrome]        Cra.app replaced while Cra runs, as `brew upgrade --greedy` does: a scenario with this
 #                               line runs its own copy of the app (an APFS clone in its output folder), which goes,
 #                               and a copy of it one version on takes its place; with `chrome`, that copy's engine
@@ -824,16 +827,19 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       PIDS+=("$PID"); echo "  relaunched: pid $PID"
       ready "$PID" || problem "the relaunched Cra did not read commands in 30 s"
       sleep 2 ;;
+    debug-tool)
+      python3 -I -u "$ROOT/scripts/scenario-debug-tool.py" "$DATA" "$2" "${3:-}" >>"$OUT/tool.log" 2>&1 &
+      disown $! ;;
     expect-log)
       shift; re="$*"; found=""
       # chromium.log has the engine's own LOG lines (bridge hooks and patches; the app's go to stdout.log).
-      for _ in $(seq 1 150); do grep -Eq "$re" "$DATA"/cra*.log "$DATA/chromium.log" "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" 2>/dev/null && { found=1; break; }; sleep 0.2; done
+      for _ in $(seq 1 150); do grep -Eq "$re" "$DATA"/cra*.log "$DATA/chromium.log" "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" "$OUT/tool.log" 2>/dev/null && { found=1; break; }; sleep 0.2; done
       [ -n "$found" ] || problem "no log line matching: $re" ;;
     until-log)
       shift; cmds=()
       while [[ "${1:-}" == cra://* ]]; do cmds+=("$1"); shift; done
       re="$*"
-      until_log "$re" 30 "$(printf '%s\n' "$DATA"/cra*.log "$DATA/chromium.log" "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log")" "${cmds[@]}" \
+      until_log "$re" 30 "$(printf '%s\n' "$DATA"/cra*.log "$DATA/chromium.log" "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" "$OUT/tool.log")" "${cmds[@]}" \
         || problem "no log line matching: $re (after ${cmds[*]} every half second for 30 s)" ;;
     expect-exit)
       shift; re="$*"
@@ -848,7 +854,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       [ -z "$(find "$DATA" -name '*.dmp' -print -quit 2>/dev/null)" ] || grep -q "Teardown watchdog expired" "$OUT/stdout.log" || problem "Cra crashed instead of quitting (a minidump in its data folder)" ;;
     reject-log)
       shift; re="$*"
-      ! grep -Eq "$re" "$DATA"/cra*.log "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" 2>/dev/null || problem "a log line matching: $re" ;;
+      ! grep -Eq "$re" "$DATA"/cra*.log "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" "$OUT/tool.log" 2>/dev/null || problem "a log line matching: $re" ;;
     expect-file)
       file="$2"; shift 2; re="$*"; found=""
       for _ in $(seq 1 150); do

@@ -1,0 +1,64 @@
+diff --git a/chrome/browser/devtools/chrome_devtools_manager_delegate.cc b/chrome/browser/devtools/chrome_devtools_manager_delegate.cc
+--- a/chrome/browser/devtools/chrome_devtools_manager_delegate.cc
++++ b/chrome/browser/devtools/chrome_devtools_manager_delegate.cc
+@@ -15,6 +15,7 @@
+ #include "base/values.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/browser_process.h"
++#include "chrome/browser/cra_debugging_hook.h"
+ #include "chrome/browser/devtools/chrome_devtools_session.h"
+ #include "chrome/browser/devtools/device/android_device_manager.h"
+ #include "chrome/browser/devtools/device/tcp_device_provider.h"
+@@ -673,6 +674,18 @@
+         std::move(inner_callback).Run(result);
+       },
+       std::move(callback));
++  // Cra: asked in Cra's own dialog, where Chrome's would sit on a window Cra never shows (cra_debugging_hook.h,
++  // GitHub #2427).
++  if (cra::g_debugging_approval) {
++    cra::g_debugging_approval(base::BindOnce(
++        [](AcceptCallback answer, bool allow) {
++          std::move(answer).Run(
++              allow ? content::DevToolsManagerDelegate::AcceptConnectionResult::kAllow
++                    : content::DevToolsManagerDelegate::AcceptConnectionResult::kDeny);
++        },
++        std::move(wrapped_callback)));
++    return;
++  }
+   Profile* profile = Profile::FromBrowserContext(GetDefaultBrowserContext());
+   ProfileBrowserCollection* collection =
+       profile ? ProfileBrowserCollection::GetForProfile(profile) : nullptr;
+diff --git a/chrome/browser/devtools/remote_debugging_server.cc b/chrome/browser/devtools/remote_debugging_server.cc
+--- a/chrome/browser/devtools/remote_debugging_server.cc
++++ b/chrome/browser/devtools/remote_debugging_server.cc
+@@ -345,6 +345,8 @@
+   // Track whether debugging was started. This determines whether or not to
+   // return an instance of the class.
+   bool debugging_server_started = false;
++  // Cra: whether --remote-debugging-port started the server.
++  bool http_server_started = false;
+   std::optional<bool> is_default_user_data_dir =
+       chrome::IsUsingDefaultDataDirectory();
+ 
+@@ -388,16 +390,18 @@
+     }
+ 
+     debugging_server_started = true;
++    http_server_started = true;
+     server->StartHttpServer(
+         std::make_unique<TCPServerSocketFactory>(*port), output_dir,
+         debug_frontend_dir,
+         content::DevToolsAgentHost::RemoteDebuggingServerMode::kDefault);
+   }
+ 
+-  // `--remote-debugging-port` and `--remote-debugging-pipe`
+-  // take precedence over the new mode.
++  // `--remote-debugging-port` takes precedence over the new mode. Cra: `--remote-debugging-pipe` doesn't: Cra always
++  // starts with one of its own (its extension buttons), and "Allow remote debugging" at chrome://inspect then did
++  // nothing (GitHub #2427).
+ #if !BUILDFLAG(IS_ANDROID)
+-  if (!debugging_server_started &&
++  if (!http_server_started &&
+       base::FeatureList::IsEnabled(
+           ::features::kDevToolsAcceptDebuggingConnections)) {
+     // In approval mode, each incoming connection needs to be approved by
