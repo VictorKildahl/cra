@@ -448,6 +448,56 @@ private func testModeTransitionsAndBoxedCardClearShadow() {
            "boxed card row must detach glowFade")
 }
 
+@MainActor
+private func testSidebarSymbolsCacheAndSoundButtonLazyGuard() {
+    let first = SidebarSymbols.image("speaker.wave.3", size: 13, weight: .regular)
+    let second = SidebarSymbols.image("speaker.wave.3", size: 13, weight: .regular)
+    let differentSize = SidebarSymbols.image("speaker.wave.3", size: 15, weight: .regular)
+    let customFirst = SidebarSymbols.image(SidebarSymbols.siteControls, size: 14, weight: .regular)
+    let customSecond = SidebarSymbols.image(SidebarSymbols.siteControls, size: 14, weight: .regular)
+    expect(first != nil && first === second, "SidebarSymbols.image must cache identical SF symbol requests")
+    expect(differentSize != nil && first !== differentSize, "SidebarSymbols.image must key cache by size and weight")
+    expect(customFirst != nil && customFirst === customSecond, "SidebarSymbols.image must cache custom glyphs")
+
+    let host = makeRowHost(colors: SidebarColors(lightPalette(), glow: .off), rowY: 200)
+    let soundControl = TabRowSoundButton<NSView>()
+    var makeCalls = 0
+    var configureCalls = 0
+
+    // Silent tabs must never instantiate or attach the sound button.
+    let changedSilent = soundControl.sync(in: host.row, audible: false, muted: false, editing: false, make: {
+        makeCalls += 1
+        return NSView()
+    }, configure: { _ in configureCalls += 1 })
+    expect(!changedSilent && makeCalls == 0 && configureCalls == 0 && soundControl.view == nil && !soundControl.isShown,
+           "silent row must not instantiate sound button")
+
+    // Becoming audible instantiates, attaches, and shows the button once.
+    let changedAudible = soundControl.sync(in: host.row, audible: true, muted: false, editing: false, make: {
+        makeCalls += 1
+        return NSView()
+    }, configure: { _ in configureCalls += 1 })
+    expect(changedAudible && makeCalls == 1 && configureCalls == 1 && soundControl.isShown
+           && soundControl.view?.superview === host.row && soundControl.view?.isHidden == false,
+           "audible row must lazily instantiate and show sound button")
+
+    // Editing or returning to silence hides the existing button without re-creating it.
+    let changedEditing = soundControl.sync(in: host.row, audible: true, muted: false, editing: true, make: {
+        makeCalls += 1
+        return NSView()
+    }, configure: { _ in configureCalls += 1 })
+    expect(changedEditing && makeCalls == 1 && !soundControl.isShown && soundControl.view?.isHidden == true,
+           "editing row must hide sound button")
+
+    // Returning to muted reuses and unhides the same button instance.
+    let changedMuted = soundControl.sync(in: host.row, audible: false, muted: true, editing: false, make: {
+        makeCalls += 1
+        return NSView()
+    }, configure: { _ in configureCalls += 1 })
+    expect(changedMuted && makeCalls == 1 && configureCalls == 2 && soundControl.isShown && soundControl.view?.isHidden == false,
+           "muted row must reuse existing sound button")
+}
+
 @main
 struct SidebarRowLayersTests {
     @MainActor
@@ -460,6 +510,7 @@ struct SidebarRowLayersTests {
         testPathCachingReusesPathsUntilGeometryChanges()
         testModeTransitionsAndBoxedCardClearShadow()
         testJumpPillSkipsArrowRebuildWhenEdgeUnchanged()
+        testSidebarSymbolsCacheAndSoundButtonLazyGuard()
         print("SidebarRowLayersTests: \(passed) checks passed")
     }
 }

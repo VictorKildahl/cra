@@ -20,8 +20,8 @@ final class SpaceColumnView: NSView {
     }
 
     @discardableResult
-    func setPagerVisible(_ visible: Bool) -> Bool {
-        list.setPagerVisible(visible)
+    func setPagerVisible(_ visible: Bool, catchUpNow: Bool = true) -> Bool {
+        list.setPagerVisible(visible, catchUpNow: catchUpNow)
     }
 
     /// True once this column is laid out at a non-zero size and its list is synced and current.
@@ -32,7 +32,8 @@ final class SpaceColumnView: NSView {
     /// How far SpacePagerView holds the favorites left of their place (see holdFavorites).
     private var favoritesShift: CGFloat = 0
 
-    init(spaceID: UUID, store: SidebarStore, ui: SidebarUIState, actions: SidebarActions, favicons: FaviconCache) {
+    init(spaceID: UUID, store: SidebarStore, ui: SidebarUIState, actions: SidebarActions, favicons: FaviconCache,
+         frame: NSRect = .zero, pagerVisible: Bool = true) {
         self.spaceID = spaceID
         self.store = store
         self.ui = ui
@@ -40,8 +41,10 @@ final class SpaceColumnView: NSView {
         self.favicons = favicons
         favorites = FavoritesGridView(spaceID: spaceID, store: store, ui: ui, actions: actions, favicons: favicons)
         header = SpaceHeaderView(spaceID: spaceID, store: store, ui: ui, actions: actions)
-        list = SpaceListView(spaceID: spaceID, store: store, ui: ui, actions: actions, favicons: favicons)
-        super.init(frame: .zero)
+        // Defer first list sync until layout gives the column non-zero bounds so rows materialize once.
+        list = SpaceListView(spaceID: spaceID, store: store, ui: ui, actions: actions, favicons: favicons,
+                             pagerVisible: pagerVisible, deferInitialSync: true)
+        super.init(frame: frame)
         wantsLayer = true
         favorites.onHeightChange = { [weak self] animated in self?.relayout(animated: animated) }
         header.onHiddenChange = { [weak self] in self?.relayout(animated: true) }

@@ -22,6 +22,7 @@ enum CommandBarIndexTests {
         indexReusedAcrossOpensAndSliceInvalidation()
         prepareIndexCoalescesAndEvictDropsCache()
         cachedHistoryURLSetAndTopKNarrowing()
+        localResultCacheAvoidsRescanOnAsyncCallbacks()
         deleteArchivedTabAndQuickActions()
         searchEnginesCachedKeywordsDoesNotBlock()
         scopeHintReflectsSpaceTriggerSetting()
@@ -176,6 +177,49 @@ enum CommandBarIndexTests {
         check(withChromium.items.contains { $0.url == "https://gitlab.com/older" }, "unknown Chromium history row is added")
         check(withChromium.items.filter { $0.url == "https://github.com/org/repo" }.count == 1,
               "known history.json URL is filtered via cached historyURLSet")
+        engine.endSession()
+    }
+
+    @MainActor
+    private static func localResultCacheAvoidsRescanOnAsyncCallbacks() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        let space = store.orderedSpaces[0].id
+
+        _ = store.createTab(url: "https://github.com/apple/swift", title: "Swift on GitHub", in: space, select: false)
+        let arch = store.createTab(url: "https://github.com/apple/swift-nio", title: "Swift NIO", in: space, select: false)
+        store.archiveTab(arch.id, reason: .manual)
+        for i in 0..<150 {
+            store.recordVisit(url: "https://git-docs-\(i).example.test/", title: "Git Guide \(i)", profile: nil)
+        }
+
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        let initial = engine.suggestions(for: "git", mode: .newTab, currentTabID: nil)
+        check(engine.localScoreCount == 1, "first query scores local sources once (got \(engine.localScoreCount))")
+        check(initial.items.contains { $0.url == "https://github.com/apple/swift" }, "initial query finds local tab")
+
+        // Async ChromiumHistory callback merges new rows without rescanning local tabs/archive/history.
+        CraEngineRuntime.stubHistoryRows = [
+            ["url": "https://git-scm.com/docs", "title": "Git Reference", "visitCount": 25, "lastVisit": 1_800_000_000.0],
+        ]
+        var historyDone = false
+        engine.fetchHistory(for: "git", spaceShown: nil) { historyDone = true }
+        check(historyDone, "fetchHistory finishes")
+        let afterHistory = engine.suggestions(for: "git", mode: .newTab, currentTabID: nil)
+        check(engine.localScoreCount == 1, "relisting after ChromiumHistory reuses cached local scores (got \(engine.localScoreCount))")
+        check(afterHistory.items.contains { $0.url == "https://git-scm.com/docs" }, "ChromiumHistory row merges into cached local results")
+
+        // Async SearchSuggestions callback also reuses cached local results.
+        let afterSecondRelist = engine.suggestions(for: "git", mode: .newTab, currentTabID: nil)
+        check(engine.localScoreCount == 1, "repeated relist for same query reuses cached local scores")
+        check(afterSecondRelist.items.map(\.id) == afterHistory.items.map(\.id), "cached relist stays deterministic")
+
+        // Store mutation bumps stamps and invalidates local cache.
+        _ = store.createTab(url: "https://github.com/crabrowser/cra", title: "Cra GitHub", in: space, select: false)
+        let afterMutation = engine.suggestions(for: "git", mode: .newTab, currentTabID: nil)
+        check(engine.localScoreCount == 2, "tab mutation invalidates local result cache (got \(engine.localScoreCount))")
+        check(afterMutation.items.contains { $0.url == "https://github.com/crabrowser/cra" }, "new tab appears after invalidation")
         engine.endSession()
     }
 

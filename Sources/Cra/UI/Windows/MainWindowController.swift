@@ -101,6 +101,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var commandBarEmptyPane: UUID?
     /// The home page (CraCore HomePage), made the first time a card shows it.
     lazy var homePage: HomePageView = makeHomePage()
+    /// True once `homePage` has been instantiated, so guards avoid triggering the lazy getter.
+    var hasHomePage = false
     /// Whether a card shows the home page now.
     var homeShown = false
     /// The New Tab ⌘T made for the home page, until it gets a page or closes.
