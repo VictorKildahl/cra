@@ -61,6 +61,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/task_runner.h"
+#include "base/task/bind_post_task.h"
 #include "base/version_info/version_info.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/browser_process.h"
@@ -173,6 +174,11 @@
 #include "net/cert/x509_certificate.h"
 #include "net/cert/x509_util.h"
 #include "third_party/skia/include/core/SkColor.h"
+#include "components/viz/common/frame_sinks/copy_output_result.h"
+#include "skia/ext/skia_utils_mac.h"
+#include "third_party/skia/include/core/SkBitmap.h"
+#include "ui/gfx/geometry/rect_conversions.h"
+#include "ui/gfx/geometry/size_conversions.h"
 #include "ui/gfx/image/image.h"
 #include "components/input/native_web_keyboard_event.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
@@ -4756,6 +4762,53 @@ static NSString* CraSiteAccessName(extensions::PermissionsManager::UserSiteAcces
   if (_canvasBase) {
     [self applyCanvasBaseTo:contents];
   }
+}
+// The page's picture as it is on screen, copied straight from the frame its compositor drew last. No DevTools session,
+// nothing drawn again or emulated on the live page, no PNG or JPEG: Page.captureScreenshot has the page draw a frame,
+// reads all of it at full size and encodes it, twice a load, for a few pixels of toolbar colour and a thumbnail
+// (GitHub #2230).
+- (content::RenderWidgetHostView*)viewWithPicture {
+  if (!_contents || _contents->IsBeingDestroyed()) {
+    return nullptr;
+  }
+  content::RenderWidgetHostView* view = _contents->GetRenderWidgetHostView();
+  // A hidden page's compositor is emptied a second after the hide (cra-page-picture.patch), and its view can still
+  // name a surface then: no picture rather than an old or empty one.
+  return view && view->IsShowing() && view->IsSurfaceAvailableForCopy() ? view : nullptr;
+}
+- (NSSize)pictureSize {
+  content::RenderWidgetHostView* view = [self viewWithPicture];
+  return view ? NSSizeFromCGSize(view->GetViewBounds().size().ToCGSize()) : NSZeroSize;
+}
+- (void)copyPictureInRect:(NSRect)rect
+                   pixels:(NSSize)pixels
+               completion:(void (^)(CGImageRef _Nullable))completion {
+  content::RenderWidgetHostView* view = [self viewWithPicture];
+  gfx::Rect area = gfx::ToEnclosingRect(gfx::RectF(rect));
+  if (view) {
+    area.Intersect(gfx::Rect(view->GetViewBounds().size()));
+  }
+  // An empty rect means the whole surface to CopyFromSurface, so one outside the page is refused here.
+  if (!view || area.IsEmpty()) {
+    completion(nil);
+    return;
+  }
+  view->CopyFromSurface(
+      area, gfx::ToRoundedSize(gfx::SizeF(pixels.width, pixels.height)), base::Seconds(2),
+      base::BindPostTaskToCurrentDefault(base::BindOnce(
+          [](void (^done)(CGImageRef), const content::CopyFromSurfaceResult& result) {
+            // A page closed or gone while it was copied, a view with no frame, and a GPU that took too long all end
+            // here with no bitmap.
+            if (!result.has_value() || result->bitmap.drawsNothing()) {
+              done(nil);
+              return;
+            }
+            // The bitmap's own bytes, tagged with its colour space (sRGB when it has none). The rep owns the image.
+            NSBitmapImageRep* rep __attribute__((objc_precise_lifetime)) =
+                skia::SkBitmapToNSBitmapImageRep(result->bitmap);
+            done(rep.CGImage);
+          },
+          [completion copy])));
 }
 - (void)executeJavaScript:(NSString*)script inDevTools:(BOOL)inDevTools {
   if (!inDevTools) {

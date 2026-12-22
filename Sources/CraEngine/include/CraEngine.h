@@ -518,6 +518,14 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// screen until it first draws ("#RRGGBB", CraCore's PageHandover); nil: +pageCanvasColor (GitHub #2070).
 /// Engines before 159.0.8154.113-3 don't have it.
 @property (nonatomic, copy, nullable) NSString *handoverColor;
+/// The size, in points, of the page's picture on screen; zero when there is none to copy: a hidden or closed page, or
+/// one with no frame yet (GitHub #2230). Engines before 159.0.8154.113-14 don't have it or the copy below.
+@property (nonatomic, readonly) NSSize pictureSize;
+/// Copies `rect` of the page's picture (points from its top-left) into an image `pixels` large (zero: the screen's own
+/// pixels). It reads the frame already on screen: no DevTools session, no redraw, no encoding. `completion` is called
+/// once, on the main thread, with nil when there was nothing to copy; the image is good for the call.
+- (void)copyPictureInRect:(NSRect)rect pixels:(NSSize)pixels
+               completion:(void (^)(CGImageRef _Nullable image))completion NS_SWIFT_NAME(copyPicture(in:pixels:completion:));
 /// Runs script in this browser's DevTools frontend, if open (debug aid behind cra://debug?devtoolsjs=).
 - (void)executeJavaScript:(NSString *)script inDevTools:(BOOL)inDevTools;
 /// Runtime.evaluate (`params` without a context) in the main frame's isolated world `world`,
