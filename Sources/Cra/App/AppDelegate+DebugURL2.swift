@@ -988,7 +988,7 @@ extension AppDelegate {
             case let row as SidebarRowView: row.list?.debugHover(row)
             case let pill as SidebarURLPill: pill.debugHover(on)
             case let tile as FavoriteTileView: tile.debugHover(on)
-            case let cell as SpaceCellView: (cell.superview as? SpaceDockView)?.debugHover(on ? cell : nil)
+            case let cell as SpaceCellView: (cell.superview?.superview as? SpaceDockView)?.debugHover(on ? cell : nil)
             case let button as SidebarGlyphButton: button.pointerHoverChecked(on)
             case let library as LibraryButtonView: library.pointerHoverChecked(on)
             case let header as SpaceHeaderView: header.debugHover()

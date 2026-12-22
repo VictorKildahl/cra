@@ -1,0 +1,4 @@
+#2429  Packages/CraCore/Tests/CraCoreTests/SpaceDockTests.swift::aRowOfManySpacesStopsShrinkingAtEightPoints  142745069591
+#2429  Packages/CraCore/Tests/CraCoreTests/SpaceDockTests.swift::aSwipeScrollsAnOverflowingRowBetweenItsEnds  e42dce38699a
+#2429  Packages/CraCore/Tests/CraCoreTests/SpaceDockTests.swift::anOverflowingRowHasTheOpenSpaceInTheMiddle  c9c7d3e97ead
+#2429  Tests/Scenarios/space-dock-many-spaces.scenario  7192774e6166
