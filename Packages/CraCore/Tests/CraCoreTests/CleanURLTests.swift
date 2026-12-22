@@ -50,6 +50,21 @@ struct CleanURLTests {
         }
     }
 
+    /// Reddit's Share button adds `share_id`, which says who shared the link, beside its utm_ keys: it goes on Reddit's own
+    /// addresses. On another site `share_id` can be the page itself (a shared file), so it stays there (#1517, 22 Dec).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1517"))
+    func aRedditShareLinkLosesItsShareID() {
+        let post = "https://www.reddit.com/r/swift/comments/abc/a_post/"
+        #expect(CleanURL.withoutTrackers(
+            post + "?share_id=Xy12&utm_content=1&utm_medium=ios_app&utm_name=ioscss&utm_source=share&utm_term=1") == post)
+        #expect(CleanURL.withoutTrackers("https://reddit.com/r/swift/?sort=new&share_id=Xy12#top") == "https://reddit.com/r/swift/?sort=new#top")
+        #expect(CleanURL.withoutTrackers("https://OLD.Reddit.com:443/r/swift/?Share_ID=Xy12") == "https://OLD.Reddit.com:443/r/swift/")
+        for url in ["https://files.example/open?share_id=Xy12", "https://notreddit.com/a?share_id=1", "https://reddit.com.evil.example/a?share_id=1",
+                    "https://example.com/?to=www.reddit.com&share_id=1"] {
+            #expect(CleanURL.withoutTrackers(url) == url)
+        }
+    }
+
     @Test func keepsTheFragmentAndOrder() {
         #expect(CleanURL.withoutTrackers("https://example.com/?b=2&utm_campaign=z&a=1#top")
             == "https://example.com/?b=2&a=1#top")
