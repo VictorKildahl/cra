@@ -163,6 +163,13 @@ struct AgentsPane: View {
                               detail: "Pages an agent opens show as tabs, so you can watch it work.",
                               isOn: Binding(get: { server.showsWork }, set: { server.showsWork = $0 }), enabled: on) {
                 AgentsArt.showsWork
+            } below: {
+                if server.showsWork {
+                    SettingsInlinePicker(label: "Open them", selection: Binding(get: { server.showsWorkBehind }, set: { server.showsWorkBehind = $0 })) {
+                        Text(L10n.tr("In front")).tag(false)
+                        Text(L10n.tr("In the background")).tag(true)
+                    }
+                }
             }
             // Discussion #1123's marks (Toni Biočić), each its own setting, off until turned on: with them off, as before.
             SettingsCardDivider()

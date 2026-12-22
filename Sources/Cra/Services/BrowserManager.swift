@@ -2944,6 +2944,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private(set) var videoSpaces = FullscreenVideoSpaces()
     /// The window is closing or going to the menu bar: a page going full screen then opens no Space of its own.
     var windowCloses: () -> Bool = { false }
+    /// An agent works in the tab out of the user's sight, and its tabs stay behind (MCPServer.keepsPagesTabBehind).
+    var agentKeepsTabsBehind: (_ tab: UUID, _ onScreen: Bool) -> Bool = { _, _ in false }
+
+    /// An agent's click in a hidden tab doesn't take the user to the tab it opens, nor to one already open there.
+    private func agentKeepsBehind(tabsOf source: UUID?) -> Bool {
+        source.map { agentKeepsTabsBehind($0, visibleTabIDs.contains($0)) } ?? false
+    }
 
     /// The tabs whose pages are on screen: this window's shown tabs, and pages full screen in a Space of their own.
     private var onScreenTabIDs: [UUID] { visibleTabIDs + videoSpaces.tabs.filter { !visibleTabIDs.contains($0) }.sorted { $0.uuidString < $1.uuidString } }
@@ -3163,6 +3170,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                      sourceSpace: UUID? = nil, inGroup: LinkTabPlacement.Slot? = nil, pagesNewTab: Bool = false) -> TabRuntime? {
         // cra:// is Cra's scripting scheme (DevTools Protocol, key presses); a page must not drive it.
         if url.lowercased().hasPrefix("cra:") { return nil }
+        let agentsBehind = agentKeepsBehind(tabsOf: source)
+        let background = background || agentsBehind
         let sourceSpace = sourceSpace ?? source.flatMap { store.spaceID(ofItem: $0) }
         let effectiveSourceSpace = sourceSpace ?? store.focusedSpaceID(window: windowID)
         let sourceIncognito = source.flatMap { runtimes[$0]?.browser.isIncognito ?? store.isIncognito(item: $0) } ?? false
@@ -3170,6 +3179,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let targetSpace = linkRouteSpace(url, from: source, sourceSpace: effectiveSourceSpace)
         if !standalone, let existing = store.reusableTab(for: url, in: targetSpace ?? effectiveSourceSpace,
                                                         referrer: source, window: windowID) {
+            if agentsBehind { return nil }
             store.selectTab(existing, in: targetSpace ?? effectiveSourceSpace, window: windowID)
             show(existing, focus: true)
             // No new runtime: callers must not replace the reused page's opener.
@@ -3221,6 +3231,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             return nil
         }
         let source = tabID(of: browser)
+        let agentsBehind = agentKeepsBehind(tabsOf: source)
+        let background = background || agentsBehind
         // The page opened a pop-up Chromium blocked before (a shared folder's next click): the
         // blocked pop-ups button no longer offers it (#357).
         let reopened = source.map { runtimes[$0]?.blockedPopups.markOpened(url: url) == true } ?? false
@@ -3247,6 +3259,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                                                isStandalone: standalone, spaceAvailable: { self.isRouteSpaceAvailable($0) })
         if !standalone, let existing = store.reusableTab(for: url, in: targetSpace ?? effectiveSourceSpace,
                                                         referrer: source, window: windowID) {
+            if agentsBehind { return nil }
             store.selectTab(existing, in: targetSpace ?? effectiveSourceSpace, window: windowID)
             show(existing, focus: true)
             // Do not adopt Chromium's new page into an existing tab: it would replace its live state.

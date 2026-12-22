@@ -491,6 +491,7 @@ enum BrowserManagerLifecycleTests {
         await widevineFailureCase()
         liveTabOpenerCase()
         await backgroundTabToastCase()
+        agentKeepsTabsBehindCase()
         popupFilterCase()
         uBlockOriginChosenCase()
         backgroundTabsBelowCurrentCase()
@@ -1404,6 +1405,42 @@ enum BrowserManagerLifecycleTests {
         manager.browser(page, requestsNewTabWithURL: "cra://action/nextTab", inBackground: true)
         expect(observer.backgroundTabs.count == 2, "a cra:// link opens nothing, so nothing is said")
         manager.closeAll()
+    }
+
+    /// Settings ▸ AI ▸ Agents ▸ Show what agents do ▸ In the background: a tab the page of an agent's hidden tab opens in front
+    /// (target=_blank, window.open) opens behind, and one already open isn't switched to. Any other page's tab still shows.
+    @MainActor
+    private static func agentKeepsTabsBehindCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        defer { store.settings.reuseExistingTabs = false; manager.closeAll() }
+        store.settings.reuseExistingTabs = false
+        let agents = store.createTab(url: "https://example.test/agents").id
+        let reused = store.createTab(url: "https://example.test/agent-reuse").id
+        let mine = store.createTab(url: "https://example.test/mine", select: true).id
+        manager.show(mine, focus: false)
+        let page = manager.ensureRuntime(for: agents)!.browser
+        manager.agentKeepsTabsBehind = { tab, onScreen in tab == agents && !onScreen }
+        let stays = { store.selectedTabID(window: nil) == mine && manager.visibleTabID == mine }
+
+        let host = manager.browser(page, popupHostForURL: "https://example.test/agent-popup", inBackground: false)
+        expect(host != nil && stays() && observer.backgroundTabs.count == 1, "an agent's hidden page opens its pop-up behind the user's tab")
+        manager.browser(page, requestsNewTabWithURL: "https://example.test/agent-link", inBackground: false)
+        expect(stays() && observer.backgroundTabs.count == 2, "and its link's new tab")
+
+        store.settings.reuseExistingTabs = true
+        let count = store.items.count
+        _ = manager.browser(page, popupHostForURL: "https://example.test/agent-reuse", inBackground: false)
+        manager.browser(page, requestsNewTabWithURL: "https://example.test/agent-reuse", inBackground: false)
+        expect(stays() && store.items.count == count && store.item(reused) != nil, "and doesn't switch to a tab already open there")
+        store.settings.reuseExistingTabs = false
+
+        store.selectTab(agents, window: nil)
+        manager.show(agents, focus: false)
+        _ = manager.browser(page, popupHostForURL: "https://example.test/agent-watched", inBackground: false)
+        expect(store.selectedTabID(window: nil) != agents, "with the agent's tab on screen its pop-up shows, as any page's")
     }
 
     /// uBlock Origin chosen in Settings ▸ Privacy: a Chromium page gets none of Cra's lists, neither hiding nor `$popup` rules,
