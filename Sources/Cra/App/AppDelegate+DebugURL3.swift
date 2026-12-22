@@ -193,7 +193,8 @@ extension AppDelegate {
             return true
         }
         // littleShown=<label>: the newest Little Window's "Open in" space, page profile, its address
-        // pill's padlock and text (#330), and how many browser windows are in front of it on screen (#500).
+        // pill's padlock and text (#330), how many browser windows are in front of it on screen (#500) and how many
+        // windows of other apps are over it.
         // littleCommit=<typed>: the newest Little Window's command bar commits its "Switch to"
         // row for what was typed, as ↩ on it does (#316).
         if let typed = dict["littleCommit"] { littleWindows.last?.debugCommit(typed); return true }
@@ -863,6 +864,9 @@ extension AppDelegate {
                 // over=<n>: other apps' windows still in front of the browser window and over it. A Little
                 // Window opened from another app left the browser window where it was; it rose over them (#607).
                 shown += " over=" + (main.window.map { String(LittleWindowRaise.othersOver($0.windowNumber, in: info)) } ?? "-")
+                // under=<n>: other apps' windows in front of the Little Window and over it. It opens in front of the
+                // app the link came from.
+                shown += " under=" + (w.window.map { String(LittleWindowRaise.othersOver($0.windowNumber, in: info)) } ?? "-")
             }
             CraLog.note("little shown \(label): windows=\(littleWindows.count) space=\(space) profile=\(profile)\(shown)")
             return true

@@ -94,7 +94,6 @@ enum LittleMetrics {
     /// animation included), so a stored copy of it was never the user's choice.
     static let legacyDefaultSize = NSSize(width: 1000, height: 700)
     static let minSize = NSSize(width: 480, height: 360)
-    static let openDuration: TimeInterval = 0.12
 }
 
 /// The Little Window's fixed colours: its tips, toast and ⌥⌘N's card, and the padlock. The strip and the
@@ -743,6 +742,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     /// The browser windows another app's window covered before this window came up for a link (#607).
     var browsersBehind = BrowserWindowsBehind.none
+    /// The window's size as `show` ordered it in and the scale the window server drew it at then, for
+    /// cra://debug?littleShown: its final size, at the spring's first frame.
+    var opened: (size: NSSize, scale: CGFloat)?
 
     /// Cra coming forward for a link raises the browser window (its main window then), and focusing the page moves
     /// Chrome's hidden window out of it (#500): the browser window goes back as the window shows, as the page takes
