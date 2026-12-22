@@ -941,11 +941,13 @@ extension AppDelegate {
         // before and after pictures (snapshot= draws layers alone and leaves out text, icons and glass). A process may
         // read its own windows without Screen Recording access.
         // target=import: the import window instead (#1917); target=settings: the Settings window; target=find: the find
-        // bar's own panel (#1812); target=sitecontrols: the Site Control Center (#1815); target=capture: Capture over the page (#2154).
+        // bar's own panel (#1812); target=sitecontrols: the Site Control Center (#1815); target=capture: Capture over the page (#2154);
+        // target=dialog: the dialog sheet that is open.
         if let out = dict["windowPicture"] {
             let w = switch dict["target"] {
             case "import": main.debugImportWindow
             case "settings": settingsWindow
+            case "dialog": AppDialog.presented?.window
             case "find": main.debugFindPanel
             case "sitecontrols": main.debugSiteControlsWindow
             case "capture": main.captureOverlay?.sheetHost

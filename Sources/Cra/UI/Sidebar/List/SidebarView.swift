@@ -3313,8 +3313,11 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         targeted = false
         guard let id = draggedID(sender) else { return false }
         // A picked tab takes the other picks along, as a drop in the list does.
-        store.moveTabs(ui.group(for: id, in: store), toSpace: spaceID)
-        if store.focusedSpaceID(window: ui.windowID) != spaceID { ui.clearPicks() }
+        let ids = ui.group(for: id, in: store)
+        ProfileMoveDialog.ask(ids, toSpace: spaceID, in: store, over: window) { [store, ui, spaceID] in
+            store.moveTabs(ids, toSpace: spaceID)
+            if store.focusedSpaceID(window: ui.windowID) != spaceID { ui.clearPicks() }
+        }
         return true
     }
 

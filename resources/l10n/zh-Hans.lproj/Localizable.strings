@@ -1520,6 +1520,13 @@
 "Add To Split" = "添加到分屏";
 "Cannot Add New Pane" = "无法添加新窗格";
 "Open this page in %@?" = "在 %@ 中打开此网页？";
+"Move tab to %@?" = "移动标签页到“%@”？";
+"Move tabs to %@?" = "移动这些标签页到“%@”？";
+"%@ is using a different Profile, so you might get logged out or lose your progress in this tab." = "“%@”使用的是另一个配置文件，因此你可能会被退出登录，或丢失此标签页中的进度。";
+"%@ is using a different Profile, so you might get logged out or lose your progress in these tabs." = "“%@”使用的是另一个配置文件，因此你可能会被退出登录，或丢失这些标签页中的进度。";
+"This can’t be undone!" = "此操作无法撤销！";
+"Move it" = "移动";
+"Move them" = "移动";
 "Each Profile has different browser data, so this webpage might look a little different." = "各配置文件使用不同的浏览数据，因此网页看起来可能略有不同。";
 "Don’t ask again" = "不再询问";
 "More Spaces" = "更多空间";

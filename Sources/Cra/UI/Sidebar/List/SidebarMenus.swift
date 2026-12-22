@@ -320,7 +320,9 @@ enum SidebarMenus {
         for s in store.orderedSpaces {
             MenuItems.add(sub, space: s, on: s.id == own) {
                 guard s.id != own else { return }
-                for id in ids { store.moveTab(id, toSpace: s.id, window: ui.windowID) }
+                ProfileMoveDialog.ask(ids, toSpace: s.id, in: store, over: list.window) {
+                    for id in ids { store.moveTab(id, toSpace: s.id, window: ui.windowID) }
+                }
             }
         }
         sub.addItem(.separator())
@@ -407,10 +409,12 @@ enum SidebarMenus {
                     for s in store.orderedSpaces {
                         MenuItems.add(sub, space: s, on: s.id == own) {
                             guard s.id != own else { return }
-                            for id in PickedTabsMenu.moveOrder(ids.map { ($0, store.isPinned($0)) }) {
-                                store.moveTab(id, toSpace: s.id, window: ui.windowID)
+                            ProfileMoveDialog.ask(ids, toSpace: s.id, in: store, over: list.window) {
+                                for id in PickedTabsMenu.moveOrder(ids.map { ($0, store.isPinned($0)) }) {
+                                    store.moveTab(id, toSpace: s.id, window: ui.windowID)
+                                }
+                                ui.clearPicks()
                             }
-                            ui.clearPicks()
                         }
                     }
                     sub.addItem(.separator())
@@ -643,7 +647,10 @@ enum SidebarMenus {
         for space in store.orderedSpaces {
             let current = store.isInSpace(id, space.id)
             MenuItems.add(spaces, space: space, on: current) {
-                if !current { store.moveTab(id, toSpace: space.id, window: ui.windowID) }
+                guard !current else { return }
+                ProfileMoveDialog.ask([id], toSpace: space.id, in: store, over: list.window) {
+                    store.moveTab(id, toSpace: space.id, window: ui.windowID)
+                }
             }
         }
         menu.addItem(.separator())
@@ -797,7 +804,10 @@ enum SidebarMenus {
         for s in store.orderedSpaces {
             let current = store.isInSpace(id, s.id)
             MenuItems.add(spaces, space: s, on: current) {
-                if !current { store.moveTab(id, toSpace: s.id, window: ui.windowID) }
+                guard !current else { return }
+                ProfileMoveDialog.ask([id], toSpace: s.id, in: store, over: nil) {
+                    store.moveTab(id, toSpace: s.id, window: ui.windowID)
+                }
             }
         }
         spaces.addItem(.separator())

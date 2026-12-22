@@ -1635,3 +1635,10 @@
 "What’s new" = "Yenilikler";
 "Star on GitHub" = "GitHub’da Yıldız Ver";
 "Sponsor Cra" = "Cra’ya Sponsor Ol";
+"Move tab to %@?" = "Sekme %@ alanına taşınsın mı?";
+"Move tabs to %@?" = "Sekmeler %@ alanına taşınsın mı?";
+"%@ is using a different Profile, so you might get logged out or lose your progress in this tab." = "%@ farklı bir profil kullanıyor; bu yüzden oturumunuz kapanabilir veya bu sekmedeki ilerlemenizi kaybedebilirsiniz.";
+"%@ is using a different Profile, so you might get logged out or lose your progress in these tabs." = "%@ farklı bir profil kullanıyor; bu yüzden oturumlarınız kapanabilir veya bu sekmelerdeki ilerlemenizi kaybedebilirsiniz.";
+"This can’t be undone!" = "Bu işlem geri alınamaz!";
+"Move it" = "Taşı";
+"Move them" = "Taşı";

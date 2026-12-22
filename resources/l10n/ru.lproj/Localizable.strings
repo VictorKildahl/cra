@@ -371,6 +371,13 @@
 "Remove Favorite" = "Убрать из Избранного";
 "Remove from Favorites" = "Убрать из Избранного";
 "OK" = "ОК";
+"Move tab to %@?" = "Переместить вкладку в пространство «%@»?";
+"Move tabs to %@?" = "Переместить вкладки в пространство «%@»?";
+"%@ is using a different Profile, so you might get logged out or lose your progress in this tab." = "В пространстве «%@» используется другой профиль, поэтому вы можете выйти из аккаунта или потерять то, что сделали в этой вкладке.";
+"%@ is using a different Profile, so you might get logged out or lose your progress in these tabs." = "В пространстве «%@» используется другой профиль, поэтому вы можете выйти из аккаунтов или потерять то, что сделали в этих вкладках.";
+"This can’t be undone!" = "Это действие нельзя отменить!";
+"Move it" = "Переместить";
+"Move them" = "Переместить";
 "Each Profile has different browser data, so this webpage might look a little different." = "У каждого профиля свои данные браузера, поэтому страница может выглядеть немного иначе.";
 "Don’t ask again" = "Больше не спрашивать";
 "My Merge Requests" = "Мои мердж-реквесты";

@@ -1635,7 +1635,9 @@ final class FavoritesGridView: NSView {
         if order.contains(d.id) {
             store.moveItem(d.id, to: container, index: index)
         } else {
-            store.addToFavorites(d.id, in: spaceID, at: index)
+            ProfileMoveDialog.ask([d.id], toSpace: spaceID, in: store, over: window) { [store, spaceID] in
+                store.addToFavorites(d.id, in: spaceID, at: index)
+            }
         }
         if store.settings.hapticFeedbackOnReorder {
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .drawCompleted)

@@ -2,5 +2,10 @@
 #2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::renamingOrSwitchingOffIsNotAnEditToReset  f33dca6e693c
 #2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::resetTurnsOffOnlyResetOnASavedBoost  3361c088d49b
 #2320  Packages/CraCore/Tests/CraCoreTests/LibraryFilterTests.swift::aReasonPickedReplacesTheOtherAndKeepsThePlace  fdf6614286ef
+#2320  Packages/CraCore/Tests/CraCoreTests/ProfileMoveTests.swift::anotherProfileAsks  b9228229fe2e
+#2320  Packages/CraCore/Tests/CraCoreTests/ProfileMoveTests.swift::pagesThatStayInTheirProfileMoveUnasked  ee3a5c183e2e
+#2320  Packages/CraCore/Tests/CraCoreTests/ProfileMoveTests.swift::theWordsAreArcs  9f7ec4196fdc
 #2320  Tests/Scenarios/archive-filter-one-reason.scenario  96b4256dc944
 #2320  Tests/Scenarios/boost-menu-actions.scenario  cd19ce5393a3
+#2320  Tests/Scenarios/tab-move-other-profile-asks.scenario  6dd573a1510a
+#2320  Tests/StoreTests.swift::movingToAnotherProfileIsAskedAbout  55a1569bfe33

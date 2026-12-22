@@ -2320,6 +2320,11 @@ from the binary (static strings, metadata and its key table; nothing run), marke
   or the chosen action's name and description, "Reset Shortcut to Default" and a "…" menu (Remove Shortcut, Reset All Shortcuts,
   Extension Shortcuts…). An action that has a shortcut also has a pop-up Prefer Websites / Use Both / Prefer Arc ("When shortcuts
   conflict, Arc wins.") [binary] `priority` = `low` / `promptAfterConsumedByWebView` / `overrideWebView` (GitHub #374).
+- [O] **A tab moved to a space on another profile** (GitHub #2320's screenshots of Arc, item 02, 22 Dec 2026; [binary] `ProfileDialogUtils`,
+  `ConfirmInterProfileMoveDialogInfo`): a sheet asks "Move tab to **Space 1**?", "**Space 1** is using a different Profile, so you might get
+  logged out or lose your progress in this tab.", "This can't be undone!", with Don't ask again beside Cancel (ESC) and Move it (↩). Cancel
+  leaves the tab where it was and drops the tick; the tick is `shouldBypassConfirmInterProfileMoveDialog`. A move within a profile isn't asked
+  about. Not seen: the words for several tabs (Cra: "Move tabs to …?", "in these tabs", "Move them").
 - [O] **Recording a shortcut** (GitHub #2156's screen recordings of Arc, read frame by frame, 22 Dec 2026): a click on a row's key chip
   records. Under the pointer the chip takes a faint accent edge; recording, it is 80 % white with the keys and the edge in the accent
   colour. The big keys show the modifiers held, and none once they are let go (the text under them moves up). The keys pressed are the
