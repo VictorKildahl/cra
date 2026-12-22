@@ -3125,7 +3125,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     private func showSymbol(_ name: String?) {
         guard symbolName != name else { return }
         symbolName = name
-        // Arc's planet, pizza and skull come from Ionicons (#944); an SF Symbol takes the view's configuration.
+        // Arc's planet, pizza, skull and shapes come from Ionicons (#944); an SF Symbol takes the view's configuration.
         symbol.image = name.flatMap { IoniconSpaceGlyph.image(forSymbol: $0, pointSize: 11) ?? NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
         symbol.isHidden = name == nil
         // Down to fit a narrow sidebar's cell (#988); Arc's cells are wider than any icon, so it draws as is there.

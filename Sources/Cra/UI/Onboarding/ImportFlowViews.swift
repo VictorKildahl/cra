@@ -459,7 +459,8 @@ struct SelectableRow<Content: View>: View {
             CheckBox(on: checked, c: c).opacity(disabled ? 0.45 : 1)
         }
         .padding(.horizontal, 16)
-        .frame(height: 52)
+        .padding(.vertical, 7)
+        .frame(minHeight: 52)
         .background(shape.fill(hover && !disabled ? c.rowFillHover : c.rowFill))
         .overlay(shape.strokeBorder(c.rowBorder, lineWidth: 0.5))
         .contentShape(shape)
@@ -475,10 +476,12 @@ struct RowTitle: View {
     let title: String
     let caption: String
     let c: ImportColors
+    /// More than one for a caption that has to be read whole, however long its translation is.
+    var captionLines = 1
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title).font(.system(size: 14, weight: .medium)).foregroundStyle(c.title).lineLimit(1)
-            Text(caption).font(.system(size: 12)).foregroundStyle(c.caption).lineLimit(1)
+            Text(caption).font(.system(size: 12)).foregroundStyle(c.caption).lineLimit(captionLines)
         }
     }
 }

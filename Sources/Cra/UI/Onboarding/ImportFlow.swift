@@ -758,6 +758,11 @@ final class ImportWindowController: NSWindowController, NSWindowDelegate {
         model.step = .source
         return model.debugListedSources
     }
+    /// For scenarios: the privacy step, and whether its rows' texts fit on their lines (PrivacyStep.debugRows).
+    func debugShowPrivacy() -> String {
+        model.step = .privacy
+        return "step=\(model.step) \(PrivacyStep(model: model, c: ImportColors(dark: false)).debugRows)"
+    }
     /// For scenarios (#1962): "show" goes to the default browser step, "continue" presses its Continue with nothing
     /// ticked that asks macOS (the default browser prompt, a login item change), the press that restarted the Dock, and
     /// "read" says which step is up.

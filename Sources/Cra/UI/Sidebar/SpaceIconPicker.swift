@@ -447,12 +447,15 @@ private struct SpaceSymbolCell: View {
             .contentShape(Rectangle())
             .onHover { hovered = $0 }
             .onTapGesture(perform: pick)
-            .help(artwork?.title ?? name)
+            .help(label)
             .accessibilityElement()
-            .accessibilityLabel(artwork?.title ?? name)
+            .accessibilityLabel(label)
             .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { pick() }
     }
+
+    /// Arc's name for a glyph of its own ("shapes"), not the SF Symbol it is stored under.
+    private var label: String { artwork?.title ?? ArcSpaceIcon.ionicon(forSymbol: name) ?? name }
 
     @ViewBuilder private var glyph: some View {
         if let artwork {

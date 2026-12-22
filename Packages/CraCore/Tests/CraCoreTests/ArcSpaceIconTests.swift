@@ -67,3 +67,16 @@ struct ArcSpaceIconIoniconTests {
         }
     }
 }
+
+/// Arc's shapes icon, a triangle over a circle, came over as `triangle.circle.fill`, a triangle inside a circle
+/// (@MadLadLol on X, 21 Dec 2026: "The triangle circle fill icon doesnt look the same in arc").
+struct ArcSpaceIconShapesTests {
+    @Test func arcsShapesIconIsDrawnFromIonicons() {
+        // Stored under the same name as before, so a space imported by an older Cra gets Arc's glyph too.
+        #expect(ArcSpaceIcon.icon(["icon": "shapes"], symbolExists: { _ in true }) == .symbol("triangle.circle.fill"))
+        #expect(ArcSpaceIcon.ionicon(forSymbol: "triangle.circle.fill") == "shapes")
+        // A plain triangle and a plain circle are SF Symbols that look as Arc's do.
+        #expect(ArcSpaceIcon.ionicon(forSymbol: "triangle.fill") == nil)
+        #expect(ArcSpaceIcon.ionicon(forSymbol: "circle.fill") == nil)
+    }
+}
