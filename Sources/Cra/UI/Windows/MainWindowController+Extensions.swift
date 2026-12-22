@@ -833,7 +833,7 @@ extension MainWindowController {
         let reader = ToolbarComposition.Item.reader(open: selectedTabID.map { sidebarUI.navState(for: $0).reader } == .open)
         // pin:<id>: the extension's pinned button in the field (#1975).
         let item: ToolbarComposition.Item = name.hasPrefix("pin:") ? .pinnedExtension(String(name.dropFirst(4)))
-            : name == "copyURL" ? .copyURL : name == "reader" ? reader : .extensions
+            : name == "copyURL" ? .copyURL : name == "reader" ? reader : name == "downloads" ? .downloads : .extensions
         let pressed = (shell.sidebarHost as? SidebarView)?.debugURLFieldPress(item) == true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             CraLog.note("url field press \(name): pressed \(pressed), site control center \(self?.siteControlCenter.isShown == true ? "shown" : "not shown")")

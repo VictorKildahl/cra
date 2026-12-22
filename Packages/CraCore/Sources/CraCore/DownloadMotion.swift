@@ -32,35 +32,61 @@ public enum DownloadTuck {
 /// 90 pt over the higher end, then down under gravity at a constant horizontal speed, through the button and out of the
 /// window's bottom edge. Cra's stopped dead on the button. Top-left coordinates.
 public struct DownloadFlightPath: Sendable {
+    public enum Destination: Sendable { case library, address }
+    public let destination: Destination
     public static let gravity: CGFloat = 2630
     public static let apexHeight: CGFloat = 90
 
     public let start: CGPoint, end: CGPoint
     /// When it is at its highest, and when it reaches the button.
     public let apexTime: CGFloat, landing: CGFloat
-    private let vx: CGFloat, vy: CGFloat
-
-    public init(start: CGPoint, end: CGPoint) {
+    public init(start: CGPoint, end: CGPoint, destination: Destination = .library) {
         self.start = start
         self.end = end
+        self.destination = destination
+        if destination == .address {
+            // The glyph reaches its largest size early, then slows and shrinks into the button.
+            landing = min(0.72, 0.4 + hypot(end.x - start.x, end.y - start.y) / 3000)
+            apexTime = landing * 0.25
+            return
+        }
         let apexY = min(start.y, end.y) - Self.apexHeight
         apexTime = sqrt(2 * (start.y - apexY) / Self.gravity)
         landing = apexTime + sqrt(2 * (end.y - apexY) / Self.gravity)
-        vy = -Self.gravity * apexTime
-        vx = (end.x - start.x) / landing
     }
 
     public func point(at t: CGFloat) -> CGPoint {
-        CGPoint(x: start.x + vx * t, y: start.y + vy * t + Self.gravity * t * t / 2)
+        if destination == .address {
+            // A ballistic throw would leave the window above a toolbar. Keep the Bézier
+            // control point inside the window and ease into the icon, including on the right.
+            let u = min(1, max(0, t / landing))
+            let p = u * u * (3 - 2 * u)
+            let bend = max(24, min(start.y, end.y) - Self.apexHeight)
+            return CGPoint(x: start.x + (end.x - start.x) * p,
+                           y: (1 - p) * (1 - p) * start.y + 2 * (1 - p) * p * bend + p * p * end.y)
+        }
+        let vx = (end.x - start.x) / landing, vy = -Self.gravity * apexTime
+        return CGPoint(x: start.x + vx * t, y: start.y + vy * t + Self.gravity * t * t / 2)
     }
 
     /// 32 pt thrown, 48 at the apex, 10 on the button, and still shrinking below it.
     public func diameter(at t: CGFloat) -> CGFloat {
-        t < apexTime ? 32 + 16 * t / apexTime : max(4, 48 - 38 * (t - apexTime) / (landing - apexTime))
+        if destination == .address {
+            return t < apexTime ? 28 + 8 * t / apexTime : max(16, 36 - 20 * (t - apexTime) / (landing - apexTime))
+        }
+        return t < apexTime ? 32 + 16 * t / apexTime : max(4, 48 - 38 * (t - apexTime) / (landing - apexTime))
     }
 
-    /// When all of it is below `bottom`, the window's edge; never before it passes the button.
+    /// Crossfade from the flying glyph into the fixed address button.
+    public static let handoff: CGFloat = 0.12
+    public func opacity(at t: CGFloat) -> CGFloat {
+        let incoming = min(1, t / apexTime)
+        return destination == .address ? min(incoming, max(0, (landing - t) / Self.handoff)) : incoming
+    }
+
+    /// The address flight ends on the button. The Library flight carries on below the window.
     public func gone(below bottom: CGFloat) -> CGFloat {
+        if destination == .address { return landing }
         let apexY = min(start.y, end.y) - Self.apexHeight
         return max(landing, apexTime + sqrt(2 * max(0, bottom + diameter(at: landing) / 2 - apexY) / Self.gravity))
     }

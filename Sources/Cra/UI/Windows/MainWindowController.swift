@@ -260,6 +260,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarUI.isIncognito = session.isIncognito
 
         let store = app.store
+        sidebarUI.observeAddressDownloads(in: store)
         SidebarGlassSetting.shared.isOn = store.settings.translucentSidebar
         SidebarDensitySetting.current = store.settings.tabSize
         let palette = focusedSpace.theme.palette
@@ -1747,10 +1748,20 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let type = UTType(filenameExtension: (name as NSString).pathExtension) ?? .data
         sidebarUI.recentDownload = RecentDownload(id: download.identifier, path: download.fullPath,
                                                   image: NSWorkspace.shared.icon(for: type))
+        DownloadHistory.shared.cancelBin(window: windowID)
+        putAwayBin(download.identifier, after: DownloadTuck.after)
+        let byAddress = browsers.takeDownloadOpenedByAddress()
+        if store.settings.hideLibraryInSidebar {
+            let start = NSEvent.mouseLocation, id = download.identifier
+            // Both address bars reconcile their controls on the main queue after recentDownload changes.
+            DispatchQueue.main.async { [weak self] in
+                self?.flyDownloadToAddress(id, from: start, openedByAddress: byAddress)
+            }
+            return
+        }
         let anchor = sidebarUI.libraryAnchor, host = anchor?.window
         let onSpace = window?.isOnActiveSpace == true && !debugOffActiveSpace
         let shown = host?.isVisible == true && anchor?.isHiddenOrHasHiddenAncestor == false
-        let byAddress = browsers.takeDownloadOpenedByAddress()
         // Never at a window on a Space that isn't in front: the flight's panel brought it into view (#1459).
         if let window, let anchor, let host,
            DownloadBin.flies(windowVisible: window.isVisible, onActiveSpace: onSpace, libraryShown: shown, openedByAddress: byAddress) {
@@ -1762,8 +1773,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         } else {
             CraLog.note("Download \(download.identifier) flight: none (visible=\(window?.isVisible == true ? 1 : 0) onSpace=\(onSpace ? 1 : 0) library=\(shown ? 1 : 0)\(byAddress ? " address=1" : ""))")
         }
-        DownloadHistory.shared.cancelBin(window: windowID)
-        putAwayBin(download.identifier, after: DownloadTuck.after)
+    }
+
+    private func flyDownloadToAddress(_ id: UInt32, from start: NSPoint, openedByAddress: Bool) {
+        guard !isTornDown, !ReduceMotion.isOn, sidebarUI.showsAddressDownload(in: store.settings),
+              let window, let button = sidebarUI.addressDownloadAnchor, let host = button.window,
+              DownloadBin.flies(windowVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace && !debugOffActiveSpace,
+                                libraryShown: host.isVisible && !button.isHiddenOrHasHiddenAncestor, openedByAddress: openedByAddress)
+        else { return }
+        host.contentView?.layoutSubtreeIfNeeded()
+        let centre = NSPoint(x: button.bounds.midX, y: button.bounds.midY)
+        guard button.visibleRect.contains(centre) else { return }
+        let target = host.convertPoint(toScreen: button.convert(centre, to: nil))
+        guard window.frame.contains(target) else { return }
+        DownloadFlight.launch(over: window, from: start, to: target, addressButton: button)
+        CraLog.note("Download \(id) flight: address button")
     }
 
     /// The bin leaves 30 s after its download starts, but not while a download runs: its badge is how a

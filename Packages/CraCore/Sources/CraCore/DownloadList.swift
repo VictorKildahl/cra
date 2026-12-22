@@ -169,6 +169,22 @@ public enum DownloadList {
     /// What downloads.json keeps: never an incognito download (#899).
     public static func saved(_ entries: [Entry]) -> [Entry] { entries.filter { !$0.incognito } }
 
+    /// Only a change in which rows can be listed matters to the address button. A progress
+    /// report, even from another window, shouldn't start a new check of the files on disk.
+    public enum LibraryPresence: Equatable, Sendable {
+        case live
+        case history([Entry], incognito: Bool)
+
+        public init(entries: [Entry], live: [Live], incognito: Bool) {
+            self = live.contains { $0.incognito == incognito } ? .live : .history(entries, incognito: incognito)
+        }
+
+        public func hasRows(fileExists: (String) -> Bool) -> Bool {
+            guard case .history(let entries, let incognito) = self else { return true }
+            return newestPerPath(entries).reversed().contains { $0.incognito == incognito && fileExists($0.path) }
+        }
+    }
+
     /// The tray: the newest `limit` downloads, oldest first: files still on disk, and running,
     /// failed or cancelled ones. Screenshots taken lately (`ScreenshotFeed`) and what else is in the
     /// Downloads folder (`DownloadsFolderFeed`, `folder`) take their place among them by date, as

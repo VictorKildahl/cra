@@ -3,6 +3,12 @@ import Testing
 
 /// The Library is Arc's 417 pt whatever the tab sidebar's width (issue #302).
 struct LibraryWidthTests {
+    @Test func directDownloadsKeepsTheTabWidthAndReservesRoomForSearch() {
+        #expect(LibraryWidth.downloadsOnly(tabSidebar: 200) == 304)
+        #expect(LibraryWidth.downloadsOnly(tabSidebar: 328) == 328)
+        #expect(LibraryWidth.downloadsOnly(tabSidebar: 450) == LibraryWidth.standard)
+    }
+
     /// The report's 218 pt sidebar gave a 288 pt Library and a 175 pt list. Arc's list keeps
     /// 304 pt beside the rail at any tab sidebar width.
     @Test(.bug("https://github.com/crabrowser/cra/issues/302"))

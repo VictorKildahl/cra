@@ -148,6 +148,37 @@ extension SettingsArt {
         }
     }
 
+    /// Only spaces along the bottom, with Downloads in the address bar.
+    static var hideLibraryInSidebar: some View {
+        let t = ArtTint.sky
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                HStack(spacing: 0) {
+                    Capsule().fill(Color.black.opacity(0.3)).frame(width: 21, height: 2)
+                    Spacer()
+                    ArtSymbol(name: "arrow.down.circle", size: 7, color: t.ink, weight: .bold)
+                }
+                .padding(.horizontal, 3).frame(width: 46, height: 10)
+                .background(RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(Color.white))
+                .padding(.bottom, 2)
+                ArtTabRow(favicon: green, title: 0.7, selected: true)
+                ArtTabRow(favicon: red, title: 0.5)
+                Spacer(minLength: 0)
+                HStack(spacing: 4) {
+                    ArtSymbol(name: "house.fill", size: 5, color: t.ink)
+                        .frame(width: 9, height: 8)
+                        .background(RoundedRectangle(cornerRadius: 2, style: .continuous).fill(Color.white.opacity(0.8)))
+                    Circle().fill(Color.white.opacity(0.7)).frame(width: 2.5, height: 2.5)
+                    Circle().fill(Color.white.opacity(0.7)).frame(width: 2.5, height: 2.5)
+                }
+                .frame(width: 46)
+                .overlay(alignment: .trailing) { ArtSymbol(name: "plus", size: 5, color: t.ink, weight: .bold) }
+            }
+            .at(18, 3)
+            ArtCursor(size: 8).at(62, 13)
+        }
+    }
+
     /// Click beside the Library closes it: the Library open over the sidebar and the page, and a click on the page
     /// beside it.
     static var libraryClickBeside: some View {

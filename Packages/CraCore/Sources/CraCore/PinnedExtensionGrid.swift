@@ -30,8 +30,9 @@ public struct PinnedExtensionGrid: Equatable {
 
     /// Whether `count` pins go in the URL field `fieldWidth` wide (shown on hover, as before)
     /// rather than in the grid: they do while they leave the address its room.
-    public static func fitsInURLField(count: Int, fieldWidth: CGFloat) -> Bool {
-        fieldWidth - CGFloat(count) * fieldButtonWidth >= fieldReserve
+    public static func fitsInURLField(count: Int, fieldWidth: CGFloat, downloads: Bool = false) -> Bool {
+        let buttons = count + (downloads ? 1 : 0)
+        return fieldWidth - CGFloat(buttons) * fieldButtonWidth >= fieldReserve
     }
 
     public let count: Int

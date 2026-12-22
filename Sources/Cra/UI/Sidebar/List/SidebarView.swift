@@ -318,6 +318,12 @@ final class SidebarView: NSView {
 
     private func layoutRenameCard() {
         guard let v = renameCard, let anchor = ui.libraryAnchor as? LibraryButtonView else { return }
+        if anchor.isHidden {
+            v.tailX = nil
+            v.frame = NSRect(x: 8, y: dock.frame.minY - 8 - DownloadRenameCard.bodyHeight,
+                             width: tabs.bounds.width - 16, height: DownloadRenameCard.bodyHeight)
+            return
+        }
         let bin = anchor.convert(anchor.binFrame, to: tabs)
         // Arc: the tail's tip ends 1 pt above the bin's 38 pt box, ~4 pt above its 32 pt thumbnail.
         let w = tabs.bounds.width - 16
@@ -1225,6 +1231,7 @@ final class SidebarTopBarView: NSView {
         // The form starts beneath the title row. Keep the tab column at its normal height as it slides away.
         let showsAddress = compact && ui.spaceCreation == nil
         pill.isHidden = !showsAddress
+        pill.setDownloads(showsAddress && ui.showsAddressDownload(in: store.settings), ui: ui, colors: colors)
         if !showsAddress { pill.endEditing(commit: false) }
         if showsAddress, let peek {
             // The Peek's page, with the tab's accessories acting on it, as in Arc (PeekAddress, #1891): its pins (the tab's
@@ -1584,7 +1591,26 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private let tip: ArcTooltipAnchorView
     private var accessories: [(item: ToolbarComposition.Item, view: NSView)] = []
     private let accessoryStrip = SidebarAddressAccessoryStrip()
-    var shownItems: [ToolbarComposition.Item] { accessoryStrip.takesPointer ? accessories.map(\.item) : [] }
+    private var downloads: ToolbarGlyphButton?
+    var shownItems: [ToolbarComposition.Item] {
+        (accessoryStrip.takesPointer ? accessories.map(\.item) : []) + (downloads == nil ? [] : [.downloads])
+    }
+
+    /// Keep Downloads outside the hover strip so progress remains visible while the page has focus.
+    func setDownloads(_ show: Bool, ui: SidebarUIState, colors: SidebarColors) {
+        guard show, let actions else {
+            downloads?.removeFromSuperview()
+            downloads = nil
+            return
+        }
+        let button = downloads ?? ToolbarGlyphButton()
+        button.configureDownloads(ui: ui, actions: actions, width: PinnedExtensionGrid.fieldButtonWidth,
+                                  tint: colors.textSecondary, hover: colors.hoverFill)
+        if downloads == nil {
+            downloads = button
+            addSubview(button)
+        }
+    }
     private var hovering = false { didSet { if hovering != oldValue { refreshFill(hoverChanged: true) } } }
     private var colors = SidebarColors()
     private var hasTab = false
@@ -1901,9 +1927,10 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             showAccessoryStrip(false, animated: animated)
             return
         }
-        pinsInField = PinnedExtensionGrid.fitsInURLField(count: m.pinned.count, fieldWidth: bounds.width)
+        pinsInField = PinnedExtensionGrid.fitsInURLField(count: m.pinned.count, fieldWidth: bounds.width, downloads: downloads != nil)
         let icons = Dictionary(m.pinned.map { ($0.0, $0.2) }, uniquingKeysWith: { a, _ in a })
-        let items = ToolbarComposition.urlFieldAccessories(pinnedExtensions: m.pinned.map(\.0), fieldWidth: bounds.width, reader: reader)
+        let items = ToolbarComposition.urlFieldAccessories(pinnedExtensions: m.pinned.map(\.0), fieldWidth: bounds.width,
+                                                          reader: reader, downloads: downloads != nil)
         let previous = accessories
         // Reader and Site Control Center refresh the header from their actions. Keep the buttons attached
         // so their hover fill and release animation survive the refresh.
@@ -2038,22 +2065,26 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             layer?.cornerRadius = corner
             CATransaction.commit()
         }
-        if let m = model, showAccessories, PinnedExtensionGrid.fitsInURLField(count: m.pinned.count, fieldWidth: bounds.width) != pinsInField {
+        if let m = model, showAccessories,
+           PinnedExtensionGrid.fitsInURLField(count: m.pinned.count, fieldWidth: bounds.width, downloads: downloads != nil) != pinsInField {
             refreshAccessories(animated: false)
         }
         let h = bounds.height
         accessoryStrip.frame = bounds
         // Arc 1.171 (4 Nov): one every 28 pt, the last centred 19 pt in from the end.
         var right = bounds.width - 5
-        for (_, v) in accessories.reversed() {
-            right -= 28
-            v.frame = NSRect(x: right, y: (h - 28) / 2, width: 28, height: 28)
+        func place(_ v: NSView) {
+            let side = PinnedExtensionGrid.fieldButtonWidth
+            right -= side
+            v.frame = NSRect(x: right, y: (h - side) / 2, width: side, height: side)
             if let button = v as? ToolbarGlyphButton {
                 button.cornerRadius = Self.accessoryCorner
             } else {
                 v.layer?.cornerRadius = Self.accessoryCorner
             }
         }
+        if let downloads { place(downloads) }
+        for (_, v) in accessories.reversed() { place(v) }
         let x = textLeading
         let box = CGFloat(SidebarAddressField.glassBox), centre = CGFloat(SidebarAddressField.glassCentre)
         CATransaction.begin()
@@ -2242,6 +2273,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
 
     /// Runs the shown button's own action, as a click on it would (scenario hook, #226).
     func debugPress(_ item: ToolbarComposition.Item) -> Bool {
+        if item == .downloads { return downloads?.accessibilityPerformPress() == true }
         guard let i = shownItems.firstIndex(of: item) else { return false }
         switch accessories[i].view {
         case let b as SidebarGlyphButton: b.action()
@@ -2510,6 +2542,7 @@ final class SpaceDockView: NSView {
         var agentTabs: Set<UUID> = []
         var agentNames: [UUID: String] = [:]
         var spaceFaces = false
+        var hideLibrary = false
         observation.track({
             // Settings ▸ AI ▸ Agents ▸ Mark in the sidebar ▸ Face on the space (Discussion #1123): a face on each space an agent
             // works in.
@@ -2527,13 +2560,14 @@ final class SpaceDockView: NSView {
             // keeps the + in a Blank Window).
             spaces = store.isStandalone(window: ui.windowID) || store.hidesSpaceIcons(f) ? [] : store.orderedSpaces
             pending = ui.spaceCreation
+            hideLibrary = store.settings.hideLibraryInSidebar
         }) { [weak self] in self?.sync() }
         library.colors = colors
         plus.colors = colors
         // Arc's dock while a space is being made: no Library or "+" button, and one more item at
         // the end for the new space, lit in place of the open one.
         creating = pending != nil
-        library.isHidden = creating
+        library.setHiddenInDock(creating || hideLibrary)
         plus.isHidden = incognito || creating
         var ids = spaces.map(\.id)
         if creating {
@@ -3374,6 +3408,17 @@ final class LibraryButtonView: NSView {
     /// The download bin's frame, for Tidy Downloads' card to point at.
     var binFrame: NSRect { bin.frame }
 
+    /// The bin's tracking area lives on an ancestor and must go away with the whole button.
+    func setHiddenInDock(_ hidden: Bool) {
+        guard isHidden != hidden else { return }
+        isHidden = hidden
+        if hidden {
+            tip.withdrawTip()
+            binTip.withdrawTip()
+        }
+        if window != nil { updateTrackingAreas() }
+    }
+
     init(ui: SidebarUIState, actions: SidebarActions) {
         self.ui = ui
         self.actions = actions
@@ -3438,7 +3483,7 @@ final class LibraryButtonView: NSView {
         let closed = listOpen && !open
         listOpen = open
         guard let download else {
-            if !bin.isHidden, bin.alphaValue > 0, binImage.opacity > 0, window != nil { tuck() }
+            if !isHidden, !bin.isHidden, bin.alphaValue > 0, binImage.opacity > 0, window != nil { tuck() }
             bin.isHidden = true
             shownDownload = nil
             return
@@ -3472,7 +3517,7 @@ final class LibraryButtonView: NSView {
         binTip.text = (download.path as NSString).lastPathComponent
         if shownDownload != download.id {
             shownDownload = download.id
-            if !(open && listed) { drop() }
+            if !isHidden, !(open && listed) { drop() }
         }
     }
 
@@ -3542,7 +3587,7 @@ final class LibraryButtonView: NSView {
     /// there now or its row in the open list has it.
     private var motion = "none"
     var motionReadout: String {
-        "last=\(motion) button=\(bin.isHidden ? "none" : bin.alphaValue == 0 ? "in the list" : "shown")"
+        "last=\(motion) button=\(isHidden || bin.isHidden ? "none" : bin.alphaValue == 0 ? "in the list" : "shown")"
     }
 
     /// The file on the bin, hidden behind the badge until its download stops (#1172); it fades in as the ring completes.
@@ -3579,10 +3624,13 @@ final class LibraryButtonView: NSView {
     /// sidebar's next button leaves that button its clicks (#491).
     private var binHasFile: Bool { !bin.isHidden && ui.recentDownload?.path.isEmpty == false }
 
+    private func acceptsClick(at p: NSPoint) -> Bool {
+        guard !isHidden else { return false }
+        return bounds.contains(p) || (binHasFile && bin.frame.contains(p))
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
-        let p = convert(point, from: superview)
-        if binHasFile, bin.frame.contains(p) { return self }
-        return bounds.contains(p) ? self : nil
+        acceptsClick(at: convert(point, from: superview)) ? self : nil
     }
 
     /// cra://debug?libraryHover=1|0: the pointer on the button, or gone; once the glyph has come to rest,
@@ -3606,7 +3654,7 @@ final class LibraryButtonView: NSView {
     /// For `cra://debug?downloadState`: whether the bin is up, and what a press on its right edge
     /// (outside the Library button) lands on, as the window's hit test finds it (#491).
     var binReadout: String {
-        guard !bin.isHidden, let window, let root = window.contentView?.superview else { return "none" }
+        guard !isHidden, !bin.isHidden, let window, let root = window.contentView?.superview else { return "none" }
         // Its right edge, over the next button in the bar.
         let edge = convert(NSPoint(x: bin.frame.maxX - 2, y: bin.frame.midY), to: nil)
         let hit = root.hitTest(root.superview?.convert(edge, from: nil) ?? edge)
@@ -3619,7 +3667,10 @@ final class LibraryButtonView: NSView {
 
     /// Where hovering it opens the downloads list (#1718): the button, and the bin over its corner once the bin has a
     /// file, as a click there opens the Library. The bin hangs outside the button's bounds, which its visible rect was.
-    var hoverArea: NSRect { DownloadBin.hoverArea(button: bounds, bin: bin.isHidden ? nil : bin.frame, binHasFile: binHasFile) }
+    var hoverArea: NSRect {
+        guard !isHidden else { return .zero }
+        return DownloadBin.hoverArea(button: bounds, bin: bin.isHidden ? nil : bin.frame, binHasFile: binHasFile)
+    }
 
     /// The tracking area for the bin's part, on the nearest view above whose visible rect holds it: AppKit clips a view's
     /// tracking areas to its own visible rect, and the bin hangs outside this button's bounds (#1718).
@@ -3632,7 +3683,7 @@ final class LibraryButtonView: NSView {
         if let old = binTracking { old.host.removeTrackingArea(old.area) }
         binTracking = nil
         let area = hoverArea
-        guard area != bounds else { return }
+        guard !area.isEmpty, area != bounds else { return }
         var host = superview
         while let h = host, !h.visibleRect.contains(convert(area, to: h)) { host = h.superview }
         guard let host else { return }
@@ -3652,7 +3703,7 @@ final class LibraryButtonView: NSView {
     /// cra://debug?libraryBinHover=<label> (#1718): the hover checks see the pointer on the bin's top right, outside the
     /// button, without the real pointer moving; nil without a bin.
     func debugBinCornerInWindow() -> NSPoint? {
-        guard !bin.isHidden else { return nil }
+        guard !isHidden, !bin.isHidden else { return nil }
         return convert(NSPoint(x: bin.frame.maxX - 3, y: bin.frame.minY + 3), to: nil)
     }
     // Two areas (the button's own and the bin's on a view above, #1718) overlap: whether it's hovered is where the pointer is.
@@ -3682,8 +3733,7 @@ final class LibraryButtonView: NSView {
     /// window, which Arc's never does (#1172).
     override func mouseUp(with event: NSEvent) {
         press(false)
-        let p = convert(event.locationInWindow, from: nil)
-        if bounds.contains(p) || (binHasFile && bin.frame.contains(p)) { actions.toggleLibrary() }
+        if acceptsClick(at: convert(event.locationInWindow, from: nil)) { actions.toggleLibrary() }
     }
 
     /// cra://debug?libraryButtonClick=bin|glyph (#1172): a mouse up on the bin's centre or the glyph's, through mouseUp.

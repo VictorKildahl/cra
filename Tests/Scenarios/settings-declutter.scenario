@@ -33,8 +33,8 @@ wait 1
 cra://debug?settingsRows=sidebar&find=Space header|Tab size|Favorites per row|Open folders on cards|Site icons on folders|Sidebar player|Player with artwork
 expect-log settings rows sidebar: Space header=shown, Tab size=shown, Favorites per row=shown, Open folders on cards=shown, Site icons on folders=hidden, Sidebar player=shown, Player with artwork=shown$
 # Every row on the page has its picture, the two that sat as text among them too (Victor, 11 Dec 2026).
-cra://debug?settingsPictures=sidebar&find=Translucent sidebar|Show the hidden sidebar without waiting|Click beside the Library closes it
-expect-log settings pictures sidebar: Translucent sidebar=picture, Show the hidden sidebar without waiting=picture, Click beside the Library closes it=picture$
+cra://debug?settingsPictures=sidebar&find=Translucent sidebar|Show the hidden sidebar without waiting|Hide the Library space and button|Click beside the Library closes it
+expect-log settings pictures sidebar: Translucent sidebar=picture, Show the hidden sidebar without waiting=picture, Hide the Library space and button=picture, Click beside the Library closes it=picture$
 
 # Folders on cards brings Site icons on folders in under it.
 cra://debug?folderCardsOn=1

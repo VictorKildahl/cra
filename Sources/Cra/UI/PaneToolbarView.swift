@@ -24,6 +24,7 @@ final class PaneToolbarView: NSView {
         var kind = Kind.noTab
         var inSplit = false
         var focusedPane = true
+        var downloads = false
         /// The pointer is over the bar: an unfocused pane shows its controls (Arc's onHover blueprint).
         var hovered = false
         var canGoBack = false
@@ -236,6 +237,7 @@ final class PaneToolbarView: NSView {
         let item = paneTabID.flatMap { store.item($0) } ?? (paneTabID == nil ? store.selectedTab(window: ui.windowID) : nil)
         m.inSplit = paneTabID != nil && ui.splitPaneIDs.count > 1
         m.focusedPane = paneTabID == nil || store.selectedTabID(window: ui.windowID) == paneTabID
+        m.downloads = store.settings.showToolbar && ui.showsAddressDownload(in: store.settings)
         m.hovered = m.inSplit && hovered
         let nav = paneTabID.map { ui.navState(for: $0) }
             ?? TabNavState(canGoBack: ui.canGoBack, canGoForward: ui.canGoForward, isLoading: ui.isLoading, themeColor: ui.pageThemeColor)
@@ -573,7 +575,7 @@ final class PaneToolbarView: NSView {
                                      focusedPane: m.focusedPane,
                                      hovered: m.hovered, canGoBack: m.canGoBack, canGoForward: m.canGoForward, isLoading: m.isLoading,
                                      pinnedExtensions: m.pinned.map(\.id), translatable: m.translation?.offersTranslation == true,
-                                     blockedPopups: m.blockedPopups > 0, reader: m.reader)
+                                     blockedPopups: m.blockedPopups > 0, reader: m.reader, downloads: m.downloads)
         // The no-tab bar and an empty pane show navigation that does nothing (Arc greys it out).
         let wide = m.kind == .noTab || m.kind == .emptyPane
         // Arc's 32 pt page toolbar draws all three navigation glyphs at 14 pt. Keep #1400 on the empty bar.
@@ -585,6 +587,10 @@ final class PaneToolbarView: NSView {
         let developerIcon: CGFloat = 14
         func view(_ item: ToolbarComposition.Item) -> NSView {
             switch item {
+            case .downloads:
+                let b = button("downloads") { ToolbarGlyphButton() }
+                b.configureDownloads(ui: ui, actions: actions, width: rightBox, tint: m.fgDim, hover: m.hover)
+                return b
             case .toggleSidebar:
                 // At the bar's right end with the sidebar on the right, a right-hand box like its neighbours (#464).
                 return glyph("toggle", m.sidebarSide.toggleSymbol, help: m.sidebarVisible ? L10n.tr("Hide Sidebar (⌘S)") : L10n.tr("Show Sidebar (⌘S)"),
@@ -789,7 +795,8 @@ final class PaneToolbarView: NSView {
         let settings = trailing.first { $0 === buttons["extensions"] }
         // The gap after a box (to its right) when the next one along is a box too.
         let isBox = { (v: NSView) in
-            m.kind != .developer && (pins.contains { $0 === v } || v === settings || v === self.buttons["split"] || v === self.buttons["splitOptions"])
+            m.kind != .developer && (pins.contains { $0 === v } || v === settings || v === self.buttons["downloads"]
+                || v === self.buttons["split"] || v === self.buttons["splitOptions"])
         }
         let gapAfter = { (items: [NSView], i: Int) -> CGFloat in
             i + 1 < items.count && isBox(items[i]) && isBox(items[i + 1]) ? PaneToolbarView.rightGap : 0
@@ -800,7 +807,8 @@ final class PaneToolbarView: NSView {
         if m.kind == .normal {
             let fullLeft: CGFloat = 2.5 + 3 * 37 + 6
             let fullRight: CGFloat = (m.inSplit ? 5 + 32 + 32 + 4 : 5 + 32 + 4) + 32 + 6
-            let fullRoom = w - fullLeft - fullRight - 2 * (8 + 6)
+            let downloadsWidth: CGFloat = m.downloads ? 32 + Self.rightGap : 0
+            let fullRoom = w - fullLeft - fullRight - downloadsWidth - 2 * (8 + 6)
             showsCopy = !ToolbarRoom.plan(pins: [], reload: 37, settings: 32 + PaneToolbarView.rightGap, needed: urlButton.idealWidth(withCopy: true),
                                           room: fullRoom).hidesSettings
         }
@@ -1079,6 +1087,7 @@ final class ToolbarGlyphButton: NSView {
     private let hold = ButtonHold()
     private(set) var width: CGFloat = 26
     private let imageView = NSImageView()
+    private var downloadBadge: DownloadProgressBadgeView?
     private var tip: ArcTooltipAnchorView?
     private var enabled = true
     private var contextClick = false
@@ -1158,6 +1167,39 @@ final class ToolbarGlyphButton: NSView {
     /// The double-headed ↻'s turn at either end of a load (#1733).
     func spin(_ direction: RefreshButton.Spin) { imageView.spin(direction) }
 
+    /// The same target stays under the pointer as the running ring becomes a Downloads glyph.
+    func configureDownloads(ui: SidebarUIState, actions: SidebarActions, width: CGFloat, tint: NSColor, hover: NSColor) {
+        configure(symbol: "arrow.down.circle", image: nil, help: L10n.tr("Downloads"), enabled: true,
+                  width: width, iconSize: 15, weight: .medium, tint: tint, hover: hover)
+        action = { [weak actions] in actions?.performAction("viewDownloads") }
+        ui.addressDownloadAnchor = self
+        guard downloadBadge == nil else { return }
+        // A download with no pointer flight (for example a typed address) still eases in.
+        if !ReduceMotion.isOn, let layer {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = DownloadLanding.fade
+            layer.add(fade, forKey: "downloadReveal")
+        }
+        let badge = DownloadProgressBadgeView()
+        downloadBadge = badge
+        addSubview(badge)
+        // Progress changes only redraw this button. The bars observe the download's lifetime.
+        let incognito = ui.isIncognito
+        observeChanges(for: self, of: { _ in DownloadHistory.shared.progress(incognito: incognito) }) { button, progress in
+            if button.imageView.isHidden != (progress != nil), button.window != nil, !ReduceMotion.isOn {
+                let transition = CATransition()
+                transition.type = .fade
+                transition.duration = DownloadLanding.fade
+                button.layer?.add(transition, forKey: "downloadProgress")
+            }
+            button.imageView.isHidden = progress != nil
+            button.downloadBadge?.isHidden = progress == nil
+            if let progress { button.downloadBadge?.set(progress: progress) }
+        }
+    }
+
     /// `animated` swaps another symbol in the way Arc swaps refresh and stop.
     func configure(symbol: String?, image: NSImage?, help: String, enabled: Bool, width: CGFloat, iconSize: CGFloat,
                    weight: NSFont.Weight = .regular, tint: NSColor,
@@ -1202,6 +1244,9 @@ final class ToolbarGlyphButton: NSView {
     override func layout() {
         super.layout()
         noteFocusRingMaskChanged()
+        if let badge = downloadBadge {
+            badge.setFrameOrigin(NSPoint(x: bounds.midX - badge.side / 2, y: bounds.midY - badge.side / 2))
+        }
         if centresSymbol, iconBox == nil, let image = imageView.image {
             let alignment = image.alignmentRect
             let origin = NSPoint(x: bounds.midX - alignment.midX, y: bounds.midY - alignment.midY + iconOffset.y)

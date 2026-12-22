@@ -33,6 +33,8 @@ final class LibraryView: NSView {
     private let favicons: FaviconCache
     private let rail: LibraryRailView
     private let list: LibraryListView
+    private var downloadsTitle: NSTextField?
+    private var closeDownloads: SidebarGlyphButton?
     private let ui: SidebarUIState
     /// The Spaces page (Manage Spaces…) shows every space instead of a list.
     private var spaces: SpacesManagerView?
@@ -68,11 +70,14 @@ final class LibraryView: NSView {
 
     /// Scenarios: see LibraryRailView.debug.
     func debugRail(page: LibraryPage, hover: Bool?, press: Bool?, done: @escaping (String) -> Void) {
+        if rail.isHidden { return done("none") }
         rail.debug(page: page, hover: hover, press: press, done: done)
     }
 
     /// Scenarios (#726): the rail's back arrow, as its click sends it.
-    func debugBack() { rail.onBack() }
+    func debugBack() {
+        if let closeDownloads { closeDownloads.action() } else { rail.onBack() }
+    }
 
     /// Scenarios: the rail's gift button, as its click sends it; its glyph, tip and place beside the back arrow's.
     func debugGift() -> String { rail.pressGift() }
@@ -96,7 +101,29 @@ final class LibraryView: NSView {
 
     private func pageChanged() {
         let wasShowingSpaces = list.isHidden
-        rail.show(page: page)
+        rail.isHidden = page == .downloads && ui.downloadsOnly
+        if rail.isHidden {
+            // A title row keeps the search field and the expanded filters below the window controls.
+            let title = NSTextField.sidebarLabel(size: 13, weight: .semibold)
+            title.alignment = .center
+            title.stringValue = page.title
+            title.textColor = SidebarColors(palette).textPrimary
+            addSubview(title)
+            downloadsTitle = title
+            let close = SidebarGlyphButton(symbol: "xmark", size: 32, height: 32, iconSize: 13, weight: .medium,
+                                           help: L10n.tr("Close"), colors: SidebarColors(palette)) { [weak self] in
+                self?.actions.closeLibrary()
+            }
+            close.exposeAsButton(L10n.tr("Close"))
+            addSubview(close)
+            closeDownloads = close
+        } else {
+            downloadsTitle?.removeFromSuperview()
+            downloadsTitle = nil
+            closeDownloads?.removeFromSuperview()
+            closeDownloads = nil
+            rail.show(page: page)
+        }
         if page == .spaces {
             if spaces == nil {
                 let v = SpacesManagerView(store: store, ui: ui, actions: actions, favicons: favicons)
@@ -125,6 +152,8 @@ final class LibraryView: NSView {
         rail.tones = (SpaceBackground.extendedColor(tones.lines), SpaceBackground.extendedColor(tones.inside))
         spaces?.accent = accent
         rail.colors = SidebarColors(palette)
+        downloadsTitle?.textColor = rail.colors.textPrimary
+        closeDownloads?.colors = rail.colors
         // Light themes: Arc's switch is the folder's shaded dark with a tinted-light knob.
         list.switchTint = palette.isDark ? NSColor.white.withAlphaComponent(0.85) : NSColor(palette.folderTint)
         list.switchKnob = palette.isDark ? NSColor(white: 0.15, alpha: 1) : NSColor(palette.folderFill)
@@ -149,7 +178,8 @@ final class LibraryView: NSView {
 
     /// Scenarios (#942): the rail's pages and where its panel starts.
     var railReadout: String {
-        "pages=\(rail.pages.map(\.rawValue).joined(separator: ",")) wash x=\(Int(rail.washFrame.minX.rounded())) w=\(Int(rail.washFrame.width.rounded()))"
+        if rail.isHidden { return "none" }
+        return "pages=\(rail.pages.map(\.rawValue).joined(separator: ",")) wash x=\(Int(rail.washFrame.minX.rounded())) w=\(Int(rail.washFrame.width.rounded()))"
     }
 
     override func cancelOperation(_ sender: Any?) { escapeInLibrary() }
@@ -164,9 +194,30 @@ final class LibraryView: NSView {
 
     override func layout() {
         super.layout()
+        if let title = downloadsTitle, let close = closeDownloads {
+            let mid = LibraryMetrics.searchCenterY
+            let height = title.intrinsicContentSize.height
+            title.frame = NSRect(x: 84, y: mid - height / 2, width: max(0, bounds.width - 168), height: height)
+            close.frame = NSRect(x: bounds.width - 40, y: mid - 16, width: 32, height: 32)
+            let top = LibraryMetrics.searchTop + LibraryMetrics.searchHeight
+            list.frame = NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
+            return
+        }
         rail.frame = NSRect(x: 0, y: 0, width: LibraryMetrics.rail, height: bounds.height)
         list.frame = NSRect(x: LibraryMetrics.rail, y: 0, width: max(0, bounds.width - LibraryMetrics.rail), height: bounds.height)
         spaces?.frame = list.frame
+    }
+
+    // On a 32 pt title bar the bottom 3 pt of the native buttons extend into the rail or Downloads header.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        guard hit === self || hit === rail, let window, !window.styleMask.contains(.fullScreen),
+              convert(point, from: superview).y < CraMetrics.titleAreaHeight else { return hit }
+        for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            guard let button = window.standardWindowButton(type), let bar = button.superview else { continue }
+            if let control = button.hitTest(bar.convert(point, from: superview)) { return control }
+        }
+        return hit
     }
 
     // The Library's top stands in for the title bar, as the tab sidebar's top does (SidebarTopBarView, #685): a double
@@ -234,19 +285,6 @@ private final class LibraryRailView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
-
-    // On a 32 pt title bar the bottom 3 pt of the native buttons extend into the rail.
-    // Let AppKit handle that part of each button too, instead of starting a window drag.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        guard hit === self, let window, !window.styleMask.contains(.fullScreen),
-              convert(point, from: superview).y < CraMetrics.titleAreaHeight else { return hit }
-        for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            guard let button = window.standardWindowButton(type), let bar = button.superview else { continue }
-            if let control = button.hitTest(bar.convert(point, from: superview)) { return control }
-        }
-        return hit
-    }
 
     /// The wash from `stretch` points before the rail to its hairline: the panel's gradient widens with it.
     private func placeWash() {

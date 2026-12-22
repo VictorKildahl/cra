@@ -4,6 +4,33 @@ import Testing
 
 /// How a download moves between the page, the Library button and its list, as on the reporter's recordings of Arc (#1747).
 struct DownloadMotionTests {
+    @Test func addressFlightsStayInTheWindowAndSettleOnEitherSide() {
+        let start = CGPoint(x: 620, y: 712)
+        for end in [CGPoint(x: 260, y: 78), CGPoint(x: 1130, y: 16)] {
+            let path = DownloadFlightPath(start: start, end: end, destination: .address)
+            #expect(path.point(at: 0) == start)
+            #expect(path.opacity(at: 0) == 0)
+            #expect(path.opacity(at: path.apexTime) == 1)
+            // Ease away from the click and into the button, even on a long throw.
+            let first = path.point(at: path.landing * 0.05)
+            let last = path.point(at: path.landing * 0.95)
+            #expect(abs(first.x - start.x) < abs(end.x - start.x) * 0.01)
+            #expect(abs(last.x - end.x) < abs(end.x - start.x) * 0.01)
+            #expect(path.gone(below: 800) == path.landing)
+            #expect(path.point(at: path.landing) == end)
+            #expect(path.opacity(at: path.landing) == 0)
+            #expect(path.point(at: path.landing + 1) == end)
+            #expect(abs(path.diameter(at: path.landing) - 16) < 0.01)
+            #expect(abs(path.opacity(at: path.landing - DownloadFlightPath.handoff / 2) - 0.5) < 0.01)
+            for step in 0...60 {
+                let t = path.landing * CGFloat(step) / 60
+                let p = path.point(at: t)
+                #expect(p.y >= path.diameter(at: t) / 2)
+                #expect((min(start.x, end.x)...max(start.x, end.x)).contains(p.x))
+            }
+        }
+    }
+
     /// Typed, or opened from another app: no click to throw it from.
     @Test(.bug("https://github.com/crabrowser/cra/issues/1747"))
     func anAddressThrowsNothing() {

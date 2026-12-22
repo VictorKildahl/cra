@@ -422,6 +422,34 @@ struct LibrarySwipeContentTests {
         #expect(LibraryPage.shown(.archive, incognito: false) == .archive)
     }
 
+    @Test func hidingTheLibraryKeepsSpaceSwipes() throws {
+        #expect(!AppSettings().hideLibraryInSidebar)
+        var settings = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!settings.hideLibraryInSidebar)
+        settings.hideLibraryInSidebar = true
+        let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(saved.hideLibraryInSidebar)
+        #expect(saved.swipeBetweenSpaces)
+        #expect(UsageStats.changedSettings(saved)["hideLibraryInSidebar"] == "true")
+        let result = try #require(SettingsSearch.results(for: "hide Library").first)
+        #expect(result.title == "Hide the Library space and button")
+        #expect(result.tab == .design)
+        #expect(result.page == .sidebar)
+        #expect(SettingsSearch.results(for: "downloads address bar").contains(result))
+
+        #expect(LibrarySwipe.pages(incognito: false, blank: false, hideLibrary: true) == .spacesOnly)
+        #expect(LibrarySwipe.pages(incognito: true, blank: false, hideLibrary: true) == .none)
+        #expect(LibrarySwipe.pages(incognito: false, blank: true, hideLibrary: true) == .none)
+        #expect(LibrarySwipe.pages(incognito: false, blank: false, swipeOff: true, hideLibrary: true) == .none)
+        // The keyboard can still bring the Library in. A swipe can then take it back out.
+        #expect(LibrarySwipe.pages(incognito: false, blank: false, hideLibrary: true, libraryVisible: true) == .spacesAndLibrary)
+        #expect(LibrarySwipe.pages(incognito: true, blank: false, hideLibrary: true, libraryVisible: true) == .libraryOnly)
+        #expect(!LibrarySwipe.Pages.spacesOnly.includesLibrary)
+        #expect(!LibrarySwipe.Pages.none.includesLibrary)
+        #expect(LibrarySwipe.Pages.spacesAndLibrary.includesLibrary)
+        #expect(LibrarySwipe.Pages.libraryOnly.includesLibrary)
+    }
+
     /// Settings' "Swipe between spaces" off (#1003, not in Arc): a sideways swipe over the sidebar pages nothing, in any
     /// window, so a Magic Mouse's sideways drift can't switch spaces or profiles. On, as before and as in Arc.
     @Test(.bug("https://github.com/crabrowser/cra/issues/1003"))

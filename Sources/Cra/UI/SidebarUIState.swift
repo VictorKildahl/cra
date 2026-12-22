@@ -123,8 +123,40 @@ final class SidebarUIState {
     /// DownloadToLibrary "bin": the file's thumbnail that the download glyph flies into).
     var recentDownload: RecentDownload?
 
+    /// The bin animates before the first progress report. After it tucks away the button
+    /// stays for as long as this window has something to show in Downloads.
+    private var hasListedDownloads = false
+
+    /// Check saved files off the main thread, once per window, and check again on return
+    /// from Finder. A stale result mustn't hide a download that started during the check.
+    func observeAddressDownloads(in store: SidebarStore) {
+        var check: Task<Void, Never>?
+        observeChanges(for: self, of: { ui -> DownloadList.LibraryPresence? in
+            guard store.settings.hideLibraryInSidebar, ui.appActive else { return nil }
+            let history = DownloadHistory.shared
+            return .init(entries: history.entries, live: history.live, incognito: ui.isIncognito)
+        }) { ui, presence in
+            check?.cancel()
+            guard let presence else { return }
+            if presence == .live { ui.hasListedDownloads = true; return }
+            check = Task { [weak ui] in
+                let shown = await Task.detached(priority: .utility) {
+                    presence.hasRows { FileManager.default.fileExists(atPath: $0) }
+                }.value
+                if !Task.isCancelled { ui?.hasListedDownloads = shown }
+            }
+        }
+    }
+
+    func showsAddressDownload(in settings: AppSettings) -> Bool {
+        settings.hideLibraryInSidebar && (hasListedDownloads || recentDownload != nil)
+    }
+
     /// The Library button's view, where download flights land.
     @ObservationIgnored weak var libraryAnchor: NSView?
+
+    /// The active address bar's Downloads button, after the bar has made room for it.
+    @ObservationIgnored weak var addressDownloadAnchor: NSView?
 
     /// The downloads list over the bottom of the tab list, for `cra://debug?downloadsTray` (#575).
     @ObservationIgnored weak var downloadsTray: NSView?
@@ -146,7 +178,13 @@ final class SidebarUIState {
 
     /// The Library page this window's sidebar shows, nil while it shows the tabs (Arc keeps the
     /// Library per window and reopens it on the page last shown).
-    var libraryPage: LibraryPage?
+    var libraryPage: LibraryPage? {
+        didSet { if libraryPage != .downloads { downloadsOnly = false } }
+    }
+
+    /// Direct Downloads uses the Library's list and slide without the page rail. Set before
+    /// the slide begins, while libraryPage is still nil.
+    @ObservationIgnored var downloadsOnly = false
 
     /// A Library opened from a hidden sidebar keeps the toolbar’s option to dock the tab list.
     var libraryOpenedFromHidden = false

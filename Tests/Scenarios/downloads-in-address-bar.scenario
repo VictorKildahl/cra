@@ -1,0 +1,54 @@
+# With the Library hidden, Downloads stays beside the address even off hover, follows the toolbar
+# preference, and opens Downloads. The old corner has no thumbnail or clickable download.
+home
+env CRA_TEST_REDUCE=off
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"hideLibraryInSidebar":true}
+cra://open?url=file://${FIXTURES}/Pages/downloads.html
+expect-log loaded file:
+wait 1
+cra://debug?urlFieldHover=1
+expect-log url field: copyURL siteControls$
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":36,"y":56,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":36,"y":56,"button":"left","clickCount":1}
+expect-log Download finished
+expect-log Download [0-9]+ flight: address button$
+wait 1
+cra://debug?downloadState=finished
+expect-log download state finished: running=false .* bin=none
+cra://debug?urlFieldHover=0
+expect-log url field: (.* )?downloads$
+cra://debug?urlFieldHover=1
+expect-log url field: copyURL siteControls downloads$
+cra://debug?libraryButtonClick=bin
+wait 1  # Give a stray click in the old corner time to open the Library.
+cra://debug?libraryShown=corner
+expect-log library shown corner: closed$
+cra://action/toggleToolbar
+until-log cra://debug?toolbarItems=moved toolbar items moved: downloads siteControls addSplit$
+cra://action/toggleToolbar
+wait 1
+cra://debug?urlFieldPress=downloads
+until-log cra://debug?libraryShown=downloads library shown downloads: downloads$
+cra://debug?libraryRail=media&as=direct
+expect-log library rail direct: none$
+cra://debug?libraryBack=1
+until-log cra://debug?libraryShown=back library shown back: closed$
+# Explicitly opening the Library still offers all of its pages, even on Downloads.
+cra://action/openLibrary
+until-log cra://debug?libraryShown=full library shown full: downloads$
+cra://debug?libraryRail=media&as=full
+expect-log library rail full: media frame=
+
+# With no fresh download or timer after relaunch, the saved file alone keeps the button available.
+cra://debug?libraryBack=1
+until-log cra://debug?libraryShown=left library shown left: closed$
+relaunch
+cra://open?url=${PAGE}?n=download-history
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+until-log cra://debug?urlFieldHover=1 url field: copyURL siteControls downloads$
+cra://debug?downloadState=restored
+expect-log download state restored: running=false .* bin=none finished=0$
+cra://action/toggleToolbar
+until-log cra://debug?toolbarItems=restored toolbar items restored: downloads siteControls addSplit$
+reject-log fault:
