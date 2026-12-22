@@ -144,6 +144,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if last { CraWindow.stayBehindWhileComingForward = false; self.pipActivationBehind = nil }
             }
         }
+        // macOS calls a window visible as a swipe to its Space starts, when it is still off the displays: a slow swipe
+        // can outlast the second look, so the windows look once more when the swipe has ended (#2394).
+        PictureInPictureChrome.shared.spaceChanged = { [unowned self] in mainWindows.forEach { $0.comeHomeIfBackInSight() } }
         installURLEventHandler()
         observeFrontmostApp()
         PerfEngine.install(app: self)
