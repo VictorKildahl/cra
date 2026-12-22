@@ -27,6 +27,7 @@ enum SiteIconLoaderTests {
         ("cache-bytes", byteBudgetAndPressureTrimBoundMemory),
         ("cache-downsample", downsamplingCapsRegularAndPreservesCustomIcons),
         ("cache-targeted-notify", targetedFaviconNotificationsMatchPinnedFolderAndPeekRows),
+        ("cache-pixel-analysis", glyphToneMainColorAndSelectionColorsMatchExpectedPixels),
     ]
 
     static func main() async {
@@ -257,6 +258,50 @@ enum SiteIconLoaderTests {
         cache.store(orangeImage, forKeys: chain)
         expect(replaceChanges.count == 1, "replacing an icon fires observation once: \(replaceChanges.count)")
         FaviconCache.waitForWrites()
+    }
+
+    /// Creates a 32x32 PNG with an inset opaque square on a transparent background (so monochrome glyphs stay below the 85% opaque cap).
+    private static func insetGlyphImage(r: UInt8, g: UInt8, b: UInt8, inset: Int = 8) -> NSImage {
+        let side = 32
+        var bytes = [UInt8](repeating: 0, count: side * side * 4)
+        for y in inset..<(side - inset) {
+            for x in inset..<(side - inset) {
+                let i = (y * side + x) * 4
+                bytes[i] = r; bytes[i + 1] = g; bytes[i + 2] = b; bytes[i + 3] = 255
+            }
+        }
+        let ctx = CGContext(data: &bytes, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                            space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)!
+        let rep = NSBitmapImageRep(cgImage: ctx.makeImage()!)
+        let img = NSImage(size: rep.size)
+        img.addRepresentation(rep)
+        return img
+    }
+
+    @MainActor private static func glyphToneMainColorAndSelectionColorsMatchExpectedPixels() async {
+        let cache = FaviconCache()
+        cache.store(insetGlyphImage(r: 20, g: 20, b: 20), forKey: "dark-glyph.example", persist: false)
+        cache.store(insetGlyphImage(r: 235, g: 235, b: 235), forKey: "light-glyph.example", persist: false)
+        cache.store(insetGlyphImage(r: 20, g: 20, b: 20, inset: 0), forKey: "solid-dark.example", persist: false)
+        cache.store(insetGlyphImage(r: 255, g: 128, b: 0), forKey: "orange.example", persist: false)
+        cache.store(insetGlyphImage(r: 0, g: 96, b: 255), forKey: "blue.example", persist: false)
+
+        expect(cache.glyphIsDark(forKey: "dark-glyph.example") == true, "dark monochrome glyph reports dark")
+        expect(cache.mainColor(forKey: "dark-glyph.example") == nil, "neutral dark glyph has no mainColor")
+
+        expect(cache.glyphIsDark(forKey: "light-glyph.example") == false, "light monochrome glyph reports light")
+        expect(cache.mainColor(forKey: "light-glyph.example") == nil, "neutral light glyph has no mainColor")
+
+        expect(cache.glyphIsDark(forKey: "solid-dark.example") == nil, "fully opaque dark square is not treated as a transparent glyph")
+
+        expect(cache.glyphIsDark(forKey: "orange.example") == nil, "vivid orange icon is not a monochrome glyph")
+        expect(cache.mainColor(forKey: "orange.example") == "#FF8000", "orange mainColor matches expected hex (got \(cache.mainColor(forKey: "orange.example") ?? "nil"))")
+        let orangeSelection = cache.selectionColors(forKey: "orange.example") ?? []
+        expect(!orangeSelection.isEmpty, "orange selectionColors returns palette")
+
+        expect(cache.glyphIsDark(forKey: "blue.example") == nil, "vivid blue icon is not a monochrome glyph")
+        expect(cache.mainColor(forKey: "blue.example") == "#0060FF", "blue mainColor matches expected hex (got \(cache.mainColor(forKey: "blue.example") ?? "nil"))")
     }
 
     @MainActor private static func byteBudgetAndPressureTrimBoundMemory() async {

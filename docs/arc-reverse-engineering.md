@@ -5582,6 +5582,17 @@ sits.
   the dark gradient's material 11 / 33, 45/61/87 / 66/84/109, 24 / 68; with `solidActiveDarkOneColour` 10 / 32,
   43/60/86 / 65/82/108, 20 / 66 (Arc 9 / 32, 42/60/86 / 66/83/110, 18 / 68).
 
+## The light style keeps the lighter grey on macOS Dark (Arc 1.178.2, 22 Dec 2026, #2363)
+
+- [O] What decides the grey is the style saved with the theme (`translucencyStyle`), not macOS alone. Arc's editor saves
+  `light` for every colour and gradient, and a light style keeps the lighter material on macOS Dark: 64 + 0.515 ·
+  backdrop in front, about 207 behind another app. The two sections above measured themes with the dark style.
+- [O] The floating sidebar stays on the dark grey: with #1A1A1A a reporter's Arc read 72 docked and 27 floating (#1304).
+- Cra (#2363): `SpaceTheme.hasLightStyle` is the saved style of an import, and true for a theme made in Cra's editor
+  (it has pad colours, `key`). `dockedOnDarkGrey` / `dockedOnDarkGradientGrey` choose the docked sidebar's grey; the
+  floating sidebar doesn't read them. Pinned by `aSpaceMadeInTheEditorKeepsArcsLighterGreyOnMacOSDark`,
+  `theme-inactive-ground` and `floating-sidebar-dark-ground`.
+
 ## Theme editor hover, tab-on-tab drops, Download location (Arc 1.171, static, 5 Nov 2026, #189–#191)
 Read from the arm64 slice's Swift field metadata (`__swift5_fieldmd`, case and field names only; no numbers).
 - [O metadata] SpaceStyleEditor module: `ColorPillButtonStyle { colorSet, _isHovered, addComplimentary }` (the preset

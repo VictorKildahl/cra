@@ -78,7 +78,7 @@ Arc's actions (Settings ▸ Shortcuts, 106 rows) that Cra has no action for:
 | Reveal Tab in Sidebar (Tabs) / Reveal Current Tab: with the address in the sidebar, a ring ↑/↓ walk, Return opens (#1387) | ⌃Space | done |
 | Reset all tabs in this Space (Tabs) | — | done |
 | View Archive… / Clear Archive (Archive menu) | — | done |
-| View History (Archive menu) | ⌘Y | done | Chromium's History page in a new tab of the space in use, so its profile's history (GitHub #590, `HistoryPage`). Arc 1.172's MainMenu.nib: action `viewHistory`, selector `showAllHistory:`. Until #590 Cra's ⌘Y opened the archive, which is View Archive… |
+| View History (Archive menu) | ⌘Y | done | Chromium's History page in a new tab of the space in use, so its profile's history (GitHub #590, `HistoryPage`). Arc 1.172's MainMenu.nib: action `viewHistory`, selector `showAllHistory:`. Until #590 Cra's ⌘Y opened the archive, which is View Archive…. In an empty Little Window it opens there, the card growing with its top-right corner in place (#2320, giladgd's recording; scenario little-window-history) |
 | Collapse All Folders / Expand All Folders | — | done |
 | Next Tab / Previous Tab, second binding | ⌘} / ⌘{ | done |
 | Go Back / Go Forward, second binding | ⌘← / ⌘→ | done | Bound since the first build; as in Chrome they act only when the page leaves the key alone (a text field keeps ⌘← for the line start). |
@@ -478,6 +478,10 @@ a Previews card keeps that card, and the row keeps Arc's close button and shows 
 
 - Command bar (⌘T / File ▸ New Tab…), 7 Nov 2026, 57 fps region recordings of both apps: Arc's bar is
   there complete from one frame to the next, no fade or scale; Cra's too. Matches.
+
+- The address bar in a split (#2320, item 13): over the focused pane's middle, 80 pt inside the window's edge when the
+  pane is nearer (giladgd's pictures of Arc, Dec 2026; `CommandBarPlacement.topLeft`, scenario
+  split-address-bar-over-pane). A new tab's bar stays in the window's middle.
 
 - Command bar tone in dark mode (#502, Jelena Jansson's research, 18 Nov 2026): Arc's bar is see-through,
   (26,26,26) over a black page, ≈ 30 over a mid-dark photo, 45–48 over a white page. Cra's stayed at 45–50

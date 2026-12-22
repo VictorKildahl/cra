@@ -25,6 +25,9 @@ final class MCPServer {
     /// For this run only (launch arguments of isolated test copies): agents allowed without a
     /// prompt (-mcpApprovesAgents YES), never persisted to mcp.json.
     @ObservationIgnored private let approvesAgentsForRun = MCPServer.launchArgument("mcpApprovesAgents")
+    /// For this run only (-mcpAllowsRepl YES), never persisted to mcp.json.
+    /// Launch-only `-mcpAllowsRepl YES` override for test runs (never persisted to `mcp.json`; cleared if the user turns the switch off).
+    private var allowsReplForRun = MCPServer.launchArgument("mcpAllowsRepl")
 
     @ObservationIgnored private var asking: [String: AppDialog] = [:]
 
@@ -86,6 +89,12 @@ final class MCPServer {
     @ObservationIgnored var handoffWaitHandles: [UUID: HandoffWaitHandle] = [:]
 
     @ObservationIgnored var handoffCardTexts: [UUID: String] = [:]
+
+    @ObservationIgnored var replAdmission = MCPReplAdmission()
+
+    @ObservationIgnored var replStateStore = MCPReplStateStore()
+
+    @ObservationIgnored var activeReplRuns: [UUID: ActiveReplRun] = [:]
 
     @ObservationIgnored var keptSessionOwners: Set<UUID> = []
 
@@ -167,7 +176,10 @@ extension MCPServer {
         get { settings.allowsScripts }
         set {
             settings.allowsScripts = newValue
-            if !newValue { clearAllMocks() }
+            if !newValue {
+                clearAllMocks()
+                revokeReplPermissions(reason: "JavaScript access was turned off.")
+            }
         }
     }
 
@@ -179,13 +191,43 @@ extension MCPServer {
     /// history_search: off unless the user turns it on.
     var allowsHistory: Bool {
         get { settings.allowsHistory }
-        set { settings.allowsHistory = newValue }
+        set {
+            settings.allowsHistory = newValue
+            if !newValue {
+                revokeReplPermissions(reason: "History access was turned off.")
+            }
+        }
+    }
+
+    /// browser_repl: off unless the user turns it on (or `-mcpAllowsRepl YES` was passed for this run).
+    var allowsRepl: Bool {
+        get { effectiveAllowsRepl }
+        set {
+            let wasEffective = effectiveAllowsRepl
+            if !newValue { allowsReplForRun = false }
+            settings.allowsRepl = newValue
+            if wasEffective && !effectiveAllowsRepl {
+                revokeReplPermissions(reason: "REPL access was turned off.")
+            }
+        }
+    }
+
+    var effectiveAllowsRepl: Bool { settings.allowsRepl || allowsReplForRun }
+
+    var effectiveDisabledTools: Set<String> {
+        var off = settings.disabledTools
+        if effectiveAllowsRepl { off.remove("browser_repl") }
+        return off
     }
 
     /// Approve local agents without a confirmation prompt (Settings ▸ AI ▸ Agents).
     var approvesAgents: Bool {
         get { settings.approvesAgents }
-        set { settings.approvesAgents = newValue }
+        set {
+            settings.approvesAgents = newValue
+            // Every other call asks again; a script that's running wouldn't.
+            if !newValue { revokeReplPermissions(reason: "Approving local agents without asking was turned off.") }
+        }
     }
 
     /// How long the pill, the cursor and the row's face stay after an agent's last step
@@ -261,11 +303,21 @@ extension MCPServer {
     /// calls in flight there stop (each checks `allowsTab` as it goes), and the pages stop reporting to it. Claude in
     /// Chrome pauses while only some profiles are checked and comes back with All profiles (NativeMessagingHosts).
     private func changeProfileAccess(_ edit: (inout MCPProfileAccess) -> Void) {
-        var access = settings.profileAccess
+        let previous = settings.profileAccess
+        var access = previous
         edit(&access)
-        guard access != settings.profileAccess else { return }
-        let wasLimited = settings.profileAccess.isLimited
+        guard access != previous else { return }
+        let wasLimited = previous.isLimited
         settings.profileAccess = access
+        let narrowed: Bool
+        if let next = access.allowed {
+            narrowed = previous.allowed.map { !$0.isSubset(of: next) } ?? true
+        } else {
+            narrowed = false
+        }
+        if narrowed {
+            revokeReplPermissions(reason: "Profile access was restricted.")
+        }
         NativeMessagingHosts.setProfileAccess(access)
         if let app {
             var revokedTabs: Set<UUID> = []
@@ -391,6 +443,9 @@ extension MCPServer {
                 page.syncHeaderNetworkWatch()
             }
         }
+        BrowserHeadersService.shared.onAbort = { [weak self] owners in
+            self?.handleHeaderAbortForRepl(owners: owners)
+        }
         setEnabled(UserDefaults.standard.bool(forKey: "mcpEnabled"))
         // An installed `cra` and its skills follow this Cra (MCPCommandLineSetup.refresh).
         let testCopy = Self.keepsSettingToThisRun
@@ -491,6 +546,7 @@ extension MCPServer {
         generation = UUID()
         enabled = false
         listening = .off
+        cancelAllReplRuns(clearAllState: true, reason: "MCP server stopped.")
         endpoint?.stop()
         endpoint = nil
         listener?.cancel()
@@ -543,7 +599,9 @@ extension MCPServer {
         let session = generation
         let peer = MCPPeer.of(socket: client)
         let protocolSession = MCPSession()
-        protocolSession.disabledTools = { [weak self] in self?.settings.disabledTools ?? ["page_evaluate", "page_mock", "browser_headers", "history_search"] }
+        protocolSession.disabledTools = { [weak self] in
+            self?.effectiveDisabledTools ?? ["page_evaluate", "page_mock", "browser_headers", "history_search", "browser_repl"]
+        }
         protocolSession.offReason = { name in
             switch name {
             case "history_search":
@@ -552,6 +610,8 @@ extension MCPServer {
                 return MCPMock.disabledReason
             case "browser_headers":
                 return BrowserHeaders.disabledReason
+            case "browser_repl":
+                return MCPReplPolicy.disabledReason
             default:
                 return "page_evaluate is off. The user can turn on Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages; until then use page_read, page_snapshot and page_screenshot."
             }
@@ -605,7 +665,11 @@ extension MCPServer {
                         && reply.isPending && !reply.isCancelled
                         && (!MCPProtocol.requiresOpenPeer(name) || peerIsOpen())
                 }, peerIsOpen: peerIsOpen, completion: { result in
-                    completion(Self.withHeaderNotice(result, owner: owner.id))
+                    if name == "browser_repl" {
+                        completion(result)
+                    } else {
+                        completion(Self.withHeaderNotice(result, owner: owner.id))
+                    }
                 })
             }) { data in
                 finishReply(data)
@@ -620,6 +684,9 @@ extension MCPServer {
             dispatcher.cancel(key: key)
         } onEOF: { [weak self] in
             self?.cancelHandoffWaiters(forClient: client)
+            if !MCPConnection.peerCanReceive(client) {
+                self?.cancelReplRuns(forClient: client)
+            }
         } onDisconnected: { [weak self] in
             self?.clientChannels.removeValue(forKey: client)
             self?.disconnected(client, owner: owner.id)
@@ -674,6 +741,7 @@ extension MCPServer {
     /// A connection ended. Its session ends with it, unless a `cra` command named it: then it's kept for the next
     /// command (MCPSessionKeeper), with its windowless pages, panes and pages' logs, and its pill lingers as after any step.
     private func disconnected(_ client: Int32, owner: UUID) {
+        cancelReplRuns(forClient: client)
         clients.remove(client)
         identities.removeValue(forKey: client)
         remove(client, from: owner)
@@ -682,7 +750,9 @@ extension MCPServer {
         let grace = sessionGraces[owner] ?? sessionGrace
         let ownerScope = evictionScope(for: owner)
         let keptKeys = keptSessionKeys()
-        let outcome = keeper.closeSession(owner, stopped: stopped, now: now, grace: grace, canEvict: { [self] id in !self.sessionHasRunningTransfers(id) })
+        let outcome = keeper.closeSession(owner, stopped: stopped, now: now, grace: grace, canEvict: { [self] id in
+            !self.sessionHasRunningTransfers(id) && !self.hasActiveReplRun(for: id)
+        })
         for evicted in outcome.evicted {
             let scope: MCPAgentTabReclaim.Scope = keptKeys[evicted].map { .session($0) } ?? .owner(evicted)
             endSession(evicted, stopWorking: false, evictionScope: scope)
@@ -907,6 +977,7 @@ extension MCPServer {
             let owners = keeper.evictIdleKept(olderThan: MCPAgentTabReclaim.criticalKeptSessionIdleAfter, now: now) { [self] owner in
                 !BrowserHeadersService.shared.hasRules(for: owner)
                     && !self.sessionHasRunningTransfers(owner)
+                    && !self.hasActiveReplRun(for: owner)
                     && !self.agentTabs.contains { $0.value.owner == owner && self.protection(for: $0.key, entry: $0.value).isHardProtected }
             }
             for evictedOwner in owners {
@@ -957,6 +1028,7 @@ extension MCPServer {
     private func endSession(_ owner: UUID, stopWorking explicitStop: Bool,
                             evictionScope: MCPAgentTabReclaim.Scope? = nil,
                             preserveEvictedReasons: Bool = false) {
+        cancelReplRuns(forOwner: owner, clearState: true, reason: "Session ended.")
         keepaliveTimers.removeValue(forKey: owner)?.cancel()
         if !preserveEvictedReasons {
             evictedTabs.removeScope(evictionScope ?? self.evictionScope(for: owner))
@@ -1131,6 +1203,7 @@ extension MCPServer {
         affectedSessions.formUnion(lingeringSessions)
         for session in affectedSessions {
             if connections[session]?.isEmpty == false { stoppedSessions.insert(session) }
+            cancelReplRuns(forOwner: session, clearState: true, reason: "Agent access was revoked.")
             revokeHandoffs(for: session)
             attachedTabsByOwner.removeValue(forKey: session)
             BrowserHeadersService.shared.clearRules(for: session)
@@ -1179,7 +1252,12 @@ extension MCPServer {
         if name == "tab_open" { openTab(arguments, owner: owner, app: app, canContinue: canContinue, completion: completion); return }
         if name == "site_notes" { notes(arguments, owner: owner, completion: completion); return }
         if name == "history_search" { historySearch(arguments, completion: completion); return }
-        if name == "browser_headers" { browserHeaders(arguments, owner: owner, agentName: agentName, completion: completion); return }
+        if name == "browser_headers" { browserHeaders(arguments, owner: owner, agentName: agentName, canContinue: canContinue, completion: completion); return }
+        if name == "browser_repl" {
+            runRepl(arguments, owner: owner, agentName: agentName, clientID: clientID, reply: reply,
+                    finishOnEOF: finishOnEOF, canContinue: canContinue, completion: completion)
+            return
+        }
         if name == "folder_create" { folderCreate(arguments, completion: completion); return }
         if name == "folder_rename" || name == "folder_delete" { folderEdit(name, arguments, completion: completion); return }
         // A tab in a profile closed to agents is as unknown as a closed one (Discussion #1183).
@@ -1299,6 +1377,10 @@ extension MCPServer {
             if (newlyAttachedForHeaders || !ChromiumFilterLists.hasLiveCachedTab(for: browser))
                 && BrowserHeadersService.shared.hasRules(for: owner) {
                 _ = await BrowserHeadersService.shared.syncSessionRules(failingOwner: owner)
+            }
+            guard cdp.canContinue() else {
+                reject(.pageUnavailable, "Operation cancelled: tab, connection or server changed.")
+                return
             }
             var resolvingRef: String?
             do {
@@ -1738,6 +1820,12 @@ extension MCPServer {
             if BrowserHeadersService.shared.hasRules(for: owner) {
                 _ = await BrowserHeadersService.shared.syncSessionRules(failingOwner: owner)
             }
+            guard !browser.isClosed, canContinue(),
+                  self.agentTabs[id]?.browser === browser,
+                  self.allowsTab(id, owner: owner, app: app) else {
+                self.rollbackWindowlessTab(id, browser: browser, page: page)
+                completion(MCPError.content("The windowless page was cancelled before navigation.", code: .pageUnavailable)); return
+            }
             browser.loadURL(url)
             guard await self.waitUntil({ MCPProtocol.navigable(browser.currentURL) },
                                        whileActive: { !browser.isClosed && canContinue() }),
@@ -1895,6 +1983,12 @@ extension MCPServer {
             }
             if BrowserHeadersService.shared.hasRules(for: owner) {
                 _ = await BrowserHeadersService.shared.syncSessionRules(failingOwner: owner)
+            }
+            guard !browser.isClosed, canContinue(),
+                  self.allowsTab(tabID, owner: owner, app: app),
+                  app.runtime(for: tabID)?.browser === browser else {
+                self.rollbackOpenedTab(tabID, owner: owner, app: app, window: window, isSplit: isSplit, page: page)
+                completion(MCPError.content("The tab was cancelled before navigation.", code: .pageUnavailable)); return
             }
             browser.loadURL(url)
             guard await self.waitUntil({ MCPProtocol.navigable(browser.currentURL) },
@@ -2076,8 +2170,8 @@ extension MCPServer {
         return (try? MCPCDP.content(object)) ?? result
     }
 
-    /// page_batch says nothing itself: each of its steps does (batch()).
-    private static let quietTools: Set<String> = ["tab_show", "tab_move", "tab_update", "folder_create", "folder_rename", "folder_delete", "page_dialog", "page_batch", "tab_handoff"]
+    /// page_batch and browser_repl say nothing themselves: each inner step does.
+    private static let quietTools: Set<String> = ["tab_show", "tab_move", "tab_update", "folder_create", "folder_rename", "folder_delete", "page_dialog", "page_batch", "tab_handoff", "browser_repl"]
 
     private func noteActivity(agent: String, agentID: String? = nil, session: UUID, tool: String, arguments: [String: Any]) {
         guard let app else { return }
@@ -2254,6 +2348,7 @@ extension MCPServer {
     /// Stop on the pill: the agent it names disconnects and its calls stop. MCP stays on, so other
     /// agents keep working and this one can connect again (only Settings turns MCP off).
     func stopFromPill(session: UUID, tab: UUID? = nil, agentID: String? = nil, fromPillButton: Bool = false) {
+        cancelReplRuns(forOwner: session, clearState: true, reason: "Stopped by Take Over.")
         revokeHandoffs(for: session)
         closedPills.remove(session)
         closedPillTabs = closedPillTabs.filter { $0.value.session != session }
@@ -2428,7 +2523,7 @@ extension MCPServer {
         completion((try? MCPCDP.content(["entries": rows, "count": rows.count, "contentTrust": "untrusted"])) ?? MCPProtocol.content("[]"))
     }
 
-    private func browserHeaders(_ arguments: [String: Any], owner: UUID, agentName: String?, completion: @escaping ([String: Any]) -> Void) {
+    private func browserHeaders(_ arguments: [String: Any], owner: UUID, agentName: String?, canContinue: @escaping () -> Bool, completion: @escaping ([String: Any]) -> Void) {
         guard allowsScripts else {
             completion(MCPError.content(BrowserHeaders.disabledReason, code: .toolDisabled, setting: "allowsScripts"))
             return
@@ -2440,7 +2535,7 @@ extension MCPServer {
                 agentName: agentName,
                 isSessionActive: { [weak self] in
                     guard let self else { return false }
-                    return self.isLive(owner) && self.allowsScripts
+                    return self.isLive(owner) && self.allowsScripts && canContinue()
                 }
             )
             switch result {
@@ -2619,7 +2714,7 @@ extension MCPServer {
                     if count <= 1 { batchTabs.removeValue(forKey: id) } else { batchTabs[id] = count - 1 }
                 }
             }
-            let result = await MCPBatch.run(steps, on: id, compact: arguments["compact"] as? Bool == true, disabledTools: { self.settings.disabledTools }, canContinue: canContinue) { tool, stepArguments in
+            let result = await MCPBatch.run(steps, on: id, compact: arguments["compact"] as? Bool == true, disabledTools: { self.effectiveDisabledTools }, canContinue: canContinue) { tool, stepArguments in
                 if let agent = self.workingState.agentName(for: owner) {
                     self.noteActivity(agent: agent, agentID: self.workingState.agentID(for: owner), session: owner, tool: tool, arguments: stepArguments)
                 }
@@ -2632,5 +2727,54 @@ extension MCPServer {
             }
             completion(result)
         }
+    }
+
+    // MARK: Narrow adapters for MCPServer+Repl
+
+    func isReplSessionActive(owner: UUID) -> Bool {
+        enabled && !stoppedSessions.contains(owner) && isLive(owner)
+    }
+
+    func replOffReason(for name: String) -> String {
+        switch name {
+        case "history_search":
+            return "history_search is off. The user can turn on Settings ▸ AI ▸ Agents ▸ Let agents read your history."
+        case "page_mock":
+            return MCPMock.disabledReason
+        case "browser_headers":
+            return BrowserHeaders.disabledReason
+        case "browser_repl":
+            return MCPReplPolicy.disabledReason
+        default:
+            return "page_evaluate is off. The user can turn on Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages; until then use page_read, page_snapshot and page_screenshot."
+        }
+    }
+
+    func runReplInnerTool(
+        _ name: String,
+        arguments: [String: Any],
+        owner: UUID,
+        agentName: String?,
+        clientID: Int32,
+        canContinue: @escaping () -> Bool,
+        completion: @escaping ([String: Any]) -> Void
+    ) {
+        let displayName = agentName ?? workingState.agentName(for: owner)
+        if let displayName {
+            noteActivity(agent: displayName, agentID: workingState.agentID(for: owner), session: owner, tool: name, arguments: arguments)
+        }
+        let peerAlive: () -> Bool = { clientID < 0 || MCPConnection.peerCanReceive(clientID) }
+        perform(
+            name,
+            arguments: arguments,
+            owner: owner,
+            agentName: displayName,
+            clientID: clientID,
+            reply: nil,
+            finishOnEOF: nil,
+            canContinue: canContinue,
+            peerIsOpen: peerAlive,
+            completion: completion
+        )
     }
 }

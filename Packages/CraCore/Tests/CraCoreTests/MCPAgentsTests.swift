@@ -364,9 +364,38 @@ struct MCPAgentsTests {
     }
 
     @Test func pageMockFollowsAllowsScriptsInDisabledTools() {
-        #expect(MCPSettings(allowsScripts: false, allowsHistory: false).disabledTools == ["page_evaluate", "page_mock", "browser_headers", "history_search"])
-        #expect(MCPSettings(allowsScripts: false, allowsHistory: true).disabledTools == ["page_evaluate", "page_mock", "browser_headers"])
-        #expect(MCPSettings(allowsScripts: true, allowsHistory: false).disabledTools == ["history_search"])
-        #expect(MCPSettings(allowsScripts: true, allowsHistory: true).disabledTools.isEmpty)
+        #expect(MCPSettings(allowsScripts: false, allowsHistory: false).disabledTools == ["page_evaluate", "page_mock", "browser_headers", "history_search", "browser_repl"])
+        #expect(MCPSettings(allowsScripts: false, allowsHistory: true).disabledTools == ["page_evaluate", "page_mock", "browser_headers", "browser_repl"])
+        #expect(MCPSettings(allowsScripts: true, allowsHistory: false).disabledTools == ["history_search", "browser_repl"])
+        #expect(MCPSettings(allowsScripts: true, allowsHistory: true).disabledTools == ["browser_repl"])
+        #expect(MCPSettings(allowsScripts: true, allowsHistory: true, allowsRepl: true).disabledTools.isEmpty)
+    }
+
+    @Test func allowsReplDefaultsOffRoundTripsAndMapsDisabledSetting() throws {
+        // Default OFF for fresh, nil, legacy, and damaged mcp.json files.
+        #expect(!MCPSettings().allowsRepl)
+        #expect(!MCPSettings.decode(nil).allowsRepl)
+        let legacy = MCPSettings.decode(Data(#"{"agents":[],"allowsScripts":true,"allowsHistory":true}"#.utf8))
+        #expect(!legacy.allowsRepl && legacy.allowsScripts && legacy.allowsHistory)
+        let damaged = MCPSettings.decode(Data(#"{"allowsRepl":"yes","allowsScripts":true,"allowsHistory":true}"#.utf8))
+        #expect(!damaged.allowsRepl && damaged.allowsScripts && damaged.allowsHistory)
+
+        // Round-trips when enabled and maps setting key for browser_repl.
+        let enabled = MCPSettings(allowsScripts: false, allowsHistory: false, allowsRepl: true)
+        #expect(MCPSettings.decode(enabled.encoded()) == enabled)
+        let encodedObj = try #require(try JSONSerialization.jsonObject(with: enabled.encoded()) as? [String: Any])
+        #expect(encodedObj["allowsRepl"] as? Bool == true)
+        #expect(!enabled.disabledTools.contains("browser_repl"))
+        #expect(MCPSettings().disabledTools.contains("browser_repl"))
+        #expect(MCPSettings.setting(forDisabledTool: "browser_repl") == "allowsRepl")
+
+        // Non-persisted runtime override pattern: effective flag can be enabled in memory while saved settings stay false.
+        var persisted = MCPSettings(allowsScripts: false, allowsHistory: false, allowsRepl: false)
+        let allowsReplForRun = true
+        let effectiveAllowsRepl = persisted.allowsRepl || allowsReplForRun
+        #expect(effectiveAllowsRepl)
+        persisted.allowsScripts = true // unrelated setting save
+        let reloaded = MCPSettings.decode(persisted.encoded())
+        #expect(reloaded.allowsScripts && !reloaded.allowsRepl)
     }
 }

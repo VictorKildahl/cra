@@ -10,6 +10,7 @@
     }
   ],
   "allowsHistory" : true,
+  "allowsRepl" : false,
   "allowsScripts" : false,
   "approvesAgents" : false,
   "lingerSeconds" : 30,

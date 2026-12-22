@@ -164,6 +164,19 @@ struct KeyChordTests {
     }
 
     /// Arc's Shortcuts list shows Developer Tools F12 and Reveal Current Tab ⌃⎵.
+    @Test func menuEquivalentsUseTheSameKeysAndModifiersAsRecordings() {
+        let shifted = Self.command | Self.shift
+        let plus = KeyChord(key: "=", modifiers: shifted)
+        #expect(plus.matchesMenuEquivalent("+", modifiers: shifted))
+        #expect(!plus.matchesMenuEquivalent("=", modifiers: Self.command))
+        #expect(!plus.matchesMenuEquivalent("", modifiers: shifted))
+        #expect(KeyChord(key: "s", modifiers: shifted).matchesMenuEquivalent("S", modifiers: Self.command))
+        let arrow = KeyChord(key: KeyChord.left, modifiers: Self.command)
+        let keypadAndFunction: UInt = (1 << 21) | (1 << 23)
+        #expect(arrow.matchesMenuEquivalent(KeyChord.left, modifiers: Self.command | keypadAndFunction))
+        #expect(!arrow.matchesMenuEquivalent(KeyChord.left, modifiers: shifted | keypadAndFunction))
+    }
+
     @Test func showsFunctionKeysAndSpace() {
         #expect(KeyChord(key: KeyChord.f12, modifiers: 0).display == "F12")
         #expect(KeyChord(key: KeyChord.space, modifiers: KeyChord.Modifiers.control.rawValue).display == "⌃⎵")

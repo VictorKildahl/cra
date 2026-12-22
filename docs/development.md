@@ -259,6 +259,7 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
   were fitted to them, the same way, without failing.
 - `scripts/test-filter-group-card.sh`: opens and closes a filter group using its accessibility button and checks the visible rows and selected count. The harness accepts the standard coverage flags.
 - `scripts/test-mcp-agent-row.sh`: hosts `AnsweredAgentRow` in AppKit and checks **Forget**, **Copy Path**, **Show in Finder**, and legacy `team:` fallback without a path. Runs from `scripts/test.sh` and accepts `CRA_TEST_SWIFTC_FLAGS` and `CRA_TEST_KEEP`.
+- `scripts/test-mcp-repl-host.sh`: runs the real `CraPluginHost --mcp-repl` sandboxed JavaScriptCore helper through `MCPReplProcess`, checking sandbox deny-default isolation, `WebAssembly` removal, parent-death watchdog exit, plain-JSON `state` validation, `cra.<tool>`/`cra.callRaw`/`cra.sleep`/`cra.help`, unawaited-call and unsettled-promise errors, and IPC byte/depth/footprint limits. Runs from `scripts/test.sh` and accepts `CRA_TEST_SWIFTC_FLAGS` and `CRA_TEST_KEEP`.
 - `scripts/test-agent-cursor.sh`: the agent's cursor (`AgentCursor`) over an off-screen AppKit window: a cursor the window drops as it hides it still takes its panel out of the window when the fade ends (#2213). Runs from `scripts/test.sh` and accepts `CRA_TEST_SWIFTC_FLAGS` and `CRA_TEST_KEEP`.
 - `scripts/test-mcp-peer.sh`: inspects real Unix-socket peers through `MCPPeer` (invalid fd, own-binary bridge, cache hit, shell chain with `exec -a codex`, non-bridge `/usr/bin/python3` direct socket client, orphan bridge reparented to PID 1, and reaped client with a dead audit token). Runs from `scripts/test.sh` and accepts `CRA_TEST_SWIFTC_FLAGS` and `CRA_TEST_KEEP`.
 - `scripts/test-dns-provider-menu.sh`: hosts the DNS over HTTPS popup in AppKit and checks
@@ -331,9 +332,11 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
   the bundled GitHub, GitLab and Jira providers in `resources/live-folder-plugins`, through
   `LiveFolderPluginProcess` with made-up session responses: permissions, timeouts, and each
   provider's parsing and sign-in cases (`Tests/LiveFolderProviderTests.swift`).
-- `scripts/test-key-bindings.sh`: `KeyBindingRegistry`'s command list on a `keybindings.json` of its
-  own: the live folder plugins' commands after New Folder, and shortcuts kept through a synced file,
-  a reset and Reset All.
+- `scripts/test-key-bindings.sh` checks the plugin commands, tab shortcuts, conflicts, sync
+  and resets on its own `keybindings.json`. The `pinned-tab-shortcut` scenario switches between
+  a favorite and a pin across spaces, verifies the page keeps its state and checks that
+  unpinning gives the keys back to the page. It also types ⌃A in a page input, the sidebar
+  rename field and the command bar before using the same keys to switch tabs outside a field.
 - `scripts/test-sidebar-creation-menu.sh`: the sidebar + menu's real window and view off screen:
   rows and keys, clicks on enabled and disabled rows, Arc's open and close timings, and the +
   turning into an × on its spring.

@@ -1,0 +1,24 @@
+# The filter lists' xml-prune: Prime Video puts its ads in the stream's own manifest, a Period of its own the player
+# plays first, so no network or element rule reaches them. uBlock filters' rule takes that Period, and the timings it
+# set, out of the manifest a page fetches or loads by XHR, and leaves a manifest without an ad alone.
+port 47136
+arg --host-resolver-rules=MAP stream.example 127.0.0.1
+pace 0.5
+budget rss=900 stalls50=30
+
+cra://open?url=http://stream.example:47136/stream-player.html?n=stream
+expect-log loaded stream\.example \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'before:'+fetched+','+xhred+','+plain"}
+expect-log Cra cdp Runtime.evaluate .*"value":"before:ad\+show/duration/start,ad\+show/duration/start,show/duration/start"
+
+cra://debug?blockLists=http://127.0.0.1:47136/blocklist-xml-prune.txt
+expect-log block lists: [0-9]+ domains, 1 added list.*, 1 scriptlets
+expect-log filter page scripts: scriptlets on
+cra://debug?cdp=Page.reload&params={}
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'after:'+fetched+','+xhred+','+plain"}
+expect-log Cra cdp Runtime.evaluate .*"value":"after:show/noduration/nostart,show/noduration/nostart,show/duration/start"
+
+cra://debug?blockLists=none
+expect-log block lists: [0-9]+ domains, 0 added lists

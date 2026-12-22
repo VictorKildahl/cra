@@ -78,7 +78,7 @@ extension AppDelegate {
             return true
         }
         // commandBarPlace=<label> (#2006): "command bar place <label>: top <d> below the window's top, <d> above its middle,
-        // height <h>", the open bar's panel in its window; "closed" while it isn't open.
+        // height <h>; …", the open bar's panel in its window and on the focused pane; "closed" while it isn't open.
         if let label = dict["commandBarPlace"] {
             CraLog.note("command bar place \(label): \(main.debugCommandBarPlace)")
             return true
@@ -195,6 +195,18 @@ extension AppDelegate {
         // iconPicker=<label>: whether an icon picker is on screen (a space's, a split's, a tab's or a folder's) and
         // what its search field shows, or "closed" (Esc closes it, IconPickerEscape).
         if let label = dict["iconPicker"] { CraLog.note("icon picker \(label): \(IconPickerEscapeView.readout)"); return true }
+        // emojiPicker=<label>: what the Emoji tab's search found (its text, how many, the first), or "closed".
+        if let label = dict["emojiPicker"] { CraLog.note("emoji picker \(label): \(SpaceIconPicker.emojiReadout ?? "closed")"); return true }
+        // emojiTones=<label>[&click=<emoji>]: a click on an emoji of the picker's grid or its open skin tones, then the
+        // tones open (or "none", or "closed" with no picker) and the open space's emoji.
+        if let label = dict["emojiTones"] {
+            if let emoji = dict["click"] { SpaceIconPicker.debugClick?(emoji) }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(700))
+                CraLog.note("emoji tones \(label): \(SpaceIconPicker.tonesReadout) space=\(main.focusedSpace.emoji)")
+            }
+            return true
+        }
         // symbolPicker=<label>: the Icon tab's grid while it is on screen (scope, search text, how many symbols,
         // the first one), or "closed", then the open space's symbol.
         if let label = dict["symbolPicker"] {
