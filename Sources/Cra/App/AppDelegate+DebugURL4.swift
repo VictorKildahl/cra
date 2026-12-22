@@ -861,6 +861,12 @@ extension AppDelegate {
             CraLog.note("peek controls \(label): " + (peek?.controls?.tonesReadout() ?? "no Peek"))
             return true
         }
+        // peekButtons=<label>: "peek buttons <label>: close,expand", the buttons beside the front window's Peek, top first.
+        if let label = dict["peekButtons"] {
+            let peek = littleWindows.first { $0.isPeek && !$0.isParked && $0.peekParent === main }
+            CraLog.note("peek buttons \(label): " + (peek?.controls?.debugControls.map(\.rawValue).joined(separator: ",") ?? "no Peek"))
+            return true
+        }
         if let label = dict["peekClose"] {
             guard let peek = littleWindows.first(where: { $0.isPeek && !$0.isParked && $0.peekParent === main }) else {
                 CraLog.note("peek close \(label): no Peek"); return true
