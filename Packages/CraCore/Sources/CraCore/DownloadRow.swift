@@ -31,9 +31,9 @@ public enum DownloadRow {
             }
             return s
         // Arc 1.172's "Subtitle copy for a paused download".
-        case .paused: return "Paused"
-        case .failed: return "Failed to Download"
-        case .cancelled: return host.flatMap(site(ofHost:)).map { "Cancelled · from " + $0 } ?? "Cancelled"
+        case .paused: return L10n.tr("Paused")
+        case .failed: return L10n.tr("Failed to Download")
+        case .cancelled: return host.flatMap(site(ofHost:)).map { L10n.tr("Cancelled · from ") + $0 } ?? L10n.tr("Cancelled")
         // At least a second: a row read just as it finished said "in 0 seconds".
         case let .finished(at): return age.localizedString(fromTimeInterval: -max(1, now.timeIntervalSince(at)))
         }
@@ -42,7 +42,7 @@ public enum DownloadRow {
     /// Arc's progress while a download runs: both sizes in the total's unit, one decimal ("4.7/24.0 MB",
     /// measured on Arc 1.174.3 with a 24 MB file at 2 MB/s; Cra keeps English decimals).
     public static func progress(_ received: Int64, of total: Int64) -> String {
-        guard total >= 1000 else { return "\(received)/\(total) bytes" }
+        guard total >= 1000 else { return L10n.tr("\(received)/\(total) bytes") }
         let units = ["KB", "MB", "GB", "TB"]
         var scale = 1000.0, i = 0
         while Double(total) / scale >= 999.95, i < units.count - 1 { scale *= 1000; i += 1 }
@@ -79,7 +79,7 @@ public enum DownloadRow {
     /// `whereFroms`: the file's kMDItemWhereFroms, which Chromium writes and Arc reads: the download's
     /// address, then the page it was on.
     public static func libraryDetail(kind: DownloadMenu.Kind?, whereFroms: [String]) -> String {
-        let name = kind?.name ?? "Download"
+        let name = kind?.name ?? L10n.tr("Download")
         guard let site = whereFroms.lazy.compactMap({ URL(string: $0)?.host }).compactMap(site(ofHost:)).first else { return name }
         return name + " from " + site
     }
@@ -114,11 +114,11 @@ public enum DownloadRow {
     /// Finder's sizes (1000-based: "980 bytes", "12 KB", "3 MB", "1.5 GB"), always in English like the
     /// rest of Cra; ByteCountFormatter follows the system's locale.
     public static func bytes(_ n: Int64) -> String {
-        if n < 1000 { return "\(n) bytes" }
+        if n < 1000 { return L10n.tr("\(n) bytes") }
         let units = ["KB", "MB", "GB", "TB"]
         var v = Double(n) / 1000, i = 0
         while v >= 999.95, i < units.count - 1 { v /= 1000; i += 1 }
-        if i == 0 { return "\(Int(v.rounded())) KB" }
+        if i == 0 { return L10n.tr("\(Int(v.rounded())) KB") }
         let r = (v * 10).rounded() / 10
         return (r == r.rounded() ? "\(Int(r))" : String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), r)) + " " + units[i]
     }

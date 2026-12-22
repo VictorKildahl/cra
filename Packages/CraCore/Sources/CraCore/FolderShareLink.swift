@@ -51,7 +51,7 @@ public enum FolderShareLink {
     /// subfolder (or tab group) as a folder of its own. Only web pages go in (cra://, file:// and
     /// the like mean nothing to someone else), and a subfolder with none is left out.
     public static func folder(_ item: SidebarItem, children: (UUID) -> [SidebarItem]) -> Folder {
-        Folder(title: clip(item.title ?? "") ?? "Folder", items: nodes(under: item.id, children: children))
+        Folder(title: clip(item.title ?? "") ?? L10n.tr("Folder"), items: nodes(under: item.id, children: children))
     }
 
     private static func nodes(under id: UUID, children: (UUID) -> [SidebarItem]) -> [Node] {
@@ -59,7 +59,7 @@ public enum FolderShareLink {
             if child.isSplit { return nodes(under: child.id, children: children) }
             if child.isFolder {
                 let inner = nodes(under: child.id, children: children)
-                return inner.isEmpty ? [] : [.folder(title: clip(child.title ?? "") ?? "Folder", items: inner)]
+                return inner.isEmpty ? [] : [.folder(title: clip(child.title ?? "") ?? L10n.tr("Folder"), items: inner)]
             }
             guard let tab = child.tab, let url = webURL(tab.liveItemURL ?? (tab.savedURL.isEmpty ? tab.url : tab.savedURL)) else { return [] }
             return [.link(title: title(of: child, tab: tab, url: url), url: url)]
@@ -84,12 +84,12 @@ public enum FolderShareLink {
         let nodes: [Node] = items.compactMap { item in
             if item.isFolder {
                 let inner = nodes(under: item.id, children: children)
-                return inner.isEmpty ? nil : .folder(title: clip(item.title ?? "") ?? "Folder", items: inner)
+                return inner.isEmpty ? nil : .folder(title: clip(item.title ?? "") ?? L10n.tr("Folder"), items: inner)
             }
             guard let tab = item.tab, let url = webURL(CleanURL.withoutTrackers(tab.liveItemURL ?? tab.url)) else { return nil }
             return .link(title: clip(item.displayTitle) ?? URL(string: url)?.host ?? url, url: url)
         }
-        return Folder(title: "\(nodes.count) Items", items: nodes)
+        return Folder(title: L10n.tr("\(nodes.count) Items"), items: nodes)
     }
 
     // MARK: The link
@@ -114,14 +114,14 @@ public enum FolderShareLink {
               let json = try? (data as NSData).decompressed(using: .zlib) as Data,
               let wire = try? JSONDecoder().decode(Wire.self, from: json), wire.v == version
         else { return nil }
-        let folder = Folder(title: clip(wire.t) ?? "Folder", items: (wire.i ?? []).compactMap(node))
+        let folder = Folder(title: clip(wire.t) ?? L10n.tr("Folder"), items: (wire.i ?? []).compactMap(node))
         return folder.linkCount > 0 ? folder : nil
     }
 
     private static func node(_ wire: Wire) -> Node? {
         if let items = wire.i {
             let inner = items.compactMap(node)
-            return inner.isEmpty ? nil : .folder(title: clip(wire.t) ?? "Folder", items: inner)
+            return inner.isEmpty ? nil : .folder(title: clip(wire.t) ?? L10n.tr("Folder"), items: inner)
         }
         guard let url = wire.u.flatMap(webURL) else { return nil }
         return .link(title: clip(wire.t) ?? URL(string: url)?.host ?? url, url: url)

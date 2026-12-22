@@ -6,7 +6,7 @@ import Testing
 struct IDNDisplayTests {
     /// The report: мысдобройодежды.рф showed as xn--90afbaegsvtbbvj3lm.xn--p1ai in the address bar and the field
     /// it is edited in.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1148"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1148"))
     func aCyrillicDomainReadsInCyrillic() {
         #expect(IDNDisplay.host("xn--90afbaegsvtbbvj3lm.xn--p1ai") == "мысдобройодежды.рф")
         #expect(IDNDisplay.host("xn--d1acpjx3f.xn--p1ai") == "яндекс.рф")
@@ -16,7 +16,7 @@ struct IDNDisplayTests {
     }
 
     /// Where Cra writes an address (the toolbar, the command bar's rows, the ⌘L field) it reads in Cyrillic too.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1148"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1148"))
     func shownAddressesReadInUnicode() {
         #expect(ChromePageAddress.display("https://xn--90afbaegsvtbbvj3lm.xn--p1ai/") == "https://мысдобройодежды.рф/")
         #expect(LittleAddress.host(of: "https://www.xn--90afbaegsvtbbvj3lm.xn--p1ai/a") == "мысдобройодежды.рф")
@@ -26,7 +26,7 @@ struct IDNDisplayTests {
 
     /// The address edited as it reads (in Cyrillic) is still an address, goes to the same host, and on a pinned tab
     /// doesn't count as another site (a new tab).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1148"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1148"))
     func anAddressEditedInCyrillicGoesToTheSameHost() {
         let current = "https://xn--90afbaegsvtbbvj3lm.xn--p1ai/catalog"
         let shown = IDNDisplay.url(current)
@@ -47,7 +47,7 @@ struct IDNDisplayTests {
     }
 
     /// What could pass for another address stays in Punycode, as Chrome's spoof checks keep it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1148"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1148"))
     func spoofsStayInPunycode() {
         // pаypal with a Cyrillic а: two scripts in one label.
         #expect(IDNDisplay.host("xn--pypal-4ve.com") == "xn--pypal-4ve.com")

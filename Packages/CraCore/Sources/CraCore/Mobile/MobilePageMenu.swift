@@ -18,11 +18,11 @@ public enum MobilePageMenu {
 
         public var label: String {
             switch self {
-            case .findOnPage: return "Find on Page"
-            case .summarize: return "Summarize"
-            case .readerMode: return "Reader Mode"
-            case .pin: return "Pin"
-            case .share: return "Share"
+            case .findOnPage: return L10n.tr("Find on Page")
+            case .summarize: return L10n.tr("Summarize")
+            case .readerMode: return L10n.tr("Reader Mode")
+            case .pin: return L10n.tr("Pin")
+            case .share: return L10n.tr("Share")
             }
         }
     }
@@ -32,12 +32,12 @@ public enum MobilePageMenu {
 
         public var label: String {
             switch self {
-            case .displayOptions: return "Display Options"
-            case .translate: return "Translate"
-            case .readerMode: return "Reader Mode"
-            case .pageZoom: return "Page Zoom"
-            case .requestDesktopSite: return "Request Desktop Site"
-            case .siteSettings: return "Site Settings"
+            case .displayOptions: return L10n.tr("Display Options")
+            case .translate: return L10n.tr("Translate")
+            case .readerMode: return L10n.tr("Reader Mode")
+            case .pageZoom: return L10n.tr("Page Zoom")
+            case .requestDesktopSite: return L10n.tr("Request Desktop Site")
+            case .siteSettings: return L10n.tr("Site Settings")
             }
         }
     }
@@ -54,7 +54,7 @@ public enum MobilePageMenu {
 
     /// The Reader Mode tile's label: "Exit Reader Mode" while the page is in Reader, as the row's.
     public static func readerLabel(isReader: Bool) -> String {
-        isReader ? "Exit Reader Mode" : Row.readerMode.label
+        isReader ? L10n.tr("Exit Reader Mode") : Row.readerMode.label
     }
 
     /// Sheet top to the address capsule, and the capsule's and rows' distance from each side.
@@ -189,9 +189,9 @@ public enum MobilePageMenu {
     /// when nothing was blocked.
     public static func scrubbedLabel(_ count: Int) -> (text: String, number: String)? {
         guard count > 0 else { return nil }
-        return ("Cra scrubbed \(count) tracker\(count == 1 ? "" : "s")", "\(count)")
+        return (L10n.tr("Cra scrubbed \(count) tracker\(count == 1 ? "" : "s")"), "\(count)")
     }
 
     /// The footer card's second line: a tap reloads the page without blockers.
-    public static let restoreHint = "Problems? Tap to restore original page"
+    public static let restoreHint = L10n.tr("Problems? Tap to restore original page")
 }

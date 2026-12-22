@@ -202,14 +202,18 @@ class InWindowPanel: NSPanel {
         setShown(place != .out)
     }
 
+    // Shown, the overlay brings its browser window forward, as a child window brought its parent's whole group: ⌘N's window
+    // opens with its ⌘T bar, and it stayed behind a Little Window in front.
     override func orderFront(_ sender: Any?) {
         guard hosted else { return super.orderFront(sender) }
         setShown(true)
+        hostWindow?.orderFront(sender)
     }
 
     override func orderFrontRegardless() {
         guard hosted else { return super.orderFrontRegardless() }
         setShown(true)
+        hostWindow?.orderFrontRegardless()
     }
 
     override func orderOut(_ sender: Any?) {
@@ -220,6 +224,7 @@ class InWindowPanel: NSPanel {
     override func makeKeyAndOrderFront(_ sender: Any?) {
         guard hosted else { return super.makeKeyAndOrderFront(sender) }
         setShown(true)
+        hostWindow?.orderFront(sender)
         makeKey()
     }
 
@@ -387,6 +392,14 @@ extension NSView {
     var inWindowPanels: InWindowPanelRoster { get }
 }
 
+extension NSWindow {
+    /// makeFirstResponder for a field the person asked to edit (a sidebar rename): an overlay drawn in this window that
+    /// has the keys gives them up to it (InWindowPanelRoster.give).
+    @MainActor @discardableResult func makeFirstResponderTakingKeys(_ responder: NSResponder?) -> Bool {
+        (self as? InWindowPanelHosting)?.inWindowPanels.give(responder) ?? makeFirstResponder(responder)
+    }
+}
+
 /// The browser window's side (#1927): which overlays it draws, telling each when it took or lost the keys, and which one a
 /// press or key goes to. Its window calls in from addChildWindow, removeChildWindow, makeFirstResponder, becomeKey,
 /// resignKey and sendEvent.
@@ -439,6 +452,9 @@ extension NSView {
     /// The window's makeFirstResponder (`change` is NSWindow's): an overlay drawn here may keep the keys (`keepsKeys`),
     /// else the window changes its first responder and the overlays hear whether they took or lost the keys.
     func makeFirstResponder(_ responder: NSResponder?, change: (NSResponder?) -> Bool) -> Bool {
+        // A view of an overlay that has closed takes no keys, as a view of a window ordered out took none: the ⌘T bar's
+        // field asks for them a turn after it opens, by when something (a split's new page) can have closed it.
+        if let panel = (responder as? NSView)?.inWindowPanel, panel.hosted, !panel.isVisible { return false }
         if changing == 0, keepsKeys(from: responder) { return true }
         let before = window.firstResponder
         // Whose it was, read now: a field's editor is out of the window once its edit has ended.
@@ -472,6 +488,19 @@ extension NSView {
         syncKeys()
     }
 
+    /// The window's makeFirstResponder for a field the person asked to edit (a rename from a row's menu or a key): an
+    /// overlay with the keys gives them up to it, as to a press outside the overlay, where a view asking by itself (a
+    /// page focusing as it loads) leaves them with the overlay. Before, the command bar filling a split's empty pane
+    /// kept them, and the sidebar's rename field showed the name while every key went to the bar.
+    func give(_ responder: NSResponder?) -> Bool {
+        giving += 1
+        defer { giving -= 1 }
+        return window.makeFirstResponder(responder)
+    }
+
+    /// Inside give: no overlay keeps the keys.
+    private var giving = 0
+
     /// makeFirstResponder, before it: whether an overlay drawn here keeps the keys from `responder`, a view of the window
     /// outside it. A panel with the keys kept them while the browser window's own first responder changed under it (a
     /// page focusing itself as it loads, the page a closing bar focuses): that view becomes where the keys go back to when
@@ -481,7 +510,7 @@ extension NSView {
     /// restarting its edit), and refused, it asks again and again.
     func keepsKeys(from responder: NSResponder?) -> Bool {
         let view = responder as? NSView
-        guard !isEmpty, responder == nil || view?.window === window,
+        guard !isEmpty, giving == 0, responder == nil || view?.window === window,
               let panel = panels.allObjects.first(where: { $0.hosted && $0.isVisible && $0.ownsResponder(window.firstResponder) }),
               !panel.ownsResponder(view) else { return false }
         if let e = Self.debugCurrentEvent ?? NSApp.currentEvent, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(e.type), e.window === window, !panel.owns(e) {
@@ -494,6 +523,19 @@ extension NSView {
             _ = view.becomeFirstResponder()
         }
         return true
+    }
+
+    /// A press in the window that no overlay takes (CraWindow.sendEvent, before the press goes on): the overlay with the keys
+    /// loses them, as the overlay's own window lost them to a press on the browser window, which AppKit made key first.
+    /// Drawn here, only a view that asked for the keys took them, and a press on one that asks for none (a window or space
+    /// with no tab, whose card is an empty page) left the ⌘T bar open, where Arc closes it (#2278).
+    func pressOutside(_ event: NSEvent) {
+        guard !isEmpty, event.type == .leftMouseDown, event.window === window,
+              panels.allObjects.contains(where: { $0.hosted && $0.isVisible && $0.ownsResponder(window.firstResponder) }) else { return }
+        _ = window.makeFirstResponder(nil)
+        // Now, while the press is the current event: the bar closing on it knows the click (CommandBarClosingClick), and
+        // the view under it hears the press after, as it did after the window became key.
+        syncKeys()
     }
 
     /// Tells each overlay drawn here that it took or lost the keys, as its own window told its delegate when it was key.
@@ -512,7 +554,7 @@ extension NSView {
         guard !isEmpty else { return nil }
         switch event.type {
         case .keyDown, .keyUp, .flagsChanged:
-            return panels.allObjects.first { $0.hosted && $0.ownsResponder(window.firstResponder) }
+            return panels.allObjects.first { $0.hosted && $0.isVisible && $0.ownsResponder(window.firstResponder) }
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             guard let frameView = window.contentView?.superview else { return nil }
             return frameView.hitTest(event.locationInWindow)?.inWindowPanel

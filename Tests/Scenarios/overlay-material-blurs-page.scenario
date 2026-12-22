@@ -1,0 +1,37 @@
+# promise: #2286
+# #2286: the command bar and a folder's preview are drawn in the browser window (the default since 20 Dec 2026, #1927), and
+# their frosted material blurs the page under them, as Arc's command bar does. It blurred what is behind the window, which
+# from inside the browser window is the desktop: the bar took the wallpaper's colour. Failed without the fix:
+# command=behind folder=behind. The sibling overlay-material-own-window keeps behind-window for overlays that are windows.
+port 47143
+budget rss=1200 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=overview","savedTitle":"Fixture overview","timeLastActiveAt":"2026-11-06T09:00:00Z","savedURL":"http://127.0.0.1:47143/page.html?n=overview"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=mock","savedTitle":"Fixture mock","timeLastActiveAt":"2026-11-06T08:30:00Z","savedURL":"http://127.0.0.1:47143/page.html?n=mock"}}}},{"id":"F0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","title":"Reading","children":["E0000000-0000-0000-0000-000000000006","E0000000-0000-0000-0000-000000000008"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=wiki","savedTitle":"Fixture wiki","timeLastActiveAt":"2026-11-06T09:00:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000008","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=news","savedTitle":"Fixture news","timeLastActiveAt":"2026-11-06T08:30:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=loose","savedTitle":"Fixture loose","timeLastActiveAt":"2026-11-06T08:00:00Z"}}}}]}
+wait 3
+cra://debug?selectTab=n=overview
+expect-log n=overview HTTP
+wait 1
+cra://debug?overlayGround=none
+expect-log overlay ground none: command=hidden folder=hidden$
+
+# The ⌘T bar.
+cra://debug?key=t,17,1048576
+wait 1
+cra://debug?overlaysDrawn=bar
+expect-log overlays drawn bar: command=drawn find=hidden folder=hidden
+cra://debug?overlayGround=bar
+expect-log overlay ground bar: command=within folder=hidden$
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?overlayGround=bar-closed
+expect-log overlay ground bar-closed: command=hidden folder=hidden$
+
+# A folder's preview.
+cra://debug?folderPreview=F0000000-0000-0000-0000-000000000001
+wait 1
+cra://debug?overlaysDrawn=folder
+expect-log overlays drawn folder: command=hidden find=hidden folder=drawn
+cra://debug?overlayGround=folder
+expect-log overlay ground folder: command=hidden folder=within$
+cra://debug?key=%1B,53,0&target=folderPreview
+wait 1

@@ -1,4 +1,5 @@
 import UIKit
+import CraCore
 
 /// Voice search on screen, as Arc Search draws it: the page dimmed and blurred, a glow of blue,
 /// purple and pink rising from the bottom, a white smiley, "Hi! How can I help?" until words
@@ -24,7 +25,7 @@ final class VoiceOverlayView: UIView {
         face.lineCap = .round
         layer.addSublayer(face)
 
-        greeting.text = "Hi! How can I help?"
+        greeting.text = L10n.tr("Hi! How can I help?")
         greeting.font = .systemFont(ofSize: 22, weight: .semibold)
         greeting.textColor = .white
         greeting.textAlignment = .center

@@ -7,7 +7,7 @@ struct MobileLoadFailureTests {
     /// GitHub #568: App Transport Security refused every http:// page (-1022) and only certificate
     /// errors said anything, so the tab stayed a blank white page. A failure the network reports
     /// now puts up a page that says so.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/568"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/568"))
     func aNetworkFailureShowsAnErrorPage() {
         for code in [NSURLErrorAppTransportSecurityRequiresSecureConnection, NSURLErrorCannotFindHost,
                      NSURLErrorCannotConnectToHost, NSURLErrorNotConnectedToInternet, NSURLErrorTimedOut] {
@@ -15,7 +15,7 @@ struct MobileLoadFailureTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/568"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/568"))
     func aCertificateFailureStillAsksAndAStoppedLoadSaysNothing() {
         for code in [NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasBadDate,
                      NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorServerCertificateNotYetValid,
@@ -32,7 +32,7 @@ struct MobileLoadFailureTests {
     /// network's own failures got the page. WebKit's codes are in its source,
     /// Source/WebKit/Shared/API/APIError.h, all in WebKitErrorDomain on Apple platforms
     /// (Source/WebKit/Shared/WebErrors.cpp makes them).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/568"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/568"))
     func aLoadWebKitRefusesShowsTheErrorPage() {
         let refusals = [
             100, // CannotShowMIMEType
@@ -52,7 +52,7 @@ struct MobileLoadFailureTests {
 
     /// Loads stopped on purpose, or taken over by something else, still say nothing: the tab shows
     /// what took the load over.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/568"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/568"))
     func aLoadSomethingElseTookOverSaysNothing() {
         #expect(MobileLoadFailure.answer(domain: NSURLErrorDomain, code: NSURLErrorCancelled) == .nothing)
         // FrameLoadInterruptedByPolicyChange: a download, or a link another app opened (seen for a
@@ -76,7 +76,7 @@ struct MobileLoadFailureTests {
     /// http://127.0.0.1:1/, http://127.0.0.1:6000/, https://127.0.0.1:5061/ and
     /// http://0.0.0.0:18799/), so no failure ever reached the tab. WebKit changed that in June 2026
     /// (bug 317357) to fail with 103; until every iPhone has it, that blank is the same refusal.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/568"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/568"))
     func aRefusedAddressAnsweredWithABlankPageIsARefusal() {
         for address in ["http://127.0.0.1:1/", "http://127.0.0.1:6000/", "https://127.0.0.1:5061/", "http://0.0.0.0:18799/",
                         "http://example.com:25/mail", "http://[::]:8080/", "http://example.com:10080"] {
@@ -122,7 +122,7 @@ struct MobileLoadFailureTests {
     /// A main-frame load to such an address now gets the error page before WebKit tries it, so the
     /// blank is never in the history. Going back or forward to it is left to WebKit (the page
     /// may come from its cache), with the blank-page answer behind it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/568"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/568"))
     func aRefusedAddressIsAnsweredBeforeWebKitLoadsIt() {
         for address in ["http://127.0.0.1:1/", "http://0.0.0.0:18799/", "https://127.0.0.1:5061/"] {
             #expect(MobileLoadFailure.answersBeforeLoading(address, isMainFrame: true, isBackForward: false), "\(address)")
@@ -137,7 +137,7 @@ struct MobileLoadFailureTests {
 
     /// The page names the host and the system's reason, as Cra for Mac's WebKit tabs do, and
     /// escapes both.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/568"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/568"))
     func theErrorPageNamesTheHostAndTheReason() {
         let page = MobileLoadFailure.page(host: "example.com", message: "Could not connect to the server.")
         #expect(page.contains("<h1>This page couldn’t load</h1>"))

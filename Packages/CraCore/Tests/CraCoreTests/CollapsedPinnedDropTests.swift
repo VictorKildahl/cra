@@ -3,7 +3,7 @@ import Testing
 
 /// With a space's pinned tabs collapsed into its name, a Today tab dragged onto the name pins (#1014).
 struct CollapsedPinnedDropTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1014"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1014"))
     func aTodayTabDraggedOntoTheCollapsedNamePins() {
         #expect(CollapsedPinnedDrop.accepts(pinnedCollapsed: true, blankWindow: false, dragged: .today, sameSpace: true))
         // Expanded, the pinned section is in the list and takes the drop itself: the name doesn't.
@@ -18,7 +18,7 @@ struct CollapsedPinnedDropTests {
     }
 
     /// Picked tabs go in together, in sidebar order; two panes of one split pin that split once.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1014"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1014"))
     func picksPinOnceEachInOrder() {
         #expect(CollapsedPinnedDrop.rows(["a", "split", "split", "b"]) == ["a", "split", "b"])
         #expect(CollapsedPinnedDrop.rows([String]()) == [])

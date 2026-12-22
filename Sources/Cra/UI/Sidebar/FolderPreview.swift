@@ -538,7 +538,7 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(listScrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         addSubview(scroll)
         // Arc: "No tabs matching that search 🤔", wrapping the emoji onto a second line.
-        empty.stringValue = "No tabs matching that search 🤔"
+        empty.stringValue = L10n.tr("No tabs matching that search 🤔")
         empty.font = .systemFont(ofSize: 13)
         empty.textColor = FolderPreviewColors.secondary
         empty.alignment = .center
@@ -648,6 +648,15 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
 
     // MARK: Layout
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        // Drawn in the browser window (#1927) the material blurs the page under the preview, not the desktop (#2286).
+        blur.groundForOverlay(self)
+    }
+
+    /// cra://debug?overlayGround (#2286), its folder= part: what the material blurs, "within" the browser window or "behind" it.
+    var debugGround: String { blur.groundReadout }
+
     override func layout() {
         super.layout()
         let w = bounds.width
@@ -724,14 +733,14 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
         let m = NSMenu()
         m.autoenablesItems = false
         c.extended = true
-        MenuItems.add(m, action: "copyURL", title: "Copy Link") {
+        MenuItems.add(m, action: "copyURL", title: L10n.tr("Copy Link")) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(CleanURL.withoutTrackers(item.url), forType: .string)
         }
-        MenuItems.add(m, "Open in Split View") { c.openInSplitView(item.id) }
-        MenuItems.add(m, action: "duplicateTab", title: "Duplicate") { c.duplicate(item.id) }
+        MenuItems.add(m, L10n.tr("Open in Split View")) { c.openInSplitView(item.id) }
+        MenuItems.add(m, action: "duplicateTab", title: L10n.tr("Duplicate")) { c.duplicate(item.id) }
         m.addItem(.separator())
-        MenuItems.add(m, "Archive") { c.archive(item.id) }
+        MenuItems.add(m, L10n.tr("Archive")) { c.archive(item.id) }
         return m
     }
 
@@ -895,7 +904,7 @@ final class FolderPreviewRowView: NSView {
         item = nil
         favicon.isHidden = true
         plus.isHidden = false
-        title.stringValue = "New Tab"
+        title.stringValue = L10n.tr("New Tab")
         toolTip = nil
         age.stringValue = ""
         age.isHidden = true

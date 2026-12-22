@@ -7,7 +7,7 @@ import Foundation
 public enum ProfileSyncNote {
     /// The line in three runs, the middle one bold, as Arc sets "not synced".
     public static func runs(syncOn: Bool) -> (lead: String, bold: String, tail: String) {
-        syncOn ? ("Profiles ", "sync", " to your other Macs, not their logins or history.")
-               : ("Profiles are ", "not synced", " between computers.")
+        syncOn ? (L10n.tr("Profiles "), "sync", " to your other Macs, not their logins or history.")
+               : (L10n.tr("Profiles are "), "not synced", " between computers.")
     }
 }

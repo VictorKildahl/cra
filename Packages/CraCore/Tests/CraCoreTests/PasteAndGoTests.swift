@@ -3,7 +3,7 @@ import Testing
 
 /// ⌥⌘V opens the clipboard as a new tab, or pastes while you type (#610).
 struct PasteAndGoTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/610"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/610"))
     func opensTheClipboardUnlessTyping() {
         #expect(PasteAndGo.outcome(typing: false, clipboard: "https://example.com/a") == .open("https://example.com/a"))
         #expect(PasteAndGo.outcome(typing: false, clipboard: "  best pizza\n in town ") == .open("best pizza in town"))
@@ -20,7 +20,7 @@ struct PasteAndGoTests {
     /// A page's own text field gets ⌥⌘V first, as in Chrome: Google Sheets' Paste format only is ⌥⌘V, and Cra took
     /// the key before the page and pasted the whole cell (#1217). A page that leaves the key hands it back, and Cra
     /// pastes there. Cra's own fields and a page without a field keep Paste and Go first.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1217"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1217"))
     func aPagesTextFieldGetsTheKeyFirst() {
         #expect(!PasteAndGo.takesBeforePage(.preferCra, pageFieldHasKeys: true))
         #expect(PasteAndGo.takesBeforePage(.preferCra, pageFieldHasKeys: false))

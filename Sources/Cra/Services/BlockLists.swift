@@ -1,3 +1,4 @@
+import CraCore
 import CraEngine
 import Foundation
 import Observation
@@ -45,6 +46,8 @@ final class BlockLists {
     @ObservationIgnored private var started = false
 
     @ObservationIgnored private var loaded = false
+
+    @ObservationIgnored private var loadingKept: Set<String> = []
 
     private(set) var networkFailure: String?
 
@@ -194,14 +197,14 @@ extension BlockLists {
             addresses = new
             youTubeSources = wantedYouTubeSources()
             popupSources = wantedPopupSources()
-            // All of Standard's lists, whether or not the built-in lists are on yet: kept copies cost nothing.
-            let standard = (Self.youTubeSourceOverride ?? StandardYouTubeRules.sources) + (Self.popupSourceOverride ?? StandardPopupRules.sources)
-            let reading = new + standard.filter { !new.contains($0) }
+            let reading = fetchedAddresses
+            loadingKept.formUnion(reading)
             queue.async {
                 let kept = reading.compactMap { address in
                     (try? String(contentsOf: Self.cacheURL(address), encoding: .utf8)).flatMap(CachedBlocklist.init(text:))
                 }
                 DispatchQueue.main.async { [self] in
+                    loadingKept.subtract(reading)
                     loaded = true
                     for list in kept where fetchedAddresses.contains(list.url) { cached[list.url] = list }
                     publish()
@@ -257,8 +260,28 @@ extension BlockLists {
             failures[address] = nil
             queue.async { try? FileManager.default.removeItem(at: Self.cacheURL(address)) }
         }
-        guard loaded else { return }
-        added.filter { cached[$0] == nil }.forEach { fetch($0) }
+        let missing = added.filter { cached[$0] == nil && !loadingKept.contains($0) }
+        guard !missing.isEmpty else { return }
+        let atLaunch = !loaded
+        loadingKept.formUnion(missing)
+        queue.async {
+            let kept = missing.compactMap { address in
+                (try? String(contentsOf: Self.cacheURL(address), encoding: .utf8)).flatMap(CachedBlocklist.init(text:))
+            }
+            DispatchQueue.main.async { [self] in
+                loadingKept.subtract(missing)
+                var changed = false
+                for list in kept where fetchedAddresses.contains(list.url) && cached[list.url] == nil {
+                    cached[list.url] = list
+                    changed = true
+                }
+                if changed { publish() }
+                guard loaded else { return }
+                let active = missing.filter { fetchedAddresses.contains($0) }
+                CustomBlocklist.due(active, fetched: cached.filter { $0.value.hasNetworkSource }.mapValues(\.fetched),
+                                    now: clock.now, atLaunch: atLaunch).forEach { fetch($0) }
+            }
+        }
     }
 
     /// A fetched list's rules, as it applies on this engine; nil without a copy yet.
@@ -273,7 +296,8 @@ extension BlockLists {
 
     /// Fetches the lists that are old, or that have no copy yet.
     private func refreshDue(atLaunch: Bool) {
-        CustomBlocklist.due(fetchedAddresses, fetched: cached.filter { $0.value.hasNetworkSource }.mapValues(\.fetched), now: clock.now, atLaunch: atLaunch).forEach { fetch($0) }
+        let eligible = fetchedAddresses.filter { !loadingKept.contains($0) }
+        CustomBlocklist.due(eligible, fetched: cached.filter { $0.value.hasNetworkSource }.mapValues(\.fetched), now: clock.now, atLaunch: atLaunch).forEach { fetch($0) }
     }
 
     /// Fetches (or reads) one list now. A failure keeps the copy it had.
@@ -367,16 +391,16 @@ extension BlockLists {
                                             rules: useNetwork ? DesktopNetworkRules.compile(domains: hosts, lines: lines) : [])
             // WebKit pages get the same network rules as content-blocker lists (WebKitContentBlocking). Chromium's
             // limit of 30,000 isn't WebKit's, so they get the whole selection.
-            let webKitLists = WebKitContentRules.build(from: useNetwork ? candidate.rules : DesktopNetworkRules.compile(
-                domains: lines.isEmpty ? candidate.domains : CustomBlocklist.merged([base] + sources.map(\.plainDomains)), lines: lines))
+            let webKitRules = useNetwork ? candidate.rules : DesktopNetworkRules.compile(
+                domains: lines.isEmpty ? candidate.domains : CustomBlocklist.merged([base] + sources.map(\.plainDomains)), lines: lines)
             var active = candidate
             var notice: String?
             let count = candidate.rules.count
             if count > DesktopNetworkRules.dynamicRuleLimit {
                 let prior = (try? Data(contentsOf: Self.acceptedURL)).flatMap { try? JSONDecoder().decode(AcceptedFilters.self, from: $0) }
                 active = prior ?? AcceptedFilters(domains: base, hiding: [], rules: [])
-                let kept = prior == nil ? "Only the selected built-in lists are active." : "Your previous filters remain active."
-                notice = "Selection needs \(count) network rules. Chromium allows \(DesktopNetworkRules.dynamicRuleLimit). " + kept
+                let kept = prior == nil ? L10n.tr("Only the selected built-in lists are active.") : L10n.tr("Your previous filters remain active.")
+                notice = L10n.tr("Selection needs \(count) network rules. Chromium allows \(DesktopNetworkRules.dynamicRuleLimit).") + " " + kept
             }
             let limitNotice = notice
             let personalRules = BlockListCount(user, networkRules: useNetwork).applied
@@ -415,7 +439,7 @@ extension BlockLists {
                 popups = popupFilters
                 styles.removeAllObjects()
                 FilterPageScripts.install(table: scriptletTable)
-                WebKitContentBlocking.shared.set(webKitLists.lists, rules: webKitLists.rules)
+                WebKitContentBlocking.shared.set(networkRules: webKitRules)
                 hidingChanged?()
             }
             let rules = active.rules
@@ -450,7 +474,7 @@ extension BlockLists {
                     Self.setNativeDomains(domains)
                     Self.chromiumOwnsDomains = false
                     DispatchQueue.main.async { [self] in
-                        if publishedKey == key { networkFailure = "Couldn’t save the network filters on this Mac." }
+                        if publishedKey == key { networkFailure = L10n.tr("Couldn’t save the network filters on this Mac.") }
                     }
                 }
             }
@@ -507,7 +531,7 @@ extension BlockLists {
                 Self.setNativeDomains(fallback)
                 Self.chromiumOwnsDomains = false
             }
-            networkFailure = "Chromium couldn’t apply these network filters. The domain blocker is active. Try fewer lists and update again."
+            networkFailure = L10n.tr("Chromium couldn’t apply these network filters. The domain blocker is active. Try fewer lists and update again.")
         }
     }
 
@@ -573,11 +597,11 @@ enum BlockListError: Error {
 
     var message: String {
         switch self {
-        case .network: return "Couldn’t reach the list. Cra tries again later."
-        case .status(let code): return "The server answered \(code). Cra tries again later."
-        case .unreadable: return "Cra couldn’t read the file."
-        case .tooBig: return "The list is bigger than 64 MB."
-        case .noDomains: return "Cra found no supported domain, network or element-hiding rules in this list."
+        case .network: return L10n.tr("Couldn’t reach the list. Cra tries again later.")
+        case .status(let code): return L10n.tr("The server answered \(code). Cra tries again later.")
+        case .unreadable: return L10n.tr("Cra couldn’t read the file.")
+        case .tooBig: return L10n.tr("The list is bigger than 64 MB.")
+        case .noDomains: return L10n.tr("Cra found no supported domain, network or element-hiding rules in this list.")
         }
     }
 }

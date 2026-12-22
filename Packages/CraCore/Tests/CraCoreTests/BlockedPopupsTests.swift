@@ -7,7 +7,7 @@ import Testing
 struct BlockedPopupsTests {
     /// Open All on crabrowser.app/folder: one click may open one tab, Chromium blocks the other
     /// three, and every one of them can be opened from the button.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/357"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/357"))
     func blockedPopupsWaitToBeOpened() {
         var popups = BlockedPopups()
         #expect(popups.waiting.isEmpty)
@@ -26,7 +26,7 @@ struct BlockedPopupsTests {
     }
 
     /// The page navigated: Chromium clears its list, and a later block starts the button again.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/357"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/357"))
     func navigationClearsTheList() {
         var popups = BlockedPopups()
         popups.update(ids: [0, 1], urls: ["https://a.example/", "https://b.example/"])
@@ -40,7 +40,7 @@ struct BlockedPopupsTests {
 
     /// The folder page asks for every tab on the first click, then opens the next one per click: a
     /// tab it opened itself goes off the button, and an address asked for twice is listed once.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/357"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/357"))
     func pageOpeningATabTakesItOffTheList() {
         var popups = BlockedPopups()
         popups.update(ids: [0, 1, 2], urls: ["https://b.example/", "https://c.example/", "https://d.example/"])

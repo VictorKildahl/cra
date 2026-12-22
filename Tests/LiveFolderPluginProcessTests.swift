@@ -4,6 +4,7 @@ import Foundation
 struct LiveFolderPluginProcessTests {
     static func main() throws {
         let executable = URL(fileURLWithPath: CommandLine.arguments[1])
+        try QuickActionScriptProcessTests.run(executable: executable)
         let origin = try LiveFolderSessionOrigin("https://example.test")
         func invoke(_ script: String, timeout: TimeInterval = 5,
                     fetch: (LiveFolderPluginRequest) throws -> LiveFolderPluginResponse = { _ in

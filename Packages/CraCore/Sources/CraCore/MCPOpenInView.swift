@@ -15,4 +15,9 @@ public enum MCPOpenInView {
         guard showsWork, !(windowless && clean) else { return Open(windowless: windowless, select: select) }
         return Open(windowless: false, select: true)
     }
+
+    /// True when the agent asked for a windowless tab and Show what agents do put it in the sidebar instead.
+    public static func redirectedFromWindowless(askedWindowless: Bool, opened: Open) -> Bool {
+        askedWindowless && !opened.windowless
+    }
 }

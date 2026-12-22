@@ -121,7 +121,8 @@ class PullRequestChecksTests(unittest.TestCase):
     def test_changed_scenarios_are_listed_by_name(self):
         out = outputs("Tests/Scenarios/zap-ad-frame.scenario", "Tests/Scenarios/video-watch-on-play.scenario",
                       "Sources/Cra/Services/PageScript.swift", "Tests/Scenarios/README.md")
-        self.assertEqual(out["scenarios"], "zap-ad-frame,video-watch-on-play")
+        # PageScript.swift's row adds its media scenarios after the changed ones, each name once.
+        self.assertEqual(out["scenarios"], "zap-ad-frame,video-watch-on-play,player-island,widevine-in-a-frame")
 
     def test_only_plain_scenario_names_are_listed(self):
         # A name goes on a shell command line in the workflow: nothing but letters, digits, dot, dash and underscore.

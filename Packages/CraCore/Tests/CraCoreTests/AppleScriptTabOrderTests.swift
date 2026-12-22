@@ -13,12 +13,12 @@ import Testing
         AppleScriptTabOrder.window(focused: focused, spaces: ["home", "work", "play"]) { lists[$0] ?? [] }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/428"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/428"))
     func listsEverySpaceOpenSpaceFirst() {
         #expect(Self.order(focused: "work") == ["fav", "work-pinned", "work-today", "home-pinned", "home-today", "play-today"])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/428"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/428"))
     func keepsCommandDigitOrderAndSharedFavoritesOnce() {
         let list = Self.order(focused: "home")
         #expect(Array(list.prefix(3)) == Self.lists["home"])

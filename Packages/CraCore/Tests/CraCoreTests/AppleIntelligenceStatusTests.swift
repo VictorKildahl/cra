@@ -16,7 +16,7 @@ import Testing
     /// macOS 27.3 beta 2 brings Apple Intelligence to Macs in China without giving apps its model:
     /// FoundationModels says the device isn't eligible, and Settings ▸ Max told an Apple silicon
     /// Mac that it needed Apple silicon.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/538"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/538"))
     func appleSiliconMacWithoutTheModelIsNotToldItNeedsAppleSilicon() {
         let status = Status(reason: .deviceNotEligible, hardware: .appleSilicon)
         #expect(status == .notOfferedToApps)

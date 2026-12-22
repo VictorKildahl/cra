@@ -6,7 +6,7 @@ import Foundation
 /// The bar's sliders opened the Site Control Center instead, which in developer mode hangs from the address glyph.
 /// Measured in giladgd's screenshot of Arc 1.17x (points).
 public enum DeveloperExtensionsList {
-    public static let symbol = "puzzlepiece.extension"
+    public static let symbol = "puzzlepiece"
     public static let width: CGFloat = 250
     /// The pill: 8 pt under the top, 16 in, 22 tall, a 14 pt profile glyph 6 pt in, then the name, 7 pt short of its end.
     public static let inset: CGFloat = 16

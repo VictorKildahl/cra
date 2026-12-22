@@ -8,6 +8,6 @@ public enum TabRestoredToast {
     /// The toast's text for a tab put back in the space named `spaceTitle`. A space with no name is
     /// "Space", as Cra calls it elsewhere (FolderMoveTarget).
     public static func text(spaceTitle: String) -> String {
-        "Tab restored to \(spaceTitle.isEmpty ? "Space" : spaceTitle). Click to view."
+        L10n.tr("Tab restored to \(spaceTitle.isEmpty ? "Space" : spaceTitle). Click to view.")
     }
 }

@@ -3,7 +3,7 @@ import Testing
 
 struct SplitRowSeparatorTests {
     /// #1817: Arc's line between a split's panes spans the site icon, rows 12 to 27 of a 40 pt row, as the icon does.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1817"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1817"))
     func theLineIsAsTallAsTheIcons() {
         let f = SplitRowSeparator.frame(rowHeight: 40, iconSize: 16)
         #expect(f.y == 12 && f.height == 16)

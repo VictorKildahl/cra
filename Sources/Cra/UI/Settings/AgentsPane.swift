@@ -24,13 +24,13 @@ struct AgentsPane: View {
                     .offset(x: 2, y: 1)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(on ? "Agents can use Cra" : "Agents can’t use Cra yet").font(.system(size: 17, weight: .semibold))
-                if server.status.hasPrefix("Could not start") {
+                Text(on ? L10n.tr("Agents can use Cra") : L10n.tr("Agents can’t use Cra yet")).font(.system(size: 17, weight: .semibold))
+                if server.status.hasPrefix(L10n.tr("Could not start")) {
                     // The server's own words when it couldn't listen, as the switch row used to show them.
                     Text(server.status).font(.system(size: 12)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text(on ? ((allowed.isEmpty && !server.approvesAgents) ? "Pick your agent below, then ask it to do something in Cra." : "Last tool: \(server.lastTool.isEmpty ? "none yet" : server.lastTool)")
-                            : "Pick your agent below and Cra turns this on.")
+                    Text(on ? ((allowed.isEmpty && !server.approvesAgents) ? L10n.tr("Pick your agent below, then ask it to do something in Cra.") : server.lastTool.isEmpty ? L10n.tr("Last tool: none yet") : L10n.tr("Last tool: \(server.lastTool)"))
+                            : L10n.tr("Pick your agent below and Cra turns this on."))
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                 }
                 AgentProfilesLine(model: AgentProfilesModel(store: store, server: server)).padding(.top, 3)
@@ -43,15 +43,15 @@ struct AgentsPane: View {
                             agentPill { ArtAgentFace(size: 10, rim: nil); Text(name) }
                         }
                         if card.more > 0 {
-                            agentPill { Text("+\(card.more) more").foregroundStyle(.secondary) }
-                                .help("Every agent you answered is listed under Agents that asked.")
+                            agentPill { Text(L10n.tr("+\(card.more) more")).foregroundStyle(.secondary) }
+                                .help(L10n.tr("Every agent you answered is listed under Agents that asked."))
                         }
                     }
                     .padding(.top, 3)
                 }
             }
             Spacer(minLength: 8)
-            Toggle("Allow local agents to control Cra", isOn: Binding(get: { server.enabled }, set: { server.setEnabled($0) }))
+            Toggle(L10n.tr("Allow local agents to control Cra"), isOn: Binding(get: { server.enabled }, set: { server.setEnabled($0) }))
                 .toggleStyle(.switch).labelsHidden().padding(.trailing, 6)
         }
         .padding(16)
@@ -64,7 +64,7 @@ struct AgentsPane: View {
     private var guide: some View {
         HStack {
             Spacer()
-            Button("How agents use Cra") { actions.openURL(AgentsPane.guide) }
+            Button(L10n.tr("How agents use Cra")) { actions.openURL(AgentsPane.guide) }
                 .buttonStyle(.link)
                 .font(.system(size: 11))
         }
@@ -145,7 +145,7 @@ struct AgentsPane: View {
             SettingsFeatureRow("Keep an agent on screen for",
                                detail: "How long the agent’s cursor and face stay after its last step.",
                                picture: { AgentsArt.linger }) {
-                Picker("Keep an agent on screen for", selection: Binding(get: { server.linger }, set: { server.linger = $0 })) {
+                Picker(L10n.tr("Keep an agent on screen for"), selection: Binding(get: { server.linger }, set: { server.linger = $0 })) {
                     ForEach(MCPAgentPresence.Linger.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .labelsHidden().fixedSize().disabled(!on)
@@ -181,7 +181,7 @@ struct AgentsPane: View {
             SettingsFeatureRow("Mark in the sidebar",
                                detail: "How the sidebar marks the tabs an agent works in, besides its face.",
                                picture: { AgentsArt.sidebarMark }) {
-                Picker("Mark in the sidebar", selection: Binding(get: { server.sidebarMark }, set: { server.sidebarMark = $0 })) {
+                Picker(L10n.tr("Mark in the sidebar"), selection: Binding(get: { server.sidebarMark }, set: { server.sidebarMark = $0 })) {
                     ForEach(MCPAgentPresence.SidebarMark.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .labelsHidden().fixedSize().disabled(!on)
@@ -200,11 +200,11 @@ struct AgentsPane: View {
                 }
             }
             SettingsFootnote(server.approvesAgents
-                             ? "Forgetting an agent clears its saved answer."
-                             : "An agent you forget asks again the next time it wants to use Cra.")
+                             ? L10n.tr("Forgetting an agent clears its saved answer.")
+                             : L10n.tr("An agent you forget asks again the next time it wants to use Cra."))
         }
     }
 
     /// The tools agents get and what each may reach (docs/mcp.md).
-    static let guide = "https://github.com/VictorKildahl/cra/blob/main/docs/mcp.md"
+    static let guide = "https://github.com/crabrowser/cra/blob/main/docs/mcp.md"
 }

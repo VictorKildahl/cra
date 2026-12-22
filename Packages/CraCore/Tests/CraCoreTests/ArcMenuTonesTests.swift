@@ -36,7 +36,7 @@ struct ArcMenuTonesTests {
     /// #822: the menu takes the half of the space's palette that matches the Mac's appearance, as Arc 1.174.2 does
     /// (26 Nov 2026: the gold space captured with the Mac in Dark mode, then in Light mode; the reporter's Arc showed it
     /// light). The 9 Nov measurement above ran in Dark mode only, which is where "always dark" came from.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/822")) func inLightModeTheMenuTakesTheLightPalette() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/822")) func inLightModeTheMenuTakesTheLightPalette() {
         // That gold space as Cra builds it from its colour: its shadedDark runs below sRGB in blue (-0.08) as Arc's
         // does, which the hex primaries above round to 0 (#1971: the light subtitle comes from shadedDark).
         let light = ArcMenuTones(theme: SpaceTheme(colors: ["#F8D558", "#A4F454"], intensity: 0.25, noise: 0.35, appearance: "light"),
@@ -56,7 +56,7 @@ struct ArcMenuTonesTests {
     /// matched the gold space it was fitted on and drew a neutral grey on paler spaces (the reporter's pink space: Arc
     /// (213,177,167), Cra (198,196,195)). Values from Victor's Arc 1.178.1 StorableSidebar.json, 18 Dec 2026; the dark
     /// shortcuts were checked live the same day: (125,119,97) gold, (118,119,127) blue.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1971")) func lightShortcutsTakeTheSpacesDarkestShade() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1971")) func lightShortcutsTakeTheSpacesDarkestShade() {
         let blue = ArcMenuTones(shadedDark: RGB(0.1224, 0.1661, 1.0259), shaded: RGB(0.1842, 0.2248, 1.0241),
                                 midTone: RGB(0.5139, 0.5381, 1.0143), tintedLight: RGB(0.9261, 0.9298, 1.0022), dark: false)
         #expect(Self.gap(blue.shortcut, (165, 170, 258)) <= 1, "blue space: \(blue.shortcut)")
@@ -65,7 +65,7 @@ struct ArcMenuTonesTests {
         #expect(Self.gap(gold.shortcut, (198, 187, 145)) <= 1, "gold space: \(gold.shortcut)")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/822")) func inDarkModeTheMenuStaysDarkOnEverySpace() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/822")) func inDarkModeTheMenuStaysDarkOnEverySpace() {
         let grey = ArcMenuTones(theme: SpaceTheme(colors: ["#D1D1D6"], intensity: 0, noise: 0, appearance: "light"), dark: true)
         #expect(max(grey.fill.r, grey.fill.g, grey.fill.b) < 0.12, "dark fill, as in Arc: \(grey.fill)")
         #expect(grey.shortcut.r > grey.fill.r + 0.2, "shortcuts read on the dark fill: \(grey.shortcut)")

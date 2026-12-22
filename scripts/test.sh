@@ -36,13 +36,17 @@ suite "Page recovery and sleep probe" node --test Tests/PageRecoveryTests.js
 suite "Engine security check" python3 Tests/test_engine_security.py
 suite "Web features map" python3 -I scripts/web-features.py
 suite "Settings search index (#1089)" python3 -I scripts/settings-index.py --check
+suite "Translations: stale keys, placeholders, shipped list (#240)" python3 -I scripts/l10n.py check
+suite "Translation checker (#240)" python3 Tests/test_l10n.py
 suite "Web features check" python3 Tests/test_web_features.py
 suite "Harness list" python3 Tests/test_harnesses.py
 suite "CI workflow" python3 Tests/test_ci_workflow.py
 suite "Test runner (scripts/suites.py)" python3 Tests/test_suites.py
+suite "Perf harness sample check" python3 Tests/test_perf_harness.py
 suite "Virtual display wrapper" python3 Tests/test_virtual_display.py
 suite "Discord release post" python3 Tests/test_discord_release.py
 suite "Discord iPhone release post" python3 Tests/test_discord_release_ios.py
+suite "Taking an issue (/take, /drop)" python3 Tests/test_issue_take.py
 suite "Notarize dist (#720)" scripts/test-notarize-dist.sh
 suite "Load paths (#720)" scripts/test-load-paths.sh
 suite "Mach-O files (one file call)" scripts/test-macho-files.sh
@@ -76,12 +80,14 @@ if [ "${1:-}" != core ]; then
   suite "Space pages mask" scripts/test-pager-mask.sh
   suite "Space pager window" scripts/test-space-pager.sh
   suite "Sidebar button repeated presses (crash-sidebar-button-press-loop)" scripts/test-repeat-press.sh
+  suite "Sidebar row layers and jump pill" scripts/test-sidebar-row-layers.sh
   suite "Global shortcut next to Chrome's (crash-global-hotkey-chrome-listener)" scripts/test-global-hotkey.sh
   suite "Extension popup candidate" scripts/test-extension-popup-candidate.sh
   suite "Extension popup window" scripts/test-extension-popup-window.sh
   suite "Peek dismiss panel" scripts/test-peek-dim-panel.sh
   suite "Shiny toast" scripts/test-shiny-toast.sh
   suite "Docked window accessibility" scripts/test-docked-window-accessibility.sh
+  suite "Page host strip (crash-page-host-layout-loop)" scripts/test-page-host-windows.sh
   suite "Exception diagnostics" scripts/test-exception-diagnostics.sh
   suite "Window content grabber" scripts/test-window-content-grabber.sh
   suite "5-Second Previews copy" scripts/test-link-summary-share.sh
@@ -91,6 +97,7 @@ if [ "${1:-}" != core ]; then
   suite "5-Second Previews image transport" scripts/test-link-summary-image.sh
   suite "Capture overlay" scripts/test-capture-overlay.sh
   suite "Dialogs" scripts/test-dialogs.sh
+  suite "Certificate sheet (crash-certificate-sheet-unreadable)" scripts/test-certificate-window.sh
   suite "Sidebar creation menu" scripts/test-sidebar-creation-menu.sh
   suite "Back and Forward history menu" scripts/test-back-forward-menu.sh
   suite "Easel canvas" scripts/test-easel-canvas.sh
@@ -109,6 +116,7 @@ if [ "${1:-}" != core ]; then
   suite "Content blocker" scripts/test-content-blocker.sh
   suite "Safe Browsing launch update (#1444)" scripts/test-safe-browsing-update.sh
   suite "WebKit stores" scripts/test-webkit-stores.sh
+  suite "WebKit content blocking" scripts/test-webkit-content-blocking.sh
   suite "WebKit media presentations" scripts/test-webkit-media.sh
   suite "Update channels" scripts/test-update-channels.sh
   suite "Appcast deltas" scripts/test-appcast-deltas.sh
@@ -126,6 +134,7 @@ if [ "${1:-}" != core ]; then
   suite "Tidy title model" scripts/test-tidy-titles-model.sh
   suite "Tidy group names" scripts/test-tidy-group-names.sh
   suite "Notify Me" scripts/test-page-watch.sh
+  suite "Idle timers and prefs" scripts/test-idle-timers-prefs.sh
   suite "Emoji label" scripts/test-emoji-label.sh
   suite "Resize handle cursor (#994)" scripts/test-resize-handle-cursor.sh
   suite "Theme noise" scripts/test-theme-noise.sh
@@ -141,6 +150,7 @@ if [ "${1:-}" != core ]; then
   suite "MCP peer" scripts/test-mcp-peer.sh
   suite "MCP bridge in an agent's sandbox (crash-mcp-bridge-sandboxed-launch)" scripts/test-mcp-bridge-launch.sh
   suite "MCP agent row" scripts/test-mcp-agent-row.sh
+  suite "Agent cursor leaves with its tab (#2213)" scripts/test-agent-cursor.sh
   suite "Release download" python3 Tests/test_release_download.py
   suite "Sponsors" python3 Tests/test_sponsors.py
   suite "CI retry of jobs no runner took" python3 Tests/test_ci_unstarted_jobs.py

@@ -21,8 +21,8 @@ wait 3
 
 cra://debug?nowPlaying=state&label=island
 expect-log Cra nowPlaying\[island\] media 127\.0\.0\.1 title="Slow Tides" artist="Harbour Lights" pos=[0-9] dur=120 art=32x32
-# The fill is mixed from the space's accent, whose blue has rounded one unit lower (05) since 0.1.70's theme changes.
-expect-log Cra nowPlaying\[island\] card island h=30 open=0 line="Slow Tides.{2}Harbour Lights" art=32x32 fill=#04050[56] times=.* buttons=skipBack/skipAhead
+# The fill is mixed from the space's accent, whose blue has rounded one unit lower (05) since 0.1.70's theme changes. #FBFCFE is the same card in Light Mode, as on GitHub's runners.
+expect-log Cra nowPlaying\[island\] card island h=30 open=0 line="Slow Tides.{2}Harbour Lights" art=32x32 fill=#(04050[56]|FBFCFE) times=.* buttons=skipBack/skipAhead
 
 cra://debug?nowPlaying=skip&seconds=15&label=skip
 wait 1

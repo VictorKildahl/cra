@@ -10,7 +10,7 @@ final class SpacesMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
     init(app: AppDelegate) { self.app = app }
 
     func makeMenu() -> NSMenu {
-        let menu = NSMenu(title: "Spaces")
+        let menu = NSMenu(title: L10n.tr("Spaces"))
         menu.delegate = self
         return menu
     }
@@ -44,7 +44,7 @@ final class SpacesMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
     private func boundItem(_ id: String) -> NSMenuItem {
         guard let action = app.bindings.action(id) else { return NSMenuItem() }
-        let item = NSMenuItem(title: action.name, action: #selector(AppDelegate.menuAction(_:)), keyEquivalent: "")
+        let item = NSMenuItem(title: L10n.lookup(action.name), action: #selector(AppDelegate.menuAction(_:)), keyEquivalent: "")
         item.representedObject = action.id
         item.target = app
         item.showShortcut(of: id)

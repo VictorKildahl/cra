@@ -109,6 +109,8 @@ final class CommandBarView: NSView {
     func deleteSelectedSuggestion() { controller.delete() }
     /// cra://debug?commandBarDelete (#779): the n-th row's ✕ in screen points.
     func debugDeletePoint(_ i: Int) -> NSPoint? { rows.indices.contains(i) ? rows[i].deletePoint : nil }
+    /// cra://debug?commandBarDeleteLook (#2048): row `i`'s ✕ as drawn, hovered or not, or nil when it shows none.
+    func debugDeleteLook(_ i: Int, hover: Bool) -> String? { rows.indices.contains(i) ? rows[i].debugDeleteLook(hover: hover) : nil }
     private let observation = ObservationGate()
     private var attached = false
     /// Arc's address panel from the sidebar (#663): a 45 pt input row, 13 pt type, titles only.
@@ -158,7 +160,7 @@ final class CommandBarView: NSView {
         info.contentTintColor = .secondaryLabelColor
         info.onPress = { [weak controller] in controller?.showNotice() }
         closeTile.image = SidebarSymbols.image("xmark", size: 11, weight: .semibold)
-        closeTile.label = "Close"
+        closeTile.label = L10n.tr("Close")
         closeTile.wantsLayer = true
         closeTile.layer?.cornerRadius = LittleCard.closeRadius
         closeTile.layer?.cornerCurve = .continuous
@@ -179,13 +181,13 @@ final class CommandBarView: NSView {
         keycap.wantsLayer = true
         keycap.layer?.cornerRadius = CommandBarScopeHint.keycapCornerRadius
         keycap.layer?.cornerCurve = .continuous
-        keycapLabel.stringValue = "Tab"
+        keycapLabel.stringValue = L10n.tr("Tab")
         keycap.addSubview(keycapLabel)
         orLabel.stringValue = CommandBarScopeHint.connector
         spaceKeycap.wantsLayer = true
         spaceKeycap.layer?.cornerRadius = CommandBarScopeHint.keycapCornerRadius
         spaceKeycap.layer?.cornerCurve = .continuous
-        spaceKeycapLabel.stringValue = "Space"
+        spaceKeycapLabel.stringValue = L10n.tr("Space")
         spaceKeycap.addSubview(spaceKeycapLabel)
         list.wantsLayer = true
         list.layer?.masksToBounds = true
@@ -234,6 +236,9 @@ final class CommandBarView: NSView {
     var debugGlass: String {
         "glass=\(glass.background?.superview === self ? 1 : 0) material=\(material.isHidden ? "hidden" : "shown")"
     }
+    /// cra://debug?overlayGround (#2286), its command= part: "within" while the material blurs the page under the bar, "behind" while it
+    /// blurs what is behind the bar's window.
+    var debugGround: String { material.groundReadout }
     /// The drawn shortcut hint from the visible label and keycaps (#2048), or "-" when hidden.
     var debugScopeHint: String {
         guard !hint.isHidden, !keycap.isHidden else { return "-" }
@@ -638,6 +643,8 @@ final class CommandBarView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        // Drawn in the browser window (#1927) the material blurs the page under the bar, not the desktop (#2286).
+        material.groundForOverlay(self)
         if let o = keyObserver { NotificationCenter.default.removeObserver(o) }
         keyObserver = barWindow.map { w in
             // The panel is ordered in by makeKeyAndOrderFront, after its layout: the shadow comes with the keys.
@@ -1101,7 +1108,7 @@ final class CommandBarRowView: NSView {
         let isTab = s.tabID != nil
         // "Switch to Tab" was 14 pt semibold, a tab's space too; Arc's is 13 pt medium as a command's shortcut (#1759).
         trailing.font = .systemFont(ofSize: CommandBarType.trailingSize, weight: NSFont.Weight(CommandBarType.trailingWeight))
-        trailing.stringValue = isTab ? space?.title ?? "Switch to Tab" : spaceName == nil ? s.trailing ?? "" : ""
+        trailing.stringValue = isTab ? space?.title ?? L10n.tr("Switch to Tab") : spaceName == nil ? s.trailing ?? "" : ""
         // Arc's "Ask ChatGPT" row has the arrow tile too (#828).
         let arrowed = isTab || s.id == "askChatGPT"
         arrowBox.isHidden = !arrowed
@@ -1113,9 +1120,18 @@ final class CommandBarRowView: NSView {
         deleteTile.isHidden = !(deletable && selected && !isTab)
         // Arc's ✕ is the arrow's tile (the reporter's Arc 1.172 capture: same 24 pt tile, same place, the arrow's
         // unselected look on a hovered row), so on the selected row it takes the arrow's selected look.
-        deleteTile.contentTintColor = highlight.withAlphaComponent(1)
-        deleteTile.layer?.backgroundColor = NSColor.white.cgColor
+        // Drawn as a tab row's ✕ is (#2048, Victor 21 Dec 2026): the bare mark at rest, a soft fill under the pointer.
+        deleteTile.restingTint = CommandBarDeleteTile.Look.mark
+        deleteTile.hoverFill = CommandBarDeleteTile.Look.hoverFill
         needsLayout = true
+    }
+
+    /// cra://debug?commandBarDeleteLook (#2048): the ✕'s look with the pointer on it or not, nil when the row shows none.
+    func debugDeleteLook(hover: Bool) -> String? {
+        guard !isHidden, !deleteTile.isHidden else { return nil }
+        deleteTile.debugHover(hover)
+        deleteTile.layer?.removeAnimation(forKey: "hoverFill")
+        return deleteTile.debugLook
     }
 
     /// cra://debug?commandBarDelete (#779): the ✕'s centre in screen points, nil when the row shows none.
@@ -1209,19 +1225,72 @@ final class CommandBarRowView: NSView {
 final class CommandBarDeleteTile: NSImageView {
     var onPress: () -> Void = {}
 
+    /// The selected row's ✕, drawn as the sidebar draws a tab row's ✕ (#2048): giladgd found the white tile, the arrow
+    /// tile's look, took too much attention for a button Arc never had. At rest the mark alone, white at the row ✕'s
+    /// 0.6 (SidebarTones.rowGlyph); under the pointer a soft white fill comes in over a tab row button's 0.1 s
+    /// (SidebarHoverTiming.tabRowButton) and the mark turns whole.
+    enum Look {
+        static let mark = NSColor.white.withAlphaComponent(CGFloat(SidebarTones.rowGlyph(dark: true, close: true).alpha))
+        static let hoverMark = NSColor.white
+        static let hoverFill = NSColor.white.withAlphaComponent(0.2)
+    }
+
+    var restingTint = Look.mark { didSet { refresh(animated: false) } }
+    var hoverFill = Look.hoverFill { didSet { refresh(animated: false) } }
+    private(set) var hovering = false {
+        didSet { if hovering != oldValue { refresh(animated: true) } }
+    }
+    private var tracking: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+
+    override var isHidden: Bool { didSet { if isHidden { hovering = false } } }
+
+    /// cra://debug?commandBarDelete=look: "fill=<white alpha> mark=<white alpha>" as drawn now.
+    var debugLook: String {
+        let fill = layer?.backgroundColor.flatMap { NSColor(cgColor: $0) }?.alphaComponent ?? 0
+        return String(format: "fill=%.2f mark=%.2f", fill, contentTintColor?.alphaComponent ?? 0)
+    }
+
+    /// Hovered from a readout: the pointer can't be put on a background copy's ✕.
+    func debugHover(_ on: Bool) { hovering = on }
+
+    private func refresh(animated: Bool) {
+        contentTintColor = hovering ? Look.hoverMark : restingTint
+        let fill = (hovering ? hoverFill : .clear).cgColor
+        guard let layer else { return }
+        if animated, !ReduceMotion.isOn {
+            let fade = CABasicAnimation(keyPath: "backgroundColor")
+            fade.fromValue = layer.presentation()?.backgroundColor ?? layer.backgroundColor
+            fade.toValue = fill
+            fade.duration = SidebarHoverTiming.tabRowButton
+            layer.add(fade, forKey: "hoverFill")
+        }
+        layer.backgroundColor = fill
+    }
+
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
         if bounds.contains(convert(event.locationInWindow, from: nil)) { onPress() }
     }
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
-    override func accessibilityLabel() -> String? { "Delete Suggestion" }
+    override func accessibilityLabel() -> String? { L10n.tr("Delete Suggestion") }
     override func accessibilityPerformPress() -> Bool { onPress(); return true }
 }
 
 /// The info badge: a click (or an accessibility press) runs `onPress`, as the bar's rows do.
 final class CommandBarBadge: NSImageView {
     var onPress: () -> Void = {}
-    var label = "About search suggestions"
+    var label = L10n.tr("About search suggestions")
 
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
@@ -1248,8 +1317,8 @@ final class SearchSuggestionsBannerView: NSView {
     private let title = NSTextField.sidebarLabel(size: 13, weight: .bold)
     private let subtitle = NSTextField.sidebarLabel(size: 12, weight: .regular)
     private let link = NoticeLinkLabel()
-    private let settings = NoticeButton(title: "Search Settings…")
-    private let dismiss = NoticeButton(title: "Dismiss")
+    private let settings = NoticeButton(title: L10n.tr("Search Settings…"))
+    private let dismiss = NoticeButton(title: L10n.tr("Dismiss"))
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -1258,7 +1327,7 @@ final class SearchSuggestionsBannerView: NSView {
         icon.image = SidebarSymbols.image("info.circle", size: 13, weight: .regular)
         icon.imageScaling = .scaleNone
         icon.contentTintColor = NSColor(white: 115 / 255, alpha: 1)
-        title.stringValue = "We talk to your search engine to help us suggest results."
+        title.stringValue = L10n.tr("We talk to your search engine to help us suggest results.")
         title.textColor = NSColor(white: 237 / 255, alpha: 1)
         let ink = NSColor(white: 126 / 255, alpha: 1), font = NSFont.systemFont(ofSize: 12)
         let text = NSMutableAttributedString(string: Self.lead, attributes: [.font: font, .foregroundColor: ink])
@@ -1282,7 +1351,7 @@ final class SearchSuggestionsBannerView: NSView {
         for b in [settings, dismiss] { b.set(fill: CommandBarView.ink(tones.noticeButtonFill), outline: CommandBarView.ink(tones.noticeButtonOutline)) }
     }
 
-    private static let lead = "Learn more about your data on Cra "
+    private static let lead = L10n.tr("Learn more about your data on Cra ")
 
     func debugPress(_ name: String) -> Bool {
         switch name {

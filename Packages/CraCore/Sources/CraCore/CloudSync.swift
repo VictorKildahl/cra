@@ -38,9 +38,9 @@ public enum CloudSyncAvailability: Equatable, Sendable {
     public var switchDetail: String {
         switch self {
         case .cloudKit:
-            return "Your spaces, pinned tabs, favorites, easels, settings and shortcuts stay the same on every Mac signed in to this iCloud account, with iCloud Drive on or off."
+            return L10n.tr("Your spaces, pinned tabs, favorites, easels, settings and shortcuts stay the same on every Mac signed in to this iCloud account, with iCloud Drive on or off.")
         case .documents:
-            return "Your spaces, pinned tabs, favorites, easels, settings and shortcuts stay the same on every Mac signed in to this iCloud account."
+            return L10n.tr("Your spaces, pinned tabs, favorites, easels, settings and shortcuts stay the same on every Mac signed in to this iCloud account.")
         case .unavailable(let line):
             return line
         }
@@ -62,7 +62,7 @@ public enum CloudSyncAvailability: Equatable, Sendable {
         }
         switch account {
         case .available: return .cloudKit
-        case .noAccount: return .unavailable("Sign in to iCloud in System Settings to sync this way.")
+        case .noAccount: return .unavailable(L10n.tr("Sign in to iCloud in System Settings to sync this way."))
         case .restricted: return .unavailable("iCloud is restricted on this Mac, by its administrator or Screen Time.")
         case .temporarilyUnavailable, .couldNotDetermine: return .unavailable("iCloud can't be reached right now. Cra tries again by itself.")
         }
@@ -107,11 +107,11 @@ public struct CloudKitSwitch: Equatable, Sendable {
     /// The line under the switch's description when it can't be flipped, or nil.
     public var note: String? {
         if !signed { return Self.unsignedLine }
-        if forced { return "On for this copy of Cra, which was opened with \(Self.environmentKey)=1." }
+        if forced { return L10n.tr("On for this copy of Cra, which was opened with \(Self.environmentKey)=1.") }
         return nil
     }
 
-    public static let unsignedLine = "This build of Cra isn't signed for CloudKit, so it can't sync this way. The signed release can."
+    public static let unsignedLine = L10n.tr("This build of Cra isn't signed for CloudKit, so it can't sync this way. The signed release can.")
 
     /// The line under "Sync with iCloud" when it can't turn on (ICloudSyncUnavailable). With iCloud Drive off (or nobody
     /// signed in: macOS doesn't tell the two apart) and this switch off but there to turn on, it points at the switch,
@@ -119,7 +119,7 @@ public struct CloudKitSwitch: Equatable, Sendable {
     public func unavailableLine(hasIdentity: Bool) -> String {
         let line = ICloudSyncUnavailable.reason(hasIdentity: hasIdentity)
         guard !hasIdentity, canChange, !usesCloudKit else { return line }
-        return line + " Or turn on Sync through CloudKit below, which works with iCloud Drive off."
+        return line + L10n.tr(" Or turn on Sync through CloudKit below, which works with iCloud Drive off.")
     }
 }
 
@@ -207,12 +207,12 @@ public struct CloudSyncZone: Equatable, Sendable {
     /// The zone every released Cra syncs through.
     public static let standard = CloudSyncZone(name: CloudSync.zoneName)
     /// The line under the switch when a copy names a test zone but doesn't sync through CloudKit.
-    public static let withoutCloudKit = "This copy names a test zone (\(environmentKey)), which syncs only through CloudKit, and CloudKit is off in it."
+    public static let withoutCloudKit = L10n.tr("This copy names a test zone (\(environmentKey)), which syncs only through CloudKit, and CloudKit is off in it.")
 
     /// The line under the switch, and the launch log's, when `CRA_SYNC_CLOUDKIT_ZONE` is set to something that isn't a test
     /// zone's name.
     public static func invalidLine(_ value: String) -> String {
-        "\(environmentKey)=\"\(value)\" isn't a test zone's name (1 to 64 of A-Z, a-z, 0-9, _ and -, not CraSync), so this copy doesn't sync."
+        L10n.tr("\(environmentKey)=\"\(value)\" isn't a test zone's name (1 to 64 of A-Z, a-z, 0-9, _ and -, not CraSync), so this copy doesn't sync.")
     }
 
     public let name: String
@@ -561,13 +561,13 @@ public enum CloudSyncFailure: Equatable, Sendable {
     public var line: String? {
         switch self {
         case .storageFull:
-            return "Your iCloud storage is full, so Sync with iCloud can't save. Free up space or get more in System Settings ▸ Apple Account ▸ iCloud."
+            return L10n.tr("Your iCloud storage is full, so Sync with iCloud can't save. Free up space or get more in System Settings ▸ Apple Account ▸ iCloud.")
         case .notSignedIn:
             return "iCloud didn't let Cra in, so Sync with iCloud can't save. Check that you're signed in to iCloud in System Settings."
         case .rateLimited:
             return "iCloud asked Cra to wait a little, so Sync with iCloud tries again in a few minutes by itself."
         case .tooMuchAtOnce:
-            return "So much changed at once that iCloud can't take it in one go, so Sync with iCloud can't send it."
+            return L10n.tr("So much changed at once that iCloud can't take it in one go, so Sync with iCloud can't send it.")
         case .transient, .onThisMac:
             return nil
         }
@@ -577,7 +577,7 @@ public enum CloudSyncFailure: Equatable, Sendable {
     public var detail: String {
         switch self {
         case .transient: return "iCloud couldn't be reached. The next round tries again."
-        case .onThisMac: return "Cra couldn't read or write its copy of the bundle on this Mac. The next round tries again."
+        case .onThisMac: return L10n.tr("Cra couldn't read or write its copy of the bundle on this Mac. The next round tries again.")
         default: return line ?? ""
         }
     }
@@ -617,15 +617,15 @@ public struct CloudSyncDetails: Equatable, Sendable {
 
     /// The sheet's rows, dates written by `date`.
     public func rows(date: (Date) -> String) -> [Row] {
-        [Row(label: "Last attempt", value: lastAttempt.map(date) ?? "Never"),
-         Row(label: "Last success", value: lastSuccess.map(date) ?? "Never"),
-         Row(label: "Last round", value: lastRound.map(Self.describe) ?? "None yet"),
-         Row(label: "Sent in the last round", value: Self.records(sent)),
-         Row(label: "Received in the last round", value: Self.records(received)),
-         Row(label: "Waiting to send", value: Self.records(waiting)),
-         Row(label: "Last error", value: lastFailure?.detail ?? "None"),
-         Row(label: "iCloud account", value: account.map(Self.describe) ?? "Not checked yet"),
-         Row(label: "Push", value: push ? "On: changes from other Macs arrive right away" : "Off: Cra checks every 30 seconds")]
+        [Row(label: L10n.tr("Last attempt"), value: lastAttempt.map(date) ?? L10n.tr("Never")),
+         Row(label: L10n.tr("Last success"), value: lastSuccess.map(date) ?? L10n.tr("Never")),
+         Row(label: L10n.tr("Last round"), value: lastRound.map(Self.describe) ?? L10n.tr("None yet")),
+         Row(label: L10n.tr("Sent in the last round"), value: Self.records(sent)),
+         Row(label: L10n.tr("Received in the last round"), value: Self.records(received)),
+         Row(label: L10n.tr("Waiting to send"), value: Self.records(waiting)),
+         Row(label: L10n.tr("Last error"), value: lastFailure?.detail ?? L10n.tr("None")),
+         Row(label: "iCloud account", value: account.map(Self.describe) ?? L10n.tr("Not checked yet")),
+         Row(label: L10n.tr("Push"), value: push ? L10n.tr("On: changes from other Macs arrive right away") : L10n.tr("Off: Cra checks every 30 seconds"))]
     }
 
     /// Copy Report: the rows as plain text, one per line.
@@ -641,25 +641,25 @@ public struct CloudSyncDetails: Equatable, Sendable {
             + "account=\(account.map { "\($0)" } ?? "-") push=\(push)"
     }
 
-    private static func records(_ n: Int) -> String { n == 1 ? "1 record" : "\(n) records" }
+    private static func records(_ n: Int) -> String { L10n.plural("%lld records", one: "%lld record", n) }
 
     private static func describe(_ round: Round) -> String {
         switch round {
-        case .downloaded: return "Got another Mac's changes from iCloud"
-        case .uploaded: return "Sent this Mac's changes to iCloud"
-        case .idle: return "Nothing to send or get"
-        case .waiting: return "Waited for a bundle still being written or fetched"
-        case .failed: return "Failed"
+        case .downloaded: return L10n.tr("Got another Mac's changes from iCloud")
+        case .uploaded: return L10n.tr("Sent this Mac's changes to iCloud")
+        case .idle: return L10n.tr("Nothing to send or get")
+        case .waiting: return L10n.tr("Waited for a bundle still being written or fetched")
+        case .failed: return L10n.tr("Failed")
         case .rateLimited: return "iCloud asked Cra to wait"
         }
     }
 
     private static func describe(_ account: CloudSyncAvailability.Account) -> String {
         switch account {
-        case .available: return "Signed in"
-        case .noAccount: return "Not signed in"
-        case .restricted: return "Restricted"
-        case .temporarilyUnavailable: return "Temporarily unavailable"
+        case .available: return L10n.tr("Signed in")
+        case .noAccount: return L10n.tr("Not signed in")
+        case .restricted: return L10n.tr("Restricted")
+        case .temporarilyUnavailable: return L10n.tr("Temporarily unavailable")
         case .couldNotDetermine: return "iCloud couldn't say"
         }
     }
@@ -691,8 +691,8 @@ public enum CloudSyncProgress: Equatable, Sendable {
     /// The status line in its place, or nil where the line says when it last synced.
     public var line: String? {
         switch self {
-        case .sending: return "Sending to iCloud…"
-        case .receiving: return "Getting changes from iCloud…"
+        case .sending: return L10n.tr("Sending to iCloud…")
+        case .receiving: return L10n.tr("Getting changes from iCloud…")
         case .upToDate, .empty: return nil
         }
     }

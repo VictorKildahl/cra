@@ -124,6 +124,13 @@ extension AppDelegate {
             CraLog.note("command bar target \(label): \(main.commandBar.debugTarget)")
             return true
         }
+        // commandBarDeleteLook=<label>[&pointer=1] (#2048): the selected row's ✕ as drawn, "command bar delete look <label>:
+        // fill=<white alpha> mark=<white alpha>", with the pointer put on it for pointer=1, or "none".
+        if let label = dict["commandBarDeleteLook"] {
+            let look = main.debugCommandBarDeleteLook(main.commandBar.selectedIndex, hover: dict["pointer"] == "1")
+            CraLog.note("command bar delete look \(label): \(look ?? "none")")
+            return true
+        }
         // commandBarDelete=<text> (#779): the open bar's row whose address holds <text> selected, then "command bar
         // delete point: <x> <y>", its ✕ in top-left screen points for scenario.sh's `click bar-delete <text>`, or "none".
         if let text = dict["commandBarDelete"] {
@@ -300,8 +307,10 @@ extension AppDelegate {
         }
         if let label = dict["commandBarLook"] {
             let dark = main.commandPanel.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            // pixel=: the middle of the bar's own window as the window server has it ("RRGGBBAA"), what a person sees.
-            let pixel = WindowColourProbe.ownPixel(main.commandPanel) ?? "-"
+            // pixel=: the middle of the bar's own window as the window server has it ("RRGGBBAA"), what a person sees; drawn
+            // in the browser window (#1927), the middle of the bar there as the screen shows it ("RRGGBB").
+            let panel: CommandBarPanel = main.commandPanel
+            let pixel = (panel.hosted ? panel.content.flatMap(WindowColourProbe.colour(at:)) : WindowColourProbe.ownPixel(panel)) ?? "-"
             CraLog.note("command bar look \(label): open=\(main.commandBar.isOpen ? 1 : 0) dark=\(dark ? 1 : 0) panel=\(main.commandHost.debugPanel) pixel=\(pixel)")
             return true
         }
@@ -533,6 +542,47 @@ extension AppDelegate {
             CraLog.note("services menu \(label): registered=\(services == nil ? 0 : 1) row=\(row == nil ? "none" : same ? "Services" : "other")")
             return true
         }
+        // rowLook=<label> (#2206): "row look <label>: <title>{icon=<square|globe|favicon> gap=<pt>}|… newTab gap=<pt>
+        // toggle x=<pt> drop=<pt>", what each tab row in the window's sidebar draws for its icon and where its name starts
+        // after it, top to bottom, the New Tab row's, and the sidebar toggle's box and glyph drop. Only without `label=`:
+        // `rowLook=<id>&label=<label>` is one row's fill and lift (#831, AppDelegate+DebugURL5), which this ran before.
+        if let label = dict["rowLook"], dict["label"] == nil {
+            func views<T: NSView>(_ type: T.Type, in v: NSView?) -> [T] {
+                guard let v, !v.isHidden else { return [] }
+                return (v as? T).map { [$0] } ?? v.subviews.flatMap { views(type, in: $0) }
+            }
+            let root = main.window?.contentView
+            let rows = views(TabRowView.self, in: root).filter { $0.window != nil }
+                .sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
+            let tabs = rows.map { "\($0.text){\($0.debugIconLook)}" }.joined(separator: "|")
+            let newTab = views(NewTabRowView.self, in: root).first.map { String(format: "%g", $0.debugTitleGap) } ?? "none"
+            let toggle = views(SidebarTopBarView.self, in: root).first?.sidebarToggleButton
+            let t = toggle.map { "x=\(String(format: "%g", $0.frame.minX)) drop=\(String(format: "%g", $0.glyphDrop))" } ?? "none"
+            CraLog.note("row look \(label): \(tabs) newTab gap=\(newTab) toggle \(t)")
+            return true
+        }
+        // rowTops=<label>[&scale=<n>] (#2206): "row tops <label>: <title>=<pt>|… newTab=<pt>", how far down its row each
+        // tab row's name starts in the window's sidebar, top to bottom, and "New Tab"'s. scale lays the rows out for a
+        // screen of that scale first (1: a 1x screen's, on this one) and stays until the next.
+        if let label = dict["rowTops"] {
+            if let scale = dict["scale"].flatMap(Double.init) {
+                SidebarRowView.debugScale = CGFloat(scale)
+                func relayout(_ v: NSView) { if v is SidebarRowView { v.needsLayout = true }; v.subviews.forEach(relayout) }
+                main.window?.contentView.map(relayout)
+                main.window?.contentView?.layoutSubtreeIfNeeded()
+            }
+            func views<T: NSView>(_ type: T.Type, in v: NSView?) -> [T] {
+                guard let v, !v.isHidden else { return [] }
+                return (v as? T).map { [$0] } ?? v.subviews.flatMap { views(type, in: $0) }
+            }
+            let root = main.window?.contentView
+            let tabs = views(TabRowView.self, in: root).filter { $0.window != nil }
+                .sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
+                .map { "\($0.text)=\($0.debugTitleTop)" }.joined(separator: "|")
+            let newTab = views(NewTabRowView.self, in: root).first?.debugTitleTop ?? "none"
+            CraLog.note("row tops \(label): \(tabs) newTab=\(newTab)")
+            return true
+        }
         // exportData=1: Settings ▸ Advanced ▸ Export Data's click (#1200). With CRA_TEST_EXPORT_DATA the file goes to
         // the data folder instead of the save panel.
         if dict["exportData"] != nil { SidebarExport.runDataExport(store, in: nil); return true }
@@ -643,11 +693,14 @@ extension AppDelegate {
             CraLog.note("window rim \(label): " + (main.windowRim?.readout ?? "drawn=false"))
             return true
         }
-        // shadowMacOS=<n>: the window's shadow as Cra picks it on macOS <n> (WindowShadow.drawsShadow, #1672); 0 goes back
-        // to the macOS it runs on.
-        if let v = dict["shadowMacOS"].flatMap(Int.init) {
-            DrawnWindowShadow.macOSMajorOverride = v > 0 ? v : nil
-            main.refreshShadow()
+        // shadowMacOS=<n> or <n>.<m>: the window's shadow as Cra picks it on that macOS (WindowShadow.drawsShadow, #1672,
+        // #2266; 27 is 27.0); 0 goes back to the macOS it runs on.
+        if let raw = dict["shadowMacOS"] {
+            let parts = raw.split(separator: ".").map { Int($0) }
+            if let major = parts.first ?? nil, parts.count <= 2, !parts.contains(nil) {
+                DrawnWindowShadow.macOSOverride = major > 0 ? (major, parts.count == 2 ? parts[1]! : 0) : nil
+                main.refreshShadow()
+            }
             return true
         }
         // windowOutline=<label>: "window outline <label>: hugs=true|false left=… right=… top=… bottom=…", how far Mission
@@ -710,6 +763,8 @@ extension AppDelegate {
         if let name = dict["pipButton"] { PictureInPictureChrome.shared.debugPress(name); return true }
         // pipForget=1: Cra forgets the open Picture in Picture videos as if it never heard them open (#1061).
         if dict["pipForget"] != nil { for w in mainWindows { w.browsers.debugForgetPictureInPicture() }; return true }
+        // pipLoseWindow=1: the open Picture in Picture windows close without Cra hearing it (#2210).
+        if dict["pipLoseWindow"] != nil { for w in mainWindows { w.browsers.debugLosePictureInPictureWindow() }; return true }
         if dict["pipShow"] != nil { PictureInPictureChrome.shared.debugShow(); return true }
         if let what = dict["pipPointer"] { PictureInPictureChrome.shared.debugPointer(what); return true }
         if let how = dict["pipKey"] { PictureInPictureChrome.shared.debugTakeKey(how); return true }

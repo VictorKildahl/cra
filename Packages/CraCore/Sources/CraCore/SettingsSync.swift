@@ -432,6 +432,32 @@ extension SettingsSync {
     }
 }
 
+// MARK: How often the poller looks (#2224)
+
+/// How often sync looks at its folder, or runs a CloudKit round, besides when the folder's watcher, iCloud's metadata
+/// query or CloudKit's push asks it to: a provider may change a file without telling. Every 30 seconds for as long as Cra
+/// ran was 120 wake-ups an hour behind other apps too, most finding nothing (#2224). There those others still bring other
+/// Macs' changes in, and a change made here is still written a few seconds after it (#598), so the poller looks every 5
+/// minutes, and coming forward once right away.
+public struct SyncPollPace: Equatable, Sendable {
+    public static let active: TimeInterval = 30
+    public static let background: TimeInterval = 300
+
+    public private(set) var appIsActive: Bool
+
+    public init(appIsActive: Bool = true) {
+        self.appIsActive = appIsActive
+    }
+
+    public var interval: TimeInterval { appIsActive ? Self.active : Self.background }
+
+    /// Cra came forward or went behind other apps. Returns whether the poller looks right away: only coming forward.
+    public mutating func appBecame(active: Bool) -> Bool {
+        defer { appIsActive = active }
+        return active && !appIsActive
+    }
+}
+
 extension SidebarDocument {
     /// The document as a write soon sees it: without when each tab and split was last active, or which
     /// pane of a split has focus. Switching tabs changes only those, and with a write on every switch
@@ -476,7 +502,7 @@ public enum ICloudSyncUnavailable {
     /// the two apart, so the line names both (#1167).
     public static func reason(hasIdentity: Bool) -> String {
         hasIdentity
-            ? "This build of Cra cannot use iCloud. The signed release can."
-            : "Sign in to iCloud and turn on iCloud Drive in System Settings to sync this way."
+            ? L10n.tr("This build of Cra cannot use iCloud. The signed release can.")
+            : L10n.tr("Sign in to iCloud and turn on iCloud Drive in System Settings to sync this way.")
     }
 }

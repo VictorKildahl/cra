@@ -20,7 +20,7 @@ struct PictureInPicturePinchTests {
 
     /// Fingers apart make the window larger, together smaller, around its centre and in the
     /// video's shape.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/534")) func apartGrowsTogetherShrinksAroundTheCentre() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/534")) func apartGrowsTogetherShrinksAroundTheCentre() {
         let middle = CGRect(x: 600, y: 400, width: 448, height: 252)
         let (_, larger) = pinch(middle, [0.25])
         #expect(larger == CGRect(x: 544, y: 369, width: 560, height: 315))
@@ -43,7 +43,7 @@ struct PictureInPicturePinchTests {
 
     /// Each event's magnification is relative to the last, and the window follows every one
     /// (smooth, not one jump at the end).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/534")) func eventsCompound() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/534")) func eventsCompound() {
         let middle = CGRect(x: 600, y: 400, width: 448, height: 252)
         let (p, f) = pinch(middle, [0.1, 0.1, 0.1])
         #expect(abs(p.scale - 1.331) < 0.0001)
@@ -52,7 +52,7 @@ struct PictureInPicturePinchTests {
 
     /// No smaller than Arc's 224 × 126, and the fingers turning back take it back at once: the
     /// scale stops where the window did.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/534")) func stopsAtTheSmallestAndComesStraightBack() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/534")) func stopsAtTheSmallestAndComesStraightBack() {
         let middle = CGRect(x: 600, y: 400, width: 448, height: 252)
         let (_, smallest) = pinch(middle, [-0.5, -0.5, -0.5])
         #expect(smallest.size == CGSize(width: 224, height: 126))
@@ -62,7 +62,7 @@ struct PictureInPicturePinchTests {
     }
 
     /// A window resting in the top-right corner, 10 pt in, keeps that corner as it grows.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/534")) func aWindowInACornerGrowsOutOfIt() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/534")) func aWindowInACornerGrowsOutOfIt() {
         let corner = CGRect(x: 1728 - 10 - 448, y: 1084 - 10 - 252, width: 448, height: 252)
         let (_, f) = pinch(corner, [0.5])
         #expect(f.size == CGSize(width: 672, height: 378))
@@ -104,7 +104,7 @@ struct PictureInPicturePinchTests {
 
     /// It grows no larger than its display has room for (less the gaps it keeps), and then
     /// comes back as soon as the fingers turn.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/534")) func stopsAtTheDisplaysEdges() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/534")) func stopsAtTheDisplaysEdges() {
         let corner = CGRect(x: 1728 - 10 - 448, y: 1084 - 10 - 252, width: 448, height: 252)
         let (p, f) = pinch(corner, [2, 2, 2])
         #expect(f.width == 1708 && f.height == 961)
@@ -157,7 +157,7 @@ struct PictureInPicturePinchTests {
     }
 
     /// A pinch that rests (magnification 0) changes nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/534")) func restingFingersChangeNothing() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/534")) func restingFingersChangeNothing() {
         let middle = CGRect(x: 600, y: 400, width: 448, height: 252)
         #expect(pinch(middle, [0, 0]).1 == middle)
         let corner = CGRect(x: 1270, y: 822, width: 448, height: 252)

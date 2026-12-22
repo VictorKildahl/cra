@@ -46,6 +46,13 @@ extension AppDelegate {
             }
             return true
         }
+        // elsewhereLook=<label> (#2290): how each browser window draws a page another window has, "elsewhere look <label>:
+        // w0 n=one:opacity=0.60 blur=0 fill=0.00 snapshot=1 | w1 -" (the snapshot's opacity, blurred, the page fill's alpha).
+        if let label = dict["elsewhereLook"] {
+            let line = mainWindows.enumerated().map { i, w in "w\(i) \(w.debugElsewhereLook)" }.joined(separator: " | ")
+            CraLog.note("elsewhere look \(label): \(line)")
+            return true
+        }
         if let label = dict["pagesElsewhere"] {
             let line = mainWindows.enumerated().map { i, w in "w\(i) \(w.debugPagesElsewhere)" }.joined(separator: " | ")
             CraLog.note("pages elsewhere \(label): \(line)")
@@ -295,12 +302,13 @@ extension AppDelegate {
             CraLog.note("stale file promise: on the drag pasteboard, delegate \(gone ? "gone" : "still there")")
             return true
         }
-        // prewarmCopy=whole|refused: a clone of this app run as a staged update is (UpdatePrewarmer), whole or with an
-        // empty Cra Framework that can't load. A whole copy must come out warm with its files kept, a refused one with
-        // its files swapped for fresh ones, as a staged update macOS refused is before Sparkle installs it
+        // prewarmCopy=whole|refused|helper-failed: a clone of this app run as a staged update is (UpdatePrewarmer),
+        // whole, with an empty Cra Framework that can't load, or with a renderer helper that doesn't start (as one macOS
+        // refused the framework to dies). A whole copy must come out warm with its files kept, the others with their
+        // files swapped for fresh ones, as a staged update macOS refused is before Sparkle installs it
         // (crash-update-relaunch-library-denied).
         if let kind = dict["prewarmCopy"] {
-            debugPrewarmCopy(emptyFramework: kind == "refused", label: kind)
+            debugPrewarmCopy(emptyFramework: kind == "refused", failingHelper: kind == "helper-failed", label: kind)
             return true
         }
         // Settings ▸ Privacy sharing now, not in 30 s or tomorrow (only with CRA_SHARING_ENDPOINT
@@ -541,8 +549,19 @@ extension AppDelegate {
                     let start = CACurrentMediaTime()
                     DispatchQueue.main.asyncAfter(deadline: .now() + s) { [weak self] in
                         let ms = Int(((CACurrentMediaTime() - start) * 1000).rounded())
-                        for t in (self?.main.shell.sidebarHost as? SidebarView)?.debugPlayerTitles ?? [] {
+                        let sidebar = self?.main.shell.sidebarHost as? SidebarView
+                        // The text as the window server shows it, pictured first: "… title ink=… alpha=… lit=… at=<ms>ms"
+                        // (#1818). The row's opacity faded while the text itself was gone from the fold's first frame.
+                        let texts = sidebar?.debugPlayerTitleTexts ?? []
+                        let window = self?.main.window
+                        let picture = WindowPicture.image(window)
+                        for t in sidebar?.debugPlayerTitles ?? [] {
                             NSLog("Cra nowPlaying%@ title %@ at=%dms", label, t, ms)
+                        }
+                        if let picture, let window {
+                            for line in Self.playerTitleInk(texts, picture: picture, window: window) {
+                                NSLog("Cra nowPlaying%@ title %@ at=%dms", label, line, ms)
+                            }
                         }
                     }
                 }
@@ -602,6 +621,14 @@ extension AppDelegate {
             if let sidebar = main.shell.sidebarHost as? SidebarView { NSLog("Cra nowPlaying%@ layouts=%d", label, sidebar.debugPlayerLayouts) }
             // The Arc cards' title rows as drawn, front first: "Cra nowPlaying[<label>] title alpha=…" (#1818).
             for t in (main.shell.sidebarHost as? SidebarView)?.debugPlayerTitles ?? [] { NSLog("Cra nowPlaying%@ title %@", label, t) }
+            // And the text itself as the window server shows it: "Cra nowPlaying[<label>] title ink=… alpha=… lit=…". Only
+            // for state: an open or a fold waits for the picture, and sample= reads its own.
+            if op == "state", let sidebar = main.shell.sidebarHost as? SidebarView, let picture = WindowPicture.image(main.window),
+               let window = main.window {
+                for line in Self.playerTitleInk(sidebar.debugPlayerTitleTexts, picture: picture, window: window) {
+                    NSLog("Cra nowPlaying%@ title %@", label, line)
+                }
+            }
             for e in np.entries {
                 let host = CraLog.host(main.browsers.runtime(for: e.id)?.browser.currentURL ?? "")
                 // call=none, or the call's buttons: "call=mic:on,camera:off", "-dimmed" where the page has no handler (#1054).
@@ -658,7 +685,8 @@ extension AppDelegate {
         }
         // themeEditor=1 opens it; themeEditor=intensity:<0…1> or noise:<0…1> moves its slider or
         // dial as a drag would, and logs how many ticks that played; swatch:<page><index>, add:1 and
-        // remove:1 press a swatch, + or −, press:<pt> presses the pad that far right of its centre (#754), and
+        // remove:1 press a swatch, + or −, page:1 or page:-1 a paging arrow, sliding the swatch row as Arc does (#2206),
+        // press:<pt> presses the pad that far right of its centre (#754), and
         // log "theme editor pad <n>: wheel=… key=…" (#632).
         if let step = dict["themeEditor"] {
             let parts = step.split(separator: ":").map(String.init)
@@ -1155,6 +1183,11 @@ extension AppDelegate {
         // siteControlsRead=1, siteControlsPress=<label>[&accessory=1]: the open Site Control
         // Center's action buttons and Boost rows, read or pressed (#478).
         if let label = dict["siteControlsRead"] { main.debugSiteControlsRead(label: label); return true }
+        // engineNotice=<label>, engineCompass=<label>: the Safari engine notice under the compass in the address field and
+        // the compass itself; engineCompassPress=1: a click on the compass, which opens the Safari part alone.
+        if let label = dict["engineNotice"] { main.debugEngineNotice(label); return true }
+        if let label = dict["engineCompass"] { main.debugEngineCompass(label); return true }
+        if dict["engineCompassPress"] != nil { main.debugPressEngineCompass(); return true }
         if let label = dict["siteControlsPress"] { main.debugSiteControlsPress(label, accessory: dict["accessory"] == "1"); return true }
         // The sidebar's URL field (toolbar hidden): hovered, and a press on one of its buttons (#226).
         if let v = dict["urlFieldHover"] { main.debugURLFieldHover(v == "1"); return true }
@@ -1347,6 +1380,13 @@ extension AppDelegate {
         }
         // tooltipAttachThrows=<n>: the next n tips throw while AppKit orders them in (crash-tooltip-attach-exception).
         if let count = dict["tooltipAttachThrows"].flatMap(Int.init) { ArcTooltipController.shared.debugAttachThrows(count); return true }
+        // settingsShortcut=<id>: Settings ▸ Shortcuts with that action chosen (#2348).
+        if let id = dict["settingsShortcut"] { showShortcutSettings(id); return true }
+        // shortcutKeyCaps=<label>: the big key caps Settings ▸ Shortcuts drew for the chosen action (#2348).
+        if let label = dict["shortcutKeyCaps"] {
+            CraLog.note(ShortcutsDetailProbe.readout(label))
+            return true
+        }
         // keycapColours=<label>: Settings ▸ Shortcuts' big keys' colours and the Mac's accent colour (#2156).
         if let label = dict["keycapColours"] {
             func hex(_ c: RGB) -> String { String(format: "#%02X%02X%02X", Int((c.r * 255).rounded()), Int((c.g * 255).rounded()), Int((c.b * 255).rounded())) }
@@ -1392,12 +1432,14 @@ extension AppDelegate {
         // spaceCreation=state|type:<name>|icon:<emoji>|symbol:<name>|theme:<n>|profile:<n>|engine:<keyword>|create|cancel: Arc's
         // Create a Space page, one step on it, and what it and the dock then show.
         // plusMenu=<label>: the colours the sidebar's + menu opens with (#822: dark or light with the Mac's appearance).
-        // open=1 opens it first as a click on the + does, state=1 adds whether it is open (#1981).
+        // open=1 opens it first as a click on the + does, state=1 adds whether it is open (#1981), geometry=1 where it
+        // hangs: its edges from the window's and its tail from the +'s centre (#2279).
         if let label = dict["plusMenu"] {
             let sidebar = main.shell.sidebarHost as? SidebarView
             if dict["open"] == "1" { sidebar?.debugOpenCreationMenu() }
             let state = dict["state"] == "1" ? " open=\(sidebar?.debugCreationMenuOpen == true ? 1 : 0)" : ""
-            CraLog.note("plus menu \(label): " + (sidebar?.debugCreationMenuColors() ?? "no sidebar") + state)
+            let geometry = dict["geometry"] == "1" ? " " + (sidebar?.debugCreationMenuGeometry ?? "closed") : ""
+            CraLog.note("plus menu \(label): " + (sidebar?.debugCreationMenuColors() ?? "no sidebar") + state + geometry)
             return true
         }
         // arcMenus=<label>: the colours the capture menu, Back's history menu and the ••• menu open with (#822).
@@ -1436,16 +1478,17 @@ extension AppDelegate {
         return false
     }
 
-    /// For the prewarmCopy hook: clones the running app into a temporary folder, empties its Cra Framework or not,
-    /// warms it up as a staged update and logs how that ended.
-    private func debugPrewarmCopy(emptyFramework: Bool, label: String) {
+    /// For the prewarmCopy hook: clones the running app into a temporary folder, empties its Cra Framework or makes its
+    /// renderer helper a program that exits 1, or neither, warms it up as a staged update and logs how that ended.
+    private func debugPrewarmCopy(emptyFramework: Bool, failingHelper: Bool, label: String) {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cra-prewarm-\(label)-\(getpid())")
         let copy = dir.appendingPathComponent(Bundle.main.bundleURL.lastPathComponent).path
         let framework = copy + "/Contents/Frameworks/Cra Framework.framework/Cra Framework"
         try? FileManager.default.removeItem(at: dir)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         guard clonefile(Bundle.main.bundlePath, copy, UInt32(CLONE_NOFOLLOW)) == 0,
-              !emptyFramework || (try? Data().write(to: URL(fileURLWithPath: framework).resolvingSymlinksInPath())) != nil else {
+              !emptyFramework || (try? Data().write(to: URL(fileURLWithPath: framework).resolvingSymlinksInPath())) != nil,
+              !failingHelper || Self.debugBreakHelper(inCopy: copy) else {
             CraLog.note("prewarm \(label) copy: couldn't make the copy")
             return
         }
@@ -1460,12 +1503,31 @@ extension AppDelegate {
         }
     }
 
+    /// The copy's renderer helper becomes a script that exits 1: a helper that doesn't end warm, without a crash report.
+    private static func debugBreakHelper(inCopy copy: String) -> Bool {
+        let name = "Cra Helper (Aperitif Renderer)"
+        let exe = copy + "/Contents/Frameworks/Cra Framework.framework/Versions/Current/Helpers/\(name).app/Contents/MacOS/\(name)"
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: exe), (try? fm.removeItem(atPath: exe)) != nil else { return false }
+        return fm.createFile(atPath: exe, contents: Data("#!/bin/sh\nexit 1\n".utf8), attributes: [.posixPermissions: 0o755])
+    }
+
     /// A quit question as the scenario readouts name it.
     static func debugName(_ prompt: QuitPrompt) -> String {
         switch prompt {
         case .downloadsInProgress: "downloads in progress"
         case .confirmQuit: "Quit Cra?"
         case .none: "none"
+        }
+    }
+
+    /// The player cards' titles as the window server shows them (#1818): "ink=<0…1> alpha=<row> lit=<ink per alpha>",
+    /// lit "-" while the row is under half lit or too little of it shows to tell. A title drawn reads 0.4 to 0.9 (the
+    /// picture can be a frame ahead of the opacity read, which a 70 ms fade outruns); one that isn't drawn reads 0.
+    static func playerTitleInk(_ texts: [(rect: CGRect, alpha: Double)], picture: CGImage, window: NSWindow) -> [String] {
+        zip(texts, WindowPicture.ink(in: texts.map(\.rect), of: picture, window: window)).map { text, ink in
+            let lit = text.alpha >= 0.5 && text.rect.height >= 4 ? String(format: "%.2f", ink / text.alpha) : "-"
+            return String(format: "ink=%.2f alpha=%.2f lit=%@", ink, text.alpha, lit)
         }
     }
 }

@@ -11,7 +11,7 @@ struct LinkPreviewTests {
     static let capsLock: UInt = 1 << 16
     static let link = "https://adblock-tester.com/ad-blockers/"
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/689"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/689"))
     func withNoKeyHeldTheAddressShowsWithoutItsSchemeOrTrailingSlash() {
         // Arc's capsule over adblock-tester.com: "adblock-tester.com/ad-blockers".
         #expect(LinkPreview.text(Self.link, modifiers: 0, peekOnShiftClick: true)
@@ -27,7 +27,7 @@ struct LinkPreviewTests {
         #expect(LinkPreview.shortAddress("Loading…") == "Loading…")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/689"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/689"))
     func aHeldKeySaysWhatAClickWillDo() {
         // Arc: "Open <the whole address> in Peek / in Split View / in a new tab", the address bright.
         #expect(LinkPreview.text(Self.link, modifiers: Self.shift, peekOnShiftClick: true)
@@ -40,7 +40,7 @@ struct LinkPreviewTests {
         #expect(LinkPreview.click(Self.link, modifiers: Self.option | Self.capsLock, peekOnShiftClick: true) == .splitView)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/689"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/689"))
     func theHintFollowsWhatCraDoesWithTheClick() {
         // ⌘⌥ is Chromium's split view click and ⌘⇧ a front tab (LinkSplitClick, Chromium's dispositions).
         #expect(LinkPreview.click(Self.link, modifiers: Self.command | Self.option, peekOnShiftClick: true) == .splitView)
@@ -82,7 +82,7 @@ struct LinkPreviewArcWordsTests {
     static let option = KeyChord.Modifiers.option.rawValue
 
     /// ⇧⌘-click opens the tab in front, and Arc says so; ⌘ alone stays "in a new tab".
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func commandShiftSaysTheNewTabComesToTheFront() {
         #expect(LinkPreview.text("https://fast.com/", modifiers: Self.command | Self.shift, peekOnShiftClick: true)
                 == .init(lead: "Open ", emphasis: "https://fast.com", trail: " in a new tab and focus it"))
@@ -94,7 +94,7 @@ struct LinkPreviewArcWordsTests {
 
     /// A link to a site's root reads without the slash Chromium adds ("https://fast.com"); a path keeps its address as
     /// the page gave it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func aSitesRootReadsWithoutItsSlash() {
         #expect(LinkPreview.text("https://fast.com/", modifiers: Self.command, peekOnShiftClick: true).emphasis == "https://fast.com")
         #expect(LinkPreview.text("https://fast.com/a/", modifiers: Self.command, peekOnShiftClick: true).emphasis == "https://fast.com/a/")
@@ -103,7 +103,7 @@ struct LinkPreviewArcWordsTests {
 
     /// ⌘⌥ opens a Little Window where Settings ▸ Links' switch takes the click (on by default, as Arc's), and the preview
     /// says so, as Arc's "Open https://fast.com in Little Arc"; with the switch off it is Split View, as ⌥ alone is.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func commandOptionSaysLittleWindowWhereTheSwitchTakesIt() {
         #expect(LinkPreview.text("https://fast.com/", modifiers: Self.command | Self.option, peekOnShiftClick: true,
                                  optionCommandOpensLittleWindow: true)
@@ -117,7 +117,7 @@ struct LinkPreviewArcWordsTests {
 
     /// Arc's capsule is the space colour at HSL lightness 0.065, opaque (live Arc 1.177, 16 Dec 2026): a yellow
     /// space came out (33, 26, 0), a colourless one #121212 as on the reporter's capture; Cra drew it black before.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func theCapsuleIsTheSpaceColourDarkenedAsArcs() {
         func bytes(_ c: RGB) -> [Int] { [c.r, c.g, c.b].map { Int(($0 * 255).rounded()) } }
         let yellow = bytes(LinkPreview.fill(themeColor: "#F7D459"))

@@ -6,7 +6,7 @@ import Testing
 struct ExtensionPopupCornerTests {
     /// Arc 1.177, measured: a 1280 × 1084 window at x 43 and at x 224 (top on the menu bar of a 1117 pt screen) opened
     /// the popup from its shortcut 40 pt right and 10 pt down of the window's top left both times, sidebar shown or hidden.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1703"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1703"))
     func aShortcutsPopupOpensAtTheWindowsTopLeft() {
         let window = CGRect(x: 43, y: 0, width: 1280, height: 1084)
         #expect(ExtensionPopupCorner.anchor(inWindow: window) == CGPoint(x: 83, y: 1074))
@@ -14,7 +14,7 @@ struct ExtensionPopupCornerTests {
         #expect(ExtensionPopupCorner.anchor(inWindow: window.offsetBy(dx: 181, dy: -200)) == CGPoint(x: 264, y: 874))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1703"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1703"))
     func onlyAPopupWithoutAButtonGoesToTheCorner() {
         // The shortcut and the command bar's row press no button.
         #expect(ExtensionPopupCorner.hangsFromWindowCorner(pressedButton: false, popover: false))
@@ -24,7 +24,7 @@ struct ExtensionPopupCornerTests {
         #expect(!ExtensionPopupCorner.hangsFromWindowCorner(pressedButton: false, popover: true))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1703"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1703"))
     func theCornerHoldsTheLeftEdgeAndAButtonTheRight() {
         let anchor = CGPoint(x: 500, y: 900)
         // At the corner a wider page grows to the right; under a button, to the left.
@@ -36,7 +36,7 @@ struct ExtensionPopupCornerTests {
                 == CGPoint(x: 520, y: 870))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1703"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1703"))
     func aDropIsKeptFromWherePopupWouldHaveOpened() {
         let anchor = CGPoint(x: 500, y: 900)
         for edge in [ExtensionPopupCorner.Edge.topLeft, .topRight] {

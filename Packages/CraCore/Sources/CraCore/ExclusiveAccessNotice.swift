@@ -30,8 +30,8 @@ public enum ExclusiveAccessNotice: Int, Equatable, Sendable {
 
         public var text: String {
             switch self {
-            case .exitFullscreen: "To exit full screen, press ⎋."
-            case .pointerHidden: "Your cursor is hidden. Press 'esc' to show cursor."
+            case .exitFullscreen: L10n.tr("To exit full screen, press ⎋.")
+            case .pointerHidden: L10n.tr("Your cursor is hidden. Press 'esc' to show cursor.")
             }
         }
     }

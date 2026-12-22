@@ -19,7 +19,7 @@ struct WindowFullscreenEscapeTests {
         #expect(esc.press(at: time, offerTime: hint, isRepeat: false, origin: .reachingPage, window: full) == .notMine)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1398"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1398"))
     func theUsersFullScreenSaysHowToLeave() {
         #expect(WindowFullscreenEscape.entryToast(enteredForPage: false, restored: false) == .exitFullscreen)
         #expect(ExclusiveAccessNotice.Toast.exitFullscreen.text == "To exit full screen, press ⎋.")
@@ -29,7 +29,7 @@ struct WindowFullscreenEscapeTests {
         #expect(WindowFullscreenEscape.entryToast(enteredForPage: false, restored: true) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1398"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1398"))
     func aPressThePageLeftOffersTheNextAndThatOneLeaves() {
         var esc = WindowFullscreenEscape()
         #expect(Self.pageLeaves(&esc, at: 10) == .offerAgain)
@@ -40,7 +40,7 @@ struct WindowFullscreenEscapeTests {
         #expect(WindowFullscreenEscape.againText == "again to exit fullscreen")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1398"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1398"))
     func pressesThePageUsesNeverCount() {
         var esc = WindowFullscreenEscape()
         // Two nested dialogs closed by two quick presses: no hint, no leaving.
@@ -54,7 +54,7 @@ struct WindowFullscreenEscapeTests {
         #expect(Self.pageLeaves(&esc, at: 12) == .exitFullscreen)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1398"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1398"))
     func aPressAfterTheHintIsGoneOffersAgain() {
         var esc = WindowFullscreenEscape()
         #expect(Self.pageLeaves(&esc, at: 10) == .offerAgain)
@@ -62,7 +62,7 @@ struct WindowFullscreenEscapeTests {
         #expect(Self.pageLeaves(&esc, at: 15) == .exitFullscreen)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1398"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1398"))
     func heldEscNeverLeaves() {
         var esc = WindowFullscreenEscape()
         #expect(Self.pageLeaves(&esc, at: 10) == .offerAgain)
@@ -73,7 +73,7 @@ struct WindowFullscreenEscapeTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1398"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1398"))
     func nothingCountsOnTheWayInOrOut() {
         var esc = WindowFullscreenEscape()
         var moving = Self.full
@@ -89,7 +89,7 @@ struct WindowFullscreenEscapeTests {
         #expect(Self.pageLeaves(&esc, at: 11) == .offerAgain)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1398"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1398"))
     func aFieldBeingEditedKeepsIt() {
         var esc = WindowFullscreenEscape()
         var editing = Self.full
@@ -101,7 +101,7 @@ struct WindowFullscreenEscapeTests {
         #expect(esc.press(at: 11.5, offerTime: Self.hint, isRepeat: false, origin: .window, window: Self.full) == .exitFullscreen)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1398"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1398"))
     func theLibraryClosesFirstOverAPageAndLeavesAtOnceWithout() {
         var esc = WindowFullscreenEscape()
         var library = Self.full
@@ -115,7 +115,7 @@ struct WindowFullscreenEscapeTests {
         #expect(esc.press(at: 20, offerTime: Self.hint, isRepeat: false, origin: .window, window: library) == .exitFullscreen)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1398"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1398"))
     func notTheWindowsOutsideItsOwnFullScreen() {
         var esc = WindowFullscreenEscape()
         var plain = Self.full
@@ -132,7 +132,7 @@ struct WindowFullscreenEscapeTests {
         #expect(Self.pageLeaves(&esc, at: 12) == .offerAgain)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1398"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1398"))
     func aPressThePageUsedStillCountsWhenTheKeysMoveToTheWindow() {
         var esc = WindowFullscreenEscape()
         #expect(Self.pageLeaves(&esc, at: 10) == .offerAgain)
@@ -142,7 +142,7 @@ struct WindowFullscreenEscapeTests {
         #expect(esc.press(at: 11.5, offerTime: Self.hint, isRepeat: false, origin: .window, window: Self.full) == .exitFullscreen)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1398"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1398"))
     func aToastInTheHintsPlaceTakesItsOfferAway() {
         var esc = WindowFullscreenEscape()
         #expect(Self.pageLeaves(&esc, at: 10) == .offerAgain)

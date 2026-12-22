@@ -13,7 +13,7 @@ struct ScopedSearchFillTests {
         return abs(c.r * 255 - r) <= t && abs(c.g * 255 - g) <= t && abs(c.b * 255 - b) <= t
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/457"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/457"))
     func offByDefaultAndKeptInSettingsJSON() throws {
         #expect(!AppSettings().commandBarSiteColor)
         let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"commandBarCurrentSpaceOnly": true}"#.utf8))
@@ -27,14 +27,14 @@ struct ScopedSearchFillTests {
     }
 
     /// Off, the bar is Arc's, whatever the site.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/457"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/457"))
     func offKeepsArcsBar() {
         #expect(ScopedSearchFill.fill(enabled: false, siteColor: "#FF0000", space: space, dark: true) == nil)
         #expect(ScopedSearchFill.fill(enabled: false, siteColor: nil, space: space, dark: false) == nil)
     }
 
     /// The fills in #457's video, from the sites' own colours.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/457"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/457"))
     func darkBarMatchesTheRequest() {
         #expect(near(ScopedSearchFill.fill(enabled: true, siteColor: "#FF0033", space: space, dark: true), 74, 33, 39))
         #expect(near(ScopedSearchFill.fill(enabled: true, siteColor: "#4285F4", space: space, dark: true), 37, 53, 75))
@@ -43,7 +43,7 @@ struct ScopedSearchFillTests {
     }
 
     /// Light, a pale wash of the hue under the dark text.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/457"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/457"))
     func lightBarIsAPaleWash() throws {
         let red = try #require(ScopedSearchFill.fill(enabled: true, siteColor: "#FF0000", space: space, dark: false))
         #expect(red.r > 0.95 && red.g > 0.85 && red.g < red.r && red.g == red.b)
@@ -53,7 +53,7 @@ struct ScopedSearchFillTests {
 
     /// A site without a colour (Chromium's own engines) takes the space's, as its pill does; grey and
     /// black (X) have no hue, so the bar keeps its own.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/457"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/457"))
     func spaceColourAndGreys() {
         let fromSpace = ScopedSearchFill.fill(enabled: true, siteColor: nil, space: space, dark: true)
         #expect(fromSpace == ScopedSearchFill.fill(enabled: true, siteColor: "#454CDB", space: space, dark: true))

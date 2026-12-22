@@ -8,7 +8,7 @@ struct DevToolsPlaceholderTests {
 
     /// Docked on the right, Chrome's default: the page keeps the left of its area. The frontend
     /// counts from its top left, the area from its bottom left.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/348"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/348"))
     func dockedRightLeavesThePageTheLeft() {
         let hole = DevToolsPlaceholder(bounds: CGRect(x: 0, y: 0, width: 600, height: 800), frontendSize: CGSize(width: 1000, height: 800))
         let area = CGRect(x: 200, y: 100, width: 1000, height: 800)
@@ -16,7 +16,7 @@ struct DevToolsPlaceholderTests {
     }
 
     /// Docked at the bottom: the page keeps the top, which is the high end of AppKit's y axis.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/348"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/348"))
     func dockedBottomLeavesThePageTheTop() {
         let hole = DevToolsPlaceholder(bounds: CGRect(x: 0, y: 0, width: 1000, height: 500), frontendSize: CGSize(width: 1000, height: 800))
         let area = CGRect(x: 200, y: 100, width: 1000, height: 800)
@@ -24,7 +24,7 @@ struct DevToolsPlaceholderTests {
     }
 
     /// Device mode puts the page in the middle: its distance from each edge is kept.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/348"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/348"))
     func aHoleInTheMiddleKeepsItsMargins() {
         let hole = DevToolsPlaceholder(bounds: CGRect(x: 50, y: 40, width: 400, height: 300), frontendSize: CGSize(width: 1000, height: 800))
         let area = CGRect(x: 0, y: 0, width: 1000, height: 800)
@@ -34,7 +34,7 @@ struct DevToolsPlaceholderTests {
 
     /// The window grew before the frontend laid out again: DevTools keep their width, the page
     /// takes the rest.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/348"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/348"))
     func aResizedAreaGrowsThePageNotDevTools() {
         let hole = DevToolsPlaceholder(bounds: CGRect(x: 0, y: 0, width: 600, height: 800), frontendSize: CGSize(width: 1000, height: 800))
         let area = CGRect(x: 0, y: 0, width: 1300, height: 900)
@@ -44,7 +44,7 @@ struct DevToolsPlaceholderTests {
 
     /// An area narrower than DevTools were: the page keeps a sliver inside the area, never a
     /// rect outside it or an empty one.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/348"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/348"))
     func aSmallAreaStillHoldsThePage() {
         let hole = DevToolsPlaceholder(bounds: CGRect(x: 0, y: 0, width: 600, height: 800), frontendSize: CGSize(width: 1000, height: 800))
         let area = CGRect(x: 10, y: 10, width: 300, height: 200)
@@ -54,7 +54,7 @@ struct DevToolsPlaceholderTests {
     }
 
     /// A hole off the frontend altogether gives the page the whole area.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/348"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/348"))
     func aHoleOutsideTheAreaGivesThePageAllOfIt() {
         let hole = DevToolsPlaceholder(bounds: CGRect(x: 5000, y: 0, width: 100, height: 100), frontendSize: CGSize(width: 1000, height: 800))
         let area = CGRect(x: 0, y: 0, width: 1000, height: 800)
@@ -62,7 +62,7 @@ struct DevToolsPlaceholderTests {
     }
 
     /// The page rounds the corners it shares with its area; where it meets DevTools it is square.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/348"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/348"))
     func thePageRoundsOnlyTheCornersItSharesWithItsArea() {
         let area = CGRect(x: 0, y: 0, width: 1000, height: 800)
         #expect(AreaCorners.shared(by: area, with: area) == [.bottomLeft, .bottomRight, .topLeft, .topRight])
@@ -81,7 +81,7 @@ struct DevToolsPlaceholderTests {
 
     /// The Chromium engine's DevTools are a window of their own: they go on the right of a Little Window's page
     /// area, as Chrome docks them, and the page keeps the rest.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/348"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/348"))
     func besidePageDocksOnTheRight() {
         let area = CGRect(x: 200, y: 100, width: 1000, height: 800)
         let (page, devTools) = DevToolsPlaceholder.besidePage(in: area)

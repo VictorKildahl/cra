@@ -57,7 +57,7 @@ public struct FolderMoveTarget: Equatable, Sendable {
     public static func all(in spaces: [Space], children: (UUID) -> [SidebarItem]) -> [FolderMoveTarget] {
         var out: [FolderMoveTarget] = []
         for space in spaces {
-            let spaceName = space.title.isEmpty ? "Space" : space.title
+            let spaceName = space.title.isEmpty ? L10n.tr("Space") : space.title
             func collect(_ parent: UUID, _ above: [String]) {
                 for item in children(parent) where item.isFolder && !item.isLiveFolder && !item.isTabGroup {
                     let path = above + [item.displayTitle]

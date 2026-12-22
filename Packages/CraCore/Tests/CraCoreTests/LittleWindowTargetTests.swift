@@ -20,7 +20,7 @@ struct LittleWindowTargetTests {
     /// (#316). It is that window's only: the next Little Window follows the window used last again,
     /// so a link from another app doesn't open in a space (and its sign-ins) picked earlier. A
     /// Little Window that names its space (cra://open, an Air Traffic Control route) keeps it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/316"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/316"))
     func aPickedSpaceStaysInItsWindowOnly() {
         var first = LittleWindowTarget()
         first.pick(random)
@@ -31,7 +31,7 @@ struct LittleWindowTargetTests {
     }
 
     /// A picked space that was deleted: back to the window used last.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/316"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/316"))
     func aDeletedSpaceIsForgotten() {
         var t = LittleWindowTarget()
         t.pick(random)
@@ -39,7 +39,7 @@ struct LittleWindowTargetTests {
         #expect(t.space(lastUsed: personal) == personal)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1007"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1007"))
     func aRememberedSpaceIsAutomaticUntilPickedOrDeleted() {
         var target = LittleWindowTarget(remembered: work)
         #expect(target.picked == nil)
@@ -55,7 +55,7 @@ struct LittleWindowTargetTests {
         #expect(target.space(lastUsed: personal) == personal)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1007"), arguments: [false, true])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1007"), arguments: [false, true])
     func playingVideoYieldsToTheFrontmostWindowOnItsProfile(defaultProfile: Bool) {
         let profile = defaultProfile ? nil : UUID()
         let watching = UUID(), front = UUID(), back = UUID()
@@ -67,7 +67,7 @@ struct LittleWindowTargetTests {
         #expect(LittleWindowTarget.alternativeWindow(lastUsed: back, profile: profile, windows: windows) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1007"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1007"))
     func videoStaysWhenOtherWindowsArePlayingOrOnAnotherProfile() {
         let watching = UUID()
         let windows: [(id: UUID, profile: UUID?, hasPlayingVideo: Bool)] = [
@@ -78,7 +78,7 @@ struct LittleWindowTargetTests {
         #expect(LittleWindowTarget.alternativeWindow(lastUsed: UUID(), profile: nil, windows: windows) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1007"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1007"))
     func anOpenLittleWindowKeepsItsProfileWhenAnotherWindowTakesFocus() {
         let watching = UUID(), destination = UUID(), pageProfile = UUID()
         let windows: [(id: UUID, profile: UUID?, hasPlayingVideo: Bool)] = [

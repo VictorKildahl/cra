@@ -7,7 +7,7 @@ struct TabContainerTests {
     let work = TabContainer(name: "Work", color: .orange)
     let bank = TabContainer(name: "Banking", color: .green)
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func eachContainerHasItsOwnFolder() {
         #expect(work.directoryName == "Container \(work.id.uuidString)")
         #expect(work.directoryName != bank.directoryName)
@@ -16,7 +16,7 @@ struct TabContainerTests {
         #expect(work.directoryName != "Default")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func containerFoldersAreReKeyedAndDeletedLikeProfiles() {
         // A new keychain key re-encrypts every folder's cookies and passwords; a container's are no exception.
         for name in ["Default", "Profile 1A2B", work.directoryName] { #expect(ChromiumProfileFolder.holdsSiteData(name), "\(name)") }
@@ -29,7 +29,7 @@ struct TabContainerTests {
         #expect(!ChromiumProfileFolder.removable("Default"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func aTabLoadsInItsContainerWhileTheContainerIsThere() {
         let all = [work, bank]
         #expect(TabContainerRule.container(of: bank.id, in: all) == bank)
@@ -40,20 +40,20 @@ struct TabContainerTests {
         #expect(TabContainerRule.container(of: bank.id, in: all, incognito: true) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func linksAndPopupsStayInTheOpenersContainer() {
         #expect(TabContainerRule.inherited(from: work.id, in: [work, bank]) == work.id)
         #expect(TabContainerRule.inherited(from: nil, in: [work, bank]) == nil)
         #expect(TabContainerRule.inherited(from: UUID(), in: [work, bank]) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func startersAreFirefoxsFour() {
         #expect(TabContainer.starters().map(\.name) == ["Personal", "Work", "Banking", "Shopping"])
         #expect(Set(TabContainer.starters().map(\.id)).count == 4)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func theSidebarFileKeepsContainersAndOlderFilesHaveNone() throws {
         var doc = SidebarDocument.fresh()
         #expect(doc.tabContainers == nil)
@@ -69,7 +69,7 @@ struct TabContainerTests {
         #expect(!plain.contains("containerID"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func aColourFromANewerCraReadsAsBlue() throws {
         let json = #"{"id":"\#(UUID().uuidString)","name":"Travel","color":"teal"}"#
         let c = try JSONDecoder().decode(TabContainer.self, from: Data(json.utf8))
@@ -77,7 +77,7 @@ struct TabContainerTests {
         #expect(TabContainer.Color.allCases.allSatisfy { $0.hex.count == 7 && $0.hex.hasPrefix("#") })
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func containersAreOnFromTheStart() {
         // Victor, 14 Dec 2026: containers are on by default. A Cra that never touched them lists Firefox's four, the
         // same four every time (Settings and Move to Container ▸ name the same containers), with no folder until used.
@@ -90,7 +90,7 @@ struct TabContainerTests {
         #expect(TabContainerRule.shown(saved: []) == [])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func theFileHoldsContainersOnlyOnceChanged() {
         // Untouched, sidebar.json stays as before (no tabContainers key), so the fixtures and older Cras read it as
         // they did; a change saves the list, an empty one included, so removed starters don't come back.
@@ -100,7 +100,7 @@ struct TabContainerTests {
         #expect(TabContainerRule.stored([], changed: true) == [])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func containersHaveAPageInTabsAndLinks() {
         // Victor, 14 Dec 2026: a place of their own in the new Settings. Firefox keeps containers with its tab
         // settings; containers belong to no profile, so not inside each profile's card.
@@ -109,7 +109,7 @@ struct TabContainerTests {
         #expect(SettingsSearch.results(for: "container").contains { $0.page == .containers })
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func aContainersDataClearsWithoutRemovingIt() {
         // The issue asks to clear a container's site data in Settings; Remove alone threw the container away. Clear Data…
         // opens Chrome's Delete browsing data in a tab in the container, which deletes that container's folder's data.
@@ -121,7 +121,7 @@ struct TabContainerTests {
         #expect(TabContainerRule.clearsCommandBarHistory(inContainer: nil))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1535"))
     func aTabAnExtensionOpensFromAContainerStaysInIt() {
         let list = [work, bank]
         // 1Password's popup on a Work tab opens the site's sign-in: it goes in Work, not in a tab of the space's own

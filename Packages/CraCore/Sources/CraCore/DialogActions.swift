@@ -11,7 +11,7 @@ public struct DialogAction: Equatable, Sendable {
         self.role = role
     }
 
-    public static let cancel = DialogAction("Cancel", role: .cancel)
+    public static let cancel = DialogAction(L10n.tr("Cancel"), role: .cancel)
 }
 
 public struct DialogActions: Equatable, Sendable {

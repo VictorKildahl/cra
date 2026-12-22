@@ -1,3 +1,4 @@
 #2149  Packages/CraCore/Tests/CraCoreTests/FindAfterLoadTests.swift::anotherPageClosesTheBarAReloadDoesNot  1a4f7fdc731b
 #2149  Tests/BrowserManagerLifecycleTests.swift::findBarLeavesWithThePageCase  9e66aa551fce
 #2149  Tests/Scenarios/find-bar-closes-on-navigation.scenario  79ec9399bf9e
+#2149  Tests/Scenarios/peek-find-bar-closes-on-navigation.scenario  450b9451f552

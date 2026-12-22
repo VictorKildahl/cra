@@ -246,8 +246,8 @@ extension FaviconCache {
 
     private func evict(to limit: Int, maxBytes byteLimit: Int) {
         guard cached.count > limit || cachedBytes > byteLimit else { return }
-        let ordered = cached.keys.sorted { (accessOrder[$0] ?? 0) < (accessOrder[$1] ?? 0) }
-        for key in ordered {
+        let ordered = accessOrder.sorted { $0.value < $1.value }
+        for (key, _) in ordered {
             let overCount = cached.count > limit
             let overBytes = cachedBytes > byteLimit && cached.count > 1
             guard overCount || overBytes else { break }

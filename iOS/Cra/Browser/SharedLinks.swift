@@ -23,7 +23,7 @@ extension BrowserViewController {
         var place = MobileShareInbox.Place.phone(MobileShareInbox.Destination(rawValue: to) ?? .tabs)
         if to.hasPrefix("space:"), let id = UUID(uuidString: String(to.dropFirst(6))) { place = .space(id) }
         MobileShareInbox.update(in: folder) { (inbox: inout MobileShareInbox) in
-            inbox.save(url: url, title: "Shared page", to: place, at: Date())
+            inbox.save(url: url, title: L10n.tr("Shared page"), to: place, at: Date())
         }
     }
 

@@ -11,7 +11,7 @@ struct SettingsSyncTests {
 
     /// The copies a file provider makes of a bundle file when two writes to it cross: Cra reads only the four files, and a
     /// write removes these. Anything else in the folder stays: the iPhone's pin files, easels, a file of the user's.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1562"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1562"))
     func conflictCopiesOfBundleFiles() {
         let copies = [
             "sidebar-hector's mbp.json", "sidebar-hector's mbp-44.json", "manifest-hector's mbp-34.json", // OneDrive
@@ -49,7 +49,7 @@ struct SettingsSyncTests {
 
     /// The bundle's items are sorted by their ids' bytes, no longer by `uuidString` (a string made on
     /// every comparison, ~50 ms at 5,000 tabs): the order, and so the bytes written, stay the same.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/615"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/615"))
     func itemsSortAsTheirIDStringsDo() {
         var ids = (0..<2_000).map { _ in UUID() }
         // Ids that differ only late, or only in a digit against a letter, as hex sorts them.
@@ -168,7 +168,7 @@ struct SettingsSyncTests {
     }
     let wholeFiles: [String: SyncFileState] = ["sidebar.json": .present(hash: "a"), "settings.json": .present(hash: "b"), "keybindings.json": .present(hash: "c")]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/378"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/378"))
     func aFileOnItsWayIsWaitedFor() {
         var files = wholeFiles
         files["settings.json"] = .downloading
@@ -181,7 +181,7 @@ struct SettingsSyncTests {
         #expect(SettingsSync.folderState(manifest: .missing, files: ["sidebar.json": .downloading], readable: false) == .arriving)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/378"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/378"))
     func everyFileThereButNotTheManifestsIsAMix() {
         var files = wholeFiles
         files["settings.json"] = .present(hash: "from-the-other-write")
@@ -195,7 +195,7 @@ struct SettingsSyncTests {
                 "a manifest that names no files")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/378"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/378"))
     func aWholeBundleIsAppliedAndAnEmptyFolderWritten() {
         #expect(folder(written, wholeFiles) == .whole)
         #expect(SettingsSync.folderState(manifest: .missing, files: [:], readable: false) == .empty)
@@ -204,7 +204,7 @@ struct SettingsSyncTests {
 
     /// An older Cra never writes over what a newer one wrote: the newer one reads the older
     /// format, not the other way round, and puts a mix right itself.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/378"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/378"))
     func aNewerCrasBundleIsNeverWrittenOver() {
         var newer = written
         newer.version = SyncManifest.currentVersion + 1
@@ -219,7 +219,7 @@ struct SettingsSyncTests {
         #expect(folder(newer, files) == .arriving, "still on its way: looked at again once it is there")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/378"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/378"))
     func aManifestsVersionReadsWithoutTheRest() {
         #expect(SettingsSync.manifestVersion(in: Data(#"{"version": 7, "files": "a new shape"}"#.utf8)) == 7)
         #expect(SettingsSync.manifestVersion(in: Data("not json".utf8)) == nil)
@@ -227,7 +227,7 @@ struct SettingsSyncTests {
 
     /// A mix that stays put is written over after two looks of the 30-second poll by the Mac
     /// whose manifest it is, after four by another Mac; one that changes waits from the start.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/378"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/378"))
     func aMixThatStaysPutIsWrittenOverAfterAWhile() {
         let mix = ["manifest.json": "m", "settings.json": "x"], later = ["manifest.json": "m", "settings.json": "y"]
         /// Whether each look (seconds after the first, files seen) writes, for one Mac.
@@ -250,7 +250,7 @@ struct SettingsSyncTests {
 
     /// A file the manifest names that isn't there, with nothing on its way, is no download: it is
     /// waited for like a mix, not for ever.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/378"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/378"))
     func aFileWithNothingOnItsWayIsLacking() {
         var files = wholeFiles
         #expect(!SettingsSync.isLacking(manifest: .read(written), files: files), "a whole bundle")
@@ -269,7 +269,7 @@ struct SettingsSyncTests {
 
     /// A lacking file waits a minute on the Mac that wrote the manifest and ten on another Mac;
     /// a Mac that has not synced yet never writes over another Mac's bundle.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/378"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/378"))
     func aLackingFileWaitsLongerAndANewMacLeavesItToTheWriter() {
         let lacking = ["manifest.json": "m", "sidebar.json": "a"]
         func looks(_ times: [TimeInterval], wroteManifest: Bool, lacking isLacking: Bool, synced: Bool) -> [Bool] {
@@ -471,7 +471,7 @@ struct SettingsSyncTests {
     /// GitHub #598: a change made here waited for the next 30-second look before it was written. It is
     /// written 3 s after the last change, unless all that changed is when tabs were last active (a tab
     /// switch), which goes up with the next look as before.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/598"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/598"))
     func onlyARealChangeIsWrittenSoon() {
         #expect(SettingsSync.writeSoonDelay == 3)
         var tab = SidebarItem.tab("https://example.com", title: "Example", parent: nil)
@@ -555,7 +555,7 @@ struct SettingsSyncTests {
 struct ICloudSyncUnavailableTests {
     /// macOS gives apps no iCloud identity when iCloud Drive is off, just as when nobody is signed
     /// in, and the line told a signed-in Mac to sign in to iCloud.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1167"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1167"))
     func noIdentityNamesICloudDriveAsWellAsSigningIn() {
         let line = ICloudSyncUnavailable.reason(hasIdentity: false)
         #expect(line.contains("iCloud Drive"))
@@ -564,7 +564,7 @@ struct ICloudSyncUnavailableTests {
 
     /// A look after a folder change that finds this Mac's own bundle saw this Mac's own write: it doesn't write again,
     /// or a page that keeps changing its title rewrites the bundle every 2 s (#1707). Every other look writes as before.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1707"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1707"))
     func aLookAtThisMacsOwnWriteWritesNothing() {
         #expect(!SettingsSync.writesLocalChanges(afterFolderChange: true, folderHoldsOwnBundle: true))
         // Another Mac's bundle: a merge that kept a change made here goes up with it.
@@ -576,5 +576,20 @@ struct ICloudSyncUnavailableTests {
 
     @Test func anIdentityWithoutTheContainerIsThisBuild() {
         #expect(ICloudSyncUnavailable.reason(hasIdentity: true) == "This build of Cra cannot use iCloud. The signed release can.")
+    }
+}
+
+/// How often sync's poller looks besides when the folder watcher, iCloud's metadata query or CloudKit's push asks it to.
+struct SyncPollPaceTests {
+    /// GitHub #2224: the poller looked every 30 seconds for as long as Cra ran, in the background too: 120 wake-ups an
+    /// hour, most finding nothing. Behind other apps it looks every 5 minutes, and coming forward once right away.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2224"))
+    func thePollerLooksLessOftenInTheBackgroundAndRightAwayComingForward() {
+        var pace = SyncPollPace()
+        #expect(pace.interval == 30, "Cra in front, as before")
+        // Each change of the app's state, and whether the poller looked right away and at what interval after it.
+        let steps = [false, false, true, true].map { active in (looked: pace.appBecame(active: active), interval: pace.interval) }
+        #expect(steps.map(\.looked) == [false, false, true, false], "only coming forward looks right away, once")
+        #expect(steps.map(\.interval) == [300, 300, 30, 30], "every 5 minutes behind other apps, every 30 seconds in front")
     }
 }

@@ -32,14 +32,14 @@ struct PerfFiles {
 
     /// At launch: the last session's black box becomes the previous one, and hang files older
     /// than the last session go: two sessions' worth, three each at most.
-    func rotate(keepingHangsOf previousSession: String?) {
+    func rotate(keepingHangsOf previousSession: String?, currentSession: String? = nil) {
         let fm = FileManager.default
         if fm.fileExists(atPath: blackBox.path) {
             try? fm.removeItem(at: previousBlackBox)
             try? fm.moveItem(at: blackBox, to: previousBlackBox)
         }
-        let keep = previousSession.map { "hang-\($0)-" }
-        for f in hangFiles() where keep.map({ !f.lastPathComponent.hasPrefix($0) }) ?? true {
+        let prefixes = [previousSession, currentSession].compactMap { $0.map { "hang-\($0)-" } }
+        for f in hangFiles() where !prefixes.contains(where: { f.lastPathComponent.hasPrefix($0) }) {
             try? fm.removeItem(at: f)
         }
     }

@@ -25,9 +25,9 @@ public enum MobileKeyCommands {
 
         public var title: String {
             switch self {
-            case .newTab: "New Tab"
-            case .openLocation: "Open Location"
-            case .closeSearch: "Close Search"
+            case .newTab: L10n.tr("New Tab")
+            case .openLocation: L10n.tr("Open Location")
+            case .closeSearch: L10n.tr("Close Search")
             }
         }
     }

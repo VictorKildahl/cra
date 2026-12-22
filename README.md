@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/VictorKildahl/cra/releases/latest/download/Cra.dmg"><b>Download for macOS</b></a> ·
-  <a href="https://github.com/VictorKildahl/cra/releases/latest/download/Cra-Intel.dmg">Intel Mac</a> ·
+  <a href="https://github.com/crabrowser/cra/releases/latest/download/Cra.dmg"><b>Download for macOS</b></a> ·
+  <a href="https://github.com/crabrowser/cra/releases/latest/download/Cra-Intel.dmg">Intel Mac</a> ·
   <a href="https://apps.apple.com/app/id6834101298">iPhone (App Store)</a> ·
   <a href="https://crabrowser.app">crabrowser.app</a> ·
   <a href="https://crabrowser.app/release-notes">What's new</a> ·
@@ -20,9 +20,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/VictorKildahl/cra/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/VictorKildahl/cra?label=release"></a>
+  <a href="https://github.com/crabrowser/cra/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/crabrowser/cra?label=release"></a>
   <img alt="macOS 14+, Apple silicon and Intel" src="https://img.shields.io/badge/macOS-14%2B%20·%20Apple%20silicon%20%26%20Intel-lightgrey">
-  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/github/license/VictorKildahl/cra"></a>
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/github/license/crabrowser/cra"></a>
 </p>
 
 <p align="center">
@@ -41,13 +41,13 @@ layer built in, so sites and Chrome extensions work as they do in Chrome.
 ## Install
 
 <p align="center">
-  <a href="https://github.com/VictorKildahl/cra/releases/latest/download/Cra.dmg"><img alt="Download for Mac" src="docs/assets/download.png" width="272" height="60"></a>
+  <a href="https://github.com/crabrowser/cra/releases/latest/download/Cra.dmg"><img alt="Download for Mac" src="docs/assets/download.png" width="272" height="60"></a>
 </p>
 
 <p align="center">
   Open the DMG and drag Cra to Applications.<br>
   It's signed and notarized by Apple, and keeps itself up to date.<br>
-  On an Intel Mac, download <a href="https://github.com/VictorKildahl/cra/releases/latest/download/Cra-Intel.dmg">Cra-Intel.dmg</a> instead.
+  On an Intel Mac, download <a href="https://github.com/crabrowser/cra/releases/latest/download/Cra-Intel.dmg">Cra-Intel.dmg</a> instead.
 </p>
 
 <p align="center">

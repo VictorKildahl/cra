@@ -15,7 +15,7 @@ struct WindowFoldersTests {
     }
 
     /// A folder closed in one window stays open in the other, and a Tidy Tabs group closed on cards and a peek too.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1664"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1664"))
     func aFolderClosedInOneWindowStaysOpenInTheOther() {
         var prefs = Self.twoWindows(sharing: FolderState(expandedFolders: [Self.folder]))
         prefs.changeFolders(in: Self.second) {
@@ -35,7 +35,7 @@ struct WindowFoldersTests {
     }
 
     /// Saved and loaded again, each window has its own folders back.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1664"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1664"))
     func eachWindowsFoldersAreSaved() throws {
         var prefs = Self.twoWindows(sharing: FolderState(expandedFolders: [Self.folder]))
         prefs.changeFolders(in: Self.first) { $0.setExpanded(Self.folder, false, tabGroup: false) }
@@ -46,7 +46,7 @@ struct WindowFoldersTests {
     }
 
     /// A windows.json from before #1664 kept one set of folders for every window: each window opens with it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1664"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1664"))
     func aFileFromBeforeGivesEveryWindowTheSharedFolders() throws {
         let json = """
         {"expandedFolders": ["\(Self.folder)"], "collapsedTabGroups": ["\(Self.group)"],

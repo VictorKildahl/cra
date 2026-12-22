@@ -150,7 +150,7 @@ extension SpaceTheme {
         p.lightMaterial = glassDark.map { !$0 } ?? lightMaterial
         p.darkGradient = !glass && theme.drawnOverDarkGradientMaterial
         p.glass = glass
-        p.oneColour = !glass && theme.solid
+        p.oneColour = !glass && theme.solid && theme.lightTranslucency != true
         p.macOSDark = SystemAppearance.shared.macOSDark
         return p
     }
@@ -328,7 +328,7 @@ struct NoiseOverlay: View {
         Image(nsImage: NoiseTexture.image(texture))
             .resizable(resizingMode: .tile)
             .opacity(amount * NoiseTexture.strength(texture, isDark: isDark))
-            .blendMode(isDark ? .screen : .multiply)
+            .blendMode(isDark ? (texture == .grain ? .hardLight : .screen) : .multiply)
             .allowsHitTesting(false)
     }
 }

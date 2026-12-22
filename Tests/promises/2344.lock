@@ -1,0 +1,5 @@
+#2344  Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::aOneWordHostTypedBeforeIsAnAddress  0d8a4aac94ba
+#2344  Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::aOneWordHostWithASlashAtTheEndIsAnAddress  fd23946f04fc
+#2344  Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::typedHostsComeFromTheProfilesTypedHistory  b94469f55b7a
+#2344  Tests/CommandBarIndexTests.swift::oneWordHostFollowsTheProfilesHistory  818b9f6c8599
+#2344  Tests/Scenarios/command-bar-one-word-host.scenario  a3f5a132fde8

@@ -87,7 +87,7 @@ struct SummaryView: View {
     @ViewBuilder private var content: some View {
         switch model.state {
         case .working:
-            Text("Summarizing for you...")
+            Text(L10n.tr("Summarizing for you..."))
                 .font(.system(size: 15))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
@@ -144,7 +144,7 @@ struct SummaryView: View {
                     .background(Color.primary.opacity(0.1), in: Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Close")
+            .accessibilityLabel(L10n.tr("Close"))
             .accessibilityIdentifier("summary-close")
         }
         .padding(.horizontal, 20)

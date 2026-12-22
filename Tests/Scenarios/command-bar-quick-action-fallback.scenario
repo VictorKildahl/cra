@@ -1,0 +1,17 @@
+# promise: #2181
+# An unrecognized argument returns to the default engine with the entire original query, not a GitHub search.
+arg --host-resolver-rules=MAP * ~NOTFOUND
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"searchSuggestions":false,"searchEngine":"duckduckgo"}
+seed quick-action-scripts.json {"gh":"const query = args.join(' '); if (/^[\\w.-]+\\/[\\w.-]+$/.test(query)) { return 'https://github.com/' + query; } return null;"}
+wait 2
+cra://commandbar?query=gh%20foo
+wait 1
+cra://debug?commandBarRows=gh-fallback
+expect-log Cra command bar rows gh-fallback: .*selected=0 other:\S+q=gh(%20|\+)foo
+cra://debug?commandBarType=0
+expect-log command bar type 0: .*trailing=13 medium
+cra://debug?commandBarReturn=gh-fallback
+wait 1
+cra://debug?selectedTab=gh-fallback
+expect-log selected tab gh-fallback: https://duckduckgo\.com/\?q=gh(%20|\+)foo
+reject-log fault:

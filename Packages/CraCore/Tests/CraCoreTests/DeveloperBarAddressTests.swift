@@ -2,9 +2,19 @@ import Testing
 @testable import CraCore
 
 struct DeveloperBarAddressTests {
+    @Test func hidesOnlyTheWebRootSlash() {
+        #expect(DeveloperBarAddress.displayURL("https://www.tesla.com/") == "https://www.tesla.com")
+        #expect(DeveloperBarAddress.displayURL("http://localhost:8080/") == "http://localhost:8080")
+        for url in ["https://example.com", "https://example.com/docs/", "https://example.com//",
+                    "https://example.com/%2F/", "https://example.com/?q=/", "https://example.com/#/",
+                    "file:///tmp/", "cra://settings/"] {
+            #expect(DeveloperBarAddress.displayURL(url) == url)
+        }
+    }
+
     /// Arc's developer bar (@giladgd, #942): a lock over https, its red crossed-out lock over http off this Mac, and the
     /// "i" only for this Mac's own addresses.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1731"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1731"))
     func glyphByURL() {
         #expect(DeveloperBarAddress.glyph(url: "https://github.com/VictorKildahl/cra") == .lock)
         #expect(DeveloperBarAddress.glyph(url: "http://ee.eeee.ee/") == .insecure)
@@ -21,12 +31,12 @@ struct DeveloperBarAddressTests {
         #expect(DeveloperBarAddress.Glyph.info.symbol == "info")
     }
 
-    /// Arc's sizes from the same pixel-aligned captures: a 14 pt lock in a 28 pt hover box, the URL in 11 pt, no tooltip.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1731"))
+    /// Arc's sizes from the same pixel-aligned captures: a 14 pt lock in a 28 pt hover box, the URL in Inconsolata Medium at 13 pt, no tooltip.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1731"))
     func arcsSizes() {
         #expect(DeveloperBarAddress.glyphPointSize == 14)
         #expect(DeveloperBarAddress.glyphHoverBox == 28)
-        #expect(DeveloperBarAddress.urlFontSize == 11)
+        #expect(DeveloperBarAddress.urlFontSize == 13)
         #expect(!DeveloperBarAddress.showsURLTooltip)
         let red = DeveloperBarAddress.insecureRed
         #expect([red.r, red.g, red.b].map { Int(($0 * 255).rounded()) } == [211, 97, 77])

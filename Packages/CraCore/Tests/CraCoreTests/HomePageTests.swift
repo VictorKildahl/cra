@@ -409,7 +409,7 @@ struct HomeMarkChoiceTests {
 /// Settings ▸ General ▸ New tab opens ▸ Web Page (GitHub #2008): ⌘T makes a tab that loads a page, Chrome's new tab
 /// page unless an address is set, so an extension that replaces the new tab page shows there.
 struct NewTabWebPageTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2008"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2008"))
     func webPageMakesATabWithThePage() {
         #expect(HomePage.newTab(opens: .webPage, homeShown: false, forGroup: false) == .pageTab)
         // Over the home page left from before, too: the page is what was asked for.
@@ -422,7 +422,7 @@ struct NewTabWebPageTests {
         #expect(!HomePage.rowShowsMark(opens: .webPage, emptyTab: true, customIcon: false))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2008"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2008"))
     func theAddressIsChromesNewTabPageUnlessOneIsTyped() {
         #expect(NewTabPage.address(typed: "") == "chrome://newtab/")
         #expect(NewTabPage.address(typed: "   ") == "chrome://newtab/")
@@ -433,7 +433,7 @@ struct NewTabWebPageTests {
         #expect(NewTabPage.address(typed: "about:blank") == "about:blank")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2008"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2008"))
     func webPageAndItsAddressAreKeptAndAnOlderCraReadsCommandBar() throws {
         var settings = AppSettings()
         #expect(settings.newTabPageAddress.isEmpty)

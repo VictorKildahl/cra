@@ -40,6 +40,7 @@ enum StoreTests {
         // Every n-th test from the k-th with --rest k/n: scripts/test-store.sh runs the rest as n processes at once,
         // beside the parts in `apart` (each test sets up its own store and clock; one process ran them all in ~10 s).
         let rest: [@MainActor () throws -> Void] = [
+            { reuseTabsWithinTheirSpaceAndContainer() },
             { try arcImport() },
             { try arcImportBringsArcsSwitches() },
             { try arcSwitchesNeedTheSettingsTick() },
@@ -55,6 +56,7 @@ enum StoreTests {
             { try theWholeHistoryIsCopiedBeforeTheEngineTakesIt() },
             { try arcImportBringsCommandBarPicks() },
             { repeatedCommandBarPickSkipsSave() },
+            { deletingASuggestionWritesOffTheMainThread() },
             { try secondArcImportAddsNoPicks() },
             { try arcImportWithoutRankingFile() },
             { try ardiaImport() },
@@ -272,6 +274,8 @@ enum StoreTests {
             { newWindowsTakeTheLastSidebarChoice() },
             { rerouteTabKeepsOriginSelection() },
             { quickActionsSurviveRelaunch() },
+            { dynamicQuickActionsSurviveRelaunch() },
+            { try quickActionFilesStayReadableByOlderCra() },
             { tabCountAndHasTabsMatchStore() },
         ]
         var k = 1, n = 1
@@ -904,6 +908,53 @@ enum StoreTests {
         expect(writes == 1, "a different address still writes once")
         let saved = JSONStore<RankingData>("commandbar.json").load(or: { RankingData() })
         expect(saved.queriesToSelected["guide"] == url + "/new", "the next launch remembers the new address")
+    }
+
+    /// A write whose encoding holds the persistence queue until the test lets it go.
+    private struct HeldWrite: Codable {
+        static let started = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) static var waitedOut = false
+
+        func encode(to encoder: Encoder) throws {
+            Self.started.signal()
+            // Bounds the wait a main-thread write would start; the fixed code never reaches it.
+            Self.waitedOut = Self.release.wait(timeout: .now() + 2) == .timedOut
+            var value = encoder.singleValueContainer()
+            try value.encode(0)
+        }
+    }
+
+    // promise: #2223
+    /// Deleting a suggestion (#779) wrote history.json and commandbar.json on the main thread, waiting for any write in
+    /// flight: ~30 ms with a 1.5 MB history.json. It returns at once, the files lose the page as soon as the queue gets
+    /// to them, and quitting still writes them.
+    @MainActor
+    private static func deletingASuggestionWritesOffTheMainThread() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let page = "https://example.com/deleted-2223", other = "https://example.com/quit-2223"
+        for url in [page, other] {
+            store.recordVisit(url: url, title: "Page", profile: nil)
+            store.recordQuerySelection(query: url, url: url)
+        }
+        store.saveAll()
+        func onDisk(_ url: String) -> (history: Bool, ranking: Bool) {
+            (JSONStore<[HistoryEntry]>("history.json").load(or: { [] }).contains { $0.url == url },
+             JSONStore<RankingData>("commandbar.json").load(or: { RankingData() }).queriesToSelected.values.contains(url))
+        }
+        expect(onDisk(page) == (true, true), "the page is in both files before it is deleted")
+
+        let held = JSONStore<HeldWrite>("held-write.json")
+        held.save(HeldWrite(), delay: 0)
+        HeldWrite.started.wait()
+        store.deleteHistoryPage(page, profile: nil)
+        expect(!HeldWrite.waitedOut && onDisk(page) == (true, true), "deleting returns before its write runs, without waiting for the queue")
+        HeldWrite.release.signal()
+        waitForPersistenceWrites()
+        expect(onDisk(page) == (false, false), "history.json and commandbar.json no longer hold the page once the queue drains")
+
+        store.deleteHistoryPage(other, profile: nil)
+        store.saveAll()
+        expect(onDisk(other) == (false, false), "quitting right after a delete leaves both files written without the page")
     }
 
     // promise: #1726
@@ -3216,6 +3267,60 @@ enum StoreTests {
         reloaded.removeQuickAction("doc")
         reloaded.flushSaves()
         expect(AppComposition(clock: ManualScheduler()).store.quickActions.destinations.isEmpty, "a removed alias stays gone")
+    }
+
+    // promise: #2181
+    @MainActor
+    private static func dynamicQuickActionsSurviveRelaunch() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        expect(store.quickActions.entries.isEmpty, "no presets")
+        expect(store.saveQuickAction(alias: "work", url: "https://example.test/team") == nil, "a static destination")
+        let script = "return currentURL;"
+        expect(store.saveQuickAction(alias: "gh", action: .javaScript(script)) == nil, "a script body")
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        expect(reloaded.quickActions.url(for: "work") == "https://example.test/team", "the static URL is unchanged")
+        expect(reloaded.quickActions.entries["gh"] == .javaScript(script), "the script body survives relaunch")
+        expect(reloaded.saveQuickAction(alias: "gh", url: "https://github.com", replacing: "gh") == nil, "change destination type")
+        expect(AppComposition(clock: ManualScheduler()).store.quickActions.url(for: "gh") == "https://github.com", "changing type is persisted")
+        reloaded.removeQuickAction("gh")
+        reloaded.removeQuickAction("work")
+        expect(AppComposition(clock: ManualScheduler()).store.quickActions.entries.isEmpty, "removal is persisted")
+    }
+
+    // promise: #2181
+    @MainActor
+    private static func quickActionFilesStayReadableByOlderCra() throws {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let urls = ["work": "https://example.test/team"]
+        let script = "return currentURL;"
+        expect(store.saveQuickAction(alias: "work", url: urls["work"]!) == nil, "add a URL")
+        expect(store.saveQuickAction(alias: "gh", action: .javaScript(script)) == nil, "add a script")
+
+        func read(_ name: String) throws -> [String: String] {
+            let data = try Data(contentsOf: AppPaths.supportDir.appendingPathComponent(name))
+            return try JSONDecoder().decode([String: String].self, from: data)
+        }
+        let savedURLs = try read("quick-actions.json")
+        let savedScripts = try read("quick-action-scripts.json")
+        expect(savedURLs == urls, "an older Cra reads every URL even with scripts present")
+        expect(savedScripts == ["gh": script], "scripts have their own string dictionary")
+
+        expect(store.saveQuickAction(alias: "gh", url: "https://github.com", replacing: "gh") == nil, "script becomes URL")
+        let scriptsAfterReplacement = try read("quick-action-scripts.json")
+        expect(scriptsAfterReplacement.isEmpty, "changing type removes the old script")
+        expect(store.saveQuickAction(alias: "work", action: .javaScript(script), replacing: "work") == nil, "URL becomes script")
+        let urlsAfterReplacement = try read("quick-actions.json")
+        expect(urlsAfterReplacement == ["gh": "https://github.com"], "changing type removes the old URL")
+        expect(store.saveQuickAction(alias: "gh", action: .javaScript(script), replacing: "work") != nil, "types share one namespace")
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        expect(reloaded.quickActions.entries["work"] == .javaScript(script), "both files load together")
+        expect(reloaded.quickActions.url(for: "gh") == "https://github.com", "the other type survives relaunch")
+        reloaded.removeQuickAction("work")
+        reloaded.removeQuickAction("gh")
+        let removedURLs = try read("quick-actions.json")
+        let removedScripts = try read("quick-action-scripts.json")
+        expect(removedURLs.isEmpty, "URL removal is persisted")
+        expect(removedScripts.isEmpty, "script removal is persisted")
     }
 
     // promise: #729
@@ -7279,6 +7384,69 @@ enum StoreTests {
         expect(store.children(of: today).first?.id == fromFavorite.id && store.children(of: space.favoritesContainerID).contains { $0.id == two.id },
                "a favorite's copy is a tab where it lands, and the favorite stays")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #2179
+    @MainActor
+    private static func reuseTabsWithinTheirSpaceAndContainer() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let home = store.createSpace(title: "Reuse", emoji: "🏠").id
+        store.settings.tabContainersEnabled = true
+        let otherSpace = store.createSpace(title: "Other", emoji: "📦").id
+        let url = "https://reuse.example.test/inbox?account=1#unread"
+        let source = store.createTab(url: "https://reuse.example.test/source", in: home).id
+        let elsewhere = store.createTab(url: url, in: otherSpace).id
+        store.settings.reuseExistingTabs = false
+        expect(store.reusableTab(for: url, in: home, fresh: true) == nil, "reuse is disabled by default")
+        store.settings.reuseExistingTabs = true
+        expect(store.reusableTab(for: url, in: home, fresh: true) == nil, "another space's tab is not reused")
+        expect(store.reusableTab(for: url, in: otherSpace, fresh: true) == elsewhere, "only the destination space is searched")
+
+        let plain = store.createTab(url: url, in: home).id
+        let work = store.tabContainers.first!
+        let containerTab = store.createTab(url: url, in: home, container: work.id).id
+        store.setContainer(work.id, forTabs: [source])
+        expect(store.reusableTab(for: url, in: home, referrer: source) == containerTab, "a page link keeps its opener's container")
+        expect(store.reusableTab(for: url, in: home, fresh: true) == plain, "the command bar does not inherit the selected tab's container")
+        store.setDefaultContainer(work.id, forSpace: home)
+        expect(store.reusableTab(for: url, in: home, fresh: true) == containerTab, "the command bar uses the space's default container")
+        store.setContainer(nil, forTabs: [source])
+        expect(store.reusableTab(for: url, in: home, referrer: source) == plain, "a link outside containers ignores the space's default")
+        expect(store.reusableTab(for: url, in: home, referrer: plain) == plain, "a link to its own address reuses the source without opening a duplicate")
+
+        let before = store.allTabs().count
+        let duplicate = store.duplicateTab(plain)
+        expect(duplicate != nil && store.allTabs().count == before + 1, "explicit duplication remains available")
+        store.updateTab(plain, url: url + "2")
+        store.archiveTab(duplicate!.id, reason: .manual)
+        expect(store.reusableTab(for: url, in: home, referrer: source) == nil, "matching uses the current URL and excludes archived tabs")
+
+        // A routed link uses the destination profile, not its source's container.
+        let profile = store.createProfile(name: "Reuse profile")
+        store.setProfile(profile.id, forSpace: otherSpace)
+        store.setContainer(work.id, forTabs: [source])
+        expect(store.reusableTab(for: url, in: otherSpace, referrer: source) == elsewhere,
+               "routing to another profile drops the source's incompatible container")
+        expect(store.reusableTab(for: url, in: home, fresh: true) == containerTab,
+               "another profile does not change the original space's match")
+
+        store.settings.tabContainersEnabled = false
+        let withoutContainer = store.createTab(url: url, in: home, fresh: true).id
+        expect(store.reusableTab(for: url, in: home, fresh: true) == withoutContainer,
+               "a disabled default container is ignored just as when creating a tab")
+
+        // Private and Blank Windows never participate, even with an exact match.
+        let privateWindow = store.addIncognitoWindow(frame: nil)
+        let privateSpace = privateWindow.focusedSpaceID!
+        store.createTab(url: url, in: privateSpace, window: privateWindow.id)
+        expect(store.reusableTab(for: url, in: privateSpace, window: privateWindow.id) == nil,
+               "an incognito destination never reuses a tab")
+        expect(store.reusableTab(for: url, in: home, window: privateWindow.id) == nil,
+               "an incognito source window cannot reuse a normal tab")
+        let blankWindow = store.addBlankWindow(frame: nil)
+        store.createTab(url: url, in: blankWindow.focusedSpaceID!, window: blankWindow.id)
+        expect(store.reusableTab(for: url, in: blankWindow.focusedSpaceID!, window: blankWindow.id) == nil,
+               "a Blank Window keeps its existing behavior")
     }
 
     // promise: #1535

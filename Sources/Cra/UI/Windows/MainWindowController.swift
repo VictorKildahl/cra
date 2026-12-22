@@ -151,6 +151,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The side panel's page window joined this window's children: the overlay panels stay above it.
     func sidePanelPageAttached() { raiseOverlayPanels() }
 
+    /// Scenario readout (#2350): whether the extension side panel, the visible tab's page, or another view holds focus.
+    var debugSidePanelFocusHolder: String {
+        if sidePanel.hasKeyboardFocus { return "side-panel" }
+        if let responder = window?.firstResponder as? NSView,
+           browsers.visibleRuntime?.pageViews.contains(where: { responder.isDescendant(of: $0) }) == true {
+            return "page"
+        }
+        return "other"
+    }
+
     /// This window's entry in the store (WindowSession): its space, open tabs, frame.
     let windowID: UUID
     /// Pages load in the off-the-record profile; nothing is saved (WindowSession.isIncognito).
@@ -175,8 +185,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var sidebarPresentation: SidebarPresentation {
         SidebarPresentation(sidebarVisible: sidebarVisible, hasSelectedTab: selectedTabID != nil,
                             folderPreviewOpen: FolderPreviewController.shared.isOpen, pageFullscreen: shell.contentFullscreen,
-                            homePageFillsWindow: HomePage.fillsEmptyWindow(opens: store.settings.newTabOpens))
+                            homePageFillsWindow: HomePage.fillsEmptyWindow(opens: store.settings.newTabOpens),
+                            hiddenByToggle: sidebarHiddenInEmptySpace == focusedSpaceID && selectedTabID == nil)
     }
+    /// The space whose empty window Toggle Sidebar last hid the sidebar in, until a tab or another space comes to the
+    /// front (`refresh` ends it). Never saved: a relaunch holds it open again (#2297).
+    var sidebarHiddenInEmptySpace: UUID?
     var selectedTab: SidebarItem? { store.selectedTab(window: windowID) }
     var sidebarVisible: Bool {
         get { store.window(windowID).sidebarVisible }
@@ -401,11 +415,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                                      ringsAcrossSpaces: self.store.settings.tabSwitcherRingsAcrossSpaces) { self.sidebarUI.keyboardFocusID = id }
         }
         tabSwitcher.direction = { [weak app] event in
-            switch app?.bindings.action(for: event)?.id {
-            case "recentTab", "recentTabAllSpaces": return 1
-            case "recentTabBackward", "recentTabAllSpacesBackward": return -1
-            default: return nil
-            }
+            guard let app, let press = Shortcut.press(event) else { return nil }
+            return TabSwitcherKeys.direction(of: press, shortcuts: { app.bindings.action($0)?.shortcuts ?? [] },
+                                             typable: KeyboardLayoutCharacters.types)
         }
 
         wireActions()
@@ -453,7 +465,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if hiddenByResize, !UserDefaults.standard.bool(forKey: Self.hiddenSidebarByDragKey) {
                 UserDefaults.standard.set(true, forKey: Self.hiddenSidebarByDragKey)
                 let keys = KeyBindingRegistry.shared.action("toggleSidebar")?.primary?.display ?? "⌘S"
-                showToast("You can use", keyCap: (keys, "to easily show and hide your Sidebar!"))
+                showToast(L10n.tr("You can use"), keyCap: (keys, "to easily show and hide your Sidebar!"))
             }
             hiddenByResize = false
             store.prefs.sidebarWidth = Double(shell.sidebarWidth)
@@ -642,8 +654,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The tabs the toast up now announced, oldest first: a click opens the newest (BackgroundTabToast.clickOpens).
     var announcedBackgroundTabs: [UUID] = []
 
-    /// Services whose toast was offered this session (they show once a session until answered).
-    var offeredProtectedMedia: Set<String> = []
+    /// The Safari engine notice of this window (SafariEngineNotice): its words hang under the compass in the address
+    /// field on the first visit to a service, then fold into it. A toast of its own, so the window's other toasts at the
+    /// page's top right neither replace it nor go with it.
+    let engineNotice = ShinyToast()
+    var engineNoticeState = SafariEngineNotice()
+    /// The notice's wait before it shows, then its fold.
+    var engineNoticeWork: ScheduledWork?
 
     /// The link status bubble's panel, over the focused page's bottom left and always
     /// click-through: a click on a link under the bubble goes to the page. Anything clickable over
@@ -746,6 +763,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     var creationDone: ((UUID) -> Void)?
 
+    /// The Create Space pressed on the page that is up, while its animation plays: only the end of that
+    /// press's animation makes the space, and leaving the page makes it at once.
+    var creationCommit: UUID?
+
     // A swipe back on the page (SpaceCreationSwipe).
     var creationSwiping = false
 
@@ -809,17 +830,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The space the Site Control Center was opened in.
     var siteControlCenterSpaceID: UUID?
 
-    var zapTimer: Timer?
-
-    weak var zapBrowser: CraBrowser?
-
+    /// The card with Zap's shelf under it.
     weak var zapCard: PaneCardView?
 
-    var pickTimer: Timer?
-
-    weak var pickBrowser: CraBrowser?
-
-    var pickAnswer: BoostPicker.Action?
+    lazy var boostTools = makeBoostTools()
 
     // MARK: Wiring
 
@@ -884,6 +898,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // A new space is made in the sidebar (Arc's Create a Space page).
         sidebarActions.newSpace = { [weak self] in self?.beginSpaceCreation() }
         sidebarActions.cancelSpaceCreation = { [weak self] in self?.cancelSpaceCreation() }
+        sidebarActions.leaveSpaceCreation = { [weak self] in self?.leaveSpaceCreation() }
         sidebarActions.commitSpaceCreation = { [weak self] in self?.commitSpaceCreation() }
         sidebarActions.chooseCreationTheme = { [weak self] row in self?.showCreationThemeEditor(beside: row) }
         sidebarActions.newProfileForCreation = { [weak self] in
@@ -894,7 +909,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.newSpaceWith = { [weak self] ids in
             self?.beginSpaceCreation { space in
                 guard let self else { return }
-                for id in ids { self.store.moveTab(id, toSpace: space, window: self.windowID) }
+                for id in PickedTabsMenu.moveOrder(ids.map { ($0, self.store.isPinned($0)) }) {
+                    self.store.moveTab(id, toSpace: space, window: self.windowID)
+                }
                 self.sidebarUI.clearPicks()
             }
         }
@@ -928,6 +945,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         sidebarActions.showLibrary = { [weak self] page in self?.showLibrary(page) }
         sidebarActions.closeLibrary = { [weak self] in self?.leaveLibrary() }
+        sidebarActions.openBoost = { [weak self] boost in self?.openBoostInPeek(boost) }
         sidebarActions.shareCra = { [weak self] in self?.showShareCra() }
         // Library ▸ Archived Tabs' Restore (the row and its menu): Arc 1.176 leaves the Library up, and its toast says
         // where the tab went and shows it when clicked.
@@ -950,13 +968,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return }
             let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty else { return }
-            self.loadInSelectedTab(SuggestionEngine.looksLikeURL(t) ? SuggestionEngine.urlFromInput(t) : self.commandBar.engine.searchURL(t))
+            self.loadInSelectedTab(self.isAddress(t) ? SuggestionEngine.urlFromInput(t) : self.commandBar.engine.searchURL(t))
         }
         sidebarActions.commitAddress = { [weak self] typed in
             guard let self else { return }
             // Edited in place while the field shows a Peek: the Peek loads it (#648).
             if let peek = self.sidebarPeek {
                 if case .load(let url) = SidebarAddressEdit.commit(typed: typed, currentURL: peek.currentURL, pinned: false,
+                                                                   typedHosts: self.store.typedHosts(profile: self.typingProfile),
                                                                    searchURL: self.commandBar.engine.searchURL) {
                     peek.navigate(url)
                 }
@@ -970,7 +989,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return }
             let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty else { return }
-            self.store.createTab(url: SuggestionEngine.looksLikeURL(t) ? SuggestionEngine.urlFromInput(t) : self.commandBar.engine.searchURL(t), window: self.windowID,
+            self.store.createTab(url: self.isAddress(t) ? SuggestionEngine.urlFromInput(t) : self.commandBar.engine.searchURL(t), window: self.windowID,
                                  fresh: true)
         }
         sidebarActions.focusPane = { [weak self] id in
@@ -1054,6 +1073,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.paneExtensionsMenu = { [weak self] pane in
             self?.focusPaneNow(pane)
             self?.showToolbarExtensionsMenu()
+        }
+        sidebarActions.showSafariEngine = { [weak self] pane, anchor in
+            if let pane { self?.focusPaneNow(pane) }
+            if let anchor { self?.showSafariEnginePanel(from: anchor) }
         }
         // Popups from an extension's shortcut or chrome.action.openPopup() hang where the
         // menu bar's do: under the extension's toolbar button, else at the card's right end.
@@ -1140,6 +1163,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         }
         commandBar.onCommit = { [weak self] s, typed, mode in self?.handleCommit(s, typed: typed, mode: mode) }
+        commandBar.currentPageURL = { [weak self] in self?.currentBrowser?.currentURL }
         commandBar.onOpenInBackground = { [weak self] s, typed in self?.openInBackground(s, typed: typed) ?? false }
         commandBar.onOpenInSplit = { [weak self] s, typed in self?.openInSplit(s, typed: typed) ?? false }
         commandBar.onInstantLinks = { [weak self] phrase, engine in self?.runInstantLinks(phrase, engine: engine) }
@@ -1287,7 +1311,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     func addSplitPane() {
         guard let current = selectedTabID else { openCommandBar(.newTab); return }
         if store.paneTabIDs(for: current).count >= store.splitPaneLimit {
-            showToast("Cannot Add New Pane")
+            showToast(L10n.tr("Cannot Add New Pane"))
             return
         }
         // At the end of the split, whichever pane has focus, as in Arc (#1112). The new pane is this window's open one,
@@ -1308,7 +1332,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                                                     stacking: PageSplitDrop.stacking(store: store, shell: shell), lines: shell.shownStackLines),
               PageSplitDrop.drop(.link(.init(url: "", title: "")), at: target, panes: panes, splitOrientation: orientation,
                                  store: store, window: windowID) != nil else {
-            showToast("Cannot Add New Pane")
+            showToast(L10n.tr("Cannot Add New Pane"))
             return
         }
         refresh()
@@ -1340,7 +1364,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             let browser = app.runtime(for: id)?.browser ?? currentBrowser
-            if browser?.runChromeCommand("IDC_ROUTE_MEDIA") != true { showToast("Nothing to Cast") }
+            if browser?.runChromeCommand("IDC_ROUTE_MEDIA") != true { showToast(L10n.tr("Nothing to Cast")) }
         }
     }
 
@@ -1349,7 +1373,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     func openTabInSplit(_ id: UUID) {
         guard let current = selectedTabID, current != id, store.item(current)?.isEmptyTab == false else { return }
         if store.paneTabIDs(for: current).contains(id) { store.selectTab(id, window: windowID); return }
-        guard store.paneTabIDs(for: current).count < store.splitPaneLimit else { showToast("Cannot Add New Pane"); return }
+        guard store.paneTabIDs(for: current).count < store.splitPaneLimit else { showToast(L10n.tr("Cannot Add New Pane")); return }
         let split = store.splitContaining(current).map { sp in store.addToSplit(sp.id, tabID: id, at: nil); return store.item(sp.id) }
             ?? store.createSplit(with: [current, id], at: current)
         store.selectTab(split.flatMap { store.paneID(for: id, in: $0) } ?? id, window: windowID)
@@ -1633,9 +1657,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         if inserted { ChromeDownloadAnimation.suppress() }
         // A download asking where to save flies, and is listed, once the panel has given it a place, never on Cancel
-        // (#1645). Chrome's own list doesn't show a download without one either.
+        // (#1645). Chrome's own list doesn't show a download without one either. Save Image As… always asks (#2321).
+        let saveAs = download.responds(to: #selector(getter: CraDownloadInfo.saveAs)) && download.saveAs
         let asks = sourceBrowser.map { DownloadDestinations.location(profileID: DownloadDestinations.profileID(
-            profilePath: $0.isIncognito ? nil : $0.profilePath)).askWhereToSave } ?? false
+            profilePath: $0.isIncognito ? nil : $0.profilePath)).asksWhereToSave(saveAs: saveAs) } ?? saveAs
         let placed = DownloadBin.flies(asksWhereToSave: asks, hasFileName: !download.fullPath.isEmpty)
         if placed, flownDownloads.insert(download.identifier).inserted {
             showDownloadInSidebar(download, name: name)
@@ -1852,6 +1877,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let floating = floatingSidebar else { return }
             if out { slideFloatingSidebarOutByKey(floating, why: "Toggle Sidebar over a full-screen page") } else { floating.hide(animated: true) }
         case .choose(let visible):
+            // Before the store changes: hidden in a window with no tab, it goes in instead of being held open (#2297).
+            sidebarHiddenInEmptySpace = !visible && selectedTabID == nil ? focusedSpaceID : nil
             // New windows open with it as it is now, as in Arc (#644).
             store.chooseSidebar(visible: visible, window: windowID)
             if !sidebarVisible { floatingSidebar?.hide(animated: true) }
@@ -2110,7 +2137,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let store = self.store
         let profilePath = store.profilePath(profile: initialProfile)
         let defaultEngine = SearchEngines.shared.defaultEngine(profilePath: profilePath, legacy: store.settings.searchEngine)
-        let engines = ChromiumSearchEngine.spaceChoices(among: SearchEngines.shared.keywords(profilePath: profilePath))
+        let engines = ChromiumSearchEngine.spaceChoices(among: SearchEngines.shared.keywords(profilePath: profilePath, custom: store.settings.customSearchEngines))
         let view = SpaceEditorView(profiles: store.profiles, defaultProfileName: store.profileName(nil), initialProfile: initialProfile, searchEngines: engines,
                                    defaultEngineName: defaultEngine.name, onSave: { [weak panel] title, icon, theme, profile, newName, searchEngine in
             let id = store.createSpace(title: title, emoji: icon.emoji, symbol: icon.symbol, iconImage: icon.image,

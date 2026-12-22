@@ -47,7 +47,7 @@ extension MainWindowController {
                                                          batteryLevel: PowerSource.shared.batteryLevel)
         let kind = WindowShadow.kind(seeThrough: !w.isOpaque, powerSaving: saving,
                                      fullScreen: w.styleMask.contains(.fullScreen) || fullScreenTransitioning, liveResize: w.inLiveResize,
-                                     macOSMajor: DrawnWindowShadow.macOSMajor)
+                                     macOSMajor: DrawnWindowShadow.macOS.major, macOSMinor: DrawnWindowShadow.macOS.minor)
         // A closed window's children are gone (teardown); a late call doesn't hang a shadow on it again.
         if isTornDown { drawnShadow?.hide(); return }
         // The new shadow goes on before the old one comes off, so no frame shows the window without one.
@@ -135,6 +135,8 @@ extension MainWindowController {
         if shell.focusRingColor != ring { shell.focusRingColor = ring }
         browsers.pruneMissingTabs()
         let selected = selectedTabID
+        // A tab or another space ends ⌘S's hide in an empty window: becoming empty again holds the sidebar open (#2297).
+        if sidebarHiddenInEmptySpace != nil, selected != nil || sidebarHiddenInEmptySpace != focusedSpaceID { sidebarHiddenInEmptySpace = nil }
         // The switcher's ring goes once another tab is selected (#1526).
         if let ringed = sidebarUI.keyboardFocusID,
            !TabSwitcherRing.stays(on: ringed, isTab: store.item(ringed)?.isTab == true, selected: selected) {
@@ -174,7 +176,7 @@ extension MainWindowController {
                        stacks: store.settings.splitStacks ? split?.split?.stacks : nil, focused: selected, empty: empty, animated: true)
         syncHomePage(panes: panes, inSplit: split != nil)
         // A page is on screen in one window at a time. Arc keeps the tab selected in every window
-        // that has it open: the window in use holds the page, the others show a blurred snapshot
+        // that has it open: the window in use holds the page, the others show its snapshot dimmed
         // until they are used again (windowDidBecomeKey takes the page back).
         let elsewhere = Set(panes.filter(showsElsewhere))
         let live = panes.filter { !elsewhere.contains($0) }
@@ -182,6 +184,7 @@ extension MainWindowController {
         for c in shell.paneCards {
             c.showsElsewhere = elsewhere.contains(c.tabID)
             c.elsewhereSnapshot = c.showsElsewhere || c.videoAway != nil ? app.runtime(for: c.tabID)?.snapshot : nil
+            requestElsewhereViewport(for: c)
         }
         syncVideoSpaceStandIns()
         syncElsewhereStandIns()
@@ -209,6 +212,8 @@ extension MainWindowController {
         // Chrome keeps an extension's side panel opened for one tab to that tab: it hides when
         // another tab comes to the front and comes back with its tab.
         sidePanel.followSelectedTab()
+        // The Safari engine notice is its tab's too: it goes when another tab comes to the front or its tab closes.
+        followEngineNotice()
         // One pill per window (#579): the whole pill only over the agent's tab, from the moment it is in front.
         followAgentPill()
         syncHeaderOverrideBanners()
@@ -226,7 +231,7 @@ extension MainWindowController {
         window?.title = selectedTab?.displayTitle ?? space.title
 
         // Another space came to the front (a shortcut, the menu) while one was being made: the page goes.
-        if let origin = creationOrigin, sidebarUI.spaceCreation != nil, focusedSpaceID != origin { cancelSpaceCreation() }
+        if let origin = creationOrigin, sidebarUI.spaceCreation != nil, focusedSpaceID != origin { leaveSpaceCreation() }
         if sidebarVisible != lastSidebarVisible {
             lastSidebarVisible = sidebarVisible
             if lastSidebarVisible, !shell.contentFullscreen, let floating = floatingSidebar, floating.beginDock() {
@@ -813,6 +818,26 @@ extension MainWindowController {
         return "cards=\(cards.isEmpty ? "-" : cards)"
     }
 
+    /// Arc draws the page another window has sharp (#2290): its whole viewport at full size, taken once from the window
+    /// that shows it, for as long as this card shows it elsewhere.
+    private func requestElsewhereViewport(for card: PaneCardView) {
+        guard card.showsElsewhere, card.videoAway == nil, !card.elsewhereViewportRequested,
+              let rt = app.runtime(for: card.tabID) else { return }
+        card.elsewhereViewportRequested = true
+        let tabID = card.tabID
+        BrowserManager.captureViewport(of: rt) { [weak card] image in
+            guard let card, card.tabID == tabID, card.showsElsewhere, card.elsewhereViewportRequested else { return }
+            if let image { card.elsewhereViewport = image } else { card.elsewhereViewportRequested = false }
+        }
+    }
+
+    /// `cra://debug?elsewhereLook=` (#2290): how each card draws a page another window has, "<page>:<look>", "-" for none.
+    var debugElsewhereLook: String {
+        let name = { (id: UUID) in URL(string: self.store.item(id)?.tab?.url ?? "")?.query ?? id.uuidString.prefix(8).description }
+        let looks = shell.paneCards.map { ($0.tabID, $0.debugElsewhereLook) }.filter { $0.1 != "-" }
+        return looks.isEmpty ? "-" : looks.map { "\(name($0.0)):\($0.1)" }.joined(separator: ",")
+    }
+
     /// PageElsewhere (#1499): a window that holds the page but has switched away gives it back, so the blur goes.
     private func showsElsewhere(_ id: UUID) -> Bool {
         if isActiveWindow || browsers.runtime(for: id) != nil { return false }
@@ -894,10 +919,8 @@ extension MainWindowController {
                                   reader: rt.reader != nil ? .open : ReaderArticle.offersReader(score: rt.readerScore) ? .offered : .none)
         }
         if nav != sidebarUI.navStates { sidebarUI.navStates = nav }
-        // A page switched for one video was just answered for: no "plays with Safari's engine" toast on top.
-        if let id = browsers.visibleTabID, let service = nav[id]?.protectedMedia, PageEngines.videoPages.switched[id] == nil {
-            tellAboutProtectedMedia(service)
-        }
+        // The Safari engine notice follows the page in front: it leaves with its tab, and a first visit offers it.
+        followEngineNotice()
         syncProtectedVideoPrompt()
     }
 }

@@ -36,7 +36,7 @@ public struct ProtectedVideoPrompt: Equatable, Sendable {
     }
 
     /// It names the cost with the gain: the page's extensions stop.
-    public static let text = "Protected video: better quality with Safari's engine, no extensions"
+    public static let text = L10n.tr("Protected video: better quality with Safari's engine, no extensions")
 
     public var site: MixedMediaSite
     /// An incognito page offers Once only: Always would write the site to disk.
@@ -66,10 +66,10 @@ public enum SafariEngineRow: Equatable, Sendable {
 
     public var state: String {
         switch self {
-        case .on: "On"
-        case .off, .videosOff: "Off"
-        case .protectedVideos: "Protected Videos"
-        case .thisVideo: "This Video"
+        case .on: L10n.tr("On")
+        case .off, .videosOff: L10n.tr("Off")
+        case .protectedVideos: L10n.tr("Protected Videos")
+        case .thisVideo: L10n.tr("This Video")
         }
     }
 
@@ -80,19 +80,19 @@ public enum SafariEngineRow: Equatable, Sendable {
     public func help(site: String) -> String {
         switch self {
         case .off:
-            "\(site) opens in Safari’s engine from now on. Chrome extensions don’t run there, and a Boost’s colours tint "
+            L10n.tr("\(site) opens in Safari’s engine from now on. Chrome extensions don’t run there, and a Boost’s colours tint ")
                 + "pictures too. \(site)’s own cookies come along, so you stay signed in; sites it signs in through, "
                 + "like Google or Apple, ask once more there."
         case .on:
-            "\(site) opens in Chromium again, with your extensions. What you signed into in Safari’s engine stays there: "
-                + "Chromium has the sign-ins it had before."
+            L10n.tr("\(site) opens in Chromium again, with your extensions. What you signed into in Safari’s engine stays there: ")
+                + L10n.tr("Chromium has the sign-ins it had before.")
         case .videosOff:
-            "This site’s protected videos open in Safari’s engine from now on, for better quality. Extensions don’t run "
+            L10n.tr("This site’s protected videos open in Safari’s engine from now on, for better quality. Extensions don’t run ")
                 + "on those pages; the rest of the site stays in Chromium."
         case .protectedVideos:
-            "This site’s protected videos open in Chromium again, and a video open in Safari’s engine moves back."
+            L10n.tr("This site’s protected videos open in Chromium again, and a video open in Safari’s engine moves back.")
         case .thisVideo:
-            "This video opens in Chromium again, with your extensions."
+            L10n.tr("This video opens in Chromium again, with your extensions.")
         }
     }
 }

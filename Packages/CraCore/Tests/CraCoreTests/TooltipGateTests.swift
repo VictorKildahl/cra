@@ -4,7 +4,7 @@ import Testing
 struct TooltipGateTests {
     /// @giladgd's screenshots (#942): a screen capture tool came over Cra while the pointer rested on a button, and the
     /// tip showed over the capture anyway; Arc's didn't.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1732"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1732"))
     func noTipWhenAnotherWindowIsOverTheControlOrFocusWent() {
         #expect(TooltipGate.mayShow(pointerOnControl: true, ownWindowFrontmost: true, activeWhenWaitBegan: true, activeNow: true))
         #expect(!TooltipGate.mayShow(pointerOnControl: true, ownWindowFrontmost: false, activeWhenWaitBegan: true, activeNow: true),

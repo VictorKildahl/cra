@@ -134,8 +134,8 @@ public enum MobileSummary {
 
         public var message: String {
             switch self {
-            case .tooLittleText: "This page has too little text to summarize."
-            case .notWritten: "Apple Intelligence couldn't summarize this page."
+            case .tooLittleText: L10n.tr("This page has too little text to summarize.")
+            case .notWritten: L10n.tr("Apple Intelligence couldn't summarize this page.")
             }
         }
     }
@@ -163,7 +163,7 @@ public enum MobileSummary {
     }
 
     /// The footer under every summary.
-    public static let credit = "Summarized for you by Cra"
+    public static let credit = L10n.tr("Summarized for you by Cra")
 
     /// A stand-in answer for tests, built from the page's own first sentences.
     public static func fakeAnswer(title: String, text: String) -> Answer {

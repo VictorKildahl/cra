@@ -10,7 +10,7 @@ import Testing
     /// A 260 pt sidebar on a window's left, the tab list from y 80 to 700.
     static let sidebar = CGRect(x: 0, y: 80, width: 260, height: 620)
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/499"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/499"))
     func edges() {
         let s = Self.sidebar
         #expect(Edge.direction(at: CGPoint(x: 259, y: 300), sidebar: s) == .next)
@@ -28,7 +28,7 @@ import Testing
         #expect(Edge.direction(at: CGPoint(x: 1004, y: 300), sidebar: right) == .next)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/499"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/499"))
     func pagesAfterTheDelayAndAgainWhileHeld() {
         var e = Edge()
         #expect(e.update(.next, at: 10) == nil)
@@ -38,7 +38,7 @@ import Testing
         #expect(e.update(.next, at: 10 + 2 * Edge.delay) == .next, "held on: the space after that")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/499"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/499"))
     func leavingTheEdgeStartsOver() {
         var e = Edge()
         _ = e.update(.next, at: 0)

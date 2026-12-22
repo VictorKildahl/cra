@@ -730,9 +730,13 @@ try:
 
     value(client.tool("page_type", tabId=tab, selector="#q", text="cra mcp\n"))
     check("a newline in a search box submits it", "searched=cra mcp" in events(tab))
+    # Over a plain heading, not the viewport's middle: in a short window (CI's runners show 686×614) the middle is
+    # the 10,000-character textarea filled above, which takes the wheel itself, as a real wheel over it would.
+    # The heading is centred first, so page_scroll has nothing to scroll into view and only the wheel moves the page.
+    js(tab, "document.querySelector('section:has(#search) h2').scrollIntoView({block: 'center'}); 1")
     small = js(tab, "scrollY")
-    value(client.tool("page_scroll", tabId=tab, dy=12))
-    check("a small scroll is one real wheel step", js(tab, "scrollY") != small)
+    value(client.tool("page_scroll", tabId=tab, selector="section:has(#search) h2", dy=12))
+    check("a small scroll is one real wheel step", 0 < js(tab, "scrollY") - small <= 40)
     compact = value(client.tool("page_snapshot", tabId=tab, interactive=True))["elements"]
     check("interactive snapshot keeps controls only", compact and all(e["role"] not in ("StaticText", "paragraph") for e in compact) and any(e["name"] == "Bottom button" for e in compact))
     found = value(client.tool("page_snapshot", tabId=tab, query="frame input"))["elements"]
@@ -1257,11 +1261,13 @@ try:
     value(client.tool("page_wait", tabId=net_tab, selector="#net-small", state="visible"))
     value(client.tool("page_network", tabId=net_tab))
     check("page_network refuses invalid id/body combinations",
-          "id doesn't go with writesOnly, failedOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, writesOnly=True))
-          and "id doesn't go with writesOnly, failedOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, failedOnly=True))
-          and "id doesn't go with writesOnly, failedOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, failedOnly=False))
-          and "id doesn't go with writesOnly, failedOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, clear=True))
-          and "id doesn't go with writesOnly, failedOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, resourceTypes=["Fetch"]))
+          "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter" in failure(client.tool("page_network", tabId=net_tab, id=1, writesOnly=True))
+          and "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter" in failure(client.tool("page_network", tabId=net_tab, id=1, failedOnly=True))
+          and "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter" in failure(client.tool("page_network", tabId=net_tab, id=1, failedOnly=False))
+          and "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter" in failure(client.tool("page_network", tabId=net_tab, id=1, clear=True))
+          and "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter" in failure(client.tool("page_network", tabId=net_tab, id=1, resourceTypes=["Fetch"]))
+          and "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter" in failure(client.tool("page_network", tabId=net_tab, id=1, urlFilter="/api/"))
+          and "urlFilter must not be empty" in failure(client.tool("page_network", tabId=net_tab, urlFilter="   "))
           and "body needs id" in failure(client.tool("page_network", tabId=net_tab, body=True)))
     value(client.tool("page_click", tabId=net_tab, selector="#net-small", changes=False))
     value(client.tool("page_click", tabId=net_tab, selector="#net-large", changes=False))
@@ -1352,6 +1358,14 @@ try:
           and len(failed_writes) == 1 and "/api/net-500" in failed_writes[0]["url"]
           and ok_detail.get("id") == ok_row["id"] and ok_detail.get("status") == "200" and "ok_sec" not in json.dumps(ok_detail),
           {"failed": failed_list, "writes": failed_writes, "ok_detail": ok_detail})
+
+    filtered_list = value(client.tool("page_network", tabId=net_tab, urlFilter="/API/NET-500"))
+    filtered_secret = value(client.tool("page_network", tabId=net_tab, urlFilter="err500_sec"))
+    check("page_network urlFilter matches redacted URLs case-insensitively",
+          filtered_list.get("count") == 1
+          and "/api/net-500?token=…" in filtered_list["requests"][0]["url"]
+          and filtered_secret.get("count") == 0,
+          {"filtered": filtered_list, "secret": filtered_secret})
 
     # With page_evaluate off a body is refused: redaction goes by field name and can't know every private field. id
     # alone still gives headers, redirects and timing.

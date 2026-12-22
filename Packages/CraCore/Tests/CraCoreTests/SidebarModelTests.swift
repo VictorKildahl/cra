@@ -40,7 +40,7 @@ struct SidebarModelTests {
 
     /// Arc 1.173.1's Change Icon… on a split (#600): an emoji or an Icon-tab glyph, saved with the
     /// split and only when set, so a split without one saves as before and older files load.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/600"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/600"))
     func splitIcon() throws {
         var split = SplitData()
         #expect(split.icon == .none)
@@ -67,7 +67,7 @@ struct SidebarModelTests {
     /// The line under a tab's title (GitHub #88, #139): Arc's TabCellState.subtitle is a
     /// developer-mode site's host (and port), else a pull request's author. Leaving a pinned
     /// page shows none.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/88"), .bug("https://github.com/VictorKildahl/cra/issues/139"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/88"), .bug("https://github.com/crabrowser/cra/issues/139"))
     func sidebarSubtitle() {
         var tab = TabData(url: "https://www.youtube.com/watch?v=1", title: "Video")
         #expect(tab.sidebarSubtitle(developerMode: false) == nil)
@@ -84,7 +84,7 @@ struct SidebarModelTests {
 
     /// GitHub #139: a pinned tab that goes back to its page shows that page's name and favicon,
     /// not the last page's, before it loads again.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/139"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/139"))
     func returningHomeShowsTheHomesNameAndIcon() throws {
         var tab = TabData(url: "https://github.com/", title: "")
         tab.noteTitle("GitHub", pinned: true)
@@ -150,7 +150,9 @@ struct SidebarModelTests {
         (SearchEngine.google, "Google", "https://www.google.com/search?q=a%20b%26c", "https://www.google.com/complete/search?client=chrome&ie=utf-8&oe=utf-8&q=a%20b%26c"),
         (.duckduckgo, "DuckDuckGo", "https://duckduckgo.com/?q=a%20b%26c", "https://duckduckgo.com/ac/?type=list&q=a%20b%26c"),
         (.bing, "Bing", "https://www.bing.com/search?q=a%20b%26c", "https://api.bing.com/osjson.aspx?query=a%20b%26c"),
+        (.brave, "Brave", "https://search.brave.com/search?q=a%20b%26c", "https://search.brave.com/api/suggest?q=a%20b%26c"),
         (.kagi, "Kagi", "https://kagi.com/search?q=a%20b%26c", "https://kagi.com/api/autosuggest?q=a%20b%26c"),
+        (.ecosia, "Ecosia", "https://www.ecosia.org/search?q=a%20b%26c", "https://ac.ecosia.org/autocomplete?type=list&q=a%20b%26c"),
         (.startpage, "Startpage", "https://www.startpage.com/sp/search?query=a%20b%26c", "https://www.startpage.com/osuggestions?q=a%20b%26c"),
     ])
     func searchEngines(engine: SearchEngine, label: String, search: String, suggest: String) {
@@ -176,7 +178,7 @@ struct SidebarModelTests {
     /// #228 (Balajitechlabs): Arc turns Developer Mode on by itself for local servers, on any
     /// port: localhost, 127.0.0.1 and *.localhost, not [::1]. ⌃D turns it off for that host, and
     /// Arc remembers that in StorableDeveloperModeState.json's `disabledDefaultHosts`.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/228"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/228"))
     func localServersStartInDeveloperMode() throws {
         var settings = AppSettings()
         #expect(settings.isDeveloperMode(url: "http://localhost:3000/"))
@@ -202,7 +204,7 @@ struct SidebarModelTests {
     /// #326 (CallMeAl3x): the Site Control Center's Automatic Picture-In-Picture switch is per site
     /// in Arc. Turning it off on music.youtube.com left youtube.com, every other site and Settings ▸
     /// Tabs' "Enable Picture in Picture when you leave a video tab" (the default) as they were.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/326"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/326"))
     func automaticPictureInPictureIsPerSite() throws {
         var settings = AppSettings()
         #expect(settings.autoPictureInPicture)
@@ -236,7 +238,7 @@ struct SidebarModelTests {
 
     /// #185: Developer Mode from the Site Control Center showed nothing with the toolbar hidden
     /// (Cra's default). Arc shows its developer bar above that site's pages anyway.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/185"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/185"))
     func developerBarShowsWithTheToolbarHidden() {
         var settings = AppSettings()
         #expect(!settings.showToolbar)
@@ -251,7 +253,7 @@ struct SidebarModelTests {
     }
 
     /// The toolbar shows the host only, Arc's default, unless Show Full URL is on (#88).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/88"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/88"))
     func toolbarShowsTheHostOnlyUnlessAsked() throws {
         #expect(!AppSettings().toolbarShowsFullURL, "Arc's default: the host only")
         let decode = { (json: String) in try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8)) }

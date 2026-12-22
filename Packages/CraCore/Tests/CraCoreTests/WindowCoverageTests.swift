@@ -62,7 +62,7 @@ import Testing
               above: [.init(frame: frame, alpha: 0, isOwnPart: true)], covered: true),
     ]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/533"), arguments: cases)
+    @Test(.bug("https://github.com/crabrowser/cra/issues/533"), arguments: cases)
     func covered(_ c: Case) {
         #expect(WindowCoverage.isCovered(frame: Self.frame, onScreen: c.onScreen, above: c.above) == c.covered, "\(c.name)")
     }
@@ -89,7 +89,7 @@ import Testing
     static let main = CGRect(x: 0, y: 33, width: 1728, height: 1084)
     static let host = 87010
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/533"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/533"))
     func pageHostWindowInFrontIsTheWindowsOwn() {
         let r = WindowCoverage.read(window: Self.info(87008, pid: Self.pid, Self.main),
                                     inFront: [Self.info(Self.host, pid: Self.pid, Self.main, alpha: 0),
@@ -110,7 +110,7 @@ import Testing
 
     /// The readout names other apps' windows over it by owner and layer, and leaves out see-through ones, ones
     /// elsewhere on screen and Cra's own: on Nightly's runners something covered the window (#533).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/533")) func summaryNamesWhatIsOverIt() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/533")) func summaryNamesWhatIsOverIt() {
         var finder = Self.info(501, pid: Self.other, CGRect(x: 0, y: 25, width: 1728, height: 1092))
         finder["kCGWindowOwnerName"] = "Finder"
         finder["kCGWindowLayer"] = NSNumber(value: 3)
@@ -127,7 +127,7 @@ import Testing
 
     /// The Dock's window spans its display at layer 20 and is clear apart from the Dock: on Nightly's runners it was the
     /// only other window over Cra's, which counted as covered and sent its video to Picture in Picture (#533).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/533")) func theDocksWindowCoversNothing() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/533")) func theDocksWindowCoversNothing() {
         var dock = Self.info(601, pid: Self.other, CGRect(x: 0, y: 0, width: 1728, height: 1117))
         dock["kCGWindowOwnerName"] = "Dock"
         dock["kCGWindowLayer"] = NSNumber(value: 20)
@@ -143,7 +143,7 @@ import Testing
     /// 1000) over all of Cra's, both listed with alpha 1 though they draw almost nothing, and called it covered (measured on
     /// this Mac, 3 Dec 2026). Windows from the Dock's layer up are the system's and overlays: they cover nothing. A window on
     /// a lower layer still does (an app's normal window at 0, a floating one at 3).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1122")) func overlaysFromTheDocksLayerUpCoverNothing() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1122")) func overlaysFromTheDocksLayerUpCoverNothing() {
         func window(_ number: Int, _ owner: String, layer: Int) -> [String: Any] {
             var w = Self.info(number, pid: Self.other, CGRect(x: 0, y: 0, width: 1728, height: 1117))
             w["kCGWindowOwnerName"] = owner
@@ -296,7 +296,7 @@ extension WindowCoverageTests.Case: CustomTestStringConvertible {
 struct WindowCoverageDetailTests {
     typealias T = WindowCoverageTests
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1043")) func namesWhatIsLeftInSight() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1043")) func namesWhatIsLeftInSight() {
         var orca = T.info(501, pid: T.other, CGRect(x: 0, y: 53, width: 1728, height: 1064))
         orca["kCGWindowOwnerName"] = "Orca"
         let d = WindowCoverage.detail(window: T.info(87008, pid: T.pid, T.main),
@@ -306,7 +306,7 @@ struct WindowCoverageDetailTests {
     }
 
     /// The reporter's tiles: Orca's top 8 pt below Cra's. Nothing a video is watched through, so it's out of sight.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1043")) func aWindowManagersFewPointsLeaveNothingInSight() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1043")) func aWindowManagersFewPointsLeaveNothingInSight() {
         var orca = T.info(501, pid: T.other, CGRect(x: 0, y: 41, width: 1728, height: 1076))
         orca["kCGWindowOwnerName"] = "Orca"
         let d = WindowCoverage.detail(window: T.info(87008, pid: T.pid, T.main),
@@ -317,16 +317,40 @@ struct WindowCoverageDetailTests {
                                          above: [.init(frame: CGRect(x: 0, y: 41, width: 1728, height: 1076), alpha: 1, isOwnPart: false)]))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1043")) func coveredLeavesNothing() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1043")) func coveredLeavesNothing() {
         var orca = T.info(501, pid: T.other, CGRect(x: 0, y: 25, width: 1728, height: 1092))
         orca["kCGWindowOwnerName"] = "Orca"
         let d = WindowCoverage.detail(window: T.info(87008, pid: T.pid, T.main), inFront: [orca], pid: T.pid, isOwnPart: { _ in false })
         #expect(d == "window 0,33 1728x1084, left in sight: none, over it: Orca@0 0,25 1728x1092")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1043")) func manyLeftoversAreCounted() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1043")) func manyLeftoversAreCounted() {
         let a = T.info(501, pid: T.other, CGRect(x: 100, y: 100, width: 100, height: 100))
         let d = WindowCoverage.detail(window: T.info(87008, pid: T.pid, T.main), inFront: [a], pid: T.pid, isOwnPart: { _ in false })
         #expect(d.hasPrefix("window 0,33 1728x1084, left in sight: 0,200 1728x917 +3 more, over it: pid 911@0 100,100 100x100"))
+    }
+
+    @Test func snapshotSharesOnePassBetweenReadingAndDetail() {
+        var orca = T.info(501, pid: T.other, CGRect(x: 0, y: 53, width: 1728, height: 1064))
+        orca["kCGWindowOwnerName"] = "Orca"
+        let own = T.info(87008, pid: T.pid, T.main)
+        let inFront = [T.info(T.host, pid: T.pid, T.main, alpha: 0), orca]
+        var ownPartCalls = 0
+        let snapshot = WindowCoverage.Snapshot(window: own, inFront: inFront, pid: T.pid, displays: [T.builtIn]) { n in
+            ownPartCalls += 1
+            return n == T.host
+        }
+        let expectedReading = WindowCoverage.read(window: own, inFront: inFront, pid: T.pid, displays: [T.builtIn],
+                                                  isOwnPart: { $0 == T.host })
+        let expectedDetail = WindowCoverage.detail(window: own, inFront: inFront, pid: T.pid, displays: [T.builtIn],
+                                                   isOwnPart: { $0 == T.host })
+        #expect(snapshot.reading == expectedReading)
+        #expect(snapshot.detail() == expectedDetail)
+        #expect(ownPartCalls == 1)
+
+        let missing = WindowCoverage.Snapshot(window: nil, inFront: inFront, pid: T.pid, displays: [T.builtIn],
+                                              isOwnPart: { _ in true })
+        #expect(missing.reading == .init(covered: true, onScreen: false, inFront: 0, ownParts: 0, seeThrough: 0))
+        #expect(missing.detail() == "window not listed")
     }
 }

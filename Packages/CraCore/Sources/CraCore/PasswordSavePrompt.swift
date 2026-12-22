@@ -40,14 +40,14 @@ public struct PasswordSavePrompt: Equatable, Sendable {
 
     /// Arc's title: "Save password for <host>?", or "Save this password?" without a host.
     public var title: String {
-        host.isEmpty ? "Save this password?" : "Save password for \(host)?"
+        host.isEmpty ? L10n.tr("Save this password?") : L10n.tr("Save password for \(host)?")
     }
 
     /// Arc's line under the title.
-    public static let message = "That way, it\u{2019}ll be auto-filled next time"
+    public static let message = L10n.tr("That way, it\u{2019}ll be auto-filled next time")
 
     /// The buttons' titles, in `actions`' order.
-    public static let buttons = ["Save", "No", "Never on this site"]
+    public static let buttons = ["Save", L10n.tr("No"), L10n.tr("Never on this site")]
 
     /// Save the default (Return), No the cancel (Esc), Never on this site at the card's left edge, as Arc lays them out.
     public static let actions = [DialogAction(buttons[0]), DialogAction(buttons[1], role: .cancel),

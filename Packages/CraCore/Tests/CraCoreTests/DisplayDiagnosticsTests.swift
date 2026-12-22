@@ -8,26 +8,26 @@ struct DisplayDiagnosticsTests {
 
     /// The diagnostics export names each display with its refresh rate, a variable one with its range
     /// (#80).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/80"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/80"))
     func variableRateDisplayShowsItsRange() {
         #expect(laptop.line == "built-in 1800x1169@2x, 120 Hz (variable from 24), main")
     }
 
     /// A fixed-rate display shows its one rate (#80).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/80"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/80"))
     func fixedRateDisplayShowsOneRate() {
         #expect(monitor.line == "external 3440x1440@1x, 200 Hz")
     }
 
     /// Frame intervals read as whole hertz; none or a bad one reads 0 (#80).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/80"), arguments: [(1.0 / 120, 120), (1.0 / 59.94, 60), (0, 0), (-1, 0)])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/80"), arguments: [(1.0 / 120, 120), (1.0 / 59.94, 60), (0, 0), (-1, 0)])
     func intervalsBecomeWholeHertz(interval: Double, hz: Int) {
         #expect(DisplayDiagnostics.hz(interval: interval) == hz)
     }
 
     /// Displays at different top rates are flagged as mixed, the setup tied to pages that never paint
     /// on macOS 27 (#80).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/80"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/80"))
     func differentTopRatesAreMixed() {
         #expect(DisplayDiagnostics.mixedRates([laptop, monitor]))
         #expect(DisplayDiagnostics.summary([laptop, monitor]) == """
@@ -38,7 +38,7 @@ struct DisplayDiagnosticsTests {
     }
 
     /// The same top rate, or an unknown one, is not mixed (#80).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/80"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/80"))
     func sameTopRateOrUnknownIsNotMixed() {
         var other = monitor
         other.maximumHz = 120

@@ -14,7 +14,7 @@ struct BoostPickerTests {
 
     /// Boost's Size zooms `<html>`; both outlines undo that zoom before they draw, so they sit on
     /// the element (the scenario zap-boost-size-outline measures them on a page at 1.5).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1911"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1911"))
     func outlinesUndoBoostSize() {
         #expect(BoostPicker.undoPageZoom.contains("e.style.zoom="))
         #expect(BoostPicker.script.contains(BoostPicker.undoPageZoom))
@@ -25,7 +25,7 @@ struct BoostPickerTests {
 
     /// An ad in a frame: the pointer over it belonged to the frame's document, so Zap and the
     /// eyedropper saw nothing, and the click opened the ad (#2050; the scenario zap-ad-frame clicks one).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2050"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2050"))
     func framesGiveThePointerToTheTool() {
         #expect(BoostPicker.framesUnderPointer.contains("iframe,frame,embed,object"))
         #expect(BoostPicker.framesUnderPointer.contains("{pointer-events:none!important}"))

@@ -22,7 +22,7 @@ struct WindowLinkClickTests {
 
     /// A Shift-clicked link in a Peek opens in a new window in front, also to another site, and so does ⌥⇧ (Chromium's
     /// new window too). Cra loaded it in the Peek.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func aShiftClickInAPeekOpensANewWindow() {
         #expect(Self.newTabOrWindow(Self.shift, shiftClick: true) == .newWindow)
         #expect(Self.newTabOrWindow(Self.option | Self.shift, shiftClick: true) == .newWindow)
@@ -37,7 +37,7 @@ struct WindowLinkClickTests {
 
     /// An Option-clicked link in a Peek closes it into Split View with the tab under it, the link focused, and so does
     /// ⌥⇧⌘. Chromium downloaded an Option-clicked link there (a Peek had no split) and opened a ⌥⇧⌘-clicked one in a tab.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func anOptionClickInAPeekSplitsWithItsTab() {
         #expect(Self.outcome(Self.option) == .splitWithTab)
         #expect(Self.outcome(Self.option | Self.shift | Self.command) == .splitWithTab)
@@ -53,7 +53,7 @@ struct WindowLinkClickTests {
     /// A ⌥⌘-clicked link in a Peek opens a Little Window in front with Settings ▸ Links ▸ "⌥⌘-click opens a Little Window"
     /// on, as in Arc 1.178; with it off (or in an incognito window) Split View with the tab under the Peek, as from a tab.
     /// No hook of the Peek took it on Chromium, and WebKit opened a tab behind.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func anOptionCommandClickInAPeekOpensALittleWindow() {
         #expect(Self.outcome(Self.option | Self.command) == .littleWindow)
         #expect(Self.outcome(Self.option | Self.command, littleWindowSwitch: false) == .splitWithTab)
@@ -64,7 +64,7 @@ struct WindowLinkClickTests {
     /// A Little Window's keys, as in Arc 1.178: ⌘ and a middle click (a tab behind) load the link in it, where Cra opened
     /// a second Little Window behind; ⇧ and ⌥⇧ open a new browser window, where it loaded in the window; ⌥ loads in it,
     /// where Chromium downloaded; ⌥⌘ opens a second Little Window in front under its switch, and loads in it without.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func aLittleWindowsKeysDoWhatArcsDo() {
         #expect(WindowLinkClick.tabBehind(Self.link, in: .littleWindow) == .loadsHere)
         #expect(Self.newTabOrWindow(Self.shift, shiftClick: true, in: .littleWindow) == .newWindow)
@@ -91,7 +91,7 @@ struct WindowLinkClickTests {
     /// A Little Window's WebKit page asks for a tab in front for ⇧⌘ and ⌥⇧⌘: the link loads in the window, as Chromium's
     /// does there and as in Arc 1.178, where a second Little Window opened in front. A Peek's goes to a tab in front, as
     /// before, and what a window can't load stays where it went.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func aLittleWindowLoadsATabInFrontOnEitherEngine() {
         #expect(WindowLinkClick.tabInFront(Self.link, in: .littleWindow) == .loadsHere)
         #expect(WindowLinkClick.tabInFront("http://127.0.0.1:8080/page.html", in: .littleWindow) == .loadsHere)
@@ -102,7 +102,7 @@ struct WindowLinkClickTests {
 
     /// The Peek's other links stay as they were: a target=_blank link or ⇧⌘ leaves the Peek for a tab, a plain click
     /// loads in it, ⌃ is a right-click.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func aPeeksOtherLinksStayAsTheyWere() {
         #expect(Self.newTabOrWindow(0, newTab: true) == nil)
         #expect(Self.newTabOrWindow(Self.shift | Self.command, newTab: true) == nil)

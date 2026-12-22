@@ -9,9 +9,17 @@ final class FloatingSidebarGround: NSView {
     /// shape as a swipe settled (strips around a page card to one), the window server re-resolved the group and the ground
     /// drew AppKit's flat grey meanwhile, for seconds on a busy Mac (3E3B3A to 636261). Without it the ground keeps its blur.
     /// The window's own capture keeps the substitute colour, which it needs while it isn't live (#83).
+    ///
+    /// Drawn in the browser window (#1927), what is behind the window is the desktop, and the sidebar took the wallpaper's
+    /// colour, not the page's (#2276): there it captures what the window draws under the sidebar, as the command bar's
+    /// material does (OverlayGround, #2286). In a panel of its own the browser window is behind it, page and all.
     private let capture: CALayer? = {
         let c = ShellView.makeBehindWindowCapture()
         c?.setValue(false, forKey: "allowsSubstituteColor")
+        if OverlayGround.material(drawnInWindow: FloatingSidebarController.inWindow) == .withinWindow {
+            c?.setValue(false, forKey: "windowServerAware")
+            c?.setValue(nil, forKey: "groupName")
+        }
         return c
     }()
     private let dim = CALayer()
@@ -20,6 +28,12 @@ final class FloatingSidebarGround: NSView {
     var substitutesWhileResolving: Bool? {
         capture.map { ($0.value(forKey: "allowsSubstituteColor") as? Bool) ?? false }
     }
+    /// What its capture blurs, for the readout (#2276): "behind" its window, "within" it, or "none" without a capture.
+    var captureReadout: String {
+        capture.map { ($0.value(forKey: "windowServerAware") as? Bool) == true ? OverlayGround.behindWindow.rawValue : OverlayGround.withinWindow.rawValue } ?? "none"
+    }
+    /// cra://debug?floatingSidebarCapture: what its capture blurs and whether it is drawn now.
+    var captureLine: String { "capture=\(captureReadout) drawn=\(drawn == nil ? 0 : 1)" }
     /// What it draws now, for cra.log and the readout.
     private(set) var drawn: SidebarBackdrop?
 
@@ -151,6 +165,29 @@ final class FloatingSidebarGround: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for l in [capture, dim, lift].compactMap({ $0 }) { l.frame = bounds }
+        if let capture { roundCapture(capture) }
         CATransaction.commit()
+    }
+
+    /// The floating sidebar's corners one by one (#2275), nil for one radius. The capture is a backdrop, which an
+    /// ancestor's mask (the sidebar's per-corner one) doesn't clip, only an ancestor's corner radius and its own mask:
+    /// without its own it showed the sidebar's least corner past a rounder one.
+    var cornerRadii: WindowCorners? {
+        didSet { if cornerRadii != oldValue { needsLayout = true } }
+    }
+
+    private func roundCapture(_ c: CALayer) {
+        if let r = cornerRadii {
+            c.cornerCurve = .continuous
+            LayerCorners.apply(c, radii: r, flipped: isFlipped)
+        } else if LayerCorners.hasMask(c) || c.cornerRadius != 0 {
+            c.mask = nil
+            c.cornerRadius = 0
+        }
+    }
+    /// For the readout: whether the capture is clipped to `cornerRadii` (or there is none to clip).
+    var captureRounded: Bool {
+        guard let capture, let r = cornerRadii, Set([r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]).count > 1 else { return true }
+        return LayerCorners.hasMask(capture) && capture.mask?.frame == capture.bounds
     }
 }

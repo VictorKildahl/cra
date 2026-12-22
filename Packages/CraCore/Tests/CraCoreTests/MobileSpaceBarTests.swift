@@ -7,7 +7,7 @@ import Testing
 struct MobileSpaceBarTests {
     /// Eight Spaces on an iPhone 13 mini (375 pt): 475 pt of icons, wider than the screen. Before
     /// #885 the bar took that width and pushed the whole sheet off both edges.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/885"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/885"))
     func eightSpacesScrollOnAMini() {
         #expect(MobileSpaceBar.iconsWidth(count: 8) == 475)
         #expect(MobileSpaceBar.scrolls(count: 8, width: 375))
@@ -15,7 +15,7 @@ struct MobileSpaceBarTests {
     }
 
     /// What fits stays centred and still, as before: six Spaces (349 pt) on a mini, seven on a 440 pt Pro Max.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/885"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/885"))
     func whatFitsStaysStill() {
         #expect(!MobileSpaceBar.scrolls(count: 6, width: 375))
         #expect(MobileSpaceBar.scrolls(count: 7, width: 375))

@@ -98,7 +98,7 @@ import Testing
 
     /// A link let go on a window that shows no page opens in a new tab there, as in Arc: there is no pane to split, so
     /// `propose` has nothing to offer. A tab from the sidebar, a window with a page, and a point off the page area don't.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1296"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1296"))
     func aLinkOnAWindowWithNoPageOpensANewTab() {
         let area = CGRect(x: 0, y: 0, width: 900, height: 700)
         let middle = CGPoint(x: 450, y: 350)
@@ -111,7 +111,7 @@ import Testing
         #expect(!SplitDropProposal.opensLinkInNewTab(at: CGPoint(x: 950, y: 350), ids: [], area: area, link: true), "off the page area")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/419"), arguments: cases.indices)
+    @Test(.bug("https://github.com/crabrowser/cra/issues/419"), arguments: cases.indices)
     func whereADropGoes(_ i: Int) {
         let t = Self.cases[i]
         let got = SplitDropProposal.propose(at: t.point, ids: t.ids, frames: t.frames, orientation: t.orientation, area: Self.area,
@@ -121,7 +121,7 @@ import Testing
 
     /// The region takes an even share and the others keep their proportions in the rest, so the
     /// split looks after the drop as the region showed it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/419"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/419"))
     func regionTakesAnEvenShare() {
         let r = UUID()
         let lone = SplitDropProposal.panes([.init(id: Self.a, factor: 1)], inserting: r, at: Insert(index: 0, orientation: .horizontal))

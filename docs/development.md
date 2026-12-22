@@ -259,6 +259,7 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
   were fitted to them, the same way, without failing.
 - `scripts/test-filter-group-card.sh`: opens and closes a filter group using its accessibility button and checks the visible rows and selected count. The harness accepts the standard coverage flags.
 - `scripts/test-mcp-agent-row.sh`: hosts `AnsweredAgentRow` in AppKit and checks **Forget**, **Copy Path**, **Show in Finder**, and legacy `team:` fallback without a path. Runs from `scripts/test.sh` and accepts `CRA_TEST_SWIFTC_FLAGS` and `CRA_TEST_KEEP`.
+- `scripts/test-agent-cursor.sh`: the agent's cursor (`AgentCursor`) over an off-screen AppKit window: a cursor the window drops as it hides it still takes its panel out of the window when the fade ends (#2213). Runs from `scripts/test.sh` and accepts `CRA_TEST_SWIFTC_FLAGS` and `CRA_TEST_KEEP`.
 - `scripts/test-mcp-peer.sh`: inspects real Unix-socket peers through `MCPPeer` (invalid fd, own-binary bridge, cache hit, shell chain with `exec -a codex`, non-bridge `/usr/bin/python3` direct socket client, orphan bridge reparented to PID 1, and reaped client with a dead audit token). Runs from `scripts/test.sh` and accepts `CRA_TEST_SWIFTC_FLAGS` and `CRA_TEST_KEEP`.
 - `scripts/test-dns-provider-menu.sh`: hosts the DNS over HTTPS popup in AppKit and checks
   the selection binding, provider endpoint tooltips and managed (disabled) state. Runs from
@@ -378,7 +379,9 @@ behave. Check those by hand, and say how in the PR.
 Scenario hooks for a command file (`cra://debug?…`): `checkStore=1` logs a fault per broken
 sidebar link, `pageJS=<js>` runs script in the focused page (as its own, no click, in either engine), `installExtension=<folder>` and
 `removeExtension=<id>`, `extensionAction=<id>`, `sidePanelJS=<js>` (the value in the extension side panel's
-page, to cra.log), `sidePanelHeaderAboveOn=1|0` (Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name
+page, to cra.log), `sidePanelFocus=<label>` (whether `side-panel`, `page`, or `other` holds keyboard
+focus, #2350; `key=…&page=1&target=focused` sends keys to whichever `RenderWidgetHostViewCocoa`
+already holds `firstResponder`), `sidePanelHeaderAboveOn=1|0` (Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name
 above its page" switched), `sidePanelLook=<label>` (the panel's look and parts in the content area from its top left:
 `side panel look <label>: setting=… look=… panel=… header=… card=… page=… round=… gap=…`),
 `extensionPopupsAttachedOn=1|0` (Settings ▸ Extensions ▸ Popups ▸ "Attach popups to their icon" switched, #1379; a

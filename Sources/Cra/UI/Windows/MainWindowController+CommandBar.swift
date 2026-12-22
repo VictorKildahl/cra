@@ -302,6 +302,15 @@ extension MainWindowController {
                                                   route: route, focused: focusedSpaceID, group: group)
             // Counted in the profile it opens in, not the one it was typed in (#864).
             if entered { store.recordTyped(url: url, profile: store.profileID(space: destination.space(focused: focusedSpaceID))) }
+
+            // Editing a pinned address can create a Today tab, but remains an address edit, not a reuse request.
+            if mode == .newTab, destination != .selectedTab,
+               let existing = store.reusableTab(for: url, in: destination.space(focused: focusedSpaceID),
+                                                fresh: true, window: windowID) {
+                store.selectTab(existing, in: destination.space(focused: focusedSpaceID), window: windowID)
+                return
+            }
+
             switch destination {
             case .selectedTab: loadInSelectedTab(url)
             case .routed(let space): store.createTab(url: url, in: space, window: windowID, fresh: true)
@@ -316,7 +325,7 @@ extension MainWindowController {
         }
         guard let s else {
             if typed.isEmpty { return }
-            let address = SuggestionEngine.looksLikeURL(typed)
+            let address = isAddress(typed)
             open(address ? SuggestionEngine.urlFromInput(typed) : commandBar.engine.searchURL(typed), address: address)
             return
         }
@@ -333,7 +342,8 @@ extension MainWindowController {
                 store.restoreArchived(id)
             }
         case .navigate:
-            let address = TypedURL.navigation(typed: typed, rowURL: s.url, rowIsForTyped: typed == commandBar.query)
+            let address = TypedURL.navigation(typed: typed, rowURL: s.url, rowIsForTyped: typed == commandBar.query,
+                                              typedHosts: store.typedHosts(profile: typingProfile))
             open(address ?? commandBar.engine.searchURL(typed), address: address != nil)
         case .search:
             open(s.url ?? commandBar.engine.searchURL(typed))
@@ -398,6 +408,10 @@ extension MainWindowController {
     func openInBackground(_ s: Suggestion?, typed: String) -> Bool {
         guard let url = pageURL(s, typed: typed) else { return false }
         store.recordQuerySelection(query: commandBar.query, url: url)
+        if let existing = store.reusableTab(for: url, in: focusedSpaceID, fresh: true, window: windowID) {
+            store.selectTab(existing, in: focusedSpaceID, window: windowID)
+            return true
+        }
         let tab = store.createTab(url: url, select: false, window: windowID, fresh: true)
         store.markUnread(tab.id, false)  // Arc saves these read, unlike a link opened in the background
         // Creating the page takes key from the bar; it takes key back and stays open, as while
@@ -497,7 +511,7 @@ extension MainWindowController {
             }
         }
         guard store.paneTabIDs(for: current).count < store.splitPaneLimit else {
-            showToast("Cannot Add New Pane")
+            showToast(L10n.tr("Cannot Add New Pane"))
             return true
         }
         if case .switchToTab(let id)? = s?.kind {
@@ -514,14 +528,21 @@ extension MainWindowController {
         return true
     }
 
+    /// The profile text typed in this window belongs to: its space's.
+    var typingProfile: UUID? { store.profileID(space: focusedSpaceID) }
+
+    /// Whether text typed in this window opens as an address; the rest is searched.
+    func isAddress(_ typed: String) -> Bool { store.isAddress(typed, profile: typingProfile) }
+
     /// The page a row opens anew (⌘Return, ⌥Return), nil for rows that open none.
     private func pageURL(_ s: Suggestion?, typed: String) -> String? {
         let url: String?
         switch s?.kind {
         case nil:
-            url = typed.isEmpty ? nil : SuggestionEngine.looksLikeURL(typed) ? SuggestionEngine.urlFromInput(typed) : commandBar.engine.searchURL(typed)
+            url = typed.isEmpty ? nil : isAddress(typed) ? SuggestionEngine.urlFromInput(typed) : commandBar.engine.searchURL(typed)
         case .navigate?:
-            url = TypedURL.navigation(typed: typed, rowURL: s?.url, rowIsForTyped: typed == commandBar.query) ?? commandBar.engine.searchURL(typed)
+            url = TypedURL.navigation(typed: typed, rowURL: s?.url, rowIsForTyped: typed == commandBar.query,
+                                      typedHosts: store.typedHosts(profile: typingProfile)) ?? commandBar.engine.searchURL(typed)
         case .search?:
             url = s?.url ?? commandBar.engine.searchURL(typed)
         case .switchToTab?, .archived?, .history?, .topDomain?:
@@ -532,28 +553,111 @@ extension MainWindowController {
         return url?.isEmpty == false ? url : nil
     }
 
-    /// The first time a service plays in a WebKit page (docs/protected-media.md): "Spotify plays
-    /// with Safari's engine", with Why? (the Site Control Center says what that means). It stays
-    /// until its ✕ is pressed, Why? included, so Cra knows it was seen; only then is the service told
-    /// for good. Shown once a session per service: one left open shows again next launch. Not with
-    /// WebKit as the Web engine: every page is WebKit's then, by the user's own choice.
-    func tellAboutProtectedMedia(_ service: String) {
-        guard PageEngines.defaultEngine == .chromium, !PageEngines.wasTold(service), !offeredProtectedMedia.contains(service), window?.isVisible == true else { return }
-        offeredProtectedMedia.insert(service)
-        let told = { PageEngines.told(service) }
-        // A moment after the page shows, so it isn't lost in the tab switch.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            guard let self, let window = self.window, let id = self.browsers.visibleTabID,
-                  self.sidebarUI.navState(for: id).protectedMedia == service else {
-                self?.offeredProtectedMedia.remove(service)
-                return
-            }
-            let page = self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
-            self.protectedVideoPromptUp = false
-            self.toast.show("\(service) plays with Safari's engine",
-                            action: ShinyToast.Action(title: "Why?") { [weak self] in self?.showSiteControlsFromTheirButton() },
-                            page: page, in: window, theme: self.focusedSpace.theme, onClose: told)
+    /// The Safari engine notice (SafariEngineNotice, docs/protected-media.md) follows the page in front: the notice up
+    /// goes when its tab no longer shows its service's page (another tab in front, its tab closed, a page Chromium
+    /// plays), and the first visit to a service offers it. Not for a page switched for one video, which was just
+    /// answered for, and not with Safari's engine as the web engine: every page is its then, by the user's own choice.
+    func followEngineNotice() {
+        let tab = browsers.visibleTabID
+        let service = tab.flatMap { sidebarUI.navState(for: $0).protectedMedia }
+        let had = engineNoticeState.notice != nil
+        if engineNoticeState.follow(tab: tab, service: service) {
+            CraLog.note("engine notice: leaves with its tab")
+            engineNotice.dismiss()
+            lightEngineCompass(false)
         }
+        if had, engineNoticeState.notice == nil {
+            engineNoticeWork?.cancel()
+            engineNoticeWork = nil
+        }
+        guard window?.isVisible == true,
+              engineNoticeState.offer(tab: tab, service: service, told: service.map(PageEngines.wasTold) ?? false,
+                                      webEngine: PageEngines.defaultEngine,
+                                      switchedForOneVideo: tab.flatMap { PageEngines.videoPages.switched[$0] } != nil) else { return }
+        // A moment after the page shows, so it isn't lost in the tab switch.
+        engineNoticeWork = app.composition.clock.after(SafariEngineNotice.delay) { [weak self] in self?.showEngineNotice() }
+    }
+
+    /// The words alone, hanging under the compass in the address field rather than over the page's top right, where
+    /// most sites put Sign In. Clicks go through them to the page. Only from a compass on screen: with the toolbar
+    /// and the sidebar both hidden there is none, and the notice waits for a later visit.
+    private func showEngineNotice() {
+        engineNoticeWork = nil
+        let tab = browsers.visibleTabID
+        let service = tab.flatMap { sidebarUI.navState(for: $0).protectedMedia }
+        guard engineNoticeState.show(tab: tab, service: service, now: app.composition.clock.now), let service else { return }
+        guard let window, let compass = engineCompassOnScreen.map(window.convertFromScreen) else {
+            engineNoticeState.drop()
+            return CraLog.note("engine notice: no compass on screen for \(service)")
+        }
+        let page = shell.webContainer.convert(shell.webContainer.bounds, to: nil)
+        engineNotice.show(SafariEngineNotice.text(service: service), page: page, in: window, theme: focusedSpace.theme, hanging: compass)
+        lightEngineCompass(true)
+        CraLog.note("engine notice: shows for \(service)")
+        foldEngineNoticeWhenDue()
+    }
+
+    /// The notice folds into the compass when its time is up, and only then is its service told for good: a later
+    /// visit shows the compass alone. A clock that fires early waits out what is left.
+    private func foldEngineNoticeWhenDue() {
+        engineNoticeWork = nil
+        let clock = app.composition.clock
+        guard let service = engineNoticeState.fold(now: clock.now) else {
+            guard let at = engineNoticeState.foldsAt else { return }
+            engineNoticeWork = clock.after(max(0, at.timeIntervalSince(clock.now))) { [weak self] in self?.foldEngineNoticeWhenDue() }
+            return
+        }
+        PageEngines.told(service)
+        engineNotice.fold()
+        lightEngineCompass(false, landed: true)
+        CraLog.note("engine notice: folds into the compass for \(service)")
+    }
+
+    /// The notice went off the window another way (the window leaving full screen): untold, so it comes again.
+    func dropEngineNotice() {
+        engineNoticeState.drop()
+        engineNoticeWork?.cancel()
+        engineNoticeWork = nil
+        engineNotice.windowWillLeaveFullScreen()
+        lightEngineCompass(false)
+    }
+
+    /// The compass of the page in front, on the screen: in its pane's toolbar, else in the sidebar's address field while
+    /// the toolbar is hidden. nil where neither shows (the sidebar hidden too, or a developer bar).
+    var engineCompassOnScreen: NSRect? {
+        if let bar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.engineCompassFrameOnScreen { return bar }
+        guard sidebarVisible else { return nil }
+        return (shell.sidebarHost as? SidebarView)?.engineCompassFrameOnScreen
+    }
+
+    /// The compass is lit while the notice hangs from it, and gives a small bump as the notice folds in.
+    private func lightEngineCompass(_ lit: Bool, landed: Bool = false) {
+        (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.lightEngineCompass(lit, landed: landed)
+        (shell.sidebarHost as? SidebarView)?.lightEngineCompass(lit, landed: landed)
+    }
+
+    /// cra://debug?engineNotice=<label>: "up '<words>', under the compass, no buttons" while the notice hangs from the
+    /// compass, else "none"; then the services told for good ("told localhost").
+    func debugEngineNotice(_ label: String) {
+        let told = PageEngines.choices.told.isEmpty ? "none" : PageEngines.choices.told.joined(separator: ",")
+        guard let tip = engineNotice.caretTip else { return CraLog.note("engine notice \(label): none, told \(told)") }
+        let under = engineCompassOnScreen.map { tip.x >= $0.minX && tip.x <= $0.maxX && tip.y <= $0.minY && engineNotice.frame.maxY < tip.y } ?? false
+        let buttons = engineNotice.debugButtons.isEmpty ? "no buttons" : "buttons \(engineNotice.debugButtons)"
+        CraLog.note("engine notice \(label): up '\(engineNotice.text)', \(under ? "under the compass" : "away from the compass"), \(buttons), told \(told)")
+    }
+
+    /// cra://debug?engineCompass=<label>: the compass of the page in front, "<service>, tip '<words>'", or "none".
+    func debugEngineCompass(_ label: String) {
+        let bar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.debugEngineCompass
+        let field = sidebarVisible ? (shell.sidebarHost as? SidebarView)?.debugEngineCompass : nil
+        CraLog.note("engine compass \(label): \(bar ?? field ?? "none")")
+    }
+
+    /// cra://debug?engineCompassPress=1: a click on that compass, as the pointer's.
+    func debugPressEngineCompass() {
+        let bar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.debugPressEngineCompass() ?? false
+        let field = !bar && sidebarVisible && (shell.sidebarHost as? SidebarView)?.debugPressEngineCompass() == true
+        CraLog.note("engine compass pressed: \(bar ? "toolbar" : field ? "sidebar" : "none")")
     }
 
     /// Arc's toast at the top right of the page (ShinyToast): Cra's confirmations.

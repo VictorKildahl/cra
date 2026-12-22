@@ -39,13 +39,13 @@ extension LittleWindowController {
         syncPeekBar()
         syncFloatingBar()
         var buttons: [PeekControlsPanel.Button] = [
-            .init(control: .close, symbol: "xmark", help: "Close (⌘W)") { [weak self] in self?.attemptPeekClose(.closeButton) },
-            .init(control: .expand, symbol: "arrow.up.left.and.arrow.down.right", help: "Expand (⌘O)") { [weak self] in
+            .init(control: .close, symbol: "xmark", help: L10n.tr("Close (⌘W)")) { [weak self] in self?.attemptPeekClose(.closeButton) },
+            .init(control: .expand, symbol: "arrow.up.left.and.arrow.down.right", help: L10n.tr("Expand (⌘O)")) { [weak self] in
                 self?.expandPeek(commandClick: NSApp.currentEvent?.modifierFlags.contains(.command) == true)
             },
         ]
-        if easel == nil {
-            buttons.append(.init(control: .addToSplit, symbol: "square.split.2x1", help: "Add To Split") { [weak self] in self?.promoteToSplit() })
+        if easel == nil, !fromLibrary {
+            buttons.append(.init(control: .addToSplit, symbol: "square.split.2x1", help: L10n.tr("Add To Split")) { [weak self] in self?.promoteToSplit() })
         }
         let controls = PeekControlsPanel(buttons: buttons)
         self.controls = controls
@@ -552,7 +552,7 @@ extension LittleWindowController {
     func promoteToSplit() {
         guard let b = browser, hasPage, let parent = peekParent, let source = parent.selectedTabID else { return }
         guard parent.canAddPane(to: source) else {
-            parent.showToast("Cannot Add New Pane")
+            parent.showToast(L10n.tr("Cannot Add New Pane"))
             return
         }
         closePopup()

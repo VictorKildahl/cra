@@ -1,0 +1,5 @@
+#2247  Packages/CraCore/Tests/CraCoreTests/EaselHoverTests.swift::aTextBoxIsOutlinedRoundItsTextNotItsBox  32bdb5b8f77d
+#2247  Packages/CraCore/Tests/CraCoreTests/EaselHoverTests.swift::emptyLinesBelowTheTextAreLeftOut  1df864863408
+#2247  Packages/CraCore/Tests/CraCoreTests/EaselHoverTests.swift::everyItemShowsTheHandWithThePointerTool  3acb12231138
+#2247  Packages/CraCore/Tests/CraCoreTests/EaselHoverTests.swift::onlyAnUnpickedTextBoxUnderThePointerToolIsOutlined  6aca70dadf2b
+#2247  Tests/EaselCanvasTests.swift::hoverLikeArc  28a4ce006bf6

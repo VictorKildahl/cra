@@ -10,8 +10,8 @@ public enum MobileOpenTo: String, Codable, CaseIterable, Identifiable {
 
     public var label: String {
         switch self {
-        case .search: return "Search"
-        case .spaces: return "Spaces"
+        case .search: return L10n.tr("Search")
+        case .spaces: return L10n.tr("Spaces")
         }
     }
 

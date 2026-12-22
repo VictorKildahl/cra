@@ -4,7 +4,7 @@ import Testing
 
 struct PageInfoBarTests {
     /// The debugger bar as the engine reports it: a message, Cancel and a ✕ (GitHub #241).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/241"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/241"))
     func decodesTheDebuggerBar() {
         let entry: [String: Any] = ["id": NSNumber(value: 4_377_000), "message": "“Playwright” started debugging this browser",
                                     "cancel": "Cancel", "closeable": NSNumber(value: true)]

@@ -5,7 +5,7 @@ import Testing
 struct ExtensionActionMenuTests {
     static let id = "aeblfdkhhhdcdjpifhhbdiojplfjncoa"
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/695"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/695"))
     func arcsRowsInArcsOrder() {
         // Arc 1.17x (the reporter's 1Password menu): the name, the extension's own items, the site access line, Remove from Arc and
         // Unpin, then Manage Extension and View Web Permissions; Options with an options page, as Chrome's menu
@@ -22,7 +22,7 @@ struct ExtensionActionMenuTests {
         #expect(ExtensionActionMenu.Row.unpin.title == "Unpin")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/695"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/695"))
     func eachRowOpensChromesPage() {
         #expect(ExtensionActionMenu.webStorePage(id: Self.id) == "https://chromewebstore.google.com/detail/\(Self.id)")
         #expect(ExtensionActionMenu.managePage(id: Self.id) == "chrome://extensions/?id=\(Self.id)")
@@ -36,7 +36,7 @@ struct ExtensionActionMenuTests {
 /// the name, the site access line, Options, Remove, then Pin for one not in the toolbar (Unpin for one that is), Manage
 /// Extension and View Web Permissions.
 struct ExtensionActionMenuTileTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1769"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1769"))
     func anUnpinnedExtensionsMenuOffersPin() {
         #expect(ExtensionActionMenu.rows(name: "iCloud Passwords", hasOptions: true, fromWebStore: true, pinned: false)
                 == [.name("iCloud Passwords", opensWebStore: true), .separator, .ownItems, .siteAccess, .options, .remove, .pin,

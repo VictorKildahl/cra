@@ -28,7 +28,9 @@ wait 1
 click row B0000000-0000-0000-0000-000000000101
 wait 1
 cra://debug?keys=row-before-close
-expect-log keys row-before-close: floating sidebar
+# The sidebar was its own window, which the click made key; drawn in the browser window since #1927, a row takes no keys
+# and they stay with the page, as Arc's do. Either way the search below must get them back.
+expect-log keys row-before-close: (floating sidebar|window, to RenderWidgetHostViewCocoa)
 cra://debug?closeRow=B0000000-0000-0000-0000-000000000101
 wait 1.5
 cra://debug?keys=closed

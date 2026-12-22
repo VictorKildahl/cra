@@ -130,8 +130,10 @@ final class PaneCardView: NSView {
     /// The card's corners one by one where the window's differ (macOS 27, a window by a rounded screen corner, #1819):
     /// the corner there stays concentric with the window's. nil up to macOS 26, where `cornerRadius` is every corner.
     var cornerRadii: WindowCorners? {
-        didSet { if cornerRadii != oldValue { applyCornerRadii() } }
+        didSet { if cornerRadii != oldValue { applyCornerRadii(); syncShadow() } }
     }
+    /// The corners its shadow and glow follow: nil for one radius.
+    private var shadowRadii: WindowCorners? { cornerRadii.flatMap { $0.isUniform ? nil : $0 } }
 
     private func applyCornerRadii() {
         guard let layer, cornerRadii != nil || LayerCorners.hasMask(layer) else { return }
@@ -295,16 +297,54 @@ final class PaneCardView: NSView {
         if let f = frozenPageInWindow, window != nil { return webArea.convert(f, from: nil) }
         return frozenWebBounds ?? webArea.bounds
     }
-    /// The page is on screen in another window: Arc keeps the tab selected here and shows a
-    /// blurred snapshot of it (BlurredItemContent) until this window is used again.
+    /// The page is on screen in another window: Arc keeps the tab selected here and shows its
+    /// snapshot dimmed over the window's backdrop (PageElsewhere.look, #2290) until this window is used again.
     var elsewhereSnapshot: NSImage? {
         didSet {
             guard elsewhereSnapshot !== oldValue else { return }
-            elsewhereView.layer?.contents = elsewhereSnapshot.flatMap(Self.blurred)
+            refreshElsewhereLook()
         }
     }
-    var showsElsewhere = false { didSet { elsewhereView.isHidden = !showsElsewhere && videoAway == nil } }
+    /// The page's whole viewport at full size, taken from the window that has it (BrowserManager.captureViewport):
+    /// Arc's dimmed snapshot is sharp. Until it comes, the thumbnail stands in.
+    var elsewhereViewport: NSImage? {
+        didSet {
+            guard elsewhereViewport !== oldValue else { return }
+            refreshElsewhereLook()
+        }
+    }
+    /// The window asked for `elsewhereViewport` while this card shows the page elsewhere.
+    var elsewhereViewportRequested = false
+    var showsElsewhere = false {
+        didSet {
+            elsewhereView.isHidden = !showsElsewhere && videoAway == nil
+            guard showsElsewhere != oldValue else { return }
+            if !showsElsewhere { elsewhereViewport = nil; elsewhereViewportRequested = false }
+            refreshBackground()
+        }
+    }
     private let elsewhereView = PagePlace()
+    /// The look the snapshot has now: Arc's dimmed one, or the blurred one under a full-screen video's card.
+    private var elsewhereLook: PageElsewhere.Look { PageElsewhere.look(videoAway: videoAway != nil) }
+    /// The window's backdrop shows through the dimmed snapshot: the page's fill and bar step aside.
+    private var elsewhereShowsBackdrop: Bool { showsElsewhere && elsewhereLook.backdropShows }
+
+    private func refreshElsewhereLook() {
+        let look = elsewhereLook
+        elsewhereView.layer?.contents = look.blurs ? elsewhereSnapshot.flatMap(Self.blurred)
+            : (elsewhereViewport ?? elsewhereSnapshot).flatMap(Self.sharp)
+        elsewhereView.layer?.opacity = Float(look.snapshotOpacity)
+        refreshBackground()
+    }
+
+    /// Scenarios (#2290): how the snapshot of a page another window has is drawn, "-" while the page is here.
+    var debugElsewhereLook: String {
+        guard showsElsewhere, !elsewhereView.isHidden else { return "-" }
+        let fill = pageBackground.layer?.backgroundColor?.alpha ?? 0
+        return String(format: "opacity=%.2f blur=%d fill=%.2f bar=%.2f snapshot=%d full=%d", elsewhereView.layer?.opacity ?? 0,
+                      elsewhereLook.blurs ? 1 : 0, fill, toolbarHost.alphaValue, elsewhereView.layer?.contents == nil ? 0 : 1,
+                      elsewhereViewport == nil || elsewhereLook.blurs ? 0 : 1)
+    }
     /// Settings ▸ Advanced ▸ "Full-screen videos in their own Space": the tab's page is full screen on a Space of its
     /// own. The card shows its blurred snapshot, as for a page in another window, and this over it (VideoSpaceStandIn).
     var videoAway: NSView? {
@@ -313,10 +353,11 @@ final class PaneCardView: NSView {
             oldValue?.removeFromSuperview()
             if let videoAway { addSubview(videoAway, positioned: .above, relativeTo: webArea) }
             elsewhereView.isHidden = !showsElsewhere && videoAway == nil
+            refreshElsewhereLook()
             needsLayout = true
         }
     }
-    /// Over the blurred snapshot while another window has the page (ElsewhereStandIn): it says where the page is.
+    /// Over the dimmed snapshot while another window has the page (ElsewhereStandIn): it says where the page is.
     var elsewhereCard: NSView? {
         didSet {
             guard elsewhereCard !== oldValue else { return }
@@ -378,13 +419,16 @@ final class PaneCardView: NSView {
     /// What the card draws behind its page, or in place of one: the white veil and its shadow.
     var backgroundReadout: String {
         let veil = layer?.backgroundColor.flatMap { NSColor(cgColor: $0)?.alphaComponent } ?? 0
+        let corners = shadowView.isHidden ? nil : shadowView.cornerRadii
         return String(format: "veil=%.2f shadow=%d", veil, shadowView.isHidden ? 0 : 1)
+            + (corners.map { String(format: " shadowCorners=%.0f,%.0f,%.0f,%.0f", $0.topLeft, $0.topRight, $0.bottomLeft, $0.bottomRight) } ?? "")
     }
 
     private func syncShadow() {
         if let glowView {
             glowView.isHidden = isHidden || superview == nil
             glowView.cornerRadius = cornerRadius
+            glowView.cornerRadii = shadowRadii
             let g = frame.insetBy(dx: -glowView.look.pad, dy: -glowView.look.pad)
             if glowView.frame != g { glowView.frame = g }
         }
@@ -392,6 +436,7 @@ final class PaneCardView: NSView {
         shadowView.isHidden = !on
         guard on else { return }
         shadowView.cornerRadius = cornerRadius
+        shadowView.cornerRadii = shadowRadii
         let f = frame.insetBy(dx: -CardShadowView.pad, dy: -CardShadowView.pad)
         if shadowView.frame != f { shadowView.frame = f }
     }
@@ -407,6 +452,7 @@ final class PaneCardView: NSView {
         elsewhereCard = nil
         showsElsewhere = false
         elsewhereSnapshot = nil
+        elsewhereViewport = nil
         needsLayout = true
     }
 
@@ -474,13 +520,17 @@ final class PaneCardView: NSView {
         let bar = developerBar ?? toolbarColor.map { NSColor(Color(hex: $0)) } ?? .white
         // A page of Cra's own over the backdrop (an Easel) takes its veil under the toolbar too, as Arc's does.
         let veiled = pageColor == "clear" ? NSColor(white: 0, alpha: 0.5) : bar
-        toolbarBackground.layer?.backgroundColor = (hasPage ? veiled : NSColor.clear).cgColor
-        // "clear": a page of Cra's own that lets the window's backdrop through (an Easel, as in Arc).
-        let page = pageColor == "clear" ? NSColor.clear : pageColor.map { NSColor(Color(hex: $0)) } ?? CraBrowser.pageCanvasColor
+        // A page another window has: its bar dims with the snapshot over the window's backdrop, as Arc's does (#2290).
+        let dimmed = elsewhereShowsBackdrop ? veiled.withAlphaComponent(veiled.alphaComponent * CGFloat(elsewhereLook.snapshotOpacity)) : veiled
+        toolbarBackground.layer?.backgroundColor = (hasPage ? dimmed : NSColor.clear).cgColor
+        toolbarHost.alphaValue = elsewhereShowsBackdrop ? CGFloat(elsewhereLook.snapshotOpacity) : 1
+        // "clear": a page of Cra's own that lets the window's backdrop through (an Easel, as in Arc), or the dimmed
+        // snapshot of a page another window has.
+        let page = pageColor == "clear" || elsewhereShowsBackdrop ? NSColor.clear
+            : pageColor.map { NSColor(Color(hex: $0)) } ?? CraBrowser.pageCanvasColor
         pageBackground.layer?.backgroundColor = (hasPage ? page : NSColor.clear).cgColor
         pageSides.layer?.backgroundColor = pageBackground.layer?.backgroundColor
-        hairline.isHidden = hasPage || noTab || !showToolbar
-        hairline.layer?.backgroundColor = NSColor(white: isDark ? 1 : 0, alpha: 0.08).cgColor
+        refreshHairline()
         floatingEdge.layer?.backgroundColor = NSColor(white: 0, alpha: 0.14).cgColor
         onBackdropCoverChange?()
     }
@@ -513,6 +563,12 @@ final class PaneCardView: NSView {
     /// Whether the bar can be seen: shown, and inside the card (not put away above it).
     var toolbarInSight: Bool { !toolbarHost.isHidden && bounds.intersects(toolbarHost.frame) }
 
+    private func refreshHairline() {
+        hairline.isHidden = developerBar != nil || tabID == ShellView.noTabID || homeView != nil || barInset == 0
+        let light = hasPage ? ToolbarColor.isLight(hex: toolbarColor) : !isDark
+        hairline.layer?.backgroundColor = NSColor(white: light ? 0 : 1, alpha: hasPage ? 0.05 : 0.08).cgColor
+    }
+
     /// Where the bar and the line under it sit: at the card's top, or just above it while a
     /// floating bar is put away.
     private func barFrames() -> (bar: NSRect, edge: NSRect) {
@@ -541,7 +597,7 @@ final class PaneCardView: NSView {
         floatingEdge.isHidden = !floating || !toolbarRevealed
         floatingEdge.frame = frames.edge
         hairline.frame = NSRect(x: 0, y: b.height - th - 1, width: b.width, height: 1)
-        hairline.isHidden = hasPage || tabID == ShellView.noTabID || homeView != nil || th == 0
+        refreshHairline()
         let bh = bottomBarHeight
         let hh = headerBannerInset
         let bannerTop = b.height - th
@@ -590,15 +646,21 @@ final class PaneCardView: NSView {
         ring.frame = b
     }
 
+    private static let blurContext = CIContext(options: [.cacheIntermediates: false])
+
     /// The snapshot (the tab switcher's thumbnail of the top of the page), blurred hard enough
     /// that its low resolution doesn't show, cropped back to its own size so the edges stay opaque.
+    private static func sharp(_ image: NSImage) -> CGImage? {
+        image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    }
+
     private static func blurred(_ image: NSImage) -> CGImage? {
         guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
         let input = CIImage(cgImage: cg)
         let radius = Double(cg.width) * 0.03
         guard let filter = CIFilter(name: "CIGaussianBlur", parameters: [kCIInputImageKey: input.clampedToExtent(), kCIInputRadiusKey: radius]),
               let output = filter.outputImage?.cropped(to: input.extent),
-              let result = CIContext().createCGImage(output, from: input.extent) else { return nil }
+              let result = blurContext.createCGImage(output, from: input.extent) else { return nil }
         return result
     }
 }
@@ -654,6 +716,10 @@ final class CardShadowView: NSView {
     static let pad: CGFloat = Look.card.pad
     let look: Look
     var cornerRadius: CGFloat = 0 { didSet { if cornerRadius != oldValue { refresh() } } }
+    /// Its card's corners one by one (macOS 27, #1819), nil where `cornerRadius` is every corner. Without them the shadow
+    /// kept the card's least corner where the card rounds more: a tight dark corner under a round one (#2275).
+    var cornerRadii: WindowCorners? { didSet { if cornerRadii != oldValue { refresh() } } }
+    private var corners: WindowCorners { cornerRadii ?? WindowCorners(uniform: Double(cornerRadius)) }
 
     init(look: Look = .card) {
         self.look = look
@@ -669,21 +735,27 @@ final class CardShadowView: NSView {
 
     private func refresh() {
         let scale = window?.backingScaleFactor ?? 2
-        guard let image = Self.image(look, radius: cornerRadius, scale: scale) else { layer?.contents = nil; return }
+        let radii = corners
+        guard let image = Self.image(look, radii: radii, scale: scale) else { layer?.contents = nil; return }
         layer?.contents = image
         layer?.contentsScale = scale
         // The middle stretches: one point between the corners on each axis.
-        let side = CGFloat(image.width) / scale, mid = look.pad + cornerRadius
+        let side = CGFloat(image.width) / scale, mid = look.pad + Self.most(radii)
         layer?.contentsCenter = CGRect(x: mid / side, y: mid / side, width: 1 / side, height: 1 / side)
     }
 
     private static var cache: [String: CGImage] = [:]
 
-    private static func image(_ look: Look, radius: CGFloat, scale: CGFloat) -> CGImage? {
-        let key = "\(look)/\(radius)@\(scale)"
+    private static func most(_ r: WindowCorners) -> CGFloat {
+        CGFloat(max(r.topLeft, r.topRight, r.bottomLeft, r.bottomRight, 0))
+    }
+
+    private static func image(_ look: Look, radii: WindowCorners, scale: CGFloat) -> CGImage? {
+        let key = "\(look)/\(radii.topLeft),\(radii.topRight),\(radii.bottomLeft),\(radii.bottomRight)@\(scale)"
         let pad = look.pad
         if let hit = cache[key] { return hit }
-        // The card is the middle (2·radius + 1 pt square), the shadow pad around it.
+        // The card is the middle (2·radius + 1 pt square, the roundest corner's), the shadow pad around it.
+        let radius = most(radii)
         let card = 2 * radius + 1, side = card + 2 * pad
         let px = Int(ceil(side * scale))
         guard let ctx = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0,
@@ -691,7 +763,8 @@ final class CardShadowView: NSView {
         else { return nil }
         ctx.scaleBy(x: scale, y: scale)
         let rect = CGRect(x: pad, y: pad, width: card, height: card)
-        let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+        let path = radii.isUniform ? CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+            : LayerCorners.path(rect, radii: radii, flipped: false)
         // The blurred rect: Core Graphics' shadow of a shape drawn far off the canvas, so only its
         // shadow lands.
         let far: CGFloat = 10_000

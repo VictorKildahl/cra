@@ -16,7 +16,7 @@ struct ScreenshotPickTests {
         return CGRect(x: page.minX + s.minX, y: page.maxY - s.maxY, width: s.width, height: s.height)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/346")) func aPickOverThePageTakesTheMainWindow() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/346")) func aPickOverThePageTakesTheMainWindow() {
         // Front to back, as Cra orders its children: status panel, then the page's Chrome window.
         let windows = [
             ScreenshotPick.Window(number: 3, frame: Self.strip),
@@ -72,7 +72,7 @@ struct ScreenshotPickScreenCaptureKitTests {
     /// A point in the sidebar, one on the toolbar and the page's centre: the whole window.
     static let points = [CGPoint(x: 200, y: 450), CGPoint(x: 800, y: 70), ScreenshotPickTests.pageCentre]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/346"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/346"))
     func aWindowLeftOutOfCaptureIsStillTakenByScreenCaptureKitPickers() {
         // 0.1.48: the hidden page host, alpha 0 and left out of capture, over the whole window.
         let windows = [
@@ -87,7 +87,7 @@ struct ScreenshotPickScreenCaptureKitTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/346"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/346"))
     func withTheHostAStripOnTheTopEdgeEveryPickerTakesTheMainWindow() {
         // Screen coordinates from the top left, as the window list gives them: the strip lies near the
         // window's top left, clear of its resize edges (#1711).
@@ -118,7 +118,7 @@ struct ScreenshotPickScreenCaptureKitTests {
     /// right spot resized. The page host strip lay on the top row, and a window over an edge takes that edge's resize
     /// band from the window server whether or not it takes the mouse. The strip stays clear of the top, left and right
     /// bands: 3 pt inside each edge, and the 3 pt around the strip that it takes.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1711"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1711"))
     func theHostStripLeavesEveryResizeEdgeFree() {
         for window in [CGRect(x: 100, y: 50, width: 1200, height: 800), CGRect(x: -1920, y: 0, width: 640, height: 420),
                        CGRect(x: 0, y: 33, width: 1728, height: 1084)] {
@@ -135,6 +135,69 @@ struct ScreenshotPickScreenCaptureKitTests {
         #expect(!PageHostStrip.leavesResizeEdgesFree(CGRect(x: 108, y: 844, width: 1184, height: 1), in: window))
         #expect(!PageHostStrip.leavesResizeEdgesFree(CGRect(x: 108, y: 851, width: 1184, height: 1), in: window))
         #expect(PageHostStrip.leavesResizeEdgesFree(CGRect(x: 106, y: 843, width: 1188, height: 1), in: window))
+    }
+
+    /// crash-page-host-layout-loop (1.0.3, macOS 27.4): the page host's own layout grew it back each time the strip
+    /// shrank it, from inside the host's layout pass, until AppKit stopped Cra. The strip waits a turn for a change it
+    /// didn't make, and keeps the room the host's layout insists on.
+    @Test(.bug(id: "crash-page-host-layout-loop"))
+    func theStripGivesWayToAHostThatKeepsGrowingBack() {
+        let window = CGRect(x: 100, y: 50, width: 1200, height: 800)
+        let strip = PageHostStrip.frame(over: window)
+        var fit = PageHostFit()
+        // The bridge lays the host over the window: the strip, right away.
+        #expect(!fit.changedByOthers(host: window, over: window))
+        #expect(fit.frame(host: window, over: window, now: 0) == strip)
+        // AppKit grows it to the 40 pt its layout needs, keeping its width: a change the strip didn't make.
+        let grown = CGRect(x: strip.minX, y: strip.maxY - 40, width: strip.width, height: 40)
+        #expect(fit.changedByOthers(host: grown, over: window))
+        #expect(fit.frame(host: grown, over: window, now: 0.02) == strip)
+        #expect(fit.minimum == .zero)
+        // Again, over the same window: the strip keeps 40 pt, its top and sides where they were.
+        let kept = fit.frame(host: grown, over: window, now: 0.04)
+        #expect(kept == nil)
+        #expect(fit.minimum == CGSize(width: 0, height: 40))
+        #expect(!fit.changedByOthers(host: grown, over: window))
+        // Grown back from its bottom edge, it moves up to the strip's top, still 40 pt.
+        let low = grown.offsetBy(dx: 0, dy: -40)
+        let moved = CGRect(x: strip.minX, y: strip.maxY - 40, width: strip.width, height: 40)
+        var fit2 = PageHostFit()
+        _ = fit2.frame(host: window, over: window, now: 0)
+        _ = fit2.frame(host: low, over: window, now: 0.02)
+        #expect(fit2.frame(host: low, over: window, now: 0.04) == moved)
+        // The window resizes: the strip follows, still as tall as the host needs, as wide as the window allows.
+        let narrower = CGRect(x: 100, y: 50, width: 700, height: 600)
+        let followed = fit.frame(host: grown, over: narrower, now: 5)
+        #expect(followed == CGRect(x: 108, y: 642 - 40, width: 684, height: 40))
+        #expect(PageHostStrip.leavesResizeEdgesFree(followed!, in: narrower))
+    }
+
+    /// Chrome moving the host now and then over the same window isn't AppKit insisting: growths seconds apart, or one
+    /// the strip's own frame came between, still end in the 1 pt strip.
+    @Test(.bug(id: "crash-page-host-layout-loop"))
+    func occasionalGrowthsStillGetTheStrip() {
+        let window = CGRect(x: 0, y: 33, width: 1728, height: 1084)
+        let strip = PageHostStrip.frame(over: window)
+        var fit = PageHostFit()
+        #expect(fit.frame(host: window, over: window, now: 0) == strip)
+        #expect(fit.frame(host: window, over: window, now: 10) == strip)
+        #expect(fit.frame(host: window, over: window, now: 20) == strip)
+        #expect(fit.minimum == .zero)
+        // Moved or shrunk by others: fitted again, nothing learnt.
+        #expect(fit.frame(host: strip.offsetBy(dx: 30, dy: 0), over: window, now: 20.1) == strip)
+        #expect(fit.frame(host: CGRect(x: 8, y: 1108, width: 100, height: 1), over: window, now: 20.2) == strip)
+        #expect(fit.minimum == .zero)
+        // A growth while the window moved belongs to the move: the count starts over.
+        let moved = window.offsetBy(dx: 50, dy: 0)
+        #expect(fit.frame(host: moved, over: moved, now: 20.3) == PageHostStrip.frame(over: moved))
+        #expect(fit.minimum == .zero)
+    }
+
+    @Test func theStripAtLeastAMinimumKeepsItsTopLeft() {
+        let window = CGRect(x: 100, y: 50, width: 1200, height: 800)
+        #expect(PageHostStrip.frame(over: window, atLeast: .zero) == PageHostStrip.frame(over: window))
+        #expect(PageHostStrip.frame(over: window, atLeast: CGSize(width: 1500, height: 30))
+                == CGRect(x: 108, y: 842 - 30, width: 1500, height: 30))
     }
 
     @Test func pickersStillSkipOtherLevels() {

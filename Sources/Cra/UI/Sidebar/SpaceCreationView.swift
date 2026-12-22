@@ -12,24 +12,24 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
     private let ui: SidebarUIState
     private let actions: SidebarActions
     private let picture = SpaceCreationPicture()
-    private let title = NSTextField(labelWithString: "Create a Space")
-    private let subtitle = NSTextField(wrappingLabelWithString: "Separate your tabs for life,\nwork, projects, and more.")
+    private let title = NSTextField(labelWithString: L10n.tr("Create a Space"))
+    private let subtitle = NSTextField(wrappingLabelWithString: L10n.tr("Separate your tabs for life,\nwork, projects, and more."))
     private let fieldBox = FlippedView()
     private let iconButton = SpaceCreationIconButton()
     private let name = NSTextField()
-    private let profileRow = SpaceCreationRow(image: ProfileAvatarView.faceImage(side: 16), label: "Profile")
+    private let profileRow = SpaceCreationRow(image: ProfileAvatarView.faceImage(side: 16), label: L10n.tr("Profile"))
     private let pill = SpaceCreationPill()
     private let info = NSImageView()
-    private let themeRow = SpaceCreationRow(symbol: "paintbrush.pointed.fill", label: "Choose a Theme")
+    private let themeRow = SpaceCreationRow(symbol: "paintbrush.pointed.fill", label: L10n.tr("Choose a Theme"))
     /// Cra's own row (#306): the command bar's search engine in this space.
-    private let searchRow = SpaceCreationRow(symbol: "magnifyingglass", label: "Search Engine", weight: .bold)
+    private let searchRow = SpaceCreationRow(symbol: "magnifyingglass", label: L10n.tr("Search Engine"), weight: .bold)
     private let enginePill = SpaceCreationPill()
     private let searchInfo = NSImageView()
     /// What the sheet said under each choice, in Arc's own tip on the row's (i).
     static let profileNote = "Profiles make your Spaces truly separate with their own logins, cookies and site data. Spaces with the same Profile share them."
     static let searchNote = "Searches from the command bar in this space go here. Default follows Settings."
     private let create = SpaceCreationButton()
-    private let cancel = NSButton(title: "Cancel", target: nil, action: nil)
+    private let cancel = NSButton(title: L10n.tr("Cancel"), target: nil, action: nil)
     private var iconPopover: NSPopover?
     private var creating = false
     var palette: SpacePalette { didSet { applyColors() } }
@@ -53,7 +53,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         name.drawsBackground = false
         name.focusRingType = .none
         name.font = .systemFont(ofSize: SpaceCreationLayout.textFont, weight: .semibold)
-        name.placeholderString = "Space name..."
+        name.placeholderString = L10n.tr("Space name...")
         name.delegate = self
         name.lineBreakMode = .byTruncatingTail
         name.cell?.usesSingleLineMode = true
@@ -83,7 +83,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         searchRow.addSubview(enginePill)
         searchRow.addSubview(searchInfo)
         searchRow.onClick = { [weak self] in self?.showEngineMenu() }
-        create.title = "Create Space"
+        create.title = L10n.tr("Create Space")
         create.onClick = { [weak self] in self?.actions.commitSpaceCreation() }
         cancel.isBordered = false
         cancel.font = .systemFont(ofSize: SpaceCreationLayout.secondaryActionFont, weight: .medium)
@@ -279,7 +279,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         menu.addItem(item(store.profileName(nil), nil))
         for p in store.profiles { menu.addItem(item(p.name, p.id)) }
         menu.addItem(.separator())
-        let new = NSMenuItem(title: "New Profile…", action: #selector(newProfile), keyEquivalent: "")
+        let new = NSMenuItem(title: L10n.tr("New Profile…"), action: #selector(newProfile), keyEquivalent: "")
         new.target = self
         menu.addItem(new)
         menu.popUp(positioning: nil, at: NSPoint(x: pill.frame.minX, y: pill.frame.maxY + 4), in: profileRow)
@@ -297,7 +297,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
     private func engineChoices(for draft: SpaceCreationDraft) -> (choices: [ChromiumSearchEngine], defaultName: String) {
         let path = store.profilePath(profile: draft.profile)
         let name = SearchEngines.shared.defaultEngine(profilePath: path, legacy: store.settings.searchEngine).name
-        return (ChromiumSearchEngine.spaceChoices(among: SearchEngines.shared.keywords(profilePath: path)), name)
+        return (ChromiumSearchEngine.spaceChoices(among: SearchEngines.shared.keywords(profilePath: path, custom: store.settings.customSearchEngines)), name)
     }
 
     /// The rows of the sheet's picker: Default (the one Settings uses), a line, the engines.
@@ -313,7 +313,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
             i.state = keyword == draft.searchEngine ? .on : .off
             return i
         }
-        menu.addItem(item("Default (\(engines.defaultName))", nil))
+        menu.addItem(item(L10n.tr("Default (\(engines.defaultName))"), nil))
         menu.addItem(.separator())
         for e in engines.choices { menu.addItem(item(e.name, e.keyword)) }
         menu.popUp(positioning: nil, at: NSPoint(x: enginePill.frame.minX, y: enginePill.frame.maxY + 4), in: searchRow)
@@ -515,7 +515,7 @@ final class SpaceCreationIconButton: NSView {
         refresh()
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel("Choose Icon")
+        setAccessibilityLabel(L10n.tr("Choose Icon"))
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -682,7 +682,7 @@ final class SpaceCreationPill: NSView {
     var title = "Default" { didSet { label.stringValue = title; superview?.superview?.needsLayout = true } }
     /// As wide as its row, under the label: the chevron goes to its end (Arc at 190 pt and under).
     var fills = false { didSet { if fills != oldValue { needsLayout = true } } }
-    private let label = NSTextField(labelWithString: "Default")
+    private let label = NSTextField(labelWithString: L10n.tr("Default"))
     private let chevron = NSImageView()
     private let leading: CGFloat = 6
     private let trailing: CGFloat = 9
@@ -756,7 +756,7 @@ final class SpaceCreationButton: NSView {
         addSubview(label)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel("Create Space")
+        setAccessibilityLabel(L10n.tr("Create Space"))
         refresh()
     }
 

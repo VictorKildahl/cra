@@ -280,6 +280,7 @@ enum BrowserManagerLifecycleTests {
 
     @MainActor
     static func main() async {
+        reuseExistingTabsCase()
         commandPeriodFromPageCase()
         mainDocumentLoadingCase()
         fullscreenVideoOwnSpaceCase()
@@ -448,12 +449,14 @@ enum BrowserManagerLifecycleTests {
         await nowPlayingIslandReadsMediaCase()
         await leaveVideoTabPictureInPictureCase()
         await returnTakesBackUnheardPictureInPictureCase()
+        lostPictureInPictureWindowCase()
         await webKitPictureInPictureCase()
         webKitPictureInPictureBackToTabCase()
         webKitPictureInPictureReturnLiftCase()
         await pictureInPicturePerSiteCase()
         await splitCopySleepsPinnedTabCase()
         await coveredWindowPictureInPictureCase()
+        autoPiPCandidateCase()
         await userPictureInPictureStaysOnReturnCase()
         pictureInPictureMinimizeCase()
         pictureInPictureMinimizeSilentCase()
@@ -1083,6 +1086,19 @@ enum BrowserManagerLifecycleTests {
         expect(ra.snapshot != nil && (ra.snapshot?.size.width ?? 0) <= thumb.width * 2 + 1
                && (ra.snapshot?.size.height ?? 0) <= thumb.height * 2 + 1,
                "large viewport screenshot decodes down to thumbnail dimensions")
+        // #2290: a window showing the page while another window has it draws its whole viewport, sharp, at full size.
+        var viewport: NSImage?
+        await withCheckedContinuation { continuation in
+            BrowserManager.captureViewport(of: ra) { viewport = $0; continuation.resume() }
+            ra.browser.reply(to: "Page.captureScreenshot", with: "{\"data\":\"\(encoded)\"}")
+        }
+        expect(viewport?.size == NSSize(width: 2560, height: 1600), "the viewport capture keeps the page's full size")
+        var broken: NSImage? = NSImage()
+        await withCheckedContinuation { continuation in
+            BrowserManager.captureViewport(of: ra) { broken = $0; continuation.resume() }
+            ra.browser.reply(to: "Page.captureScreenshot", with: "{\"data\":\"bm90IGFuIGltYWdl\"}")
+        }
+        expect(broken == nil, "a reply that isn't an image gives no viewport")
 
         // Switching away and back within the freshness window does not schedule a redundant snapshot.
         manager.show(b, focus: false)
@@ -1410,6 +1426,87 @@ enum BrowserManagerLifecycleTests {
                "a pop-up no rule stops opens as before")
         expect(store.items.values.contains { $0.tab?.url == "https://streams.example/next" }, "in a tab of its own")
         manager.closeAll()
+    }
+
+    // promise: #2179
+    @MainActor
+    private static func reuseExistingTabsCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        defer { manager.closeAll() }
+        let source = store.createTab(url: "https://example.test/source").id
+        let existing = store.createTab(url: "https://example.test/reuse").id
+        manager.show(existing, focus: false)
+        let page = manager.runtime(for: existing)!.browser
+        manager.show(source, focus: false)
+        let opener = manager.runtime(for: source)!.browser
+        store.settings.reuseExistingTabs = true
+        let count = store.items.count
+
+        manager.browser(opener, requestsNewTabWithURL: "https://example.test/reuse", inBackground: true)
+        expect(store.items.count == count && store.selectedTabID(window: nil) == existing && manager.visibleTabID == existing,
+               "a background new-tab link selects the existing tab without making a duplicate")
+        expect(manager.runtime(for: existing)?.browser === page && observer.backgroundTabs.isEmpty,
+               "reuse keeps the live page and does not announce a new background tab")
+        expect(manager.runtime(for: existing)?.liveOpener(in: store, runtime: manager.runtime(for:)) == nil,
+               "reuse does not change the existing tab's opener")
+
+        manager.show(source, focus: false)
+        let host = manager.browser(opener, popupHostForURL: "https://example.test/reuse", inBackground: false)
+        expect(host == nil && store.items.count == count && manager.visibleTabID == existing
+               && manager.runtime(for: existing)?.browser === page,
+               "a target=_blank page is discarded instead of replacing the existing tab's page")
+
+        manager.show(source, focus: false)
+        expect(manager.browser(opener, popupHostForURL: "https://example.test/reuse", inBackground: true) == nil
+               && store.items.count == count && manager.visibleTabID == existing,
+               "a command-click also switches tabs and discards Chromium's duplicate page")
+
+        manager.openLinkTab("https://example.test/reuse", from: existing, inBackground: true)
+        expect(store.items.count == count && manager.runtime(for: existing)?.browser === page,
+               "a link to its own page reuses the opener without replacing its runtime")
+
+        manager.openLinkTab("https://example.test/reuse?other=1", from: source, inBackground: true)
+        expect(store.items.count == count + 1, "a different query still opens a new tab")
+        store.settings.reuseExistingTabs = false
+        manager.openLinkTab("https://example.test/reuse", from: source, inBackground: true)
+        expect(store.items.count == count + 2, "with the setting off duplicate links keep opening new tabs")
+
+        // A popup accepted as a Peek keeps its own host instead of selecting the matching tab.
+        store.settings.reuseExistingTabs = true
+        manager.show(source, focus: false)
+        observer.peekPopupHost = opener
+        let peekHost = manager.browser(opener, popupHostForURL: "https://example.test/reuse", inBackground: false)
+        expect(peekHost === opener && manager.visibleTabID == source && store.items.count == count + 2,
+               "Peek takes priority over reusing another tab with the same address")
+        observer.peekPopupHost = nil
+
+        // Both page-opening paths search the routed Space before creating a tab.
+        let destination = UUID()
+        store.spaces.insert(destination)
+        store.spaceProfiles[destination] = "/tmp/reuse-profile"
+        store.settings.linkRoutes = [LinkRoute(match: .contains, text: "routed.test", destination: .space(destination))]
+        let routed = store.createTab(url: "https://routed.test/page", in: destination).id
+        manager.show(routed, focus: false)
+        let routedPage = manager.runtime(for: routed)!.browser
+        manager.show(source, focus: false)
+        let routedCount = store.items.count
+        manager.openLinkTab("https://routed.test/page", from: source, inBackground: true)
+        expect(store.items.count == routedCount && manager.visibleTabID == routed
+               && manager.runtime(for: routed)?.browser === routedPage,
+               "a routed link reuses the destination Space's live tab across profiles")
+        manager.show(source, focus: false)
+        expect(manager.browser(opener, popupHostForURL: "https://routed.test/page", inBackground: true) == nil
+               && store.items.count == routedCount && manager.visibleTabID == routed,
+               "a routed Chromium popup reuses the destination without adopting a source-profile page")
+
+        // A private page must still create its own tab instead of selecting a normal one.
+        let privateSource = store.createTab(url: "https://example.test/private").id
+        store.incognitoItems.insert(privateSource)
+        manager.openLinkTab("https://example.test/reuse", from: privateSource, inBackground: true)
+        expect(store.items.count == routedCount + 2, "an incognito source bypasses normal tab reuse")
     }
 
     // promise: #532
@@ -4228,6 +4325,57 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    /// A tab whose Picture in Picture window closed without Chromium saying so (Hotstar's next episode, #2210) still
+    /// says it's in Picture in Picture. Left again, it asked for nothing, ever: now, with no window up once the window
+    /// had time to come, it leaves Picture in Picture and asks again. With the window up, or just entered, it doesn't.
+    // promise: #2210
+    @MainActor
+    private static func lostPictureInPictureWindowCase() {
+        let store = SidebarStore()
+        let clock = ManualScheduler()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let a = store.createTab(url: "https://example.test/video").id, b = store.createTab(url: "https://example.test/other").id
+        let ra = manager.ensureRuntime(for: a)!
+        store.settings.autoPictureInPicture = true
+        manager.show(a, focus: false)
+        func inPictureInPicture(_ active: Bool) {
+            ra.browser.isInPictureInPicture = active
+            manager.browser(ra.browser, didChangePictureInPicture: active)
+        }
+        /// Whether leaving the tab looked for its video, and back on the tab after.
+        func leavingAsks() -> Bool {
+            let before = ra.browser.replies.filter { $0.method == "Runtime.evaluate" }.count
+            manager.show(b, focus: false)
+            let asked = ra.browser.replies.filter { $0.method == "Runtime.evaluate" }.count > before
+            manager.show(a, focus: false)
+            return asked
+        }
+
+        inPictureInPicture(true)
+        PictureInPictureChrome.shared.windowUp = true
+        clock.advance(by: AutoPictureInPictureMoment.windowGrace)
+        expect(!leavingAsks() && ra.browser.isInPictureInPicture, "a video in its window stays there, and leaving asks nothing")
+
+        PictureInPictureChrome.shared.windowUp = false
+        inPictureInPicture(false)
+        inPictureInPicture(true)
+        expect(!leavingAsks() && ra.browser.isInPictureInPicture, "just entered, its window may still be on its way")
+
+        clock.advance(by: AutoPictureInPictureMoment.windowGrace)
+        expect(leavingAsks(), "its window gone unheard, leaving the tab looks for the video again")
+        expect(!ra.browser.isInPictureInPicture, "and the tab no longer says it's in Picture in Picture")
+
+        // cra://debug?pipLoseWindow=1 puts a tab in that state for the scenario.
+        inPictureInPicture(true)
+        let exits = ra.browser.pictureInPictureExits
+        manager.debugLosePictureInPictureWindow()
+        expect(ra.browser.pictureInPictureExits == exits + 1 && ra.browser.delegate == nil, "the video leaves its window unheard")
+        clock.advance(by: 1)
+        expect(ra.browser.isInPictureInPicture && ra.browser.delegate === manager,
+               "and the tab still says it's in Picture in Picture, with Cra listening again")
+        manager.closeAll()
+    }
+
     /// Back on a tab Cra asked for its video on leaving, the video comes out of Picture in Picture even when Cra
     /// never heard the window open (#1061: YouTube stayed on "Playing in picture-in-picture" after a few switches).
     /// Once the tab is in front the page is asked, through a guarded evaluation, what it has in Picture in Picture;
@@ -4834,6 +4982,73 @@ enum BrowserManagerLifecycleTests {
         PictureInPictureChrome.shared.actions?.close()
         expect(ra.browser.pictureInPictureCloses == 1 && !ra.browser.isInPictureInPicture,
                "the window's close button pauses the video as it comes home (Arc)")
+        manager.closeAll()
+    }
+
+    /// Window coverage rechecks only run when a visible tab is eligible for automatic Picture in Picture.
+    @MainActor
+    private static func autoPiPCandidateCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        store.settings.autoPictureInPicture = true
+        let video = store.createTab(url: "https://video.example.test/watch").id
+        let other = store.createTab(url: "https://example.test/doc").id
+        let rv = manager.ensureRuntime(for: video)!
+        manager.show(video, focus: false)
+
+        expect(!manager.hasAutoPiPCandidate, "silent visible tab is not an auto-PiP candidate")
+
+        rv.browser.isAudible = true
+        expect(manager.hasAutoPiPCandidate, "audible visible tab is an auto-PiP candidate")
+
+        store.settings.autoPictureInPicture = false
+        expect(!manager.hasAutoPiPCandidate, "global auto-PiP off disables candidate")
+        store.settings.autoPictureInPicture = true
+
+        store.settings.autoPictureInPictureOff = ["video.example.test"]
+        expect(!manager.hasAutoPiPCandidate, "per-site auto-PiP off disables candidate")
+        store.settings.autoPictureInPictureOff = []
+
+        rv.browser.isInPictureInPicture = true
+        expect(!manager.hasAutoPiPCandidate, "tab already in Picture in Picture is not a candidate")
+        rv.browser.isInPictureInPicture = false
+
+        manager.show([other], focused: other, focus: false, autoPictureInPicture: false)
+        expect(!manager.hasAutoPiPCandidate, "hidden audible tab is not a window-coverage candidate")
+
+        manager.show([other, video], focused: other, focus: false, autoPictureInPicture: false)
+        expect(manager.hasAutoPiPCandidate, "audible tab in a split view makes the window a candidate")
+
+        rv.browser.isAudible = false
+        rv.browser.isCapturingMedia = true
+        expect(manager.hasAutoPiPCandidate, "silent visible call capturing media is a candidate")
+        rv.browser.isCapturingMedia = false
+
+        rv.pendingAutoPictureInPicture = true
+        expect(manager.hasAutoPiPCandidate, "pending auto-PiP request keeps the window a candidate")
+        rv.pendingAutoPictureInPicture = false
+
+        let observer = Observer()
+        manager.delegate = observer
+        store.settings.fullscreenVideosOwnSpace = true
+        manager.show([video], focused: video, focus: false, autoPictureInPicture: false)
+        rv.browser.isAudible = true
+        manager.browser(rv.browser, didChangeFullscreen: true)
+        expect(!manager.hasAutoPiPCandidate, "tab in its own fullscreen video Space is not a candidate")
+        manager.browser(rv.browser, didChangeFullscreen: false)
+        manager.bringPageHome(video)
+        expect(manager.hasAutoPiPCandidate, "tab back from its video Space is a candidate again")
+        rv.browser.isAudible = false
+
+        let webKit = store.createTab(url: "https://www.netflix.com/watch/1").id
+        manager.show([webKit], focused: webKit, focus: false, autoPictureInPicture: false)
+        let wk = manager.runtime(for: webKit)!.browser as! WebKitBrowser
+        wk.isAudible = true
+        wk.isContentFullscreen = true
+        expect(!manager.hasAutoPiPCandidate, "WebKit tab in its own fullscreen is not a candidate")
+        wk.isContentFullscreen = false
+        expect(manager.hasAutoPiPCandidate, "audible WebKit tab out of fullscreen is a candidate")
+
         manager.closeAll()
     }
 
@@ -6222,12 +6437,13 @@ private final class Observer: BrowserManagerDelegate {
         peekLinks.append((url, tabID))
         return true
     }
-    /// The pop-ups asked about for a Peek (#1371), in order; none peeks here, so each still becomes a tab.
+    /// The pop-ups asked about for a Peek (#1371), in order; by default each still becomes a tab.
     var peekPopups: [(url: String, tab: UUID, reopened: Bool)] = []
+    var peekPopupHost: CraBrowser?
     func browserManagerPeekPopupHost(url: String, fromTab tabID: UUID, pageURL: String, reopenedFromBlocked: Bool,
                                      opener: CraBrowser) -> CraBrowser? {
         peekPopups.append((url, tabID, reopenedFromBlocked))
-        return nil
+        return peekPopupHost
     }
     var littleWindowLinks: [(url: String, tab: UUID)] = []
     func browserManagerOpensLittleWindow(url: String, fromTab tabID: UUID) -> Bool {

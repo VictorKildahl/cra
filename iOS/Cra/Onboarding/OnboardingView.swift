@@ -130,7 +130,7 @@ struct OnboardingView: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsHeight = $0 }
             }
             if MobileOnboarding.showsSkip(model.step, tried: tried) && model.progress == .idle {
-                Button("Skip") { model.advance() }
+                Button(L10n.tr("Skip")) { model.advance() }
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 20)
@@ -463,7 +463,7 @@ struct AppIconPicker: View {
             .padding(40)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("App Icon")
+        .navigationTitle(L10n.tr("App Icon"))
         .navigationBarTitleDisplayMode(.inline)
     }
 

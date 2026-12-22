@@ -47,10 +47,10 @@ enum PageCommands {
             MainActor.assumeIsolated {
                 let value = result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
                 let text = (value?["result"] as? [String: Any])?["value"] as? String ?? ""
-                guard let quote = CleanURL.quote(text, url: url) else { host?.showCommandToast("Select Text to Copy as a Quote", action: nil); return }
+                guard let quote = CleanURL.quote(text, url: url) else { host?.showCommandToast(L10n.tr("Select Text to Copy as a Quote"), action: nil); return }
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(quote, forType: .string)
-                host?.showCommandToast("Copied URL as Quote", action: nil)
+                host?.showCommandToast(L10n.tr("Copied URL as Quote"), action: nil)
             }
         }
     }
@@ -69,7 +69,7 @@ enum PageCommands {
                     b.sendDevToolsMethod(SavePageAs.download.method, params: SavePageAs.download.params) { _, error in
                         guard let error else { return }
                         NSLog("Cra: save PDF failed: %@", error)
-                        MainActor.assumeIsolated { host.showCommandToast("Couldn’t Save the Page", action: nil) }
+                        MainActor.assumeIsolated { host.showCommandToast(L10n.tr("Couldn’t Save the Page"), action: nil) }
                     }
                 case .chooseFormat:
                     chooseFormatAndSave(host, b)
@@ -88,10 +88,10 @@ enum PageCommands {
                     let text = selected == .singleFile ? o?["data"] as? String : (o?["result"] as? [String: Any])?["value"] as? String
                     guard let text, (try? Data(text.utf8).write(to: dest, options: .atomic)) != nil else {
                         NSLog("Cra: save page failed: %@", error ?? "no data")
-                        host?.showCommandToast("Couldn’t Save the Page", action: nil)
+                        host?.showCommandToast(L10n.tr("Couldn’t Save the Page"), action: nil)
                         return
                     }
-                    host?.showCommandToast("Page Saved", action: nil)
+                    host?.showCommandToast(L10n.tr("Page Saved"), action: nil)
                 }
             }
         }
@@ -100,7 +100,7 @@ enum PageCommands {
     /// Arc's "Capture the full page": the whole document, beyond the viewport, as a PNG.
     static func captureFullPage(_ host: PageCommandHost) {
         guard let b = host.commandBrowser else { return }
-        host.showCommandToast("Capture in Progress", action: nil)
+        host.showCommandToast(L10n.tr("Capture in Progress"), action: nil)
         // Both completions come on the main queue.
         b.sendDevToolsMethod("Page.getLayoutMetrics", params: "{}") { [weak host] result, error in
             guard let result, let m = try? JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any],
@@ -136,7 +136,7 @@ enum PageCommands {
                       let b64 = o["data"] as? String, let png = Data(base64Encoded: b64), let page = NSImage(data: png),
                       page.size.width > 0, page.size.height > 0 else {
                     NSLog("Cra: portrait capture failed: %@", error ?? "no data")
-                    host.showCommandToast("Capture Failed", action: nil)
+                    host.showCommandToast(L10n.tr("Capture Failed"), action: nil)
                     return
                 }
                 let pageRect = host.commandPageScreenRect.map { content.convert(window.convertFromScreen($0), from: nil) } ?? content.bounds
@@ -172,7 +172,7 @@ enum PageCommands {
         guard let shot, let o = try? JSONSerialization.jsonObject(with: Data(shot.utf8)) as? [String: Any],
               let b64 = o["data"] as? String, let png = Data(base64Encoded: b64), NSImage(data: png) != nil else {
             NSLog("Cra: capture failed: %@", error ?? "no data")
-            host.showCommandToast("Capture Failed", action: nil)
+            host.showCommandToast(L10n.tr("Capture Failed"), action: nil)
             return
         }
         deliverCapture(host, png)
@@ -182,33 +182,35 @@ enum PageCommands {
     private static func deliverCapture(_ host: PageCommandHost, _ png: Data) {
         copyCapture(png)
         CaptureSound.play()
-        host.showCommandToast("Screenshot Copied to Clipboard", action: ShinyToast.Action(title: "Save") { [weak host] in
+        host.showCommandToast(L10n.tr("Screenshot Copied to Clipboard"), action: ShinyToast.Action(title: L10n.tr("Save")) { [weak host] in
             guard let host, let window = host.commandWindow else { return }
             saveCapture(png, over: window, host: host)
         })
     }
 
     static func copyCapture(_ png: Data) {
-        let pasteboard = NSPasteboard.general
+        // The test copy's own board with CRA_TEST_PASTEBOARD, so a scenario never overwrites what the user copied.
+        let pasteboard = AppDelegate.pasteboard
         pasteboard.declareTypes([.png, .tiff], owner: nil)
         pasteboard.setData(png, forType: .png)
         if let tiff = NSImage(data: png)?.tiffRepresentation { pasteboard.setData(tiff, forType: .tiff) }
     }
 
     /// The toast's Save: Arc's "Save Capture Image" panel, in Downloads.
-    static func saveCapture(_ png: Data, over window: NSWindow, host: PageCommandHost) {
+    static func saveCapture(_ png: Data, over window: NSWindow, host: PageCommandHost, done: @escaping () -> Void = {}) {
         let panel = NSSavePanel()
-        panel.title = "Save Capture Image"
+        panel.title = L10n.tr("Save Capture Image")
         panel.nameFieldStringValue = captureFileName()
         panel.allowedContentTypes = [.png]
         panel.directoryURL = DownloadsFolder.current
         panel.beginSheetModal(for: window) { [weak host] response in
+            defer { done() }
             guard response == .OK, let url = panel.url else { return }
             do {
                 try png.write(to: url)
             } catch {
                 NSLog("Cra: saving a capture failed: %@", error.localizedDescription)
-                host?.showCommandToast("Failed to Save Capture", action: nil)
+                host?.showCommandToast(L10n.tr("Failed to Save Capture"), action: nil)
             }
         }
     }
@@ -240,7 +242,7 @@ private final class SavePageFormat: NSObject {
         let format = SavePageFormat(panel: panel)
         panel.accessoryView = format.view
         let base = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        panel.nameFieldStringValue = (base.isEmpty ? "Page" : base) + ".mhtml"
+        panel.nameFieldStringValue = (base.isEmpty ? L10n.tr("Page") : base) + ".mhtml"
         panel.canCreateDirectories = true
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let dest = panel.url else { return }
@@ -250,8 +252,8 @@ private final class SavePageFormat: NSObject {
 
     init(panel: NSSavePanel) {
         self.panel = panel
-        let label = NSTextField(labelWithString: "Format:")
-        popup.addItems(withTitles: ["Web Page, Single File", "Web Page, HTML Only"])
+        let label = NSTextField(labelWithString: L10n.tr("Format:"))
+        popup.addItems(withTitles: [L10n.tr("Web Page, Single File"), L10n.tr("Web Page, HTML Only")])
         let row = NSStackView(views: [label, popup])
         row.edgeInsets = NSEdgeInsets(top: 10, left: 20, bottom: 10, right: 20)
         view = row
@@ -291,4 +293,43 @@ extension LittleWindowController: PageCommandHost {
     }
     var commandPageColor: String? { state.themeColor }
     func showCommandToast(_ text: String, action: ShinyToast.Action?) { showToast(text, action: action) }
+}
+
+/// Messages' compose window for a capture (#2154): shown over the capture's window, and `done` once it has gone, sent or
+/// not, so the capture it came from takes the keys back.
+@MainActor
+final class CaptureShare: NSObject, NSSharingServiceDelegate {
+    private static var live: Set<CaptureShare> = []
+    private let window: NSWindow?
+    private let done: () -> Void
+
+    private init(window: NSWindow?, done: @escaping () -> Void) {
+        self.window = window
+        self.done = done
+    }
+
+    static func perform(_ service: NSSharingService, items: [Any], from window: NSWindow?, done: @escaping () -> Void) {
+        let share = CaptureShare(window: window, done: done)
+        live.insert(share)
+        service.delegate = share
+        service.perform(withItems: items)
+    }
+
+    private func end() {
+        guard Self.live.remove(self) != nil else { return }
+        done()
+    }
+
+    nonisolated func sharingService(_ sharingService: NSSharingService, sourceWindowForShareItems items: [Any],
+                                    sharingContentScope: UnsafeMutablePointer<NSSharingService.SharingContentScope>) -> NSWindow? {
+        MainActor.assumeIsolated { window }
+    }
+
+    nonisolated func sharingService(_ sharingService: NSSharingService, didShareItems items: [Any]) {
+        MainActor.assumeIsolated { end() }
+    }
+
+    nonisolated func sharingService(_ sharingService: NSSharingService, didFailToShareItems items: [Any], error: Error) {
+        MainActor.assumeIsolated { end() }
+    }
 }

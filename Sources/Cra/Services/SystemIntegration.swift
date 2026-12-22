@@ -132,7 +132,7 @@ final class SystemIntegration {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             if on && SMAppService.mainApp.status == .requiresApproval {
-                return "Allow Cra in System Settings ▸ General ▸ Login Items."
+                return L10n.tr("Allow Cra in System Settings ▸ General ▸ Login Items.")
             }
             return nil
         } catch {

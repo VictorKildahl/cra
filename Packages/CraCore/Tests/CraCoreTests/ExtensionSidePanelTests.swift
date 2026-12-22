@@ -429,4 +429,36 @@ struct ExtensionSidePanelTests {
         // Stacked panes share the width, so they need only a page's minimum.
         #expect(W.pageMinimum(panes: 3, paneMinimum: 200, gap: 10, sideBySide: false) == 400)
     }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2350"))
+    func sidePanelFocusesOnOpenAndReturnsToPageOnClose() {
+        typealias F = ExtensionSidePanelFocus
+        let tabA = UUID(), tabB = UUID()
+        let clear = F.Context()
+
+        // Opening a new panel on screen takes focus; background tabs and re-navigating an open panel do not.
+        #expect(F.focusesOnShow(slot: .tab(tabA), shownSlot: .tab(tabA), newPage: true, context: clear))
+        #expect(F.focusesOnShow(slot: .window, shownSlot: .window, newPage: true, context: clear))
+        #expect(!F.focusesOnShow(slot: .tab(tabA), shownSlot: .tab(tabA), newPage: false, context: clear))
+        #expect(!F.focusesOnShow(slot: .tab(tabA), shownSlot: .tab(tabB), newPage: true, context: clear))
+        #expect(!F.focusesOnShow(slot: .tab(tabA), shownSlot: nil, newPage: true, context: clear))
+
+        // Another key window (Settings, Little Window, command bar) or in-window surface blocks taking focus.
+        let blocked: [F.Context] = [
+            .init(otherWindowIsKey: true),
+            .init(ownFieldHasKeys: true),
+            .init(findBarHasKeys: true),
+            .init(peekHasKeys: true),
+        ]
+        for context in blocked {
+            #expect(context.isBlocked)
+            #expect(!F.focusesOnShow(slot: .tab(tabA), shownSlot: .tab(tabA), newPage: true, context: context))
+            #expect(!F.returnsToPage(hadFocus: true, peekOpen: false, context: context))
+        }
+
+        // Closing returns focus to the page only when the panel held it and no Peek covers the page.
+        #expect(F.returnsToPage(hadFocus: true, peekOpen: false, context: clear))
+        #expect(!F.returnsToPage(hadFocus: false, peekOpen: false, context: clear))
+        #expect(!F.returnsToPage(hadFocus: true, peekOpen: true, context: clear))
+    }
 }

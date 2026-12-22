@@ -75,11 +75,11 @@ public struct BlockListCount: Equatable, Sendable {
 
     /// The Block lists row on the Privacy pane: what is in use now.
     public static func inUse(rules: Int, lists: Int) -> String {
-        guard rules > 0, lists > 0 else { return "No block list is in use." }
-        return "In use: \(Self.rules(rules)) from \(lists == 1 ? "1 list" : "\(number(lists)) lists")."
+        guard rules > 0, lists > 0 else { return L10n.tr("No block list is in use.") }
+        return L10n.tr("In use: \(Self.rules(rules)) from \(lists == 1 ? "1 list" : "\(number(lists)) lists").")
     }
 
-    static func rules(_ n: Int) -> String { n == 1 ? "1 rule" : "\(number(n)) rules" }
+    static func rules(_ n: Int) -> String { n == 1 ? "1 rule" : L10n.tr("\(number(n)) rules") }
 
     static func number(_ n: Int) -> String {
         let f = NumberFormatter()

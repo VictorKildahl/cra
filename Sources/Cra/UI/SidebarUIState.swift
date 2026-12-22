@@ -383,6 +383,8 @@ final class SidebarActions {
     /// Arc's Create a Space page: leave it, make the space, open the theme editor beside the row
     /// (its frame on screen), the New Profile dialog, and close what the page has opened.
     var cancelSpaceCreation: () -> Void = {}
+    /// Another space picked from the page: as Cancel, or after Create Space, the space is made.
+    var leaveSpaceCreation: () -> Void = {}
     var commitSpaceCreation: () -> Void = {}
     var chooseCreationTheme: (NSRect) -> Void = { _ in }
     var newProfileForCreation: () -> Void = {}
@@ -403,6 +405,8 @@ final class SidebarActions {
     /// The Library in the sidebar: open it on a page, leave it, restore an archived tab from it.
     var showLibrary: (LibraryPage) -> Void = { _ in }
     var closeLibrary: () -> Void = {}
+    /// A click on a Boost's row in Library ▸ Boosts.
+    var openBoost: (Boost) -> Void = { _ in }
     /// The Library's gift button: Share Cra with a Friend, as a sheet on this window.
     var shareCra: () -> Void = {}
     var restoreArchived: (UUID) -> Void = { _ in }
@@ -454,6 +458,9 @@ final class SidebarActions {
     /// first, so the action and the Site Control Center describe its page (GitHub #178).
     var paneRunExtension: (UUID, String) -> Void = { _, _ in }
     var paneExtensionsMenu: (UUID) -> Void = { _ in }
+    /// The compass in an address field (SafariEngineNotice): the Safari part of the Site Control Center under it (its
+    /// frame on screen), for a split pane's page when its own bar has it (the pane takes the focus first).
+    var showSafariEngine: (UUID?, NSRect?) -> Void = { _, _ in }
     /// The developer bar's address edited in place changed: the suggestions panel over the bar takes the text, its caret
     /// where it was (Arc, #1736).
     var editDeveloperAddress: (String, Int) -> Void = { _, _ in }

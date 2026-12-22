@@ -100,16 +100,16 @@ public enum PickedTabsMenu {
     public static func title(_ id: String, for picks: Picks) -> String {
         let n = picks.count
         return switch id {
-        case "copyLinks": "Copy Links"
-        case "share": "Share \(n) Items…"
-        case "changeIcon": "Change Icon…"
-        case "mute": picks.allMuted ? "Unmute" : "Mute"
-        case "openInSplitView": "Open in Split View"
-        case "duplicate": "Duplicate"
-        case "moveTo": "Move to"
-        case "newFolder": picks.cards ? "New Group with \(n) \(picks.anyEasel || picks.anyFolder ? "Items" : "Tabs")" : "New Folder with \(n) Items"
-        case "archive": picks.anyFolder ? "Delete" : picks.anyEasel ? "Archive Items" : "Archive Tabs"
-        case "archiveBelow": "Archive Tabs Below"
+        case "copyLinks": L10n.tr("Copy Links")
+        case "share": L10n.tr("Share \(n) Items…")
+        case "changeIcon": L10n.tr("Change Icon…")
+        case "mute": picks.allMuted ? L10n.tr("Unmute") : L10n.tr("Mute")
+        case "openInSplitView": L10n.tr("Open in Split View")
+        case "duplicate": L10n.tr("Duplicate")
+        case "moveTo": L10n.tr("Move to")
+        case "newFolder": picks.cards ? L10n.tr("New Group with \(n) \(picks.anyEasel || picks.anyFolder ? "Items" : "Tabs")") : L10n.tr("New Folder with \(n) Items")
+        case "archive": picks.anyFolder ? L10n.tr("Delete") : picks.anyEasel ? L10n.tr("Archive Items") : L10n.tr("Archive Tabs")
+        case "archiveBelow": L10n.tr("Archive Tabs Below")
         default: id
         }
     }
@@ -117,5 +117,13 @@ public enum PickedTabsMenu {
     /// The rows that show, in sections, as the menu draws them.
     public static func shown(for picks: Picks) -> [[String]] {
         sections.map { $0.filter { shows($0, for: picks) } }.filter { !$0.isEmpty }
+    }
+
+    /// The order Move to ▸ (a space, or New Space…) moves the picks in, one at a time, so they keep their sidebar order
+    /// there. Each pinned pick joins the end of the space's Pinned, so they go top first; each Today pick goes to the top
+    /// of its Today (SidebarStore.moveTabs), so they go bottom first. Cra moved every pick top first, and the Today picks
+    /// landed in reverse. `picks`: in sidebar order.
+    public static func moveOrder(_ picks: [(id: UUID, pinned: Bool)]) -> [UUID] {
+        picks.filter(\.pinned).map(\.id) + picks.filter { !$0.pinned }.reversed().map(\.id)
     }
 }

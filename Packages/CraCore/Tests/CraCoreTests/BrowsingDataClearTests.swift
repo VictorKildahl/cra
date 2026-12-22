@@ -36,7 +36,7 @@ struct BrowsingDataClearTests {
 
     /// What the dialog's Delete data takes from the same folder's WebKit store, for the sites that open in Safari's engine
     /// (#1753, @tonibiocic's tests on 1.0, Discussion #1749): Clear Data… on a container left their cookies.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1753"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1753"))
     func webKitClearFollowsTheDialog() {
         let cookies = "browser.clear_data.cookies", cache = "browser.clear_data.cache"
         #expect(BrowsingDataClear.webKitClear(dataTypes: [cookies], timePeriod: 4, now: now)
