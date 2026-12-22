@@ -946,6 +946,9 @@ extension AppDelegate {
         // importList=<label> (#1917): the import window goes to its browser step and logs the cards in order, "*" after
         // the ones that can be imported.
         if let label = dict["importList"] { CraLog.note("import list \(label): \(main.debugImportList())"); return true }
+        // importPreview=pick|show|folder|bottom|read: the import window's space step and its preview of the space, then
+        // "import preview <action>: step=… favorites=… rows=… tall=… room=… at=…" (ImportWindowController.debugPreview).
+        if let action = dict["importPreview"] { CraLog.note("import preview \(action): \(main.debugImportPreview(action))"); return true }
         // importPrivacy=<label>: the import window goes to its privacy step and logs the width each row wants on one
         // line, and the rows that take a second one.
         if let label = dict["importPrivacy"] { CraLog.note("import privacy \(label): \(main.debugImportPrivacy())"); return true }
