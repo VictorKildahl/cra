@@ -42,7 +42,7 @@ final class SyncCardView: UIView {
         close.tintColor = .white
         close.backgroundColor = Palette.rgb(0xb9b9cc)
         close.layer.cornerRadius = 12
-        close.accessibilityLabel = "Close"
+        close.accessibilityLabel = L10n.tr("Close")
         close.accessibilityIdentifier = "sync-card-close"
         addSubview(close)
         title.isAccessibilityElement = false

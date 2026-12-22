@@ -1,5 +1,6 @@
 import CraCore
 import CraEngine
+import CryptoKit
 import Foundation
 import Observation
 
@@ -70,6 +71,10 @@ final class BlockLists {
 
     @ObservationIgnored var hidingChanged: (() -> Void)?
 
+    @ObservationIgnored var onPublished: (() -> Void)?
+
+    @ObservationIgnored private var pendingPublishWork: DispatchWorkItem?
+
     @ObservationIgnored private var hiding = DesktopHidingRules(lines: [])
 
     /// The lists' procedural hiding (#845), by host; their scriptlets go to FilterPageScripts.
@@ -83,6 +88,9 @@ final class BlockLists {
     @ObservationIgnored private var personal = ""
 
     @ObservationIgnored private var bundledSources: [String] = []
+
+    /// Settings ▸ Privacy ▸ Ad blocker: with uBlock Origin, the lists are built for pages on Safari's engine alone.
+    @ObservationIgnored private var adBlocker = AdBlocker.cra
 
     @ObservationIgnored private var pausedHosts: Set<String> = []
 
@@ -111,7 +119,7 @@ extension BlockLists {
     /// A list bigger than this isn't a block list.
     private static let maxBytes = 64 << 20
 
-    nonisolated(unsafe) private static var lastDomains: [String]? // only accessed on queue
+    nonisolated(unsafe) private static var lastDomainsDigest: SHA256.Digest? // only accessed on queue
 
     nonisolated(unsafe) private static var chromiumOwnsDomains = false // accessed on queue
 
@@ -134,7 +142,7 @@ extension BlockLists {
         queue.async {
             let json = table.json(paused: paused)
             DispatchQueue.main.async { [self] in
-                if pausedHosts.sorted() == paused { FilterPageScripts.install(table: json) }
+                if pausedHosts.sorted() == paused { FilterPageScripts.install(table: json, inChromium: blocks(on: .chromium)) }
             }
         }
         if CraEngineRuntime.responds(to: NSSelectorFromString("setContentBlockingPausedHosts:")) {
@@ -143,6 +151,15 @@ extension BlockLists {
         hidingChanged?()
         publish()
     }
+
+    func setAdBlocker(_ choice: AdBlocker) {
+        guard choice != adBlocker else { return }
+        adBlocker = choice
+        publish()
+    }
+
+    /// Whether the lists are for pages on `engine`: not Chromium's while uBlock Origin is the ad blocker.
+    func blocks(on engine: PageEngine) -> Bool { adBlocker.blocker(on: engine) == .cra }
 
     /// Whether a page at `opener` may not open a tab at `url`, by the lists' `$popup` rules; never from a paused site.
     func blocksPopup(url: String, opener: String) -> Bool {
@@ -181,12 +198,9 @@ extension BlockLists {
         return url
     }
 
-    private static func cacheURL(_ address: String) -> URL {
+    nonisolated private static func cacheURL(_ address: String) -> URL {
         folder.appendingPathComponent(CustomBlocklist.cacheFileName(for: address))
     }
-
-    /// The bundled list (resources/blocklist), read once on `queue`.
-    nonisolated(unsafe) private static var bundled: [String: [String]] = [:]
 
     /// `settings.customBlocklists` now. The first call (at launch) reads the kept copies, gives the
     /// engine its set and fetches what's old; later ones forget removed lists and fetch added ones.
@@ -198,15 +212,34 @@ extension BlockLists {
             youTubeSources = wantedYouTubeSources()
             popupSources = wantedPopupSources()
             let reading = fetchedAddresses
+            let subscribed = Set(new)
+            let ytSet = Set(youTubeSources)
+            let popupSet = Set(popupSources)
             loadingKept.formUnion(reading)
             queue.async {
-                let kept = reading.compactMap { address in
-                    (try? String(contentsOf: Self.cacheURL(address), encoding: .utf8)).flatMap(CachedBlocklist.init(text:))
+                let kept: [CachedBlocklist] = reading.compactMap { address in
+                    guard let list = (try? String(contentsOf: Self.cacheURL(address), encoding: .utf8)).flatMap(CachedBlocklist.init(text:)) else {
+                        return nil
+                    }
+                    // Retain a Standard subset on launch until the full download replaces it so protection never drops below Standard.
+                    if subscribed.contains(address) {
+                        return list
+                    }
+                    let compact = list.compactedForStandard(youTube: ytSet.contains(address), popups: popupSet.contains(address))
+                    if !list.isStandardSubset || compact != list {
+                        try? compact.text.write(to: Self.cacheURL(address), atomically: true, encoding: .utf8)
+                    }
+                    return compact
                 }
                 DispatchQueue.main.async { [self] in
                     loadingKept.subtract(reading)
                     loaded = true
-                    for list in kept where fetchedAddresses.contains(list.url) { cached[list.url] = list }
+                    for var list in kept where fetchedAddresses.contains(list.url) {
+                        if !addresses.contains(list.url), !list.isStandardSubset {
+                            list = list.compactedForStandard(youTube: youTubeSources.contains(list.url), popups: popupSources.contains(list.url))
+                        }
+                        if cached[list.url] == nil { cached[list.url] = list }
+                    }
                     publish()
                     refreshDue(atLaunch: true)
                 }
@@ -216,12 +249,21 @@ extension BlockLists {
         }
         let (removed, added) = CustomBlocklist.changes(from: addresses, to: new)
         addresses = new
-        let stillFetched = wantedYouTubeSources() + wantedPopupSources()
-        for address in removed where !stillFetched.contains(address) {
-            cached[address] = nil
-            failures[address] = nil
-            queue.async { try? FileManager.default.removeItem(at: Self.cacheURL(address)) }
-            CraLog.note("block list \(Self.logName(address)) removed")
+        let nextYT = Set(wantedYouTubeSources())
+        let nextPopup = Set(wantedPopupSources())
+        let stillFetched = nextYT.union(nextPopup)
+        for address in removed {
+            if !stillFetched.contains(address) {
+                cached[address] = nil
+                failures[address] = nil
+                queue.async { try? FileManager.default.removeItem(at: Self.cacheURL(address)) }
+                CraLog.note("block list \(Self.logName(address)) removed")
+            } else if let existing = cached[address], !existing.isStandardSubset {
+                let compact = existing.compactedForStandard(youTube: nextYT.contains(address), popups: nextPopup.contains(address))
+                cached[address] = compact
+                let text = compact.text
+                queue.async { try? text.write(to: Self.cacheURL(address), atomically: true, encoding: .utf8) }
+            }
         }
         updateStandardSources()
         publish()
@@ -263,10 +305,19 @@ extension BlockLists {
         let missing = added.filter { cached[$0] == nil && !loadingKept.contains($0) }
         guard !missing.isEmpty else { return }
         let atLaunch = !loaded
+        let ytSet = Set(youTubeSources)
+        let popupSet = Set(popupSources)
         loadingKept.formUnion(missing)
         queue.async {
-            let kept = missing.compactMap { address in
-                (try? String(contentsOf: Self.cacheURL(address), encoding: .utf8)).flatMap(CachedBlocklist.init(text:))
+            let kept: [CachedBlocklist] = missing.compactMap { address in
+                guard let list = (try? String(contentsOf: Self.cacheURL(address), encoding: .utf8)).flatMap(CachedBlocklist.init(text:)) else {
+                    return nil
+                }
+                let compact = list.compactedForStandard(youTube: ytSet.contains(address), popups: popupSet.contains(address))
+                if !list.isStandardSubset || compact != list {
+                    try? compact.text.write(to: Self.cacheURL(address), atomically: true, encoding: .utf8)
+                }
+                return compact
             }
             DispatchQueue.main.async { [self] in
                 loadingKept.subtract(missing)
@@ -278,7 +329,7 @@ extension BlockLists {
                 if changed { publish() }
                 guard loaded else { return }
                 let active = missing.filter { fetchedAddresses.contains($0) }
-                CustomBlocklist.due(active, fetched: cached.filter { $0.value.hasNetworkSource }.mapValues(\.fetched),
+                CustomBlocklist.due(active, fetched: fetchedDatesForDueCheck(),
                                     now: clock.now, atLaunch: atLaunch).forEach { fetch($0) }
             }
         }
@@ -294,10 +345,17 @@ extension BlockLists {
         BlockListCount(DesktopHidingRules.read(text ?? "", address: "", fetched: .distantPast), networkRules: ChromiumFilterLists.available)
     }
 
+    // Subscribed addresses holding only a Standard subset stay due so they upgrade to full copies once online.
+    private func fetchedDatesForDueCheck() -> [String: Date] {
+        cached.filter { address, list in
+            list.hasNetworkSource && (!addresses.contains(address) || !list.isStandardSubset)
+        }.mapValues(\.fetched)
+    }
+
     /// Fetches the lists that are old, or that have no copy yet.
     private func refreshDue(atLaunch: Bool) {
         let eligible = fetchedAddresses.filter { !loadingKept.contains($0) }
-        CustomBlocklist.due(eligible, fetched: cached.filter { $0.value.hasNetworkSource }.mapValues(\.fetched), now: clock.now, atLaunch: atLaunch).forEach { fetch($0) }
+        CustomBlocklist.due(eligible, fetched: fetchedDatesForDueCheck(), now: clock.now, atLaunch: atLaunch).forEach { fetch($0) }
     }
 
     /// Fetches (or reads) one list now. A failure keeps the copy it had.
@@ -305,10 +363,19 @@ extension BlockLists {
         guard fetchedAddresses.contains(address), !fetching.contains(address), let url = URL(string: address) else { return }
         fetching.insert(address)
         let fetchedAt = clock.now
+        let isSubscribed = addresses.contains(address)
+        let onlyYouTube = !isSubscribed && youTubeSources.contains(address)
+        let onlyPopups = !isSubscribed && popupSources.contains(address)
         Task { [weak self] in
             let outcome = await Self.load(url)
             let result: Result<CachedBlocklist, BlockListError> = await Task.detached(priority: .utility) {
                 outcome.flatMap { text in
+                    if onlyYouTube || onlyPopups {
+                        let list = DesktopHidingRules.readStandard(text, address: address, fetched: fetchedAt,
+                                                                   youTube: onlyYouTube, popups: onlyPopups)
+                        guard !list.hidingRules.isEmpty || !list.networkRules.isEmpty else { return .failure(.noDomains) }
+                        return .success(list)
+                    }
                     let list = DesktopHidingRules.read(text, address: address, fetched: fetchedAt)
                     guard !list.domains.isEmpty || !list.hidingRules.isEmpty || !list.networkRules.isEmpty else { return .failure(.noDomains) }
                     return .success(list)
@@ -322,23 +389,79 @@ extension BlockLists {
         fetching.remove(address)
         guard fetchedAddresses.contains(address) else { return }  // removed while it loaded
         switch result {
-        case .success(let list):
+        case .success(var list):
+            if addresses.contains(address), list.isStandardSubset {
+                if cached[address]?.isStandardSubset != false {
+                    cached[address] = list
+                    let text = list.text
+                    queue.async { try? text.write(to: Self.cacheURL(address), atomically: true, encoding: .utf8) }
+                    publish(debounced: true)
+                }
+                fetch(address)
+                return
+            }
+            if !addresses.contains(address), !list.isStandardSubset {
+                list = list.compactedForStandard(youTube: youTubeSources.contains(address), popups: popupSources.contains(address))
+            }
             cached[address] = list
             failures[address] = nil
             let text = list.text
             queue.async { try? text.write(to: Self.cacheURL(address), atomically: true, encoding: .utf8) }
-            publish()
+            // Coalesce concurrent startup fetches into one publish once the batch settles or 350 ms elapses.
+            publish(debounced: !fetching.isEmpty)
         case .failure(let error):
             failures[address] = error.message
             CraLog.note("block list \(Self.logName(address)) not fetched: \(error.message)")
+            if fetching.isEmpty, pendingPublishWork != nil { publish() }
         }
     }
 
     /// Gives the engine Cra's list with every added one, when that changed.
-    private func publish() {
+    private func publish(debounced: Bool = false) {
+        guard loaded else { return }
+        if debounced {
+            pendingPublishWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.pendingPublishWork = nil
+                    self?.publishNow()
+                }
+            }
+            pendingPublishWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+            return
+        }
+        pendingPublishWork?.cancel()
+        pendingPublishWork = nil
+        publishNow()
+    }
+
+    private func buildWebKitNetworkRules(completion: @escaping @MainActor ([DesktopNetworkRules.Rule]) -> Void) {
+        let lists = addresses.compactMap { cached[$0] }
+        let personalText = personal
+        let selected = bundledSources
+        queue.async {
+            let base = selected.flatMap { Self.readBundled($0) }
+            let user = DesktopHidingRules.read(personalText, address: "", fetched: .distantPast)
+            let sources = lists + [user]
+            let lines = sources.flatMap(\.networkRules)
+            let domains = lines.isEmpty
+                ? CustomBlocklist.merged([base] + sources.map(\.domains))
+                : CustomBlocklist.merged([base] + sources.map(\.plainDomains))
+            let rules = DesktopNetworkRules.compile(domains: domains, lines: lines)
+            DispatchQueue.main.async { completion(rules) }
+        }
+    }
+
+    private func publishNow() {
         guard loaded else { return }
         let pauses = pausedHosts.sorted()
-        let key = [personal, bundledSources.joined(separator: ","), pauses.joined(separator: ",")] + CustomBlocklist.engineKey(fetchedAddresses, fetched: cached.mapValues(\.fetched))
+        let inChromium = blocks(on: .chromium)
+        let webKitActivated = WebKitContentBlocking.shared.isActivated
+        let key = [adBlocker.rawValue, personal, bundledSources.joined(separator: ","), pauses.joined(separator: ","),
+                   addresses.joined(separator: ",")]
+            + CustomBlocklist.engineKey(fetchedAddresses, fetched: cached.mapValues(\.fetched))
+            + fetchedAddresses.compactMap { cached[$0].map { $0.isStandardSubset ? "s" : "f" } }
         guard key != publishedKey else { return }
         publishedKey = key
         let lists = addresses.compactMap { cached[$0] }
@@ -347,12 +470,13 @@ extension BlockLists {
         let personalText = personal
         let selected = bundledSources
         queue.async {
-            for source in selected where Self.bundled[source] == nil {
-                Self.bundled[source] = Self.readBundled(source)
+            var localBundled: [String: [String]] = [:]
+            for source in selected {
+                localBundled[source] = Self.readBundled(source)
             }
             if Self.builtInCounts == nil {
                 let counts = Dictionary(uniqueKeysWithValues: Self.builtInSources.map { source in
-                    (source, BlockListCount(applied: (Self.bundled[source] ?? Self.readBundled(source)).count))
+                    (source, BlockListCount(applied: (localBundled[source] ?? Self.readBundled(source)).count))
                 })
                 Self.builtInCounts = counts
                 DispatchQueue.main.async { [self] in builtInCounts = counts }
@@ -367,7 +491,7 @@ extension BlockLists {
                 #"##[id^="div-gpt-ad"]"#,
                 #"##[class~="adContainer"][aria-label="Advertisement"]"#,
             ]
-            let base = selected.flatMap { Self.bundled[$0] ?? [] }
+            let base = selected.flatMap { localBundled[$0] ?? [] }
             // Standard's YouTube rules (uBlock Origin's, fetched while the built-in lists are on) run as their lists'.
             let builtInPageRules = selected.isEmpty ? [] : youTubeLists.flatMap { list in
                 StandardYouTubeRules.rules(list).filter { ScriptletTable.counts($0, trusted: Scriptlets.isTrusted(source: list.url)) || Scriptlets.parse($0) == nil }
@@ -383,7 +507,7 @@ extension BlockLists {
             let hosts = ChromiumFilterLists.available ? (lines.isEmpty ? mergedDomains : CustomBlocklist.merged([base] + sources.map(\.plainDomains))) : []
             let useNetwork = ChromiumFilterLists.available && (!lines.isEmpty || !hosts.isEmpty)
             // Arm CraContentBlocker before compiling DNR/WebKit/scriptlet rules so bundled domains block during slow launches.
-            if !Self.chromiumOwnsDomains && lines.isEmpty && !mergedDomains.isEmpty {
+            if inChromium && !Self.chromiumOwnsDomains && lines.isEmpty && !mergedDomains.isEmpty {
                 Self.setNativeDomains(mergedDomains)
             }
             let candidate = AcceptedFilters(domains: mergedDomains,
@@ -391,12 +515,18 @@ extension BlockLists {
                                             rules: useNetwork ? DesktopNetworkRules.compile(domains: hosts, lines: lines) : [])
             // WebKit pages get the same network rules as content-blocker lists (WebKitContentBlocking). Chromium's
             // limit of 30,000 isn't WebKit's, so they get the whole selection.
-            let webKitRules = useNetwork ? candidate.rules : DesktopNetworkRules.compile(
-                domains: lines.isEmpty ? candidate.domains : CustomBlocklist.merged([base] + sources.map(\.plainDomains)), lines: lines)
-            var active = candidate
+            let hasWebKitBlocks = useNetwork
+                ? candidate.rules.contains { $0.action.type == "block" }
+                : (!mergedDomains.isEmpty || !lines.isEmpty)
+            let webKitRules: [DesktopNetworkRules.Rule]? = webKitActivated
+                ? (useNetwork ? candidate.rules : DesktopNetworkRules.compile(
+                    domains: lines.isEmpty ? candidate.domains : CustomBlocklist.merged([base] + sources.map(\.plainDomains)), lines: lines))
+                : nil
+            // uBlock Origin blocks in Chromium pages: they get no domains or network rules of Cra's.
+            var active = inChromium ? candidate : AcceptedFilters(domains: [], hiding: candidate.hiding, rules: [])
             var notice: String?
             let count = candidate.rules.count
-            if count > DesktopNetworkRules.dynamicRuleLimit {
+            if inChromium && count > DesktopNetworkRules.dynamicRuleLimit {
                 let prior = (try? Data(contentsOf: Self.acceptedURL)).flatMap { try? JSONDecoder().decode(AcceptedFilters.self, from: $0) }
                 active = prior ?? AcceptedFilters(domains: base, hiding: [], rules: [])
                 let kept = prior == nil ? L10n.tr("Only the selected built-in lists are active.") : L10n.tr("Your previous filters remain active.")
@@ -404,12 +534,14 @@ extension BlockLists {
             }
             let limitNotice = notice
             let personalRules = BlockListCount(user, networkRules: useNetwork).applied
-            let total = BlockListCount.total(builtIn: selected.map { Self.bundled[$0] ?? [] }, builtInHiding: adRegions + builtInPageRules,
+            let total = BlockListCount.total(builtIn: selected.map { localBundled[$0] ?? [] }, builtInHiding: adRegions + builtInPageRules,
                                              lists: sources, networkRules: useNetwork)
-            let listsInUse = selected.filter { !(Self.bundled[$0] ?? []).isEmpty }.count
+            let listsInUse = selected.filter { !(localBundled[$0] ?? []).isEmpty }.count
                 + lists.filter { BlockListCount($0, networkRules: useNetwork).applied > 0 }.count + (personalRules > 0 ? 1 : 0)
             let usage: (rules: Int, lists: Int)? = notice == nil ? (total, listsInUse) : nil
             let domains = active.domains
+            // Kept as the fallback for a selection over Chromium's limit, so only what Chromium was given.
+            let accepted = inChromium ? candidate : nil
             let hiding = DesktopHidingRules(lines: active.hiding)
             // Scriptlets and procedural hiding (#845), each list with its own trust (`trusted-` scriptlets and
             // `:style()` only from uBlock Origin's lists and My filters).
@@ -438,9 +570,16 @@ extension BlockLists {
                 self.scriptlets = scriptlets
                 popups = popupFilters
                 styles.removeAllObjects()
-                FilterPageScripts.install(table: scriptletTable)
-                WebKitContentBlocking.shared.set(networkRules: webKitRules)
+                FilterPageScripts.install(table: scriptletTable, inChromium: inChromium)
+                if let webKitRules {
+                    WebKitContentBlocking.shared.set(networkRules: webKitRules)
+                } else {
+                    WebKitContentBlocking.shared.setDeferredNetworkRules(hasBlocks: hasWebKitBlocks) { [weak self] deliver in
+                        self?.buildWebKitNetworkRules(completion: deliver)
+                    }
+                }
                 hidingChanged?()
+                onPublished?()
             }
             let rules = active.rules
             if !ChromiumFilterLists.available || rules.isEmpty || !Self.chromiumOwnsDomains {
@@ -460,14 +599,14 @@ extension BlockLists {
                                 networkFailure = limitNotice
                                 deferredConfirm = { [weak self] in
                                     guard let self, self.publishedKey == key else { return }
-                                    self.confirm(revision, key: key, hasNetworkRules: hasRules, filters: candidate, fallback: domains, notice: limitNotice)
+                                    self.confirm(revision, key: key, hasNetworkRules: hasRules, filters: accepted, fallback: domains, notice: limitNotice)
                                 }
                                 return
                             }
                         } else {
                             ChromiumFilterLists.clearSyncedRevisions()
                         }
-                        confirm(revision, key: key, hasNetworkRules: hasRules, filters: candidate, fallback: domains, notice: limitNotice)
+                        confirm(revision, key: key, hasNetworkRules: hasRules, filters: accepted, fallback: domains, notice: limitNotice)
                     }
                 } catch {
                     ChromiumFilterLists.expectNetworkRules(false)
@@ -482,20 +621,21 @@ extension BlockLists {
                 + (usage.map { ", \($0.rules) rules in use from \($0.lists)" } ?? "")
                 + ", \(pageRuleCounts.0) scriptlets, \(pageRuleCounts.1) procedural"
                 + (builtInPageRules.isEmpty ? "" : "; YouTube: \(builtInPageCounts.0) scriptlets, \(builtInPageCounts.1) procedural")
-                + (standardPopupLines.isEmpty ? "" : "; pop-ups: \(standardPopupLines.count) rules"))
+                + (standardPopupLines.isEmpty ? "" : "; pop-ups: \(standardPopupLines.count) rules")
+                + (inChromium ? "" : "; for Safari's engine only"))
         }
     }
 
     /// Keep native host protection during startup and compilation. An acknowledgement means
     /// Chromium has swapped rules atomically. A superseded acknowledgement cannot change the engine.
-    private func confirm(_ revision: String, key: [String], hasNetworkRules: Bool, filters: AcceptedFilters, fallback: [String], notice: String?) {
+    private func confirm(_ revision: String, key: [String], hasNetworkRules: Bool, filters: AcceptedFilters?, fallback: [String], notice: String?) {
         networkFailure = notice
         if !hasNetworkRules && CraEngineRuntime.responds(to: NSSelectorFromString("synchronizeBundledNetworkFilter")) {
             CraEngineRuntime.synchronizeBundledNetworkFilter()
             queue.async {
                 guard ChromiumFilterLists.isCurrent(revision) else { return }
                 Self.chromiumOwnsDomains = false
-                if notice == nil { Self.keep(filters) }
+                if notice == nil, let filters { Self.keep(filters) }
                 Self.setNativeDomains(fallback)
                 CraLog.note("native domain filters active: " + revision)
             }
@@ -510,7 +650,7 @@ extension BlockLists {
                     ChromiumFilterLists.noteDefaultProfileSynced(revision)
                     queue.async {
                         guard ChromiumFilterLists.isCurrent(revision) else { return }
-                        if notice == nil { Self.keep(filters) }
+                        if notice == nil, let filters { Self.keep(filters) }
                         if hasNetworkRules {
                             Self.setNativeDomains([])
                             Self.chromiumOwnsDomains = true
@@ -556,9 +696,15 @@ extension BlockLists {
 
     /// Only called on the publication queue.
     nonisolated private static func setNativeDomains(_ domains: [String]) {
-        guard domains != lastDomains else { return }
+        var hasher = SHA256()
+        for domain in domains {
+            hasher.update(data: Data(domain.utf8))
+            hasher.update(data: Data([0]))
+        }
+        let digest = hasher.finalize()
+        guard digest != lastDomainsDigest else { return }
         CraEngineRuntime.setBlockedDomains(domains)
-        lastDomains = domains
+        lastDomainsDigest = digest
     }
 
     /// A list as cra.log names it: its host, never the whole address (CraLog).

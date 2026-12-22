@@ -119,7 +119,7 @@ public struct CloudKitSwitch: Equatable, Sendable {
     public func unavailableLine(hasIdentity: Bool) -> String {
         let line = ICloudSyncUnavailable.reason(hasIdentity: hasIdentity)
         guard !hasIdentity, canChange, !usesCloudKit else { return line }
-        return line + L10n.tr(" Or turn on Sync through CloudKit below, which works with iCloud Drive off.")
+        return L10n.tr("\(line) Or turn on Sync through CloudKit below, which works with iCloud Drive off.")
     }
 }
 

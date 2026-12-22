@@ -4,28 +4,61 @@ import SwiftUI
 struct PrivacyPane: View {
     @Environment(SidebarStore.self) private var store
     let actions: SettingsActions
+    private let uBlockOrigin = UBlockOriginInstall.shared
 
     var body: some View {
         @Bindable var store = store
         SettingsCardPane {
             SettingsHeader("Content blocking")
             SettingsFeatureCard {
-                SettingsToggleRow("Block ads and trackers",
-                                  detail: "Blocks known ad and tracker domains. Turn it off per site.",
-                                  isOn: $store.settings.blocksAdsAndTrackers)
-                if store.settings.blocksAdsAndTrackers {
-                    SettingsCardDivider()
-                    SettingsPlainRow("Blocking",
-                                       detail: store.settings.adBlockingLevel == .strict
-                                           ? L10n.tr("Adds EasyList and EasyPrivacy. Catches more, breaks a page now and then.")
-                                           : L10n.tr("Well-known ad servers and YouTube ads. Rarely breaks a page."),
-                                       trailing: {
-                        Picker(L10n.tr("Blocking"), selection: $store.settings.adBlockingLevel) {
-                            Text(L10n.tr("Standard")).tag(AdBlockingLevel.standard)
-                            Text(L10n.tr("Strict")).tag(AdBlockingLevel.strict)
+                // Not in Arc: Cra's own lists, or uBlock Origin (AdBlocker). Never both on a page.
+                SettingsPlainRow("Ad blocker",
+                                   detail: store.settings.adBlocker == .cra
+                                       ? L10n.tr("Cra’s own lists, on every page.")
+                                       : L10n.tr("Cra’s lists still block on pages in Safari’s engine, where uBlock Origin can’t run."),
+                                   trailing: {
+                    Picker(L10n.tr("Ad blocker"), selection: $store.settings.adBlocker) {
+                        Text(verbatim: "Cra").tag(AdBlocker.cra)
+                        Text(verbatim: "uBlock Origin").tag(AdBlocker.uBlockOrigin)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                })
+                SettingsCardDivider()
+                if store.settings.adBlocker == .uBlockOrigin {
+                    // One row for whatever is installed: Install fetches its package and hands it to Chrome's installer
+                    // (UBlockOriginInstall), and the Web Store's old copy is offered the one that updates.
+                    SettingsPlainRow("uBlock Origin", detail: uBlockOriginDetail, trailing: {
+                        switch uBlockOrigin.copies {
+                        case .none:
+                            installButton(L10n.tr("Install…")) { uBlockOrigin.install(using: actions.installCrx) }
+                        case .old:
+                            dashboardButton(UBlockOrigin.webStoreID)
+                            installButton(L10n.tr("Replace…")) { uBlockOrigin.replaceOldCopy(using: actions.installCrx) }
+                        case .both:
+                            dashboardButton(UBlockOrigin.webStoreID)
+                            Button(L10n.tr("Remove Old Copy")) { uBlockOrigin.removeOldCopy(from: uBlockOrigin.profilesWithBoth) }
+                        case .current:
+                            dashboardButton(UBlockOrigin.extensionID)
                         }
-                        .pickerStyle(.segmented).labelsHidden().fixedSize()
                     })
+                } else {
+                    SettingsToggleRow("Block ads and trackers",
+                                      detail: "Blocks known ad and tracker domains. Turn it off per site.",
+                                      isOn: $store.settings.blocksAdsAndTrackers)
+                    if store.settings.blocksAdsAndTrackers {
+                        SettingsCardDivider()
+                        SettingsPlainRow("Blocking",
+                                           detail: store.settings.adBlockingLevel == .strict
+                                               ? L10n.tr("Adds EasyList and EasyPrivacy. Catches more, breaks a page now and then.")
+                                               : L10n.tr("Well-known ad servers and YouTube ads. Rarely breaks a page."),
+                                           trailing: {
+                            Picker(L10n.tr("Blocking"), selection: $store.settings.adBlockingLevel) {
+                                Text(L10n.tr("Standard")).tag(AdBlockingLevel.standard)
+                                Text(L10n.tr("Strict")).tag(AdBlockingLevel.strict)
+                            }
+                            .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        })
+                    }
                 }
                 SettingsCardDivider()
                 // Arc: Settings ▸ General "Block Cookie Banners", off by default.
@@ -37,11 +70,13 @@ struct PrivacyPane: View {
                 SettingsToggleRow("Fingerprinting protection",
                                   detail: "Adds faint noise to what fingerprinting sites read.",
                                   isOn: $store.settings.fingerprintingProtection)
-                SettingsCardDivider()
-                SettingsPlainRow("Block lists",
-                                   detail: "Pick lists one by one, add a list by its address or write your own filters."
-                                       + (BlockLists.shared.inUse.map { " " + BlockListCount.inUse(rules: $0.rules, lists: $0.lists) } ?? ""),
-                                   trailing: { Button(L10n.tr("Advanced…")) { showsBlockLists = true } })
+                if store.settings.adBlocker == .cra {
+                    SettingsCardDivider()
+                    SettingsPlainRow("Block lists",
+                                       detail: "Pick lists one by one, add a list by its address or write your own filters."
+                                           + (BlockLists.shared.inUse.map { " " + BlockListCount.inUse(rules: $0.rules, lists: $0.lists) } ?? ""),
+                                       trailing: { Button(L10n.tr("Advanced…")) { showsBlockLists = true } })
+                }
             }
 
             SettingsHeader("Connection security").padding(.top, 20)
@@ -124,6 +159,27 @@ struct PrivacyPane: View {
         .sheet(isPresented: $showsBlockLists) { BlockListsSheet().environment(store) }
     }
 
+    /// What is installed and what its button does, or why the last press didn't work.
+    private var uBlockOriginDetail: String {
+        if case .failed(let why) = uBlockOrigin.phase { return why }
+        return switch uBlockOrigin.copies {
+        case .none: L10n.tr("Not installed yet, so most pages have no ad blocking. Chrome asks before adding it.")
+        case .old: L10n.tr("The Web Store’s copy no longer updates. Replacing it resets its settings: back them up first.")
+        case .both: L10n.tr("The Web Store’s old copy is still here. Removing it deletes its settings: back them up first.")
+        case .current: L10n.tr("Version \(uBlockOrigin.installed?.version ?? ""). Chrome updates it from uBlock Origin’s releases.")
+        }
+    }
+
+    /// uBlock Origin's own settings page, which also backs them up.
+    private func dashboardButton(_ id: String) -> some View {
+        Button(L10n.tr("Settings…")) { actions.openURL("chrome-extension://\(id)/dashboard.html") }
+    }
+
+    @ViewBuilder
+    private func installButton(_ title: String, action: @escaping () -> Void) -> some View {
+        if uBlockOrigin.phase == .fetching { ProgressView().controlSize(.small) } else { Button(title, action: action) }
+    }
+
     @State private var dnsError: String?
     @State private var showsBlockLists = false
     private let passkeys = PasskeyAccessService.shared
@@ -131,7 +187,7 @@ struct PrivacyPane: View {
     private var dnsFootnote: String? {
         let dns = SecureDNSSetting.shared
         guard let summary = dns.inEffect?.summary, !summary.isEmpty else { return nil }
-        return dns.isManaged ? L10n.tr("Set by your organization. ") + summary : summary
+        return dns.isManaged ? L10n.tr("Set by your organization. \(summary)") : summary
     }
 }
 

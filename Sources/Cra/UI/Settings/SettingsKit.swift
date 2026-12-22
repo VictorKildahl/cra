@@ -21,7 +21,7 @@ enum SettingsMetrics {
     static let paneInset: CGFloat = 64
     static let paneTop: CGFloat = 20
     static let paneBottom: CGFloat = 20
-    static let cardCorner: CGFloat = 5.5
+    static let cardCorner: CGFloat = Design.Radius.settingsCard
     static let cardRowInset: CGFloat = 10
     static let cardRowHeight: CGFloat = 36
     static let controlHeight: CGFloat = 24

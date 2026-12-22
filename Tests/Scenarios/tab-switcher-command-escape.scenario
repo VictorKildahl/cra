@@ -1,0 +1,63 @@
+# promise: #2366
+# Next Recent Tab set to ⌘D: ⌘ holds the tab switcher open, and Esc closes it without changing the tab. ⌘Esc is macOS's
+# own Game Overlay shortcut, and another program can claim it too: Cra then gets no key press at all, and the switcher
+# stayed until ⌘ was let go, which switched. Cra reads from the keyboard's state that Esc is down. With ⌃ held (the
+# default ⌃Tab) Esc comes as a key press and the state isn't read.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?switcherEscapeDown=0
+cra://open?url=${PAGE}?n=1
+wait 1
+cra://open?url=${PAGE}?n=2
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{window.escs=0;addEventListener('keydown',e=>{if(e.key==='Escape')escs++},true);return 'listening'})()"}
+expect-log "value":"listening"
+
+# ⌘ held, Esc down with no key press: the switcher goes and the tab stays.
+cra://debug?switcher=held&hold=command
+wait 0.5
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=1/2
+cra://debug?switcherEscapeDown=1
+wait 0.5
+cra://debug?switcher=state
+expect-log tab switcher: Esc is down, with no key press so far
+expect-log tab switcher state: open=0
+cra://debug?switcherEscapeDown=0
+cra://debug?modifierFlags=0
+wait 0.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'stayed:'+location.search"}
+expect-log "value":"stayed:\?n=2"
+
+# That press coming as a key after all, once the switcher is gone: it was the switcher's, so the page doesn't get it.
+# The next Esc is the page's.
+cra://debug?key=%1B,53,1048576&page=1&app=1&pressedAgo=60
+wait 0.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'late:'+escs"}
+expect-log "value":"late:0"
+cra://debug?key=%1B,53,1048576&page=1&app=1
+wait 0.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'next:'+escs"}
+expect-log "value":"next:1"
+
+# ⌘Esc as a key press, on a Mac where nothing claims it.
+cra://debug?switcher=held&hold=command
+wait 0.5
+cra://debug?key=%1B,53,1048576&page=1&app=1
+wait 0.5
+cra://debug?switcher=state
+expect-log tab switcher state: open=0
+
+# ⌃ held: the state isn't read, the key press still closes it.
+cra://debug?switcher=held
+wait 0.5
+cra://debug?switcherEscapeDown=1
+wait 0.5
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=1/2
+cra://debug?switcherEscapeDown=0
+cra://debug?key=%1B,53,262144&page=1&app=1
+wait 0.5
+cra://debug?switcher=state
+expect-log tab switcher state: open=0
+reject-log fault:

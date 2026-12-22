@@ -268,11 +268,11 @@ extension SpaceDock {
     public static let creationCellWidth: CGFloat = 28
 
     /// The cells' widths with the new space's item at the end: `count` spaces and one more, each
-    /// an even share of `room` and at most `creationCellWidth`.
+    /// an even share of `room`, at most `creationCellWidth` and at least `minCellWidth`.
     public static func widthsWhileCreating(count: Int, room: CGFloat) -> [CGFloat] {
         let n = count + 1
         let each = min(creationCellWidth, floor(max(0, room) / CGFloat(n) * 2) / 2)
-        return Array(repeating: max(4, each), count: n)
+        return Array(repeating: max(minCellWidth, each), count: n)
     }
 }
 

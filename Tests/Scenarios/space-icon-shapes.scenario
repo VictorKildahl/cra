@@ -1,0 +1,15 @@
+# Arc's shapes icon is a triangle over a circle. Cra drew the SF Symbol triangle.circle.fill for it, a triangle inside a
+# circle (@MadLadLol on X, 21 Dec 2026). A space keeps that name, and the Mac draws Arc's own Ionicons glyph for it, as
+# for planet, pizza and skull (space-icons-ionicons).
+budget rss=650 stalls50=12
+cra://debug?windowSize=1280x800
+wait 2
+cra://action/newSpace
+wait 1
+cra://debug?spaceCreation=type:Shapes
+cra://debug?spaceCreation=symbol:triangle.circle.fill
+cra://debug?spaceCreation=create
+expect-log space creation made
+wait 2
+cra://debug?spaceCreation=state
+expect-log space creation state: none dock=.*triangle\.circle\.fill=shapes@

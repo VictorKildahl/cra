@@ -1,5 +1,7 @@
 # Filter lists on macOS
 
+**Settings → Privacy → Ad blocker** picks who blocks: **Cra** (the default, everything below) or **uBlock Origin**, installed from its own GitHub releases and updated by Chrome. A page never gets both. While uBlock Origin is chosen, Chromium pages get none of Cra's lists, and the site menu leaves out **Ad Blocking** there, since uBlock Origin has its own switch. Pages in Safari's engine, where uBlock Origin can't run, keep Cra's lists as they were set. The Chrome Web Store's old uBlock Origin no longer updates. Cra recognizes it and offers to replace it. Replacing it resets its settings, so back them up on its settings page first.
+
 **Settings → Privacy** has one switch, **Block ads and trackers** (on by default), and one choice under it:
 
 - **Standard** uses Cra's built-in lists, AdAway and Anudeep's Blacklist, which work offline and rarely get in a page's way. It also takes YouTube's ads out, as Brave does by default: Cra downloads uBlock filters and uBlock filters – Quick fixes and runs only their rules for YouTube's own sites (youtube.com, youtube-nocookie.com, youtubekids.com). Until the first download arrives, YouTube shows its ads. Standard also stops the ad tabs a click opens: Cra downloads EasyList and uses only its `$popup` rules (see Pop-ups below).

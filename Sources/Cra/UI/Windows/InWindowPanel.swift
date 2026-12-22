@@ -66,6 +66,13 @@ class InWindowPanel: NSPanel {
         setShown(true)
     }
 
+    /// A panel freed while it is drawn in a browser window takes its content with it: only the panel can hide the host,
+    /// which stayed on screen for good, clicks going through it (#2372).
+    deinit {
+        guard let host, host.superview != nil else { return }
+        MainActor.assumeIsolated { host.removeFromSuperview() }
+    }
+
     /// Whether the panel's content is in its host, not in its own window.
     private var contentHosted = false
 

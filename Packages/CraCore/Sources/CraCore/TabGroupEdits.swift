@@ -154,6 +154,20 @@ public enum TabGroupEdits {
         return []
     }
 
+    /// The rows New Group with Tab (shortcut or command bar) groups (#2368): with rows picked in the sidebar, every
+    /// pick in sidebar order (a row inside a picked folder going with its folder, as `SidebarRowPicks.acted` does);
+    /// otherwise the open tab alone. A pick no longer listed (its folder closed since) still counts and goes after the
+    /// listed ones (as in `CleanURL.tabsToCopy`), unless a picked folder holds it.
+    public static func targetsForNewGroup(picked: Set<UUID>, order: [UUID], folders: (UUID) -> [UUID], open: UUID?) -> [UUID] {
+        guard !picked.isEmpty else { return open.map { [$0] } ?? [] }
+        let listed = SidebarRowPicks.acted(picked, order: order, folders: folders)
+        let listedSet = Set(listed)
+        let hidden = picked
+            .filter { !listedSet.contains($0) && !folders($0).contains(where: picked.contains) }
+            .sorted { $0.uuidString < $1.uuidString }
+        return listed + hidden
+    }
+
     /// New Group with N Tabs on tabs picked with ⌘/⇧-click (#356), `picks` in sidebar order: a group named "Group N" as
     /// New Group with Tab names one, in the place of the first pick in Today, or of the first pick when no pick is in
     /// Today, so in Pinned when every pick is pinned. Arc's New Folder put a folder at the top of Pinned, because Arc had

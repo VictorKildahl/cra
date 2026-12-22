@@ -51,16 +51,57 @@ final class PageHistoryStore {
         latest[id] = nil
     }
 
-    /// Drops every file but `kept`'s (PageHistory.kept), with its .bak.
-    func prune(keeping kept: Set<UUID>) {
-        let dir = AppPaths.file(Self.folder)
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-        for name in names {
-            let base = name.replacingOccurrences(of: ".json.bak", with: "").replacingOccurrences(of: ".json", with: "")
-            guard let id = UUID(uuidString: base), !kept.contains(id) else { continue }
+    /// Tab `id`'s page closed: its list is on disk, and `load` reads it back if the tab opens again. Each kept its list
+    /// and its file's encoder in memory until Cra quit.
+    func closed(_ id: UUID) {
+        guard let f = files[id] else { latest[id] = nil; return }
+        // Until it is written, the tab opening again (⇧⌘T) reads it from here.
+        f.writeOut { [weak self] in
+            // Opened again and saved again meanwhile: letting go of the file would drop that save.
+            guard let self, files[id] === f, !f.isWaiting else { return }
             files[id] = nil
             latest[id] = nil
-            try? FileManager.default.removeItem(at: dir.appendingPathComponent(name))
         }
+    }
+
+    /// Lists held in memory, for tests.
+    var held: Int { max(files.count, latest.count) }
+
+    /// Drops every file but `kept`'s (PageHistory.kept), with its .bak, off the main thread: at launch, when the list
+    /// is read behind the first window.
+    func prune(keeping kept: Set<UUID>, completion: (@MainActor () -> Void)? = nil) {
+        let dir = AppPaths.file(Self.folder), asked = Date()
+        DispatchQueue.global(qos: .utility).async {
+            let removed = Self.prune(dir, keeping: kept, savedBefore: asked)
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    if let self {
+                        // One opened and saved again meanwhile keeps its list.
+                        for id in removed where self.files[id]?.isWaiting != true
+                            && !FileManager.default.fileExists(atPath: dir.appendingPathComponent("\(id.uuidString).json").path) {
+                            self.files[id] = nil
+                            self.latest[id] = nil
+                        }
+                    }
+                    completion?()
+                }
+            }
+        }
+    }
+
+    /// Removes the files in `dir` that aren't `kept`'s, and whose they were. A list saved after `savedBefore` stays: a
+    /// tab opened since `kept` was made isn't in it.
+    nonisolated static func prune(_ dir: URL, keeping kept: Set<UUID>, savedBefore: Date) -> Set<UUID> {
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        var removed: Set<UUID> = []
+        for file in files {
+            let base = file.lastPathComponent.replacingOccurrences(of: ".json.bak", with: "").replacingOccurrences(of: ".json", with: "")
+            guard let id = UUID(uuidString: base), !kept.contains(id),
+                  let saved = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, saved < savedBefore
+            else { continue }
+            try? FileManager.default.removeItem(at: file)
+            removed.insert(id)
+        }
+        return removed
     }
 }

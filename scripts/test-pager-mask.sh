@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-pager-mask.XXXXXX")"
 trap 'rm -rf "$TEST_DIR"' EXIT
-xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
+source scripts/harness-cracore.sh
+xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} "${CRACORE[@]}" \
   Sources/Cra/UI/Sidebar/List/PagerMask.swift Tests/PagerMaskTests.swift \
   -o "$TEST_DIR/pager-mask-tests"
 "$TEST_DIR/pager-mask-tests"

@@ -119,7 +119,7 @@ struct SystemAboutPage: View {
             }
             .padding(.top, 14)
         }
-        .onAppear { system.refresh() }
+        .onAppear { system.refreshSoon() }
     }
 }
 
@@ -173,7 +173,11 @@ struct SystemEnvironmentPage: View {
                 SettingsCardDivider()
                 SettingsToggleRow("Free memory when the Mac runs short",
                                   detail: "When memory runs short, the longest-hidden tabs are freed.",
-                                  isOn: $store.settings.tabSleepOnMemoryPressure)
+                                  isOn: $store.settings.tabSleepForMemory) {
+                    SettingsInlinePicker(label: "When", selection: $store.settings.tabSleepMemoryLevel, enabled: store.settings.tabSleepForMemory) {
+                        ForEach(TabSleepMemoryLevel.allCases) { Text(L10n.lookup($0.label)).tag($0) }
+                    }
+                }
                 SettingsCardDivider()
                 // #458: Arc's (and Chrome's) list at arc://settings/performance.
                 SettingsPlainRow("Always keep these sites active", detail: keepActiveDetail) {
@@ -200,26 +204,31 @@ struct SystemEnvironmentPage: View {
     }
 
     private var keepActiveDetail: String {
-        let lead = L10n.tr("These sites never go to sleep.")
-        switch store.settings.keepActiveSites.count {
-        case 0: return lead
-        case 1: return lead + " 1 site listed."
-        case let n: return lead + " \(n) sites listed."
-        }
+        let n = store.settings.keepActiveSites.count
+        guard n > 0 else { return L10n.tr("These sites never go to sleep.") }
+        let listed = L10n.plural("%lld sites listed.", one: "%lld site listed.", n)
+        return L10n.tr("These sites never go to sleep. \(listed)")
     }
 
     /// Says which tabs stay in memory, before the user finds out.
     private var tabSleepNote: String {
         let s = store.settings
-        var note = L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory.")
-        if s.tabSleepTimerEnabled, TabSleepPolicy.timer(s.tabSleepAfter).keepsRecentTabs {
-            note += s.tabSleepOnMemoryPressure ? L10n.tr(" So do the 10 tabs you used last, unless the Mac is short of memory.") : L10n.tr(" So do the 10 tabs you used last.")
-        }
+        let recent = s.tabSleepTimerEnabled && TabSleepPolicy.timer(s.tabSleepAfter).keepsRecentTabs
         // #458: Chrome's urgent discarding takes kept sites after every other tab; say so where it applies.
-        if !s.keepActiveSites.isEmpty, s.tabSleepOnMemoryPressure {
-            note += L10n.tr(" Sites you keep active are the last to go when the Mac is short of memory.")
+        let kept = !s.keepActiveSites.isEmpty && s.tabSleepForMemory
+        // One whole note for each case, so a translation reads as one text (#2389).
+        switch (recent, s.tabSleepForMemory, kept) {
+        case (true, true, true):
+            return L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory. So do the 10 tabs you used last, unless the Mac is short of memory. Sites you keep active are the last to go when the Mac is short of memory.")
+        case (true, true, false):
+            return L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory. So do the 10 tabs you used last, unless the Mac is short of memory.")
+        case (true, false, _):
+            return L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory. So do the 10 tabs you used last.")
+        case (false, _, true):
+            return L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory. Sites you keep active are the last to go when the Mac is short of memory.")
+        case (false, _, false):
+            return L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory.")
         }
-        return note
     }
 }
 

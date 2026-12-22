@@ -4,6 +4,12 @@ import Foundation
 /// tabs and folders, then its Today tabs, one Space per page. Read from the `sidebar.json` the
 /// Mac app syncs (`SettingsSync`); the phone opens things from it and does not write it.
 public enum MobileSpaces {
+    /// What VoiceOver says a folder or Display Options is. Not the translation of Open the button, so it has a key of
+    /// its own.
+    public static func openState(_ open: Bool) -> String {
+        open ? L10n.lookup(L10n.key("Open state"), english: "Open") : L10n.tr("Closed")
+    }
+
     public struct Row: Equatable, Identifiable {
         public enum Kind: Equatable {
             case tab(url: String)

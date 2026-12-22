@@ -42,6 +42,14 @@ public enum ShortcutPriority: String, CaseIterable, Codable, Hashable, Sendable 
         }
     }
 
+    /// Does Cra take a press of `action` typed in DevTools before they see it? Only the shortcut that closes them, also
+    /// with Use Both: DevTools are no website whose shortcut comes first, and ⇧⌘D is their "Restore last dock
+    /// position", so the first press moved them and only the second closed them (#2414). The rest of a Use Both
+    /// shortcut's presses go to DevTools first, as to a page.
+    public func takesBeforeDevTools(_ action: String) -> Bool {
+        self != .preferWebsites && action == "devTools"
+    }
+
     /// Each action's priority until the user picks one: Arc's for the actions Arc has (`arcDefaults`, #2135).
     /// Cra's own do what Cra did before the choice existed: the ones it took before the page (Chrome calls
     /// them reserved) prefer Cra, the rest prefer websites, as in Chrome.

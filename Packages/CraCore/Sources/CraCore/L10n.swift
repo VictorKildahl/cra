@@ -45,6 +45,12 @@ public enum L10n {
         catalog.lookup(english)
     }
 
+    /// Text whose English is one word with two meanings ("Open", a button and a state), under a key of its own:
+    /// `L10n.lookup(L10n.key("Open state"), english: "Open")` shows `Open` until a language translates `Open state`.
+    public static func lookup(_ key: String, english: String) -> String {
+        catalog.lookup(key, english: english)
+    }
+
     /// Marks `english` as text a table holds and the app shows through `lookup`: returns it unchanged, in English,
     /// and `scripts/l10n.py` collects it as a key.
     @inline(__always)
@@ -55,6 +61,11 @@ public enum L10n {
     /// `one` is the English singular for code that runs without the app's tables (CraCore's tests, a harness).
     public static func plural(_ key: String, one: String? = nil, _ count: Int) -> String {
         catalog.plural(key, one: one, count)
+    }
+
+    /// `text` in lower case by the rules of Cra's language: Turkish's "İ" is "i" and its "I" is "ı" (#2389).
+    public static func lowercased(_ text: String, language: String = L10n.language) -> String {
+        text.lowercased(with: Locale(identifier: language))
     }
 
     /// The words Cra's translators gave command `id` for the command bar (`trigger.<id>` in their file).

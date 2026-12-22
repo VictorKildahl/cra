@@ -60,14 +60,17 @@ public enum LinkPreview {
         }
         // ⇧⌘-click opens the tab in front, and Arc says so (#1771); ⌘ alone and ⌥⇧'s group tab open it behind.
         let inFront = KeyChord.Modifiers(rawValue: modifiers).intersection(relevant).isSuperset(of: [.command, .shift])
-        let trail = switch click {
-        case .peek: " in Peek"
-        case .splitView: " in Split View"
-        case .littleWindow: " in a Little Window"
-        case .newWindow: " in a new window"
-        case .newTab: inFront ? " in a new tab and focus it" : " in a new tab"
+        // One sentence each, the address in its slot, so a translation puts it where its grammar wants it (#2389).
+        let link = L10nSlots.at(0)
+        let sentence = switch click {
+        case .peek: L10n.tr("Open \(link) in Peek")
+        case .splitView: L10n.tr("Open \(link) in Split View")
+        case .littleWindow: L10n.tr("Open \(link) in a Little Window")
+        case .newWindow: L10n.tr("Open \(link) in a new window")
+        case .newTab: inFront ? L10n.tr("Open \(link) in a new tab and focus it") : L10n.tr("Open \(link) in a new tab")
         }
-        return Text(lead: L10n.tr("Open "), emphasis: fullAddress(status), trail: trail)
+        let (lead, trail) = L10nSlots.around(sentence)
+        return Text(lead: lead, emphasis: fullAddress(status), trail: trail)
     }
 
     /// The whole address a held key names: as the page gave it, but a site's root without the slash Chromium adds

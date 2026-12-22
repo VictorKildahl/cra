@@ -239,8 +239,31 @@ import Testing
         #expect(!WindowCoverage.Leaving(covered).comesHomeWithoutKey(now: back), "covered by another app: home once key, as Arc")
         let otherDesktop = WindowCoverage.read(window: Self.info(87008, pid: Self.pid, tile, onScreen: false), inFront: [],
                                                pid: Self.pid, displays: [Self.builtIn], isOwnPart: { _ in false })
-        #expect(WindowCoverage.Leaving(otherDesktop) == .covered)
+        #expect(WindowCoverage.Leaving(otherDesktop) == .offScreen)
         #expect(!WindowCoverage.Leaving(otherDesktop).comesHomeWithoutKey(now: back), "another desktop: home once key, as Arc")
+    }
+
+    /// Cra in full screen, a video in Picture in Picture on the desktop, and a click on its window or a resize there: the
+    /// window took the keyboard and kept it on the way back to Cra's Space, so the browser window never became key and the
+    /// page stayed on "Playing in picture-in-picture". Back in sight with the keyboard still in the video's window, the
+    /// video comes home. With the keyboard anywhere else, or the window only covered by another app, it waits for key.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2394"))
+    func aWindowBackFromAnotherSpaceBringsItsVideoHomeWhileTheVideosWindowHasTheKeys() {
+        func read(onScreen: Bool = true, over: [[String: Any]] = []) -> WindowCoverage.Reading {
+            WindowCoverage.read(window: Self.info(87008, pid: Self.pid, Self.builtIn, onScreen: onScreen), inFront: over,
+                                pid: Self.pid, displays: [Self.builtIn], isOwnPart: { _ in false })
+        }
+        let away = read(onScreen: false)
+        let covered = read(over: [Self.info(502, pid: Self.other, Self.builtIn)])
+        // The video's own window lies over a corner of the browser window.
+        let back = read(over: [Self.info(601, pid: Self.pid, CGRect(x: 1400, y: 40, width: 618, height: 348))])
+        let leaving = WindowCoverage.Leaving(away)
+        #expect(leaving.comesHomeWithoutKey(now: back, videoWindowHasKeys: true), "back on its Space, the keys in the video's window")
+        #expect(!leaving.comesHomeWithoutKey(now: back, videoWindowHasKeys: false), "back, the keys elsewhere: home once key, as Arc")
+        #expect(!leaving.comesHomeWithoutKey(now: away, videoWindowHasKeys: true), "still on the other Space")
+        #expect(!leaving.comesHomeWithoutKey(now: covered, videoWindowHasKeys: true), "back, but another app's window over all of it")
+        #expect(!WindowCoverage.Leaving(covered).comesHomeWithoutKey(now: back, videoWindowHasKeys: true),
+                "covered by another app: a press on the video's window isn't use of the browser window (#741)")
     }
 
     /// Another of Cra's own browser windows is in front, not a part of this one: it covers like any app.

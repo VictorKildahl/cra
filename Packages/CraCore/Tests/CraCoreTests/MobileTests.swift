@@ -58,6 +58,13 @@ struct MobileChromeTests {
         #expect(abs((off.maxX - 14) - accessory.midX) <= 3.5)
     }
 
+    /// A translation of "Incognito" longer than the room beside the mask is drawn smaller to fit it; it used to lose
+    /// its first letters (Discussion #240).
+    @Test func aLongIncognitoWordFitsBesideTheMask() {
+        #expect(MobileSearchSheet.incognitoWordWidth(51.6, maskWidth: 28) == 51.6, "English keeps its size")
+        #expect(abs(MobileSearchSheet.incognitoWordWidth(140, maskWidth: 28) - 95.3) < 0.01, "a long word fits its window")
+    }
+
     /// A sheet let go halfway up stays there until the keyboard comes, then goes where the
     /// keyboard puts it; without the hold it aimed at the keyboard-less spot, lower down (#623).
     @Test(.bug("https://github.com/crabrowser/cra/issues/623")) func aLetGoSheetWaitsForTheKeyboardWhereItWasLeft() {
@@ -477,6 +484,15 @@ struct MobileSuggestionsTests {
         #expect(MobileSuggestions.rows(typed: "manga", completions: [], sites: many, limit: 10).count == 3)
     }
 
+    /// #2389: the space's name sits where a translation puts it ("Work alanında Bugün"), not after an English prefix.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2389"))
+    func aSuggestionsPlaceTakesItsSpaceWhereverATranslationPutsIt() {
+        let turkish = L10nFormat.fill("%@ alanında Bugün", [L10nSlots.at(0)]) ?? ""
+        let place = MobileSuggestions.Place(turkish, space: "Work")
+        #expect(place.prefix == "" && place.space == "Work" && place.suffix == " alanında Bugün")
+        #expect(place.text == "Work alanında Bugün")
+    }
+
     @Test func emptyFieldHasNoRows() {
         #expect(MobileSuggestions.rows(typed: "  ", completions: ["a"]).isEmpty)
     }
@@ -722,8 +738,8 @@ struct MobileTabsTests {
         #expect(document.tabs.map(\.title) == ["fresh", "on-screen"])
         #expect(document.archived.map(\.title) == ["old", "older"])
         #expect(document.archiveStale(after: .thirtyDays, now: Self.start) == 0)
-        #expect(MobileArchiveAfter.allCases.map(\.label) == ["12 hours", "1 day", "3 days", "7 days", "30 days"])
-        #expect(MobileArchiveAfter.oneDay.settingValue == "After 1 day")
+        #expect(MobileArchiveAfter.allCases.map(\.settingValue)
+            == ["After 12 hours", "After 1 day", "After 3 days", "After 7 days", "After 30 days"])
     }
 
     /// A flick up on the tab button goes to the tab in front in the button, to the page's left in

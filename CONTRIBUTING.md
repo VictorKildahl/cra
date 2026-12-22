@@ -13,10 +13,11 @@ you can send. Code is welcome too, within the few rules below.
 - **New ideas go to Discussions.** A feature Arc never had goes in
   [Ideas](https://github.com/crabrowser/cra/discussions/categories/ideas), where others
   can upvote it. Issues are for bugs and for Arc features Cra is missing; an idea opened as
-  an issue is labelled `not now` and closed, and may be moved there. An idea is closed
-  when it ships, when it's declined, or when it's still under 5 upvotes after 60 days
-  (`scripts/ideas-housekeeping.py`, weekly); one labelled `planned` stays open. What makes
-  a good one is under [Features Arc never had](#features-arc-never-had).
+  an issue is labelled `not now` and closed, and may be moved there. An idea that shipped
+  is labelled `shipped` and closed once it's 14 days old, and so is one still under 4 upvotes
+  by then (`scripts/ideas-housekeeping.py`, weekly). One with more upvotes stays until it
+  ships or is declined, and one labelled `planned` until it ships. What makes a good one is
+  under [Features Arc never had](#features-arc-never-had).
 - **No cloud AI.** Arc Max-style cloud features (anything that needs an
   API key or sends pages away) are out of scope. The exception is features powered by the device's
   own on-device Apple Intelligence model, which never send anything off it. On the Mac: Ask on
@@ -58,8 +59,7 @@ new feature fits when:
 - **It stays out of the way.** People who never use it don't see new settings, badges or
   prompts.
 - **One person can keep it working.** Cra has one maintainer and a UI that changes most
-  days, which counts against anything that needs constant upkeep (it's why translations are
-  "not now").
+  days, which counts against anything that needs constant upkeep from that one person.
 
 What feels out of place: anything that needs a sign-in or a server, AI that sends pages
 away, a second design language, or a feature that's mostly settings.
@@ -119,6 +119,10 @@ are a good place to start.
    `scripts/coverage.py` is CI's gate: of the lines you added or changed in files a test
    compiles, at least 70 % must run under a test. Run it before you push; on GitHub it
    fails only after the pull request has waited its turn for a runner.
+   Not finished yet? Open it as a draft. A draft runs no tests or builds on GitHub, since there
+   are few Macs there to run them; they start when you mark it ready for review.
+   A draft that has been quiet for 3 days is closed (`scripts/draft-housekeeping.py`, daily),
+   unless you asked something there and we haven't answered. Reply on it and we reopen it.
 4. Don't touch the release pipeline, signing or the engine pin unless that's the point of
    the PR. Releases are cut by the maintainer.
 5. A speed-up says how much: the number before and after, on the same data, and how it was

@@ -24,6 +24,8 @@ enum EaselHooks {
 protocol EaselLive: AnyObject {
     var onFrame: (NSImage) -> Void { get set }
     var onFail: () -> Void { get set }
+    /// Whether its easel's window is in sight: out of sight, no pictures are taken.
+    var isSeen: () -> Bool { get set }
     func click(at p: Easel.Point, open: @escaping (String) -> Void)
     func close()
 }
@@ -62,7 +64,7 @@ final class EaselCanvasView: NSView {
     private(set) var document: Easel
     var onTitle: (String) -> Void = { _ in }
     private let store: JSONStore<Easel>
-    private let scroll = NSScrollView()
+    private let scroll = EaselScrollView()
     private let sheet: EaselSheetView
     private let toolbar = EaselToolbar()
     /// Shown in a Peek, which has no backdrop behind the canvas (EaselBrowser.usePeekLook).
@@ -89,7 +91,7 @@ final class EaselCanvasView: NSView {
         layer?.backgroundColor = EaselLook.color(EaselLook.tones.canvas).cgColor
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
-        // Endless in every direction, and zoomable (#580; Arc: fixed width, grows down).
+        // Endless down and to the right, and zoomable (#580); like Arc's page it starts at the title (#2308).
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
         scroll.allowsMagnification = true
@@ -101,6 +103,7 @@ final class EaselCanvasView: NSView {
         center.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         center.addObserver(self, selector: #selector(settleNow), name: NSScrollView.didEndLiveScrollNotification, object: scroll)
         center.addObserver(self, selector: #selector(settleNow), name: NSScrollView.didEndLiveMagnifyNotification, object: scroll)
+        scroll.onPinch = { [weak self] before, pointer in self?.pinched(from: before, pointer: pointer) }
         addSubview(scroll)
         addSubview(toolbar)
         watchAppearance()
@@ -176,8 +179,8 @@ final class EaselCanvasView: NSView {
 
     // MARK: The endless canvas (#580)
 
-    /// The sheet's bounds are the part of the endless canvas that exists now (`Easel.extent`), in the
-    /// items' own points, so an item can sit anywhere, left of or above the home sheet too.
+    /// The sheet's bounds are the part of the canvas that exists now (`Easel.extent`), in the items' own points:
+    /// from the home sheet's top left (#2308), or an older easel's item further up or left, on down and right.
     private var adjusting = false
     private var placed = false
 
@@ -186,6 +189,10 @@ final class EaselCanvasView: NSView {
 
     /// Fit the canvas round what is there now, once a scroll, zoom or edit is over.
     func settle() { updateExtent(shrink: true) }
+
+    /// The canvas in the pane, in its own points. Not `visibleRect`, which leaves out what an open Library pushes past
+    /// the window's edge: a page centred in that would be off its middle once the Library closes.
+    private var view: NSRect { scroll.contentView.documentVisibleRect }
 
     /// Grow (or, with `shrink`, fit) the canvas to the home sheet, the items and the view, with a
     /// view's room past them. When its top or left edge moves, the view moves by as much, so the
@@ -196,7 +203,7 @@ final class EaselCanvasView: NSView {
         let home = Easel.home(width: max(Double(bounds.width), 300))
         sheet.home = NSRect(x: home.x, y: home.y, width: home.width, height: home.height)
         // Before the first fit the view is on the home sheet's top left.
-        let visible = placed ? sheet.visibleRect : NSRect(origin: .zero, size: clip.bounds.size)
+        let visible = placed ? view : NSRect(origin: .zero, size: clip.bounds.size)
         let current = sheet.bounds
         let e = Easel.extent(home: home, items: sheet.document.items.map(\.frame),
                              visible: .init(x: visible.minX, y: visible.minY, width: visible.width, height: visible.height),
@@ -217,7 +224,7 @@ final class EaselCanvasView: NSView {
     var zoomLevel: Double {
         get { Easel.zoomLevel(magnification: Double(scroll.magnification)) }
         set {
-            let visible = sheet.visibleRect
+            let visible = view
             let middle = NSPoint(x: visible.midX, y: visible.midY)
             adjusting = true
             scroll.magnification = CGFloat(Easel.magnification(zoomLevel: newValue))
@@ -226,11 +233,44 @@ final class EaselCanvasView: NSView {
             // measured on the view as it is (insets and scrollers included).
             updateExtent(shrink: false)
             let clip = scroll.contentView
-            let now = sheet.visibleRect
-            clip.scroll(to: NSPoint(x: clip.bounds.minX + middle.x - now.midX, y: clip.bounds.minY + middle.y - now.midY))
+            let now = view
+            // No further than the canvas goes, as a scroll: zooming out from the title keeps it at the top (#2308).
+            var to = clip.bounds
+            to.origin = NSPoint(x: to.minX + middle.x - now.midX, y: to.minY + middle.y - now.midY)
+            clip.scroll(to: clip.constrainBoundsRect(to).origin)
             scroll.reflectScrolledClipView(clip)
             settle()
         }
+    }
+
+    /// AppKit zoomed a step of a pinch round the pointer: keep the home sheet in the middle, as ⌘− and
+    /// Arc do (`Easel.pinched`, #2307). The next step goes on from here.
+    private func pinched(from before: NSRect, pointer: CGFloat) {
+        updateExtent(shrink: false)
+        guard let home = sheet.home else { return }
+        func rect(_ r: NSRect) -> Easel.Rect { .init(x: r.minX, y: r.minY, width: r.width, height: r.height) }
+        let now = view
+        let to = Easel.pinched(to: rect(now), from: rect(before), home: rect(home), pointer: Double(pointer))
+        guard abs(to.x - now.minX) > 0.001 else { return }
+        let clip = scroll.contentView
+        clip.scroll(to: NSPoint(x: clip.bounds.minX + to.x - now.minX, y: clip.bounds.minY))
+        scroll.reflectScrolledClipView(clip)
+    }
+}
+
+/// The canvas's scroll view: AppKit's own pinch, told step by step to the canvas (#2307).
+@MainActor
+final class EaselScrollView: NSScrollView {
+    /// What was in view before the step and where the pointer was, across, in the canvas's points.
+    var onPinch: (_ before: NSRect, _ pointer: CGFloat) -> Void = { _, _ in }
+
+    override func magnify(with event: NSEvent) {
+        guard let sheet = documentView, let window else { return super.magnify(with: event) }
+        let before = documentVisibleRect
+        // Where the mouse is, not the event: AppKit zooms round the mouse.
+        let pointer = sheet.convert(window.mouseLocationOutsideOfEventStream, from: nil).x
+        super.magnify(with: event)
+        onPinch(before, pointer)
     }
 }
 
@@ -331,16 +371,20 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     init(document: Easel) {
         self.document = document
         super.init(frame: .zero)
-        title.stringValue = document.title
+        matchAppearance()
+        title.stringValue = document.typedTitle
         title.isBordered = false
         title.drawsBackground = false
         title.focusRingType = .none
-        title.alignment = .center
-        title.font = Self.font(document.titleStyle, size: document.titleSize ?? 34, title: true)
         title.textColor = Self.ink
         title.placeholderString = L10n.tr("Untitled Easel")
+        // One line: empty, the field is only as wide as the words above, and a point too little would wrap them.
+        title.cell?.wraps = false
+        title.cell?.isScrollable = true
+        styleTitle()
         title.delegate = self
         title.onFocus = { [weak self] in self?.selected = nil; self?.titlePicked = true }
+        title.onEnd = { [weak self] in self?.placeTitle() }
         addSubview(title)
         sizePill.isHidden = true
         sizePill.onStep = { [weak self] step in self?.resizeSelectedText(by: step) }
@@ -369,15 +413,52 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
         if let field = hit as? EaselTextField, field !== title, field.currentEditor() == nil { return self }
+        // Without a name the title field is only as wide as its words (`placeTitle`): the box beside them is still the title's.
+        if hit === self, !title.isHidden, titleBox.contains(convert(point, from: superview)) { return title }
         return hit
     }
 
     override func layout() {
         super.layout()
+        placeTitle()
+        for item in document.items { texts[item.id]?.frame = rect(item.frame) }
+    }
+
+    /// Arc's title box, centred over the home sheet.
+    private var titleBox: NSRect {
         let area = home ?? bounds
         let w = min(CGFloat(Easel.titleWidth), area.width - 40)
-        title.frame = NSRect(x: area.minX + (area.width - w) / 2, y: CGFloat(Easel.titleTop) + 24, width: w, height: 48)
-        for item in document.items { texts[item.id]?.frame = rect(item.frame) }
+        return NSRect(x: area.minX + (area.width - w) / 2, y: CGFloat(Easel.titleTop) + 24, width: w, height: 48)
+    }
+
+    /// The title's font: its Aa look and size.
+    private func styleTitle() {
+        title.font = Self.font(document.titleStyle, size: document.titleSize ?? 34, title: true)
+        placeTitle()
+    }
+
+    private static func width(of text: String, font: NSFont?) -> Double {
+        Double((text as NSString).size(withAttributes: font.map { [.font: $0] }).width)
+    }
+
+    /// The title field in its box: centred round its name, or with none, fitted to the placeholder's words
+    /// (`Easel.titleField`), so the caret is in front of them. While it is typed in, this comes after anything that reads
+    /// `title.stringValue`: reading that gives the editor the field's alignment back.
+    private func placeTitle() {
+        let editor = title.currentEditor() as? NSTextView
+        let isEmpty = (editor?.string ?? title.stringValue).isEmpty, box = titleBox
+        let alignment: NSTextAlignment = isEmpty ? .left : .center
+        if let editor {
+            // The field's own alignment waits for the typing to end: setting it takes the keyboard away.
+            if editor.alignment != alignment { editor.alignment = alignment }
+        } else if title.alignment != alignment {
+            title.alignment = alignment
+        }
+        let words = Self.width(of: title.placeholderString ?? "", font: title.font)
+        // The field keeps 2 pt beside its text, and 4 in an editor that began with a name: 4, or the last letter is cut.
+        let field = Easel.titleField(x: box.minX, width: box.width, placeholderWidth: words, inset: 4, isEmpty: isEmpty)
+        let frame = NSRect(x: field.x, y: box.minY, width: field.width, height: box.height)
+        if title.frame != frame { title.frame = frame }
     }
 
     private func rect(_ r: Easel.Rect) -> NSRect { NSRect(x: r.x, y: r.y, width: r.width, height: r.height) }
@@ -418,8 +499,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
                 addTextField(for: item)
             }
         }
-        if title.stringValue != easel.title, easel.title != L10n.tr("Untitled Easel") || !title.stringValue.isEmpty { title.stringValue = easel.title }
-        title.font = Self.font(easel.titleStyle, size: easel.titleSize ?? 34, title: true)
+        if title.stringValue != easel.typedTitle { title.stringValue = easel.typedTitle }
+        styleTitle()
         picked = picked.filter(ids.contains)
         placeSizePill()
         needsDisplay = true
@@ -772,7 +853,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             // Alignment Guides; ⌘ held doesn't snap).
             guard let before = dragBefore else { return }
             let snap = Self.usesGuides && !event.modifierFlags.contains(.command)
-            let moved = before.moving(picked, by: .init(p.x - start.x, p.y - start.y), snap: snap)
+            let page = home.map { Easel.Rect(x: Double($0.minX), y: Double($0.minY), width: Double($0.width), height: Double($0.height)) }
+            let moved = before.moving(picked, by: .init(p.x - start.x, p.y - start.y), snap: snap, within: page)
             document = moved.easel
             guides = moved.guides
             for id in picked { if let item = item(id) { texts[id]?.frame = rect(item.frame) } }
@@ -1116,6 +1198,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
                 self.liveFrameCount += 1
                 if let item = self.item(id) { self.setNeedsDisplay(self.rect(item.frame).insetBy(dx: -2, dy: -2)) }
             }
+            live.isSeen = { [weak self] in self?.window?.occlusionState.contains(.visible) == true }
             live.onFail = { [weak self] in
                 guard let self else { return }
                 self.lives[id] = nil
@@ -1378,7 +1461,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         placeColorPicker()
         let box: Easel.Rect
         if titlePicked {
-            box = Easel.Rect(x: title.frame.minX, y: title.frame.minY, width: title.frame.width, height: title.frame.height)
+            let b = titleBox
+            box = Easel.Rect(x: b.minX, y: b.minY, width: b.width, height: b.height)
         } else if let id = selected, let item = document.items.first(where: { $0.id == id }), case .text = item.kind {
             box = item.frame
         } else {
@@ -1422,12 +1506,40 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     /// cra://debug?easelLook: the title's colour.
     var debugTitleColor: NSColor? { title.textColor }
 
+    /// The sheet in the appearance its colours are for, whatever its window's: macOS draws "Untitled Easel" and an empty text
+    /// box's words in the view's own, see-through black in a light window over a dark canvas.
+    private func matchAppearance() { appearance = NSAppearance(named: Self.dark ? .darkAqua : .aqua) }
+
     /// The app's appearance changed (#1042): the title, the texts and the shapes take the other palette.
     func appearanceChanged() {
+        matchAppearance()
         title.textColor = Self.ink
         for item in document.items { texts[item.id]?.textColor = textColor(of: item) }
         sizePill.needsDisplay = true  // white in Light, black in Dark (#2243)
         needsDisplay = true
+    }
+
+    /// Scenarios: the caret in the title, its text replaced by `text` (- clears it), then what it shows: "typed=<text|->
+    /// words=#RRGGBB@0.55 caret=<pt from where the words start> centred=<0|1> dark=<0|1>".
+    func debugTitle(_ text: String) -> String {
+        window?.makeFirstResponder(title)
+        guard let editor = title.currentEditor() as? NSTextView else { return "no editor" }
+        editor.selectAll(nil)
+        if text == "-" { editor.deleteBackward(nil) } else { editor.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+        let typed = editor.string
+        let shown = typed.isEmpty ? title.placeholderString ?? "" : typed
+        var ink: NSColor?
+        title.effectiveAppearance.performAsCurrentDrawingAppearance {
+            ink = (typed.isEmpty ? NSColor.placeholderTextColor : title.textColor)?.usingColorSpace(.sRGB)
+        }
+        let hex = ink.map { String(format: "#%02X%02X%02X@%.2f", Int(($0.redComponent * 255).rounded()), Int(($0.greenComponent * 255).rounded()),
+                                   Int(($0.blueComponent * 255).rounded()), $0.alphaComponent) } ?? "-"
+        let caret = window.map { w in
+            convert(w.convertFromScreen(editor.firstRect(forCharacterRange: editor.selectedRange(), actualRange: nil)), from: nil).minX
+        } ?? 0
+        let start = titleBox.midX - Self.width(of: shown, font: title.font) / 2
+        let centred = abs(title.frame.midX - titleBox.midX) < 1
+        return "typed=\(typed.isEmpty ? "-" : typed) words=\(hex) caret=\(Int((caret - start).rounded())) centred=\(centred ? 1 : 0) dark=\(Self.dark ? 1 : 0)"
     }
 
     /// Scenarios (#658): the first text box picked, the picker's colour `name` applied as a click on its dot
@@ -1468,7 +1580,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     private func cycleSelectedStyle() {
         if titlePicked {
             commit(L10n.tr("Change Font")) { $0.titleStyle = ($0.titleStyle ?? .standard).next }
-            title.font = Self.font(document.titleStyle, size: document.titleSize ?? 34, title: true)
+            styleTitle()
             return
         }
         guard let id = selected, let i = document.items.firstIndex(where: { $0.id == id }), case .text(_, let size) = document.items[i].kind else { return }
@@ -1481,7 +1593,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         if titlePicked {
             let new = min(96, max(14, (document.titleSize ?? 34) + step))
             commit(L10n.tr("Change Text Size")) { $0.titleSize = new }
-            title.font = Self.font(document.titleStyle, size: new, title: true)
+            styleTitle()
             return
         }
         guard let id = selected, let i = document.items.firstIndex(where: { $0.id == id }),
@@ -1560,7 +1672,9 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     func controlTextDidChange(_ obj: Notification) {
         guard let f = obj.object as? NSTextField else { return }
         if f === title {
-            commit(record: false) { $0.title = f.stringValue.isEmpty ? L10n.tr("Untitled Easel") : f.stringValue }
+            let name = f.stringValue
+            commit(record: false) { $0.title = name.isEmpty ? L10n.tr("Untitled Easel") : name }
+            placeTitle()
             return
         }
         guard let id = f.identifier.flatMap({ UUID(uuidString: $0.rawValue) }),
@@ -1657,11 +1771,21 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
 /// pill comes up before anything is typed.
 final class EaselTextField: NSTextField {
     var onFocus: () -> Void = {}
+    /// Typing ended and the field has its own drawing back (its editor is gone, as it isn't yet for the delegate).
+    var onEnd: () -> Void = {}
+    override func textDidEndEditing(_ notification: Notification) {
+        super.textDidEndEditing(notification)
+        onEnd()
+    }
     override func becomeFirstResponder() -> Bool {
         let took = super.becomeFirstResponder()
         if took { onFocus() }
         return took
     }
+
+    /// Only here so that AppKit leaves the drawing to the cell. Without it a field at rest draws its placeholder twice (the
+    /// cell and a label view inside it, macOS 26): darker than its colour until the field is clicked.
+    override func draw(_ dirtyRect: NSRect) { super.draw(dirtyRect) }
 }
 
 /// Arc's text-size pill (AX "add", "FontIcon", "remove", 24 pt buttons on black).

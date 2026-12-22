@@ -65,7 +65,8 @@ public enum GlassStyle: String, Codable, CaseIterable, Sendable {
     public var title: String {
         switch self {
         case .tinted: L10n.tr("Tinted")
-        case .clear: L10n.tr("Clear")
+        // Not the translation of Clear the button.
+        case .clear: L10n.lookup(L10n.key("Clear glass"), english: "Clear")
         }
     }
 }
@@ -78,8 +79,8 @@ public enum GlassControlsChoice: String, CaseIterable, Sendable {
     public var title: String {
         switch self {
         case .off: L10n.tr("Off")
-        case .tinted: L10n.tr("Tinted")
-        case .clear: L10n.tr("Clear")
+        case .tinted: GlassStyle.tinted.title
+        case .clear: GlassStyle.clear.title
         }
     }
 

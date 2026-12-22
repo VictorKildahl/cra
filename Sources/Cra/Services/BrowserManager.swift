@@ -47,9 +47,16 @@ final class TabRuntime {
     }
 
     var closeQuestion: PageCloseAsk?
+    /// Cra asked for the page loading now (a typed address, a tab opened for one), not a link in a page: a download it
+    /// turns out to be was clicked nowhere (#1747). Over once a page commits.
+    var addressLoad = false
     /// What Cra put on the page's document (PageStyle); a page from a Little Window brings its own.
     var style = PageStyle()
     var progress: Double = 0
+    var lastCanGoBack: Bool?
+    var lastCanGoForward: Bool?
+    /// Ask on Page has nothing read of this page until the load under way ends, a frame's too: the window reads it then.
+    var askOnPageAwaitsLoad = false
     /// Whether a title the page sets now goes in its history entry (HistoryTitle).
     var historyTitle = HistoryTitle()
     /// Whether the document showing now reported a title since it started (PageTitleAfterLoad, #1560).
@@ -480,6 +487,33 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         return .asking
     }
 
+    /// The loaded pages that can ask "Leave site?": Chrome lets only a page the user has clicked or typed in since it
+    /// loaded ask, so the others needn't be (#2334, a quit that puts the browser away for an open app). One that hasn't
+    /// said within `limit` counts as one that can: closed unasked, its draft would be lost. The ones on screen come last:
+    /// they are what is seen going.
+    func pagesThatCanAsk(within limit: TimeInterval, done: @escaping ([UUID]) -> Void) {
+        var canAsk = Set(runtimes.filter { !$0.value.discarded }.keys)
+        var waiting = canAsk
+        var answered = false
+        let finish: @MainActor @Sendable () -> Void = { [weak self] in
+            guard !answered else { return }
+            answered = true
+            let shown = self?.visibleTabIDs ?? []
+            done(canAsk.filter { !shown.contains($0) } + canAsk.filter(shown.contains))
+        }
+        for id in waiting {
+            runtimes[id]?.browser.sendDevToolsMethod("Runtime.evaluate", params: Self.userActedProbe, completion: Self.replyOnMain { result, _ in
+                if result?.contains("\"value\":false") == true { canAsk.remove(id) }
+                waiting.remove(id)
+                if waiting.isEmpty { finish() }
+            })
+        }
+        if waiting.isEmpty { return finish() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + limit, execute: finish)
+    }
+
+    private static let userActedProbe = evaluateParams("navigator.userActivation?.hasBeenActive === true", userGesture: false)
+
     /// A shown page that is not in its pane: show placed it before the window had made the
     /// pane's card. A link opened in a new tab is shown from inside the page's pop-up request,
     /// before the window lays out the tab, and its page waited outside the card for good: the
@@ -490,6 +524,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
     /// The tab whose page the download being reported came from (set only during that report).
     private(set) var downloadSourceTab: UUID?
+    /// Whether an address started the download being reported, not a click in a page (#1747); asking ends it, so the
+    /// next download from the page that stayed is a click's again.
+    func takeDownloadOpenedByAddress() -> Bool {
+        guard let rt = downloadSourceTab.flatMap({ runtimes[$0] }), rt.addressLoad else { return false }
+        rt.addressLoad = false
+        return true
+    }
     var visibleRuntime: TabRuntime? { visibleTabID.flatMap { runtimes[$0] } }
 
     @discardableResult
@@ -527,7 +568,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                                            incognito: incognito, profilePath: profilePath, history: loadInitialURL ? history : nil, tab: tabID, duplicating: source)
         }
         if !incognito { SparePages.shared.refill(profilePath: profilePath, frame: container.bounds, clock: clock) }
-        return register(browser: browser, tabID: tabID)
+        let page = register(browser: browser, tabID: tabID)
+        page.addressLoad = loadInitialURL && tab.referrerID == nil
+        return page
     }
 
     /// Moving a tab between main windows keeps its pending close with the same live page.
@@ -655,6 +698,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         devToolsDockedState[tabID] = nil
         if visibleTabID == tabID { visibleTabID = nil; askOnPageFocusRevision &+= 1 }
         visibleTabIDs.removeAll { $0 == tabID }
+        SelectionTranslator.shared.dismiss(ifOwnedBy: rt.browser.containerView)
         handOffPermissions(of: tabID, browser: rt.browser)
         if let host = rt.hostWindow {
             // Embedded page views live in the pane card, outside their host window.
@@ -797,11 +841,21 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         visibleTabID = focused.flatMap { newSet.contains($0) ? $0 : nil } ?? shown.first
         if visibleTabID != previousFocus || wasVisible != Set(shown) { clearLinkStatus() }
         if visibleTabID != previousFocus {
+            if let prevID = previousFocus, let prevView = runtimes[prevID]?.browser.containerView {
+                SelectionTranslator.shared.dismiss(ifOwnedBy: prevView)
+            }
             askOnPageFocusRevision &+= 1
             invalidateAskOnPageDocument()
             stopFinding(false)
         }
+        for id in wasVisible where !newSet.contains(id) {
+            SelectionTranslator.shared.dismiss(ifOwnedBy: runtimes[id]?.browser.containerView)
+        }
         if wasVisible != Set(shown) {
+            // A page that stays on screen as a split forms or dissolves needs a new crop.
+            for id in shown where wasVisible.contains(id) {
+                scheduleSnapshot(id)
+            }
             HitchMonitor.mark("page-shown")
             if let rt = visibleRuntime {
                 Perf.visibleSite(rt.browser.isIncognito ? nil : SiteNames.siteHost(of: rt.browser.currentURL))
@@ -930,13 +984,19 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
     }
 
-    private func scheduleSnapshot(_ id: UUID, after delay: TimeInterval = 1) {
+    /// `again`: captured once more that long after this capture, if the page is still on screen.
+    private func scheduleSnapshot(_ id: UUID, after delay: TimeInterval = 1, again: TimeInterval? = nil) {
         guard let rt = runtimes[id] else { return }
         rt.snapshotWork?.cancel()
         // Not before the page has drawn its content: the capture would put its empty document on screen (#2070).
         let work = DispatchWorkItem { [weak self] in
             guard let browser = self?.runtimes[id]?.browser else { return }
-            browser.whenContentPainted { self?.captureSnapshot(id) }
+            browser.whenContentPainted {
+                self?.captureSnapshot(id) {
+                    guard let self, let again, self.visibleTabIDs.contains(id) else { return }
+                    self.scheduleSnapshot(id, after: again)
+                }
+            }
         }
         rt.snapshotWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
@@ -963,19 +1023,39 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let navigation = rt.browser.navigationStarts
         let thumb = TabSwitcherMetrics.thumbnail
         let aspect = snapshotAspect(id) ?? thumb.width / thumb.height
-        rt.browser.captureScreenshot(params: #"{"format":"jpeg","quality":60,"optimizeForSpeed":true}"#) { [weak self, weak rt] shot, _ in
+        let keep: @MainActor (NSImage?) -> Void = { [weak self, weak rt] image in
+            // A tab put to sleep while its capture decoded keeps no thumbnail.
+            if let image, let rt, self?.runtimes[id] === rt, !rt.discarded {
+                rt.snapshot = image
+                rt.snapshotNavigation = navigation
+                rt.snapshotCapturedAt = self?.clock.now
+            }
+            completion?()
+        }
+        // The engine copies the thumbnail from the frame on screen at the thumbnail's own size (#2230).
+        if let copy = PagePicture.thumbnail(page: rt.browser.copyablePictureSize, scale: Double(rt.browser.containerView.window?.backingScaleFactor ?? 2),
+                                            aspect: aspect, limit: CGSize(width: thumb.width * 2, height: thumb.height * 2)) {
+            rt.browser.copyPicture(copy) { [weak rt] image in
+                if let image {
+                    keep(NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height)))
+                } else if let rt {
+                    Self.screenshotThumbnail(of: rt.browser, aspect: aspect, completion: keep)
+                } else {
+                    keep(nil)
+                }
+            }
+        } else {
+            Self.screenshotThumbnail(of: rt.browser, aspect: aspect, completion: keep)
+        }
+    }
+
+    /// The thumbnail from a screenshot of the whole page: an older engine, a Safari page, nothing to copy.
+    private static func screenshotThumbnail(of browser: CraBrowser, aspect: CGFloat, completion: @escaping @MainActor (NSImage?) -> Void) {
+        browser.captureScreenshot(params: #"{"format":"jpeg","quality":60,"optimizeForSpeed":true}"#) { shot, _ in
             DispatchQueue.global(qos: .utility).async {
                 let image = shot.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
                     .flatMap { $0["data"] as? String }.flatMap { Data(base64Encoded: $0) }.flatMap { Self.thumbnail(fromViewport: $0, aspect: aspect) }
-                DispatchQueue.main.async {
-                    // A tab put to sleep while its capture decoded keeps no thumbnail.
-                    if let image, let rt, self?.runtimes[id] === rt, !rt.discarded {
-                        rt.snapshot = image
-                        rt.snapshotNavigation = navigation
-                        rt.snapshotCapturedAt = self?.clock.now
-                    }
-                    completion?()
-                }
+                DispatchQueue.main.async { MainActor.assumeIsolated { completion(image) } }
             }
         }
     }
@@ -1077,6 +1157,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // A page closes asynchronously. Retire ownership first so reopening the tab
         // creates a new browser, and late callbacks cannot mutate its replacement.
         if let dyingBrowser = runtimes[tabID]?.browser {
+            SelectionTranslator.shared.dismiss(ifOwnedBy: dyingBrowser.containerView)
             dropPermissions(.tabGone) { $0.browser === dyingBrowser }
             MCPPage.removeBlocker(for: dyingBrowser)
         }
@@ -1095,6 +1176,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Chromium can finish a close before the sidebar unloads the tab. Both paths retire the page's state once.
     private func clearClosedPageState(_ tabID: UUID) {
         redirectStates[tabID] = nil
+        PageHistoryStore.shared.closed(tabID)
         // No page, no error page: the row shows the saved title of the last page that loaded (ErrorPageTitle).
         store.endErrorPage(tabID)
         Perf.cancel(.pageLoad, tabID.uuidString)
@@ -1122,13 +1204,18 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     private var memoryReclaimWork: ScheduledWork?
+    /// Idle seconds since the last user input event; overridden in tests for deterministic reclaim scheduling.
+    var secondsSinceInput: () -> TimeInterval = {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+    }
+
     /// Chromium's browser process returns what closed pages freed, once closing has settled and
     /// nobody is typing (MemoryReclaim). Any page can carry the call: it acts on the whole process.
     func scheduleMemoryReclaim(after delay: TimeInterval = MemoryReclaim.settle) {
         memoryReclaimWork?.cancel()
         memoryReclaimWork = clock.after(delay) { [weak self] in
             guard let self else { return }
-            let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+            let idle = self.secondsSinceInput()
             guard MemoryReclaim.runsNow(secondsSinceInput: idle) else {
                 self.scheduleMemoryReclaim(after: MemoryReclaim.retry)
                 return
@@ -1252,6 +1339,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                                 discarded: discarded, processEnded: reply?["processEnded"] as? Bool == true)
             }
             guard discarded else { return self.unload(id) }
+            // The browser process keeps what the page's end freed, as after a close: a pass of sleeping tabs gives it back.
+            self.scheduleMemoryReclaim()
             rt.browser.endCaptureFreeze()
             rt.discarded = true
             rt.snapshotWork?.cancel()
@@ -2471,6 +2560,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, didChangeURL url: String) {
         guard let id = tabID(of: browser) else { return }
+        SelectionTranslator.shared.dismiss(ifOwnedBy: browser.containerView)
         if statusOwner == id { clearLinkStatus() }
         if findOwner?.tabID == id { stopFinding(false); findAfterLoad.loadStopped(id) }
         runtimes[id]?.navigationRevision &+= 1
@@ -2496,6 +2586,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, didChangeLoading loading: Bool, canGoBack: Bool, canGoForward: Bool) {
         guard let id = tabID(of: browser) else { return }
+        let wasShowingLoad = browser.showsPageLoading
         // Another page in the bar's tab ends its search; a frame's load, which turns loading too, doesn't (FindAfterLoad).
         if findOwner?.tabID == id, FindAfterLoad.loadEndsSearch(navigationNow: browser.navigationStarts, searchedOn: findNavigation) {
             stopFinding(false)
@@ -2506,6 +2597,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if loading, let rt = runtimes[id] {
             let before = rt.navigationRevision
             rt.navigationRevision &+= 1
+            if askOnPageDocument?.context.tabID == id || askOnPageDocumentRead?.context.tabID == id { rt.askOnPageAwaitsLoad = true }
             invalidateAskOnPageDocument(for: id)
             // A load that left the bar's search above (a frame's, or a link's until its new address shows) leaves it the
             // bar's: the page's answers still count, and the new address ends it and has the new page searched once it
@@ -2528,18 +2620,31 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if browser.currentURL.hasPrefix("http") { redirectStates[id]?.noteLoadFinished(at: clock.now) }
             if findAfterLoad.loadEnded(id) { delegate?.browserManager(findPageLoaded: id) }
         }
-        if !loading { scheduleHistorySave(id) }
         // A frame's load (an ad, a widget) ends loading too, every second or two on some sites, and each capture copies
         // the whole page off the GPU: only a new main-frame page is captured again.
         let newPage = runtimes[id].map { $0.readNavigation != browser.navigationStarts } ?? false
+        if !loading, wasShowingLoad || newPage { scheduleHistorySave(id) }
         let readyToCapture = !loading && browser.hasCommittedLoad
-        // Two seconds on, the page (a video player especially) has settled before it is captured.
-        if readyToCapture, newPage, visibleTabIDs.contains(id) { scheduleSnapshot(id, after: 2) }
+        // Two seconds on, the page (a video player especially) has settled before it is captured. A tab without a preview
+        // may leave the screen before then, so it is captured as soon as its content has painted too.
+        if readyToCapture, newPage, visibleTabIDs.contains(id), let rt = runtimes[id] {
+            if rt.snapshot == nil { scheduleSnapshot(id, after: 0, again: 2) } else { scheduleSnapshot(id, after: 2) }
+        }
         if let rt = runtimes[id] { rt.toolbarSamplePending = readyToCapture && newPage }
         if readyToCapture { sampleToolbarColor(id) }
         if !loading, let rt = runtimes[id], rt.probeWork != nil { scheduleProbe(id, rt, after: 3) }
         if !loading, id == visibleTabID { Perf.phase("firstPageLoaded") }
-        delegate?.browserManagerDidUpdate(id)
+        let showingLoadChanged = wasShowingLoad != browser.showsPageLoading
+        let navChanged = runtimes[id].map { $0.lastCanGoBack != canGoBack || $0.lastCanGoForward != canGoForward } ?? true
+        var askOnPageReads = false
+        if let rt = runtimes[id] {
+            rt.lastCanGoBack = canGoBack
+            rt.lastCanGoForward = canGoForward
+            if !loading { (askOnPageReads, rt.askOnPageAwaitsLoad) = (rt.askOnPageAwaitsLoad, false) }
+        }
+        if showingLoadChanged || navChanged || newPage || askOnPageReads {
+            delegate?.browserManagerDidUpdate(id)
+        }
     }
 
     /// One pending answer per document, settled when a video starts or the last one stops. A
@@ -2594,6 +2699,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if let runtime = runtimes[id] {
                 // Another page committed: the error page is gone (ErrorPageTitle.committed).
                 runtime.errorPageTitle.committed()
+                runtime.addressLoad = false
                 if runtime.errorPageTitle.namesTab { store.endErrorPage(id) }
                 let wasPlayingVideo = isShowingPlayingVideo
                 runtime.videoPlaying = false
@@ -2651,7 +2757,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func browser(_ browser: CraBrowser, didChangeProgress progress: Double) {
         guard let id = tabID(of: browser) else { return }
         runtimes[id]?.progress = progress
-        delegate?.browserManagerDidUpdate(id)
+        if browser.showsPageLoading { delegate?.browserManagerDidUpdate(id) }
     }
 
     func browser(_ browser: CraBrowser, didNavigateWithinPageToURL url: String, replaced: Bool) {
@@ -2772,7 +2878,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         guard let rt = runtimes[id], rt.toolbarSamplePending, !rt.discarded,
               visibleTabIDs.contains(id),
               PageCaptureReadiness.automaticProblem(isCreated: rt.browser.isCreated, isClosed: rt.browser.isClosed,
-                                                    isLoading: rt.browser.isLoading, hasCommittedLoad: rt.browser.hasCommittedLoad) == nil else { return }
+                                                    isLoading: rt.browser.showsPageLoading, hasCommittedLoad: rt.browser.hasCommittedLoad) == nil else { return }
         rt.toolbarSamplePending = false
         let revision = rt.navigationRevision, navigation = rt.browser.navigationStarts
         let appearance = toolbarAppearanceRevision
@@ -2797,11 +2903,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             // A page's own address change (history.replaceState) leaves its reading standing: only another document
             // or a load does (ToolbarSample.readingHolds, #1704).
             guard let hex, ToolbarSample.readingHolds(navigationStartsWhenRead: navigation, navigationStartsNow: rt.browser.navigationStarts,
-                                                      loading: rt.browser.isLoading) else {
+                                                      loading: rt.browser.showsPageLoading) else {
                 guard rt.readNavigation == navigation else { return }
                 rt.readNavigation = nil
                 rt.toolbarSamplePending = true
-                if hex != nil, !rt.browser.isLoading { self.sampleToolbarColor(id) }
+                if hex != nil, !rt.browser.showsPageLoading { self.sampleToolbarColor(id) }
                 return
             }
             self.browser(rt.browser, didReportThemeColor: hex)
@@ -2915,6 +3021,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private(set) var videoSpaces = FullscreenVideoSpaces()
     /// The window is closing or going to the menu bar: a page going full screen then opens no Space of its own.
     var windowCloses: () -> Bool = { false }
+    /// An agent works in the tab out of the user's sight, and its tabs stay behind (MCPServer.keepsPagesTabBehind).
+    var agentKeepsTabsBehind: (_ tab: UUID, _ onScreen: Bool) -> Bool = { _, _ in false }
+
+    /// An agent's click in a hidden tab doesn't take the user to the tab it opens, nor to one already open there.
+    private func agentKeepsBehind(tabsOf source: UUID?) -> Bool {
+        source.map { agentKeepsTabsBehind($0, visibleTabIDs.contains($0)) } ?? false
+    }
 
     /// The tabs whose pages are on screen: this window's shown tabs, and pages full screen in a Space of their own.
     private var onScreenTabIDs: [UUID] { visibleTabIDs + videoSpaces.tabs.filter { !visibleTabIDs.contains($0) }.sorted { $0.uuidString < $1.uuidString } }
@@ -3059,6 +3172,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// An address the user typed for the tab (⌘L): it stays in the tab and its space (#868).
     func noteExplicitNavigation(_ tabID: UUID) {
         redirectStates[tabID] = nil
+        runtimes[tabID]?.addressLoad = true
     }
 
     private func isRouteSpaceAvailable(_ sid: UUID) -> Bool {
@@ -3134,6 +3248,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                      sourceSpace: UUID? = nil, inGroup: LinkTabPlacement.Slot? = nil, pagesNewTab: Bool = false) -> TabRuntime? {
         // cra:// is Cra's scripting scheme (DevTools Protocol, key presses); a page must not drive it.
         if url.lowercased().hasPrefix("cra:") { return nil }
+        let agentsBehind = agentKeepsBehind(tabsOf: source)
+        let background = background || agentsBehind
         let sourceSpace = sourceSpace ?? source.flatMap { store.spaceID(ofItem: $0) }
         let effectiveSourceSpace = sourceSpace ?? store.focusedSpaceID(window: windowID)
         let sourceIncognito = source.flatMap { runtimes[$0]?.browser.isIncognito ?? store.isIncognito(item: $0) } ?? false
@@ -3141,6 +3257,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let targetSpace = linkRouteSpace(url, from: source, sourceSpace: effectiveSourceSpace)
         if !standalone, let existing = store.reusableTab(for: url, in: targetSpace ?? effectiveSourceSpace,
                                                         referrer: source, window: windowID) {
+            if agentsBehind { return nil }
             store.selectTab(existing, in: targetSpace ?? effectiveSourceSpace, window: windowID)
             show(existing, focus: true)
             // No new runtime: callers must not replace the reused page's opener.
@@ -3187,11 +3304,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if url.lowercased().hasPrefix("cra:") { return nil }
         // An ad the page opens in a new tab, often on a click anywhere on it, which Chromium's pop-up blocker lets
         // through: the lists' `$popup` rules stop it, as uBlock Origin's do (PopupFilters).
-        if BlockLists.shared.blocksPopup(url: url, opener: browser.currentURL) {
+        if BlockLists.shared.blocks(on: PageEngines.engine(of: browser)), BlockLists.shared.blocksPopup(url: url, opener: browser.currentURL) {
             CraLog.note("pop-up to \(URL(string: url)?.host ?? "?") stopped by a $popup rule")
             return nil
         }
         let source = tabID(of: browser)
+        let agentsBehind = agentKeepsBehind(tabsOf: source)
+        let background = background || agentsBehind
         // The page opened a pop-up Chromium blocked before (a shared folder's next click): the
         // blocked pop-ups button no longer offers it (#357).
         let reopened = source.map { runtimes[$0]?.blockedPopups.markOpened(url: url) == true } ?? false
@@ -3218,6 +3337,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                                                isStandalone: standalone, spaceAvailable: { self.isRouteSpaceAvailable($0) })
         if !standalone, let existing = store.reusableTab(for: url, in: targetSpace ?? effectiveSourceSpace,
                                                         referrer: source, window: windowID) {
+            if agentsBehind { return nil }
             store.selectTab(existing, in: targetSpace ?? effectiveSourceSpace, window: windowID)
             show(existing, focus: true)
             // Do not adopt Chromium's new page into an existing tab: it would replace its live state.
@@ -3626,6 +3746,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     private(set) var devToolsViews: [UUID: NSView] = [:]
+    /// `window` holds a tab's DevTools and nothing else (undocked): docked, their views are in the browser window.
+    func isDevToolsWindow(_ window: NSWindow) -> Bool {
+        runtimes.values.contains { $0.browser.devToolsWindow === window }
+    }
     var visibleTabHasDevTools: Bool { visibleTabID.flatMap { devToolsViews[$0] } != nil }
 
     func browser(_ browser: CraBrowser, didCreateDevToolsView view: NSView) {
@@ -3930,6 +4054,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browserDidClose(_ browser: CraBrowser) {
         closingBrowsers[ObjectIdentifier(browser)] = nil
+        SelectionTranslator.shared.dismiss(ifOwnedBy: browser.containerView)
         dropPermissions(.tabGone) { $0.browser === browser }
         MCPPage.removeBlocker(for: browser)
         guard let id = tabID(of: browser) else { return }

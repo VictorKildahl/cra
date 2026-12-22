@@ -1,5 +1,8 @@
+# promise: #2277
 # An in-window floating sidebar covers the page but shares its native window.
-# Ask Chromium's history delegate with the same page and the pointer on each surface.
+# Ask Chromium's history delegate with the same page and the pointer on each surface. The sidebar gets the fingers'
+# touches, so Chromium takes the swipe for a Magic Mouse's and, when the page can go back, has macOS track it
+# (trackSwipeEvent): the rest of the gesture never came to Cra, and the space stayed stuck part-way (Corentvn, #2277).
 env CRA_FLAGS=sidebar=window
 budget rss=900 stalls50=40
 pace 0.5

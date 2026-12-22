@@ -16,5 +16,6 @@
   "pageGlow" : false,
   "pillPerPage" : false,
   "showsWork" : false,
+  "showsWorkBehind" : false,
   "sidebarMark" : "glow"
 }

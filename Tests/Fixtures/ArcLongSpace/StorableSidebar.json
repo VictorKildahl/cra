@@ -1,0 +1,783 @@
+{
+ "version": 1,
+ "sidebar": {
+  "containers": [
+   {
+    "global": {}
+   },
+   {
+    "spaces": [
+     "long",
+     {
+      "id": "long",
+      "title": "Everything",
+      "profile": {
+       "default": true
+      },
+      "containerIDs": [
+       "pinned",
+       "pins",
+       "unpinned",
+       "today"
+      ],
+      "customInfo": {
+       "iconType": {
+        "icon": "shapes"
+       }
+      }
+     }
+    ],
+    "items": [
+     "fav",
+     {
+      "id": "fav",
+      "title": null,
+      "parentID": null,
+      "childrenIds": [
+       "fav-1",
+       "fav-2",
+       "fav-3",
+       "fav-4",
+       "fav-5",
+       "fav-6",
+       "fav-7",
+       "fav-8",
+       "fav-9",
+       "fav-10"
+      ],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "topApps": {
+          "_0": {
+           "default": true
+          }
+         }
+        }
+       }
+      }
+     },
+     "fav-1",
+     {
+      "id": "fav-1",
+      "title": null,
+      "parentID": "fav",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/fav-1",
+        "savedTitle": "Favorite 1",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "fav-2",
+     {
+      "id": "fav-2",
+      "title": null,
+      "parentID": "fav",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/fav-2",
+        "savedTitle": "Favorite 2",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "fav-3",
+     {
+      "id": "fav-3",
+      "title": null,
+      "parentID": "fav",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/fav-3",
+        "savedTitle": "Favorite 3",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "fav-4",
+     {
+      "id": "fav-4",
+      "title": null,
+      "parentID": "fav",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/fav-4",
+        "savedTitle": "Favorite 4",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "fav-5",
+     {
+      "id": "fav-5",
+      "title": null,
+      "parentID": "fav",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/fav-5",
+        "savedTitle": "Favorite 5",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "fav-6",
+     {
+      "id": "fav-6",
+      "title": null,
+      "parentID": "fav",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/fav-6",
+        "savedTitle": "Favorite 6",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "fav-7",
+     {
+      "id": "fav-7",
+      "title": null,
+      "parentID": "fav",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/fav-7",
+        "savedTitle": "Favorite 7",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "fav-8",
+     {
+      "id": "fav-8",
+      "title": null,
+      "parentID": "fav",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/fav-8",
+        "savedTitle": "Favorite 8",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "fav-9",
+     {
+      "id": "fav-9",
+      "title": null,
+      "parentID": "fav",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/fav-9",
+        "savedTitle": "Favorite 9",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "fav-10",
+     {
+      "id": "fav-10",
+      "title": null,
+      "parentID": "fav",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/fav-10",
+        "savedTitle": "Favorite 10",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "pins",
+     {
+      "id": "pins",
+      "title": null,
+      "parentID": null,
+      "childrenIds": [
+       "folder",
+       "pin-1",
+       "pin-2",
+       "pin-3",
+       "pin-4",
+       "pin-5",
+       "pin-6",
+       "pin-7",
+       "pin-8",
+       "pin-9",
+       "pin-10",
+       "pin-11",
+       "pin-12",
+       "pin-13",
+       "pin-14"
+      ],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "spaceItems": {
+          "_0": "long"
+         }
+        }
+       }
+      }
+     },
+     "folder",
+     {
+      "id": "folder",
+      "title": "Reading",
+      "parentID": "pins",
+      "childrenIds": [
+       "in-1",
+       "in-2",
+       "in-3"
+      ],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "list": {}
+      }
+     },
+     "in-1",
+     {
+      "id": "in-1",
+      "title": null,
+      "parentID": "folder",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/in-1",
+        "savedTitle": "In the folder 1",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "in-2",
+     {
+      "id": "in-2",
+      "title": null,
+      "parentID": "folder",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/in-2",
+        "savedTitle": "In the folder 2",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "in-3",
+     {
+      "id": "in-3",
+      "title": null,
+      "parentID": "folder",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/in-3",
+        "savedTitle": "In the folder 3",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "pin-1",
+     {
+      "id": "pin-1",
+      "title": null,
+      "parentID": "pins",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/pin-1",
+        "savedTitle": "Pinned 1",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "pin-2",
+     {
+      "id": "pin-2",
+      "title": null,
+      "parentID": "pins",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/pin-2",
+        "savedTitle": "Pinned 2",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "pin-3",
+     {
+      "id": "pin-3",
+      "title": null,
+      "parentID": "pins",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/pin-3",
+        "savedTitle": "Pinned 3",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "pin-4",
+     {
+      "id": "pin-4",
+      "title": null,
+      "parentID": "pins",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/pin-4",
+        "savedTitle": "Pinned 4",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "pin-5",
+     {
+      "id": "pin-5",
+      "title": null,
+      "parentID": "pins",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/pin-5",
+        "savedTitle": "Pinned 5",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "pin-6",
+     {
+      "id": "pin-6",
+      "title": null,
+      "parentID": "pins",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/pin-6",
+        "savedTitle": "Pinned 6",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "pin-7",
+     {
+      "id": "pin-7",
+      "title": null,
+      "parentID": "pins",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/pin-7",
+        "savedTitle": "Pinned 7",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "pin-8",
+     {
+      "id": "pin-8",
+      "title": null,
+      "parentID": "pins",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/pin-8",
+        "savedTitle": "Pinned 8",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "pin-9",
+     {
+      "id": "pin-9",
+      "title": null,
+      "parentID": "pins",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/pin-9",
+        "savedTitle": "Pinned 9",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "pin-10",
+     {
+      "id": "pin-10",
+      "title": null,
+      "parentID": "pins",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/pin-10",
+        "savedTitle": "Pinned 10",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "pin-11",
+     {
+      "id": "pin-11",
+      "title": null,
+      "parentID": "pins",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/pin-11",
+        "savedTitle": "Pinned 11",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "pin-12",
+     {
+      "id": "pin-12",
+      "title": null,
+      "parentID": "pins",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/pin-12",
+        "savedTitle": "Pinned 12",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "pin-13",
+     {
+      "id": "pin-13",
+      "title": null,
+      "parentID": "pins",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/pin-13",
+        "savedTitle": "Pinned 13",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "pin-14",
+     {
+      "id": "pin-14",
+      "title": null,
+      "parentID": "pins",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/pin-14",
+        "savedTitle": "Pinned 14",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "today",
+     {
+      "id": "today",
+      "title": null,
+      "parentID": null,
+      "childrenIds": [
+       "today-1",
+       "today-2",
+       "today-3",
+       "today-4",
+       "today-5",
+       "today-6",
+       "today-7",
+       "today-8"
+      ],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "spaceItems": {
+          "_0": "long"
+         }
+        }
+       }
+      }
+     },
+     "today-1",
+     {
+      "id": "today-1",
+      "title": null,
+      "parentID": "today",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/today-1",
+        "savedTitle": "Today 1",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "today-2",
+     {
+      "id": "today-2",
+      "title": null,
+      "parentID": "today",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/today-2",
+        "savedTitle": "Today 2",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "today-3",
+     {
+      "id": "today-3",
+      "title": null,
+      "parentID": "today",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/today-3",
+        "savedTitle": "Today 3",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "today-4",
+     {
+      "id": "today-4",
+      "title": null,
+      "parentID": "today",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/today-4",
+        "savedTitle": "Today 4",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "today-5",
+     {
+      "id": "today-5",
+      "title": null,
+      "parentID": "today",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/today-5",
+        "savedTitle": "Today 5",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "today-6",
+     {
+      "id": "today-6",
+      "title": null,
+      "parentID": "today",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/today-6",
+        "savedTitle": "Today 6",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "today-7",
+     {
+      "id": "today-7",
+      "title": null,
+      "parentID": "today",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/today-7",
+        "savedTitle": "Today 7",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     },
+     "today-8",
+     {
+      "id": "today-8",
+      "title": null,
+      "parentID": "today",
+      "childrenIds": [],
+      "isUnread": false,
+      "originatingDevice": "FIXTURE",
+      "createdAt": 800000000.0,
+      "data": {
+       "tab": {
+        "savedURL": "https://example.com/today-8",
+        "savedTitle": "Today 8",
+        "savedMuteStatus": "allowAudio",
+        "timeLastActiveAt": 800000000.0
+       }
+      }
+     }
+    ],
+    "topAppsContainerIDs": [
+     {
+      "default": true
+     },
+     "fav"
+    ]
+   }
+  ]
+ }
+}

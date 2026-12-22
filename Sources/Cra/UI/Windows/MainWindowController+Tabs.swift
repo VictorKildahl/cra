@@ -799,7 +799,8 @@ extension MainWindowController {
     }
 
     func hideTabSwitcherPanel() {
-        if tabSwitcherPanel.parent != nil { window?.removeChildWindow(tabSwitcherPanel) }
-        tabSwitcherPanel.orderOut(nil)
+        guard let panel = tabSwitcherPanelIfLoaded else { return }
+        if panel.parent != nil { window?.removeChildWindow(panel) }
+        panel.orderOut(nil)
     }
 }

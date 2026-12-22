@@ -1,0 +1,29 @@
+# promise: #2430
+# The next Little Window opens at the size the last one was given, also when a window manager (Rectangle, Raycast), macOS'
+# tiling or the green button gave it, as Little Arc does. Only a drag of its edge was remembered, so everyone who sizes
+# windows with the keyboard got the default size each time. littleFrame sets the frame as they do, without a drag. A size
+# Cra gives it isn't remembered: the one below keeps its size after a relaunch too.
+budget rss=1200 stalls50=40
+cra://debug?externalURL=${PAGE}?n=one
+expect-log GET /page\.html\?n=one
+wait 2
+cra://debug?littleFrame=20,20,720,540
+wait 1
+cra://debug?littlePlace=tiled
+expect-log little place tiled: .* size=720x540
+cra://action/closeWindow
+wait 1
+cra://debug?externalURL=${PAGE}?n=two
+wait 2
+cra://debug?littlePlace=next
+expect-log little place next: .* size=720x540
+# Tiled and closed at once.
+cra://debug?littleFrame=20,20,640,500
+cra://action/closeWindow
+wait 1
+relaunch
+cra://debug?externalURL=${PAGE}?n=three
+wait 3
+cra://debug?littlePlace=relaunched
+expect-log little place relaunched: .* size=640x500
+reject-log fault:

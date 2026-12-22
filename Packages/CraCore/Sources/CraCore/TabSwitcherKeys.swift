@@ -37,6 +37,52 @@ public enum TabSwitcherKeys {
     }
 }
 
+/// When the switcher's panel shows after ⌃Tab.
+public enum TabSwitcherReveal {
+    /// From the key to the panel being asked for. The first frame reaches the screen a moment later, as Arc 1.178.2's does.
+    public static let delay: TimeInterval = 0.13
+
+    /// How long is left to wait at `now`, for a key pressed at `pressedAt` (both NSEvent's clock, seconds since start-up):
+    /// what went on since the press, preparing the cards, counts. No press to count from waits the whole delay.
+    public static func wait(pressedAt: TimeInterval?, now: TimeInterval) -> TimeInterval {
+        guard let pressedAt else { return delay }
+        return min(delay, max(0, delay - (now - pressedAt)))
+    }
+}
+
+/// Esc while ⌘ holds the tab switcher open (Next Recent Tab set to ⌘D, #2366), read from the keyboard's state. Another
+/// program, or macOS itself (⌘Esc is its Game Overlay shortcut since macOS 26), can keep that press as a global
+/// shortcut: Cra then gets no key press at all and the switcher stayed. The key's state still says it is down
+/// (measured 22 Dec 2026 on macOS 26.7 with another program holding ⌘Esc).
+public struct SwitcherEscapeWatch: Equatable, Sendable {
+    /// Only ⌘ needs it: Esc with ⌃ or ⌥ comes to Cra as a key (TabSwitcherKeys).
+    public static func needed(hold: UInt) -> Bool { hold & KeyChord.Modifiers.command.rawValue != 0 }
+
+    /// How often the key is read while the switcher is open.
+    public static let interval = 0.015
+
+    /// Readings in a row with Esc down; nil while an Esc from before the switcher opened is still held.
+    private var down: Int?
+
+    public init(escDown: Bool) { down = escDown ? nil : 0 }
+
+    /// Whether this reading cancels: the second in a row with Esc down. A press that comes as a key has mostly been
+    /// taken by then; one that hasn't is a late press (`isLatePress`).
+    public mutating func cancels(escDown: Bool) -> Bool {
+        guard escDown else { down = 0; return false }
+        guard let before = down else { return false }
+        down = before + 1
+        return before == 1
+    }
+
+    /// Whether a key press that comes after a reading closed the switcher is the Esc it read, which the page must not
+    /// get: pressed before the switcher closed, or that press repeating. A real ⌘Esc came over 78 ms after it was
+    /// pressed (22 Dec 2026, macOS 26.7), so the readings can be first. Times are seconds since the Mac started.
+    public static func isLatePress(keyCode: UInt16, pressedAt: Double, isRepeat: Bool, closedAt: Double) -> Bool {
+        keyCode == 53 && (isRepeat || pressedAt <= closedAt)
+    }
+}
+
 /// Which tabs the tab switcher lists. Arc's ⌃Tab (measured on 1.177, 12 Dec 2026, #1526) lists recent tabs from every
 /// space and goes to the one picked, changing space when it has to. Tabs & Links ▸ Behavior ▸ "⌃Tab stays in the
 /// current Space" (`AppSettings.recentTabsInCurrentSpace`) keeps it to the space on screen, as Cra's ⌃Tab did before.

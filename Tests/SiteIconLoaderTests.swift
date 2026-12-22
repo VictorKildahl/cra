@@ -26,6 +26,7 @@ enum SiteIconLoaderTests {
         ("cache-settles", readingMoreKeysThanCapacitySettlesWithoutThrash),
         ("cache-bytes", byteBudgetAndPressureTrimBoundMemory),
         ("cache-downsample", downsamplingCapsRegularAndPreservesCustomIcons),
+        ("cache-targeted-notify", targetedFaviconNotificationsMatchPinnedFolderAndPeekRows),
     ]
 
     static func main() async {
@@ -326,6 +327,85 @@ enum SiteIconLoaderTests {
         withObservationTracking { _ = cache.images } onChange: { removeChanges.add(1) }
         cache.removeCustomIcon(customKey)
         expect(removeChanges.count == 1 && cache.storedImage(customKey) == nil, "removeCustomIcon notifies once and removes file")
+    }
+
+    @MainActor private static func targetedFaviconNotificationsMatchPinnedFolderAndPeekRows() async {
+        let cache = FaviconCache()
+        var received: [Set<String>?] = []
+        let token = NotificationCenter.default.addObserver(forName: FaviconCache.keysDidChange, object: cache, queue: nil) { note in
+            received.append(note.userInfo?[FaviconCache.changedKeysUserInfoKey] as? Set<String>)
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        let pinnedContainerID = UUID()
+        let pinnedID = UUID()
+        let folderID = UUID()
+        let folderTabID = UUID()
+        let pinnedContainer = SidebarItem(id: pinnedContainerID, parentID: nil, title: nil,
+                                          children: [pinnedID, folderID], isUnread: false,
+                                          createdAt: Date(), data: .container(.pinned(spaceID: UUID())))
+        var pinnedTab = TabData(url: "https://github.com/org/repo", title: "Repo")
+        pinnedTab.faviconKey = "github.com/org#tab-1"
+        pinnedTab.savedURL = "https://linear.app/team"
+        let pinnedItem = SidebarItem(id: pinnedID, parentID: pinnedContainerID, title: nil, children: [], isUnread: false, createdAt: Date(), data: .tab(pinnedTab))
+        var folderTabData = TabData(url: "https://docs.google.com/spreadsheets/d/1", title: "Sheet")
+        folderTabData.faviconKey = "docs.google.com/spreadsheets#tab-2"
+        let folderTab = SidebarItem(id: folderTabID, parentID: folderID, title: nil, children: [], isUnread: false, createdAt: Date(), data: .tab(folderTabData))
+        let folderItem = SidebarItem(id: folderID, parentID: pinnedContainerID, title: "Work", children: [folderTabID], isUnread: false, createdAt: Date(), data: .folder)
+        let byID: [UUID: SidebarItem] = [pinnedContainerID: pinnedContainer, pinnedID: pinnedItem, folderID: folderItem, folderTabID: folderTab]
+        let lookup: (UUID) -> SidebarItem? = { byID[$0] }
+        let children: (UUID) -> [SidebarItem] = { id in (byID[id]?.children ?? []).compactMap { byID[$0] } }
+        let peekBadgeKey = "news.ycombinator.com/item"
+
+        let blueImg = png(blue, side: 16).flatMap(NSImage.init(data:))!
+        let orangeImg = png(orange, side: 16).flatMap(NSImage.init(data:))!
+
+        // Pinned tab's navigated-away home icon update matches only the pinned tab.
+        cache.store(blueImg, forKey: "linear.app")
+        expect(received.count == 1, "store posts one keysDidChange notification")
+        let linearKeys = received.last.flatMap { $0 } ?? []
+        expect(SidebarFaviconMatch.rowMatches(item: pinnedItem, pinned: true, peekBadgeIconKey: peekBadgeKey,
+                                              folderCards: true, siteIconsOnFolders: true, changed: linearKeys,
+                                              lookup: lookup, children: children),
+               "pinned tab refreshes when its savedURL home icon updates")
+        expect(!SidebarFaviconMatch.rowMatches(item: folderTab, pinned: true, peekBadgeIconKey: nil,
+                                               folderCards: true, siteIconsOnFolders: true, changed: linearKeys,
+                                               lookup: lookup, children: children),
+               "unrelated folder tab does not refresh on pinned tab update")
+
+        // Tab inside a folder refreshes both the child tab row and its folder row (with site icons on folders).
+        cache.store(blueImg, forKey: "docs.google.com/spreadsheets")
+        let docsKeys = received.last.flatMap { $0 } ?? []
+        expect(SidebarFaviconMatch.rowMatches(item: folderTab, pinned: true, peekBadgeIconKey: nil,
+                                              folderCards: true, siteIconsOnFolders: true, changed: docsKeys,
+                                              lookup: lookup, children: children),
+               "tab inside folder refreshes on section icon update")
+        expect(SidebarFaviconMatch.rowMatches(item: folderItem, pinned: true, peekBadgeIconKey: nil,
+                                              folderCards: true, siteIconsOnFolders: true, changed: docsKeys,
+                                              lookup: lookup, children: children),
+               "folder row refreshes when its first child tab icon updates")
+
+        // Peek badge icon update refreshes the host tab row.
+        cache.store(orangeImg, forKey: "news.ycombinator.com")
+        let peekKeys = received.last.flatMap { $0 } ?? []
+        expect(SidebarFaviconMatch.rowMatches(item: pinnedItem, pinned: true, peekBadgeIconKey: peekBadgeKey,
+                                              folderCards: true, siteIconsOnFolders: true, changed: peekKeys,
+                                              lookup: lookup, children: children),
+               "tab carrying a Peek badge refreshes when the Peek icon updates")
+
+        // Identical pixels post no notification; custom icon removal and reset notify with [key] and nil.
+        let countBeforeRepeat = received.count
+        cache.store(orangeImg, forKey: "news.ycombinator.com")
+        expect(received.count == countBeforeRepeat, "identical pixels post no keysDidChange notification")
+
+        let customKey = "custom-folder-notify"
+        cache.store(blueImg, forKey: customKey)
+        cache.removeCustomIcon(customKey)
+        expect(received.last == Set([customKey]), "removeCustomIcon posts keysDidChange with removed key")
+
+        cache.reset()
+        expect(received.count == countBeforeRepeat + 3 && received.last == .some(nil), "reset posts nil keysDidChange for full refresh")
+        FaviconCache.waitForWrites()
     }
 
     /// A site's bytes are never decoded at the size they claim: a few KB claiming 20000 px took a GB and seconds.

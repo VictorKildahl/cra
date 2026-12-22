@@ -18,12 +18,36 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     let commandBar: CommandBarController
     private(set) var browsers: BrowserManager!
     private(set) var shell: ShellView!
-    var commandPanel: CommandBarPanel!
+    private var _commandPanel: CommandBarPanel?
+    private var _commandHost: CommandBarView?
+    var commandPanelIfLoaded: CommandBarPanel? { _commandPanel }
+    var commandPanel: CommandBarPanel! { ensureCommandBarPanel(); return _commandPanel }
     /// The ⌘T bar's panel while it is open: where a scripted key press goes (cra://debug?key=…).
-    var openCommandPanel: NSWindow? { commandBar.isOpen ? commandPanel : nil }
-    var commandHost: CommandBarView!
+    var openCommandPanel: NSWindow? { commandBar.isOpen ? _commandPanel : nil }
+    var commandHost: CommandBarView! { ensureCommandBarPanel(); return _commandHost }
     let tabSwitcher = TabSwitcher()
-    let tabSwitcherPanel = TabSwitcherPanel()
+    private var _tabSwitcherPanel: TabSwitcherPanel?
+    var tabSwitcherPanelIfLoaded: TabSwitcherPanel? { _tabSwitcherPanel }
+    var tabSwitcherPanel: TabSwitcherPanel {
+        if let panel = _tabSwitcherPanel { return panel }
+        let panel = TabSwitcherPanel()
+        panel.contentView = TabSwitcherView(switcher: tabSwitcher, favicons: app.favicons)
+        _tabSwitcherPanel = panel
+        return panel
+    }
+
+    private func ensureCommandBarPanel() {
+        guard _commandPanel == nil else { return }
+        let panel = CommandBarPanel()
+        let host = CommandBarView(controller: commandBar, favicons: app.favicons)
+        // An Incognito window's bar is dark on a light Mac or under View ▸ Appearance ▸ Light, as Arc's (#1702); a normal
+        // window's keeps no appearance of its own and follows the app (#187).
+        panel.appearance = IncognitoLook.commandBarDark(incognito: isIncognito).flatMap { NSAppearance(named: $0 ? .darkAqua : .aqua) }
+        panel.contentView = host
+        panel.delegate = self
+        _commandPanel = panel
+        _commandHost = host
+    }
     private var spaceEditor: NSWindow?
     private var importWindow: ImportWindowController?
     var scrollMonitor: Any?
@@ -53,6 +77,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The frames a Library settle has drawn so far.
     var librarySettleFrames = 0
     var librarySettleLink: CADisplayLink?
+    /// The window's notification observers, removed when it goes.
+    let observers = ObserverBag()
     /// Frames of the Library's slide on which the space pages' mask was still easing after the column (#717).
     var libraryMaskTrailFrames = 0
     /// Shows the lists' overlay knob again once a swipe's scroller flash has faded.
@@ -101,6 +127,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var commandBarEmptyPane: UUID?
     /// The home page (CraCore HomePage), made the first time a card shows it.
     lazy var homePage: HomePageView = makeHomePage()
+    /// True once `homePage` has been instantiated, so guards avoid triggering the lazy getter.
+    var hasHomePage = false
     /// Whether a card shows the home page now.
     var homeShown = false
     /// The New Tab ⌘T made for the home page, until it gets a page or closes.
@@ -115,11 +143,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var homeIntroSeen: Set<String> = []
     /// Set while the home page's own box or a key opens its search (not ⌘T).
     var homeSearchFromPage = false
-    /// What a ⌘T with New tab opens ▸ Home Page still has to do once its New Tab's bar is open a turn later (⌥⌘G's
-    /// ChatGPT scope, cra://commandbar's query).
-    var afterHomeTabBar: (() -> Void)?
-    /// Set from openHomeTab until its New Tab's bar opens, the turn after: only then does what's asked of the bar wait.
-    var homeTabBarPending = false
     /// The home page just came in (Cra's first window, a window whose last tab closed): its search opens on the box, caret
     /// blinking, once the window is the one in use (startHomeSearch).
     var homeSearchWaits = false
@@ -179,6 +202,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var selectedTabID: UUID? { store.selectedTabID(window: windowID) }
     /// A sidebar tab or a link dragged over the panes (#419).
     private(set) lazy var splitDrop = PageSplitDrop(owner: self)
+    private(set) lazy var paneMoveDrag = PaneMoveDrag(owner: self)
     /// The sidebar holds the content area's edge on its side: shown and docked, not floating over the page.
     var sidebarDocked: Bool { sidebarVisible && !shell.floatingSidebar }
     /// How this window presents its sidebar now, from what it shows (CraCore SidebarPresentation).
@@ -353,6 +377,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         browsers.paneHost = { [weak self] id in self?.shell.card(for: id)?.webArea }
         browsers.pictureInPictureReturning = { [weak self] returning in self?.floatingSidebar?.liftOverPictureInPicture(returning) }
         browsers.windowCloses = { [weak self] in self.map { $0.isTornDown || $0.isPutAway } ?? true }
+        browsers.agentKeepsTabsBehind = { MCPServer.shared.keepsPagesTabBehind($0, onScreen: $1) }
         // A drop on a page from another app leaves Cra behind (#1332).
         browsers.pageViewShown = { container in
             guard !PageDropActivation.patched, let page = EmbeddedPages.webContentsView(in: container) else { return }
@@ -395,14 +420,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         }
 
-        commandPanel = CommandBarPanel()
-        commandHost = CommandBarView(controller: commandBar, favicons: app.favicons)
-        // An Incognito window's bar is dark on a light Mac or under View ▸ Appearance ▸ Light, as Arc's (#1702); a normal
-        // window's keeps no appearance of its own and follows the app (#187).
-        commandPanel.appearance = IncognitoLook.commandBarDark(incognito: isIncognito).flatMap { NSAppearance(named: $0 ? .darkAqua : .aqua) }
-        commandPanel.contentView = commandHost
-        commandPanel.delegate = self
-        tabSwitcherPanel.contentView = TabSwitcherView(switcher: tabSwitcher, favicons: app.favicons)
+        // Made once the window is up, so the first ⌘T doesn't wait for it.
+        DispatchQueue.main.async { [weak self] in self?.ensureCommandBarPanel() }
         tabSwitcher.onShow = { [weak self] in self?.showTabSwitcherPanel() }
         tabSwitcher.onHide = { [weak self] in self?.hideTabSwitcherPanel() }
         tabSwitcher.onCommit = { [weak self] id in
@@ -465,7 +484,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if hiddenByResize, !UserDefaults.standard.bool(forKey: Self.hiddenSidebarByDragKey) {
                 UserDefaults.standard.set(true, forKey: Self.hiddenSidebarByDragKey)
                 let keys = KeyBindingRegistry.shared.action("toggleSidebar")?.primary?.display ?? "⌘S"
-                showToast(L10n.tr("You can use"), keyCap: (keys, "to easily show and hide your Sidebar!"))
+                showToast(L10n.tr("You can use"), keyCap: (keys, L10n.tr("to easily show and hide your Sidebar!")))
             }
             hiddenByResize = false
             store.prefs.sidebarWidth = Double(shell.sidebarWidth)
@@ -520,11 +539,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         shell.onAnimatePaneFrames = { [weak self] frames, d, timing in self?.animatePageWindows(to: frames, duration: d, timing: timing) }
         // A Peek keeps to the page area while the sidebar slides in or out under it (#402).
         shell.onSidebarSlideFrame = { [weak self] in self?.peeks.filter { !$0.isParked }.forEach { $0.repositionPeek() } }
-        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        observers.observe(NSApplication.didBecomeActiveNotification) { [weak self] _ in
             MainActor.assumeIsolated { self?.commandBarCraCameBack() }
             Task { @MainActor in self?.refreshMaterialActive(); self?.sidebarUI.appActive = true }
         }
-        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        observers.observe(NSApplication.didResignActiveNotification) { [weak self] _ in
             MainActor.assumeIsolated { self?.commandBarCraLeft() }
             Task { @MainActor in
                 self?.refreshMaterialActive()
@@ -544,7 +563,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // However the window is ordered (in front, out, put away, AppleScript's visible), its drawn shadow goes with it,
         // as it is no longer attached to it (#1693).
         (window as? CraWindow)?.onOrdered = { [weak self] in self?.drawnShadow?.place() }
-        NotificationCenter.default.addObserver(forName: DownloadHistory.hidRow, object: nil, queue: .main) { [weak self] note in
+        observers.observe(DownloadHistory.hidRow) { [weak self] note in
             guard let row = note.object as? DownloadHistory.Listed else { return }
             MainActor.assumeIsolated { self?.takeBinIfHidden(row) }
         }
@@ -552,7 +571,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didBecomeMainNotification,
                      NSWindow.didResignMainNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
                      ExtensionPopupWindow.shownChanged] {
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            observers.observe(name) { [weak self] _ in
                 MainActor.assumeIsolated { self?.refreshMaterialActive() }
             }
         }
@@ -830,17 +849,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The space the Site Control Center was opened in.
     var siteControlCenterSpaceID: UUID?
 
-    var zapTimer: Timer?
-
-    weak var zapBrowser: CraBrowser?
-
+    /// The card with Zap's shelf under it.
     weak var zapCard: PaneCardView?
 
-    var pickTimer: Timer?
-
-    weak var pickBrowser: CraBrowser?
-
-    var pickAnswer: BoostPicker.Action?
+    lazy var boostTools = makeBoostTools()
 
     // MARK: Wiring
 
@@ -952,6 +964,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         sidebarActions.showLibrary = { [weak self] page in self?.showLibrary(page) }
         sidebarActions.closeLibrary = { [weak self] in self?.leaveLibrary() }
+        sidebarActions.openBoost = { [weak self] boost in self?.openBoostInPeek(boost) }
         sidebarActions.shareCra = { [weak self] in self?.showShareCra() }
         // Library ▸ Archived Tabs' Restore (the row and its menu): Arc 1.176 leaves the Library up, and its toast says
         // where the tab went and shows it when clicked.
@@ -1007,7 +1020,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.separatePane = { [weak self] id in self?.separatePane(id) }
         sidebarActions.applySplitLayout = { [weak self] preset, id in self?.applySplitLayout(preset, main: id) }
         sidebarActions.swapPanes = { [weak self] a, b in self?.swapSplitPanes(a, b) }
-        sidebarActions.movePane = { [weak self] id, point in self?.movePane(id, toScreen: point) }
+        sidebarActions.movePane = { [weak self] id, point in self?.paneMoveDrag.move(id, toScreen: point) }
+        sidebarActions.beginPaneMove = { [weak self] in self?.paneMoveDrag.begin() }
+        sidebarActions.endPaneMove = { [weak self] in self?.paneMoveDrag.end() }
         sidebarActions.refreshIgnoresCache = { [weak self] in
             guard let self, let url = self.selectedTabID.flatMap({ self.store.item($0)?.tab?.url }) else { return false }
             return self.store.settings.refreshesIgnoringCache(url: url)
@@ -1090,6 +1105,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // Arc's titled window, or a popover on the button (Settings ▸ Extensions ▸ Popups, #1379), read as each opens.
         ExtensionPopupWindow.style = { [weak app] in
             ExtensionPopupStyle(attachedToIcon: app?.store.settings.extensionPopupsAttachedToIcon == true)
+        }
+        ExtensionPopupWindow.onDismiss = { [weak app] host, cause in
+            app?.extensionPopupDismissed(over: host, cause: cause)
         }
         ExtensionActions.shared.watchPopups { [weak app] id in
             // The window in use is Cra's main window or one of its children at any depth: a popup Chrome opens
@@ -1440,16 +1458,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         CraLog.note("swap panes: \(store.item(a)?.displayTitle ?? "?") <> \(store.item(b)?.displayTitle ?? "?")")
     }
 
-    /// A pane dragged by its bar to `point` (screen): over another pane, the two trade places (#1417). The dragged pane
-    /// lands under the pointer, so it stays put until the pointer crosses into another pane.
-    func movePane(_ id: UUID, toScreen point: NSPoint) {
-        guard let window, let shell else { return }
-        let local = shell.contentContainer.convert(window.convertPoint(fromScreen: point), from: nil)
-        let frames = shell.paneCards.reduce(into: [UUID: CGRect]()) { $0[$1.tabID] = $1.frame }
-        guard let target = SplitPaneSwap.dropTarget(at: local, dragged: id, frames: frames), target != ShellView.noTabID else { return }
-        swapSplitPanes(id, target)
-    }
-
     /// Arc's View ▸ Expand Current Split: the pane takes the window and the other panes keep the
     /// minimum width, stored as the split's width factors like a divider drag (SplitPaneLayout.expanding).
     /// Arc lays it out in one frame; a double-click on a divider or a drag brings the panes back.
@@ -1731,32 +1739,32 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     /// Arc's download animation: the file drops onto the Library button and a download
-    /// glyph is thrown at it from the pointer (DownloadFlight). Measured on Arc 1.170: the
-    /// file stays 30 s after the glyph lands, then fades out over 0.15 s.
+    /// glyph is thrown at it from the pointer (DownloadFlight), unless an address started it. The file
+    /// stays 30 s from the start, then turns into the Library glyph (DownloadTuck, #1747).
     private func showDownloadInSidebar(_ download: CraDownloadInfo, name: String) {
         let type = UTType(filenameExtension: (name as NSString).pathExtension) ?? .data
         sidebarUI.recentDownload = RecentDownload(id: download.identifier, path: download.fullPath,
                                                   image: NSWorkspace.shared.icon(for: type))
-        var flight: TimeInterval = 0
         let anchor = sidebarUI.libraryAnchor, host = anchor?.window
         let onSpace = window?.isOnActiveSpace == true && !debugOffActiveSpace
         let shown = host?.isVisible == true && anchor?.isHiddenOrHasHiddenAncestor == false
+        let byAddress = browsers.takeDownloadOpenedByAddress()
         // Never at a window on a Space that isn't in front: the flight's panel brought it into view (#1459).
         if let window, let anchor, let host,
-           DownloadBin.flies(windowVisible: window.isVisible, onActiveSpace: onSpace, libraryShown: shown) {
+           DownloadBin.flies(windowVisible: window.isVisible, onActiveSpace: onSpace, libraryShown: shown, openedByAddress: byAddress) {
             // Aim at the bin's centre (screen coordinates are y-up, the offset is SwiftUI's y-down).
             let glyph = host.convertToScreen(anchor.convert(anchor.bounds, to: nil))
             let bin = NSPoint(x: glyph.midX + LibraryButtonView.binOffset.width, y: glyph.midY - LibraryButtonView.binOffset.height)
-            flight = DownloadFlight.launch(over: window, from: NSEvent.mouseLocation, to: bin)
+            DownloadFlight.launch(over: window, from: NSEvent.mouseLocation, to: bin)
             CraLog.note("Download \(download.identifier) flight: thrown")
         } else {
-            CraLog.note("Download \(download.identifier) flight: none (visible=\(window?.isVisible == true ? 1 : 0) onSpace=\(onSpace ? 1 : 0) library=\(shown ? 1 : 0))")
+            CraLog.note("Download \(download.identifier) flight: none (visible=\(window?.isVisible == true ? 1 : 0) onSpace=\(onSpace ? 1 : 0) library=\(shown ? 1 : 0)\(byAddress ? " address=1" : ""))")
         }
         DownloadHistory.shared.cancelBin(window: windowID)
-        putAwayBin(download.identifier, after: flight + 30)
+        putAwayBin(download.identifier, after: DownloadTuck.after)
     }
 
-    /// The bin leaves 30 s after it lands, but not while a download runs: its badge is how a
+    /// The bin leaves 30 s after its download starts, but not while a download runs: its badge is how a
     /// running download shows without hovering (#272). It goes 30 s after the last one ends, or
     /// once the ones left have stopped receiving (DownloadList.holdsBin, #491).
     private func putAwayBin(_ id: UInt32, after delay: TimeInterval) {
@@ -2184,6 +2192,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// For scenarios (#1917): the import window, and its browser step's cards in order.
     var debugImportWindow: NSWindow? { importWindow?.window }
     func debugImportList() -> String { importWindow?.debugShowSources() ?? "no import window" }
+    func debugImportPreview(_ action: String) -> String { importWindow?.debugPreview(action) ?? "no import window" }
+    func debugImportPrivacy() -> String { importWindow?.debugShowPrivacy() ?? "no import window" }
     func debugImportDefaultBrowserStep(_ action: String) -> String { importWindow?.debugDefaultBrowserStep(action) ?? "no import window" }
 
     /// The first launch's intro over the onboarding cover, while it plays (#1877).

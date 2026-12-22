@@ -30,6 +30,13 @@ public enum SpacePagerWindow {
         return clampedLo...max(clampedLo, clampedHi)
     }
 
+    /// Whether a column gets a layout of its own now, which also brings its list up to date. One that only moved along
+    /// the strip doesn't: its list has to catch up at once instead, or it would stay stale until something resized it.
+    public static func laysOut(fresh: Bool, visible: Bool, from old: CGRect, to new: CGRect) -> Bool {
+        guard new.width > 0, new.height > 0 else { return false }
+        return fresh || (visible && old.size != new.size)
+    }
+
     /// Valid page indices crossed when moving from `fromPage` to `toIndex`.
     public static func crossedRange(count: Int, fromPage: CGFloat, toIndex: Int) -> ClosedRange<Int>? {
         guard count > 0 else { return nil }

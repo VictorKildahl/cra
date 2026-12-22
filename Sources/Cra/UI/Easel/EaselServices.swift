@@ -110,8 +110,8 @@ extension EaselCanvasView {
     }
 
     /// cra://debug?easelCanvas=<x>,<y> (or "-" to stay): the view scrolled a view at a time, as a scroll
-    /// does, until the canvas point x,y is its top left; then the zoom, the view, the canvas and whether
-    /// a whole view's room lies past the view on every side, logged (#580).
+    /// does, until the canvas point x,y is its top left or the canvas ends; then the zoom, the view, the canvas and whether
+    /// a whole view's room lies past the view down and to the right (#580, #2308), logged.
     func debugCanvas(_ target: String) {
         let sheet = sheetView
         guard let scroll = sheet.enclosingScrollView else { CraLog.note("easel canvas: none"); return }
@@ -122,15 +122,45 @@ extension EaselCanvasView {
                 let dx = max(-v.width, min(v.width, parts[0] - v.minX)), dy = max(-v.height, min(v.height, parts[1] - v.minY))
                 if abs(dx) < 0.5, abs(dy) < 0.5 { break }
                 let o = sheet.bounds.origin
-                scroll.contentView.scroll(to: NSPoint(x: v.minX + dx - o.x, y: v.minY + dy - o.y))
+                // `scroll(to:)` goes past the canvas's edge, where a trackpad's scroll stops: stop there too.
+                var to = scroll.contentView.bounds
+                to.origin = NSPoint(x: v.minX + dx - o.x, y: v.minY + dy - o.y)
+                to = scroll.contentView.constrainBoundsRect(to)
+                scroll.contentView.scroll(to: to.origin)
                 scroll.reflectScrolledClipView(scroll.contentView)
+                if sheet.visibleRect.origin == v.origin { break }
             }
         }
-        let v = sheet.visibleRect, e = sheet.bounds
-        let room = e.minX <= v.minX - v.width + 0.5 && e.minY <= v.minY - v.height + 0.5
-            && e.maxX >= v.maxX + v.width - 0.5 && e.maxY >= v.maxY + v.height - 0.5
+        let v = scroll.documentVisibleRect, e = sheet.bounds
+        let room = e.maxX >= v.maxX + v.width - 0.5 && e.maxY >= v.maxY + v.height - 0.5
         func r(_ r: NSRect) -> String { [r.minX, r.minY, r.width, r.height].map { String(Int($0.rounded())) }.joined(separator: ",") }
         CraLog.note("easel canvas: zoom=\(String(format: "%.2f", scroll.magnification)) view=\(r(v)) extent=\(r(e)) room=\(room ? "yes" : "no")")
+    }
+
+    /// cra://debug?easelPinch=<step>,<step>…: a trackpad pinch where the mouse is, each step AppKit's share of
+    /// the zoom (-0.1 is a tenth smaller), then the zoom and how far the page's middle is from the view's, in
+    /// points on screen, logged once the pinch has settled (#2307).
+    func debugPinch(_ steps: String) {
+        let sheet = sheetView
+        guard let scroll = sheet.enclosingScrollView else { CraLog.note("easel pinch: none"); return }
+        /// A gesture event of the zoom kind (110 = 8): 113 is the step, 132 the phase (1 began, 2 changed, 4 ended).
+        func pinch(_ step: Double, phase: Int64) {
+            guard let event = CGEvent(source: nil), let type = CGEventType(rawValue: 29), let kind = CGEventField(rawValue: 110),
+                  let zoom = CGEventField(rawValue: 113), let stage = CGEventField(rawValue: 132) else { return }
+            event.type = type
+            event.setIntegerValueField(kind, value: 8)
+            event.setDoubleValueField(zoom, value: step)
+            event.setIntegerValueField(stage, value: phase)
+            if let e = NSEvent(cgEvent: event), e.type == .magnify { scroll.magnify(with: e) }
+        }
+        pinch(0, phase: 1)
+        for step in steps.split(separator: ",").compactMap({ Double($0) }) { pinch(step, phase: 2) }
+        pinch(0, phase: 4)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            guard let home = sheet.home else { return }
+            let off = (home.midX - sheet.visibleRect.midX) * scroll.magnification
+            CraLog.note("easel pinch: zoom=\(String(format: "%.2f", scroll.magnification)) off=\(abs(Int(off.rounded())))")
+        }
     }
 
     /// cra://debug?easelPick=<n>: what a picked item shows: the colour picker and its colour, and the menu's rows.

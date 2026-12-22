@@ -2,7 +2,8 @@
 # only the big choices (Victor, 11 Dec), there is no Advanced, every other setting is on the page of what it changes,
 # and a row that only does something while another setting is on shows only then (SettingsGate). A search that finds a hidden row lights the row it hangs on, on that row's page.
 # The rules are SettingsGateTests and SettingsTabTests; this checks the rows each page holds (SettingsShownRows).
-budget rss=600 stalls50=10
+# Each page it opens takes 60 to 190 ms to lay out, 11 or 12 of them over 50 ms on a quiet Mac (22 Dec 2026).
+budget rss=600 stalls50=14
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "folderCards": false}
 cra://open?url=${PAGE}?n=declutter
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)

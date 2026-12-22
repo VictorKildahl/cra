@@ -84,4 +84,20 @@ struct WebStoreInstallsTests {
         let forgotAgain = refused.forget(folder: id)
         #expect(!forgotAgain)
     }
+
+    /// The engine gives the same answer for a dead connection as for the store's no, so one launch without a network
+    /// left an import its folder's copy for good, and such a copy loses its registered scripts at every launch
+    /// (GitHub #2402). A new Cra asks once more; the same Cra still doesn't (#491), and a file from before says no version.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2402"))
+    func aNewCraAsksTheStoreOnceMore() throws {
+        let before = try JSONDecoder().decode(WebStoreRefusals.self, from: Data(#"{"Default":["\#(id)"]}"#.utf8))
+        #expect(before.isRefused(folder: id, inProfile: "Default"))
+        var now = before.asked(by: "1.0.4")
+        #expect(!now.isRefused(folder: id, inProfile: "Default"), "an older file is asked about once more")
+        now.refuse(folder: id, inProfile: "Default")
+        let saved = try JSONDecoder().decode(WebStoreRefusals.self, from: JSONEncoder().encode(now))
+        #expect(saved == now && Array(saved.profiles.keys) == ["Default"])
+        #expect(saved.asked(by: "1.0.4").isRefused(folder: id, inProfile: "Default"), "the same Cra doesn't ask again")
+        #expect(!saved.asked(by: "1.0.5").isRefused(folder: id, inProfile: "Default"))
+    }
 }

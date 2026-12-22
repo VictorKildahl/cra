@@ -2,8 +2,8 @@ import Foundation
 
 /// The main thread's call tree from `/usr/bin/sample`, cut to what a hang report needs: frames
 /// that took at least `minShare` of the thread's samples, each as `<count> <function> [<image>]`
-/// indented by depth. No addresses, offsets or paths (the binary list at the end names the
-/// home folder), so the result can go in a public issue.
+/// indented by depth. No addresses or paths (the binary list at the end names the home
+/// folder), and an offset in its image only for a frame without a name, so the result can go in a public issue.
 public enum PerfSampleStack {
     public static func mainThread(from text: String, minShare: Double = 0.05, limit: Int = 40) -> [String] {
         var lines: [String] = []
@@ -41,8 +41,13 @@ public enum PerfSampleStack {
     private static func symbol(_ rest: Substring) -> String {
         let s = rest.trimmingCharacters(in: .whitespaces)
         guard let open = s.range(of: "  (in ") else { return String(s.prefix(160)) }
-        let name = s[..<open.lowerBound]
+        var name = String(s[..<open.lowerBound])
         let image = s[open.upperBound...].prefix { $0 != ")" }
+        // `???  (in Cra)  load address 0x102664000 + 0x41c  [0x10266441c]`: a release's own frames have no names (its
+        // symbols are in its dSYMs). The offset is the same on every Mac, and `atos -offset` names the function from it.
+        if name == "???", let plus = s.range(of: " + 0x", range: open.upperBound..<s.endIndex) {
+            name = "\(image)+0x\(s[plus.upperBound...].prefix { $0.isHexDigit })"
+        }
         return String("\(name) [\(image)]".prefix(160))
     }
 }

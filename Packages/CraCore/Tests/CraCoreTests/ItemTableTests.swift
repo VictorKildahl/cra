@@ -25,6 +25,29 @@ struct ItemTableTests {
         #expect(fired.value)
     }
 
+    /// A session's closed tabs each left their counter behind.
+    @Test func aRemovedItemsCounterGoesWithIt() {
+        let table = ItemTable()
+        for i in 0..<50 {
+            let tab = SidebarItem.tab("https://\(i).test", parent: nil)
+            table[tab.id] = tab
+            _ = table[tab.id]
+            let fired = Fired()
+            _ = withObservationTracking { table[tab.id] } onChange: { fired.value = true }
+            table[tab.id] = nil
+            #expect(fired.value, "its readers are told")
+        }
+        #expect(table.signalCount == 0)
+        // One brought back (⇧⌘T) is followed again.
+        let back = SidebarItem.tab("https://back.test", parent: nil)
+        table[back.id] = back
+        table[back.id] = nil
+        let fired = Fired()
+        _ = withObservationTracking { table[back.id] } onChange: { fired.value = true }
+        table[back.id] = back
+        #expect(fired.value)
+    }
+
     /// Sync encodes the sidebar again only when this count moved (#615): every write that changes an
     /// item moves it, a write of the same value doesn't, and reading it is observed by nothing.
     @Test(.bug("https://github.com/crabrowser/cra/issues/615"))

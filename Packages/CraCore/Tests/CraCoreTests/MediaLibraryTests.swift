@@ -91,6 +91,34 @@ struct MediaLibraryTests {
         #expect(scans.files(for: "one") == nil && scans.ask("cat", for: "two") == "cat")
     }
 
+    /// A picture exported while the page is open joins it: a change in the folders reads each page's own search again,
+    /// once however many changes come while a walk runs, and that walk's own request too, which may have passed the new
+    /// file already (X DM, 22 Dec 2026).
+    @Test func aChangeInTheFoldersReadsThemAgain() {
+        var scans = MediaLibrary.Scans<String, String>()
+        #expect(scans.foldersChanged() == nil)
+        let before = [Self.file("/d/old.png", 5)], after = [Self.file("/d/new.png", 1)] + before
+        #expect(scans.ask("", for: "one") == "")
+        #expect(scans.finished(before) == (true, nil))
+        #expect(scans.foldersChanged() == "")
+        // Two more changes while it reads: one more walk.
+        #expect(scans.foldersChanged() == nil && scans.foldersChanged() == nil)
+        #expect(scans.finished(before) == (false, ""))
+        #expect(scans.finished(after) == (true, nil))
+        #expect(scans.files(for: "one") == after)
+    }
+
+    /// Off Media, a page reads and watches nothing, and shows what it had when it comes back.
+    @Test func aPageOffMediaRests() {
+        var scans = MediaLibrary.Scans<String, String>()
+        let files = [Self.file("/d/a.png", 1)]
+        _ = scans.ask("a", for: "one")
+        _ = scans.finished(files)
+        #expect(scans.requests == ["a"])
+        scans.rest("one")
+        #expect(scans.requests.isEmpty && scans.foldersChanged() == nil && scans.files(for: "one") == files)
+    }
+
     @Test func twoToARow() {
         let files = (0..<5).map { Self.file("/d/\($0).png", Double($0)) }
         #expect(MediaLibrary.rows(files).map(\.count) == [2, 2, 1])
