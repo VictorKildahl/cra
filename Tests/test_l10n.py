@@ -192,5 +192,19 @@ class Check(unittest.TestCase):
         self.assertIn("not android", out)
 
 
+class LeftInEnglish(unittest.TestCase):
+    """Texts yyamandevrim found in Settings that no language could translate (PR #2444)."""
+
+    def test_the_app_icons_detail_line_is_translated(self):
+        self.assertIn("%@ mark on %@", l10n.keys())
+        source = (ROOT / "Sources/Cra/UI/Settings/AppIconPicker.swift").read_text(encoding="utf-8")
+        self.assertIn('L10n.tr("Ready-made")', source)
+
+    def test_profile_names_are_joined_in_one_place_with_a_translated_and(self):
+        for path in sorted((ROOT / "Sources/Cra/UI/Settings").glob("*.swift")):
+            self.assertNotIn('+ " and " +', path.read_text(encoding="utf-8"), path.name)
+        self.assertIn("%@ and %@", l10n.keys())
+
+
 if __name__ == "__main__":
     unittest.main()
