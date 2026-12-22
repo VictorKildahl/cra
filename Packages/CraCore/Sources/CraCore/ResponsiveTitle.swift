@@ -18,9 +18,14 @@ public enum ResponsiveTitle {
     /// answer came too late to use: 60 changes gave 60 questions. Three seconds is three such beats, and a page that
     /// has stopped is shortened long before a reader looks at the row.
     public static let settle = 3.0
-    /// A title that changed this many times, each sooner than `settle` after the one before, keeps the page's own
-    /// title: it never rests, so a shorter title would be out of date as soon as it came.
+    /// A title that changed this many times, each within `restlessGap` of the one before, keeps the page's own title:
+    /// it never rests, so a shorter title would be out of date as soon as it came.
     public static let restlessChanges = 3
+    /// Two title changes this far apart, or less, are beats of one page that keeps changing its title. The count was
+    /// `settle` wide and started again at the first change that came later, so a page that wrote a new title every 4 to
+    /// 10 seconds — a video's clock, a build's status, a count of messages — never reached `restlessChanges` and asked
+    /// for every title it wrote. A longer gap is a rest: the count starts again there.
+    public static let restlessGap = 10.0
     /// The answers kept at most, the oldest out first. A Mac shows about 200 rows over its spaces, and a row asks for
     /// one or two width classes, so the limit holds a full sidebar twice over; each answer is two short titles.
     public static let answerLimit = 400
@@ -107,8 +112,12 @@ public enum ResponsiveTitle {
 /// A title that changed is asked for only once it has been `ResponsiveTitle.settle` seconds still, and the row keeps
 /// the short title it shows until then: a page that writes a timer or an unread count into its title asked a question
 /// on every change, and the row went back to the long title while it waited. A title that keeps changing
-/// (`ResponsiveTitle.restlessChanges` changes, each sooner than `settle` after the one before) stays on the page's own
-/// title, which the label cuts.
+/// (`ResponsiveTitle.restlessChanges` changes, each within `ResponsiveTitle.restlessGap` of the one before) stays on
+/// the page's own title, which the label cuts.
+///
+/// That wait is a page's own. A row that goes to another page shows the new page's title at once: `show` takes the page
+/// the row holds, and a page that is not the one before drops everything the row kept, so a click on a link never
+/// leaves the title of the page the reader left on the row.
 ///
 /// While a drag of the sidebar's edge or a live resize of a window runs (`resizeBegan` to `resizeEnded`), the rows of
 /// that window don't change and nothing is asked for them: the label cuts what they show. Another window's rows go on
@@ -158,14 +167,17 @@ public struct ResponsiveTitleBoard<Row: Hashable> {
 
     private struct RowState {
         var title: String
+        /// The page the row's tab shows now (its address, or whatever names one load): another page's short title is
+        /// never this page's.
+        var page: String
         var width: Double
         /// What the row shows: its page title (cut by the label when it doesn't fit) or a short title.
         var shown: String
         /// The question the shown short title answers (its page title and width class); nil: `shown` is a page title.
         var shownFor: Key?
-        /// When the title it shows now counts as still, from the change that brought it; nil: it never changed.
-        var stillAt: Double?
-        /// The title changes so far, each sooner than `ResponsiveTitle.settle` after the one before.
+        /// When the title it shows now last changed; nil: it never changed.
+        var changedAt: Double?
+        /// The title changes so far, each within `ResponsiveTitle.restlessGap` of the one before.
         var changes = 0
         /// The title keeps changing: the row shows the page's own title and asks nothing.
         var restless = false
@@ -214,18 +226,25 @@ public struct ResponsiveTitleBoard<Row: Hashable> {
         queue = []
     }
 
-    /// The text `row` shows now for `title` in `width` points. A row shown for the first time shows what it can at
-    /// once: that is not a change the model made. A row whose page changed its title keeps the short title it shows
-    /// until the new title is still; a row that shows a page title follows the new one at once. Else it keeps what it
-    /// shows, and the new title comes with its batch; a row in no batch whose title is known changes at once (a button
-    /// that came into the row, a double click on the sidebar's edge already ended as a resize).
-    public mutating func show(_ row: Row, title: String, width: Double, now: Double) -> String {
-        var r = rows[row] ?? RowState(title: title, width: width, shown: title)
-        if r.title != title {
-            // A change that comes before the title it replaces was still is one of a restless page's.
-            r.changes = r.stillAt.map { now < $0 } == true ? r.changes + 1 : 1
+    /// The text `row` shows now for `title` of `page` in `width` points. A row shown for the first time shows what it
+    /// can at once: that is not a change the model made. A row whose page changed its title keeps the short title it
+    /// shows until the new title is still; a row that shows a page title follows the new one at once. Else it keeps
+    /// what it shows, and the new title comes with its batch; a row in no batch whose title is known changes at once (a
+    /// button that came into the row, a double click on the sidebar's edge already ended as a resize).
+    ///
+    /// A row that goes to another page (a click on a link, or a row that took another tab) shows that page's own title
+    /// at once: the short title of the page the reader left is not this page's, and the new page's title beat is its
+    /// own.
+    public mutating func show(_ row: Row, title: String, page: String, width: Double, now: Double) -> String {
+        var r = rows[row] ?? RowState(title: title, page: page, width: width, shown: title)
+        if r.page != page {
+            r = RowState(title: title, page: page, width: width, shown: title)
+        } else if r.title != title {
+            // A change within ResponsiveTitle.restlessGap of the one before is another beat of a page that keeps
+            // changing its title; a longer gap is a rest, and the count starts again.
+            r.changes = r.changedAt.map { now - $0 <= ResponsiveTitle.restlessGap } == true ? r.changes + 1 : 1
             r.restless = r.changes >= ResponsiveTitle.restlessChanges
-            r.stillAt = now + ResponsiveTitle.settle
+            r.changedAt = now
             r.title = title
             r.waits = nil
             if r.shownFor == nil || r.restless {
@@ -395,7 +414,9 @@ public struct ResponsiveTitleBoard<Row: Hashable> {
         let characters = ResponsiveTitle.characters(of: r.title, fitting: Double(key.widthClass) * ResponsiveTitle.classWidth,
                                                      measure: measure)
         if unavailable || characters < ResponsiveTitle.fewestCharacters { return .text(r.title, writtenFor: nil) }
-        if let still = r.stillAt, now < still { return .hold(until: still) }
+        if let changed = r.changedAt, now < changed + ResponsiveTitle.settle {
+            return .hold(until: changed + ResponsiveTitle.settle)
+        }
         return .ask(Question(key: key, characters: characters))
     }
 }

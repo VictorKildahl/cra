@@ -38,3 +38,13 @@ cra://debug?sidebarEdge=drag&to=260&seconds=2
 expect-log sidebar edge drag: 400 → 260 pt
 until-log cra://debug?responsiveTitles=back responsive titles back: changes=[1-9][0-9]* most=1 releases=1 duringResize=0 waiting=0 resizing=0 shortest=[2-9]
 reject-log responsive titles .*shortest=1
+
+# A row under the pointer follows a resize: it took its width from the width it had when the pointer came onto it, so a
+# drag left its title written for the width before (Tofu-Water-Drinker, review of #2354). hover with rest=1 puts the
+# pointer on the fourth row and keeps it there through the rebuilds of the drag, and responsiveTitleRow says what the
+# model was asked for: hovered=1 so the row is still the one under the pointer, controls=0 because a read tab shows no
+# dot, badge or face at rest, and a width under the 164 pt sidebar. The width written for 260 pt is over 164.
+cra://debug?hover=TabRowView,3&rest=1
+until-log cra://debug?responsiveTitleRow=hovered&row=hovered responsive title row hovered: hovered=1 controls=0 width=[0-9]+ shown=
+cra://debug?sidebarEdge=drag&to=164&seconds=2
+until-log cra://debug?responsiveTitleRow=narrow&row=hovered responsive title row narrow: hovered=1 controls=0 width=([0-9]{1,2}|1[0-5][0-9]|16[0-3]) shown=

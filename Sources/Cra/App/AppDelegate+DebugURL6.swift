@@ -1161,6 +1161,13 @@ extension AppDelegate {
             if label == "mark" { ResponsiveTitles.shared.debugMark() }
             return true
         }
+        // responsiveTitleRow=<label>&row=<part of the tab's address>|hovered: "responsive title row <label>: hovered=0|1
+        // controls=<n> width=<pt> shown='<what the row shows>'", one row's responsive title (TabRowView). A row under
+        // the pointer takes its width from its own bounds, so a drag of the edge changes it too.
+        if let label = dict["responsiveTitleRow"], let part = dict["row"] {
+            CraLog.note(main.responsiveTitleRowReadout(label, row: part))
+            return true
+        }
         // edgeDrag=next|previous[&hold=<seconds>]: a row's drag held just past the sidebar's right or
         // left edge, which pages to the space on that side every SidebarEdgeDrag.delay (#499).
         if let edge = dict["edgeDrag"] {

@@ -856,7 +856,8 @@ final class SpaceListView: NSView, NSDraggingSource {
                                                   awake: awake.contains(item.id), selected: selected),
                     containerColor: store.container(ofItem: item.id)?.color.hex,
                     responsiveTitle: ResponsiveTitle.rewrites(switchOn: responsiveSwitch, modelAvailable: responsiveModel,
-                                                              customTitle: item.title != nil, editing: renaming == item.id)))
+                                                              customTitle: item.title != nil, editing: renaming == item.id),
+                    page: tab.url))
             case .split:
                 let children = store.children(of: item.id).filter(\.isTab)
                 let cells = children.map { c -> SplitRowModel.Cell in
@@ -1228,6 +1229,9 @@ final class SpaceListView: NSView, NSDraggingSource {
     private func retire(_ v: SidebarRowView) {
         if hovered === v { hovered = nil }
         TabHoverCardController.shared.cancel(v)
+        // Its responsive title goes with it: the key there is the view's address, so a row made where this one stood
+        // would take over its short title (ResponsiveTitles).
+        ResponsiveTitles.shared.forget(v)
         v.removeFromSuperview()
     }
 

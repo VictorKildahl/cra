@@ -24,8 +24,9 @@ final class ResponsiveTitles {
     private var pumping = false
     /// When a run waits for a title that changed to be still (ResponsiveTitleBoard's `.sleep`).
     private var wakeAt: Double?
-    /// What each row showed last, for cra://debug?responsiveTitles, and what the rows did since its last mark.
-    private var shown: [ObjectIdentifier: (title: String, text: String)] = [:]
+    /// What each row showed last and the width it was measured for, for cra://debug?responsiveTitles and
+    /// ?responsiveTitleRow, and what the rows did since its last mark.
+    private var shown: [ObjectIdentifier: (title: String, text: String, width: Double)] = [:]
     private var changes: [ObjectIdentifier: Int] = [:]
     private var releases = 0
     private var changedDuringResize = 0
@@ -47,8 +48,10 @@ final class ResponsiveTitles {
     /// A clock that only goes forward, for the wait a changed title keeps (ResponsiveTitleBoard).
     private static var now: Double { ProcessInfo.processInfo.systemUptime }
 
-    /// What `row` shows for `title` in `width` points of `font`. `apply` sets the row's title when it changes later.
-    func title(for title: String, width: CGFloat, font: NSFont, row: AnyObject, apply: @escaping (String) -> Void) -> String {
+    /// What `row` shows for `title` of `page` in `width` points of `font`. `apply` sets the row's title when it changes
+    /// later.
+    func title(for title: String, page: String, width: CGFloat, font: NSFont, row: AnyObject,
+               apply: @escaping (String) -> Void) -> String {
         if self.font != font {
             // Settings ▸ Tabs ▸ Text size: every row is rebuilt with the new font, and an answer for the old one may
             // not fit (ResponsiveTitle.Key holds no font).
@@ -57,17 +60,23 @@ final class ResponsiveTitles {
         }
         let id = ObjectIdentifier(row)
         entries[id] = Entry(row: row, apply: apply)
-        let text = board.show(id, title: title, width: Double(width), now: Self.now)
-        if note(id, title: title, text: text) { releases += 1 }
+        let text = board.show(id, title: title, page: page, width: Double(width), now: Self.now)
+        if note(id, title: title, text: text, width: Double(width)) { releases += 1 }
         pump()
         return text
     }
 
-    /// A row that goes away or gets a name of its own.
-    func forget(_ row: AnyObject) {
-        let id = ObjectIdentifier(row)
+    /// A row that goes away or gets a name of its own. A row view is kept and used again, and its key is its address,
+    /// so a row that is let go takes its state with it: else a row made where it stood would show its short title.
+    func forget(_ row: AnyObject) { drop(ObjectIdentifier(row)) }
+
+    /// cra://debug?responsiveTitleRow: the width the row was last measured for (TabRowView.responsiveTitleReadout).
+    func measuredWidth(of row: AnyObject) -> Double? { shown[ObjectIdentifier(row)]?.width }
+
+    private func drop(_ id: ObjectIdentifier) {
         entries[id] = nil
         shown[id] = nil
+        changes[id] = nil
         board.forget(id)
     }
 
@@ -83,8 +92,12 @@ final class ResponsiveTitles {
         }
     }
 
+    /// The resize ended. A window that closed while its own resize ran gives none (`onEnd` reads a window that is
+    /// already gone), and `resizing` would then hold for the rest of the launch: the resize that runs ends either way.
+    /// Another window's end, while this one's resize runs, changes nothing.
     func resizeEnded(_ window: NSWindow?) {
-        guard let window, resizingWindow === window else { return }
+        if let window, let open = resizingWindow, open !== window { return }
+        guard resizingWindow != nil || board.resizing else { return }
         resizingWindow = nil
         board.resizeEnded(now: Self.now)
         pump()
@@ -104,11 +117,7 @@ final class ResponsiveTitles {
     }
 
     private func run() {
-        for (id, entry) in entries where entry.row == nil {
-            entries[id] = nil
-            shown[id] = nil
-            board.forget(id)
-        }
+        for (id, entry) in entries where entry.row == nil { drop(id) }
         while true {
             switch board.step(now: Self.now) {
             case .wait:
@@ -127,7 +136,7 @@ final class ResponsiveTitles {
             case .change(let rows):
                 var changed = false
                 for (id, text) in rows {
-                    if let title = shown[id]?.title { changed = note(id, title: title, text: text) || changed }
+                    if let last = shown[id] { changed = note(id, title: last.title, text: text, width: last.width) || changed }
                     entries[id]?.apply(text)
                 }
                 if changed { releases += 1 }
@@ -162,8 +171,8 @@ final class ResponsiveTitles {
     }
 
     /// A row's text changed while its title stayed: one change for the readout.
-    private func note(_ id: ObjectIdentifier, title: String, text: String) -> Bool {
-        defer { shown[id] = (title, text) }
+    private func note(_ id: ObjectIdentifier, title: String, text: String, width: Double) -> Bool {
+        defer { shown[id] = (title, text, width) }
         guard let last = shown[id], last.title == title, last.text != text else { return false }
         changes[id, default: 0] += 1
         if board.resizing { changedDuringResize += 1 }
