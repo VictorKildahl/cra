@@ -533,6 +533,8 @@ public enum ArchiveReason: String, Codable {
 
 public struct ArchivedItem: Codable, Identifiable, Equatable {
     public var id: UUID { item.id }
+    /// The page a click on its row in the Library previews, as in Arc (#2320). nil: no page to show, so the click restores it.
+    public var previewURL: String? { item.tab.flatMap { $0.url.isEmpty || $0.url == "about:blank" ? nil : $0.url } }
     public var archivedAt: Date
     public var reason: ArchiveReason
     public var sourceSpaceID: UUID?

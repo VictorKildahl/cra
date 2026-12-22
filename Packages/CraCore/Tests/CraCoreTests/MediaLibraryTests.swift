@@ -153,4 +153,16 @@ struct MediaLibraryTests {
         #expect(!MediaLibrary.emptyState(scanned: [], query: "holiday").explains)
         #expect(MediaLibrary.emptyState(scanned: [], query: "  ").title == "Nothing here yet!")
     }
+
+    /// Arc's Show media lists Arc Captures between Screenshots and Downloads. A capture saved to the Library shows there
+    /// whatever was ticked before, and the other folders stay as they were.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2154"))
+    func aCaptureSavedToTheLibraryShowsInMedia() throws {
+        #expect(MediaLibrary.Folder.allCases.map(\.title) == ["Documents", "Desktop", "Screenshots", "Cra Captures", "Downloads"])
+        #expect(MediaLibrary.showingCaptures([.downloads]) == [.downloads, .captures])
+        #expect(MediaLibrary.showingCaptures([.captures, .desktop]) == [.captures, .desktop])
+        // A list saved before there were captures keeps what it had, until one is saved.
+        let old = try JSONDecoder().decode([MediaLibrary.Folder].self, from: Data(#"["documents","downloads"]"#.utf8))
+        #expect(old == [.documents, .downloads])
+    }
 }

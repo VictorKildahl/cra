@@ -1681,6 +1681,8 @@
 "Last fetch: Just now" = "上次擷取：剛剛";
 "Last fetch: %@ min ago" = "上次擷取：%@ 分鐘前";
 "Last fetch: %@ h ago" = "上次擷取：%@ 小時前";
+"Save to Library" = "儲存到資料庫";
+"Saved to Library" = "已儲存到資料庫";
 "Save..." = "儲存…";
 "Send via iMessage..." = "透過 iMessage 傳送…";
 "Retake" = "重新擷取";
@@ -1919,6 +1921,7 @@
 "Turn On Max" = "開啟 Max";
 "Documents" = "文件";
 "Desktop" = "桌面";
+"Cra Captures" = "Cra 截圖";
 "Screenshots" = "螢幕截圖";
 "Copy Video" = "拷貝影片";
 "Copy Image" = "拷貝影像";

@@ -125,6 +125,10 @@ extension MainWindowController {
             guard let self, let overlay else { return }
             self.captureAction(action, png, on: overlay, in: peek)
         }
+        // A capture saved to the Library, then drawn on: the one there is the one on screen.
+        overlay.onEdited = { [weak overlay] png in
+            if let file = overlay?.libraryFile { LibraryCaptures.replace(file, with: png) }
+        }
         captureOverlay = overlay
         if let lift { overlay.lift(lift) }
     }
@@ -139,11 +143,13 @@ extension MainWindowController {
     /// cra://debug?captureEditor= (#2154).
     func debugCaptureEditor(_ command: String) -> String { captureOverlay?.editor?.debug(command) ?? "closed" }
 
-    /// Copy, Save… and Send via iMessage… from the capture's menu (#2154): the capture and its menu stay up after them, as
+    /// Save to Library, Copy, Save… and Send via iMessage… from the capture's menu (#2154): the capture and its menu stay up after them, as
     /// in Arc, so a copy can be followed by a save. Save…'s sheet and Messages' window hold the keys meanwhile without
     /// ending the capture, and give them back to the menu when they go.
     func captureAction(_ action: CaptureOverlay.Action, _ png: Data, on overlay: CaptureOverlay, in peek: LittleWindowController?) {
         switch action {
+        case .library:
+            keepInLibrary(png, on: overlay, in: peek)
         case .copy:
             copyCaptureImage(png)
             showCaptureToast(L10n.tr("Screenshot Copied to Clipboard"), in: peek)
@@ -154,6 +160,20 @@ extension MainWindowController {
         case .edit, .retake, .newEasel, .sendToEasel:
             break
         }
+    }
+
+    /// Arc's Save to Library: the capture in Library ▸ Media, and out of it again when its row is clicked once more.
+    private func keepInLibrary(_ png: Data, on overlay: CaptureOverlay, in peek: LittleWindowController?) {
+        if let file = overlay.libraryFile {
+            guard LibraryCaptures.remove(file) else { return }
+            overlay.libraryFile = nil
+        } else if let file = LibraryCaptures.save(png) {
+            overlay.libraryFile = file
+        } else {
+            showCaptureToast(L10n.tr("Failed to Save Capture"), in: peek)
+            return
+        }
+        libraryCapturesChanged()
     }
 
     func hasCapture(in peek: LittleWindowController) -> Bool {
