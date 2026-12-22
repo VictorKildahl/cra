@@ -7,5 +7,5 @@
 #2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::menuTitleIfOfferedCombinesEligibilityAndLocalizedTitle  564ccd924d44
 #2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::menuTitleQuotesCollapsesWhitespaceAndNeverSplitsEmoji  17f18b5d0f46
 #2131  Packages/CraCore/Tests/CraCoreTests/SelectionTranslationTests.swift::targetLanguagePicksFirstUsablePreferredLanguage  842d7cb53dc2
-#2131  Tests/BrowserManagerLifecycleTests.swift::selectionTranslationCase  0b414e789533
-#2131  Tests/Scenarios/translate-selection.scenario  1aeb38ec1436
+#2131  Tests/BrowserManagerLifecycleTests.swift::selectionTranslationCase  22d540c92820
+#2131  Tests/Scenarios/translate-selection.scenario  86c8bf9586f5

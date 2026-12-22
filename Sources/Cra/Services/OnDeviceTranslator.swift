@@ -83,14 +83,25 @@ enum OnDeviceTranslator {
 
     /// Translates a selected string on the Mac via `TranslationSession` (macOS 15+, #2131),
     /// auto-detecting the source language and translating into the Mac's preferred language.
-    /// Nothing leaves the Mac. Returns nil on macOS 14 or when translation fails / is cancelled.
-    static func translateSelection(_ text: String, in view: NSView?, done: @escaping (String?) -> Void) {
-        if isFake { return done(text.uppercased()) }
-        guard #available(macOS 15.0, *), let view else { return done(nil) }
+    /// Nothing leaves the Mac. Returns a cancellation closure that tears down the host view early
+    /// if the popover closes while translation is in flight.
+    @discardableResult
+    static func translateSelection(_ text: String, in view: NSView?, done: @escaping (String?) -> Void) -> () -> Void {
+        if isFake {
+            done(text.uppercased())
+            return {}
+        }
+        guard #available(macOS 15.0, *), let view else {
+            done(nil)
+            return {}
+        }
         let target = SelectionTranslation.targetLanguage(preferredLanguages: Locale.preferredLanguages)
         var host: NSView?
+        var finished = false
         let finish: (String?) -> Void = { result in
             DispatchQueue.main.async {
+                guard !finished else { return }
+                finished = true
                 host?.removeFromSuperview()
                 host = nil
                 done(result)
@@ -110,6 +121,11 @@ enum OnDeviceTranslator {
         hosting.frame = NSRect(x: 0, y: 0, width: 1, height: 1)
         view.addSubview(hosting)
         host = hosting
+        return {
+            finished = true
+            host?.removeFromSuperview()
+            host = nil
+        }
     }
 }
 

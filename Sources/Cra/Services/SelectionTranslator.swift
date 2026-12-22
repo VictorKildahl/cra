@@ -26,6 +26,7 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
     private weak var contentView: SelectionTranslatePopoverView?
     private var scrollMonitor: Any?
     private var windowCloseObserver: NSObjectProtocol?
+    private var cancelTranslation: (() -> Void)?
     private var generation: UInt64 = 0
 
     /// Test seams: override translation, popover presentation, or pasteboard writes without a window
@@ -96,7 +97,7 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
         if let translateHandler {
             translateHandler(trimmed, view, finish)
         } else {
-            OnDeviceTranslator.translateSelection(trimmed, in: view, done: finish)
+            cancelTranslation = OnDeviceTranslator.translateSelection(trimmed, in: view, done: finish)
         }
         return true
     }
@@ -108,7 +109,8 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
         if let copyHandler {
             copyHandler(translated)
         } else {
-            let pb = NSPasteboard.general
+            let pb: NSPasteboard = ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"]
+                .flatMap { $0.isEmpty ? nil : NSPasteboard(name: .init($0)) } ?? .general
             pb.clearContents()
             pb.setString(translated, forType: .string)
         }
@@ -125,6 +127,8 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
     /// Closes any active selection translation popover and removes its monitors.
     func dismiss() {
         generation &+= 1
+        cancelTranslation?()
+        cancelTranslation = nil
         removeMonitors()
         let current = popover
         popover = nil
@@ -160,6 +164,8 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
     }
 
     func popoverDidClose(_ notification: Notification) {
+        cancelTranslation?()
+        cancelTranslation = nil
         removeMonitors()
         popover = nil
         contentView = nil

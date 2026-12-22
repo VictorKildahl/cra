@@ -3952,6 +3952,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browserDidClose(_ browser: CraBrowser) {
         closingBrowsers[ObjectIdentifier(browser)] = nil
+        SelectionTranslator.shared.dismiss(ifOwnedBy: browser.containerView)
         dropPermissions(.tabGone) { $0.browser === browser }
         MCPPage.removeBlocker(for: browser)
         guard let id = tabID(of: browser) else { return }

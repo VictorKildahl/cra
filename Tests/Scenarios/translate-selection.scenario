@@ -20,6 +20,8 @@ cra://debug?selectionTranslate=main
 expect-log selection translate main: open .* translated:BONJOUR LE MONDE
 cra://debug?selectionTranslate=copy
 expect-log selection translate copy: copied
+cra://debug?pasteboard=copied
+expect-log pasteboard copied: BONJOUR LE MONDE
 cra://debug?selectionTranslate=afterCopy
 expect-log selection translate afterCopy: closed
 
