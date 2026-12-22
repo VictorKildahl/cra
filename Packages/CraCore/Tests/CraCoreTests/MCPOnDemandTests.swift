@@ -92,34 +92,4 @@ struct MCPOnDemandTests {
         let allAllowed = Data(#"{"allowsScripts":true,"allowsHistory":true,"allowsRepl":true}"#.utf8)
         #expect(MCPOnDemand.disabledTools(settings: allAllowed).isEmpty)
     }
-
-    @Test func replToolModeCompactHandshakeAnsweredWithoutCra() throws {
-        let initCompact: [String: Any] = ["jsonrpc": "2.0", "id": 0, "method": "initialize", "params": [
-            "protocolVersion": "2025-11-25",
-            "capabilities": ["experimental": ["cra.toolMode": ["mode": "repl"]]],
-            "clientInfo": ["name": "claude-code", "version": "2.1.332"],
-        ]]
-
-        // When allowsRepl is enabled (browser_repl not disabled), cold-start answers compact handshake without Cra.
-        let enabledBridge = MCPOnDemand(disabledTools: ["history_search"])
-        let hello = try reply(enabledBridge.receive(line(initCompact)))
-        let exp = try #require(((hello["result"] as? [String: Any])?["capabilities"] as? [String: Any])?["experimental"] as? [String: Any])
-        #expect((exp["cra.toolMode"] as? [String: String]) == ["mode": "repl"])
-        #expect(enabledBridge.receive(line(initialized)) == .answered(nil))
-        let compactList = try reply(enabledBridge.receive(line(["jsonrpc": "2.0", "id": 2, "method": "tools/list"])))
-        let compactNames = ((compactList["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
-        #expect(compactNames == ["browser_repl"])
-        let call = line(["jsonrpc": "2.0", "id": "r1", "method": "tools/call", "params": ["name": "browser_repl", "arguments": ["code": "return 1;"]]])
-        #expect(enabledBridge.receive(call) == .needsCra(replay: [line(initCompact), line(initialized)], replayAnswers: ["0"]))
-
-        // When allowsRepl is off (default), cold-start does NOT advertise cra.toolMode and omits browser_repl from tools/list.
-        let disabledBridge = MCPOnDemand(disabledTools: MCPOnDemand.disabledTools(settings: nil))
-        let disabledHello = try reply(disabledBridge.receive(line(initCompact)))
-        #expect(((disabledHello["result"] as? [String: Any])?["capabilities"] as? [String: Any])?["experimental"] == nil)
-        #expect(disabledBridge.receive(line(initialized)) == .answered(nil))
-        let defaultList = try reply(disabledBridge.receive(line(["jsonrpc": "2.0", "id": 3, "method": "tools/list"])))
-        let defaultNames = ((defaultList["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
-        #expect(defaultNames.count == 37)
-        #expect(!defaultNames.contains("browser_repl"))
-    }
 }

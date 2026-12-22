@@ -639,7 +639,7 @@ def run_regressions(cra: CraInstance, base_url: str, station: StationState):
         checks.append(name)
         print(f"PASS {name}", flush=True)
 
-    # 1. Standard handshake vs Compact handshake (cra.toolMode: repl)
+    # 1. Standard handshake includes browser_repl when enabled
     client = cra.connect(name="repl-main")
     std_list_resp, std_wire_bytes = client.call_raw("tools/list")
     std_tools = std_list_resp["result"]["tools"]
@@ -649,21 +649,6 @@ def run_regressions(cra: CraInstance, base_url: str, station: StationState):
         len(std_tools) == 41 and "browser_repl" in std_names,
         {"count": len(std_tools), "wire_bytes": std_wire_bytes},
     )
-
-    compact_client = cra.connect(name="repl-compact", experimental={"cra.toolMode": {"mode": "repl"}})
-    compact_exp = compact_client.init_response["result"].get("capabilities", {}).get("experimental", {})
-    compact_list_resp, compact_wire_bytes = compact_client.call_raw("tools/list")
-    compact_tools = compact_list_resp["result"]["tools"]
-    compact_names = [t["name"] for t in compact_tools]
-    check(
-        "compact handshake negotiates cra.toolMode=repl and advertises only browser_repl",
-        compact_exp.get("cra.toolMode", {}).get("mode") == "repl"
-        and compact_names == ["browser_repl"]
-        and compact_wire_bytes < std_wire_bytes // 10,
-        {"exp": compact_exp, "names": compact_names, "compact_bytes": compact_wire_bytes, "std_bytes": std_wire_bytes},
-    )
-    compact_tabs = tool_json(compact_client.tool("tabs_list"))
-    check("compact mode still allows direct tools/call for other enabled tools", isinstance(compact_tabs, list))
 
     # 2. Verify -mcpAllowsRepl YES launch override does NOT persist to mcp.json when another setting changes
     cra.command("cra://debug?mcpScripts=off")
@@ -1039,7 +1024,6 @@ def run_regressions(cra: CraInstance, base_url: str, station: StationState):
         {"rc": cli_plain.returncode, "stdout": cli_plain.stdout, "stderr": cli_plain.stderr},
     )
 
-    compact_client.close()
     other.close()
     client.close()
     return checks
@@ -1407,20 +1391,16 @@ def measure_binary_sizes(app: Path, baseline_app: Path | None):
 
 
 def run_benchmarks(cra: CraInstance, base_url: str, station: StationState, baseline_app: Path | None, default_handshake: tuple[int, int]):
-    # 1. Measure real handshake tools/list wire bytes across all three modes from real Cra MCP connections:
+    # 1. Measure real handshake tools/list wire bytes across default vs full-enabled modes:
     #    - default 37-tool (scripts off, history off, repl off — measured from default-config Cra launch)
-    #    - standard 42-tool (with history + scripts + repl on)
-    #    - compact 1-tool (cra.toolMode: repl)
+    #    - full 42-tool (with history + scripts + repl on)
     default_count, default_bytes = default_handshake
 
     full_client = cra.connect(name="bench-full")
     full_list, full_bytes = full_client.call_raw("tools/list")
     full_count = len(full_list["result"]["tools"])
 
-    compact_client = cra.connect(name="bench-compact", experimental={"cra.toolMode": {"mode": "repl"}})
-    compact_list, compact_bytes = compact_client.call_raw("tools/list")
-    compact_count = len(compact_list["result"]["tools"])
-    assert compact_count == 1 and compact_list["result"]["tools"][0]["name"] == "browser_repl", compact_list
+    repl_client = cra.connect(name="bench-repl")
 
     handshake = {
         "full_enabled": {
@@ -1433,36 +1413,29 @@ def run_benchmarks(cra: CraInstance, base_url: str, station: StationState, basel
             "wire_bytes_measured": default_bytes,
             "estimated_tokens_bytes_div_4": round(default_bytes / 4.0, 1),
         },
-        "compact_repl_mode": {
-            "tool_count": compact_count,
-            "wire_bytes_measured": compact_bytes,
-            "estimated_tokens_bytes_div_4": round(compact_bytes / 4.0, 1),
-            "reduction_vs_full_pct": round((1.0 - compact_bytes / full_bytes) * 100.0, 2),
-            "reduction_vs_default_pct": round((1.0 - compact_bytes / default_bytes) * 100.0, 2),
-        },
     }
 
     # Warm up BOTH clients (tabs_list + trivial REPL) and record standalone trivial REPL spawn/exit latency.
     _ = tool_json(full_client.tool("tabs_list"))
     t_warm = time.perf_counter()
-    assert repl_payload(compact_client.repl("return 1;", timeout_ms=10000))["value"] == 1
+    assert repl_payload(repl_client.repl("return 1;", timeout_ms=10000))["value"] == 1
     trivial_repl_warmup_ms = round((time.perf_counter() - t_warm) * 1000.0, 1)
     t_triv = time.perf_counter()
-    assert repl_payload(compact_client.repl("return 2;", timeout_ms=10000))["value"] == 2
+    assert repl_payload(repl_client.repl("return 2;", timeout_ms=10000))["value"] == 2
     trivial_repl_wall_ms = round((time.perf_counter() - t_triv) * 1000.0, 1)
 
     # Task 1: Multi-page pagination + conditional filtering + deduplicated aggregation
     t1_expected = expected_task1_summary()
     t1_atomic = run_task1_atomic(full_client, base_url)
     t1_batch = run_task1_page_batch(full_client, base_url)
-    t1_repl = run_task1_repl(compact_client, base_url)
+    t1_repl = run_task1_repl(repl_client, base_url)
     assert t1_atomic["result"] == t1_expected, (t1_atomic["result"], t1_expected)
     assert t1_batch["result"] == t1_expected, (t1_batch["result"], t1_expected)
     assert t1_repl["result"] == t1_expected, (t1_repl["result"], t1_expected)
 
     # Task 2: page_network(urlFilter=...) API inspection + transient failure retry
     t2_atomic = run_task2_atomic(full_client, base_url, run_id="atomic-t2")
-    t2_repl = run_task2_repl(compact_client, base_url, run_id="repl-t2")
+    t2_repl = run_task2_repl(repl_client, base_url, run_id="repl-t2")
     expected_t2 = {
         "orderId": "ORD-2026-9941",
         "filteredCount": 3,
@@ -1475,7 +1448,7 @@ def run_benchmarks(cra: CraInstance, base_url: str, station: StationState, basel
     # Task 3: Dual-tab cross-comparison + form write-back
     t3_expected = expected_task3_reconciliation()
     t3_atomic = run_task3_atomic(full_client, base_url, run_id="atomic-t3")
-    t3_repl = run_task3_repl(compact_client, base_url, run_id="repl-t3")
+    t3_repl = run_task3_repl(repl_client, base_url, run_id="repl-t3")
     for label, res, rid in [("atomic", t3_atomic, "atomic-t3"), ("repl", t3_repl, "repl-t3")]:
         assert res["result"]["mismatches"] == t3_expected["mismatches"], (label, res)
         assert res["result"]["deltaTotal"] == t3_expected["deltaTotal"], (label, res)
@@ -1483,7 +1456,7 @@ def run_benchmarks(cra: CraInstance, base_url: str, station: StationState, basel
         assert station.audit_submissions.get(rid, {}).get("ok") is True, (label, station.audit_submissions)
 
     full_client.close()
-    compact_client.close()
+    repl_client.close()
 
     binary = measure_binary_sizes(cra.app, baseline_app)
 
@@ -1524,11 +1497,10 @@ def format_markdown_report(report: dict) -> str:
     lines = [
         "### Handshake `tools/list` Wire Size (Measured vs Estimated Tokens)",
         "",
-        "| Mode | Tool Count | Wire Bytes (Measured) | Est. Tokens (`bytes/4`, Estimated) | Reduction |",
-        "| --- | ---: | ---: | ---: | ---: |",
-        f"| Full enabled | {h['full_enabled']['tool_count']} | {h['full_enabled']['wire_bytes_measured']:,} B | ~{h['full_enabled']['estimated_tokens_bytes_div_4']:,.0f} | baseline |",
-        f"| Default (all optional gates off) | {h['default_37_tools']['tool_count']} | {h['default_37_tools']['wire_bytes_measured']:,} B | ~{h['default_37_tools']['estimated_tokens_bytes_div_4']:,.0f} | — |",
-        f"| Compact (`cra.toolMode: repl`) | {h['compact_repl_mode']['tool_count']} | {h['compact_repl_mode']['wire_bytes_measured']:,} B | ~{h['compact_repl_mode']['estimated_tokens_bytes_div_4']:,.0f} | -{h['compact_repl_mode']['reduction_vs_full_pct']:.1f}% vs full / -{h['compact_repl_mode']['reduction_vs_default_pct']:.1f}% vs default |",
+        "| Mode | Tool Count | Wire Bytes (Measured) | Est. Tokens (`bytes/4`, Estimated) |",
+        "| --- | ---: | ---: | ---: |",
+        f"| Full enabled | {h['full_enabled']['tool_count']} | {h['full_enabled']['wire_bytes_measured']:,} B | ~{h['full_enabled']['estimated_tokens_bytes_div_4']:,.0f} |",
+        f"| Default (all optional gates off) | {h['default_37_tools']['tool_count']} | {h['default_37_tools']['wire_bytes_measured']:,} B | ~{h['default_37_tools']['estimated_tokens_bytes_div_4']:,.0f} |",
         "",
         "### End-to-End Multi-Step Benchmarks (Real Chromium + `MCPServer`, Single-Run Local HTTP Station)",
         "",

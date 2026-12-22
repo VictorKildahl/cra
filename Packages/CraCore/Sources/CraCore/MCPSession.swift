@@ -6,7 +6,6 @@ import CoreFoundation
 public final class MCPSession {
     private enum Phase { case fresh, initializing, ready }
     private var phase = Phase.fresh
-    private var requestedReplMode = false
     /// The name the client gave in `initialize`, once it has.
     public private(set) var clientName: String?
     /// The session the client named in `initialize` (`_meta.craSession`, which `cra` sends), kept between its
@@ -111,13 +110,6 @@ public final class MCPSession {
                     }
                     advertised["cra.disabledTools"] = ["tools": entries]
                 }
-                if let toolMode = experimental["cra.toolMode"] as? [String: Any],
-                   toolMode["mode"] as? String == "repl" {
-                    requestedReplMode = true
-                    if !disabled.contains("browser_repl") {
-                        advertised["cra.toolMode"] = ["mode": "repl"]
-                    }
-                }
                 if !advertised.isEmpty {
                     capabilities["experimental"] = advertised
                 }
@@ -138,13 +130,7 @@ public final class MCPSession {
             switch method {
             case "tools/list":
                 let off = disabledTools()
-                let listed: [[String: Any]]
-                if requestedReplMode && !off.contains("browser_repl") {
-                    listed = MCPProtocol.tools.filter { $0["name"] as? String == "browser_repl" }
-                } else {
-                    listed = MCPProtocol.tools.filter { !off.contains($0["name"] as? String ?? "") }
-                }
-                send(MCPProtocol.result(id: id, value: ["tools": listed]))
+                send(MCPProtocol.result(id: id, value: ["tools": MCPProtocol.tools.filter { !off.contains($0["name"] as? String ?? "") }]))
             case "tools/call":
                 guard let name = params["name"] as? String,
                       let arguments = (params["arguments"] ?? [:]) as? [String: Any] else {
