@@ -861,6 +861,18 @@ extension AppDelegate {
             at(0) { post(.mouseMoved, page) }
             at(0.1) { post(.leftMouseDown, page) }
             at(0.05) { post(.leftMouseUp, page) }
+            // Sample the whole gap, including motion after AppKit's initial cursor update.
+            if dict["sweep"] == "1" {
+                let width = Int(handle.bounds.width)
+                for x in 0..<width {
+                    let point = CGPoint(x: mid.x - CGFloat(width) / 2 + CGFloat(x), y: mid.y)
+                    at(0.02) { post(.mouseMoved, point) }
+                    at(0.08) { seen.append(cursor()) }
+                }
+                at(0.05) { CraLog.note("divider sweep \(label): \(seen.filter { $0 == "resize" }.count)/\(width)") }
+                for (when, run) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + when, execute: run) }
+                return true
+            }
             // Onto the divider from the page, as a hand moves.
             for dx in stride(from: -160.0, through: 0, by: 20) { at(0.03) { post(.mouseMoved, CGPoint(x: mid.x + dx, y: mid.y)) } }
             at(0.4) { seen.append("hover=\(cursor())") }
