@@ -100,6 +100,8 @@
 #   click toolbar-button <key>  click the focused toolbar button, or append move to hover it (#1295)
 #   click content-empty         a real click the same way on the middle of the content area beside the sidebar, which
 #                               shows nothing when the space has no tab open (#2278)
+#   click elsewhere-page        a real click the same way on the middle of the page a window shows dimmed because another
+#                               window has it; cra://debug?windowsSideBySide=1 first, so nothing covers it (#2290)
 #   click sidebar-empty         a real click the same way on the docked sidebar's empty space, under its rows (#722)
 #   click sidebar-sliders       a real click the same way on the sidebar address field's Site Control Center button (#1514)
 #   click new-tab-row           a real click the same way on the middle of the sidebar's New Tab row, in the floating sidebar too
@@ -940,6 +942,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         toolbar-empty) ask="toolbarDoubleClick=point"; mark="toolbar empty point:" ;;
         page-top) ask="pageTop=point"; mark="page top point:" ;;
         content-empty) ask="contentEmpty=point"; mark="content empty point:" ;;
+        elsewhere-page) ask="elsewherePage=point"; mark="elsewhere page point:" ;;
         screen-top) ask="screenTop=point"; mark="screen top point:" ;;
         sidebar-empty) ask="sidebarEmpty=point"; mark="sidebar empty point:" ;;
         sidebar-sliders) ask="sidebarSliders=point"; mark="sidebar sliders point:" ;;

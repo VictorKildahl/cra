@@ -153,6 +153,11 @@ extension AppDelegate {
         if let name = dict["easelTextColor"], let canvas = (main.currentBrowser as? EaselBrowser)?.canvasView {
             CraLog.note("easel text color \(name): " + canvas.sheetView.debugTextColor(name)); return true
         }
+        // easelTitle=<text>|-: the open easel's title typed over (- clears it); cra.log says "easel title <text>: typed=… words=…
+        // caret=… centred=… dark=…", the ink of what it shows and how far from its first letter the caret is.
+        if let text = dict["easelTitle"], let canvas = (main.currentBrowser as? EaselBrowser)?.canvasView {
+            CraLog.note("easel title \(text): " + canvas.sheetView.debugTitle(text)); return true
+        }
         // easelPick=<n>: the open easel's n-th item (from 0) picked; cra.log says what shows over it and its menu.
         if let n = dict["easelPick"].flatMap(Int.init), let canvas = (main.currentBrowser as? EaselBrowser)?.canvasView {
             canvas.debugPick(n); return true
@@ -215,6 +220,33 @@ extension AppDelegate {
         // button's click sends it; cra.log says "pressed", "no row" or "no library".
         if let text = dict["libraryRestore"] {
             CraLog.note("library restore \(text): " + ((main.shell.sidebarHost as? SidebarView)?.debugLibraryRestore(text) ?? "no sidebar"))
+            return true
+        }
+        // mediaFiles=<label>: "media files <label>: a.png | b.mp4", what Library ▸ Media shows, newest first.
+        if let label = dict["mediaFiles"] {
+            let files = (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugMediaFiles ?? []
+            CraLog.note("media files \(label): \(files.map(\.name).joined(separator: " | "))")
+            return true
+        }
+        // mediaPreview=<name>: that Media tile clicked, its preview open.
+        if let name = dict["mediaPreview"] {
+            let shown = (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugMediaPreview(name) ?? false
+            CraLog.note("media preview \(name): \(shown ? "open" : "no such tile")")
+            return true
+        }
+        // libraryCopy=<name>&from=media|list: the Copy item of that file's menu, on its Media tile or its row in the
+        // downloads list (Library ▸ Downloads' rows have the same menu). Only onto a CRA_TEST_PASTEBOARD board.
+        if let name = dict["libraryCopy"], ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil {
+            var menu: NSMenu?
+            if dict["from"] == "media" {
+                menu = (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugMediaMenu(name)
+            } else if let row = DownloadHistory.shared.recent().first(where: { $0.name == name }) {
+                menu = NSMenu()
+                menu.map { DownloadRowMenu.fill($0, for: row) }
+            }
+            let item = menu?.items.firstIndex { $0.title.hasPrefix("Copy ") }
+            if let menu, let item { menu.performActionForItem(at: item) }
+            CraLog.note("library copy \(name): \(item.flatMap { menu?.items[$0].title } ?? "no such file")")
             return true
         }
         // libraryFilter=<chip>[&as=<label>]: Library ▸ Archived Tabs' Filter chip clicked (auto, manual, little, space:<id>);
@@ -919,6 +951,12 @@ extension AppDelegate {
         // importList=<label> (#1917): the import window goes to its browser step and logs the cards in order, "*" after
         // the ones that can be imported.
         if let label = dict["importList"] { CraLog.note("import list \(label): \(main.debugImportList())"); return true }
+        // importPreview=pick|show|folder|bottom|read: the import window's space step and its preview of the space, then
+        // "import preview <action>: step=… favorites=… rows=… tall=… room=… at=…" (ImportWindowController.debugPreview).
+        if let action = dict["importPreview"] { CraLog.note("import preview \(action): \(main.debugImportPreview(action))"); return true }
+        // importPrivacy=<label>: the import window goes to its privacy step and logs the width each row wants on one
+        // line, and the rows that take a second one.
+        if let label = dict["importPrivacy"] { CraLog.note("import privacy \(label): \(main.debugImportPrivacy())"); return true }
         // importDefaultBrowser=show|continue|read (#1962): the onboarding's default browser step, its Continue with
         // nothing ticked that asks macOS (the press that restarted the Dock before), then
         // "import default browser <action>: step=… applying=… error=…".

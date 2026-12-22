@@ -83,7 +83,12 @@ final class ImportFlowModel {
     var includeSettings = true
 
     /// The space the preview shows: the last one hovered or toggled.
-    var previewSpace: Int?
+    var previewSpace: Int? {
+        didSet { if previewSpace != oldValue { openPreviewFolders = [] } }
+    }
+
+    /// The folders open in the preview (ImportPreviewRow.id). Another space starts with its own closed.
+    private(set) var openPreviewFolders: Set<[Int]> = []
 
     private(set) var extensions: [ImportableExtension] = []
 
@@ -105,7 +110,7 @@ final class ImportFlowModel {
     // Default browser step: Dia's NewDefaultBrowserViewModel options.
     var setAsDefault = true
 
-    var launchAtLogin = false
+    var launchAtLogin = LoginItemChoice()
 
     private(set) var applyingSystemOptions = false
 
@@ -178,7 +183,6 @@ final class ImportFlowModel {
         self.onFinish = onFinish
         step = firstRun ? .cover : .source
         setAsDefault = !system.isDefaultBrowser
-        launchAtLogin = system.launchesAtLogin
         if firstRun { startIntro() }
     }
 
@@ -242,7 +246,7 @@ extension ImportFlowModel {
                 applyingSystemOptions = true
                 systemError = nil
                 if setAsDefault && !system.isDefaultBrowser { await system.makeDefaultBrowser() }
-                if launchAtLogin != system.launchesAtLogin, let err = system.setLaunchAtLogin(launchAtLogin) { systemError = err }
+                if let on = launchAtLogin.change(current: system.launchesAtLogin), let err = system.setLaunchAtLogin(on) { systemError = err }
                 applyingSystemOptions = false
                 // A refusal is worth reading before the step goes away.
                 if systemError != nil { return }
@@ -525,6 +529,25 @@ extension ImportFlowModel {
         return plan.spaces[i].theme
     }
 
+    enum PreviewList: Int { case pinned, today }
+
+    /// What opens in the preview: a folder with something in it. A split's panes share its row.
+    static func previewChildren(_ item: ImportedItem) -> [ImportedItem]? {
+        item.isFolder && item.split == nil && !item.children.isEmpty ? item.children : nil
+    }
+
+    func previewRows(_ items: [ImportedItem], _ list: PreviewList) -> [ImportPreviewRow<ImportedItem>] {
+        ImportPreviewRows.rows(items, list: list.rawValue, open: openPreviewFolders, children: Self.previewChildren)
+    }
+
+    func previewFavorites(of space: ImportedSpace) -> [ImportedItem] {
+        (space.favorites + (includeFavorites ? plan?.favorites ?? [] : [])).filter { !$0.isFolder }
+    }
+
+    func togglePreviewFolder(_ id: [Int]) {
+        if openPreviewFolders.contains(id) { openPreviewFolders.remove(id) } else { openPreviewFolders.insert(id) }
+    }
+
     func favicon(for item: ImportedItem) -> NSImage? {
         guard let url = item.url else { return nil }
         let key = item.faviconPath ?? url
@@ -758,6 +781,43 @@ final class ImportWindowController: NSWindowController, NSWindowDelegate {
         model.step = .source
         return model.debugListedSources
     }
+    /// For scenarios: the space step's preview. "pick" reads Arc, "show" goes to the space step, "folder" clicks the first
+    /// pinned folder's row, "bottom" scrolls to the end and "read" only reports: the rows, and how tall they are against
+    /// the room the preview's scroll view has.
+    func debugPreview(_ action: String) -> String {
+        switch action {
+        case "pick": model.step = .source; model.select(.arc)
+        case "show": model.goToSpaces()
+        case "folder": if let row = debugPreviewRows.first(where: { ImportFlowModel.previewChildren($0.item) != nil }) { model.togglePreviewFolder(row.id) }
+        case "bottom": if let v = debugPreviewScroll, let d = v.documentView { d.scroll(NSPoint(x: 0, y: d.isFlipped ? d.frame.height : 0)) }
+        default: break
+        }
+        guard let plan = model.plan, let i = model.previewSpace else { return "step=\(model.step) plan=none" }
+        let scroll = debugPreviewScroll
+        let tall = scroll?.documentView?.frame.height ?? 0, room = scroll?.contentView.bounds.height ?? 0
+        return "step=\(model.step) favorites=\(model.previewFavorites(of: plan.spaces[i]).count) rows=\(debugPreviewRows.count)"
+            + " tall=\(Int(tall)) room=\(Int(room)) at=\(Int(scroll?.contentView.bounds.minY ?? 0))"
+    }
+
+    private var debugPreviewRows: [ImportPreviewRow<ImportedItem>] {
+        guard let plan = model.plan, let i = model.previewSpace else { return [] }
+        return model.previewRows(plan.spaces[i].pinned, .pinned) + model.previewRows(plan.spaces[i].today, .today)
+    }
+
+    /// The preview's scroll view: the one in the art panel, right of the step's own list.
+    private var debugPreviewScroll: NSScrollView? {
+        func find(_ v: NSView) -> NSScrollView? {
+            if let s = v as? NSScrollView, s.convert(s.bounds, to: nil).minX > ImportMetrics.artX { return s }
+            for sub in v.subviews { if let s = find(sub) { return s } }
+            return nil
+        }
+        return window?.contentView.flatMap(find)
+    }
+    /// For scenarios: the privacy step, and whether its rows' texts fit on their lines (PrivacyStep.debugRows).
+    func debugShowPrivacy() -> String {
+        model.step = .privacy
+        return "step=\(model.step) \(PrivacyStep(model: model, c: ImportColors(dark: false)).debugRows)"
+    }
     /// For scenarios (#1962): "show" goes to the default browser step, "continue" presses its Continue with nothing
     /// ticked that asks macOS (the default browser prompt, a login item change), the press that restarted the Dock, and
     /// "read" says which step is up.
@@ -766,7 +826,7 @@ final class ImportWindowController: NSWindowController, NSWindowDelegate {
         case "show": model.step = .defaultBrowser
         case "continue":
             model.setAsDefault = false
-            model.launchAtLogin = model.system.launchesAtLogin
+            model.launchAtLogin = LoginItemChoice()
             model.continueFromDefaultBrowser()
         default: break
         }

@@ -90,7 +90,7 @@ enum SidebarSymbols {
         return image
     }
 
-    /// A space's icon glyph: Arc's Ionicons planet, pizza or skull for their SF Symbol stand-ins (#944), else `image`.
+    /// A space's icon glyph: Arc's Ionicons planet, pizza, skull or shapes for their SF Symbol stand-ins (#944), else `image`.
     static func spaceImage(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
         IoniconSpaceGlyph.image(forSymbol: name, pointSize: size) ?? image(name, size: size, weight: weight)
     }
@@ -2624,7 +2624,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         a.toValue = (red.blended(withFraction: CGFloat(RecordingDot.pulseWhite), of: .white) ?? red).cgColor
         a.duration = RecordingDot.pulseHalfPeriod
         a.autoreverses = true
-        a.repeatCount = .infinity
+        a.repeatAsAmbient()
         a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         layer.add(a, forKey: "pulse")
     }
@@ -2655,7 +2655,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         return shown.isEmpty ? "none" : shown.map { "\($0.1)@\(Int($0.0.frame.minX))" }.joined(separator: " ")
     }
     private lazy var agentFace = AgentFaceView()
-    /// Mark in the sidebar ▸ Glow around the row (Discussion #1227), or ▸ Tinted row (#1123), made the first time it shows.
+    /// Mark in the sidebar ▸ Glow around the row (Discussion #1227), or ▸ Tinted row (#1123), there while it shows.
     private var agentGlow: AgentRowGlowLayer?
     private var agentTint: AgentTintLayer?
 
@@ -2672,8 +2672,9 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             layer?.insertSublayer(tint, at: 1)
             agentTint = tint
         }
-        agentGlow?.isHidden = mark != .glow
-        agentTint?.isHidden = mark != .tint
+        // Gone with their endless animations, not hidden with them running: most rows an agent worked in never see it again.
+        if mark != .glow { agentGlow?.removeFromSuperlayer(); agentGlow = nil }
+        if mark != .tint { agentTint?.removeFromSuperlayer(); agentTint = nil }
         if mark == .glow || mark == .tint { needsLayout = true }
     }
 

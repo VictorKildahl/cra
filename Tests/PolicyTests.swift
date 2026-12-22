@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -26,6 +27,8 @@ enum PolicyTests {
         pageContextMenuFocus()
         featureFlags()
         try mediaFolderScan()
+        try mediaFolderWatch()
+        try libraryFileCopy()
         liveScheduler()
         try webHandoff()
         try defaultBrowserPicker()
@@ -450,6 +453,92 @@ enum PolicyTests {
                "a hidden picture makes room for the next")
         expect(MediaFolderScan.newest(in: [dir, dir], query: "").count == 500 && Set(MediaFolderScan.newest(in: [dir, dir], query: "").map(\.path)).count == 500,
                "a folder ticked twice (Screenshots is the Desktop) lists each file once")
+    }
+
+    /// Library ▸ Media follows its folders (FolderWatch): a picture exported into one while the page is open is told, a
+    /// burst once, and a folder the page no longer shows not at all (X DM, 22 Dec 2026).
+    @MainActor
+    private static func mediaFolderWatch() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("cra-folder-watch-\(UUID().uuidString)")
+        let one = root.appendingPathComponent("one"), two = root.appendingPathComponent("two")
+        for dir in [one, two] { try fm.createDirectory(at: dir, withIntermediateDirectories: true) }
+        defer { try? fm.removeItem(at: root) }
+        let clock = ManualScheduler()
+        var told = 0
+        let watch = FolderWatch(scheduler: clock) { told += 1 }
+        /// macOS tells the watch on the main queue, when it likes: run that until `done`.
+        func soon(_ done: () -> Bool) -> Bool {
+            let end = Date().addingTimeInterval(20)
+            while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            return done()
+        }
+        expect(watch.watch([one.path, two.path, root.path + "/missing"]) && watch.watched == [one.path, two.path], "the folders that are there are watched")
+        expect(!watch.watch([one.path, two.path]), "watching them again opens nothing new")
+        for i in 0..<5 { try Data().write(to: one.appendingPathComponent("export-\(i).png")) }
+        expect(soon { clock.pendingCount == 1 } && told == 0, "files exported into a folder are heard, and told once they settle")
+        clock.advance(by: 1)
+        expect(told == 1, "a burst is told once")
+        watch.watch([one.path])
+        expect(watch.watched == [one.path], "a folder no longer shown is let go of")
+        try fm.removeItem(at: one)
+        expect(soon { watch.watched.isEmpty } && clock.pendingCount == 1, "a folder deleted is heard and let go of")
+        try fm.createDirectory(at: one, withIntermediateDirectories: true)
+        expect(watch.watch([one.path]), "and watched again once it is back")
+        watch.watch([])
+        expect(clock.pendingCount == 0, "with no page on Media nothing waits to be told")
+        expect(watch.watched.isEmpty, "no page on Media: nothing is watched")
+    }
+
+    /// A file copied from the Library is one thing on the clipboard: the file, and for a picture the picture too. The
+    /// downloads list copied the file alone, so an app that pastes only images pasted nothing, and Media copied the
+    /// picture and the file as two things, which pasted twice (X DM, 22 Dec 2026).
+    private static func libraryFileCopy() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("cra-file-copy-\(UUID().uuidString)")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        let board = NSPasteboard(name: .init("cra.test.file-copy.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        // 40 x 20 pixels at 144 dpi, as a screenshot on a 2x screen, 20 x 10 points; the photo's file says it lies on its side.
+        func write(_ name: String, _ type: String, orientation: Int = 1) throws -> URL {
+            let ctx = CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            let url = dir.appendingPathComponent(name)
+            let out = CGImageDestinationCreateWithURL(url as CFURL, type as CFString, 1, nil)!
+            CGImageDestinationAddImage(out, ctx.makeImage()!, [kCGImagePropertyDPIWidth: 144, kCGImagePropertyDPIHeight: 144,
+                                                               kCGImagePropertyOrientation: orientation] as [CFString: Any] as CFDictionary)
+            guard CGImageDestinationFinalize(out) else { throw CocoaError(.fileWriteUnknown) }
+            return url
+        }
+        func files() -> [String] {
+            (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []).map(\.lastPathComponent)
+        }
+        func images() -> [NSImage] { board.readObjects(forClasses: [NSImage.self]) as? [NSImage] ?? [] }
+
+        let shot = try write("Screenshot.png", "public.png")
+        FileCopy.put(shot, on: board)
+        expect(board.pasteboardItems?.count == 1, "a picture is one thing on the clipboard, not the picture and the file")
+        expect(files() == ["Screenshot.png"], "it pastes as the file")
+        expect(images().count == 1 && images().first?.size == NSSize(width: 20, height: 10), "and as the picture, at its size on screen")
+        expect(board.data(forType: .png) == (try? Data(contentsOf: shot)), "a PNG is given as it is")
+        expect(NSBitmapImageRep(data: board.data(forType: .tiff) ?? Data())?.pixelsWide == 40, "TIFF for the apps that ask for it")
+
+        FileCopy.put(try write("photo.jpg", "public.jpeg", orientation: 6), on: board)
+        let upright = NSBitmapImageRep(data: board.data(forType: .png) ?? Data())
+        expect(upright?.pixelsWide == 20 && upright?.pixelsHigh == 40, "a photo taken sideways pastes upright")
+
+        let trashed = try write("trashed.jpg", "public.jpeg")
+        FileCopy.put(trashed, on: board)
+        try fm.removeItem(at: trashed)
+        expect(board.data(forType: .png) != nil, "a picture copied and then deleted still pastes")
+
+        for name in ["report.pdf", "clip.mp4", "logo.svg", "broken.png"] {
+            let url = dir.appendingPathComponent(name)
+            try Data("Cra".utf8).write(to: url)
+            FileCopy.put(url, on: board)
+            expect(files() == [name] && board.pasteboardItems?.first?.types.contains(.tiff) == false, "\(name) is the file alone")
+        }
     }
 
     // promise: #1979

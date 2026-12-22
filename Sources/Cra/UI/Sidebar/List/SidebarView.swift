@@ -153,6 +153,7 @@ final class SidebarView: NSView {
     private let bannerHost = UpdateBannerView()
     /// The update banner's ✕ (cra://debug?updateNotice=hover|close, #2002).
     func debugUpdateBannerClose(press: Bool) -> String { bannerHost.debugClose(press: press) }
+    var debugUpdateBannerMotion: String { bannerHost.debugMotion }
     private let dock: SpaceDockView
     /// Arc's "+" past the last space, over the column (NewSpaceSwipe).
     private let newSpacePlus = NewSpacePlusView()
@@ -169,6 +170,8 @@ final class SidebarView: NSView {
         guard let libraryHost else { return done("no library") }
         libraryHost.debugTipStays(done)
     }
+    /// cra://debug?mediaFiles=, libraryCopy=, mediaPreview=: the open Library.
+    var debugLibrary: LibraryView? { libraryHost }
     /// cra://debug?libraryRestore=<text>: see LibraryListView.debugRestore.
     func debugLibraryRestore(_ text: String) -> String { libraryHost?.debugRestore(text) ?? "no library" }
     /// cra://debug?libraryFilter=<chip>: see LibraryListView.debugFilterChip.
@@ -277,8 +280,8 @@ final class SidebarView: NSView {
     /// The card for a download this window renamed: in over the bin, out after 8 s or a click.
     private func observeRenameCard() {
         let window = ui.windowID
-        observeChanges(of: { TidyDownloadsService.shared.card.flatMap { $0.window == window ? $0 : nil } }) { [weak self] card in
-            self?.showRenameCard(card)
+        observeChanges(for: self, of: { _ in TidyDownloadsService.shared.card.flatMap { $0.window == window ? $0 : nil } }) { sidebar, card in
+            sidebar.showRenameCard(card)
         }
     }
 
@@ -432,7 +435,7 @@ final class SidebarView: NSView {
     // MARK: Create a Space
 
     private func observeCreation() {
-        observeChanges(of: { [ui] in ui.spaceCreation != nil }) { [weak self] on in self?.showCreation(on) }
+        observeChanges(for: self, of: { $0.ui.spaceCreation != nil }) { sidebar, on in sidebar.showCreation(on) }
     }
 
     /// Where the page goes: the room between the top row and the dock (Arc's ends 50 pt above the
@@ -1885,9 +1888,9 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             // Once per field: a Boost turned on or off redraws the button (its first call is this one).
             watchingBoosts = true
             var first = true
-            observeChanges(of: { BoostStore.shared.boosts }) { [weak self] _ in
+            observeChanges(for: self, of: { _ in BoostStore.shared.boosts }) { field, _ in
                 if first { first = false; return }
-                self?.refreshAccessories(animated: false)
+                field.refreshAccessories(animated: false)
             }
         }
         guard showAccessories, hasTab, field == nil, let m = model, let actions else {
@@ -3125,7 +3128,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     private func showSymbol(_ name: String?) {
         guard symbolName != name else { return }
         symbolName = name
-        // Arc's planet, pizza and skull come from Ionicons (#944); an SF Symbol takes the view's configuration.
+        // Arc's planet, pizza, skull and shapes come from Ionicons (#944); an SF Symbol takes the view's configuration.
         symbol.image = name.flatMap { IoniconSpaceGlyph.image(forSymbol: $0, pointSize: 11) ?? NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
         symbol.isHidden = name == nil
         // Down to fit a narrow sidebar's cell (#988); Arc's cells are wider than any icon, so it draws as is there.
@@ -3307,11 +3310,12 @@ final class LibraryButtonView: NSView {
     /// The badge follows every running download together; when the last one ends it goes, as Arc's
     /// does, with no check for a finished file (#1747).
     private func observeProgress() {
-        observeChanges(of: { [ui] in Progress(running: DownloadHistory.shared.progress(incognito: ui.isIncognito), bin: ui.recentDownload?.id) }) { [weak self] p in
-            guard let self else { return }
+        observeChanges(for: self, of: {
+            Progress(running: DownloadHistory.shared.progress(incognito: $0.ui.isIncognito), bin: $0.ui.recentDownload?.id)
+        }) { button, p in
             let finished = p.bin.map { id in !DownloadHistory.shared.live.contains { $0.id == id } } ?? false
-            self.badge.show(progress: p.bin == nil ? nil : p.running, finished: finished)
-            self.showFile(DownloadBin.showsFile(running: p.bin != nil && p.running != nil))
+            button.badge.show(progress: p.bin == nil ? nil : p.running, finished: finished)
+            button.showFile(DownloadBin.showsFile(running: p.bin != nil && p.running != nil))
         }
     }
 

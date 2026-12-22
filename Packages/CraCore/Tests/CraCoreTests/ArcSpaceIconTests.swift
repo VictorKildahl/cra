@@ -1,4 +1,5 @@
 import CraCore
+import Foundation
 import Testing
 
 /// Arc space icons import as the same icon in Cra: emoji, and the Icon tab's glyphs as the SF Symbol
@@ -65,5 +66,31 @@ struct ArcSpaceIconIoniconTests {
             #expect(ArcSpaceIcon.picker.contains { $0.symbol == name })
             #expect(!SpaceIcon.extraPickerSymbols.contains(name))
         }
+    }
+}
+
+/// Arc's shapes icon, a triangle over a circle, came over as `triangle.circle.fill`, a triangle inside a circle
+/// (@MadLadLol on X, 21 Dec 2026: "The triangle circle fill icon doesnt look the same in arc").
+struct ArcSpaceIconShapesTests {
+    @Test func arcsShapesIconIsDrawnFromIonicons() {
+        // Stored under the same name as before, so a space imported by an older Cra gets Arc's glyph too.
+        #expect(ArcSpaceIcon.icon(["icon": "shapes"], symbolExists: { _ in true }) == .symbol("triangle.circle.fill"))
+        #expect(ArcSpaceIcon.ionicon(forSymbol: "triangle.circle.fill") == "shapes")
+        // A plain triangle and a plain circle are SF Symbols that look as Arc's do.
+        #expect(ArcSpaceIcon.ionicon(forSymbol: "triangle.fill") == nil)
+        #expect(ArcSpaceIcon.ionicon(forSymbol: "circle.fill") == nil)
+    }
+}
+
+/// Arc's albums icon, a stack of cards, came over as an archive box though SF Symbols has the same picture (found
+/// 22 Dec 2026 while fixing shapes).
+struct ArcSpaceIconAlbumsTests {
+    @Test func arcsAlbumsIconIsAStackOfCards() {
+        #expect(ArcSpaceIcon.icon(["icon": "albums"], symbolExists: { _ in true }) == .symbol("rectangle.stack.fill"))
+        #expect(SpaceIcon.pickerSymbols.contains("rectangle.stack.fill"))
+        // A space that has the archive box keeps it, and the picker's search still finds it.
+        #expect(ArcSpaceIcon.ionicon(forSymbol: "archivebox.fill") == nil)
+        let catalog = SFSymbolCatalog(platform: .macOS, version: OperatingSystemVersion(majorVersion: 15, minorVersion: 0, patchVersion: 0))
+        #expect(catalog.pickerResults(query: "archive", scope: .suggested, suggestions: SpaceIcon.pickerSymbols).contains("archivebox.fill"))
     }
 }

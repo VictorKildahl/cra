@@ -376,15 +376,8 @@ final class PaneCardView: NSView {
             needsLayout = true
         }
     }
-    /// Over the dimmed snapshot while another window has the page (ElsewhereStandIn): it says where the page is.
-    var elsewhereCard: NSView? {
-        didSet {
-            guard elsewhereCard !== oldValue else { return }
-            oldValue?.removeFromSuperview()
-            if let elsewhereCard { addSubview(elsewhereCard, positioned: .above, relativeTo: webArea) }
-            needsLayout = true
-        }
-    }
+    /// Scenarios (#2290): a card lies over the dimmed page another window has. Arc shows none.
+    var debugCardOverElsewhere: Bool { showsElsewhere && videoAway == nil && subviews.contains { "\(type(of: $0))".contains("StandIn") } }
     /// Arc's ring around the focused split pane (its focusBorderLayer, GitHub #178): 2 pt in the
     /// space's shadedDark, along the card's rounded edge, over the bar and the page. nil = none.
     var focusRing: NSColor? {
@@ -468,7 +461,6 @@ final class PaneCardView: NSView {
         (toolbarHost as? PaneToolbarView)?.paneTabID = id == ShellView.noTabID ? nil : id
         frozenWebBounds = nil
         videoAway = nil
-        elsewhereCard = nil
         showsElsewhere = false
         elsewhereSnapshot = nil
         elsewhereViewport = nil
@@ -646,7 +638,6 @@ final class PaneCardView: NSView {
                                                             : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         elsewhereView.frame = fill
         videoAway?.frame = fill
-        elsewhereCard?.frame = fill
         elsewhereView.layer?.cornerRadius = pageBackground.layer?.cornerRadius ?? 0
         elsewhereView.layer?.maskedCorners = pageBackground.layer?.maskedCorners ?? []
         onBackdropCoverChange?()

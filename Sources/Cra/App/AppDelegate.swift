@@ -150,6 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         installURLEventHandler()
         observeFrontmostApp()
         PerfEngine.install(app: self)
+        CrashedPageView.install()
         // The same favorites can appear in several windows and spaces, including spaces with no grid on screen.
         LiveCalendarClient.shared.favoriteKeys = { [store] in
             guard store.settings.liveCalendar else { return [] }
@@ -348,6 +349,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         composition.sync.registerForPush = { NSApp.registerForRemoteNotifications() }
         // Opened at login, Cra starts behind other apps and never resigns: the poller starts at that pace (#2224).
         composition.sync.appBecame(active: NSApp.isActive)
+        composition.sync.secondsSinceInput = {
+            CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        }
         SharingService.shared.start(store: store, clock: composition.clock)
         observeSystemWake()
         observeMemoryPressure()
@@ -655,6 +659,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             for window in self?.mainWindows ?? [] { window.browsers.refreshElementHiding() }
             for little in self?.littleWindows ?? [] { little.refreshElementHiding() }
         }
+        BlockLists.shared.onPublished = { [weak self] in
+            self?.mainWindows
+                .first { $0.browsers.runtimes.values.contains { $0.browser.isCreated && !$0.browser.isClosed } }?
+                .browsers.scheduleMemoryReclaim()
+        }
         observeChanges(of: { [store] in store.settings.activePersonalFilters }) {
             BlockLists.shared.setPersonal($0)
         }
@@ -891,8 +900,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         MCPServer.shared.reclaimRunawayAgentTab(id)
     }
 
-    /// "Force tabs out of memory when the Mac is short of memory" (GitHub #153): while macOS
-    /// reports memory pressure, the pages hidden longest close, a few per sweep, until it doesn't.
+    /// "Free memory when the Mac runs short" (GitHub #153): while macOS
+    /// reports the shortage set there, the pages hidden longest close, a few per sweep, until it doesn't.
     func sweepForMemoryPressure(_ pressure: PerfSystemSample.Pressure) {
         // Caches that come back on their own (the switcher's thumbnails of hidden tabs, decoded favicons beyond the
         // last 64, cached drawn shadow tiles, the command bar's search index) go only at critical pressure: macOS
@@ -902,11 +911,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             favicons.trimForMemoryPressure()
             suggestionEngine?.evictCachedIndex()
             DrawnWindowShadow.clearCache()
+            // Pages made ahead that no tab has taken, a process each. The next tab opened makes one again.
+            SparePages.shared.dropAll()
         }
         let now = composition.clock.now
-        // Follow the same tabSleepOnMemoryPressure switch and 5-minute idle threshold as user tabs.
+        // An agent's tab closes for good rather than sleeps, so it goes only at "Running low", which someone chose.
         MCPServer.shared.sweepForMemoryPressure(agentPressure(pressure), enabled: store.settings.tabSleepOnMemoryPressure, now: now)
-        guard TabSleepPolicy.sweepsForPressure(pressure, enabled: store.settings.tabSleepOnMemoryPressure,
+        guard TabSleepPolicy.sweepsForPressure(pressure, enabled: store.settings.tabsSleep(under: pressure),
                                                lastSweep: lastPressureSweep, lastLevel: lastPressureSweepLevel, now: now) else { return }
         lastPressureSweep = now
         lastPressureSweepLevel = pressure
@@ -1371,7 +1382,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     /// Scenarios only (#470): clicks `selector` in the page of an installed app's window, found by its Chrome target.
-    static func clickInApp(selector: String) {
+    /// `inPictureInPicture`: in the floating window an app's page opened (documentPictureInPicture) instead (#1914).
+    static func clickInApp(selector: String, inPictureInPicture: Bool = false) {
         func send(_ method: String, _ params: [String: Any], session: String? = nil, done: @escaping ([String: Any]?) -> Void) {
             let json = String(data: (try? JSONSerialization.data(withJSONObject: params)) ?? Data("{}".utf8), encoding: .utf8) ?? "{}"
             CraEngineRuntime.sendBrowserDevToolsMethod(method, params: json, sessionID: session) { result, error in
@@ -1387,7 +1399,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard let target = candidates.first, let id = target["targetId"] as? String else { CraLog.note("app click: no app page"); return }
             send("Target.attachToTarget", ["targetId": id, "flatten": true]) { attached in
                 guard let session = attached?["sessionId"] as? String else { click(in: Array(candidates.dropFirst())); return }
-                let find = "(() => { if (!matchMedia('(display-mode: standalone)').matches) return null; const r = document.querySelector(\(String(reflecting: selector))).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"
+                let find = "(() => { if (!matchMedia('(display-mode: \(inPictureInPicture ? "picture-in-picture" : "standalone"))').matches) return null; const r = document.querySelector(\(String(reflecting: selector))).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"
                 send("Runtime.evaluate", ["expression": find, "returnByValue": true], session: session) { value in
                     guard let point = ((value?["result"] as? [String: Any])?["value"] as? [Double]), point.count == 2 else {
                         click(in: Array(candidates.dropFirst())); return
@@ -1404,7 +1416,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let open = Set(InstalledApps.shared.apps.map { $0.app.scope })
             click(in: targets.filter { t in
                 let url = (t["url"] as? String) ?? ""
-                return (t["type"] as? String) == "page" && !url.isEmpty && open.contains(where: { url.hasPrefix($0) })
+                return (t["type"] as? String) == "page" && !url.isEmpty && (inPictureInPicture || open.contains(where: { url.hasPrefix($0) }))
             })
         }
     }
@@ -2155,10 +2167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "commandbar":
             // With the bar already open a new query is the next keystroke, not a new session.
             if !(main.commandBar.isOpen && q("query") != nil) { main.openCommandBar(q("mode") == "edit" ? .editURL : .newTab) }
-            if let text = q("query") {
-                // With New tab opens ▸ Home Page the New Tab's bar opens a turn later: the query goes in then.
-                if main.homeTabBarPending { main.afterHomeTabBar = { [weak main] in main?.commandBar.setQuery(text) } } else { main.commandBar.setQuery(text) }
-            }
+            if let text = q("query") { main.commandBar.setQuery(text) }
         case "action":
             perform(String(u.path.dropFirst()))
         case "navigate":
@@ -2248,6 +2257,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "dismiss":
             main.dismissTransientUI()
             settingsWindow?.close()
+            DesignGalleryWindow.shared.window?.close()
+        // cra://design: the design system's gallery (docs/design-system.md), as typing it in the command bar opens it.
+        case "design":
+            DesignGalleryWindow.shared.show()
         default:
             break
         }

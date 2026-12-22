@@ -56,12 +56,17 @@ final class CommandTextField {
         if let p = placeholderOverride, field.placeholderAttributedString != p { field.placeholderAttributedString = p }
         Self.update(field, controller: controller, coordinator: coordinator, keepsPlaceholder: placeholderOverride != nil)
         // A completion needs the field's editor, which exists once the field is first responder
-        // (made so on the next turn when the bar opens): apply what is pending again then.
+        // (made so on the next turn when the bar opens, unless takeKeys came first): apply what is pending again then.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             Self.update(self.field, controller: self.controller, coordinator: self.coordinator, keepsPlaceholder: self.placeholderOverride != nil)
         }
     }
+
+    /// The keys to the field now, once whoever opened the bar has it on screen (a panel not shown yet refuses them), not
+    /// on the next turn: what is pressed right after ⌘T, a ⌘V say, is handled before a busy main thread's next turn, and
+    /// went nowhere while the field waited for it (Victor, 22 Dec 2026).
+    func takeKeys() { coordinator.takePendingKeys() }
 
     private static func makeField(controller: CommandBarController, coordinator: Coordinator) -> NSTextField {
         let field = CommandInputField(string: controller.fieldText)
@@ -108,7 +113,7 @@ final class CommandTextField {
             let selected = controller.fieldTextSelected
             let caret = controller.fieldTextCaret
             controller.fieldTextCaret = nil
-            DispatchQueue.main.async {
+            coord.pendingKeys = {
                 // If typing already started, focusing the field again selects the whole query, including
                 // what was typed before the completion. The next key would replace it all (#1318).
                 if field.currentEditor() != nil, coord.lastTyped != controller.fieldText { return }
@@ -118,6 +123,7 @@ final class CommandTextField {
                 let end = (field.stringValue as NSString).length
                 if selected { editor.selectAllShowingStart() } else { editor.selectedRange = NSRange(location: min(caret ?? end, end), length: 0) }
             }
+            DispatchQueue.main.async { coord.takePendingKeys() }
         }
         if coord.appliedPreview != controller.previewVersion {
             coord.appliedPreview = controller.previewVersion
@@ -143,6 +149,14 @@ final class CommandTextField {
         var pendingCompletion: String?
         /// ⌘Z for what was typed (#809).
         var undo: FieldTypingUndo?
+        /// Pushed text's focus, selection and caret, not applied yet: by takeKeys, else on the next turn.
+        var pendingKeys: (() -> Void)?
+
+        func takePendingKeys() {
+            let take = pendingKeys
+            pendingKeys = nil
+            take?()
+        }
 
         init(controller: CommandBarController) { self.controller = controller }
 

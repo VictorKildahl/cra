@@ -731,6 +731,10 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// code; `site` the host (nil for incognito, Cra's own pages or a closed tab). Never a URL.
 /// On the main thread. Chrome's "Page Unresponsive" dialog still shows.
 + (void)setProcessEventHandler:(void (^)(NSString *kind, NSString *detail, NSString *_Nullable site))handler;
+/// A page's process ended (`ended`: how, as setProcessEventHandler's detail; `code`: its exit code, or the signal that
+/// ended it), or the page has one again (`ended` empty). Cra shows Arc's crashed tab over the page (#2360). On the main
+/// thread. Engine -12 and later: ask respondsToSelector: first.
++ (void)setPageEndedHandler:(void (^)(CraBrowser *browser, NSString *ended, NSInteger code))handler;
 /// YES for a popup window an extension opened (kept by the stray page handling).
 + (BOOL)isExtensionWindow:(NSWindow *)window;
 /// YES for the Chrome-style window hosting one of Cra's own browsers.

@@ -98,7 +98,8 @@ class CIChangesTests(unittest.TestCase):
         heads = list(re.finditer(r"^  ([a-z-]+):$", body, re.M))
         jobs = {m.group(1): body[m.end():(heads[i + 1].start() if i + 1 < len(heads) else len(body))]
                 for i, m in enumerate(heads)}
-        self.assertNotIn("\n    if:", jobs["test"], "the Tests job must run on every change")
+        self.assertEqual(re.findall(r"\n    if: (.*)", jobs["test"]), ["github.event.pull_request.draft != true"],
+                         "the Tests job must run on every change, a draft pull request's aside")
         self.assertIn("needs.changes.outputs.ios", jobs["iphone"])
         self.assertIn("needs.changes.outputs.app", jobs["build"])
         self.assertIn("needs.changes.outputs.arch", jobs["build-intel"])
@@ -108,6 +109,13 @@ class CIChangesTests(unittest.TestCase):
         # ... in a concurrency group of its own, so a push to main never cancels it while it waits for a runner.
         self.assertIn("github.event_name == 'schedule' && '-daily'", ci[:ci.index("\njobs:\n")])
         self.assertIn("arch\\((x86_64|arm64)\\)", jobs["changes"])
+        # A draft takes no macOS runner: Tests skips itself, the builds with the job they need. Marked ready, it runs.
+        self.assertRegex(jobs["changes"], r"\n    if: github.event.pull_request.draft != true\n")
+        for name in ("iphone", "build", "build-intel"):
+            self.assertIn("\n    needs: changes\n", jobs[name], name)
+            self.assertNotRegex(jobs[name], r"\n    if: .*(always|cancelled)\(\)", name)
+        types = re.search(r"pull_request:\n    types: \[(.*?)\]", ci).group(1).split(", ")
+        self.assertEqual(set(types), {"opened", "synchronize", "reopened", "ready_for_review", "converted_to_draft"})
         # The non-blocking launch checks run on main, where a failure is seen, not on every pull request.
         for name in ("Smoke test", "Scenario"):
             self.assertRegex(step(ci, name), r"if: github.event_name != 'pull_request'")

@@ -267,6 +267,14 @@ enum StoreTests {
             { trimHistoryBatchesDownToTarget() },
             { supersededSavesReleaseTheirSnapshots() },
             { lazyJSONStoreEvaluatesOnlyWhenTimerFires() },
+            { savesWithinAWindowJoinTheFirst() },
+            { unchangedSavesLeaveTheFileAlone() },
+            { browsingWritesHistoryOncePerWindow() },
+            { closedTabsDoNotRewriteTheArchive() },
+            { theArchiveLoadedBehindTheWindowKeepsBothFiles() },
+            { whatLeavesTheArchiveStaysOut() },
+            { aDamagedArchiveKeepsWhatWasClosedLast() },
+            { syncLetsBrowsingSettle() },
             { saveAllWritesAllSixStoresUnconditionally() },
             { jsonStoreCompactOutputAndReplaceEISDIR() },
             { jsonStoreReplaceStoppedAfterBackupKeepsOldFile() },
@@ -11819,6 +11827,241 @@ enum StoreTests {
         owner = nil
         store.flush()
         expect(store.load(or: { Snapshot() }).version == 2, "a discarded owner leaves the last good file alone")
+    }
+
+    /// `saveWithin`: changes that keep coming join the wait the first one started, and never put the write off.
+    private static func savesWithinAWindowJoinTheFirst() {
+        let store = JSONStore<[Int]>("within-\(UUID().uuidString).json")
+        defer { store.remove(); waitForPersistenceWrites() }
+        var value = 0, made = 0
+        func change(_ window: TimeInterval) {
+            value += 1
+            store.saveWithin(window) { made += 1; return [value] }
+        }
+        change(0.2)
+        let end = Date().addingTimeInterval(0.35)
+        // A plain save would start its delay over at each of these and still be waiting.
+        while Date() < end { change(0.2); RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        waitForPersistenceWrites()
+        expect(made >= 1, "changes that keep coming don't put the write off")
+        expect(made <= 3, "and share one write per window (\(made) for \(value) changes)")
+        store.flush()
+        expect(store.load(or: { [] }) == [value], "the last change reaches the disk")
+
+        // What was due sooner keeps its time, with the newer value.
+        store.save([-1], delay: 0.05)
+        store.saveWithin(60) { [-2] }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        waitForPersistenceWrites()
+        expect(store.load(or: { [] }) == [-2], "a save already due soon isn't put off to the window's end")
+    }
+
+    /// The same bytes again are no write: no new file, no .bak swap. A file changed by anyone else is written over.
+    private static func unchangedSavesLeaveTheFileAlone() {
+        let store = JSONStore<[String]>("same-\(UUID().uuidString).json")
+        defer { store.remove(); waitForPersistenceWrites() }
+        func inode() -> UInt64 { var s = stat(); return lstat(store.url.path, &s) == 0 ? s.st_ino : 0 }
+        let bak = store.url.appendingPathExtension("bak")
+        expect(store.saveNow(["a"]) && store.saveNow(["b"]), "two versions saved")
+        let kept = inode(), before = try? Data(contentsOf: bak)
+        expect(store.saveNow(["b"]), "an unchanged save says it is saved")
+        expect(inode() == kept, "and leaves the file as it is")
+        expect((try? Data(contentsOf: bak)) == before, "the .bak still holds the version before it")
+
+        try? Data("[\"else\"]".utf8).write(to: store.url, options: .atomic)
+        expect(store.saveNow(["b"]) && store.load(or: { [] }) == ["b"], "a file someone else changed is written again")
+        try? FileManager.default.removeItem(at: store.url)
+        expect(store.saveNow(["b"]) && store.load(or: { [] }) == ["b"], "so is one that is gone")
+    }
+
+    /// Each page visited rewrote history.json, 1.5 MB with its 5,000 pages, once browsing paused for 5 s. It is written
+    /// once per window now, and quitting still writes everything.
+    @MainActor
+    private static func browsingWritesHistoryOncePerWindow() {
+        expect(SidebarStore.historySaveWindow == 30 && SidebarStore.rankingSaveWindow == 10, "the windows")
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.saveAll()
+        for i in 0..<20 { store.recordVisit(url: "https://window.example/\(i)", title: "Page \(i)", profile: nil) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        waitForPersistenceWrites()
+        func saved() -> Int {
+            JSONStore<[HistoryEntry]>("history.json").load(or: { [] }).filter { $0.url.hasPrefix("https://window.example/") }.count
+        }
+        expect(saved() == 0, "visited pages wait for the window's end")
+        store.saveAll()
+        expect(saved() == 20, "quitting writes every page visited (\(saved()))")
+    }
+
+    private static let archiveNames = ["archive.json", "archive.json.bak", "archive.json.corrupt", "archive-recent.json", "archive-recent.json.bak"]
+
+    @MainActor
+    private static func withoutArchiveFiles(_ body: @MainActor () -> Void) {
+        func clear() {
+            waitForPersistenceWrites()
+            for name in archiveNames { try? FileManager.default.removeItem(at: AppPaths.file(name)) }
+        }
+        clear()
+        defer { clear() }
+        body()
+    }
+
+    /// The names of the archive's files on disk, and what a launch now would find in them.
+    @MainActor
+    private static func savedArchive() -> (names: Set<String>, urls: [String]) {
+        waitForPersistenceWrites()
+        let names = Set(archiveNames.filter { FileManager.default.fileExists(atPath: AppPaths.file($0).path) && !$0.hasSuffix(".bak") })
+        return (names, ArchiveFile().load().archive.compactMap(\.item.tab?.url))
+    }
+
+    /// Every tab closed rewrote the whole archive, megabytes once it holds thousands. The entries put in front go to
+    /// archive-recent.json, and every launch sees both as one archive.
+    @MainActor
+    private static func closedTabsDoNotRewriteTheArchive() {
+        withoutArchiveFiles {
+            let store = AppComposition(clock: ManualScheduler()).store
+            @MainActor func close(_ name: String, in store: SidebarStore) {
+                store.archiveTab(store.createTab(url: "https://closed.example/\(name)", select: false).id, reason: .manual)
+                store.flushSaves()
+            }
+            close("1", in: store)
+            expect(savedArchive().names == ["archive.json"], "the first archive is written whole")
+            let whole = try? Data(contentsOf: AppPaths.file("archive.json"))
+            for name in ["2", "3"] { close(name, in: store) }
+            let urls = ["3", "2", "1"].map { "https://closed.example/\($0)" }
+            expect(savedArchive().names == ["archive.json", "archive-recent.json"], "a closed tab goes beside it (\(savedArchive().names))")
+            expect((try? Data(contentsOf: AppPaths.file("archive.json"))) == whole, "archive.json isn't written again")
+            expect(savedArchive().urls == urls, "each tab is there once, newest first (\(savedArchive().urls))")
+
+            // Cra ended without quitting, and is launched again.
+            let next = AppComposition(clock: ManualScheduler()).store
+            expect(next.archive.compactMap(\.item.tab?.url) == urls, "a launch after a crash has them all")
+            close("4", in: next)
+            expect((try? Data(contentsOf: AppPaths.file("archive.json"))) == whole, "still not written again")
+            expect(savedArchive().urls == ["https://closed.example/4"] + urls, "with the one closed since (\(savedArchive().urls))")
+            next.saveAll()
+            expect(savedArchive().names == ["archive.json"], "quitting folds the small file in")
+            expect(savedArchive().urls == ["https://closed.example/4"] + urls, "with nothing lost or doubled (\(savedArchive().urls))")
+
+            for n in 0...ArchiveRecent.foldsPast { next.archiveTab(next.createTab(url: "https://closed.example/many-\(n)", select: false).id, reason: .manual) }
+            next.flushSaves()
+            expect(savedArchive().names == ["archive.json"], "many at once are written whole")
+            close("last", in: next)
+            expect(savedArchive().names.contains("archive-recent.json") && savedArchive().urls.count == ArchiveRecent.foldsPast + 6
+                   && Set(savedArchive().urls).count == savedArchive().urls.count, "and the count starts over (\(savedArchive().urls.count))")
+        }
+    }
+
+    /// The archive loads behind the first window (#2408), from both of its files: with nothing closed meanwhile the next
+    /// closed tab still goes beside archive.json, and one closed while it loads is kept with everything on disk.
+    @MainActor
+    private static func theArchiveLoadedBehindTheWindowKeepsBothFiles() {
+        withoutArchiveFiles {
+            @MainActor func close(_ name: String, in store: SidebarStore) {
+                store.archiveTab(store.createTab(url: "https://behind.example/\(name)", select: false).id, reason: .manual)
+            }
+            func urls(_ names: [String]) -> [String] { names.map { "https://behind.example/\($0)" } }
+            let store = AppComposition(clock: ManualScheduler()).store
+            for name in ["1", "2"] { close(name, in: store); store.flushSaves() }
+            expect(savedArchive().names == ["archive.json", "archive-recent.json"], "one tab in each file")
+            let whole = try? Data(contentsOf: AppPaths.file("archive.json"))
+
+            let quiet = SidebarStore(clock: ManualScheduler(), deferSecondaryLoad: true)
+            quiet.waitForSecondaryLoad()
+            expect(quiet.archive.compactMap(\.item.tab?.url) == urls(["2", "1"]), "both files are read")
+            close("3", in: quiet)
+            quiet.flushSaves()
+            expect((try? Data(contentsOf: AppPaths.file("archive.json"))) == whole, "a tab closed after it doesn't rewrite the archive")
+            expect(savedArchive().urls == urls(["3", "2", "1"]), "and is saved (\(savedArchive().urls))")
+
+            let gate = DispatchSemaphore(value: 0)
+            let busy = SidebarStore(clock: ManualScheduler(), deferSecondaryLoad: true, secondaryLoadBarrier: { gate.wait() })
+            close("4", in: busy)
+            expect(busy.archive.count == 1 && savedArchive().urls.count == 3, "closed while it loads, nothing on disk is touched")
+            for _ in 0..<4 { gate.signal() }
+            busy.flushSaves()
+            expect(Set(savedArchive().urls) == Set(urls(["4", "3", "2", "1"])) && savedArchive().urls.count == 4,
+                   "it is saved with everything that was there (\(savedArchive().urls))")
+        }
+    }
+
+    /// A restored, removed or cleared entry is gone from both files, also when Cra ends before the small one is deleted.
+    @MainActor
+    private static func whatLeavesTheArchiveStaysOut() {
+        withoutArchiveFiles {
+            let store = AppComposition(clock: ManualScheduler()).store
+            @MainActor func close(_ name: String) {
+                store.archiveTab(store.createTab(url: "https://leaves.example/\(name)", select: false).id, reason: .manual)
+                store.flushSaves()
+            }
+            @MainActor func id(_ name: String) -> UUID? { store.archive.first { $0.item.tab?.url == "https://leaves.example/\(name)" }?.id }
+            for name in ["1", "2", "3", "4"] { close(name) }
+            let small = try? Data(contentsOf: AppPaths.file("archive-recent.json"))
+            if let gone = id("4") { store.removeFromArchive(gone) }
+            store.flushSaves()
+            expect(savedArchive().names == ["archive.json"], "a removed entry writes the whole archive (\(savedArchive().names))")
+            expect(savedArchive().urls == ["3", "2", "1"].map { "https://leaves.example/\($0)" }, "without it")
+            try? small?.write(to: AppPaths.file("archive-recent.json"))
+            expect(savedArchive().urls.count == 3, "a small file left behind belongs to another archive.json (\(savedArchive().urls))")
+
+            close("5")
+            if let back = id("3") { store.restoreArchived(back) }
+            store.flushSaves()
+            expect(savedArchive().urls == ["5", "2", "1"].map { "https://leaves.example/\($0)" }, "a restored tab leaves it (\(savedArchive().urls))")
+            close("6")
+            store.clearHistory(.allTime)
+            let left = archiveNames.filter { !$0.hasSuffix(".bak") }
+                .compactMap { try? String(contentsOf: AppPaths.file($0), encoding: .utf8) }.joined()
+            expect(!left.contains("leaves.example") && savedArchive().urls.isEmpty, "cleared history leaves nothing in either file")
+            expect(!FileManager.default.fileExists(atPath: AppPaths.file("archive-recent.json.bak").path), "nor in the small one's backup")
+        }
+    }
+
+    @MainActor
+    private static func aDamagedArchiveKeepsWhatWasClosedLast() {
+        withoutArchiveFiles {
+            let store = AppComposition(clock: ManualScheduler()).store
+            for name in ["1", "2"] {
+                store.archiveTab(store.createTab(url: "https://damaged.example/\(name)", select: false).id, reason: .manual)
+                store.flushSaves()
+            }
+            waitForPersistenceWrites()
+            try? Data("not an archive".utf8).write(to: AppPaths.file("archive.json"))
+            expect(savedArchive().urls == ["https://damaged.example/2"], "what the small file holds is kept (\(savedArchive().urls))")
+            expect(savedArchive().urls == ["https://damaged.example/2"], "at the launch after that too (\(savedArchive().urls))")
+        }
+    }
+
+    /// A tab browsed on and then a tab switch wrote and uploaded the whole bundle 3 s later, about once a minute in use.
+    /// Pages settle first; anything the user did still goes up after 3 s (#598), the pages with it.
+    @MainActor
+    private static func syncLetsBrowsingSettle() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-settle-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let clock = ManualScheduler()
+        let a = SidebarStore(clock: clock)
+        let first = a.createTab(url: "https://example.com/one").id
+        let second = a.createTab(url: "https://example.com/two").id
+        let sync = SettingsSyncService(store: a, clock: clock, device: "Studio", deviceID: "studio")
+        expect(sync.enable(folder: folder) == .synced, "sync is on, with this Mac's bundle written")
+        sync.appBecame(active: false)  // the 30-second look out of the way
+        let writes = sync.bundleWrites
+
+        a.updateTab(second, url: "https://example.com/two/next", title: "Next")
+        a.selectTab(first)
+        clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        expect(sync.bundleWrites == writes, "a page browsed on doesn't write the bundle at the next tab switch")
+        a.updateTab(second, url: "https://example.com/two/last", title: "Last")
+        clock.advance(by: SettingsSync.pagesSettleDelay)
+        expect(sync.bundleWrites == writes + 1, "it goes up once the pages have settled, in one write (\(sync.bundleWrites - writes))")
+        let sidebar = folder.appendingPathComponent(SettingsSync.folderName).appendingPathComponent(SettingsSync.sidebarName)
+        expect(String(decoding: (try? Data(contentsOf: sidebar)) ?? Data(), as: UTF8.self).contains("two\\/last"), "with the last page in it")
+
+        a.updateTab(second, url: "https://example.com/two/more", title: "More")
+        a.rename(first, to: "Named here")
+        clock.advance(by: SettingsSync.writeSoonDelay)
+        expect(sync.bundleWrites == writes + 2, "what the user did goes up after 3 s, the pages with it")
+        sync.disable()
     }
 
     private static func lazyJSONStoreEvaluatesOnlyWhenTimerFires() {

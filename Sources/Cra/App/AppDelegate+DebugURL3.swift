@@ -374,6 +374,30 @@ extension AppDelegate {
             CraLog.note("content empty point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
             return true
         }
+        // windowsSideBySide=1: the first two browser windows on the left and right half of the screen, so a click reaches
+        // the one that isn't in use (#2290).
+        if dict["windowsSideBySide"] == "1" {
+            guard mainWindows.count > 1, let visible = main.window?.screen?.visibleFrame else {
+                CraLog.note("windows side by side: needs two"); return true
+            }
+            let half = (visible.width / 2).rounded(.down)
+            for (i, w) in mainWindows.prefix(2).enumerated() {
+                w.window?.setFrame(NSRect(x: visible.minX + CGFloat(i) * half, y: visible.minY, width: half, height: visible.height), display: true)
+            }
+            return true
+        }
+        // elsewherePage=point: the middle of the first page a window shows dimmed because another window has it (#2290):
+        // "elsewhere page point: <x> <y>", top-left screen points.
+        if dict["elsewherePage"] == "point" {
+            guard let (w, card) = mainWindows.lazy.compactMap({ m in m.shell.paneCards.first(where: \.showsElsewhere).flatMap { c in m.window.map { ($0, c) } } }).first,
+                  let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("elsewhere page point: none"); return true
+            }
+            let area = card.webArea.convert(card.webArea.bounds, to: nil)
+            let onScreen = w.convertPoint(toScreen: NSPoint(x: area.midX, y: area.midY))
+            CraLog.note("elsewhere page point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
+            return true
+        }
         if dict["pageTop"] == "point" {
             guard let card = main.shell.focusedCard, let w = main.window, let top = NSScreen.screens.first?.frame.maxY else {
                 CraLog.note("page top point: none"); return true

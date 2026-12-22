@@ -294,9 +294,9 @@ final class NowPlayingTrayView: NSView {
     /// The downloads list opening over the cards' room keeps them resting; closed, a pointer still
     /// over them opens them (#575).
     private func observeDownloadsList() {
-        observeChanges(of: { [ui] in ui.downloadsListOpen }) { [weak self] _ in
-            guard let self, let window else { return }
-            setHovered(overStack(convert(window.mouseLocationOutsideOfEventStream, from: nil)))
+        observeChanges(for: self, of: { $0.ui.downloadsListOpen }) { tray, _ in
+            guard let window = tray.window else { return }
+            tray.setHovered(tray.overStack(tray.convert(window.mouseLocationOutsideOfEventStream, from: nil)))
         }
     }
 
@@ -1083,7 +1083,7 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
     var debugReadout: String {
         let glass = fill.isGlass ? " glass" + (fill.ground == .behindWindow ? "" : "/\(fill.ground.rawValue)") : ""
         let overlay = fill.overlaySizeReadout.map { " overlay=\($0)" } ?? ""
-        return "arc h=\(Int(frame.height.rounded()))\(glass) cover=\(fill.coverReadout)\(overlay)"
+        return "arc h=\(Int(frame.height.rounded()))\(glass)\(fill.blursReadout) cover=\(fill.coverReadout)\(overlay)"
     }
 }
 

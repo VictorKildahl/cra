@@ -95,10 +95,30 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       An AppDelegate+DebugURL<n>.swift part that AppDelegate.handleInternalURL's cra://debug case doesn't call, or
       calls out of order. The case was split into parts so that an edit compiles one of them, not 4,000 lines; a part
       it forgets would compile, and its commands would never run.
+  behind-window-blur
+      A blur of what is behind the window (`blendingMode = .behindWindow`, ShellView.makeBehindWindowCapture()). In a
+      panel that is the browser window; in a view drawn in the browser window it is the desktop, and the view takes the
+      wallpaper's colour: the command bar (#2286) and the floating sidebar (#2276) did once they moved into the window
+      (#1927). Take the mode from CraCore's OverlayGround.material(drawnInWindow:), which knows both.
   perf-boundary
       The performance recorder stays removable (#91, docs/performance.md): outside its two folders
       only the files in PERF_CALLERS reach it, and inside Sources/Cra/Perf only PerfEngine.swift sees
       Chromium (CraEngine), so the facade and recorder compile in the test harnesses.
+  design-circular-corner
+      A rounded shape drawn with circular corners: NSBezierPath(roundedRect:) or CGPath(roundedRect:), or a layer given a
+      cornerRadius (not a circle or capsule, `… / 2`) with no cornerCurve in its file. SwiftUI's RoundedRectangle,
+      Path(roundedRect:) and .rect(cornerRadius:) are continuous by default (SDK 27), as Arc's and macOS' corners are,
+      so a circular one beside them reads as a different shape (docs/design-system.md).
+  design-raw-radius / design-raw-duration / design-raw-font-size / design-raw-ink
+      A corner radius, animation duration, font size or ink alpha written as a number in a view under Sources/Cra/UI.
+      The same role then drifts between screens (hover fills at 0.07, 0.08, 0.09, 0.1 and 0.11 in Dec 2026). Take it
+      from CraCore's Design tokens, or from the surface's own measured enum in CraCore (…Tones, …Metrics), where the
+      Arc measurement is written down once. Miniature drawings under UI/Settings/Pictures are drawn to scale and
+      exempt. Existing code is in the baseline, which only comes down.
+  reduce-motion-direct-read
+      macOS' Reduce motion read straight from NSWorkspace or SwiftUI's accessibilityReduceMotion instead of
+      ReduceMotion.isOn. Those miss cra://debug?reduceMotion and CRA_TEST_REDUCE, so no scenario can see what the view
+      does with the switch on or off (GitHub's virtual Mac has it on).
 """
 import collections
 import os
@@ -133,6 +153,38 @@ OBSERVABLE_TYPE = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:private|filep
 LOCAL_FUNC = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:private|fileprivate|internal|public|override|static|final|class|"
                         r"nonisolated|convenience|required|mutating)\s+)*(?:func\s|init[(?!<]|deinit\b)")
 LOCAL_TYPE = re.compile(r"^\s*(?:(?:private|fileprivate|final|indirect)\s+)*(?:struct|class|enum|actor|typealias|protocol)\s+\w")
+
+
+DESIGN_EXEMPT = ("UI/Settings/Pictures/",)
+_NUM = r"-?\d+(?:\.\d+)?\b(?!\s*[*/+-]\s*[A-Za-z_(])"
+DESIGN_RAW = {
+    "design-raw-radius": re.compile(r"(?:\bcornerRadius:\s*|\.cornerRadius\s*=\s*|\.cornerRadius\(\s*|\b[xy]Radius:\s*)(?!0+(?:\.0+)?(?![\d.]))" + _NUM),
+    "design-raw-duration": re.compile(r"(?:\(duration:\s*|withDuration:\s*|\.duration\s*=\s*|\banimationDuration\s*=\s*)(?!0+(?:\.0+)?(?![\d.]))" + _NUM),
+    "design-raw-font-size": re.compile(r"(?:\.system\(size:\s*|[sS]ystemFont\(ofSize:\s*|monospaced(?:Digit)?SystemFont\(ofSize:\s*|\.custom\([^,]+,\s*size:\s*)" + _NUM),
+    "design-raw-ink": re.compile(r"(?:\.(?:primary|secondary|white|black|gray|accentColor|labelColor|textColor)\.opacity\(\s*" + _NUM
+                                 + r"|withAlphaComponent\(\s*" + _NUM + r"|\b(?:NS)?Color\(white:\s*" + _NUM + r",\s*(?:alpha|opacity):\s*" + _NUM + r")"),
+}
+CIRCULAR_SHAPE = re.compile(r"\bNSBezierPath\(roundedRect:|\bCGPath\(roundedRect:|\bCGMutablePath\(\)\.addRoundedRect|\.addRoundedRect\(in:")
+REDUCE_MOTION_DIRECT = re.compile(r"accessibilityDisplayShouldReduceMotion|\\\.accessibilityReduceMotion\b")
+LAYER_RADIUS = re.compile(r"\b(\w+(?:\.layer)?\??)\.cornerRadius\s*=\s*([^\n;]+)")
+
+
+def design_findings(rel, line, text=""):
+    """The design rules that a code line of Sources/Cra/<rel> breaks (scripts/lint.py's header has them). `text` is the
+    whole file, where a layer's cornerCurve may be set apart from its radius."""
+    if not rel.startswith("UI/") or rel.startswith(DESIGN_EXEMPT):
+        return []
+    rules = [rule for rule, pattern in DESIGN_RAW.items() if pattern.search(line)]
+    if rel != "UI/ReduceMotion.swift" and REDUCE_MOTION_DIRECT.search(line):
+        rules.append("reduce-motion-direct-read")
+    if CIRCULAR_SHAPE.search(line):
+        rules.append("design-circular-corner")
+    for receiver, value in LAYER_RADIUS.findall(line):
+        value = value.strip()
+        round_end = re.search(r"/\s*2(?:\.0)?\s*$", value) or re.fullmatch(r"0(?:\.0)?", value) or ": 0" in value
+        if not round_end and f"{receiver}.cornerCurve" not in text and ".cornerCurve" not in line:
+            rules.append("design-circular-corner")
+    return rules
 
 
 def brace_delta(line, state):
@@ -272,6 +324,9 @@ def code(line):
     return line.split("//", 1)[0]
 
 
+BEHIND_WINDOW = re.compile(r"\bblendingMode\s*=\s*\.behindWindow\b|(?<!func )\bmakeBehindWindowCapture\(\)")
+
+
 def findings():
     out = collections.Counter()
     where = collections.defaultdict(list)
@@ -292,8 +347,11 @@ def findings():
             hit("local-type-in-long-function", rel, start)
         for start, _ in observable_long_bodies(lines):
             hit("observable-long-body", rel, start)
+        text = "".join(lines)
         for i, raw in enumerate(lines, 1):
             line = code(raw)
+            for rule in design_findings(rel, line, text):
+                hit(rule, rel, i)
             m = FUNC_START.match(line)
             if m:
                 depth, in_init = 0, m.group(1).startswith("init")
@@ -311,6 +369,8 @@ def findings():
                 hit("wait-until-exit", rel, i)
             if noescape_block_in_c_type(raw):
                 hit("noescape-block-in-c-type", rel, i)
+            if BEHIND_WINDOW.search(line):
+                hit("behind-window-blur", rel, i)
             if LEGACY_NOTIFICATIONS.search(line):
                 hit("legacy-notifications-in-app", rel, i)
             if 'sendDevToolsMethod("Page.captureScreenshot"' in line and rel != "Services/PageCapture.swift":

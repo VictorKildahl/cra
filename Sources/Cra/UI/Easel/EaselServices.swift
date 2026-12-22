@@ -110,8 +110,8 @@ extension EaselCanvasView {
     }
 
     /// cra://debug?easelCanvas=<x>,<y> (or "-" to stay): the view scrolled a view at a time, as a scroll
-    /// does, until the canvas point x,y is its top left; then the zoom, the view, the canvas and whether
-    /// a whole view's room lies past the view on every side, logged (#580).
+    /// does, until the canvas point x,y is its top left or the canvas ends; then the zoom, the view, the canvas and whether
+    /// a whole view's room lies past the view down and to the right (#580, #2308), logged.
     func debugCanvas(_ target: String) {
         let sheet = sheetView
         guard let scroll = sheet.enclosingScrollView else { CraLog.note("easel canvas: none"); return }
@@ -122,13 +122,17 @@ extension EaselCanvasView {
                 let dx = max(-v.width, min(v.width, parts[0] - v.minX)), dy = max(-v.height, min(v.height, parts[1] - v.minY))
                 if abs(dx) < 0.5, abs(dy) < 0.5 { break }
                 let o = sheet.bounds.origin
-                scroll.contentView.scroll(to: NSPoint(x: v.minX + dx - o.x, y: v.minY + dy - o.y))
+                // `scroll(to:)` goes past the canvas's edge, where a trackpad's scroll stops: stop there too.
+                var to = scroll.contentView.bounds
+                to.origin = NSPoint(x: v.minX + dx - o.x, y: v.minY + dy - o.y)
+                to = scroll.contentView.constrainBoundsRect(to)
+                scroll.contentView.scroll(to: to.origin)
                 scroll.reflectScrolledClipView(scroll.contentView)
+                if sheet.visibleRect.origin == v.origin { break }
             }
         }
-        let v = sheet.visibleRect, e = sheet.bounds
-        let room = e.minX <= v.minX - v.width + 0.5 && e.minY <= v.minY - v.height + 0.5
-            && e.maxX >= v.maxX + v.width - 0.5 && e.maxY >= v.maxY + v.height - 0.5
+        let v = scroll.documentVisibleRect, e = sheet.bounds
+        let room = e.maxX >= v.maxX + v.width - 0.5 && e.maxY >= v.maxY + v.height - 0.5
         func r(_ r: NSRect) -> String { [r.minX, r.minY, r.width, r.height].map { String(Int($0.rounded())) }.joined(separator: ",") }
         CraLog.note("easel canvas: zoom=\(String(format: "%.2f", scroll.magnification)) view=\(r(v)) extent=\(r(e)) room=\(room ? "yes" : "no")")
     }

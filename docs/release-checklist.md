@@ -279,8 +279,9 @@ built release app with a test profile. Note anything that fails in the release's
   scenario never sees a real button or that key, so only this check proves the monitor does.
   With Options+'s own Back and Forward assignments (the gesture, an MX Ergo's default) the same
   holds: Console logs `Cra: mouse swipe back:`. In Split View the pane under the pointer goes back,
-  not the focused one, and a tab a link opened closes back to its opener. A test can't make a swipe
-  event, so only this check proves the swipe monitor.
+  not the focused one, and a tab a link opened stays open when it has nothing behind it, as in Arc (only
+  the toolbar's Back, ⌘[ and a two-finger swipe close it). The scenario `mouse-back-link-tab` sends both
+  the button and the swipe event; this check is that a real mouse and Options+ send those.
 - **#714:** ⌥← / ⌥→ typed on the keyboard reach the page: on a YouTube video with chapters they skip to the
   previous and next chapter, and the tab stays (Console: `Cra: mouse key back: left for the page, typed on the
   keyboard`). Then the #233 check above with Logi Options+'s ⌥← / ⌥→ keystrokes: they must still go back and

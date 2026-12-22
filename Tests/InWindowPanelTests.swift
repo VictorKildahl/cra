@@ -99,7 +99,16 @@ enum InWindowPanelTests {
         return (w, page)
     }
 
-    private static func spin() { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+    /// Lets the next turn happen: everything queued on the main queue so far has run when it returns, also on a busy
+    /// machine, where 0.02 s alone can pass without a turn.
+    private static func spin() {
+        var turned = false
+        DispatchQueue.main.async { turned = true }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        let end = Date().addingTimeInterval(5)
+        while !turned, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        expect(turned, "the main queue had its turn")
+    }
 
     /// Added to the browser window, the panel is never a window on screen: its content is drawn in the window, where its
     /// frame is, and it is the window's child as before.

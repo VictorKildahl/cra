@@ -73,6 +73,31 @@ enum LinkSummaryPanelTests {
         p.closeCard()
         pump(0.4)
         expect(!p.isVisible, "the small card closes")
+
+        // Reduce Motion on: the card fades in and out at its size, and takes a new height at once. Off: Arc's grow and
+        // squash. It moved whatever the setting said (design system audit, 21 Dec 2026).
+        defer { ReduceMotion.force(nil) }
+        for reduced in [false, true] {
+            ReduceMotion.force(reduced)
+            let state = "Reduce Motion \(reduced ? "on" : "off")"
+            let p = LinkSummaryPanel()
+            p.anchor = link
+            let moves = { p.contentView!.subviews.first!.layer!.movingKeyPaths }
+            p.cardView.show(.loading, theme: theme)
+            p.open(over: parent)
+            expect(moves() == (reduced ? [] : ["transform"]), "\(state): what opening moves, got \(moves())")
+            pump(0.35)
+            let height = p.cardFrame.height
+            p.cardView.show(.summary(card), theme: theme)
+            p.fit()
+            expect((p.cardFrame.height > height + 40) == reduced, "\(state): the new height comes \(reduced ? "at once" : "in 0.2 s")")
+            pump(0.5)
+            expect(p.cardFrame.height > height + 40, "\(state): the card has its new height")
+            p.closeCard()
+            expect(moves() == (reduced ? [] : ["transform"]), "\(state): what closing moves, got \(moves())")
+            pump(0.4)
+            expect(!p.isVisible, "\(state): the closed card leaves the screen")
+        }
         print("Link summary panel: \(checks) checks passed")
     }
 }

@@ -63,7 +63,7 @@ final class AgentRingLayer: CALayer {
         turn.fromValue = 0
         turn.toValue = -2 * Double.pi
         turn.duration = 2.4
-        turn.repeatCount = .infinity
+        turn.repeatAsAmbient()
         gradient.add(turn, forKey: "turn")
     }
 }
@@ -142,7 +142,7 @@ final class AgentRowGlowLayer: CALayer {
         for (layer, a) in [(edge as CALayer, grow), (self as CALayer, brighten)] {
             a.duration = G.halfPeriod
             a.autoreverses = true
-            a.repeatCount = .infinity
+            a.repeatAsAmbient()
             a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             layer.add(a, forKey: "pulse")
         }
@@ -200,7 +200,7 @@ final class AgentTintLayer: CALayer {
         cross.fromValue = -bounds.width * 0.2
         cross.toValue = bounds.width * 1.2
         cross.duration = 2.2
-        cross.repeatCount = .infinity
+        cross.repeatAsAmbient()
         cross.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         shimmer.add(cross, forKey: "cross")
     }

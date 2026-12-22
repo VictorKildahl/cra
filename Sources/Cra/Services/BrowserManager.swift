@@ -50,6 +50,10 @@ final class TabRuntime {
     /// What Cra put on the page's document (PageStyle); a page from a Little Window brings its own.
     var style = PageStyle()
     var progress: Double = 0
+    var lastCanGoBack: Bool?
+    var lastCanGoForward: Bool?
+    /// Ask on Page has nothing read of this page until the load under way ends, a frame's too: the window reads it then.
+    var askOnPageAwaitsLoad = false
     /// Whether a title the page sets now goes in its history entry (HistoryTitle).
     var historyTitle = HistoryTitle()
     /// Whether the document showing now reported a title since it started (PageTitleAfterLoad, #1560).
@@ -1105,6 +1109,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Chromium can finish a close before the sidebar unloads the tab. Both paths retire the page's state once.
     private func clearClosedPageState(_ tabID: UUID) {
         redirectStates[tabID] = nil
+        PageHistoryStore.shared.closed(tabID)
         // No page, no error page: the row shows the saved title of the last page that loaded (ErrorPageTitle).
         store.endErrorPage(tabID)
         Perf.cancel(.pageLoad, tabID.uuidString)
@@ -1262,6 +1267,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                                 discarded: discarded, processEnded: reply?["processEnded"] as? Bool == true)
             }
             guard discarded else { return self.unload(id) }
+            // The browser process keeps what the page's end freed, as after a close: a pass of sleeping tabs gives it back.
+            self.scheduleMemoryReclaim()
             rt.browser.endCaptureFreeze()
             rt.discarded = true
             rt.snapshotWork?.cancel()
@@ -2506,6 +2513,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, didChangeLoading loading: Bool, canGoBack: Bool, canGoForward: Bool) {
         guard let id = tabID(of: browser) else { return }
+        let wasShowingLoad = browser.showsPageLoading
         // Another page in the bar's tab ends its search; a frame's load, which turns loading too, doesn't (FindAfterLoad).
         if findOwner?.tabID == id, FindAfterLoad.loadEndsSearch(navigationNow: browser.navigationStarts, searchedOn: findNavigation) {
             stopFinding(false)
@@ -2516,6 +2524,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if loading, let rt = runtimes[id] {
             let before = rt.navigationRevision
             rt.navigationRevision &+= 1
+            if askOnPageDocument?.context.tabID == id || askOnPageDocumentRead?.context.tabID == id { rt.askOnPageAwaitsLoad = true }
             invalidateAskOnPageDocument(for: id)
             // A load that left the bar's search above (a frame's, or a link's until its new address shows) leaves it the
             // bar's: the page's answers still count, and the new address ends it and has the new page searched once it
@@ -2538,10 +2547,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if browser.currentURL.hasPrefix("http") { redirectStates[id]?.noteLoadFinished(at: clock.now) }
             if findAfterLoad.loadEnded(id) { delegate?.browserManager(findPageLoaded: id) }
         }
-        if !loading { scheduleHistorySave(id) }
         // A frame's load (an ad, a widget) ends loading too, every second or two on some sites, and each capture copies
         // the whole page off the GPU: only a new main-frame page is captured again.
         let newPage = runtimes[id].map { $0.readNavigation != browser.navigationStarts } ?? false
+        if !loading, wasShowingLoad || newPage { scheduleHistorySave(id) }
         let readyToCapture = !loading && browser.hasCommittedLoad
         // Two seconds on, the page (a video player especially) has settled before it is captured. A tab without a preview
         // may leave the screen before then, so it is captured as soon as its content has painted too.
@@ -2552,7 +2561,17 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if readyToCapture { sampleToolbarColor(id) }
         if !loading, let rt = runtimes[id], rt.probeWork != nil { scheduleProbe(id, rt, after: 3) }
         if !loading, id == visibleTabID { Perf.phase("firstPageLoaded") }
-        delegate?.browserManagerDidUpdate(id)
+        let showingLoadChanged = wasShowingLoad != browser.showsPageLoading
+        let navChanged = runtimes[id].map { $0.lastCanGoBack != canGoBack || $0.lastCanGoForward != canGoForward } ?? true
+        var askOnPageReads = false
+        if let rt = runtimes[id] {
+            rt.lastCanGoBack = canGoBack
+            rt.lastCanGoForward = canGoForward
+            if !loading { (askOnPageReads, rt.askOnPageAwaitsLoad) = (rt.askOnPageAwaitsLoad, false) }
+        }
+        if showingLoadChanged || navChanged || newPage || askOnPageReads {
+            delegate?.browserManagerDidUpdate(id)
+        }
     }
 
     /// One pending answer per document, settled when a video starts or the last one stops. A
@@ -2664,7 +2683,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func browser(_ browser: CraBrowser, didChangeProgress progress: Double) {
         guard let id = tabID(of: browser) else { return }
         runtimes[id]?.progress = progress
-        delegate?.browserManagerDidUpdate(id)
+        if browser.showsPageLoading { delegate?.browserManagerDidUpdate(id) }
     }
 
     func browser(_ browser: CraBrowser, didNavigateWithinPageToURL url: String, replaced: Bool) {
@@ -2785,7 +2804,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         guard let rt = runtimes[id], rt.toolbarSamplePending, !rt.discarded,
               visibleTabIDs.contains(id),
               PageCaptureReadiness.automaticProblem(isCreated: rt.browser.isCreated, isClosed: rt.browser.isClosed,
-                                                    isLoading: rt.browser.isLoading, hasCommittedLoad: rt.browser.hasCommittedLoad) == nil else { return }
+                                                    isLoading: rt.browser.showsPageLoading, hasCommittedLoad: rt.browser.hasCommittedLoad) == nil else { return }
         rt.toolbarSamplePending = false
         let revision = rt.navigationRevision, navigation = rt.browser.navigationStarts
         let appearance = toolbarAppearanceRevision
@@ -2810,11 +2829,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             // A page's own address change (history.replaceState) leaves its reading standing: only another document
             // or a load does (ToolbarSample.readingHolds, #1704).
             guard let hex, ToolbarSample.readingHolds(navigationStartsWhenRead: navigation, navigationStartsNow: rt.browser.navigationStarts,
-                                                      loading: rt.browser.isLoading) else {
+                                                      loading: rt.browser.showsPageLoading) else {
                 guard rt.readNavigation == navigation else { return }
                 rt.readNavigation = nil
                 rt.toolbarSamplePending = true
-                if hex != nil, !rt.browser.isLoading { self.sampleToolbarColor(id) }
+                if hex != nil, !rt.browser.showsPageLoading { self.sampleToolbarColor(id) }
                 return
             }
             self.browser(rt.browser, didReportThemeColor: hex)

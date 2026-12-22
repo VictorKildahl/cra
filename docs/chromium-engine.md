@@ -636,3 +636,10 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   - Scenario `same-site-link-no-flash`; `cross-site-link-no-white` no longer allows the bare colour for a frame.
   - The first engine with #2321's bridge change (Save Image As… asks where to save, scenario `save-image-as-asks`) and
     with `cra-extension-tab-group-maker.patch` (which extension made a tab group, #2096).
+- 22 Dec 2026: **engine-159.0.8154.113-12**: a web app's window comes forward when its page asks (#1914).
+  - `page-activate.patch` answered for every window, web apps' own too, so a web app's `window.focus()` (from its
+    picture in picture window) changed the menu bar but left its window behind Cra's. The page activation hook now
+    says whether the page is Cra's; for a page in a web app's own window Chrome brings the window forward itself.
+    Scenario `web-app-pip-focuses-window`.
+  - `CraEngine setPageEndedHandler:` tells the app which page's process ended, how, and with what code, and when that
+    page has a process again (#2360). An app that asks for it checks `respondsToSelector:` first.

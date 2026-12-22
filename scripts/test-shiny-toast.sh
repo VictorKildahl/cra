@@ -7,7 +7,7 @@ TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-shiny-toast.XXXXXX")"
 trap 'rm -rf "$TEST_DIR"' EXIT
 source scripts/harness-cracore.sh
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
-  "${CRACORE[@]}" Sources/Cra/UI/Windows/ShinyToast.swift Sources/Cra/Services/TestGesture.swift Sources/Cra/UI/Windows/InWindowPanel.swift \
+  "${CRACORE[@]}" Sources/Cra/UI/Windows/ShinyToast.swift Sources/Cra/Services/TestGesture.swift Sources/Cra/UI/Windows/InWindowPanel.swift Sources/Cra/UI/ReduceMotion.swift \
   Tests/ShinyToastTests.swift -o "$TEST_DIR/shiny-toast-tests"
 "$TEST_DIR/shiny-toast-tests"
 [ -z "${CRA_TEST_KEEP:-}" ] || cp "$TEST_DIR/shiny-toast-tests" "$CRA_TEST_KEEP/"
