@@ -450,7 +450,7 @@
 "Go to Space %@" = "Перейти в пространство %@";
 "Move Tab to Space %@" = "Переместить в пространство %@";
 "Cra" = "Cra";
-"Open in %@" = "Открыть в %@";
+"Open in %@" = "Открыть в «%@»";
 "Exit" = "Выход";
 "Exit the current context. Such as closing a Peek window or exiting fullscreen." = "Завершить текущее действие, например закрыть окно предпросмотра или выйти из полноэкранного режима.";
 "Edit the shortcut" = "Изменить сочетание клавиш";
@@ -673,7 +673,7 @@
 "Copy All Links" = "Скопировать все ссылки";
 "Tab Color" = "Цвет вкладки";
 "Remove Color" = "Убрать цвет";
-"Remove Pin" = "Открепить";
+"Remove Pin" = "Открепить и переместить в архив";
 "Archive Other Tabs" = "Переместить в архив остальные вкладки";
 "Archive Tabs Above" = "Переместить в архив вкладки выше";
 "Move to Group" = "Переместить в группу";
@@ -757,7 +757,7 @@
 "Renamed pinned tabs show the page you’re on" = "Показывать заголовок страницы в переименованных закреплённых вкладках";
 "Prefer the tab" = "Перейти на вкладку";
 "A link or address already open in this Space switches to its tab." = "Если адрес уже открыт в этом пространстве, Cra переключится на соответствующую вкладку.";
-"Right-click selected Today tabs ▸ New Header names a group." = "Выделите вкладки в разделе «Сегодня», нажмите правой кнопкой мыши и выберите «Новый заголовок». Введите название группы.";
+"Right-click selected Today tabs ▸ New Header names a group." = "Выделите вкладки в разделе «Сегодня», нажмите правой кнопкой мыши и выберите «Объединить … под заголовком». Введите название группы.";
 "Spaces on the same profile share their Favorites." = "У пространств одного профиля общее избранное.";
 "A toast says how many tabs were archived." = "В уведомлении видно, сколько вкладок перемещено в архив.";
 "Choose whether closing a tab opens the one above or below it." = "После закрытия вкладки можно перейти на соседнюю вкладку сверху или снизу.";
@@ -831,7 +831,7 @@
 "Open a Peek window when clicking on links to other sites" = "Открывать предпросмотр ссылок на другие сайты";
 "Peek at links to other sites in every tab" = "Предпросмотр ссылок на другие сайты во всех вкладках";
 "⌘-click Expand opens in the tab" = "Щелчок по «Развернуть» с ⌘ открывает страницу в той же вкладке";
-"Hide the Peek toolbar until you need it" = "Автоматически скрывать панель предпросмотра";
+"Hide the Peek toolbar until you need it" = "Автоматически скрывать панель инструментов предпросмотра";
 "Swipe back on a Peek’s first page to close it" = "Закрывать предпросмотр смахиванием назад на первой странице";
 "Little Window is a smaller, simpler window. It’s perfect for quick lookups and reading funny tweets your friends send you." = "В мини-окне удобно быстро найти ответ или прочитать забавный твит от друзей. Оно меньше обычного окна и в нём меньше кнопок.";
 "Peek is a way to preview a link without opening a new tab. It’s perfect for quickly looking at a link from an email, news article, or tweet." = "Предпросмотр позволяет открыть ссылку без новой вкладки. Это удобно для ссылок в письмах, новостях и твитах.";
@@ -991,7 +991,7 @@
 "Dark Website" = "Тёмная тема";
 "Selected" = "Выбрано";
 "Protected Media" = "Защищённый контент";
-"%@ plays with Safari’s engine, which has the DRM it needs. Here, that means:" = "Для воспроизведения %@ Cra использует движок Safari с поддержкой DRM.";
+"%@ plays with Safari’s engine, which has the DRM it needs. Here, that means:" = "Для воспроизведения %@ Cra использует движок Safari с поддержкой DRM. Здесь это означает:";
 "You sign in here once" = "Здесь достаточно войти один раз";
 "Extensions can’t reach the page" = "Расширения не имеют доступа к странице";
 "Web Inspector instead of DevTools" = "Веб-инспектор вместо DevTools";
@@ -1105,7 +1105,7 @@
 "Filter Downloads…" = "Фильтр скачанных файлов…";
 "Turn On" = "Включить";
 "Open in Preview" = "Открыть в приложении «Просмотр»";
-"Preview" = "Предпросмотр";
+"Preview" = "Просмотр";
 "Easels" = "Доски";
 "Search Media…" = "Поиск по медиафайлам…";
 "Search Downloads…" = "Поиск по скачанным файлам…";
@@ -1207,7 +1207,7 @@
 "Sign-ins" = "Сеансы на сайтах";
 "Auto-archive" = "Автоархивация";
 "Cra could not save the imported passwords and cookies." = "Не удалось сохранить импортированные пароли и файлы cookie.";
-"Extensions import failed for %@" = "Не удалось импортировать расширения из %@";
+"Extensions import failed for %@" = "Не удалось импортировать расширения: %@";
 "Fast, secure, and packed with all your browser essentials" = "Быстрый и безопасный браузер со всем необходимым";
 "Set Cra as default browser" = "Сделать Cra браузером по умолчанию";
 "Cra already opens your links" = "Ссылки уже открываются в Cra";
@@ -1219,8 +1219,8 @@
 "Continue" = "Продолжить";
 "Import now to get connected" = "Перенесите свои данные";
 "Import once and stay in your flow. Your spaces, tabs, folders and extensions come with you." = "Перенесите пространства, вкладки, папки и расширения, чтобы продолжить работу в Cra.";
-"macOS keeps %@'s data from other apps. Turn on Cra in Full Disk Access, then come back here. If Cra is already on, quit and reopen Cra." = "macOS защищает данные %@ от других приложений. Разрешите Cra полный доступ к диску и вернитесь сюда. Если доступ уже разрешён, закройте Cra и откройте снова.";
-"Open Full Disk Access" = "Открыть настройки полного доступа к диску";
+"macOS keeps %@'s data from other apps. Turn on Cra in Full Disk Access, then come back here. If Cra is already on, quit and reopen Cra." = "macOS защищает данные %@ от других приложений. Включите Cra в разделе «Доступ к диску» и вернитесь сюда. Если доступ уже разрешён, закройте Cra и откройте снова.";
+"Open Full Disk Access" = "Открыть «Доступ к диску»";
 "Select spaces to import" = "Выберите пространства для импорта";
 "Your bookmarks come over as one space, with their folders." = "Закладки вместе с папками будут перенесены в одно пространство.";
 "We'll import your %@ spaces, tabs, and folders to Cra." = "Cra перенесёт пространства, вкладки и папки из %@.";
@@ -1245,7 +1245,7 @@
 "An HTML file" = "HTML-файл";
 "Nothing to import" = "Нет данных для импорта";
 "Not on this Mac" = "Нет на этом Mac";
-"Needs Full Disk Access" = "Нужен полный доступ к диску";
+"Needs Full Disk Access" = "Нужен доступ к диску";
 "%@ of %@ spaces" = "Выбрано пространств — %@ из %@";
 "A calmer way\nto browse" = "Больше порядка\nво вкладках";
 "Cra is a native macOS browser with a sidebar instead of a tab strip. Spaces, pinned tabs, a command bar that learns, and an archive that tidies up after you." = "В Cra для macOS вкладки находятся на боковой панели. Их можно распределить по пространствам, а важные — закрепить. Панель команд запоминает ваши привычки, а старые вкладки автоматически попадают в архив.";
@@ -1356,7 +1356,7 @@
 "Privacy and Security" = "Конфиденциальность и безопасность";
 "Credit Cards" = "Банковские карты";
 "Notifications" = "Уведомления";
-"Clear Browsing Data" = "Удалить данные о работе в браузере";
+"Clear Browsing Data" = "Удалить данные браузера";
 "Choose where %@ saves downloaded files." = "Выберите папку для файлов, скачанных в профиле «%@».";
 "Other…" = "Другая…";
 "Ask Where to Save Each File" = "Спрашивать, куда сохранить";
@@ -1420,7 +1420,7 @@
 "Cra can't read the easel file %@, so sync waits and your other Mac keeps its copy of that easel." = "Cra не может прочитать файл доски «%@». Синхронизация приостановлена. Копия доски на другом Mac останется без изменений.";
 "The sync folder could not be written: %@" = "Не удалось записать данные в папку синхронизации. %@";
 "%@ changed while Cra read it. Try again." = "Файл «%@» изменился во время чтения. Повторите попытку.";
-"Easels from %@ could not be saved on this Mac: %@" = "Не удалось сохранить на этом Mac доски из «%@». %@";
+"Easels from %@ could not be saved on this Mac: %@" = "Не удалось сохранить на этом Mac доски с устройства «%@». %@";
 "Sync with iCloud" = "Синхронизация с iCloud";
 "Fetch Everything Again reads every record in iCloud again. Use it when another Mac’s changes never arrive." = "Если изменения с другого Mac не появляются, нажмите «Загрузить всё заново». Cra повторно получит все записи из iCloud.";
 "Copied" = "Скопировано";
@@ -1595,7 +1595,7 @@
 "Always" = "Всегда";
 "Ready-made" = "Готовые";
 "Your own" = "Свои";
-"The tiles show the default icon style; the preview follows System Settings ▸ Appearance." = "На плитках показаны стандартные значки. Предпросмотр учитывает выбор в разделе «Системные настройки» → «Оформление».";
+"The tiles show the default icon style; the preview follows System Settings ▸ Appearance." = "Значки на плитках показаны в стандартном стиле. Предпросмотр учитывает выбор в разделе «Системные настройки» → «Оформление».";
 "Pick any image or drop one on “Your own icon”. It’s sized to match the other icons in the Dock, and a photo or a logo on a background fills the rounded tile. The Dock keeps the icon after Cra quits." = "Выберите изображение или перетащите его на плитку «Свой значок». Cra подгонит размер под остальные значки в Dock и заполнит скруглённую плитку фотографией или логотипом на фоне. Значок останется в Dock и после выхода из Cra.";
 "Player" = "Проигрыватель";
 "Edit the address in place" = "Редактировать адрес прямо в строке";
@@ -1699,7 +1699,7 @@
 "uBlock Origin’s update manifest didn’t name a package from its releases." = "В манифесте обновления uBlock Origin нет ссылки на пакет из официальных выпусков.";
 "The downloaded package isn’t uBlock Origin’s." = "Скачанный пакет не принадлежит uBlock Origin.";
 "Cra’s own lists, on every page." = "Встроенные списки Cra действуют на всех страницах.";
-"Cra’s lists still block on pages in Safari’s engine, where uBlock Origin can’t run." = "На страницах, которые открываются в движке Safari, uBlock Origin не работает. Рекламу там по-прежнему блокирует Cra.";
+"Cra’s lists still block on pages in Safari’s engine, where uBlock Origin can’t run." = "На страницах, которые открываются на движке Safari, uBlock Origin не работает. Рекламу там по-прежнему блокирует Cra.";
 "Ad blocker" = "Блокировщик рекламы";
 "Install…" = "Установить…";
 "Replace…" = "Заменить…";
@@ -1850,7 +1850,7 @@
 "Set up a passkey app in System Settings ▸ AutoFill & Passwords." = "Выберите приложение для ключей входа в разделе «Системные настройки» → «Автозаполнение и пароли».";
 "Let websites use the passkeys saved on this Mac." = "Разрешить сайтам использовать ключи входа, сохранённые на этом Mac.";
 "Websites can use the passkeys saved on this Mac." = "Сайты могут использовать ключи входа, сохранённые на этом Mac.";
-"Allow Cra in Privacy & Security ▸ Passkeys Access for Web Browsers." = "Разрешите доступ для Cra в разделе «Конфиденциальность и безопасность» → «Доступ браузеров к ключам входа».";
+"Allow Cra in Privacy & Security ▸ Passkeys Access for Web Browsers." = "Разрешите доступ для Cra в разделе «Конфиденциальность и безопасность» → «Доступ к ключам входа для веб-браузеров».";
 "Save this password?" = "Сохранить пароль?";
 "Save password for %@?" = "Сохранить пароль для %@?";
 "That way, it’ll be auto-filled next time" = "В следующий раз Cra подставит его автоматически";
@@ -1871,7 +1871,7 @@
 "Resume header overrides" = "Возобновить подмену заголовков";
 "Pause header overrides (keep rules)" = "Приостановить подмену заголовков и сохранить правила";
 "Collapse banner to slim strip" = "Свернуть уведомление в узкую полоску";
-"Protected video: better quality with Safari's engine, no extensions" = "Защищённое видео в движке Safari. Выше качество, расширения отключены";
+"Protected video: better quality with Safari's engine, no extensions" = "Защищённое видео на движке Safari. Выше качество, расширения отключены";
 "Protected Videos" = "Защищённые видео";
 "This Video" = "Это видео";
 "%@ opens in Safari’s engine from now on. Chrome extensions don’t run there, and a Boost’s colours tint pictures too. %@’s own cookies come along, so you stay signed in; sites it signs in through, like Google or Apple, ask once more there." = "Сайт %1$@ теперь открывается на движке Safari. Расширения Chrome здесь не работают, а цвета Boost применяются и к изображениям. Cra перенесёт файлы cookie сайта %2$@, чтобы сохранить сеанс. Если вы входили через другой сайт, например Google или Apple, потребуется ещё раз войти через него.";
@@ -1946,9 +1946,9 @@
 "When memory runs short, the longest-hidden tabs are freed." = "При нехватке памяти первыми выгружаются вкладки, которые вы дольше всего не открывали.";
 "Windows drop their shadow to save power, like Arc’s Battery Saver." = "Чтобы сэкономить заряд, Cra убирает тени окон, как в режиме энергосбережения Arc.";
 "Set by your organization. %@" = "Установлено вашей организацией. %@";
-"Tabs playing sound, recording or holding text you typed stay in memory. Sites you keep active are the last to go when the Mac is short of memory." = "В памяти остаются вкладки, в которых воспроизводится звук, идёт запись или есть введённый вами текст. Если на Mac мало памяти, вкладки сайтов из списка выгружаются последними.";
+"Tabs playing sound, recording or holding text you typed stay in memory. Sites you keep active are the last to go when the Mac is short of memory." = "В памяти остаются вкладки, в которых воспроизводится звук, идёт запись или есть введённый вами текст. Если на Mac мало памяти, вкладки сайтов, которые всегда активны, выгружаются последними.";
 "Tabs playing sound, recording or holding text you typed stay in memory. So do the 10 tabs you used last, unless the Mac is short of memory." = "В памяти остаются вкладки, в которых воспроизводится звук, идёт запись или есть введённый вами текст. Если памяти хватает, в ней остаются и 10 последних вкладок.";
-"Tabs playing sound, recording or holding text you typed stay in memory. So do the 10 tabs you used last, unless the Mac is short of memory. Sites you keep active are the last to go when the Mac is short of memory." = "В памяти остаются вкладки, в которых воспроизводится звук, идёт запись или есть введённый вами текст. Если памяти хватает, в ней остаются и 10 последних вкладок. При нехватке памяти вкладки сайтов из списка выгружаются последними.";
+"Tabs playing sound, recording or holding text you typed stay in memory. So do the 10 tabs you used last, unless the Mac is short of memory. Sites you keep active are the last to go when the Mac is short of memory." = "В памяти остаются вкладки, в которых воспроизводится звук, идёт запись или есть введённый вами текст. Если памяти хватает, в ней остаются и 10 последних вкладок. При нехватке памяти вкладки сайтов, которые всегда активны, выгружаются последними.";
 "Tabs playing sound, recording or holding text you typed stay in memory. So do the 10 tabs you used last." = "В памяти остаются 10 последних вкладок и все вкладки, в которых воспроизводится звук, идёт запись или есть введённый вами текст.";
 
 /* Обновления и сведения о Cra */
@@ -2024,7 +2024,7 @@
 "Never send" = "Никогда не отправлять";
 "Reports" = "Отчёты";
 "Data" = "Данные";
-"Clear browsing data" = "Удалить данные о работе в браузере";
+"Clear browsing data" = "Удалить данные браузера";
 "Send anonymous data to Cra" = "Отправлять анонимные данные в Cra";
 "Share anonymous usage stats" = "Отправлять анонимную статистику использования";
 "Delete history, cookies and cache for this space’s profile." = "Удалить историю, файлы cookie и кеш профиля этого пространства.";
@@ -2061,7 +2061,7 @@
 "Stop Sharing (uncheck the other profiles first)" = "Отключить общий доступ (сначала снимите отметки у других профилей)";
 "Share “%@” with every profile?" = "Сделать расширение «%@» общим для всех профилей?";
 "Cra installs it from the Chrome Web Store in each of your profiles, and in profiles you make later. Each profile keeps its own settings for it.\n\nChrome’s extension manager then shows it as managed by Cra: choose its profiles or remove it here, in Settings." = "Cra установит расширение из интернет-магазина Chrome во все существующие и будущие профили. У каждого профиля будут свои настройки расширения.\n\nНа странице расширений Chrome появится пометка, что расширением управляет Cra. Выбирать профили и удалять расширение можно здесь, в настройках.";
-"Use %@’s “%@” in %@?" = "Использовать расширение «%2$@» из профиля «%1$@» в %3$@?";
+"Use %@’s “%@” in %@?" = "Использовать расширение «%2$@» из профиля «%1$@» и в других профилях (%3$@)?";
 "%@ has “%@” already, with its own settings and sign-in. While it’s shared, it uses %@’s instead. Websites’ cookies and logins stay each profile’s own." = "В профиле «%@» уже есть расширение «%@» со своими настройками и учётной записью. При общем доступе расширение будет использовать настройки и учётную запись из профиля «%@». У каждого профиля останутся свои файлы cookie и данные для входа на сайты.";
 "%@ have “%@” already, with their own settings and sign-in. While it’s shared, they use %@’s instead. Websites’ cookies and logins stay each profile’s own." = "В профилях %@ уже есть расширение «%@» со своими настройками и учётными записями. При общем доступе расширение будет использовать настройки и учётную запись из профиля «%@». У каждого профиля останутся свои файлы cookie и данные для входа на сайты.";
 "%@ has “%@” already, with its own settings and sign-in. While it’s shared, it uses %@’s instead." = "В профиле «%@» уже есть расширение «%@» со своими настройками и учётной записью. При общем доступе расширение будет использовать настройки и учётную запись из профиля «%@».";
@@ -2608,7 +2608,7 @@
 "No more virtual dust bunnies" = "Во вкладках всегда порядок";
 "Keep your logins" = "Сохраните доступ к сайтам";
 "Passwords carry over from Safari" = "Пароли из Safari останутся доступны";
-"Navigate faster" = "Быстрее переходите по ссылкам";
+"Navigate faster" = "Быстрее перемещайтесь по страницам";
 "Swipe anywhere to go back" = "Чтобы вернуться назад, смахните в любом месте";
 "Let Cra *search* and *summarize for you*" = "Поручите Cra *поиск* и *краткий пересказ*";
 "Try it!" = "Попробуйте!";
@@ -2626,7 +2626,7 @@
 "How to change your default browser" = "Как сменить браузер по умолчанию";
 "Set Cra as your default to automatically open links from other apps." = "Выберите Cra браузером по умолчанию, чтобы автоматически открывать в нём ссылки из других приложений.";
 "1. Open Cra in Settings" = "1. Откройте Cra в «Настройках»";
-"2. Tap on “Default Browser App”" = "2. Выберите «Браузер по умолчанию»";
+"2. Tap on “Default Browser App”" = "2. Выберите «Приложение браузера по умолчанию»";
 "3. Select Cra" = "3. Выберите Cra";
 "Open Cra in Settings" = "Открыть настройки Cra";
 "Maybe later" = "Позже";
@@ -2710,7 +2710,7 @@
 "iPhone Favorites" = "Избранное iPhone";
 "Side Column" = "Боковая панель";
 "Bottom Bar" = "Нижняя панель";
-"Bar When Closed" = "Панель в свёрнутом виде";
+"Bar When Closed" = "Нижняя панель, когда iPhone сложен";
 "Open state" = "Развёрнута";
 "Closed" = "Свёрнута";
 "Sync with Cra for Mac" = "Синхронизация с Cra для Mac";
@@ -2811,7 +2811,7 @@
 "all sites" = "всех сайтов";
 "App Settings" = "Настройки приложения";
 "Global Site Settings" = "Общие настройки сайтов";
-"Clear Browsing Data..." = "Удалить данные о работе в браузере…";
+"Clear Browsing Data..." = "Удалить данные браузера…";
 "Settings will apply to all websites unless overridden." = "Настройки применяются ко всем сайтам, для которых вы не задали исключения.";
 "Block Lists" = "Списки блокировки";
 "Default Site Settings" = "Настройки сайтов по умолчанию";
@@ -2871,7 +2871,7 @@
 "Light-only sites turn dark in Dark Mode" = "Затемнять светлые сайты в тёмном режиме";
 "Duo Layout" = "Расположение кнопок на Duo";
 "Buttons beside the camera, or a bar at the bottom" = "Кнопки рядом с камерой или панель внизу";
-"Open App Links in..." = "Где открывать ссылки на приложения";
+"Open App Links in..." = "Где открывать ссылки, для которых есть приложение";
 "Share your open tab URLs" = "Поделиться адресами открытых вкладок";
 "Contact the Team" = "Связаться с командой";
 "Show Onboarding" = "Повторить знакомство с Cra";
