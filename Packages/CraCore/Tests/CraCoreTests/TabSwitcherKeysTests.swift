@@ -138,3 +138,23 @@ struct TabSwitcherScopeTests {
         #expect(TabSwitcherScope.labelsSpaces(action: "recentTabAllSpaces"))
     }
 }
+
+/// How long ⌃Tab waits before its panel shows (#2371): from the key, not from when the cards were ready.
+struct TabSwitcherRevealTests {
+    private func near(_ a: TimeInterval, _ b: TimeInterval) -> Bool { abs(a - b) < 0.0001 }
+
+    @Test func preparingTheCardsCountsTowardsTheWait() {
+        #expect(near(TabSwitcherReveal.wait(pressedAt: 100, now: 100), TabSwitcherReveal.delay))
+        #expect(near(TabSwitcherReveal.wait(pressedAt: 100, now: 100.05), TabSwitcherReveal.delay - 0.05))
+    }
+
+    @Test func aSlowStartShowsAtOnce() {
+        #expect(TabSwitcherReveal.wait(pressedAt: 100, now: 100.2) == 0)
+        #expect(TabSwitcherReveal.wait(pressedAt: 100, now: 104) == 0)
+    }
+
+    @Test func aKeyWithNoTimeOrAheadOfTheClockWaitsTheWholeDelay() {
+        #expect(TabSwitcherReveal.wait(pressedAt: nil, now: 100) == TabSwitcherReveal.delay)
+        #expect(TabSwitcherReveal.wait(pressedAt: 101, now: 100) == TabSwitcherReveal.delay)
+    }
+}

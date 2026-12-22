@@ -37,6 +37,19 @@ public enum TabSwitcherKeys {
     }
 }
 
+/// When the switcher's panel shows after ⌃Tab.
+public enum TabSwitcherReveal {
+    /// From the key to the panel being asked for. The first frame reaches the screen a moment later, as Arc 1.178.2's does.
+    public static let delay: TimeInterval = 0.13
+
+    /// How long is left to wait at `now`, for a key pressed at `pressedAt` (both NSEvent's clock, seconds since start-up):
+    /// what went on since the press, preparing the cards, counts. No press to count from waits the whole delay.
+    public static func wait(pressedAt: TimeInterval?, now: TimeInterval) -> TimeInterval {
+        guard let pressedAt else { return delay }
+        return min(delay, max(0, delay - (now - pressedAt)))
+    }
+}
+
 /// Which tabs the tab switcher lists. Arc's ⌃Tab (measured on 1.177, 12 Dec 2026, #1526) lists recent tabs from every
 /// space and goes to the one picked, changing space when it has to. Tabs & Links ▸ Behavior ▸ "⌃Tab stays in the
 /// current Space" (`AppSettings.recentTabsInCurrentSpace`) keeps it to the space on screen, as Cra's ⌃Tab did before.
