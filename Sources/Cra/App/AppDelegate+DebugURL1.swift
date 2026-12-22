@@ -334,6 +334,18 @@ extension AppDelegate {
         if let label = dict["homePageScope"] { CraLog.note("home page scope \(label): \(main.homePage.debugScope)"); return true }
         if let p = dict["homePageScroll"], let points = Int32(p) { CraLog.note("home page scroll \(p): \(main.homePage.debugScroll(points))"); return true }
         if let text = dict["homePageType"] { main.homePage.onType?(text); return true }
+        // newTabPaste=<text>: ⌘T, then <text> pasted where the keys are in the same turn, as a ⌘V pressed right after it is
+        // handled when Cra is busy. Logs what had the keys and how long ⌘T took to come back.
+        if let text = dict["newTabPaste"] {
+            let began = CACurrentMediaTime()
+            main.openCommandBar(.newTab)
+            let ms = Int(((CACurrentMediaTime() - began) * 1000).rounded())
+            let holder = main.openCommandPanel?.isVisible == true ? main.openCommandPanel : main.window
+            let editor = holder?.firstResponder as? NSTextView
+            editor?.insertText(text, replacementRange: editor?.selectedRange() ?? NSRange(location: 0, length: 0))
+            CraLog.note("new tab paste \(text): keys=\(editor?.isFieldEditor == true ? "field" : "none") after \(ms) ms")
+            return true
+        }
         if let host = dict["homePageTile"] {
             guard let site = main.homePage.sites.first(where: { $0.host == host }) else { CraLog.note("home page tile \(host): none"); return true }
             main.openHomeSite(site, modifiers: dict["command"] == "1" ? .command : [])

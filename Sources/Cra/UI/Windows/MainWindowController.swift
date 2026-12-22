@@ -115,11 +115,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var homeIntroSeen: Set<String> = []
     /// Set while the home page's own box or a key opens its search (not ⌘T).
     var homeSearchFromPage = false
-    /// What a ⌘T with New tab opens ▸ Home Page still has to do once its New Tab's bar is open a turn later (⌥⌘G's
-    /// ChatGPT scope, cra://commandbar's query).
-    var afterHomeTabBar: (() -> Void)?
-    /// Set from openHomeTab until its New Tab's bar opens, the turn after: only then does what's asked of the bar wait.
-    var homeTabBarPending = false
     /// The home page just came in (Cra's first window, a window whose last tab closed): its search opens on the box, caret
     /// blinking, once the window is the one in use (startHomeSearch).
     var homeSearchWaits = false
