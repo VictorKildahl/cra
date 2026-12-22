@@ -1,0 +1,426 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>%lld Spaces</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld пространства</string>
+			<key>many</key>
+			<string>%lld пространств</string>
+			<key>one</key>
+			<string>%lld пространство</string>
+			<key>other</key>
+			<string>%lld пространств</string>
+		</dict>
+	</dict>
+	<key>%lld Tabs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld вкладки</string>
+			<key>many</key>
+			<string>%lld вкладок</string>
+			<key>one</key>
+			<string>%lld вкладка</string>
+			<key>other</key>
+			<string>%lld вкладок</string>
+		</dict>
+	</dict>
+	<key>%lld cookies</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld файла cookie</string>
+			<key>many</key>
+			<string>%lld файлов cookie</string>
+			<key>one</key>
+			<string>%lld файл cookie</string>
+			<key>other</key>
+			<string>%lld файлов cookie</string>
+		</dict>
+	</dict>
+	<key>%lld extensions</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld расширения</string>
+			<key>many</key>
+			<string>%lld расширений</string>
+			<key>one</key>
+			<string>%lld расширение</string>
+			<key>other</key>
+			<string>%lld расширений</string>
+		</dict>
+	</dict>
+	<key>%lld favorites</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld сайта в «Избранном»</string>
+			<key>many</key>
+			<string>%lld сайтов в «Избранном»</string>
+			<key>one</key>
+			<string>%lld сайт в «Избранном»</string>
+			<key>other</key>
+			<string>%lld сайтов в «Избранном»</string>
+		</dict>
+	</dict>
+	<key>%lld passwords</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld пароля</string>
+			<key>many</key>
+			<string>%lld паролей</string>
+			<key>one</key>
+			<string>%lld пароль</string>
+			<key>other</key>
+			<string>%lld паролей</string>
+		</dict>
+	</dict>
+	<key>%lld records</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld записи</string>
+			<key>many</key>
+			<string>%lld записей</string>
+			<key>one</key>
+			<string>%lld запись</string>
+			<key>other</key>
+			<string>%lld записей</string>
+		</dict>
+	</dict>
+	<key>%lld rings</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld круга</string>
+			<key>many</key>
+			<string>%lld кругов</string>
+			<key>one</key>
+			<string>%lld круг</string>
+			<key>other</key>
+			<string>%lld кругов</string>
+		</dict>
+	</dict>
+	<key>%lld sites listed.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>В списке %lld сайта.</string>
+			<key>many</key>
+			<string>В списке %lld сайтов.</string>
+			<key>one</key>
+			<string>В списке %lld сайт.</string>
+			<key>other</key>
+			<string>В списке %lld сайтов.</string>
+		</dict>
+	</dict>
+	<key>%lld spaces</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld пространства</string>
+			<key>many</key>
+			<string>%lld пространств</string>
+			<key>one</key>
+			<string>%lld пространство</string>
+			<key>other</key>
+			<string>%lld пространств</string>
+		</dict>
+	</dict>
+	<key>%lld tabs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld вкладки</string>
+			<key>many</key>
+			<string>%lld вкладок</string>
+			<key>one</key>
+			<string>%lld вкладка</string>
+			<key>other</key>
+			<string>%lld вкладок</string>
+		</dict>
+	</dict>
+	<key>Cra just blocked %lld trackers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Cra заблокировал %lld трекера</string>
+			<key>many</key>
+			<string>Cra заблокировал %lld трекеров</string>
+			<key>one</key>
+			<string>Cra заблокировал %lld трекер</string>
+			<key>other</key>
+			<string>Cra заблокировал %lld трекеров</string>
+		</dict>
+	</dict>
+	<key>Cra scrubbed %lld trackers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Cra удалил %lld трекера</string>
+			<key>many</key>
+			<string>Cra удалил %lld трекеров</string>
+			<key>one</key>
+			<string>Cra удалил %lld трекер</string>
+			<key>other</key>
+			<string>Cra удалил %lld трекеров</string>
+		</dict>
+	</dict>
+	<key>Import %lld Extensions</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Импортировать %lld расширения</string>
+			<key>many</key>
+			<string>Импортировать %lld расширений</string>
+			<key>one</key>
+			<string>Импортировать %lld расширение</string>
+			<key>other</key>
+			<string>Импортировать %lld расширений</string>
+		</dict>
+	</dict>
+	<key>It opens as a new Easel in this space, with %lld items. Changes you make stay on this Mac.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>В этом пространстве появится новая доска. На ней %lld объекта. Ваши изменения останутся на этом Mac.</string>
+			<key>many</key>
+			<string>В этом пространстве появится новая доска. На ней %lld объектов. Ваши изменения останутся на этом Mac.</string>
+			<key>one</key>
+			<string>В этом пространстве появится новая доска. На ней %lld объект. Ваши изменения останутся на этом Mac.</string>
+			<key>other</key>
+			<string>В этом пространстве появится новая доска. На ней %lld объектов. Ваши изменения останутся на этом Mac.</string>
+		</dict>
+	</dict>
+	<key>MONTHS</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>МЕСЯЦА</string>
+			<key>many</key>
+			<string>МЕСЯЦЕВ</string>
+			<key>one</key>
+			<string>МЕСЯЦ</string>
+			<key>other</key>
+			<string>МЕСЯЦЕВ</string>
+		</dict>
+	</dict>
+	<key>New Header with %lld Items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Объединить %lld объекта под заголовком</string>
+			<key>many</key>
+			<string>Объединить %lld объектов под заголовком</string>
+			<key>one</key>
+			<string>Объединить %lld объект под заголовком</string>
+			<key>other</key>
+			<string>Объединить %lld объектов под заголовком</string>
+		</dict>
+	</dict>
+	<key>Read %lld web pages</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Прочитаны %lld страницы</string>
+			<key>many</key>
+			<string>Прочитано %lld страниц</string>
+			<key>one</key>
+			<string>Прочитана %lld страница</string>
+			<key>other</key>
+			<string>Прочитаны %lld страницы</string>
+		</dict>
+	</dict>
+	<key>Reading %lld web pages</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Читаем %lld веб-страницы</string>
+			<key>many</key>
+			<string>Читаем %lld веб-страниц</string>
+			<key>one</key>
+			<string>Читаем %lld веб-страницу</string>
+			<key>other</key>
+			<string>Читаем %lld веб-страниц</string>
+		</dict>
+	</dict>
+	<key>Send the %lld crash reports to help fix it? It shows what Cra was doing when it crashed. It never holds the sites you visit, and nothing that identifies you or this Mac.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Отправить %lld отчёта о сбоях, чтобы помочь найти причину? Cra сообщит, что происходило в момент сбоя. Сведения о посещённых сайтах и данные, по которым можно узнать вас или этот Mac, не отправляются.</string>
+			<key>many</key>
+			<string>Отправить %lld отчётов о сбоях, чтобы помочь найти причину? Cra сообщит, что происходило в момент сбоя. Сведения о посещённых сайтах и данные, по которым можно узнать вас или этот Mac, не отправляются.</string>
+			<key>one</key>
+			<string>Отправить %lld отчёт о сбое, чтобы помочь найти причину? Cra сообщит, что происходило в момент сбоя. Сведения о посещённых сайтах и данные, по которым можно узнать вас или этот Mac, не отправляются.</string>
+			<key>other</key>
+			<string>Отправить %lld отчёта о сбоях, чтобы помочь найти причину? Cra сообщит, что происходило в момент сбоя. Сведения о посещённых сайтах и данные, по которым можно узнать вас или этот Mac, не отправляются.</string>
+		</dict>
+	</dict>
+	<key>YEARS</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>ГОДА</string>
+			<key>many</key>
+			<string>ЛЕТ</string>
+			<key>one</key>
+			<string>ГОД</string>
+			<key>other</key>
+			<string>ЛЕТ</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

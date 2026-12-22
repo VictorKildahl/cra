@@ -1,0 +1,64 @@
+# promise: #2368
+# New Group with Tab given ⌘G (the default key of Find Next) groups the picked sidebar rows while rows are picked
+# and Find is closed (from the sidebar or from a page), and runs Find Next when nothing is picked or while Find is
+# open. Before the fix, Find Next always took ⌘G because it comes earlier in KeyBindingRegistry and the menu bar.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
+seed keybindings.json {"newGroupWithTab":[{"key":"g","modifiers":1048576}]}
+seed windows.json {"expandedFolders":[]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-21T18:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000006"],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=gamma","savedTitle":"Gamma"}}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=delta","savedTitle":"Delta"}}}}]}
+
+wait 3
+cra://debug?windowSize=1280x800
+cra://debug?folderCardsOn=1
+wait 1
+
+# Open Alpha and load a real fixture page so page-focused key presses and Find both have a live page.
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000003
+expect-log click row: Alpha
+wait 1
+cra://navigate?url=${PAGE}?n=alpha
+expect-log GET /page\.html\?n=alpha HTTP/1\.1. 200
+wait 1
+
+# 1. Rows picked, Find closed, sidebar/window ⌘G: groups the picked rows without opening Find.
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000005&mods=131072
+until-log cra://debug?picks=sidebar-key picks sidebar-key: 3
+cra://debug?key=g,5,1048576
+until-log cra://debug?todayOrder=sidebar-grouped today order sidebar-grouped: Group 1\{.*/page\.html\?n=alpha , http://127\.0\.0\.1:9/\?n=beta , http://127\.0\.0\.1:9/\?n=gamma\} \| http://127\.0\.0\.1:9/\?n=delta$
+cra://debug?findBar=after-sidebar-group
+expect-log findBar after-sidebar-group: visible=0$
+cra://debug?key=z,6,1048576
+until-log cra://debug?todayOrder=undone-sidebar today order undone-sidebar: .*/page\.html\?n=alpha \| http://127\.0\.0\.1:9/\?n=beta \| http://127\.0\.0\.1:9/\?n=gamma \| http://127\.0\.0\.1:9/\?n=delta$
+
+# 2. Rows picked, Find closed, page-focused ⌘G: groups the picked rows instead of Find Next.
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000005&mods=131072
+until-log cra://debug?picks=page-key picks page-key: 3
+cra://debug?key=g,5,1048576&page=1
+until-log cra://debug?todayOrder=page-grouped today order page-grouped: Group 1\{.*/page\.html\?n=alpha , http://127\.0\.0\.1:9/\?n=beta , http://127\.0\.0\.1:9/\?n=gamma\} \| http://127\.0\.0\.1:9/\?n=delta$
+cra://debug?findBar=after-page-group
+expect-log findBar after-page-group: visible=0$
+cra://debug?key=z,6,1048576
+until-log cra://debug?todayOrder=undone-page today order undone-page: .*/page\.html\?n=alpha \| http://127\.0\.0\.1:9/\?n=beta \| http://127\.0\.0\.1:9/\?n=gamma \| http://127\.0\.0\.1:9/\?n=delta$
+
+# 3. Nothing picked, Find closed: ⌘G runs Find Next (opens the Find bar) and does not group the open tab.
+cra://debug?picks=before-find
+expect-log picks before-find: 0$
+cra://debug?key=g,5,1048576
+until-log cra://debug?findBar=opened-by-cmd-g findBar opened-by-cmd-g: visible=1
+cra://debug?todayOrder=after-find
+expect-log today order after-find: .*/page\.html\?n=alpha \| http://127\.0\.0\.1:9/\?n=beta \| http://127\.0\.0\.1:9/\?n=gamma \| http://127\.0\.0\.1:9/\?n=delta$
+
+# 4. Rows picked while Find is open: ⌘G stays Find Next and does not group the picked rows.
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000005&mods=131072
+until-log cra://debug?picks=while-find-open picks while-find-open: 3
+cra://debug?key=g,5,1048576
+# Nothing may change: ⌘G while Find is open must leave the bar open and the picked rows ungrouped.
+wait 0.5
+cra://debug?findBar=still-open
+expect-log findBar still-open: visible=1
+cra://debug?todayOrder=while-find-open
+expect-log today order while-find-open: .*/page\.html\?n=alpha \| http://127\.0\.0\.1:9/\?n=beta \| http://127\.0\.0\.1:9/\?n=gamma \| http://127\.0\.0\.1:9/\?n=delta$
+
+reject-log fault:
+cra://debug?checkStore=1

@@ -2558,10 +2558,13 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// edge shown, mid-animation too, kept at its most (`LoadingLineView.drift`). XCUITest looks only once things have
     /// settled.
     @objc private func watchMenuEdge() {
-        guard let host = menuHost, !loadingLine.isHidden else { return }
-        let hostTop = (host.layer.presentation() ?? host.layer).frame.minY
-        let edge = hostTop + (host.panel.layer.presentation() ?? host.panel.layer).frame.minY
-        let line = (loadingLine.layer.presentation() ?? loadingLine.layer).position.y
+        // The link can fire before the menu's first frame is drawn: nothing of it is shown then, and its layer already
+        // has the place it is on its way to.
+        guard let host = menuHost, !loadingLine.isHidden, let shownHost = host.layer.presentation(),
+              let shownPanel = host.panel.layer.presentation(), let shownLine = loadingLine.layer.presentation()
+        else { return }
+        let edge = shownHost.frame.minY + shownPanel.frame.minY
+        let line = shownLine.position.y
         loadingLine.drift = max(loadingLine.drift, abs(line - edge))
     }
 

@@ -156,6 +156,7 @@ enum StoreTests {
             { closedFolderLoadedTabsOnClose() },
             { favoritesEmptyState() },
             { sharedFavorites() },
+            { movingToAnotherProfileIsAskedAbout() },
             { sharedFavoritesKeepACopysIcon() },
             { selectSharedFavoriteInSpace() },
             { removedFavoriteComesBackOnUndo() },
@@ -12439,6 +12440,31 @@ enum StoreTests {
         let picks = other.adoptCommandBarPicks([.init(query: "imp", url: "https://elsewhere.example/", selectedAt: nil, kind: .page)])
         other.waitForSecondaryLoad()
         expect(picks == 0 && other.ranking.queriesToSelected["imp"] == "https://import-behind.example/", "Cra's own pick stays")
+    }
+
+    /// What a move to a space on another profile would ask about (#2320, item 02): each page that would load anew, a
+    /// folder's too, and nothing for one that is there already or keeps its container.
+    // promise: #2320
+    @MainActor
+    private static func movingToAnotherProfileIsAskedAbout() {
+        let store = SidebarStore(clock: ManualScheduler())
+        let home = store.focusedSpace.id
+        let same = store.createSpace(title: "Same", emoji: "").id
+        let other = store.createSpace(title: "Other", emoji: "").id
+        store.setProfile(store.createProfile(name: "Other account").id, forSpace: other)
+        let tab = store.createTab(url: "https://move.example/a", in: home, select: false).id
+        let second = store.createTab(url: "https://move.example/b", in: home, select: false).id
+        expect(store.profileMove([tab], toSpace: same) == nil, "a space on the same profile isn't asked about")
+        expect(store.profileMove([tab], toSpace: other) == ProfileMove(space: "Other", several: false), "one on another profile is")
+        expect(store.profileMove([tab, second], toSpace: other)?.several == true, "picked tabs are asked about together")
+        store.focusSpace(home)
+        let folder = store.createFolder(with: [tab, second]).id
+        expect(store.profileMove([folder], toSpace: other)?.several == true, "so is a folder with its tabs")
+        store.moveTab(second, toSpace: other)
+        expect(store.profileMove([second], toSpace: other) == nil, "a tab that is there already isn't")
+        expect(store.profileMove([second], toSpace: home) == ProfileMove(space: store.space(home)!.title, several: false), "the way back is")
+        let empty = store.createFolder(with: []).id
+        expect(store.profileMove([empty], toSpace: other) == nil, "an empty folder has no page to lose")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

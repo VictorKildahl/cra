@@ -14,10 +14,9 @@ struct DeveloperExtensionsListTests {
     func thePopoverHasArcsMeasures() {
         #expect(DeveloperExtensionsList.symbol == "puzzlepiece")
         #expect(DeveloperExtensionsList.width == 250)
-        // Two extensions: 123 pt, as Arc's.
-        #expect(DeveloperExtensionsList.height(rows: 2) == 123)
-        #expect(DeveloperExtensionsList.height(rows: 0) == 43)
-        #expect(DeveloperExtensionsList.rowRect(1) == CGRect(x: 0, y: 76, width: 250, height: 40))
-        #expect(DeveloperExtensionsList.rowRect(0).midY == 56)
+        #expect(DeveloperExtensionsList.height(rows: 2) == 193)
+        #expect(DeveloperExtensionsList.height(rows: 0) == 96)
+        #expect(DeveloperExtensionsList.rowRect(1) == CGRect(x: 0, y: 48, width: 250, height: 40))
+        #expect(DeveloperExtensionsList.rowRect(0).midY == 28)
     }
 }

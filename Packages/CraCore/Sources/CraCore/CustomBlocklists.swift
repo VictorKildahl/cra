@@ -121,7 +121,7 @@ public enum CustomBlocklist {
         f.numberStyle = .decimal
         f.locale = Locale(identifier: "en_US")
         let n = { (value: Int) in f.string(from: NSNumber(value: value)) ?? String(value) }
-        var text = rules.appliedRules == 1 ? L10n.tr("1 rule") : L10n.tr("\(n(rules.appliedRules)) rules")
+        var text = BlockListCount.rules(rules.appliedRules)
         if rules.skippedRules > 0 {
             text += " · " + (rules.skippedRules == 1 ? L10n.tr("1 rule Cra can’t use") : L10n.tr("\(n(rules.skippedRules)) rules Cra can’t use"))
         }

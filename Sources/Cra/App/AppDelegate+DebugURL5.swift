@@ -1432,7 +1432,7 @@ extension AppDelegate {
         // Control Center as Arc's does (#942, #944).
         // devExtensions=<label>[&press=1][&pin=<extension id>][&run=<extension id>]: the developer bar's puzzle piece and
         // Arc's Extensions popover under it (#944): its symbol, the button pressed, a row's pin or the row pressed, then
-        // what the popover shows.
+        // what the popover shows, and how far its arrow is from the puzzle piece.
         if let label = dict["devExtensions"] {
             let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView
             var did = ""
@@ -1443,7 +1443,18 @@ extension AppDelegate {
                 let pins = (main?.shell.focusedCard?.toolbarHost as? PaneToolbarView)?.debugPinnedExtensionIDs.joined(separator: ",") ?? "-"
                 CraLog.note("dev extensions \(label):\(did) symbol=\(bar?.debugExtensionsSymbol ?? "no bar") "
                     + "popover=\(main?.developerExtensions.debugReadout ?? "-") barPins=\(pins.isEmpty ? "none" : pins)")
+                let puzzle = (main?.shell.focusedCard?.toolbarHost as? PaneToolbarView)?.buttonFrameOnScreen("extensions")
+                CraLog.note("dev extensions \(label) arrow: off=\(main?.developerExtensions.debugArrowOffset(from: puzzle) ?? "-") "
+                    + "keys=\(main?.developerExtensions.debugHasKeys == true ? "menu" : NSApp.keyWindow == nil ? "none" : "window")")
             }
+            return true
+        }
+        // devExtensionsPoint=add|manage|<extension id>|pin:<extension id> (#2375): where that row of the puzzle piece's menu
+        // is, in top-left screen points, for scenario.sh's `click dev-extensions <row>`: "dev extensions point: <x> <y>".
+        if let target = dict["devExtensionsPoint"] {
+            if let p = main.developerExtensions.debugPoint(target), let top = NSScreen.screens.first?.frame.maxY {
+                CraLog.note("dev extensions point: \(Int(p.x)) \(Int(top - p.y))")
+            } else { CraLog.note("dev extensions point: none") }
             return true
         }
         // barsShown=<label>: whether the window lays out its pages' bars (the toolbar, or the developer bar on a Developer
@@ -1485,6 +1496,25 @@ extension AppDelegate {
             CraLog.note(ShortcutsDetailProbe.readout(label))
             return true
         }
+        // recordShortcut=<id>: a click on that action's key chip in Settings ▸ Shortcuts. recordKeys=<held>[&key=<character>&code=<n>]:
+        // keys pressed in Settings, <held> of c(ontrol) o(ption) s(hift) m(⌘), "-" for none (#2156).
+        if let id = dict["recordShortcut"] { ShortcutsDetailProbe.record?(id); return true }
+        if let held = dict["recordKeys"] {
+            let all: [(Character, NSEvent.ModifierFlags)] = [("c", .control), ("o", .option), ("s", .shift), ("m", .command)]
+            let flags = all.filter { held.contains($0.0) }.reduce(into: NSEvent.ModifierFlags()) { $0.insert($1.1) }
+            ShortcutRecorder.debugPress(dict["key"], keyCode: dict["code"].flatMap(UInt16.init) ?? 0, modifiers: flags)
+            return true
+        }
+        // shortcutsPane=<label>: Settings ▸ Shortcuts' width, how often the big key's face came alive, the action recording
+        // now, what Capture Full Page's key chip drew, and every action marked for sharing its keys, as id:keys:whose (#2156).
+        if let label = dict["shortcutsPane"] {
+            let all = bindings.actions.filter { TabGroupEdits.offers(action: $0.id, cards: store.settings.folderCards) }
+            let shared = ShortcutConflicts(all.map { ($0.id, $0.name, $0.shortcuts) })
+            let marked = all.compactMap { a in shared.conflict(of: a.id, shortcuts: a.shortcuts).map { "\(a.id):\($0.shortcut.display):\($0.name)" } }
+            CraLog.note("shortcuts pane \(label): width=\(Int(ShortcutsDetailProbe.pane)) face=\(ShortcutsDetailProbe.facePlays) " +
+                        "recording=\(ShortcutRecorder.current?.recording?.action ?? "-") drawn=\(ShortcutsDetailProbe.chips["captureFullPage"] ?? "-") marked=\(marked.isEmpty ? "-" : marked.joined(separator: ","))")
+            return true
+        }
         // keycapColours=<label>: Settings ▸ Shortcuts' big keys' colours and the Mac's accent colour (#2156).
         if let label = dict["keycapColours"] {
             func hex(_ c: RGB) -> String { String(format: "#%02X%02X%02X", Int((c.r * 255).rounded()), Int((c.g * 255).rounded()), Int((c.b * 255).rounded())) }
@@ -1501,6 +1531,13 @@ extension AppDelegate {
             CraLog.note("tooltip \(label): shown=\(ArcTooltipController.shared.debugShown ? 1 : 0) pointing=\(ArcTooltipController.shared.debugPointing)")
             return true
         }
+        // tooltipKeys=<label>: the shown tip's key caps, the pressed ones in brackets, and whether its control may show it
+        // again; tooltipLeave=1: the pointer leaves that control (#2154).
+        if let label = dict["tooltipKeys"] {
+            CraLog.note("tooltip keys \(label): \(ArcTooltipController.shared.debugKeys)")
+            return true
+        }
+        if dict["tooltipLeave"] == "1" { ArcTooltipController.shared.debugLeave(); return true }
         // tooltipOutline=<label>: whether the shown tip's pointed outline covers all of it ("fits"), or its size
         // against the tip's; "none" for a tip with every corner round.
         if let label = dict["tooltipOutline"] {

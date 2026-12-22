@@ -2683,6 +2683,18 @@ extension SidebarStore {
         items[parent]?.children.append(id)
     }
 
+    /// What to ask before the person moves these items to `sid` (CraCore ProfileMove, #2320): their pages, a folder's and a
+    /// split's too, would load anew in its profile. nil when they stay in theirs, are there already, or can't go there.
+    func profileMove(_ ids: [UUID], toSpace sid: UUID) -> ProfileMove? {
+        guard let space = spaces[sid] else { return nil }
+        var seen = Set<UUID>()
+        let moving = ids.filter { !isInSpace($0, sid) && isIncognito(item: $0) == isIncognito(space: sid) }
+            .flatMap { id in items[id]?.isTab == true ? [id] : tabs(under: id).map(\.id) }
+            .filter { items[$0]?.isEmptyTab == false && seen.insert($0).inserted }
+        return ProfileMove.question(moving: moving.map { .init(profile: profilePath(item: $0), inContainer: container(ofItem: $0) != nil) },
+                                    to: space.title, on: profilePath(space: sid))
+    }
+
     /// `following`: the window that goes along to `sid`.
     func moveTab(_ id: UUID, toSpace sid: UUID, following: UUID? = nil) {
         moveTabs([id], toSpace: sid, following: following)

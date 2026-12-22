@@ -78,11 +78,11 @@ struct IconPane: View {
         let detail: String = if let parts,
             let mark = AppIconComposition.marks.first(where: { $0.id == parts.mark }),
             let background = AppIconComposition.backgrounds.first(where: { $0.id == parts.background }) {
-            "\(mark.name) mark on \(background.name)"
+            L10n.tr("\(mark.name) mark on \(background.name)")
         } else if current == AppIconManager.customID {
             L10n.tr("An image of your own")
         } else {
-            "Ready-made"
+            L10n.tr("Ready-made")
         }
         return VStack(spacing: 2) {
             IconArt(image: icons.dockLook(for: current), canvas: previewCanvas)

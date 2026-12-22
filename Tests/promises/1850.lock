@@ -1,2 +1,4 @@
 #1850  Packages/CraCore/Tests/CraCoreTests/PageTintTests.swift::everyPagedSpaceTakesItsFrontPagesColour  8866ef85f37c
+#1850  Packages/CraCore/Tests/CraCoreTests/PageTintTests.swift::keepsPreviousColourWhileAnUnvisitedPageLoads  6004f80ab07a
+#1850  Tests/Scenarios/sidebar-follows-page-loading-favorite.scenario  1a4581d73636
 #1850  Tests/Scenarios/sidebar-follows-page-space-swipe.scenario  ff80b2e067a5

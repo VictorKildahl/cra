@@ -82,6 +82,39 @@ struct SidebarModelTests {
         #expect(TabData(url: "notes").sidebarSubtitle(developerMode: true) == nil, "no host, no line")
     }
 
+    /// A plugin's line under a live tab (docs/live-folder-plugins.md: a Jira issue's status, an Azure
+    /// DevOps author) shows while the tab is on its item, on any host. A GitHub author keeps showing
+    /// on the rest of github.com.
+    @Test func liveSubtitleOnItsItem() {
+        let item = "https://jira.example.test/browse/CRA-1"
+        var issue = TabData(url: item)
+        issue.liveItemURL = item
+        issue.liveSubtitle = "In Progress"
+        #expect(issue.sidebarSubtitle(developerMode: false) == "In Progress", "a plugin's line shows on its item, off github.com")
+        issue.url = item + "?focusedCommentId=3"
+        #expect(issue.sidebarSubtitle(developerMode: false) == "In Progress", "a page of the item")
+        issue.url = "https://jira.example.test/browse/CRA-12"
+        #expect(issue.sidebarSubtitle(developerMode: false) == nil, "another issue")
+        issue.url = "https://example.com/"
+        #expect(issue.sidebarSubtitle(developerMode: false) == nil, "another site")
+        issue.url = item
+        #expect(issue.sidebarSubtitle(developerMode: true) == "jira.example.test", "developer mode comes first")
+
+        var post = TabData(url: "https://blog.example.test/2026/post")
+        post.liveItemURL = post.url
+        #expect(post.sidebarSubtitle(developerMode: false) == nil, "no subtitle from the plugin, no line")
+
+        let pullURL = "https://github.com/o/r/pull/1"
+        var pull = TabData(url: pullURL)
+        pull.liveItemURL = pullURL
+        pull.liveSubtitle = "octocat"
+        #expect(pull.sidebarSubtitle(developerMode: false) == "octocat")
+        pull.url = "https://github.com/o/r"
+        #expect(pull.sidebarSubtitle(developerMode: false) == "octocat", "the rest of github.com")
+        pull.url = "https://example.com/"
+        #expect(pull.sidebarSubtitle(developerMode: false) == nil, "off GitHub")
+    }
+
     /// GitHub #139: a pinned tab that goes back to its page shows that page's name and favicon,
     /// not the last page's, before it loads again.
     @Test(.bug("https://github.com/crabrowser/cra/issues/139"))

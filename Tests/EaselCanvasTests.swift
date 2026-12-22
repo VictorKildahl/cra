@@ -113,6 +113,8 @@ enum EaselCanvasTests {
         endlessCanvas()
         pinchStaysCentred()
         captureEditor()
+        captureText()
+        captureEditorGlides()
         reopenCaptureEditor()
         makeSpace()
         window.close()
@@ -905,6 +907,116 @@ enum EaselCanvasTests {
         precondition(back === capture, "with nothing drawn the capture comes back as it was")
         window.close()
         print("Easel canvas: Capture ▸ Edit draws on the capture as Arc's editor does (#851)")
+    }
+
+    /// A white capture in its editor, in a window of its own.
+    @MainActor
+    private static func openCapture(_ color: CGColor, in window: NSWindow) -> CaptureEditorView {
+        let ctx = CGContext(data: nil, width: 600, height: 400, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(color)
+        ctx.fill(CGRect(x: 0, y: 0, width: 600, height: 400))
+        let editor = CaptureEditorView(frame: NSRect(x: 0, y: 0, width: 1000, height: 800), image: ctx.makeImage()!)
+        window.contentView = NSView(frame: editor.frame)
+        window.contentView!.wantsLayer = true
+        window.contentView!.addSubview(editor)
+        editor.layoutSubtreeIfNeeded()
+        return editor
+    }
+
+    /// Text on a capture is Arc's (#2154): white and centred on a black band that hugs each line, in a box as wide as its
+    /// placeholder where longer text wraps, with no colours to pick; it goes into the capture with its band, and a box
+    /// nothing was typed in doesn't. It was the easel's plain text, lost on a page of its own colour.
+    // promise: #2154
+    @MainActor
+    static func captureText() {
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
+        defer { window.close() }
+        let editor = openCapture(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1), in: window)
+        let sheet = editor.sheet
+        func press(_ x: CGFloat, _ y: CGFloat) {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let e = NSEvent.mouseEvent(with: type, location: sheet.convert(NSPoint(x: x, y: y), to: nil), modifierFlags: [], timestamp: 1,
+                                           windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)!
+                if type == .leftMouseDown { sheet.mouseDown(with: e) } else { sheet.mouseUp(with: e) }
+            }
+        }
+        sheet.tool = .text
+        press(100, 100)
+        guard let field = sheet.subviews.compactMap({ $0 as? EaselCaptureTextField }).first,
+              let typing = field.currentEditor() as? NSTextView else { preconditionFailure("the Text tool starts a box to type in") }
+        let box = field.frame
+        precondition(box.minX == 100 && box.width > 250 && box.width < 340, "a new box is as wide as its placeholder: \(box)")
+        precondition(abs(field.band.boundingBoxOfPath.width - box.width) < 2, "whose band fills it")
+        typing.insertText("Hi", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let one = field.band.boundingBoxOfPath
+        precondition(one.width < 60 && abs(one.midX - box.width / 2) < 1, "the band hugs what is typed, in the middle: \(one)")
+        typing.insertText("   ", replacementRange: NSRange(location: NSNotFound, length: 0))
+        precondition(abs(field.band.boundingBoxOfPath.width - one.width) < 1, "but not the spaces after it: \(field.band.boundingBoxOfPath)")
+        typing.insertText(" this is some text that is too long for one line", replacementRange: NSRange(location: NSNotFound, length: 0))
+        precondition(field.frame.width == box.width && field.frame.height > 1.9 * box.height, "longer text wraps in the box: \(field.frame)")
+        precondition(window.firstResponder === typing, "and the typing goes on")
+        // Another box with nothing in it.
+        window.makeFirstResponder(sheet)
+        sheet.tool = .text
+        press(100, 300)
+        var out: CGImage?
+        editor.onDone = { out = $0 }
+        editor.finish()
+        guard let out else { preconditionFailure("the editor closes with the capture") }
+        let rep = NSBitmapImageRep(cgImage: out)
+        func shade(_ x: CGFloat, _ y: CGFloat) -> CGFloat { rep.colorAt(x: Int(x), y: Int(y))!.usingColorSpace(.deviceRGB)!.redComponent }
+        let band = field.band
+        let line = field.frame.minY + 14
+        let row = (Int(box.minX)...Int(box.maxX)).filter { band.contains(CGPoint(x: CGFloat($0) - box.minX + 0.5, y: 14)) }
+        precondition(shade(CGFloat(row.first! + 3), line) < 0.1 && shade(CGFloat(row.last! - 3), line) < 0.1, "the band is black on both sides of the text")
+        precondition(row.contains { shade(CGFloat($0), line) > 0.9 }, "the text on it is white")
+        precondition(shade(box.minX - 4, line) > 0.95, "nothing of it beside the box")
+        precondition((300 - 20..<300 + 20).allSatisfy { shade(150, CGFloat($0)) > 0.95 }, "a box nothing was typed in isn't in the capture")
+        print("Easel canvas: text on a capture sits on Arc's black band (#2154)")
+    }
+
+    /// The editor's card springs out of the capture to the middle and, when it closes, back into it, the veil with it; the
+    /// capture is handed back once it has landed (#2154). It was in the middle and gone again between two frames.
+    // promise: #2154
+    @MainActor
+    static func captureEditorGlides() {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || ReduceMotion.testOff else { return print("Easel canvas: Reduce Motion is on, no glide to check") }
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
+        defer { window.close() }
+        window.orderFront(nil)
+        let editor = openCapture(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1), in: window)
+        let from = NSRect(x: 40, y: 60, width: 300, height: 200)
+        var done = 0
+        editor.onDone = { _ in done += 1 }
+        editor.open(from: from)
+        guard let card = editor.sheet.superview, let out = card.layer?.animation(forKey: "glide") as? CASpringAnimation,
+              let veil = editor.layer?.animation(forKey: "glide") as? CASpringAnimation else { preconditionFailure("the card and the veil spring in") }
+        precondition(out.stiffness == CaptureEditorMotion.stiffness && out.damping == CaptureEditorMotion.friction, "on Arc's spring")
+        precondition((veil.fromValue as! CGColor).alpha == 0 && (veil.toValue as! CGColor).alpha == CaptureEditorLayout.veil, "the page darkens with it")
+        func lands(_ transform: Any?) -> NSRect {
+            let t = (transform as! NSValue).caTransform3DValue, layer = card.layer!
+            let anchor = CGPoint(x: layer.position.x - card.frame.minX, y: layer.position.y - card.frame.minY)
+            return NSRect(x: layer.position.x + t.m41 - anchor.x * t.m11, y: layer.position.y + t.m42 - anchor.y * t.m22,
+                          width: card.frame.width * t.m11, height: card.frame.height * t.m22)
+        }
+        precondition(lands(out.fromValue) == from && lands(out.toValue) == card.frame, "from the capture to the middle: \(lands(out.fromValue))")
+        editor.finish()
+        guard let back = card.layer?.animation(forKey: "glide") as? CASpringAnimation else { preconditionFailure("the card springs back") }
+        precondition(lands(back.toValue) == from && editor.isClosing && editor.superview != nil && done == 0, "into the capture, and is still up on its way")
+        editor.finish()
+        let end = Date().addingTimeInterval(2)
+        while done == 0, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        precondition(done == 1 && editor.superview == nil && !editor.isClosing, "then it goes, once")
+        // The capture ended while the card was on its way: nothing is handed back.
+        let ended = openCapture(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1), in: window)
+        ended.onDone = { _ in done += 1 }
+        ended.open(from: from)
+        ended.finish()
+        ended.discard()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        precondition(done == 1 && ended.superview == nil, "a capture that ended takes nothing back")
+        print("Easel canvas: Capture ▸ Edit moves the capture to the middle and back (#2154)")
     }
 
     /// Every kind of item drawn as Arc draws it (pixels checked), the picker's colours, the canvas menu,

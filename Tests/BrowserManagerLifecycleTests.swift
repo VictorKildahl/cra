@@ -631,6 +631,8 @@ enum BrowserManagerLifecycleTests {
         await linkTabLeftBehindCase()
         blockedPopupsFromSharedFavoriteCase()
         popUpPeekAskCase()
+        await deferredBackgroundReaderProbeCase()
+        readerProbeWhileFramesLoadCase()
         print("Browser manager lifecycle: \(checks) checks passed")
     }
 
@@ -6885,6 +6887,86 @@ enum BrowserManagerLifecycleTests {
         _ = manager.browser(page, popupHostForURL: "https://example.test/blocked", inBackground: false)
         expect(observer.peekPopups.count == 2 && observer.peekPopups[1].reopened,
                "a pop-up the blocked pop-ups button opens says so")
+        manager.closeAll()
+    }
+
+    /// Background tabs finishing a load defer Reader article probing until shown, and non-article probe results
+    /// avoid redundant UI updates.
+    @MainActor
+    private static func deferredBackgroundReaderProbeCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+
+        let front = store.createTab(url: "https://example.test/front", select: true).id
+        manager.show(front, focus: false)
+        let bg = store.createTab(url: "https://example.test/article", select: false).id
+        manager.loadInBackground(bg)
+        let bgRT = manager.runtime(for: bg)!
+        let bgPage = bgRT.browser
+        bgPage.setLoading(false)
+        manager.browser(bgPage, didFinishLoadingURL: "https://example.test/article", title: "Article", statusCode: 200)
+
+        let isReaderProbe: (String) -> Bool = { params in
+            guard let data = params.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let expr = obj["expression"] as? String else { return false }
+            return expr == ReaderArticle.probeScript
+        }
+        let initialProbes = bgPage.isolatedParams.filter(isReaderProbe).count
+        expect(initialProbes == 0 && bgRT.readerProbePending,
+               "background tab load defers Reader probe until shown (probes=\(initialProbes), pending=\(bgRT.readerProbePending))")
+
+        // Showing the background tab triggers the deferred Reader probe.
+        manager.show(bg, focus: false)
+        let afterShowProbes = bgPage.isolatedParams.filter(isReaderProbe).count
+        expect(afterShowProbes == 1 && !bgRT.readerProbePending,
+               "showing the tab runs the deferred Reader probe once (probes=\(afterShowProbes), pending=\(bgRT.readerProbePending))")
+
+        // A non-article score (0) does not trigger a redundant delegate update; an article score does.
+        let updatesBeforeZero = observer.updatedTabs.filter { $0 == bg }.count
+        while let idx = bgPage.replies.firstIndex(where: { $0.method == "cra:Runtime.evaluate" && isReaderProbe($0.params) }) {
+            bgPage.replies.remove(at: idx).completion(#"{"result":{"type":"number","value":0}}"#, nil)
+        }
+        await drainMainQueue()
+        let updatesAfterZero = observer.updatedTabs.filter { $0 == bg }.count
+        expect(updatesAfterZero == updatesBeforeZero,
+               "non-article probe score 0 avoids redundant delegate updates (\(updatesBeforeZero) -> \(updatesAfterZero))")
+
+        // Probing again with an article score above threshold notifies the delegate.
+        manager.probeReader(bg, bgPage)
+        while let idx = bgPage.replies.firstIndex(where: { $0.method == "cra:Runtime.evaluate" && isReaderProbe($0.params) }) {
+            bgPage.replies.remove(at: idx).completion(#"{"result":{"type":"number","value":5000}}"#, nil)
+        }
+        await drainMainQueue()
+        let updatesAfterArticle = observer.updatedTabs.filter { $0 == bg }.count
+        expect(updatesAfterArticle == updatesAfterZero + 1 && ReaderArticle.offersReader(score: bgRT.readerScore),
+               "article score notifies delegate once and offers Reader")
+
+        // Leaving the page clears pending probe state and score.
+        manager.leaveReader(bg)
+        expect(bgRT.readerScore == nil && !bgRT.readerProbePending, "leaveReader clears score and pending flag")
+        manager.closeAll()
+    }
+
+    /// An article finished loading hidden, then one of its frames (an ad) loads as the tab is shown: the page is
+    /// "loading" again, but its text is there, so Reader looks at it now. No later event would ask again.
+    @MainActor
+    private static func readerProbeWhileFramesLoadCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let front = store.createTab(url: "https://example.test/front", select: true).id
+        manager.show(front, focus: false)
+        let article = store.createTab(url: "https://example.test/article", select: false).id
+        manager.loadInBackground(article)
+        let rt = manager.runtime(for: article)!
+        rt.browser.setLoading(false)
+        manager.browser(rt.browser, didFinishLoadingURL: "https://example.test/article", title: "Article", statusCode: 200)
+        expect(rt.readerProbePending, "the hidden article waits for its tab to be shown")
+        rt.browser.setLoading(true)
+        manager.show(article, focus: false)
+        expect(!rt.readerProbePending, "a frame loading as the tab is shown doesn't keep Reader from looking at the article")
         manager.closeAll()
     }
 

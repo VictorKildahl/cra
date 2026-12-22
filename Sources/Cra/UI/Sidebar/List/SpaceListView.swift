@@ -2137,7 +2137,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 ?? all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
         else { return "nothing kept" }
         ui.listDrop = nil
-        l.applyDrop(drop)
+        l.letGo(drop)
         // The drag ends in the window it began in too (dragOver= took it to another one), as dragEnded ends it there.
         for other in all.allObjects where other.ui.draggingID != nil { other.ui.draggingID = nil }
         floating = nil
@@ -3302,10 +3302,28 @@ final class SpaceListView: NSView, NSDraggingSource {
         reorderHaptics = .init()
         // ⌥ held: a copy goes there and the dragged tab stays, in its own window too (#1067).
         let copying = copies(drop, operations: info.draggingSourceOperationMask)
-        let selectedBefore = store.selectedTabID(window: ui.windowID)
+        letGo(drop, copying: copying) { [weak self] group, selectedBefore in
+            self?.settleDrop(drop, group: group, copying: copying, selectedBefore: selectedBefore, at: point)
+        }
+        ui.draggingID = nil
+        return true
+    }
+
+    /// `drop` applied, once the person agrees when it takes tabs to a space on another profile (ProfileMoveDialog, #2320),
+    /// then `settle` with the rows that moved and the tab this window had open before.
+    func letGo(_ drop: SidebarListDrop, copying: Bool = false, settle: @escaping @MainActor ([UUID], UUID?) -> Void = { _, _ in }) {
         // Read before the drop, which ends the picks when they go into a split (PicksAfterDrop).
-        let group = ui.group(for: id, in: store)
-        applyDrop(drop, copying: copying)
+        let group = ui.group(for: drop.draggedID, in: store)
+        ProfileMoveDialog.ask(copying || drop.target == nil ? [] : group, toSpace: spaceID, in: store, over: window) { [weak self] in
+            guard let self else { return }
+            let selectedBefore = store.selectedTabID(window: ui.windowID)
+            applyDrop(drop, copying: copying)
+            settle(group, selectedBefore)
+        }
+    }
+
+    private func settleDrop(_ drop: SidebarListDrop, group: [UUID], copying: Bool, selectedBefore: UUID?, at point: NSPoint) {
+        let id = drop.draggedID
         // The copy opens here, so this window comes forward for it too.
         let before = copying ? selectedBefore : store.selectedTabID(window: ui.windowID)
         // From another window's space (a Blank Window's, or across windows and spaces): the tab
@@ -3324,8 +3342,6 @@ final class SpaceListView: NSView, NSDraggingSource {
         if drop.target != nil, store.settings.hapticFeedbackOnReorder {
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .drawCompleted)
         }
-        ui.draggingID = nil
-        return true
     }
 
     /// A link let go on the list opens there as a new tab, behind the page you're on (Arc 1.172.1, #419).

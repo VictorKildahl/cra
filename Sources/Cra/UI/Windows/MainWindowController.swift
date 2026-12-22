@@ -151,6 +151,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var commandBarClosingClick = DismissingClick()
     /// The window that took the keys from the bar and closed it (#429); nil when the bar closed itself.
     var commandBarLostKeysTo: CommandBarClosing.KeyHolder?
+    /// Cra came forward on another desktop than the open bar's: it takes the keys once its window has them (#1930).
+    var commandBarWaitsOnItsDesktop = false
     let toast = ShinyToast()
     /// The page whose protected-video prompt this window last showed (its tab and page key), and
     /// whether the toast still shows it (false once another toast took its place or it was answered).
@@ -878,7 +880,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.closeGroup = { [weak self] id, closing in self?.closeGroupAsking(id, closing: closing) }
         sidebarActions.moveBlankWindow = { [weak self] space in
             guard let self else { return }
-            self.app.moveBlankWindow(self, toSpace: space)
+            let tabs = self.store.space(self.focusedSpaceID).map { self.store.children(of: $0.todayContainerID).map(\.id) } ?? []
+            ProfileMoveDialog.ask(tabs, toSpace: space, in: self.store, over: self.window) {
+                self.app.moveBlankWindow(self, toSpace: space)
+            }
         }
         sidebarActions.tearOffTab = { [weak self] id, point in
             guard let self else { return }
@@ -928,10 +933,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.newSpaceWith = { [weak self] ids in
             self?.beginSpaceCreation { space in
                 guard let self else { return }
-                for id in PickedTabsMenu.moveOrder(ids.map { ($0, self.store.isPinned($0)) }) {
-                    self.store.moveTab(id, toSpace: space, window: self.windowID)
+                ProfileMoveDialog.ask(ids, toSpace: space, in: self.store, over: self.window) {
+                    for id in PickedTabsMenu.moveOrder(ids.map { ($0, self.store.isPinned($0)) }) {
+                        self.store.moveTab(id, toSpace: space, window: self.windowID)
+                    }
+                    self.sidebarUI.clearPicks()
                 }
-                self.sidebarUI.clearPicks()
             }
         }
         sidebarActions.changeSpaceIcon = { [weak self] s, anchor in self?.showSpaceIconPicker(space: s, anchor: anchor) }
