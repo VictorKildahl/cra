@@ -128,6 +128,20 @@
 			<string>%lld 道波纹</string>
 		</dict>
 	</dict>
+	<key>%lld sites listed.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>已列出 %lld 个网站。</string>
+		</dict>
+	</dict>
 	<key>%lld spaces</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

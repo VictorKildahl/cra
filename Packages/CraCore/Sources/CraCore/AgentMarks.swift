@@ -148,7 +148,7 @@ extension MCPAgentPresence {
         case 0: who = L10n.tr("An agent is")
         case 1: who = L10n.tr("\(names[0]) is")
         case 2: who = L10n.tr("\(names[0]) and \(names[1]) are")
-        default: who = L10n.tr("\(names.dropLast().joined(separator: ", ")) and \(names.last!) are")
+        default: who = L10n.tr("\(names.dropLast().joined(separator: L10n.tr(", "))) and \(names.last!) are")
         }
         let place = space.isEmpty ? "" : L10n.tr(" in \(space)")
         let count = L10n.plural("%lld tabs", one: "%lld tab", tabs)
