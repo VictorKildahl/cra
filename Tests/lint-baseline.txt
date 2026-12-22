@@ -426,7 +426,7 @@ wait-before-readout	Tests/Scenarios/blank-window-pinned.scenario	3
 wait-before-readout	Tests/Scenarios/blank-window-profile.scenario	2
 wait-before-readout	Tests/Scenarios/blank-window.scenario	4
 wait-before-readout	Tests/Scenarios/blocked-popups-open-all-order-off.scenario	3
-wait-before-readout	Tests/Scenarios/blocked-popups-open-all-order.scenario	4
+wait-before-readout	Tests/Scenarios/blocked-popups-open-all-order.scenario	2
 wait-before-readout	Tests/Scenarios/canvas-undo-page-first.scenario	2
 wait-before-readout	Tests/Scenarios/capture-while-waiting.scenario	1
 wait-before-readout	Tests/Scenarios/chatgpt-command-bar-off.scenario	1
@@ -594,7 +594,7 @@ wait-before-readout	Tests/Scenarios/little-window-fullscreen-bar.scenario	1
 wait-before-readout	Tests/Scenarios/little-window-fullscreen.scenario	6
 wait-before-readout	Tests/Scenarios/little-window-menu-actions.scenario	2
 wait-before-readout	Tests/Scenarios/little-window-mission-control.scenario	3
-wait-before-readout	Tests/Scenarios/little-window-open-in-row.scenario	2
+wait-before-readout	Tests/Scenarios/little-window-open-in-row.scenario	1
 wait-before-readout	Tests/Scenarios/little-window-promoted-video.scenario	2
 wait-before-readout	Tests/Scenarios/little-window-shift-click-space.scenario	1
 wait-before-readout	Tests/Scenarios/little-window-site-profile-video.scenario	1
@@ -637,7 +637,7 @@ wait-before-readout	Tests/Scenarios/page-margin.scenario	5
 wait-before-readout	Tests/Scenarios/page-resize-window.scenario	1
 wait-before-readout	Tests/Scenarios/paste-and-go.scenario	1
 wait-before-readout	Tests/Scenarios/peek-autoplay.scenario	1
-wait-before-readout	Tests/Scenarios/peek-backdrop-theme.scenario	2
+wait-before-readout	Tests/Scenarios/peek-backdrop-theme.scenario	1
 wait-before-readout	Tests/Scenarios/peek-backdrop.scenario	4
 wait-before-readout	Tests/Scenarios/peek-call-confirm.scenario	1
 wait-before-readout	Tests/Scenarios/peek-card-draws-back.scenario	2
@@ -692,7 +692,7 @@ wait-before-readout	Tests/Scenarios/rapid-tab-close.scenario	1
 wait-before-readout	Tests/Scenarios/reduce-motion-overlays.scenario	1
 wait-before-readout	Tests/Scenarios/reopen-app-delegate-kept.scenario	1
 wait-before-readout	Tests/Scenarios/reopen-brings-window-forward.scenario	1
-wait-before-readout	Tests/Scenarios/reopen-closed-tab-place.scenario	5
+wait-before-readout	Tests/Scenarios/reopen-closed-tab-place.scenario	4
 wait-before-readout	Tests/Scenarios/reopen-closed-tab-unselected.scenario	6
 wait-before-readout	Tests/Scenarios/reopen-dock-minimized-web-app.scenario	4
 wait-before-readout	Tests/Scenarios/reopen-keeps-little-window.scenario	2
@@ -766,7 +766,7 @@ wait-before-readout	Tests/Scenarios/tab-group-menu.scenario	8
 wait-before-readout	Tests/Scenarios/tab-group-new-group-empty.scenario	4
 wait-before-readout	Tests/Scenarios/tab-group-new-group-picks.scenario	4
 wait-before-readout	Tests/Scenarios/tab-group-new-group-split.scenario	3
-wait-before-readout	Tests/Scenarios/tab-group-option-shift-click.scenario	7
+wait-before-readout	Tests/Scenarios/tab-group-option-shift-click.scenario	4
 wait-before-readout	Tests/Scenarios/tab-group-picked-group.scenario	4
 wait-before-readout	Tests/Scenarios/tab-group-undo-new-group.scenario	8
 wait-before-readout	Tests/Scenarios/tab-leave-site.scenario	1
