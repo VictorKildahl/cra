@@ -176,7 +176,7 @@ final class SearchHintView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
-        label.text = "Tap to search"
+        label.text = L10n.tr("Tap to search")
         label.font = .systemFont(ofSize: 17)
         label.textColor = Palette.dynamic(light: Palette.rgb(0x8a8a8e), dark: Palette.rgb(0x8e8e93))
         label.textAlignment = .center

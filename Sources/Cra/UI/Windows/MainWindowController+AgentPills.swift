@@ -420,6 +420,7 @@ extension MainWindowController {
     func commitAddress(_ typed: String, in id: UUID) {
         guard let item = store.item(id) else { return }
         switch SidebarAddressEdit.commit(typed: typed, currentURL: item.tab?.url ?? "", pinned: store.isPinned(id),
+                                         typedHosts: store.typedHosts(profile: store.profileID(item: id)),
                                          searchURL: commandBar.engine.searchURL) {
         case .none: break
         case .load(let url):

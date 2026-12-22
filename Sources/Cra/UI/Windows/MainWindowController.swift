@@ -151,6 +151,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The side panel's page window joined this window's children: the overlay panels stay above it.
     func sidePanelPageAttached() { raiseOverlayPanels() }
 
+    /// Scenario readout (#2350): whether the extension side panel, the visible tab's page, or another view holds focus.
+    var debugSidePanelFocusHolder: String {
+        if sidePanel.hasKeyboardFocus { return "side-panel" }
+        if let responder = window?.firstResponder as? NSView,
+           browsers.visibleRuntime?.pageViews.contains(where: { responder.isDescendant(of: $0) }) == true {
+            return "page"
+        }
+        return "other"
+    }
+
     /// This window's entry in the store (WindowSession): its space, open tabs, frame.
     let windowID: UUID
     /// Pages load in the off-the-record profile; nothing is saved (WindowSession.isIncognito).
@@ -455,7 +465,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if hiddenByResize, !UserDefaults.standard.bool(forKey: Self.hiddenSidebarByDragKey) {
                 UserDefaults.standard.set(true, forKey: Self.hiddenSidebarByDragKey)
                 let keys = KeyBindingRegistry.shared.action("toggleSidebar")?.primary?.display ?? "⌘S"
-                showToast("You can use", keyCap: (keys, "to easily show and hide your Sidebar!"))
+                showToast(L10n.tr("You can use"), keyCap: (keys, "to easily show and hide your Sidebar!"))
             }
             hiddenByResize = false
             store.prefs.sidebarWidth = Double(shell.sidebarWidth)
@@ -820,17 +830,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The space the Site Control Center was opened in.
     var siteControlCenterSpaceID: UUID?
 
-    var zapTimer: Timer?
-
-    weak var zapBrowser: CraBrowser?
-
+    /// The card with Zap's shelf under it.
     weak var zapCard: PaneCardView?
 
-    var pickTimer: Timer?
-
-    weak var pickBrowser: CraBrowser?
-
-    var pickAnswer: BoostPicker.Action?
+    lazy var boostTools = makeBoostTools()
 
     // MARK: Wiring
 
@@ -942,6 +945,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         sidebarActions.showLibrary = { [weak self] page in self?.showLibrary(page) }
         sidebarActions.closeLibrary = { [weak self] in self?.leaveLibrary() }
+        sidebarActions.openBoost = { [weak self] boost in self?.openBoostInPeek(boost) }
         sidebarActions.shareCra = { [weak self] in self?.showShareCra() }
         // Library ▸ Archived Tabs' Restore (the row and its menu): Arc 1.176 leaves the Library up, and its toast says
         // where the tab went and shows it when clicked.
@@ -964,13 +968,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return }
             let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty else { return }
-            self.loadInSelectedTab(SuggestionEngine.looksLikeURL(t) ? SuggestionEngine.urlFromInput(t) : self.commandBar.engine.searchURL(t))
+            self.loadInSelectedTab(self.isAddress(t) ? SuggestionEngine.urlFromInput(t) : self.commandBar.engine.searchURL(t))
         }
         sidebarActions.commitAddress = { [weak self] typed in
             guard let self else { return }
             // Edited in place while the field shows a Peek: the Peek loads it (#648).
             if let peek = self.sidebarPeek {
                 if case .load(let url) = SidebarAddressEdit.commit(typed: typed, currentURL: peek.currentURL, pinned: false,
+                                                                   typedHosts: self.store.typedHosts(profile: self.typingProfile),
                                                                    searchURL: self.commandBar.engine.searchURL) {
                     peek.navigate(url)
                 }
@@ -984,7 +989,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return }
             let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty else { return }
-            self.store.createTab(url: SuggestionEngine.looksLikeURL(t) ? SuggestionEngine.urlFromInput(t) : self.commandBar.engine.searchURL(t), window: self.windowID,
+            self.store.createTab(url: self.isAddress(t) ? SuggestionEngine.urlFromInput(t) : self.commandBar.engine.searchURL(t), window: self.windowID,
                                  fresh: true)
         }
         sidebarActions.focusPane = { [weak self] id in
@@ -1306,7 +1311,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     func addSplitPane() {
         guard let current = selectedTabID else { openCommandBar(.newTab); return }
         if store.paneTabIDs(for: current).count >= store.splitPaneLimit {
-            showToast("Cannot Add New Pane")
+            showToast(L10n.tr("Cannot Add New Pane"))
             return
         }
         // At the end of the split, whichever pane has focus, as in Arc (#1112). The new pane is this window's open one,
@@ -1327,7 +1332,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                                                     stacking: PageSplitDrop.stacking(store: store, shell: shell), lines: shell.shownStackLines),
               PageSplitDrop.drop(.link(.init(url: "", title: "")), at: target, panes: panes, splitOrientation: orientation,
                                  store: store, window: windowID) != nil else {
-            showToast("Cannot Add New Pane")
+            showToast(L10n.tr("Cannot Add New Pane"))
             return
         }
         refresh()
@@ -1359,7 +1364,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             let browser = app.runtime(for: id)?.browser ?? currentBrowser
-            if browser?.runChromeCommand("IDC_ROUTE_MEDIA") != true { showToast("Nothing to Cast") }
+            if browser?.runChromeCommand("IDC_ROUTE_MEDIA") != true { showToast(L10n.tr("Nothing to Cast")) }
         }
     }
 
@@ -1368,7 +1373,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     func openTabInSplit(_ id: UUID) {
         guard let current = selectedTabID, current != id, store.item(current)?.isEmptyTab == false else { return }
         if store.paneTabIDs(for: current).contains(id) { store.selectTab(id, window: windowID); return }
-        guard store.paneTabIDs(for: current).count < store.splitPaneLimit else { showToast("Cannot Add New Pane"); return }
+        guard store.paneTabIDs(for: current).count < store.splitPaneLimit else { showToast(L10n.tr("Cannot Add New Pane")); return }
         let split = store.splitContaining(current).map { sp in store.addToSplit(sp.id, tabID: id, at: nil); return store.item(sp.id) }
             ?? store.createSplit(with: [current, id], at: current)
         store.selectTab(split.flatMap { store.paneID(for: id, in: $0) } ?? id, window: windowID)

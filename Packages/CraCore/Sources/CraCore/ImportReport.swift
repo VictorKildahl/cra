@@ -11,7 +11,7 @@ public enum ImportKind: Hashable, Sendable, CaseIterable {
     /// the import, and "1500 of 1501 archived" doesn't fit the tile.
     func summary(copied: Int, total: Int) -> String {
         let noun = self == .favorites ? "favorite" : "tab"
-        return total == 0 ? "No \(noun)s" : "\(copied) of \(total) \(noun)\(total == 1 ? "" : "s")"
+        return total == 0 ? L10n.tr("No \(noun)s") : L10n.tr("\(copied) of \(total) \(noun)\(total == 1 ? "" : "s")")
     }
 }
 
@@ -32,12 +32,12 @@ public enum ImportSkipReason: Equatable, Sendable {
 
     public var text: String {
         switch self {
-        case .notAWebPage: return "Not a web page"
-        case .olderArchive(let limit): return "Older than the newest \(limit) archived tabs"
-        case .notALiveItem: return "Not one of the live folder's items"
-        case .unreadable: return "Could not be read"
-        case .craAddress: return "Cra's own address"
-        case .onlyInItsBrowser: return "Only works in the browser it came from"
+        case .notAWebPage: return L10n.tr("Not a web page")
+        case .olderArchive(let limit): return L10n.tr("Older than the newest \(limit) archived tabs")
+        case .notALiveItem: return L10n.tr("Not one of the live folder's items")
+        case .unreadable: return L10n.tr("Could not be read")
+        case .craAddress: return L10n.tr("Cra's own address")
+        case .onlyInItsBrowser: return L10n.tr("Only works in the browser it came from")
         }
     }
 }
@@ -103,7 +103,7 @@ public struct ImportReport: Equatable, Sendable {
     public var summary: String { kind.summary(copied: copied, total: total) }
 
     /// `summary` without its noun ("1500 of 1501"), for a tile too narrow for the whole line.
-    public var shortSummary: String { total == 0 ? summary : "\(copied) of \(total)" }
+    public var shortSummary: String { total == 0 ? summary : L10n.tr("\(copied) of \(total)") }
 
     /// The tile shows when it has anything to count or to list.
     public var isShown: Bool { total > 0 || !skipped.isEmpty }

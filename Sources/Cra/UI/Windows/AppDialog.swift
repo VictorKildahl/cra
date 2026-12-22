@@ -61,7 +61,7 @@ final class AppDialog {
 
     private var result = NSApplication.ModalResponse.abort
 
-    init(title: String, message: String = "", actions: [DialogAction] = [DialogAction("OK")],
+    init(title: String, message: String = "", actions: [DialogAction] = [DialogAction(L10n.tr("OK"))],
          input: String? = nil, placeholder: String = "", requiresInput: Bool = false, suppressionTitle: String? = nil,
          icon: Icon = .mark, list: ListBox? = nil, messageSpacing: CGFloat? = nil, width: CGFloat = 450, buttonSpacing: CGFloat = 38,
          buttonOutset: CGFloat = 10.5, older: Bool = false, top: CGFloat? = nil, inputSpacing: CGFloat = 18) {
@@ -107,16 +107,16 @@ extension AppDialog {
     var inset: CGFloat { older ? 48.5 : 38.5 }
 
     static func easelDeletion() -> AppDialog {
-        AppDialog(title: "Are you sure you want to delete this Easel?",
-                  message: "Doing so will delete the Easel permanently.",
-                  actions: [DialogAction("Delete", role: .destructive), .cancel])
+        AppDialog(title: L10n.tr("Are you sure you want to delete this Easel?"),
+                  message: L10n.tr("Doing so will delete the Easel permanently."),
+                  actions: [DialogAction(L10n.tr("Delete"), role: .destructive), .cancel])
     }
 
     /// Arc's question before a capture on an easel shows the live website (easel.liveWebCardEduDialogSeen), word for word.
     static func easelLive() -> AppDialog {
-        AppDialog(title: "Replace this screenshot with the live website?",
-                  message: "See an up-to-date, interactive view of whatever you've captured. This does not work on all sites. You can always flip back to the screenshot from this menu.",
-                  actions: [DialogAction("Show Live Website"), .cancel])
+        AppDialog(title: L10n.tr("Replace this screenshot with the live website?"),
+                  message: L10n.tr("See an up-to-date, interactive view of whatever you've captured. This does not work on all sites. You can always flip back to the screenshot from this menu."),
+                  actions: [DialogAction(L10n.tr("Show Live Website")), .cancel])
     }
 
     /// Arc's privacy warning before a share link is made (Share Folder…, Share N Items…; #356,
@@ -124,9 +124,9 @@ extension AppDialog {
     /// card, the envelope 62 × 49.5 pt at 48.5, 44.5). Arc names the picked tabs a Folder too.
     /// Arc's warning before a share link, worded for what is shared: "Folder", or "Split View" (#600).
     static func shareLink(kind: String = "Folder") -> AppDialog {
-        AppDialog(title: "Send this \(kind) to anyone, on any browser.",
-                  message: "Anyone with this link can view your \(kind). Viewers won’t receive future updates and this permalink cannot be deleted.",
-                  actions: [DialogAction("Copy Link to \(kind)"), .cancel], suppressionTitle: "Never show me this again.",
+        AppDialog(title: L10n.tr("Send this \(kind) to anyone, on any browser."),
+                  message: L10n.tr("Anyone with this link can view your \(kind). Viewers won’t receive future updates and this permalink cannot be deleted."),
+                  actions: [DialogAction(L10n.tr("Copy Link to \(kind)")), .cancel], suppressionTitle: L10n.tr("Never show me this again."),
                   icon: .envelope, width: 560, buttonSpacing: 32, buttonOutset: 21, older: true)
     }
 

@@ -112,6 +112,17 @@ final class PortraitCapturePopover: NSObject, NSPopoverDelegate {
 
     func close() { popover?.performClose(nil) }
 
+    // AppKit sends the outside click to the transient popover before its anchor.
+    // Keep the preview for that first click, then let the next one dismiss it (#1295).
+    func popoverShouldClose(_ popover: NSPopover) -> Bool {
+        guard NSApp.currentEvent?.type == .leftMouseDown, let button = hoverButton,
+              let window = button.window,
+              window.convertToScreen(button.convert(button.bounds, to: nil)).contains(NSEvent.mouseLocation) else { return true }
+        cancelHover()
+        content?.onExit = nil
+        return false
+    }
+
     func popoverDidClose(_ notification: Notification) {
         guard notification.object as? NSPopover === popover else { return }
         cancelHover()
@@ -168,7 +179,7 @@ enum PortraitCaptureRenderer {
     /// "Captured with Cra": Cra's mark and the words, white, in Arc's 254 × 32 shape (ArcCaptureWatermark).
     static let watermark: NSImage = {
         let font = NSFont.systemFont(ofSize: 22, weight: .semibold)
-        let text = NSAttributedString(string: "Captured with Cra", attributes: [.font: font, .foregroundColor: NSColor.black])
+        let text = NSAttributedString(string: L10n.tr("Captured with Cra"), attributes: [.font: font, .foregroundColor: NSColor.black])
         let textSize = text.size()
         let size = NSSize(width: (40 + textSize.width + 1).rounded(.up), height: 32)
         return NSImage(size: size, flipped: false) { rect in
@@ -263,6 +274,7 @@ enum PortraitCaptureRenderer {
 final class PortraitCaptureView: NSView {
     var onExit: (() -> Void)? {
         didSet {
+            guard onExit != nil else { return }
             addTrackingArea(NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited], owner: self))
         }
     }
@@ -273,7 +285,7 @@ final class PortraitCaptureView: NSView {
     private typealias L = PortraitCapture.Popover
     private(set) var source: Source
     var onCapture: () -> Void = {}
-    private lazy var captureButton = SiteActionButton(title: "Capture in Portrait Mode",
+    private lazy var captureButton = SiteActionButton(title: L10n.tr("Capture in Portrait Mode"),
                                                       colors: SiteControlCenterColors(dark: SystemAppearance.shared.isDark)) { [weak self] in
         self?.onCapture()
     }
@@ -284,7 +296,7 @@ final class PortraitCaptureView: NSView {
         self.source = source
         super.init(frame: NSRect(origin: .zero, size: L.size))
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Capture in Portrait Mode")
+        setAccessibilityLabel(L10n.tr("Capture in Portrait Mode"))
         captureButton.frame = L.button
         addSubview(captureButton)
         watermark.onClick = { [weak self] in self?.choices.hidesWatermark.toggle() }
@@ -472,7 +484,7 @@ private final class PortraitWatermarkButton: SiteHoverView {
         if hidden != slashed { tip.withdrawTip() }
         slashed = hidden
         self.ink = ink
-        tip.text = hidden ? "Show Watermark" : "Hide Watermark"
+        tip.text = hidden ? L10n.tr("Show Watermark") : L10n.tr("Hide Watermark")
         setAccessibilityLabel(tip.text)
         needsDisplay = true
     }

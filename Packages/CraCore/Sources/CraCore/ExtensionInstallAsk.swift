@@ -106,16 +106,16 @@ public struct ExtensionInstallDialogText: Equatable, Sendable {
     public var heading: String?
     public var lines: [ExtensionInstallAsk.Permission]
 
-    public static let accept = "Add Extension"
-    public static let noPermissions = "This extension requires no special permissions."
-    public static let permissionsHeading = "It can:"
+    public static let accept = L10n.tr("Add Extension")
+    public static let noPermissions = L10n.tr("This extension requires no special permissions.")
+    public static let permissionsHeading = L10n.tr("It can:")
     /// How long Add Extension stays off after the sheet shows, so that a click or a Return meant for the page can't
     /// accept it. Chromium's `g_install_delay_in_ms` (extension_install_dialog_view.cc on Chromium's main, read 30 Nov
     /// 2026). Arc's own delay isn't measured.
     public static let acceptDelay: TimeInterval = 0.5
 
     public init(_ ask: ExtensionInstallAsk) {
-        title = "Add the “\(ask.name)” extension to Cra?"
+        title = L10n.tr("Add the “\(ask.name)” extension to Cra?")
         lines = ask.permissions
         message = lines.isEmpty ? Self.noPermissions : nil
         heading = lines.isEmpty ? nil : Self.permissionsHeading

@@ -460,7 +460,7 @@ extension LittleWindowController {
         }
         guard let s else {
             if typed.isEmpty { return }
-            let address = SuggestionEngine.looksLikeURL(typed)
+            let address = store.isAddress(typed, profile: state.profileID)
             open(address ? SuggestionEngine.urlFromInput(typed) : commandBar.engine.searchURL(typed), address: address)
             return
         }
@@ -475,7 +475,8 @@ extension LittleWindowController {
             store.restoreArchived(id)
             app.main.showWindow(nil)
         case .navigate:
-            let address = TypedURL.navigation(typed: typed, rowURL: s.url, rowIsForTyped: typed == query)
+            let address = TypedURL.navigation(typed: typed, rowURL: s.url, rowIsForTyped: typed == query,
+                                              typedHosts: store.typedHosts(profile: state.profileID))
             open(address ?? commandBar.engine.searchURL(typed), address: address != nil)
         case .search:
             open(s.url ?? commandBar.engine.searchURL(typed))

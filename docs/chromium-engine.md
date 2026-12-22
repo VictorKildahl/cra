@@ -619,3 +619,9 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     chrome.tabGroups.update, chrome.tabs.ungroup) and tells the app each changed group once the change is done, with
     its title, colour and pages (`+[CraEngineRuntime setExtensionTabGroupHandler:]`). BUILD.gn depends on
     `//chrome/browser/ui/tabs:tab_group`. Scenario `tab-group-from-extension`.
+- 21 Dec 2026: **engine-159.0.8154.113-10**: Dark websites darkens a light page over a dark body again (#2326).
+  - #2109's check (engine -8) took a dark body for a dark page, so a light app covering one stayed white; Gmail has
+    themes that paint the body rgb(17,17,17). `cra-dark-site-own-theme.patch` still takes a dark body at once (no
+    flash on YouTube's dark theme), then hit-tests five points of the window, at most every 250 ms and only on such
+    pages, and leaves force dark off only when most of what shows there is dark. Scenario `dark-websites-light-app`.
+  - Built before #2321's bridge change (Save Image As… asks where to save) landed: that needs -11.

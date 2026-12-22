@@ -28,13 +28,13 @@ struct BoostCodeColorPicker: View {
                         color.saturation = x
                         color.brightness = 1 - y
                     })
-                    .accessibilityLabel("Saturation and brightness")
+                    .accessibilityLabel(L10n.tr("Saturation and brightness"))
                 rail([ink, .clear], position: 1 - color.opacity) { color.opacity = 1 - $0 }
                     .background(checkerboard)
-                    .accessibilityLabel("Opacity")
+                    .accessibilityLabel(L10n.tr("Opacity"))
                 rail((0...6).map { Color(hue: Double($0) / 6, saturation: 1, brightness: 1) },
                      position: color.hue / 360) { color.hue = 360 * $0 }
-                    .accessibilityLabel("Hue")
+                    .accessibilityLabel(L10n.tr("Hue"))
             }
             .frame(height: 150)
             .padding(8)

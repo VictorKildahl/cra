@@ -13,6 +13,8 @@ cra://debug?activate=1
 wait 1
 cra://debug?toolbarButton=capture
 expect-log toolbar button point: [0-9]+ [0-9]+
+click page-top move
+wait 0.5
 cra://debug?portraitCapture=none
 expect-log portrait capture none: shown=0
 click toolbar-button captureWindow move
@@ -23,3 +25,16 @@ click page-top move
 wait 1
 cra://debug?portraitCapture=away
 expect-log portrait capture away: shown=0
+# A deliberate click after the dwell keeps the preview open. A second click toggles it off (#1295).
+click toolbar-button captureWindow move
+wait 1
+cra://debug?portraitCapture=again
+expect-log portrait capture again: shown=1 .* edge=under
+click toolbar-button captureWindow
+wait 1
+cra://debug?portraitCapture=clicked
+expect-log portrait capture clicked: shown=1 .* edge=under
+click toolbar-button captureWindow
+wait 1
+cra://debug?portraitCapture=closed
+expect-log portrait capture closed: shown=0

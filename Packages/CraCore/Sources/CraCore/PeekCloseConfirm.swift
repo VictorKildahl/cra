@@ -46,9 +46,9 @@ public enum PeekCloseHold: Equatable, Sendable {
     public var timeout: TimeInterval { self == .mediaInput ? 10 : 1 }
     public var symbol: String { self == .mediaInput ? "phone.down.fill" : "xmark" }
     /// The pill's title (its tooltip): Arc's expanded config title.
-    public var help: String { self == .mediaInput ? "Hang up" : "Close" }
+    public var help: String { self == .mediaInput ? L10n.tr("Hang up") : L10n.tr("Close") }
 
-    public static let text = "Confirm"
+    public static let text = L10n.tr("Confirm")
     /// Arc's `DestructiveButtonFace` (ARCUI asset catalog, one value for light and dark).
     public static let fill = RGB(0.961, 0.216, 0.078)
     public static let ink = RGB.white

@@ -3,7 +3,7 @@
 /// pinned page, so the row is there only when that changes something.
 public enum ReplacePinCommand {
     public static let id = "replacePinWithCurrent"
-    public static let title = "Replace Pin with Current Page"
+    public static let title = L10n.tr("Replace Pin with Current Page")
     public static let symbol = "square.on.square"
     public static let triggers = ["replace", "pin", "pinned", "url", "current", "page", "home"]
 

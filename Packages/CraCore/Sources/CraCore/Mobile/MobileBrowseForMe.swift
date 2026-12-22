@@ -322,10 +322,10 @@ public enum MobileBrowseForMe {
     // MARK: The loading screen
 
     public static func readingLabel(_ count: Int) -> String {
-        count == 1 ? "Reading 1 web page" : "Reading \(count) web pages"
+        L10n.plural("Reading %lld web pages", one: "Reading %lld web page", count)
     }
 
-    public static let makingLabel = "Making a website for you"
+    public static let makingLabel = L10n.tr("Making a website for you")
 
     // MARK: The page
 

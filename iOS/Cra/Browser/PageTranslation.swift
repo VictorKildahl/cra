@@ -20,7 +20,7 @@ extension BrowserViewController {
         page.webView.evaluateJavaScript(MobileTranslate.collectScript) { [weak self] result, _ in
             guard let self else { return }
             let texts = (result as? [String]) ?? []
-            guard !texts.isEmpty else { return self.announce("Nothing to translate on this page", symbol: "translate", id: "translate-toast") }
+            guard !texts.isEmpty else { return self.announce(L10n.tr("Nothing to translate on this page"), symbol: "translate", id: "translate-toast") }
             if LaunchOptions.value("CraFakeTranslate") == "YES" {
                 // Tests: capitals stand in for another language, no model needed.
                 return self.finishTranslation(page, texts.map { $0.uppercased() })
@@ -29,21 +29,21 @@ extension BrowserViewController {
             let recognizer = NLLanguageRecognizer()
             recognizer.processString(MobileTranslate.languageSample(texts))
             guard let detected = recognizer.dominantLanguage else {
-                return self.announce("Couldn't tell the page's language", symbol: "translate", id: "translate-toast")
+                return self.announce(L10n.tr("Couldn't tell the page's language"), symbol: "translate", id: "translate-toast")
             }
             let source = Locale.Language(identifier: detected.rawValue)
             if source.languageCode == target.languageCode {
-                return self.announce("This page is already in \(Locale.current.localizedString(forLanguageCode: detected.rawValue) ?? detected.rawValue)",
+                return self.announce(L10n.tr("This page is already in \(Locale.current.localizedString(forLanguageCode: detected.rawValue) ?? detected.rawValue)"),
                                      symbol: "translate", id: "translate-toast")
             }
             guard #available(iOS 18.0, *) else {
-                return self.announce("Translate needs iOS 18", symbol: "translate", id: "translate-toast")
+                return self.announce(L10n.tr("Translate needs iOS 18"), symbol: "translate", id: "translate-toast")
             }
-            self.announce("Translating…", symbol: "translate", id: "translate-toast")
+            self.announce(L10n.tr("Translating…"), symbol: "translate", id: "translate-toast")
             TranslationRunner.run(texts: texts, from: source, to: target, in: self) { [weak self] translations in
                 guard let self else { return }
                 guard let translations else {
-                    return self.announce("Couldn't translate this page", symbol: "exclamationmark.triangle", id: "translate-toast")
+                    return self.announce(L10n.tr("Couldn't translate this page"), symbol: "exclamationmark.triangle", id: "translate-toast")
                 }
                 self.finishTranslation(page, translations)
             }

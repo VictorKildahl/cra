@@ -3166,6 +3166,12 @@ GitHub issue #4: opening in window B a tab that window A shows left A with no ta
   <space>" makes it a tab. Same site =
   registrable domain (`SiteKey`). Verified on a test bundle with a CDP click in a favorite: Peek opened, the tab
   stayed, promote and ⌘W worked.
+- [O live, Arc 1.178.2, 22 Dec 2026, #2322] What peeks from a pinned tab, HID clicks to another host: a plain link, a
+  `<button>` whose script sets `window.location`, and a link whose script calls `preventDefault()` and sets
+  `window.location` all open a Peek (not clicked from a favorite). The Peek is a page of its own: a `sessionStorage`
+  value set in the pinned tab was not in the Peek after a redirect brought it back to the same site (read once "Open in
+  <space>" had made that same page a tab). So a site that keeps its sign-in's state in `sessionStorage` comes back
+  signed out in Arc's Peek too. Cra does the same (scenario `pinned-button-opens-peek`).
 
 ### Favorites per profile (Arc 1.171, 3 Nov 2026, offline Arc, issue #154)
 Offline Arc (fake home with Arc's own second profile "Work" = Profile 1, see "One space") with spaces Personal and
@@ -4845,6 +4851,11 @@ Peek's card (#1757):
 - [I] `PeekLayout`'s fitted timings agree with these springs: within 0.07 of the way of the popover's open at every
   60 Hz frame (0.01 from 117 ms on) and within 0.05 of its close (Cra all the way at 160 ms, Arc's spring at 0.98 at
   167 ms). This compares the curves only, not which path a close takes in the app.
+- [O] The open's overshoot shows (giladgd's side-by-side recording of Arc and Cra, 45 fps at 1x, 21 Dec 2026, #2363): in
+  each of three opens Arc's card is 658 px wide at its place's 656 from about 0.21 s to 0.33 s, a pixel past it on each
+  side, then settles. Its widths a frame apart (444, 564, 589, 624, 650, 654, 658) are the spring's to within 4 % of the
+  way. Cra's fitted curve stopped at 656. Since 22 Dec 2026 `PeekLayout.opening` runs on the spring itself, the height
+  14 ms behind the width, and lands at 0.37 s.
 - Not found: Peek's expand into a tab (#1827). The card itself never grows (the three ways above), and none of the 30
   functions that make a CASpringAnimation in the executable animates it. Its motion is drawn somewhere not traced yet.
 

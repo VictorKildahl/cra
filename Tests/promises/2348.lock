@@ -1,0 +1,3 @@
+#2348  Packages/CraCore/Tests/CraCoreTests/ShortcutDetailCapsTests.swift::emptyAndUnselectedStatesKeepTwoCaps  1384bcbc2b19
+#2348  Packages/CraCore/Tests/CraCoreTests/ShortcutDetailCapsTests.swift::hyperKeyShowsAllFiveKeys  899ac46d415d
+#2348  Tests/Scenarios/settings-shortcut-hyper-key.scenario  890cc10fb9f1

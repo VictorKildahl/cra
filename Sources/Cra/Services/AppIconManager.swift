@@ -113,7 +113,7 @@ extension AppIconManager {
 
     /// What Settings ▸ Icon calls an icon, nil for an id it doesn't know.
     static func name(of id: String) -> String? {
-        if id == customID { return "Your own icon" }
+        if id == customID { return L10n.tr("Your own icon") }
         return AppIconComposition.name(of: id) ?? readyMade.first { $0.id == id }?.name
     }
 

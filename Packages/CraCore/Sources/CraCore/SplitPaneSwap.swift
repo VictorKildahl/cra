@@ -36,8 +36,8 @@ public enum SplitPaneSwap {
         case swapWith([UUID])
     }
 
-    public static let swapTitle = "Swap Panes"
-    public static let swapWithTitle = "Swap With"
+    public static let swapTitle = L10n.tr("Swap Panes")
+    public static let swapWithTitle = L10n.tr("Swap With")
 
     public static func menuEntry(pane: UUID, children: [UUID]) -> MenuEntry? {
         guard children.count >= 2, children.contains(pane) else { return nil }

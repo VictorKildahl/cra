@@ -802,6 +802,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             stopFinding(false)
         }
         if wasVisible != Set(shown) {
+            // A page that stays on screen as a split forms or dissolves needs a new crop.
+            for id in shown where wasVisible.contains(id) {
+                scheduleSnapshot(id)
+            }
             HitchMonitor.mark("page-shown")
             if let rt = visibleRuntime {
                 Perf.visibleSite(rt.browser.isIncognito ? nil : SiteNames.siteHost(of: rt.browser.currentURL))
@@ -930,13 +934,19 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
     }
 
-    private func scheduleSnapshot(_ id: UUID, after delay: TimeInterval = 1) {
+    /// `again`: captured once more that long after this capture, if the page is still on screen.
+    private func scheduleSnapshot(_ id: UUID, after delay: TimeInterval = 1, again: TimeInterval? = nil) {
         guard let rt = runtimes[id] else { return }
         rt.snapshotWork?.cancel()
         // Not before the page has drawn its content: the capture would put its empty document on screen (#2070).
         let work = DispatchWorkItem { [weak self] in
             guard let browser = self?.runtimes[id]?.browser else { return }
-            browser.whenContentPainted { self?.captureSnapshot(id) }
+            browser.whenContentPainted {
+                self?.captureSnapshot(id) {
+                    guard let self, let again, self.visibleTabIDs.contains(id) else { return }
+                    self.scheduleSnapshot(id, after: again)
+                }
+            }
         }
         rt.snapshotWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
@@ -2533,8 +2543,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // the whole page off the GPU: only a new main-frame page is captured again.
         let newPage = runtimes[id].map { $0.readNavigation != browser.navigationStarts } ?? false
         let readyToCapture = !loading && browser.hasCommittedLoad
-        // Two seconds on, the page (a video player especially) has settled before it is captured.
-        if readyToCapture, newPage, visibleTabIDs.contains(id) { scheduleSnapshot(id, after: 2) }
+        // Two seconds on, the page (a video player especially) has settled before it is captured. A tab without a preview
+        // may leave the screen before then, so it is captured as soon as its content has painted too.
+        if readyToCapture, newPage, visibleTabIDs.contains(id), let rt = runtimes[id] {
+            if rt.snapshot == nil { scheduleSnapshot(id, after: 0, again: 2) } else { scheduleSnapshot(id, after: 2) }
+        }
         if let rt = runtimes[id] { rt.toolbarSamplePending = readyToCapture && newPage }
         if readyToCapture { sampleToolbarColor(id) }
         if !loading, let rt = runtimes[id], rt.probeWork != nil { scheduleProbe(id, rt, after: 3) }
@@ -3815,7 +3828,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// sheet blocked the whole window until it was answered.
     private func askPermission(_ request: PermissionRequest) {
         let alert = PermissionPopover(title: PermissionPrompt.message(origin: request.origin, kinds: request.kinds),
-                                      actions: [DialogAction("Allow"), DialogAction("Not Now", role: .cancel)],
+                                      actions: [DialogAction(L10n.tr("Allow")), DialogAction(L10n.tr("Not Now"), role: .cancel)],
                                       question: PermissionPrompt.question(origin: request.origin, kinds: request.kinds),
                                       symbol: PermissionPrompt.symbol(kinds: request.kinds))
         guard let window = container.window else { MCPPage.clearBlocker(for: request.browser, token: request.blockerToken); request.completion(false); return }

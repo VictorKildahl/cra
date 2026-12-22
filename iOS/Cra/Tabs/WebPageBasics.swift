@@ -12,7 +12,7 @@ extension WebPage: WKDownloadDelegate, UIGestureRecognizerDelegate {
     }
 
     private var pageName: String {
-        webView.url?.host.map(MobileSettings.siteKey) ?? "This page"
+        webView.url?.host.map(MobileSettings.siteKey) ?? L10n.tr("This page")
     }
 
     // MARK: JavaScript dialogs
@@ -58,11 +58,11 @@ extension WebPage: WKDownloadDelegate, UIGestureRecognizerDelegate {
             completionHandler(.performDefaultHandling, nil)
         case NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest:
             guard let presenter, challenge.previousFailureCount < 3 else { return completionHandler(.cancelAuthenticationChallenge, nil) }
-            let alert = UIAlertController(title: "Sign in to \(space.host)", message: space.realm, preferredStyle: .alert)
-            alert.addTextField { $0.placeholder = "User Name"; $0.autocapitalizationType = .none; $0.autocorrectionType = .no }
+            let alert = UIAlertController(title: L10n.tr("Sign in to \(space.host)"), message: space.realm, preferredStyle: .alert)
+            alert.addTextField { $0.placeholder = L10n.tr("User Name"); $0.autocapitalizationType = .none; $0.autocorrectionType = .no }
             alert.addTextField { $0.placeholder = "Password"; $0.isSecureTextEntry = true }
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(.cancelAuthenticationChallenge, nil) })
-            alert.addAction(UIAlertAction(title: "Sign In", style: .default) { _ in
+            alert.addAction(UIAlertAction(title: L10n.tr("Sign In"), style: .default) { _ in
                 let credential = URLCredential(user: alert.textFields?[0].text ?? "", password: alert.textFields?[1].text ?? "", persistence: .forSession)
                 completionHandler(.useCredential, credential)
             })
@@ -131,8 +131,8 @@ extension WebPage: WKDownloadDelegate, UIGestureRecognizerDelegate {
         guard let url = failure.userInfo[NSURLErrorFailingURLErrorKey] as? URL, let host = url.host, let presenter else { return false }
         let alert = UIAlertController(title: MobileCertificateExceptions.warningTitle(host: host),
                                       message: MobileCertificateExceptions.warningMessage(host: host), preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Go Back", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Continue Anyway", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: L10n.tr("Go Back"), style: .cancel))
+        alert.addAction(UIAlertAction(title: L10n.tr("Continue Anyway"), style: .destructive) { [weak self] _ in
             self?.certificateExceptions.allow(host)
             self?.webView.load(URLRequest(url: url))
         })

@@ -304,7 +304,7 @@ final class SidebarView: NSView {
                         ui.recentDownload = recent
                     }
                 }
-                if ok { toast("Download name reverted!") }
+                if ok { toast(L10n.tr("Download name reverted!")) }
             }
         }
         tabs.addSubview(v)
@@ -1153,7 +1153,7 @@ final class SidebarTopBarView: NSView {
         fullscreen = ui.windowFullscreen
         // Arc 1.171: the header always carries the sidebar toggle; the toolbar has one only while the
         // sidebar is hidden (PaneToolbarView), so a floating sidebar shows both.
-        let help = store.window(ui.windowID).sidebarVisible ? "Hide Sidebar (⌘S)" : "Show Sidebar (⌘S)"
+        let help = store.window(ui.windowID).sidebarVisible ? L10n.tr("Hide Sidebar (⌘S)") : L10n.tr("Show Sidebar (⌘S)")
         // Below 212 pt Arc's header goes narrow (#287): where it carries ← → ↻ (toolbar hidden, or
         // a Developer Mode page) the toggle goes and ← → ••• take its place, Reload and Toggle
         // Sidebar under the •••; with only the toggle, the toggle shrinks to 28 pt.
@@ -1170,23 +1170,23 @@ final class SidebarTopBarView: NSView {
         toggle.scalesOnPress = true
         var shown = narrow ? [] : [toggle]
         if narrow {
-            shown.append(button("nback", symbol: "arrow.left", help: "Go Back (⌘[)", size: 28, height: 28, iconSize: navIconSize(narrow: true), weight: narrowNavWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
-            shown.append(button("nforward", symbol: "arrow.right", help: "Go Forward (⌘])", size: 28, height: 28, iconSize: navIconSize(narrow: true), weight: narrowNavWeight, active: active, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
+            shown.append(button("nback", symbol: "arrow.left", help: L10n.tr("Go Back (⌘[)"), size: 28, height: 28, iconSize: navIconSize(narrow: true), weight: narrowNavWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
+            shown.append(button("nforward", symbol: "arrow.right", help: L10n.tr("Go Forward (⌘])"), size: 28, height: 28, iconSize: navIconSize(narrow: true), weight: narrowNavWeight, active: active, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
             // The ••• shrink with the arrows they sit beside, and stay heavier than them (#1400).
-            shown.append(button("more", symbol: morePanel == nil ? "ellipsis" : "xmark", help: "More options", size: 28, height: 28,
+            shown.append(button("more", symbol: morePanel == nil ? "ellipsis" : "xmark", help: L10n.tr("More options"), size: 28, height: 28,
                                 iconSize: navIconSize(narrow: true), weight: narrowMoreWeight, active: active) { [weak self] in self?.toggleMorePanel() })
         } else if devNav {
             // Arc's boxes (#1730): ← → the toggle's 32 pt squares, ↻ the 19 pt half of a split button whose ⌄ is the other.
             let dev = SidebarHeaderLayout.developerButtons(width: Double(bounds.width)).map { CGFloat($0.width) }
             let h = CGFloat(SidebarHeaderLayout.developerButtonHeight)
-            shown.append(button("dback", symbol: "arrow.left", help: "Go Back (⌘[)", size: dev[0], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
-            shown.append(button("dforward", symbol: "arrow.right", help: "Go Forward (⌘])", size: dev[1], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
-            shown.append(button("dreload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: dev[2], height: h, iconSize: reloadIconSize(refresh.glyph), weight: navWeight, active: nil, animated: true) { [weak self] in self?.actions.reload() })
+            shown.append(button("dback", symbol: "arrow.left", help: L10n.tr("Go Back (⌘[)"), size: dev[0], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
+            shown.append(button("dforward", symbol: "arrow.right", help: L10n.tr("Go Forward (⌘])"), size: dev[1], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
+            shown.append(button("dreload", symbol: reloadSymbol, help: L10n.tr("Refresh (⌘R)"), size: dev[2], height: h, iconSize: reloadIconSize(refresh.glyph), weight: navWeight, active: nil, animated: true) { [weak self] in self?.actions.reload() })
             if let spin = refresh.spin { buttons["dreload"]?.spin(spin); debugRefreshSpins.append("\(spin)") }
         } else if navRow {
-            shown.append(button("back", symbol: "arrow.left", help: "Go Back (⌘[)", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
-            shown.append(button("forward", symbol: "arrow.right", help: "Go Forward (⌘])", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
-            shown.append(button("reload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: 32, height: 32, iconSize: reloadIconSize(refresh.glyph), weight: navWeight, active: active, animated: true) { [weak self] in self?.actions.reload() })
+            shown.append(button("back", symbol: "arrow.left", help: L10n.tr("Go Back (⌘[)"), size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
+            shown.append(button("forward", symbol: "arrow.right", help: L10n.tr("Go Forward (⌘])"), size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
+            shown.append(button("reload", symbol: reloadSymbol, help: L10n.tr("Refresh (⌘R)"), size: 32, height: 32, iconSize: reloadIconSize(refresh.glyph), weight: navWeight, active: active, animated: true) { [weak self] in self?.actions.reload() })
             if let spin = refresh.spin { buttons["reload"]?.spin(spin); debugRefreshSpins.append("\(spin)") }
         }
         for (k, b) in buttons where !shown.contains(where: { $0 === b }) {
@@ -1637,16 +1637,16 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         guard hasTab, let actions else { return nil }
         let m = NSMenu()
         m.autoenablesItems = false
-        MenuItems.add(m, action: "copyURL", title: "Copy URL") { actions.performAction("copyURL") }
+        MenuItems.add(m, action: "copyURL", title: L10n.tr("Copy URL")) { actions.performAction("copyURL") }
         if let link = SerializedURL.parse(url) {
             let share = NSSharingServicePicker(items: [link]).standardShareMenuItem
-            share.title = "Share"
+            share.title = L10n.tr("Share")
             m.addItem(share)
         }
-        MenuItems.add(m, action: "capturePage", title: "Capture…") { actions.performAction("capturePage") }
-        MenuItems.add(m, action: "captureFullPage", title: "Capture Full Page") { actions.performAction("captureFullPage") }
+        MenuItems.add(m, action: "capturePage", title: L10n.tr("Capture…")) { actions.performAction("capturePage") }
+        MenuItems.add(m, action: "captureFullPage", title: L10n.tr("Capture Full Page")) { actions.performAction("captureFullPage") }
         m.addItem(.separator())
-        MenuItems.add(m, action: "toggleToolbar", title: "Show as Toolbar") { actions.performAction("toggleToolbar") }
+        MenuItems.add(m, action: "toggleToolbar", title: L10n.tr("Show as Toolbar")) { actions.performAction("toggleToolbar") }
         return m
     }
     private var model: (pinned: [(String, String, NSImage?)], active: Bool)?
@@ -1679,7 +1679,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         lock.isHidden = true
         lock.image = SidebarSymbols.image(SidebarAddressField.lockSymbol, size: CGFloat(SidebarAddressField.lockPointSize), weight: .semibold)
         lock.contentTintColor = NSColor(DeveloperBarAddress.insecureRed)
-        lock.setAccessibilityLabel("Not Secure")
+        lock.setAccessibilityLabel(L10n.tr("Not Secure"))
         addSubview(lock)
         compass.isHidden = true
         compass.action = { [weak self] in self?.pressCompass() }
@@ -1921,7 +1921,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
                 }
                 view = b
             case .copyURL:
-                let copy = glyphAccessory(existing, symbol: "link", size: 14, help: "Copy URL (⇧⌘C)")
+                let copy = glyphAccessory(existing, symbol: "link", size: 14, help: L10n.tr("Copy URL (⇧⌘C)"))
                 // Arc confirms a click here in place as well as with the toast; ⇧⌘C only toasts (#361).
                 copy.action = { [weak copy] in
                     actions.performAction("copyURL")
@@ -1932,7 +1932,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             case .reader(let open):
                 let tab = tabID
                 let r = glyphAccessory(existing, symbol: open ? "doc.plaintext.fill" : "doc.plaintext", size: 14,
-                                       help: open ? "Hide Reader (⌥⌘R)" : "Show Reader (⌥⌘R)")
+                                       help: open ? L10n.tr("Hide Reader (⌥⌘R)") : L10n.tr("Show Reader (⌥⌘R)"))
                 r.action = { actions.toggleReader(tab) }
                 r.active = m.active
                 view = r
@@ -1940,7 +1940,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
                 // A Boost of the user's own on for the site: Arc's filled squircle and its sparks (#1769).
                 let boosted = BoostSparks.lit(url: url, boosts: BoostStore.shared.boosts, isBuiltIn: BuiltInBoosts.isBuiltIn)
                 let e = glyphAccessory(existing, symbol: boosted ? SidebarSymbols.siteControlsBoosted : SidebarSymbols.siteControls,
-                                       size: CGFloat(SiteControlsGlyph.box), help: "Site Control Center")
+                                       size: CGFloat(SiteControlsGlyph.box), help: L10n.tr("Site Control Center"))
                 e.action = { actions.showExtensionsMenu() }
                 e.active = m.active
                 let tint = boosted ? colors.monoGlyph : nil
@@ -2116,7 +2116,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
 
     func debugSiteControlsPressTarget() -> (view: NSView, readout: () -> String)? {
         guard let button = accessoryStrip.subviews.compactMap({ $0 as? SidebarGlyphButton })
-            .first(where: { $0.debugTip == "Site Control Center" }) else { return nil }
+            .first(where: { $0.debugTip == L10n.tr("Site Control Center") }) else { return nil }
         return (button, { String(format: "button=%.2f", Double(button.layer?.transform.m11 ?? 1)) })
     }
 
@@ -2175,7 +2175,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         f.cell?.isScrollable = true
         f.cell?.wraps = false
         f.delegate = self
-        f.setAccessibilityLabel("Address")
+        f.setAccessibilityLabel(L10n.tr("Address"))
         field = f
         editingTab = tabID
         label.isHidden = true
@@ -2473,12 +2473,12 @@ final class SpaceDockView: NSView {
         // On Open folders on cards New Group, an empty group at the top of Today, with no folder glyph, as no group shows one.
         let cards = store.settings.folderCards
         let entries: [(String, String, SidebarCreationSymbol, Bool)] = [
-            ("newSpace", "New Space", .space, true),
-            ("newFolder", TabGroupEdits.commandName("newFolder", name: "New Folder", cards: cards), cards ? .group : .folder, true),
-            ("newEasel", "New Easel", .easel, true),
-            ("newBoost", "New Boost", .boost, canBoost),
-            ("addSplitView", "New Split", .split, canSplit),
-            ("newTab", "New Tab", .tab, true),
+            ("newSpace", L10n.tr("New Space"), .space, true),
+            ("newFolder", L10n.lookup(TabGroupEdits.commandName("newFolder", name: L10n.key("New Folder"), cards: cards)), cards ? .group : .folder, true),
+            ("newEasel", L10n.tr("New Easel"), .easel, true),
+            ("newBoost", L10n.tr("New Boost"), .boost, canBoost),
+            ("addSplitView", L10n.tr("New Split"), .split, canSplit),
+            ("newTab", L10n.tr("New Tab"), .tab, true),
         ]
         let items = entries.map { id, title, symbol, enabled in
             SidebarCreationMenuItem(title: title, symbol: symbol, shortcut: KeyBindingRegistry.shared.action(id)?.primary?.display ?? "",
@@ -2540,7 +2540,7 @@ final class SpaceDockView: NSView {
             }()
             // A dot until a theme is chosen, then the picked icon (SpaceCreationDraft.dockMark).
             // A picture is tinted as it will be once the space is made (SidebarStore.createSpace).
-            c.show(icon: pending.themeChosen ? pending.icon : .none, title: "Create Space",
+            c.show(icon: pending.themeChosen ? pending.icon : .none, title: L10n.tr("Create Space"),
                    tinted: pending.icon.image.map(SpaceIconImage.tintsByDefault) ?? false)
         }
         for s in spaces {
@@ -3281,7 +3281,7 @@ final class LibraryButtonView: NSView {
         pressFill = SidebarPressFill(in: self)
         glyph.wantsLayer = true
         addSubview(glyph)
-        (tip.text, tip.keys) = ArcTooltipLabel.split("View Library (⇧⌘L)")
+        (tip.text, tip.keys) = ArcTooltipLabel.split(L10n.tr("View Library (⇧⌘L)"))
         tip.placement = .trailing
         addSubview(tip)
         bin.wantsLayer = true

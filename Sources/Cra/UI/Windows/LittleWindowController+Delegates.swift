@@ -73,6 +73,7 @@ extension LittleWindowController {
         // later showed or let go of that page window, AppKit put its parent back on screen, a blank Little Window behind
         // the browser window that stayed for as long as Cra ran. One more for each Little Window or Peek closed that way.
         if let window {
+            BoostEditorController.shared.windowClosing(window)
             for child in window.childWindows ?? [] {
                 window.removeChildWindow(child)
                 child.orderOut(nil)
@@ -309,6 +310,8 @@ extension LittleWindowController {
             }
         }
         if url.hasPrefix("data:text/html;base64,") { return }
+        // Another page closes the find bar, as in a tab and in Arc; a reload doesn't (#2149).
+        if browser === self.browser, FindAfterLoad.closesBar(leaving: state.url, for: url) { finder.hide() }
         pageStyle.addressChanged(to: url, in: browser, settings: pageStyleSettings)
         state.url = url == "about:blank" ? "" : url
         peekParent?.syncPeekAddress()
@@ -374,6 +377,7 @@ extension LittleWindowController {
 
     func browser(_ browser: CraBrowser, didFinishLoadingURL url: String, title: String, statusCode: Int) {
         browser.mainDocumentFinished()
+        if openingPeek, browser === self.browser { refreshOpeningPeek() }
         app.watchVerificationFields(in: browser)
         state.isLoading = browser.showsPageLoading
         peekParent?.syncPeekAddress()

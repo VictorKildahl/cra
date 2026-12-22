@@ -166,9 +166,9 @@ extension SoftwareUpdater {
 
     /// Settings ▸ Advanced, next to Check for Updates: when Sparkle last looked.
     var lastCheckSummary: String {
-        guard isAvailable else { return "Development builds don’t update." }
-        guard let date = updater?.lastUpdateCheckDate else { return "Not checked yet." }
-        return "Last checked " + RelativeDateTimeFormatter().localizedString(for: date, relativeTo: Date()) + "."
+        guard isAvailable else { return L10n.tr("Development builds don’t update.") }
+        guard let date = updater?.lastUpdateCheckDate else { return L10n.tr("Not checked yet.") }
+        return L10n.tr("Last checked \(RelativeDateTimeFormatter().localizedString(for: date, relativeTo: Date())).")
     }
 
     /// What's new on the "Cra updated!" card, tagged so the site can count visits from it.
@@ -492,7 +492,7 @@ extension SoftwareUpdater {
             let started = Date()
             let poll = Timer(timeInterval: 0.25, repeats: true) { timer in
                 MainActor.assumeIsolated {
-                    guard let dialog = AppDialog.presented, dialog.title == "Downloads in progress", let panel = dialog.window else {
+                    guard let dialog = AppDialog.presented, dialog.title == L10n.tr("Downloads in progress"), let panel = dialog.window else {
                         if Date().timeIntervalSince(started) > 5 { timer.invalidate(); CraLog.note("\(label): no question") }
                         return
                     }

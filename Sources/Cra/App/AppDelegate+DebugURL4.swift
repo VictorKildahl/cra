@@ -777,6 +777,8 @@ extension AppDelegate {
             PictureInPictureChrome.shared.debugPinchCorner(corner); return true
         }
         if let steps = dict["pipPinch"] { PictureInPictureChrome.shared.debugPinch(steps.split(separator: ",").compactMap { Double($0) }.map { CGFloat($0) }); return true }
+        // peekBounce=<label>: the next Peek logs how far past its place its card goes as it opens, and where it rests (#2363).
+        if let label = dict["peekBounce"] { PeekTransition.bounceLabel = label }
         // peekShown=<label>: the page behind a Peek in each window, faded and drawn back or whole (PR #221).
         if let label = dict["peekShown"] {
             for m in mainWindows { NSLog("Cra peek shown %@: %@", label, m.peekBackdropShown()) }
@@ -813,6 +815,7 @@ extension AppDelegate {
         // Peek after that close attempt: whether it is still open, whether its page uses the camera or
         // microphone, and its Close button, round or Arc's red Confirm pill (#425).
         if let v = dict["peekWait"] { PeekSource.forcedWait = v == "off" ? nil : Double(v); return true }
+        if let v = dict["peekOpening"] { PeekSource.forcedOpening = v == "off" ? nil : Double(v); return true }
         // peekShadow=<label> (#2005): "peek shadow <label>: system=0|1 drawn=<w>x<h> off the card by …|none", whether the
         // window server shadows the front window's Peek card, and the shadow its dim panel casts for it.
         if let label = dict["peekShadow"] {

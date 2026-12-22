@@ -1,0 +1,29 @@
+# An in-window floating sidebar covers the page but shares its native window.
+# Ask Chromium's history delegate with the same page and the pointer on each surface.
+env CRA_FLAGS=sidebar=window
+budget rss=900 stalls50=40
+pace 0.5
+
+cra://open?url=${PAGE}?n=before
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=current'","userGesture":true}
+wait 1.5
+cra://debug?back=before-swipe
+expect-log back before-swipe: selected=\S+n=current back=1 today=1$
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+expect-log floating sidebar: in the window
+wait 0.6
+
+cra://debug?floatingSidebar=restPointerSidebar
+expect-log floating sidebar rest pointer: over the sidebar$
+cra://debug?swipeBack=over-sidebar
+expect-log swipe back over-sidebar: can=0$
+cra://debug?floatingSidebar=restPointerPage
+expect-log floating sidebar rest pointer: over the page$
+cra://debug?swipeBack=over-page&go=1
+expect-log swipe back over-page: can=1$
+wait 1
+cra://debug?back=after-swipe
+expect-log back after-swipe: selected=\S+n=before back=0 today=1$

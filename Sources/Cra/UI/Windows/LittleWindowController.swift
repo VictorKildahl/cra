@@ -342,6 +342,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// The page's DevTools, docked in the page area as the browser window docks them in a pane
     /// (#348). ⌥⌘I opens and closes them (DevToolsToggle).
     var devTools = DevToolsToggle()
+    lazy var boostTools = makeBoostTools()
+    /// Arc gives a Library Peek's card only ✕ and ⤢, no Add To Split.
+    var fromLibrary = false
     /// What the frontend is asked once it is up, and when it takes the keys (CraCore DevToolsFrontendCalls).
     var devToolsCalls = DevToolsFrontendCalls()
     /// Chromium's window for the DevTools frontend, while they are open.
@@ -386,7 +389,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             .map { NSSize(width: max(LittleMetrics.minSize.width, $0.width), height: max(LittleMetrics.minSize.height, $0.height)) }
             ?? LittleMetrics.defaultSize
         openSize = size
-        let window = LittleWindow(contentRect: NSRect(origin: .zero, size: size),
+        // Give Chromium the final Peek viewport on its first layout.
+        let frame = parent?.peekFrame() ?? NSRect(origin: .zero, size: size)
+        let window = LittleWindow(contentRect: frame,
                                   styleMask: parent != nil ? [.borderless]
                                       : [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView, .nonactivatingPanel],
                                   backing: .buffered, defer: false)
@@ -566,6 +571,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             // Incognito: the off-the-record profile of the tab's, as the incognito window's own pages (#907).
             let profilePath = isIncognito ? fromTab.flatMap { app.store.profilePath(item: $0) }
                 : app.store.container(state.containerID).map(app.store.containerPath) ?? app.store.profilePath(profile: state.profileID)
+            if isPeek { shell.layoutSubtreeIfNeeded() }
             let b = PageEngines.makeBrowser(frame: shell.page.bounds, url: url.map { $0.isEmpty ? "about:blank" : $0 }, delegate: self,
                                             incognito: isIncognito, profilePath: profilePath, opener: opener)
             attach(b)
@@ -676,7 +682,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         guard let w = browser?.hostWindow, w.hangs(on: window) else { return }
         // The window's bottom corners are the page's only where it reaches them: beside DevTools
         // its edge is straight.
-        place(w, at: page, corners: AreaCorners.shared(by: page, with: area).intersection(.bottom))
+        // Nor above Zap's shelf, which has the window's corners.
+        place(w, at: page, corners: shell.bottomBarHeight > 0 ? [] : AreaCorners.shared(by: page, with: area).intersection(.bottom))
     }
 
     private func place(_ w: NSWindow, at onScreen: NSRect, corners: AreaCorners) {
@@ -847,6 +854,34 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     func refreshKeptLight() { if let browser { pageStyle.applyKeptLight(to: browser, settings: pageStyleSettings) } }
     func reapplyBoost(host: String) { if let browser { pageStyle.reapplyBoost(to: browser, host: host) } }
 
+    // MARK: Boosts
+
+    /// Beside a Peek, the editor hangs from the browser window, as the card may be drawn in it.
+    func openBoostEditor(_ id: UUID) {
+        guard let window, let boost = BoostStore.shared.boost(id) else { return }
+        guard let parent = peekParent, let pw = parent.window else {
+            return BoostEditorController.shared.open(boost, over: window, owner: window, tools: boostTools)
+        }
+        BoostEditorController.shared.open(boost, over: pw, beside: parent.peekFrame(), owner: window, tools: boostTools)
+    }
+
+    func makeBoostTools() -> BoostPageTools {
+        BoostPageTools(
+            page: { [weak self] in self?.browser },
+            shelf: { [weak self] model in
+                guard let self else { return false }
+                self.shell.bottomBar = nil
+                guard let model else { return false }
+                let space = self.store.space(self.state.targetSpaceID) ?? self.store.focusedSpace
+                let strip = self.state.themeColor.isEmpty ? nil : self.state.themeColor
+                self.shell.bottomBar = ZapShelfHostingView(rootView: ZapShelfView(model: model, colors: .current(theme: space.theme, toolbarHex: strip)))
+                return true
+            },
+            toggleDevTools: { [weak self] in self?.runDevTools(.toggle) },
+            devToolsOpen: { [weak self] in self?.devTools.state == .open },
+            shelfMetrics: { [weak self] in (self?.shell.bottomBarHeight ?? 0, self?.shell.page.frame.height ?? 0) })
+    }
+
     /// The page's own background as the engine last reported it ("" while a new page has none), for the bar's sample.
     var pageBackground = ""
 
@@ -907,10 +942,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         tooltipTimer?.invalidate()
         hideTooltip()
         let spec: (String, [String])? = switch h {
-        case .back: ("Go Back", ["⌘", "["])
-        case .puzzle: ("Extensions", [])
-        case .link: ("Copy URL", ["⇧", "⌘", "C"])
-        case .chevron: ("More Spaces", [])
+        case .back: (L10n.tr("Go Back"), ["⌘", "["])
+        case .puzzle: (L10n.tr("Extensions"), [])
+        case .link: (L10n.tr("Copy URL"), ["⇧", "⌘", "C"])
+        case .chevron: (L10n.tr("More Spaces"), [])
         default: nil
         }
         guard let spec else { return }

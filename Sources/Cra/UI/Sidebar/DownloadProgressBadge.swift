@@ -45,7 +45,7 @@ final class DownloadProgressBadgeView: NSView {
         layer.opacity = 0
         setAccessibilityElement(true)
         setAccessibilityRole(.progressIndicator)
-        setAccessibilityLabel("Downloads")
+        setAccessibilityLabel(L10n.tr("Downloads"))
         paint()
     }
 

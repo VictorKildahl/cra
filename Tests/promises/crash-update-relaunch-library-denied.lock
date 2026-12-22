@@ -1,3 +1,4 @@
 crash-update-relaunch-library-denied Packages/CraCore/Tests/CraCoreTests/UpdatePrewarmTests.swift::aRefusedFrameworkIsNotWarm  fc6ed7f26a28
+crash-update-relaunch-library-denied Packages/CraCore/Tests/CraCoreTests/UpdatePrewarmTests.swift::helpersRunToo  f64cbe149ec5
 crash-update-relaunch-library-denied Packages/CraCore/Tests/CraCoreTests/UpdatePrewarmTests.swift::onlyAWarmRunKeepsTheStagedFiles  688bf3496612
-crash-update-relaunch-library-denied Tests/Scenarios/update-prewarm-refused.scenario  407c12827d8f
+crash-update-relaunch-library-denied Tests/Scenarios/update-prewarm-refused.scenario  874b479cbd9d

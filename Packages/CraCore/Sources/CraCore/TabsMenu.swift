@@ -52,7 +52,7 @@ public enum TabsMenu {
     public static let openInName = "Open Little Window or Peek in…"
 
     /// Its title in the menu: the space the page would go to.
-    public static func openInTitle(space: String) -> String { "Open in \(space)" }
+    public static func openInTitle(space: String) -> String { L10n.tr("Open in \(space)") }
 
     /// The row shows only while a Little Window or Peek with a page is in front.
     public static func showsOpenIn(littleWindowWithPage: Bool) -> Bool { littleWindowWithPage }
@@ -124,11 +124,11 @@ extension TabsMenu {
             // A Favorite comes out of Favorites with ⌘D, as a pinned tab comes out of Pinned.
             let unpins = f.selection == .pinned || f.selection == .favorite
             return RowState(enabled: tabWindow && f.selection != .none && f.window != .blank,
-                            title: unpins ? "Unpin Tab" : "Pin Tab")
+                            title: unpins ? L10n.tr("Unpin Tab") : L10n.tr("Pin Tab"))
         case "newFolder":
             // On cards New Group…, an empty group at the top of Today, which an incognito window has none of, as it gets no
             // New Group with Tab (TabGroupEdits.newGroup(inToday:)).
-            let title = TabGroupEdits.commandName(id, name: "New Folder", cards: f.cards) + "…"
+            let title = TabGroupEdits.commandName(id, name: L10n.tr("New Folder"), cards: f.cards) + "…"
             return RowState(enabled: f.window != .blank && !f.makingSpace && !(f.cards && f.window == .incognito), title: title)
         case "nextTab", "previousTab":
             // Somewhere to go: any tab with none selected, another tab with one selected.

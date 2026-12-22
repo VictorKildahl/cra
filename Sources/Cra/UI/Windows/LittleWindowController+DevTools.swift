@@ -55,6 +55,7 @@ extension LittleWindowController {
         devTools.didOpen()
         syncFloatingBar()
         syncDevToolsWindow()
+        BoostEditorController.shared.devToolsChanged()
     }
 
     func browserDidCloseDevTools(_ browser: CraBrowser) {
@@ -62,6 +63,7 @@ extension LittleWindowController {
         clearDevTools()
         layoutPageWindows()
         perform(devTools.didClose())
+        BoostEditorController.shared.devToolsChanged()
     }
 
     /// The docked frontend placed the page (also streamed while its splitter is dragged).
@@ -269,7 +271,7 @@ extension LittleWindowController {
         // The main window's card, in the page's top left corner as in a Little Arc (#371). A quiet
         // notification deny here would save a block for the site that its tabs then hit too (#137).
         let card = PermissionPopover(title: PermissionPrompt.message(origin: origin, kinds: kinds),
-                                     actions: [DialogAction("Allow"), DialogAction("Not Now", role: .cancel)])
+                                     actions: [DialogAction(L10n.tr("Allow")), DialogAction(L10n.tr("Not Now"), role: .cancel)])
         guard window != nil else { completion(false); return }
         let page = shell.page
         permissionCards.append(card)

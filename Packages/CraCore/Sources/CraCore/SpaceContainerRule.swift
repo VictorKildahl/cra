@@ -82,7 +82,7 @@ public enum SpaceContainerRule {
     }
 
     /// The title of the space on Default made when there is none (every space on a profile).
-    public static let newSpaceTitle = "Containers"
+    public static let newSpaceTitle = L10n.tr("Containers")
 
     /// Whether a space asks what to do with its tabs in another profile's containers (`otherProfileTabs`): from 1.0 (when
     /// containers were Default's), from before the space changed profile, or dragged there, and not asked yet this
@@ -108,14 +108,14 @@ public enum SpaceContainerRule {
     public static func question(space: String, profile: String, containerProfile: String, tabs: Int, target: String?) -> Question {
         let one = tabs == 1
         let these = one ? "1 tab in “\(space)” is in a container of \(containerProfile)"
-            : "\(tabs) tabs in “\(space)” are in containers of \(containerProfile)"
+            : L10n.tr("\(tabs) tabs in “\(space)” are in containers of \(containerProfile)")
         let them = one ? "it" : "them"
         let destination = target.map { "to “\($0)”, a space on \(containerProfile)," } ?? "to a new space on \(containerProfile)"
         return Question(
-            title: "Containers Belong to a Profile",
-            message: "\(these), but “\(space)” uses the \(profile) profile. Move \(them) \(destination) to keep "
+            title: L10n.tr("Containers Belong to a Profile"),
+            message: L10n.tr("\(these), but “\(space)” uses the \(profile) profile. Move \(them) \(destination) to keep ")
                 + (one ? "its container" : "their containers") + " and sign-ins, or keep \(them) here: "
                 + (one ? "it leaves its container and loads" : "they leave their containers and load") + " again with \(profile)’s sign-ins.",
-            move: "Move to a space on \(containerProfile)", keep: "Keep in \(space)")
+            move: L10n.tr("Move to a space on \(containerProfile)"), keep: L10n.tr("Keep in \(space)"))
     }
 }

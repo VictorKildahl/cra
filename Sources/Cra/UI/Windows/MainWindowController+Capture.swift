@@ -90,7 +90,7 @@ extension MainWindowController {
                 guard let self, self.captureRequest?.id == request else { return }
                 let failed = { [weak self] in
                     NSLog("Cra: capture failed: %@", error ?? "no data")
-                    self?.showCaptureToast("Capture Failed", in: peek)
+                    self?.showCaptureToast(L10n.tr("Capture Failed"), in: peek)
                 }
                 // No picture: the capture ends now, so another can start straight away.
                 guard let shot else {
@@ -143,7 +143,7 @@ extension MainWindowController {
         switch action {
         case .copy:
             copyCaptureImage(png)
-            showCaptureToast("Screenshot Copied to Clipboard", in: peek)
+            showCaptureToast(L10n.tr("Screenshot Copied to Clipboard"), in: peek)
         case .save:
             saveCapture(png, over: overlay.sheetHost, done: overlay.stepAway())
         case .message:
