@@ -377,6 +377,12 @@ extension AppDelegate {
             CraLog.note("front window \(label): \(front.map { "main\($0)" } ?? "none") of \(mainWindows.count)")
             return true
         }
+        // freeDescriptors=<n>: Cra can open n more files or pipes and no more, as after a long day of tabs and extensions
+        // (crash-no-descriptors-left); freeDescriptors=all gives it its own limit back.
+        if let free = dict["freeDescriptors"] {
+            CraLog.note("free descriptors \(free): \(DescriptorRoom.leave(Int(free)))")
+            return true
+        }
         if let method = dict["bcdp"] {
             // To cra.log: a scenario reads it after a relaunch too, when stdout isn't kept (#299).
             CraEngineRuntime.sendBrowserDevToolsMethod(method, params: dict["params"] ?? "{}") { result, error in
