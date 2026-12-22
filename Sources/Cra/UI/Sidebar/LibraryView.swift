@@ -703,8 +703,9 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
 
     func focusSearch() {
         DispatchQueue.main.async { [weak self] in
-            guard let self, let w = self.window, self.mediaCard?.isHidden != false else { return }
-            w.makeFirstResponder(self.field)
+            guard let self, let w = self.window else { return }
+            // Media's first visit has no search yet: the window takes the keys from the page, so Esc still leaves the Library.
+            w.makeFirstResponder(self.mediaCard?.isHidden == false ? nil : self.field)
         }
     }
 
