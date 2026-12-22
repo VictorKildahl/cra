@@ -2632,6 +2632,9 @@ Arc's popup this time, so geometry is not measured.
   sidebar button: the toolbar's extension buttons have no AX names, so it wasn't pressed. Cra
   (`ExtensionPopupCorner`): the shortcut and ⌘T's "Extension:" row open the popup at that corner; a button still hangs
   it under the button. Scenario `extension-popup-corner`.
+- [O, Arc 1.178.2, 22 Dec 2026, live, GitHub #2434] A popup picked from the menu bar's Extensions menu (Lighthouse, the
+  row pressed through accessibility, the saved popup frame removed first and put back after) opens at that same corner:
+  a window at 0, 33 put the 450 × 561 popup at 40, 43. Cra: the same (scenario `extension-popup-from-menu-bar`).
 - [O] Windows an extension creates: ArcCore `createPopupBrowser:withDelegate:` / `didCreateNewBrowser:`,
   `ChromiumBrowser.browserType: BrowserType {normal, popup, pictureInPicture}` and `OpenDisposition.popup`. Popup-type
   browsers stay popups; Arc's tabs live in normal Chrome windows.

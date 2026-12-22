@@ -116,6 +116,15 @@ extension AppDelegate {
             return true
         }
         if let id = dict["extensionAction"] { main.runExtensionAction(id); return true }
+        // extensionsMenuPick=<id>: the extension's row in the menu bar's Extensions menu, picked (#2434).
+        if let id = dict["extensionsMenuPick"] {
+            let menu = NSApp.mainMenu?.items.compactMap(\.submenu).first { $0.delegate is ExtensionsMenu }
+            menu.map { $0.delegate?.menuNeedsUpdate?($0) }
+            let row = menu?.items.firstIndex { $0.representedObject as? String == id }
+            if let row { menu?.performActionForItem(at: row) }
+            CraLog.note("extensions menu pick \(id.prefix(8)): \(row == nil ? "no such row" : "picked")")
+            return true
+        }
         // pinnedButtons=<label>: the focused bar's pinned extensions, on or dimmed (a WebKit page dims those without a popup).
         if let label = dict["pinnedButtons"] {
             let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView

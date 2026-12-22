@@ -1124,6 +1124,12 @@ extension AppDelegate {
             NSLog("Cra folderPreview %@: %@", label, FolderPreviewController.shared.debugPanelState)
             return true
         }
+        // folderPreviewRest=<folder id>: the pointer comes to rest on that folder's row, as the real one would, and stays
+        // there; anything else takes it away (#2431).
+        if let f = dict["folderPreviewRest"] {
+            if let id = UUID(uuidString: f) { SpaceListView.debugRest(on: id, ui: main.sidebarUI) } else { SpaceListView.endCardRest() }
+            return true
+        }
         if let f = dict["folderPreview"] {
             if let id = UUID(uuidString: f) { SpaceListView.debugFolderPreview(id, ui: main.sidebarUI) }
             else { FolderPreviewController.shared.debugClose() }

@@ -915,7 +915,7 @@ final class ShellView: NSView {
     /// The side panel's width in `bounds` (the content area), 0 when none shows: none open, a
     /// page in full screen, or no room beside the page.
     private func sidePanelShownWidth(in bounds: NSRect) -> CGFloat {
-        let gap = Double(SplitPaneLayout.Constants.gap)
+        let gap = Double(splitGap)
         let pages = sidePanelPageMinimum
         guard sidePanelWidth > 0, hasTab, !contentFullscreen,
               ExtensionSidePanelWidth.fits(container: Double(bounds.width), gap: gap, pages: pages) else { return 0 }
@@ -928,14 +928,15 @@ final class ShellView: NSView {
         let grid = showsGrid ? SplitGridLayout.size(panes: paneCards.count, orientation: splitOrientation).columns
             : shownStackLines.map { lines in splitOrientation == .horizontal ? lines.count : lines.map(\.count).max() ?? 1 }
         return ExtensionSidePanelWidth.pageMinimum(panes: grid ?? paneCards.count, paneMinimum: Double(SplitPaneLayout.Constants.minimumPaneLength),
-                                                   gap: Double(SplitPaneLayout.Constants.gap), sideBySide: grid != nil || splitOrientation == .horizontal)
+                                                   gap: Double(splitGap), sideBySide: grid != nil || splitOrientation == .horizontal)
     }
 
-    /// The panes' share of `bounds`: all of it, less the side panel and its gap on the right.
+    /// The panes' share of `bounds`: all of it, less the side panel and its gap on the right, as wide as a split's: it
+    /// follows Settings ▸ Design ▸ Pages ▸ Page edges too (#2275).
     private func paneArea(in bounds: NSRect) -> NSRect {
         let w = sidePanelShownWidth(in: bounds)
         guard w > 0 else { return bounds }
-        return NSRect(x: bounds.minX, y: bounds.minY, width: bounds.width - w - SplitPaneLayout.Constants.gap, height: bounds.height)
+        return NSRect(x: bounds.minX, y: bounds.minY, width: bounds.width - w - splitGap, height: bounds.height)
     }
 
     private func paneLayout(in bounds: NSRect) -> SplitPaneLayout.Result {
@@ -1876,12 +1877,14 @@ final class ShellView: NSView {
         sidePanel.isHidden = w == 0
         sidePanelHandle.isHidden = w == 0
         guard w > 0 else { return }
-        let gap = SplitPaneLayout.Constants.gap
+        let gap = splitGap
         let f = NSRect(x: cb.maxX - w, y: cb.minY, width: w, height: cb.height)
         if sidePanel.frame != f { sidePanel.frame = f }
         sidePanel.cornerRadius = paneCornerRadius
         sidePanel.castsShadow = !fillsWindow
         sidePanel.layoutSubtreeIfNeeded()
+        // Its corner in a rounder window corner stays concentric with it, as the page's does (#2275, after #1819).
+        sidePanel.cornerRadii = cardRadii(for: sidePanel.convert(sidePanel.cardFrame, to: self), uniform: paneCornerRadius)
         // The handle covers the gap and reaches a little into the cards on both sides.
         sidePanelHandle.frame = NSRect(x: f.minX - gap - 3, y: cb.minY, width: gap + 6, height: cb.height)
         onSidePanelFrame?(contentContainer.convert(sidePanel.convert(sidePanel.pageArea.frame, to: contentContainer), to: nil))
@@ -1889,7 +1892,8 @@ final class ShellView: NSView {
 
     /// For `cra://debug?sidePanelLook=`: the side panel's look and where its header, card and page are in the content
     /// area, from its top left (`x,y wxh`), with the card's round and its gap to the panes, e.g. `look=headerAbove
-    /// panel=870,0 360x780 header=870,0 360x40 card=870,40 360x740 page=870,40 360x740 round=6 gap=10`.
+    /// panel=870,0 360x780 header=870,0 360x40 card=870,40 360x740 page=870,40 360x740 round=6 gap=10`,
+    /// then its corners one by one where they differ (ExtensionSidePanelCard.cornersReadout).
     var sidePanelReadout: String {
         guard !sidePanel.isHidden else { return "look=\(sidePanelLook.rawValue) shown=0" }
         let h = contentContainer.bounds.height
@@ -1897,7 +1901,7 @@ final class ShellView: NSView {
         let f = sidePanel.debugFrames(in: contentContainer)
         let panes = paneCards.filter { !$0.isHidden }.map(\.frame.maxX).max() ?? contentContainer.bounds.minX
         return "look=\(sidePanelLook.rawValue) panel=\(box(sidePanel.frame)) header=\(box(f.header)) card=\(box(f.card)) "
-            + "page=\(box(f.page)) round=\(String(format: "%.0f", sidePanel.cornerRadius)) gap=\(String(format: "%.0f", sidePanel.frame.minX - panes))"
+            + "page=\(box(f.page)) round=\(String(format: "%.0f", sidePanel.cornerRadius)) gap=\(String(format: "%.0f", sidePanel.frame.minX - panes))\(sidePanel.cornersReadout)"
     }
 
     /// Chrome-style hosting: the status bubble moves into a click-through panel above the
