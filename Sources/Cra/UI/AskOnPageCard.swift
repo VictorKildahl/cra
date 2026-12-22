@@ -62,6 +62,9 @@ final class AskOnPageController {
         let host = NSHostingView(rootView: AskOnPageView(state: state, overlay: overlay, controller: self))
         host.autoresizingMask = [.width, .height]
         host.sizingOptions = []
+        // Drawn in the browser window (#1927), the card sits inside the title bar's safe area: ignore it so
+        // SwiftUI's card aligns with MaterialCardView instead of shifting down below its top edge (#2398).
+        host.safeAreaRegions = []
         container.addSubview(host)
         container.wantsLayer = true
         return container
