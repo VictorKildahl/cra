@@ -131,7 +131,7 @@ one. Every launch checks the sidebar and logs a fault for each broken link.
 
     scripts/scenario.sh fifty-tabs      # one
     scripts/scenario.sh all             # every one, about 6 minutes
-    CRA_SCENARIO_SHARD=2/4 scripts/scenario.sh all   # every 4th from the 2nd (Nightly runs 4 per backdrop)
+    CRA_SCENARIO_SHARD=2/6 scripts/scenario.sh all   # every 6th from the 2nd (Nightly runs 6 per backdrop)
     CRA_LANES=3 scripts/scenario.sh all # the ones that don't take the screen 3 at a time, then the rest
     scripts/scenario.sh web-features    # what pages ask the browser for: a release's gate
 
