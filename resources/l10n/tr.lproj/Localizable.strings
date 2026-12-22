@@ -258,8 +258,7 @@
 "Remove Shortcut" = "Kısayolu Kaldır";
 "Extension Shortcuts…" = "Uzantı Kısayolları…";
 "Priority" = "Öncelik";
-"Press keys…" = "Tuşlara basın…";
-"Record Shortcut" = "Kısayolu Kaydet";
+"%@ is already in use by “%@”" = "“%2$@” zaten %1$@ kullanıyor";
 "Change Shortcut" = "Kısayolu Değiştir";
 "Click, then press the new shortcut. Esc cancels, ⌫ removes it." = "Tıklayın, sonra yeni kısayola basın. Esc iptal eder, ⌫ kaldırır.";
 "Switch to the %@. item in the sidebar. A split counts as one." = "Kenar çubuğundaki %@. öğeye geçer. Bölünmüş ekran tek öğe sayılır.";
@@ -1213,8 +1212,6 @@
 "Search every setting" = "Tüm ayarlarda ara";
 "Type what you’re looking for: a setting, a switch or a tab." = "Aradığınızı yazın: bir ayar, anahtar veya sekme.";
 "No settings match “%@”." = "“%@” ile eşleşen ayar yok.";
-"This shortcut conflicts with another shortcut: %@" = "Bu kısayol başka bir kısayolla çakışıyor: %@";
-"This shortcut conflicts with other shortcuts: %@" = "Bu kısayol başka kısayollarla çakışıyor: %@";
 "Sites with their own engine" = "Kendi motoru olan siteler";
 "Set with Safari’s Engine in a site’s controls, or Open in Safari’s Engine in the command bar." = "Sitenin denetimlerindeki Safari Motoru ile veya komut çubuğundaki Safari Motorunda Aç ile ayarlanır.";
 "Removing a site gives it back the engine Cra picks: Safari’s for streaming services that need its DRM, like Netflix and Spotify, and Chromium for the rest. Tabs already open on it keep their engine until Cra opens them again." = "Bir siteyi kaldırınca Cra’nın seçtiği motora döner: Netflix ve Spotify gibi DRM’ine ihtiyaç duyan yayın hizmetleri için Safari motoru, diğerleri için Chromium. Sitenin zaten açık olan sekmeleri, Cra onları yeniden açana kadar motorunu korur.";

@@ -155,8 +155,7 @@
 "Pinned" = "已固定";
 "Allowed" = "已允许";
 "Off" = "关";
-"This shortcut conflicts with another shortcut: " = "此快捷键与另一个快捷键冲突：";
-"This shortcut conflicts with other shortcuts: " = "此快捷键与其他快捷键冲突：";
+"%@ is already in use by “%@”" = "“%2$@”已在使用 %1$@";
 "Remove Shortcut" = "移除快捷键";
 "Show or hide the sidebar." = "显示或隐藏侧边栏。";
 "Show or hide the toolbar above the page." = "显示或隐藏页面上方的工具栏。";
@@ -1112,8 +1111,6 @@
 "Reset All Shortcuts" = "重置所有快捷键";
 "Extension Shortcuts…" = "扩展快捷键…";
 "Priority" = "优先级";
-"Press keys…" = "请按键…";
-"Record Shortcut" = "录制快捷键";
 "Change Shortcut" = "更改快捷键";
 "Click, then press the new shortcut. Esc cancels, ⌫ removes it." = "点按后按下新的快捷键。按 Esc 取消，按 ⌫ 移除。";
 "Switch to the %@. item in the sidebar. A split counts as one." = "切换到侧边栏中的第 %@ 项。一组分屏算作一项。";

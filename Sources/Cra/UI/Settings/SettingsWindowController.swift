@@ -77,8 +77,11 @@ final class SettingsNavigation {
     /// Back to the first tab on its first page, as Settings opens.
     func reset() {
         pages = [:]
+        smiley = ShortcutsSmiley.Visits()
         show(.first)
     }
+    /// How often Shortcuts has shown since Settings opened: its face plays the first two times (#2156).
+    @ObservationIgnored var smiley = ShortcutsSmiley.Visits()
 
     /// The action Shortcuts opens on: Use Both's toast's "Edit the shortcut" (#374).
     var shortcut: String?
