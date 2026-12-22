@@ -25,7 +25,7 @@ public enum MobileArchive {
         for tab in shown {
             let day = calendar.startOfDay(for: tab.lastActive)
             let days = calendar.dateComponents([.day], from: day, to: today).day ?? 0
-            let title = days <= 0 ? "TODAY" : days == 1 ? "YESTERDAY" : formatter.string(from: tab.lastActive).uppercased(with: locale)
+            let title = (days <= 0 ? L10n.tr("Today") : days == 1 ? L10n.tr("Yesterday") : formatter.string(from: tab.lastActive)).uppercased(with: locale)
             if sections.last?.title == title {
                 sections[sections.count - 1].tabs.append(tab)
             } else {

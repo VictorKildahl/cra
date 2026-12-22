@@ -815,6 +815,9 @@ the app's `SpaceCreationView`. Positions are from the sidebar card's top-left, i
 
 ## Boosts, measured again (Arc 1.172.2, Victor's Arc on iana.org, 17 Nov 2026, #478)
 
+- Contrast, Brightness and Original Saturation (measured 22 Dec 2026, Arc 1.178.2, #1857) are part of the tint: the far
+  left is a dimmer, flatter page that can still be read. `Boost.tint` has the formula, the engine draws it around pictures.
+
 - The colour wheel (BoostsEditor.ColorPicker: HueRingBackdrop, DraggablePuck, ComplementaryColorControl;
   CraCore BoostWheel): the big handle goes where it is dragged, up to 56 pt from the middle of the 133 pt
   dotted square. Its direction is the hue, clockwise from 3 o'clock (red; yellow at 6, cyan at 9, purple

@@ -23,6 +23,24 @@ public func observeChanges<Value: Equatable>(of read: @escaping @MainActor () ->
     track()
 }
 
+/// `observeChanges` for what a view or window follows: it ends with `owner`. The plain one goes on for as long as `read`
+/// reads something observable, so a closed window's went on forever, holding what `read` captured.
+@MainActor
+public func observeChanges<Owner: AnyObject, Value: Equatable>(for owner: Owner, of read: @escaping @MainActor (Owner) -> Value,
+                                                              apply: @escaping @MainActor (Owner, Value) -> Void) {
+    var last: Value?
+    func track(_ owner: Owner) {
+        let value = withObservationTracking { read(owner) } onChange: { [weak owner] in
+            Task { @MainActor in if let owner { track(owner) } }
+        }
+        if value != last {
+            last = value
+            apply(owner, value)
+        }
+    }
+    track(owner)
+}
+
 /// Keeps at most one `withObservationTracking` registration armed per view and coalesces
 /// invalidations onto the next main-queue turn. External redraws (timers, hover, scroll) run
 /// `read` without stacking a duplicate observer while one is already armed; pass `rearm: true`

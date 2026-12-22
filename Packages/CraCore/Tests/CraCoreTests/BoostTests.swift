@@ -95,8 +95,8 @@ struct BoostTests {
         #expect(tint.engineString.split(separator: ",").count == 6)
         #expect(b.stylesheet.contains("sepia(") && b.stylesheet.contains("contrast("))
         let engine = b.stylesheet(engineTints: true)
-        #expect(!engine.contains("sepia(") && !engine.contains("hue-rotate(") && engine.contains("contrast("),
-                "the engine draws the tint; the rest stays CSS")
+        #expect(!engine.contains("sepia(") && !engine.contains("hue-rotate(") && !engine.contains("contrast("),
+                "the engine draws the tint, and the sliders with it (#1857)")
 
         // Arc 1.174's own pixels (offline Arc, 21 Nov 2026), the handle at three places: the swatch's sRGB colour in,
         // Arc's out, within 4/255.
@@ -161,7 +161,7 @@ struct BoostTests {
         b.zapped = [".ad", "#banner"]
         b.css = "h1 { color: red }"
         let css = b.stylesheet
-        #expect(css.contains("invert(1) hue-rotate(180deg)") && css.contains("contrast(1.5)"))
+        #expect(css.contains("invert(1) hue-rotate(180deg)") && css.contains("contrast(1.14)"))
         #expect(css.contains("img, video") , "pictures are flipped back under an inverted page")
         #expect(css.contains("\"ui-serif\"") && css.contains("uppercase"))
         #expect(css.contains(".ad, #banner { display: none !important; }") && css.hasSuffix("h1 { color: red }"))
@@ -252,9 +252,86 @@ struct BoostScriptSiteTests {
         var dark = Boost(host: "example.com")
         dark.invert = true
         dark.contrast = 25
-        #expect(dark.stylesheet(engineTints: false).contains("html { filter: invert(1) hue-rotate(180deg) contrast(0.5) !important; }"))
+        #expect(dark.stylesheet(engineTints: false).contains("html { filter: invert(1) hue-rotate(180deg) contrast(0.865) !important; }"))
         let d = dark.filterMatrix(engineTints: false)!
         let white = d.map { row in row[0] + row[1] + row[2] + row[3] }
-        #expect(white.allSatisfy { abs($0 - 0.25) < 0.001 })
+        #expect(white.allSatisfy { abs($0 - 0.0675) < 0.001 })
+    }
+
+    /// Arc's three sliders at their ends and together, over its colour wheel's tint: Arc 1.178.2's own pixels (22 Dec
+    /// 2026, a page of known colours, the handle at rest). They are part of the tint's lightness and saturation, so the
+    /// far left never takes the page to black or to one grey.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1857")) func theSlidersUnderATintAreArcs() throws {
+        let arc: [(contrast: Double, brightness: Double, saturation: Double, in: [Double], out: [Double])] = [
+            (0, 50, 50, [0, 0, 0], [96, 84, 46]),
+            (0, 50, 50, [128, 128, 128], [184, 136, 108]),
+            (0, 50, 50, [255, 255, 255], [231, 206, 206]),
+            (0, 50, 50, [255, 0, 0], [238, 122, 52]),
+            (100, 50, 50, [0, 0, 0], [0, 0, 0]),
+            (100, 50, 50, [128, 128, 128], [172, 117, 84]),
+            (100, 50, 50, [255, 255, 255], [254, 254, 254]),
+            (100, 50, 50, [255, 0, 0], [235, 101, 19]),
+            (50, 0, 50, [0, 0, 0], [0, 0, 0]),
+            (50, 0, 50, [128, 128, 128], [116, 78, 55]),
+            (50, 0, 50, [255, 255, 255], [210, 161, 161]),
+            (50, 0, 50, [255, 0, 0], [157, 68, 13]),
+            (50, 100, 50, [0, 0, 0], [118, 101, 57]),
+            (50, 100, 50, [128, 128, 128], [212, 182, 165]),
+            (50, 100, 50, [255, 255, 255], [255, 255, 255]),
+            (50, 100, 50, [255, 0, 0], [245, 173, 129]),
+            (50, 50, 0, [0, 0, 0], [61, 48, 11]),
+            (50, 50, 0, [128, 128, 128], [220, 116, 54]),
+            (50, 50, 0, [255, 255, 255], [249, 223, 224]),
+            (50, 50, 0, [255, 0, 0], [220, 116, 52]),
+            (50, 50, 100, [0, 0, 0], [36, 36, 36]),
+            (50, 50, 100, [128, 128, 128], [137, 137, 137]),
+            (50, 50, 100, [255, 255, 255], [236, 236, 236]),
+            (50, 50, 100, [255, 0, 0], [255, 107, 18]),
+            (0, 0, 50, [0, 0, 0], [28, 24, 14]),
+            (0, 0, 50, [128, 128, 128], [128, 86, 61]),
+            (0, 0, 50, [255, 255, 255], [198, 137, 138]),
+            (0, 0, 50, [255, 0, 0], [174, 74, 13]),
+            (100, 100, 50, [0, 0, 0], [68, 60, 34]),
+            (100, 100, 50, [128, 128, 128], [205, 173, 152]),
+            (100, 100, 50, [255, 255, 255], [255, 255, 255]),
+            (100, 100, 50, [255, 0, 0], [244, 161, 113]),
+            (50, 30, 0, [0, 0, 0], [26, 21, 5]),
+            (50, 30, 0, [128, 128, 128], [198, 95, 35]),
+            (50, 30, 0, [255, 255, 255], [244, 189, 189]),
+            (50, 30, 0, [255, 0, 0], [197, 95, 35])
+        ]
+        for c in arc {
+            var b = Boost(host: "example.com")
+            b.hue = 0; b.strength = 0.743
+            b.contrast = c.contrast; b.brightness = c.brightness; b.saturation = c.saturation
+            let o = try #require(b.tint).apply(c.in[0] / 255, c.in[1] / 255, c.in[2] / 255)
+            for (got, want) in zip([o.r, o.g, o.b], c.out) {
+                #expect(abs(got * 255 - want) <= 3, "\(c.contrast) \(c.brightness) \(c.saturation) \(c.in): \(got * 255) for Arc's \(want)")
+            }
+            #expect(!b.stylesheet(engineTints: true).contains("filter:"), "the engine draws them, so pictures keep their colours")
+        }
+        // Under Invert lightness the page turns over after the tint: brighter still means a lighter page.
+        var dark = Boost(host: "example.com")
+        dark.strength = 0.743; dark.invert = true
+        let before = 1 - (try #require(dark.tint).apply(1, 1, 1).r)
+        dark.brightness = 100
+        #expect(1 - (try #require(dark.tint).apply(1, 1, 1).r) > before)
+    }
+
+    /// Without a tint the sliders keep the site's own hues and reach as far as Arc's do: all three to the left is a
+    /// dimmer, flatter page that can still be read, not a black one.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1857")) func theSlidersNeverTakeThePageAway() throws {
+        func shown(_ b: Boost, _ v: Double) -> Double { b.filterMatrix(engineTints: true).map { m in m[0][0] * v + m[0][1] * v + m[0][2] * v + m[0][3] } ?? v }
+        for engine in [true, false] { #expect(Boost(host: "example.com").filterSteps(engineTints: engine).isEmpty) }
+        var b = Boost(host: "example.com")
+        b.contrast = 0; b.brightness = 0; b.saturation = 0
+        #expect(shown(b, 1) - shown(b, 0) > 0.5, "black text on white can still be read")
+        #expect(shown(b, 1) > 0.65)
+        b.contrast = 50; b.saturation = 50
+        #expect(abs(shown(b, 1) - 0.8) < 0.001, "Arc takes a fifth of the lightness at the left end")
+        b.brightness = 100
+        #expect(b.filterSteps(engineTints: true) == [.brightness(1.2)])
+        b.brightness = 50; b.contrast = 100
+        #expect(shown(b, 1) > 1 && shown(b, 0) < 0 && shown(b, 1) - shown(b, 0) < 1.3)
     }
 }

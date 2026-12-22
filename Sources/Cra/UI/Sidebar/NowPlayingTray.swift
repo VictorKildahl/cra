@@ -294,9 +294,9 @@ final class NowPlayingTrayView: NSView {
     /// The downloads list opening over the cards' room keeps them resting; closed, a pointer still
     /// over them opens them (#575).
     private func observeDownloadsList() {
-        observeChanges(of: { [ui] in ui.downloadsListOpen }) { [weak self] _ in
-            guard let self, let window else { return }
-            setHovered(overStack(convert(window.mouseLocationOutsideOfEventStream, from: nil)))
+        observeChanges(for: self, of: { $0.ui.downloadsListOpen }) { tray, _ in
+            guard let window = tray.window else { return }
+            tray.setHovered(tray.overStack(tray.convert(window.mouseLocationOutsideOfEventStream, from: nil)))
         }
     }
 

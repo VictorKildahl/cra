@@ -23,7 +23,7 @@ struct IconPane: View {
                         SettingsHeader("Icon").padding(.top, 10).padding(.leading, 6)
                         IconTileRow {
                             ForEach(AppIconComposition.markTiles(current: current), id: \.part.id) { tile in
-                                IconTile(name: tile.part.name, label: "\(tile.part.name) mark", image: icons.picture(for: tile.id),
+                                IconTile(name: tile.part.name, label: L10n.tr("\(tile.part.name) mark"), image: icons.picture(for: tile.id),
                                          selected: tile.selected) { icons.pick(mark: tile.part.id) }
                             }
                         }
@@ -31,7 +31,7 @@ struct IconPane: View {
                         SettingsHeader("Background").padding(.top, 10).padding(.leading, 6)
                         IconTileRow {
                             ForEach(AppIconComposition.backgroundTiles(current: current), id: \.part.id) { tile in
-                                IconTile(name: tile.part.name, label: "\(tile.part.name) background", image: icons.picture(for: tile.id),
+                                IconTile(name: tile.part.name, label: L10n.tr("\(tile.part.name) background"), image: icons.picture(for: tile.id),
                                          selected: tile.selected) { icons.pick(background: tile.part.id) }
                             }
                         }
@@ -46,7 +46,7 @@ struct IconPane: View {
             SettingsCard {
                 IconTileRow {
                     ForEach(AppIconManager.readyMade) { option in
-                        IconTile(name: option.name, label: "\(option.name) app icon", image: icons.picture(for: option.id),
+                        IconTile(name: option.name, label: L10n.tr("\(option.name) app icon"), image: icons.picture(for: option.id),
                                  selected: current == option.id) { icons.select(option.id) }
                     }
                 }

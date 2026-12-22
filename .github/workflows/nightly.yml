@@ -2,12 +2,12 @@ name: Nightly
 
 # The slow test layers (docs/testing.md): every scenario on both sidebar backdrop paths
 # (the private CABackdropLayer one and NSVisualEffectView), fullscreen included; the harnesses
-# under AddressSanitizer, ThreadSanitizer and UBSan; the parser fuzzer; and on Mondays
+# under AddressSanitizer, ThreadSanitizer and UBSan; the parser fuzzer; and on Sunday nights
 # mutation testing. Also by hand: Actions ▸ Nightly ▸ Run workflow.
 on:
   schedule:
-    - cron: "17 2 * * *"
-    - cron: "41 3 * * 1"
+    - cron: "17 18 * * *"
+    - cron: "41 19 * * 0"
   workflow_dispatch:
     inputs:
       scenarios:
@@ -19,8 +19,8 @@ permissions:
   contents: read
 
 jobs:
-  # GitHub starts the 02:17 schedule hours late (10:17, 10:37 and 11:28 UTC in Dec 2026), into the working day, and the
-  # account has 5 macOS runners for everything: a Nightly's 5 jobs at the start, then eight hour-long scenario jobs, left
+  # GitHub starts a schedule hours late (02:17 ran at 07:49-08:47 UTC on 17-22 Dec 2026, into the working day), so it is
+  # set for the evening, to run at night. The account has 5 macOS runners for everything: a Nightly's 5 jobs at the start, then eight hour-long scenario jobs, left
   # CI's jobs queued for 25 min and more. A scheduled run that starts between 06:00 and 22:00 UTC takes fewer at a time
   # (two scenario jobs, one sanitizer) and finishes later; at night and by hand it takes them all.
   slots:
@@ -193,7 +193,7 @@ jobs:
 
   mutation:
     name: Mutation testing
-    if: (github.event_name == 'workflow_dispatch' && github.event.inputs.scenarios == '') || github.event.schedule == '41 3 * * 1'
+    if: (github.event_name == 'workflow_dispatch' && github.event.inputs.scenarios == '') || github.event.schedule == '41 19 * * 0'
     runs-on: xcode-27
     timeout-minutes: 90
     steps:

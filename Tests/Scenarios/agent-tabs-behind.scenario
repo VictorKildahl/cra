@@ -1,0 +1,28 @@
+# Settings ▸ AI ▸ Agents ▸ Show what agents do ▸ Open them ▸ In the background: a page an agent opens is a sidebar tab behind
+# the one the user is on, whatever the agent asked (hidden, behind or in front), and so is a tab that opens from an agent's
+# click in a hidden tab. In front, that click took the user to the new tab. (In front: agent-shows-work.)
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed mcp.json {"lingerSeconds": 60}
+cra://open?url=${PAGE}?n=agent
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?mcpShowsWork=behind
+expect-log mcp shows work: behind
+cra://debug?mcpOpen=${PAGE}?n=asked-hidden&windowless=1
+expect-log mcp open: windowless=0 selected=0 front=0 shown=1$
+cra://debug?mcpOpen=${PAGE}?n=asked-front&select=1
+expect-log GET /page\.html\?n=asked-front
+cra://debug?selectedTab=opened
+expect-log selected tab opened: \S+n=agent$
+# The agent's page opens a tab after the user has gone to theirs: window.open as it goes out of sight, while its click
+# still counts (a hidden page's timers can wait until Chromium blocks the pop-up).
+cra://debug?mcpStep=page_click&tab=n=agent
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.addEventListener('visibilitychange',()=>window.open('${PAGE}?n=popup'),{once:true}),'waits'","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"waits"
+cra://open?url=${PAGE}?n=mine
+expect-log GET /page\.html\?n=popup
+wait 1
+cra://debug?selectedTab=popup
+expect-log selected tab popup: \S+n=mine$
+reject-log fault:

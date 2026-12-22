@@ -484,6 +484,33 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         return .asking
     }
 
+    /// The loaded pages that can ask "Leave site?": Chrome lets only a page the user has clicked or typed in since it
+    /// loaded ask, so the others needn't be (#2334, a quit that puts the browser away for an open app). One that hasn't
+    /// said within `limit` counts as one that can: closed unasked, its draft would be lost. The ones on screen come last:
+    /// they are what is seen going.
+    func pagesThatCanAsk(within limit: TimeInterval, done: @escaping ([UUID]) -> Void) {
+        var canAsk = Set(runtimes.filter { !$0.value.discarded }.keys)
+        var waiting = canAsk
+        var answered = false
+        let finish: @MainActor @Sendable () -> Void = { [weak self] in
+            guard !answered else { return }
+            answered = true
+            let shown = self?.visibleTabIDs ?? []
+            done(canAsk.filter { !shown.contains($0) } + canAsk.filter(shown.contains))
+        }
+        for id in waiting {
+            runtimes[id]?.browser.sendDevToolsMethod("Runtime.evaluate", params: Self.userActedProbe, completion: Self.replyOnMain { result, _ in
+                if result?.contains("\"value\":false") == true { canAsk.remove(id) }
+                waiting.remove(id)
+                if waiting.isEmpty { finish() }
+            })
+        }
+        if waiting.isEmpty { return finish() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + limit, execute: finish)
+    }
+
+    private static let userActedProbe = evaluateParams("navigator.userActivation?.hasBeenActive === true", userGesture: false)
+
     /// A shown page that is not in its pane: show placed it before the window had made the
     /// pane's card. A link opened in a new tab is shown from inside the page's pop-up request,
     /// before the window lays out the tab, and its page waited outside the card for good: the
@@ -1109,6 +1136,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Chromium can finish a close before the sidebar unloads the tab. Both paths retire the page's state once.
     private func clearClosedPageState(_ tabID: UUID) {
         redirectStates[tabID] = nil
+        PageHistoryStore.shared.closed(tabID)
         // No page, no error page: the row shows the saved title of the last page that loaded (ErrorPageTitle).
         store.endErrorPage(tabID)
         Perf.cancel(.pageLoad, tabID.uuidString)
@@ -1266,6 +1294,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                                 discarded: discarded, processEnded: reply?["processEnded"] as? Bool == true)
             }
             guard discarded else { return self.unload(id) }
+            // The browser process keeps what the page's end freed, as after a close: a pass of sleeping tabs gives it back.
+            self.scheduleMemoryReclaim()
             rt.browser.endCaptureFreeze()
             rt.discarded = true
             rt.snapshotWork?.cancel()
@@ -2944,6 +2974,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private(set) var videoSpaces = FullscreenVideoSpaces()
     /// The window is closing or going to the menu bar: a page going full screen then opens no Space of its own.
     var windowCloses: () -> Bool = { false }
+    /// An agent works in the tab out of the user's sight, and its tabs stay behind (MCPServer.keepsPagesTabBehind).
+    var agentKeepsTabsBehind: (_ tab: UUID, _ onScreen: Bool) -> Bool = { _, _ in false }
+
+    /// An agent's click in a hidden tab doesn't take the user to the tab it opens, nor to one already open there.
+    private func agentKeepsBehind(tabsOf source: UUID?) -> Bool {
+        source.map { agentKeepsTabsBehind($0, visibleTabIDs.contains($0)) } ?? false
+    }
 
     /// The tabs whose pages are on screen: this window's shown tabs, and pages full screen in a Space of their own.
     private var onScreenTabIDs: [UUID] { visibleTabIDs + videoSpaces.tabs.filter { !visibleTabIDs.contains($0) }.sorted { $0.uuidString < $1.uuidString } }
@@ -3163,6 +3200,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                      sourceSpace: UUID? = nil, inGroup: LinkTabPlacement.Slot? = nil, pagesNewTab: Bool = false) -> TabRuntime? {
         // cra:// is Cra's scripting scheme (DevTools Protocol, key presses); a page must not drive it.
         if url.lowercased().hasPrefix("cra:") { return nil }
+        let agentsBehind = agentKeepsBehind(tabsOf: source)
+        let background = background || agentsBehind
         let sourceSpace = sourceSpace ?? source.flatMap { store.spaceID(ofItem: $0) }
         let effectiveSourceSpace = sourceSpace ?? store.focusedSpaceID(window: windowID)
         let sourceIncognito = source.flatMap { runtimes[$0]?.browser.isIncognito ?? store.isIncognito(item: $0) } ?? false
@@ -3170,6 +3209,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let targetSpace = linkRouteSpace(url, from: source, sourceSpace: effectiveSourceSpace)
         if !standalone, let existing = store.reusableTab(for: url, in: targetSpace ?? effectiveSourceSpace,
                                                         referrer: source, window: windowID) {
+            if agentsBehind { return nil }
             store.selectTab(existing, in: targetSpace ?? effectiveSourceSpace, window: windowID)
             show(existing, focus: true)
             // No new runtime: callers must not replace the reused page's opener.
@@ -3221,6 +3261,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             return nil
         }
         let source = tabID(of: browser)
+        let agentsBehind = agentKeepsBehind(tabsOf: source)
+        let background = background || agentsBehind
         // The page opened a pop-up Chromium blocked before (a shared folder's next click): the
         // blocked pop-ups button no longer offers it (#357).
         let reopened = source.map { runtimes[$0]?.blockedPopups.markOpened(url: url) == true } ?? false
@@ -3247,6 +3289,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                                                isStandalone: standalone, spaceAvailable: { self.isRouteSpaceAvailable($0) })
         if !standalone, let existing = store.reusableTab(for: url, in: targetSpace ?? effectiveSourceSpace,
                                                         referrer: source, window: windowID) {
+            if agentsBehind { return nil }
             store.selectTab(existing, in: targetSpace ?? effectiveSourceSpace, window: windowID)
             show(existing, focus: true)
             // Do not adopt Chromium's new page into an existing tab: it would replace its live state.
@@ -3655,6 +3698,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     private(set) var devToolsViews: [UUID: NSView] = [:]
+    /// `window` holds a tab's DevTools and nothing else (undocked): docked, their views are in the browser window.
+    func isDevToolsWindow(_ window: NSWindow) -> Bool {
+        runtimes.values.contains { $0.browser.devToolsWindow === window }
+    }
     var visibleTabHasDevTools: Bool { visibleTabID.flatMap { devToolsViews[$0] } != nil }
 
     func browser(_ browser: CraBrowser, didCreateDevToolsView view: NSView) {

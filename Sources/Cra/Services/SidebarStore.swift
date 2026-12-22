@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 
@@ -45,6 +46,8 @@ final class SidebarStore {
     private(set) var archive: [ArchivedItem] = [] {
         didSet {
             archiveChanged = true; archiveVersion &+= 1
+            // The whole file, unless `archiveInFront` says it was only that.
+            archiveGrowth = ArchiveGrowth()
             // An entry that leaves the archive (overflow, Remove, Clear, browsing data, auto-archive passes) takes its
             // "closed while unselected" mark with it (#1133).
             if !closedWhileUnselected.isEmpty { closedWhileUnselected.formIntersection(archive.lazy.map(\.id)) }
@@ -56,6 +59,8 @@ final class SidebarStore {
     @ObservationIgnored private var typedHostsKept: (version: Int, profile: UUID?, hosts: Set<String>)?
     /// archive.json is by far the largest file; it is written only when the archive changed.
     @ObservationIgnored private var archiveChanged = false
+    /// What the archive's next save writes: the entries put in front of it, or the whole file (ArchiveRecent).
+    @ObservationIgnored private var archiveGrowth = ArchiveGrowth()
     @ObservationIgnored private var lastSavedPrefs: WindowPrefs?
 
     var prefs = WindowPrefs() {
@@ -168,7 +173,7 @@ final class SidebarStore {
     // MARK: Persistence
 
     private let sidebarFile = JSONStore<SidebarDocument>("sidebar.json", prettyPrinted: false)
-    private let archiveFile = JSONStore<[ArchivedItem]>("archive.json", prettyPrinted: false)
+    private let archiveFile = ArchiveFile()
     private let prefsStore = JSONStore<WindowPrefs>("windows.json", prettyPrinted: false)
     private let settingsStore = JSONStore<AppSettings>("settings.json")
     private let historyFile = JSONStore<[HistoryEntry]>("history.json", prettyPrinted: false)
@@ -277,14 +282,14 @@ extension SidebarStore {
         let rankingStore = rankingFile
         let quickActionsStore = Self.quickActionsFile
         let quickActionScriptsStore = Self.quickActionScriptsFile
-        var loadedArchive: [ArchivedItem] = []
+        var loadedArchive: (archive: [ArchivedItem], recentCount: Int) = ([], 0)
         var loadedHistory: [HistoryEntry] = []
         var loadedRanking = RankingData()
         var loadedQuickActions = QuickActions()
 
         group.enter()
         loadQueue.async {
-            loadedArchive = archiveStore.load(or: { [] })
+            loadedArchive = archiveStore.load()
             group.leave()
         }
         group.enter()
@@ -346,7 +351,8 @@ extension SidebarStore {
         settings.sharedFavorites ? shareFavorites() : unshareFavorites()
 
         group.wait()
-        archive = loadedArchive
+        archive = loadedArchive.archive
+        archiveGrowth = ArchiveGrowth(added: loadedArchive.recentCount)
         archiveChanged = false
         for h in loadedHistory { history[h.url] = h }
         ranking = loadedRanking
@@ -470,7 +476,16 @@ extension SidebarStore {
     }
 
     private func scheduleArchiveSave() {
-        archiveFile.save(delay: 0.4) { [weak self] in self?.archive }
+        archiveFile.save(delay: 0.4) { [weak self] in self.map { ($0.archive, $0.archiveGrowth.next()) } }
+    }
+
+    /// A closed tab goes first in the archive, and the oldest go past the limit: the one change that doesn't write
+    /// archive.json whole.
+    private func archiveInFront(_ entry: ArchivedItem) {
+        let growth = archiveGrowth.withOneMore()
+        archive.insert(entry, at: 0)
+        if ArchiveLimit.overflow(archive.count) > 0 { archive.removeLast(ArchiveLimit.overflow(archive.count)) }
+        archiveGrowth = growth
     }
 
     private func schedulePrefsSave(delay: TimeInterval = 0.4) {
@@ -486,12 +501,18 @@ extension SidebarStore {
         settingsStore.save(delay: 0.4) { [weak self] in self?.settings }
     }
 
-    private func scheduleHistorySave(delay: TimeInterval = 5) {
-        historyFile.save(delay: delay) { [weak self] in self.map { Array($0.history.values) } }
+    /// Every page visited changes history.json, 1.5 MB with its 5,000 pages, and every tab switch commandbar.json: each is
+    /// written at most once per window, so a day's browsing isn't a full write per page. Quitting writes both
+    /// (`saveAll`), and what the user deletes goes at once (`clearHistory`, `deleteHistoryPage`).
+    static let historySaveWindow: TimeInterval = 30
+    static let rankingSaveWindow: TimeInterval = 10
+
+    private func scheduleHistorySave() {
+        historyFile.saveWithin(Self.historySaveWindow) { [weak self] in self.map { Array($0.history.values) } }
     }
 
-    private func scheduleRankingSave(delay: TimeInterval = 0.4) {
-        rankingFile.save(delay: delay) { [weak self] in self?.ranking }
+    private func scheduleRankingSave() {
+        rankingFile.saveWithin(Self.rankingSaveWindow) { [weak self] in self?.ranking }
     }
 
     func save() {
@@ -508,6 +529,7 @@ extension SidebarStore {
         lastSavedPrefs = cleanPrefs
         sidebarFile.saveNow(document)
         archiveFile.saveNow(archive)
+        archiveGrowth = ArchiveGrowth(added: 0)
         prefsStore.saveNow(cleanPrefs)
         settingsStore.saveNow(settings)
         historyFile.saveNow(Array(history.values))
@@ -1536,9 +1558,8 @@ extension SidebarStore {
     /// its page was on: the command bar suggests it there only (#1019).
     func archiveLittleWindowPage(url: String, title: String, profile: UUID?) {
         let it = SidebarItem.tab(url, title: title, parent: nil)
-        archive.insert(ArchivedItem(archivedAt: clock.now, reason: .manual, sourceSpaceID: nil, wasPinned: false, item: it, fromLittleWindow: true,
-                                    sourceProfile: CommandBarProfileScope.key(profile)), at: 0)
-        if ArchiveLimit.overflow(archive.count) > 0 { archive.removeLast(ArchiveLimit.overflow(archive.count)) }
+        archiveInFront(ArchivedItem(archivedAt: clock.now, reason: .manual, sourceSpaceID: nil, wasPinned: false, item: it, fromLittleWindow: true,
+                                    sourceProfile: CommandBarProfileScope.key(profile)))
         touch()
     }
 
@@ -3485,14 +3506,13 @@ extension SidebarStore {
             closedIncognito.closed(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
                                                 sourceFolderID: folder, sourceIndex: index, clearBatchID: clearBatchID))
         } else if !it.isEmptyTab {
-            archive.insert(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
-                                        sourceFolderID: folder, sourceIndex: index, clearBatchID: clearBatchID), at: 0)
+            archiveInFront(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
+                                        sourceFolderID: folder, sourceIndex: index, clearBatchID: clearBatchID))
             if !settings.reopenClosedTabKeepsSelection || selectedIn.contains(where: { w, space in focusedSpaceID(window: w) == space }) {
                 closedWhileUnselected.remove(id)
             } else {
                 closedWhileUnselected.insert(id)
             }
-            if ArchiveLimit.overflow(archive.count) > 0 { archive.removeLast(ArchiveLimit.overflow(archive.count)) }
         }
         if !selectedIn.isEmpty {
             for (w, sid) in selectedIn {
@@ -4713,6 +4733,7 @@ extension SidebarStore {
         historyFile.saveNow(Array(history.values))
         rankingFile.saveNow(ranking)
         archiveFile.saveNow(archive)
+        archiveGrowth = ArchiveGrowth(added: 0)
         touch()
         CraLog.note("history cleared (\(range == .allTime ? "all time" : "a time range"))")
     }
@@ -4967,5 +4988,79 @@ extension SidebarStore {
         quickActions = actions
         _ = Self.quickActionsFile.saveNow(actions.destinations)
         _ = Self.quickActionScriptsFile.saveNow(actions.scripts)
+    }
+}
+
+/// archive.json, and the tabs archived since it was last written whole in archive-recent.json (ArchiveRecent). Saves are
+/// asked for on the main thread; what is on disk is read and written on `persistenceQueue`, but for `load` at launch.
+final class ArchiveFile: @unchecked Sendable {
+    private let whole = JSONStore<[ArchivedItem]>("archive.json", prettyPrinted: false)
+    private let recent = JSONStore<ArchiveRecent>("archive-recent.json", prettyPrinted: false)
+    /// archive.json as this store read or wrote it; nil: the next save writes it whole.
+    private var base: (checksum: String, stamp: FileStamp)?
+    /// How many of the entries counted as new `base` already has: they were asked for alone, but it had to be written whole.
+    private var alreadyInBase = 0
+    private var waiting: DispatchWorkItem?
+    private var make: (() -> (archive: [ArchivedItem], added: Int?)?)?
+
+    /// The archive, and how many of its first entries are in the small file.
+    func load() -> (archive: [ArchivedItem], recentCount: Int) {
+        let stamp = FileStamp(whole.url)
+        let checksum = (try? Data(contentsOf: whole.url)).map { WrittenFile.checksum(SHA256.hash(data: $0)) }
+        let entries = whole.load(or: { [] })
+        // A damaged file was set aside by the load.
+        let unreadable = checksum != nil && !FileManager.default.fileExists(atPath: whole.url.path)
+        let saved = FileManager.default.fileExists(atPath: recent.url.path)
+            ? recent.load(or: { ArchiveRecent(base: "", entries: []) }) : nil
+        if !unreadable, let checksum, let stamp { base = (checksum, stamp) }
+        let joined = ArchiveRecent.joined(saved, whole: entries, wholeChecksum: checksum, wholeUnreadable: unreadable)
+        guard unreadable, joined.recentCount > 0 else { return joined }
+        // They have no archive.json to belong to any more, so the next launch would leave them out.
+        persistenceQueue.sync { write(joined.archive, added: nil) }
+        return (joined.archive, 0)
+    }
+
+    /// `make` runs on the main thread after `delay`, a later call starting the wait over: the archive, and how many of
+    /// its first entries are all that is new (nil: write it whole).
+    func save(delay: TimeInterval, make: @escaping () -> (archive: [ArchivedItem], added: Int?)?) {
+        waiting?.cancel()
+        self.make = make
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, let next = self.take() else { return }
+            persistenceQueue.async { self.write(next.archive, added: next.added) }
+        }
+        waiting = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// Writes a save still waiting out its delay before returning.
+    func flush() {
+        guard let next = take() else { return }
+        persistenceQueue.sync { write(next.archive, added: next.added) }
+    }
+
+    /// Writes archive.json whole before returning (quit, cleared history).
+    func saveNow(_ archive: [ArchivedItem]) {
+        _ = take()
+        persistenceQueue.sync { write(archive, added: nil) }
+    }
+
+    private func take() -> (archive: [ArchivedItem], added: Int?)? {
+        waiting?.cancel()
+        waiting = nil
+        defer { make = nil }
+        return make?()
+    }
+
+    private func write(_ archive: [ArchivedItem], added: Int?) {
+        // Only in front of the archive.json that is there: another one, or none, is written whole.
+        if let added, let base, FileStamp(whole.url) == base.stamp,
+           recent.write(ArchiveRecent(base: base.checksum, entries: Array(archive.prefix(added - alreadyInBase)))) { return }
+        base = nil
+        alreadyInBase = added ?? 0
+        guard whole.write(archive), let written = whole.written else { return }
+        base = (WrittenFile.checksum(written.digest), written.stamp)
+        // Its entries are in the whole file now. Left behind by a crash here, its checksum is another file's.
+        for url in [recent.url, recent.url.appendingPathExtension("bak")] { try? FileManager.default.removeItem(at: url) }
     }
 }

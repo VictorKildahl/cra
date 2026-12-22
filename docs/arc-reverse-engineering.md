@@ -5406,6 +5406,15 @@ instead of the AppKit `FindInPageView`. Tags as above; [B?] read off disassembly
   on average, 8 at most, away from the middle; every saturated colour of one lightness becomes one colour.
   A handle dropped exactly in the middle still halves saturation and picks a hue in Arc; Cra's middle is no tint.
   `Boost.tint` (CraCore) holds it, `cc::ColorFilter::MakeCraColorize` (cra-boost-tint.patch) draws it.
+- [O live] The three sliders (#1857, 22 Dec 2026, Arc 1.178.2, Victor's Arc, a page of 48 known colours, each slider
+  stepped by 10 through AX, read in sRGB): they run 0–100 with 50 in the middle and are part of the same formula, within
+  1/255. With T = strength^1.2 (ps = T/2 above), c, b, s the sliders as 0–1:
+  lightness 0.4·T·(1 − c) + 0.4·(b − 0.5) + (1 − 0.6·T·(1 − c))·l, saturation T·(1 − s) + s·(the colour's own), hue as above.
+  With the handle at rest (T ≈ 0.70) black…white is 0.14…0.93 of lightness in the middle; 0.28…0.86 at contrast 0 and
+  0…1 at 100; 0…0.73 at brightness 0 and 0.34…1 at 100. Original Saturation 0 gives every colour the handle's saturation,
+  100 leaves the page's own (greys stay grey). So no slider takes the page to black or to one grey.
+  Moving a slider on a new Boost also turns the tint on, at the resting handle (red, 40 pt out): Cra's page keeps the
+  site's own hues until the handle is moved, with the sliders reaching as far (contrast ×0.73…1.27, brightness ×0.8…1.2).
 - [O live] The small Boost handle (#478): in Arc either dot can be dragged
   on its own and both change the page; Cra's small dot only followed the big one. Arc's model names the
   small handle's place `secondaryHueOffset`, so Cra stores `Boost.darkHue` (turns clockwise from the big handle,
@@ -5709,6 +5718,13 @@ Read from the arm64 slice's Swift field metadata (`__swift5_fieldmd`, case and f
   pinned tab with a referrer and no history keeps Go back disabled, and pressing it does nothing. The mouse's back
   button (a synthetic button-3 event over the page) did nothing on a referrer tab with no history, Go back
   enabled: it stays the page's own history.
+- [O live] The same in Arc 1.178.2, 22 Dec 2026, Victor's Arc, asked again after a report on Discord that the button
+  closes the tab. HID events over the page, each tried first on a page with history, where it went back: button 3,
+  and the swipe event Logi Options+ posts for its own Back (gesture 29, subtype 16, direction 4). On a tab a
+  target=_blank link opened, Go back enabled, both left the tab open and in front.
+- [O disasm] 1.178.2: the swipe event reaches `WebContentsHostView swipeWithEvent:` (ArcCore 0x487c210), which goes
+  to Chrome's own GoBack (0x84c17ac) and not to `WillExternallyNavigate`. That GoBack can close a tab to its opener
+  (Chrome's BackToOpener), which the live test shows doesn't happen in Arc.
 - Cra: `BackToReferrer` (CraCore) decides history / close / nothing (pinned tabs and split panes: history only);
   `TabData.referrerID` is saved, set by `BrowserManager.openLinkTab` and popup tabs. `PageHistory` (CraCore) +
   `PageHistoryStore` keep each tab's list in PageHistory/<tab id>.json: Chromium's serialized navigations from

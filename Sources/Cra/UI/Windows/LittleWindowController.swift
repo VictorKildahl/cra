@@ -167,6 +167,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     let actions = LittleWindowActions()
     let commandBar: CommandBarController
     var browser: CraBrowser?
+    /// The window's notification observers, removed when it goes.
+    let observers = ObserverBag()
     /// The page's view this window hid as Cra hid, shown again as Cra unhides (#1912).
     private weak var pageHiddenWithApp: NSView?
 
@@ -513,18 +515,18 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         commandBar.onCommit = { [weak self] s, typed, mode in self?.handleCommit(s, typed: typed, mode: mode) }
         commandBar.currentPageURL = { [weak self] in self?.currentURL }
         commandBar.onClose = { [weak self] in self?.hideCommandPanel() }
-        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        observers.observe(NSApplication.didBecomeActiveNotification) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.settleActivation()
                 self?.commandBarCraCameBack()
             }
         }
-        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+        observers.observe(NSApplication.didResignActiveNotification) { [weak self] _ in
             MainActor.assumeIsolated { self?.commandBarCraLeft() }
         }
         // Cra hidden (⌘H): the page stops drawing, as a browser window's do (AppHiddenPages, #1912).
         for (name, hidden) in [(NSApplication.didHideNotification, true), (NSApplication.willUnhideNotification, false)] {
-            NotificationCenter.default.addObserver(forName: name, object: NSApp, queue: nil) { [weak self] _ in
+            observers.observe(name, object: NSApp, queue: nil) { [weak self] _ in
                 MainActor.assumeIsolated { self?.appHiddenChanged(hidden) }
             }
         }

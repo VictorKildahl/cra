@@ -687,6 +687,12 @@ extension AppDelegate {
             // A Peek drawn in the browser window (PeekInWindow.swift) is clicked there, at the same point of its card.
             let inCard = NSPoint(x: g[0], y: w.frame.height - g[1]), card = w, w = w.drawnIn
             let point = w === card ? inCard : w.convertPoint(fromScreen: NSPoint(x: card.frame.minX + inCard.x, y: card.frame.minY + inCard.y))
+            // sideButton=back|forward, swipe=1: that button, or the swipe Logi Options+ posts for it, through the event queue.
+            if let b = dict["sideButton"] {
+                TestGesture.sideButton(back: b == "back", swipe: dict["swipe"] == "1", at: point, in: w)
+                CraLog.note("side button \(b) at \(Int(g[0])),\(Int(g[1])): sent as \(dict["swipe"] == "1" ? "a swipe" : "a button")")
+                return true
+            }
             if let b = dict["button"], let button = ["back": MouseButtonSpaceSwitch.back, "forward": MouseButtonSpaceSwitch.forward][b] {
                 let taken = TestGesture.otherMouseUp(at: point, in: w).map { main.mouseButtonSwitchesSpace(button, $0) } ?? false
                 CraLog.note("mouse \(b) at \(Int(g[0])),\(Int(g[1])): \(taken ? "switched space" : "passed on")")

@@ -141,7 +141,7 @@ final class DownloadRenameCard: NSView {
             twinkle.keyTimes = [0, 0.3, 0.65, 1]
             twinkle.duration = 1.4 + Double(i) * 0.23
             twinkle.autoreverses = true
-            twinkle.repeatCount = .infinity
+            twinkle.repeatAsAmbient()
             twinkle.beginTime = CACurrentMediaTime() + 0.1 * Double(i)
             twinkle.fillMode = .both
             star.add(twinkle, forKey: "twinkle")

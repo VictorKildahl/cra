@@ -1058,6 +1058,7 @@ enum EaselCanvasTests {
     final class FakeLive: EaselLive {
         var onFrame: (NSImage) -> Void = { _ in }
         var onFail: () -> Void = {}
+        var isSeen: () -> Bool = { true }
         var closed = false
         var clicks: [Easel.Point] = []
         func click(at p: Easel.Point, open: @escaping (String) -> Void) { clicks.append(p) }
@@ -1180,6 +1181,7 @@ enum EaselCanvasTests {
         window.contentView = liveSheet
         liveSheet.setLive(true, for: capture.id)
         precondition(made.count == 1, "showing the live website starts its page")
+        precondition(made[0].isSeen() == window.occlusionState.contains(.visible), "and it takes pictures only while the window is in sight")
         made[0].onFrame(NSImage(size: NSSize(width: 200, height: 100)))
         precondition(liveSheet.liveImages[capture.id] != nil, "the page's pictures reach the card")
         liveSheet.mouseDown(with: mouse(.leftMouseDown, NSPoint(x: 300, y: 1300), 1))

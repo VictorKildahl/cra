@@ -681,7 +681,7 @@ final class NowPlayingBarsView: NSView {
             let a = CAKeyframeAnimation(keyPath: "bounds.size.height")
             a.values = (Self.heights[i] + [Self.heights[i][0]]).map { max(2.4, h * $0) }
             a.duration = 1.1 + 0.17 * Double(i)
-            a.repeatCount = .infinity
+            a.repeatAsAmbient()
             a.calculationMode = .cubic
             b.add(a, forKey: "level")
         }

@@ -164,8 +164,8 @@ public enum WindowCoverage {
         }
     }
 
-    /// The Dock's process, as `kCGWindowOwnerName` names it (not localized).
-    static let dockOwner = L10n.tr("Dock")
+    /// The Dock's process, as `kCGWindowOwnerName` names it (not localized, so never through L10n).
+    static let dockOwner = "Dock"
 
     /// Mission Control or App Exposé is up: the Dock lays its own windows over every display, one at layer 18
     /// spanning the display (measured on macOS 27, 23 Nov 2026; at other times the Dock has only its wallpaper

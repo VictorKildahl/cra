@@ -32,7 +32,7 @@ public enum MobileExternalLinks {
     /// Apps that own a scheme on every iPhone, for the question. mailto: is left out: it goes to
     /// whichever mail app the user picked.
     public static let appNames: [String: String] = [
-        "sms": "Messages", "maps": "Maps", "itms-apps": "App Store", "itms-appss": "App Store",
+        "sms": L10n.tr("Messages"), "maps": L10n.tr("Maps"), "itms-apps": "App Store", "itms-appss": "App Store",
     ]
 
     public static let openButton = L10n.tr("Open")

@@ -230,7 +230,7 @@ extension BrowserViewController {
             alert.addAction(open)
             alert.preferredAction = open
         } else {
-            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            alert.addAction(UIAlertAction(title: L10n.tr("OK"), style: .default))
         }
         topPresenter.present(alert, animated: true)
         return false

@@ -872,6 +872,10 @@ extension MainWindowController {
         // A colour read while the page is up (its load ended, a reload) reaches the sidebar too.
         if syncPageTint() { refreshSpaceAppearance(for: focusedSpace) }
         for (id, rt) in browsers.runtimes where sidebarUI.progress[id] != rt.progress { sidebarUI.progress[id] = rt.progress }
+        // A closed page's progress goes with it.
+        if sidebarUI.progress.count > browsers.runtimes.count {
+            sidebarUI.progress = sidebarUI.progress.filter { browsers.runtimes[$0.key] != nil }
+        }
         syncNavStates(browsers.visibleTabIDs)
     }
 
