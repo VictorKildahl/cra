@@ -634,6 +634,27 @@ struct MCPReplTests {
         let builtRepl = try #require(builtStructured["repl"] as? [String: Any])
         #expect(builtRepl["headerOverridesAborted"] as? Bool == true)
         #expect(builtRepl["sideEffects"] as? String == "unknown")
+
+        // Failure result includes trailing logs inside content[0].text (truncated cleanly when large) for text-only clients.
+        let failLogs: [[String: Any]] = (1...20).map { i in
+            ["level": "log", "text": "step \(i): " + String(repeating: "L", count: 180)]
+        }
+        let failResult = MCPReplLedger.buildFailureResult(
+            mcpCode: .failed,
+            replErrorCode: "runtime_error",
+            message: "Boom at line 4",
+            logs: failLogs,
+            logsTruncated: false,
+            summary: summary,
+            ledgerNotices: []
+        )
+        let failContent = try #require(failResult["content"] as? [[String: Any]])
+        let failText = try #require(failContent.first?["text"] as? String)
+        #expect(failText.contains("Boom at line 4"))
+        #expect(failText.contains("Logs before failure:"))
+        #expect(failText.contains("…(earlier logs omitted)"))
+        #expect(failText.contains("step 20:"))
+        #expect(!failText.contains("step 1:"))
     }
 
     @Test func singleHeaderWarningPlainTextNoticeFormat() throws {

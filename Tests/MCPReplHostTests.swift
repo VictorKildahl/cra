@@ -39,8 +39,9 @@ struct MCPReplHostTests {
         try testFourSlotAdmissionReclamationStress()
         try testOversizedSubcallRejectsImmediatelyWithIPCError()
         try testFreezeContractStateConstCallRawValidationAndCumulativeReceiveCap()
+        try testErrorDiagnosticsHintsAndAccurateLineNumbers()
 
-        print("MCP REPL host tests passed (25 suites)")
+        print("MCP REPL host tests passed (26 suites)")
     }
 
     // MARK: - Helper runner
@@ -1145,5 +1146,60 @@ struct MCPReplHostTests {
         }
         precondition(capRes.outcome.logs.contains(where: { $0.text == "before-cap" }), "Logs should be preserved on ipc_limit_exceeded")
         precondition(capRes.reaped)
+    }
+
+    // MARK: - 26. Error diagnostics: accurate user line numbers + page/sandbox ReferenceError hints
+
+    private static func testErrorDiagnosticsHintsAndAccurateLineNumbers() throws {
+        // 1. Page DOM global misuse on line 2 points to line 2 and cra.page_evaluate
+        let domRes = try runScript(
+            code: """
+            const ok = 1;
+            const t = document.title;
+            return t;
+            """,
+            timeoutMs: 10_000
+        )
+        if case .scriptError(let code, let msg) = domRes.outcome.reason {
+            precondition(code == "runtime_error", "Expected runtime_error, got \(code)")
+            precondition(msg.contains("line 2"), "Expected accurate 'line 2' in: \(msg)")
+            precondition(msg.contains("document.title"), "Expected source snippet in: \(msg)")
+            precondition(msg.contains("Hint:") && msg.contains("cra.page_evaluate"), "Expected page_evaluate hint in: \(msg)")
+        } else {
+            fatalError("Expected scriptError for document.title, got \(domRes.outcome.reason)")
+        }
+
+        // 2. Sandbox global misuse (fetch) on line 2 points to cra.<tool>() / cra.sleep
+        let fetchRes = try runScript(
+            code: """
+            const a = 1;
+            await fetch("https://example.com");
+            """,
+            timeoutMs: 10_000
+        )
+        if case .scriptError(let code, let msg) = fetchRes.outcome.reason {
+            precondition(code == "runtime_error", "Expected runtime_error, got \(code)")
+            precondition(msg.contains("line 2"), "Expected accurate 'line 2' in: \(msg)")
+            precondition(msg.contains("Hint:") && msg.contains("cra.sleep"), "Expected sandbox hint in: \(msg)")
+        } else {
+            fatalError("Expected scriptError for fetch, got \(fetchRes.outcome.reason)")
+        }
+
+        // 3. Syntax error on line 3 reports line 3 and source snippet
+        let synRes = try runScript(
+            code: """
+            const a = 1;
+            const b = 2;
+            const broken = ;
+            """,
+            timeoutMs: 10_000
+        )
+        if case .scriptError(let code, let msg) = synRes.outcome.reason {
+            precondition(code == "syntax_error", "Expected syntax_error, got \(code)")
+            precondition(msg.contains("line 3"), "Expected accurate 'line 3' in: \(msg)")
+            precondition(msg.contains("const broken = ;"), "Expected syntax snippet in: \(msg)")
+        } else {
+            fatalError("Expected syntax_error, got \(synRes.outcome.reason)")
+        }
     }
 }

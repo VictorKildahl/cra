@@ -429,6 +429,28 @@ private let replBootstrapSource = #"""
     const _String = String;
     const _MathRound = Math.round;
     const _AsyncFunction = _getPrototypeOf(async function () {}).constructor;
+    const _strTrim = _uncurry(String.prototype.trim);
+    const _strSlice = _uncurry(String.prototype.slice);
+    const _strSplit = _uncurry(String.prototype.split);
+    const _strMatch = _uncurry(String.prototype.match);
+    const _userWrapperHeader = "\"use strict\";\nconst { cra, args, state, console } = __cra_env;\n";
+    let _userLineOffset = 4;
+    try {
+        new _AsyncFunction("__cra_env", _userWrapperHeader + "const = ;");
+    } catch (probeErr) {
+        if (probeErr && typeof probeErr.line === "number" && probeErr.line >= 1) {
+            _userLineOffset = probeErr.line - 1;
+        }
+    }
+    const _pageGlobals = new _Set([
+        "document", "window", "location", "localStorage", "sessionStorage",
+        "navigator", "innerWidth", "innerHeight", "scrollX", "scrollY", "getComputedStyle"
+    ]);
+    const _sandboxGlobals = new _Set([
+        "fetch", "require", "process", "fs", "Buffer",
+        "XMLHttpRequest", "WebSocket", "setTimeout", "setInterval"
+    ]);
+    let _userCodeLines = [];
 
     // Capture native bridge blocks into private closure and remove them from globalThis.
     const _sendCall = globalThis.__replSendCall;
@@ -669,6 +691,39 @@ private let replBootstrapSource = #"""
         }
     }
 
+    function formatScriptError(err) {
+        let base = extractErrorMessage(err);
+        try {
+            if (err && typeof err === "object") {
+                if (typeof err.line === "number" && _isFinite(err.line)) {
+                    const uLine = err.line - _userLineOffset;
+                    if (uLine >= 1 && uLine <= _userCodeLines.length) {
+                        const col = (typeof err.column === "number" && _isFinite(err.column) && err.column >= 1)
+                            ? ", col " + _String(err.column)
+                            : "";
+                        let snippet = _strTrim(_userCodeLines[uLine - 1] || "");
+                        if (snippet.length > 160) snippet = _strSlice(snippet, 0, 159) + "…";
+                        base += " (line " + _String(uLine) + col + (snippet ? ": " + snippet : "") + ")";
+                    }
+                }
+                const rawMsg = typeof err.message === "string" ? err.message : base;
+                const refMatch = _strMatch(rawMsg, /Can't find variable:\s*([A-Za-z_$][\w$]*)/)
+                    || _strMatch(rawMsg, /\b([A-Za-z_$][\w$]*)\s+is not defined\b/);
+                if (refMatch && refMatch[1]) {
+                    const sym = refMatch[1];
+                    if (_setHas(_pageGlobals, sym)) {
+                        base += " Hint: '" + sym + "' belongs to the page DOM; use await cra.page_evaluate({ tabId, expression: \"...\" }) instead.";
+                    } else if (_setHas(_sandboxGlobals, sym)) {
+                        base += " Hint: '" + sym + "' is unavailable in the sandboxed browser_repl runtime; use cra.<tool>() or await cra.sleep(ms) instead.";
+                    }
+                }
+            }
+        } catch (_) {
+            // Keep base message if error object getters misbehave.
+        }
+        return base;
+    }
+
     return _freeze({
         start: function (code, argsJson, stateJson, toolsJson, limitsJson) {
             const limits = _jsonParse(limitsJson);
@@ -752,11 +807,13 @@ private let replBootstrapSource = #"""
 
             const frozenCra = _freeze(craObj);
 
+            _userCodeLines = _strSplit(_String(code), /\r?\n/);
+
             let userFn;
             try {
-                userFn = new _AsyncFunction("__cra_env", "\"use strict\";\nconst { cra, args, state, console } = __cra_env;\n" + code);
+                userFn = new _AsyncFunction("__cra_env", _userWrapperHeader + code);
             } catch (err) {
-                finishWithError("syntax_error", extractErrorMessage(err));
+                finishWithError("syntax_error", formatScriptError(err));
                 return;
             }
 
@@ -764,7 +821,7 @@ private let replBootstrapSource = #"""
             try {
                 runPromise = userFn({ cra: frozenCra, args: args, state: state, console: consoleObj });
             } catch (err) {
-                finishWithError("runtime_error", extractErrorMessage(err));
+                finishWithError("runtime_error", formatScriptError(err));
                 return;
             }
 
@@ -835,7 +892,7 @@ private let replBootstrapSource = #"""
             if (finished) return;
             if (settled) {
                 if (settledRejected) {
-                    finishWithError("runtime_error", extractErrorMessage(settledError));
+                    finishWithError("runtime_error", formatScriptError(settledError));
                     return;
                 }
                 if (pendingCalls > 0 || pendingSleeps > 0) {

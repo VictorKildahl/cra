@@ -868,7 +868,13 @@ public struct MCPReplLedger: Sendable {
         ledgerNotices: [String]
     ) -> [String: Any] {
         let summaryPayload = summary.payload()
-        var result = MCPError.content(message, code: mcpCode)
+        let displayMessage: String
+        if let trailingLogs = formatTrailingFailureLogs(logs, maxBytes: 2_048) {
+            displayMessage = message + "\n\nLogs before failure:\n" + trailingLogs
+        } else {
+            displayMessage = message
+        }
+        var result = MCPError.content(displayMessage, code: mcpCode)
         var structured = (result["structuredContent"] as? [String: Any]) ?? [:]
         structured["contentTrust"] = "untrusted"
         structured["repl"] = summaryPayload
@@ -886,6 +892,31 @@ public struct MCPReplLedger: Sendable {
             return buildOverflowResult(summary: summary, notices: ledgerNotices, message: message)
         }
         return result
+    }
+
+    private static func formatTrailingFailureLogs(_ logs: [[String: Any]], maxBytes: Int) -> String? {
+        guard !logs.isEmpty, maxBytes > 0 else { return nil }
+        var kept: [String] = []
+        var used = 0
+        var omittedEarlier = false
+        for entry in logs.reversed() {
+            let level = entry["level"] as? String ?? "log"
+            let text = entry["text"] as? String ?? ""
+            let formatted = "[\(level)] \(text)"
+            let lineCost = formatted.utf8.count + (kept.isEmpty ? 0 : 1)
+            if used + lineCost > maxBytes {
+                if kept.isEmpty {
+                    kept.append(truncateUTF8(formatted, maxBytes: maxBytes))
+                }
+                omittedEarlier = true
+                break
+            }
+            kept.append(formatted)
+            used += lineCost
+        }
+        guard !kept.isEmpty else { return nil }
+        let body = kept.reversed().joined(separator: "\n")
+        return omittedEarlier ? "…(earlier logs omitted)\n" + body : body
     }
 
     private static func fitsOverflowLimit(_ result: [String: Any]) -> Bool {
