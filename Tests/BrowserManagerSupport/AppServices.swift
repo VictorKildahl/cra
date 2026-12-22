@@ -57,6 +57,9 @@ enum TestRoot { case today }
     var styles: [String: String] = [:]
     var procedurals: [String: [String]] = [:]
     func isPaused(url: String) -> Bool { false }
+    /// Settings ▸ Privacy ▸ Ad blocker, as a case sets it.
+    var adBlocker = AdBlocker.cra
+    func blocks(on engine: PageEngine) -> Bool { adBlocker.blocker(on: engine) == .cra }
     /// The pop-ups a case's `$popup` rules stop, by address, and the page each was asked from (PopupFilters).
     var stoppedPopups: Set<String> = []
     private(set) var popupOpeners: [String] = []

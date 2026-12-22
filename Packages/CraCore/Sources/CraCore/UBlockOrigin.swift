@@ -1,17 +1,13 @@
 import Foundation
 
-/// Settings ▸ Privacy ▸ Ad blocker (not in Arc): Cra's own lists (BlockLists), or uBlock Origin. Never both: while uBlock
-/// Origin blocks, Cra hands the engine none of its lists (`AppSettings.craBlocklists` and the rest).
-public enum AdBlocker: String, Codable, CaseIterable, Sendable {
-    case cra, uBlockOrigin
-}
-
 /// uBlock Origin as Cra installs it: the signed package from its own GitHub releases, which Chrome's installer checks and
 /// Chrome then keeps current from the package's own update address (dist/chromium/update.xml), as it does a Web Store
 /// extension. uBlock Origin left the Chrome Web Store with Manifest V2; Cra runs Manifest V2 (#228).
 public enum UBlockOrigin {
     /// The ID uBlock Origin's own signing key gives its GitHub packages (not the old Web Store copy's).
     public static let extensionID = "fkgkibajhfbepljeaefdnfnegdcjomkh"
+    /// The Chrome Web Store's copy, which no longer updates.
+    public static let webStoreID = "cjpalhdlnbpafiamejdnhcphjbkeiagm"
     /// Where uBlock Origin says which package is current; Chrome asks the same address for updates.
     public static let updateManifest = URL(string: "https://cdn.jsdelivr.net/gh/gorhill/uBlock@master/dist/chromium/update.xml")!
     /// The only place a package is fetched from.
@@ -26,6 +22,25 @@ public enum UBlockOrigin {
         guard parser.parse(), let codebase = reader.codebase, let version = reader.version,
               codebase.hasPrefix(releases), let url = URL(string: codebase), url.host == "github.com" else { return nil }
         return (url, version)
+    }
+
+    /// Which copies of uBlock Origin the profiles have: the one from its releases, which updates, and the Web Store's old
+    /// one. `both` when some profile has the two.
+    public enum Copies: Equatable, Sendable { case none, current, old, both }
+
+    public static func copies(current: Set<String>, old: Set<String>) -> Copies {
+        if !current.isDisjoint(with: old) { return .both }
+        if !current.isEmpty { return .current }
+        return old.isEmpty ? .none : .old
+    }
+
+    /// The switch each copy a profile has gets when the ad blocker is chosen, by extension ID. Only one ever runs: the old
+    /// copy only where it is the only one.
+    public static func switches(for choice: AdBlocker, hasCurrent: Bool, hasOld: Bool) -> [String: Bool] {
+        var switches: [String: Bool] = [:]
+        if hasCurrent { switches[extensionID] = choice == .uBlockOrigin }
+        if hasOld { switches[webStoreID] = choice == .uBlockOrigin && !hasCurrent }
+        return switches
     }
 
     private final class UpdateManifestReader: NSObject, XMLParserDelegate {

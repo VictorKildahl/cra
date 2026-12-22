@@ -84,6 +84,9 @@ final class BlockLists {
 
     @ObservationIgnored private var bundledSources: [String] = []
 
+    /// Settings ▸ Privacy ▸ Ad blocker: with uBlock Origin, the lists are built for pages on Safari's engine alone.
+    @ObservationIgnored private var adBlocker = AdBlocker.cra
+
     @ObservationIgnored private var pausedHosts: Set<String> = []
 
     /// The scriptlets last installed, so a paused site reaches the page script at once (setPausedHosts) instead of
@@ -134,7 +137,7 @@ extension BlockLists {
         queue.async {
             let json = table.json(paused: paused)
             DispatchQueue.main.async { [self] in
-                if pausedHosts.sorted() == paused { FilterPageScripts.install(table: json) }
+                if pausedHosts.sorted() == paused { FilterPageScripts.install(table: json, inChromium: blocks(on: .chromium)) }
             }
         }
         if CraEngineRuntime.responds(to: NSSelectorFromString("setContentBlockingPausedHosts:")) {
@@ -143,6 +146,15 @@ extension BlockLists {
         hidingChanged?()
         publish()
     }
+
+    func setAdBlocker(_ choice: AdBlocker) {
+        guard choice != adBlocker else { return }
+        adBlocker = choice
+        publish()
+    }
+
+    /// Whether the lists are for pages on `engine`: not Chromium's while uBlock Origin is the ad blocker.
+    func blocks(on engine: PageEngine) -> Bool { adBlocker.blocker(on: engine) == .cra }
 
     /// Whether a page at `opener` may not open a tab at `url`, by the lists' `$popup` rules; never from a paused site.
     func blocksPopup(url: String, opener: String) -> Bool {
@@ -338,7 +350,8 @@ extension BlockLists {
     private func publish() {
         guard loaded else { return }
         let pauses = pausedHosts.sorted()
-        let key = [personal, bundledSources.joined(separator: ","), pauses.joined(separator: ",")] + CustomBlocklist.engineKey(fetchedAddresses, fetched: cached.mapValues(\.fetched))
+        let inChromium = blocks(on: .chromium)
+        let key = [adBlocker.rawValue, personal, bundledSources.joined(separator: ","), pauses.joined(separator: ",")] + CustomBlocklist.engineKey(fetchedAddresses, fetched: cached.mapValues(\.fetched))
         guard key != publishedKey else { return }
         publishedKey = key
         let lists = addresses.compactMap { cached[$0] }
@@ -383,7 +396,7 @@ extension BlockLists {
             let hosts = ChromiumFilterLists.available ? (lines.isEmpty ? mergedDomains : CustomBlocklist.merged([base] + sources.map(\.plainDomains))) : []
             let useNetwork = ChromiumFilterLists.available && (!lines.isEmpty || !hosts.isEmpty)
             // Arm CraContentBlocker before compiling DNR/WebKit/scriptlet rules so bundled domains block during slow launches.
-            if !Self.chromiumOwnsDomains && lines.isEmpty && !mergedDomains.isEmpty {
+            if inChromium && !Self.chromiumOwnsDomains && lines.isEmpty && !mergedDomains.isEmpty {
                 Self.setNativeDomains(mergedDomains)
             }
             let candidate = AcceptedFilters(domains: mergedDomains,
@@ -393,10 +406,11 @@ extension BlockLists {
             // limit of 30,000 isn't WebKit's, so they get the whole selection.
             let webKitRules = useNetwork ? candidate.rules : DesktopNetworkRules.compile(
                 domains: lines.isEmpty ? candidate.domains : CustomBlocklist.merged([base] + sources.map(\.plainDomains)), lines: lines)
-            var active = candidate
+            // uBlock Origin blocks in Chromium pages: they get no domains or network rules of Cra's.
+            var active = inChromium ? candidate : AcceptedFilters(domains: [], hiding: candidate.hiding, rules: [])
             var notice: String?
             let count = candidate.rules.count
-            if count > DesktopNetworkRules.dynamicRuleLimit {
+            if inChromium && count > DesktopNetworkRules.dynamicRuleLimit {
                 let prior = (try? Data(contentsOf: Self.acceptedURL)).flatMap { try? JSONDecoder().decode(AcceptedFilters.self, from: $0) }
                 active = prior ?? AcceptedFilters(domains: base, hiding: [], rules: [])
                 let kept = prior == nil ? L10n.tr("Only the selected built-in lists are active.") : L10n.tr("Your previous filters remain active.")
@@ -410,6 +424,8 @@ extension BlockLists {
                 + lists.filter { BlockListCount($0, networkRules: useNetwork).applied > 0 }.count + (personalRules > 0 ? 1 : 0)
             let usage: (rules: Int, lists: Int)? = notice == nil ? (total, listsInUse) : nil
             let domains = active.domains
+            // Kept as the fallback for a selection over Chromium's limit, so only what Chromium was given.
+            let accepted = inChromium ? candidate : nil
             let hiding = DesktopHidingRules(lines: active.hiding)
             // Scriptlets and procedural hiding (#845), each list with its own trust (`trusted-` scriptlets and
             // `:style()` only from uBlock Origin's lists and My filters).
@@ -438,7 +454,7 @@ extension BlockLists {
                 self.scriptlets = scriptlets
                 popups = popupFilters
                 styles.removeAllObjects()
-                FilterPageScripts.install(table: scriptletTable)
+                FilterPageScripts.install(table: scriptletTable, inChromium: inChromium)
                 WebKitContentBlocking.shared.set(networkRules: webKitRules)
                 hidingChanged?()
             }
@@ -460,14 +476,14 @@ extension BlockLists {
                                 networkFailure = limitNotice
                                 deferredConfirm = { [weak self] in
                                     guard let self, self.publishedKey == key else { return }
-                                    self.confirm(revision, key: key, hasNetworkRules: hasRules, filters: candidate, fallback: domains, notice: limitNotice)
+                                    self.confirm(revision, key: key, hasNetworkRules: hasRules, filters: accepted, fallback: domains, notice: limitNotice)
                                 }
                                 return
                             }
                         } else {
                             ChromiumFilterLists.clearSyncedRevisions()
                         }
-                        confirm(revision, key: key, hasNetworkRules: hasRules, filters: candidate, fallback: domains, notice: limitNotice)
+                        confirm(revision, key: key, hasNetworkRules: hasRules, filters: accepted, fallback: domains, notice: limitNotice)
                     }
                 } catch {
                     ChromiumFilterLists.expectNetworkRules(false)
@@ -482,20 +498,21 @@ extension BlockLists {
                 + (usage.map { ", \($0.rules) rules in use from \($0.lists)" } ?? "")
                 + ", \(pageRuleCounts.0) scriptlets, \(pageRuleCounts.1) procedural"
                 + (builtInPageRules.isEmpty ? "" : "; YouTube: \(builtInPageCounts.0) scriptlets, \(builtInPageCounts.1) procedural")
-                + (standardPopupLines.isEmpty ? "" : "; pop-ups: \(standardPopupLines.count) rules"))
+                + (standardPopupLines.isEmpty ? "" : "; pop-ups: \(standardPopupLines.count) rules")
+                + (inChromium ? "" : "; for Safari's engine only"))
         }
     }
 
     /// Keep native host protection during startup and compilation. An acknowledgement means
     /// Chromium has swapped rules atomically. A superseded acknowledgement cannot change the engine.
-    private func confirm(_ revision: String, key: [String], hasNetworkRules: Bool, filters: AcceptedFilters, fallback: [String], notice: String?) {
+    private func confirm(_ revision: String, key: [String], hasNetworkRules: Bool, filters: AcceptedFilters?, fallback: [String], notice: String?) {
         networkFailure = notice
         if !hasNetworkRules && CraEngineRuntime.responds(to: NSSelectorFromString("synchronizeBundledNetworkFilter")) {
             CraEngineRuntime.synchronizeBundledNetworkFilter()
             queue.async {
                 guard ChromiumFilterLists.isCurrent(revision) else { return }
                 Self.chromiumOwnsDomains = false
-                if notice == nil { Self.keep(filters) }
+                if notice == nil, let filters { Self.keep(filters) }
                 Self.setNativeDomains(fallback)
                 CraLog.note("native domain filters active: " + revision)
             }
@@ -510,7 +527,7 @@ extension BlockLists {
                     ChromiumFilterLists.noteDefaultProfileSynced(revision)
                     queue.async {
                         guard ChromiumFilterLists.isCurrent(revision) else { return }
-                        if notice == nil { Self.keep(filters) }
+                        if notice == nil, let filters { Self.keep(filters) }
                         if hasNetworkRules {
                             Self.setNativeDomains([])
                             Self.chromiumOwnsDomains = true

@@ -44,23 +44,42 @@ struct UBlockOriginTests {
         #expect(CrxPackage.extensionID(Array("PK\u{3}\u{4}".utf8)) == nil, "a zip isn't a package")
     }
 
-    /// While uBlock Origin is the ad blocker, Cra's own lists, My filters and built-in lists aren't handed to the engine,
-    /// so pages aren't filtered twice; the choices stay as they were for switching back.
-    @Test func craBlocksNothingWhileUBlockOriginDoes() {
-        var settings = AppSettings()
-        settings.customBlocklists = ["https://easylist.to/easylist/easylist.txt"]
-        settings.personalBlockFilters = "example.org##.ad"
-        #expect(settings.adBlocker == .cra)
-        #expect(settings.craBlocklists == settings.customBlocklists)
-        #expect(settings.craPersonalFilters == "example.org##.ad")
-        #expect(settings.craBundledSources == ["adaway", "anudeep"])
-        #expect(settings.craContentBlocking)
+    /// Which blocker a page gets, from the choice and its engine: uBlock Origin can't run in Safari's engine, so those
+    /// pages keep Cra's lists, and no page gets both.
+    @Test(arguments: [(AdBlocker.cra, PageEngine.chromium, AdBlocker.cra), (.cra, .webKit, .cra),
+                      (.uBlockOrigin, .chromium, .uBlockOrigin), (.uBlockOrigin, .webKit, .cra)])
+    func aPageGetsOneBlocker(choice: AdBlocker, engine: PageEngine, blocker: AdBlocker) {
+        #expect(choice.blocker(on: engine) == blocker)
+    }
 
+    /// The lists' own settings decide where Cra blocks: with every list off, Safari's engine gets nothing either.
+    @Test func crasListsStayOnInSafarisEngine() {
+        var settings = AppSettings()
+        #expect(settings.craBlocks(on: .chromium) && settings.craBlocks(on: .webKit))
         settings.adBlocker = .uBlockOrigin
-        #expect(settings.craBlocklists.isEmpty && settings.craPersonalFilters == nil && settings.craBundledSources.isEmpty)
-        #expect(!settings.craContentBlocking)
-        #expect(settings.customBlocklists == ["https://easylist.to/easylist/easylist.txt"], "kept for switching back")
+        #expect(!settings.craBlocks(on: .chromium) && settings.craBlocks(on: .webKit))
         #expect(settings.blocksAdsAndTrackers, "Cra's own switch keeps its choice")
+        settings.blocksAdsAndTrackers = false
+        #expect(!settings.craBlocks(on: .webKit))
+    }
+
+    /// The Web Store's old copy (cjpalhdl…), which no longer updates, is recognized beside the one from the releases.
+    @Test func theOldWebStoreCopyIsRecognized() {
+        #expect(UBlockOrigin.webStoreID == "cjpalhdlnbpafiamejdnhcphjbkeiagm")
+        #expect(UBlockOrigin.copies(current: [], old: []) == .none)
+        #expect(UBlockOrigin.copies(current: ["Default"], old: []) == .current)
+        #expect(UBlockOrigin.copies(current: [], old: ["Default"]) == .old)
+        #expect(UBlockOrigin.copies(current: ["Default"], old: ["Default", "Profile 1"]) == .both)
+        #expect(UBlockOrigin.copies(current: ["Default"], old: ["Profile 1"]) == .current, "no profile has two")
+    }
+
+    /// Never two copies on in a profile: the old one runs only where it is the only one, and Cra's choice turns both off.
+    @Test func onlyOneCopyRuns() {
+        let current = UBlockOrigin.extensionID, old = UBlockOrigin.webStoreID
+        #expect(UBlockOrigin.switches(for: .uBlockOrigin, hasCurrent: true, hasOld: true) == [current: true, old: false])
+        #expect(UBlockOrigin.switches(for: .uBlockOrigin, hasCurrent: false, hasOld: true) == [old: true])
+        #expect(UBlockOrigin.switches(for: .cra, hasCurrent: true, hasOld: true) == [current: false, old: false])
+        #expect(UBlockOrigin.switches(for: .uBlockOrigin, hasCurrent: false, hasOld: false).isEmpty)
     }
 
     /// settings.json from before the choice has no key: Cra's blocker, as before. The choice is saved and read back.
