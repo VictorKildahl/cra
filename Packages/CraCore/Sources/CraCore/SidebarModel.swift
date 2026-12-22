@@ -1390,6 +1390,12 @@ public struct AppSettings: Codable, Equatable {
     public func allowsAutoPictureInPicture(url: String) -> Bool {
         AppSettings.siteKey(for: url).flatMap { autoPictureInPictureSites[$0] } ?? autoPictureInPicture
     }
+    /// Whether the Site Control Center has the switch on this page: Arc's is only on https pages (#2320). A site with a
+    /// choice of its own has it on http too, since the switch is what takes that choice back.
+    public func showsAutoPictureInPicture(url: String) -> Bool {
+        guard let k = AppSettings.siteKey(for: url) else { return false }
+        return URL(string: url)?.scheme?.lowercased() == "https" || autoPictureInPictureSites[k] != nil
+    }
     /// The Site Control Center's switch: flips this site only. A site switched back to the setting
     /// for every site follows that setting again.
     public mutating func toggleAutoPictureInPicture(url: String) {

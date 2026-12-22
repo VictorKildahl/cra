@@ -290,9 +290,11 @@ final class SiteControlCenterView: NSView {
         let store = store, url = url
         var rowsSpec: [(String, String, String, Bool, () -> Void)] = [
             ("hammer.fill", L10n.tr("Developer Mode"), developer ? L10n.tr("On") : L10n.tr("Off"), developer, { store.settings.toggleDeveloperMode(url: url) }),
-            ("gearshape.fill", L10n.tr("Automatic Picture-In-Picture"), autoPiP ? L10n.tr("Allowed") : L10n.tr("Disabled"),
-             autoPiP, { store.settings.toggleAutoPictureInPicture(url: url) }),
         ]
+        if store.settings.showsAutoPictureInPicture(url: url) {
+            rowsSpec.append(("gearshape.fill", L10n.tr("Automatic Picture-In-Picture"), autoPiP ? L10n.tr("Allowed") : L10n.tr("Blocked"),
+                             autoPiP, { store.settings.toggleAutoPictureInPicture(url: url) }))
+        }
         // WebKit pages block with the same lists (WebKitContentBlocking), so the switch is on both engines. It pauses Cra's
         // lists, so it isn't there on a page uBlock Origin blocks: that has its own switch, behind its icon.
         if store.settings.adBlocker.blocker(on: engine) == .cra, let host = AppSettings.filterHost(url) {
@@ -1522,6 +1524,8 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         }
         rowsOf(root)
         CraLog.note("site controls settings: \(settings.joined(separator: "|"))")
+        // The same under the read's label, so a scenario can tell its reads apart (#2320).
+        CraLog.note("site controls rows \(label): \(settings.joined(separator: "|"))")
         // The Safari's Engine switch's help, its tooltip (#1203).
         var help = "none"
         func helpOf(_ v: NSView) {

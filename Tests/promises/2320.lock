@@ -26,6 +26,7 @@
 #2320  Packages/CraCore/Tests/CraCoreTests/ProfileMoveTests.swift::pagesThatStayInTheirProfileMoveUnasked  ee3a5c183e2e
 #2320  Packages/CraCore/Tests/CraCoreTests/ProfileMoveTests.swift::theWordsAreArcs  9f7ec4196fdc
 #2320  Packages/CraCore/Tests/CraCoreTests/ReopenClosedTabTests.swift::aClosedPeekKeepsItsHistory  5941cc4fbcbb
+#2320  Packages/CraCore/Tests/CraCoreTests/SidebarModelTests.swift::automaticPictureInPictureRowIsForSecurePages  e57fef6cba4a
 #2320  Packages/CraCore/Tests/CraCoreTests/SpaceDockTests.swift::aDraggedTabOpensASpaceInArcsWait  367bef96446c
 #2320  Tests/Scenarios/archive-filter-one-reason.scenario  96b4256dc944
 #2320  Tests/Scenarios/boost-menu-actions.scenario  cd19ce5393a3
@@ -34,6 +35,7 @@
 #2320  Tests/Scenarios/library-restore-follows-routes.scenario  becb86c9698b
 #2320  Tests/Scenarios/little-window-history.scenario  dfde31aa0b9f
 #2320  Tests/Scenarios/peek-reopen-keeps-history.scenario  b44ca049b434
+#2320  Tests/Scenarios/site-controls-pip-blocked.scenario  b32e5290fcc4
 #2320  Tests/Scenarios/space-emoji-search.scenario  f6b96ce74950
 #2320  Tests/Scenarios/space-emoji-skin-tones.scenario  8d945d13c57a
 #2320  Tests/Scenarios/split-address-bar-over-pane.scenario  4bcf033996e5
