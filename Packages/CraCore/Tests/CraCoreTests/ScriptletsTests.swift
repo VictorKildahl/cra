@@ -26,6 +26,22 @@ import Testing
         #expect(multi.call == ["set-constant", "ytInitialPlayerResponse.adPlacements", "undefined"])
     }
 
+    /// uBlock filters' Prime Video rules: the ad rides in the stream's manifest, and xml-prune takes its Period out. They
+    /// parse into calls scriptlets.js runs, the xpath's brackets and quotes kept whole, and no longer count as skipped.
+    @Test func primeVideoManifestRulesRun() throws {
+        let line = #"www.amazon.com,www.primevideo.com##+js(xml-prune, xpath(//*[name()="Period"][.//*[@value="Ad"]] | /*[name()="MPD"]/@mediaPresentationDuration | //*[name()="Period"]/@start), [value="Ad"], .mpd)"#
+        let rule = try #require(Scriptlets.parse(line))
+        #expect(rule.hosts == ["www.amazon.com", "www.primevideo.com"])
+        #expect(rule.call == ["xml-prune", #"xpath(//*[name()="Period"][.//*[@value="Ad"]] | /*[name()="MPD"]/@mediaPresentationDuration | //*[name()="Period"]/@start)"#,
+                              #"[value="Ad"]"#, ".mpd"])
+        #expect(Scriptlets.runs(rule.call, trusted: false))
+        // The interstitial rule quotes its xpath and leaves the check empty.
+        let quoted = try #require(Scriptlets.parse(#"www.primevideo.com##+js(xml-prune, 'xpath(//*[name()="Period"][.//*[name()="BaseURL" and contains(text(),"/interstitial/")]])', , .mpd)"#))
+        #expect(quoted.call == ["xml-prune", #"xpath(//*[name()="Period"][.//*[name()="BaseURL" and contains(text(),"/interstitial/")]])"#, "", ".mpd"])
+        #expect(Scriptlets.runs(quoted.call, trusted: false))
+        #expect(!Scriptlets.runs(["xml-prune"], trusted: false))
+    }
+
     /// uBlock filters' Outlook.com rule (#1549): an argument that starts with a quote but doesn't end with its pair is
     /// plain text, quotes and all, as in uBlock Origin; only quotes around the whole argument go.
     @Test(.bug("https://github.com/crabrowser/cra/issues/1549"))
