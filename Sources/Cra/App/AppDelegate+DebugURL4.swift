@@ -166,6 +166,14 @@ extension AppDelegate {
             CraLog.note("command bar key \(ctrl ? "ctrl-" : "")\(letter): responder=\(panel.firstResponder.map { String(describing: type(of: $0)) } ?? "none")")
             return true
         }
+        // crashedPage=<label> (#2360): what the shown tab's crashed card says and where it is, "none" without one.
+        // &reload=1 presses its link. &ended=killed&code=15 first shows the card as the engine's callback does.
+        if let label = dict["crashedPage"] {
+            guard let browser = main.currentBrowser else { CraLog.note("crashed page \(label): no page"); return true }
+            if let ended = dict["ended"] { CrashedPageView.update(browser, ended: ended, code: Int(dict["code"] ?? "") ?? 0) }
+            CraLog.note("crashed page \(label): \(CrashedPageView.shown(on: browser)?.debugReadout(pressReload: dict["reload"] == "1") ?? "none")")
+            return true
+        }
         // commandBarReturn=<label>: Return in the browser window's open bar, on the selected row (#667).
         if let label = dict["commandBarReturn"] {
             CraLog.note("command bar return \(label): \(main.commandBar.isOpen ? "pressed" : "no bar")")
@@ -561,6 +569,20 @@ extension AppDelegate {
             CraLog.note("row look \(label): \(tabs) newTab gap=\(newTab) toggle \(t)")
             return true
         }
+        // labelPixels=<label>[&scale=<n>] (#2374): "label pixels <label>: <off>/<all>[ <first off>]", the names showing in the
+        // main window and how many sit between a 1x screen's pixels. scale has them settle as macOS 15 needs it there (off: as
+        // this Mac draws them) and stays until the next.
+        if let label = dict["labelPixels"] {
+            SidebarLabel.debugScale = dict["scale"].flatMap(Double.init).map { CGFloat($0) }
+            func labels(in v: NSView?) -> [SidebarLabel] {
+                guard let v, !v.isHidden else { return [] }
+                return ((v as? SidebarLabel).map { [$0] } ?? []) + v.subviews.flatMap { labels(in: $0) }
+            }
+            let all = labels(in: main.window?.contentView).filter { !$0.stringValue.isEmpty && $0.frame.height > 0 }
+            all.forEach { $0.viewDidChangeBackingProperties() }
+            let off = all.filter { let y = $0.convert($0.bounds, to: nil).minY; return abs(y - y.rounded()) > 0.01 }
+            CraLog.note("label pixels \(label): \(off.count)/\(all.count)" + (off.first.map { " \($0.stringValue)" } ?? ""))
+        }
         // rowTops=<label>[&scale=<n>] (#2206): "row tops <label>: <title>=<pt>|… newTab=<pt>", how far down its row each
         // tab row's name starts in the window's sidebar, top to bottom, and "New Tab"'s. scale lays the rows out for a
         // screen of that scale first (1: a 1x screen's, on this one) and stays until the next.
@@ -779,6 +801,13 @@ extension AppDelegate {
         if let steps = dict["pipPinch"] { PictureInPictureChrome.shared.debugPinch(steps.split(separator: ",").compactMap { Double($0) }.map { CGFloat($0) }); return true }
         // peekBounce=<label>: the next Peek logs how far past its place its card goes as it opens, and where it rests (#2363).
         if let label = dict["peekBounce"] { PeekTransition.bounceLabel = label }
+        // peekMotion=<label>|off: each Peek logs how it opens and closes (PeekTransition.motionLabel).
+        if let label = dict["peekMotion"] { PeekTransition.motionLabel = label == "off" ? nil : label; return true }
+        // peekHover=<label>[&hold=1]: the fills under the pointer on the newest Peek's own bar (PeekBarView.debugHover).
+        if let label = dict["peekHover"] {
+            CraLog.note("peek hover \(label): " + (littleWindows.last?.shell.debugPeekBar?.debugHover(hold: dict["hold"] == "1") ?? "no bar"))
+            return true
+        }
         // peekShown=<label>: the page behind a Peek in each window, faded and drawn back or whole (PR #221).
         if let label = dict["peekShown"] {
             for m in mainWindows { NSLog("Cra peek shown %@: %@", label, m.peekBackdropShown()) }
@@ -845,16 +874,19 @@ extension AppDelegate {
             CraLog.note("peek close \(label): \(peek.peekCloseReadout())")
             return true
         }
-        // peekSwipe=<label>&fingers=right|left[&points=n][&begin=0][&lift=0]: two fingers across the page around the
-        // front window's Peek, `n` points (default 100) in 10 pt steps, touching down first and letting go at the end
-        // unless told not to; then the swipe's readout (#944). peekSwipeLook=<label>: the readout alone.
+        // peekSwipe=<label>&fingers=right|left[&points=n][&begin=0][&lift=0][&speed=pt/s][&rest=s]: two fingers across
+        // the page around the front window's Peek, `n` points (default 100) in 10 pt steps at `speed` (default 600 pt/s),
+        // touching down first and letting go `rest` seconds after the last step (default 0) unless told not to; then the
+        // swipe's readout (#944, #1826). peekSwipeLook=<label>: the readout alone.
         if let label = dict["peekSwipe"] ?? dict["peekSwipeLook"] {
             guard let peek = littleWindows.first(where: { $0.isPeek && !$0.isParked && $0.peekParent === main }) else {
                 CraLog.note("peek swipe \(label): no Peek"); return true
             }
             if dict["peekSwipe"] != nil {
                 peek.debugSwipe(label, fingersRight: dict["fingers"] != "left", points: dict["points"].flatMap(Double.init).map { CGFloat($0) } ?? 100,
-                                begin: dict["begin"] != "0", lift: dict["lift"] != "0")
+                                begin: dict["begin"] != "0", lift: dict["lift"] != "0",
+                                speed: dict["speed"].flatMap(Double.init).map { CGFloat($0) } ?? 600,
+                                rest: dict["rest"].flatMap(Double.init) ?? 0)
             } else {
                 CraLog.note("peek swipe \(label): \(peek.swipeReadout())")
             }

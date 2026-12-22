@@ -1,0 +1,22 @@
+# Library ▸ Media shows a picture saved or exported while it is open, as Arc's does (its FileMonitor), without leaving the
+# page and coming back (X DM, 22 Dec 2026). On the Desktop of the run's
+# throwaway home, since a file in Downloads reloaded the page already, by the picture the downloads list draws for it.
+home
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"mediaLibraryEnabled":true,"mediaFolders":["desktop"]}
+cra://debug?downloadsFolderFile=first.png&in=desktop
+cra://action/viewMedia
+until-log cra://debug?mediaFiles=opened media files opened: first\.png$
+wait 1
+cra://debug?downloadsFolderFile=export.png&in=desktop
+until-log cra://debug?mediaFiles=exported media files exported: export\.png \| first\.png$
+# Not a picture: Media stays as it is.
+cra://debug?downloadsFolderFile=notes.txt&in=desktop
+cra://debug?downloadsFolderFile=-first.png&in=desktop
+until-log cra://debug?mediaFiles=deleted media files deleted: export\.png$
+reject-log media files .*notes
+# Off the page and back.
+cra://action/viewDownloads
+cra://debug?downloadsFolderFile=later.png&in=desktop
+wait 0.5
+cra://action/viewMedia
+until-log cra://debug?mediaFiles=back media files back: later\.png \| export\.png$

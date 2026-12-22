@@ -1,0 +1,380 @@
+Cra: the page a link leaves lends the next one its picture until that page has
+drawn (GitHub #2332). Chromium hides the old page's view as the new one takes
+over and has the new view show the old compositor's CAContext meanwhile
+(TakeFallbackContentFrom). In Chrome's windows both pages draw through the
+window's compositor. Cra's pages each have their own, and
+cra-page-compositor.patch had a page draw an empty one-pixel frame the moment
+it was hidden: that emptied the CAContext the next page was showing, so its
+bare background showed for a frame on about one link in five. The old page's
+compositor now stops where it is and is emptied a second later; one whose page
+is closed instead of kept (no back/forward cache) lives that second too, and a
+page left before it drew passes on the picture it borrowed. A page back from
+the back/forward cache needs no fallback surface, so Chromium gives it no
+picture, but its own compositor has been emptied: it borrows one as well,
+unless it was left so recently that it still has its own.
+
+diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
+index 0666c02..d325d47 100644
+--- a/content/browser/BUILD.gn
++++ b/content/browser/BUILD.gn
+@@ -2747,6 +2747,7 @@ source_set("browser") {
+       "renderer_host/browser_compositor_view_mac.h",
+       "renderer_host/browser_compositor_view_mac.mm",
+       "renderer_host/clipboard_host_impl_mac.mm",
++      "renderer_host/cra_page_picture.h",
+       "renderer_host/input/fling_scheduler_mac.h",
+       "renderer_host/input/fling_scheduler_mac.mm",
+       "renderer_host/input/mouse_wheel_rails_filter_mac.cc",
+diff --git a/content/browser/renderer_host/browser_compositor_view_mac.h b/content/browser/renderer_host/browser_compositor_view_mac.h
+index a446a3b..eed1026 100644
+--- a/content/browser/renderer_host/browser_compositor_view_mac.h
++++ b/content/browser/renderer_host/browser_compositor_view_mac.h
+@@ -6,6 +6,7 @@
+ #define CONTENT_BROWSER_RENDERER_HOST_BROWSER_COMPOSITOR_VIEW_MAC_H_
+ 
+ #include <memory>
++#include <optional>
+ 
+ #include "base/memory/raw_ptr.h"
+ #include "base/time/time.h"
+@@ -72,6 +73,14 @@ class CONTENT_EXPORT BrowserCompositorMac : public DelegatedFrameHostClient,
+   // no valid frame is available.
+   const gfx::CALayerParams* GetLastCALayerParams() const;
+ 
++  // Cra: |other|, the page a navigation leaves, lends this page its picture
++  // (its CAContext) until this page's own compositor draws. Returns the
++  // picture, or nullptr if |other| has none.
++  const gfx::CALayerParams* BorrowPictureFrom(BrowserCompositorMac* other);
++
++  // Cra: whether this page, hidden a moment ago, still has its last picture.
++  bool KeepsPicture() const;
++
+   void SetBackgroundColor(SkColor background_color);
+   void TakeFallbackContentFrom(BrowserCompositorMac* other);
+ 
+@@ -175,8 +184,10 @@ class CONTENT_EXPORT BrowserCompositorMac : public DelegatedFrameHostClient,
+   State state_ = HasNoCompositor;
+   void UpdateState();
+   void TransitionToState(State new_state);
++  // Cra: has a kept compositor draw its one-pixel frame.
++  void EmptyHiddenCompositor(uint64_t hide);
+   // Cra: stops a kept compositor once it has drawn its one-pixel frame.
+-  void StopHiddenCompositor();
++  void StopHiddenCompositor(uint64_t hide);
+   // Cra: lets a kept compositor go once its page has been hidden a while.
+   void DropHiddenCompositor(uint64_t hide);
+ 
+@@ -195,6 +206,13 @@ class CONTENT_EXPORT BrowserCompositorMac : public DelegatedFrameHostClient,
+   bool own_compositor_hidden_ = false;
+   // Cra: counts the hides, so a drop meant for an earlier one is skipped.
+   uint64_t own_compositor_hides_ = 0;
++  // Cra: |recyclable_compositor_| drew its one-pixel frame after the hide.
++  bool own_compositor_emptied_ = false;
++  // Cra: the next page shows |recyclable_compositor_|'s picture.
++  bool picture_lent_ = false;
++  // Cra: the picture this page borrowed, to pass on if it is left before it
++  // has drawn one of its own.
++  std::optional<gfx::CALayerParams> borrowed_picture_;
+ 
+   std::unique_ptr<DelegatedFrameHost> delegated_frame_host_;
+   std::unique_ptr<ui::LayerSurface> root_layer_;
+diff --git a/content/browser/renderer_host/browser_compositor_view_mac.mm b/content/browser/renderer_host/browser_compositor_view_mac.mm
+index 1f0ef1f..ee02898 100644
+--- a/content/browser/renderer_host/browser_compositor_view_mac.mm
++++ b/content/browser/renderer_host/browser_compositor_view_mac.mm
+@@ -42,6 +42,26 @@ std::set<BrowserCompositorMac*>& GetBrowserCompositors() {
+   return *instance.get();
+ }
+ 
++// Cra: how long a page that was left keeps its last picture. The next page
++// shows it until its own compositor has drawn, a few display refreshes later.
++constexpr base::TimeDelta kKeepPicture = base::Seconds(1);
++
++// Cra: the compositors of pages closed while the next page showed their
++// picture, oldest first. Each goes after kKeepPicture.
++base::circular_deque<std::unique_ptr<ui::RecyclableCompositorMac>>&
++GetLentCompositors() {
++  static base::NoDestructor<
++      base::circular_deque<std::unique_ptr<ui::RecyclableCompositorMac>>>
++      instance;
++  return *instance.get();
++}
++
++void DropOldestLentCompositor() {
++  if (!GetLentCompositors().empty()) {
++    GetLentCompositors().pop_front();
++  }
++}
++
+ }  // namespace
+ 
+ ////////////////////////////////////////////////////////////////////////////////
+@@ -101,6 +121,26 @@ const gfx::CALayerParams* BrowserCompositorMac::GetLastCALayerParams() const {
+   return recyclable_compositor_->widget()->GetCALayerParams();
+ }
+ 
++const gfx::CALayerParams* BrowserCompositorMac::BorrowPictureFrom(
++    BrowserCompositorMac* other) {
++  const gfx::CALayerParams* picture = other->GetLastCALayerParams();
++  if (picture) {
++    other->picture_lent_ = true;
++  } else if (other->borrowed_picture_) {
++    // |other| was left before it drew: pass on the picture it still shows.
++    picture = &*other->borrowed_picture_;
++  } else {
++    return nullptr;
++  }
++  borrowed_picture_ = picture->CloneWithoutFence();
++  return &*borrowed_picture_;
++}
++
++bool BrowserCompositorMac::KeepsPicture() const {
++  return state_ == HasOwnCompositor && own_compositor_hidden_ &&
++         !own_compositor_emptied_;
++}
++
+ viz::FrameSinkId BrowserCompositorMac::GetRootFrameSinkId() {
+   if (parent_ui_layer_)
+     return parent_ui_layer_->GetCompositor()->frame_sink_id();
+@@ -224,6 +264,8 @@ void BrowserCompositorMac::UpdateState() {
+     // Cra: a page shown again draws with the compositor it kept while hidden.
+     if (state_ == HasOwnCompositor && own_compositor_hidden_) {
+       own_compositor_hidden_ = false;
++      picture_lent_ = false;
++      recyclable_compositor_->Unsuspend();
+       ui::Compositor* compositor = recyclable_compositor_->compositor();
+       display::ScreenInfo current = client_->GetCurrentScreenInfo();
+       recyclable_compositor_->UpdateSurface(
+@@ -232,6 +274,8 @@ void BrowserCompositorMac::UpdateState() {
+           current.display_frequency);
+       compositor->SetRootLayer(root_layer_.get());
+       compositor->SetVisible(true);
++      // Its view may show a borrowed picture: always draw one of its own.
++      compositor->ScheduleFullRedraw();
+       delegated_frame_host_->AttachToCompositor(compositor);
+       delegated_frame_host_->WasShown(GetRendererLocalSurfaceId(),
+                                       dfh_size_dip_,
+@@ -248,26 +292,23 @@ void BrowserCompositorMac::UpdateState() {
+   // switch. It keeps the compositor with the page detached from it, as from
+   // a dropped one, and draws one frame of a pixel before it stops drawing: a
+   // compositor keeps the buffers of the last frame it drew, 11 MB a hidden
+-  // page at full size.
++  // page at full size. That frame waits kKeepPicture: the page may be one a
++  // link leaves, and the next page shows this compositor's picture until its
++  // own has drawn (TakeFallbackContentFrom). Drawn at once, it left the next
++  // page on its bare background for a frame or more (GitHub #2332).
+   if (state_ == HasOwnCompositor) {
+     if (!own_compositor_hidden_) {
+       own_compositor_hidden_ = true;
+       ++own_compositor_hides_;
+       delegated_frame_host_->DetachFromCompositor();
+       delegated_frame_host_->WasHidden(DelegatedFrameHost::HiddenCause::kOther);
+-      ui::Compositor* compositor = recyclable_compositor_->compositor();
+-      compositor->SetRootLayer(nullptr);
+-      display::ScreenInfo current = client_->GetCurrentScreenInfo();
+-      recyclable_compositor_->UpdateSurface(
+-          gfx::Size(1, 1), current.device_scale_factor,
+-          current.display_color_spaces, current.display_id,
+-          current.display_frequency);
+-      compositor->ScheduleFullRedraw();
++      own_compositor_emptied_ = false;
++      recyclable_compositor_->Suspend();
+       GetUIThreadTaskRunner({})->PostDelayedTask(
+           FROM_HERE,
+-          base::BindOnce(&BrowserCompositorMac::StopHiddenCompositor,
+-                         weak_factory_.GetWeakPtr()),
+-          base::Milliseconds(200));
++          base::BindOnce(&BrowserCompositorMac::EmptyHiddenCompositor,
++                         weak_factory_.GetWeakPtr(), own_compositor_hides_),
++          kKeepPicture);
+     }
+     return;
+   }
+@@ -276,8 +317,32 @@ void BrowserCompositorMac::UpdateState() {
+   TransitionToState(HasNoCompositor);
+ }
+ 
+-void BrowserCompositorMac::StopHiddenCompositor() {
+-  if (state_ == HasOwnCompositor && own_compositor_hidden_) {
++void BrowserCompositorMac::EmptyHiddenCompositor(uint64_t hide) {
++  if (state_ != HasOwnCompositor || !own_compositor_hidden_ ||
++      hide != own_compositor_hides_) {
++    return;
++  }
++  own_compositor_emptied_ = true;
++  picture_lent_ = false;
++  ui::Compositor* compositor = recyclable_compositor_->compositor();
++  compositor->SetRootLayer(nullptr);
++  display::ScreenInfo current = client_->GetCurrentScreenInfo();
++  recyclable_compositor_->UpdateSurface(
++      gfx::Size(1, 1), current.device_scale_factor,
++      current.display_color_spaces, current.display_id,
++      current.display_frequency);
++  recyclable_compositor_->Unsuspend();
++  compositor->ScheduleFullRedraw();
++  GetUIThreadTaskRunner({})->PostDelayedTask(
++      FROM_HERE,
++      base::BindOnce(&BrowserCompositorMac::StopHiddenCompositor,
++                     weak_factory_.GetWeakPtr(), hide),
++      base::Milliseconds(200));
++}
++
++void BrowserCompositorMac::StopHiddenCompositor(uint64_t hide) {
++  if (state_ == HasOwnCompositor && own_compositor_hidden_ &&
++      hide == own_compositor_hides_) {
+     recyclable_compositor_->compositor()->SetVisible(false);
+     // Cra: the kept compositor holds the buffers of the last frame it drew,
+     // and on Chromium 159 the one-pixel frame no longer replaces them: every
+@@ -287,7 +352,7 @@ void BrowserCompositorMac::StopHiddenCompositor() {
+     GetUIThreadTaskRunner({})->PostDelayedTask(
+         FROM_HERE,
+         base::BindOnce(&BrowserCompositorMac::DropHiddenCompositor,
+-                       weak_factory_.GetWeakPtr(), own_compositor_hides_),
++                       weak_factory_.GetWeakPtr(), hide),
+         base::Seconds(30));
+   }
+ }
+@@ -322,7 +387,18 @@ void BrowserCompositorMac::TransitionToState(State new_state) {
+   if (state_ == HasOwnCompositor) {
+     own_compositor_hidden_ = false;
+     recyclable_compositor_->widget()->ResetNSView();
++    // Cra: a page closed as it is left (one the back/forward cache can't
++    // keep) would take the picture the next page shows with it (#2332).
++    if (picture_lent_) {
++      recyclable_compositor_->Suspend();
++    }
+     recyclable_compositor_->compositor()->SetRootLayer(nullptr);
++    if (picture_lent_) {
++      picture_lent_ = false;
++      GetLentCompositors().push_back(std::move(recyclable_compositor_));
++      GetUIThreadTaskRunner({})->PostDelayedTask(
++          FROM_HERE, base::BindOnce(&DropOldestLentCompositor), kKeepPicture);
++    }
+     recyclable_compositor_.reset();
+   }
+ 
+@@ -373,6 +449,7 @@ void BrowserCompositorMac::DisableRecyclingForShutdown() {
+     BrowserCompositorMac* browser_compositor = *GetBrowserCompositors().begin();
+     browser_compositor->client_->DestroyCompositorForShutdown();
+   }
++  GetLentCompositors().clear();
+ }
+ 
+ void BrowserCompositorMac::TakeFallbackContentFrom(
+diff --git a/content/browser/renderer_host/cra_page_picture.h b/content/browser/renderer_host/cra_page_picture.h
+new file mode 100644
+index 0000000..6791ac2
+--- /dev/null
++++ b/content/browser/renderer_host/cra_page_picture.h
+@@ -0,0 +1,20 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CONTENT_BROWSER_RENDERER_HOST_CRA_PAGE_PICTURE_H_
++#define CONTENT_BROWSER_RENDERER_HOST_CRA_PAGE_PICTURE_H_
++
++namespace content {
++
++class RenderWidgetHostViewBase;
++
++// Cra: |view| shows the picture |left| shows, until its own compositor draws.
++// For a page that needs no fallback surface (RenderFrameHostManager calls this
++// from C++, where RenderWidgetHostViewMac can't be included).
++void CraShowPictureOf(RenderWidgetHostViewBase* view,
++                      RenderWidgetHostViewBase* left);
++
++}  // namespace content
++
++#endif  // CONTENT_BROWSER_RENDERER_HOST_CRA_PAGE_PICTURE_H_
+diff --git a/content/browser/renderer_host/render_frame_host_manager.cc b/content/browser/renderer_host/render_frame_host_manager.cc
+index a0e3d3c..7497042 100644
+--- a/content/browser/renderer_host/render_frame_host_manager.cc
++++ b/content/browser/renderer_host/render_frame_host_manager.cc
+@@ -101,6 +101,7 @@
+ #include "url/gurl_debug.h"
+ 
+ #if BUILDFLAG(IS_MAC)
++#include "content/browser/renderer_host/cra_page_picture.h"
+ #include "ui/gfx/mac/scoped_cocoa_disable_screen_updates.h"
+ #endif  // BUILDFLAG(IS_MAC)
+ 
+@@ -5583,6 +5584,17 @@ void RenderFrameHostManager::CommitPending(
+   if (should_take_fallback_content) {
+     new_view->TakeFallbackContentFrom(old_view);
+   }
++#if BUILDFLAG(IS_MAC)
++  else if (prev_state ==
++               RenderFrameHostLifecycleStateImpl::kInBackForwardCache &&
++           is_main_frame && old_view && old_view != new_view &&
++           !frame_tree_node_->frame_tree().IsHidden()) {
++    // Cra: a page back from the back/forward cache has its frame already, but
++    // its own compositor still has to draw it (#2332).
++    CraShowPictureOf(new_view,
++                     static_cast<RenderWidgetHostViewBase*>(old_view));
++  }
++#endif
+ 
+   // The RenderViewHost keeps track of the main RenderFrameHost routing id.
+   // If this is committing a main frame navigation, update it and set the
+diff --git a/content/browser/renderer_host/render_widget_host_view_mac.h b/content/browser/renderer_host/render_widget_host_view_mac.h
+index 70fef17..9ad6c2a 100644
+--- a/content/browser/renderer_host/render_widget_host_view_mac.h
++++ b/content/browser/renderer_host/render_widget_host_view_mac.h
+@@ -150,6 +150,8 @@ class CONTENT_EXPORT RenderWidgetHostViewMac
+       std::optional<uint32_t> deadline_in_frames) override;
+   std::optional<uint32_t> GetForceSpecifiedDeadlineForTesting() override;
+   void TakeFallbackContentFrom(RenderWidgetHostView* view) override;
++  // Cra: cra_page_picture.h.
++  void CraShowPictureOf(RenderWidgetHostViewMac* left);
+   bool IsHTMLFormPopup() const override;
+   uint64_t GetNSViewId() const override;
+   void SetShouldUseDefaultDeadlineOnResize(bool enable) override;
+diff --git a/content/browser/renderer_host/render_widget_host_view_mac.mm b/content/browser/renderer_host/render_widget_host_view_mac.mm
+index fb7fdc2..135dc17 100644
+--- a/content/browser/renderer_host/render_widget_host_view_mac.mm
++++ b/content/browser/renderer_host/render_widget_host_view_mac.mm
+@@ -4,6 +4,8 @@
+ 
+ #include "content/browser/renderer_host/render_widget_host_view_mac.h"
+ 
++#include "content/browser/renderer_host/cra_page_picture.h"
++
+ #import <Carbon/Carbon.h>
+ 
+ #include <limits>
+@@ -1276,13 +1278,33 @@ void RenderWidgetHostViewMac::TakeFallbackContentFrom(
+   // Make the NSView for |this| display the same content as is being displayed
+   // in the NSView for |view_mac|.
+   const gfx::CALayerParams* ca_layer_params =
+-      view_mac->browser_compositor_->GetLastCALayerParams();
++      browser_compositor_->BorrowPictureFrom(view_mac->browser_compositor_.get());
+   if (ca_layer_params)
+     ns_view_->SetCALayerParams(ca_layer_params->CloneWithoutFence());
+   browser_compositor_->TakeFallbackContentFrom(
+       view_mac->browser_compositor_.get());
+ }
+ 
++void RenderWidgetHostViewMac::CraShowPictureOf(RenderWidgetHostViewMac* left) {
++  if (browser_compositor_->KeepsPicture()) {
++    return;
++  }
++  const gfx::CALayerParams* picture =
++      browser_compositor_->BorrowPictureFrom(left->browser_compositor_.get());
++  if (picture) {
++    ns_view_->SetCALayerParams(picture->CloneWithoutFence());
++  }
++}
++
++void CraShowPictureOf(RenderWidgetHostViewBase* view,
++                      RenderWidgetHostViewBase* left) {
++  if (!view->IsRenderWidgetHostViewChildFrame() &&
++      !left->IsRenderWidgetHostViewChildFrame()) {
++    static_cast<RenderWidgetHostViewMac*>(view)->CraShowPictureOf(
++        static_cast<RenderWidgetHostViewMac*>(left));
++  }
++}
++
+ bool RenderWidgetHostViewMac::IsHTMLFormPopup() const {
+   return !!popup_parent_host_view_;
+ }

@@ -45,6 +45,12 @@ public enum L10n {
         catalog.lookup(english)
     }
 
+    /// Text whose English is one word with two meanings ("Open", a button and a state), under a key of its own:
+    /// `L10n.lookup(L10n.key("Open state"), english: "Open")` shows `Open` until a language translates `Open state`.
+    public static func lookup(_ key: String, english: String) -> String {
+        catalog.lookup(key, english: english)
+    }
+
     /// Marks `english` as text a table holds and the app shows through `lookup`: returns it unchanged, in English,
     /// and `scripts/l10n.py` collects it as a key.
     @inline(__always)

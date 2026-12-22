@@ -35,8 +35,8 @@ extension AppDelegate {
             CraLog.note("active window \(label): w\(mainWindows.firstIndex { $0.windowID == store.activeWindowID }.map(String.init) ?? "-")")
             return true
         }
-        // elsewhereCard=<label> (Discord, Abid): each browser window's "Open in another window" cards, "elsewhere card <label>:
-        // w0 cards=n=one | w1 cards=-". `&here=<n>` first presses Show Here in window n, as a click on the button does.
+        // elsewhereCard=<label> (#2290): each browser window's pages with a card over the dimmed page, "elsewhere card <label>:
+        // w0 cards=- | w1 cards=-". `&here=<n>` first brings window n's pages back to it, as a click in that window does.
         if let label = dict["elsewhereCard"] {
             if let n = dict["here"].flatMap(Int.init), mainWindows.indices.contains(n) { mainWindows[n].showPageHere() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
@@ -81,6 +81,11 @@ extension AppDelegate {
         }
         // closeSleptPages=1: the slept-page budget's pass now, not at the next minute (#616).
         if dict["closeSleptPages"] != nil { for w in mainWindows { w.browsers.closeSleptPages() }; return true }
+        // windowsHeld=<label>: browser windows and Little Windows in memory, beside those open (ObserverBag.alive).
+        if let label = dict["windowsHeld"] {
+            CraLog.note("windows held \(label): \(ObserverBag.alive) in memory, \(mainWindows.count + littleWindows.count) open")
+            return true
+        }
         // What waking the Mac does (#275), without sleeping it: the cards re-read, one pass.
         if dict["sleep"] != nil { systemWillSleep(); return true }
         if dict["wake"] != nil { systemDidWake(); return true }
@@ -100,8 +105,8 @@ extension AppDelegate {
             return true
         }
         // downloadsFolderFile=<name>: a file (a folder for a name ending in "/") in a test run's Downloads folder, as another
-        // app leaves one; =-<name> deletes it (#1747). downloadsHide=<name>: Hide from Cra on the hover list's row of that name.
-        if let name = dict["downloadsFolderFile"] { DownloadsFolderWatcher.writeTestFile(named: name); return true }
+        // app leaves one; =-<name> deletes it (#1747); &in=desktop: on the Desktop of its throwaway home (`home`). downloadsHide=<name>: Hide from Cra on the hover list's row of that name.
+        if let name = dict["downloadsFolderFile"] { DownloadsFolderWatcher.writeTestFile(named: name, onDesktop: dict["in"] == "desktop"); return true }
         if let name = dict["downloadsHide"] {
             guard let row = DownloadHistory.shared.recent().first(where: { $0.name == name }) else {
                 CraLog.note("downloads hide \(name): no such row"); return true
@@ -341,6 +346,27 @@ extension AppDelegate {
             CraLog.note("block ads and trackers: \(v == "on" ? "on" : "off")")
             return true
         }
+        // adBlocker=cra|uBlockOrigin: Settings ▸ Privacy ▸ Ad blocker, as its picker sets it.
+        if let choice = dict["adBlocker"].flatMap(AdBlocker.init(rawValue:)) {
+            store.settings.adBlocker = choice
+            CraLog.note("ad blocker: \(choice.rawValue)")
+            return true
+        }
+        // uBlockOrigin=<label>: what the Privacy pane's uBlock Origin row shows ("ublock origin <label>: …"); run=install,
+        // =replace and =removeOld press its Install…, Replace… and Remove Old Copy.
+        if let label = dict["uBlockOrigin"] {
+            let install = UBlockOriginInstall.shared
+            switch dict["run"] {
+            case "install": install.install(using: { [weak self] in self?.installCrx($0) })
+            case "replace": install.replaceOldCopy(using: { [weak self] in self?.installCrx($0) })
+            case "removeOld": install.removeOldCopy(from: install.profilesWithBoth)
+            default: break
+            }
+            CraLog.note("ublock origin \(label): installed=\(install.installed?.version ?? "-") copies=\(install.copies) phase=\(install.phase) "
+                        + "adBlocker=\(store.settings.adBlocker.rawValue) craBlocking=\(store.settings.craBlocks(on: .chromium) ? 1 : 0) "
+                        + "safariEngine=\(store.settings.craBlocks(on: .webKit) ? 1 : 0)")
+            return true
+        }
         // personalFilters=<text, \n between lines>|none: Settings ▸ Privacy ▸ Advanced… ▸ My filters, saved and in use.
         if let v = dict["personalFilters"] {
             store.settings.personalBlockFilters = v == "none" ? nil : v.replacingOccurrences(of: "\\n", with: "\n")
@@ -388,6 +414,11 @@ extension AppDelegate {
             if v == "check" { u.checkInstalledBundle(); return true }
             if v == "click" { if let n = u.notice { u.act(on: n) } else { CraLog.note("update notice click: none") }; return true }
             // =hover: whether the banner's ✕ shows with the pointer away and over it; =close also clicks it (#2002).
+            // =motion: what moved as the banner came in and moves in it now: "path,transform.scale,…", or "none".
+            if v == "motion" {
+                CraLog.note("update banner motion: " + ((main.shell.sidebarHost as? SidebarView)?.debugUpdateBannerMotion ?? "no sidebar"))
+                return true
+            }
             if v == "hover" || v == "close" {
                 let line = (main.shell.sidebarHost as? SidebarView)?.debugUpdateBannerClose(press: v == "close") ?? "no sidebar"
                 CraLog.note("update banner \(v): \(line)")
@@ -397,14 +428,16 @@ extension AppDelegate {
             return true
         }
         // switcher=held: open as from ⌃Tab with ⌃ held, so keys go to it and letting go switches (#696);
-        // switcher=state logs the selected card.
+        // hold=command: with ⌘ instead, as Next Recent Tab set to ⌘D is (#2366). switcher=state logs the selected card.
+        // switcherEscapeDown=1|0: Esc down or up as the keyboard's state has it, with no key press coming to Cra (#2366).
         // switcherKeysHeld=control: the next ⌃Tab finds ⌃ held, as a hand on it does, until the switcher closes (#1759).
         if let held = dict["switcherKeysHeld"] { TabSwitcher.debugKeysHeld = held == "control" ? .control : nil; return true }
+        if let v = dict["switcherEscapeDown"] { TabSwitcher.debugEscapeDown = v == "1"; return true }
         if dict["switcher"] == "state" { main.debugTabSwitcherState(); return true }
         // window=<n> (oldest first, #1910): that browser window's switcher instead of the front one's.
         if let mode = dict["switcher"] {
             let target = dict["window"] != nil ? debugWindow(dict) : main!
-            target.debugTabSwitcher(action: mode == "all" ? "recentTabAllSpaces" : "recentTab", held: mode == "held" ? .control : [])
+            target.debugTabSwitcher(action: mode == "all" ? "recentTabAllSpaces" : "recentTab", held: mode != "held" ? [] : dict["hold"] == "command" ? .command : .control)
             return true
         }
         // modifierFlags=<bits>: keys held or let go, a flagsChanged event through the app's queue.
@@ -654,6 +687,12 @@ extension AppDelegate {
             CraLog.note("pasteboard image \(label): \(size ?? "none")")
             return true
         }
+        // pasteboardItems=<label>: "pasteboard items <label>: 1 files=a.png", how many things a paste gets, and the files.
+        if let label = dict["pasteboardItems"], ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil {
+            let files = Self.pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+            CraLog.note("pasteboard items \(label): \(Self.pasteboard.pasteboardItems?.count ?? 0) files=\(files.map(\.lastPathComponent).joined(separator: ","))")
+            return true
+        }
         // chromeToast=<label>: "Cra chrome toast <label>: none" or "showing <ToastId>", Chrome's own toast over a
         // page (its "Image copied" pill, which Cra keeps off as Arc does, #2058).
         if let label = dict["chromeToast"] {
@@ -861,6 +900,18 @@ extension AppDelegate {
             at(0) { post(.mouseMoved, page) }
             at(0.1) { post(.leftMouseDown, page) }
             at(0.05) { post(.leftMouseUp, page) }
+            // Sample the whole gap, including motion after AppKit's initial cursor update.
+            if dict["sweep"] == "1" {
+                let width = Int(handle.bounds.width)
+                for x in 0..<width {
+                    let point = CGPoint(x: mid.x - CGFloat(width) / 2 + CGFloat(x), y: mid.y)
+                    at(0.02) { post(.mouseMoved, point) }
+                    at(0.08) { seen.append(cursor()) }
+                }
+                at(0.05) { CraLog.note("divider sweep \(label): \(seen.filter { $0 == "resize" }.count)/\(width)") }
+                for (when, run) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + when, execute: run) }
+                return true
+            }
             // Onto the divider from the page, as a hand moves.
             for dx in stride(from: -160.0, through: 0, by: 20) { at(0.03) { post(.mouseMoved, CGPoint(x: mid.x + dx, y: mid.y)) } }
             at(0.4) { seen.append("hover=\(cursor())") }
@@ -1086,10 +1137,9 @@ extension AppDelegate {
         if let c = dict["combine"], let content = main.window?.contentView {
             let tabs = store.children(of: store.focusedSpace.todayContainerID).filter { $0.tab != nil }
             guard tabs.count > 1 else { return true }
-            let kind = CombineDropPreview.Kind.split(leading: c == "leading")
             let pal = store.focusedSpace.theme.palette
-            let v = CombineDropPreview(kind: kind, target: tabs[0], dragged: tabs[1], depth: 0, palette: pal, favicons: favicons)
-            v.frame = NSRect(x: 10, y: content.bounds.height - 420, width: 300, height: CraMetrics.rowHeight)
+            let v = CombineDropPreview(leading: c == "leading", target: tabs[0], palette: pal, favicons: favicons)
+            v.frame = NSRect(x: 10, y: content.bounds.height - 420, width: 300, height: CraMetrics.rowHeight - 2 * SidebarRowView.fillInset)
             content.addSubview(v)
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { v.removeFromSuperview() }
             return true

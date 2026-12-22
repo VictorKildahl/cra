@@ -36,7 +36,7 @@ struct SyncPane: View {
             .padding(.bottom, SettingsMetrics.paneBottom)
         }
         .scrollIndicators(.automatic)
-        .onAppear { system.refresh() }
+        .onAppear { system.refreshSoon() }
         .sheet(isPresented: $nav.sharing) { ShareCraSheet() }
     }
 }

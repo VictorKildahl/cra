@@ -1,0 +1,19 @@
+# promise: #1584
+# Opening Settings froze Cra for about 1.8 s (22 Dec 2026): General, System and the member card each asked macOS whether Cra
+# opens at login as they came up, a round trip to its background task service that took 0.9 s, on the main thread. The Cra
+# menu (#1584) and Cra coming forward (#1677) had stopped waiting for it. The pages now ask off the main thread, and so does
+# the first look at launch (#1677).
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=settings
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+until-log cra://debug?systemLooks=before system looks before: browser=[0-9]+ dock=1 loginItem=1$
+cra://debug?settingsSearch=open cra at login&pick=1
+expect-log settings search: showed general
+wait 1
+cra://debug?settingsSearch=about cra&pick=1
+wait 2
+# The pages did look again, and none of it on the main thread.
+until-log cra://debug?systemLooks=after system looks after: browser=[0-9]+ dock=([2-9]|[1-9][0-9]+) loginItem=([2-9]|[1-9][0-9]+)$
+until-log cra://debug?systemLooksOnMain=after system looks on main after: dock=0 loginItem=0$

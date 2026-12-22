@@ -106,10 +106,12 @@ enum EaselCanvasTests {
         longText()
         severalItems()
         resizeLikeArc()
+        untitledTitle()
         hoverLikeArc()
         doubleClickStartsText()
         sizePillLikeArc()
         endlessCanvas()
+        pinchStaysCentred()
         captureEditor()
         reopenCaptureEditor()
         makeSpace()
@@ -117,11 +119,12 @@ enum EaselCanvasTests {
         print("Easel canvas: selection, movement, editing and deletion passed")
     }
 
-    // promise: #580
+    // promise: #580 #2308
     /// "It should be an endless canvas to put ideas on board, but it isn't" (#580). The canvas was the
     /// window's width and 2436 pt tall: an item further down or to the left was off it. Now the canvas
-    /// holds every item with a view's room past it, grows as you scroll toward any edge without moving
-    /// what is in view, keeps the title over the home sheet, and zooms (View ▸ Zoom, a pinch).
+    /// holds every item with a view's room below and right of it, grows as you scroll down or right without
+    /// moving what is in view, keeps the title over the home sheet, and zooms (View ▸ Zoom, a pinch). Like
+    /// Arc's page it starts at the title and the page's left edge (#2308), and zoomed out sits in the middle.
     @MainActor
     static func endlessCanvas() {
         let low = Easel.Item(kind: .rectangle, frame: .init(x: 200, y: 3000, width: 100, height: 100))
@@ -138,7 +141,8 @@ enum EaselCanvasTests {
         func contains(_ outer: NSRect, _ f: Easel.Rect) -> Bool { outer.contains(NSRect(x: f.x, y: f.y, width: f.width, height: f.height)) }
         precondition(contains(sheet.bounds, low.frame), "an item below Arc's 2436 pt is on the canvas: \(sheet.bounds)")
         precondition(contains(sheet.bounds, left.frame), "an item left of the home sheet is on the canvas: \(sheet.bounds)")
-        precondition(sheet.bounds.maxY >= 3100 + 700 && sheet.bounds.minX <= -400 - 900, "a view's room past the furthest items: \(sheet.bounds)")
+        precondition(sheet.bounds.maxY >= 3100 + 700 && sheet.bounds.minX == -400 && sheet.bounds.minY == 0,
+                     "a view's room below the furthest items, nothing above the title or past an older item on the left (#2308): \(sheet.bounds)")
         precondition(sheet.visibleRect.minX == 0 && sheet.visibleRect.minY == 0, "it opens on the home sheet's top left: \(sheet.visibleRect)")
         let title = sheet.subviews.compactMap { $0 as? NSTextField }.first!
         precondition(abs(title.frame.midX - 450) < 1, "the title stays centred over the home sheet: \(title.frame)")
@@ -148,50 +152,125 @@ enum EaselCanvasTests {
         scroll.reflectScrolledClipView(clip)
         let atEnd = sheet.visibleRect
         precondition(sheet.bounds.maxX >= atEnd.maxX + 900 && sheet.bounds.maxY >= atEnd.maxY + 700, "scrolling to the end grows the canvas: \(sheet.bounds) \(atEnd)")
-        // Up and to the left the same, without the canvas jumping under the view.
+        // Up and to the left it ends at the title and the page's edge (#2308, as Arc's page), and settling there
+        // doesn't move the canvas under the view.
         clip.scroll(to: .zero)
         scroll.reflectScrolledClipView(clip)
         let atStart = sheet.visibleRect
-        precondition(sheet.bounds.minX <= atStart.minX - 900 && sheet.bounds.minY <= atStart.minY - 700, "scrolling to the start grows it back there: \(sheet.bounds) \(atStart)")
+        precondition(sheet.bounds.minX == atStart.minX && sheet.bounds.minY == 0 && atStart.minY == 0,
+                     "scrolled to the start, the canvas doesn't grow up or left: \(sheet.bounds) \(atStart)")
         let anchor = sheet.convert(NSPoint(x: atStart.midX, y: atStart.midY), to: nil)
         canvas.settle()
         let after = sheet.convert(anchor, from: nil)
         precondition(abs(after.x - atStart.midX) < 1 && abs(after.y - atStart.midY) < 1, "the canvas under the view doesn't move when it grows or shrinks")
         precondition(contains(sheet.bounds, low.frame) && contains(sheet.bounds, left.frame), "settling keeps every item on the canvas")
 
-        // An item dragged far up and left stays where it was put.
+        // An item dragged far up and left stops at the title; one an older easel put left of the page goes no further.
         func event(_ type: NSEvent.EventType, _ q: NSPoint) -> NSEvent {
             NSEvent.mouseEvent(with: type, location: sheet.convert(q, to: nil), modifierFlags: [], timestamp: 1,
                                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)!
         }
         let from = NSPoint(x: left.frame.x + 50, y: left.frame.y + 50), to = NSPoint(x: left.frame.x - 950, y: left.frame.y - 750)
-        let viewBefore = sheet.visibleRect
         sheet.mouseDown(with: event(.leftMouseDown, from))
-        let up = event(.leftMouseDragged, to)
-        sheet.mouseDragged(with: up)
+        sheet.mouseDragged(with: event(.leftMouseDragged, to))
         sheet.mouseUp(with: event(.leftMouseUp, to))
-        // The drag ended past the view's edge, so the canvas scrolled on under the pointer: the item is
-        // where the pointer is on the canvas now, far up and left of the home sheet.
-        let under = sheet.convert(up.locationInWindow, from: nil)
         let moved = sheet.document.items.first { $0.id == left.id }!.frame
-        precondition(moved.x == under.x - 50 && moved.y == under.y - 50 && moved.x <= -1400 && moved.y <= -700,
-                     "an item goes to negative places on the canvas, under the pointer: \(moved) \(under)")
-        precondition(to.x - viewBefore.minX < 0 && sheet.visibleRect.minX < viewBefore.minX,
-                     "a drag past the edge scrolls the view on: \(viewBefore) → \(sheet.visibleRect)")
-        precondition(contains(sheet.bounds, moved), "the canvas takes in the moved item: \(sheet.bounds)")
+        precondition(moved.x == left.frame.x && moved.y == 0, "held at the title, no further left than it was: \(moved)")
+        precondition(sheet.bounds.minY == 0 && sheet.visibleRect.minY == 0, "the drag made no room above the title: \(sheet.bounds) \(sheet.visibleRect)")
 
         // View ▸ Zoom In and Out (and a pinch) magnify the canvas, within Easel.zoomRange.
         precondition(scroll.allowsMagnification && scroll.minMagnification == 0.1 && scroll.maxMagnification == 4, "the canvas zooms with a pinch")
+        clip.scroll(to: NSPoint(x: 300, y: 900))
+        scroll.reflectScrolledClipView(clip)
         let middle = NSPoint(x: sheet.visibleRect.midX, y: sheet.visibleRect.midY)
-        canvas.zoomLevel = -6
-        precondition(abs(scroll.magnification - Easel.magnification(zoomLevel: -6)) < 0.001, "Zoom Out shrinks the canvas: \(scroll.magnification)")
+        canvas.zoomLevel = 2
+        precondition(abs(scroll.magnification - Easel.magnification(zoomLevel: 2)) < 0.001, "Zoom In magnifies the canvas: \(scroll.magnification)")
         precondition(abs(sheet.visibleRect.midX - middle.x) < 2 && abs(sheet.visibleRect.midY - middle.y) < 2,
                      "zooming keeps the middle of the view where it was: \(middle) → \(sheet.visibleRect)")
-        precondition(abs(canvas.zoomLevel + 6) < 0.001, "the zoom level reads back for View ▸ Zoom")
-        precondition(sheet.bounds.width >= sheet.visibleRect.width * 3 - 1, "zoomed out, the room past the view grows with it")
+        precondition(abs(canvas.zoomLevel - 2) < 0.001, "the zoom level reads back for View ▸ Zoom")
+        // Zoomed out from the title, the view stops at the canvas's edge as a scroll does: the title stays at the top
+        // (#2308), where keeping the view's middle would show empty space above it that a scroll then snaps away.
+        canvas.zoomLevel = 0
+        clip.scroll(to: .zero)
+        scroll.reflectScrolledClipView(clip)
+        canvas.zoomLevel = -1
+        precondition(sheet.visibleRect.minY == 0 && sheet.bounds.minX <= sheet.visibleRect.minX,
+                     "⌘− from the title keeps it at the top: \(sheet.visibleRect) in \(sheet.bounds)")
+        canvas.zoomLevel = -6
+        precondition(abs(scroll.magnification - Easel.magnification(zoomLevel: -6)) < 0.001, "Zoom Out shrinks the canvas: \(scroll.magnification)")
+        clip.scroll(to: .zero)
+        scroll.reflectScrolledClipView(clip)
+        canvas.settle()
+        precondition(sheet.visibleRect.width > 1300 && sheet.bounds.minX == (450 - sheet.visibleRect.width / 2).rounded(.down),
+                     "zoomed out, the canvas ends as far left of the page as centres it (#2308): \(sheet.bounds) \(sheet.visibleRect)")
         canvas.zoomLevel = 0
         precondition(scroll.magnification == 1, "Actual Size goes back to 1×")
-        print("Easel canvas: endless in every direction, zooms (#580)")
+        print("Easel canvas: endless down and to the right, from the title, zooms (#580, #2308)")
+    }
+
+    // promise: #2307
+    /// A trackpad pinch out keeps the title in the middle of the view, as ⌘− does and as Arc does. The
+    /// pinch is AppKit's own, from gesture events, with the pointer near the left edge.
+    @MainActor
+    static func pinchStaysCentred() {
+        let canvas = EaselCanvasView(document: Easel(items: []))
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = canvas
+        canvas.layoutSubtreeIfNeeded()
+        defer { window.close() }
+        let sheet = canvas.sheetView
+        guard let scroll = sheet.enclosingScrollView else { fatalError("the canvas scrolls") }
+        let title = sheet.subviews.compactMap { $0 as? NSTextField }.first!
+        var ended = false
+        let watch = NotificationCenter.default.addObserver(forName: NSScrollView.didEndLiveMagnifyNotification, object: scroll, queue: nil) { _ in ended = true }
+        defer { NotificationCenter.default.removeObserver(watch) }
+        /// A gesture event of the zoom kind (110 = 8): 113 is the step, 132 the phase (1 began, 2 changed, 4 ended).
+        /// AppKit zooms round the mouse, so the window (never shown) is put where the mouse is at `x` in it.
+        func pinch(_ step: Double, phase: Int64, x: CGFloat) -> NSEvent {
+            let mouse = NSEvent.mouseLocation
+            window.setFrameOrigin(NSPoint(x: mouse.x - x, y: mouse.y - 350))
+            let event = CGEvent(source: nil)!
+            event.type = CGEventType(rawValue: 29)!
+            event.setIntegerValueField(CGEventField(rawValue: 110)!, value: 8)
+            event.setDoubleValueField(CGEventField(rawValue: 113)!, value: step)
+            event.setIntegerValueField(CGEventField(rawValue: 132)!, value: phase)
+            return NSEvent(cgEvent: event)!
+        }
+        /// The title's middle from the view's, in points on screen.
+        func offCentre() -> CGFloat { (title.frame.midX - sheet.visibleRect.midX) * scroll.magnification }
+        func gesture(_ steps: [Double], x: CGFloat) {
+            ended = false
+            scroll.magnify(with: pinch(0, phase: 1, x: x))
+            for step in steps {
+                scroll.magnify(with: pinch(step, phase: 2, x: x))
+                precondition(abs(offCentre()) < 1, "during the pinch the title stays in the middle: \(offCentre()) pt off at \(scroll.magnification)")
+            }
+            scroll.magnify(with: pinch(0, phase: 4, x: x))
+            let limit = Date().addingTimeInterval(5)
+            while !ended, Date() < limit { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            precondition(ended, "the pinch ends")
+        }
+        precondition(pinch(0, phase: 1, x: 90).type == .magnify, "the event is a pinch")
+        precondition(abs(offCentre()) < 1, "it opens centred")
+        gesture([-0.1, -0.15, -0.2, -0.2], x: 90)
+        precondition(scroll.magnification < 0.6, "the pinch zooms out: \(scroll.magnification)")
+        precondition(abs(offCentre()) < 1, "after the pinch the title is in the middle: \(offCentre()) pt off")
+        // On out to where AppKit holds back near the smallest zoom, with the pointer at the other side.
+        gesture([-0.4, -0.5, -0.5, -0.5], x: 850)
+        precondition(scroll.magnification < 0.2, "the pinch goes on out: \(scroll.magnification)")
+        precondition(abs(offCentre()) < 1, "and still in the middle: \(offCentre()) pt off")
+        // Back in over the sheet it is still centred when it fits the view's width, then zooms at the pointer.
+        canvas.zoomLevel = 0
+        precondition(abs(offCentre()) < 1, "Actual Size is centred too: \(offCentre())")
+        ended = false
+        scroll.magnify(with: pinch(0, phase: 1, x: 800))
+        let under = sheet.convert(NSPoint(x: 800, y: 350), from: nil).x
+        scroll.magnify(with: pinch(0.5, phase: 2, x: 800))
+        let now = sheet.convert(NSPoint(x: 800, y: 350), from: nil).x
+        precondition(abs(now - under) < 1, "zooming in, the place under the pointer stays there: \(under) → \(now)")
+        scroll.magnify(with: pinch(0, phase: 4, x: 800))
+        print("Easel canvas: a pinch out keeps the page centred (#2307)")
     }
 
     // promise: #580
@@ -294,6 +373,131 @@ enum EaselCanvasTests {
         sheet.undo(nil); sheet.undo(nil); sheet.undo(nil)
         precondition(item(note.id).fixedWidth == nil && item(note.id).frame.width == fitted.width, "Undo takes the width back: \(item(note.id))")
         print("Easel canvas: shapes resize from their edges, text boxes take a dragged width and keep it (#680)")
+    }
+
+    /// An Easel without a name (an X DM, 22 Dec 2026): "Untitled Easel" is a see-through version of the canvas's ink, in a window of
+    /// the other appearance too (it was the system's placeholder black on the dark canvas), with the caret in front of its
+    /// U (it was in the middle of the words). Typing centres the name; clearing it brings the words back.
+    @MainActor
+    static func untitledTitle() {
+        for dark in [true, false] {
+            NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            let empty = Easel.Item(kind: .text("", size: 18), frame: .init(x: 100, y: 450, width: 240, height: 27))
+            let sheet = EaselSheetView(document: Easel(items: [empty]))
+            let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: dark ? .aqua : .darkAqua)
+            let grey = MidGrey(frame: NSRect(x: 0, y: 0, width: 900, height: 700))
+            window.contentView = grey
+            sheet.frame = grey.bounds
+            grey.addSubview(sheet)
+            sheet.layoutSubtreeIfNeeded()
+            defer { window.close() }
+            let fields = sheet.subviews.compactMap { $0 as? NSTextField }
+            let title = fields.first { $0.identifier == nil }!, note = fields.first { $0.identifier != nil }!
+
+            /// Where the ink in `area` starts and ends, and how far it takes a mid grey toward white (1) or black (-1).
+            func drawn(_ area: NSRect) -> (minX: Double, maxX: Double, level: Double)? {
+                let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(area.width), pixelsHigh: Int(area.height), bitsPerSample: 8,
+                                           samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+                grey.cacheDisplay(in: grey.convert(area, from: sheet), to: rep)
+                var from = Int.max, to = -1, level = 0.0
+                for x in 0..<rep.pixelsWide {
+                    for y in 0..<rep.pixelsHigh {
+                        let ink = (Double(rep.colorAt(x: x, y: y)!.redComponent) - 0.5) * 2
+                        guard abs(ink) > 0.08 else { continue }
+                        (from, to) = (min(from, x), max(to, x))
+                        if abs(ink) > abs(level) { level = ink }
+                    }
+                }
+                return to < 0 ? nil : (area.minX + Double(from), area.minX + Double(to), level)
+            }
+            let band = NSRect(x: 40, y: 70, width: 760, height: 60)
+            func caret() -> Double {
+                let editor = title.currentEditor() as! NSTextView
+                let onScreen = editor.firstRect(forCharacterRange: editor.selectedRange(), actualRange: nil)
+                return sheet.convert(window.convertFromScreen(onScreen), from: nil).minX
+            }
+            func isSeeThroughInk(_ level: Double) -> Bool { dark ? (0.2...0.6).contains(level) : (-0.6 ... -0.2).contains(level) }
+            func expectUntitled(_ when: String) {
+                guard let words = drawn(band) else { fatalError("\(when): the words show") }
+                precondition(isSeeThroughInk(words.level), "\(when), dark=\(dark): see-through \(dark ? "white" : "black"), not \(words.level)")
+                precondition(abs((words.minX + words.maxX) / 2 - 450) < 5, "\(when): the words are centred: \(words)")
+                guard title.currentEditor() != nil else { return }
+                precondition(caret() <= words.minX + 1 && words.minX - caret() < 6, "\(when): the caret is in front of the U: \(caret()) and \(words.minX)")
+            }
+
+            expectUntitled("new")
+            precondition(sheet.document.title == "Untitled Easel", "the sidebar and Library still have a name for it")
+            let hint = drawn(note.frame)
+            precondition(hint.map { isSeeThroughInk($0.level) } == true, "an empty text box's words too: \(String(describing: hint))")
+            // The whole title box still takes the click, left of the words too.
+            for x in [title.frame.midX, 60, 780] {
+                precondition(sheet.hitTest(sheet.convert(NSPoint(x: x, y: 100), to: sheet.superview)) === title, "a click at \(x) reaches the title")
+            }
+            window.makeFirstResponder(title)
+            expectUntitled("clicked")
+            let pill = sheet.subviews.compactMap { $0 as? EaselSizePill }.first!
+            let pillAt = pill.frame
+
+            var editor = title.currentEditor() as! NSTextView
+            func type(_ s: String) { editor.insertText(s, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+            // An input method's unfinished letters stay unfinished while the name moves to the middle.
+            editor.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+            precondition(title.currentEditor() === editor && editor.hasMarkedText(), "typing through an input method goes on")
+            type("日")
+            precondition(sheet.document.title == "日", "and gives one name: \(sheet.document.title)")
+            editor.selectAll(nil); type("P"); type("lan")
+            precondition(title.currentEditor() === editor && sheet.document.title == "Plan", "typing goes on past the first letter")
+            let name = drawn(band)!
+            precondition(abs((name.minX + name.maxX) / 2 - 450) < 5 && abs(name.level) > 0.85, "a name is centred, in full ink: \(name)")
+            precondition(abs(caret() - name.maxX) < 6, "the caret after it: \(caret())")
+            precondition(pill.frame == pillAt, "the Aa pill stays put")
+            editor.selectAll(nil); editor.deleteBackward(nil)
+            expectUntitled("cleared")
+            precondition(sheet.document.title == "Untitled Easel", "cleared: no name")
+            pill.onStyle(); pill.onStep(4)
+            expectUntitled("in another font and size")
+            window.makeFirstResponder(sheet)
+            expectUntitled("left empty")
+            let whole = drawn(band)!
+            window.makeFirstResponder(title)
+            editor = title.currentEditor() as! NSTextView
+            type("Trip")
+            window.makeFirstResponder(sheet)
+            let kept = drawn(band)!
+            precondition(abs((kept.minX + kept.maxX) / 2 - 450) < 5, "a name stays centred when typing ends: \(kept)")
+            // A name longer than its box stays on its line, the caret in view at its end.
+            window.makeFirstResponder(title)
+            editor = title.currentEditor() as! NSTextView
+            editor.selectAll(nil); type(String(repeating: "A long name for a trip ", count: 6))
+            precondition(caret() <= 880 && caret() > 700, "a long name scrolls along: \(caret())")
+            editor.selectAll(nil); type("Trip")
+            window.makeFirstResponder(sheet)
+            // A named title clicked again and cleared, as in an easel opened later.
+            window.makeFirstResponder(title)
+            editor = title.currentEditor() as! NSTextView
+            editor.selectAll(nil); editor.deleteBackward(nil)
+            expectUntitled("a name cleared later")
+            let cleared = drawn(band)!
+            precondition(abs((cleared.maxX - cleared.minX) - (whole.maxX - whole.minX)) <= 1, "to its last letter: \(cleared), \(whole)")
+            type("Trip")
+            window.makeFirstResponder(sheet)
+            // Back to the name the last two sessions started from (one step: it was the same), then to before it.
+            sheet.undo(nil)
+            precondition(title.stringValue == "Trip", "undone to the name")
+            sheet.undo(nil)
+            expectUntitled("undone")
+            sheet.redo(nil)
+            let again = drawn(band)!
+            precondition(title.stringValue == "Trip" && abs((again.minX + again.maxX) / 2 - 450) < 5, "redone: \(again)")
+            NSApp.appearance = NSAppearance(named: dark ? .aqua : .darkAqua)
+            sheet.undo(nil)
+            sheet.appearanceChanged()
+            precondition(drawn(band).map { isSeeThroughInk(-$0.level) } == true, "the words follow the appearance")
+        }
+        NSApp.appearance = nil
+        print("Easel canvas: an easel without a name says so in see-through ink, the caret in front of it")
     }
 
     // promise: #2247
@@ -854,6 +1058,7 @@ enum EaselCanvasTests {
     final class FakeLive: EaselLive {
         var onFrame: (NSImage) -> Void = { _ in }
         var onFail: () -> Void = {}
+        var isSeen: () -> Bool = { true }
         var closed = false
         var clicks: [Easel.Point] = []
         func click(at p: Easel.Point, open: @escaping (String) -> Void) { clicks.append(p) }
@@ -976,6 +1181,7 @@ enum EaselCanvasTests {
         window.contentView = liveSheet
         liveSheet.setLive(true, for: capture.id)
         precondition(made.count == 1, "showing the live website starts its page")
+        precondition(made[0].isSeen() == window.occlusionState.contains(.visible), "and it takes pictures only while the window is in sight")
         made[0].onFrame(NSImage(size: NSSize(width: 200, height: 100)))
         precondition(liveSheet.liveImages[capture.id] != nil, "the page's pictures reach the card")
         liveSheet.mouseDown(with: mouse(.leftMouseDown, NSPoint(x: 300, y: 1300), 1))
@@ -992,5 +1198,13 @@ enum EaselCanvasTests {
         EaselHooks.live = nil
         EaselHooks.fetchLink = nil
         print("Easel canvas: undo, copy and paste, layering, colours, links, guides and live captures passed")
+    }
+}
+
+/// A mid grey under a sheet whose drawing is measured, so see-through ink reads as how far it moves the grey.
+private final class MidGrey: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor(deviceRed: 0.5, green: 0.5, blue: 0.5, alpha: 1).setFill()
+        bounds.fill()
     }
 }

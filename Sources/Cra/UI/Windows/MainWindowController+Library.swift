@@ -228,7 +228,7 @@ extension MainWindowController {
 
     func observePressesThatClose() {
         for name in [NSWindow.willCloseNotification, NSPopover.willCloseNotification] {
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in
+            observers.observe(name, queue: nil) { [weak self] note in
                 let closing = (note.object as AnyObject?).map(ObjectIdentifier.init)
                 MainActor.assumeIsolated {
                     guard let self, closing != self.window.map(ObjectIdentifier.init), let press = NSApp.currentEvent,

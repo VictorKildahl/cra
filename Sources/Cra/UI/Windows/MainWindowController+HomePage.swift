@@ -161,7 +161,7 @@ extension MainWindowController {
         takeKeysFromFloatingSidebar()
         // Not in a window behind another app's: opening the search brings Cra forward. A background test instance has no key
         // window and never comes forward.
-        guard !commandBar.isOpen, !homeTabBarPending, let window, window.isVisible, window.isKeyWindow || HitchMonitor.background,
+        guard !commandBar.isOpen, let window, window.isVisible, window.isKeyWindow || HitchMonitor.background,
               keysAreFree(in: window) else { return }
         homeSearchWaits = false
         openHomeSearchFromPage()
@@ -199,7 +199,6 @@ extension MainWindowController {
         }
     }
 
-    /// ⌘T with Home Page chosen: a New Tab, selected; the bar opens on its box once the card shows it.
     /// New tab opens ▸ Web Page (#2008): a new tab, selected, loading the page set in Settings.
     func openWebPageTab() {
         let address = NewTabPage.address(typed: store.settings.newTabPageAddress)
@@ -208,20 +207,17 @@ extension MainWindowController {
         refresh()
     }
 
+    /// ⌘T with Home Page chosen: a New Tab, selected, and the bar open on its box, all before ⌘T is done: a key or a ⌘V
+    /// pressed right after it is already waiting, and goes to whatever has the keys then (Victor, 22 Dec 2026). refresh()
+    /// has the card show the page and lay it out.
     func openHomeTab() {
         let tab = store.createTab(url: "", window: windowID, fresh: true)
         homeTabID = tab.id
-        homeTabBarPending = true
         refresh()
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.homeTabBarPending = false
-            let then = self.afterHomeTabBar
-            self.afterHomeTabBar = nil
-            guard self.selectedTabID == tab.id else { return }
-            self.openCommandBar(.newTab)
-            then?()
-        }
+        // Without the page on the card (a window put away) ⌘T would make another New Tab.
+        guard homeShown, selectedTabID == tab.id else { return }
+        // The page plays in as it comes on the card (syncHomePage), so not again for its search.
+        openHomeSearchFromPage()
     }
 
     /// The bar closed. Escape with nothing typed on the New Tab closes the tab, so ⌘T then Escape leaves things as they

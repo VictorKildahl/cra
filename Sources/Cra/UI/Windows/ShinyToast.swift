@@ -659,6 +659,14 @@ final class ShinyToast {
 
     private func springIn() {
         guard isShown else { return }
+        if ReduceMotion.isOn {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = Design.Motion.fade
+            pill.add(fade, forKey: "appear")
+            return setOpacity(1)
+        }
         let spring = CASpringAnimation(keyPath: "transform.scale")
         spring.fromValue = 0.4
         spring.toValue = 1
@@ -676,6 +684,7 @@ final class ShinyToast {
     }
 
     private func pulse() {
+        guard !ReduceMotion.isOn else { return }
         let bump = CAKeyframeAnimation(keyPath: "transform.scale")
         bump.values = [1, 1.044, 1]
         bump.keyTimes = [0, 0.2, 1]
@@ -734,8 +743,10 @@ final class ShinyToast {
             fade = plain
         }
         let group = CAAnimationGroup()
-        group.animations = [shrink, fade]
-        group.duration = duration
+        // Reduce Motion on: it fades where it is, long enough to be seen without the shrink.
+        let still = ReduceMotion.isOn
+        group.animations = still ? [fade] : [shrink, fade]
+        group.duration = still ? max(duration, Design.Motion.fade) : duration
         pill.add(group, forKey: "fade")
         setOpacity(0)
         CATransaction.commit()

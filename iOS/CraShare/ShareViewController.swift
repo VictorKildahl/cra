@@ -26,6 +26,12 @@ final class ShareViewController: UIViewController, UIAdaptivePresentationControl
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // Cra's own text in the iPhone's language (Discussion #240): the extension carries the app's tables.
+        if let folder = Bundle.main.resourceURL?.appendingPathComponent("l10n", isDirectory: true) {
+            L10n.install(L10nLaunch.catalog(folder: folder, platform: "ios", preferred: Locale.preferredLanguages,
+                                            environment: ProcessInfo.processInfo.environment,
+                                            previewDefault: UserDefaults.standard.string(forKey: L10nLaunch.previewDefaultsKey)))
+        }
         view.addSubview(backdrop)
 
         heart.image = UIImage(systemName: "heart.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 92, weight: .regular))
@@ -38,7 +44,7 @@ final class ShareViewController: UIViewController, UIAdaptivePresentationControl
         check.contentMode = .center
         view.addSubview(check)
 
-        savedLabel.text = "Saved"
+        savedLabel.text = L10n.tr("Saved")
         savedLabel.textColor = .white
         savedLabel.textAlignment = .center
         let heavy = UIFont.systemFont(ofSize: 46, weight: .heavy)
@@ -53,7 +59,7 @@ final class ShareViewController: UIViewController, UIAdaptivePresentationControl
         done.baseBackgroundColor = UIColor(red: 0, green: 0x01 / 255, blue: 0x93 / 255, alpha: 1)
         done.baseForegroundColor = .white
         done.background.cornerRadius = 14
-        done.attributedTitle = AttributedString("Done", attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 20, weight: .semibold)]))
+        done.attributedTitle = AttributedString(L10n.tr("Done"), attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 20, weight: .semibold)]))
         doneButton.configuration = done
         doneButton.accessibilityIdentifier = "share-done"
         doneButton.addTarget(self, action: #selector(doneTapped), for: .touchUpInside)
@@ -95,7 +101,7 @@ final class ShareViewController: UIViewController, UIAdaptivePresentationControl
             image = UIImage(systemName: destination.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))
         case .space(let id):
             let space = spaces.first { $0.id == id }
-            label = space?.title ?? "Space"
+            label = space?.title ?? L10n.tr("Space")
             image = space.map { Self.icon(for: $0) } ?? nil
         }
         var config = UIButton.Configuration.filled()

@@ -119,7 +119,7 @@ struct SystemAboutPage: View {
             }
             .padding(.top, 14)
         }
-        .onAppear { system.refresh() }
+        .onAppear { system.refreshSoon() }
     }
 }
 
@@ -173,7 +173,11 @@ struct SystemEnvironmentPage: View {
                 SettingsCardDivider()
                 SettingsToggleRow("Free memory when the Mac runs short",
                                   detail: "When memory runs short, the longest-hidden tabs are freed.",
-                                  isOn: $store.settings.tabSleepOnMemoryPressure)
+                                  isOn: $store.settings.tabSleepForMemory) {
+                    SettingsInlinePicker(label: "When", selection: $store.settings.tabSleepMemoryLevel, enabled: store.settings.tabSleepForMemory) {
+                        ForEach(TabSleepMemoryLevel.allCases) { Text(L10n.lookup($0.label)).tag($0) }
+                    }
+                }
                 SettingsCardDivider()
                 // #458: Arc's (and Chrome's) list at arc://settings/performance.
                 SettingsPlainRow("Always keep these sites active", detail: keepActiveDetail) {
@@ -211,10 +215,10 @@ struct SystemEnvironmentPage: View {
         let s = store.settings
         var note = L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory.")
         if s.tabSleepTimerEnabled, TabSleepPolicy.timer(s.tabSleepAfter).keepsRecentTabs {
-            note += s.tabSleepOnMemoryPressure ? L10n.tr(" So do the 10 tabs you used last, unless the Mac is short of memory.") : L10n.tr(" So do the 10 tabs you used last.")
+            note += s.tabSleepForMemory ? L10n.tr(" So do the 10 tabs you used last, unless the Mac is short of memory.") : L10n.tr(" So do the 10 tabs you used last.")
         }
         // #458: Chrome's urgent discarding takes kept sites after every other tab; say so where it applies.
-        if !s.keepActiveSites.isEmpty, s.tabSleepOnMemoryPressure {
+        if !s.keepActiveSites.isEmpty, s.tabSleepForMemory {
             note += L10n.tr(" Sites you keep active are the last to go when the Mac is short of memory.")
         }
         return note

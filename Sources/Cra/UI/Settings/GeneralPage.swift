@@ -109,7 +109,7 @@ struct GeneralPage: View {
             }
             if let error { SettingsFootnote(error).foregroundStyle(.red) }
         }
-        .onAppear { system.refresh() }
+        .onAppear { system.refreshSoon() }
     }
 }
 
@@ -120,9 +120,17 @@ struct AddressBarTile: View {
     let placement: AddressBarPlacement
     @Binding var selection: AddressBarPlacement
 
+    /// VoiceOver's name for the tile: a whole sentence for each, as a language can't always lower-case one into another.
+    private var spoken: String {
+        switch placement {
+        case .sidebar: L10n.tr("\(placement.title): the address bar at the top of the sidebar")
+        case .toolbar: L10n.tr("\(placement.title): the address bar in a toolbar above the page")
+        }
+    }
+
     var body: some View {
         PictureChoiceTile(group: "Address bar", title: placement.title, detail: placement.detail,
-                          label: L10n.tr("\(placement.title): the address bar \(placement.detail.lowercased())"),
+                          label: spoken,
                           selected: selection == placement, choose: { selection = placement }) {
             if placement == .toolbar { SettingsArt.addressBarToolbar } else { SettingsArt.addressBarSidebar }
         }

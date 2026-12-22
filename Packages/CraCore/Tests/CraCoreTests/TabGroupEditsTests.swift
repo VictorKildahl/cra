@@ -897,4 +897,36 @@ struct TabGroupEditsTests {
         #expect(TabGroupEdits.newName(cards: true) == "New Group")
         #expect(TabGroupEdits.newName(cards: false) == "New Folder")
     }
+
+    /// New Group with Tab (shortcut or command bar) with rows picked in the sidebar groups every pick in sidebar order
+    /// (a row inside a picked folder going with its folder), even when the open tab was unpicked; with nothing picked
+    /// it falls back to the open tab alone (#2368). A pick whose folder closed since still counts after the listed
+    /// picks unless a picked folder holds it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2368"))
+    func newGroupWithTabGroupsEveryPickedRow() {
+        let a = UUID(), b = UUID(), c = UUID(), d = UUID()
+        let folder = UUID(), child = UUID(), closedFolder = UUID()
+        let hiddenLo = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let hiddenHi = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+        let order = [folder, child, a, b, c, d]
+        let chains: [UUID: [UUID]] = [child: [folder], hiddenLo: [closedFolder], hiddenHi: [closedFolder]]
+        let folders: (UUID) -> [UUID] = { chains[$0] ?? [] }
+
+        #expect(TabGroupEdits.targetsForNewGroup(picked: [], order: order, folders: folders, open: b) == [b],
+                "nothing picked: the open tab alone")
+        #expect(TabGroupEdits.targetsForNewGroup(picked: [], order: order, folders: folders, open: nil) == [],
+                "nothing picked and no open tab: nothing")
+        #expect(TabGroupEdits.targetsForNewGroup(picked: [c, a, b], order: order, folders: folders, open: a) == [a, b, c],
+                "picked tabs follow sidebar order")
+        #expect(TabGroupEdits.targetsForNewGroup(picked: [c, b], order: order, folders: folders, open: a) == [b, c],
+                "picks that leave the open tab out still group the picks, not the open tab")
+        #expect(TabGroupEdits.targetsForNewGroup(picked: [b], order: order, folders: folders, open: a) == [b],
+                "a single picked tab groups that pick")
+        #expect(TabGroupEdits.targetsForNewGroup(picked: [folder, child, b], order: order, folders: folders, open: b) == [folder, b],
+                "a row inside a picked folder goes with its folder")
+        #expect(TabGroupEdits.targetsForNewGroup(picked: [hiddenHi, hiddenLo, a], order: order, folders: folders, open: a) == [a, hiddenLo, hiddenHi],
+                "picks in a closed folder still count in deterministic order after the listed picks")
+        #expect(TabGroupEdits.targetsForNewGroup(picked: [closedFolder, hiddenLo], order: order, folders: folders, open: a) == [closedFolder],
+                "a closed picked folder keeps its child with it")
+    }
 }

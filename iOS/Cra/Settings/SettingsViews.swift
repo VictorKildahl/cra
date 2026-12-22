@@ -200,7 +200,7 @@ struct SiteSettingsView: View {
         NavigationStack {
             List {
                 let rows = SiteOptionRows(model: model, global: model.host == nil)
-                Section((model.host ?? "all sites").uppercased() + " SETTINGS") { rows.blockers }.settingsRow()
+                Section(L10n.tr("\(model.host ?? L10n.tr("all sites")) settings").uppercased()) { rows.blockers }.settingsRow()
                 Section { rows.behaviour }.settingsRow()
                 Section {
                     NavigationLink { AppSettingsList(model: model).toolbarRole(.editor) } label: {
@@ -247,8 +247,8 @@ struct AppSettingsList: View {
         List {
             Section {
                 HStack(spacing: 10) {
-                    capsule("Downloads", symbol: "folder", id: "settings-downloads") { model.showDownloads() }
-                    capsule("Archive", symbol: "archivebox", id: "settings-archive") { model.showArchive() }
+                    capsule(L10n.tr("Downloads"), symbol: "folder", id: "settings-downloads") { model.showDownloads() }
+                    capsule(L10n.tr("Archive"), symbol: "archivebox", id: "settings-archive") { model.showArchive() }
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
@@ -371,7 +371,7 @@ struct AppSettingsList: View {
                 Button { model.shareCra(shareFrame) } label: {
                     HStack(spacing: 14) {
                         Image(systemName: "gift.fill").font(.system(size: 19, weight: .semibold))
-                        Text(L10n.tr("Share Cra with a friend")).font(.body.weight(.semibold))
+                        Text(L10n.tr("Share Cra with a friend")).font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
                         Spacer()
                     }
                     .foregroundStyle(.white)
@@ -451,7 +451,10 @@ struct AppSettingsList: View {
         Button(action: action) {
             Label(title, systemImage: symbol)
                 .font(.system(size: 17, weight: .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .foregroundStyle(.primary)
+                .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity)
                 .frame(height: 41)
                 .background(Color.primary.opacity(0.09), in: Capsule())
@@ -720,7 +723,7 @@ struct ArchiveView: View {
                             editing = .inactive
                         }
                     } else if !model.tabs.isEmpty {
-                        Button(editing == .active ? "Cancel" : "Edit") { editing = editing == .active ? .inactive : .active }
+                        Button(editing == .active ? L10n.tr("Cancel") : L10n.tr("Edit")) { editing = editing == .active ? .inactive : .active }
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {

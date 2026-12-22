@@ -13,6 +13,7 @@ enum PerfTests {
     @MainActor static let tests: [(name: String, run: @MainActor () -> Void)] = [
         ("availableFilesystemCapacityIsSampled", { availableFilesystemCapacityIsSampled() }),
         ("cpuSamplesDoNotAccumulateHostReferences", { cpuSamplesDoNotAccumulateHostReferences() }),
+        ("aHelpersArgumentsAreReadCheaply", { aHelpersArgumentsAreReadCheaply() }),
         ("stallsAreRecordedWithTheirBreadcrumbs", { stallsAreRecordedWithTheirBreadcrumbs() }),
         ("aHangIsWrittenWhileItLastsWithItsStack", { aHangIsWrittenWhileItLastsWithItsStack() }),
         ("aSessionThatNeverQuitIsAbnormalNextLaunch", { aSessionThatNeverQuitIsAbnormalNextLaunch() }),
@@ -113,6 +114,29 @@ enum PerfTests {
         let before = references()
         for _ in 0..<32 { _ = sampler.read(dataFolder: root) }
         expect(references() == before, "CPU samples keep the host port reference count steady")
+    }
+
+    /// A new helper's `--type=` out of arguments as long as Chromium's, from a real process. Splitting them all into
+    /// Strings was most of the recorder's cost in a short run (22 Dec 2026). The fastest of 50 reads, so a busy Mac
+    /// doesn't count.
+    static func aHelpersArgumentsAreReadCheaply() {
+        let helper = Process()
+        helper.executableURL = URL(fileURLWithPath: "/bin/sh")
+        helper.arguments = ["-c", "sleep 30; :", "helper"] + (0..<100).map { "--enable-features=SomeFeatureOfChromium\($0)" }
+            + ["--utility-sub-type=audio.mojom.AudioService", "--type=utility"]
+        do { try helper.run() } catch { expect(false, "started a process to read: \(error)"); return }
+        defer { helper.terminate() }
+        let pid = helper.processIdentifier
+        expect(PerfProcessSampler.chromiumType(of: pid) == "utility", "a helper's type read from its arguments")
+        expect(PerfProcessSampler.argument("--utility-sub-type=", of: pid) == "audio.mojom.AudioService", "and its service")
+        expect(PerfProcessSampler.argument("--no-such=", of: pid) == nil, "an argument it doesn't have")
+        let fastest = (0..<50).map { _ in
+            let start = MainLoopObserver.threadCPU()
+            _ = PerfProcessSampler.chromiumType(of: pid)
+            return Double(MainLoopObserver.threadCPU() &- start) / 1e6
+        }.min()!
+        print("  a helper's type read in \(fastest) ms")
+        expect(fastest < 0.08, "reading a helper's type takes \(fastest) ms")
     }
 
     // promise: #91

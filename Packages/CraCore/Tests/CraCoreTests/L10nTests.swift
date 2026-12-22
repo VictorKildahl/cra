@@ -358,6 +358,34 @@ struct L10nTests {
         #expect(L10n.tr("L10nTests probe") == "L10nTests probe")
     }
 
+    /// "Open" is a button and a state, "Clear" a button and a kind of glass: the second meaning has a key of its own,
+    /// so it never shows the button's translation (PR #2386).
+    @Test func aWordWithTwoMeaningsHasAKeyForEach() {
+        let button = L10nCatalog(language: "zh-Hans", strings: ["Clear": "清除"])
+        #expect(button.lookup("Clear glass", english: "Clear") == "Clear", "English until the second one is translated")
+        let both = L10nCatalog(language: "zh-Hans", strings: ["Clear": "清除", "Clear glass": "透明"])
+        #expect(both.lookup("Clear glass", english: "Clear") == "透明")
+        let pseudo = L10nCatalog(language: L10nCatalog.pseudoLanguage, strings: [:])
+        #expect(pseudo.lookup("Clear glass", english: "Clear") == pseudo.lookup("Clear"))
+
+        #expect(MobileSpaces.openState(true) == "Open" && MobileSpaces.openState(false) == "Closed")
+        defer { L10n.install(.english) }
+        L10n.install(L10nCatalog(language: "zh-Hans", strings: ["Open state": "已打开"]))
+        #expect(MobileSpaces.openState(true) == "已打开")
+    }
+
+    /// What Cra asks of these, not what it shows, is the same in every language (PR #2390).
+    @Test func statesAndActionIDsDontFollowTheLanguage() {
+        defer { L10n.install(.english) }
+        let failed = LocalAgentsListener.failed(reason: "L10nTests reason")
+        #expect(failed.failure == "Could not start: L10nTests reason")
+        L10n.install(L10nCatalog(language: "ru", strings: ["Could not start: %@": "Не удалось запустить: %@"]))
+        #expect(failed.failure == "Не удалось запустить: L10nTests reason")
+        #expect(LocalAgentsListener.off.failure == nil && LocalAgentsListener.listening.failure == nil)
+        #expect(WebsiteAppearance.allCases.map(\.actionID) == ["appearanceAutomatic", "appearanceLight", "appearanceDark"],
+                "keybindings.json holds these")
+    }
+
     @Test func settingsSearchFindsAnEntryByItsTranslation() {
         // A title no other suite searches for: they run side by side, and they all expect English.
         let entry = SettingsEntry(tab: .general, section: "", title: "L10nTests settings probe", detail: "", marked: true)

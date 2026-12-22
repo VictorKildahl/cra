@@ -144,9 +144,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if last { CraWindow.stayBehindWhileComingForward = false; self.pipActivationBehind = nil }
             }
         }
+        // macOS calls a window visible as a swipe to its Space starts, when it is still off the displays: a slow swipe
+        // can outlast the second look, so the windows look once more when the swipe has ended (#2394).
+        PictureInPictureChrome.shared.spaceChanged = { [unowned self] in mainWindows.forEach { $0.comeHomeIfBackInSight() } }
         installURLEventHandler()
         observeFrontmostApp()
         PerfEngine.install(app: self)
+        CrashedPageView.install()
         // The same favorites can appear in several windows and spaces, including spaces with no grid on screen.
         LiveCalendarClient.shared.favoriteKeys = { [store] in
             guard store.settings.liveCalendar else { return [] }
@@ -166,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         CraEngineRuntime.setChromeHosting(store.settings.chromeEngine)
         // PageScript's scripts, with the filter lists' scriptlets as the last run left them (#845).
-        FilterPageScripts.install(table: nil)
+        FilterPageScripts.install(table: nil, inChromium: store.settings.adBlocker.blocker(on: .chromium) == .cra)
         // WebKit pages' ad blocking, as the last run compiled it, until the lists are read again.
         WebKitContentBlocking.shared.restore()
         startContentBlocking()
@@ -351,6 +355,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         composition.sync.registerForPush = { NSApp.registerForRemoteNotifications() }
         // Opened at login, Cra starts behind other apps and never resigns: the poller starts at that pace (#2224).
         composition.sync.appBecame(active: NSApp.isActive)
+        composition.sync.secondsSinceInput = {
+            CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        }
         composition.sync.start()
         SharingService.shared.start(store: store, clock: composition.clock)
         observeSystemWake()
@@ -640,6 +647,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             for window in self?.mainWindows ?? [] { window.browsers.refreshElementHiding() }
             for little in self?.littleWindows ?? [] { little.refreshElementHiding() }
         }
+        BlockLists.shared.onPublished = { [weak self] in
+            self?.mainWindows
+                .first { $0.browsers.runtimes.values.contains { $0.browser.isCreated && !$0.browser.isClosed } }?
+                .browsers.scheduleMemoryReclaim()
+        }
         observeChanges(of: { [store] in store.settings.activePersonalFilters }) {
             BlockLists.shared.setPersonal($0)
         }
@@ -875,8 +887,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         MCPServer.shared.reclaimRunawayAgentTab(id)
     }
 
-    /// "Force tabs out of memory when the Mac is short of memory" (GitHub #153): while macOS
-    /// reports memory pressure, the pages hidden longest close, a few per sweep, until it doesn't.
+    /// "Free memory when the Mac runs short" (GitHub #153): while macOS
+    /// reports the shortage set there, the pages hidden longest close, a few per sweep, until it doesn't.
     func sweepForMemoryPressure(_ pressure: PerfSystemSample.Pressure) {
         // Caches that come back on their own (the switcher's thumbnails of hidden tabs, decoded favicons beyond the
         // last 64, cached drawn shadow tiles, the command bar's search index) go only at critical pressure: macOS
@@ -886,11 +898,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             favicons.trimForMemoryPressure()
             suggestionEngine?.evictCachedIndex()
             DrawnWindowShadow.clearCache()
+            // Pages made ahead that no tab has taken, a process each. The next tab opened makes one again.
+            SparePages.shared.dropAll()
         }
         let now = composition.clock.now
-        // Follow the same tabSleepOnMemoryPressure switch and 5-minute idle threshold as user tabs.
+        // An agent's tab closes for good rather than sleeps, so it goes only at "Running low", which someone chose.
         MCPServer.shared.sweepForMemoryPressure(agentPressure(pressure), enabled: store.settings.tabSleepOnMemoryPressure, now: now)
-        guard TabSleepPolicy.sweepsForPressure(pressure, enabled: store.settings.tabSleepOnMemoryPressure,
+        guard TabSleepPolicy.sweepsForPressure(pressure, enabled: store.settings.tabsSleep(under: pressure),
                                                lastSweep: lastPressureSweep, lastLevel: lastPressureSweepLevel, now: now) else { return }
         lastPressureSweep = now
         lastPressureSweepLevel = pressure
@@ -984,14 +998,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         observeChanges(of: { [store] in store.settings.pausedFilterHosts ?? [] }) {
             BlockLists.shared.setPausedHosts($0)
         }
-        observeChanges(of: { [store] in store.settings.hasActiveBlockFilters }) {
+        observeChanges(of: { [store] in store.settings.adBlocker }) {
+            BlockLists.shared.setAdBlocker($0)
+        }
+        observeChanges(of: { [store] in store.settings.craBlocks(on: .chromium) }) {
             CraEngineRuntime.setContentBlockingEnabled($0)
+        }
+        observeChanges(of: { [store] in store.settings.craBlocks(on: .webKit) }) {
             WebKitContentBlocking.shared.enabled = $0
         }
         observeChanges(of: { [store] in
             (store.settings.adAwayEnabled ? ["adaway"] : []) + (store.settings.anudeepEnabled ? ["anudeep"] : [])
         }) {
             BlockLists.shared.setBundledSources($0)
+        }
+        // Choosing an ad blocker turns uBlock Origin on or off with it, so the two never both filter a page. Only on a
+        // change: a uBlock Origin someone added themselves stays as they left it.
+        var adBlocker = store.settings.adBlocker
+        observeChanges(of: { [store] in store.settings.adBlocker }) {
+            guard $0 != adBlocker else { return }
+            adBlocker = $0
+            UBlockOriginInstall.shared.choose($0)
+        }
+        // Replace…: the Web Store's old copy goes once Chrome has added the one that updates.
+        observeChanges(of: { UBlockOriginInstall.shared.replacedIn }) {
+            if !$0.isEmpty { UBlockOriginInstall.shared.removeOldCopy(from: $0) }
         }
     }
 
@@ -1337,7 +1368,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     /// Scenarios only (#470): clicks `selector` in the page of an installed app's window, found by its Chrome target.
-    static func clickInApp(selector: String) {
+    /// `inPictureInPicture`: in the floating window an app's page opened (documentPictureInPicture) instead (#1914).
+    static func clickInApp(selector: String, inPictureInPicture: Bool = false) {
         func send(_ method: String, _ params: [String: Any], session: String? = nil, done: @escaping ([String: Any]?) -> Void) {
             let json = String(data: (try? JSONSerialization.data(withJSONObject: params)) ?? Data("{}".utf8), encoding: .utf8) ?? "{}"
             CraEngineRuntime.sendBrowserDevToolsMethod(method, params: json, sessionID: session) { result, error in
@@ -1353,7 +1385,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard let target = candidates.first, let id = target["targetId"] as? String else { CraLog.note("app click: no app page"); return }
             send("Target.attachToTarget", ["targetId": id, "flatten": true]) { attached in
                 guard let session = attached?["sessionId"] as? String else { click(in: Array(candidates.dropFirst())); return }
-                let find = "(() => { if (!matchMedia('(display-mode: standalone)').matches) return null; const r = document.querySelector(\(String(reflecting: selector))).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"
+                let find = "(() => { if (!matchMedia('(display-mode: \(inPictureInPicture ? "picture-in-picture" : "standalone"))').matches) return null; const r = document.querySelector(\(String(reflecting: selector))).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"
                 send("Runtime.evaluate", ["expression": find, "returnByValue": true], session: session) { value in
                     guard let point = ((value?["result"] as? [String: Any])?["value"] as? [Double]), point.count == 2 else {
                         click(in: Array(candidates.dropFirst())); return
@@ -1370,7 +1402,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let open = Set(InstalledApps.shared.apps.map { $0.app.scope })
             click(in: targets.filter { t in
                 let url = (t["url"] as? String) ?? ""
-                return (t["type"] as? String) == "page" && !url.isEmpty && open.contains(where: { url.hasPrefix($0) })
+                return (t["type"] as? String) == "page" && !url.isEmpty && (inPictureInPicture || open.contains(where: { url.hasPrefix($0) }))
             })
         }
     }
@@ -2121,10 +2153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "commandbar":
             // With the bar already open a new query is the next keystroke, not a new session.
             if !(main.commandBar.isOpen && q("query") != nil) { main.openCommandBar(q("mode") == "edit" ? .editURL : .newTab) }
-            if let text = q("query") {
-                // With New tab opens ▸ Home Page the New Tab's bar opens a turn later: the query goes in then.
-                if main.homeTabBarPending { main.afterHomeTabBar = { [weak main] in main?.commandBar.setQuery(text) } } else { main.commandBar.setQuery(text) }
-            }
+            if let text = q("query") { main.commandBar.setQuery(text) }
         case "action":
             perform(String(u.path.dropFirst()))
         case "navigate":
@@ -2214,6 +2243,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "dismiss":
             main.dismissTransientUI()
             settingsWindow?.close()
+            DesignGalleryWindow.shared.window?.close()
+        // cra://design: the design system's gallery (docs/design-system.md), as typing it in the command bar opens it.
+        case "design":
+            DesignGalleryWindow.shared.show()
         default:
             break
         }
@@ -2316,7 +2349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "stayOnTop": item.state = (keyLittleWindow?.staysOnTop ?? main.staysOnTop) ? .on : .off
         case "allowAppleEventsJavaScript": item.state = store.settings.allowAppleEventsJavaScript ? .on : .off
         case "appearanceAutomatic", "appearanceLight", "appearanceDark":
-            item.state = "appearance" + store.settings.websiteAppearance.title == item.representedObject as? String ? .on : .off
+            item.state = store.settings.websiteAppearance.actionID == item.representedObject as? String ? .on : .off
         case "toggleDarkWebsites":
             item.state = store.settings.darkenWebsites ? .on : .off
         case "toggleDarkWebsiteForSite":
@@ -2576,6 +2609,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         window?.firstResponder is NSText || pageFieldHasKey(in: window)
     }
 
+    /// The key was typed in DevTools: docked in a card or a Little Window, or in a window of their own.
+    private func devToolsHaveKeys(_ event: NSEvent) -> Bool {
+        guard let window = event.window ?? NSApp.keyWindow, let view = window.firstResponder as? NSView else { return false }
+        return EmbeddedDevTools.contains(view) || mainWindows.contains { $0.browsers.isDevToolsWindow(window) }
+            || littleWindows.contains { $0.devToolsView?.window === window && $0.window !== window }
+    }
+
     /// A page's own input has the key, not one of Cra's fields.
     private func pageFieldHasKey(in window: NSWindow?) -> Bool {
         guard let view = window?.firstResponder as? NSView, NSStringFromClass(type(of: view)) == "RenderWidgetHostViewCocoa",
@@ -2596,6 +2636,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
               ExtensionPopupWindow.closes(forCloseCommandIn: event.window ?? NSApp.keyWindow) else { return false }
         CraLog.note("extension popup: \(id) closes it")
         return true
+    }
+
+    /// Returns keyboard focus to a Peek still in front on the browser window an extension's popup hung from (#2304).
+    func extensionPopupDismissed(over host: NSWindow?, cause: ExtensionPopupFocus.CloseCause) {
+        var current = host, depth = 0
+        while let w = current, depth < 8 {
+            depth += 1
+            if let main = mainWindows.first(where: { $0.window === w }) {
+                main.returnFocusToPeekAfterExtensionPopup(cause: cause)
+                return
+            }
+            let drawn = w.drawnIn
+            current = drawn !== w ? drawn : w.parent
+        }
     }
 
     /// A key a page in a browser window is about to get (the engine's key hook, before the page): an extension's shortcut
@@ -2687,7 +2741,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if SplitPaneFocus.Direction(action: action.id) != nil, store.selectedTabID.flatMap({ store.splitContaining($0) }) == nil { return false }
         let priority = bindings.priority(of: action.id)
         let takes: Bool
-        if priority == .useBoth {
+        if priority == .useBoth, !event.isARepeat, priority.takesBeforeDevTools(action.id), devToolsHaveKeys(event) {
+            takes = true
+        } else if priority == .useBoth {
             takes = useBoth.beforePage(action.id, at: event.timestamp, isRepeat: event.isARepeat)
             if !takes, !event.isARepeat { watchUseBoth(action, pressedAt: event.timestamp, window: event.window) }
         } else if action.id == "pasteAndGo" {
@@ -3198,9 +3254,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard let c = current, OpenTabInLittleWindow.opens(tabHasPage: store.item(c)?.isEmptyTab == false,
                                                                littleWindowInFront: keyLittleWindow != nil) else { break }
             main.openTabInLittleWindow(c)
-        // Dia's New Group with Tab on the open tab, with its name ready to type, as the tab's menu does (Open folders on cards).
+        // New Group with Tab on Open folders on cards: with rows picked in the sidebar, group every pick in sidebar
+        // order (as ⌘W, ⇧⌘C and ⌘D act on the picks) and clear the picks so Escape reaches the group's name field;
+        // otherwise group the open tab alone (#2368).
         case "newGroupWithTab":
-            if let group = current.flatMap({ store.newGroup(with: $0) }) { main.sidebarUI.renamingID = group } else { NSSound.beep() }
+            let space = main.focusedSpaceID
+            let picked = main.sidebarUI.multiSelection.filter { store.spaceID(ofItem: $0) == space }
+            let order = store.pickableRows(in: space, window: main.windowID).map(\.id)
+            let targets = TabGroupEdits.targetsForNewGroup(picked: picked, order: order, folders: store.folderChain(of:), open: current)
+            let group: UUID? = switch targets.count {
+            case 0: nil
+            case 1: store.newGroup(with: targets[0])
+            default: store.newGroup(with: targets)
+            }
+            if let group {
+                if !main.sidebarUI.multiSelection.isEmpty { main.sidebarUI.clearPicks() }
+                main.sidebarUI.renamingID = group
+            } else {
+                NSSound.beep()
+            }
         // Dia's New Tab in Group (⌥⌘T): ⌘T's bar for the open tab's group, as the group's menu opens it; the address typed
         // there opens at the group's end.
         case "newTabInGroup":
@@ -3508,7 +3580,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let appearance = NSMenu(title: L10n.tr("Appearance"))
         appearance.addItem(withTitle: L10n.tr("Websites will use:"), action: nil, keyEquivalent: "").isEnabled = false
         for a in WebsiteAppearance.allCases {
-            let m = item("appearance" + a.title)
+            let m = item(a.actionID)
             m.title = a.title
             appearance.addItem(m)
         }

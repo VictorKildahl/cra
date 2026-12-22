@@ -39,6 +39,11 @@ public enum ToolbarColor {
         light ? Fill(white: 0, alpha: 0.05) : Fill(white: 1, alpha: 0.1)
     }
 
+    /// The fill under the address the pointer is over: white 8 % on a dark bar, the buttons' black 5 % on a light one (#694).
+    public static func addressHover(light: Bool) -> Fill {
+        light ? hover(light: true) : Fill(white: 1, alpha: 0.08)
+    }
+
     /// The 1 pt rule under a page's toolbar (#2250, Victor 21 Dec 2026): Arc draws it at 5 % black under a light bar,
     /// measured at 2× by Risengan; under a dark bar there is none. Nil: no rule.
     public static func cardRule(light: Bool) -> Fill? {

@@ -24,8 +24,8 @@ public struct MobileShareInbox: Codable, Equatable {
         /// Mac (#829).
         public var label: String {
             switch self {
-            case .tabs: return "iPhone Tabs"
-            case .favorites: return "iPhone Favorites"
+            case .tabs: return L10n.tr("iPhone Tabs")
+            case .favorites: return L10n.tr("iPhone Favorites")
             }
         }
 

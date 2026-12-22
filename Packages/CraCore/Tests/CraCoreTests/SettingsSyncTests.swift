@@ -491,6 +491,36 @@ struct SettingsSyncTests {
         #expect(muted.withoutActivity() != switched.withoutActivity())
     }
 
+    /// Browsing changes what a tab's page reports, and nothing the user did to the sidebar: it waits
+    /// `pagesSettleDelay`, so a day of browsing doesn't upload the bundle at every page.
+    @Test func onlyWhatThePagesSetWaitsToSettle() {
+        #expect(SettingsSync.pagesSettleDelay > SettingsSync.writeSoonDelay)
+        let item = SidebarItem.tab("https://example.com", title: "Example", parent: nil)
+        let doc = SidebarDocument(spaceOrder: [], spaces: [], items: [item])
+        func changed(_ change: (inout TabData) -> Void) -> SidebarDocument {
+            var copy = doc
+            if case .tab(var t) = copy.items[0].data { change(&t); copy.items[0].data = .tab(t) }
+            return copy
+        }
+        let browsed = changed {
+            $0.url = "https://example.com/next"; $0.savedTitle = "Next"; $0.homeTitle = "Home"
+            $0.faviconKey = "example.com/icon"; $0.themeColor = "#112233"; $0.timeLastActiveAt = t0
+        }
+        #expect(browsed.withoutActivity() != doc.withoutActivity())
+        #expect(browsed.differsOnlyInPages(from: doc) && doc.differsOnlyInPages(from: browsed))
+        // A Today tab's own address follows its page. A pinned tab's is the user's: Replace Pinned URL with Current.
+        #expect(changed { $0.url = "https://example.com/next"; $0.savedURL = "https://example.com/next" }.differsOnlyInPages(from: doc))
+        #expect(!changed { $0.url = "https://example.com/next"; $0.savedURL = "https://example.com/next" }.differsOnlyInPages(from: browsed))
+        // What the user set stays a change.
+        #expect(!changed { $0.muted = true }.differsOnlyInPages(from: doc))
+        #expect(!changed { $0.savedURL = "https://example.com/pinned" }.differsOnlyInPages(from: doc))
+        #expect(!changed { $0.customIconKey = "picked" }.differsOnlyInPages(from: doc))
+        var renamed = browsed
+        renamed.items[0].title = "Renamed"
+        #expect(!renamed.differsOnlyInPages(from: doc))
+        #expect(!SidebarDocument(spaceOrder: [], spaces: [], items: []).differsOnlyInPages(from: doc))
+    }
+
     /// Identical live-folder polls only advance `liveFolder.lastFetch`, which `withoutActivity()` strips so
     /// CloudKit sync does not treat a no-op refresh as a dirty document.
     @Test func withoutActivityStripsLiveFolderLastFetch() {
@@ -591,5 +621,15 @@ struct SyncPollPaceTests {
         let steps = [false, false, true, true].map { active in (looked: pace.appBecame(active: active), interval: pace.interval) }
         #expect(steps.map(\.looked) == [false, false, true, false], "only coming forward looks right away, once")
         #expect(steps.map(\.interval) == [300, 300, 30, 30], "every 5 minutes behind other apps, every 30 seconds in front")
+    }
+
+    /// Cra left in front of an empty chair looks as often as behind other apps.
+    @Test func nobodyAtTheMacIsLikeTheBackground() {
+        let pace = SyncPollPace()
+        #expect(pace.looks(secondsSinceInput: 0, sinceLastLook: 30))
+        #expect(pace.looks(secondsSinceInput: 299, sinceLastLook: 30), "reading a page for a few minutes")
+        #expect(!pace.looks(secondsSinceInput: 300, sinceLastLook: 270))
+        #expect(pace.looks(secondsSinceInput: 28_800, sinceLastLook: 300), "still every 5 minutes")
+        #expect(pace.looks(secondsSinceInput: 1, sinceLastLook: 30), "back at the Mac")
     }
 }

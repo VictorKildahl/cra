@@ -136,6 +136,7 @@ if [ "${1:-}" != core ]; then
   suite "Notify Me" scripts/test-page-watch.sh
   suite "Idle timers and prefs" scripts/test-idle-timers-prefs.sh
   suite "Emoji label" scripts/test-emoji-label.sh
+  suite "Sidebar names on whole pixels (#2374)" scripts/test-sidebar-label.sh
   suite "Resize handle cursor (#994)" scripts/test-resize-handle-cursor.sh
   suite "Theme noise" scripts/test-theme-noise.sh
   suite "Chromium window corners" scripts/test-chromium-window-corners.sh

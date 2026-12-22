@@ -20,11 +20,12 @@ mkdir -p "$T/src"
 # folder alone. The driver says what it compiles (-driver-show-incremental: an unchanged object isn't written again, so
 # its date tells nothing).
 R="$T/repo"; C="$R/Packages/CraCore/Sources/CraCore"
-mkdir -p "$R/scripts" "$C/Perf" "$C/Mobile"
+mkdir -p "$R/scripts" "$C/Perf" "$C/Mobile" "$C/Design"
 cp scripts/harness-cracore.sh "$R/scripts/"
 echo 'public func one() -> Int { 1 }' > "$C/One.swift"
 echo 'public func two() -> Int { 2 }' > "$C/Two.swift"
 echo 'public func perf() -> Int { 3 }' > "$C/Perf/Perf.swift"
+echo 'public func design() -> Int { 4 }' > "$C/Design/Design.swift"
 echo 'public func mobile() -> Int { 4 }' > "$C/Mobile/Mobile.swift"
 cracore() {
   ( CRA_TEST_SWIFTC_FLAGS=-driver-show-incremental; source "$R/scripts/harness-cracore.sh" ) > "$T/cracore.log" 2>&1 ||

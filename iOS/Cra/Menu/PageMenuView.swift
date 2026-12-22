@@ -159,6 +159,8 @@ final class PageMenuView: UIView {
         restore.text = MobilePageMenu.restoreHint
         restore.font = .systemFont(ofSize: 15, weight: .regular)
         restore.textColor = Palette.menuSecondaryInk
+        restore.adjustsFontSizeToFitWidth = true
+        restore.minimumScaleFactor = 0.7
         restore.isUserInteractionEnabled = false
         footer.addSubview(restore)
         apply(state)
@@ -404,7 +406,7 @@ final class PageMenuTile: UIControl {
     /// Pin shows whether the page is a favorite or pinned in a Space ("Pinned").
     func setPinned(_ pinned: Bool) {
         icon.image = Self.image(for: tile, pinned: pinned)
-        label.text = pinned ? "Pinned" : tile.label
+        label.text = pinned ? L10n.tr("Pinned") : tile.label
         accessibilityLabel = label.text
         accessibilityTraits = pinned ? [.button, .selected] : .button
     }
@@ -562,7 +564,7 @@ final class PageMenuRow: UIControl {
         UIView.animate(withDuration: 0.25) {
             self.chevron.transform = open ? CGAffineTransform(rotationAngle: .pi / 2) : .identity
         }
-        accessibilityValue = open ? L10n.tr("Open") : nil
+        accessibilityValue = open ? MobileSpaces.openState(true) : nil
     }
 
     func setZoomLabel(_ text: String?) {

@@ -1,1 +1,3 @@
-#1677  Tests/Scenarios/coming-forward-system-looks-off-main.scenario  7507e61e5f1b
+#1677  Packages/CraCore/Tests/CraCoreTests/LoginItemChoiceTests.swift::aPickIsKeptAndSet  f6c033844db0
+#1677  Packages/CraCore/Tests/CraCoreTests/LoginItemChoiceTests.swift::anAnswerThatComesLateIsNeverUndone  8c6eaf940f76
+#1677  Tests/Scenarios/coming-forward-system-looks-off-main.scenario  baa70853871d

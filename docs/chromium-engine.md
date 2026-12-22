@@ -625,3 +625,21 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     flash on YouTube's dark theme), then hit-tests five points of the window, at most every 250 ms and only on such
     pages, and leaves force dark off only when most of what shows there is dark. Scenario `dark-websites-light-app`.
   - Built before #2321's bridge change (Save Image As… asks where to save) landed: that needs -11.
+- 21 Dec 2026: **engine-159.0.8154.113-11**: no blank frame between two pages of a site (#2332).
+  - `cra-page-picture.patch`: the page a link leaves stays on screen until the next page's own compositor has drawn.
+    Chromium shows it by hosting the old compositor's CAContext in the new page's view, and `cra-page-compositor.patch`
+    had the old compositor draw an empty one-pixel frame as it was hidden, so about one link in five showed the
+    page's bare background for a frame. The old compositor now stops as it is and is emptied a second later, one of a
+    closed page lives that second too, and a page back from the back/forward cache borrows the picture as well.
+  - The bridge turns off Core Animation's own cross-fade of the page area as Chromium adds and removes page views: it
+    ran for a quarter of a second whenever a page left the back/forward cache.
+  - Scenario `same-site-link-no-flash`; `cross-site-link-no-white` no longer allows the bare colour for a frame.
+  - The first engine with #2321's bridge change (Save Image As… asks where to save, scenario `save-image-as-asks`) and
+    with `cra-extension-tab-group-maker.patch` (which extension made a tab group, #2096).
+- 22 Dec 2026: **engine-159.0.8154.113-12**: a web app's window comes forward when its page asks (#1914).
+  - `page-activate.patch` answered for every window, web apps' own too, so a web app's `window.focus()` (from its
+    picture in picture window) changed the menu bar but left its window behind Cra's. The page activation hook now
+    says whether the page is Cra's; for a page in a web app's own window Chrome brings the window forward itself.
+    Scenario `web-app-pip-focuses-window`.
+  - `CraEngine setPageEndedHandler:` tells the app which page's process ended, how, and with what code, and when that
+    page has a process again (#2360). An app that asks for it checks `respondsToSelector:` first.

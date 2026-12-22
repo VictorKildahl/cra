@@ -53,5 +53,18 @@ import Testing
         #expect(table.calls(for: "www.youtube.com").contains { $0.first == "replace-node-text" })
         #expect(table.calls(for: "www.example.com").isEmpty)
         #expect(table.calls(for: "viz.com").isEmpty)
+
+        let titled = "! Title: uBlock Quick Fixes\n" + text
+        let standard = DesktopHidingRules.readStandard(titled, address: DesktopFilterList.ublockQuickFixesAddress,
+                                                       fetched: Date(timeIntervalSince1970: 1_700_000_000),
+                                                       youTube: true, popups: false)
+        #expect(standard.isStandardSubset)
+        #expect(standard.title == "uBlock Quick Fixes")
+        #expect(standard.domains.isEmpty)
+        #expect(standard.networkRules.isEmpty)
+        #expect(standard.hidingRules == rules)
+        #expect(CachedBlocklist(text: standard.text) == standard)
+        #expect(list.compactedForStandard(youTube: true, popups: false).hidingRules == rules)
+        #expect(list.compactedForStandard(youTube: true, popups: false).isStandardSubset)
     }
 }

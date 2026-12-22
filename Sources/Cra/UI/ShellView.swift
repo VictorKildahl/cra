@@ -1336,7 +1336,7 @@ final class ShellView: NSView {
     }
 
     private func syncToolbarPolling() {
-        let watch = toolbarFocusWatch != nil && floatingCard != nil && NSApp.isActive
+        let watch = toolbarFocusWatch != nil && floatingCard != nil && NSApp.isActive && window?.occlusionState.contains(.visible) == true
         let receivesPointer = watch && toolbarReceivesPointer
         if !receivesPointer, !toolbarMoves.isEmpty {
             toolbarMoves.forEach(NSEvent.removeMonitor)
@@ -1363,7 +1363,7 @@ final class ShellView: NSView {
         toolbarPoll = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.sampleToolbarPointer() }
         }
-        toolbarPoll?.tolerance = 0.015
+        toolbarPoll?.tolerance = interval >= 0.2 ? interval / 4 : 0.015
     }
 
     private func toolbarPointerMoved() {
@@ -1446,6 +1446,9 @@ final class ShellView: NSView {
 
     func debugToolbar(_ command: String) -> String {
         switch command {
+        case "splitEnter", "splitExit":
+            let bar = focusedCard?.toolbarHost as? PaneToolbarView
+            return "split hover: " + (bar?.debugSplitHover(command == "splitEnter") ?? "missing")
         case "out": bringFloatingToolbarOut()
         case "in":
             toolbarTracker.reset()

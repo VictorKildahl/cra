@@ -11,6 +11,15 @@ public enum CommandBarType {
     /// The field and its placeholder.
     public static let fieldSize: CGFloat = 18
     public static let fieldWeight = Weight.medium
+
+    /// Where the field's top goes, counted down in its row: its capitals on `mid`, the magnifier's and the scope badge's
+    /// middle, as on Arc's bar (its capitals, magnifier and info badge share one centre, #1441's picture). On a whole
+    /// pixel: macOS 15 and older smear text that sits between two (#2374).
+    public static func fieldTop(mid: CGFloat, baseline: CGFloat, capHeight: CGFloat, scale: CGFloat) -> CGFloat {
+        let top = mid - baseline + capHeight / 2
+        return scale > 0 ? (top * scale).rounded() / scale : top
+    }
+
     /// A row's title, its space pill's name, and the details after the title.
     public static let titleSize: CGFloat = 13
     public static let titleWeight = Weight.medium

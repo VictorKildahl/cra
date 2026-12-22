@@ -1,4 +1,5 @@
 #1517  Packages/CraCore/Tests/CraCoreTests/CleanURLTests.swift::aGoogleAdsLinkLosesItsAdKeys  5b9f19c6e283
+#1517  Packages/CraCore/Tests/CraCoreTests/CleanURLTests.swift::aRedditShareLinkLosesItsShareID  2a5e7ce66afa
 #1517  Packages/CraCore/Tests/CraCoreTests/CleanURLTests.swift::aSharedLinkLosesItsCampaignKeys  fc4469964024
 #1517  Packages/CraCore/Tests/CraCoreTests/CleanURLTests.swift::arcsAnalyticsKeysGoToo  260c4dc8d3e3
 #1517  Tests/Scenarios/copy-url-without-trackers.scenario  06a2a292ad61

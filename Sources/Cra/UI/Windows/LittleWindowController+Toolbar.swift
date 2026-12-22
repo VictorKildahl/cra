@@ -211,14 +211,16 @@ extension LittleWindowController {
         CraLog.note(line)
     }
 
-    /// For cra://debug?littleShown: whether the window is the card, its size, and how far its
-    /// top-right corner is from its screen's visible area's (#337).
+    /// For cra://debug?littleShown: whether the window is the card, its size, how far its
+    /// top-right corner is from its screen's visible area's (#337), and the size it had as `show` ordered it in with the
+    /// scale the window server drew it at then.
     var debugCard: String {
         guard let window else { return "card=-" }
         let f = window.frame, vf = (window.screen ?? placementScreen).visibleFrame
-        return String(format: "card=%d size=%.0fx%.0f corner=%.0f,%.0f strip=%d lights=%d", isCard ? 1 : 0, f.width, f.height,
+        return String(format: "card=%d size=%.0fx%.0f corner=%.0f,%.0f strip=%d lights=%d opened=%@", isCard ? 1 : 0, f.width, f.height,
                       vf.maxX - f.maxX, vf.maxY - f.maxY, shell.hidesBar ? 0 : 1,
-                      window.standardWindowButton(.closeButton)?.isHidden == false ? 1 : 0)
+                      window.standardWindowButton(.closeButton)?.isHidden == false ? 1 : 0,
+                      opened.map { String(format: "%.0fx%.0f@%.0f%%", $0.size.width, $0.size.height, $0.scale * 100) } ?? "-")
     }
 
     /// For cra://debug?devToolsShown: the page's DevTools as they are on screen, read from Chromium's
@@ -267,8 +269,8 @@ extension LittleWindowController {
         if step.hasPrefix("go:") { handleCommit(nil, typed: String(step.dropFirst(3)), mode: .newTab) }
     }
 
-    /// Arc grows the window from a small rectangle under the pointer to its
-    /// full frame in about 120 ms (content laid out at full size, no fade).
+    /// Arc's Little Arc grows out of the pointer: at its final frame from the start, drawn scaled by the window server
+    /// from 17 % on a spring (CraCore LittleWindowGrowth), no fade.
     func show() {
         guard let window else { return }
         browsersBehind.putBack(clickedIfKey: false)
@@ -276,32 +278,24 @@ extension LittleWindowController {
             // Arc's card is on screen at its size from its first frame (98 % of it, settling within
             // 100 ms), the bar already in it.
             window.makeKeyAndOrderFront(nil)
+            opened = (window.frame.size, 1)
             rejoinPage()
             NSApp.activate(ignoringOtherApps: true)
             openCommandBar()
             putBrowserWindowsBackOnceShown()
             return
         }
-        let final = window.frame
-        let mouse = NSEvent.mouseLocation
-        var start = NSRect(x: mouse.x - 24, y: mouse.y - 15, width: 48, height: 30)
-        start.origin.x = min(max(final.minX, start.minX), final.maxX - start.width)
-        start.origin.y = min(max(final.minY, start.minY), final.maxY - start.height)
-        // Content stays laid out at the full size (Arc clips it); a Chrome page
-        // window would stick out of the growing frame, so it waits until the end.
-        shell.frozenSize = final.size
-        let host = browser?.hostWindow
-        if let host, host.parent === window { host.alphaValue = 0 }   // orderOut would detach the child
-        window.setFrame(start, display: false)
+        let grower = ReduceMotion.isOn ? nil : LittleWindowGrower(window: window, pointer: NSEvent.mouseLocation)
+        // A Chrome page window is a window of its own, which the growing one's transform doesn't draw smaller: it
+        // waits until the end.
+        let host = grower == nil ? nil : browser?.hostWindow.flatMap { $0.parent === window ? $0 : nil }
+        host?.alphaValue = 0   // orderOut would detach the child
         window.makeKeyAndOrderFront(nil)
+        opened = (window.frame.size, grower?.shrink() == true ? LittleWindowGrowth.firstScale : 1)
         rejoinPage()
         NSApp.activate(ignoringOtherApps: true)
-        // NSWindow frame animation (animationResizeTime is overridden to 120 ms).
-        window.setFrame(final, display: true, animate: true)
-        shell.frozenSize = nil
-        shell.needsLayout = true
-        shell.layoutSubtreeIfNeeded()
-        if let host, host.parent === window { host.alphaValue = 1 }
+        grower?.grow()
+        host?.alphaValue = 1
         // A popup host has no URL until Chromium navigates it, but it is a page
         // all the same: the command bar would cover a sign-in popup.
         if hasPage || isPopupHost { focusPage() } else { openCommandBar() }
@@ -399,6 +393,17 @@ extension LittleWindowController {
         guard closing.barsWindowTakesKeys else { return }
         window?.makeKeyAndOrderFront(nil)
         focusPage()
+    }
+
+    /// The window closes with the bar still open, which skips windowShouldClose when its page closed itself: by
+    /// window.close(), or asked by a closing Peek (askPageBeforeClosing). A Peek's bar is drawn in the browser window, and
+    /// stayed there over every tab (#2372). It goes now, not after hideCommandPanel's wait, so the keys are back in the
+    /// card before the card gives them up.
+    func commandBarGoesWithWindow() {
+        guard commandBar.isOpen else { return }
+        commandBarLostKeysTo = .otherWindow
+        commandBar.close()
+        commandPanel.orderOut(nil)
     }
 
     /// Another app came to the front with the bar open: it stays with what was typed (#551, as in Arc),

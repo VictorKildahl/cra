@@ -64,12 +64,9 @@ public enum GlassStyle: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .tinted: return L10n.tr("Tinted")
-        case .clear:
-            // Keep the short English label without reusing the destructive action's translation.
-            let catalog = L10n.catalog
-            let key = L10n.key("Clear glass")
-            return catalog.isPseudo ? catalog.lookup(key) : catalog.strings[key] ?? "Clear"
+        case .tinted: L10n.tr("Tinted")
+        // Not the translation of Clear the button.
+        case .clear: L10n.lookup(L10n.key("Clear glass"), english: "Clear")
         }
     }
 }

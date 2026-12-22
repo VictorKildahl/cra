@@ -26,8 +26,8 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
     private let enginePill = SpaceCreationPill()
     private let searchInfo = NSImageView()
     /// What the sheet said under each choice, in Arc's own tip on the row's (i).
-    static let profileNote = "Profiles make your Spaces truly separate with their own logins, cookies and site data. Spaces with the same Profile share them."
-    static let searchNote = "Searches from the command bar in this space go here. Default follows Settings."
+    static let profileNote = L10n.tr("Profiles make your Spaces truly separate with their own logins, cookies and site data. Spaces with the same Profile share them.")
+    static let searchNote = L10n.tr("Searches from the command bar in this space go here. Default follows Settings.")
     private let create = SpaceCreationButton()
     private let cancel = NSButton(title: L10n.tr("Cancel"), target: nil, action: nil)
     private var iconPopover: NSPopover?
@@ -62,7 +62,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         fieldBox.addSubview(iconButton)
         fieldBox.addSubview(name)
         // Arc's (i) shows its tip as the pointer arrives, in its own bubble; the words are the sheet's.
-        for (view, note, label) in [(info, Self.profileNote, "About Profiles"), (searchInfo, Self.searchNote, "About the search engine")] {
+        for (view, note, label) in [(info, Self.profileNote, L10n.tr("About Profiles")), (searchInfo, Self.searchNote, L10n.tr("About the search engine"))] {
             view.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: label)
             view.symbolConfiguration = .init(pointSize: 12, weight: .semibold)
             let tip = ArcTooltipAnchorView(frame: view.bounds)
@@ -103,7 +103,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
 
     /// Follows the window's draft: the name's button, the icon, the profile's name.
     private func observe() {
-        observeChanges(of: { [ui] in ui.spaceCreation }) { [weak self] draft in self?.show(draft) }
+        observeChanges(for: self, of: { $0.ui.spaceCreation }) { page, draft in page.show(draft) }
     }
 
     private func show(_ draft: SpaceCreationDraft?) {
@@ -113,7 +113,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         create.isOn = draft.canCreate
         pill.title = store.profileName(draft.profile)
         let engines = engineChoices(for: draft)
-        enginePill.title = draft.searchEngine.flatMap { k in engines.choices.first { $0.keyword == k }?.name } ?? "Default (\(engines.defaultName))"
+        enginePill.title = draft.searchEngine.flatMap { k in engines.choices.first { $0.keyword == k }?.name } ?? L10n.tr("Default (\(engines.defaultName))")
         needsLayout = true
     }
 
@@ -127,7 +127,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         fieldBox.layer?.backgroundColor = NSColor.white.withAlphaComponent(dark ? 0.06 : 0.6).cgColor
         name.textColor = dark ? c.textPrimary : NSColor.black.withAlphaComponent(0.85)
         let placeholder = (dark ? NSColor.white : NSColor.black).withAlphaComponent(dark ? 0.55 : 0.4)
-        name.placeholderAttributedString = NSAttributedString(string: "Space name...", attributes: [
+        name.placeholderAttributedString = NSAttributedString(string: L10n.tr("Space name..."), attributes: [
             .foregroundColor: placeholder, .font: NSFont.systemFont(ofSize: SpaceCreationLayout.textFont, weight: .semibold)])
         iconButton.ink = placeholder
         for row in [profileRow, themeRow, searchRow] { row.apply(colors: c, dark: dark) }
@@ -136,7 +136,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         info.contentTintColor = c.textPrimary.withAlphaComponent(0.85)
         searchInfo.contentTintColor = info.contentTintColor
         cancel.contentTintColor = c.textPrimary.withAlphaComponent(0.6)
-        cancel.attributedTitle = NSAttributedString(string: "Cancel", attributes: [
+        cancel.attributedTitle = NSAttributedString(string: L10n.tr("Cancel"), attributes: [
             .foregroundColor: c.textPrimary.withAlphaComponent(0.6), .font: NSFont.systemFont(ofSize: SpaceCreationLayout.secondaryActionFont, weight: .medium)])
         create.fill = Self.buttonColor(palette)
     }
@@ -679,7 +679,7 @@ final class SpaceCreationRow: NSView {
 @MainActor
 final class SpaceCreationPill: NSView {
     var onClick: () -> Void = {}
-    var title = "Default" { didSet { label.stringValue = title; superview?.superview?.needsLayout = true } }
+    var title = L10n.tr("Default") { didSet { label.stringValue = title; superview?.superview?.needsLayout = true } }
     /// As wide as its row, under the label: the chevron goes to its end (Arc at 190 pt and under).
     var fills = false { didSet { if fills != oldValue { needsLayout = true } } }
     private let label = NSTextField(labelWithString: L10n.tr("Default"))

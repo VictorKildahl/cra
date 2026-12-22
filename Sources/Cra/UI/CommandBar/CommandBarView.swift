@@ -315,6 +315,9 @@ final class CommandBarView: NSView {
         sync()
     }
 
+    /// The panel is on screen: its field takes the keys now (CommandTextField.takeKeys).
+    func takeKeys() { text.takeKeys() }
+
     private func scheduleSync() {
         observation.schedule { [weak self] in self?.sync() }
     }
@@ -614,7 +617,11 @@ final class CommandBarView: NSView {
             let th = ceil(text.field.intrinsicContentSize.height)
             text.field.frame = NSRect(x: x - 1.5, y: mid - th / 2, width: max(0, right - x), height: th)
         } else {
-            text.field.frame = NSRect(x: x - 1.5, y: (fh - 30) / 2 + 3, width: max(0, right - x), height: 30)
+            // Centre the capitals of both the placeholder and typed text on the glyph and scope badge.
+            let field = text.field
+            let y = CommandBarType.fieldTop(mid: mid, baseline: field.firstBaselineOffsetFromTop,
+                                            capHeight: field.font?.capHeight ?? 0, scale: window?.backingScaleFactor ?? 2)
+            field.frame = NSRect(x: x - 1.5, y: y, width: max(0, right - x), height: 30)
         }
         if let card {
             // A hairline: one pixel.

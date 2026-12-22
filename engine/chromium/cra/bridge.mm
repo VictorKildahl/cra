@@ -321,6 +321,7 @@ CraBrowser* _Nullable (^g_extension_tab_handler)(NSString*, NSString* _Nullable,
 void (^g_stray_page_handler)(NSString*, NSString* _Nullable) = nil;
 void (^g_tab_group_handler)(NSString*, NSString*, NSInteger, NSArray<CraBrowser*>*) = nil;
 void (^g_process_event_handler)(NSString*, NSString*, NSString* _Nullable) = nil;
+void (^g_page_ended_handler)(CraBrowser*, NSString*, NSInteger) = nil;
 void (^g_view_source_handler)(CraBrowser*, NSString*) = nil;
 void (^g_relaunch_handler)(NSArray<NSString*>*) = nil;
 NSString* _Nullable (^g_image_search_title)(NSString*) = nil;
@@ -602,6 +603,10 @@ class PageObserver : public content::WebContentsObserver,
         break;
     }
     [owner_ pageProcessEvent:@"terminated" detail:@(what) url:GURL()];
+    // Held for the call: owner_ is weak, and a tab can be closing as its process ends.
+    if (CraBrowser* owner = owner_; owner && g_page_ended_handler && !browser_shutdown::HasShutdownStarted()) {
+      g_page_ended_handler(owner, @(what), web_contents()->GetCrashedErrorCode());
+    }
   }
   void OnRendererUnresponsive(content::RenderProcessHost* host) override {
     [owner_ pageProcessEvent:@"unresponsive" detail:@"" url:GURL()];
@@ -636,7 +641,12 @@ class PageObserver : public content::WebContentsObserver,
       [owner_ applyPageCanvasTo:new_host->GetView()];
     }
   }
-  void RenderViewReady() override { [owner_ applyPageCanvasTo:web_contents()->GetRenderWidgetHostView()]; }
+  void RenderViewReady() override {
+    [owner_ applyPageCanvasTo:web_contents()->GetRenderWidgetHostView()];
+    if (CraBrowser* owner = owner_; owner && g_page_ended_handler) {
+      g_page_ended_handler(owner, @"", 0);
+    }
+  }
 
   void DidStartNavigation(content::NavigationHandle* handle) override {
     WatchInfoBars();
@@ -1407,11 +1417,16 @@ void ExtensionMadeTabGroup(const extensions::Extension* extension, const tab_gro
   }
 }
 
-void PageActivation(content::WebContents* contents, bool by_page) {
+bool PageActivation(content::WebContents* contents, bool by_page) {
   CraBrowser* browser = BrowserFor(contents);
+  // A web app's window isn't one of Cra's pages: Chrome brings it forward (#1914).
+  if (!browser && cra::IsWebAppPage(contents)) {
+    return false;
+  }
   if ([browser.delegate respondsToSelector:@selector(browserRequestsActivation:byPage:)]) {
     [browser.delegate browserRequestsActivation:browser byPage:by_page];
   }
+  return true;
 }
 
 // Keys in Cra's pages (patches/cra-keys.patch): Cra's reserved shortcuts before the page, the rest after it; what
@@ -3263,6 +3278,10 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   page.frame = _container.bounds;
   page.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   [_container addSubview:page];
+  // Its layer has no delegate, so Core Animation cross-fades the whole page area for a quarter of a second whenever a
+  // page view goes in or out: Chromium takes a page out of the back/forward cache a moment after a later link, with
+  // the page on screen fading as it did (GitHub #2332).
+  page.layer.actions = @{@"sublayers" : NSNull.null};
   // A page made hidden (a background tab: a ⌘-click, a restored tab) gets a hidden view from Chrome
   // (WebContentsViewMac::CreateView), and Chrome's view host unhides it when it attaches the page. Cra's
   // pages never attach there (cra_hosted_page.h), so Cra unhides it: the page is shown and hidden with
@@ -5388,9 +5407,13 @@ class HeldTaskRunner : public base::TaskRunner {
 }
 + (void)setDownloadDestinationHandler:(void (^)(NSString* _Nullable, NSString*, void (^)(NSString* _Nullable)))handler {
   void (^old)(NSString* _Nullable, NSString*, void (^)(NSString* _Nullable)) = [handler copy];
+  // Not `old ? ^… : nil`: the engine's compiler takes no block with nil in a conditional.
+  if (!old) {
+    g_download_destination_handler = nil;
+    return;
+  }
   g_download_destination_handler =
-      old ? ^(NSString* profile, NSString* name, BOOL, void (^done)(NSString* _Nullable)) { old(profile, name, done); }
-          : nil;
+      ^(NSString* profile, NSString* name, BOOL, void (^done)(NSString* _Nullable)) { old(profile, name, done); };
 }
 + (void)setSaveAsDownloadDestinationHandler:(void (^)(NSString* _Nullable, NSString*, BOOL,
                                                       void (^)(NSString* _Nullable)))handler {
@@ -5404,6 +5427,9 @@ class HeldTaskRunner : public base::TaskRunner {
 }
 + (void)setProcessEventHandler:(void (^)(NSString*, NSString*, NSString* _Nullable))handler {
   g_process_event_handler = [handler copy];
+}
++ (void)setPageEndedHandler:(void (^)(CraBrowser*, NSString*, NSInteger))handler {
+  g_page_ended_handler = [handler copy];
 }
 + (BOOL)isExtensionWindow:(NSWindow*)window {
   return [g_extension_windows containsObject:window];

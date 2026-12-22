@@ -303,11 +303,11 @@ struct BrowseDemo: View {
     }
 
     private static let places = [
-        ("Eiffel Tower", "A must-see landmark, the Eiffel Tower offers stunning views of Paris. Visitors can explore different levels, with the summit providing the most breathtaking panorama.", "building.columns.fill"),
-        ("Louvre Museum", "Home to the Mona Lisa and countless other masterpieces, the Louvre is one of the world's largest and most visited art museums.", "paintpalette.fill"),
-        ("Sainte-Chapelle", "Known for its stunning stained glass windows, this chapel is a masterpiece of Gothic architecture on the Île de la Cité.", "sparkles"),
-        ("Château de Vincennes", "A medieval fortress located just outside Paris, offering a glimpse into France's royal past.", "shield.fill"),
-        ("Musée de l'Orangerie", "Famous for Monet's Water Lilies, this museum offers a serene art experience in the Tuileries Garden.", "leaf.fill"),
+        (L10n.tr("Eiffel Tower"), L10n.tr("A must-see landmark, the Eiffel Tower offers stunning views of Paris. Visitors can explore different levels, with the summit providing the most breathtaking panorama."), "building.columns.fill"),
+        (L10n.tr("Louvre Museum"), L10n.tr("Home to the Mona Lisa and countless other masterpieces, the Louvre is one of the world's largest and most visited art museums."), "paintpalette.fill"),
+        (L10n.tr("Sainte-Chapelle"), L10n.tr("Known for its stunning stained glass windows, this chapel is a masterpiece of Gothic architecture on the Île de la Cité."), "sparkles"),
+        (L10n.tr("Château de Vincennes"), L10n.tr("A medieval fortress located just outside Paris, offering a glimpse into France's royal past."), "shield.fill"),
+        (L10n.tr("Musée de l'Orangerie"), L10n.tr("Famous for Monet's Water Lilies, this museum offers a serene art experience in the Tuileries Garden."), "leaf.fill"),
     ]
 }
 
@@ -403,7 +403,7 @@ struct PinchDemo: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.tr("We choose to go to the Moon"))
         .accessibilityHint(L10n.tr("Pinch to summarize"))
-        .accessibilityAction(named: "Summarize") { summarize() }
+        .accessibilityAction(named: L10n.tr("Summarize")) { summarize() }
         .accessibilityIdentifier("onboarding-pinch-page")
         .environment(\.colorScheme, .light)
     }
@@ -505,9 +505,9 @@ struct PinchDemo: View {
     }
 
     private static let points = [
-        ("Space Exploration and Progress", "star.circle.fill", "President Kennedy emphasized the rapid pace of technological advancement, highlighting the achievements and advancements made in a relatively short period of time."),
-        ("National Commitment to Space Exploration", "flag.circle.fill", "The speech conveyed the United States' commitment to space exploration, asserting its intention to lead the world in space exploration."),
-        ("Economic and Scientific Impact", "chart.line.uptrend.xyaxis.circle.fill", "President Kennedy discussed the economic and scientific impact of the space effort."),
+        (L10n.tr("Space Exploration and Progress"), "star.circle.fill", L10n.tr("President Kennedy emphasized the rapid pace of technological advancement, highlighting the achievements and advancements made in a relatively short period of time.")),
+        (L10n.tr("National Commitment to Space Exploration"), "flag.circle.fill", L10n.tr("The speech conveyed the United States' commitment to space exploration, asserting its intention to lead the world in space exploration.")),
+        (L10n.tr("Economic and Scientific Impact"), "chart.line.uptrend.xyaxis.circle.fill", L10n.tr("President Kennedy discussed the economic and scientific impact of the space effort.")),
     ]
 }
 

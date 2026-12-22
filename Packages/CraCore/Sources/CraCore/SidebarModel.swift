@@ -904,6 +904,11 @@ public struct AppSettings: Codable, Equatable {
     public var hasActiveBlockFilters: Bool {
         blockAdsAndTrackers || !customBlocklists.isEmpty || !(activePersonalFilters ?? "").isEmpty
     }
+    /// Settings ▸ Privacy ▸ Ad blocker: Cra's own lists, or uBlock Origin (UBlockOrigin). The lists' own settings stay as
+    /// they are, and pages on Safari's engine keep using them (AdBlocker.blocker(on:)).
+    public var adBlocker: AdBlocker = .cra
+    /// Whether Cra's lists filter pages on `engine`.
+    public func craBlocks(on engine: PageEngine) -> Bool { adBlocker.blocker(on: engine) == .cra && hasActiveBlockFilters }
     /// Dia's Tabs ▸ "Haptic feedback when reordering tabs" (tabReorderingHapticsEnabled).
     public var hapticFeedbackOnReorder: Bool = true
     /// GitHub #1392, not in Arc: the trackpad's ticks while a sideways swipe over the sidebar pages between spaces
@@ -942,8 +947,12 @@ public struct AppSettings: Codable, Equatable {
     /// saved (tabSleepEnabled, tabSleep) must not turn this off on update.
     public var tabSleepTimerEnabled: Bool = true
     public var tabSleepAfter: TabSleepThreshold = .fourHours
-    /// Tabs ▸ "Force tabs out of memory when the Mac is short of memory" (GitHub #153), off like Arc.
+    /// Settings ▸ Memory ▸ "Free memory when the Mac runs short", at "Running low" (GitHub #153): from macOS's first
+    /// warning on. Off like Arc.
     public var tabSleepOnMemoryPressure: Bool = false
+    /// The same row at "Critically low": only once macOS calls the shortage critical. On by default, unlike Arc
+    /// (Victor, 22 Dec 2026): memory follows the loaded tabs, and none slept while macOS was out of it.
+    public var tabSleepAtCriticalMemory: Bool = true
     /// GitHub #1311: pages are translated by Chromium's Google Translate instead of on the Mac (OnDeviceTranslation).
     /// Off by default, so page text stays on the Mac.
     public var translateWithGoogle: Bool = false
@@ -1620,7 +1629,9 @@ extension AppSettings {
         tabSleepTimerEnabled = try c.decodeIfPresent(Bool.self, forKey: .tabSleepTimerEnabled) ?? true
         tabSleepAfter = (try? c.decodeIfPresent(TabSleepThreshold.self, forKey: .tabSleepAfter)) ?? .fourHours
         tabSleepOnMemoryPressure = try c.decodeIfPresent(Bool.self, forKey: .tabSleepOnMemoryPressure) ?? false
+        tabSleepAtCriticalMemory = (try? c.decodeIfPresent(Bool.self, forKey: .tabSleepAtCriticalMemory)) ?? true
         translateWithGoogle = (try? c.decodeIfPresent(Bool.self, forKey: .translateWithGoogle)) ?? false
+        adBlocker = (try? c.decodeIfPresent(AdBlocker.self, forKey: .adBlocker)) ?? .cra
         keepActiveSites = (try? c.decodeIfPresent([KeepActiveSite].self, forKey: .keepActiveSites)) ?? []
         httpsOnly = try c.decodeIfPresent(Bool.self, forKey: .httpsOnly) ?? false
         fingerprintingProtection = try c.decodeIfPresent(Bool.self, forKey: .fingerprintingProtection) ?? false
@@ -1875,6 +1886,16 @@ public enum WebsiteAppearance: String, Codable, CaseIterable, Sendable {
         case "light": return .light
         case "dark": return .dark
         default: return .automatic
+        }
+    }
+
+    /// The menu and command bar action that chooses it, as keybindings.json saves it: the same in every language. It was
+    /// built from `title`, so a translated Cra's View ▸ Appearance items did nothing (PR #2390).
+    public var actionID: String {
+        switch self {
+        case .automatic: "appearanceAutomatic"
+        case .light: "appearanceLight"
+        case .dark: "appearanceDark"
         }
     }
 

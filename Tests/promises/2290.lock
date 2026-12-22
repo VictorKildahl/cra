@@ -1,3 +1,5 @@
 #2290  Packages/CraCore/Tests/CraCoreTests/PageElsewhereLookTests.swift::aVideoAwayKeepsItsBlur  8715e15710ca
 #2290  Packages/CraCore/Tests/CraCoreTests/PageElsewhereLookTests.swift::arcDimsTheSnapshotOverTheBackdrop  9e254d938ce0
+#2290  Tests/Scenarios/tab-elsewhere-card.scenario  2450a4a490a8
+#2290  Tests/Scenarios/tab-elsewhere-click-brings-page.scenario  a1e0f04c26c0
 #2290  Tests/Scenarios/tab-elsewhere-dims.scenario  03f2d7f5cd0f

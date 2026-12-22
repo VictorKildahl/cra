@@ -373,17 +373,18 @@ extension MainWindowController {
     }
 
     /// AeroSpace put a window it had parked off the displays back in its tile (WindowCoverage.Leaving): the video comes
-    /// home though the window focused on that workspace may be another app's. Looked at again a moment later, in case the
+    /// home though the window focused on that workspace may be another app's. So does the video of a window back from
+    /// another Space while the video's own window keeps the keyboard (#2394). Looked at again a moment later, in case the
     /// window server lists the move after AppKit says it.
-    private func comeHomeIfBackInSight(again: Bool = true) {
-        guard !isTornDown, let window, browsers.windowCovered, leaving == .offDisplays, !window.isKeyWindow else { return }
+    func comeHomeIfBackInSight(again: Bool = true) {
+        guard !isTornDown, let window, browsers.windowCovered, let leaving, leaving != .covered, !window.isKeyWindow else { return }
         let coverage = Self.coverage(of: window)
-        guard leaving?.comesHomeWithoutKey(now: coverage) == true else {
+        guard leaving.comesHomeWithoutKey(now: coverage, videoWindowHasKeys: PictureInPictureChrome.shared.hasKeys) else {
             if again { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.comeHomeIfBackInSight(again: false) } }
             return
         }
         CraLog.note("window back in sight: \(coverage.summary)")
-        leaving = nil
+        self.leaving = nil
         browsers.windowVisibilityChanged(covered: false)
     }
 

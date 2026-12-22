@@ -104,8 +104,9 @@ final class SettingsSyncService {
 
     /// The last few bundles written or applied here, so a bundle the other Mac wrote from one of
     /// them is merged with what changed here since, not applied whole (SidebarMerge).
-    /// Loaded on first use, not at launch: eight sidebars to decode.
-    private let historyFile = JSONStore<SyncHistory>("sync-history.json")
+    /// Loaded on first use, not at launch: eight sidebars to decode. Written with every bundle, so without indentation,
+    /// which was a third of the file.
+    private let historyFile = JSONStore<SyncHistory>("sync-history.json", prettyPrinted: false)
 
     @ObservationIgnored private lazy var history: SyncHistory = historyFile.load(or: { SyncHistory() })
 
@@ -115,6 +116,10 @@ final class SettingsSyncService {
 
     /// The poller's interval, by whether Cra is in front (#2224).
     @ObservationIgnored private var pollPace = SyncPollPace()
+    /// How long nobody has touched the Mac, and when the poller last looked (SyncPollPace.looks). The app delegate sets
+    /// the first; a test's service has someone at it.
+    @ObservationIgnored var secondsSinceInput: () -> TimeInterval = { 0 }
+    @ObservationIgnored private var lastPollerLook: Date?
 
     // CloudKit (#1670, docs/sync-cloudkit.md)
 
@@ -338,6 +343,11 @@ extension SettingsSyncService {
         var keybindings: Data
         var easels: [String: String]
         var pictures: Set<String>
+
+        func differsOnlyInPages(from other: Shape) -> Bool {
+            settings == other.settings && keybindings == other.keybindings && easels == other.easels && pictures == other.pictures
+                && document.differsOnlyInPages(from: other.document)
+        }
     }
 
     /// The sidebar, the settings or an easel changed: a look (and a write) a few seconds after the last change,
@@ -350,13 +360,26 @@ extension SettingsSyncService {
             writeSoon = nil
             let shape = currentShape()
             guard shape != writtenShape else { return }
-            CraLog.note("sync: a change here, written now rather than at the next look")
-            let before = state.lastWritten?.id
-            poll { [weak self] in
-                guard let self else { return }
-                // The look wrote nothing and waits for nothing: the folder already has this (a write sets it itself).
-                if state.lastWritten?.id == before, !awaitingDownload, pendingChoice == nil, error == nil, picturesRunning == nil { writtenShape = shape }
+            if let writtenShape, shape.differsOnlyInPages(from: writtenShape) {
+                writeSoon = clock.after(SettingsSync.pagesSettleDelay - SettingsSync.writeSoonDelay) { [weak self] in
+                    guard let self else { return }
+                    writeSoon = nil
+                    let shape = currentShape()
+                    if shape != self.writtenShape { writeChange(shape) }
+                }
+                return
             }
+            writeChange(shape)
+        }
+    }
+
+    private func writeChange(_ shape: Shape) {
+        CraLog.note("sync: a change here, written now rather than at the next look")
+        let before = state.lastWritten?.id
+        poll { [weak self] in
+            guard let self else { return }
+            // The look wrote nothing and waits for nothing: the folder already has this (a write sets it itself).
+            if state.lastWritten?.id == before, !awaitingDownload, pendingChoice == nil, error == nil, picturesRunning == nil { writtenShape = shape }
         }
     }
 
@@ -1841,10 +1864,16 @@ extension SettingsSyncService {
 
     private func startPoller() {
         poller?.cancel()
-        poller = clock.every(pollPace.interval) { [weak self] in self?.pollerLook() }
+        poller = clock.every(pollPace.interval) { [weak self] in
+            guard let self, pollPace.looks(secondsSinceInput: secondsSinceInput(),
+                                           sinceLastLook: lastPollerLook.map { self.clock.now.timeIntervalSince($0) } ?? .infinity)
+            else { return }
+            pollerLook()
+        }
     }
 
     private func pollerLook() {
+        lastPollerLook = clock.now
         // CloudKit: a round fetches what other Macs saved, and looks at the mirror after.
         if cloud != nil, location == .iCloud { scheduleCloudRound() } else { poll() }
     }
