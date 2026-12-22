@@ -5709,6 +5709,13 @@ Read from the arm64 slice's Swift field metadata (`__swift5_fieldmd`, case and f
   pinned tab with a referrer and no history keeps Go back disabled, and pressing it does nothing. The mouse's back
   button (a synthetic button-3 event over the page) did nothing on a referrer tab with no history, Go back
   enabled: it stays the page's own history.
+- [O live] The same in Arc 1.178.2, 22 Dec 2026, Victor's Arc, asked again after a report on Discord that the button
+  closes the tab. HID events over the page, each tried first on a page with history, where it went back: button 3,
+  and the swipe event Logi Options+ posts for its own Back (gesture 29, subtype 16, direction 4). On a tab a
+  target=_blank link opened, Go back enabled, both left the tab open and in front.
+- [O disasm] 1.178.2: the swipe event reaches `WebContentsHostView swipeWithEvent:` (ArcCore 0x487c210), which goes
+  to Chrome's own GoBack (0x84c17ac) and not to `WillExternallyNavigate`. That GoBack can close a tab to its opener
+  (Chrome's BackToOpener), which the live test shows doesn't happen in Arc.
 - Cra: `BackToReferrer` (CraCore) decides history / close / nothing (pinned tabs and split panes: history only);
   `TabData.referrerID` is saved, set by `BrowserManager.openLinkTab` and popup tabs. `PageHistory` (CraCore) +
   `PageHistoryStore` keep each tab's list in PageHistory/<tab id>.json: Chromium's serialized navigations from
