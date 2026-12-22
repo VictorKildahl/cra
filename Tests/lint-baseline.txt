@@ -639,6 +639,7 @@ wait-before-readout	Tests/Scenarios/paste-and-go.scenario	1
 wait-before-readout	Tests/Scenarios/peek-autoplay.scenario	1
 wait-before-readout	Tests/Scenarios/peek-backdrop-theme.scenario	1
 wait-before-readout	Tests/Scenarios/peek-backdrop.scenario	4
+wait-before-readout	Tests/Scenarios/peek-bar-goes-every-way.scenario	3
 wait-before-readout	Tests/Scenarios/peek-call-confirm.scenario	1
 wait-before-readout	Tests/Scenarios/peek-card-draws-back.scenario	2
 wait-before-readout	Tests/Scenarios/peek-close-recycled-link.scenario	1
