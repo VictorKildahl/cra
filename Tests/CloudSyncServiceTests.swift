@@ -333,6 +333,8 @@ enum CloudSyncServiceTests {
         // The card shows only where the profile's archive waits longer than a day; a day later its tabs are old.
         let space = a.store.focusedSpace(window: nil)
         a.store.settings.setAutoArchive(.never, profileID: space.profileID, otherProfiles: a.store.profiles.map(\.id))
+        // A profile asks Never until someone turns the row on (CleanUpTabsAsk.standard), and this Mac wants the card.
+        a.store.settings.setAskToCleanUpTabs(.onceAWeek, profileID: space.profileID)
         let tabs = (1...OldTabsCard.minimumTabs + 2).map {
             a.store.createTab(url: "https://example.com/old-\($0)", title: "Old \($0)", in: space.id, select: false).id
         }

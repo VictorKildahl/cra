@@ -8,8 +8,9 @@ public enum CleanUpTabsAsk: String, CaseIterable, Identifiable, Sendable {
 
     public var id: String { rawValue }
 
-    /// What a profile asks until someone changes it: once a day would be a card a day in each Space with old tabs.
-    public static let standard: CleanUpTabsAsk = .onceAWeek
+    /// What a profile asks until someone turns the row on: Never, so somebody who chose to keep their tabs gets no
+    /// card about them without asking for one (#2362).
+    public static let standard: CleanUpTabsAsk = .never
 
     public var label: String {
         switch self {
@@ -30,7 +31,7 @@ public enum CleanUpTabsAsk: String, CaseIterable, Identifiable, Sendable {
 }
 
 public extension AppSettings {
-    /// A profile that never set its row asks once a week; a name from a newer Cra does too.
+    /// A profile that never set its row asks never, so it shows no card; a name from a newer Cra reads as Never too.
     func askToCleanUpTabs(profileID: UUID?) -> CleanUpTabsAsk {
         askToCleanUpTabs[DownloadLocation.key(profileID: profileID)].flatMap(CleanUpTabsAsk.init(rawValue:)) ?? .standard
     }

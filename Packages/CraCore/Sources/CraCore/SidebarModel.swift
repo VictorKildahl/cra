@@ -1298,7 +1298,7 @@ public struct AppSettings: Codable, Equatable {
     /// can't fail the file.
     public var profileAutoArchive: [String: String] = [:]
     /// Each profile's "Ask to clean up tabs" (CleanUpTabsAsk), by DownloadLocation.key(profileID:): a profile that isn't
-    /// here asks once a week. Strings, so a name from a newer Cra can't fail the file.
+    /// here asks never. Strings, so a name from a newer Cra can't fail the file.
     public var askToCleanUpTabs: [String: String] = [:]
     /// The sidebar's card for old tabs (OldTabsCard), by Space id: when it was last answered there, and whether Not Now was.
     public var oldTabsCardAnswers: [String: OldTabsCard.Answered] = [:]

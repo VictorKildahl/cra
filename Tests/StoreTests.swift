@@ -2689,6 +2689,9 @@ enum StoreTests {
         let store = composition.store
         let profile = store.createProfile(name: "Old Tabs")
         store.settings.setAutoArchive(.never, profileID: profile.id, otherProfiles: store.profiles.map(\.id))
+        // A new profile asks Never, so nobody sees the card until they turn the row on (CleanUpTabsAsk.standard).
+        expect(store.settings.askToCleanUpTabs(profileID: profile.id) == .never, "a new profile asks never")
+        store.settings.setAskToCleanUpTabs(.onceAWeek, profileID: profile.id)
         var space = store.createSpace(title: "Old Tabs", emoji: "", focus: false)
         space.profileID = profile.id
         store.updateSpace(space)
