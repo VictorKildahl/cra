@@ -490,6 +490,7 @@ enum BrowserManagerLifecycleTests {
         liveTabOpenerCase()
         await backgroundTabToastCase()
         popupFilterCase()
+        uBlockOriginChosenCase()
         backgroundTabsBelowCurrentCase()
         tidyGroupLinkCase()
         pinnedFolderLinkCase()
@@ -1401,6 +1402,28 @@ enum BrowserManagerLifecycleTests {
         manager.browser(page, requestsNewTabWithURL: "cra://action/nextTab", inBackground: true)
         expect(observer.backgroundTabs.count == 2, "a cra:// link opens nothing, so nothing is said")
         manager.closeAll()
+    }
+
+    /// uBlock Origin chosen in Settings ▸ Privacy: a Chromium page gets none of Cra's lists, neither hiding nor `$popup` rules,
+    /// and loses what they hid when the choice changes.
+    @MainActor
+    private static func uBlockOriginChosenCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let lists = BlockLists.shared
+        defer { lists.adBlocker = .cra; lists.styles = [:]; lists.stoppedPopups = []; manager.closeAll() }
+        lists.styles["ubo.test"] = ".promo-slot { display: none !important; }"
+        lists.stoppedPopups = ["https://popads.example/serve"]
+        let page = manager.ensureRuntime(for: store.createTab(url: "https://ubo.test/a").id)!.browser
+        page.navigate(to: "https://ubo.test/a")
+        manager.browser(page, didChangeCommittedLoad: true)
+        let sheets = { page.isolatedParams.filter { $0.contains("__craListFilters") } }
+        expect(sheets().count == 1 && sheets()[0].contains(".promo-slot"), "Cra's lists hide on the page while Cra blocks")
+        lists.adBlocker = .uBlockOrigin
+        manager.refreshElementHiding()
+        expect(sheets().count == 2 && !sheets()[1].contains(".promo-slot"), "uBlock Origin chosen takes Cra's hiding back")
+        expect(manager.browser(page, popupHostForURL: "https://popads.example/serve", inBackground: false) != nil,
+               "and leaves pop-ups to uBlock Origin")
     }
 
     /// A page that opens an ad in a new tab on any click: Chromium's pop-up blocker lets it through, since a click asked, and

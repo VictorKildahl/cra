@@ -73,6 +73,8 @@ final class SiteControlCenterView: NSView {
     private let protectedMedia: String?
     /// The Safari's Engine row, nil without it (a page that uses no DRM).
     private let safariEngine: SafariEngineRow?
+    /// The page's engine, which decides who blocks its ads (AdBlocker).
+    private let engine: PageEngine
     /// Only the Safari part, for the compass in the address field (SafariEngineNotice): the Protected Media card and
     /// the Safari's Engine switch.
     private let safariPart: Bool
@@ -84,7 +86,8 @@ final class SiteControlCenterView: NSView {
     var debugURL: String { url }
 
     init(url: String, secure: Bool, dark: Bool, themeColor: String? = nil, profile: String, incognito: Bool = false, tab: UUID?, protectedMedia: String? = nil,
-         safariEngine: SafariEngineRow? = nil, safariPart: Bool = false, actions: SiteControlCenterActions, store: SidebarStore) {
+         safariEngine: SafariEngineRow? = nil, engine: PageEngine = .chromium, safariPart: Bool = false, actions: SiteControlCenterActions, store: SidebarStore) {
+        self.engine = engine
         self.protectedMedia = protectedMedia
         self.safariEngine = safariEngine
         self.safariPart = safariPart
@@ -274,8 +277,9 @@ final class SiteControlCenterView: NSView {
             ("gearshape.fill", "Automatic Picture-In-Picture", autoPiP ? "Allowed" : "Disabled",
              autoPiP, { store.settings.toggleAutoPictureInPicture(url: url) }),
         ]
-        // WebKit pages block with the same lists (WebKitContentBlocking), so the switch is on both engines.
-        if let host = AppSettings.filterHost(url) {
+        // WebKit pages block with the same lists (WebKitContentBlocking), so the switch is on both engines. It pauses Cra's
+        // lists, so it isn't there on a page uBlock Origin blocks: that has its own switch, behind its icon.
+        if store.settings.adBlocker.blocker(on: engine) == .cra, let host = AppSettings.filterHost(url) {
             let active = store.settings.pausedFilterHosts?.contains(host) != true
             rowsSpec.insert(("shield.fill", "Ad Blocking", active ? "On" : "Off · Reload page",
                              active, { store.settings.toggleFilters(on: host) }), at: 1)
@@ -1169,7 +1173,7 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
 
     /// `safariPart`: only the Protected Media card and the Safari's Engine switch, for the compass in the address field.
     func show(relativeTo rect: NSRect, of view: NSView, url: String, secure: Bool, dark: Bool, themeColor: String? = nil, profile: String, incognito: Bool = false, tab: UUID?,
-              protectedMedia: String? = nil, safariEngine: SafariEngineRow? = nil, toggleChecked: Bool = false,
+              protectedMedia: String? = nil, safariEngine: SafariEngineRow? = nil, engine: PageEngine = .chromium, toggleChecked: Bool = false,
               store: SidebarStore, actions: SiteControlCenterActions, safariPart: Bool = false) {
         if !toggleChecked, closesInstead() { endPicking(); return }
         if let popover, popover.isShown { replacing = true; popover.performClose(nil); replacing = false }
@@ -1200,7 +1204,7 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         acts.editBoost = actions.editBoost.map { edit in { [weak p] id in p?.performClose(nil); edit(id) } }
         acts.manageBoosts = closing(actions.manageBoosts)
         let content = SiteControlCenterView(url: url, secure: secure, dark: dark, themeColor: themeColor, profile: profile, incognito: incognito, tab: tab, protectedMedia: protectedMedia,
-                                            safariEngine: safariEngine, safariPart: safariPart, actions: acts, store: store)
+                                            safariEngine: safariEngine, engine: engine, safariPart: safariPart, actions: acts, store: store)
         let host = NSViewController()
         host.view = content
         host.preferredContentSize = content.frame.size

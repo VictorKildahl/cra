@@ -37,7 +37,8 @@ enum ChromiumFilterLists {
 
 @MainActor
 enum FilterPageScripts {
-    static func install(table: String?) {}
+    static var inChromium = true
+    static func install(table: String?, inChromium: Bool) { self.inChromium = inChromium }
 }
 
 @MainActor
@@ -189,6 +190,20 @@ enum WebKitContentBlockingTests {
         check(!WebKitContentBlocking.shared.hasStore, "enabling built-in blocking without a WebKit page must still keep store uncreated")
         check(blockLists.blocksPopup(url: "https://popads.example/ad", opener: "https://site.example/"),
               "on-demand popup list must activate popup blocking")
+
+        // 7b. uBlock Origin chosen: the lists stay built for WebKit pages, and Chromium pages get no scriptlets of theirs.
+        check(FilterPageScripts.inChromium, "Cra's lists run in Chromium pages by default")
+        CraLog.notes.removeAll()
+        blockLists.setAdBlocker(.uBlockOrigin)
+        wait { CraLog.notes.contains { $0.hasSuffix("; for Safari's engine only") } }
+        check(!FilterPageScripts.inChromium, "uBlock Origin chosen: Chromium pages must not run the lists' scriptlets")
+        check(!blockLists.blocks(on: .chromium) && blockLists.blocks(on: .webKit), "only WebKit pages keep Cra's lists")
+        check(blockLists.blocksPopup(url: "https://popads.example/ad", opener: "https://site.example/"),
+              "the lists stay built for WebKit pages")
+        check(CraLog.notes.contains { $0.hasPrefix("block lists: 0 domains") }, "Chromium must get none of the lists' domains")
+        blockLists.setAdBlocker(.cra)
+        wait { FilterPageScripts.inChromium }
+        check(FilterPageScripts.inChromium, "back on Cra: Chromium pages run the lists' scriptlets again")
 
         // 8. whenReadyForFirstLoad completes synchronously when empty or disabled, without opening store.
         let readyEmpty = WebKitContentBlocking()

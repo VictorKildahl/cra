@@ -538,6 +538,7 @@ extension MainWindowController {
             actions.manageBoosts = { [weak self] in self?.showLibrary(.boosts) }
         }
         siteControlCenterSpaceID = focusedSpaceID
+        let engine = page.map(PageEngines.engine(of:)) ?? .chromium
         let show = { [weak self] (safariEngine: SafariEngineRow?) in
             guard let self, let window = self.window, window.isVisible else { return }
             // The space's colour for a light popover's circles and pinned badge (#1215).
@@ -546,7 +547,7 @@ extension MainWindowController {
                                         themeColor: theme.flatMap { $0.accent ?? $0.colors.first },
                                         profile: self.profileDirectoryName, incognito: self.pageIsIncognito, tab: peek == nil ? self.selectedTabID : nil,
                                         protectedMedia: peek == nil ? self.browsers.visibleTabID.flatMap { self.sidebarUI.navState(for: $0).protectedMedia } : nil,
-                                        safariEngine: safariEngine, toggleChecked: true, store: self.store, actions: actions)
+                                        safariEngine: safariEngine, engine: engine, toggleChecked: true, store: self.store, actions: actions)
         }
         // The Safari's Engine row (ProtectedVideoPages.row): on for a WebKit page, or what moved it
         // there for one video; for a mixed site's Chromium page what Cra saw it ask and what was

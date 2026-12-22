@@ -3200,7 +3200,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if url.lowercased().hasPrefix("cra:") { return nil }
         // An ad the page opens in a new tab, often on a click anywhere on it, which Chromium's pop-up blocker lets
         // through: the lists' `$popup` rules stop it, as uBlock Origin's do (PopupFilters).
-        if BlockLists.shared.blocksPopup(url: url, opener: browser.currentURL) {
+        if BlockLists.shared.blocks(on: PageEngines.engine(of: browser)), BlockLists.shared.blocksPopup(url: url, opener: browser.currentURL) {
             CraLog.note("pop-up to \(URL(string: url)?.host ?? "?") stopped by a $popup rule")
             return nil
         }
