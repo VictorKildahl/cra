@@ -312,6 +312,12 @@ on its own timer).
   counter (`ItemTable`), and the Library's, the downloads' and the players' pictures, which had no limit.
 - Sleeping tabs ask Chromium to hand memory back as closed ones do, and critical memory pressure drops spare pages.
 
+Tried and left out, no difference: macOS grouping Chromium's timers (`AlignWakeUps` with `TimerSlackMac`; idle CPU and
+wakeups at 1 and 12 tabs, against a control run with a switch that changes nothing) and compressing page strings
+(`CompressParkableStrings`; memory at 20 settled bench tabs, whose page has few strings, so a heavy page could differ).
+Trap: a process that ends during `bench.sh`'s idle stretch takes its whole CPU time out of the total, so the 1-tab idle
+CPU can come out too low; compare the main process there, or wait until the process count stands still.
+
 ### 3. Leave CEF (browser process, ~50 MB at 20 tabs; any Chromium version)
 
 Done: Cra runs on Chrome's own framework since 0.1.44, and CEF builds were removed on 17 Dec 2026 (#1793);
