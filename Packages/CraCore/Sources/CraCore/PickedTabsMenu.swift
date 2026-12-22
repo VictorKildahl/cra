@@ -101,7 +101,7 @@ public enum PickedTabsMenu {
         let n = picks.count
         return switch id {
         case "copyLinks": L10n.tr("Copy Links")
-        case "share": L10n.tr("Share \(n) Items…")
+        case "share": L10n.plural("Share %lld Items…", one: "Share %lld Item…", n)
         case "changeIcon": L10n.tr("Change Icon…")
         case "mute": picks.allMuted ? L10n.tr("Unmute") : L10n.tr("Mute")
         case "openInSplitView": L10n.tr("Open in Split View")
@@ -109,9 +109,10 @@ public enum PickedTabsMenu {
         case "moveTo": L10n.tr("Move to")
         case "newFolder":
             if picks.cards {
-                picks.anyEasel || picks.anyFolder ? L10n.tr("New Group with \(n) Items") : L10n.tr("New Group with \(n) Tabs")
+                picks.anyEasel || picks.anyFolder ? L10n.plural("New Group with %lld Items", one: "New Group with %lld Item", n)
+                    : L10n.plural("New Group with %lld Tabs", one: "New Group with %lld Tab", n)
             } else {
-                L10n.tr("New Folder with \(n) Items")
+                L10n.plural("New Folder with %lld Items", one: "New Folder with %lld Item", n)
             }
         case "archive": picks.anyFolder ? L10n.tr("Delete") : picks.anyEasel ? L10n.tr("Archive Items") : L10n.tr("Archive Tabs")
         case "archiveBelow": L10n.tr("Archive Tabs Below")

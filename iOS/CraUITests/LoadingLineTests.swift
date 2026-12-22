@@ -93,10 +93,10 @@ final class LoadingLineTests: BrowserTestCase {
         app.buttons["bar-search"].tap()
         let field = app.textFields["search-field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.typeText(base + "/slow-gold\n")
+        field.typeText(base + "/slow-gold?seconds=12\n")
         let loading = NSPredicate { _, _ in (line.value as? String ?? "").hasPrefix("loading ") }
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: loading, evaluatedWith: nil)], timeout: 3), .completed)
-        // The bar's square edge: all of it. The page answers at 4 s.
+        // The bar's square edge: all of it. The page answers at 12 s: getting here and up takes XCUITest 5 or more.
         let onBar = waitForLineOnTheBar(), screen = app.windows.firstMatch.frame
         app.buttons["bar-search"].tap()
         XCTAssertTrue(field.waitForExistence(timeout: 5))
