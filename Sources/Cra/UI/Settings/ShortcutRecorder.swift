@@ -1,0 +1,120 @@
+import AppKit
+import SwiftUI
+
+/// Records a shortcut in Settings ▸ Shortcuts as Arc does (#2156, CraCore ShortcutRecording): the keys pressed while a
+/// row's chip records are the action's new shortcut. Esc cancels and ⌫ removes the shortcut; a click, or another window
+/// taking the keys, ends it too.
+@MainActor @Observable
+final class ShortcutRecorder {
+    private(set) var recording: ShortcutRecording?
+    @ObservationIgnored private var monitor: Any?
+    @ObservationIgnored private var resign: NSObjectProtocol?
+    /// The one that recorded last, for cra://debug?shortcutsPane=.
+    private(set) static weak var current: ShortcutRecorder?
+
+    func start(_ action: String, in bindings: KeyBindingRegistry) {
+        stop()
+        recording = ShortcutRecording(action: action)
+        Self.current = self
+        let window = NSApp.windows.first { $0 is SettingsWindow }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged, .leftMouseDown]) { [weak self, weak window] e in
+            guard let self, let recording = self.recording else { return e }
+            // The keys of another window aren't for the chip.
+            guard e.type != .leftMouseDown, e.window == nil || e.window === window else { self.stop(); return e }
+            if e.type == .flagsChanged {
+                self.recording?.hold(e.modifierFlags.rawValue)
+                return e
+            }
+            self.press(e, for: recording.action, in: bindings)
+            return nil
+        }
+        resign = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stop() }
+        }
+    }
+
+    func stop() {
+        if recording != nil { recording = nil }
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        if let resign { NotificationCenter.default.removeObserver(resign) }
+        monitor = nil
+        resign = nil
+    }
+
+    private func press(_ e: NSEvent, for action: String, in bindings: KeyBindingRegistry) {
+        switch Shortcut.recordingStep(keyCode: e.keyCode, modifiers: e.modifierFlags.rawValue) {
+        case .cancel: stop()                                               // esc
+        case .clear: bindings.setShortcuts([], for: action); stop()        // ⌫ / ⌦
+        case .record:                                                      // ⇧⎋ and the like too (#855)
+            guard let s = Shortcut.from(event: e) else { return }
+            bindings.setShortcuts([s], for: action)
+            stop()
+        }
+    }
+
+    /// cra://debug?recordKeys=: a key (with characters) or the modifiers alone, sent to Settings' window as pressed.
+    static func debugPress(_ characters: String?, keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
+        guard let window = NSApp.windows.first(where: { $0 is SettingsWindow }),
+              let e = NSEvent.keyEvent(with: characters == nil ? .flagsChanged : .keyDown, location: .zero, modifierFlags: modifiers,
+                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                                       characters: characters ?? "", charactersIgnoringModifiers: characters ?? "", isARepeat: false,
+                                       keyCode: keyCode) else { return }
+        NSApp.postEvent(e, atStart: false)
+    }
+}
+
+/// A row's key chip: click it and press the new keys. It takes a faint accent edge under the pointer, and is light with
+/// the keys in the accent colour while it records (CraCore ShortcutChipStyle).
+struct ShortcutChip: View {
+    let keys: String
+    let recording: Bool
+    let style: ShortcutChipStyle
+    let start: () -> Void
+    @State private var hovering = false
+
+    private static func color(_ t: ShortcutChipStyle.Tone) -> Color { Color(white: t.white, opacity: t.alpha) }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: ShortcutChipStyle.corner, style: .continuous)
+        Button(action: start) {
+            Text(keys)
+                .font(.system(size: ShortcutChipStyle.keysSize, weight: .medium))
+                .foregroundStyle(recording ? Color.settingsAccent : Self.color(style.keys))
+                .frame(width: 64, height: 24)
+                .background(shape.fill(Self.color(recording ? ShortcutChipStyle.recordingFill : style.fill)))
+                .overlay(shape.strokeBorder(Self.color(style.edge), lineWidth: 1))
+                .overlay(shape.strokeBorder(Color.settingsAccent.opacity(ShortcutChipStyle.accentEdge(hovering: hovering, recording: recording)), lineWidth: 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel(L10n.tr("Change Shortcut"))
+        .accessibilityValue(keys)
+        .accessibilityHint(L10n.tr("Click, then press the new shortcut. Esc cancels, ⌫ removes it."))
+    }
+}
+
+/// The big key's face (CraCore ShortcutsSmiley): still, or alive from `start` on.
+struct ShortcutsSmileyFace: View {
+    let start: Date?
+    let color: Color
+    @State private var done = false
+
+    var body: some View {
+        TimelineView(.animation(paused: start == nil || done)) { context in
+            let time = start.map { context.date.timeIntervalSince($0) } ?? 0
+            Canvas { canvas, size in
+                let face = ShortcutsSmiley.lines(ShortcutsSmiley.pose(at: time), center: CGPoint(x: size.width / 2, y: size.height / 2))
+                canvas.stroke(Path(face), with: .color(color), style: StrokeStyle(lineWidth: ShortcutsSmiley.stroke, lineCap: .round))
+            }
+        }
+        // The clock stops with the face, so a Settings window left open costs nothing.
+        .task(id: start) {
+            guard let start else { return }
+            done = false
+            ShortcutsDetailProbe.facePlays += 1
+            try? await Task.sleep(for: .seconds(max(0, ShortcutsSmiley.duration - Date().timeIntervalSince(start))))
+            done = true
+        }
+    }
+}

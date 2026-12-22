@@ -2320,6 +2320,16 @@ from the binary (static strings, metadata and its key table; nothing run), marke
   or the chosen action's name and description, "Reset Shortcut to Default" and a "…" menu (Remove Shortcut, Reset All Shortcuts,
   Extension Shortcuts…). An action that has a shortcut also has a pop-up Prefer Websites / Use Both / Prefer Arc ("When shortcuts
   conflict, Arc wins.") [binary] `priority` = `low` / `promptAfterConsumedByWebView` / `overrideWebView` (GitHub #374).
+- [O] **Recording a shortcut** (GitHub #2156's screen recordings of Arc, read frame by frame, 22 Dec 2026): a click on a row's key chip
+  records. Under the pointer the chip takes a faint accent edge; recording, it is 80 % white with the keys and the edge in the accent
+  colour. The big keys show the modifiers held, and none once they are let go (the text under them moves up). The keys pressed are the
+  shortcut at once, and the row jumps, without a slide, to "Customized Shortcuts" above the defaults: the first heading has a rule and 10 pt
+  under it, the next stands 20 pt apart with no rule. The chosen row is tinted with the accent at 9 %, 17.5 % when its keys conflict. Both actions
+  with the same keys get a red mark left of the chip, and the chip a tooltip: `^2 is already in use by “Add Split View”`. The content is 560 pt
+  wide in the middle of the 684 pt window.
+- [O] **The big key's face** (same recordings; [binary] `ARCUI/SmileyView.swift`, `_AnimatedSmileyView`): it plays on the first two visits to the tab
+  after Settings opens, not later. 0.92 s in it blinks and tilts 5° one way, at 1.87 s it blinks and tilts 5.4° the other way, at 2.86 s it winks
+  the right eye with a 10.7° tilt, and it is still again by 4 s. At rest the eyes are 4 × 12.5 pt at ±5.25 and the mouth is 24 pt wide.
 - [O] **App and window keys a page can't keep** (17 Nov 2026, Arc 1.172.2, a localhost page in Little Arc whose capture-phase keydown
   listener cancels ⌘M, ⌘H, ⌘Q and ⌃⌘F and writes what it saw into its title; keys posted to Arc's pid with CGEvent): ⌘M never reached the
   page and minimized the Little Arc window, not the main window; ⌘Q never reached it and Arc quit. ⌃⌘F reached the page, which kept it:

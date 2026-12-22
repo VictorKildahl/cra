@@ -12,6 +12,9 @@ struct ShortcutsPane: View {
     @Environment(SidebarStore.self) private var store
     @State private var query = ""
     @State private var selectedID: String?
+    @State private var recorder = ShortcutRecorder()
+    /// When the big key's face came alive, nil while it's still.
+    @State private var faceStart: Date?
     @Environment(\.colorScheme) private var colorScheme
 
     private static let listWidth: CGFloat = 340
@@ -29,8 +32,19 @@ struct ShortcutsPane: View {
         .padding(.horizontal, SettingsMetrics.paneInset)
         .padding(.top, SettingsMetrics.paneTop)
         .padding(.bottom, SettingsMetrics.paneBottom)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onAppear(perform: openRequested)
+        // Arc's width, in the middle of the window, which is wider for the tabs with a list of pages (#2156).
+        .frame(maxWidth: SettingsMetrics.pageWidth, maxHeight: .infinity, alignment: .topLeading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { ShortcutsDetailProbe.pane = $0 }
+        .frame(maxWidth: .infinity)
+        .onAppear {
+            openRequested()
+            ShortcutsDetailProbe.record = { id in choose(id); recorder.start(id, in: bindings) }
+            faceStart = nav.smiley.plays(reduceMotion: ReduceMotion.isOn) ? Date() : nil
+        }
+        .onDisappear {
+            recorder.stop()
+            ShortcutsDetailProbe.record = nil
+        }
         .onChange(of: nav.shortcut) { _, _ in openRequested() }
     }
 
@@ -39,6 +53,11 @@ struct ShortcutsPane: View {
         guard let id = nav.shortcut else { return }
         nav.shortcut = nil
         query = ""
+        choose(id)
+    }
+
+    private func choose(_ id: String) {
+        recorder.stop()
         selectedID = id
     }
 
@@ -76,15 +95,18 @@ struct ShortcutsPane: View {
         return [(L10n.tr("Customized Shortcuts"), customized), (L10n.tr("Default Shortcuts"), rest)].filter { !$0.1.isEmpty }
     }
 
-    private func conflicts(of a: KeyAction) -> [KeyAction] {
-        guard let s = a.primary else { return [] }
-        // A key shared with a command cards hide while they are off is no conflict (TabGroupEdits.offers).
+    /// Who shares keys with whom. A key shared with a command cards hide while they are off is no conflict
+    /// (TabGroupEdits.offers).
+    private var conflicts: ShortcutConflicts {
         let cards = store.settings.folderCards
-        return bindings.actions.filter { $0.id != a.id && $0.shortcuts.contains(s) && TabGroupEdits.offers(action: $0.id, cards: cards) }
+        return ShortcutConflicts(bindings.actions.filter { TabGroupEdits.offers(action: $0.id, cards: cards) }
+            .map { ($0.id, L10n.lookup($0.name), $0.shortcuts) })
     }
 
     private var list: some View {
-        VStack(spacing: 0) {
+        let conflicts = conflicts
+        let groups = visible
+        return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(.secondary)
                 TextField("", text: $query, prompt: Text(L10n.tr("Type a feature name or shortcut (like “Command E”)")).foregroundStyle(.secondary))
@@ -97,13 +119,19 @@ struct ShortcutsPane: View {
             .background(Color.primary.opacity(0.08))
             SettingsScrollView {
                 LazyVStack(spacing: 0, pinnedViews: []) {
-                    ForEach(visible, id: \.title) { group in
+                    ForEach(groups, id: \.title) { group in
+                        // Arc's rule and space are under the first heading only; the next stands apart from the rows over it.
+                        let first = group.title == groups.first?.title
                         Text(group.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
                             .padding(.leading, 16).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                        Rectangle().fill(Color.settingsHairline).frame(height: 1)
-                        ForEach(Array(group.actions.enumerated()), id: \.element.id) { i, a in
-                            row(a)
-                            if i < group.actions.count - 1 { SettingsCardDivider().padding(.horizontal, 14) }
+                            .padding(.top, first ? 0 : 20)
+                        if first {
+                            Rectangle().fill(Color.settingsHairline).frame(height: 1).padding(.bottom, 10)
+                        }
+                        // A row is its section's own: one that moved to the other kept drawing the keys it had there (#2156).
+                        ForEach(group.actions.map { (id: "\(group.title) \($0.id)", action: $0) }, id: \.id) { _, a in
+                            row(a, conflict: conflicts.conflict(of: a.id, shortcuts: a.shortcuts))
+                            if a.id != group.actions.last?.id { SettingsCardDivider().padding(.horizontal, 14) }
                         }
                     }
                 }
@@ -118,27 +146,44 @@ struct ShortcutsPane: View {
 
     /// The list's key chips: dark in dark mode, as Arc's (#2156, CraCore ShortcutChipStyle).
     private var chip: ShortcutChipStyle { ShortcutChipStyle.style(dark: colorScheme == .dark) }
-    private static func color(_ t: ShortcutChipStyle.Tone) -> Color { Color(white: t.white, opacity: t.alpha) }
 
-    private func row(_ a: KeyAction) -> some View {
-        let selected = a.id == selectedID
-        return Button { selectedID = a.id } label: {
-            HStack(spacing: 8) {
-                Text(L10n.lookup(a.name)).font(.system(size: 13)).lineLimit(1)
-                Spacer(minLength: 8)
-                Text(a.shortcuts.isEmpty ? "---" : a.shortcuts.map(\.display).joined(separator: " "))
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(Self.color(chip.keys))
-                    .frame(width: 64, height: 24)
-                    .background(RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(Self.color(chip.fill)))
-                    .overlay(RoundedRectangle(cornerRadius: 5.5, style: .continuous).strokeBorder(Self.color(chip.edge), lineWidth: 1))
+    /// An action and its keys: a click on the row shows it at the right, one on its keys records new ones. Keys another
+    /// action has too get Arc's red mark, and pointing at them says whose they are.
+    private func row(_ a: KeyAction, conflict: (shortcut: KeyChord, name: String)?) -> some View {
+        let tint = a.id == selectedID ? ShortcutChipStyle.rowTint(conflict: conflict != nil) : 0
+        return Button { choose(a.id) } label: { HStack(spacing: 8) {
+            Text(L10n.lookup(a.name)).font(.system(size: 13)).lineLimit(1)
+            Spacer(minLength: 8)
+            if conflict != nil {
+                Image(systemName: "exclamationmark.circle.fill").font(.system(size: 13)).foregroundStyle(.red)
+                    .accessibilityHidden(true)
             }
-            .padding(.horizontal, 24)
-            .frame(height: Self.rowHeight)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Color(nsColor: SettingsPalette.selectedRow) : Color.clear)
-                .padding(.horizontal, 8))
-            .contentShape(Rectangle())
+            // The key chip's place: it's a button of its own, over the row's.
+            Color.clear.frame(width: 64, height: 24)
         }
+        .padding(.horizontal, 24)
+        .frame(height: Self.rowHeight)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.settingsAccent.opacity(tint))
+            .padding(.horizontal, 8).padding(.vertical, 4))
+        .contentShape(Rectangle()) }
         .buttonStyle(.plain)
+        .overlay(alignment: .trailing) { keys(of: a, conflict: conflict).padding(.trailing, 24) }
+    }
+
+    @ViewBuilder private func keys(of a: KeyAction, conflict: (shortcut: KeyChord, name: String)?) -> some View {
+        let chip = ShortcutChip(keys: a.shortcuts.isEmpty ? "---" : a.shortcuts.map(\.display).joined(separator: " "),
+                                recording: recorder.recording?.action == a.id, style: chip) {
+            choose(a.id)
+            recorder.start(a.id, in: bindings)
+        }
+        .onChange(of: "\(a.shortcuts.map(\.display).joined(separator: " "))\(conflict == nil ? "" : "!")\(recorder.recording?.action == a.id ? " lit" : "")", initial: true) { _, drawn in
+            ShortcutsDetailProbe.chips[a.id] = drawn
+        }
+        if let conflict {
+            chip.arcTooltip(L10n.tr("\(conflict.shortcut.display) is already in use by “\(conflict.name)”"))
+        } else {
+            chip
+        }
     }
 
     // MARK: Detail
@@ -147,11 +192,11 @@ struct ShortcutsPane: View {
 
     private var detail: some View {
         let a = chosen
-        let caps = ShortcutDetailCaps(selected: a != nil, chord: a?.primary)
+        let caps = ShortcutDetailCaps(selected: a != nil, chord: a?.primary, held: recorder.recording?.held)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 ForEach(Array(caps.glyphs.enumerated()), id: \.offset) { index, cap in
-                    BigKeyCap(glyph: cap, dim: caps.dimmed)
+                    BigKeyCap(glyph: cap, dim: caps.dimmed, faceStart: faceStart)
                         .onAppear { ShortcutsDetailProbe.set(index, cap) }
                         .onChange(of: cap) { _, updated in ShortcutsDetailProbe.set(index, updated) }
                         .onDisappear { ShortcutsDetailProbe.remove(index) }
@@ -160,24 +205,13 @@ struct ShortcutsPane: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { ShortcutsDetailProbe.setWidth($0) }
             .onDisappear { ShortcutsDetailProbe.clear() }
             Text(a.map { L10n.lookup($0.name) } ?? L10n.tr("Custom Shortcuts")).font(.system(size: 14, weight: .semibold))
-                .padding(.top, 22)
+                // With every key let go while recording there are none, and Arc's text moves up to where they were.
+                .padding(.top, caps.glyphs.isEmpty ? 10 : 22)
             Text(a.map { ShortcutDescriptions.text(for: $0) } ?? L10n.tr("Change shortcuts for your favorite actions, and even choose whether Cra or a website takes priority."))
                 .font(.system(size: 12)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
-            if let a {
-                ShortcutRecorder(action: a).padding(.top, 14)
-                let c = conflicts(of: a)
-                if !c.isEmpty {
-                    let names = c.map { L10n.lookup($0.name) }.joined(separator: ", ")
-                    Text(c.count == 1 ? L10n.tr("This shortcut conflicts with another shortcut: \(names)")
-                                      : L10n.tr("This shortcut conflicts with other shortcuts: \(names)"))
-                        .font(.system(size: 11)).foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 8)
-                }
-                if !a.shortcuts.isEmpty { priority(a) }
-            }
+            if let a, !a.shortcuts.isEmpty { priority(a) }
             Spacer(minLength: 8)
             HStack(spacing: 6) {
                 if let a {
@@ -230,6 +264,14 @@ enum ShortcutsDetailProbe {
     private(set) static var slots: [Int: String] = [:]
     private(set) static var width: CGFloat = 0
 
+    /// The pane's width, and how often its face came alive (#2156).
+    static var pane: CGFloat = 0
+    static var facePlays = 0
+    /// What each row's key chip last drew: its keys, "!" with the mark, "lit" while it records.
+    static var chips: [String: String] = [:]
+    /// A click on an action's key chip.
+    static var record: ((String) -> Void)?
+
     static func set(_ index: Int, _ glyph: String) { slots[index] = glyph }
     static func remove(_ index: Int) { slots[index] = nil }
     static func setWidth(_ value: CGFloat) { width = value }
@@ -246,6 +288,8 @@ enum ShortcutsDetailProbe {
 struct BigKeyCap: View {
     let glyph: String
     var dim = false
+    /// When the face came alive (ShortcutsSmileyFace).
+    var faceStart: Date?
 
     /// The keys' colours for the accent colour now (CraCore ShortcutKeyCapColors).
     static var colors: ShortcutKeyCapColors {
@@ -263,7 +307,7 @@ struct BigKeyCap: View {
                 .fill(LinearGradient(colors: [Self.color(keys.capTop), Self.color(keys.capBottom)], startPoint: .top, endPoint: .bottom))
                 .padding(.init(top: 4, leading: 4, bottom: 8, trailing: 4))
             Group {
-                if glyph == "☺" { Image(systemName: "face.smiling").font(.system(size: 26, weight: .semibold)) }
+                if glyph == "☺" { ShortcutsSmileyFace(start: faceStart, color: Self.color(keys.glyph)) }
                 else { Text(glyph).font(.system(size: glyph.count > 2 ? 20 : 30, weight: .bold)) }
             }
             .foregroundStyle(Self.color(keys.glyph))
@@ -272,58 +316,6 @@ struct BigKeyCap: View {
         .frame(width: 64, height: 64)
         .opacity(dim ? 0.4 : 1)
         .accessibilityHidden(true)
-    }
-}
-
-/// Records a new shortcut: click it, then press the new keys; Esc cancels, ⌫ removes the shortcut.
-struct ShortcutRecorder: View {
-    let action: KeyAction
-    @Environment(KeyBindingRegistry.self) private var bindings
-    @State private var recording = false
-    @State private var monitor: Any?
-
-    var body: some View {
-        Button {
-            recording ? stop() : start()
-        } label: {
-            Text(recording ? L10n.tr("Press keys…") : (action.shortcuts.isEmpty ? L10n.tr("Record Shortcut") : L10n.tr("Change Shortcut")))
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(recording ? Color.settingsAccent : Color.primary)
-                .frame(maxWidth: .infinity)
-                .frame(height: SettingsMetrics.controlHeight)
-                .background(RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(Color.primary.opacity(0.1)))
-                .overlay(RoundedRectangle(cornerRadius: 5.5, style: .continuous).strokeBorder(recording ? Color.settingsAccent : Color.clear))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(L10n.tr("Click, then press the new shortcut. Esc cancels, ⌫ removes it."))
-        .onChange(of: action.id) { _, _ in stop() }
-        .onDisappear { stop() }
-    }
-
-    private func start() {
-        recording = true
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
-            handle(e)
-            return nil
-        }
-    }
-
-    private func stop() {
-        recording = false
-        if let m = monitor { NSEvent.removeMonitor(m) }
-        monitor = nil
-    }
-
-    private func handle(_ e: NSEvent) {
-        switch Shortcut.recordingStep(keyCode: e.keyCode, modifiers: e.modifierFlags.rawValue) {
-        case .cancel: stop(); return                                        // esc
-        case .clear: bindings.setShortcuts([], for: action.id); stop(); return  // ⌫ / ⌦
-        case .record: break                                                 // ⇧⎋ and the like too (#855)
-        }
-        guard let s = Shortcut.from(event: e) else { return }
-        bindings.setShortcuts([s], for: action.id)
-        stop()
     }
 }
 
