@@ -46,12 +46,22 @@ public enum CommandBarClosing: Equatable, Sendable {
         case panel
         /// The home page's search field: the bar drawn in the page has no panel to bring back.
         case pageField
+        /// Nothing yet: the bar stays open on its own desktop, while another Cra window is on the one in front.
+        case waits
     }
 
     /// Where the keys go when Cra comes back with the bar open: to its field in the page when the bar is the home page's
     /// own search (its panel was never placed, and brought to the front it showed in the screen's corner), else to its panel.
     public static func keysOnCraBack(barInPage: Bool) -> ComingBack {
         barInPage ? .pageField : .panel
+    }
+
+    /// The same, knowing where the bar's window is. With it on a macOS desktop that isn't in front and another Cra window
+    /// here, the bar waits: its panel taking the keys took the user to its desktop, and a link from another app, which
+    /// brings Cra forward first, opened there (GitHub #1930). It has them again once its window shows or takes the keys.
+    public static func keysOnCraBack(barInPage: Bool, barsWindowShowsOrHasKeys: Bool, otherWindowShows: Bool) -> ComingBack {
+        if !barInPage, !barsWindowShowsOrHasKeys, otherWindowShows { return .waits }
+        return keysOnCraBack(barInPage: barInPage)
     }
 
     /// True when the bar's window takes the keys back and focuses its page. Never from another

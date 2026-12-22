@@ -423,7 +423,14 @@ extension LittleWindowController {
     /// Cra is in front again: the bar that waited takes the keys back. A click that brought Cra back
     /// closes it, as any click outside the bar does (MainWindowController.commandBarCraCameBack).
     func commandBarCraCameBack() {
-        guard commandBar.isOpen, !isCard, window?.isVisible == true, let panel = commandPanel else { return }
+        commandBarWaitsOnItsDesktop = false
+        guard commandBar.isOpen, !isCard, let window, window.isVisible, let panel = commandPanel else { return }
+        let shows = window.isOnActiveSpace && !debugOnOtherDesktop
+        if CommandBarClosing.keysOnCraBack(barInPage: false, barsWindowShowsOrHasKeys: shows || window.isKeyWindow,
+                                           otherWindowShows: NSApp.windowOnShowingDesktop(besides: window) != nil) == .waits {
+            commandBarWaitsOnItsDesktop = true
+            return
+        }
         panel.level = .floating
         if let e = NSApp.currentEvent, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(e.type), e.window !== panel {
             commandBarLostTheKeys()

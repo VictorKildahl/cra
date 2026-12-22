@@ -1151,11 +1151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard NSApp.isActive else { return }
         let elsewhere = mainWindows.filter { $0.window.map { $0.isVisible && !$0.isOnActiveSpace } ?? false }
         let videoOut = mainWindows.contains { $0.browsers?.hasVideoInPictureInPicture == true }
-        let onScreen = NSApp.windows.first {
-            PictureInPictureFront.isCraWindowOnScreen(shown: $0.isVisible, onActiveSpace: $0.isOnActiveSpace, takesMain: $0.canBecomeMain,
-                                                      panel: $0 is NSPanel, littleWindow: $0 is LittleWindow,
-                                                      pictureInPicture: PictureInPictureChrome.shared.isVideoWindow($0))
-        }
+        let onScreen = NSApp.windowOnShowingDesktop()
         guard PictureInPictureChrome.shared.raisesBrowserWindowComingForward(
             videoOut: videoOut, pointerDown: pointerDown, craWindowOnScreen: onScreen != nil, browserWindowElsewhere: !elsewhere.isEmpty
         ) else {
