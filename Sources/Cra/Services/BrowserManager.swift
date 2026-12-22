@@ -1790,6 +1790,40 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         return true
     }
 
+    /// Moves a pinned tab's live page to the Today tab "Separate From Pinned Tab" just made
+    /// (SeparatedPinnedPage, GitHub #2457): its DOM, scroll position, sessionStorage and back/forward
+    /// list go with it instead of reloading, and the pinned tab opens its home page fresh.
+    @discardableResult
+    func separatePage(from pinnedID: UUID, to separatedID: UUID, source: BrowserManager? = nil) -> Bool {
+        let owner = source ?? self
+        let page = owner.runtimes[pinnedID].map { rt in
+            (live: !rt.discarded && rt.browser.isCreated && !rt.browser.isClosed,
+             askingBeforeClose: rt.closeQuestion != nil)
+        }
+        guard SeparatedPinnedPage.decide(pinnedPage: page) == .handOver,
+              let rt = owner.release(pinnedID) else { return false }
+        rt.browser.setFocused(false)
+        owner.redirectStates[pinnedID] = nil
+        owner.log(pinnedID, "hands its page to a separated Today tab")
+        let adopted = adopt(rt.browser, for: separatedID, from: "a pinned tab's", style: rt.style)
+        adopted.themeColor = rt.themeColor
+        adopted.toolbarReadLoad = rt.toolbarReadLoad
+        adopted.backgroundColor = rt.backgroundColor
+        adopted.videoDocumentReady = rt.videoDocumentReady
+        adopted.snapshot = rt.snapshot
+        adopted.snapshotNavigation = rt.snapshotNavigation
+        adopted.snapshotCapturedAt = rt.snapshotCapturedAt
+        if rt.browser.isInPictureInPicture {
+            adopted.pictureInPictureSince = rt.pictureInPictureSince
+            adopted.pictureInPictureSpaceID = rt.pictureInPictureSpaceID
+            nowPlaying?.pictureInPicture.insert(separatedID)
+        }
+        scheduleHistorySave(separatedID)
+        owner.delegate?.browserManagerDidUpdate(pinnedID)
+        delegate?.browserManagerDidUpdate(separatedID)
+        return true
+    }
+
     /// A pinned tab whose page the split's copy now shows (⌥Return in the command bar on a pinned
     /// YouTube tab): Arc puts the pinned tab to sleep rather than opening its video in Picture in
     /// Picture, so one video plays, in the split (reported on X, 4 Nov). The page is discarded in

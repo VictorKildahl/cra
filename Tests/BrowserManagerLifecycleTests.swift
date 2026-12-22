@@ -485,6 +485,7 @@ enum BrowserManagerLifecycleTests {
         moveWhileAskingCase(explicitHandoff: false)
         moveWhileAskingCase(explicitHandoff: true)
         splitCopyWhileAskingCase()
+        separatePinnedTabKeepsLivePageCase()
         await snapshotCase()
         await crossSiteHandoverCase()
         loadingTabCase()
@@ -1474,6 +1475,69 @@ enum BrowserManagerLifecycleTests {
                "a split copy leaves a page with a pending close in its original tab")
         original.finishClose()
         expect(answer == .closed && manager.runtime(for: copy.id) != nil, "closing the original preserves the split copy")
+        manager.closeAll()
+    }
+
+    // promise: #2457
+    @MainActor
+    private static func separatePinnedTabKeepsLivePageCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let pinned = store.createTab(url: "https://example.test/away").id
+        manager.show(pinned, focus: true)
+        let originalRT = manager.runtime(for: pinned)!
+        let originalBrowser = originalRT.browser
+        originalRT.themeColor = "#112233"
+        originalRT.backgroundColor = "#445566"
+
+        let separated = store.createTab(url: "https://example.test/away").id
+        let moved = manager.separatePage(from: pinned, to: separated)
+        expect(moved, "separating a live pinned tab hands its page over")
+        expect(manager.runtime(for: pinned) == nil, "the pinned tab gives up its live page so it loads home fresh")
+        expect(manager.runtime(for: separated)?.browser === originalBrowser,
+               "the separated Today tab keeps the exact same live browser instance without reloading")
+        expect(manager.runtime(for: separated)?.themeColor == "#112233"
+               && manager.runtime(for: separated)?.backgroundColor == "#445566",
+               "the separated Today tab preserves the live page's theme and background colour")
+        expect(originalBrowser.containerView.isHidden, "the separated Today tab stays hidden in the background")
+
+        // Showing the pinned tab again creates a fresh browser, leaving the separated tab's live browser intact.
+        manager.show(pinned, focus: true)
+        expect(manager.runtime(for: pinned)?.browser !== originalBrowser
+               && manager.runtime(for: separated)?.browser === originalBrowser,
+               "the pinned tab loads a fresh browser while the separated Today tab keeps the original page")
+
+        // Cross-window handoff moves the live page from the window holding it into the separating window.
+        let other = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let crossSeparated = store.createTab(url: "https://example.test/away").id
+        expect(other.separatePage(from: separated, to: crossSeparated, source: manager),
+               "separating from another window transfers the live page across browser managers")
+        expect(manager.runtime(for: separated) == nil && other.runtime(for: crossSeparated)?.browser === originalBrowser,
+               "cross-window separation moves ownership of the live browser")
+
+        // A page with a pending beforeunload close dialog stays with its pinned tab.
+        let asking = store.createTab(url: "https://example.test/draft").id
+        manager.show(asking, focus: false)
+        let askingBrowser = manager.runtime(for: asking)!.browser
+        var closeAnswer: PageCloseAsk.Outcome?
+        _ = manager.askBeforeClosing(asking) { closeAnswer = $0 }
+        let askingSeparated = store.createTab(url: "https://example.test/draft").id
+        expect(!manager.separatePage(from: asking, to: askingSeparated),
+               "a pinned tab with a pending close dialog does not hand its page over")
+        expect(manager.runtime(for: asking)?.browser === askingBrowser && manager.runtime(for: askingSeparated) == nil,
+               "pending close keeps the original page with its pinned tab")
+        askingBrowser.finishClose()
+        expect(closeAnswer == .closed, "the original pinned tab still completes its pending close")
+
+        // A discarded/slept pinned tab has nothing live to hand over.
+        let slept = store.createTab(url: "https://example.test/slept").id
+        let sleptRT = manager.ensureRuntime(for: slept)!
+        sleptRT.discarded = true
+        let sleptSeparated = store.createTab(url: "https://example.test/slept").id
+        expect(!manager.separatePage(from: slept, to: sleptSeparated),
+               "a discarded pinned tab falls back to loading the separated tab fresh")
+
+        other.closeAll()
         manager.closeAll()
     }
 
