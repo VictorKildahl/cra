@@ -1,6 +1,7 @@
 import CoreGraphics
 import Testing
 import CraCore
+import Foundation
 
 @Suite struct SelectionTranslationTests {
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/2131"))
@@ -142,5 +143,26 @@ import CraCore
         #expect(SelectionTranslation.canTranslate(.installed))
         #expect(SelectionTranslation.canTranslate(.supported))
         #expect(SelectionTranslation.canTranslate(nil))
+    }
+
+    /// Apple's session fails without a source language, so the text's language decides first: no session for text
+    /// already in the Mac's language, or whose language can't be told.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2131"))
+    func theTextsLanguageDecidesWhatHappens() {
+        #expect(SelectionTranslation.route(detected: "fr", target: "en") == .translate(from: "fr"))
+        #expect(SelectionTranslation.route(detected: "en", target: "en-GB") == .alreadyIn("en"))
+        #expect(SelectionTranslation.route(detected: "zh-Hans", target: "zh-Hant") == .translate(from: "zh-Hans"))
+        #expect(SelectionTranslation.route(detected: "zh-Hant", target: "zh-Hant") == .alreadyIn("zh-Hant"))
+        #expect(SelectionTranslation.route(detected: "und", target: "en") == .unknownLanguage)
+        #expect(SelectionTranslation.route(detected: nil, target: "en") == .unknownLanguage)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2131"))
+    func thePopoverSaysWhyThereIsNoTranslation() {
+        let english = Locale(identifier: "en")
+        #expect(SelectionTranslation.Answer.translated("Hello").note(locale: english) == nil)
+        #expect(SelectionTranslation.Answer.alreadyIn("en").note(locale: english) == "This text is already in English.")
+        #expect(SelectionTranslation.Answer.unknownLanguage.note(locale: english) == "Couldn\u{2019}t tell the text\u{2019}s language.")
+        #expect(SelectionTranslation.Answer.failed.note(locale: english) == "Couldn\u{2019}t translate selection.")
     }
 }

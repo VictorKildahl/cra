@@ -91,6 +91,41 @@ public enum SelectionTranslation {
         return "en"
     }
 
+    /// What happens with a selection, once its language is known (or isn't). Apple's session fails without a source
+    /// language, so text whose language can't be told is never sent to it.
+    public enum Route: Equatable, Sendable {
+        case translate(from: String)
+        case alreadyIn(String)
+        case unknownLanguage
+    }
+
+    /// `detected`: the text's language as the recognizer has it. Chinese is two languages here, told apart by script:
+    /// Simplified to Traditional is a translation, British to American English is not.
+    public static func route(detected: String?, target: String) -> Route {
+        guard let detected, let from = OnDeviceTranslation.appleLanguage(detected) else { return .unknownLanguage }
+        let source = Locale.Language(identifier: from), wanted = Locale.Language(identifier: target)
+        guard source.languageCode == wanted.languageCode else { return .translate(from: from) }
+        return source.languageCode == .chinese && source.script != wanted.script ? .translate(from: from) : .alreadyIn(from)
+    }
+
+    /// What the popover shows once the work is over.
+    public enum Answer: Equatable, Sendable {
+        case translated(String)
+        case alreadyIn(String)
+        case unknownLanguage
+        case failed
+
+        /// The line in place of a translation, the language named in `locale`; nil when there is a translation.
+        public func note(locale: Locale = .current) -> String? {
+            switch self {
+            case .translated: nil
+            case .alreadyIn(let code): L10n.tr("This text is already in \(locale.localizedString(forIdentifier: code) ?? code).")
+            case .unknownLanguage: L10n.tr("Couldn\u{2019}t tell the text\u{2019}s language.")
+            case .failed: L10n.tr("Couldn\u{2019}t translate selection.")
+            }
+        }
+    }
+
     /// Whether a selection goes to Apple's translator at all. A pair Apple doesn't have, such as text already in the
     /// Mac's language, never gets as far as the system's download pop-up (#2393).
     public static func canTranslate(_ availability: OnDeviceTranslation.Availability?) -> Bool {

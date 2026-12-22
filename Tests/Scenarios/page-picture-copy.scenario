@@ -4,12 +4,7 @@
 # a dark header and on a plain white one, and the thumbnail comes out at its own size.
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
 cra://open?url=${ORIGIN}/toolbar-dark.html
-wait 4
-cra://debug?pictureCopy=dark
-until-log Cra picture copy dark: copied=#0D1117 screenshot=#0D1117 same=1 thumbnail=[23]\d\dx[12]\d\d$
-cra://debug?toolbarColor=dark
-expect-log toolbar colour dark: bar=0D1117$
+until-log cra://debug?pictureCopy=dark Cra picture copy dark: copied=#0D1117 screenshot=#0D1117 same=1 thumbnail=[23]\d\dx[12]\d\d$
+until-log cra://debug?toolbarColor=dark toolbar colour dark: bar=0D1117$
 cra://open?url=${PAGE}?n=plain
-wait 4
-cra://debug?pictureCopy=plain
-until-log Cra picture copy plain: copied=(#[0-9A-F]{6}) screenshot=\1 same=1 thumbnail=[23]\d\dx[12]\d\d$
+until-log cra://debug?pictureCopy=plain Cra picture copy plain: copied=(#[0-9A-F]{6}) screenshot=\1 same=1 thumbnail=[23]\d\dx[12]\d\d$

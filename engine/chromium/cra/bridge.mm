@@ -1909,9 +1909,15 @@ bool PageMenuCommand(content::WebContents* contents, const content::ContextMenuP
       return true;
     case kMenuTranslateSelection:
       if ([delegate respondsToSelector:@selector(browser:requestsTranslationOfText:atRect:)]) {
+        // Chrome moves the click's point from an iframe of another site to the page (RenderFrameHostImpl::ShowContextMenu)
+        // but leaves the selection's rectangle in that frame, and the popover pointed too high (#2131).
+        gfx::Point origin = params.selection_rect.origin();
+        content::RenderFrameHost* frame = params.form_field_dom_node_id.document.AsRenderFrameHostIfValid();
+        if (content::RenderWidgetHostView* view = frame ? frame->GetView() : nullptr) {
+          origin = view->TransformPointToRootCoordSpace(origin);
+        }
         NSRect rect = !params.selection_rect.IsEmpty()
-                          ? NSMakeRect(params.selection_rect.x(), params.selection_rect.y(),
-                                       params.selection_rect.width(), params.selection_rect.height())
+                          ? NSMakeRect(origin.x(), origin.y(), params.selection_rect.width(), params.selection_rect.height())
                           : (params.x >= 0 && params.y >= 0 ? NSMakeRect(params.x, params.y, 1, 1) : NSZeroRect);
         [delegate browser:page requestsTranslationOfText:base::SysUTF16ToNSString(params.selection_text) atRect:rect];
       }

@@ -118,7 +118,7 @@ enum BrowserManagerLifecycleTests {
         expect(translator.activeState?.sourceText == "Ciao" && translator.activeState?.status == .loading,
                "a stale translation callback cannot overwrite a newer popover")
         pendingDone?(nil)
-        expect(translator.activeState?.status == .failed && !translator.copyTranslation(),
+        expect(translator.activeState?.status == .note("Couldn’t translate selection.") && !translator.copyTranslation(),
                "a failed translation shows an error state and disables Copy")
 
         // Navigating to another page closes the active popover.

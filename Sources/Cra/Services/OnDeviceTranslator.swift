@@ -98,9 +98,8 @@ enum OnDeviceTranslator {
     }
 
     /// `work` with a session from a 1 pt view in `view`'s window, which stays until the work is over or cancelled.
-    /// Without a `source` the session finds the language out itself.
     @available(macOS 15.0, *)
-    private static func hosted<T>(from source: Locale.Language?, to target: Locale.Language, in view: NSView,
+    private static func hosted<T>(from source: Locale.Language, to target: Locale.Language, in view: NSView,
                                   _ work: @escaping (TranslationSession) async throws -> T) async throws -> T {
         let host = SessionHost()
         defer { host.view?.removeFromSuperview() }
@@ -122,32 +121,32 @@ enum OnDeviceTranslator {
     }
 
     /// A selected text, translated on the Mac into its preferred language (#2131) the way a page is: with the installed
-    /// session, so the system asks only for a language that is missing (#2393). Text too short to tell the language of
-    /// goes to a hosted session, which finds out or asks. The closure it returns stops the work and takes its view away,
-    /// for a popover that closes first; `done` then hears nothing.
+    /// session, so the system asks only for a language that is missing (#2393). SelectionTranslation.route decides from
+    /// the text's language. The closure it returns stops the work and takes its view away, for a popover that closes
+    /// first; `done` then hears nothing.
     @discardableResult
-    static func translateSelection(_ text: String, in view: NSView?, done: @escaping (String?) -> Void) -> () -> Void {
+    static func translateSelection(_ text: String, in view: NSView?,
+                                   done: @escaping (SelectionTranslation.Answer) -> Void) -> () -> Void {
+        let target = SelectionTranslation.targetLanguage(preferredLanguages: Locale.preferredLanguages)
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        let from: String
+        switch SelectionTranslation.route(detected: recognizer.dominantLanguage?.rawValue, target: target) {
+        case .translate(let language): from = language
+        case .alreadyIn(let language): done(.alreadyIn(language)); return {}
+        case .unknownLanguage: done(.unknownLanguage); return {}
+        }
         if isFake {
-            done(text.uppercased())
+            done(.translated(text.uppercased()))
             return {}
         }
         guard #available(macOS 15.0, *), let view else {
-            done(nil)
+            done(.failed)
             return {}
         }
-        let recognizer = NLLanguageRecognizer()
-        recognizer.processString(text)
-        let from = OnDeviceTranslation.appleLanguage(recognizer.dominantLanguage?.rawValue ?? "und")
-        let target = Locale.Language(identifier: SelectionTranslation.targetLanguage(preferredLanguages: Locale.preferredLanguages))
-        let work = OnDeviceTranslation.report(done: { done($0?.first) },
+        let work = OnDeviceTranslation.report(done: { done(($0?.first).map { .translated($0) } ?? .failed) },
                                               failed: { CraLog.note("selection translate on the Mac failed: \($0.localizedDescription)") }) {
-            guard let from else {
-                return try await hosted(from: nil, to: target, in: view) { session in
-                    try await session.prepareTranslation()
-                    return [try await session.translate(text).targetText]
-                }
-            }
-            let source = Locale.Language(identifier: from)
+            let source = Locale.Language(identifier: from), target = Locale.Language(identifier: target)
             let availability = await availability(from: source, to: target)
             try Task.checkCancellation()
             guard SelectionTranslation.canTranslate(availability) else { throw TranslationError.unsupportedLanguagePairing }

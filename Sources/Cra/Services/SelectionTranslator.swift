@@ -11,7 +11,8 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
     enum Status: Equatable {
         case loading
         case translated(String)
-        case failed
+        /// No translation: the line shown instead.
+        case note(String)
     }
 
     struct ActiveState: Equatable {
@@ -78,16 +79,17 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
         activeState = ActiveState(sourceText: trimmed, anchor: anchor, status: .loading)
         installDismissMonitors(for: view)
 
-        let finish: (String?) -> Void = { [weak self] result in
+        let finish: (SelectionTranslation.Answer) -> Void = { [weak self] answer in
             guard let self, self.generation == currentGeneration, var state = self.activeState else { return }
-            if let translated = result.flatMap(SelectionTranslation.trimmedText) {
+            if case .translated(let text) = answer, let translated = SelectionTranslation.trimmedText(text) {
                 state.status = .translated(translated)
                 self.activeState = state
                 self.contentView?.showTranslated(translated)
             } else {
-                state.status = .failed
+                let note = answer.note() ?? SelectionTranslation.Answer.failed.note() ?? ""
+                state.status = .note(note)
                 self.activeState = state
-                self.contentView?.showError()
+                self.contentView?.showNote(note)
             }
             if let size = self.contentView?.frame.size {
                 self.popover?.contentSize = size
@@ -95,7 +97,7 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
         }
 
         if let translateHandler {
-            translateHandler(trimmed, view, finish)
+            translateHandler(trimmed, view) { finish($0.map { .translated($0) } ?? .failed) }
         } else {
             cancelTranslation = OnDeviceTranslator.translateSelection(trimmed, in: view, done: finish)
         }
@@ -158,7 +160,7 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
         switch state.status {
         case .loading: statusText = "loading"
         case .translated(let text): statusText = "translated:\(text)"
-        case .failed: statusText = "failed"
+        case .note(let text): statusText = "note:\(text)"
         }
         return "open side=\(state.anchor.side.rawValue) x=\(Int(r.midX.rounded())) y=\(Int(r.midY.rounded())) \(statusText)"
     }
@@ -261,9 +263,9 @@ final class SelectionTranslatePopoverView: NSView {
         relayout()
     }
 
-    func showError() {
+    func showNote(_ note: String) {
         textLabel.textColor = .secondaryLabelColor
-        textLabel.stringValue = L10n.tr("Couldn’t translate selection.")
+        textLabel.stringValue = note
         copyButton.isEnabled = false
         relayout()
     }
