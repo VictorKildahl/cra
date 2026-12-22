@@ -136,6 +136,9 @@ extension MainWindowController {
         return "open=1 away=\(overlay.isAway ? 1 : 0)"
     }
 
+    /// cra://debug?captureEditor= (#2154).
+    func debugCaptureEditor(_ command: String) -> String { captureOverlay?.editor?.debug(command) ?? "closed" }
+
     /// Copy, Save… and Send via iMessage… from the capture's menu (#2154): the capture and its menu stay up after them, as
     /// in Arc, so a copy can be followed by a save. Save…'s sheet and Messages' window hold the keys meanwhile without
     /// ending the capture, and give them back to the menu when they go.

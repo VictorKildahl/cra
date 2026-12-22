@@ -492,7 +492,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             guard case .text(let string, let size) = item.kind else { continue }
             if let f = texts[item.id] {
                 if f.stringValue != string { f.stringValue = string }
-                f.font = Self.font(item.style, size: size, title: false)
+                f.font = textFont(item.style, size: size)
                 f.textColor = textColor(of: item)
                 f.frame = rect(item.frame)
             } else {
@@ -532,7 +532,9 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         // Arc's outline round a text box's text under the pointer (#2247): rounded, 2 pt, in Arc's selection blue.
         if let outline = hoverOutline {
             Self.arcSelection.setStroke()
-            let path = NSBezierPath(roundedRect: rect(outline).insetBy(dx: -4, dy: -4), xRadius: 6, yRadius: 6)
+            // On a capture, round the band.
+            let field = pointerAt.flatMap { document.item(at: $0) }.flatMap { texts[$0.id] as? EaselCaptureTextField }
+            let path = field.map { NSBezierPath(cgPath: $0.band.copy(using: [CGAffineTransform(translationX: $0.frame.minX, y: $0.frame.minY)]) ?? $0.band) } ?? NSBezierPath(roundedRect: rect(outline).insetBy(dx: -4, dy: -4), xRadius: 6, yRadius: 6)
             path.lineWidth = 2
             path.stroke()
         }
@@ -1478,7 +1480,9 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     /// (Easel.pickerApplies; not while one is being dragged or drawn). Several show the colour they share, if they do.
     private func placeColorPicker() {
         let items = document.items.filter { picked.contains($0.id) }
-        guard tool == .pointer, !items.isEmpty, Easel.pickerApplies(to: items.map(\.kind)),
+        // Text on a capture is always white on its band, so Arc shows it no colours.
+        let onlyText = items.allSatisfy { if case .text = $0.kind { return true } else { return false } }
+        guard tool == .pointer, !items.isEmpty, !(editsImage && onlyText), Easel.pickerApplies(to: items.map(\.kind)),
               let box = Easel.bounds(of: items.map(\.frame)) else { colorPicker.isHidden = true; return }
         let shades = Set(items.map { $0.shade ?? ($0.color == nil ? Easel.defaultShade($0.kind) : nil) })
         colorPicker.palette = document.palette
@@ -1500,7 +1504,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
 
     /// A text's colour: its shade in the easel's palette (#658), else the canvas's ink (white, black in Light).
     private func textColor(of item: Easel.Item) -> NSColor {
-        item.shade.map { Self.color($0, palette: document.palette, dark: Self.dark) } ?? Self.ink
+        if editsImage { return .white }
+        return item.shade.map { Self.color($0, palette: document.palette, dark: Self.dark) } ?? Self.ink
     }
 
     /// cra://debug?easelLook: the title's colour.
@@ -1564,6 +1569,20 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         return "picker=\(shown ? 1 : 0) shade=\(shade) ink=\(ink)"
     }
 
+    /// Scenarios (#2154): a text box in the middle of a capture, `text` typed in it as the keyboard does.
+    func debugType(_ text: String) {
+        startText(at: .init(Double(bounds.midX) - 140, Double(bounds.midY)))
+        (window?.firstResponder as? NSTextView)?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+    }
+
+    /// Scenarios (#2154): the last text box's frame, font size and band: "text=60,85 283x58 size=24 band=43,0 197x58".
+    var debugText: String {
+        guard let item = document.items.last(where: { if case .text = $0.kind { return true } else { return false } }), let field = texts[item.id] else { return "text=none" }
+        func words(_ r: NSRect) -> String { "\(Int(r.minX.rounded())),\(Int(r.minY.rounded())) \(Int(r.width.rounded()))x\(Int(r.height.rounded()))" }
+        let band = (field as? EaselCaptureTextField).map { words($0.band.boundingBoxOfPath) } ?? "none"
+        return "text=\(words(field.frame)) size=\(Int(field.font?.pointSize ?? 0)) band=\(band)"
+    }
+
     /// Arc's four looks for the Aa button (Easel.FontStyle) in macOS's own designs.
     static func font(_ style: Easel.FontStyle?, size: Double, title: Bool) -> NSFont {
         let base = NSFont.systemFont(ofSize: size, weight: title ? .bold : .medium)
@@ -1577,6 +1596,12 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         }
     }
 
+    /// A text box's font: on a capture Arc's looks are bold (#2154).
+    private func textFont(_ style: Easel.FontStyle?, size: Double) -> NSFont { Self.font(style, size: size, title: editsImage) }
+
+    /// The room beside a text box's text in its box.
+    private var textPadding: Double { editsImage ? 2 * Double(Easel.CaptureText.padding) : Easel.textPadding }
+
     private func cycleSelectedStyle() {
         if titlePicked {
             commit(L10n.tr("Change Font")) { $0.titleStyle = ($0.titleStyle ?? .standard).next }
@@ -1585,7 +1610,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         }
         guard let id = selected, let i = document.items.firstIndex(where: { $0.id == id }), case .text(_, let size) = document.items[i].kind else { return }
         commit(L10n.tr("Change Font")) { $0.items[i].style = ($0.items[i].style ?? .standard).next }
-        texts[id]?.font = Self.font(document.items[i].style, size: size, title: false)
+        texts[id]?.font = textFont(document.items[i].style, size: size)
         refitText(id, record: false)
     }
 
@@ -1604,14 +1629,18 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             $0.items[i].kind = .text(string, size: new)
             $0.items[i].frame = frame
         }
-        texts[id]?.font = Self.font(document.items[i].style, size: new, title: false)
+        texts[id]?.font = textFont(document.items[i].style, size: new)
         texts[id]?.frame = rect(document.items[i].frame)
         placeSizePill()
     }
 
     /// A new text box at `p`, picked and ready to type: the Text tool's click, or a double-click on empty canvas (#2244).
     private func startText(at p: Easel.Point) {
-        let item = Easel.newText(at: p)
+        let font = textFont(nil, size: Easel.CaptureText.size)
+        let item = editsImage
+            ? Easel.CaptureText.newText(at: p, placeholder: Self.width(of: Easel.textPlaceholder, font: font),
+                                        lineHeight: Double(NSLayoutManager().defaultLineHeight(for: font).rounded(.up)))
+            : Easel.newText(at: p)
         commit(L10n.tr("Add Text")) { $0.items.append(item) }
         addTextField(for: item)
         selected = item.id
@@ -1620,15 +1649,17 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
 
     private func addTextField(for item: Easel.Item) {
         guard case .text(let string, let size) = item.kind else { return }
-        let f = EaselTextField(string: string)
+        // On a capture the text sits on Arc's black band (#2154).
+        let f = editsImage ? EaselCaptureTextField(string: string) : EaselTextField(string: string)
         let id = item.id
         f.onFocus = { [weak self] in self?.selected = id }
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none
-        f.font = Self.font(item.style, size: size, title: false)
+        f.font = textFont(item.style, size: size)
         f.textColor = textColor(of: item)
         f.placeholderString = Easel.textPlaceholder
+        (f as? EaselCaptureTextField)?.fitWords()
         // Several lines that wrap in the box, as Arc's (#580).
         f.usesSingleLineMode = false
         f.cell?.wraps = true
@@ -1686,21 +1717,30 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             $0.items[i].frame = frame
         }
         f.frame = rect(frame)
+        (f as? EaselCaptureTextField)?.fitWords()
         placeSizePill()
+    }
+
+    /// The boxes nothing was typed in: they don't go into a capture (#2154).
+    func dropEmptyTexts() {
+        let empty = document.items.filter { if case .text("", _) = $0.kind { return true } else { return false } }.map(\.id)
+        guard !empty.isEmpty else { return }
+        for id in empty { texts[id]?.removeFromSuperview(); texts[id] = nil }
+        commit(record: false) { $0.items.removeAll { empty.contains($0.id) } }
     }
 
     /// The widest line of a text box's text, unwrapped, in its font; 0 for anything else.
     private func longestLine(_ item: Easel.Item) -> Double {
         guard case .text(let string, let size) = item.kind else { return 0 }
-        let attrs: [NSAttributedString.Key: Any] = [.font: Self.font(item.style, size: size, title: false)]
+        let attrs: [NSAttributedString.Key: Any] = [.font: textFont(item.style, size: size)]
         return Double(string.components(separatedBy: "\n").map { ($0 as NSString).size(withAttributes: attrs).width }.max() ?? 0)
     }
 
     /// How tall a text box's text is without the empty lines at its end (`Easel.visibleText`), laid out at its width.
     private func visibleHeight(_ item: Easel.Item) -> Double {
         guard case .text(let string, let size) = item.kind else { return 0 }
-        let attrs: [NSAttributedString.Key: Any] = [.font: Self.font(item.style, size: size, title: false)]
-        let bounds = NSSize(width: max(1, item.frame.width - Easel.textPadding), height: .greatestFiniteMagnitude)
+        let attrs: [NSAttributedString.Key: Any] = [.font: textFont(item.style, size: size)]
+        let bounds = NSSize(width: max(1, item.frame.width - textPadding), height: .greatestFiniteMagnitude)
         let text = Easel.visibleText(string) as NSString
         let height = Double(text.boundingRect(with: bounds, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attrs).height) + 4
         return Easel.textHeight(wrappedHeight: height, size: size)
@@ -1709,14 +1749,15 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     /// `item`'s frame fitted to `string` at `size` in its font: as wide as its longest line up to Easel's
     /// widest text (#580), or the width a drag set (#680), wrapped there, and as tall as its lines.
     private func fittedTextFrame(_ item: Easel.Item, string: String, size: Double) -> Easel.Rect {
-        let attrs: [NSAttributedString.Key: Any] = [.font: Self.font(item.style, size: size, title: false)]
+        let attrs: [NSAttributedString.Key: Any] = [.font: textFont(item.style, size: size)]
         let longest = string.components(separatedBy: "\n").map { ($0 as NSString).size(withAttributes: attrs).width }.max() ?? 0
         // A last empty line counts: it is where the caret is after Return.
         let measured = (string.isEmpty || string.hasSuffix("\n") ? string + " " : string) as NSString
         let width = Easel.textBoxWidth(item, longestLine: Double(longest))
-        let bounds = NSSize(width: width - Easel.textPadding, height: .greatestFiniteMagnitude)
+        let bounds = NSSize(width: width - textPadding, height: .greatestFiniteMagnitude)
         let wrappedHeight = Double(measured.boundingRect(with: bounds, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attrs).height) + 4
-        let height = Easel.textHeight(wrappedHeight: wrappedHeight, size: size)
+        // On a capture the box is as tall as its band.
+        let height = editsImage ? (wrappedHeight - 4).rounded(.up) : Easel.textHeight(wrappedHeight: wrappedHeight, size: size)
         return Easel.Rect(x: item.frame.x, y: item.frame.y, width: width, height: height)
     }
 
@@ -1769,7 +1810,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
 
 /// A text field that says when it takes the keyboard: clicking a text box picks it, and its
 /// pill comes up before anything is typed.
-final class EaselTextField: NSTextField {
+class EaselTextField: NSTextField {
     var onFocus: () -> Void = {}
     /// Typing ended and the field has its own drawing back (its editor is gone, as it isn't yet for the delegate).
     var onEnd: () -> Void = {}
@@ -1786,6 +1827,83 @@ final class EaselTextField: NSTextField {
     /// Only here so that AppKit leaves the drawing to the cell. Without it a field at rest draws its placeholder twice (the
     /// cell and a label view inside it, macOS 26): darker than its colour until the field is clicked.
     override func draw(_ dirtyRect: NSRect) { super.draw(dirtyRect) }
+}
+
+/// A text box on a capture (#2154): Arc's black band behind each line (`Easel.CaptureText.band`), under the field's own
+/// text and under its editor's. Without text the box shows its placeholder on a band, from the left so the caret is in
+/// front of it; what is typed is centred.
+final class EaselCaptureTextField: EaselTextField {
+    override class var cellClass: AnyClass? {
+        get { EaselCaptureTextCell.self }
+        set {}
+    }
+
+    private var words: String { (currentEditor() as? NSTextView)?.string ?? stringValue }
+
+    /// The text's alignment, and its band, for what is typed now.
+    func fitWords() {
+        let side: NSTextAlignment = words.isEmpty ? .left : .center
+        if let editor = currentEditor() as? NSTextView {
+            // The field's own waits for the typing to end: setting it takes the keyboard away.
+            if editor.alignment != side { editor.alignment = side }
+        } else if alignment != side {
+            alignment = side
+        }
+        if let font {
+            placeholderAttributedString = NSAttributedString(string: Easel.textPlaceholder, attributes: [.font: font, .foregroundColor: NSColor.white.withAlphaComponent(Easel.CaptureText.placeholderOpacity)])
+        }
+        needsDisplay = true
+    }
+
+    override func textDidEndEditing(_ notification: Notification) {
+        super.textDidEndEditing(notification)
+        fitWords()
+    }
+
+    /// The band behind the text as it is laid out now, in the field.
+    var band: CGPath {
+        let text = words.isEmpty ? Easel.textPlaceholder : words
+        let style = NSMutableParagraphStyle()
+        style.alignment = words.isEmpty ? .left : .center
+        let storage = NSTextStorage(string: text, attributes: [.font: font ?? .systemFont(ofSize: Easel.CaptureText.size), .paragraphStyle: style])
+        let layout = NSLayoutManager(), container = NSTextContainer(size: NSSize(width: bounds.width - 2 * EaselCaptureTextCell.inset, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = EaselCaptureTextCell.fieldPadding
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        var lines: [CGRect] = []
+        layout.enumerateLineFragments(forGlyphRange: layout.glyphRange(for: container)) { rect, _, _, range, _ in
+            // The words alone: not the spaces or the Return after them, as in Arc.
+            var words = layout.characterRange(forGlyphRange: range, actualGlyphRange: nil)
+            let line = (text as NSString).substring(with: words)
+            words.length -= (line as NSString).length - (line.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression) as NSString).length
+            let ink = words.length == 0 ? .zero : layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: words, actualCharacterRange: nil), in: container)
+            lines.append(CGRect(x: ink.minX + EaselCaptureTextCell.inset, y: rect.minY, width: ink.width, height: rect.height))
+        }
+        return Easel.CaptureText.band(lines)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.black.setFill()
+        NSBezierPath(cgPath: band).fill()
+        super.draw(dirtyRect)
+    }
+}
+
+/// Keeps the band's room on both sides of the text, typed in or at rest.
+final class EaselCaptureTextCell: NSTextFieldCell {
+    /// What the cell keeps beside its text by itself, and what is left of the band's room.
+    static let fieldPadding: CGFloat = 2
+    static let inset = Easel.CaptureText.padding - fieldPadding
+
+    override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
+        super.drawInterior(withFrame: cellFrame.insetBy(dx: Self.inset, dy: 0), in: controlView)
+    }
+    override func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
+        super.edit(withFrame: rect.insetBy(dx: Self.inset, dy: 0), in: controlView, editor: textObj, delegate: delegate, event: event)
+    }
+    override func select(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, start selStart: Int, length selLength: Int) {
+        super.select(withFrame: rect.insetBy(dx: Self.inset, dy: 0), in: controlView, editor: textObj, delegate: delegate, start: selStart, length: selLength)
+    }
 }
 
 /// Arc's text-size pill (AX "add", "FontIcon", "remove", 24 pt buttons on black).
