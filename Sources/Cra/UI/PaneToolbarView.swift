@@ -1541,6 +1541,8 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
             s.append(NSAttributedString(string: path, attributes: [.font: Self.addressFont, .foregroundColor: fgDim]))
             label.attributedStringValue = s
         }
+        // Single-line cells clip attributed URLs. The label already limits layout to one line.
+        label.usesSingleLineMode = !developer
         label.lineBreakMode = .byTruncatingTail
         layer?.cornerRadius = developer ? 6 : 7
         needsLayout = true
