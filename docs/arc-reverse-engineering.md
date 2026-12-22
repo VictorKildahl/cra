@@ -2813,6 +2813,11 @@ iconOffsetXAnimator, iconBounceAnimator, lazy g / vx0 / vy0 / projectileMotionDu
 - With Tidy Downloads on, Arc also shows a "Download renamed to:" card above the bin (see "Tidy Downloads").
 - Cra: DownloadFlight (overlay panel, Core Animation keyframes sampled from the same projectile) and DownloadBin in
   SpaceDock. Verified side by side with fixed-source test builds.
+- With the sidebar hidden (giladgd's picture on #2320, Dec 2026, about 1 px per pt; no Arc version given): a dark
+  Library button, 46 pt with 11 pt corners, about #0B0650, 20 pt in from the page's left and bottom edges, slides in as
+  the download starts. The thrown glyph lands on its top right corner, 21 pt wide, after about 1.2 s; the page keeps its
+  width. How long the button stays wasn't recorded. Cra: `DownloadLandingButton`, `DownloadLandingPanel`, scenario
+  download-lands-sidebar-hidden; it stays 2 s after the landing (Cra's own).
 - Tidy Downloads card (only with Arc Max's renaming): see "Tidy Downloads" below (built 4 Nov 2026).
 
 ### Arc's downloads list on hovering the Library button (live, 60 fps, 1728×1084 window)

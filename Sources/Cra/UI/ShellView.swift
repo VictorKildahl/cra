@@ -219,8 +219,10 @@ final class ShellView: NSView {
     var libraryRevealFromHidden: (reveal: CGFloat, library: CGFloat)? { didSet { needsLayout = true } }
     /// Off while the Library has the sidebar: its width is not the user's to drag.
     var sidebarResizable = true { didSet { needsLayout = true } }
-    var sidebarVisible = true { didSet { needsLayout = true } }
-    var floatingSidebar = false { didSet { needsLayout = true } }
+    var sidebarVisible = true { didSet { needsLayout = true; if sidebarVisible, !oldValue { onSidebarShown?() } } }
+    var floatingSidebar = false { didSet { needsLayout = true; if floatingSidebar, !oldValue { onSidebarShown?() } } }
+    /// A hidden sidebar came in, docked or floating.
+    var onSidebarShown: (() -> Void)?
     var contentFullscreen = false { didSet { needsLayout = true } }
     /// The tab whose page is in full screen: in a split it takes the whole content area and the other panes are out of
     /// sight until it leaves (SplitPaneLayout.fullscreenPane, #1111).

@@ -17,8 +17,10 @@ enum DownloadFlight {
     private static let maxDiameter: CGFloat = 48
     private static var flights: [NSPanel] = []
 
-    /// Flies the glyph from `from` through `to` (screen points) over `window`.
-    static func launch(over window: NSWindow, from: NSPoint, to: NSPoint) {
+    /// Flies the glyph from `from` through `to` (screen points) over `window`. With `landed` it stops on `to` at that
+    /// diameter instead, and returns after how long.
+    @discardableResult
+    static func launch(over window: NSWindow, from: NSPoint, to: NSPoint, landed: CGFloat? = nil) -> TimeInterval {
         let frame = window.frame
         let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -33,8 +35,9 @@ enum DownloadFlight {
 
         // Top-left coordinates inside the panel, like Arc's window-sized view.
         func local(_ p: NSPoint) -> CGPoint { CGPoint(x: p.x - frame.minX, y: frame.maxY - p.y) }
-        let path = DownloadFlightPath(start: local(from), end: local(to))
-        let total = path.gone(below: frame.height)
+        let path = landed.map { DownloadFlightPath(start: local(from), end: local(to), landed: $0) }
+            ?? DownloadFlightPath(start: local(from), end: local(to))
+        let total = landed == nil ? path.gone(below: frame.height) : path.landing
 
         let icon = CALayer()
         icon.bounds = CGRect(x: 0, y: 0, width: maxDiameter, height: maxDiameter)
@@ -86,20 +89,22 @@ enum DownloadFlight {
         }
         icon.add(group, forKey: "flight")
         CATransaction.commit()
+        return total
     }
 
     /// The glyph at its largest: navy disc, light ring, down arrow.
-    private static let glyph: NSImage = {
-        let d = maxDiameter
-        return NSImage(size: NSSize(width: d, height: d), flipped: false) { rect in
-            let ring: CGFloat = 2.5
+    private static let glyph = disc(maxDiameter, ring: 2.5, arrow: 0.42, weight: .semibold)
+
+    /// The same disc at another size, `arrow` its glyph's part of the diameter.
+    static func disc(_ d: CGFloat, ring: CGFloat, arrow part: CGFloat, weight: NSFont.Weight) -> NSImage {
+        NSImage(size: NSSize(width: d, height: d), flipped: false) { rect in
             let disc = NSBezierPath(ovalIn: rect.insetBy(dx: ring / 2, dy: ring / 2))
             NSColor(red: 4 / 255, green: 7 / 255, blue: 42 / 255, alpha: 1).setFill()
             disc.fill()
             NSColor(red: 239 / 255, green: 239 / 255, blue: 1, alpha: 1).setStroke()
             disc.lineWidth = ring
             disc.stroke()
-            let config = NSImage.SymbolConfiguration(pointSize: d * 0.42, weight: .semibold)
+            let config = NSImage.SymbolConfiguration(pointSize: d * part, weight: weight)
                 .applying(.init(paletteColors: [NSColor(red: 239 / 255, green: 239 / 255, blue: 1, alpha: 1)]))
             if let arrow = NSImage(systemSymbolName: "arrow.down", accessibilityDescription: nil)?.withSymbolConfiguration(config) {
                 let s = arrow.size
@@ -107,5 +112,5 @@ enum DownloadFlight {
             }
             return true
         }
-    }()
+    }
 }

@@ -990,6 +990,7 @@ extension MainWindowController {
         windowAgentPill.dismiss()
         downloadWatchdog.tearDown()
         DownloadHistory.shared.cancelBin(window: windowID)
+        downloadLanding?.close()
         coverageRecheckWork?.cancel()
         coverageRecheckWork = nil
         endOffScreenWait()
