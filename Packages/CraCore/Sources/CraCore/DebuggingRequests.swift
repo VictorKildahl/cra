@@ -46,5 +46,6 @@ public struct DebuggingRequests: Equatable, Sendable {
 
     public static var message: String {
         L10n.tr("It will see and control everything open in Cra, including the sites you\u{2019}re signed in to. Allow it only if you just started the tool yourself. You can turn this off at chrome://inspect.")
+            .replacingOccurrences(of: "://", with: ":/\u{2060}/\u{2060}") // the address stays on one line
     }
 }

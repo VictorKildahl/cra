@@ -30,4 +30,9 @@ struct DebuggingRequestsTests {
         var requests = DebuggingRequests()
         #expect(requests.answer(allow: true) == .init(allowed: nil, refused: [], asksAgain: false))
     }
+
+    /// The question's text wrapped as "chrome://" and "inspect" on two lines: a line may break after a slash.
+    @Test func theAddressInTheQuestionStaysOnOneLine() {
+        #expect(DebuggingRequests.message.contains("chrome:/\u{2060}/\u{2060}inspect"))
+    }
 }
