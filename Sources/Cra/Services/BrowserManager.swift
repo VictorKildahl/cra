@@ -2421,16 +2421,16 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         scheduleMediaPoll()
     }
 
-    /// While the island shows a card that plays, what it plays is read again every 2 s: a playlist moves on, a page
-    /// seeks, the rate changes. In between the island moves the time on itself (NowPlayingClock). Nothing is read while
-    /// Arc's cards are chosen or nothing plays: a paused card stays up for hours, and playing again reads it.
+    /// While the island shows cards, what they play is read again every 2 s: a playlist moves on, a page seeks,
+    /// the rate changes. In between the island moves the time on itself (NowPlayingClock). Nothing is read while
+    /// Arc's cards are chosen or no card shows.
     private func scheduleMediaPoll() {
-        guard mediaPoll == nil, readsMedia, nowPlaying?.shown.contains(where: \.playing) == true else { return }
+        guard mediaPoll == nil, readsMedia, nowPlaying?.shown.isEmpty == false else { return }
         mediaPoll = clock.after(2) { [weak self] in
             guard let self else { return }
             self.mediaPoll = nil
             guard self.readsMedia, let np = self.nowPlaying else { return }
-            for e in np.shown where e.playing { self.refreshMediaInfo(e.id) }
+            for e in np.shown { self.refreshMediaInfo(e.id) }
         }
     }
 

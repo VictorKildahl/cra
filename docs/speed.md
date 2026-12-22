@@ -300,8 +300,8 @@ on its own timer).
   no indentation, and what only the pages changed (address, title, icon, colour) goes up after 30 s
   (`SettingsSync.pagesSettleDelay`); what the user did still goes up after 3 s.
 - **Out of sight, at rest**: the floating sidebar's pointer monitors, the toolbar's poll and an easel's live pictures
-  stop while the window is covered, minimised or on another Space. A paused now-playing card isn't read again. The
-  recorder pauses while the displays sleep, and sync looks every 5 minutes with nobody at the Mac.
+  stop while the window is covered, minimised or on another Space. The recorder pauses while the displays sleep, and
+  sync looks every 5 minutes with nobody at the Mac.
 - **Endless animations** (the agent marks, the playing bars, the recording dot) run at 30 frames a second
   (`AmbientMotion`), not a 120 Hz display's; the update card's stars rest after half a minute.
 - **What closed things kept**: a closed window's notification and model observers (`ObserverBag`, `observeChanges(for:)`),
