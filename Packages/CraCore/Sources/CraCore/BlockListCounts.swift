@@ -79,7 +79,7 @@ public struct BlockListCount: Equatable, Sendable {
         return L10n.tr("In use: \(Self.rules(rules)) from \(lists == 1 ? "1 list" : "\(number(lists)) lists").")
     }
 
-    static func rules(_ n: Int) -> String { n == 1 ? "1 rule" : L10n.tr("\(number(n)) rules") }
+    static func rules(_ n: Int) -> String { n == 1 ? L10n.tr("1 rule") : L10n.tr("\(number(n)) rules") }
 
     static func number(_ n: Int) -> String {
         let f = NumberFormatter()

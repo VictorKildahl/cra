@@ -106,9 +106,9 @@ public enum CustomBlocklist {
         f.numberStyle = .decimal
         f.locale = Locale(identifier: "en_US")
         let n = { (value: Int) in f.string(from: NSNumber(value: value)) ?? String(value) }
-        var text = domains == 1 ? "1 domain" : L10n.tr("\(n(domains)) domains")
+        var text = domains == 1 ? L10n.tr("1 domain") : L10n.tr("\(n(domains)) domains")
         if skippedRules > 0 {
-            text += " · \(n(skippedRules)) " + (skippedRules == 1 ? "rule" : "rules") + L10n.tr(" Cra can’t use")
+            text += " · " + (skippedRules == 1 ? L10n.tr("1 rule Cra can’t use") : L10n.tr("\(n(skippedRules)) rules Cra can’t use"))
         }
         return text
     }
@@ -121,9 +121,9 @@ public enum CustomBlocklist {
         f.numberStyle = .decimal
         f.locale = Locale(identifier: "en_US")
         let n = { (value: Int) in f.string(from: NSNumber(value: value)) ?? String(value) }
-        var text = rules.appliedRules == 1 ? "1 rule" : L10n.tr("\(n(rules.appliedRules)) rules")
+        var text = rules.appliedRules == 1 ? L10n.tr("1 rule") : L10n.tr("\(n(rules.appliedRules)) rules")
         if rules.skippedRules > 0 {
-            text += " · \(n(rules.skippedRules)) " + (rules.skippedRules == 1 ? "rule" : "rules") + L10n.tr(" Cra can’t use")
+            text += " · " + (rules.skippedRules == 1 ? L10n.tr("1 rule Cra can’t use") : L10n.tr("\(n(rules.skippedRules)) rules Cra can’t use"))
         }
         return text
     }

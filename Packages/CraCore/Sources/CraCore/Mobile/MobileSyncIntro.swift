@@ -54,9 +54,9 @@ public enum MobileSyncIntro {
         public let symbol: String?
     }
     public static let guideSteps = [
-        GuideStep(label: L10n.tr("Step 1:"), text: "Open a {icon} share menu", symbol: "square.and.arrow.up"),
+        GuideStep(label: L10n.tr("Step 1:"), text: L10n.tr("Open a {icon} share menu"), symbol: "square.and.arrow.up"),
         GuideStep(label: L10n.tr("Step 2:"), text: L10n.tr("Scroll past the apps and\ntap \u{201C}More\u{201D}"), symbol: nil),
-        GuideStep(label: L10n.tr("Step 3:"), text: "Tap Edit, find \u{201C}Cra\u{201D}, tap {icon}", symbol: "plus.circle.fill"),
+        GuideStep(label: L10n.tr("Step 3:"), text: L10n.tr("Tap Edit, find \u{201C}Cra\u{201D}, tap {icon}"), symbol: "plus.circle.fill"),
     ]
     public static let guideButton = L10n.tr("Show share menu")
 }
