@@ -232,6 +232,15 @@
 "pins a tab" = "固定标签页";
 "opens the link you copied" = "打开已复制的链接";
 "floats the video over every window" = "让视频悬浮在所有窗口上方";
+"Capture the full page" = "截取整个网页";
+"Developer Mode" = "开发者模式";
+"Automatic Picture-In-Picture" = "自动画中画";
+"Ad Blocking" = "广告拦截";
+"Off · Reload page" = "已关闭 · 重新加载网页";
+"Dark Website" = "深色网页";
+"You sign in here once" = "你需要在这里登录一次";
+"Extensions can’t reach the page" = "扩展无法访问此网页";
+"Web Inspector instead of DevTools" = "使用网页检查器代替开发者工具";
 "Toggle Sidebar" = "显示/隐藏侧边栏";
 "Cra Help" = "Cra 帮助";
 "Report an Issue…" = "报告问题…";
