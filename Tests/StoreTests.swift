@@ -156,6 +156,7 @@ enum StoreTests {
             { closedFolderLoadedTabsOnClose() },
             { favoritesEmptyState() },
             { sharedFavorites() },
+            { movingToAnotherProfileIsAskedAbout() },
             { sharedFavoritesKeepACopysIcon() },
             { selectSharedFavoriteInSpace() },
             { removedFavoriteComesBackOnUndo() },
@@ -271,6 +272,7 @@ enum StoreTests {
             { unchangedSavesLeaveTheFileAlone() },
             { browsingWritesHistoryOncePerWindow() },
             { closedTabsDoNotRewriteTheArchive() },
+            { theArchiveLoadedBehindTheWindowKeepsBothFiles() },
             { whatLeavesTheArchiveStaysOut() },
             { aDamagedArchiveKeepsWhatWasClosedLast() },
             { syncLetsBrowsingSettle() },
@@ -285,6 +287,11 @@ enum StoreTests {
             { dynamicQuickActionsSurviveRelaunch() },
             { try quickActionFilesStayReadableByOlderCra() },
             { tabCountAndHasTabsMatchStore() },
+            { deferredSecondaryLoadMergesPreHydrationMutations() },
+            { deferredSecondaryLoadPreservesPreHydrationClearsAndMutations() },
+            { safeStoragePrepareDefersKeychainLookup() },
+            { launchAutoArchiveTabsKeptForPageHistoryPrune() },
+            { anImportWaitsForTheFilesBehindTheWindow() },
         ]
         var k = 1, n = 1
         if let i = arguments.firstIndex(of: "--rest") {
@@ -11946,6 +11953,45 @@ enum StoreTests {
         }
     }
 
+    /// The archive loads behind the first window (#2408), from both of its files: with nothing closed meanwhile the next
+    /// closed tab still goes beside archive.json, and one closed while it loads is kept with everything on disk.
+    @MainActor
+    private static func theArchiveLoadedBehindTheWindowKeepsBothFiles() {
+        withoutArchiveFiles {
+            @MainActor func close(_ name: String, in store: SidebarStore) {
+                store.archiveTab(store.createTab(url: "https://behind.example/\(name)", select: false).id, reason: .manual)
+            }
+            func urls(_ names: [String]) -> [String] { names.map { "https://behind.example/\($0)" } }
+            let store = AppComposition(clock: ManualScheduler()).store
+            for name in ["1", "2"] { close(name, in: store); store.flushSaves() }
+            expect(savedArchive().names == ["archive.json", "archive-recent.json"], "one tab in each file")
+            let whole = try? Data(contentsOf: AppPaths.file("archive.json"))
+
+            let quiet = SidebarStore(clock: ManualScheduler(), deferSecondaryLoad: true)
+            quiet.waitForSecondaryLoad()
+            expect(quiet.archive.compactMap(\.item.tab?.url) == urls(["2", "1"]), "both files are read")
+            close("3", in: quiet)
+            quiet.flushSaves()
+            expect((try? Data(contentsOf: AppPaths.file("archive.json"))) == whole, "a tab closed after it doesn't rewrite the archive")
+            expect(savedArchive().urls == urls(["3", "2", "1"]), "and is saved (\(savedArchive().urls))")
+
+            let gate = DispatchSemaphore(value: 0)
+            let busy = SidebarStore(clock: ManualScheduler(), deferSecondaryLoad: true, secondaryLoadBarrier: { gate.wait() })
+            close("4", in: busy)
+            expect(busy.archive.count == 1 && savedArchive().urls.count == 3, "closed while it loads, nothing on disk is touched")
+            for _ in 0..<4 { gate.signal() }
+            busy.flushSaves()
+            expect(Set(savedArchive().urls) == Set(urls(["4", "3", "2", "1"])) && savedArchive().urls.count == 4,
+                   "it is saved with everything that was there (\(savedArchive().urls))")
+            close("5", in: busy)
+            busy.flushSaves()
+            let relaunched = SidebarStore(clock: ManualScheduler(), deferSecondaryLoad: true)
+            relaunched.waitForSecondaryLoad()
+            expect(Set(relaunched.archive.compactMap(\.item.tab?.url)) == Set(urls(["5", "4", "3", "2", "1"])) && relaunched.archive.count == 5,
+                   "and the next launch has them all (\(relaunched.archive.compactMap(\.item.tab?.url)))")
+        }
+    }
+
     /// A restored, removed or cleared entry is gone from both files, also when Cra ends before the small one is deleted.
     @MainActor
     private static func whatLeavesTheArchiveStaysOut() {
@@ -12187,6 +12233,238 @@ enum StoreTests {
             $0.hasPrefix(".\(name).tmp-") || $0.hasPrefix(".\(name).bak.tmp-")
         } ?? []
         expect(leftovers.isEmpty, "temp files are cleaned up after aborted replace (\(leftovers))")
+    }
+
+    @MainActor
+    private static func deferredSecondaryLoadMergesPreHydrationMutations() {
+        let clock = ManualScheduler()
+        let seed = SidebarStore(clock: clock)
+        let space = seed.focusedSpaceID
+        let t1 = seed.createTab(url: "https://archived.example/one", title: "Archived One", in: space, select: false)
+        let t2 = seed.createTab(url: "https://archived.example/two", title: "Archived Two", in: space, select: false)
+        let liveTab = seed.createTab(url: "https://live.example/tab", title: "Live Tab", in: space, select: true)
+        seed.archiveTab(t1.id, reason: .manual)
+        clock.advance(by: 5)
+        seed.archiveTab(t2.id, reason: .manual)
+        seed.recordVisit(url: "https://old.example/1", title: "Old One", profile: nil)
+        seed.recordVisit(url: "https://old.example/1", title: "Old One", profile: nil)
+        seed.recordVisit(url: "https://old.example/2", title: "Old Two", profile: nil)
+        seed.recordQuerySelection(query: "old", url: "https://old.example/1")
+        seed.recordCommandUse("newTab")
+        seed.recordCommandUse("newTab")
+        seed.recordCommandUse("newTab")
+        expect(seed.saveQuickAction(alias: "docs", url: "https://docs.example") == nil, "quick action seeds cleanly")
+        seed.saveAll()
+        waitForPersistenceWrites()
+
+        let gate = DispatchSemaphore(value: 0)
+        clock.advance(by: 10)
+        let reloaded = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { gate.wait() })
+        expect(!reloaded.isSecondaryLoaded, "deferred store returns before secondary files finish decoding")
+        expect(reloaded.item(liveTab.id) != nil, "sidebar.json is already loaded synchronously")
+        expect(reloaded.archive.isEmpty && reloaded.history.isEmpty, "secondary stores start empty before hydration")
+
+        var waiterFired = false
+        reloaded.whenSecondaryLoaded { waiterFired = true }
+        expect(!waiterFired, "whenSecondaryLoaded waits until hydration completes")
+
+        // Mutate archive, history and ranking before disk hydration finishes.
+        reloaded.archiveTab(liveTab.id, reason: .manual)
+        reloaded.removeFromArchive(t2.id)
+        reloaded.recordVisit(url: "https://old.example/1", title: "Old One Updated", profile: nil)
+        reloaded.recordVisit(url: "https://fresh.example/new", title: "Fresh", profile: nil)
+        reloaded.deleteHistoryPage("https://old.example/2", profile: nil)
+        reloaded.recordQuerySelection(query: "new", url: "https://fresh.example/new")
+        reloaded.recordCommandUse("newTab")
+
+        for _ in 0..<4 { gate.signal() }
+        reloaded.waitForSecondaryLoad()
+
+        expect(reloaded.isSecondaryLoaded && waiterFired, "hydration finishes and notifies waiters")
+        let archiveIDs = Set(reloaded.archive.map(\.id))
+        expect(archiveIDs == [liveTab.id, t1.id], "pre-hydration archive add and remove merge with disk (\(archiveIDs))")
+        expect(reloaded.history["https://old.example/1"]?.visitCount == 3, "existing history visit counts merge")
+        expect(reloaded.history["https://old.example/1"]?.title == "Old One Updated", "newer pre-hydration title wins")
+        expect(reloaded.history["https://fresh.example/new"]?.visitCount == 1, "new pre-hydration visit survives hydration")
+        expect(reloaded.history["https://old.example/2"] == nil, "pre-hydration history deletion removes disk entry")
+        expect(reloaded.ranking.queriesToSelected["old"] == "https://old.example/1", "disk query ranking survives")
+        expect(reloaded.ranking.queriesToSelected["new"] == "https://fresh.example/new", "pre-hydration query ranking survives")
+        expect(reloaded.ranking.commandUsage["newTab"] == 4, "command usage counts merge cleanly")
+        expect(reloaded.quickActions.url(for: "docs") == "https://docs.example", "quick actions hydrate cleanly")
+
+        reloaded.flushSaves()
+        waitForPersistenceWrites()
+        let verified = SidebarStore(clock: clock)
+        expect(Set(verified.archive.map(\.id)) == [liveTab.id, t1.id], "merged archive persists without truncating disk")
+        expect(verified.history["https://old.example/1"]?.visitCount == 3, "merged history persists cleanly")
+        expect(verified.history["https://old.example/2"] == nil, "deleted history stays deleted on disk")
+        expect(verified.ranking.commandUsage["newTab"] == 4, "merged ranking persists cleanly")
+    }
+
+    @MainActor
+    private static func deferredSecondaryLoadPreservesPreHydrationClearsAndMutations() {
+        let clock = ManualScheduler()
+        func seedDisk() -> (t1: UUID, t2: UUID) {
+            let seed = SidebarStore(clock: clock)
+            let space = seed.focusedSpaceID
+            let t1 = seed.createTab(url: "https://clear.example/1", title: "Clear One", in: space, select: false)
+            let t2 = seed.createTab(url: "https://clear.example/2", title: "Clear Two", in: space, select: false)
+            seed.archiveTab(t1.id, reason: .manual)
+            clock.advance(by: 5)
+            seed.archiveTab(t2.id, reason: .manual)
+            seed.recordVisit(url: "https://clear-hist.example/1", title: "Hist One", profile: nil)
+            seed.recordVisit(url: "https://clear-hist.example/2", title: "Hist Two", profile: nil)
+            seed.recordQuerySelection(query: "clr", url: "https://clear-hist.example/1")
+            seed.recordCommandUse("closeTab")
+            seed.removeQuickAction("gh")
+            expect(seed.saveQuickAction(alias: "gh", url: "https://github.com") == nil, "quick action seeded")
+            seed.saveAll()
+            waitForPersistenceWrites()
+            return (t1.id, t2.id)
+        }
+
+        // 1. clearArchive before deferred hydration finishes stays cleared after hydration completes.
+        _ = seedDisk()
+        let clearArchiveGate = DispatchSemaphore(value: 0)
+        let storeA = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { clearArchiveGate.wait() })
+        expect(!storeA.isSecondaryLoaded, "storeA starts unhydrated")
+        storeA.clearArchive()
+        for _ in 0..<4 { clearArchiveGate.signal() }
+        storeA.waitForSecondaryLoad()
+        expect(storeA.archive.isEmpty, "clearArchive before hydration stays cleared after hydration")
+        storeA.flushSaves()
+        waitForPersistenceWrites()
+        let reloadA = SidebarStore(clock: clock)
+        expect(reloadA.archive.isEmpty, "clearArchive before hydration persists empty archive")
+
+        // 2. clearHistory(.allTime) before deferred hydration finishes clears archive, history and ranking.
+        _ = seedDisk()
+        let clearHistoryGate = DispatchSemaphore(value: 0)
+        let storeB = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { clearHistoryGate.wait() })
+        storeB.clearHistory(.allTime)
+        for _ in 0..<4 { clearHistoryGate.signal() }
+        storeB.waitForSecondaryLoad()
+        expect(storeB.archive.isEmpty, "clearHistory before hydration clears archive")
+        expect(storeB.history.isEmpty, "clearHistory before hydration clears history")
+        expect(storeB.ranking.queriesToSelected.isEmpty, "clearHistory before hydration clears query ranking")
+        let reloadB = SidebarStore(clock: clock)
+        expect(reloadB.archive.isEmpty && reloadB.history.isEmpty && reloadB.ranking.queriesToSelected.isEmpty,
+               "clearHistory before hydration persists cleared files")
+
+        // 3. Pre-hydration adoptHistory, takeSyncedArchive, reopenLastArchived, quickActions and saveAll.
+        _ = seedDisk()
+        let syncGate = DispatchSemaphore(value: 0)
+        let storeC = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { syncGate.wait() })
+        let syncedItem = ArchivedItem(archivedAt: clock.now, reason: .manual, sourceSpaceID: storeC.focusedSpaceID,
+                                      wasPinned: false, item: SidebarItem.tab("https://synced.example/", title: "Synced", parent: nil))
+        storeC.takeSyncedArchive([syncedItem])
+        for _ in 0..<4 { syncGate.signal() }
+        storeC.adoptHistory([HistoryEntry(url: "https://adopted.example/", title: "Adopted", lastVisit: clock.now, visitCount: 2)])
+        storeC.waitForSecondaryLoad()
+        expect(storeC.archive.map(\.id) == [syncedItem.id], "pre-hydration takeSyncedArchive wins over disk archive")
+        expect(storeC.history["https://adopted.example/"]?.visitCount == 2, "pre-hydration adoptHistory survives hydration")
+        expect(storeC.history["https://clear-hist.example/1"] != nil, "disk history merges alongside adopted history")
+
+        let seeded2 = seedDisk()
+        let opsGate = DispatchSemaphore(value: 0)
+        let storeD = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { opsGate.wait() })
+        for _ in 0..<4 { opsGate.signal() }
+        let reopened = storeD.reopenLastArchived()
+        expect(reopened?.id == seeded2.t2, "reopenLastArchived waits for hydration and restores latest archived tab")
+        expect(storeD.saveQuickAction(alias: "docs2", url: "https://docs2.example") == nil, "saveQuickAction works after hydration")
+        storeD.removeQuickAction("docs2")
+        expect(storeD.quickActions.url(for: "docs2") == nil, "removeQuickAction removes entry")
+        expect(storeD.quickActions.url(for: "gh") == "https://github.com", "disk quick action survives")
+    }
+
+    @MainActor
+    private static func safeStoragePrepareDefersKeychainLookup() {
+        let fm = FileManager.default
+        let cacheDir = AppPaths.chromiumCache
+        let marker = cacheDir.appendingPathComponent(SafeStorage.service)
+        try? fm.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+        try? fm.removeItem(at: marker)
+        defer {
+            try? fm.removeItem(at: marker)
+            SafeStorage.prepare(profileIsFree: false)
+        }
+
+        // Without marker: uses mock keychain and provides mock key.
+        SafeStorage.prepare(profileIsFree: false)
+        expect(!SafeStorage.usesKeychain, "without marker, SafeStorage uses mock keychain")
+        expect(SafeStorage.key == ChromiumCrypto.key(fromSecret: "mock_password"), "mock keychain returns mock key")
+
+        // With marker: sets usesKeychain without reading Keychain during prepare.
+        expect(fm.createFile(atPath: marker.path, contents: Data()), "marker file created")
+        SafeStorage.prepare(profileIsFree: false)
+        expect(SafeStorage.usesKeychain, "with marker, SafeStorage marks usesKeychain synchronously")
+    }
+
+    @MainActor
+    private static func launchAutoArchiveTabsKeptForPageHistoryPrune() {
+        let clock = ManualScheduler()
+        let seed = SidebarStore(clock: clock)
+        let tabs = (0..<(PageHistory.reopenable + 5)).map {
+            seed.createTab(url: "https://launch-prune.example/\($0)", title: "Tab \($0)", in: seed.focusedSpaceID, select: false).id
+        }
+        seed.saveAll()
+        waitForPersistenceWrites()
+
+        clock.advance(by: 13 * 3600)
+        let store = SidebarStore(clock: clock, deferSecondaryLoad: true)
+        let archived = store.runAutoArchive()
+        store.waitForSecondaryLoad()
+        expect(archived == tabs.count && Set(store.allTabs().map(\.id)).isDisjoint(with: tabs), "all auto-archived at launch (\(archived))")
+        expect(Set(tabs).isSubset(of: store.pageHistoriesKept), "each keeps its Back list, past the \(PageHistory.reopenable) latest closed")
+        let opened = store.createTab(url: "https://launch-prune.example/new", select: false).id
+        expect(store.pageHistoriesKept.contains(opened) && !store.pageHistoriesKept.contains(UUID()), "so does a tab opened since")
+    }
+
+    /// An import that comes while history.json and commandbar.json still load behind the window (#2408) finds them read.
+    @MainActor
+    private static func anImportWaitsForTheFilesBehindTheWindow() {
+        let clock = ManualScheduler()
+        let seed = SidebarStore(clock: clock)
+        for _ in 0..<3 { seed.recordVisit(url: "https://import-behind.example/", title: "Mine", profile: nil) }
+        seed.recordQuerySelection(query: "imp", url: "https://import-behind.example/")
+        seed.saveAll()
+        waitForPersistenceWrites()
+
+        let store = SidebarStore(clock: clock, deferSecondaryLoad: true)
+        expect(!store.isSecondaryLoaded, "still loading")
+        store.adoptHistory([HistoryEntry(url: "https://import-behind.example/", title: "Mine", lastVisit: clock.now, visitCount: 5)])
+        store.waitForSecondaryLoad()
+        expect(store.history["https://import-behind.example/"]?.visitCount == 5, "an imported entry takes the place of the one on disk")
+
+        let other = SidebarStore(clock: clock, deferSecondaryLoad: true)
+        let picks = other.adoptCommandBarPicks([.init(query: "imp", url: "https://elsewhere.example/", selectedAt: nil, kind: .page)])
+        other.waitForSecondaryLoad()
+        expect(picks == 0 && other.ranking.queriesToSelected["imp"] == "https://import-behind.example/", "Cra's own pick stays")
+    }
+
+    /// What a move to a space on another profile would ask about (#2320, item 02): each page that would load anew, a
+    /// folder's too, and nothing for one that is there already or keeps its container.
+    // promise: #2320
+    @MainActor
+    private static func movingToAnotherProfileIsAskedAbout() {
+        let store = SidebarStore(clock: ManualScheduler())
+        let home = store.focusedSpace.id
+        let same = store.createSpace(title: "Same", emoji: "").id
+        let other = store.createSpace(title: "Other", emoji: "").id
+        store.setProfile(store.createProfile(name: "Other account").id, forSpace: other)
+        let tab = store.createTab(url: "https://move.example/a", in: home, select: false).id
+        let second = store.createTab(url: "https://move.example/b", in: home, select: false).id
+        expect(store.profileMove([tab], toSpace: same) == nil, "a space on the same profile isn't asked about")
+        expect(store.profileMove([tab], toSpace: other) == ProfileMove(space: "Other", several: false), "one on another profile is")
+        expect(store.profileMove([tab, second], toSpace: other)?.several == true, "picked tabs are asked about together")
+        store.focusSpace(home)
+        let folder = store.createFolder(with: [tab, second]).id
+        expect(store.profileMove([folder], toSpace: other)?.several == true, "so is a folder with its tabs")
+        store.moveTab(second, toSpace: other)
+        expect(store.profileMove([second], toSpace: other) == nil, "a tab that is there already isn't")
+        expect(store.profileMove([second], toSpace: home) == ProfileMove(space: store.space(home)!.title, several: false), "the way back is")
+        let empty = store.createFolder(with: []).id
+        expect(store.profileMove([empty], toSpace: other) == nil, "an empty folder has no page to lose")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

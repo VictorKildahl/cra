@@ -4,7 +4,8 @@ import Foundation
 /// security level, read from the page's SSL status rather than its URL, in Arc's two states.
 ///
 /// An https page whose certificate has an error (the user went past the warning, or the warning
-/// page itself) or that showed or ran http content is not secure. Chromium's own pages are.
+/// page itself) or that showed or ran http content is not secure. Chromium's own pages are, and so is a plain http page
+/// this Mac serves itself (localhost), which never leaves it, as in Arc (#1815).
 public enum ConnectionSecurity {
     /// Chromium's SSL status of the page on screen (CraSSLStatus).
     public struct Status: Equatable, Sendable {
@@ -31,6 +32,7 @@ public enum ConnectionSecurity {
     /// `status` is nil before a page has committed (or with no page at all): the URL decides.
     public static func isSecure(url: String, status: Status?) -> Bool {
         if url.hasPrefix("chrome://") || url.hasPrefix("chrome-extension://") { return true }
+        if url.hasPrefix("http://"), let host = URL(string: url)?.host, DeveloperBarAddress.isLoopback(host: host) { return true }
         guard let status else { return url.hasPrefix("https://") }
         return status.secureConnection && status.certStatus & certErrors == 0 && status.contentStatus & insecureContent == 0
     }

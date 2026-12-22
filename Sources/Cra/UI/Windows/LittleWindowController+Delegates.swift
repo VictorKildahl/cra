@@ -243,6 +243,7 @@ extension LittleWindowController {
             pageCheckedOnKey = Date()
             checkPageDraws("became key")
         }
+        if commandBarWaitsOnItsDesktop { DispatchQueue.main.async { [weak self] in self?.commandBarCraCameBack() } }
         guard let host = browser?.hostWindow else { return }
         ChromiumPageFocus.focus(host)
     }
@@ -330,6 +331,7 @@ extension LittleWindowController {
 
     func browser(_ browser: CraBrowser, didChangeURL url: String) {
         if browser === self.browser {
+            SelectionTranslator.shared.dismiss(ifOwnedBy: browser.containerView)
             finder.addressChanged()
             if handoff != nil {
                 updateHandoffURL(url)

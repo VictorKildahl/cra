@@ -72,7 +72,7 @@ struct ZapShelfView: View {
             // Centred between the shelf's left inset and Done.
             HStack(spacing: 0) {
                 Spacer(minLength: 0)
-                (Text(L10n.tr("Click elements on the page to ")) + Text(L10n.tr("Zap")).fontWeight(.bold).foregroundColor(colors.cream) + Text(L10n.tr(" them")))
+                Text(L10n.tr("Click elements on the page to \(L10nSlots.at(0)) them"), slots: [Text(L10n.tr("Zap")).fontWeight(.bold).foregroundColor(colors.cream)])
                     .font(.system(size: 13, weight: .medium)).foregroundStyle(colors.text)
                 Spacer(minLength: 0)
             }
@@ -88,7 +88,7 @@ struct ZapShelfView: View {
             .padding(.leading, CGFloat(BoostZap.hintX(cells: cells, pill: false) - BoostZap.inset))
             .frame(height: CGFloat(BoostZap.shelfHeight))
         case .restore(let selector):
-            (Text(L10n.tr("Restore ")).fontWeight(.bold) + Text(selector))
+            Text(L10n.tr("Restore \(L10nSlots.at(0))"), slots: [Text(verbatim: selector).fontWeight(.medium)]).fontWeight(.bold)
                 .font(.system(size: 13, weight: .medium)).foregroundStyle(colors.text).lineLimit(1)
                 .padding(.horizontal, 10)
                 .frame(height: CGFloat(BoostZap.restorePillHeight))

@@ -31,10 +31,14 @@ extension MainWindowController {
         let step = MCPAgentPresence.PillTabs<AgentPillWords>.Step(session: session, tab: tab, at: Date(),
                                                                   words: AgentPillWords(text: text, takeOver: takeOver, close: close))
         if let look = agentPillTabs.step(step, watched: agentTabsWatched, linger: lingers) {
-            windowAgentPill.show(text, tabWatched: look == .full, lingers: lingers, page: { [weak self] in
-                guard let self else { return nil }
-                return self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
-            }, in: window, takeOver: takeOver, close: close)
+            // No pill comes up over a window on another desktop: macOS would go there at the agent's step (#1930). The next
+            // step with the window in sight brings it.
+            if windowAgentPill.isShown || window.takesHoverPanels {
+                windowAgentPill.show(text, tabWatched: look == .full, lingers: lingers, page: { [weak self] in
+                    guard let self else { return nil }
+                    return self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
+                }, in: window, takeOver: takeOver, close: close)
+            }
         } else {
             windowAgentPill.stay(lingers: lingers)
         }

@@ -88,14 +88,19 @@ public enum OnDeviceTranslation {
         return try await installed()
     }
 
-    /// Runs `work` and says how it ended: `done` gets the words, or nil after `failed` got the reason.
+    /// Runs `work` and says how it ended: `done` gets the words, or nil after `failed` got the reason. Cancelling the
+    /// task it returns stops the work, and then neither hears anything (a selection's popover that closed, #2131).
     @MainActor
+    @discardableResult
     public static func report(done: @escaping ([String]?) -> Void, failed: @escaping (Error) -> Void,
-                              _ work: @escaping () async throws -> [String]) {
+                              _ work: @escaping () async throws -> [String]) -> Task<Void, Never> {
         Task { @MainActor in
             do {
-                done(try await work())
+                try Task.checkCancellation()
+                let words = try await work()
+                if !Task.isCancelled { done(words) }
             } catch {
+                guard !Task.isCancelled else { return }
                 failed(error)
                 done(nil)
             }
@@ -103,21 +108,30 @@ public enum OnDeviceTranslation {
     }
 
     /// Answers a continuation once. SwiftUI runs `.translationTask` again when its view comes back, and answering a
-    /// continuation twice ends the app: only the first run works and answers.
+    /// continuation twice ends the app: only the first run works and answers. `cancel` answers for a run that hasn't
+    /// ended, or that never started because its view was gone first.
     @MainActor
     public final class FirstRun<Value> {
         private var waiting: CheckedContinuation<Value, Error>?
+        private var started = false
 
         public init(_ continuation: CheckedContinuation<Value, Error>) { waiting = continuation }
 
         public func run(_ work: () async throws -> Value) async {
-            guard let answer = waiting else { return }
-            waiting = nil
+            guard !started, waiting != nil else { return }
+            started = true
             do {
-                answer.resume(returning: try await work())
+                answer(.success(try await work()))
             } catch {
-                answer.resume(throwing: error)
+                answer(.failure(error))
             }
+        }
+
+        public func cancel() { answer(.failure(CancellationError())) }
+
+        private func answer(_ result: Result<Value, Error>) {
+            waiting?.resume(with: result)
+            waiting = nil
         }
     }
 

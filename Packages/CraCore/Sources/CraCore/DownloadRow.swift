@@ -33,7 +33,7 @@ public enum DownloadRow {
         // Arc 1.172's "Subtitle copy for a paused download".
         case .paused: return L10n.tr("Paused")
         case .failed: return L10n.tr("Failed to Download")
-        case .cancelled: return host.flatMap(site(ofHost:)).map { L10n.tr("Cancelled · from ") + $0 } ?? L10n.tr("Cancelled")
+        case .cancelled: return host.flatMap(site(ofHost:)).map { L10n.tr("Cancelled · from \($0)") } ?? L10n.tr("Cancelled")
         // At least a second: a row read just as it finished said "in 0 seconds".
         case let .finished(at): return age.localizedString(fromTimeInterval: -max(1, now.timeIntervalSince(at)))
         }
@@ -81,7 +81,7 @@ public enum DownloadRow {
     public static func libraryDetail(kind: DownloadMenu.Kind?, whereFroms: [String]) -> String {
         let name = kind?.name ?? L10n.tr("Download")
         guard let site = whereFroms.lazy.compactMap({ URL(string: $0)?.host }).compactMap(site(ofHost:)).first else { return name }
-        return name + " from " + site
+        return L10n.tr("\(name) from \(site)")
     }
 
     /// The site a host belongs to: its last two labels, or three under a country's "co.", "com." and the

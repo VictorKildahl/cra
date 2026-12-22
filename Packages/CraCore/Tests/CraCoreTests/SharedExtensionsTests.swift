@@ -191,4 +191,12 @@ struct SharedExtensionsTests {
         #expect(try JSONDecoder().decode(SharedExtensions.self, from: Data(json.utf8)) == shares)
         #expect(try JSONDecoder().decode(SharedExtensions.self, from: Data("{}".utf8)) == SharedExtensions())
     }
+
+    /// The Settings pane had its own copy with an English "and" (PR #2444); it asks this one now.
+    @Test func profileNamesAreJoinedAsASentenceSaysThem() {
+        #expect(SharedExtensions.joined([]) == "")
+        #expect(SharedExtensions.joined(["Work"]) == "Work")
+        #expect(SharedExtensions.joined(["Work", "Home"]) == "Work and Home")
+        #expect(SharedExtensions.joined(["Work", "Home", "School"]) == "Work, Home and School")
+    }
 }

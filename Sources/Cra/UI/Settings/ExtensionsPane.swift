@@ -232,10 +232,10 @@ struct ExtensionsPane: View {
         }
         let homeName = names[home] ?? home
         let list = replaced.map { names[$0] ?? $0 }
-        AppDialog(title: L10n.tr("Use \(homeName)’s “\(e.name)” in \(Self.joined(list))?"),
+        AppDialog(title: L10n.tr("Use \(homeName)’s “\(e.name)” in \(SharedExtensions.joined(list))?"),
                   message: list.count == 1
-                    ? L10n.tr("\(Self.joined(list)) has “\(e.name)” already, with its own settings and sign-in. While it’s shared, it uses \(homeName)’s instead. Websites’ cookies and logins stay each profile’s own.")
-                    : L10n.tr("\(Self.joined(list)) have “\(e.name)” already, with their own settings and sign-in. While it’s shared, they use \(homeName)’s instead. Websites’ cookies and logins stay each profile’s own."),
+                    ? L10n.tr("\(SharedExtensions.joined(list)) has “\(e.name)” already, with its own settings and sign-in. While it’s shared, it uses \(homeName)’s instead. Websites’ cookies and logins stay each profile’s own.")
+                    : L10n.tr("\(SharedExtensions.joined(list)) have “\(e.name)” already, with their own settings and sign-in. While it’s shared, they use \(homeName)’s instead. Websites’ cookies and logins stay each profile’s own."),
                   actions: [DialogAction(L10n.tr("Share")), .cancel]).present(over: window) { response in
             if response == .alertFirstButtonReturn { extensions.share(e, from: home, with: picked) }
         }
@@ -254,12 +254,6 @@ struct ExtensionsPane: View {
                   actions: [DialogAction(L10n.tr("Share")), .cancel]).present(over: window) { response in
             if response == .alertFirstButtonReturn { extensions.setShared(e, profile: profile.folder, included: true) }
         }
-    }
-
-    /// "A", "A and B", "A, B and C".
-    static func joined(_ names: [String]) -> String {
-        guard names.count > 1 else { return names.first ?? "" }
-        return names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
     }
 
     private func confirmExclude(_ e: ExtensionStore.Entry, profile: (folder: String, name: String)) {

@@ -1236,8 +1236,9 @@ final class SuggestionRowView: UIControl {
             let font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 13), maximumPointSize: 16)
             let line = NSMutableAttributedString(string: place.prefix, attributes: [.font: font, .foregroundColor: Palette.secondaryText])
             line.append(NSAttributedString(string: place.space, attributes: [.font: font, .foregroundColor: Palette.primaryText]))
+            line.append(NSAttributedString(string: place.suffix, attributes: [.font: font, .foregroundColor: Palette.secondaryText]))
             placeLabel.attributedText = line
-            placeLabel.accessibilityLabel = place.prefix + place.space
+            placeLabel.accessibilityLabel = place.text
         }
         chip.isHidden = true
         pin.isHidden = true

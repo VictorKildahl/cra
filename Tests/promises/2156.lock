@@ -2,4 +2,12 @@
 #2156  Packages/CraCore/Tests/CraCoreTests/ShortcutKeyCapColorsTests.swift::lightChipsStayWhite  b1983e4c840e
 #2156  Packages/CraCore/Tests/CraCoreTests/ShortcutKeyCapColorsTests.swift::theBlueAccentKeepsTheBlueCap  a7ca7fdca061
 #2156  Packages/CraCore/Tests/CraCoreTests/ShortcutKeyCapColorsTests.swift::theKeysTakeTheAccentColour  72178379fad7
+#2156  Packages/CraCore/Tests/CraCoreTests/ShortcutRecordingTests.swift::bothActionsWithTheSameKeysAreMarked  2ee37ee50721
+#2156  Packages/CraCore/Tests/CraCoreTests/ShortcutRecordingTests.swift::theBigKeysFollowTheKeysHeld  ce17300ee89a
+#2156  Packages/CraCore/Tests/CraCoreTests/ShortcutRecordingTests.swift::theChipAndRowTakeTheAccentAsArcsDo  f903e9e7c9b4
+#2156  Packages/CraCore/Tests/CraCoreTests/ShortcutsSmileyTests.swift::theFaceBlinksTiltsAndWinksAsArcsDoes  7de7be5487cc
+#2156  Packages/CraCore/Tests/CraCoreTests/ShortcutsSmileyTests.swift::theFaceIsArcsSize  90a5b4fd381c
+#2156  Packages/CraCore/Tests/CraCoreTests/ShortcutsSmileyTests.swift::theFacePlaysTheFirstTwoTimes  e4a5b9835ed8
+#2156  Packages/CraCore/Tests/CraCoreTests/ShortcutsSmileyTests.swift::theHeadMovesWithoutJumps  906dea7732a1
 #2156  Tests/Scenarios/settings-shortcut-keys-accent.scenario  78adf8174d22
+#2156  Tests/Scenarios/settings-shortcut-record.scenario  f87bbfe9b24f

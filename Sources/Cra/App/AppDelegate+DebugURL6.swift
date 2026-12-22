@@ -254,6 +254,22 @@ extension AppDelegate {
             return true
         }
         if dict["floatingSidebar"] == "release" { main.floatingSidebar?.heldOut = false; return true }
+        // floatingSidebarSwipe=<label> (#2277): the start of a sideways two-finger swipe over the middle of the floating
+        // sidebar, the events the space swipe's monitor lets by before it takes the gesture, handed to the browser window
+        // as AppKit hands them: "floating sidebar swipe <label>: sent=<n> page=<events the page's view got>". The page's
+        // history swipe starts on any of them.
+        if let label = dict["floatingSidebarSwipe"] {
+            guard let window = main.window, let root = main.floatingSidebar?.contentRoot, root.window === window else {
+                CraLog.note("floating sidebar swipe \(label): no floating sidebar in the window")
+                return true
+            }
+            let card = root.convert(root.bounds, to: nil)
+            let (sent, page) = PageScrollCount.counting {
+                SyntheticScroll.sideways(at: NSPoint(x: card.midX, y: card.midY), in: window)
+            }
+            CraLog.note("floating sidebar swipe \(label): sent=\(sent) page=\(page)")
+            return true
+        }
         // floatingPanels=<label>: the floating sidebar panels (sidebar and shadow) Cra still holds, in every window,
         // hidden or not: "floating panels <label>: live=<n> visible=<n>" (#1927: a closed window's stayed alive).
         if let label = dict["floatingPanels"] {
@@ -395,6 +411,27 @@ extension AppDelegate {
                 else { CraLog.note("Cra page pixel \(label): none \(error ?? "")"); return }
                 func byte(_ v: CGFloat) -> Int { Int((v * 255).rounded()) }
                 CraLog.note("Cra page pixel \(label): \(byte(pixel.redComponent))/\(byte(pixel.greenComponent))/\(byte(pixel.blueComponent))")
+            }
+            return true
+        }
+        // pictureCopy=<label> (#2230): the toolbar colour of the current page from the engine's copy of its corner and from
+        // a screenshot of the page, and the size of the thumbnail the engine copies. The two colours are the same.
+        if let label = dict["pictureCopy"] {
+            guard let browser = main.currentBrowser else { CraLog.note("Cra picture copy \(label): no page"); return true }
+            let bar = ToolbarSampler.scrollbarWidth, canvas = ToolbarSampler.canvasHex, page = browser.copyablePictureSize
+            let limit = CGSize(width: TabSwitcherMetrics.thumbnail.width * 2, height: TabSwitcherMetrics.thumbnail.height * 2)
+            ToolbarSampler.copied(from: browser, scrollbarWidth: bar, canvas: canvas) { copied in
+                ToolbarSampler.screenshot(of: browser, scrollbarWidth: bar, canvas: canvas) { shot in
+                    func log(_ thumb: CGImage?) {
+                        CraLog.note("Cra picture copy \(label): copied=\(copied?.hex ?? "none") screenshot=\(shot?.hex ?? "none") "
+                            + "same=\(copied != nil && copied?.hex == shot?.hex ? 1 : 0) thumbnail=\(thumb.map { "\($0.width)x\($0.height)" } ?? "none")")
+                    }
+                    guard let copy = PagePicture.thumbnail(page: page, scale: 2, aspect: Double(limit.width / limit.height), limit: limit) else {
+                        log(nil)
+                        return
+                    }
+                    browser.copyPicture(copy) { log($0) }
+                }
             }
             return true
         }
@@ -955,6 +992,9 @@ extension AppDelegate {
             openLink(url, in: .incognito, space: nil, fromIncognito: false)
             return true
         }
+        // profileMoveAsks=again: a move to another profile asks, whatever "Don’t ask again" an earlier run of the test copy
+        // left in its preferences (#2320).
+        if dict["profileMoveAsks"] == "again" { UserDefaults.standard.removeObject(forKey: ProfileMoveDialog.bypassKey); return true }
         // dialogField=<label>: the open dialog's title, its field's text and whether all of it is selected (Rename Space…).
         if let label = dict["dialogField"] {
             guard let dialog = AppDialog.presented, dialog.isShowing else { CraLog.note("dialog field \(label): no dialog"); return true }
@@ -1343,5 +1383,63 @@ extension AppDelegate {
             let mine = CGRect(x: window.frame.minX, y: (NSScreen.screens.first?.frame.maxY ?? 0) - window.frame.maxY, width: window.frame.width, height: window.frame.height)
             return $0[kCGWindowLayer as String] as? Int == 0 && $0[kCGWindowOwnerPID as String] as? pid_t != getpid() && bounds.intersects(mine)
         }
+    }
+}
+
+/// For cra://debug?floatingSidebarSwipe (#2277): the scroll events Chromium's page views get while `body` runs. Their
+/// scrollWheel: is wrapped once, on the first count, and counts only while one runs.
+@MainActor
+enum PageScrollCount {
+    private typealias ScrollIMP = @convention(c) (AnyObject, Selector, NSEvent) -> Void
+    private static var installed = false
+    private static var counting = false
+    private static var count = 0
+
+    static func counting(_ body: () -> Int) -> (sent: Int, page: Int) {
+        install()
+        count = 0
+        counting = true
+        let sent = body()
+        counting = false
+        return (sent, count)
+    }
+
+    private static func install() {
+        guard !installed, let cls = NSClassFromString("RenderWidgetHostViewCocoa") else { return }
+        installed = true
+        let sel = #selector(NSView.scrollWheel(with:))
+        guard let method = class_getInstanceMethod(cls, sel) else { return }
+        let original = unsafeBitCast(method_getImplementation(method), to: ScrollIMP.self)
+        let block: @convention(block) (AnyObject, NSEvent) -> Void = { view, event in
+            MainActor.assumeIsolated { if counting { count += 1 } }
+            original(view, sel, event)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(block))
+    }
+}
+
+/// Trackpad scroll events made for a readout, at a point of a window.
+@MainActor
+enum SyntheticScroll {
+    /// A sideways two-finger swipe's first events at `point` (window coordinates), each handed to `window`: may begin,
+    /// began and the changes under the 6 pt the space swipe's monitor waits for before it takes the gesture. The events
+    /// have no window of their own, so their location in the window is the one given here. Returns how many were sent.
+    static func sideways(at point: NSPoint, in window: NSWindow) -> Int {
+        let primaryTop = NSScreen.screens.first?.frame.maxY ?? 0
+        // CG's phases: may begin 128, began 1, changed 2.
+        let steps: [(dx: Int32, phase: Int64)] = [(0, 128), (-1, 1), (-2, 2), (-2, 2)]
+        var sent = 0
+        for s in steps {
+            guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: s.dx, wheel3: 0)
+            else { continue }
+            cg.location = CGPoint(x: point.x, y: primaryTop - point.y)
+            cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            cg.setIntegerValueField(CGEventField(rawValue: 99)!, value: s.phase)
+            cg.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: Int64(s.dx))
+            guard let event = NSEvent(cgEvent: cg) else { continue }
+            window.sendEvent(event)
+            sent += 1
+        }
+        return sent
     }
 }

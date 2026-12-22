@@ -2320,6 +2320,21 @@ from the binary (static strings, metadata and its key table; nothing run), marke
   or the chosen action's name and description, "Reset Shortcut to Default" and a "…" menu (Remove Shortcut, Reset All Shortcuts,
   Extension Shortcuts…). An action that has a shortcut also has a pop-up Prefer Websites / Use Both / Prefer Arc ("When shortcuts
   conflict, Arc wins.") [binary] `priority` = `low` / `promptAfterConsumedByWebView` / `overrideWebView` (GitHub #374).
+- [O] **A tab moved to a space on another profile** (GitHub #2320's screenshots of Arc, item 02, 22 Dec 2026; [binary] `ProfileDialogUtils`,
+  `ConfirmInterProfileMoveDialogInfo`): a sheet asks "Move tab to **Space 1**?", "**Space 1** is using a different Profile, so you might get
+  logged out or lose your progress in this tab.", "This can't be undone!", with Don't ask again beside Cancel (ESC) and Move it (↩). Cancel
+  leaves the tab where it was and drops the tick; the tick is `shouldBypassConfirmInterProfileMoveDialog`. A move within a profile isn't asked
+  about. Not seen: the words for several tabs (Cra: "Move tabs to …?", "in these tabs", "Move them").
+- [O] **Recording a shortcut** (GitHub #2156's screen recordings of Arc, read frame by frame, 22 Dec 2026): a click on a row's key chip
+  records. Under the pointer the chip takes a faint accent edge; recording, it is 80 % white with the keys and the edge in the accent
+  colour. The big keys show the modifiers held, and none once they are let go (the text under them moves up). The keys pressed are the
+  shortcut at once, and the row jumps, without a slide, to "Customized Shortcuts" above the defaults: the first heading has a rule and 10 pt
+  under it, the next stands 20 pt apart with no rule. The chosen row is tinted with the accent at 9 %, 17.5 % when its keys conflict. Both actions
+  with the same keys get a red mark left of the chip, and the chip a tooltip: `^2 is already in use by “Add Split View”`. The content is 560 pt
+  wide in the middle of the 684 pt window.
+- [O] **The big key's face** (same recordings; [binary] `ARCUI/SmileyView.swift`, `_AnimatedSmileyView`): it plays on the first two visits to the tab
+  after Settings opens, not later. 0.92 s in it blinks and tilts 5° one way, at 1.87 s it blinks and tilts 5.4° the other way, at 2.86 s it winks
+  the right eye with a 10.7° tilt, and it is still again by 4 s. At rest the eyes are 4 × 12.5 pt at ±5.25 and the mouth is 24 pt wide.
 - [O] **App and window keys a page can't keep** (17 Nov 2026, Arc 1.172.2, a localhost page in Little Arc whose capture-phase keydown
   listener cancels ⌘M, ⌘H, ⌘Q and ⌃⌘F and writes what it saw into its title; keys posted to Arc's pid with CGEvent): ⌘M never reached the
   page and minimized the Little Arc window, not the main window; ⌘Q never reached it and Arc quit. ⌃⌘F reached the page, which kept it:
@@ -2669,6 +2684,19 @@ Arc's popup this time, so geometry is not measured.
   or empty pane keeps only the close, centred 21; the developer bar has Extensions Menu, pinned extensions, Split
   View Menu as 28 pt boxes edge to edge (centred 103, 75, 47, 19 with two pins), 16.5 pt after Inspect Element.
   Cra matches all three (toolbar-pinned-extensions scenario).
+- [O, giladgd's recordings and stills on #1815, Dec 2026, 1x, 60 fps] Under the pointer (CraCore
+  `SiteControlCenterMotion`, `SiteControlTip`):
+  - A boost's or setting's circle grows with the pointer anywhere on its row: its edge moves out 0.39 pt (2.5 %) over
+    0.1 s, and back. The row itself doesn't change.
+  - The Secure pill and the "…" step to about 102 % from one frame to the next, their fill unchanged. Pressed, they go to
+    97.5 % and their fill gains 9 % white, both over 0.1 s, and back on release. Cra also brightens them on hover (#1769).
+  - An extension's pin badge fades in and out over 0.1 s. It is a full 14 pt circle: 28 % white, or #F0F0F0 once pinned.
+    The pin is cut out of it and shows the tile behind. No gap shows round the badge at 1x.
+  - Every glyph in a circle is cut out of it, a boost's sparks too. A circle that is off is about 28 % white over the
+    popover (75 to 125, 90 to 137), where Cra's is an opaque #6A6A6F on dark.
+  - An extension's tip has its square bottom left corner 5.5 pt inside the tile's top right one; Pin's and Unpin's has its
+    square top left corner 1.5 pt right of and 2 pt below the badge's middle.
+  - By the reporter: plain http from this Mac (localhost) reads "Secure".
 - [O] The toolbar's sliders button is "Site Control Center" (32×28 at the bar's right end, after the pinned extension
   icons at a 36 pt pitch; `SiteControlCenterView` in ARC_SiteControlCenter). It opens an `AXPopover` 262 wide whose
   content column is 236 wide, inset 13; the popover's top sits 4 pt above the bar's bottom edge.
@@ -2780,7 +2808,7 @@ iconOffsetXAnimator, iconBounceAnimator, lazy g / vx0 / vy0 / projectileMotionDu
 - Bin: the file's Quick Look thumbnail (a .txt showed its text on a white page), 32 pt, ~8 pt corners, resting 9 pt
   right of and 12 pt above the Library glyph's centre (the glyph's box peeks out under it). It appears with the launch
   6 pt high, drops to 12 pt low at ~0.15 s, back to −2 pt, settled by ~0.4 s. Faint grey while Arc's window is in
-  the background, white when it is key. It leaves 30 s after the glyph lands (appeared 8.47 s, faded 39.37-39.53 s
+  the background, white when it is key. It leaves 30 s after it appears (appeared 8.47 s, faded 39.37-39.53 s
   in a 60 fps capture), fading over 0.15 s, the same with Arc in front or behind.
 - With Tidy Downloads on, Arc also shows a "Download renamed to:" card above the bin (see "Tidy Downloads").
 - Cra: DownloadFlight (overlay panel, Core Animation keyframes sampled from the same projectile) and DownloadBin in
@@ -2798,6 +2826,20 @@ iconOffsetXAnimator, iconBounceAnimator, lazy g / vx0 / vy0 / projectileMotionDu
   in over ~0.18 s. Closes ~0.07 s after the pointer leaves: rows gone within ~0.05 s (bottom first), the fade
   out over ~0.13 s. Arc's own "View Library ⇧⌘L" tooltip shows meanwhile (beside the button, see "Space dock
   tooltip").
+- Read again frame by frame from the recordings on #1747 (15 Dec 2026, 1x, about 50 fps), and what Cra follows now
+  (CraCore `DownloadMotion.swift`):
+  - A download lands with the glyph: the file or its running badge falls from -6 pt to 12 pt, past -2 pt and to rest in
+    0.4 s, fading in over 0.15 s, and the Library glyph goes down half as far with it. The badge doesn't scale in. A
+    download an address started lands the same, without the thrown glyph.
+  - The thrown glyph falls on past the button and out of the window's bottom edge.
+  - The file leaves 30.0 s after the download's start: it turns 45° anticlockwise into the glyph, shrinking to about half
+    and fading in 0.15 s, then the glyph swells to about 1.23 and settles in 0.25 s.
+  - The list opens 0.125 s after the pointer arrives, at once when a download stands on the button. Rows ride one
+    critically damped spring (ω about 45) from 24 + 42 · i pt below their places, i counting from the bottom. Closing
+    starts 0.07 s after the pointer leaves, 0.5 s while it is in the bar beside the button: rows fall 56 pt and fade in
+    0.11 s, 15 ms apart, bottom first, and the tab list, the player and the banner come back 0.11 s after they start.
+  - The download on the button grows into its row as the list opens. A running one travels back as it closes; a finished
+    one doesn't come back.
 - Not only Arc's own downloads ([O live] Arc 1.177.0, 18 Dec 2026, #1747; files made in ~/Downloads from Terminal,
   the hover list read after each): whatever is at the top level of the Downloads folder joins the list, newest first
   by the date it last changed (a file made just now but dated 2024 never showed; one created in 2024 and changed just
@@ -5022,6 +5064,17 @@ its button (and the user's clipboard put back).
   nothing; a click on the dark area closes the editor and the capture stays lit with the drawing on it, the menu still
   beside it (Copy then takes the edited picture).
   The partial capture does not touch the clipboard by itself. First Esc left the menu up, the second ended the mode.
+- [O, giladgd's recording on #2154, Arc 1.178, Dec 2026, 1x, about 34 fps] Edit's motion: the card starts exactly where the
+  capture shows, toolbar and all, and springs to the middle of the window as the veil comes in over the whole window on
+  the same curve: 24 % at 40 ms, 84 % at 100, 94 % at 160, there by 220. That is Arc's `firm` spring (response 0.25, damping
+  0.9). A click beside it takes it back the same way, and once it has landed the menu shows again. Cra
+  (`CaptureEditorMotion`): the same, over the page alone.
+- [O, same recording] Text in the editor: white, bold, 24 pt, lines 28 pt apart, centred in its box, on a black band 7 pt
+  wider than each line's words on both sides (not the spaces after them), corners about 8 pt, the inner ones where two
+  lines differ rounded too. A new box is as wide as its placeholder on that band (283 pt) and longer text wraps there;
+  the Aa pill changes the look and the size. Picked, a text has no colours to choose, and the outline under the pointer follows
+  the band. Cra: `Easel.CaptureText`.
+- [O, same recording] Save to Library's circle fills with a check and the row reads "Saved to Library"; the menu stays.
 - [?] A scripted HID click on an element did not capture (no menu after 0.6 s), so the click result, Copy's toast text
   and Retake were not observed. Arc's strings have "Confirmation toast when copying a captured image" (text inline).
 - Cra (CaptureOverlay, ContentCapture in CraCore): the same mode over a Page.captureScreenshot picture in a panel over

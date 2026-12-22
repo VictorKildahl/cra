@@ -89,6 +89,8 @@ final class MCPServer {
 
     @ObservationIgnored var keptSessionOwners: Set<UUID> = []
 
+    @ObservationIgnored private var cleanSessionOwners: Set<UUID> = []
+
     /// Sessions `cra` commands name, kept between their connections (MCPSessionKeeper).
     @ObservationIgnored private var keeper = MCPSessionKeeper()
     @ObservationIgnored private var sessionGraces: [UUID: TimeInterval] = [:]
@@ -505,6 +507,8 @@ extension MCPServer {
         for transfer in transfers.values { transfer.close() }; transfers.removeAll()
         for tab in agentTabs.values { MCPPage.removeBlocker(for: tab.browser); tab.browser.close() }
         agentTabs.removeAll()
+        for owner in cleanSessionOwners { endCleanSession(owner) }
+        cleanSessionOwners.removeAll()
         for timer in keepaliveTimers.values { timer.cancel() }
         keepaliveTimers.removeAll()
         batchTabs.removeAll()
@@ -977,6 +981,7 @@ extension MCPServer {
             MCPPage.removeBlocker(for: tab.browser); tab.browser.close(); agentTabs.removeValue(forKey: id)
             pages.removeValue(forKey: id)?.detach(); pointerPositions.removeValue(forKey: id)
         }
+        if cleanSessionOwners.remove(owner) != nil { endCleanSession(owner) }
         completeHandoffWaiters(forOwner: owner, state: "revoked")
         handoffs.removeSession(owner: owner)
         let cleared = workingState.endSession(owner, stopped: explicitStop, destroyedWindowlessTabs: destroyedWindowless, isLive: { retainsAgentSession($0) })
@@ -1000,6 +1005,12 @@ extension MCPServer {
             }
         }
         detachPagesIfIdle()
+    }
+
+    private func endCleanSession(_ owner: UUID) {
+        let sel = #selector(CraEngineRuntime.endAgentCleanSession(_:))
+        guard CraEngineRuntime.responds(to: sel) else { return }
+        CraEngineRuntime.endAgentCleanSession(MCPCleanProfile.folderName(connection: owner))
     }
 
     /// No agent connected and no session kept: pages stop emulating focus and reporting events.
@@ -1660,6 +1671,7 @@ extension MCPServer {
         let handoffCapable = !clean && (arguments["handoffCapable"] as? Bool == true)
         let profile: String?
         if clean {
+            cleanSessionOwners.insert(owner)
             profile = AppPaths.chromiumCache.appendingPathComponent(MCPCleanProfile.folderName(connection: owner), isDirectory: true).path
         } else {
             let found = space(named: arguments["space"] as? String, window: window.windowID)

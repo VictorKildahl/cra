@@ -299,7 +299,7 @@ public struct SharedExtensions: Codable, Equatable, Sendable {
     }
 
     /// "A", "A and B", "A, B and C".
-    static func joined(_ names: [String]) -> String {
+    public static func joined(_ names: [String]) -> String {
         guard names.count > 1 else { return names.first ?? "" }
         let first = names.dropLast().joined(separator: L10n.tr(", "))
         return L10n.tr("\(first) and \(names[names.count - 1])")

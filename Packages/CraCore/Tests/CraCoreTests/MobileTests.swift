@@ -484,6 +484,15 @@ struct MobileSuggestionsTests {
         #expect(MobileSuggestions.rows(typed: "manga", completions: [], sites: many, limit: 10).count == 3)
     }
 
+    /// #2389: the space's name sits where a translation puts it ("Work alanında Bugün"), not after an English prefix.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2389"))
+    func aSuggestionsPlaceTakesItsSpaceWhereverATranslationPutsIt() {
+        let turkish = L10nFormat.fill("%@ alanında Bugün", [L10nSlots.at(0)]) ?? ""
+        let place = MobileSuggestions.Place(turkish, space: "Work")
+        #expect(place.prefix == "" && place.space == "Work" && place.suffix == " alanında Bugün")
+        #expect(place.text == "Work alanında Bugün")
+    }
+
     @Test func emptyFieldHasNoRows() {
         #expect(MobileSuggestions.rows(typed: "  ", completions: ["a"]).isEmpty)
     }

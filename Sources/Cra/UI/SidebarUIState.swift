@@ -434,10 +434,14 @@ final class SidebarActions {
     var separatePane: (UUID) -> Void = { _ in }
     /// Split view: put the panes in a layout from the pane's split menu, that pane the big one (Links ▸ "Stack panes in a split").
     var applySplitLayout: (SplitLayoutPreset, UUID) -> Void = { _, _ in }
-    /// Split view: two panes trade places (the pane menu's Swap Panes, a pane dragged onto another; #1417).
+    /// Split view: two panes trade places (the pane menu's Swap Panes; #1417).
     var swapPanes: (UUID, UUID) -> Void = { _, _ in }
-    /// Split view: a pane dragged by its bar is at this screen point; it trades places with the pane there (#1417).
+    /// Split view: a pane dragged by its bar is at this screen point; the split shows how it would land there.
     var movePane: (UUID, NSPoint) -> Void = { _, _ in }
+    /// Split view: a pane's bar began to be dragged.
+    var beginPaneMove: () -> Void = {}
+    /// Split view: that pane was let go, and lands where it shows.
+    var endPaneMove: () -> Void = {}
     /// Split view: pane-level navigation (goBack/goForward/reload by tab).
     var paneNavigate: (UUID, String) -> Void = { _, _ in }
     /// Split view: open the command bar for one pane (edit its URL / fill an empty pane).
@@ -447,7 +451,7 @@ final class SidebarActions {
     /// Toolbar Extensions button: the extensions menu, under the pointer.
     var showExtensionsMenu: () -> Void = {}
     /// The developer bar's puzzle piece: Arc's Extensions popover under it, for the pane (#944).
-    var showDeveloperExtensions: (UUID?, NSRect?) -> Void = { _, _ in }
+    var showDeveloperExtensions: (UUID?, DeveloperExtensionsAnchor) -> Void = { _, _ in }
     /// Arc's translate popover for a tab (#310), hung under its button (screen rect).
     var showTranslate: (UUID, NSRect?) -> Void = { _, _ in }
     /// The blocked pop-ups menu for a tab, hung from the button's frame on screen (#357).

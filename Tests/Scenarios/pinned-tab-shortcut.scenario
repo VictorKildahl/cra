@@ -81,3 +81,23 @@ expect-log settings search: showed shortcuts, lit Pinned Tabs & Favorites
 cra://debug?settingsShortcut=pinnedTab:B0000000-0000-0000-0000-000000000001
 expect-log settings: Shortcuts on pinnedTab:B0000000-0000-0000-0000-000000000001
 until-log cra://debug?shortcutKeyCaps=favorite shortcut key caps favorite: ⌃ ⌥ G width=
+# Its keys are recorded on the row's key chip, as a command's (#2156). New Tab keeps ⌘T, and a key without ⌘ or ⌃ is
+# for typing, so the chip waits for another.
+cra://debug?recordShortcut=pinnedTab:B0000000-0000-0000-0000-000000000001
+until-log cra://debug?shortcutsPane=tab shortcuts pane tab: .*recording=pinnedTab:B0000000-0000-0000-0000-000000000001
+cra://debug?recordKeys=m&key=t&code=17
+until-log cra://debug?shortcutWarning=taken shortcut warning taken: “New Tab” already uses this shortcut\.$
+until-log cra://debug?shortcutKeyCaps=kept shortcut key caps kept: ⌃ ⌥ G width=
+cra://debug?recordShortcut=pinnedTab:B0000000-0000-0000-0000-000000000001
+cra://debug?recordKeys=-&key=y&code=16
+until-log cra://debug?shortcutWarning=plain shortcut warning plain: Include Command or Control in your shortcut\.$
+cra://debug?shortcutsPane=waiting
+expect-log shortcuts pane waiting: .*recording=pinnedTab:B0000000-0000-0000-0000-000000000001
+cra://debug?recordKeys=co&key=y&code=16
+until-log cra://debug?shortcutKeyCaps=new shortcut key caps new: ⌃ ⌥ Y width=
+cra://debug?shortcutWarning=cleared
+expect-log shortcut warning cleared: -$
+# A command can't take the favorite's keys from it either.
+cra://debug?recordShortcut=captureFullPage
+cra://debug?recordKeys=co&key=y&code=16
+until-log cra://debug?shortcutWarning=command shortcut warning command: “ChatGPT” already uses this shortcut\.$

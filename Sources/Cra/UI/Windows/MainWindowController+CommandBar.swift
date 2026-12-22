@@ -77,8 +77,8 @@ extension MainWindowController {
         // panel's close went to it and the panel stayed on screen over the page that loaded (Victor, 11 Dec 2026; scenario
         // home-page-switch-to-command-bar). The page's search takes over from a panel on screen (the sidebar address's,
         // then ⌘T or ⌘L): the panel goes.
-        if !commandBarOnHome, homePage.searching { homePage.endSearch() }
-        if commandBarOnHome, commandPanel?.isVisible == true { orderOutCommandPanel() }
+        if !commandBarOnHome, hasHomePage, homePage.searching { homePage.endSearch() }
+        if commandBarOnHome, commandPanelIfLoaded?.isVisible == true { orderOutCommandPanel() }
         if commandBarOnHome { homeSearchWaits = false }
         commandBar.developer = commandBarOverDeveloperBar ? devBar.map {
             CommandBarDeveloperInput(glyphCenterX: $0.glyphCenterX - $0.bar.minX, textX: $0.textX - $0.bar.minX, glyph: $0.glyph,
@@ -174,7 +174,7 @@ extension MainWindowController {
 
     /// The bar's panel off screen, back at its own level.
     func orderOutCommandPanel() {
-        guard let panel = commandPanel else { return }
+        guard let panel = commandPanelIfLoaded else { return }
         if panel.parent != nil { window?.removeChildWindow(panel) }
         panel.orderOut(nil)
         panel.level = .floating
@@ -188,10 +188,10 @@ extension MainWindowController {
             bar.developerPanelClosed(ending, text: commandBar.query)
         }
         sidebarUI.newTabPlaceholderActive = false
-        if homePage.searching {
+        if hasHomePage, homePage.searching {
             homePage.endSearch()
             // The page's search has no panel; one on screen anyway goes as well, never left over the page.
-            guard commandPanel?.isVisible == true else {
+            guard commandPanelIfLoaded?.isVisible == true else {
                 commandBarLostKeysTo = nil
                 commandBarEmptyPane = nil
                 return
@@ -225,19 +225,29 @@ extension MainWindowController {
     /// of its keys. Waiting hung on the panel losing them, and at times it didn't, or took them back as Cra left (the
     /// 0.6 s grace after ⌘T): the bar stayed floating over the other app (Discord, nyx).
     func commandBarCraLeft() {
-        guard commandBar.isOpen, let panel = commandPanel, panel.isVisible, panel.level != .normal else { return }
+        guard commandBar.isOpen, let panel = commandPanelIfLoaded, panel.isVisible, panel.level != .normal else { return }
         CraLog.note("command bar: Cra left with the bar open; it waits for Cra")
         panel.waitsBehindOtherApps(over: window)
     }
 
     /// Cra is in front again: the bar that waited takes the keys back. A click that brought Cra back
     /// closes it, as any click outside the bar does; the clicked window takes the keys before the
-    /// panel could lose them, so it never hears of that click otherwise.
+    /// panel could lose them, so it never hears of that click otherwise. On another desktop than the one in front it
+    /// waits while a Cra window is here (#1930), until its own window takes the keys (windowDidBecomeKey).
     func commandBarCraCameBack() {
-        guard commandBar.isOpen, let panel = commandPanel else { return }
-        if CommandBarClosing.keysOnCraBack(barInPage: commandBarOnHome && homePage.searching) == .pageField {
+        commandBarWaitsOnItsDesktop = false
+        guard commandBar.isOpen, let panel = commandPanelIfLoaded else { return }
+        switch CommandBarClosing.keysOnCraBack(barInPage: commandBarOnHome && homePage.searching,
+                                               barsWindowShowsOrHasKeys: isOnShowingDesktop || window?.isKeyWindow == true,
+                                               otherWindowShows: NSApp.windowOnShowingDesktop(besides: window) != nil) {
+        case .pageField:
             if let field = homePage.search?.field, field.currentEditor() == nil { window?.makeFirstResponder(field) }
             return
+        case .waits:
+            CraLog.note("command bar: waits on its own desktop")
+            commandBarWaitsOnItsDesktop = true
+            return
+        case .panel: break
         }
         panel.level = .floating
         if let e = NSApp.currentEvent, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(e.type), !panel.owns(e) {
@@ -366,7 +376,7 @@ extension MainWindowController {
         case .switchSpace(let id):
             store.focusSpace(id, window: windowID)
         case .moveToSpace(let id):
-            if let t = selectedTabID { store.moveTabAndFollow(t, toSpace: id, window: windowID) }
+            moveOpenTab(toSpace: id)
         case .revealFolder(let id):
             guard store.spaceID(ofItem: id) == focusedSpaceID else { return }
             store.revealInSidebar(id, window: windowID)
@@ -378,9 +388,21 @@ extension MainWindowController {
             DispatchQueue.main.async { SpaceListView.jumpToFolder(id, for: ui, space: space) }
         case .moveToFolder(let id):
             // Arc's toast says which folder took it, as ⌘D's says which space (#1503).
-            if let t = selectedTabID, store.moveTabToFolder(t, folder: id, window: windowID) {
+            guard let t = selectedTabID, let space = store.spaceID(ofItem: id) else { return }
+            ProfileMoveDialog.ask([store.splitContaining(t)?.id ?? t], toSpace: space, in: store, over: window) { [weak self] in
+                guard let self, store.moveTabToFolder(t, folder: id, window: windowID) else { return }
                 showToast(PinTabToast.text(folderTitle: store.item(id)?.title ?? ""))
             }
+        }
+    }
+
+    /// The open tab, with its split, moves to that space and the window goes along: the command bar's "Move to Today in
+    /// <space>" and the Move Tab to Space shortcuts.
+    func moveOpenTab(toSpace sid: UUID) {
+        guard let t = selectedTabID else { return }
+        ProfileMoveDialog.ask([store.splitContaining(t)?.id ?? t], toSpace: sid, in: store, over: window) { [weak self] in
+            guard let self else { return }
+            store.moveTabAndFollow(t, toSpace: sid, window: windowID)
         }
     }
 
