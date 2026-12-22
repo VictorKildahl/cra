@@ -1,0 +1,55 @@
+# promise: #2320
+# Change Space Icon…'s Emoji tab finds an emoji by what people call it, as Arc's does (#2320, item 22): "SCARED" finds
+# 😨, whose Unicode name is "fearful face" (nine have the word, so "FEARFUL" after it puts 😨 first), and "denmark" finds
+# "flag: Denmark". Cra searched the names only, with their capitals, so both found nothing. EmojiCatalogTests has the
+# rules; here the picker's own field and grid are read.
+budget rss=800 stalls50=20
+cra://open?url=${PAGE}?n=space-emoji-search
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?listMenu=keyword&run=Change%20Space%20Icon%E2%80%A6
+wait 1
+cra://debug?key=S,1,131072&target=iconPicker
+cra://debug?key=C,8,131072&target=iconPicker
+cra://debug?key=A,0,131072&target=iconPicker
+cra://debug?key=R,15,131072&target=iconPicker
+cra://debug?key=E,14,131072&target=iconPicker
+cra://debug?key=D,2,131072&target=iconPicker
+wait 0.5
+cra://debug?iconPicker=keyword
+expect-log icon picker keyword: shown search=SCARED$
+cra://debug?emojiPicker=keyword
+expect-log emoji picker keyword: search=SCARED count=[1-9][0-9]* first=🫢$
+cra://debug?key=%20,49,0&target=iconPicker
+cra://debug?key=F,3,131072&target=iconPicker
+cra://debug?key=E,14,131072&target=iconPicker
+cra://debug?key=A,0,131072&target=iconPicker
+cra://debug?key=R,15,131072&target=iconPicker
+cra://debug?key=F,3,131072&target=iconPicker
+cra://debug?key=U,32,131072&target=iconPicker
+cra://debug?key=L,37,131072&target=iconPicker
+wait 0.5
+cra://debug?emojiPicker=both
+expect-log emoji picker both: search=SCARED FEARFUL count=[1-9][0-9]* first=😨$
+
+# Esc empties the search, and a name's own capital doesn't hide it.
+cra://debug?key=%1B,53,0
+wait 0.5
+cra://debug?emojiPicker=empty
+expect-log emoji picker empty: search= count=0 first=none$
+cra://debug?key=d,2,0&target=iconPicker
+cra://debug?key=e,14,0&target=iconPicker
+cra://debug?key=n,45,0&target=iconPicker
+cra://debug?key=m,46,0&target=iconPicker
+cra://debug?key=a,0,0&target=iconPicker
+cra://debug?key=r,15,0&target=iconPicker
+cra://debug?key=k,40,0&target=iconPicker
+wait 0.5
+cra://debug?emojiPicker=name
+expect-log emoji picker name: search=denmark count=1 first=🇩🇰$
+cra://debug?key=%1B,53,0
+wait 0.5
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?emojiPicker=closed
+expect-log emoji picker closed: closed$

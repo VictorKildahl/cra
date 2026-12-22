@@ -2210,6 +2210,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return nil
     }
 
+    /// The browser manager that holds a tab's live page, if any window does.
+    func browserManager(for tabID: UUID) -> BrowserManager? {
+        mainWindows.first { $0.browsers.runtime(for: tabID) != nil }?.browsers
+    }
+
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
         for (title, id) in [(L10n.tr("New Window"), "newWindow"), (L10n.tr("New Incognito Window"), "newIncognitoWindow")] {

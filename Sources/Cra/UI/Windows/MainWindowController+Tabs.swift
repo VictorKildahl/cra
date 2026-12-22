@@ -428,9 +428,12 @@ extension MainWindowController {
 
     func separatePinnedTab(_ id: UUID) {
         guard let t = store.item(id)?.tab, store.isPinned(id), t.url != t.savedURL else { return }
-        _ = store.createTab(url: t.url, title: t.savedTitle, in: store.spaceID(ofItem: id), select: false, index: 0)
+        let separated = store.createTab(url: t.url, title: t.savedTitle, in: store.spaceID(ofItem: id),
+                                        select: false, index: 0, container: t.containerID)
+        let handedOver = browsers.separatePage(from: id, to: separated.id, source: app.browserManager(for: id))
         resetPinnedTab(id)
         store.selectTab(id, window: windowID)
+        CraLog.note("pinned tab separated: \(handedOver ? "live page moved" : "fresh page") to a new Today tab at the top, pinned tab back on its pinned page")
     }
 
     /// Arc's ⌘-click on a Favorite (#801, Arc 1.174.2 measured 25 Nov 2026): its page moves to a new Today

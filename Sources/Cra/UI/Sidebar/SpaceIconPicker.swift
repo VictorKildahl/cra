@@ -87,8 +87,14 @@ struct SpaceIconPicker: View {
         .onChange(of: tab) { _, tab in searchFocused = tab != 2 }
     }
 
+    /// `cra://debug?emojiPicker=`: what the Emoji tab's grid shows for what is typed, nil when no picker is on screen.
+    /// As SpaceSymbolGrid.readout, the open window decides: a popover's onDisappear comes late.
+    static var emojiReadout: String? { IconPickerEscapeView.shownWindow == nil ? nil : emojiShown }
+    private static var emojiShown: String?
+
     private var emojiGrid: some View {
-        VStack(spacing: 0) {
+        let found = EmojiCatalog.search(query)
+        return VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVGrid(columns: columns, spacing: 0) {
@@ -96,13 +102,16 @@ struct SpaceIconPicker: View {
                             // One run across the categories, as in Arc (its 🐦 opens in the second column).
                             ForEach(EmojiCatalog.all, id: \.self) { e in cell(e).id(e.emoji) }
                         } else {
-                            ForEach(EmojiCatalog.search(query), id: \.self) { e in cell(e) }
+                            ForEach(found, id: \.self) { e in cell(e) }
                         }
                     }
                     .padding(.horizontal, 11)
                 }
                 .padding(.top, 8.5)
                 .onAppear { proxy.scrollTo(rowAnchor(current), anchor: .top) }
+                .onChange(of: query, initial: true) { _, query in
+                    Self.emojiShown = "search=\(query) count=\(found.count) first=\(found.first?.emoji ?? "none")"
+                }
                 Divider().padding(.horizontal, 11)
                 HStack(spacing: 0) {
                     ForEach(EmojiCatalog.categories) { c in

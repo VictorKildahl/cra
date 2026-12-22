@@ -3,6 +3,12 @@
 #2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::renamingOrSwitchingOffIsNotAnEditToReset  f33dca6e693c
 #2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::resetTurnsOffOnlyResetOnASavedBoost  3361c088d49b
 #2320  Packages/CraCore/Tests/CraCoreTests/HistoryPageTests.swift::anEmptyLittleWindowOpensHistoryItself  80194df3bb69
+#2320  Packages/CraCore/Tests/CraCoreTests/EmojiCatalogTests.swift::aCommonWordFindsItsEmoji  de79d15f13f4
+#2320  Packages/CraCore/Tests/CraCoreTests/EmojiCatalogTests.swift::aKeywordMatchesFromItsStart  ae8eb3e77c45
+#2320  Packages/CraCore/Tests/CraCoreTests/EmojiCatalogTests.swift::aNameWordAndAKeywordCanBeMixed  661823da88b8
+#2320  Packages/CraCore/Tests/CraCoreTests/EmojiCatalogTests.swift::aNamesCapitalsAndAccentsDontMatter  152c32ea5686
+#2320  Packages/CraCore/Tests/CraCoreTests/EmojiCatalogTests.swift::caseAndTheSpacesAroundItDontMatter  354325799719
+#2320  Packages/CraCore/Tests/CraCoreTests/EmojiCatalogTests.swift::namesComeBeforeKeywords  27f1cb24a2a0
 #2320  Packages/CraCore/Tests/CraCoreTests/LibraryFilterTests.swift::aReasonPickedReplacesTheOtherAndKeepsThePlace  fdf6614286ef
 #2320  Packages/CraCore/Tests/CraCoreTests/LinkRoutingTests.swift::restoredPageFollowsTheRouteThatNamesAPlace  7b6d479a6a73
 #2320  Packages/CraCore/Tests/CraCoreTests/ProfileMoveTests.swift::anotherProfileAsks  b9228229fe2e
@@ -15,6 +21,7 @@
 #2320  Tests/Scenarios/library-restore-follows-routes.scenario  becb86c9698b
 #2320  Tests/Scenarios/little-window-history.scenario  dfde31aa0b9f
 #2320  Tests/Scenarios/peek-reopen-keeps-history.scenario  b44ca049b434
+#2320  Tests/Scenarios/space-emoji-search.scenario  f6b96ce74950
 #2320  Tests/Scenarios/tab-move-other-profile-asks.scenario  6dd573a1510a
 #2320  Tests/StoreTests.swift::movingToAnotherProfileIsAskedAbout  55a1569bfe33
 #2320  Tests/StoreTests.swift::restoredTabGoesToTheSpaceItsRouteNames  b52b2ec3521c
