@@ -57,6 +57,11 @@ public enum L10n {
         catalog.plural(key, one: one, count)
     }
 
+    /// `text` in lower case by the rules of Cra's language: Turkish's "İ" is "i" and its "I" is "ı" (#2389).
+    public static func lowercased(_ text: String, language: String = L10n.language) -> String {
+        text.lowercased(with: Locale(identifier: language))
+    }
+
     /// The words Cra's translators gave command `id` for the command bar (`trigger.<id>` in their file).
     public static func searchWords(_ id: String) -> [String] {
         catalog.searchWords(id)

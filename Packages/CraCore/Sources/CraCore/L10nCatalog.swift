@@ -72,7 +72,8 @@ public struct L10nCatalog: @unchecked Sendable {
         let literal = L10nString(stringLiteral: english)
         // A numbered name ("Go to Space 3", from `L10n.key("Go to Space \(n)")`) has the number where its key has
         // `%@` (#2389).
-        if !isPseudo, strings[literal.key] == nil, let numbered = Self.numbered(english), strings[numbered.key] != nil {
+        // English has no translations, and Settings sorts its shortcuts by lookup: skip building the key there.
+        if !isPseudo, !strings.isEmpty, strings[literal.key] == nil, let numbered = Self.numbered(english), strings[numbered.key] != nil {
             return text(numbered)
         }
         return text(literal)

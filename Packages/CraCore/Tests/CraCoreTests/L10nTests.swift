@@ -141,6 +141,15 @@ struct L10nTests {
         #expect(tr.lookup("Battery 100%") == "Battery 100%")
     }
 
+    /// #2389: "Cra will check this page every 2 hours" lowercases a translated interval; Turkish has a dotted and a
+    /// dotless i, which plain `lowercased()` gets wrong ("İki" read "i̇ki", "I" read "i").
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2389"))
+    func textIsLowercasedByTheRulesOfCrasLanguage() {
+        #expect(L10n.lowercased("İki Saatte Bir", language: "tr") == "iki saatte bir")
+        #expect(L10n.lowercased("IŞIK", language: "tr") == "ışık")
+        #expect(L10n.lowercased("Every Hour", language: "en") == "every hour")
+    }
+
     @Test func englishIsTheKeyFilledIn() {
         let e = L10nCatalog.english
         let n = 2
