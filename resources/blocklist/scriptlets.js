@@ -720,7 +720,7 @@
             wrapXHR();
             xhrEdits.push({ match, text: jsonText(obj => prune(obj, prunePaths, needlePaths)) });
         },
-        // ponytail: fetch and text XHR only, not XHR's responseType 'document'; add responseXML when a list needs it.
+        // Fetch and text XHR only: XHR with responseType 'document' would need responseXML edited too; add it when a list needs it.
         'xml-prune': (selector, check, urlPattern) => {
             if (!selector) return;
             const url = pattern(urlPattern);
