@@ -96,6 +96,11 @@ struct SystemAboutPage: View {
                                   detail: "A drag near the top of a page moves the window, as in Arc.",
                                   isOn: $store.settings.pageTopWindowDrag)
                 SettingsCardDivider()
+                // GitHub #2437, not in Arc (off by default): stop dragging empty sidebar space from moving the window.
+                SettingsToggleRow("Disable window dragging from empty sidebar space",
+                                  detail: "The top of the sidebar and the toolbar still move the window.",
+                                  isOn: $store.settings.disableSidebarEmptyWindowDrag)
+                SettingsCardDivider()
                 // Arc's General ▸ "Warn before quitting". Off while Keep Cra in the menu bar is on: say so rather than
                 // leave a greyed switch to puzzle over.
                 SettingsToggleRow("Warn before quitting",

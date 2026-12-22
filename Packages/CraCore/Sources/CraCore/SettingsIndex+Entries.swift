@@ -210,6 +210,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .system, page: .about, section: "", title: "Opening and quitting", detail: "", marked: true),
         SettingsEntry(tab: .system, page: .about, section: "Opening and quitting", title: "Dock", detail: "", marked: true),
         SettingsEntry(tab: .system, page: .about, section: "Opening and quitting", title: "Allow window dragging from the top of webpages", detail: "A drag near the top of a page moves the window, as in Arc.", marked: true),
+        SettingsEntry(tab: .system, page: .about, section: "Opening and quitting", title: "Disable window dragging from empty sidebar space", detail: "The top of the sidebar and the toolbar still move the window.", marked: true),
         SettingsEntry(tab: .system, page: .about, section: "Opening and quitting", title: "Warn before quitting", detail: "", marked: true),
         SettingsEntry(tab: .system, page: .about, section: "Opening and quitting", title: "Keep Cra in the menu bar", detail: "⌘Q keeps Cra in the menu bar, so … opens at once.", marked: true),
         SettingsEntry(tab: .system, page: .about, section: "Opening and quitting", title: "More Settings…", detail: "", marked: false),

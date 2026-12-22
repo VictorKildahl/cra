@@ -4521,7 +4521,10 @@ final class DividerRowView: SidebarRowView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var mouseDownCanMoveWindow: Bool { true }
+    override var mouseDownCanMoveWindow: Bool {
+        SidebarWindowDrag.movesWindow(in: .emptySpace,
+                                      disableEmptySpaceDrag: list?.store.settings.disableSidebarEmptyWindowDrag ?? false)
+    }
     override func mouseDown(with event: NSEvent) { super.mouseDown(with: event) }
 
     func apply(hasToday: Bool, tidy: DividerTidy) {
