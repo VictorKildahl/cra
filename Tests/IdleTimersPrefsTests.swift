@@ -172,6 +172,7 @@ enum IdleTimersPrefsTests {
         testDarkWebsitesSettingDeduplication()
         await testLiveFolderManagerTimerLifecycle()
         await testSoftwareUpdaterBundleCheckTimerLifecycle()
+        testSoftwareUpdaterPrepareLaunchFlags()
         print("Idle timers and prefs: \(checks) checks passed")
     }
 
@@ -419,5 +420,17 @@ enum IdleTimersPrefsTests {
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
         await flushMainQueue()
         expect(clock.pendingCount == 0, "nil runningBundle schedules nothing on activation")
+    }
+
+    @MainActor
+    private static func testSoftwareUpdaterPrepareLaunchFlags() {
+        let updater = SoftwareUpdater()
+        setenv("CRA_TEST_AUTO_UPDATE_LAUNCH", "1", 1)
+        defer { unsetenv("CRA_TEST_AUTO_UPDATE_LAUNCH") }
+        updater.prepareLaunchFlags()
+        expect(updater.launchedByAutoUpdate, "prepareLaunchFlags detects automatic update launch flag")
+        unsetenv("CRA_TEST_AUTO_UPDATE_LAUNCH")
+        updater.prepareLaunchFlags()
+        expect(updater.launchedByAutoUpdate, "prepareLaunchFlags is idempotent on repeated calls")
     }
 }

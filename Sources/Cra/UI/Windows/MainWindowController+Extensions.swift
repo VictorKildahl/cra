@@ -357,7 +357,8 @@ extension MainWindowController {
         let onScreen = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
             .compactMap { $0[kCGWindowNumber as String] as? Int }
         let over = peeks.compactMap(\.window).first.map { peek in
-            (onScreen.firstIndex(of: tabSwitcherPanel.windowNumber) ?? .max) < (onScreen.firstIndex(of: peek.windowNumber) ?? .max)
+            let switcherIdx = tabSwitcherPanelIfLoaded.flatMap { onScreen.firstIndex(of: $0.windowNumber) } ?? .max
+            return switcherIdx < (onScreen.firstIndex(of: peek.windowNumber) ?? .max)
                 ? " overPeek=1" : " overPeek=0"
         } ?? ""
         CraLog.note("tab switcher state: " + tabSwitcher.debugState + (tabSwitcher.isOpen ? over : ""))

@@ -238,9 +238,10 @@ final class SpacePagerView: NSView {
         return true
     }
 
-    private func column(for id: UUID) -> SpaceColumnView {
+    private func column(for id: UUID, frame: NSRect, pagerVisible: Bool) -> SpaceColumnView {
         if let c = columns[id] { return c }
-        let host = SpaceColumnView(spaceID: id, store: store, ui: ui, actions: actions, favicons: favicons)
+        let host = SpaceColumnView(spaceID: id, store: store, ui: ui, actions: actions, favicons: favicons,
+                                   frame: frame, pagerVisible: pagerVisible)
         columns[id] = host
         strip.addSubview(host)
         return host
@@ -251,25 +252,26 @@ final class SpacePagerView: NSView {
         guard !ids.isEmpty else { return }
         let needed = SpacePagerWindow.materializedRange(count: ids.count, index: index, origin: origin)
         for (i, id) in ids.enumerated() {
+            let f = NSRect(x: CGFloat(i) * width, y: 0, width: width, height: height)
+            let visible = visiblePages.contains(i)
             let fresh: Bool
             let c: SpaceColumnView
             if let existing = columns[id] {
                 c = existing
                 fresh = false
             } else if needed.contains(i) {
-                c = column(for: id)
+                c = column(for: id, frame: f, pagerVisible: visible)
                 fresh = true
             } else {
                 continue
             }
             c.prepareControlGlass(glassPages.contains(i))
-            let caughtUp = c.setPagerVisible(visiblePages.contains(i))
-            let f = NSRect(x: CGFloat(i) * width, y: 0, width: width, height: height)
-            let resized = c.frame != f
-            if resized { c.frame = f }
+            let willLayout = SpacePagerWindow.laysOut(fresh: fresh, visible: visible, from: c.frame, to: f)
+            if c.frame != f { c.frame = f }
+            let caughtUp = c.setPagerVisible(visible, catchUpNow: !willLayout)
             // Lay out newly mounted, caught-up, or resized visible columns before a swipe or
             // render-server settle draws them so no intermediate page flashes blank.
-            if (fresh || caughtUp || (resized && visiblePages.contains(i))), width > 0, height > 0 {
+            if (willLayout || caughtUp), width > 0, height > 0 {
                 c.layoutSubtreeIfNeeded()
             }
         }

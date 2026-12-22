@@ -420,8 +420,10 @@ enum BrowserManagerLifecycleTests {
         await failedPageSleepsWithoutItsErrorTitleCase()
         pageHistoryUnchangedCase()
         pageHistoryForgetCase()
+        await pageHistoryPrunePreservesLaunchAutoArchivedCase()
         await pageHistoryClosedCase()
         reclaimMemoryNowCancelsDelayedReclaimCase()
+        await discardReclaimsMemoryAndKeepsSparesCase()
         await discardedPageLoadCase()
         await discardedPageColoursCase()
         await sleepCountsCase()
@@ -3252,6 +3254,54 @@ enum BrowserManagerLifecycleTests {
     }
 
     @MainActor
+    private static func pageHistoryPrunePreservesLaunchAutoArchivedCase() async {
+        let pages = PageHistoryStore()
+        let now = Date()
+        // More than PageHistory.reopenable (25) tabs auto-archived during launch: the pre-auto-archive sidebar
+        // snapshot must keep every one of their Back lists while pruning truly removed tabs.
+        let launchSidebarTabs = (0..<(PageHistory.reopenable + 5)).map { _ in UUID() }
+        let staleID = UUID()
+        defer {
+            for id in launchSidebarTabs + [staleID] {
+                let file = AppPaths.file("\(PageHistoryStore.folder)/\(id.uuidString).json")
+                try? FileManager.default.removeItem(at: file)
+                try? FileManager.default.removeItem(at: file.appendingPathExtension("bak"))
+            }
+        }
+        for (i, id) in launchSidebarTabs.enumerated() {
+            pages.save(PageHistory(engine: .chromium, url: "https://launch-auto-archive.test/\(i)",
+                                   state: Data("state-\(i)".utf8), savedAt: now), for: id, now: true)
+        }
+        pages.save(PageHistory(engine: .chromium, url: "https://stale.test/", state: Data("stale".utf8), savedAt: now),
+                   for: staleID, now: true)
+
+        // After launch auto-archive empties the sidebar and puts all 30 tabs in the archive, unioning the
+        // pre-auto-archive sidebar snapshot preserves all 30 Back lists (not just archive.prefix(25)).
+        let kept = PageHistory.kept(sidebarTabs: Set(launchSidebarTabs), archive: launchSidebarTabs)
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            pages.prune(keeping: kept) { continuation.resume() }
+        }
+        for id in launchSidebarTabs {
+            expect(pages.load(id) != nil, "Back list preserved for launch auto-archived tab \(id)")
+        }
+        expect(pages.load(staleID) == nil, "stale removed tab's Back list is pruned")
+        let staleFile = AppPaths.file("\(PageHistoryStore.folder)/\(staleID.uuidString).json")
+        expect(!FileManager.default.fileExists(atPath: staleFile.path), "stale Back list file removed from disk")
+
+        // A tab opened while the pruning runs isn't in `kept`: its list was saved after the pruning was asked for.
+        let opened = UUID()
+        let asked = Date()
+        pages.save(PageHistory(engine: .chromium, url: "https://opened.test/", state: Data("opened".utf8), savedAt: now), for: opened, now: true)
+        let folder = AppPaths.file(PageHistoryStore.folder)
+        let openedFile = folder.appendingPathComponent("\(opened.uuidString).json")
+        expect(FileManager.default.fileExists(atPath: openedFile.path), "the new tab's Back list is on disk")
+        expect(!PageHistoryStore.prune(folder, keeping: kept, savedBefore: asked).contains(opened)
+               && FileManager.default.fileExists(atPath: openedFile.path), "a Back list saved while pruning runs stays")
+        expect(PageHistoryStore.prune(folder, keeping: kept, savedBefore: Date()).contains(opened)
+               && !FileManager.default.fileExists(atPath: openedFile.path), "and goes at a later launch once its tab is gone")
+    }
+
+    @MainActor
     private static func reclaimMemoryNowCancelsDelayedReclaimCase() {
         let clock = ManualScheduler()
         let store = SidebarStore()
@@ -3268,6 +3318,47 @@ enum BrowserManagerLifecycleTests {
         clock.advance(by: 20)
         expect(reclaimCount() == 1, "reclaimMemoryNow cancels the pending delayed reclaim")
         manager.closeAll()
+    }
+
+    @MainActor
+    private static func discardReclaimsMemoryAndKeepsSparesCase() async {
+        SparePages.shared.dropAll()
+        let clock = ManualScheduler()
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        manager.protectedRecentTabs = 0
+        manager.secondsSinceInput = { MemoryReclaim.quietInput + 5 }
+
+        let a = store.createTab(url: "https://example.test/sleep-reclaim").id
+        let b = store.createTab(url: "https://example.test/carrier").id
+        manager.show(a, focus: false)
+        let ra = manager.runtime(for: a)!
+        clock.advance(by: SparePage.refillDelay)
+        expect(SparePages.shared.allSpares.count == 1, "warm spare exists before tab sleep")
+
+        manager.show(b, focus: false)
+        let rb = manager.runtime(for: b)!
+        clock.advance(by: 120)
+        manager.sleepIdleTabs(TabSleepPolicy(hiddenFor: 60))
+        ra.browser.reply(to: isolatedProbe, with: idleReply)
+        await drainMainQueue()
+        ra.browser.reply(to: "Runtime.evaluate", with: idleReply)
+        await drainMainQueue()
+        await finishSleep(ra.browser)
+
+        expect(ra.discarded && ra.snapshot == nil, "discard marks tab discarded and clears thumbnail")
+        expect(SparePages.shared.allSpares.count == 1, "normal tab discard keeps warm SparePages spare alive")
+
+        let reclaimCount = {
+            [ra, rb].reduce(0) { $0 + $1.browser.replies.filter { $0.method == "Cra.reclaimMemory" }.count }
+        }
+        let reclaimBefore = reclaimCount()
+        clock.advance(by: MemoryReclaim.settle)
+        let reclaimAfter = reclaimCount()
+        expect(reclaimAfter == reclaimBefore + 1, "discard schedules Cra.reclaimMemory on a live carrier")
+
+        manager.closeAll()
+        SparePages.shared.dropAll()
     }
 
     // promise: #214

@@ -1164,13 +1164,18 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     private var memoryReclaimWork: ScheduledWork?
+    /// Idle seconds since the last user input event; overridden in tests for deterministic reclaim scheduling.
+    var secondsSinceInput: () -> TimeInterval = {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+    }
+
     /// Chromium's browser process returns what closed pages freed, once closing has settled and
     /// nobody is typing (MemoryReclaim). Any page can carry the call: it acts on the whole process.
     func scheduleMemoryReclaim(after delay: TimeInterval = MemoryReclaim.settle) {
         memoryReclaimWork?.cancel()
         memoryReclaimWork = clock.after(delay) { [weak self] in
             guard let self else { return }
-            let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+            let idle = self.secondsSinceInput()
             guard MemoryReclaim.runsNow(secondsSinceInput: idle) else {
                 self.scheduleMemoryReclaim(after: MemoryReclaim.retry)
                 return
