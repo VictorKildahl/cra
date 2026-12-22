@@ -28,7 +28,7 @@ xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
   Sources/Cra/Services/WebKit/WebKitContentBlocking.swift \
   Tests/WebKitContentBlockingTests.swift -o "$TEST_DIR/webkit-content-blocking-tests"
 CRA_DATA_DIR="$TEST_DIR/data" \
-  CRA_STANDARD_YOUTUBE_LISTS="https://example.test/youtube-rules.txt" \
-  CRA_STANDARD_POPUP_LISTS="https://example.test/popup-rules.txt" \
+  CRA_STANDARD_YOUTUBE_LISTS="file://$TEST_DIR/standard-youtube.txt" \
+  CRA_STANDARD_POPUP_LISTS="file://$TEST_DIR/standard-popup.txt" \
   "$TEST_DIR/webkit-content-blocking-tests"
 [ -z "${CRA_TEST_KEEP:-}" ] || cp "$TEST_DIR/webkit-content-blocking-tests" "$CRA_TEST_KEEP/"
