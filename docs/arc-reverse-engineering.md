@@ -2780,7 +2780,7 @@ iconOffsetXAnimator, iconBounceAnimator, lazy g / vx0 / vy0 / projectileMotionDu
 - Bin: the file's Quick Look thumbnail (a .txt showed its text on a white page), 32 pt, ~8 pt corners, resting 9 pt
   right of and 12 pt above the Library glyph's centre (the glyph's box peeks out under it). It appears with the launch
   6 pt high, drops to 12 pt low at ~0.15 s, back to −2 pt, settled by ~0.4 s. Faint grey while Arc's window is in
-  the background, white when it is key. It leaves 30 s after the glyph lands (appeared 8.47 s, faded 39.37-39.53 s
+  the background, white when it is key. It leaves 30 s after it appears (appeared 8.47 s, faded 39.37-39.53 s
   in a 60 fps capture), fading over 0.15 s, the same with Arc in front or behind.
 - With Tidy Downloads on, Arc also shows a "Download renamed to:" card above the bin (see "Tidy Downloads").
 - Cra: DownloadFlight (overlay panel, Core Animation keyframes sampled from the same projectile) and DownloadBin in
@@ -2798,6 +2798,20 @@ iconOffsetXAnimator, iconBounceAnimator, lazy g / vx0 / vy0 / projectileMotionDu
   in over ~0.18 s. Closes ~0.07 s after the pointer leaves: rows gone within ~0.05 s (bottom first), the fade
   out over ~0.13 s. Arc's own "View Library ⇧⌘L" tooltip shows meanwhile (beside the button, see "Space dock
   tooltip").
+- Read again frame by frame from the recordings on #1747 (15 Dec 2026, 1x, about 50 fps), and what Cra follows now
+  (CraCore `DownloadMotion.swift`):
+  - A download lands with the glyph: the file or its running badge falls from -6 pt to 12 pt, past -2 pt and to rest in
+    0.4 s, fading in over 0.15 s, and the Library glyph goes down half as far with it. The badge doesn't scale in. A
+    download an address started lands the same, without the thrown glyph.
+  - The thrown glyph falls on past the button and out of the window's bottom edge.
+  - The file leaves 30.0 s after the download's start: it turns 45° anticlockwise into the glyph, shrinking to about half
+    and fading in 0.15 s, then the glyph swells to about 1.23 and settles in 0.25 s.
+  - The list opens 0.125 s after the pointer arrives, at once when a download stands on the button. Rows ride one
+    critically damped spring (ω about 45) from 24 + 42 · i pt below their places, i counting from the bottom. Closing
+    starts 0.07 s after the pointer leaves, 0.5 s while it is in the bar beside the button: rows fall 56 pt and fade in
+    0.11 s, 15 ms apart, bottom first, and the tab list, the player and the banner come back 0.11 s after they start.
+  - The download on the button grows into its row as the list opens. A running one travels back as it closes; a finished
+    one doesn't come back.
 - Not only Arc's own downloads ([O live] Arc 1.177.0, 18 Dec 2026, #1747; files made in ~/Downloads from Terminal,
   the hover list read after each): whatever is at the top level of the Downloads folder joins the list, newest first
   by the date it last changed (a file made just now but dated 2024 never showed; one created in 2024 and changed just

@@ -47,6 +47,9 @@ final class TabRuntime {
     }
 
     var closeQuestion: PageCloseAsk?
+    /// Cra asked for the page loading now (a typed address, a tab opened for one), not a link in a page: a download it
+    /// turns out to be was clicked nowhere (#1747). Over once a page commits.
+    var addressLoad = false
     /// What Cra put on the page's document (PageStyle); a page from a Little Window brings its own.
     var style = PageStyle()
     var progress: Double = 0
@@ -521,6 +524,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
     /// The tab whose page the download being reported came from (set only during that report).
     private(set) var downloadSourceTab: UUID?
+    /// Whether an address started the download being reported, not a click in a page (#1747); asking ends it, so the
+    /// next download from the page that stayed is a click's again.
+    func takeDownloadOpenedByAddress() -> Bool {
+        guard let rt = downloadSourceTab.flatMap({ runtimes[$0] }), rt.addressLoad else { return false }
+        rt.addressLoad = false
+        return true
+    }
     var visibleRuntime: TabRuntime? { visibleTabID.flatMap { runtimes[$0] } }
 
     @discardableResult
@@ -558,7 +568,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                                            incognito: incognito, profilePath: profilePath, history: loadInitialURL ? history : nil, tab: tabID, duplicating: source)
         }
         if !incognito { SparePages.shared.refill(profilePath: profilePath, frame: container.bounds, clock: clock) }
-        return register(browser: browser, tabID: tabID)
+        let page = register(browser: browser, tabID: tabID)
+        page.addressLoad = loadInitialURL && tab.referrerID == nil
+        return page
     }
 
     /// Moving a tab between main windows keeps its pending close with the same live page.
@@ -686,6 +698,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         devToolsDockedState[tabID] = nil
         if visibleTabID == tabID { visibleTabID = nil; askOnPageFocusRevision &+= 1 }
         visibleTabIDs.removeAll { $0 == tabID }
+        SelectionTranslator.shared.dismiss(ifOwnedBy: rt.browser.containerView)
         handOffPermissions(of: tabID, browser: rt.browser)
         if let host = rt.hostWindow {
             // Embedded page views live in the pane card, outside their host window.
@@ -828,9 +841,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         visibleTabID = focused.flatMap { newSet.contains($0) ? $0 : nil } ?? shown.first
         if visibleTabID != previousFocus || wasVisible != Set(shown) { clearLinkStatus() }
         if visibleTabID != previousFocus {
+            if let prevID = previousFocus, let prevView = runtimes[prevID]?.browser.containerView {
+                SelectionTranslator.shared.dismiss(ifOwnedBy: prevView)
+            }
             askOnPageFocusRevision &+= 1
             invalidateAskOnPageDocument()
             stopFinding(false)
+        }
+        for id in wasVisible where !newSet.contains(id) {
+            SelectionTranslator.shared.dismiss(ifOwnedBy: runtimes[id]?.browser.containerView)
         }
         if wasVisible != Set(shown) {
             // A page that stays on screen as a split forms or dissolves needs a new crop.
@@ -1004,19 +1023,39 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let navigation = rt.browser.navigationStarts
         let thumb = TabSwitcherMetrics.thumbnail
         let aspect = snapshotAspect(id) ?? thumb.width / thumb.height
-        rt.browser.captureScreenshot(params: #"{"format":"jpeg","quality":60,"optimizeForSpeed":true}"#) { [weak self, weak rt] shot, _ in
+        let keep: @MainActor (NSImage?) -> Void = { [weak self, weak rt] image in
+            // A tab put to sleep while its capture decoded keeps no thumbnail.
+            if let image, let rt, self?.runtimes[id] === rt, !rt.discarded {
+                rt.snapshot = image
+                rt.snapshotNavigation = navigation
+                rt.snapshotCapturedAt = self?.clock.now
+            }
+            completion?()
+        }
+        // The engine copies the thumbnail from the frame on screen at the thumbnail's own size (#2230).
+        if let copy = PagePicture.thumbnail(page: rt.browser.copyablePictureSize, scale: Double(rt.browser.containerView.window?.backingScaleFactor ?? 2),
+                                            aspect: aspect, limit: CGSize(width: thumb.width * 2, height: thumb.height * 2)) {
+            rt.browser.copyPicture(copy) { [weak rt] image in
+                if let image {
+                    keep(NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height)))
+                } else if let rt {
+                    Self.screenshotThumbnail(of: rt.browser, aspect: aspect, completion: keep)
+                } else {
+                    keep(nil)
+                }
+            }
+        } else {
+            Self.screenshotThumbnail(of: rt.browser, aspect: aspect, completion: keep)
+        }
+    }
+
+    /// The thumbnail from a screenshot of the whole page: an older engine, a Safari page, nothing to copy.
+    private static func screenshotThumbnail(of browser: CraBrowser, aspect: CGFloat, completion: @escaping @MainActor (NSImage?) -> Void) {
+        browser.captureScreenshot(params: #"{"format":"jpeg","quality":60,"optimizeForSpeed":true}"#) { shot, _ in
             DispatchQueue.global(qos: .utility).async {
                 let image = shot.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
                     .flatMap { $0["data"] as? String }.flatMap { Data(base64Encoded: $0) }.flatMap { Self.thumbnail(fromViewport: $0, aspect: aspect) }
-                DispatchQueue.main.async {
-                    // A tab put to sleep while its capture decoded keeps no thumbnail.
-                    if let image, let rt, self?.runtimes[id] === rt, !rt.discarded {
-                        rt.snapshot = image
-                        rt.snapshotNavigation = navigation
-                        rt.snapshotCapturedAt = self?.clock.now
-                    }
-                    completion?()
-                }
+                DispatchQueue.main.async { MainActor.assumeIsolated { completion(image) } }
             }
         }
     }
@@ -1118,6 +1157,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // A page closes asynchronously. Retire ownership first so reopening the tab
         // creates a new browser, and late callbacks cannot mutate its replacement.
         if let dyingBrowser = runtimes[tabID]?.browser {
+            SelectionTranslator.shared.dismiss(ifOwnedBy: dyingBrowser.containerView)
             dropPermissions(.tabGone) { $0.browser === dyingBrowser }
             MCPPage.removeBlocker(for: dyingBrowser)
         }
@@ -1164,13 +1204,18 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     private var memoryReclaimWork: ScheduledWork?
+    /// Idle seconds since the last user input event; overridden in tests for deterministic reclaim scheduling.
+    var secondsSinceInput: () -> TimeInterval = {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+    }
+
     /// Chromium's browser process returns what closed pages freed, once closing has settled and
     /// nobody is typing (MemoryReclaim). Any page can carry the call: it acts on the whole process.
     func scheduleMemoryReclaim(after delay: TimeInterval = MemoryReclaim.settle) {
         memoryReclaimWork?.cancel()
         memoryReclaimWork = clock.after(delay) { [weak self] in
             guard let self else { return }
-            let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+            let idle = self.secondsSinceInput()
             guard MemoryReclaim.runsNow(secondsSinceInput: idle) else {
                 self.scheduleMemoryReclaim(after: MemoryReclaim.retry)
                 return
@@ -2515,6 +2560,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, didChangeURL url: String) {
         guard let id = tabID(of: browser) else { return }
+        SelectionTranslator.shared.dismiss(ifOwnedBy: browser.containerView)
         if statusOwner == id { clearLinkStatus() }
         if findOwner?.tabID == id { stopFinding(false); findAfterLoad.loadStopped(id) }
         runtimes[id]?.navigationRevision &+= 1
@@ -2653,6 +2699,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if let runtime = runtimes[id] {
                 // Another page committed: the error page is gone (ErrorPageTitle.committed).
                 runtime.errorPageTitle.committed()
+                runtime.addressLoad = false
                 if runtime.errorPageTitle.namesTab { store.endErrorPage(id) }
                 let wasPlayingVideo = isShowingPlayingVideo
                 runtime.videoPlaying = false
@@ -3125,6 +3172,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// An address the user typed for the tab (⌘L): it stays in the tab and its space (#868).
     func noteExplicitNavigation(_ tabID: UUID) {
         redirectStates[tabID] = nil
+        runtimes[tabID]?.addressLoad = true
     }
 
     private func isRouteSpaceAvailable(_ sid: UUID) -> Bool {
@@ -4006,6 +4054,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browserDidClose(_ browser: CraBrowser) {
         closingBrowsers[ObjectIdentifier(browser)] = nil
+        SelectionTranslator.shared.dismiss(ifOwnedBy: browser.containerView)
         dropPermissions(.tabGone) { $0.browser === browser }
         MCPPage.removeBlocker(for: browser)
         guard let id = tabID(of: browser) else { return }

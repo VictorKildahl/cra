@@ -143,6 +143,9 @@
 #                               that is starting (crash-app-replaced-at-launch), and puts the file back 3 s later; fails
 #                               unless that Cra ends without a signal and a new one from the same bundle reads commands.
 #                               The scenario runs its own copy of the app, as replace-app does
+#   debug-tool <label> [hold]   a developer's tool connects to Chromium's remote debugging server, as Playwright does, and
+#                               logs "debug tool <label>: connected Chrome/…", "refused 403" or "no server"; with hold it
+#                               stays until Cra ends the connection (scripts/scenario-debug-tool.py) (#2427)
 #   replace-app [chrome]        Cra.app replaced while Cra runs, as `brew upgrade --greedy` does: a scenario with this
 #                               line runs its own copy of the app (an APFS clone in its output folder), which goes,
 #                               and a copy of it one version on takes its place; with `chrome`, that copy's engine
@@ -160,6 +163,7 @@
 #   requires layer-backdrop <why>  reads what only the CABackdropLayer path draws: skipped with CRA_FLAGS=backdrop=material
 #   requires macos <major> <why>  checks what only that macOS and later do: skipped on an older one (#1318)
 #   requires alone <why>       runs by itself after the others in `all`, never beside them (runs_in_lane)
+#   site-icon <file>           the server's /favicon.ico is that picture of Tests/Fixtures/Pages (else it has none)
 #   port <n>                   serve ${PAGE} on a fixed port (snapshots show the address)
 # The fixture server answers an address with ?delay=<s> (or &delay=<s>) that many seconds late, and /auth with an
 # HTTP sign-in (401 Basic) until the browser sends a user name and password, and /redirect?to=<path> with a 302 there,
@@ -455,7 +459,8 @@ budget_problem() {
 FIXED_PORT=$(sed -n 's/^port \([0-9]*\).*/\1/p' "$FILE" | head -1)
 # Not `python3 -m http.server`: it looks up 127.0.0.1's name before it says its port, and on a CI
 # runner that lookup outlasted the wait for every scenario after the first (nightly, 3–6 Nov).
-python3 -I -u - "$FIXTURES/Pages" "${FIXED_PORT:-0}" "$OUT/posts" >"$OUT/server.log" 2>&1 <<'PYTHON' &
+SITE_ICON=$(sed -n 's/^site-icon \([^ ]*\).*/\1/p' "$FILE" | head -1)
+python3 -I -u - "$FIXTURES/Pages" "${FIXED_PORT:-0}" "$OUT/posts" "$SITE_ICON" >"$OUT/server.log" 2>&1 <<'PYTHON' &
 import functools, http.server, os, socketserver, sys
 class Server(http.server.ThreadingHTTPServer):
     def server_bind(self):
@@ -472,6 +477,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         import base64, html, re, time, urllib.parse
         self.no_store = "nostore=1" in self.path
+        if self.path == "/favicon.ico" and sys.argv[4]:
+            self.path = "/" + sys.argv[4]
         # /auth: a page behind a user name and password (HTTP Basic), as a router or an intranet asks for one:
         # 401 until the browser sends credentials, then a page titled with the user it signed in as.
         if self.path.startswith("/auth"):
@@ -824,16 +831,19 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       PIDS+=("$PID"); echo "  relaunched: pid $PID"
       ready "$PID" || problem "the relaunched Cra did not read commands in 30 s"
       sleep 2 ;;
+    debug-tool)
+      python3 -I -u "$ROOT/scripts/scenario-debug-tool.py" "$DATA" "$2" "${3:-}" >>"$OUT/tool.log" 2>&1 &
+      disown $! ;;
     expect-log)
       shift; re="$*"; found=""
       # chromium.log has the engine's own LOG lines (bridge hooks and patches; the app's go to stdout.log).
-      for _ in $(seq 1 150); do grep -Eq "$re" "$DATA"/cra*.log "$DATA/chromium.log" "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" 2>/dev/null && { found=1; break; }; sleep 0.2; done
+      for _ in $(seq 1 150); do grep -Eq "$re" "$DATA"/cra*.log "$DATA/chromium.log" "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" "$OUT/tool.log" 2>/dev/null && { found=1; break; }; sleep 0.2; done
       [ -n "$found" ] || problem "no log line matching: $re" ;;
     until-log)
       shift; cmds=()
       while [[ "${1:-}" == cra://* ]]; do cmds+=("$1"); shift; done
       re="$*"
-      until_log "$re" 30 "$(printf '%s\n' "$DATA"/cra*.log "$DATA/chromium.log" "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log")" "${cmds[@]}" \
+      until_log "$re" 30 "$(printf '%s\n' "$DATA"/cra*.log "$DATA/chromium.log" "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" "$OUT/tool.log")" "${cmds[@]}" \
         || problem "no log line matching: $re (after ${cmds[*]} every half second for 30 s)" ;;
     expect-exit)
       shift; re="$*"
@@ -848,7 +858,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       [ -z "$(find "$DATA" -name '*.dmp' -print -quit 2>/dev/null)" ] || grep -q "Teardown watchdog expired" "$OUT/stdout.log" || problem "Cra crashed instead of quitting (a minidump in its data folder)" ;;
     reject-log)
       shift; re="$*"
-      ! grep -Eq "$re" "$DATA"/cra*.log "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" 2>/dev/null || problem "a log line matching: $re" ;;
+      ! grep -Eq "$re" "$DATA"/cra*.log "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" "$OUT/tool.log" 2>/dev/null || problem "a log line matching: $re" ;;
     expect-file)
       file="$2"; shift 2; re="$*"; found=""
       for _ in $(seq 1 150); do
@@ -1152,7 +1162,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       fi
       rm -rf "$APP" && mv "$next" "$APP"
       echo "  Cra.app replaced by $version${2:+ on another Chrome}" ;;
-    fresh|requires|port|seed|env|arg|extension|profile|home|home-file|data-symlink|crash-report|hold-fds|ends-a-page|info-plist-unreadable) ;;
+    fresh|requires|port|site-icon|seed|env|arg|extension|profile|home|home-file|data-symlink|crash-report|hold-fds|ends-a-page|info-plist-unreadable) ;;
     *) problem "unknown scenario line: $line" ;;
   esac
 done < "$FILE"

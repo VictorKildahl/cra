@@ -227,6 +227,49 @@ extension AppDelegate {
             CraLog.note("download badge \(label): \((main.sidebarUI.libraryAnchor as? LibraryButtonView)?.debugFinishBadge() ?? "no button")")
             return true
         }
+        // downloadMotion=<label> (#1747): how the download on the Library button last came or went, whether it shows there
+        // or in the open list, and whether that list is open.
+        if let label = dict["downloadMotion"] {
+            let motion = (main.sidebarUI.libraryAnchor as? LibraryButtonView)?.motionReadout ?? "no button"
+            CraLog.note("download motion \(label): \(motion) list=\(main.sidebarUI.downloadsListOpen ? "open" : "closed")")
+            return true
+        }
+        // sidebarSlow=<n> (#1747): the sidebar's window plays its animations n times slower (1 is back to normal), so
+        // windowPicture= can catch what lies between two states.
+        if let times = dict["sidebarSlow"].flatMap(Float.init) {
+            main.sidebarUI.libraryAnchor?.window?.contentView?.layer?.speed = 1 / max(times, 1)
+            return true
+        }
+        // downloadsDockWait=<label> (#1747): the hover checks see the pointer on the Library button, then in the bar beside it,
+        // and "downloads dock wait <label>: open=<0|1> after0.3=<open|closed> after0.8=<open|closed>" says whether the list
+        // opened and how long it stayed. The real pointer comes back after.
+        if let label = dict["downloadsDockWait"] {
+            guard let library = main.sidebarUI.libraryAnchor, let dock = library.superview, let w = library.window else {
+                CraLog.note("downloads dock wait \(label): no button"); return true
+            }
+            let ui = main.sidebarUI
+            func put(_ p: NSPoint) {
+                PointerHover.pointer = { win in win === w ? p : win.convertPoint(fromScreen: w.convertPoint(toScreen: p)) }
+                PointerHover.sweep(window: w)
+            }
+            put(library.convert(NSPoint(x: library.bounds.midX, y: library.bounds.midY), to: nil))
+            let after: (Double, @escaping @MainActor () -> Void) -> Void = { s, run in
+                DispatchQueue.main.asyncAfter(deadline: .now() + s) { MainActor.assumeIsolated { run() } }
+            }
+            after(0.6) {
+                let opened = ui.downloadsListOpen
+                put(dock.convert(NSPoint(x: dock.bounds.midX, y: dock.bounds.midY), to: nil))
+                after(0.3) {
+                    let soon = ui.downloadsListOpen
+                    after(0.5) {
+                        CraLog.note("downloads dock wait \(label): open=\(opened ? 1 : 0) after0.3=\(soon ? "open" : "closed") after0.8=\(ui.downloadsListOpen ? "open" : "closed")")
+                        PointerHover.useRealPointer()
+                        PointerHover.sweep(window: w)
+                    }
+                }
+            }
+            return true
+        }
         if let label = dict["downloadsTray"] {
             let trayView = main.sidebarUI.downloadsTray as? DownloadsTrayView
             let tray = trayView?.hoverReadout ?? "none"
@@ -1165,9 +1208,9 @@ extension AppDelegate {
                 let windowsPayload: [[String: Any]] = mainWindows.map { win in
                     let panesPayload: [[String: Any]] = win.shell.paneCards.map { card in
                         let shown: String
-                        if !card.headerBannerView.isHidden {
+                        if card.headerBannerViewIfLoaded?.isHidden == false {
                             shown = "banner"
-                        } else if !card.headerStripView.isHidden {
+                        } else if card.headerStripViewIfLoaded?.isHidden == false {
                             shown = "strip"
                         } else {
                             shown = "none"
@@ -1178,8 +1221,8 @@ extension AppDelegate {
                             "paused": card.headerBannerSummary?.isPaused == true,
                             "inset": Int(card.headerBannerInset),
                         ]
-                        if !card.headerBannerView.isHidden {
-                            row["text"] = card.headerBannerView.displayedText
+                        if let banner = card.headerBannerViewIfLoaded, !banner.isHidden {
+                            row["text"] = banner.displayedText
                         }
                         if let sessions = card.headerBannerSummary?.sessionNames, !sessions.isEmpty {
                             row["sessions"] = sessions
@@ -1324,6 +1367,20 @@ extension AppDelegate {
         }
         // Arc's translate UI (#310): what shows, and a press on its parts.
         if let step = dict["translate"] { main.debugTranslate(step); return true }
+        // Selection translation popover (#2131): state readout, copy, or close for scenarios.
+        if let step = dict["selectionTranslate"] {
+            switch step {
+            case "copy":
+                let copied = SelectionTranslator.shared.copyTranslation()
+                CraLog.note("selection translate copy: \(copied ? "copied" : "none")")
+            case "close":
+                SelectionTranslator.shared.dismiss()
+                CraLog.note("selection translate: closed")
+            default:
+                CraLog.note("selection translate \(step): \(SelectionTranslator.shared.debugReadout)")
+            }
+            return true
+        }
         // Notify Me's popover, checks and what they found (Tests/Scenarios/page-watch.scenario; NotifyMeDebug.swift).
         if let step = dict["pageWatch"] { main.debugPageWatch(step, label: dict["label"] ?? "now"); return true }
         // notifications=<label>: Cra's notification center, which Notify Me and Chromium's page banners share, and the

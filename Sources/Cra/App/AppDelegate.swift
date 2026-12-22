@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// The store, clock and flags; built the same way by the test hosts.
-    let composition = AppComposition()
+    let composition = AppComposition(deferSecondaryLoad: true)
     var store: SidebarStore { composition.store }
     let bindings = KeyBindingRegistry.shared
     let favicons = FaviconCache()
@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private lazy var extensionsMenu = ExtensionsMenu(app: self)
     lazy var extensionInstallPrompts = ExtensionInstallPrompts(clock: composition.clock)
     let passwordSavePrompts = PasswordSavePrompts()
+    private lazy var debuggingPrompts = DebuggingPrompts { [weak self] in self?.windowsForQuestions() ?? [] }
     private lazy var spacesMenu = SpacesMenu(app: self)
     /// Windows as they went to the Dock, the last one minimized last (the reopen's pick, #2069).
     private let minimizedOrder = NSPointerArray.weakObjects()
@@ -178,7 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         startContentBlocking()
         observeGlobalShortcut()
         observeMenuBarMode()
-        SoftwareUpdater.shared.start(app: self)
+        SoftwareUpdater.shared.prepareLaunchFlags()
         buildMenus()
         store.duplicatePage = { [unowned self] source, copy in
             for window in self.mainWindows {
@@ -208,9 +209,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         store.tidyTabsChanged = { [unowned self] enabled in if !enabled { TidyTabsService.shared.cancelAll(store: self.store) } }
         store.tidyTabsSpaceRemoved = { [unowned self] in TidyTabsService.shared.cancel($0, store: self.store) }
         LinkSummaryPreviewController.shared.bindEligibility(to: store)
-        // Screenshots the system takes show up in the downloads list by themselves (Arc's Library button).
-        ScreenshotWatcher.shared.start(store: store)
-        DownloadsFolderWatcher.shared.start(store: store)
         store.tidyTabTitlesChanged = { enabled in if !enabled { TidyTitlesService.shared.cancelAll() } }
         TidyTabsService.shared.titlesUnavailable = {
             TidyTitlesService.shared.cancelAll()
@@ -235,8 +233,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         store.onChange.append(groupEmoji)
         groupEmoji()
         store.tabChangedSite = { _ in groupAutoColor(); groupEmoji() }
-        // The sidebar in each profile's Chrome bookmarks (chrome://bookmarks, its Export), sent once Chromium is ready.
-        bookmarksMirror = SidebarBookmarksMirror(store: store)
         // A tip takes the tones of the space its browser window is in (the sidebar may be a
         // floating panel, a child of that window).
         ArcTooltipController.shared.tones = { [unowned self] window in
@@ -258,9 +254,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NotificationCenter.default.addObserver(forName: .craKeyBindingsChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.buildMenus() }
         }
-        // Saved page histories of tabs that are gone, other than the latest closed (PageHistory, #273).
-        PageHistoryStore.shared.prune(keeping: PageHistory.kept(
-            sidebarTabs: Set(store.allTabs().map(\.id)), archive: store.archive.map(\.id)))
         // Arc's "When opening Arc, restore windows from previous session", off: one window comes back.
         if !store.settings.restoreWindows { store.keepOnlyActiveWindow() }
         // Settings ▸ Advanced "When opening Cra, start on a new tab": the window in front opens on
@@ -372,15 +365,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         composition.sync.secondsSinceInput = {
             CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         }
-        composition.sync.start()
         SharingService.shared.start(store: store, clock: composition.clock)
         observeSystemWake()
         observeMemoryPressure()
         logSidebarProblems()
-        LiveFolderManager.shared.start(store: store)
         // Max ▸ Notify Me: watched pages checked in the background, whether or not Cra is in front.
         startNotifyMe()
-        store.attributeHistoryProfiles()
+        // What shows nothing at launch starts on the main thread's next turn, so it doesn't hold up the first window.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            ChromiumDockTile.install()
+            SoftwareUpdater.shared.start(app: self)
+            ScreenshotWatcher.shared.start(store: self.store)
+            DownloadsFolderWatcher.shared.start(store: self.store)
+            let mirror = SidebarBookmarksMirror(store: self.store)
+            self.bookmarksMirror = mirror
+            if self.bookmarksEngineReady { mirror.engineReady() }
+            LiveFolderManager.shared.start(store: self.store)
+            self.store.whenSecondaryLoaded { [weak self] in
+                guard let self else { return }
+                // Saved page histories of tabs that are gone (PageHistory, #273).
+                PageHistoryStore.shared.prune(keeping: self.store.pageHistoriesKept)
+                self.store.attributeHistoryProfiles()
+                self.composition.sync.start()
+            }
+        }
         // An import's whole history goes into the profiles' Chromium history in the background (#1726); what a quit
         // cut short goes on once the launch has settled.
         SidebarStore.wholeHistory.engine = { file, query, profilePath, done in
@@ -717,6 +726,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         observeChanges(of: { [store] in store.settings.soundEffects }) { CaptureSound.enabled = $0 }
         observeLinkMenu()
+        askBeforeRemoteDebugging()
         logSecureDNS()
         // Extensions' shortcuts outside Global scope: Chrome catches them on its own window, which Cra never
         // shows, so Cra catches them first, pages included, as Chrome does (#701).
@@ -746,6 +756,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var lastSleepPass: Date?
     /// The sidebar in each profile's Chrome bookmarks (SidebarBookmarksMirror).
     private var bookmarksMirror: SidebarBookmarksMirror?
+    private var bookmarksEngineReady = false
     /// The level the last pass read, so cra.log says when it changes (#275: a report couldn't
     /// tell a late timer from a level that read normal).
     private var lastPressure: PerfSystemSample.Pressure?
@@ -913,8 +924,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// reports the shortage set there, the pages hidden longest close, a few per sweep, until it doesn't.
     func sweepForMemoryPressure(_ pressure: PerfSystemSample.Pressure) {
         // Caches that come back on their own (the switcher's thumbnails of hidden tabs, decoded favicons beyond the
-        // last 64, cached drawn shadow tiles, the command bar's search index) go only at critical pressure: macOS
-        // reports warning often on an 8 GB Mac.
+        // last 64, cached drawn shadow tiles, the command bar's search index, the next tab's spare page) go only at
+        // critical pressure: macOS reports warning often on an 8 GB Mac.
         if TabSleepPolicy.dropsCachesUnderPressure(pressure) {
             for w in mainWindows { w.browsers.clearHiddenSnapshots() }
             favicons.trimForMemoryPressure()
@@ -968,12 +979,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // …and loses Chrome's "Sync history" card, which opens a Google 404 page in Cra (#1344).
             ChromeSyncPromoSetting.apply(store: store)
             // …and the sidebar in every profile's Chrome bookmarks.
+            self?.bookmarksEngineReady = true
             self?.bookmarksMirror?.engineReady()
             let setting = SecureDNSSetting.shared
             setting.refresh()
             guard let line = setting.inEffect?.line else { return }
             if line != last { last = line; CraLog.note("secure dns: " + line) }
         }
+    }
+
+    /// "Allow remote debugging" at chrome://inspect lets a tool on this Mac ask for control of Cra (#2427): Cra asks the
+    /// user each time one connects.
+    private func askBeforeRemoteDebugging() {
+        guard CraEngineRuntime.responds(to: #selector(CraEngineRuntime.setRemoteDebuggingHandler(_:))) else { return }
+        CraEngineRuntime.setRemoteDebuggingHandler { [weak self] answer in
+            MainActor.assumeIsolated {
+                guard let self else { return answer(false) }
+                self.debuggingPrompts.ask(answer)
+            }
+        }
+    }
+
+    /// The browser windows a question of Cra's own can hang from: the one in use first, incognito ones last.
+    private func windowsForQuestions() -> [NSWindow] {
+        let inUse = main.map { [$0] } ?? []
+        let ordered = inUse + mainWindows.filter { $0 !== main }
+        return (ordered.filter { !$0.isIncognito } + ordered.filter(\.isIncognito)).compactMap(\.window)
     }
 
     /// The page context menu's "Open Link in New Tab" (LinkMenu), read when the next menu opens:
@@ -989,6 +1020,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard let lensTemplate = CraEngineRuntime.chromiumString(.searchLensForImage),
                   let webTemplate = CraEngineRuntime.chromiumString(.searchWebForImage) else { return nil }
             return PageMenuLabels.imageSearch(lensLabel: lens, lensTemplate: lensTemplate, webTemplate: webTemplate)
+        }
+        if CraEngineRuntime.responds(to: #selector(CraEngineRuntime.setSelectionTranslateTitle(_:))) {
+            CraEngineRuntime.setSelectionTranslateTitle { selection, hasLink, isPassword, canTranslate in
+                SelectionTranslation.menuTitleIfOffered(
+                    text: selection,
+                    hasLink: hasLink,
+                    isPassword: isPassword,
+                    canTranslate: canTranslate,
+                    macOS: ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+                )
+            }
         }
     }
 
@@ -1467,7 +1509,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let after = Date().timeIntervalSince(start)
             guard after < 60 else { return }
             let frames = Thread.callStackSymbols.dropFirst(2).filter { $0.contains(" Cra ") }.prefix(8)
-                .map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).first.map(String.init) ?? "?" }
+                .map(StackFrameName.short)
             CraLog.note("launch: a window shows tab \(tab.uuidString.prefix(8)) \(String(format: "%.1f", after)) s after starting on a new tab, from \(frames.joined(separator: " < "))")
         }
     }
@@ -2238,10 +2280,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// `opener`: a page's pop-up (#1371), which `opener` fills: the Peek hosts it and returns its browser.
     @discardableResult
     /// `fromLibrary`: Library ▸ Boosts' card, with only ✕ and ⤢ beside it as in Arc.
+    /// `session`: the page whose link it is, when the Peek starts with a copy of its sessionStorage (#2322).
     func openPeek(url: String, over parent: MainWindowController, fromTab tabID: UUID? = nil, reopenedAt: NSPoint? = nil,
-                  opener: CraBrowser? = nil, fromLibrary: Bool = false) -> CraBrowser? {
+                  opener: CraBrowser? = nil, fromLibrary: Bool = false, session: CraBrowser? = nil) -> CraBrowser? {
         for p in littleWindows where p.peekParent === parent && (!p.isParked || p.peekSourceTab == tabID) { p.closeWindow() }
-        let w = LittleWindowController(app: self, url: opener == nil ? url : nil, peekOver: parent, opener: opener, fromTab: tabID)
+        let w = LittleWindowController(app: self, url: opener == nil ? url : nil, peekOver: parent, opener: opener, fromTab: tabID, session: session)
         if opener != nil { w.state.url = url }
         w.fromLibrary = fromLibrary
         littleWindows.append(w)

@@ -1016,30 +1016,60 @@ extension AppDelegate {
         // paneDrag=<label>&pane=<text>&to=<text>: a press on the bar of the pane whose address holds `pane`, dragged in steps
         // to the middle of the pane whose address holds `to` and let go there, as mouse events sent to the bar (no pointer):
         // "pane drag <label>: <query>,<query> focused=<query> widths=<a>|<b>" after, the panes in order (#1417).
+        // A second line says how they got there: "pane slide <label>: slides=<n> cut=<n> steps=<n> settled=<1|0>", the slides the
+        // drag began, how many of them started while another still ran, the most frames one drew with the panes between places, and whether they are in their places now.
+        // `back=1` goes over the other pane in one step and back 0.1 s later, so the second slide cuts the first short.
+        // `at=<x>,<y>` lets go at that share of the split's width and height from its top left instead of in the middle of `to`.
+        // Just before that, "pane held <label>: <query>,<query> stored=<query>,<query> lifted=<1|0>": the panes in the order
+        // shown, the order still stored, and whether the pane is out, then "pane held label <label>: Add Bottom Split whole
+        // in <w>x<h>", what its empty place says ("none" with nothing to say). `esc=1` presses Escape there first.
         if let label = dict["paneDrag"], let shell = main.shell, let window = main.window {
+            let slidesBefore = shell.paneSlideReadout, turnsBack = dict["back"] == "1"
             func pane(_ key: String) -> PaneCardView? { dict[key].flatMap { t in shell.paneCards.first { store.item($0.tabID)?.tab?.url.contains(t) == true } } }
-            guard let from = pane("pane"), let to = pane("to"), let bar = from.toolbarHost as? PaneToolbarView, let barWindow = bar.window
+            let at = (dict["at"] ?? "").split(separator: ",").compactMap { Double($0) }
+            guard let from = pane("pane"), let to = pane("to") ?? (at.count == 2 ? from : nil), let bar = from.toolbarHost as? PaneToolbarView, let barWindow = bar.window
             else { CraLog.note("pane drag \(label): no panes"); return true }
             // The bar's empty middle-left, and the target pane's middle, in the bar's window.
             let startScreen = barWindow.convertPoint(toScreen: bar.convert(NSPoint(x: 24, y: bar.bounds.midY), to: nil))
-            let endScreen = window.convertPoint(toScreen: to.convert(NSPoint(x: to.bounds.midX, y: to.bounds.midY), to: nil))
+            let area = shell.paneMoveArea
+            let endScreen = window.convertPoint(toScreen: at.count == 2
+                ? shell.contentContainer.convert(NSPoint(x: area.minX + area.width * at[0], y: area.maxY - area.height * at[1]), to: nil)
+                : to.convert(NSPoint(x: to.bounds.midX, y: to.bounds.midY), to: nil))
+            func query(_ id: UUID) -> String { self.store.item(id).flatMap { URL(string: $0.tab?.url ?? "")?.query } ?? "-" }
             func event(_ type: NSEvent.EventType, _ screen: NSPoint) -> NSEvent? {
                 NSEvent.mouseEvent(with: type, location: barWindow.convertPoint(fromScreen: screen), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                    windowNumber: barWindow.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
             }
+            main.paneMoveDrag.debugNamesPanes = true
             if let e = event(.leftMouseDown, startScreen) { bar.mouseDown(with: e) }
             for i in 1...10 {
-                let f = CGFloat(i) / 10
+                let f = turnsBack ? (i < 4 ? 1 : 0) : CGFloat(i) / 10
                 let p = NSPoint(x: startScreen.x + (endScreen.x - startScreen.x) * f, y: startScreen.y + (endScreen.y - startScreen.y) * f)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.03 * Double(i)) { if let e = event(.leftMouseDragged, p) { bar.mouseDragged(with: e) } }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if let e = event(.leftMouseUp, endScreen) { bar.mouseUp(with: e) } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.33) {
+                let stored = self.store.splitContaining(from.tabID)?.children ?? []
+                CraLog.note("pane held \(label): \(shell.paneCards.map { query($0.tabID) }.joined(separator: ",")) stored=\(stored.map(query).joined(separator: ",")) lifted=\(shell.liftedPaneID == nil ? 0 : 1)")
+                CraLog.note("pane held label \(label): \(shell.dropRegion.labelReadout)")
+                if dict["esc"] == "1", let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                                  windowNumber: window.windowNumber, context: nil, characters: "\u{1b}",
+                                                                  charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) {
+                    NSApp.postEvent(key, atStart: false)
+                }
+            }
+            let up = turnsBack ? startScreen : endScreen
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if let e = event(.leftMouseUp, up) { bar.mouseUp(with: e) } }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak main] in
                 guard let main else { return }
                 let order = (main.selectedTab.flatMap { self.store.splitContaining($0.id) }?.children ?? []).map { self.store.item($0).flatMap { URL(string: $0.tab?.url ?? "")?.query } ?? "-" }
                 let focused = main.selectedTab.flatMap { URL(string: $0.tab?.url ?? "")?.query } ?? "-"
                 let widths = shell.paneCards.map { String(format: "%.0f", $0.frame.width) }.joined(separator: "|")
                 CraLog.note("pane drag \(label): \(order.joined(separator: ",")) focused=\(focused) widths=\(widths)")
+                let places = shell.dropBaseFrames
+                let settled = !shell.panesSliding && shell.liftedPaneID == nil && shell.paneCards.allSatisfy { $0.frame == places[$0.tabID] && $0.alphaValue == 1 && $0.frozenWebBounds == nil }
+                let slide = shell.paneSlideReadout
+                main.paneMoveDrag.debugNamesPanes = false
+                CraLog.note("pane slide \(label): slides=\(slide.slides - slidesBefore.slides) cut=\(slide.cut - slidesBefore.cut) steps=\(slide.steps) settled=\(settled ? 1 : 0)")
             }
             return true
         }
