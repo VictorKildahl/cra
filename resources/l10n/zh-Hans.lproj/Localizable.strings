@@ -1723,6 +1723,8 @@
 "Last fetch: Just now" = "上次获取：刚刚";
 "Last fetch: %@ min ago" = "上次获取：%@ 分钟前";
 "Last fetch: %@ h ago" = "上次获取：%@ 小时前";
+"Save to Library" = "保存到资料库";
+"Saved to Library" = "已保存到资料库";
 "Save..." = "保存…";
 "Send via iMessage..." = "通过 iMessage 发送…";
 "Retake" = "重新截取";
@@ -1957,6 +1959,7 @@
 "Turn On Max" = "开启 Max";
 "Documents" = "文稿";
 "Desktop" = "桌面";
+"Cra Captures" = "Cra 截图";
 "Screenshots" = "截图";
 "Copy Video" = "复制视频";
 "Copy Image" = "复制图片";

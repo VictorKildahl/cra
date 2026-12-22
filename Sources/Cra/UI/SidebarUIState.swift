@@ -410,6 +410,8 @@ final class SidebarActions {
     /// The Library's gift button: Share Cra with a Friend, as a sheet on this window.
     var shareCra: () -> Void = {}
     var restoreArchived: (UUID) -> Void = { _ in }
+    /// A click on a tab's row in Library ▸ Archived Tabs.
+    var previewArchived: (ArchivedItem) -> Void = { _ in }
     var resetPinnedTab: (UUID) -> Void = { _ in }
     /// Close the Peeks a tab opened (a favorite going back to its pinned page, #1460).
     var dropPeeks: (UUID) -> Void = { _ in }

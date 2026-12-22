@@ -26,6 +26,16 @@ struct ArchiveRecentTests {
         }
     }
 
+    /// A click on a row in Library ▸ Archived Tabs previews its page, as in Arc; a tab that never had one is restored.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320")) func anArchivedTabsPageIsPreviewed() {
+        #expect(entry(1).previewURL == "https://example.com/1")
+        for url in ["", "about:blank"] {
+            let blank = ArchivedItem(archivedAt: Date(timeIntervalSince1970: 0), reason: .manual, sourceSpaceID: nil, wasPinned: false,
+                                     item: .tab(url, title: "", parent: nil))
+            #expect(blank.previewURL == nil)
+        }
+    }
+
     @Test func aDamagedArchiveKeepsTheRecentEntries() {
         let recent = ArchiveRecent(base: "a", entries: [entry(2)])
         #expect(ArchiveRecent.joined(recent, whole: [], wholeChecksum: "damaged", wholeUnreadable: true).archive == recent.entries)

@@ -25,6 +25,7 @@ enum CaptureOverlayTests {
         checkOptionPicksDeeper()
         checkFieldKeepsEditingKeys()
         checkCopySaveAndMessageKeepTheCapture()
+        checkSaveToLibrary()
         checkArcsColours()
         checkEditRow()
         checkEditOpensFromTheCapture()
@@ -316,6 +317,54 @@ enum CaptureOverlayTests {
         expect(view.performKeyEquivalent(with: key("c", code: 8, modifiers: .command, in: panel)), "Command-C still copies the capture")
         expect(fixture.main.captureActions == [.copy] && fixture.main.captureOverlay?.isOpen == true && panel.isVisible,
                "Command-C copies the capture and keeps it up, as the menu's Copy does (#2154)")
+    }
+
+    // promise: #2154
+    /// Arc's Save to Library: the capture's PNG is in Library ▸ Media's captures folder, the row says so and the menu stays
+    /// up; clicked again it's taken out. What is drawn on it after goes into the file there, and two captures of the same
+    /// second are two files.
+    @MainActor
+    private static func checkSaveToLibrary() {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        try? FileManager.default.removeItem(at: LibraryCaptures.folder)
+        func files() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: LibraryCaptures.folder.path)) ?? []).sorted() }
+        pressCapture(fixture)
+        fixture.answerScreenshots()
+        let panel = fixture.peekPanel()
+        drag(from: NSPoint(x: 30, y: 30), to: NSPoint(x: 190, y: 150), in: panel)
+        guard let overlay = fixture.main.captureOverlay else { return expect(false, "a capture overlay") }
+        expect(overlay.debugMenu(typed: "", run: nil).contains("rows=Save to Library|Copy|"), "Save to Library is the first row")
+        _ = overlay.debugMenu(typed: "", run: "Save to Library")
+        spin { overlay.libraryFile != nil }
+        guard let file = overlay.libraryFile, let png = try? Data(contentsOf: file) else { return expect(false, "the capture is in the Library") }
+        expect(files() == [file.lastPathComponent] && file.pathExtension == "png" && NSBitmapImageRep(data: png) != nil, "one picture: \(files())")
+        expect(overlay.isOpen && panel.isVisible && fixture.main.libraryChanges == 1, "the capture and its menu stay up, and Media hears of it")
+        expect(overlay.debugMenu(typed: "", run: nil).contains("rows=Saved to Library|Copy|"), "the row says it's there")
+        overlay.onEdited?(Data("drawn on".utf8))
+        expect((try? Data(contentsOf: file)) == Data("drawn on".utf8), "the drawing goes into the file there")
+        _ = overlay.debugMenu(typed: "", run: "Saved to Library")
+        spin { overlay.libraryFile == nil }
+        expect(files().isEmpty && overlay.isOpen && fixture.main.libraryChanges == 2, "clicked again it's out of the Library: \(files())")
+        expect(overlay.debugMenu(typed: "", run: nil).contains("rows=Save to Library|Copy|"), "and the row says that")
+        let now = Date()
+        let two = [LibraryCaptures.save(png, at: now), LibraryCaptures.save(png, at: now)].compactMap { $0 }
+        expect(two.count == 2 && files().count == 2, "two captures in one second are two files: \(files())")
+    }
+
+    @MainActor
+    private static func drag(from start: NSPoint, to end: NSPoint, in panel: NSWindow) {
+        let view = panel.contentView!
+        for (type, point) in [(NSEvent.EventType.leftMouseDown, start), (.leftMouseDragged, end), (.leftMouseUp, end)] {
+            let event = NSEvent.mouseEvent(with: type, location: view.convert(point, to: nil), modifierFlags: [],
+                                          timestamp: 1, windowNumber: panel.windowNumber, context: nil,
+                                          eventNumber: 0, clickCount: 1, pressure: 0)!
+            switch type {
+            case .leftMouseDown: view.mouseDown(with: event)
+            case .leftMouseDragged: view.mouseDragged(with: event)
+            default: view.mouseUp(with: event)
+            }
+        }
     }
 
     // promise: #2154
