@@ -1,0 +1,17 @@
+# The capitals in the full command bar share the centre of the magnifier and the site badge.
+budget rss=650 stalls50=12
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"searchSuggestions":false}
+cra://open?url=chrome%3A%2F%2Fsettings%2FsearchEngines
+expect-log loaded settings \(HTTP 200\)
+wait 2
+cra://debug?cdp=Runtime.evaluate&params=%7B%22expression%22%3A%22chrome.send%28%27searchEngineEditStarted%27%2C%5Bnull%5D%29%3Bchrome.send%28%27searchEngineEditCompleted%27%2C%5B%27YouTube%27%2C%27yt%27%2C%27https%3A%2F%2Fwww.youtube.com%2Fresults%3Fsearch_query%3D%25s%27%5D%29%3B%20%27saved-keyword%27%22%2C%22returnByValue%22%3Atrue%7D
+expect-log Cra cdp Runtime.evaluate.*saved-keyword
+wait 6
+cra://commandbar?query=
+wait 1
+snapshot CommandBarView command-bar-empty-field
+cra://commandbar?query=yt
+wait 1
+cra://debug?commandBarScope=enter
+wait 1
+snapshot CommandBarView command-bar-scoped-field
