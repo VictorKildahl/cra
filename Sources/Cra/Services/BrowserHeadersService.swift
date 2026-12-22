@@ -29,6 +29,7 @@ final class BrowserHeadersService {
     @ObservationIgnored private var serialWaiters: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var globalMutationEpoch: UInt64 = 0
     @ObservationIgnored private var hasPushedRules = false
+    @ObservationIgnored private var conflictWatch = BrowserHeaders.ConflictWatch()
     @ObservationIgnored private var ownerMutationEpoch: [UUID: UInt64] = [:]
     @ObservationIgnored private var abortEpoch: UInt64 = 0
     @ObservationIgnored private var ownerAbortEpoch: [UUID: UInt64] = [:]
@@ -177,8 +178,10 @@ extension BrowserHeadersService {
         notifyChanged()
         onRulesChanged?(hasActiveRules)
         let singleOwner = toResume.count == 1 ? toResume.first : nil
+        let resume = conflictWatch.resumed(toResume)
         Task { @MainActor in
             _ = await self.syncSessionRules(failingOwner: singleOwner)
+            self.conflictWatch.rulesAreBack(after: resume)
         }
     }
 
@@ -605,7 +608,7 @@ extension BrowserHeadersService {
         tabOwners: Set<UUID>
     ) {
         guard !store.isEmpty, !tabOwners.isEmpty else { return }
-        let activeOwners = tabOwners.subtracting(pausedOwners)
+        let activeOwners = conflictWatch.checked(tabOwners, paused: pausedOwners)
         guard !activeOwners.isEmpty else { return }
         let scopedRules = store.rules.filter { $0.ownerID.map(activeOwners.contains) == true }
         guard !scopedRules.isEmpty else { return }
