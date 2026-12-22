@@ -2188,6 +2188,22 @@ extension SidebarStore {
         return true
     }
 
+    /// A split's panes in another order, places and sizes, as a pane dragged by its bar leaves them (`SplitPaneMove`).
+    /// Only a rearrangement: the panes must be the ones the split has. Its name, icon and focus stay.
+    @discardableResult
+    func rearrangeSplit(_ splitID: UUID, children: [UUID], layout: SplitData) -> Bool {
+        guard var item = items[splitID], var data = item.split, children.count == item.children.count,
+              Set(children) == Set(item.children) else { return false }
+        data.orientation = layout.orientation
+        data.widthFactors = layout.widthFactors
+        data.stacks = layout.stacks
+        item.children = children
+        item.data = .split(data)
+        items[splitID] = item
+        touch()
+        return true
+    }
+
     func setSplitWidthFactors(_ splitID: UUID, _ factors: [UUID: Double]) {
         guard var split = items[splitID], var s = split.split else { return }
         s.widthFactors = factors
