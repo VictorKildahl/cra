@@ -4,6 +4,12 @@ import Testing
 
 /// Selected tab glow and Clear glass (not in Arc): the numbers the app draws, pinned.
 @Suite struct ClearGlassTests {
+    @Test func bothGlassSelectorsKeepTheShortEnglishLabel() {
+        #expect(GlassStyle.clear.title == "Clear")
+        #expect(GlassControlsChoice.clear.title == GlassStyle.clear.title)
+        #expect(GlassControlsChoice.tinted.title == GlassStyle.tinted.title)
+    }
+
     private func close(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
 
     /// Both off by default, an older settings.json loads them off, an unknown value loads off rather than failing the

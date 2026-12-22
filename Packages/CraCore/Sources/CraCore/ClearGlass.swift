@@ -64,8 +64,12 @@ public enum GlassStyle: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .tinted: L10n.tr("Tinted")
-        case .clear: L10n.tr("Clear")
+        case .tinted: return L10n.tr("Tinted")
+        case .clear:
+            // Keep the short English label without reusing the destructive action's translation.
+            let catalog = L10n.catalog
+            let key = L10n.key("Clear glass")
+            return catalog.isPseudo ? catalog.lookup(key) : catalog.strings[key] ?? "Clear"
         }
     }
 }
@@ -78,8 +82,8 @@ public enum GlassControlsChoice: String, CaseIterable, Sendable {
     public var title: String {
         switch self {
         case .off: L10n.tr("Off")
-        case .tinted: L10n.tr("Tinted")
-        case .clear: L10n.tr("Clear")
+        case .tinted: GlassStyle.tinted.title
+        case .clear: GlassStyle.clear.title
         }
     }
 

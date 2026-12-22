@@ -34,27 +34,27 @@ public enum PageWatchStatus {
             // Watching for any change, a change that isn't a match was only noise (a date, a rotating teaser).
             return watch.watchesAnyChange ? L10n.tr("Changed \(when), only in small details") : L10n.tr("Changed \(when), not what you asked for")
         case .failed:
-            return "\(failure(event.reason)) \(when)"
+            return failure(event.reason, when: when)
         }
     }
 
-    /// A failed check in words, to go before when it was.
-    static func failure(_ reason: PageWatchFailure?) -> String {
+    /// Keep the time in the sentence so translators can put it first.
+    static func failure(_ reason: PageWatchFailure?, when: String) -> String {
         switch reason {
-        case .load, nil: L10n.tr("Couldn't load the page")
-        case .signIn: L10n.tr("The page asked to sign in")
-        case .errorStatus: L10n.tr("The page answered with an error")
-        case .notAllowed: L10n.tr("The page led somewhere Cra doesn't watch")
-        case .model: L10n.tr("Couldn't judge a change")
-        case .timeout: L10n.tr("The check took too long")
+        case .load, nil: L10n.tr("Couldn't load the page \(when)")
+        case .signIn: L10n.tr("The page asked to sign in \(when)")
+        case .errorStatus: L10n.tr("The page answered with an error \(when)")
+        case .notAllowed: L10n.tr("The page led somewhere Cra doesn't watch \(when)")
+        case .model: L10n.tr("Couldn't judge a change \(when)")
+        case .timeout: L10n.tr("The check took too long \(when)")
         }
     }
 
-    /// "just now", "5 minutes ago", "yesterday". English whatever the Mac's language, like the rest of Cra's wording.
+    /// "just now", "5 minutes ago", "yesterday".
     static func age(_ date: Date, now: Date) -> String {
-        if now.timeIntervalSince(date) < 60 { return "just now" }
+        if now.timeIntervalSince(date) < 60 { return L10n.tr("just now") }
         let f = RelativeDateTimeFormatter()
-        f.locale = Locale(identifier: "en_US")
+        f.locale = Locale(identifier: L10n.language)
         f.unitsStyle = .full
         f.dateTimeStyle = .named
         return f.localizedString(for: date, relativeTo: now)
