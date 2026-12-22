@@ -129,11 +129,11 @@ struct SummaryView: View {
             Text(MobileSummary.credit).font(.system(size: 12)).foregroundStyle(.secondary)
             Spacer()
             if let text = model.text {
-                footerButton("doc.on.doc", label: "Copy", id: "summary-copy") {
+                footerButton("doc.on.doc", label: L10n.tr("Copy"), id: "summary-copy") {
                     UIPasteboard.general.string = text
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
                 }
-                footerButton("square.and.arrow.up", label: "Share", id: "summary-share") { model.share(text, shareFrame) }
+                footerButton("square.and.arrow.up", label: L10n.tr("Share"), id: "summary-share") { model.share(text, shareFrame) }
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { shareFrame = $0 }
             }
             Button(action: model.close) {

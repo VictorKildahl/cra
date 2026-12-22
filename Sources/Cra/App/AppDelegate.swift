@@ -88,7 +88,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func bootstrapIfNeeded() {
         guard !bootstrapped else { return }
         bootstrapped = true
-        NSApp.setActivationPolicy(.regular)
+        // An installed site's app opened on its own starts Cra with no Dock icon (#2334); main.swift set it so already.
+        inDock = MenuBarMode.showsInDockAtLaunch(startedByAppLauncher: WebAppLaunch.startedByLauncher(arguments: CommandLine.arguments))
+        NSApp.setActivationPolicy(inDock ? .regular : .accessory)
         // A crash on an Objective-C exception names it in the report: macOS 27 drops it from views that throw in
         // layout (crash-window-layout-exception).
         if !craInstallExceptionDiagnostics() { CraLog.note("crash reports: AppKit's _crashOnException: changed, exceptions go unnamed") }
@@ -265,6 +267,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Chrome's web apps. The browser windows wait, hidden, until Cra is asked for (showWindowsHeldBack). Decided
         // before any window is made, so nothing orders one in on the way.
         windowsHeldBack = !LaunchStart.showsBrowserWindows(launch)
+        // A launcher's start that shows windows after all (onboarding, a link with it) is in the Dock as any start.
+        if !windowsHeldBack { leaveMenuBarForWindow() }
+        // The apps open, so a quit leaves them running and Cra goes once the last one closes (#2334).
+        InstalledAppLaunchers.shared.changed = { [weak self] count in self?.appLaunchersChanged(count) }
+        InstalledAppLaunchers.shared.start()
+        // The launcher that started Cra ended before Cra could see it (its app quit at once): nothing would show Cra or
+        // end it (#2334).
+        if windowsHeldBack {
+            DispatchQueue.main.asyncAfter(deadline: .now() + WebAppLaunch.waitForItsApp) { [weak self] in
+                self?.quitIfOnlyForApps("no app opened after its launcher started Cra")
+            }
+        }
         WebKitBrowser.configureLaunchMediaGuard(for: launch)
         let startOnNewTab = LaunchStart.startsOnNewTab(enabled: store.settings.startOnNewTab, launch: launch)
         CraLog.note("launch: \(launch)\(startOnNewTab ? ", on a new tab" : "")")
@@ -573,15 +587,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard windowsHeldBack else { return }
         windowsHeldBack = false
         CraLog.note("launch: browser windows held back for a web app come up (\(why))")
+        // Started with no Dock icon (#2334): it comes back with the windows.
+        leaveMenuBarForWindow()
         if NSApp.isHidden { NSApp.unhide(nil) }
         presentLaunchWindows()
         // Their pages and panels waited for them to show (ChildWindowRaise).
         for w in mainWindows { w.browserManagerPageWindowsChanged(focus: false) }
     }
 
-    /// Cra hidden since a web app's launch comes back (its Dock icon, ⌘⇥ to it): so do its browser windows.
+    /// Cra hidden since a web app's launch comes back (its Dock icon, ⌘⇥ to it): so do its browser windows. Started with
+    /// no Dock icon (#2334) nobody can ask for it that way: macOS unhid it (as it finished launching, another app's Show
+    /// All), and it hides again.
     func applicationDidUnhide(_ notification: Notification) {
-        showWindowsHeldBack("unhidden")
+        guard windowsHeldBack else { return }
+        if WebAppLaunch.unhidingShowsBrowser(hasDockIcon: inDock) { return showWindowsHeldBack("unhidden") }
+        if NSApp.activationPolicy() == .regular { NSApp.setActivationPolicy(.accessory) }
+        CraLog.note("launch: unhidden with no Dock icon, hidden again")
+        NSApp.hide(nil)
     }
 
     /// A fresh install runs Dia's onboarding (cover, default browser, privacy,
@@ -1253,21 +1275,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             DragPasteboardPromises.dropBeforeQuit()
             return .terminateNow
         }
-        if MenuBarMode.outcome(enabled: store.settings.keepInMenuBar, source: quitSource()) == .stayInMenuBar {
+        let source = quitSource()
+        switch MenuBarMode.outcome(enabled: store.settings.keepInMenuBar, source: source, appsOpen: InstalledAppLaunchers.shared.count > 0) {
+        case .stayInMenuBar:
             quitRequests.answered(quit: false)
             stayInMenuBar()
             return .terminateCancel
+        case .stayForApps:
+            let goes = answered(QuitPrompt.beforeStayingForApps(source: source, incognitoDownloadsRunning: DownloadHistory.shared.hasRunningIncognitoDownloads,
+                                                                warnBeforeQuitting: store.settings.warnBeforeQuitting))
+            quitRequests.answered(quit: false)
+            if goes { stayForApps(source) }
+            return .terminateCancel
+        case .quit:
+            break
         }
         // Arc asks while a download runs (quitting cancels it); otherwise Arc's "Warn before quitting", on
         // by default, for ⌘Q (#1999). Restarts skip both (#272).
-        let quits: Bool
-        switch quitPrompt(source: quitSource()) {
-        case .downloadsInProgress: quits = confirmQuitCancellingDownloads()
-        case .confirmQuit: quits = confirmQuit()
-        case .none: quits = true
+        let prompt = quitPrompt(source: source)
+        // Cra in the background for apps that have closed: the question comes in front of the other apps, with Cra's Dock
+        // icon back. macOS may not let Cra take the focus, and behind another window nothing would lead to it (#2334).
+        if source == .appsClosed, prompt != .none {
+            leaveMenuBarForWindow()
+            NSApp.activate(ignoringOtherApps: true)
+            RunLoop.main.perform(inModes: [.common, .modalPanel]) { MainActor.assumeIsolated { AppDialog.presented?.window?.orderFrontRegardless() } }
         }
+        let quits = answered(prompt)
         quitRequests.answered(quit: quits)
-        guard quits else { return .terminateCancel }
+        guard quits else {
+            // Keep browsing, asked by a Cra with nothing on screen: the browser comes back, or Cra would run on unseen (#2334).
+            if source == .appsClosed { DispatchQueue.main.async { [weak self] in self?.main.showWindow(nil) } }
+            return .terminateCancel
+        }
         BrowserHeadersService.shared.clearOnQuit()
         // Before Chromium's NSApplicationWillTerminateNotification, whose AppKit observer would ask a finished drag's
         // file promise for a file name it no longer has (crash-quit-file-promise).
@@ -1300,6 +1339,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         group.notify(queue: .main, execute: reply)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: reply)
         return .terminateLater
+    }
+
+    /// Asks `prompt`; whether the quit goes on.
+    private func answered(_ prompt: QuitPrompt) -> Bool {
+        switch prompt {
+        case .downloadsInProgress: confirmQuitCancellingDownloads()
+        case .confirmQuit: confirmQuit()
+        case .none: true
+        }
     }
 
     /// What quitting from `source` asks first. The `downloadGuards` readout asks it too, so a download
@@ -1336,6 +1384,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if !littleWindows.isEmpty { return "a Little Window is open" }
         if PictureInPictureChrome.shared.isPlaying { return "Picture in Picture is playing" }
         if main.isImportVisible { return "the import is open" }
+        // The restart would close the app under the person using it, and bring back a Cra they had quit (#2334).
+        if InstalledAppLaunchers.shared.count > 0 { return "an installed site's app is open" }
         return nil
     }
 
@@ -1544,8 +1594,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // are made as tabs open.
         SparePages.shared.dropAll()
     }
-    /// ⌘Q put Cra in the menu bar, and no browser window has been opened since.
+    /// ⌘Q put Cra in the menu bar, or kept it running for the installed sites' apps open (`stayingForApps`, #2334), and
+    /// no browser window has been opened since.
     private(set) var inMenuBar = false
+    /// ⌘Q (or the Dock's Quit) with an installed site's app open put the browser away and Cra stays, with no Dock icon,
+    /// until the last app closes (#2334).
+    private(set) var stayingForApps = false
+    private var quittingForClosedApps = false
 
     /// A Cra an agent's bridge opened, quitting once no agent is connected (MCPAutoQuit): it is hidden, so it doesn't ask.
     func quitForAgents() {
@@ -1559,8 +1614,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if isRelaunching { return .relaunch }
         if quittingForAgents { return .agentsDone }
         if quittingFromMenuBar { return .menuBarItem }
+        if quittingForClosedApps { return .appsClosed }
         if let e = NSAppleEventManager.shared().currentAppleEvent,
-           e.eventClass == AEEventClass(kCoreEventClass), e.eventID == AEEventID(kAEQuitApplication) { return .appleEvent }
+           e.eventClass == AEEventClass(kCoreEventClass), e.eventID == AEEventID(kAEQuitApplication) {
+            // The Dock's Quit is the person's, a logout's or a newer copy's isn't (#2334).
+            let pid = e.attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr))?.int32Value
+            let sender = pid.flatMap { NSRunningApplication(processIdentifier: $0) }?.bundleIdentifier
+            return MenuBarMode.appleEventSource(senderBundleID: sender,
+                                                hasQuitReason: e.paramDescriptor(forKeyword: AEKeyword(kAEQuitReason)) != nil)
+        }
         return .appMenu
     }
 
@@ -1570,6 +1632,77 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// menu bar item open a window at once.
     private func stayInMenuBar() {
         CraLog.note("menu bar: quit keeps Cra in the menu bar")
+        putBrowserAway()
+        inMenuBar = true
+        settleDockIcon()
+    }
+
+    /// A quit with an installed site's app open (#2334): the browser goes as it does into the menu bar (Little Windows
+    /// into the Library, incognito windows with their session, the browser windows put away), Cra leaves the Dock, and
+    /// the apps go on in Chromium, which keeps running. Cra quits once the last one closes (appLaunchersChanged), or
+    /// comes back as after a launch when it is opened. The pages may ask "Leave site?" first, as they do when Cra quits
+    /// (#944), except in a Cra an agent's bridge opened, which is hidden.
+    private func stayForApps(_ source: MenuBarMode.QuitSource) {
+        guard !askingPagesToStay else { return }
+        let stay = { [weak self] in
+            guard let self else { return }
+            CraLog.note("apps: quit (\(source)) keeps Cra running for \(InstalledAppLaunchers.shared.count) open app(s)")
+            putBrowserAway()
+            inMenuBar = true
+            stayingForApps = true
+            settleDockIcon()
+        }
+        if source == .agentsDone { return stay() }
+        askingPagesToStay = true
+        // A page that lets go is closed: its back and forward list is kept first, as when Cra quits (#273).
+        let managers = mainWindows.compactMap { $0.browsers }
+        let saved = DispatchGroup()
+        for manager in managers {
+            saved.enter()
+            manager.saveAllHistory { saved.leave() }
+        }
+        var asked = false
+        let ask: @MainActor @Sendable () -> Void = { [weak self] in
+            guard !asked else { return }
+            asked = true
+            let pages = DispatchGroup()
+            var found: [(manager: BrowserManager, tab: UUID)] = []
+            for manager in managers {
+                pages.enter()
+                manager.pagesThatCanAsk(within: 0.5) { found += $0.map { (manager, $0) }; pages.leave() }
+            }
+            pages.notify(queue: .main) { self?.askPagesToStay(found, then: stay) }
+        }
+        saved.notify(queue: .main, execute: ask)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: ask)
+    }
+    private var askingPagesToStay = false
+
+    /// Asks `pages` one after another; `stay` runs once each has let go. Cancel on one ends the quit: the browser stays
+    /// as it was, on that tab.
+    private func askPagesToStay(_ pages: [(manager: BrowserManager, tab: UUID)], then stay: @escaping () -> Void) {
+        guard let page = pages.first else {
+            askingPagesToStay = false
+            return stay()
+        }
+        let rest = Array(pages.dropFirst())
+        let start = page.manager.askBeforeClosing(page.tab) { [weak self] outcome in
+            guard let self else { return }
+            guard outcome == .stayed else { return askPagesToStay(rest, then: stay) }
+            askingPagesToStay = false
+            CraLog.note("apps: a page asked, Cancel keeps the browser")
+            if let w = mainWindows.first(where: { $0.browsers === page.manager }) { store.selectTab(page.tab, window: w.windowID) }
+            // The pages that had let go load again where one is on screen.
+            for w in mainWindows { w.refresh() }
+        }
+        switch start {
+        case .asking: break
+        case .noPage: askPagesToStay(rest, then: stay)
+        case .alreadyAsking: askingPagesToStay = false  // its question is up already: that answer comes first
+        }
+    }
+
+    private func putBrowserAway() {
         closeLittleWindows()
         settingsWindow?.close()
         let plan = MenuBarMode.windowsOnQuit(mainWindows.map { .init(id: $0.windowID, kind: $0.isIncognito ? .incognito : $0.isBlank ? .blank : .normal) },
@@ -1580,14 +1713,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             c.putAway()
         }
         store.saveAll()
-        inMenuBar = true
-        settleDockIcon()
+    }
+
+    /// The installed sites' apps open changed: Cra quits once the last one closes if it was there only for them, after
+    /// a moment, as a launcher Chrome updates closes and opens again (#2334).
+    private func appLaunchersChanged(_ count: Int) {
+        guard count == 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.quitIfOnlyForApps("the last app closed") }
+    }
+
+    /// Cra's own windows on screen: a Little Window, Settings, a browser window.
+    private var ownWindowsOpen: Bool {
+        littleWindows.contains { $0.window?.isVisible == true } || settingsWindow?.isVisible == true
+            || mainWindows.contains { $0.window?.isVisible == true }
+    }
+
+    /// Also `cra://debug?appsAloneCheck=1`, so a scenario needn't wait out WebAppLaunch.waitForItsApp.
+    func quitIfOnlyForApps(_ why: String) {
+        guard MenuBarMode.quitsWhenAppsClose(appsOpen: InstalledAppLaunchers.shared.count, stayingForApps: stayingForApps,
+                                             heldBackForApp: windowsHeldBack, windowsOpen: ownWindowsOpen,
+                                             keepInMenuBar: store.settings.keepInMenuBar) else { return }
+        CraLog.note("apps: \(why), Cra was running only for the apps and quits")
+        // From the run loop, as a click on Quit comes: called on the main queue, "Downloads in progress" would hold that
+        // queue while it waits, and nothing its buttons need would run.
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.quittingForClosedApps = true
+                defer { self.quittingForClosedApps = false }
+                NSApp.terminate(nil)
+            }
+        }
     }
 
     /// A browser window is about to show: the ones put away come back with it, as after a launch.
     func browserWindowWillShow(_ c: MainWindowController) {
+        // A link from an app opened while Cra waits for its launch: the browser comes up as after any launch (#2334).
+        if windowsHeldBack { showWindowsHeldBack("a browser window shows") }
         guard inMenuBar else { return c.bringBack() }
         inMenuBar = false
+        stayingForApps = false
         leaveMenuBarForWindow()
         CraLog.note("menu bar: browser windows back")
         for w in mainWindows {
@@ -1599,7 +1764,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Any window of Cra's about to show: the Dock icon and the app menu come back first, or the
     /// window would come up in an app macOS treats as menu-bar-only.
     private func leaveMenuBarForWindow() {
-        guard NSApp.activationPolicy() != .regular else { return }
+        guard !inDock || NSApp.activationPolicy() != .regular else { return }
+        inDock = true
         NSApp.setActivationPolicy(.regular)
         AppIconManager.shared.applyAfterReturningToDock()
         if NSApp.isHidden { NSApp.unhide(nil) }
@@ -1607,12 +1773,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// In the menu bar with nothing open: no Dock icon, and the app in front before ⌘Q gets the keyboard.
     private func settleDockIcon() {
-        let open = littleWindows.contains { $0.window?.isVisible == true } || settingsWindow?.isVisible == true
-            || mainWindows.contains { $0.window?.isVisible == true }
-        guard !MenuBarMode.showsInDock(inMenuBar: inMenuBar, windowsOpen: open), NSApp.activationPolicy() == .regular else { return }
+        // Staying for apps that closed while a window of Cra's was open: that window was the last thing (#2334).
+        if stayingForApps, InstalledAppLaunchers.shared.count == 0 {
+            DispatchQueue.main.async { [weak self] in self?.quitIfOnlyForApps("its last window closed after the apps") }
+        }
+        guard !MenuBarMode.showsInDock(inMenuBar: inMenuBar, windowsOpen: ownWindowsOpen), NSApp.activationPolicy() == .regular else { return }
         NSApp.hide(nil)
+        inDock = false
         NSApp.setActivationPolicy(.accessory)
     }
+    /// Whether Cra has put itself in the Dock. macOS's own answer (NSApp.activationPolicy) can still be the bundle's,
+    /// regular, for a moment as Cra launches: asked then, it brought the browser up beside an app opened alone (#2334).
+    private var inDock = true
 
     // MARK: Browser windows
 
@@ -2363,7 +2535,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "stayOnTop": item.state = (keyLittleWindow?.staysOnTop ?? main.staysOnTop) ? .on : .off
         case "allowAppleEventsJavaScript": item.state = store.settings.allowAppleEventsJavaScript ? .on : .off
         case "appearanceAutomatic", "appearanceLight", "appearanceDark":
-            item.state = "appearance" + store.settings.websiteAppearance.title == item.representedObject as? String ? .on : .off
+            item.state = store.settings.websiteAppearance.actionID == item.representedObject as? String ? .on : .off
         case "toggleDarkWebsites":
             item.state = store.settings.darkenWebsites ? .on : .off
         case "toggleDarkWebsiteForSite":
@@ -2623,6 +2795,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         window?.firstResponder is NSText || pageFieldHasKey(in: window)
     }
 
+    /// The key was typed in DevTools: docked in a card or a Little Window, or in a window of their own.
+    private func devToolsHaveKeys(_ event: NSEvent) -> Bool {
+        guard let window = event.window ?? NSApp.keyWindow, let view = window.firstResponder as? NSView else { return false }
+        return EmbeddedDevTools.contains(view) || mainWindows.contains { $0.browsers.isDevToolsWindow(window) }
+            || littleWindows.contains { $0.devToolsView?.window === window && $0.window !== window }
+    }
+
     /// A page's own input has the key, not one of Cra's fields.
     private func pageFieldHasKey(in window: NSWindow?) -> Bool {
         guard let view = window?.firstResponder as? NSView, NSStringFromClass(type(of: view)) == "RenderWidgetHostViewCocoa",
@@ -2748,7 +2927,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if SplitPaneFocus.Direction(action: action.id) != nil, store.selectedTabID.flatMap({ store.splitContaining($0) }) == nil { return false }
         let priority = bindings.priority(of: action.id)
         let takes: Bool
-        if priority == .useBoth {
+        if priority == .useBoth, !event.isARepeat, priority.takesBeforeDevTools(action.id), devToolsHaveKeys(event) {
+            takes = true
+        } else if priority == .useBoth {
             takes = useBoth.beforePage(action.id, at: event.timestamp, isRepeat: event.isARepeat)
             if !takes, !event.isARepeat { watchUseBoth(action, pressedAt: event.timestamp, window: event.window) }
         } else if action.id == "pasteAndGo" {
@@ -3585,7 +3766,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let appearance = NSMenu(title: L10n.tr("Appearance"))
         appearance.addItem(withTitle: L10n.tr("Websites will use:"), action: nil, keyEquivalent: "").isEnabled = false
         for a in WebsiteAppearance.allCases {
-            let m = item("appearance" + a.title)
+            let m = item(a.actionID)
             m.title = a.title
             appearance.addItem(m)
         }

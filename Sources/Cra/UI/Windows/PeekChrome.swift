@@ -376,9 +376,9 @@ final class PeekControlButton: NSView {
         self.hold = hold
         if let hold {
             set(holdGlyph, symbol: hold.symbol, ink: .white, scale: window?.backingScaleFactor ?? 2)
-            tooltip.map { ($0.text, $0.keys) = ArcTooltipLabel.split(hold.help) }
+            tooltip.map { ($0.text, $0.keys) = TooltipShortcut.split(hold.help) }
         } else {
-            tooltip.map { ($0.text, $0.keys) = ArcTooltipLabel.split(help) }
+            tooltip.map { ($0.text, $0.keys) = TooltipShortcut.split(help) }
         }
         needsLayout = true
         layoutSubtreeIfNeeded()

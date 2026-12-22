@@ -43,6 +43,18 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn('problem "Cra ended on signal', source)
         self.assertIn('problem "crash report', source)
 
+    def test_the_tests_job_checks_the_translations(self):
+        # Only scripts/test.sh ran them, and CI runs that on a branch's first push alone: a translation pull request
+        # (#2392) was green with 7 pieces the check refuses (22 Dec 2026).
+        ci = (ROOT / ".github/workflows/ci.yml").read_text()
+        job = ci[ci.index("\n  test:\n"):]
+        translations = step(job[:re.search(r"\n  [a-z-]+:\n", job[1:]).start() + 1], "Translations")
+        self.assertIsNotNone(translations, "the Tests job has no Translations step")
+        self.assertIn("python3 -I scripts/l10n.py check", translations)
+        self.assertIn("python3 Tests/test_l10n.py", translations)
+        self.assertNotIn("\n        if:", translations, "it runs for every pull request and push")
+        self.assertNotIn("continue-on-error", translations)
+
 
 def outputs(*paths, arch_code=""):
     """Every line scripts/ci-changes.sh prints for a change to `paths`, as {name: raw value}.

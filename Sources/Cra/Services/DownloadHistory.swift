@@ -84,6 +84,9 @@ extension DownloadHistory {
     /// Running or paused: quitting would cancel it.
     var hasRunningDownloads: Bool { live.contains(where: \.running) }
 
+    /// An incognito window's: they end with its session, so putting the browser away for an open app cancels them (#2334).
+    var hasRunningIncognitoDownloads: Bool { live.contains { $0.incognito && $0.running } }
+
     /// The ring on the Library button: the running downloads' progress together (#272).
     func progress(incognito: Bool = false) -> Double? { DownloadList.progress(live.filter { $0.incognito == incognito }) }
 

@@ -705,6 +705,14 @@ built release app with a test profile. Note anything that fails in the release's
   name, as Chrome's and Safari's web apps do, and clicking it opens the site. A site allowed before the update gets
   Chrome's prompt to turn its notifications on in macOS when its window comes forward. The `web-app-notification-icon`
   scenario checks that Chrome hands the notification to the site's launcher; only a real Mac shows the banner.
+- **#2334, installed sites' apps on their own:** on a release build with a site installed as an app (Fastmail), open it,
+  then quit Cra with ⌘Q and once more with the Dock icon's Quit: the app's window stays and keeps working, Cra's icon
+  leaves the Dock and its browser windows go (⌘Q asks "Quit Cra?" first, as ever). Close the app's window: Cra is no
+  longer running (Activity Monitor). With
+  Cra quit, open the app from Applications ▸ Cra Apps: only the app's icon shows in the Dock, never Cra's (not even for
+  a moment), and opening Cra from Applications brings its icon and windows back. Log out with the app open: Cra and the
+  app both quit, no question in the way. The `web-app-outlives-quit` and `web-app-launch-no-dock-icon` scenarios start
+  Cra as a launcher would and quit it from its menu; only a real Mac shows the Dock and LaunchServices' launch.
 
 ### Notify Me
 

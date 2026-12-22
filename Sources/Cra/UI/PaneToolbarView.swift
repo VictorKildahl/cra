@@ -1186,12 +1186,12 @@ final class ToolbarGlyphButton: NSView {
         }
         iconBox = symbol == nil ? NSSize(width: iconSize, height: iconSize) : nil
         needsLayout = true
-        axLabel = ArcTooltipLabel.split(help).0
+        axLabel = TooltipShortcut.split(help).0
         if help.isEmpty {
             tip?.removeFromSuperview()
             tip = nil
         } else if let tip {
-            (tip.text, tip.keys) = ArcTooltipLabel.split(help)
+            (tip.text, tip.keys) = TooltipShortcut.split(help)
         } else {
             tip = ArcTooltipAnchorView.attach(to: self, help: help)
         }
@@ -1423,7 +1423,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         addSubview(content)
         tip.followsCursor = true
         addSubview(tip)
-        (copyTip.text, copyTip.keys) = ArcTooltipLabel.split(L10n.tr("Copy URL (⇧⌘C)"))
+        (copyTip.text, copyTip.keys) = TooltipShortcut.split(L10n.tr("Copy URL (⇧⌘C)"))
         addSubview(copyTip)
         addSubview(compassTip)
         for v in [compass, compassFill, compassTip] as [NSView] { v.isHidden = true }

@@ -4,6 +4,7 @@ translation that can't fill its values or a broken shipped list, never on text t
 import contextlib
 import importlib.util
 import io
+import re
 import shutil
 import tempfile
 import unittest
@@ -43,6 +44,102 @@ class Views(unittest.TestCase):
         self.assertEqual(l10n.views_in_text('Text(L10n.tr("Hold \\(Text("anywhere").italic()) to"))'), [1])
         self.assertEqual(l10n.views_in_text('\nL10n.tr("Press the \\(Image(nsImage: icon)) icon")'), [2])
         self.assertEqual(l10n.views_in_text('Text(L10n.tr("Press the \\(L10nSlots.at(0)) icon"), slots: [Text(Image(nsImage: icon))])'), [])
+
+
+class NotText(unittest.TestCase):
+    """Translators found these in PR #2390: a translation of something Cra compares, not shows, broke what read it."""
+
+    def test_no_state_is_read_from_the_start_of_a_translated_text(self):
+        """Settings ▸ AI ▸ Agents looked for the translated "Could not start" in the server's English words."""
+        found = []
+        for folder, _ in l10n.SOURCES:
+            for path in sorted((ROOT / folder).rglob("*.swift")):
+                code = l10n.strip_comments(path.read_text(encoding="utf-8"))
+                found += [f"{path.name}: {m.group(0)}" for m in re.finditer(r"has(?:Prefix|Suffix)\(\s*L10n\.\w+\([^)]*", code)]
+        self.assertEqual(found, [])
+
+    def test_the_docks_process_name_is_not_text(self):
+        """The window server calls the Dock "Dock" in every language; translated, Mission Control was never seen (#698)."""
+        places = [place for k in l10n.keys().values() if k.text == "Dock" for place in k.places]
+        self.assertEqual([p for p in places if "WindowCoverage" in p], [])
+
+
+class PlainText(unittest.TestCase):
+    """iPhone text that skips L10n fails the check, so a new screen can't ship words no translator sees."""
+
+    def plain(self, swift):
+        return [text for _, text in l10n.plain_in(swift)]
+
+    def test_words_a_person_reads_are_found(self):
+        self.assertEqual(self.plain('alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))'), ["Cancel"])
+        self.assertEqual(self.plain('button.accessibilityLabel = "Show Bottom Bar"'), ["Show Bottom Bar"])
+        self.assertEqual(self.plain('Text("ADVERTISEMENT"); alert(title: "OK")'), ["ADVERTISEMENT", "OK"])
+        self.assertEqual(self.plain('let title = "Read \\(count) pages"'), ["Read %@ pages"])
+        self.assertEqual(self.plain('Text(open ? L10n.tr("Open") : "Closed")'), ["Closed"])
+        self.assertEqual(self.plain('case .oneDay: return "1 day"'), ["1 day"])
+        self.assertEqual(self.plain('let left = "\\(count) tabs"'), ["%@ tabs"])
+        self.assertEqual(self.plain('let html = """\n<h2>Sources</h2><p>\\(body)</p>\n"""'), ["Sources"])
+
+    def test_words_inside_a_value_are_found(self):
+        self.assertEqual(self.plain('Text(L10n.tr("Blocked \\(n) \\(n == 1 ? "tracker" : "trackers")"))'), ["tracker", "trackers"])
+        self.assertEqual(self.plain('Text("\\(host ?? "All sites")")'), ["All sites"])
+
+    def test_text_through_l10n_and_names_nobody_reads_pass(self):
+        for swift in ('Text(L10n.tr("Close Tab"))', 'L10n.plural("%lld Tabs", one: "%lld Tab", n)',
+                      'view.accessibilityIdentifier = "Bar Tabs"', 'Image("LaunchMark")', 'UIImage(systemName: "xmark.circle")',
+                      'if LaunchOptions.value("CraTrace") == "YES" {}', 'fatalError("init(coder:) is not used")',
+                      '// a comment with "Some Words"', 'let id = "menu-row-displayOptions"', 'URL(string: "https://example.com/Some")'):
+            self.assertEqual(self.plain(swift), [], swift)
+
+    def test_every_iphone_text_goes_through_l10n_or_is_listed(self):
+        self.assertEqual(l10n.plain(), [])
+
+    def test_a_listed_text_that_is_gone_fails(self):
+        saved = l10n.ENGLISH_LIST
+        with tempfile.TemporaryDirectory() as folder:
+            copy = Path(folder) / "l10n-english.tsv"
+            copy.write_text(Path(saved).read_text(encoding="utf-8") + "iOS/Cra/Gone.swift\tOld words\ta reason\nno tabs\n", encoding="utf-8")
+            l10n.ENGLISH_LIST = str(copy)
+            try:
+                problems = l10n.plain()
+            finally:
+                l10n.ENGLISH_LIST = saved
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("with tabs between", problems[0])
+        self.assertIn('iOS/Cra/Gone.swift no longer has "Old words"', problems[1])
+
+
+class SpokenOnTheMac(unittest.TestCase):
+    """What VoiceOver reads is text too: Settings' picture tiles read an English sentence around translated names
+    (found by the Turkish translation, #2428)."""
+
+    LABEL = re.compile(r"(?:[aA]ccessibilityLabel\(\s*(?:Text\(\s*)?|\blabel:\s*)$")
+
+    def english_in(self, swift):
+        """The spoken labels with words of their own, their values left out, that don't go through L10n."""
+        code, out = l10n.strip_comments(swift), []
+        for _, literal, before in l10n.literals(code):
+            if not self.LABEL.search(before) or (before.rstrip().endswith("label:") and "\\(" not in literal):
+                continue
+            own = literal
+            for a, b in reversed(l10n.interpolations(literal)):
+                inside = [text for _, text, start in l10n.literals(literal[a:b]) if not start.endswith("L10n.tr(")]
+                own = own[:a - 2] + " ".join(inside) + own[b + 1:]
+            if re.search(r"[A-Za-z]{2}", own) and own != '"Cra"':
+                out.append(literal)
+        return out
+
+    def test_an_english_sentence_around_values_is_found(self):
+        self.assertEqual(len(self.english_in('Tile(label: "\\(title): opens \\(place)")')), 1)
+        self.assertEqual(len(self.english_in('setAccessibilityLabel("\\(name)\\(on ? "" : ", off")")')), 1)
+        self.assertEqual(self.english_in('setAccessibilityLabel("\\(title), \\(subtitle)")'), [])
+        self.assertEqual(self.english_in('Tile(label: L10n.tr("\\(title): opens \\(place)"))'), [])
+
+    def test_every_label_voiceover_reads_goes_through_l10n(self):
+        found = []
+        for path in sorted((ROOT / "Sources/Cra/UI").rglob("*.swift")):
+            found += [f"{path.name}: {text}" for text in self.english_in(path.read_text(encoding="utf-8"))]
+        self.assertEqual(found, [])
 
 
 class Check(unittest.TestCase):

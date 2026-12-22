@@ -167,7 +167,7 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         incognitoButton.addTarget(self, action: #selector(incognitoPressed), for: .touchDown)
         incognitoButton.addTarget(self, action: #selector(incognitoReleased),
                                   for: [.touchUpInside, .touchUpOutside, .touchCancel])
-        incognitoButton.accessibilityLabel = "Incognito"
+        incognitoButton.accessibilityLabel = L10n.tr("Incognito")
         incognitoButton.accessibilityIdentifier = "search-incognito"
         // The word sits in the field's own space, above the mic and under the mask, so it slides
         // over the mic and under the icon rather than following the toggle's width.
@@ -175,6 +175,8 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         incognitoLabelClip.isUserInteractionEnabled = false
         incognitoLabelClip.isAccessibilityElement = false
         incognitoLabel.isHidden = true
+        incognitoLabel.adjustsFontSizeToFitWidth = true
+        incognitoLabel.minimumScaleFactor = 0.6
         incognitoLabelClip.addSubview(incognitoLabel)
         incognitoButton.addSubview(incognitoEyes)
 
@@ -730,7 +732,7 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         overrideUserInterfaceStyle = isIncognito ? .dark : .unspecified
         fieldBackground.isIncognito = isIncognito
         applyAccessoryInk()
-        incognitoButton.accessibilityValue = isIncognito ? "On" : "Off"
+        incognitoButton.accessibilityValue = isIncognito ? L10n.tr("On") : L10n.tr("Off")
         if isHidden { snapIncognitoLabel() }
         let appearance: UIKeyboardAppearance = isIncognito ? .dark : .default
         if field.keyboardAppearance != appearance {
@@ -836,7 +838,8 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         // Text starts 24.5 pt inside the open field; the accessory's centre is 26.5 pt from its right end.
         let textInset = MobileSearchMotion.textInset(closedWidth: closed.width, openness: morph)
         // In incognito the word stays beside the clear button, so the text stops short of it.
-        let labelSize = incognitoLabel.sizeThatFits(CGSize(width: 1000, height: 44))
+        var labelSize = incognitoLabel.sizeThatFits(CGSize(width: 1000, height: 44))
+        labelSize.width = MobileSearchSheet.incognitoWordWidth(labelSize.width, maskWidth: IncognitoEyesView.size.width)
         let word = isIncognito ? labelSize.width : nil
         // While empty, the text area also stops short of the mic: a right-to-left keyboard puts
         // "Search..." and the caret at the field's right end (#1243).
@@ -920,7 +923,7 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
     /// "Incognito" beside the mask while it is on: 13 pt in the accessory ink (Victor's screenshot
     /// IMG_1905: the word 51.6 pt wide in #9C9B9D). Its gap to the mask is `incognitoLabelGap`.
     private static func incognitoTitle(ink: UIColor) -> NSAttributedString {
-        NSAttributedString(string: "Incognito", attributes: [
+        NSAttributedString(string: L10n.tr("Incognito"), attributes: [
             .font: UIFont.systemFont(ofSize: 13), .foregroundColor: ink,
         ])
     }
@@ -956,7 +959,7 @@ final class SearchField: UITextField {
         // text with it: black in light mode, white in dark and incognito. White in every appearance was nearly
         // unreadable on the light frosted field (#948).
         textColor = Palette.primaryText
-        attributedPlaceholder = NSAttributedString(string: "Search...", attributes: [
+        attributedPlaceholder = NSAttributedString(string: L10n.tr("Search..."), attributes: [
             .foregroundColor: placeholderInk,
             // Semibold, a deviation from Arc Search's regular weight.
             .font: UIFont.systemFont(ofSize: 20, weight: .semibold),
@@ -1197,7 +1200,7 @@ final class SuggestionRowView: UIControl {
 
         clipsToBounds = true
         deleteButton.backgroundColor = .systemRed
-        deleteButton.setTitle("Remove", for: .normal)
+        deleteButton.setTitle(L10n.tr("Remove"), for: .normal)
         deleteButton.setTitleColor(.white, for: .normal)
         deleteButton.titleLabel?.font = .systemFont(ofSize: 17, weight: .medium)
         deleteButton.titleLabel?.lineBreakMode = .byClipping
