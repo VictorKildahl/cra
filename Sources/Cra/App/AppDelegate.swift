@@ -2609,6 +2609,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         window?.firstResponder is NSText || pageFieldHasKey(in: window)
     }
 
+    /// The key was typed in DevTools: docked in a card or a Little Window, or in a window of their own.
+    private func devToolsHaveKeys(_ event: NSEvent) -> Bool {
+        guard let window = event.window ?? NSApp.keyWindow, let view = window.firstResponder as? NSView else { return false }
+        return EmbeddedDevTools.contains(view) || mainWindows.contains { $0.browsers.isDevToolsWindow(window) }
+            || littleWindows.contains { $0.devToolsView?.window === window && $0.window !== window }
+    }
+
     /// A page's own input has the key, not one of Cra's fields.
     private func pageFieldHasKey(in window: NSWindow?) -> Bool {
         guard let view = window?.firstResponder as? NSView, NSStringFromClass(type(of: view)) == "RenderWidgetHostViewCocoa",
@@ -2734,7 +2741,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if SplitPaneFocus.Direction(action: action.id) != nil, store.selectedTabID.flatMap({ store.splitContaining($0) }) == nil { return false }
         let priority = bindings.priority(of: action.id)
         let takes: Bool
-        if priority == .useBoth {
+        if priority == .useBoth, !event.isARepeat, priority.takesBeforeDevTools(action.id), devToolsHaveKeys(event) {
+            takes = true
+        } else if priority == .useBoth {
             takes = useBoth.beforePage(action.id, at: event.timestamp, isRepeat: event.isARepeat)
             if !takes, !event.isARepeat { watchUseBoth(action, pressedAt: event.timestamp, window: event.window) }
         } else if action.id == "pasteAndGo" {

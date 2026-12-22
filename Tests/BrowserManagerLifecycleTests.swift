@@ -434,6 +434,7 @@ enum BrowserManagerLifecycleTests {
         await suspendedMediaSleepsCase()
         await sweepThatClosesNothingCase()
         devToolsCase()
+        undockedDevToolsWindowCase()
         devToolsFrontendCase()
         devToolsPickerKeysCase()
         extensionTabActivationCase()
@@ -3717,6 +3718,20 @@ enum BrowserManagerLifecycleTests {
         manager.browser(rt.browser, didChangeTranslateState: "{}")
         expect(rt.translation?.offersTranslation == true, "a page with no translate client's empty state changes nothing")
         manager.closeAll()
+    }
+
+    /// Developer Tools' own shortcut typed in undocked DevTools closes them (#2414): their window is known as DevTools'.
+    // promise: #2414
+    @MainActor
+    private static func undockedDevToolsWindowCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let id = store.createTab(url: "https://example.test/undocked").id
+        manager.show(id, focus: false)
+        let undocked = NSWindow(), other = NSWindow()
+        expect(!manager.isDevToolsWindow(undocked), "a tab without DevTools has no DevTools window")
+        manager.runtime(for: id)!.browser.devToolsWindow = undocked
+        expect(manager.isDevToolsWindow(undocked) && !manager.isDevToolsWindow(other), "only the window its DevTools are in")
     }
 
     /// ⌥⌘I pressed again while Chromium is still closing DevTools opens them once they are gone,

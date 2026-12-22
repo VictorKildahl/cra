@@ -3658,6 +3658,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     private(set) var devToolsViews: [UUID: NSView] = [:]
+    /// `window` holds a tab's DevTools and nothing else (undocked): docked, their views are in the browser window.
+    func isDevToolsWindow(_ window: NSWindow) -> Bool {
+        runtimes.values.contains { $0.browser.devToolsWindow === window }
+    }
     var visibleTabHasDevTools: Bool { visibleTabID.flatMap { devToolsViews[$0] } != nil }
 
     func browser(_ browser: CraBrowser, didCreateDevToolsView view: NSView) {

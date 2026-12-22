@@ -77,6 +77,19 @@ struct ShortcutPriorityTests {
 
     // MARK: Use Both
 
+    /// ⇧⌘D given to Developer Tools is also DevTools' own "Restore last dock position". With Use Both the open DevTools
+    /// took the first press as a page would and moved between right and bottom, and only the second closed them (#2414).
+    /// Their own shortcut closes them at once now; what else is typed there still goes to them first.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2414"))
+    func developerToolsCloseOnTheFirstPressTypedInThem() {
+        #expect(ShortcutPriority.useBoth.takesBeforeDevTools("devTools"))
+        #expect(ShortcutPriority.preferCra.takesBeforeDevTools("devTools"))
+        #expect(!ShortcutPriority.preferWebsites.takesBeforeDevTools("devTools"), "Prefer Websites leaves them the key")
+        for action in ["print", "find", "savePageAs", "inspectElement"] {
+            #expect(!ShortcutPriority.useBoth.takesBeforeDevTools(action), "\(action) stays DevTools' first")
+        }
+    }
+
     /// The page keeps the first press: Cra offers the shortcut, and the next press is Cra's.
     @Test(.bug("https://github.com/crabrowser/cra/issues/374"))
     func useBothTakesTheSecondPressThePageKept() {
