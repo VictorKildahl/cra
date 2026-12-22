@@ -970,6 +970,9 @@ public struct AppSettings: Codable, Equatable {
     public var websiteAppearance: WebsiteAppearance = .automatic
     /// Arc's Settings ▸ Advanced "Play Arc sound effects" (the capture shutter), on by default.
     public var soundEffects: Bool = true
+    /// Settings ▸ System ▸ Environment "Show launch animation" (#2347): the light band that rises up the window as Cra
+    /// starts. On by default, as in #2207; off, the shimmer never plays, even after an update. Reduce Motion also stops it.
+    public var showLaunchAnimation: Bool = true
     /// Arc's Library ▸ Media: off until "Show Media" is pressed (reading Desktop and Documents
     /// asks macOS for access), then the folders the Library button's "Show media" menu ticks.
     public var mediaLibraryEnabled: Bool = false
@@ -1637,6 +1640,7 @@ extension AppSettings {
         fingerprintingProtection = try c.decodeIfPresent(Bool.self, forKey: .fingerprintingProtection) ?? false
         websiteAppearance = (try? c.decodeIfPresent(WebsiteAppearance.self, forKey: .websiteAppearance)) ?? .automatic
         soundEffects = try c.decodeIfPresent(Bool.self, forKey: .soundEffects) ?? true
+        showLaunchAnimation = try c.decodeIfPresent(Bool.self, forKey: .showLaunchAnimation) ?? true
         mediaLibraryEnabled = try c.decodeIfPresent(Bool.self, forKey: .mediaLibraryEnabled) ?? false
         tabContainersEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .tabContainersEnabled)) ?? true
         mediaFolders = (try? c.decodeIfPresent([MediaLibrary.Folder].self, forKey: .mediaFolders)) ?? MediaLibrary.Folder.allCases

@@ -212,6 +212,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .system, page: .about, section: "Opening and quitting", title: "Keep Cra in the menu bar", detail: "⌘Q keeps Cra in the menu bar, so … opens at once.", marked: true),
         SettingsEntry(tab: .system, page: .about, section: "Opening and quitting", title: "More Settings…", detail: "", marked: false),
         SettingsEntry(tab: .system, page: .environment, section: "", title: "Play Cra sound effects", detail: "", marked: true),
+        SettingsEntry(tab: .system, page: .environment, section: "", title: "Show launch animation", detail: "", marked: true),
         SettingsEntry(tab: .system, page: .environment, section: "", title: "Haptic feedback when reordering tabs", detail: "", marked: true),
         SettingsEntry(tab: .system, page: .environment, section: "", title: "Haptic feedback when switching spaces", detail: "", marked: true),
         SettingsEntry(tab: .system, page: .environment, section: "", title: "Swipe between spaces in the sidebar", detail: "", marked: true),
