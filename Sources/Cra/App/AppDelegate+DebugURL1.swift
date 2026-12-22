@@ -919,6 +919,20 @@ extension AppDelegate {
                 + "active=\(NSApp.isActive ? 1 : 0)")
             return true
         }
+        // pageInputContext=<label>: whether macOS's text input reaches the focused view, which a keyboard layout's dead keys
+        // (' then Space) compose through, and whether the Mac types with a plain layout or an input method (#2310). Says
+        // whether a composition is pending, never its text.
+        if let label = dict["pageInputContext"] {
+            let view = debugWindow(dict).window?.firstResponder as? NSView
+            let source = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
+            let type = TISGetInputSourceProperty(source, kTISPropertyInputSourceType)
+                .map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String }
+            let pending = (view as? NSTextInputClient)?.hasMarkedText() == true
+            CraLog.note("page input context \(label): context=\(view?.inputContext == nil ? 0 : 1) "
+                + "layout=\(type == kTISTypeKeyboardLayout as String ? 1 : 0) pending=\(pending ? 1 : 0) "
+                + "secure=\(IsSecureEventInputEnabled() ? 1 : 0)")
+            return true
+        }
         // keys=<label>: which window has the keyboard and what in it takes typed keys (#424).
         if let label = dict["keys"] {
             let key = NSApp.keyWindow
