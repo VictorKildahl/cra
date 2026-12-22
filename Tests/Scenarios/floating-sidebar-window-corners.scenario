@@ -23,10 +23,9 @@ cra://debug?floatingSidebar=corners-one
 expect-log floating sidebar corners-one: panel=0 sidebar=12 edge=1@0\.30$
 cra://debug?windowCorners=16,16,40,16
 wait 1
-cra://debug?floatingSidebar=corners-screen
+until-log cra://debug?floatingSidebar=corners-screen floating sidebar corners-screen: panel=0 sidebar=12 edge=1@0\.30 corners=12,12,36,12 arcs=1 backdrops=rounded$
 cra://debug?emptyCard=screen
 expect-log empty card screen: veil=\S+ shadow=1 shadowCorners=6,6,30,6$
-expect-log floating sidebar corners-screen: panel=0 sidebar=12 edge=1@0\.30 corners=12,12,36,12 arcs=1 backdrops=rounded$
 cra://debug?windowCorners=off
 wait 1
 cra://debug?floatingSidebar=corners-own
