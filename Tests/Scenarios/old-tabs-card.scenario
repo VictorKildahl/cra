@@ -14,30 +14,37 @@ wait 2
 
 # Home, 12 old tabs: the card asks, with no Don't Ask Again on a first card. Its title and its line under the icons have
 # the height they need: a line one point short lost its second line to an ellipsis (the window batch of 2026-12-20).
+# The card's two rows and its icons follow the sidebar width, so each part below sets the width it reads and puts the
+# default back after it. Here that default: 328 pt, what a new profile gets (CraMetrics.sidebarDefaultWidth,
+# SidebarPrefs.sidebarWidth). The card is 312 pt wide there and its button row 292, so each of "Clean Up Once" (107 pt)
+# and "Clean Up Daily" (105) fits its 143 pt half of the row and the two sit side by side, as they do from a 256 pt
+# sidebar up (OldTabsCardTests). All 12 icons fit the row as well, 12 × 21 − 5 = 247 pt of it, so no "+N" follows them.
 expect-log old tabs card: asks, 12 tabs$
+cra://debug?sidebarWidth=328
+expect-log sidebar width: 328 pt$
 cra://debug?oldTabsCard=home
-expect-log old tabs card home: 12 tabs, dontAskAgain=no, icons=[0-9]+\+[0-9]+, text=whole, buttons=stacked, links=side in Home; ask onceAWeek, archive never$
+expect-log old tabs card home: 12 tabs, dontAskAgain=no, icons=12\+0, text=whole, buttons=side, links=side in Home; ask onceAWeek, archive never$
 cra://debug?oldTabsCardPress=dontAskAgain
 expect-log old tabs card press dontAskAgain: no such button$
 
 # The narrowest sidebar, 164 pt (SidebarWidth.minimum): the two buttons stand one above the other, as neither "Clean Up
 # Once" nor "Clean Up Daily" fits half of the card's 128 pt row, and each line of text still has the height its frame
-# asks for, on the three and four lines the narrow card gives them (#2362). At the default 228 pt they stay stacked too:
-# a button's half is 93 pt and "Clean Up Once" asks for 107.
+# asks for, on the three and four lines the narrow card gives them (#2362). Fewer icons fit the row there, so "+N"
+# follows them. Then the sidebar goes back to its default width for the steps that follow.
 cra://debug?sidebarWidth=164
 expect-log sidebar width: 164 pt$
 cra://debug?oldTabsCard=home-narrow
 expect-log old tabs card home-narrow: 12 tabs, dontAskAgain=no, icons=[0-9]+\+[0-9]+, text=whole, buttons=stacked, links=side in Home;
-cra://debug?sidebarWidth=228
-expect-log sidebar width: 228 pt$
+cra://debug?sidebarWidth=328
 
 # A second window on Home shows it too, and its ✕ hides it in both. A new window selects none of Home's tabs, so it counts
-# all 12, as the first window does.
+# all 12, as the first window does, and its sidebar opens at the width in the prefs, the 328 pt above, so it reads the
+# same card as the first window.
 cra://action/newWindow
 wait 1
 cra://debug?focusSpace=Home&window=1
 cra://debug?oldTabsCard=home-second&window=1
-expect-log old tabs card home-second: 12 tabs, dontAskAgain=no, icons=12\+0, text=whole, buttons=stacked, links=side in Home; ask onceAWeek, archive never$
+expect-log old tabs card home-second: 12 tabs, dontAskAgain=no, icons=12\+0, text=whole, buttons=side, links=side in Home; ask onceAWeek, archive never$
 cra://debug?oldTabsCardPress=close&window=1
 expect-log old tabs card: notNow, 0 tabs archived$
 cra://debug?oldTabsCard=home-hidden&window=0
@@ -54,9 +61,10 @@ expect-log old tabs card few: none in Few;
 # and a globe there doesn't count as the row's. An icon that comes later (here one picked for the first tab, a black
 # glyph as GitHub's is) shows on the card at once, turned light as on its row. The card kept the icons it was made with,
 # and drew a black glyph black on the dark card (the window batch of 2026-12-20): "9 as their rows, 0 light".
+# All 10 icons fit the row of a 328 pt sidebar, 10 × 21 − 5 = 205 pt of it, so every one of them is held against its row.
 cra://debug?focusSpace=Night&window=0
 cra://debug?oldTabsCard=night&window=0
-expect-log old tabs card night: 10 tabs, dontAskAgain=no, icons=10\+0, text=whole, buttons=stacked, links=side in Night; ask onceAWeek, archive never$
+expect-log old tabs card night: 10 tabs, dontAskAgain=no, icons=10\+0, text=whole, buttons=side, links=side in Night; ask onceAWeek, archive never$
 cra://debug?oldTabsCardIcons=night-squares&window=0
 expect-log old tabs card icons night-squares: dark, 10 shown, 10 as their rows, 0 light$
 cra://debug?tabIcon=symbol:star.fill&tab=E0000000-0000-0000-0000-000000060001
@@ -68,12 +76,20 @@ expect-log old tabs card icons night-glyph: dark, 10 shown, 10 as their rows, 1 
 # Work: its Not Now was weeks ago, so the card is back with Don't Ask Again, which sets the profile's row to Never.
 cra://debug?focusSpace=Work&window=0
 cra://debug?oldTabsCard=work&window=0
-expect-log old tabs card work: 11 tabs, dontAskAgain=yes, .*, text=whole, buttons=stacked, links=side in Work; ask onceAWeek, archive never$
+expect-log old tabs card work: 11 tabs, dontAskAgain=yes, icons=11\+0, text=whole, buttons=side, links=side in Work; ask onceAWeek, archive never$
 # Two links on a card that came back: side by side they ask for 169 pt of the card's 148 at 164 pt, so they stack too.
 cra://debug?sidebarWidth=164
 cra://debug?oldTabsCard=work-narrow&window=0
 expect-log old tabs card work-narrow: 11 tabs, dontAskAgain=yes, .*, text=whole, buttons=stacked, links=stacked in Work;
+# The snap width a double click on the edge gives, 228 pt (SidebarResize.snapWidth): each row decides for itself there.
+# A button's half of the 192 pt row is 93, so the buttons stack, while the two links ask for 169 of the card's 212 and
+# stay side by side. Eight of the 11 icons fit the row: they take 8 × 21 − 5 = 163 pt and leave room for the label, which
+# keeps the width of "+11", the widest it could need, while it reads "+3"; a ninth would end past the row's 192 pt.
 cra://debug?sidebarWidth=228
+expect-log sidebar width: 228 pt$
+cra://debug?oldTabsCard=work-snap&window=0
+expect-log old tabs card work-snap: 11 tabs, dontAskAgain=yes, icons=8\+3, text=whole, buttons=stacked, links=side in Work;
+cra://debug?sidebarWidth=328
 cra://debug?oldTabsCardPress=dontAskAgain&window=0
 expect-log old tabs card: dontAskAgain, 0 tabs archived$
 cra://debug?oldTabsCard=work-never&window=0

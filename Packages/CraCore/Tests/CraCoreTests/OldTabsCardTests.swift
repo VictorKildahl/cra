@@ -169,8 +169,9 @@ struct OldTabsCardTests {
     /// The buttons sit side by side while both titles fit half the row, the links while each fits its own width;
     /// otherwise each row stands one above the other (#2362). At the sizes the card draws them, the English titles ask
     /// for 107 pt ("Clean Up Once") and 105 ("Clean Up Daily"), and the links for 60 ("Not Now") and 101 ("Don't Ask
-    /// Again"). At the default 228 pt sidebar the card is 212 wide and the button row 192, so the buttons stack; at the
-    /// narrowest 164 (SidebarWidth.minimum) the card is 148 and the links stack as well.
+    /// Again"). At the snap width of 228 pt (SidebarResize.snapWidth) the card is 212 wide and the button row 192, so the
+    /// buttons stack; at the narrowest 164 (SidebarWidth.minimum) the card is 148 and the links stack as well. The row a
+    /// 256 pt sidebar leaves, 220, is the widest the buttons stack in; the default 328 leaves 292, where they fit.
     @Test(arguments: [
         // The two buttons, which share the row evenly: the wider title decides for both.
         ([107.0, 105.0], 192.0, 6.0, true, true), ([107.0, 105.0], 128.0, 6.0, true, true),
@@ -185,6 +186,14 @@ struct OldTabsCardTests {
     ])
     func aRowStacksWhenItsTextDoesNotFitSideBySide(needs: [Double], width: Double, gap: Double, even: Bool, stacks: Bool) {
         #expect(OldTabsCard.stacks(needs: needs, width: width, gap: gap, even: even) == stacks)
+    }
+
+    /// The default 328 pt sidebar (CraMetrics.sidebarDefaultWidth) leaves the card 312 pt and its button row 292, where
+    /// both English titles fit their 143 pt half and the two links fit beside each other: the card's scenario reads a
+    /// card with both rows side by side at that width (Tests/Scenarios/old-tabs-card.scenario).
+    @Test func theDefaultSidebarFitsBothRowsSideBySide() {
+        #expect(!OldTabsCard.stacks(needs: [107.0, 105.0], width: 292, gap: 6, even: true))
+        #expect(!OldTabsCard.stacks(needs: [60.0, 101.0], width: 312, gap: 8, even: false))
     }
 
     /// The rule reads the measured text, not an English string, so a row stacks on a sidebar where the English fits

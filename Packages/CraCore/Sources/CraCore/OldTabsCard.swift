@@ -143,8 +143,10 @@ public enum OldTabsCard {
     /// between the items. `needs` is what each item asks for: its measured text and the room it keeps either side, never
     /// an English string, so a longer translation stacks where English fits. `even` shares the row evenly between the
     /// items, as the two buttons do, so the widest text decides for both of them; the links each take their own width.
-    /// At the default 228 pt sidebar a button's half of the row is 93 pt and "Clean Up Once" asks for 107, and at the
-    /// narrowest 164 pt (SidebarWidth.minimum) the two links ask for 169 of the card's 148 (#2362).
+    /// At the snap width of 228 pt (SidebarResize.snapWidth) a button's half of the row is 93 pt and "Clean Up Once" asks
+    /// for 107, so the buttons stack from there down to the narrowest sidebar, 164 pt (SidebarWidth.minimum), where the
+    /// two links ask for 169 of the card's 148 and stack as well. The buttons sit side by side from a 256 pt sidebar up,
+    /// the default 328 pt (SidebarWidth is 164–500) among them (#2362).
     public static func stacks(needs: [Double], width: Double, gap: Double, even: Bool) -> Bool {
         guard needs.count > 1, let widest = needs.max() else { return false }
         let gaps = gap * Double(needs.count - 1)
