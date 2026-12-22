@@ -59,6 +59,8 @@ MainActor.assumeIsolated {
     // Start-up phases count from here, before AppDelegate decodes the data folder's files.
     AutoFillHeuristics.install()
     Perf.launch()
+    // Cra's own text in the Mac's language (#240), before the first menu or window is made.
+    CraLocalization.installAtLaunch()
     // Order matters: the bridge's NSApplication (CraApplication) must exist before Chromium
     // initializes, and Chromium must be initialized before any browser is made.
     let app = CraBrowserApplication.shared
@@ -128,6 +130,7 @@ MainActor.assumeIsolated {
     // macOS's own parts of Cra (open and save panels, the menu items it adds) take the bundle's language: one of
     // Chromium's, which Info.plist declares as Arc's bundle does (#2077, bundle-language scenario).
     CraLog.note("bundle language: \(Bundle.main.preferredLocalizations.first ?? "-")")
+    CraLog.note("cra language: \(L10n.language)\(L10n.catalog.rejected.isEmpty ? "" : ", \(L10n.catalog.rejected.count) translations left out")")
     let useChromeStyle = ProcessInfo.processInfo.environment["CRA_CHROME_STYLE"] == "1"
     // Freed last, right before the pipe is made (as runMessageLoop starts).
     let freed = DevToolsPipeDescriptors.release()
@@ -148,8 +151,8 @@ MainActor.assumeIsolated {
                 .activate()
             exit(0)
         }
-        let alert = AppDialog(title: "Cra could not start Chromium",
-                              message: "Chromium failed to initialize. See \(AppPaths.log.path).")
+        let alert = AppDialog(title: L10n.tr("Cra could not start Chromium"),
+                              message: L10n.tr("Chromium failed to initialize. See \(AppPaths.log.path)."))
         alert.runModal()
         exit(1)
     }

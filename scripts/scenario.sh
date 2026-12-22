@@ -98,6 +98,8 @@
 #   click screen-top move       the pointer only moves to the middle of the top edge of the key window's screen, where
 #                               macOS slides a full-screen window's title bar down (#1651)
 #   click toolbar-button <key>  a real click the same way on the focused page's toolbar button <key>, e.g. captureWindow (#1295)
+#   click content-empty         a real click the same way on the middle of the content area beside the sidebar, which
+#                               shows nothing when the space has no tab open (#2278)
 #   click sidebar-empty         a real click the same way on the docked sidebar's empty space, under its rows (#722)
 #   click sidebar-sliders       a real click the same way on the sidebar address field's Site Control Center button (#1514)
 #   click new-tab-row           a real click the same way on the middle of the sidebar's New Tab row, in the floating sidebar too
@@ -930,6 +932,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         little-bar|little-page) ask="littleSpot=${2#little-}${3:+&window=$3}"; mark="little spot point:" ;;
         toolbar-empty) ask="toolbarDoubleClick=point"; mark="toolbar empty point:" ;;
         page-top) ask="pageTop=point"; mark="page top point:" ;;
+        content-empty) ask="contentEmpty=point"; mark="content empty point:" ;;
         screen-top) ask="screenTop=point"; mark="screen top point:" ;;
         sidebar-empty) ask="sidebarEmpty=point"; mark="sidebar empty point:" ;;
         sidebar-sliders) ask="sidebarSliders=point"; mark="sidebar sliders point:" ;;
@@ -987,7 +990,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
           sleep 0.2
         done
         case "$xy" in
-          [0-9]*" "[0-9]*)
+          [-0-9]*" "[-0-9]*)
             read -r -a from <<< "$xy"
             out=$("$OUT/click" "$PID" "${from[0]}" "${from[1]}" drag "$((from[0] + ${3:-0}))" "${from[1]}") || problem "drag little-edge: $out"
             echo "  $out" ;;
@@ -1014,7 +1017,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
           ends+=("$xy")
         done
         case "${ends[0]}|${ends[1]}" in
-          [0-9]*" "[0-9]*"|"[0-9]*" "[0-9]*)
+          [-0-9]*" "[-0-9]*"|"[-0-9]*" "[-0-9]*)
             read -r -a from <<< "${ends[0]}"
             read -r -a to <<< "${ends[1]}"
             out=$("$OUT/click" "$PID" "${from[@]}" drag "${to[@]}") || problem "drag $2: $out"
@@ -1036,7 +1039,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         ends+=("$xy")
       done
       case "${ends[0]}|${ends[1]}" in
-        [0-9]*" "[0-9]*"|"[0-9]*" "[0-9]*)
+        [-0-9]*" "[-0-9]*"|"[-0-9]*" "[-0-9]*)
           read -r -a from <<< "${ends[0]}"
           read -r -a to <<< "${ends[1]}"
           out=$("$OUT/click" "$PID" "${from[@]}" drag "${to[0]}" "$((to[1] + ${5:-0}))") || problem "drag row: $out"

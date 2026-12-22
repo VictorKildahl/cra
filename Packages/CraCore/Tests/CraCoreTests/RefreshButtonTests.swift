@@ -7,7 +7,7 @@ import Testing
 /// clockwise as a load starts and once anticlockwise as it ends.
 struct RefreshButtonTests {
     @Test("↻ stays for the first half second of a load, then turns into ✕",
-          .bug("https://github.com/VictorKildahl/cra/issues/1733"))
+          .bug("https://github.com/crabrowser/cra/issues/1733"))
     func stopShowsOnlyAfterTheDelay() {
         #expect(RefreshButton.glyph(loadingFor: nil, ignoresCache: false, developerMode: false) == .reload)
         #expect(RefreshButton.glyph(loadingFor: 0, ignoresCache: false, developerMode: false) == .reload)
@@ -20,7 +20,7 @@ struct RefreshButtonTests {
     }
 
     @Test("With Refresh (Ignore Cache) or in Developer Mode the button never turns into ✕",
-          .bug("https://github.com/VictorKildahl/cra/issues/1733"))
+          .bug("https://github.com/crabrowser/cra/issues/1733"))
     func neverStopWhenIgnoringCacheOrInDeveloperMode() {
         #expect(RefreshButton.glyph(loadingFor: 5, ignoresCache: true, developerMode: false) == .ignoreCacheReload)
         #expect(RefreshButton.glyph(loadingFor: 5, ignoresCache: true, developerMode: true) == .ignoreCacheReload)
@@ -31,7 +31,7 @@ struct RefreshButtonTests {
     }
 
     @Test("The double-headed ↻ spins clockwise as a load starts and anticlockwise as it ends; ↻ doesn't spin",
-          .bug("https://github.com/VictorKildahl/cra/issues/1733"))
+          .bug("https://github.com/crabrowser/cra/issues/1733"))
     func ignoreCacheSpins() {
         #expect(RefreshButton.spin(wasLoading: false, isLoading: true, ignoresCache: true) == .clockwise)
         #expect(RefreshButton.spin(wasLoading: true, isLoading: false, ignoresCache: true) == .anticlockwise)
@@ -42,7 +42,7 @@ struct RefreshButtonTests {
     }
 
     @Test("A spin is a full turn on a spring: round by about 0.17 s, a small swing past, settled by its end",
-          .bug("https://github.com/VictorKildahl/cra/issues/1733"))
+          .bug("https://github.com/crabrowser/cra/issues/1733"))
     func spinCurveMatchesTheCapture() {
         #expect(RefreshButton.spinTurns(at: 0) == 0)
         #expect(RefreshButton.spinTurns(at: 0.05) < 0.5)
@@ -58,7 +58,7 @@ struct RefreshButtonTests {
     }
 
     @Test("A button follows its page's load: ↻, ✕ half a second in, ↻ again; a page already loading shows ✕ at once",
-          .bug("https://github.com/VictorKildahl/cra/issues/1733"))
+          .bug("https://github.com/crabrowser/cra/issues/1733"))
     func trackerFollowsTheLoad() {
         var t = RefreshButton.Tracker()
         let t0 = Date(timeIntervalSinceReferenceDate: 1000)
@@ -78,7 +78,7 @@ struct RefreshButtonTests {
     }
 
     @Test("With Refresh (Ignore Cache) the button spins at each end of a load, not when it comes to a loading page",
-          .bug("https://github.com/VictorKildahl/cra/issues/1733"))
+          .bug("https://github.com/crabrowser/cra/issues/1733"))
     func trackerSpinsForIgnoreCache() {
         var t = RefreshButton.Tracker()
         let t0 = Date(timeIntervalSinceReferenceDate: 1000)
@@ -93,7 +93,7 @@ struct RefreshButtonTests {
 
     /// giladgd's Arc 1.177 recording (16 Dec, 43 fps): ↻ to ✕ is 58 % done 34 ms in, 84 % at 57 ms, 91 % at 81 ms and
     /// settles by about 150 ms, an ease-out; Cra's 90 ms ease-in-out was over before Arc's had properly begun (#1733).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1733"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1733"))
     func theGlyphSwapEasesOutOver150ms() {
         #expect(RefreshButton.swapDuration == 0.15)
         #expect(RefreshButton.swapScale == 0.7)

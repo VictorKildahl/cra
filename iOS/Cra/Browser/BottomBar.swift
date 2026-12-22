@@ -276,7 +276,7 @@ final class BottomBar: UIView {
         tabsButton.accessibilityIdentifier = "bar-tabs"
         tabsButton.accessibilityLabel = "Tabs"
         pill.accessibilityIdentifier = "bar-search"
-        pill.accessibilityLabel = "New tab"
+        pill.accessibilityLabel = L10n.tr("New tab")
         menuButton.accessibilityIdentifier = "bar-menu"
         menuButton.accessibilityLabel = "Menu"
         spacesButton.accessibilityIdentifier = "bar-spaces"

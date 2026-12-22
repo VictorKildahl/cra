@@ -25,7 +25,7 @@ struct FolderIconPicker: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
-                Text("Icon").font(.system(size: 13, weight: .bold))
+                Text(L10n.tr("Icon")).font(.system(size: 13, weight: .bold))
                 if current != nil {
                     Button { onPick(nil) } label: {
                         Image(nsImage: Self.removeIcon)
@@ -34,8 +34,8 @@ struct FolderIconPicker: View {
                             .frame(width: 16, height: 16)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Remove Icon")
-                    .help("Remove Icon")
+                    .accessibilityLabel(L10n.tr("Remove Icon"))
+                    .help(L10n.tr("Remove Icon"))
                 }
             }
             .frame(height: 18)
@@ -125,8 +125,8 @@ private struct FolderIconPlacePicker: View {
 
     var body: some View {
         Picker("", selection: $replaces) {
-            Text("Inside Folder").tag(false)
-            Text("Replace Folder").tag(true)
+            Text(L10n.tr("Inside Folder")).tag(false)
+            Text(L10n.tr("Replace Folder")).tag(true)
         }
         .pickerStyle(.segmented)
         .labelsHidden()

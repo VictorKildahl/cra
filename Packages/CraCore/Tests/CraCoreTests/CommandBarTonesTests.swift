@@ -30,14 +30,14 @@ struct CommandBarTonesTests {
     /// Arc 1.178 live, 19 Dec 2026 (Victor's gold space, the one above, Mac in Dark mode): the field fills text it
     /// completed inline and text selected by hand with (125,119,97), opaque, on the (25,25,25) bar: the space's
     /// subtitle colour (Arc stores (126,119,94)), not the selected row's focus colour ((115,101,45) on the bar).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2115"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2115"))
     func theFieldsSelectionIsTheSpacesSubtitleColour() {
         #expect(Self.gap(Self.gold.fieldSelection, (125, 119, 97)) <= 4, "gold: \(Self.gold.fieldSelection)")
     }
 
     /// On a grey or black space the selected row's colour is a faint grey a shade above the dark bar, so text
     /// completed or selected in the field barely showed (c0nfsd, #2115). The subtitle colour stands well clear of it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2115"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2115"))
     func aGreySpacesFieldSelectionStandsOutOnTheDarkBar() {
         for hex in ["#808080", "#3A3A3A", "#000000"] {
             let tones = CommandBarTones(theme: SpaceTheme(colors: [hex], intensity: 1, noise: 0, appearance: "dark"), dark: true)
@@ -68,7 +68,7 @@ struct CommandBarPanelTests {
         return s.alpha * s.rgb.g * 255 + (1 - s.alpha) * bar
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/502"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/502"))
     func theDarkBarTakesOnThePageBehindItLikeArcs() {
         #expect(abs(Self.bar(over: Self.material.black) - 26) <= 2, "over black: \(Self.bar(over: Self.material.black))")
         #expect(abs(Self.bar(over: Self.material.white) - 47) <= 2, "over white: \(Self.bar(over: Self.material.white))")
@@ -80,7 +80,7 @@ struct CommandBarPanelTests {
 
     /// The selected row was fitted over a ≈ 28 panel (CommandBarTonesTests); over Cra's old 45–48 bar the
     /// darkest theme's row came out darker than the bar around it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/502"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/502"))
     func theDarkestThemesSelectedRowIsLighterThanTheBarOverADarkPage() {
         let black = CommandBarTones(theme: SpaceTheme(colors: ["#000000"], intensity: 1, noise: 0, appearance: "dark"), dark: true)
         let bar = Self.bar(over: Self.material.black)
@@ -92,7 +92,7 @@ struct CommandBarPanelTests {
 /// Liquid Glass command bar (Discussion #2011, not in Arc): off by default, only where macOS draws Liquid Glass and
 /// Reduce Transparency is off, and its tint is thinner than the frosted panel's so the glass shows.
 struct CommandBarGlassTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/2011"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/2011"))
     func theBarWearsGlassOnlyWhenAskedAndDrawable() throws {
         var settings = AppSettings()
         #expect(!settings.liquidGlassCommandBar)
@@ -106,7 +106,7 @@ struct CommandBarGlassTests {
         #expect(UsageStats.reportedSettings.contains("liquidGlassCommandBar"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/2011"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/2011"))
     func theGlassTintIsThinnerThanThePanelsInTheSameColour() {
         for dark in [true, false] {
             let panel = CommandBarTones.panel(dark: dark), glass = CommandBarTones.glassPanel(dark: dark)

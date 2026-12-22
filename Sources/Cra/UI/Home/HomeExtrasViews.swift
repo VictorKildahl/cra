@@ -92,11 +92,11 @@ final class HomeDefaultBar: NSView {
         secondary.onPress = { [weak self] in self?.onSecondary?() }
         primary.onPress = { [weak self] in self?.onPrimary?() }
         close.isBordered = false
-        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close")?
+        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: L10n.tr("Close"))?
             .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
         close.target = self
         close.action = #selector(closePressed)
-        close.setAccessibilityLabel("Close")
+        close.setAccessibilityLabel(L10n.tr("Close"))
         addSubview(close)
         restyle()
     }
@@ -186,10 +186,10 @@ final class HomeNoteLine: NSView {
         link.action = #selector(openPressed)
         addSubview(link)
         close.isBordered = false
-        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close")?.withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
+        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: L10n.tr("Close"))?.withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
         close.target = self
         close.action = #selector(closePressed)
-        close.setAccessibilityLabel("Close")
+        close.setAccessibilityLabel(L10n.tr("Close"))
         addSubview(close)
         restyle()
     }

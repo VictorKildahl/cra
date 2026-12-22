@@ -592,14 +592,6 @@ extension MainWindowController {
             currentBrowser?.setFocused(true)
         }
         switch action {
-        case .copy?:
-            guard let png else { return }
-            PageCommands.copyCapture(png)
-            if let peek { peek.showToast("Screenshot Copied to Clipboard") } else { showToast("Screenshot Copied to Clipboard") }
-        case .save?:
-            if let png { saveCapture(png, over: peek?.window) }
-        case .message?:
-            if let png { sendCaptureViaMessages(png, in: peek) }
         case .newEasel?:
             guard let png, let easel = EaselFiles.create(withPicture: png, source: source) else { return }
             _ = store.createTab(url: easel.url, title: easel.title, select: true, window: windowID)
@@ -610,23 +602,29 @@ extension MainWindowController {
             revealForLittleWindowEasel(from: peek)
         case .retake?:
             capturePage(in: peek)
-        case .edit?, nil:
-            // Edit stays in the capture (its editor); it never ends the mode.
+        case .edit?, .copy?, .save?, .message?, nil:
+            // Edit stays in the capture (its editor); Copy, Save… and Send via iMessage… run in captureAction and leave
+            // the capture up (#2154). None of them ends the mode.
             break
         }
     }
 
-    /// Arc's "Send via iMessage…": Messages' compose sheet with the capture attached.
-    private func sendCaptureViaMessages(_ png: Data, in peek: LittleWindowController? = nil) {
+    /// The capture menu's Copy: the capture on the clipboard (the test copy's own with CRA_TEST_PASTEBOARD).
+    func copyCaptureImage(_ png: Data) { PageCommands.copyCapture(png) }
+
+    /// Arc's "Send via iMessage…": Messages' compose window with the capture attached, over the capture, which stays up
+    /// until that window has gone (`done`, #2154).
+    func sendCaptureViaMessages(_ png: Data, in peek: LittleWindowController? = nil, from window: NSWindow? = nil, done: @escaping () -> Void = {}) {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Cra Captures", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent(PageCommands.captureFileName())
         guard (try? png.write(to: url)) != nil, let service = NSSharingService(named: .composeMessage),
               service.canPerform(withItems: [url]) else {
-            showCaptureToast("Messages Isn't Available", in: peek)
+            showCaptureToast(L10n.tr("Messages Isn't Available"), in: peek)
+            done()
             return
         }
-        service.perform(withItems: [url])
+        CaptureShare.perform(service, items: [url], from: window ?? peek?.window ?? self.window, done: done)
     }
 
     // MARK: Arc parity (docs/arc-parity.md)
@@ -736,9 +734,11 @@ extension MainWindowController {
     }
 
     /// The toast's Save: Arc's "Save Capture Image" panel, in Downloads.
-    private func saveCapture(_ png: Data, over sourceWindow: NSWindow? = nil) {
-        guard let window = sourceWindow ?? window else { return }
-        PageCommands.saveCapture(png, over: window, host: self)
+    /// The capture menu's Save…: the save panel as a sheet on `sourceWindow` (the capture's, which stays up), `done` once
+    /// it has gone (#2154).
+    func saveCapture(_ png: Data, over sourceWindow: NSWindow? = nil, done: @escaping () -> Void = {}) {
+        guard let window = sourceWindow ?? window else { return done() }
+        PageCommands.saveCapture(png, over: window, host: self, done: done)
     }
 
     // MARK: Tab switcher

@@ -69,6 +69,8 @@ built release app with a test profile. Note anything that fails in the release's
   window's rounded corners clipping it; folder, pinned-tab and favorite previews open to its left.
   (The scenario checks where things are; this is how the motion looks.)
 - **#10:** neighbouring tab highlights keep a 5 pt gap.
+- **Library ▸ Spaces controls:** hover a card header and its buttons, then the +. Check that the
+  header stays highlighted between controls and the disc fills inward and pulses just once.
 - **#11:** the Library glyph is centred in its hover square.
 - **#39:** the header chevron is about 12.5 pt and points right when the pinned tabs are
   collapsed.
@@ -101,6 +103,12 @@ built release app with a test profile. Note anything that fails in the release's
   `cra://debug?windowState` adds `pageCorners=` and `windowCorners=` (top-left, top-right, bottom-left, bottom-right)
   there. `WindowCornersTests` pins the decision; no Mac here runs macOS 27 or has those screen corners, so ask the
   reporter (cryptoAlgorithm) to check it.
+- **#2275 (macOS 27, PROLED MacBook Pro only):** the same window in the bottom-left corner with the sidebar hidden and
+  a dark space: bring the floating sidebar out. Its bottom-left corner rounds with the window's, concentric with it,
+  its outline runs round it unbroken, and no smaller corner, grey blur or shadow shows under it; the other three keep
+  Arc's 12 pt. With it hidden the page card's shadow follows the card's rounder corner too. The
+  `floating-sidebar-window-corners` scenario stands macOS 27's corners in (`cra://debug?windowCorners=`); the real
+  screen corner needs the reporter (cryptoAlgorithm).
 - **#533 (macOS 27 only):** Cra alone on a second display playing a YouTube video with sound; click
   another app on the first display: the video keeps playing in its tab. Cover Cra's window with
   another app, or minimise it: the video goes to Picture in Picture. macOS 26 never called the window
@@ -110,9 +118,14 @@ built release app with a test profile. Note anything that fails in the release's
   with no strip of page colour above it. macOS 26 places the panels right without the fix, so
   FloatingSidebarTests (AppKit's own constraint) and `floating-sidebar-shadow` stand in; ask the reporter.
 - **#1672 (macOS 27 only):** two Cra windows with a see-through theme over a busy wallpaper, one key: under each the
-  shadow is a soft dark fade, as under the other apps' windows, never a light box with hard edges. On 27 the window keeps
-  the system's shadow (WindowShadow.drawsShadow); the `window-shadow-macos27` scenario checks which shadow it picks with
-  the macOS 27 way forced, this is how it looks. Ask the reporter.
+  shadow is a soft dark fade, as under the other apps' windows, never a light box with hard edges. On 27.0 to 27.2 the
+  window keeps the system's shadow (WindowShadow.drawsShadow); the `window-shadow-macos27` scenario checks which shadow it
+  picks with the macOS 27 way forced, this is how it looks. Ask the reporter.
+- **#2266 (macOS 27.3 and later):** the same two windows: from 27.3 Cra draws the shadow itself again, so it must still
+  be the soft dark fade, also under a maximized window (no see-through band under its bottom edge, #1688), and an idle,
+  visible see-through window must leave the GPU near where it is with the window hidden (Activity Monitor ▸ Window ▸ GPU
+  History, or `ioreg -r -d 1 -c IOAccelerator`'s "Device Utilization %"). `window-shadow-macos27-3` checks which shadow it
+  picks; no Mac here runs 27.3, so ask zhanglolo or aerialascent.
 - **#1693 (macOS 26 and 27):** a Cra window with a see-through theme and another app's window, then Mission Control: hovered,
   the blue outline hugs the Cra window as it does the other one, and no separate shadow thumbnail shows. Then drag the
   window (the shadow moves with it, no trail), swipe to another desktop and back (the shadow goes and comes with the
@@ -308,8 +321,9 @@ built release app with a test profile. Note anything that fails in the release's
   windows.
 - **#194:** in Google Docs, ⇧⌘C copies the URL instead of opening Word count; DevTools still
   gets ⇧⌘C.
-- **#192:** in a page's rich text field, ⇧⌘V pastes plain text and Edit ▸ Paste and Match Style
-  is enabled.
+- **#192:** in a page's rich text field, ⇧⌘V pastes plain text. (That Edit ▸ Paste and Match Style is enabled
+  there, also after an installed site's window has opened (#2333): `paste-match-style-delegate`, and
+  `paste-match-style-web-app` from the real menu.)
 - **#33:** hover the player stack: check the volume slider, the Picture in Picture button, and
   the light card in a light space.
 - **#382:** rest the pointer where ⌘T's third row will appear and press ⌘T without touching the
@@ -332,6 +346,8 @@ built release app with a test profile. Note anything that fails in the release's
   browser window shows even for a moment, and a pinch now resizes it, again and again. The other app's windows stay
   in front of Cra's browser window. Do it once from another app's full-screen Space too (#206): you stay on that Space.
   (`pip-pinch-background` checks the click's decision in a test copy, which never comes forward.)
+- **#2326:** with Dark websites on, Gmail in a light theme and in a picture theme is drawn dark, and YouTube's own
+  dark theme keeps its look with no flash as it loads (the fixture stands in for Gmail, which needs an account).
 - **#1061:** play a YouTube video aloud, then switch away and back quickly a dozen times (about 1.5 s on the other tab,
   sometimes right after switching to another video). Every return puts the video back in the page, never "Playing in
   picture-in-picture" over a black player; if one ever sticks, `document.exitPictureInPicture()` in DevTools settles at
@@ -544,6 +560,11 @@ built release app with a test profile. Note anything that fails in the release's
   comes back as it was when the first tab returns. A second tab opens its own panel. MetaMask's
   panel stays on every tab. extension-side-panel-tab-switch covers this with a stand-in
   extension; only the real one shows what Claude in Chrome sets up.
+- **#2350:** in a foreground window, open an extension side panel whose page calls `textarea.focus()`
+  on load using its keyboard shortcut: the caret blinks inside the field (`document.hasFocus()` is
+  true), typing lands in it without clicking, pressing the shortcut again closes the panel, and
+  focus returns to the web page. `extension-side-panel-focus` pins responder handoff and typing in
+  the background copy, where `NSApp.isActive` is false and `document.hasFocus()` stays false.
 
 ### Profiles, privacy, media and the engine
 
@@ -759,6 +780,17 @@ built release app with a test profile. Note anything that fails in the release's
 - **#1241, a page's location:** on a TestFlight build on a real iPhone, open a store finder or weather site that asks
   for the location: iOS asks for Cra, then the page gets the position. `LocationTests` checks it on the simulator's
   simulated location.
+- **#2245, a Wallet pass from a page:** on a TestFlight build on a real iPhone, tap an airline's or a ticket site's
+  "Add to Apple Wallet": the Add Pass sheet comes up on its own, as in Safari, and Add puts the pass in Wallet. The same
+  link in a tab in the background, or finishing while Cra is in the background, only announces it; a tap on that toast
+  brings up the sheet. Only Apple's certificate
+  chain signs a pass Wallet takes, so the UI test's pass (`testAWalletPassIsKnownByItsTypeAndAnUnsignedOneIsStillKept`)
+  is unsigned and only checks the naming and the toast; `MobileDownloads.arrival` holds the decision.
+- **#2282, a bundle of Wallet passes from a page:** on a TestFlight build on a real iPhone, check in for a booking with
+  two passengers or two legs and tap "Add all to Apple Wallet" (a `.pkpasses` bundle): one Add Passes sheet comes up
+  with every pass, as in Safari, and Add puts them all in Wallet. A tap on the bundle in Settings ▸ Downloads brings up
+  the same sheet. The UI test's passes (`testABundleOfWalletPassesFromThePageGoesToOneAddPassesSheet`) are unsigned,
+  so `-CraFakeWallet` stands an alert in for Wallet's sheet there; `WalletPassBundle` and `MobileDownloads.arrival` hold the decision.
 - **#939, pinch on a page that forbids zooming:** on a TestFlight build on an iPhone with iOS 17 or 18, open a page
   whose viewport says `maximum-scale=1, user-scalable=no` (ads.vk.com was the report's) and pinch out, then turn to
   landscape and pinch in: the page zooms both ways, as in Safari. iOS 27's WebKit zooms such pages anyway, so
@@ -936,7 +968,6 @@ issue when a change touches that code anyway.
 | #47 | Move `SpaceListView.revealActiveRow` (scroll the least that shows the row) |
 | #139 | Move `navigatedAway` (pinned, URL differs from the saved one) out of `SpaceListView` |
 | #3 #21 #86 #195 | Default bindings (⇧⌘J, ⌃⌘1–9, ⇧⌘T, ⌥⌘N) live in `App/KeyBindings.swift`, a known exception |
-| #192 | A `validate=pasteAsPlainText` hook logging whether the item is enabled while a page has focus |
 | #21 | An `undoKey` hook logging whether ⌘Z undoes typing or reopens a tab |
 | #49 | `SuggestionEngine` (at most five rows, never the current tab), a known exception |
 | #171 | `themeShown` also logs the window's appearance and effective appearance (menus and sheets follow it) |

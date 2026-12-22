@@ -270,12 +270,14 @@ enum SiteIconLoaderTests {
         expect(cache.cachedCount == 2, "byte budget evicts oldest entries: count=\(cache.cachedCount)")
         expect(cache.cachedBytes <= oneIconBytes * 2 + 1024, "cachedBytes stays within budget: \(cache.cachedBytes)")
         expect(cache.image(forKey: "byte-9.example") != nil, "newest entry stays resident")
+        _ = cache.storedImage("byte-8.example")
 
         let trimChanges = NSMutableArray()
         withObservationTracking { _ = cache.images } onChange: { trimChanges.add(1) }
         cache.trimForMemoryPressure(keep: 1)
         expect(trimChanges.count == 0, "trimForMemoryPressure must not trigger sidebar rebuilds: \(trimChanges.count)")
         expect(cache.cachedCount == 1, "trimForMemoryPressure trims to keep: \(cache.cachedCount)")
+        expect(cache.images["byte-8.example"] != nil, "trimming keeps the most recently read icon")
 
         // Evicted key reloads from disk cleanly.
         expect(cache.storedImage("byte-0.example") != nil, "trimmed key reloads from disk")

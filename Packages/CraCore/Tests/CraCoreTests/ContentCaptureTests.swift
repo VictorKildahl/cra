@@ -89,7 +89,7 @@ struct ContentCaptureTests {
         #expect(chosen.tag == "DIV")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/451"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/451"))
     func optionPicksTheTitleLineItself() throws {
         let stack = try #require(ContentCapture.pickerStack(from: Self.youTubeTitle))
         let chosen = try #require(ContentCapture.choose(in: stack, deeper: true))
@@ -106,7 +106,7 @@ struct ContentCaptureTests {
         #expect(ContentCapture.choose(in: stack, deeper: true)?.tag == "IMG")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/451"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/451"))
     func optionSkipsSpecksAndThePageButNotShadowRoots() throws {
         let stack = try #require(ContentCapture.pickerStack(from: ["view": ["w": 1000.0, "h": 700.0], "stack": [
             Self.el("SPAN", 10, 10, 40, 6, shadow: true),      // a hairline: too thin to capture
@@ -199,7 +199,7 @@ struct ContentCaptureTests {
         #expect(js.contains("'IMG'"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/835"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/835"))
     func littleWindowCapturePicksNormalHostWindow() {
         let incognito = ContentCapture.HostWindow(id: UUID(), isStandalone: true)
         let firstNormal = ContentCapture.HostWindow(id: UUID(), isStandalone: false)

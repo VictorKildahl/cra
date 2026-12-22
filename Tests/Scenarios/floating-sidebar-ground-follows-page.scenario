@@ -1,0 +1,30 @@
+# promise: #2276
+# The floating sidebar drawn in the browser window (#1927, the default since 20 Dec 2026) takes its tint from the page
+# behind it, as Arc's does. Its calibrated ground (a one-colour space, a dark gradient on macOS Dark) captured what is
+# behind the browser window, the desktop, so the sidebar took the wallpaper's colour (ikoshura's red wallpaper over a blue
+# page). It now captures the page under it: the colour follows the page, reddish over red (442725 here) and bluish over
+# blue (252843). Failed without the fix: capture=behind, 3C3B3B over both, this Mac's desktop.
+requires layer-backdrop the ground is a CABackdropLayer capture; the material path has none
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Grey","emoji":"🌙","theme":{"colors":["#1A1A1A","#1A1A1A"],"intensity":1,"noise":0,"appearance":"dark","accent":"#1A1A1A","solid":true,"key":["#1A1A1A"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-27T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Dusk","emoji":"🌙","theme":{"colors":["#666789","#7F6589"],"intensity":0.8,"noise":0,"appearance":"dark","accent":"#666789","vibrant":true,"key":["#666789","#7F6589"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-27T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?reduceTransparency=off
+cra://debug?systemAppearance=dark
+cra://open?url=${PAGE}?bg=ff0000
+expect-log GET \S*\?bg=ff0000
+wait 2
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 2
+cra://debug?floatingSidebarCapture=red
+expect-log floating sidebar capture red: capture=within drawn=1$
+cra://debug?floatingSidebarColour=red
+expect-log floating sidebar colour red: [4-9A-F][0-9A-F][0-3][0-9A-F][0-3][0-9A-F] ground=blur 35 active=1$
+cra://open?url=${PAGE}?bg=0000ff
+expect-log GET \S*\?bg=0000ff
+wait 2
+cra://debug?floatingSidebarColour=blue
+expect-log floating sidebar colour blue: [0-3][0-9A-F][0-3][0-9A-F][4-9A-F][0-9A-F] ground=blur 35 active=1$
+cra://debug?floatingSidebar=0
+wait 1

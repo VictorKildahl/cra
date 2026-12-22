@@ -183,13 +183,13 @@ final class LittleToolbarView: NSView {
         profileChip.isHidden = profile == nil
         profileChip.name = profile ?? ""
         profileChip.hovered = hover == .profile
-        let openTitle = SpaceMenuTitle.named(space.title, prefix: "Open in ")
-        let text = NSMutableAttributedString(string: "Open in ", attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium),
+        let openTitle = SpaceMenuTitle.named(space.title, prefix: L10n.tr("Open in "))
+        let text = NSMutableAttributedString(string: L10n.tr("Open in "), attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium),
                                                                              .foregroundColor: NSColor(tones.label)])
         text.append(NSAttributedString(string: openTitle.displayedName, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .bold),
                                                                          .foregroundColor: NSColor(tones.spaceName)]))
         openLabel.attributedStringValue = text
-        openButton.toolTip = "Open this page in \(space.title) as a tab (⌘O)"
+        openButton.toolTip = L10n.tr("Open this page in \(space.title) as a tab (⌘O)")
         openPart.layer?.backgroundColor = hover == .open ? NSColor(tones.buttonHover).cgColor : nil
         chevronPart.layer?.backgroundColor = hover == .chevron ? NSColor(tones.buttonHover).cgColor : nil
         chevron.image = SidebarSymbols.image(popupOpen ? "chevron.up" : "chevron.down", size: 10, weight: .bold)
@@ -500,7 +500,7 @@ final class LittleSpacesPopup: NSView, NSTextFieldDelegate {
         field.focusRingType = .none
         field.font = .systemFont(ofSize: 13)
         field.textColor = tones.light ? NSColor(tones.menuTitle) : NSColor.white.withAlphaComponent(0.9)
-        field.placeholderAttributedString = NSAttributedString(string: "Search Spaces...", attributes: [
+        field.placeholderAttributedString = NSAttributedString(string: L10n.tr("Search Spaces..."), attributes: [
             .font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor(tones.menuPlaceholder)])
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
@@ -524,7 +524,7 @@ final class LittleSpacesPopup: NSView, NSTextFieldDelegate {
         scroll.verticalScrollElasticity = .allowed
         scroll.documentView = listView
         addSubview(scroll)
-        empty.stringValue = "No results"
+        empty.stringValue = L10n.tr("No results")
         empty.alignment = .center
         empty.textColor = NSColor(tones.menuGlyph)
         addSubview(empty)

@@ -13,19 +13,18 @@ enum ArcProfileRebuilder {
     /// Asks, moves the spaces and restarts; says so when there is nothing to do or Arc can't be read.
     static func run(store: SidebarStore, relaunch: @escaping () -> Void) {
         guard let plan = try? ArcImporter.plan() else {
-            alert("Cra couldn't read Arc's spaces.", "Arc's sidebar file is missing or in a format this version doesn't know.")
+            alert(L10n.tr("Cra couldn't read Arc's spaces."), L10n.tr("Arc's sidebar file is missing or in a format this version doesn't know."))
             return
         }
         let moves = store.arcProfileMoves(plan)
         guard !moves.isEmpty else {
-            alert("No spaces to move", "Every space named like one of your Arc spaces is already on the right profile, or Arc has it on its Default profile.")
+            alert(L10n.tr("No spaces to move"), L10n.tr("Every space named like one of your Arc spaces is already on the right profile, or Arc has it on its Default profile."))
             return
         }
-        let message = moves.map { "\($0.spaceTitle) → \($0.profileName)" }.joined(separator: "\n") + "\n\n"
-            + "Cra brings over the sign-ins, passwords and extensions these Arc profiles have, so the spaces work as they did in Arc. "
-            + "Sign-ins and passwords you added in Cra since the import stay with Default. macOS asks for your password to unlock Arc's data, then Cra restarts."
-        let a = AppDialog(title: "Move \(moves.count == 1 ? "this space" : "these spaces") to \(moves.count == 1 ? "its" : "their") Arc profile\(moves.count == 1 ? "" : "s")?",
-                          message: message, actions: [DialogAction("Move and Restart"), .cancel])
+        let list = moves.map { "\($0.spaceTitle) → \($0.profileName)" }.joined(separator: "\n")
+        let message = L10n.tr("\(list)\n\nCra brings over the sign-ins, passwords and extensions these Arc profiles have, so the spaces work as they did in Arc. Sign-ins and passwords you added in Cra since the import stay with Default. macOS asks for your password to unlock Arc's data, then Cra restarts.")
+        let a = AppDialog(title: moves.count == 1 ? L10n.tr("Move this space to its Arc profile?") : L10n.tr("Move these spaces to their Arc profiles?"),
+                          message: message, actions: [DialogAction(L10n.tr("Move and Restart")), .cancel])
         guard a.runModal() == .alertFirstButtonReturn else { return }
 
         let folders = Set(moves.map(\.folder))
@@ -41,16 +40,16 @@ enum ArcProfileRebuilder {
                 case .success(let c): credentials = c
                 case .failure(let error):
                     CraLog.note("rebuild from Arc: sign-ins not read: \(error.localizedDescription)")
-                    let b = AppDialog(title: "Move the spaces without their sign-ins?",
-                                      message: "\(error.localizedDescription) The spaces would start signed out of every site. Cancel changes nothing.",
-                                      actions: [DialogAction("Move Without Sign-ins"), .cancel])
+                    let b = AppDialog(title: L10n.tr("Move the spaces without their sign-ins?"),
+                                      message: L10n.tr("\(error.localizedDescription) The spaces would start signed out of every site. Cancel changes nothing."),
+                                      actions: [DialogAction(L10n.tr("Move Without Sign-ins")), .cancel])
                     guard b.runModal() == .alertFirstButtonReturn else { return }
                 }
             }
             let map = store.applyArcProfileMoves(moves)
             CraLog.note("rebuild from Arc: moved \(moves.count) space(s), \(credentials.cookies.count) cookies, \(credentials.logins.count) passwords")
             if !credentials.isEmpty, !(await Task.detached(priority: .userInitiated) { CredentialImport.stage(credentials, profiles: map) }.value) {
-                alert("Cra couldn't save Arc's sign-ins.", "The spaces moved, but they start signed out.")
+                alert(L10n.tr("Cra couldn't save Arc's sign-ins."), L10n.tr("The spaces moved, but they start signed out."))
             }
             scopeExtensions(map, store: store)
             seedPins(map)

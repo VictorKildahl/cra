@@ -4,6 +4,7 @@ import Foundation
 /// of the search with chips. Archived Tabs: "How was the tab closed?" Auto-Closed / Manually Closed,
 /// "Where was the tab?" Little Arc and each space. Downloads: "Profiles". Chips in one group widen
 /// the match within it (either picked passes); groups narrow each other; nothing picked shows all.
+/// "How was the tab closed?" is one choice in Arc: a reason picked takes the other's place (#2320).
 public struct ArchiveFilter: Equatable, Sendable {
     public enum Closed: Hashable, Sendable { case auto, manual }
     public enum Place: Hashable, Sendable { case littleWindow, space(UUID) }
@@ -13,6 +14,15 @@ public struct ArchiveFilter: Equatable, Sendable {
     public init() {}
 
     public var isEmpty: Bool { closed.isEmpty && places.isEmpty }
+
+    /// A click on a "How was the tab closed?" chip: Arc's replace each other, leaving "Where was the tab?" as it was
+    /// (giladgd's Arc recording, #2320); the picked one clicked again lets go of it.
+    public mutating func pick(_ how: Closed) { closed = closed == [how] ? [] : [how] }
+
+    /// A click on a "Where was the tab?" chip: on or off beside the others.
+    public mutating func toggle(_ place: Place) {
+        if places.contains(place) { places.remove(place) } else { places.insert(place) }
+    }
 
     public func shows(_ e: ArchivedItem) -> Bool {
         if !closed.isEmpty {

@@ -231,6 +231,8 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     /// a custom color as its Display P3 hex. Saved only when set, so a Cra that predates it reads the folder as a plain
     /// one; none inherits the nearest group around it that has one, or is neutral (`GroupColor.drawn`).
     public var groupColor: GroupColor? = nil
+    /// A tab's row tint is independent of the card around it.
+    public var tabColor: GroupColor? = nil
     /// The icon picked in a group's Change Icon… on Open folders on cards (`GroupIcon`): a favicon cache
     /// key, as a tab's `customIconKey` is. Saved only when set, so a Cra that predates it reads the folder as a plain one.
     public var groupIconKey: String? = nil
@@ -259,7 +261,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, parentID, title, children, isUnread, createdAt, data, folderIcon, folderSymbol, folderSystemSymbol, folderEmoji,
-             folderIconReplaces, liveFolder, pluginFolder, tabGroup, linkGroup, linkGroupSource, groupColor, groupIconKey,
+             folderIconReplaces, liveFolder, pluginFolder, tabGroup, linkGroup, linkGroupSource, groupColor, tabColor, groupIconKey,
              groupShowsFolder
     }
 
@@ -284,6 +286,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         linkGroupSource = try c.decodeIfPresent(UUID.self, forKey: .linkGroupSource)
         // A color a newer Cra adds loads as none, not as a sidebar.json that can't be read.
         groupColor = try c.decodeIfPresent(String.self, forKey: .groupColor).flatMap(GroupColor.init(rawValue:))
+        tabColor = try c.decodeIfPresent(String.self, forKey: .tabColor).flatMap(GroupColor.init(rawValue:))
         groupIconKey = try c.decodeIfPresent(String.self, forKey: .groupIconKey)
         groupShowsFolder = try c.decodeIfPresent(Bool.self, forKey: .groupShowsFolder)
     }
@@ -310,6 +313,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         try c.encodeIfPresent(linkGroup, forKey: .linkGroup)
         try c.encodeIfPresent(linkGroupSource, forKey: .linkGroupSource)
         try c.encodeIfPresent(groupColor, forKey: .groupColor)
+        try c.encodeIfPresent(tabColor, forKey: .tabColor)
         try c.encodeIfPresent(groupIconKey, forKey: .groupIconKey)
         try c.encodeIfPresent(groupShowsFolder == true ? true : nil, forKey: .groupShowsFolder)
     }
@@ -340,14 +344,14 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     public var displayTitle: String {
         if let t = title, !t.isEmpty { return t }
         if let tab {
-            if isEmptyTab { return "New Tab" }
+            if isEmptyTab { return L10n.tr("New Tab") }
             if let errorPageTitle, !errorPageTitle.isEmpty { return errorPageTitle }
             if !tab.savedTitle.isEmpty { return tab.savedTitle }
             if let host = URL(string: tab.url)?.host { return host }
             return tab.url
         }
-        if isSplit { return "Split View" }
-        return "Untitled"
+        if isSplit { return L10n.tr("Split View") }
+        return L10n.tr("Untitled")
     }
 
     /// A title the tab's page set. The engine's error page's (ErrorPageTitle) only shows in the row, as in Arc: the
@@ -514,7 +518,7 @@ public struct SidebarDocument: Codable, Equatable {
         let fav = SidebarItem.container(.favorites(spaceID: spaceID))
         let pinned = SidebarItem.container(.pinned(spaceID: spaceID))
         let today = SidebarItem.container(.today(spaceID: spaceID))
-        let space = Space(id: spaceID, title: "Personal", emoji: "🌱", theme: SpaceTheme.firstSpace, favoritesContainerID: fav.id,
+        let space = Space(id: spaceID, title: L10n.tr("Personal"), emoji: "🌱", theme: SpaceTheme.firstSpace, favoritesContainerID: fav.id,
                           pinnedContainerID: pinned.id, todayContainerID: today.id, createdAt: Date())
         return SidebarDocument(spaceOrder: [spaceID], spaces: [space], items: [fav, pinned, today])
     }
@@ -803,6 +807,10 @@ public struct AppSettings: Codable, Equatable {
     /// Cra's own, not in Arc (GitHub #971, after Dia), off by default: an open folder and its rows sit on a rounded
     /// card, Dia's tab group card (`SidebarFolderCards`).
     public var folderCards: Bool = false
+    /// Turning off row colors hides the palette and tints without discarding saved choices.
+    public var tabColors: Bool = false
+    /// GitHub #2180: manually name Today headers without Tidy Tabs or Apple Intelligence, off by default.
+    public var manualTabHeaders: Bool = false
     /// Settings ▸ Tabs ▸ "Site icons on folders", on by default, read only on Open folders on cards (Discord, Ady, 9 Dec
     /// 2026): a folder shows its first tab's site icon there, as in Dia (`GroupIcon`). Off, every folder keeps Arc's
     /// folder glyph, and only an icon picked for it in Change Icon…, or the emoji Max adds, shows instead.
@@ -1034,6 +1042,8 @@ public struct AppSettings: Codable, Equatable {
     public var followSidebarOrderOnClose: Bool = false
     /// Below keeps the original order for people who already turned the switch on.
     public var sidebarCloseDirection: CloseSuccessor.Direction = .below
+    /// New-tab links and command bar entries switch to the same address in this space and sign-in context.
+    public var reuseExistingTabs: Bool = false
     /// GitHub #601, not in Arc: ⇧⌘T reopens the tab closed last in the window's space and stays
     /// there (`ReopenClosedTab.next(isInCurrentSpace:)`). Off is Arc's, which switches to the space
     /// the tab closed last was in.
@@ -1580,6 +1590,8 @@ extension AppSettings {
         optionShiftClickOpensTabInGroup = try c.decodeIfPresent(Bool.self, forKey: .optionShiftClickOpensTabInGroup) ?? false
         linksStayInPinnedFolders = try c.decodeIfPresent(Bool.self, forKey: .linksStayInPinnedFolders) ?? false
         folderCards = try c.decodeIfPresent(Bool.self, forKey: .folderCards) ?? false
+        tabColors = try c.decodeIfPresent(Bool.self, forKey: .tabColors) ?? false
+        manualTabHeaders = try c.decodeIfPresent(Bool.self, forKey: .manualTabHeaders) ?? false
         moreFolderIcons = try c.decodeIfPresent(Bool.self, forKey: .moreFolderIcons) ?? false
         siteIconsOnFolders = try c.decodeIfPresent(Bool.self, forKey: .siteIconsOnFolders) ?? true
         // A color this Cra can't read, such as one a newer Cra adds, is left out, not a settings.json that can't be read.
@@ -1648,6 +1660,7 @@ extension AppSettings {
         followSidebarOrderOnClose = try c.decodeIfPresent(Bool.self, forKey: .followSidebarOrderOnClose) ?? false
         sidebarCloseDirection = (try? c.decode(CloseSuccessor.Direction.self, forKey: .sidebarCloseDirection)) ?? .below
         reopenClosedTabCurrentSpaceOnly = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabCurrentSpaceOnly) ?? false
+        reuseExistingTabs = try c.decodeIfPresent(Bool.self, forKey: .reuseExistingTabs) ?? false
         commandBarRecentRows = (try? c.decodeIfPresent(Int.self, forKey: .commandBarRecentRows)) ?? CommandBarRowWindow.visibleRows
         commandBarRows = (try? c.decodeIfPresent(Int.self, forKey: .commandBarRows)) ?? CommandBarRowWindow.maxSuggestions
         reopenClosedTabKeepsSelection = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabKeepsSelection) ?? false
@@ -1867,9 +1880,9 @@ public enum WebsiteAppearance: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .automatic: "Automatic"
-        case .light: "Light"
-        case .dark: "Dark"
+        case .automatic: L10n.tr("Automatic")
+        case .light: L10n.tr("Light")
+        case .dark: L10n.tr("Dark")
         }
     }
     /// What Chromium's colour mode takes: 0 the system's, 1 light, 2 dark.

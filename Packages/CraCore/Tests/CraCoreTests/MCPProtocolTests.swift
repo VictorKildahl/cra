@@ -193,8 +193,9 @@ struct MCPProtocolTests {
         #expect(consoleProps["sinceId"]?["minimum"] as? Int == 0)
         #expect(consoleProps["sinceId"]?["maximum"] as? Int == 1_000_000_000)
         #expect(MCPProtocol.validate(name: "page_network", arguments: ["tabId": "id"]))
-        #expect(MCPProtocol.validate(name: "page_network", arguments: ["tabId": "id", "writesOnly": true, "failedOnly": true, "clear": false, "resourceTypes": ["fetch", "XHR"]]))
+        #expect(MCPProtocol.validate(name: "page_network", arguments: ["tabId": "id", "writesOnly": true, "failedOnly": true, "clear": false, "resourceTypes": ["fetch", "XHR"], "urlFilter": "/api/users"]))
         #expect(MCPProtocol.validate(name: "page_network", arguments: ["tabId": "id", "failedOnly": false]))
+        #expect(MCPProtocol.validate(name: "page_network", arguments: ["tabId": "id", "urlFilter": String(repeating: "a", count: MCPNetworkLog.maxURLFilterBytes)]))
         #expect(MCPProtocol.validate(name: "page_network", arguments: ["tabId": "id", "id": 1]))
         #expect(MCPProtocol.validate(name: "page_network", arguments: ["tabId": "id", "id": 1_000_000_000, "body": true]))
         #expect(MCPProtocol.validate(name: "page_network", arguments: ["tabId": "id", "id": 42, "body": false]))
@@ -207,12 +208,20 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "body": "true"]) == "body must be true or false.")
         #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "failedOnly": "true"]) == "failedOnly must be true or false.")
         #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "failedOnly": 1]) == "failedOnly must be true or false.")
-        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "id": 1, "writesOnly": true]) == "id doesn't go with writesOnly, failedOnly, clear or resourceTypes.")
-        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "id": 1, "writesOnly": false]) == "id doesn't go with writesOnly, failedOnly, clear or resourceTypes.")
-        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "id": 1, "failedOnly": true]) == "id doesn't go with writesOnly, failedOnly, clear or resourceTypes.")
-        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "id": 1, "failedOnly": false]) == "id doesn't go with writesOnly, failedOnly, clear or resourceTypes.")
-        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "id": 1, "clear": true]) == "id doesn't go with writesOnly, failedOnly, clear or resourceTypes.")
-        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "id": 1, "resourceTypes": ["XHR"]]) == "id doesn't go with writesOnly, failedOnly, clear or resourceTypes.")
+        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "urlFilter": ""]) == "urlFilter must not be empty.")
+        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "urlFilter": "   \t\n"]) == "urlFilter must not be empty.")
+        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "urlFilter": String(repeating: "a", count: MCPNetworkLog.maxURLFilterBytes + 1)]) == "urlFilter must be at most 512 bytes.")
+        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "urlFilter": String(repeating: "é", count: 257)]) == "urlFilter must be at most 512 bytes.")
+        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "urlFilter": 123]) == "urlFilter must be a string.")
+        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "urlFilter": true]) == "urlFilter must be a string.")
+        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "urlFilter": ["/api"]]) == "urlFilter must be a string.")
+        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "id": 1, "writesOnly": true]) == "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter.")
+        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "id": 1, "writesOnly": false]) == "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter.")
+        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "id": 1, "failedOnly": true]) == "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter.")
+        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "id": 1, "failedOnly": false]) == "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter.")
+        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "id": 1, "clear": true]) == "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter.")
+        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "id": 1, "resourceTypes": ["XHR"]]) == "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter.")
+        #expect(MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "id": 1, "urlFilter": "/api"]) == "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter.")
         for badTypes: Any in [[], ["   "], [""], [String(repeating: "a", count: 33)], Array(repeating: "XHR", count: 21), [42], "XHR"] {
             let msg = MCPProtocol.problem(name: "page_network", arguments: ["tabId": "id", "resourceTypes": badTypes])
             #expect(msg == "resourceTypes must be 1–20 non-empty resource type names.")
@@ -220,10 +229,15 @@ struct MCPProtocolTests {
         let networkTool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_network" })
         let networkSchema = try #require(networkTool["inputSchema"] as? [String: Any])
         let networkProps = try #require(networkSchema["properties"] as? [String: [String: Any]])
-        #expect(Set(networkProps.keys) == ["tabId", "writesOnly", "failedOnly", "resourceTypes", "clear", "id", "body"])
+        #expect(Set(networkProps.keys) == ["tabId", "writesOnly", "failedOnly", "resourceTypes", "urlFilter", "clear", "id", "body"])
         #expect(networkProps["failedOnly"]?["type"] as? String == "boolean")
         #expect((networkProps["failedOnly"]?["description"] as? String)?.isEmpty == false)
         #expect((networkTool["description"] as? String)?.contains("failedOnly") == true)
+        #expect(networkProps["urlFilter"]?["type"] as? String == "string")
+        #expect(networkProps["urlFilter"]?["maxLength"] as? Int == MCPProtocol.networkURLFilterLimit)
+        #expect(MCPProtocol.networkURLFilterLimit == MCPNetworkLog.maxURLFilterBytes)
+        #expect((networkProps["urlFilter"]?["description"] as? String)?.isEmpty == false)
+        #expect((networkTool["description"] as? String)?.contains("urlFilter") == true)
         #expect(networkProps["id"]?["type"] as? String == "integer")
         #expect(networkProps["id"]?["minimum"] as? Int == 1)
         #expect(networkProps["id"]?["maximum"] as? Int == 1_000_000_000)
@@ -287,7 +301,7 @@ struct MCPProtocolTests {
         #expect(annotations["readOnlyHint"] == true && annotations["destructiveHint"] == false)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/459")) func fullServerReplySaysWhy() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/459")) func fullServerReplySaysWhy() throws {
         let reply = MCPProtocol.fullReply(to: Data(#"{"jsonrpc":"2.0","id":"init-1","method":"initialize","params":{}}"#.utf8))
         let object = try #require(try JSONSerialization.jsonObject(with: reply) as? [String: Any])
         #expect(object["id"] as? String == "init-1")
@@ -801,7 +815,7 @@ struct MCPProtocolTests {
         #expect(snapshotQueryDesc.contains("name") && snapshotQueryDesc.contains("role"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2133")) func foldersCanBeRenamedAndDeleted() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2133")) func foldersCanBeRenamedAndDeleted() throws {
         let names = Set(MCPProtocol.tools.compactMap { $0["name"] as? String })
         #expect(names.isSuperset(of: ["folder_create", "folder_rename", "folder_delete"]))
         #expect(!MCPProtocol.readTools.contains("folder_rename") && !MCPProtocol.readTools.contains("folder_delete"))

@@ -3,7 +3,7 @@ import Testing
 
 /// Chromium's pages read and type as cra://, as Arc's do as arc:// (GitHub #944).
 struct ChromePageAddressTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func chromiumPagesShowAsCra() {
         #expect(ChromePageAddress.display("chrome://settings/searchEngines") == "cra://settings/searchEngines")
         #expect(ChromePageAddress.display("chrome://extensions") == "cra://extensions")
@@ -12,7 +12,7 @@ struct ChromePageAddressTests {
         #expect(ChromePageAddress.display("https://example.com/chrome://x") == "https://example.com/chrome://x")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func typedCraOpensTheChromiumPage() {
         #expect(TypedURL.looksLikeURL("cra://settings"))
         #expect(TypedURL.fromInput("cra://settings") == "chrome://settings")
@@ -24,7 +24,7 @@ struct ChromePageAddressTests {
         #expect(TypedURL.pinnedDestination("cra://downloads") == "chrome://downloads")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func chromeTypedFindsWhatShowsAsCra() {
         #expect(ChromePageAddress.query("chrome://sett") == "cra://sett")
         #expect(ChromePageAddress.query("cra://sett") == "cra://sett")
@@ -32,7 +32,7 @@ struct ChromePageAddressTests {
     }
 
     /// Arc's own name for these pages opens them too, typed or from a history row Arc's import brought (#1768).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1768"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1768"))
     func arcAddressesOpenTheChromiumPage() {
         #expect(TypedURL.fromInput("arc://settings/appearance") == "chrome://settings/appearance")
         #expect(TypedURL.fromInput("ARC://extensions") == "chrome://extensions")

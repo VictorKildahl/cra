@@ -82,13 +82,23 @@ public enum UpdatePrewarm {
             .max { $0.modified < $1.modified }
     }
 
-    /// The helper programs to run after the main one, as paths inside the app bundle, from the names
-    /// in its Contents/Frameworks folder: every "<name> Helper….app", as Contents/MacOS/<its name>.
-    public static func helperExecutables(frameworkEntries: [String]) -> [String] {
-        frameworkEntries
+    /// Where the helper apps are inside the app bundle: in Cra Framework, as Chrome keeps them.
+    public static let helpersFolder = "Contents/Frameworks/Cra Framework.framework/Versions/Current/Helpers"
+
+    /// What a helper is run with: Chrome prints its version and exits, once macOS has let the helper load Cra
+    /// Framework. Without it a helper started on its own would start a browser. One macOS refuses the framework
+    /// dies before that, so its run doesn't end warm.
+    public static let helperArguments = ["--version"]
+
+    /// The helper programs to run after the main one, as paths inside the app bundle, from the names in
+    /// `helpersFolder`: every "<name> Helper….app", as Contents/MacOS/<its name>. They were looked for in
+    /// Contents/Frameworks, where CEF had them, so on Chrome's framework none ran and a refusal only the helpers
+    /// met was installed with the update (crash-update-relaunch-library-denied, 1.0.1).
+    public static func helperExecutables(helpersEntries: [String]) -> [String] {
+        helpersEntries
             .filter { $0.hasSuffix(".app") && $0.contains("Helper") }
             .sorted()
-            .map { "Contents/Frameworks/\($0)/Contents/MacOS/\(String($0.dropLast(4)))" }
+            .map { "\(helpersFolder)/\($0)/Contents/MacOS/\(String($0.dropLast(4)))" }
     }
 
     /// Whether a waiting update should run again now.

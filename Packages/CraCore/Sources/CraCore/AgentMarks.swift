@@ -22,10 +22,10 @@ extension MCPAgentPresence {
 
         public var title: String {
             switch self {
-            case .none: "Face only"
-            case .glow: "Glow around the row"
-            case .tint: "Tinted row"
-            case .spaceFace: "Face on the space"
+            case .none: L10n.tr("Face only")
+            case .glow: L10n.tr("Glow around the row")
+            case .tint: L10n.tr("Tinted row")
+            case .spaceFace: L10n.tr("Face on the space")
             }
         }
 
@@ -145,12 +145,12 @@ extension MCPAgentPresence {
         let names = Array(Set(agents.filter { !$0.isEmpty })).sorted()
         let who: String
         switch names.count {
-        case 0: who = "An agent is"
-        case 1: who = "\(names[0]) is"
-        case 2: who = "\(names[0]) and \(names[1]) are"
+        case 0: who = L10n.tr("An agent is")
+        case 1: who = L10n.tr("\(names[0]) is")
+        case 2: who = L10n.tr("\(names[0]) and \(names[1]) are")
         default: who = names.dropLast().joined(separator: ", ") + " and \(names.last!) are"
         }
         let place = space.isEmpty ? "" : " in \(space)"
-        return "\(who) working in \(tabs) tab\(tabs == 1 ? "" : "s")\(place)"
+        return L10n.tr("\(who) working in \(tabs) tab\(tabs == 1 ? "" : "s")\(place)")
     }
 }

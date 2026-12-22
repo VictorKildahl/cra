@@ -1,0 +1,80 @@
+# promise: #2181
+# A JavaScript Quick Action receives arguments and this window's page URL, without a function wrapper.
+arg --host-resolver-rules=MAP * ~NOTFOUND
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"searchSuggestions":true}
+seed quick-actions.json {"work":"https://example.test/team"}
+seed quick-action-scripts.json {"dev":"if (args.length !== 1 || !currentURL?.startsWith('https://example.test/')) { return null; } return 'https://example.test/' + args[0];","immediate":"return 'https://example.test/immediate';","broken":"throw new Error('test');","loop":"while (true) {}","decline":"return null;"}
+wait 2
+cra://debug?commandBarHold=1
+cra://open?url=https://example.test/start
+wait 1
+cra://commandbar?query=dev%20new
+until-log cra://debug?commandBarRows=custom Cra command bar rows custom: .*selected=0 other:https://example\.test/new
+cra://debug?commandBarAnswer=developer
+expect-log command bar answer for dev new: none waiting
+cra://debug?commandBarReturn=new
+wait 1
+cra://debug?selectedTab=new
+expect-log selected tab new: https://example\.test/new
+cra://debug?browserWindows=new
+expect-log Cra browser windows new: .*https://example\.test/start.*https://example\.test/new
+
+# Address editing replaces the current tab rather than creating another one.
+cra://debug?key=l,37,1048576
+cra://debug?key=d,2,0
+cra://debug?key=e,14,0
+cra://debug?key=v,9,0
+cra://debug?key=%20,49,0
+cra://debug?key=e,14,0
+cra://debug?key=d,2,0
+cra://debug?key=i,34,0
+cra://debug?key=t,17,0
+cra://debug?key=e,14,0
+cra://debug?key=d,2,0
+until-log cra://debug?commandBarRows=edit Cra command bar rows edit: .*other:https://example\.test/edited
+cra://debug?commandBarReturn=edit
+wait 1
+cra://debug?selectedTab=edit
+expect-log selected tab edit: https://example\.test/edited
+cra://debug?browserWindows=edit
+reject-log Cra browser windows edit: .*https://example\.test/new
+
+# Return before the worker replies waits for the matching alias's URL.
+pace 0
+cra://commandbar?query=immediate
+cra://debug?commandBarReturn=immediate
+pace 0.2
+until-log cra://debug?selectedTab=immediate selected tab immediate: https://example\.test/immediate
+
+# An old worker may not replace the results after the query changes.
+pace 0
+cra://commandbar?query=loop
+cra://commandbar?query=ordinary%20query
+pace 0.2
+wait 1
+cra://debug?commandBarRows=cancelled
+expect-log Cra command bar rows cancelled: .*selected=0 other:\S+q=ordinary(%20|\+)query
+
+# Rejected or failed snippets use the original query. Unknown aliases never run a script.
+cra://commandbar?query=broken%20original
+wait 1
+cra://debug?commandBarRows=broken
+expect-log Cra command bar rows broken: .*selected=0 other:\S+q=broken(%20|\+)original
+cra://commandbar?query=decline%20original
+wait 1
+cra://debug?commandBarRows=decline
+expect-log Cra command bar rows decline: .*selected=0 other:\S+q=decline(%20|\+)original
+cra://commandbar?query=loop%20original
+wait 1
+cra://debug?commandBarRows=timeout
+expect-log Cra command bar rows timeout: .*selected=0 other:\S+q=loop(%20|\+)original
+cra://commandbar?query=ordinary%20query
+wait 1
+cra://debug?commandBarRows=fallback
+expect-log Cra command bar rows fallback: .*selected=0 other:\S+q=ordinary(%20|\+)query
+cra://dismiss
+cra://action/quickActions
+wait 1
+cra://debug?settingsTitle=commands
+expect-log settings title commands: Design
+reject-log fault:

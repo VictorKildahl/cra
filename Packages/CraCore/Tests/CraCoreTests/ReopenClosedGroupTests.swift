@@ -20,7 +20,7 @@ struct ReopenClosedGroupTests {
     /// tab its links came from, its links in order and whether it was open. One ⇧⌘T builds it again in its place with
     /// every link still in the Archive. Down to one link it does not come back and that link takes its place, as the group
     /// goes at one tab. With its space gone, at the top of the Today it goes back to; while it is back already, not at all.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1104"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1104"))
     func aCommandClickGroupComesBackInItsPlaceWithItsTabs() {
         var today = SidebarItem.container(.today(spaceID: space)), pinned = SidebarItem.container(.pinned(spaceID: space))
         let source = tab(pinned.id)
@@ -75,7 +75,7 @@ struct ReopenClosedGroupTests {
     /// A Tidy Tabs group's ✕ (Arc's "Close tab group"): it comes back as one, still a Tidy Tabs group, closed as it was on
     /// cards, in its place in Today. With one tab left in the Archive it still comes back, as a Tidy Tabs group of one
     /// stays.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1104"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1104"))
     func aTidyTabsGroupComesBackAsOne() {
         var today = SidebarItem.container(.today(spaceID: space))
         let pinned = SidebarItem.container(.pinned(spaceID: space))

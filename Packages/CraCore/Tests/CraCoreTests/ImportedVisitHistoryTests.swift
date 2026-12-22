@@ -11,7 +11,7 @@ struct ImportedVisitHistoryTests {
         ImportedTypedHistory.Row(url: url, title: title, typedCount: typed, visitCount: visits, lastVisit: date ?? day)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1761"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1761"))
     func aPageOnlyVisitedComesOverWithoutATypedCount() {
         let rows = [row("https://news.example/story/1761", visits: 14, title: "The story")]
         let entries = ImportedVisitHistory.merging(rows, into: [:], profile: nil)
@@ -21,7 +21,7 @@ struct ImportedVisitHistoryTests {
         #expect(entries.first?.profiles == ["default"])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1761"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1761"))
     func typedCompletionStillLeadsOnlyToTypedAddresses() {
         // A video watched 40 times, never typed, and the homepage typed twice: ⌘T still completes "youtube" to the homepage.
         let typed = ImportedTypedHistory.merging([row("https://www.youtube.com/", typed: 2, visits: 3)], into: [:], profile: nil)
@@ -35,7 +35,7 @@ struct ImportedVisitHistoryTests {
         #expect(TypedCompletion.lead(for: "youtube", pages: pages)?.completion == "youtube.com")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1761"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1761"))
     func onlyWebPagesAndTheLastVisitedComeOver() {
         var rows = [row("chrome://settings/", visits: 9), row("file:///Users/x/a.html", visits: 9), row("https://never.example/", visits: 0)]
         rows += (0..<(ImportedVisitHistory.limit + 10)).map { i in
@@ -48,7 +48,7 @@ struct ImportedVisitHistoryTests {
         #expect(entries.first?.url == "https://site.example/\(ImportedVisitHistory.limit + 9)", "the last visited first")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1761"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1761"))
     func importingTwiceChangesNothingAndCraKeepsItsOwnCounts() {
         let rows = [row("https://news.example/", visits: 4, title: "News")]
         let first = ImportedVisitHistory.merging(rows, into: [:], profile: nil)
@@ -60,7 +60,7 @@ struct ImportedVisitHistoryTests {
                 "visited more and later in Cra: the import changes nothing")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1761"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1761"))
     func aBareHostAndItsSlashAddUp() {
         let rows = [row("https://example.com", visits: 2, at: day), row("https://example.com/", visits: 3, title: "Bare", at: day.addingTimeInterval(60))]
         let entries = ImportedVisitHistory.merging(rows, into: [:], profile: nil)

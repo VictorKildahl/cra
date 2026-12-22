@@ -67,7 +67,7 @@ public enum LinkPreview {
         case .newWindow: " in a new window"
         case .newTab: inFront ? " in a new tab and focus it" : " in a new tab"
         }
-        return Text(lead: "Open ", emphasis: fullAddress(status), trail: trail)
+        return Text(lead: L10n.tr("Open "), emphasis: fullAddress(status), trail: trail)
     }
 
     /// The whole address a held key names: as the page gave it, but a site's root without the slash Chromium adds

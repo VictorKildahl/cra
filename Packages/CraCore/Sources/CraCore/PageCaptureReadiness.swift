@@ -51,9 +51,9 @@ public enum PageCaptureReadiness: Sendable {
 
     public static func message(for rejection: Rejection) -> String {
         switch rejection {
-        case .notCreated: "The page is not ready."
-        case .closed: "The page is closed."
-        case .uncommitted: "The page has no committed document to capture."
+        case .notCreated: L10n.tr("The page is not ready.")
+        case .closed: L10n.tr("The page is closed.")
+        case .uncommitted: L10n.tr("The page has no committed document to capture.")
         }
     }
 }

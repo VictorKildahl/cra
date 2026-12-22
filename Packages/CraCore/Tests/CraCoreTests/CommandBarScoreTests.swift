@@ -9,7 +9,7 @@ struct CommandBarScoreTests {
 
     /// GitHub #617: scoring 5,000 tabs on Swift strings took about 16 ms a keystroke. The byte path gives
     /// the String path's score for every query and text, checked here on 20,000 random pairs.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/617"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/617"))
     func bytesScoreAsStringsDo() {
         var rng = SplitMix(seed: 617)
         let alphabet = Array("abcdefghij klmnop-./:_0123456789".utf8)
@@ -34,7 +34,7 @@ struct CommandBarScoreTests {
     /// milliseconds a keystroke. `unicodeScore` skips the rows the NFC bytes rule out and must give `stringScore`'s
     /// answer for every query and text: accents precomposed and not, combining marks with no precomposed form, joined
     /// emoji, "\r\n", a space with a mark on it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/974"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/974"))
     func unicodeScoresAsStringsDo() {
         var rng = SplitMix(seed: 1)
         let pieces = ["a", "e", "o", "i", "q", " ", "-", "/", ".", "è", "é", "e\u{301}", "q\u{303}", "à", "ò", "ü", "ß", "ı", "\u{301}",

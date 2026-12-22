@@ -44,8 +44,8 @@ public enum PermissionPrompt {
         var wants = devices.isEmpty ? [] : ["use your \(list(devices))"]
         wants += requests.filter { kinds & $0.kind != 0 }.map(\.wants)
         if kinds & 16 != 0, !wants.isEmpty { wants.append("use another browser permission") }
-        return wants.isEmpty ? "\(origin) is asking for a browser permission"
-                             : "\(origin) wants to \(list(wants))"
+        return wants.isEmpty ? L10n.tr("\(origin) is asking for a browser permission")
+                             : L10n.tr("\(origin) wants to \(list(wants))")
     }
 
     /// Arc 1.174's question in the popover that hangs from the address field's site controls (#943): "Allow
@@ -60,7 +60,7 @@ public enum PermissionPrompt {
         wants += requests.filter { kinds & $0.kind != 0 }.map(\.wants)
         if kinds & 16 != 0, !wants.isEmpty { wants.append("use another browser permission") }
         let site = host(origin)
-        return wants.isEmpty ? "Allow \(site) to use a browser permission?" : "Allow \(site) to \(list(wants))?"
+        return wants.isEmpty ? L10n.tr("Allow \(site) to use a browser permission?") : L10n.tr("Allow \(site) to \(list(wants))?")
     }
 
     /// The site as the popover names it: the origin's host, with its port when it has one.

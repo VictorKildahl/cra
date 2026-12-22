@@ -95,7 +95,42 @@ enum SidebarSymbols {
         IoniconSpaceGlyph.image(forSymbol: name, pointSize: size) ?? image(name, size: size, weight: weight)
     }
 
+    /// The developer bar’s portrait capture button: a flower over a transparency grid.
+    static let portraitCapture = "cra.portraitCapture"
+    private static func portraitCaptureImage(size: CGFloat) -> NSImage? {
+        guard let flower = image("camera.macro", size: size, weight: .semibold) else { return nil }
+        let result = NSImage(size: NSSize(width: 17, height: 13), flipped: false) { rect in
+            NSColor.black.set()
+            let frame = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 1.75, yRadius: 1.75)
+            frame.lineWidth = 1
+            frame.stroke()
+
+            let grid = rect.insetBy(dx: 1.8, dy: 1.8)
+            let tile = NSSize(width: grid.width / 7, height: grid.height / 5)
+            NSColor.black.withAlphaComponent(0.4).setFill()
+            for row in 0..<5 {
+                for column in 0..<7 where (row + column).isMultiple(of: 2) {
+                    NSRect(x: grid.minX + CGFloat(column) * tile.width, y: grid.minY + CGFloat(row) * tile.height,
+                           width: tile.width, height: tile.height).fill()
+                }
+            }
+
+            // Knock the grid out around the SF Symbol, following its petals and leaves.
+            let box = NSRect(x: 4, y: 2.75, width: 9, height: 8.5)
+            for i in 0..<8 {
+                let angle = CGFloat(i) * .pi / 4
+                flower.draw(in: box.offsetBy(dx: 0.6 * cos(angle), dy: 0.6 * sin(angle)),
+                            from: .zero, operation: .destinationOut, fraction: 1)
+            }
+            flower.draw(in: box)
+            return true
+        }
+        result.isTemplate = true
+        return result
+    }
+
     static func image(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
+        if name == portraitCapture { return portraitCaptureImage(size: size) }
         if name == ignoreCacheReload { return ignoreCacheReloadImage(size: size, weight: weight) }
         if name == siteControls { return siteControlsImage(size: size) }
         if name == siteControlsBoosted { return siteControlsImage(size: size, boosted: true) }
@@ -148,7 +183,7 @@ enum SidebarSymbols {
             return true
         }
         out.isTemplate = true
-        out.accessibilityDescription = "Refresh (Ignore Cache)"
+        out.accessibilityDescription = L10n.tr("Refresh (Ignore Cache)")
         return out
     }
 
@@ -406,6 +441,7 @@ final class SidebarGlyphButton: NSView {
     var enabled = true { didSet { if enabled != oldValue { refresh() } } }
     /// Drawn in this colour instead of the sidebar's glyph tone.
     var tint: NSColor? { didSet { if tint != oldValue { refresh() } } }
+    var hoverTint: NSColor? { didSet { if hoverTint != oldValue { refresh() } } }
     /// A tab row's speaker: drawn in the row glyph tone (SidebarTones.rowGlyph), as the row's ✕ is (#1790).
     var rowGlyph = false { didSet { if rowGlyph != oldValue { refresh() } } }
     /// Keeps the hover fill while what it opened is open (the player's volume drawer).
@@ -625,7 +661,7 @@ final class SidebarGlyphButton: NSView {
             tint = enabled ? colors.glyph : colors.textTertiary.withAlphaComponent(colors.textTertiary.alphaComponent * 0.55)
         }
         // Held, the glyph turns nearly opaque, as Arc's does (#1750).
-        let resting = self.tint ?? tint
+        let resting = (hovering ? hoverTint : nil) ?? self.tint ?? tint
         let ink = pressFill.pressed
             ? resting.withAlphaComponent(SidebarButtonPress.glyphOpacity(resting: resting.alphaComponent, pressed: true)) : resting
         if animateInk {
@@ -1976,6 +2012,7 @@ struct TabRowModel: Equatable {
     var pinned: Bool
     var title: String
     var customTitle: Bool
+    var tabColor: GroupColor?
     var renameText: String
     var subtitle: String?
     var icon: NSImage?
@@ -2280,6 +2317,15 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
 
     override func baseFill() -> NSColor {
         guard let m = model else { return .clear }
+        if let color = m.tabColor {
+            let tint = NSColor(displayP3: color.swatch(dark: colors.isDark))
+            if m.highlighted {
+                return colors.selectedFill.blended(withFraction: 0.3, of: tint) ?? colors.selectedFill
+            }
+            // A picked tab (⌘/⇧-click) shows the pick, as an uncoloured one does, so the picks stay readable.
+            if m.picked { return colors.pickedFill }
+            return tint.withAlphaComponent(isHovered && !canReset ? 0.32 : 0.2)
+        }
         if m.highlighted { return colors.selectedFill }
         if m.picked { return colors.pickedFill }
         // A tab that can go back fills only the hovered region (regionLayer), as Arc does.
@@ -2512,7 +2558,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// Arc's hover subtitle (HoverSubtitleState.reset, ⌘: resetAndSeparate) stands in for the
     /// line under the title while the pointer is on the icon.
     private var shownSubtitle: String? {
-        overIcon ? (separating ? "Separate From Pinned Tab" : "Back to Pinned URL") : fittingSubtitle
+        overIcon ? (separating ? L10n.tr("Separate From Pinned Tab") : L10n.tr("Back to Pinned URL")) : fittingSubtitle
     }
 
     /// The row's own line under its title, while the row has room for both inside its fill (#1174).
@@ -2561,7 +2607,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         dot.wantsLayer = true
         dot.layer?.cornerRadius = d / 2
         dot.layer?.backgroundColor = NSColor.systemRed.cgColor
-        _ = ArcTooltipAnchorView.attach(to: dot, help: "This tab is using your camera or microphone")
+        _ = ArcTooltipAnchorView.attach(to: dot, help: L10n.tr("This tab is using your camera or microphone"))
         addSubview(dot)
         return dot
     }()
@@ -2601,7 +2647,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// wide, 8 pt before the title, in the glyph tone); clicking it mutes or unmutes the tab
     /// (31 Oct 2026, issue #28).
     private lazy var soundButton = SidebarGlyphButton(symbol: Self.soundSymbol, size: Self.closeSize, iconSize: 13,
-                                                     help: "Mute Tab", colors: colors, hoverFade: .tabRowButton) { [weak self] in
+                                                     help: L10n.tr("Mute Tab"), colors: colors, hoverFade: .tabRowButton) { [weak self] in
         guard let self, let m = self.model, let list = self.list else { return }
         list.store.setMuted(m.id, !m.muted)
         list.actions.performAction("muteTab:\(m.id)")
@@ -2701,7 +2747,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             soundButton.colors = colors
             soundButton.rowGlyph = true
             soundButton.setSymbol(m.muted ? "speaker.slash" : Self.soundSymbol, iconSize: 13,
-                                  help: m.muted ? "Unmute Tab" : "Mute Tab")
+                                  help: m.muted ? L10n.tr("Unmute Tab") : L10n.tr("Mute Tab"))
         }
         soundButton.isHidden = !sound
         if sound != showsSound { showsSound = sound; needsLayout = true }
@@ -2841,7 +2887,9 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             // The sidebar sliding out at the edge is a panel that becomes key only when a click needs
             // it, and a click on a row doesn't: the field showed selected while keys went to the page (#424).
             w.makeKey()
-            w.makeFirstResponder(f)
+            // A rename the person started takes the keys from an overlay drawn in the window (the command bar filling
+            // a split's empty pane), as a click in the field would.
+            w.makeFirstResponderTakingKeys(f)
             self?.themeRenameEditor(f)
         }
     }
@@ -3190,7 +3238,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
             guard let list else { return }
             if removes { list.actions.closeGroup(id, true) } else { list.closeTabGroup(id) }
         }
-        close.setCloseMark(minus: false, help: "Close tab group")
+        close.setCloseMark(minus: false, help: L10n.tr("Close tab group"))
         return close
     }
 
@@ -3200,7 +3248,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         let close = SidebarGlyphButton(symbol: "minus", size: 24, iconSize: 13, help: "", colors: colors) { [weak list] in
             list?.closeTabsInSight(of: id)
         }
-        close.setCloseMark(minus: true, help: "Close This Folder")
+        close.setCloseMark(minus: true, help: L10n.tr("Close This Folder"))
         return close
     }
 
@@ -3264,7 +3312,9 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
             // The sidebar sliding out at the edge is a panel that becomes key only when a click needs
             // it, and a click on a row doesn't: the field showed selected while keys went to the page (#424).
             w.makeKey()
-            w.makeFirstResponder(f)
+            // A rename the person started takes the keys from an overlay drawn in the window (the command bar filling
+            // a split's empty pane), as a click in the field would.
+            w.makeFirstResponderTakingKeys(f)
             self?.themeRenameEditor(f)
         }
     }
@@ -3424,7 +3474,7 @@ struct SplitRowModel: Equatable {
     /// Arc's customInfo layout for a renamed split, or one with an icon: the pane count (or the
     /// icon) and the name, "N Tabs" when it has none, one row.
     var named: Bool { title != nil || editing || icon != nil }
-    var shownTitle: String { title ?? "\(cells.count) Tabs" }
+    var shownTitle: String { title ?? L10n.plural("%lld Tabs", cells.count) }
 }
 
 /// Arc's split cell (SplitViewCellView): the panes side by side, hairlines between them, each
@@ -3669,7 +3719,9 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
             // The sidebar sliding out at the edge is a panel that becomes key only when a click needs
             // it, and a click on a row doesn't: the field showed selected while keys went to the page (#424).
             w.makeKey()
-            w.makeFirstResponder(f)
+            // A rename the person started takes the keys from an overlay drawn in the window (the command bar filling
+            // a split's empty pane), as a click in the field would.
+            w.makeFirstResponderTakingKeys(f)
             self?.themeRenameEditor(f)
         }
     }
@@ -4189,7 +4241,7 @@ final class NewTabRowView: SidebarRowView {
         // Arc's plus, fitted pixel by pixel at 1x and 2x.
         plus.image = Self.plusImage
         plus.imageScaling = .scaleNone
-        label.stringValue = "New Tab"
+        label.stringValue = L10n.tr("New Tab")
         preview.lineBreakMode = .byTruncatingTail
         preview.isHidden = true
         addSubview(plus)
@@ -4197,7 +4249,7 @@ final class NewTabRowView: SidebarRowView {
         addSubview(preview)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel("New Tab")
+        setAccessibilityLabel(L10n.tr("New Tab"))
         refreshColors()
     }
 
@@ -4294,17 +4346,23 @@ final class NewTabRowView: SidebarRowView {
         pasteCheck?.cancel()
         guard isHovered, flags.intersection([.command, .shift, .option, .control]) == .command else { return show(nil) }
         pasteCheck = Task { [weak self] in
-            let found = await ClipboardPaste.peek()
+            let found = await ClipboardPaste.peek { [weak self] text in self?.opensAsAddress(text) ?? false }
             guard !Task.isCancelled else { return }
             self?.show(found)
         }
+    }
+
+    /// As a click opens it (SidebarActions.openTyped), in this space's profile.
+    private func opensAsAddress(_ text: String) -> Bool {
+        guard let list else { return false }
+        return list.store.isAddress(text, profile: list.store.profileID(space: list.spaceID))
     }
 
     private func show(_ p: ClipboardPaste?) {
         guard p != paste else { return }
         paste = p
         plus.image = p == nil ? Self.plusImage : Self.clipboardImage
-        label.stringValue = p?.title ?? "New Tab"
+        label.stringValue = p?.title ?? L10n.tr("New Tab")
         preview.stringValue = p?.text?.replacingOccurrences(of: "\n", with: " ") ?? ""
         preview.isHidden = preview.stringValue.isEmpty
         setAccessibilityLabel(label.stringValue)
@@ -4345,18 +4403,18 @@ struct ClipboardPaste: Equatable {
     /// The text itself where it can be read without macOS's paste alert, else nil.
     let text: String?
 
-    var title: String { isAddress ? "Paste and Go" : "Paste and Search" }
+    var title: String { isAddress ? L10n.tr("Paste and Go") : L10n.tr("Paste and Search") }
 
     /// What the clipboard holds. Since macOS 15.4 reading it unasked raises an alert unless the user
     /// allowed Cra always; asking what kind of text it is never does.
-    @MainActor static func peek() async -> ClipboardPaste? {
+    @MainActor static func peek(isAddress: (String) -> Bool) async -> ClipboardPaste? {
         let board = NSPasteboard.general
         guard board.types?.contains(.string) == true else { return nil }
         if #available(macOS 15.4, *), board.accessBehavior != .alwaysAllow {
             guard let found = try? await board.detectedPatterns(for: [\.probableWebURL, \.probableWebSearch]), !found.isEmpty else { return nil }
             return ClipboardPaste(isAddress: found.contains(\.probableWebURL), text: nil)
         }
-        return read().map { ClipboardPaste(isAddress: TypedURL.looksLikeURL($0), text: $0) }
+        return read().map { ClipboardPaste(isAddress: isAddress($0), text: $0) }
     }
 
     /// The clipboard's text on one line, nil when it holds none.
@@ -4566,7 +4624,7 @@ final class DividerRowView: SidebarRowView {
             self.colors = colors
             super.init(frame: .zero)
             wantsLayer = true
-            label.stringValue = "Clear"
+            label.stringValue = L10n.tr("Clear")
             label.sizeToFit()
             addSubview(label)
             frame.size = fittingSize
@@ -4581,7 +4639,7 @@ final class DividerRowView: SidebarRowView {
         func readKeys() {
             guard let tip else { return }
             let keys = KeyBindingRegistry.shared.action("clearToday")?.primary?.display
-            (tip.text, tip.keys) = ArcTooltipLabel.split("Clear Today tabs" + (keys.map { " (\($0))" } ?? ""))
+            (tip.text, tip.keys) = ArcTooltipLabel.split(L10n.tr("Clear Today tabs") + (keys.map { " (\($0))" } ?? ""))
         }
 
         /// A press a test posted (`TestGesture.posted`) is taken, as on the rows: with the floating sidebar drawn in the
@@ -4794,7 +4852,7 @@ final class TidyButton: NSView {
         self.action = action
         super.init(frame: .zero)
         wantsLayer = true
-        label.stringValue = "Tidy"
+        label.stringValue = L10n.tr("Tidy")
         label.sizeToFit()
         addSubview(label)
         broomMask.contents = BroomGlyph.image
@@ -4806,8 +4864,8 @@ final class TidyButton: NSView {
         frame.size = fittingSize
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel("Tidy")
-        _ = ArcTooltipAnchorView.attach(to: self, help: "Organize Today Tabs")
+        setAccessibilityLabel(L10n.tr("Tidy"))
+        _ = ArcTooltipAnchorView.attach(to: self, help: L10n.tr("Organize Today Tabs"))
         tint()
     }
 
@@ -5084,7 +5142,7 @@ final class GroupHeaderRowView: SidebarRowView {
             let close = SidebarGlyphButton(symbol: "xmark", size: 26, iconSize: 13, help: "", colors: colors) { [weak list] in
                 list?.closeTabGroup(id)
             }
-            close.setCloseMark(minus: false, help: "Close tab group")
+            close.setCloseMark(minus: false, help: L10n.tr("Close tab group"))
             buttons = (header.createFolder ? [folder] : []) + (header.close ? [close] : [])
             buttons.forEach(addSubview)
             needsLayout = true
@@ -5360,7 +5418,7 @@ final class PinPlaceholderRowView: SidebarRowView {
         layer?.addSublayer(border)
         icon.image = SidebarSymbols.image("pin", size: 11, weight: .semibold)
         icon.imageScaling = .scaleNone
-        label.stringValue = "Drop to Pin"
+        label.stringValue = L10n.tr("Drop to Pin")
         addSubview(icon)
         addSubview(label)
     }

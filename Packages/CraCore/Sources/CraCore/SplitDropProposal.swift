@@ -189,13 +189,13 @@ public enum SplitDropProposal {
     /// "Replace Tab" on a pane it takes the place of.
     public static func label(for target: Target, panes: Int, orientation: SplitOrientation) -> String {
         switch target {
-        case .replace: return "Replace Tab"
+        case .replace: return L10n.tr("Replace Tab")
         case .stack(let s):
-            return orientation == .horizontal ? (s.after ? "Add Bottom Split" : "Add Top Split") : (s.after ? "Add Right Split" : "Add Left Split")
+            return orientation == .horizontal ? (s.after ? L10n.tr("Add Bottom Split") : L10n.tr("Add Top Split")) : (s.after ? L10n.tr("Add Right Split") : L10n.tr("Add Left Split"))
         case .insert(let i):
             let first = i.index <= 0, last = i.index >= panes
-            if i.orientation == .horizontal { return first ? "Add Left Split" : last ? "Add Right Split" : "Add Split Here" }
-            return first ? "Add Top Split" : last ? "Add Bottom Split" : "Add Split Here"
+            if i.orientation == .horizontal { return first ? L10n.tr("Add Left Split") : last ? L10n.tr("Add Right Split") : L10n.tr("Add Split Here") }
+            return first ? L10n.tr("Add Top Split") : last ? L10n.tr("Add Bottom Split") : L10n.tr("Add Split Here")
         }
     }
 

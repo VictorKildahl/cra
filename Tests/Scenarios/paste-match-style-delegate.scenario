@@ -1,0 +1,27 @@
+# promise: #192 #2333
+# Edit ▸ Paste and Match Style stays enabled in a page's rich text editor once an installed site's window has opened
+# (Reddit, u/OrlandoSignal on 1.0.2: greyed out in Google Docs, with Fastmail installed as an app). The row's action,
+# pasteAsPlainText:, is answered by Cra's AppDelegate at the end of the responder chain (a Chromium page only knows
+# pasteAndMatchStyle:, #192), and AppKit reaches it through NSApp's delegate. Chrome's AppController took that delegate
+# the first time an installed site's window opened (#2069), so from then on nothing answered the row and AppKit greyed
+# it, in every page, until Cra quit. The editor is built like Google Docs': a contenteditable inside a same-origin
+# iframe, focused. cra://debug?pasteMatchStyle= walks the browser window's responder chain as AppKit does, so this
+# needs no screen; paste-match-style-web-app reads the real menu with Cra in front.
+pace 0.4
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=${PAGE}?n=editor
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(f=>(document.body.append(f),d=f.contentDocument,e=d.createElement('div'),e.contentEditable='true',e.textContent='Untitled document',d.body.append(e),f.contentWindow.focus(),e.focus(),'editor focused '+(d.activeElement===e)))(document.createElement('iframe'))"}
+expect-log "value":"editor focused true"
+wait 1
+cra://debug?pasteMatchStyle=editor
+expect-log paste match style editor: focus RenderWidgetHostViewCocoa, answered by Cra\.AppDelegate, on$
+
+# An installed site's window opening asks for Chrome's controller (AppShimManager): NSApp's delegate stays Cra's, and
+# the row stays enabled.
+cra://debug?appDelegate=asked&ask=1
+expect-log app delegate asked: Cra\.AppDelegate, after asking: Chrome's controller none
+cra://debug?pasteMatchStyle=asked
+expect-log paste match style asked: focus RenderWidgetHostViewCocoa, answered by Cra\.AppDelegate, on$

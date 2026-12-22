@@ -16,7 +16,7 @@ struct KeywordSpaceTests {
         SiteSearch.spaceMatch(before: before, after: after, typed: typed, keywords: Self.keywords, spaceTriggers: spaceTriggers)?.name
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func spaceAfterAKeywordTypedInFullScopesTheBar() {
         #expect(match("yt", "yt ") == "YouTube")
         #expect(match("YT", "YT ") == "YouTube")
@@ -24,7 +24,7 @@ struct KeywordSpaceTests {
         #expect(match("www.duckduckgo.com", "www.duckduckgo.com ") == "DuckDuckGo")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func spaceDoesNothingElse() {
         // A keyword only started, an inactive one, a space not at the end, a pasted one, or Tab-only picked.
         #expect(match("y", "y ") == nil)
@@ -37,7 +37,7 @@ struct KeywordSpaceTests {
         #expect(match("", " ") == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func theSettingIsOnUntilTabAloneIsPicked() {
         #expect(SiteSearch.spaceTriggersPref == "omnibox.keyword_space_triggering_enabled")
         #expect(SiteSearch.spaceTriggers(prefJSON: nil))
@@ -45,7 +45,7 @@ struct KeywordSpaceTests {
         #expect(!SiteSearch.spaceTriggers(prefJSON: "false"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func aProfileWithoutAChoiceTakesArcsTabOnly() {
         let none = Data(#"{"omnibox":{"prevent_url_elisions":false},"profile":{"name":"Default"}}"#.utf8)
         let chose = Data(#"{"omnibox":{"keyword_space_triggering_enabled":true}}"#.utf8)
@@ -60,7 +60,7 @@ struct KeywordSpaceTests {
         #expect(!SiteSearch.takesArcSpaceDefault(livePrefJSON: "true", preferencesFile: Data("{".utf8)))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2048"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2048"))
     func acceptsSpaceMatchesOnlyExactUsableKeywordsWhenEnabled() {
         let ytSite = SiteSearch(Self.youtube)
         let duckSite = SiteSearch(Self.duck)

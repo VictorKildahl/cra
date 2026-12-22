@@ -12,8 +12,8 @@ enum ContainerLinkOpen {
         guard let app = NSApp.delegate as? AppDelegate, let window = window ?? app.main?.window else { return }
         guard let parsed = ContainerLink.parse(link) else {
             CraLog.note("container link from \(source) refused: no name, or not an http or https page")
-            AppDialog(title: "Cra Can’t Open This Container Link",
-                      message: "It needs a container name and a web page (http or https).").present(over: window) { _ in }
+            AppDialog(title: L10n.tr("Cra Can’t Open This Container Link"),
+                      message: L10n.tr("It needs a container name and a web page (http or https).")).present(over: window) { _ in }
             return
         }
         // One question at a time: another link while one is up gets nothing.
@@ -24,11 +24,11 @@ enum ContainerLinkOpen {
         let store = app.store
         let existing = parsed.existing(in: store.tabContainers)
         let site = URL(string: parsed.url)?.host ?? parsed.url
-        let message = existing.map { "Another app asked to open \(parsed.url) in the “\($0.name)” container, with its sign-ins." }
-            ?? "Another app asked to open \(parsed.url) in a new container named “\(parsed.name)”. Cra makes it for this page."
+        let message = existing.map { L10n.tr("Another app asked to open \(parsed.url) in the “\($0.name)” container, with its sign-ins.") }
+            ?? L10n.tr("Another app asked to open \(parsed.url) in a new container named “\(parsed.name)”. Cra makes it for this page.")
         CraLog.note("container link from \(source) offers \(site) in \(existing == nil ? "new" : "existing") container")
-        AppDialog(title: "Open \(site) in “\(existing?.name ?? parsed.name)”?", message: message,
-                  actions: [DialogAction("Open"), .cancel]).present(over: window) { response in
+        AppDialog(title: L10n.tr("Open \(site) in “\(existing?.name ?? parsed.name)”?"), message: message,
+                  actions: [DialogAction(L10n.tr("Open")), .cancel]).present(over: window) { response in
             guard response == .alertFirstButtonReturn else {
                 CraLog.note("container link: cancelled, \(store.tabContainers.count) containers")
                 return

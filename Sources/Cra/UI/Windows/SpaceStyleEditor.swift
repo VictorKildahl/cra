@@ -60,7 +60,7 @@ struct SpaceStyleEditor: View {
                 .overlay(alignment: .bottomLeading) { HexField(pad: $pad).padding(.leading, 16).padding(.bottom, 20) }
                 .padding(.top, 9)
             HStack(spacing: 0) {
-                pageArrow("chevron.left", to: swatchPage - 1, label: "Move to previous preset page.")
+                pageArrow("chevron.left", to: swatchPage - 1, label: L10n.tr("Move to previous preset page."))
                 // Every page side by side, the row moved to the one shown: Arc slides it there (#2206).
                 HStack(spacing: SpaceColorPresets.swatchGap) {
                     ForEach(SpaceColorPresets.pages.indices, id: \.self) { p in
@@ -78,7 +78,7 @@ struct SpaceStyleEditor: View {
                             }
                             .buttonStyle(ColorPillButtonStyle())
                             // Arc: "Set space color to Catalog color: … ColorPickerBrandN".
-                            .accessibilityLabel("Set space color to \(page.name(i))")
+                            .accessibilityLabel(L10n.tr("Set space color to \(page.name(i))"))
                             // Only the page shown takes a click or is read out.
                             .allowsHitTesting(p == swatchPage)
                             .accessibilityHidden(p != swatchPage)
@@ -89,7 +89,7 @@ struct SpaceStyleEditor: View {
                 // One page wide; the mask reaches a little past it so a hovered swatch's 1.08 scale isn't cut.
                 .frame(width: SpaceColorPresets.pagePitch - SpaceColorPresets.swatchGap, alignment: .leading)
                 .mask(Rectangle().padding(-3))
-                pageArrow("chevron.right", to: swatchPage + 1, label: "Move to next preset page.")
+                pageArrow("chevron.right", to: swatchPage + 1, label: L10n.tr("Move to next preset page."))
             }
             .padding(.top, 16.75)
             // With no colour on the pad Arc disables both, and the colourless theme keeps one tint (#1214).
@@ -141,10 +141,11 @@ struct SpaceStyleEditor: View {
             let controls = SpaceStyleControls.enabled(key: pad.key)
             if controls, let v = note.userInfo?["intensity"] as? Double { pad.intensity = min(max(v, 0), 1) }
             if controls, let v = note.userInfo?["noise"] as? Double { pad.noise = min(max(v, 0), 1) }
-            // …or clicks the dial's centre, which goes on to the next texture (#1293).
+            // …or clicks the dial's centre: the next texture, off after the last, 80 % from off (#1293, #2206).
             if note.userInfo?["texture"] != nil {
-                if controls { pad.texture = pad.texture.next }
-                CraLog.note("theme editor texture: \(pad.texture.rawValue) controls=\(controls ? "on" : "off")")
+                if controls { (pad.noise, pad.texture) = SpaceStyleControls.dialClick(noise: pad.noise, texture: pad.texture) }
+                CraLog.note(String(format: "theme editor texture: %@ controls=%@ noise=%.2f", pad.texture.rawValue,
+                                   controls ? "on" : "off", pad.noise))
             }
             // …or presses a paging arrow, page:1 the next and page:-1 the one before, as a click does (#2206).
             if let d = note.userInfo?["page"] as? Double {
@@ -257,7 +258,7 @@ private struct HexField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField("Hex", text: $text, prompt: Text("#Hex").foregroundStyle(ink.opacity(0.3)))
+        TextField(L10n.tr("Hex"), text: $text, prompt: Text(L10n.tr("#Hex")).foregroundStyle(ink.opacity(0.3)))
             .textFieldStyle(.plain)
             .font(.system(size: 12, weight: .medium, design: .monospaced))
             .foregroundStyle(ink.opacity(focused ? 0.85 : 0.55))
@@ -266,8 +267,8 @@ private struct HexField: View {
             .frame(width: 66, height: 24)
             .padding(.horizontal, 7)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ink.opacity(focused ? 0.12 : 0.06)))
-            .help("Type a hex code and press Return. Two or three codes make a gradient.")
-            .accessibilityLabel("Hex color")
+            .help(L10n.tr("Type a hex code and press Return. Two or three codes make a gradient."))
+            .accessibilityLabel(L10n.tr("Hex color"))
             .onAppear { show(pad.key) }
             .onChange(of: pad.key) { _, key in if !focused { show(key) } }
             .onChange(of: focused) { _, now in if !now { show(pad.key) } }
@@ -335,7 +336,7 @@ private struct ColorPad: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 if pad.key.isEmpty {
-                    Text("Tap to pick a color for this space")
+                    Text(L10n.tr("Tap to pick a color for this space"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(ink.opacity(0.85))
                         .allowsHitTesting(false)
@@ -374,10 +375,10 @@ private struct ColorPad: View {
                     Spacer()
                     HStack(spacing: 16) {
                         // − takes the last colour too: an empty pad is Arc's colourless theme (#300).
-                        padButton("minus", label: "Remove a color", enabled: SpaceColorWheel.canRemove(pad.key.count)) {
+                        padButton("minus", label: L10n.tr("Remove a color"), enabled: SpaceColorWheel.canRemove(pad.key.count)) {
                             pad.key = SpaceColorWheel.removing(from: pad.key, wheel: pad.wheel, held: pad.held)
                         }
-                        padButton("plus", label: "Add a color", enabled: SpaceColorWheel.canAdd(pad.key)) { addColor() }
+                        padButton("plus", label: L10n.tr("Add a color"), enabled: SpaceColorWheel.canAdd(pad.key)) { addColor() }
                     }
                     .padding(.bottom, 20)
                 }
@@ -685,16 +686,16 @@ enum SpaceStyleTick {
 }
 
 /// The grain: a dark disc showing it, a ring of dots lit from twelve o'clock round to a white knob;
-/// turning the knob sets the value, with a tick at each fifth.
+/// turning the knob sets the value in 20 steps, with a tick at each.
 private struct GrainDial: View {
     @Environment(\.editorInk) private var ink
     @Binding var value: Double
-    /// Arc's dial centre: it shows the texture, and a click on it goes on to the next one (#1293).
+    /// Arc's dial centre: it shows the texture, and a click on it goes on to the next one, then off (#1293, #2206).
     @Binding var texture: ThemeOverlay
     /// Off with no colour on the pad, as Arc has it: an empty ring, every dot one light tone, no knob, no turn
     /// (SpaceStyleControls.disabledLook, #1214).
     var enabled = true
-    private let count = 20
+    private let count = SpaceStyleControls.dialSteps
     private let radius: CGFloat = 32
 
     private var off: SpaceStyleControls.DisabledLook { SpaceStyleControls.disabledLook(lightCard: ink == .black) }
@@ -751,16 +752,21 @@ private struct GrainDial: View {
                 guard enabled, !Self.onCentre(g.startLocation, c) else { return }
                 var a = atan2(g.location.y - c.y, g.location.x - c.x) + .pi / 2
                 if a < 0 { a += 2 * .pi }
-                value = a / (2 * .pi)
+                // Arc's 20 fixed steps, the knob on the nearer dot (#2206).
+                let stepped = SpaceStyleControls.dialValue(turn: a / (2 * .pi))
+                if stepped != value { value = stepped }
             }.onEnded { g in
                 guard enabled, Self.onCentre(g.startLocation, c), Self.onCentre(g.location, c) else { return }
-                texture = texture.next
-                SpaceStyleTick.play()
+                // The next texture, no grain after the last, 80 % from none, as Arc's does (#2206). A click that
+                // moves the knob ticks through onChange below; one that only changes the texture ticks here.
+                let before = value
+                (value, texture) = SpaceStyleControls.dialClick(noise: value, texture: texture)
+                if value == before { SpaceStyleTick.play() }
             })
             // Last, as on the slider: before the shape and the drag it let the dial turn (#1214).
             .allowsHitTesting(enabled)
         }
-        // Arc's dial ticks as the grain crosses each fifth.
+        // Arc's dial ticks once at each of its 20 steps (#2206).
         .onChange(of: value) { old, new in
             if SpaceStyleControls.ticks(from: old, to: new, step: SpaceStyleControls.grainStep) { SpaceStyleTick.play() }
         }

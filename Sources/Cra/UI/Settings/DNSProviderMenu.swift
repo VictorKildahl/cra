@@ -9,21 +9,21 @@ struct DNSProviderMenu: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSPopUpButton {
         let button = NSPopUpButton(frame: .zero, pullsDown: false)
-        button.setAccessibilityLabel("DNS over HTTPS")
+        button.setAccessibilityLabel(L10n.tr("DNS over HTTPS"))
         func add(_ title: String, _ value: SecureDNSChoice, _ help: String) {
             button.addItem(withTitle: title)
             button.lastItem?.representedObject = value
             button.lastItem?.toolTip = help
         }
-        add("Use System DNS (Default)", .automatic, "Use your current DNS provider over HTTPS when available.")
-        add("Off", .off, SecureDNS(mode: "off", templates: "").summary)
+        add(L10n.tr("Use System DNS (Default)"), .automatic, L10n.tr("Use your current DNS provider over HTTPS when available."))
+        add(L10n.tr("Off"), .off, SecureDNS(mode: "off", templates: "").summary)
         button.menu?.addItem(.separator())
         for provider in SecureDNSProvider.all {
             add(provider.name, .provider(provider),
                 provider.template)
         }
         button.menu?.addItem(.separator())
-        add("Custom…", .custom, "Enter your provider’s DNS-over-HTTPS URL.")
+        add(L10n.tr("Custom…"), .custom, L10n.tr("Enter your provider’s DNS-over-HTTPS URL."))
         button.target = context.coordinator
         button.action = #selector(Coordinator.selectProvider(_:))
         return button

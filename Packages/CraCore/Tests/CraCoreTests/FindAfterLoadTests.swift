@@ -61,7 +61,7 @@ struct FindAfterLoadTests {
 
     /// Arc's find bar closes when its tab's address changes, an anchor on the same page included, and stays through a
     /// reload (#2149; Arc 1.178.2). Cra's stayed open over the new page.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2149")) func anotherPageClosesTheBarAReloadDoesNot() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2149")) func anotherPageClosesTheBarAReloadDoesNot() {
         let page = "https://example.test/a?q=1"
         #expect(FindAfterLoad.closesBar(leaving: page, for: "https://example.test/b"), "a link to another page")
         #expect(FindAfterLoad.closesBar(leaving: page, for: "https://example.test/a?q=2"), "the same path with another query")

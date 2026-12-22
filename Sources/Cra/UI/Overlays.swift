@@ -327,9 +327,9 @@ final class FindBarView: NSView, NSTextFieldDelegate {
             .font: NSFont.systemFont(ofSize: 10, weight: .medium), .kern: 0.6, .foregroundColor: Self.notFoundColor])
         addSubview(notFound)
         // Arc's ✕ is a 10 pt cross with a semibold stroke (Arc 1.176.1); its ↑ ↓ arrows are drawn (FindBarLayout.Arrow, #1812).
-        for (symbol, label, weight, run) in [("arrow.up", "Previous", NSFont.Weight.medium, { [weak self] in self.map { $0.onFind($0.overlay.findQuery, false) } }),
-                                             ("arrow.down", "Next", .medium, { [weak self] in self.map { $0.onFind($0.overlay.findQuery, true) } }),
-                                             ("xmark", "Close", .semibold, { [weak self] in self?.onClose() })] as [(String, String, NSFont.Weight, () -> Void)] {
+        for (symbol, label, weight, run) in [("arrow.up", L10n.tr("Previous"), NSFont.Weight.medium, { [weak self] in self.map { $0.onFind($0.overlay.findQuery, false) } }),
+                                             ("arrow.down", L10n.tr("Next"), .medium, { [weak self] in self.map { $0.onFind($0.overlay.findQuery, true) } }),
+                                             ("xmark", L10n.tr("Close"), .semibold, { [weak self] in self?.onClose() })] as [(String, String, NSFont.Weight, () -> Void)] {
             let b = FindBarButton(symbol: symbol, label: label, weight: weight, onPress: run)
             if symbol != "xmark" { b.image = Self.arrowImage(up: symbol == "arrow.up") }
             buttons.append(b)

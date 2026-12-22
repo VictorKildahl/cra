@@ -38,9 +38,9 @@ public enum LinkHandlerSites {
 
         /// What the row says under the site's name: "Opens email links", "Asked to open email links".
         public var detail: String {
-            blocked ? "Asked to open \(LinkHandlerSites.kind(of: scheme)), turned down"
-                : isDefault ? "Opens \(LinkHandlerSites.kind(of: scheme))"
-                : "Can open \(LinkHandlerSites.kind(of: scheme))"
+            blocked ? L10n.tr("Asked to open \(LinkHandlerSites.kind(of: scheme)), turned down")
+                : isDefault ? L10n.tr("Opens \(LinkHandlerSites.kind(of: scheme))")
+                : L10n.tr("Can open \(LinkHandlerSites.kind(of: scheme))")
         }
     }
 
@@ -58,10 +58,10 @@ public enum LinkHandlerSites {
         case "irc", "ircs", "im", "xmpp", "matrix": return "chat links"
         case "news", "nntp", "snews": return "newsgroup links"
         case "bitcoin": return "bitcoin links"
-        case "ssh": return "SSH links"
+        case "ssh": return L10n.tr("SSH links")
         default:
-            if s.hasPrefix("web+"), s.count > 4 { return "\(s.dropFirst(4)) links" }
-            return "\(s): links"
+            if s.hasPrefix("web+"), s.count > 4 { return L10n.tr("\(s.dropFirst(4)) links") }
+            return L10n.tr("\(s): links")
         }
     }
 

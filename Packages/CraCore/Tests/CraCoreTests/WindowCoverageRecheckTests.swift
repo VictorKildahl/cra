@@ -6,7 +6,7 @@ import Testing
 struct WindowCoverageRecheckTests {
     /// After losing key the window is looked at again over five seconds: the app that took over may order its window in
     /// front after the first look, and macOS 26 can keep calling Cra's window visible under it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1043"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1043"))
     func aWindowThatLostKeyIsLookedAtAgain() {
         var r = WindowCoverage.Recheck()
         var at: TimeInterval = 0, times: [TimeInterval] = []
@@ -15,7 +15,7 @@ struct WindowCoverageRecheckTests {
         #expect(r.next() == nil, "then it stops asking")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1043"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1043"))
     func theWindowsInFrontDecideNotMacOSsOcclusion() {
         #expect(WindowCoverage.Recheck.leaves(key: false, screenLocked: false, covered: true), "covered by another app: Picture in Picture")
         #expect(!WindowCoverage.Recheck.leaves(key: true, screenLocked: false, covered: true), "key again: the video stays")
@@ -27,7 +27,7 @@ struct WindowCoverageRecheckTests {
     /// and ordered it off screen, and the looks after it lost key called a window that isn't on screen out of sight.
     /// Hiding the app isn't leaving the tab, as the issue asks. A minimised window, also not on screen, still sends its
     /// video away.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1126"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1126"))
     func aHiddenAppLeavesNothing() {
         #expect(!WindowCoverage.Recheck.leaves(key: false, screenLocked: false, appHidden: true, covered: true),
                 "Cra hidden (⌘H): the video stays in its tab")

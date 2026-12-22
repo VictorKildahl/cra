@@ -1,0 +1,3 @@
+#2282  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aBundleOfWalletPassesGoesToWalletAsOne  c1d2f0dde3ab
+#2282  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aBundleThatCantBeReadGivesNoPasses  4e916082daca
+#2282  iOS/CraUITests/BrowserTests.swift::testABundleOfWalletPassesFromThePageGoesToOneAddPassesSheet  52ac5b55e3ec

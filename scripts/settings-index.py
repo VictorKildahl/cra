@@ -44,15 +44,38 @@ FILES = [
 ]
 
 LIT = r'"((?:[^"\\\n]|\\.)*)"'
+# A literal may be wrapped for translation (L10n.tr("…"), Discussion #240): the index keeps the English.
+TR = r"(?:L10n\.tr\(\s*)?"
 # Rows that carry a title (and often a detail) and mark themselves for a search (SettingsSearchTarget).
-ROW = re.compile(r"\bSettings(?:SwitchRow|ToggleRow|PlainRow|FeatureRow|SwitchLine|TileRow)\(\s*" + LIT)
-HEADER = re.compile(r"\bSettingsHeader\(\s*" + LIT)
+ROW = re.compile(r"\bSettings(?:SwitchRow|ToggleRow|PlainRow|FeatureRow|SwitchLine|TileRow)\(\s*" + TR + LIT)
+HEADER = re.compile(r"\bSettingsHeader\(\s*" + TR + LIT)
 # A row with no title of its own to read (a line in a card) names itself for search: .settingsSearchTarget("…").
-TARGET = re.compile(r"\.settingsSearchTarget\(\s*" + LIT)
-LABEL = re.compile(r"\b(?:Button|Toggle|Picker)\(\s*" + LIT)
-DETAIL = re.compile(r"\bdetail:\s*(?:Text\(\s*)?(" + LIT + r"(?:\s*\+\s*" + LIT + r")*)")
+TARGET = re.compile(r"\.settingsSearchTarget\(\s*" + TR + LIT)
+LABEL = re.compile(r"\b(?:Button|Toggle|Picker)\(\s*" + TR + LIT)
+DETAIL = re.compile(r"\bdetail:\s*(?:Text\(\s*)?" + TR + r"(" + LIT + r"(?:\s*\+\s*" + LIT + r")*)")
 # Labels too plain to find anything by.
 PLAIN = {"done", "remove", "remove…", "forget", "cancel", "ok", "add", "edit", "clear", "close", "delete", "reset", "save"}
+# Words a row is also found by, though Settings doesn't show them (SettingsEntry.keywords), by the row's title.
+# "Dia" is on each row that brings Dia's look or behavior, itself or in one of its choices, and on each that works only
+# for such a row, so a search for "Dia" lists them all, wherever they sit, and nobody who doesn't search sees anything
+# new. A row that only took the name of a setting Dia has, for what every browser does (haptics, ad blocking, usage
+# stats), doesn't get it.
+KEYWORDS = {
+    "New tab opens": "Dia",
+    "Tab card on hover": "Dia",
+    "Colorful favorite outline": "Dia",
+    "Open folders on cards": "Dia",
+    "Site icons on folders": "Dia",
+    "More folder icons": "Dia",
+    "Group links you ⌘-click": "Dia",
+    "⌥⇧-click opens tab in group": "Dia",
+    "Tidy Group Names": "Dia",
+    "Add emoji to new tab groups": "Dia",
+    "Add color to new tab groups": "Dia",
+    "Glow on the page an agent controls": "Dia",
+    "Mark in the sidebar": "Dia",
+    "Show the side panel’s name above its page": "Dia",
+}
 
 
 def text(literal: str) -> str:
@@ -132,8 +155,9 @@ def render(rows) -> str:
     for place, section, title, detail, marked in rows:
         tab, _, page = place.partition("/")
         where = f"tab: .{tab}, page: .{page}" if page else f"tab: .{tab}"
+        keywords = f", keywords: {swift(KEYWORDS[title])}" if title in KEYWORDS else ""
         lines.append(f"        SettingsEntry({where}, section: {swift(section)}, title: {swift(title)}, "
-                     f"detail: {swift(detail)}, marked: {'true' if marked else 'false'}),")
+                     f"detail: {swift(detail)}, marked: {'true' if marked else 'false'}{keywords}),")
     lines += ["    ]", "}", ""]
     return "\n".join(lines)
 
@@ -162,7 +186,13 @@ def check_tabs():
 
 def main():
     check_tabs()
-    new = render(entries())
+    rows = entries()
+    gone = sorted(set(KEYWORDS) - {title for _, _, title, _, _ in rows})
+    if gone:
+        print(f"settings-index: KEYWORDS names rows no pane has: {', '.join(gone)}; use the row's new title, "
+              "or take it out")
+        sys.exit(1)
+    new = render(rows)
     if "--check" in sys.argv:
         old = open(OUT, encoding="utf-8").read() if os.path.exists(OUT) else ""
         if old != new:

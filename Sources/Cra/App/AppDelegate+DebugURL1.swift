@@ -347,6 +347,14 @@ extension AppDelegate {
             return true
         }
         if let command = dict["toolbar"] { CraLog.note(main.shell.debugToolbar(command)); return true }
+        // windowCorners=<tl>,<tr>,<bl>,<br>|off (#2275): macOS 27's corners one by one for a window by a rounded screen
+        // corner, stood in on any macOS; off gives the window its own back.
+        if let v = dict["windowCorners"] {
+            let n = v.split(separator: ",").compactMap { Double($0) }.map { min(max($0, 0), 100) }
+            main.shell.debugWindowCorners = n.count == 4 ? WindowCorners(topLeft: n[0], topRight: n[1], bottomLeft: n[2], bottomRight: n[3]) : nil
+            CraLog.note("window corners: \(n.count == 4 ? v : "own")")
+            return true
+        }
         // toolbarColor=<label>: the colour the first pane's bar is painted in (#629).
         if let label = dict["toolbarColor"] { CraLog.note(main.shell.toolbarColorReadout(label)); return true }
         if let label = dict["toolbarHover"] { CraLog.note(main.shell.toolbarHoverReadout(label)); return true }
@@ -375,6 +383,15 @@ extension AppDelegate {
             let windows = NSApp.windows.filter { ($0 is InWindowPanel || $0 is FindBarPanel) && onScreen.contains($0.windowNumber) }.count
             CraLog.note("overlays drawn \(label): command=\(state(main.commandPanel)) find=\(find) "
                 + "folder=\(state(folder)) windows=\(windows)")
+            return true
+        }
+        // overlayGround=<label> (#2286): "overlay ground <label>: command=<…> folder=<…>", what each open overlay's material
+        // blurs: "within" the browser window (the page under it), "behind" its window, or "hidden" while it is closed.
+        if let label = dict["overlayGround"] {
+            let main = debugWindow(dict)
+            let command = main.commandPanel.isVisible ? main.commandHost.debugGround : "hidden"
+            let folder = FolderPreviewController.shared.preview.flatMap { $0.window == nil ? nil : $0.debugGround } ?? "hidden"
+            CraLog.note("overlay ground \(label): command=\(command) folder=\(folder)")
             return true
         }
         // overlaysOverPeek=<label> (#1927, #2137): "overlays over peek <label>: peek=<drawn|window|none> command=<…> above=<0|1>
@@ -600,6 +617,13 @@ extension AppDelegate {
             CraLog.note("toast buttons \(label): \(main.toast.isShown && !main.toast.debugButtons.isEmpty ? main.toast.debugButtons : "none")")
             return true
         }
+        // toastSwipe=<way>&points=<n>: two fingers go that way (right, left, up, down) over the front window's toast, as a
+        // trackpad's scroll events (#1966); toastShown says whether it went.
+        if let way = dict["toastSwipe"] {
+            main.toast.debugSwipe(way, points: dict["points"].flatMap { Double($0) }.map { CGFloat($0) } ?? 40)
+            CraLog.note("toast swipe \(way): \(main.toast.isShown ? "up" : "gone")")
+            return true
+        }
         if let title = dict["toastPress"] { CraLog.note("toast press \(title): \(main.toast.debugPress(title) ? 1 : 0)"); return true }
         // toastShown=<label>: whether a toast is up in the front window (#543: a click leaves it up): "yes" or "no",
         // then, when up, a second line with its words ("yes '110%'", #856). Two lines, so both `yes$` and the words match.
@@ -750,8 +774,10 @@ extension AppDelegate {
                 // target=videoSpace: the page is full screen in its own Space (MainWindowController+VideoSpaces).
                 let w = little?.window?.drawnIn ?? (dict["target"] == "videoSpace" ? main.videoSpaceWindows.values.first?.window : nil) ?? w
                 // devtools=1: the page's DevTools frontend has the keyboard (docked in the card, or its window).
+                // target=focused: send to whichever RenderWidgetHostViewCocoa already holds firstResponder (#2350).
                 let devTools = page.devToolsWindow
-                let roots: [NSView] = dict["devtools"] == "1"
+                let roots: [NSView] = dict["target"] == "focused" ? []
+                    : dict["devtools"] == "1"
                     ? [EmbeddedDevTools.holder(of: devTools).flatMap { $0.superview != nil ? $0 : nil } ?? devTools?.contentView].compactMap { $0 }
                     : [page.hostWindow?.contentView, page.containerView].compactMap { $0 }
                 TestGesture.pageKey(String(k[0]), keyCode: code, modifiers: flags, in: roots, window: w, fromKeyboard: dict["source"] == "keyboard",
@@ -848,6 +874,12 @@ extension AppDelegate {
         if let label = dict["appDelegate"] {
             let asked = dict["ask"] == "1" ? ", after asking: \(ChromeAppController.askAsChromeDoes())" : ""
             CraLog.note("app delegate \(label): \(ChromeAppController.delegateName)\(asked)")
+            return true
+        }
+        // pasteMatchStyle=<label> (#2333): who answers Edit ▸ Paste and Match Style for the browser window's focused view
+        // and whether the row is on: Cra's AppDelegate while it is NSApp's delegate, nobody once Chrome's AppController took it.
+        if let label = dict["pasteMatchStyle"] {
+            CraLog.note("paste match style \(label): \(pasteMatchStyleAnswer(in: debugWindow(dict).window))")
             return true
         }
         // secureInput=<label>: whether macOS Secure Input is on (it is for one app at a time, and it stops
@@ -1113,6 +1145,8 @@ extension AppDelegate {
         // folderCardsOn=1|0: Settings ▸ Tabs ▸ "Open folders on cards" switched (#971). folderCards=<label>: "folder
         // cards <label>: <folder> L<level> x,y wxh | … rows: <row>+<inset>, …", the cards as drawn in the shown list.
         if let v = dict["folderCardsOn"] { store.settings.folderCards = v == "1"; return true }
+        // tabColorsOn=1|0: Settings ▸ Design ▸ Sidebar ▸ "Tab colors" switched (#2178).
+        if let v = dict["tabColorsOn"] { store.settings.tabColors = v == "1"; return true }
         // optionShiftClickInGroupOn=1|0: Settings ▸ Links ▸ "⌥⇧-click opens tab in group" switched.
         if let v = dict["optionShiftClickInGroupOn"] { store.settings.optionShiftClickOpensTabInGroup = v == "1"; return true }
         // linksStayInPinnedFoldersOn=1|0: Settings ▸ Links ▸ "Keep links in pinned folders" switched.
@@ -1400,7 +1434,8 @@ extension AppDelegate {
         // zapHover=<cell>|-1, zapUnzap=<cell>, zapPress=this|related|cancel: the Zap shelf and
         // its popover without the pointer; each logs "zap shelf: cells=… hint=…".
         if dict["zapHover"] != nil || dict["zapUnzap"] != nil || dict["zapPress"] != nil {
-            main.debugZapShelf(hover: dict["zapHover"].flatMap(Int.init), unzap: dict["zapUnzap"].flatMap(Int.init), press: dict["zapPress"])
+            // The editor's page: a tab's, or a Peek's (a Boost opened from Library ▸ Boosts).
+            (BoostEditorController.shared.tools ?? main.boostTools).debugZapShelf(hover: dict["zapHover"].flatMap(Int.init), unzap: dict["zapUnzap"].flatMap(Int.init), press: dict["zapPress"])
             return true
         }
         return false

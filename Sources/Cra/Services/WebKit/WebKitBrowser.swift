@@ -44,6 +44,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     private var capturing = false
     /// Muted before the web view existed (a popup host's): applied in makeWebView (#387).
     private var audioMuted = false
+    private var mediaSuspended = false
     private let resume: (url: String, seconds: Double)?
     /// The service this page opened for ("Spotify"), kept while it signs in elsewhere: what the
     /// toast, the Site Control Center and the dimmed extension buttons name (PageEngines).
@@ -169,6 +170,39 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         }
     }
     @MainActor private static let live = NSHashTable<WebKitBrowser>.weakObjects()
+    @MainActor private static var launchMediaGuard = LaunchMediaGuard(launch: .opened)
+    @MainActor private static var launchMediaObserver: NSObjectProtocol?
+
+    @MainActor
+    static func configureLaunchMediaGuard(for launch: LaunchStart.Launch) {
+        if let observer = launchMediaObserver {
+            NotificationCenter.default.removeObserver(observer)
+            launchMediaObserver = nil
+        }
+        launchMediaGuard = LaunchMediaGuard(launch: launch)
+        guard launchMediaGuard.isArmed else { return }
+        launchMediaObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                launchMediaGuard.appBecameActive()
+                if let observer = launchMediaObserver {
+                    NotificationCenter.default.removeObserver(observer)
+                    launchMediaObserver = nil
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func releaseMediaSuspension() {
+        guard mediaSuspended, let web = webView, !closed else { return }
+        mediaSuspended = false
+        web.setAllMediaPlaybackSuspended(false)
+        CraLog.note("webkit media: resumed after user interaction")
+    }
 
     @MainActor private func applyPageAppearance() {
         webView?.appearance = NSAppearance(named: Self.pagesDark ? .darkAqua : .aqua)
@@ -238,6 +272,11 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         applyPageAppearance()
         observe(web)
         if audioMuted { setAudioMuted(true) }
+        if Self.launchMediaGuard.suspendsNewPage(resuming: resume != nil, appIsActive: NSApp?.isActive ?? false) {
+            mediaSuspended = true
+            web.setAllMediaPlaybackSuspended(true)
+            CraLog.note("webkit media: suspended on automatic update launch until user interacts")
+        }
     }
 
     /// The page world's script (PageScript's, with the filter lists' scriptlets, FilterPageScripts) and Cra's world's.
@@ -1278,23 +1317,32 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         let clip = params["clip"] as? [String: Any]
         let encode: (CGImage?) -> Void = { [weak self] image in
             guard let image else { return MainActor.assumeIsolated { self?.reply(completion, nil, "no image") } }
-            let rep = NSBitmapImageRep(cgImage: image)
-            let data = png ? rep.representation(using: .png, properties: [:])
-                : rep.representation(using: .jpeg, properties: [.compressionFactor: quality])
-            let json = data.map { #"{"data":""# + $0.base64EncodedString() + #""}"# }
-            MainActor.assumeIsolated { self?.reply(completion, json, "encoding failed") }
+            guard let self else { return }
+            Task { @MainActor in
+                let json = await Task.detached(priority: .userInitiated) {
+                    let rep = NSBitmapImageRep(cgImage: image)
+                    let data = png ? rep.representation(using: .png, properties: [:])
+                        : rep.representation(using: .jpeg, properties: [.compressionFactor: quality])
+                    return data.map { #"{"data":""# + $0.base64EncodedString() + #""}"# }
+                }.value
+                self.reply(completion, json, "encoding failed")
+            }
         }
         if params["captureBeyondViewport"] as? Bool == true, let clip {
             let rect = NSRect(x: clip["x"] as? Double ?? 0, y: clip["y"] as? Double ?? 0,
                               width: clip["width"] as? Double ?? Double(web.bounds.width), height: clip["height"] as? Double ?? Double(web.bounds.height))
             let config = WKPDFConfiguration()
             config.rect = rect
-            // The PDF leaves CSS filters out: a Boost's tint, invert and sliders go back on as the screen shows them (#1857).
-            let filter = web.url.flatMap { Self.boostFilter?($0) }
-            web.createPDF(configuration: config) { r in
-                let page = (try? r.get()).flatMap(Self.render(pdf:))
-                encode(page.map { image in filter.flatMap { Self.applying($0, to: image) } ?? image })
+            // A Boost's tint, invert and sliders as the screen shows them (#1857): laid over the PDF only where this
+            // WebKit's PDF leaves CSS filters out. macOS 27's keeps them, and a second pass tinted the page twice.
+            let pdf = { (overlay: [[Double]]?) in
+                web.createPDF(configuration: config) { r in
+                    let page = (try? r.get()).flatMap(Self.render(pdf:))
+                    encode(page.map { image in overlay.flatMap { Self.applying($0, to: image) } ?? image })
+                }
             }
+            guard let filter = web.url.flatMap({ Self.boostFilter?($0) }) else { pdf(nil); return }
+            PDFFilterProbe.keepsFilters { kept in pdf(kept ? nil : filter) }
             return
         }
         let config = WKSnapshotConfiguration()
@@ -1572,6 +1620,67 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     }
 }
 
+/// Whether this WebKit's PDF of a page keeps the page's CSS filters, measured once on a hidden page: white under
+/// `filter: invert(1)` comes out black where it does. The WebKit of #1857's report left them out, so Capture Full Page
+/// lays a Boost's filter over the PDF; macOS 27's keeps them (CI's 27.0.1, a 27.3 Mac), and a second pass tinted twice.
+@MainActor
+private final class PDFFilterProbe: NSObject, WKNavigationDelegate {
+    private static var kept: Bool?
+    private static var waiting: [(Bool) -> Void] = []
+    private static var running: (probe: PDFFilterProbe, web: WKWebView)?
+
+    static func keepsFilters(_ done: @escaping (Bool) -> Void) {
+        if let kept { return done(kept) }
+        waiting.append(done)
+        guard running == nil else { return }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 8, height: 8), configuration: config)
+        let probe = PDFFilterProbe()
+        running = (probe, web)
+        web.navigationDelegate = probe
+        web.loadHTMLString("<style>html { background: #fff; filter: invert(1) }</style>", baseURL: nil)
+        // A probe page that never finishes must not hold Capture Full Page: after 5 s it counts as failed.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            MainActor.assumeIsolated { if Self.running?.web === web { Self.finish(kept: nil) } }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        let config = WKPDFConfiguration()
+        config.rect = NSRect(x: 0, y: 0, width: 1, height: 1)
+        webView.createPDF(configuration: config) { r in
+            let image = (try? r.get()).flatMap(WebKitBrowser.render(pdf:))
+            let pixel = image.flatMap { NSBitmapImageRep(cgImage: $0).colorAt(x: 0, y: 0) }
+            MainActor.assumeIsolated { Self.finish(kept: pixel.map { $0.brightnessComponent < 0.5 }) }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        Self.finish(kept: nil)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        Self.finish(kept: nil)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        Self.finish(kept: nil)
+    }
+
+    /// nil when the probe page failed: the waiting captures lay the filter over, as before, and the next one measures
+    /// again.
+    private static func finish(kept result: Bool?) {
+        guard running != nil else { return }
+        kept = result
+        running = nil
+        let done = waiting
+        waiting = []
+        CraLog.note("webkit pdf filters: \(result.map { $0 ? "kept" : "left out" } ?? "unknown")")
+        done.forEach { $0(result ?? false) }
+    }
+}
+
 /// WKUserContentController holds its handlers strongly; the browser is held weakly here.
 private final class ScriptMessageProxy: NSObject, WKScriptMessageHandler {
     weak var owner: WebKitBrowser?
@@ -1591,6 +1700,16 @@ final class CraWebView: WKWebView {
         let ok = super.becomeFirstResponder()
         if ok, let owner { owner.delegate?.browserDidReceiveFocus(owner) }
         return ok
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        owner?.releaseMediaSuspension()
+        super.mouseDown(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        owner?.releaseMediaSuspension()
+        super.keyDown(with: event)
     }
 
     /// Chrome's order: Cra's reserved shortcuts before the page sees the key, the page next,
@@ -1618,10 +1737,10 @@ final class CraWebView: WKWebView {
         if WebKitPageMenu.isPageMenu(identifiers: ids) { return arcPageMenu(menu) }
         for item in menu.items {
             switch item.identifier?.rawValue {
-            case "WKMenuItemIdentifierOpenLinkInNewWindow": item.title = "Open Link in New Tab"
-            case "WKMenuItemIdentifierOpenImageInNewWindow": item.title = "Open Image in New Tab"
-            case "WKMenuItemIdentifierOpenMediaInNewWindow": item.title = "Open Video in New Tab"
-            case "WKMenuItemIdentifierOpenFrameInNewWindow": item.title = "Open Frame in New Tab"
+            case "WKMenuItemIdentifierOpenLinkInNewWindow": item.title = L10n.tr("Open Link in New Tab")
+            case "WKMenuItemIdentifierOpenImageInNewWindow": item.title = L10n.tr("Open Image in New Tab")
+            case "WKMenuItemIdentifierOpenMediaInNewWindow": item.title = L10n.tr("Open Video in New Tab")
+            case "WKMenuItemIdentifierOpenFrameInNewWindow": item.title = L10n.tr("Open Frame in New Tab")
             default: break
             }
         }

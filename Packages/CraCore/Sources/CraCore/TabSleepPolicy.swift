@@ -137,7 +137,7 @@ public struct TabSleepPolicy: Equatable, Sendable {
                 if ps.count == 1 {
                     detail = "hidden \(lo) min" + (ended == 1 ? ", its renderer ended" : "")
                 } else {
-                    detail = "\(ps.count) pages hidden " + (lo == hi ? "\(lo)" : "\(lo)–\(hi)") + " min"
+                    detail = L10n.tr("\(ps.count) pages hidden ") + (lo == hi ? "\(lo)" : "\(lo)–\(hi)") + " min"
                         + (ended == 0 ? "" : ", \(ended) renderer\(ended == 1 ? "" : "s") ended")
                 }
                 return "tab sleep \(verb) \(hosts.joined(separator: ", ")) (\(detail)\(why))"
@@ -154,9 +154,9 @@ public struct TabSleepPolicy: Equatable, Sendable {
         if !held.isEmpty {
             let total = held.values.reduce(0, +)
             let reasons = held.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.key.rawValue) \($0.value)" }
-            why.append("\(plural(total, "page")) passed over (\(reasons.joined(separator: ", ")))")
+            why.append(L10n.tr("\(plural(total, "page")) passed over (\(reasons.joined(separator: ", ")))"))
         }
-        if waiting > 0 { why.append("\(plural(waiting, "page")) refused lately, asked again later") }
+        if waiting > 0 { why.append(L10n.tr("\(plural(waiting, "page")) refused lately, asked again later")) }
         if !why.isEmpty { return why.joined(separator: "; ") }
         let hidden = pages.compactMap { p in visible.contains(p.id) ? nil : p.hiddenAt }
         guard let earliest = hidden.min() else { return "no page is out of sight" }

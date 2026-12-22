@@ -43,12 +43,12 @@ wait 1
 cra://debug?libraryRail=boosts&as=boosts
 expect-log library rail boosts: boosts frame=45 frames=([5-9]|[1-9][0-9]+) selected=yes
 
-# A window too short for 100 pt a page: the tiles shrink, and at 64 pt or less they drop their labels
+# A window too short for 100 pt a page: the tiles shrink, and at 67 pt or less they drop their labels
 # and name their page in a tooltip instead (Arc's small style).
 cra://debug?windowSize=1100x440
 wait 1
 cra://debug?libraryRail=media&as=short
-expect-log library rail short: media frame=1 .* tile=97x59 label=dropped tip=Media
+expect-log library rail short: media frame=1 .* tile=97x54 label=dropped tip=Media
 cra://debug?windowSize=1100x800
 wait 1
 cra://debug?libraryRail=media&as=tall

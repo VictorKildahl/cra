@@ -29,7 +29,7 @@ struct LittleStripColorTests {
     }
 
     /// The corner is read once per page: a frame's load ending later doesn't read it again (#1366).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1366"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1366"))
     func aPageIsReadOnce() {
         var color = LittleStripColor()
         color.committed()
@@ -43,7 +43,7 @@ struct LittleStripColorTests {
     }
 
     /// A reading of the page before, landing after the new page's, doesn't colour the new page or stop it being read.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1366"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1366"))
     func aLateReadingOfThePageBeforeIsIgnored() {
         var color = LittleStripColor()
         color.committed()

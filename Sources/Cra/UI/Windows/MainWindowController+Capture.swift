@@ -90,7 +90,7 @@ extension MainWindowController {
                 guard let self, self.captureRequest?.id == request else { return }
                 let failed = { [weak self] in
                     NSLog("Cra: capture failed: %@", error ?? "no data")
-                    self?.showCaptureToast("Capture Failed", in: peek)
+                    self?.showCaptureToast(L10n.tr("Capture Failed"), in: peek)
                 }
                 // No picture: the capture ends now, so another can start straight away.
                 guard let shot else {
@@ -121,8 +121,36 @@ extension MainWindowController {
             let from = b.flatMap { b in overlay?.takenRect.map { (browser: b, rect: $0, page: overlay?.pageSize ?? .zero) } }
             self?.captureFinished(action, png, in: peek, from: from)
         }
+        overlay.onAction = { [weak self, weak overlay] action, png in
+            guard let self, let overlay else { return }
+            self.captureAction(action, png, on: overlay, in: peek)
+        }
         captureOverlay = overlay
         if let lift { overlay.lift(lift) }
+    }
+
+    /// cra://debug?captureState (#2154): "open=<0|1> away=<0|1>", whether the capture is up and whether a row's sheet or
+    /// window has its keys.
+    var debugCaptureState: String {
+        guard let overlay = captureOverlay, overlay.isOpen else { return "open=0 away=0" }
+        return "open=1 away=\(overlay.isAway ? 1 : 0)"
+    }
+
+    /// Copy, Save… and Send via iMessage… from the capture's menu (#2154): the capture and its menu stay up after them, as
+    /// in Arc, so a copy can be followed by a save. Save…'s sheet and Messages' window hold the keys meanwhile without
+    /// ending the capture, and give them back to the menu when they go.
+    func captureAction(_ action: CaptureOverlay.Action, _ png: Data, on overlay: CaptureOverlay, in peek: LittleWindowController?) {
+        switch action {
+        case .copy:
+            copyCaptureImage(png)
+            showCaptureToast(L10n.tr("Screenshot Copied to Clipboard"), in: peek)
+        case .save:
+            saveCapture(png, over: overlay.sheetHost, done: overlay.stepAway())
+        case .message:
+            sendCaptureViaMessages(png, in: peek, from: overlay.sheetHost, done: overlay.stepAway())
+        case .edit, .retake, .newEasel, .sendToEasel:
+            break
+        }
     }
 
     func hasCapture(in peek: LittleWindowController) -> Bool {

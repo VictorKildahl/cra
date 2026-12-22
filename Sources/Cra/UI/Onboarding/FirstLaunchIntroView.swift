@@ -91,7 +91,7 @@ struct FirstLaunchIntroView: View {
             .opacity(frame.show)
             .allowsHitTesting(false)
             .accessibilityElement()
-            .accessibilityLabel("Welcome to Cra")
+            .accessibilityLabel(L10n.tr("Welcome to Cra"))
         }
         .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
         .background {

@@ -14,7 +14,7 @@ struct ExclusiveAccessNoticeTests {
         #expect(ExclusiveAccessNotice.fullscreenPointerLock.toast(inLittleWindow: false) == .pointerHidden)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1373"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1373"))
     func aWindowAlreadyFullScreenSaysNothing() {
         // The user's full screen first (⌃⌘F): the page's goes in and out with no toast, each time.
         var window = PageFullscreenWindow()
@@ -25,7 +25,7 @@ struct ExclusiveAccessNoticeTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1373"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1373"))
     func thePageTakingTheWindowSaysHowToLeave() {
         var window = PageFullscreenWindow()
         #expect(ExclusiveAccessNotice.pageFullscreenToast(window.page(fullscreen: true, windowFullscreen: false, closing: false)) == .exitFullscreen)

@@ -4,7 +4,7 @@ import Testing
 /// The favicon of a pinned tab away from its page takes it back there, by click or double-click.
 struct PinnedIconClickTests {
     /// A double-click on the favicon goes back once and doesn't start renaming the tab (#345).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/345"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/345"))
     func doubleClickGoesBackWithoutRenaming() {
         let first = PinnedIconClick.action(clickCount: 1, onIcon: true, navigatedAway: true, command: false, previousWentBack: false)
         #expect(first == .backToPinnedPage)
@@ -22,7 +22,7 @@ struct PinnedIconClickTests {
     }
 
     /// A double-click on a pinned tab that didn't go back renames it as before, favicon or not.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/345"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/345"))
     func otherClicksAreTheRows() {
         #expect(PinnedIconClick.action(clickCount: 2, onIcon: true, navigatedAway: false, command: false, previousWentBack: false) == .row)
         #expect(PinnedIconClick.action(clickCount: 1, onIcon: false, navigatedAway: true, command: false, previousWentBack: false) == .row)
@@ -31,7 +31,7 @@ struct PinnedIconClickTests {
         #expect(!PinnedIconClick.row.wentBack && !PinnedIconClick.nothing.wentBack)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func theBackToPinnedSubtitleSlidesAsFastAsArcs() {
         #expect(PinnedIconClick.hoverSubtitleSlide == 0.1)
     }

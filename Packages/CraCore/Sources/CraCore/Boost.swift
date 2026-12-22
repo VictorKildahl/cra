@@ -54,6 +54,36 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         zapped = []; css = ""; js = ""
     }
 
+    /// Shuffle only the visual controls. Keep the site, code and Zap selections intact.
+    public mutating func shuffleAppearance() {
+        hue = Double.random(in: 0..<1)
+        strength = Double.random(in: 0.3...0.8)
+        darkHue = Double.random(in: 0..<1)
+        invert = Bool.random()
+        font = Self.editorFontIndices.randomElement()
+        textScale = [0.9, 1, 1.1, 1.25, 1.5].randomElement() ?? 1
+        textCase = TextCase.allCases.randomElement() ?? .none
+    }
+
+    public mutating func cycleSize() {
+        switch textScale {
+        case 1: textScale = 1.1
+        case 1.1: textScale = 1.25
+        case 1.25: textScale = 1.5
+        case 1.5: textScale = 0.9
+        default: textScale = 1
+        }
+    }
+
+    public mutating func cycleCase() {
+        switch textCase {
+        case .none: textCase = .upper
+        case .upper: textCase = .lower
+        case .lower: textCase = .capitalize
+        case .capitalize: textCase = .none
+        }
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, host, name, enabled, hue, strength, darkHue, invert, contrast, brightness, saturation,
              font, textScale, textCase, zapped, css, js
@@ -81,13 +111,39 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         js = try c.decode(String.self, forKey: .js)
     }
 
-    /// The 20 fonts of the editor's grid (Arc ships its own; these are the Mac's), 5 to a row.
+    /// Stored Boosts reference this list by index. Append new families without moving existing ones.
     public static let fonts = [
         "-apple-system", "ui-rounded", "ui-serif", "ui-monospace", "Helvetica Neue",
         "Avenir Next", "Futura", "Gill Sans", "Optima", "Georgia",
         "Palatino", "Baskerville", "Didot", "American Typewriter", "Menlo",
         "Snell Roundhand", "Copperplate", "Chalkboard SE", "Rockwell", "Marker Felt",
+        "Avenir", "DIN Alternate", "PT Mono", "Courier", "Times New Roman", "Charter",
+        "Hoefler Text", "Chalkboard", "SignPainter", "Papyrus", "Apple Chancery", "Luminari", "Wingdings",
     ]
+
+    /// What a click on a Boost's row in Library ▸ Boosts opens: the site in a Peek with the editor beside it, as in Arc
+    /// 1.178. Cra's own Boosts (BuiltInBoosts) have no editor.
+    public struct LibraryOpen: Equatable, Sendable {
+        public var url: String
+        public var editor: Bool
+
+        public init(url: String, editor: Bool) {
+            self.url = url
+            self.editor = editor
+        }
+    }
+
+    public var libraryOpen: LibraryOpen {
+        LibraryOpen(url: "https://\(host)/", editor: !BuiltInBoosts.isBuiltIn(id))
+    }
+
+    /// Five cells per row, independent of the order used on disk.
+    public static let editorFontIndices = [
+        "-apple-system", "Helvetica Neue", "Avenir", "Futura", "DIN Alternate",
+        "ui-rounded", "PT Mono", "Courier", "Times New Roman", "Charter",
+        "Baskerville", "Hoefler Text", "Palatino", "Chalkboard", "SignPainter",
+        "Snell Roundhand", "Papyrus", "Apple Chancery", "Luminari", "Wingdings",
+    ].compactMap { fonts.firstIndex(of: $0) }
 
     /// The host a boost is keyed by: lowercased, "www." dropped.
     public static func siteHost(_ host: String) -> String {
@@ -239,8 +295,8 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
     }
 
     /// The `html` filter as one colour matrix on sRGB values (0–1): rows r, g, b of [r, g, b, offset], from the
-    /// matrices CSS Filter Effects gives each function, applied in the stylesheet's order. Nil with no filter. WebKit's
-    /// PDF of a page (Capture Full Page) leaves CSS filters out, so Cra lays this over that picture (GitHub #1857).
+    /// matrices CSS Filter Effects gives each function, applied in the stylesheet's order. Nil with no filter. Where
+    /// WebKit's PDF of a page (Capture Full Page) leaves CSS filters out, Cra lays this over that picture (#1857).
     public func filterMatrix(engineTints: Bool) -> [[Double]]? {
         let steps = filterSteps(engineTints: engineTints)
         guard !steps.isEmpty else { return nil }

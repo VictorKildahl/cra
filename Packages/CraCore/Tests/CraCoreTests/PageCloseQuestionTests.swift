@@ -5,7 +5,7 @@ import Testing
 
 /// A page closed so that it may ask "Leave site?" first, as Arc's Peek does (GitHub #944).
 struct PageCloseQuestionTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func aPageWithoutAQuestionClosesAtOnce() {
         var q = PageCloseQuestion()
         #expect(q.state == .waiting && q.isOpen)
@@ -16,7 +16,7 @@ struct PageCloseQuestionTests {
         #expect(q.handle(.timedOut) == .none)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func cancelKeepsThePage() {
         var q = PageCloseQuestion()
         #expect(q.handle(.dialogOpened(type: "beforeunload")) == .none)
@@ -29,7 +29,7 @@ struct PageCloseQuestionTests {
         #expect(q.handle(.pageClosed) == .none)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func leaveClosesThePage() {
         var q = PageCloseQuestion()
         _ = q.handle(.dialogOpened(type: "beforeunload"))
@@ -39,7 +39,7 @@ struct PageCloseQuestionTests {
         #expect(q.handle(.pageClosed) == .finish)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func aPageThatNeverAnswersIsClosedOutright() {
         var waiting = PageCloseQuestion()
         // Chrome gives a beforeunload 0.5 s and an unload 0.5 s: 3 s without either is a page that never got it.
@@ -56,7 +56,7 @@ struct PageCloseQuestionTests {
         #expect(leaving.handle(.timedOut) == .force)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func otherDialogsAreNotTheQuestion() {
         var q = PageCloseQuestion()
         #expect(q.handle(.dialogOpened(type: "alert")) == .none)
@@ -65,7 +65,7 @@ struct PageCloseQuestionTests {
         #expect(q.state == .waiting)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func readsTheProtocolsDialogEvents() {
         #expect(PageCloseQuestion.event(method: "Page.javascriptDialogOpening",
                                         params: #"{"url":"x","frameId":"1","message":"","type":"beforeunload","hasBrowserHandler":true}"#)
@@ -77,7 +77,7 @@ struct PageCloseQuestionTests {
         #expect(PageCloseQuestion.event(method: "Page.frameNavigated", params: "{}") == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func aPeekTheUserClosesAsksItsPage() {
         #expect(PeekCloseQuestion.asks(hasPage: true, hasBrowser: true, parked: false))
         // A blank Peek (its command bar open), one with no page left, and one out of sight close at once.
@@ -86,7 +86,7 @@ struct PageCloseQuestionTests {
         #expect(!PeekCloseQuestion.asks(hasPage: true, hasBrowser: true, parked: true))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func cancelGrowsThePeekBackOutOfThePointer() {
         let area = CGRect(x: 347, y: 0, width: 1381, height: 1084)
         let dot = PeekCloseQuestion.returnDot
@@ -101,7 +101,7 @@ struct PageCloseQuestionTests {
 
 /// The pages a tab close asks (GitHub #944).
 struct TabCloseQuestionTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func aClosedTabAsksThePagesItEnds() {
         let a = UUID(), b = UUID(), c = UUID()
         // A Today tab: its own page, when it has one.

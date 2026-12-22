@@ -4,7 +4,7 @@ import Testing
 
 /// The edge strip after a hide the pointer didn't make (GitHub #635).
 struct FloatingSidebarStillPointerTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/635"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/635"))
     func aPointMovedEitherWayCounts() {
         let p = CGPoint(x: 4, y: 400)
         #expect(!FloatingSidebarStillPointer.moved(from: p, to: p))

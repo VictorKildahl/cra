@@ -16,7 +16,7 @@ struct WebEngineMenu: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSPopUpButton {
         let button = NSPopUpButton(frame: .zero, pullsDown: false)
-        button.setAccessibilityLabel("Web engine")
+        button.setAccessibilityLabel(L10n.tr("Web engine"))
         for item in Self.items {
             button.addItem(withTitle: item.title)
             button.lastItem?.representedObject = item.engine.rawValue

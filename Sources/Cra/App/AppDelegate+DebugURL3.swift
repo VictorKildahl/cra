@@ -363,6 +363,17 @@ extension AppDelegate {
             CraLog.note("screen top point: \(Int(screen.frame.midX)) \(Int(top - screen.frame.maxY))")
             return true
         }
+        // contentEmpty=point: the middle of the content area beside the sidebar, where a space with no tab open shows
+        // nothing (#2278): "content empty point: <x> <y>", top-left screen points.
+        if dict["contentEmpty"] == "point" {
+            guard let w = main.window, let shell = main.shell, let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("content empty point: none"); return true
+            }
+            let area = shell.contentContainer.convert(shell.contentContainer.bounds, to: nil)
+            let onScreen = w.convertPoint(toScreen: NSPoint(x: area.midX, y: area.midY))
+            CraLog.note("content empty point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
+            return true
+        }
         if dict["pageTop"] == "point" {
             guard let card = main.shell.focusedCard, let w = main.window, let top = NSScreen.screens.first?.frame.maxY else {
                 CraLog.note("page top point: none"); return true
@@ -919,6 +930,12 @@ extension AppDelegate {
             for (i, m) in mainWindows.enumerated() {
                 guard let w = m.window, let close = w.standardWindowButton(.closeButton),
                       let mini = w.standardWindowButton(.miniaturizeButton) else { continue }
+                let positions = [close, mini, w.standardWindowButton(.zoomButton)].compactMap { button -> String? in
+                    guard let button else { return nil }
+                    let rect = button.convert(button.bounds, to: nil)
+                    return String(format: "%.0f,%.1f", rect.minX, w.frame.height - rect.midY)
+                }
+                CraLog.note("window buttons \(label): main\(i) left,centerY=\(positions.joined(separator: " "))")
                 let pitch = Double(mini.frame.minX - close.frame.minX)
                 let current = TrafficLightLayout.isCurrentLook(pitch: pitch, macOSMajor: major)
                 CraLog.note("window buttons \(label): main\(i) pitch=\(String(format: "%.1f", pitch)) macOS=\(major) current=\(current ? "yes" : "no")")

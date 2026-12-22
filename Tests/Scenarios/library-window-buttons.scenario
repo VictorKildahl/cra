@@ -1,0 +1,25 @@
+# Native controls align with Search in the Library, then return to the title row.
+budget rss=700 stalls50=15
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=library-window-buttons
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/openLibrary
+wait 1
+cra://debug?windowButtons=open
+expect-log window buttons open: main0 left,centerY=16,28\.0 [0-9.]+,28\.0 [0-9.]+,28\.0
+cra://debug?libraryBack=1
+wait 1
+cra://debug?windowButtons=back
+expect-log window buttons back: main0 left,centerY=13,24\.0 [0-9.]+,24\.0 [0-9.]+,24\.0
+# Releasing below the threshold restores the title row.
+cra://debug?libraryReveal=0.35
+cra://debug?libraryReveal=lift
+wait 1
+cra://debug?windowButtons=cancel
+expect-log window buttons cancel: main0 left,centerY=13,24\.0 [0-9.]+,24\.0 [0-9.]+,24\.0
+cra://debug?libraryReveal=0.9
+cra://debug?libraryReveal=lift
+wait 1
+cra://debug?windowButtons=swipe
+expect-log window buttons swipe: main0 left,centerY=16,28\.0 [0-9.]+,28\.0 [0-9.]+,28\.0

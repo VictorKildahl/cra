@@ -7,7 +7,7 @@ import Testing
 struct MobileAISwitchTests {
     /// Switched off, the phone is treated as one that can't run them: nothing offers them, nothing asks to turn
     /// Apple Intelligence on.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/792")) func switchedOffNothingOffersThem() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/792")) func switchedOffNothingOffersThem() {
         for device in [MobileAIState.ready, .turnedOff, .preparing, .unsupported] {
             let shown = device.shown(userWantsThem: false)
             #expect(shown == .unsupported)
@@ -18,14 +18,14 @@ struct MobileAISwitchTests {
     }
 
     /// On (the default), the phone's own state decides, as before.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/792")) func switchedOnThePhoneDecides() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/792")) func switchedOnThePhoneDecides() {
         for device in [MobileAIState.ready, .turnedOff, .preparing, .unsupported] {
             #expect(device.shown(userWantsThem: true) == device)
         }
     }
 
     /// The switch shows only on a phone that can run Apple Intelligence; elsewhere there is nothing to switch.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/792")) func theSwitchShowsWhereTheFeaturesCould() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/792")) func theSwitchShowsWhereTheFeaturesCould() {
         #expect(MobileAIState.ready.offersSwitch)
         #expect(MobileAIState.turnedOff.offersSwitch)
         #expect(MobileAIState.preparing.offersSwitch)
@@ -33,7 +33,7 @@ struct MobileAISwitchTests {
     }
 
     /// On by default, and a settings.json from an older build (no key) loads with it on; off is kept.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/792")) func onByDefaultAndKept() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/792")) func onByDefaultAndKept() throws {
         #expect(MobileSettings().appleIntelligence)
         let old = try JSONDecoder().decode(MobileSettings.self, from: Data(#"{"searchEngine":"google","homeDots":true}"#.utf8))
         #expect(old.appleIntelligence)

@@ -6,7 +6,7 @@ import CoreGraphics
 /// in, the name 10 pt after it and 9 pt from the pill's end, white at 13 % on the selected row).
 public enum CommandBarSpaceRow {
     /// The words before the pill.
-    public static let lead = "Focus on"
+    public static let lead = L10n.tr("Focus on")
     /// The row's title, what the bar's logs and VoiceOver read.
     public static func title(space: String) -> String { "\(lead) \(space)" }
 

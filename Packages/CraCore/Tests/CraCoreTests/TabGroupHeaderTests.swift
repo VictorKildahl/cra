@@ -51,7 +51,7 @@ struct TabGroupHeaderTests {
                              peekDots: false, boxOnHover: true)),
     ]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1104"), arguments: linkGroupCases)
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1104"), arguments: linkGroupCases)
     func aCommandClickGroupOffersTheCloseButton(expanded: Bool, cards: Bool, header: Header) {
         #expect(TabGroupCards.header(.linkGroup, expanded: expanded, cards: cards) == header)
     }
@@ -77,7 +77,7 @@ struct TabGroupHeaderTests {
     /// only on Arc's folder, closed, while it keeps tabs in sight under it. Open, or closed with nothing in sight, it has
     /// none and shows its tab count. A ⌘-click group and a Tidy Tabs group have their ✕, a live folder its refresh button,
     /// and Dia's header on cards neither.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1493"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1493"))
     func aClosedFolderWithTabsInSightOffersArcsMinus() {
         #expect(TabGroupCards.closesTabsInSight(.folder, expanded: false, cards: false, inSight: true))
         #expect(!TabGroupCards.closesTabsInSight(.folder, expanded: false, cards: false, inSight: false))

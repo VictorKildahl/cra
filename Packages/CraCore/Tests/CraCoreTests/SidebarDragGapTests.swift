@@ -494,7 +494,7 @@ struct SidebarDragGapTests {
     /// between the two cards opens a gap between them (before the second folder) and keeps the gap there while the
     /// pointer moves across it, even where the second folder's row sat at rest. On either card's pad the drop still
     /// goes into that card.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2051"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2051"))
     func aTabDraggedUpBetweenTwoOpenCardsOpensAndKeepsTheGapBetweenThem() {
         let second = UUID(), s1 = UUID()
         // Group (open: g1, g2), Second (open: s1), B (dragged up)
@@ -549,9 +549,13 @@ struct SidebarDragGapTests {
         let gapFrame = now.frames[3]
         #expect(drawnA.maxY + spacing == gapFrame.minY && gapFrame.maxY + spacing == drawnB.minY)
 
-        // Anywhere in the opened gap (even over Second's middle at rest): stays before Second.
-        for y in [drawnA.maxY, gapFrame.minY + 2, gapFrame.midY, gapFrame.maxY - 2, drawnB.minY - 0.5] {
+        // Anywhere in the opened gap (even over Second's middle at rest): stays before Second, down to Dia's 4 pt band
+        // above Second's card, which goes into Second.
+        for y in [drawnA.maxY, gapFrame.minY + 2, gapFrame.midY] {
             #expect(Gap.between(pointerY: y, plan: now.plan, frames: now.frames, items: nowItems, gap: gapIdx, restTop: restTop) == second)
+        }
+        for y in [gapFrame.maxY - 2, drawnB.minY - 0.5] {
+            #expect(Gap.between(pointerY: y, plan: now.plan, frames: now.frames, items: nowItems, gap: gapIdx, restTop: restTop) == nil)
         }
         #expect(rowAtRest(gapFrame.midY, rest.frames) == 3)
         // Above Group's bottom edge or on Second's top edge: leaves the space between them for that card.
@@ -563,7 +567,7 @@ struct SidebarDragGapTests {
     /// two open cards removes `SidebarFolderCards.between` (5 pt) under the first card when the gap opens there, pulling
     /// the second card up by 5 pt. A pointer left in the lower part of that 6 pt space must stay between the cards and
     /// not immediately snap into the second card on the next tick.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2051"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2051"))
     func aTabDraggedDownBetweenTwoOpenCardsDoesNotSnapIntoTheLowerCard() {
         let second = UUID(), s1 = UUID()
         // A (dragged down), Group (open: g1), Second (open: s1)
@@ -630,7 +634,7 @@ struct SidebarDragGapTests {
 
     /// Dropping between nested open cards, empty open cards, across the Pinned/Today divider, and with non-adjacent cards
     /// (a loose tab or closed folder between them).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2051"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2051"))
     func betweenCardsRespectsNestingEmptyFoldersDividersAndNonAdjacentCards() {
         let outer = UUID(), innerA = UUID(), innerB = UUID(), ia = UUID(), ib = UUID(), second = UUID(), s1 = UUID()
         func cardFrame(_ card: SidebarFolderCards.Card, _ frames: [CGRect]) -> CGRect {
@@ -691,5 +695,78 @@ struct SidebarDragGapTests {
         let closedRest = layout(depths: [0, 1, 0], open: [true, false, false], heights: [rowHeight, rowHeight, rowHeight])
         let closedCardA = cardFrame(closedRest.plan.cards[0], closedRest.frames)
         #expect(Gap.between(pointerY: closedCardA.maxY + 0.5, plan: closedRest.plan, frames: closedRest.frames, items: closedSecond.map(\.item)) == nil)
+    }
+
+    /// Dia 1.62.2: a closed group dragged down out of the end of an open group, with the gap open between that card and
+    /// the next one. The 6 pt under the upper card as drawn go into the upper group's end, for a group and for a tab:
+    /// here that is Home's own row at rest. Under them the drop is between the two cards, down to where the lower card's
+    /// top was at rest, which holds as before, so no band above the lower card shows from above.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2051"))
+    func fromAboveTheSixPointsUnderTheUpperCardGoIntoItsEnd() {
+        let home = UUID(), second = UUID(), s1 = UUID()
+        // Group (open: g1, g2, Home, a closed group), Second (open: s1), D
+        let list = rows([(group, 0), (g1, 1), (g2, 1), (home, 1), (second, 0), (s1, 1), (d, 0)])
+        let open = [true, false, false, false, true, false, false]
+        let rest = layout(depths: list.map(\.depth), open: open, heights: Array(repeating: rowHeight, count: list.count))
+        let place = Gap.Place(before: 4, depth: 0)
+        let order = Gap.order(count: list.count, lifted: Gap.lifted([home], rows: list), place: place)
+        #expect(order == [0, 1, 2, nil, 4, 5, 6])
+        let now = drawn(list, open: open, order: order, place: place, height: rowHeight)
+        let upper = SidebarFolderCards.frame(of: now.plan.cards[0], rows: now.frames, area: .zero, indent: 0)
+        let lower = SidebarFolderCards.frame(of: now.plan.cards[1], rows: now.frames, area: .zero, indent: 0)
+        let restTop = rest.frames[4].minY - pad
+        #expect(restTop == lower.minY + SidebarFolderCards.between)
+        func at(_ y: CGFloat, group: Bool) -> UUID? {
+            Gap.between(pointerY: y, plan: now.plan, frames: now.frames, items: order.map { $0.flatMap { list[$0].item } },
+                        gap: 3, group: group, restTop: { $0 == second ? restTop : nil })
+        }
+
+        for y in [upper.maxY, upper.maxY + 3, upper.maxY + Gap.intoAbove - 0.5] {
+            #expect(at(y, group: true) == nil)
+            #expect(at(y, group: false) == nil)
+            #expect(rowAtRest(y, rest.frames) == 3)
+        }
+        #expect(at(upper.maxY + Gap.intoAbove, group: true) == second)
+        #expect(at(now.frames[3].midY, group: true) == second)
+        #expect(at(lower.minY - 0.5, group: true) == second)
+        #expect(at(restTop - 0.5, group: true) == second)
+        #expect(at(restTop, group: true) == nil)
+    }
+
+    /// Dia 1.62.2: with the gap open between two cards, the band above the lower card as drawn goes into the lower group
+    /// at its top, 4 pt for a tab and 6 pt for a group. From below the upper card stays where it was, so the 6 pt under
+    /// it are the room at rest, where the still pointer opened the gap, and they stay between.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2051"))
+    func fromBelowDiasBandAboveTheLowerCardGoesIntoIt() {
+        let second = UUID(), s1 = UUID()
+        // Group (open: g1), Second (open: s1), D (dragged up)
+        let list = rows([(group, 0), (g1, 1), (second, 0), (s1, 1), (d, 0)])
+        let open = [true, false, true, false, false]
+        let rest = layout(depths: list.map(\.depth), open: open, heights: Array(repeating: rowHeight, count: list.count))
+        let place = Gap.Place(before: 2, depth: 0)
+        let order = Gap.order(count: list.count, lifted: Gap.lifted([d], rows: list), place: place)
+        #expect(order == [0, 1, nil, 2, 3])
+        let now = drawn(list, open: open, order: order, place: place, height: rowHeight)
+        let upper = SidebarFolderCards.frame(of: now.plan.cards[0], rows: now.frames, area: .zero, indent: 0)
+        let lower = SidebarFolderCards.frame(of: now.plan.cards[1], rows: now.frames, area: .zero, indent: 0)
+        let restTop = rest.frames[2].minY - pad
+        #expect(restTop == upper.maxY + spacing + SidebarFolderCards.between)
+        func at(_ y: CGFloat, group: Bool) -> UUID? {
+            Gap.between(pointerY: y, plan: now.plan, frames: now.frames, items: order.map { $0.flatMap { list[$0].item } },
+                        gap: 2, group: group, restTop: { $0 == second ? restTop : nil })
+        }
+
+        for y in [upper.maxY, upper.maxY + 3, restTop - 0.5, now.frames[2].midY] {
+            #expect(at(y, group: false) == second)
+            #expect(at(y, group: true) == second)
+        }
+        #expect(at(lower.minY - Gap.intoBelow(group: false) - 0.5, group: false) == second)
+        for y in [lower.minY - Gap.intoBelow(group: false), lower.minY - 0.5] {
+            #expect(at(y, group: false) == nil)
+            #expect(rowAtRest(y, rest.frames) == 2)
+        }
+        #expect(at(lower.minY - Gap.intoBelow(group: true) - 0.5, group: true) == second)
+        #expect(at(lower.minY - Gap.intoBelow(group: true), group: true) == nil)
+        #expect(Gap.intoBelow(group: true) == 6 && Gap.intoBelow(group: false) == 4 && Gap.intoAbove == 6)
     }
 }

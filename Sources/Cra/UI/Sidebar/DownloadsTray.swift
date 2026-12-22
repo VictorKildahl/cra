@@ -38,6 +38,7 @@ final class DownloadsTrayView: NSView {
     private var rows: [DownloadsTrayRowView] = []
     private var shownOpen = false
     private var ticker: Timer?
+    private var folderObserver: NSObjectProtocol?
     /// How far the view reaches below the rows, down to the Library button's top: while the list is
     /// open, a pointer crossing the player or the banner on its way up keeps it open (#575). It
     /// takes no clicks there; they go to what is under it.
@@ -52,7 +53,7 @@ final class DownloadsTrayView: NSView {
         ui.downloadsTray = self
         observe()
         // The folder's first read lands after the hover began: with the pointer still there, the list opens now.
-        NotificationCenter.default.addObserver(forName: DownloadsFolderWatcher.changed, object: nil, queue: .main) { [weak self] _ in
+        folderObserver = NotificationCenter.default.addObserver(forName: DownloadsFolderWatcher.changed, object: nil, queue: .main) { [weak self] _ in
             // Only then: the list may also be open with no pointer on it, and stays as it is.
             MainActor.assumeIsolated {
                 guard let ui = self?.ui, ui.libraryHovered || ui.downloadsListHovered else { return }
@@ -63,7 +64,18 @@ final class DownloadsTrayView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    deinit {
+        ticker?.invalidate()
+        if let folderObserver { NotificationCenter.default.removeObserver(folderObserver) }
+    }
+
     override var isFlipped: Bool { true }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        syncTicker()
+        if ticker != nil { refreshAges() }
+    }
 
     private func observe() {
         let (entries, open, _) = withObservationTracking {
@@ -81,23 +93,26 @@ final class DownloadsTrayView: NSView {
         }
         while rows.count > entries.count { rows.removeLast().removeFromSuperview() }
         for (r, e) in zip(rows, entries) { r.show(e) }
-        refreshAges()
         if open != shownOpen { animate(open: open) }
-        // TimelineView(.periodic(by: 1)): the ages tick while the list is up.
-        if open, ticker == nil {
-            ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refreshAges() }
-            }
-        } else if !open {
+        syncTicker()
+        needsLayout = true
+    }
+
+    private func syncTicker() {
+        guard shownOpen, window != nil, rows.contains(where: \.showsAge) else {
             ticker?.invalidate()
             ticker = nil
+            return
         }
-        needsLayout = true
+        guard ticker == nil else { return }
+        ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshAges() }
+        }
     }
 
     private func refreshAges() {
         let now = Date()
-        for r in rows { r.now = now }
+        for r in rows where r.showsAge { r.refreshAge(now: now) }
     }
 
     /// Rows rise 5 pt and fade in bottom first, 25 ms apart; they drop back faster.
@@ -227,12 +242,12 @@ final class DownloadsTrayView: NSView {
 final class DownloadsTrayRowView: NSView, NSDraggingSource {
     var colors = SidebarColors() { didSet { refresh() } }
     private var listed: DownloadHistory.Listed?
+    fileprivate var showsAge: Bool { listed?.trayShowsAge == true }
     /// The finished file this row stands for (live rows have nothing to open or drag yet).
     private var entry: DownloadHistory.Entry? {
         if case .finished(let e)? = listed { return e }
         return nil
     }
-    var now = Date() { didSet { refreshAge() } }
     private let thumb = NSView()
     /// A running download's progress badge in the picture's place, and its ✕ (#1747).
     private let badge: DownloadProgressBadgeView
@@ -343,11 +358,11 @@ final class DownloadsTrayRowView: NSView, NSDraggingSource {
             thumb.layer?.contents = nil
             thumb.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.9).cgColor
         }
-        refreshAge()
+        refreshAge(now: Date())
     }
 
     /// "54 seconds ago", "6 minutes ago"; progress, "Failed to Download" or "Cancelled · from site.com" (DownloadRow).
-    private func refreshAge() {
+    fileprivate func refreshAge(now: Date) {
         guard let listed else { return }
         let state: DownloadRow.State
         var host: String?
@@ -522,7 +537,7 @@ private final class DownloadsTrayCancelButton: NSView {
         glyph.contentTintColor = ink
         addSubview(glyph)
         setAccessibilityRole(.button)
-        setAccessibilityLabel("Cancel Download")
+        setAccessibilityLabel(L10n.tr("Cancel Download"))
     }
 
     required init?(coder: NSCoder) { fatalError() }

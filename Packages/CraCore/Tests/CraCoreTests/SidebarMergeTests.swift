@@ -68,7 +68,7 @@ struct SidebarMergeTests {
         return d
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1359"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1359"))
     func aProfileMadeHereStaysWhenTheOtherMacMadeOne() {
         var base = Fixture().doc
         base.profiles = []
@@ -83,7 +83,7 @@ struct SidebarMergeTests {
         #expect(merged.spaces[0].profileID == work.id)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1359"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1359"))
     func aLinkGroupRenamedHereStaysAPlainFolder() {
         let f = Fixture()
         var base = f.doc
@@ -117,7 +117,7 @@ struct SidebarMergeTests {
         #expect(folder?.children.contains(tab.id) == true)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1359"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1359"))
     func theDefaultProfileRenamedHereKeepsItsName() {
         let f = Fixture()
         var local = f.doc
@@ -185,7 +185,7 @@ struct SidebarMergeTests {
     /// built again is new against a bundle written after the ✕, and unchanged against one written before it. Either way it
     /// is there once, holding its links in its place, and the other Mac's changes stay; a group the other Mac closed stays
     /// gone, as any item does. No change to sync is needed; this test pins it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1104"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1104"))
     func aGroupBuiltAgainByReopenSyncsOnce() {
         var original = SidebarDocument.fresh()
         let today = original.spaces[0].todayContainerID, pinned = original.spaces[0].pinnedContainerID
@@ -415,7 +415,7 @@ struct SidebarMergeTests {
     /// page there changed its title. Each tab was the other Mac's, parent and all, so both went back to
     /// Today and the split stayed with no panes: a row with only a close button that did nothing,
     /// synced to every Mac. A move made here is kept with what the other Mac changed.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/921")) func aSplitMadeHereKeepsItsPanesWhenTheOtherMacLookedAtThem() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/921")) func aSplitMadeHereKeepsItsPanesWhenTheOtherMacLookedAtThem() {
         let f = Fixture()
         let todayID = f.doc.spaces[0].todayContainerID
         let other = SidebarItem.tab("https://codepen.io/mcp", title: "MCP", parent: todayID)
@@ -432,7 +432,7 @@ struct SidebarMergeTests {
     }
 
     /// The same the other way round: the split made there, the tabs looked at here.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/921")) func aSplitMadeThereKeepsItsPanesWhenThisMacLookedAtThem() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/921")) func aSplitMadeThereKeepsItsPanesWhenThisMacLookedAtThem() {
         let f = Fixture()
         let todayID = f.doc.spaces[0].todayContainerID
         let other = SidebarItem.tab("https://codepen.io/mcp", title: "MCP", parent: todayID)
@@ -446,7 +446,7 @@ struct SidebarMergeTests {
     }
 
     /// A tab put in a folder here while its page changed title there: in the folder, with the new title.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/921")) func aTabMovedHereStaysMovedWhenItsPageChangedThere() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/921")) func aTabMovedHereStaysMovedWhenItsPageChangedThere() {
         let f = Fixture()
         let todayID = f.doc.spaces[0].todayContainerID
         var local = f.doc
@@ -466,7 +466,7 @@ struct SidebarMergeTests {
     }
 
     /// A page that navigated here while the other Mac only looked at the tab: the page is this Mac's.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/921")) func aPageOpenedHereIsKeptWhenTheOtherMacOnlyLookedAtTheTab() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/921")) func aPageOpenedHereIsKeptWhenTheOtherMacOnlyLookedAtTheTab() {
         let f = Fixture()
         var local = f.doc
         local.items = local.items.map { it in
@@ -484,7 +484,7 @@ struct SidebarMergeTests {
     }
 
     /// Each Mac closed a different pane of a three-pane split: the one left takes the split's place.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/921")) func aSplitBothMacsLeftOnePaneGivesItsTabBack() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/921")) func aSplitBothMacsLeftOnePaneGivesItsTabBack() {
         let f = Fixture()
         let todayID = f.doc.spaces[0].todayContainerID
         let a = SidebarItem.tab("https://example.com/a", title: "A", parent: todayID)
@@ -506,7 +506,7 @@ struct SidebarMergeTests {
 
     /// What a split left with one pane or none becomes, wherever it came from (a merge, a file an older
     /// Cra wrote): an empty one goes, one with a pane gives it its place. Two panes or more stay.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/921")) func thinSplitsCollapse() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/921")) func thinSplitsCollapse() {
         let parent = UUID()
         var container = SidebarItem.container(.today(spaceID: UUID()), id: parent)
         var empty = SidebarItem.split(parent: parent)
@@ -624,7 +624,7 @@ struct SidebarMergeTests {
     /// A Mac in use writes a bundle at every change, so its last few were minutes (#1199). The bundle last applied from
     /// another Mac, and the newest of this Mac's that the other's manifest names, stay however many it writes, and the
     /// other Mac's next bundle has its base; a newer one named lets the older go.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1199")) func bundlesAnotherMacIsTiedToOutlastTheLimit() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1199")) func bundlesAnotherMacIsTiedToOutlastTheLimit() throws {
         var history = SyncHistory()
         let doc = SidebarDocument.fresh
         let theirs = UUID(), mine = UUID(), theirsDoc = doc(), mineDoc = doc()
@@ -658,7 +658,7 @@ struct SidebarMergeTests {
     /// which had applied it, merged against an older bundle that still had the tabs, read them as closed here, and the
     /// other Mac then took that deletion. Every later bundle from that Mac was written from the one applied here, so it
     /// is the base when it is newer than the parent found, and the restored tabs stay.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2165")) func aRestoreAfterManyBundlesMergesAgainstTheBundleAppliedFromThatMac() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2165")) func aRestoreAfterManyBundlesMergesAgainstTheBundleAppliedFromThatMac() {
         let f = Fixture()
         let today = f.doc.spaces[0].todayContainerID
         // Before the pass: both Macs had the Today tab (this Mac wrote it, the other applied it).
@@ -712,7 +712,7 @@ struct SidebarMergeTests {
 
     /// No bundle both Macs had (#1199): the other Mac's put together with this one, nothing deleted. Pinned tabs made
     /// here stay, so do the other Mac's new tabs, and an item both have is the other Mac's.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1199")) func withoutABaseNothingIsDeleted() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1199")) func withoutABaseNothingIsDeleted() {
         let f = Fixture()
         let space = f.doc.spaces[0]
         let pin = SidebarItem.tab("https://example.com/pin", title: "Pin", parent: space.pinnedContainerID)
@@ -736,7 +736,7 @@ struct SidebarMergeTests {
     /// Both Macs changed the profile list: each profile made, renamed or removed on either is kept so. The other Mac's
     /// list replaced this one's, and repair then put the spaces of a profile made here on Default, with Default's
     /// cookies and sign-ins (#1359).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1359"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1359"))
     func profilesChangedOnBothMacsKeepBoth() {
         let f = Fixture()
         var base = f.doc
@@ -761,7 +761,7 @@ struct SidebarMergeTests {
 
     /// A ⌘-click link group renamed here becomes a folder of the user's own (rename clears linkGroup); the other Mac
     /// opening a link into it made it a link group again under the new name, one that could dissolve (#1359).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1359"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1359"))
     func aLinkGroupRenamedHereStaysAFolder() {
         let f = Fixture()
         var base = f.doc
@@ -787,7 +787,7 @@ struct SidebarMergeTests {
 
     /// Default renamed here (#666) is kept when the other Mac's bundle never touched it, and the other Mac's rename wins
     /// when only it changed the name (#1359).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1359"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1359"))
     func theDefaultProfilesNameRenamedHereIsKept() {
         let f = Fixture()
         var local = retitled(f.first.id, "Mine", f.doc)

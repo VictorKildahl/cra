@@ -7,7 +7,7 @@ import Testing
 /// extension's button, in place of Arc's detached titled window, which stays the default.
 struct ExtensionPopoverTests {
     /// Off in a fresh Cra and in every settings.json saved before it; on, it is saved, read back and reported.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1379"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1379"))
     func theSettingIsOffByDefault() throws {
         let fresh = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(!fresh.extensionPopupsAttachedToIcon)
@@ -30,7 +30,7 @@ struct ExtensionPopoverTests {
 
     /// The arrow's tip is under the middle of the button (16 pt left of its right edge, where popups hang from),
     /// the body centred under it and the page filling the body below the arrow.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1379"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1379"))
     func theArrowPointsAtTheButton() {
         let screen = CGRect(x: 0, y: 0, width: 1512, height: 944)
         let l = ExtensionPopover.layout(page: CGSize(width: 360, height: 500), anchor: CGPoint(x: 800, y: 860), visible: screen)
@@ -43,7 +43,7 @@ struct ExtensionPopoverTests {
 
     /// By a screen's edge the body moves inward and keeps 4 pt from it, and the arrow stays on the button, clear of
     /// the rounded corners.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1379"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1379"))
     func atTheScreensEdgeTheArrowStaysOnTheButton() {
         let screen = CGRect(x: 0, y: 0, width: 1512, height: 944)
         let right = ExtensionPopover.layout(page: CGSize(width: 360, height: 400), anchor: CGPoint(x: 1500, y: 900), visible: screen)
@@ -64,7 +64,7 @@ struct ExtensionPopoverTests {
 
     /// The outline is the body's rounded rect with the arrow on top: its tip at the window's top over `arrowX`, its
     /// base on the body's top edge.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1379"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1379"))
     func theOutlineHasTheArrowOnTop() {
         let size = CGSize(width: 300, height: 410)
         let path = ExtensionPopover.outline(size: size, arrowX: 120)

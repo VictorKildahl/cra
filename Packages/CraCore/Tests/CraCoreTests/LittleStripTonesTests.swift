@@ -18,7 +18,7 @@ struct LittleStripTonesTests {
                    dark: SpaceTheme(colors: ["#2861B3"], intensity: 0.6, noise: 0.1, appearance: "dark")),
     ]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/549"), .bug("https://github.com/VictorKildahl/cra/issues/329"),
+    @Test(.bug("https://github.com/crabrowser/cra/issues/549"), .bug("https://github.com/crabrowser/cra/issues/329"),
           arguments: themes, [false, true])
     func theStripIsArcsGradientWhateverTheSpaceTheme(theme: SpaceTheme, systemDark: Bool) {
         let tones = LittleStripTones(target: theme, systemDark: systemDark)
@@ -26,7 +26,7 @@ struct LittleStripTonesTests {
         #expect(Self.bytes(tones.right) == [0x31, 0x23, 0x39])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/549"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/549"))
     func onlyTheSpaceNameTakesTheSpacesColour() {
         let work = LittleStripTones(target: Self.themes[0], systemDark: true)
         let yellow = LittleStripTones(target: Self.themes[1], systemDark: true)
@@ -40,7 +40,7 @@ struct LittleStripTonesTests {
         #expect(Self.bytes(accent.spaceName) == [248, 198, 198])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/549"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/549"))
     func anAutoThemesNameFollowsMacOSButItsStripDoesnt() {
         let light = LittleStripTones(target: Self.themes[4], systemDark: false)
         let dark = LittleStripTones(target: Self.themes[4], systemDark: true)

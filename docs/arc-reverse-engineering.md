@@ -896,9 +896,12 @@ the Extensions ▸ Picture in Picture menu item and the page's own `requestPictu
   display, first shown 10 pt from the top and right of the visible frame. `LastPiPPosition`
   (defaults, JSON) stores `{"screen":{"_0":{"topRight":{}},"_1":[782,440],"_2":0}}` and switches to
   `{"absolute":{"_0":[[x,y],[w,h]]}}` (bottom-left origin) once the window has been handled.
+  A window thrown into a corner and made smaller is stored as that corner and its size, with no display: Arc
+  1.177.0 had `{"screen":{"_0":{"bottomRight":{}},"_1":[264,149],"_2":0}}`. [U] What `_2` is.
   Cra (#316) saves the display too (`CraPictureInPictureDisplay`, its CGDisplay UUID, and that display's frame):
   the next video opens on the display it was left on, even when Chromium opens its window on another one and after
-  the displays are rearranged; with that display unplugged, Arc's top-right corner of the display in use.
+  the displays are rearranged; with that display unplugged, in the corner of it the window was in, on the display in
+  use, at the same size (before, Arc's default size in the top-right corner).
 - [O] Appears in a single frame (120 Hz recording: luminance over the window area jumps from
   20.7 to 138.5 between two consecutive frames; no scale or fade).
 - [O] Nothing is drawn on hover, click or Space-pause: captures at 0, 0.3, 0.8, 2 s after
@@ -1539,9 +1542,19 @@ File ▸ Open Command Bar on an open tab, its field set over AX, the `commandBar
 - [O] Arc 1.176.0, Library ▸ Spaces (Toni's captures, 30 Nov 2026): the pointer on a card's icon draws a dashed
   square around it with the tip "Edit Space icon", and a click there edits the icon; one click on the card's
   name selects it for a rename in place.
-- Cra (SpaceCardClick; scenario spaces-card-edit-in-place): as Arc 1.176.0. Not measured: the size and tone of
-  the card's dashed square (Cra draws a 1 pt 3/2 dash on the icon's 26 pt box, corner 6, in the card's secondary
-  text tone).
+- [O] Arc 1.177, Library ▸ Spaces (21 Dec 2026, 2×). Hovering anywhere on the 224 × 36 pt
+  header shades it over about 100 ms and reveals a 24 pt dashed box. The icon and theme brush
+  each get a second highlight. The brush measures 27 × 24 px. The move and menu controls are
+  centred 22 pt from the bottom and sides, with 28 pt highlights.
+- [O] Arc 1.177, Library ▸ Spaces (21 Dec 2026, 2×). On the dark background the mean
+  RGB level fell from 43.5 to 40.5 along the top and bottom of a resting Space card.
+  The shadow faded into the background about 20 pt from the edge.
+- [O] On a dark Space the 30 pt New Space disc is black with a light plus. On entry the light
+  colour fills in from the rim, the disc peaks at 34 pt and settles back to 30 pt by about
+  210 ms. The colours reset on exit without a second pulse.
+- Cra (SpaceCardClick, SpaceManagerAddButton, scenarios spaces-card-edit-in-place and
+  spaces-card-controls) keeps the header highlight separate from the click targets and
+  skips motion with Reduce Motion on.
 
 ### DevTools docking, Arc's way (25 Oct)
 
@@ -2504,7 +2517,7 @@ the arm64 slice. [O] = observed, [I] = inferred.
   auto-update restart. Settings: "Automatically update my Arc" (`automaticallyUpdateArc`) with "Learn more about
   auto-updating". [U] the flag values (remote).
 - Cra: `Services/SoftwareUpdater.swift` (Sparkle 2.10 from vendor/sparkle, same Info.plist keys, feed
-  github.com/VictorKildahl/cra/releases/latest/download/appcast.xml written by scripts/appcast.sh), the updater window
+  github.com/crabrowser/cra/releases/latest/download/appcast.xml written by scripts/appcast.sh), the updater window
   (`UI/Updates/UpdaterWindow.swift`, pixel-matched to the capture above), sidebar banners (`UI/Updates/UpdateBanner.swift`,
   Arc's copy, Cra's card style since Arc's was not captured), Cra menu ▸ Check for Updates… after the import item,
   Settings ▸ Advanced ▸ "Automatically update Cra". The automatic restart waits for 10 min in the background with
@@ -3160,6 +3173,12 @@ GitHub issue #4: opening in window B a tab that window A shows left A with no ta
   <space>" makes it a tab. Same site =
   registrable domain (`SiteKey`). Verified on a test bundle with a CDP click in a favorite: Peek opened, the tab
   stayed, promote and ⌘W worked.
+- [O live, Arc 1.178.2, 22 Dec 2026, #2322] What peeks from a pinned tab, HID clicks to another host: a plain link, a
+  `<button>` whose script sets `window.location`, and a link whose script calls `preventDefault()` and sets
+  `window.location` all open a Peek (not clicked from a favorite). The Peek is a page of its own: a `sessionStorage`
+  value set in the pinned tab was not in the Peek after a redirect brought it back to the same site (read once "Open in
+  <space>" had made that same page a tab). So a site that keeps its sign-in's state in `sessionStorage` comes back
+  signed out in Arc's Peek too. Cra does the same (scenario `pinned-button-opens-peek`).
 
 ### Favorites per profile (Arc 1.171, 3 Nov 2026, offline Arc, issue #154)
 Offline Arc (fake home with Arc's own second profile "Work" = Profile 1, see "One space") with spaces Personal and
@@ -6328,9 +6347,12 @@ Observed live in Arc 1.173.1 (90936), Chromium 157.0.8103.79, with window record
   `LibraryRailButton` in the app; `cra://debug?libraryRail=<page>`, scenario library-rail-icons. The
   motion is Arc's key for key. The six drawings are Cra's own, on Arc's centres and sizes (rounded
   rectangles, a ring, an arrow, a brush): Arc's files come with no licence, so none of their shapes are
-  copied, and where one of Arc's shapes changes form Cra's is moved by the same amount. The short
-  window is built (slots share the room, a tile is as tall as its slot up to 80 pt, 64 pt or less drops
-  the label for a tooltip after 0.45 s); Arc's slide of the label on that change is not.
+  copied, and where one of Arc's shapes changes form Cra's is moved by the same amount.
+- [O AX frames and recording, Arc 1.177, 2×] Resizing a window with six pages from 760 to 420 pt
+  and back, the first tile moves from y 85 to y 57. At 560 pt the buttons are 74 pt tall, 76 pt
+  apart centre to centre. At 440 pt they are 54 pt tall, still with a 2 pt gap between washes.
+  Labels are present at 507 pt and absent at 506 pt. They fade while the icons move to the
+  centre, with a slightly longer return. Cra approximates these transitions with 100 and 140 ms.
 
 ## Cast and a call's tab menus (Arc 1.174.1, 21–22 Nov 2026, Victor's Arc, Blank Window, HID right-clicks)
 

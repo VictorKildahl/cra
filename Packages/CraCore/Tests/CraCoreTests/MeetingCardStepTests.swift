@@ -10,7 +10,7 @@ import Testing
                              callerOnScreen: onScreen, meeting: meeting)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/758"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/758"))
     func aTileWithNoCallLeavesAnotherTilesCard() {
         // The Work space's Calendar (its own profile, nothing on) at the tick after Home's put the card up.
         #expect(Self.next(shown: "sync", owner: false, ownerOnScreen: true, onScreen: false, meeting: nil) == .leave)
@@ -20,26 +20,26 @@ import Testing
         #expect(Self.next(shown: "sync", owner: false, ownerOnScreen: true, onScreen: true, meeting: "standup") == .leave)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/758"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/758"))
     func theOwnerKeepsItsCardThroughTheTicks() {
         #expect(Self.next(shown: "sync", owner: true, ownerOnScreen: true, meeting: "sync") == .update)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/758"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/758"))
     func onlyATileOnScreenPutsTheCardUp() {
         #expect(Self.next(meeting: "sync") == .show)
         #expect(Self.next(onScreen: false, meeting: "sync") == .leave)
         #expect(Self.next() == .leave)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/758"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/758"))
     func theOwnerClosesItsCardWhenTheCallIsOverOrDismissed() {
         #expect(Self.next(shown: "sync", owner: true, ownerOnScreen: true, meeting: nil) == .close)
         // The next meeting comes up on a fresh card.
         #expect(Self.next(shown: "sync", owner: true, ownerOnScreen: true, meeting: "standup") == .show)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/758"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/758"))
     func aCardWhoseTileLeftTheScreenGoes() {
         // Its own tile, now in a space off screen.
         #expect(Self.next(shown: "sync", owner: true, ownerOnScreen: false, onScreen: false, meeting: "sync") == .close)

@@ -1,0 +1,17 @@
+# promise: #2279
+# The sidebar's + menu stays inside the window, as Arc keeps it: a narrow sidebar puts the + 150 pt into the window, and
+# Cra hung the menu 194 pt left of it, 44 pt past the window's left edge over the desktop, its tail 20 pt from the menu's
+# right end. Now its left edge is 6 pt inside the window and its tail still points at the + (3.5 pt left of its centre).
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true}
+seed windows.json {"sidebarWidth":170,"windowFrame":"{{420, 160}, {1100, 760}}"}
+cra://open?url=${PAGE}?n=plus-inside
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?plusMenu=inside&open=1&state=1&geometry=1
+expect-log plus menu inside: .* open=1 left=6\.0 right=[0-9.]+ tail=-3\.5$
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?plusMenu=closed&state=1
+expect-log plus menu closed: .* open=0$
+reject-log fault:

@@ -1,4 +1,5 @@
 #1927  Tests/InWindowPanelTests.swift::aClosedOverlayTakesNoKeys  916369f1ccee
+#1927  Tests/InWindowPanelTests.swift::aRenameTakesTheKeys  514fa25a001f
 #1927  Tests/InWindowPanelTests.swift::bringsItsWindowForward  acae886c3aff
 #1927  Tests/InWindowPanelTests.swift::drawnInTheWindow  3e3b3ae08f9a
 #1927  Tests/InWindowPanelTests.swift::pressesGoToTheOverlay  ca90cd03742e

@@ -379,7 +379,9 @@ behave. Check those by hand, and say how in the PR.
 Scenario hooks for a command file (`cra://debug?…`): `checkStore=1` logs a fault per broken
 sidebar link, `pageJS=<js>` runs script in the focused page (as its own, no click, in either engine), `installExtension=<folder>` and
 `removeExtension=<id>`, `extensionAction=<id>`, `sidePanelJS=<js>` (the value in the extension side panel's
-page, to cra.log), `sidePanelHeaderAboveOn=1|0` (Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name
+page, to cra.log), `sidePanelFocus=<label>` (whether `side-panel`, `page`, or `other` holds keyboard
+focus, #2350; `key=…&page=1&target=focused` sends keys to whichever `RenderWidgetHostViewCocoa`
+already holds `firstResponder`), `sidePanelHeaderAboveOn=1|0` (Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name
 above its page" switched), `sidePanelLook=<label>` (the panel's look and parts in the content area from its top left:
 `side panel look <label>: setting=… look=… panel=… header=… card=… page=… round=… gap=…`),
 `extensionPopupsAttachedOn=1|0` (Settings ▸ Extensions ▸ Popups ▸ "Attach popups to their icon" switched, #1379; a

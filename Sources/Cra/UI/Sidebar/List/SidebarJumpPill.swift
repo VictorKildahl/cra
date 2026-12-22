@@ -38,7 +38,7 @@ final class SidebarJumpPill: NSView {
         tipAnchor.autoresizingMask = [.width, .height]
         addSubview(tipAnchor)
         setAccessibilityRole(.button)
-        setAccessibilityLabel("Scroll to the open tab")
+        setAccessibilityLabel(L10n.tr("Scroll to the open tab"))
     }
 
     required init?(coder: NSCoder) { fatalError() }

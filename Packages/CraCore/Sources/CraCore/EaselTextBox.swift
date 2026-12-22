@@ -58,7 +58,7 @@ public enum EaselTextKey: Equatable, Sendable {
 /// and centred on it from top to bottom.
 extension Easel {
     /// What an empty text box says, as Arc's.
-    public static let textPlaceholder = "Start typing to enter text"
+    public static let textPlaceholder = L10n.tr("Start typing to enter text")
 
     /// A new, empty text box at `p`.
     public static func newText(at p: Point) -> Item {

@@ -6,7 +6,7 @@ import Foundation
 /// Options ▸ Keep in Dock is how Cra stays in it, as with every app.
 public enum DockTiles {
     /// What Settings says while the Dock doesn't keep Cra.
-    public static let keepInDockHint = "Control-click its Dock icon, then Options ▸ Keep in Dock."
+    public static let keepInDockHint = L10n.tr("Control-click its Dock icon, then Options ▸ Keep in Dock.")
 
     public static func bundleID(of tile: [String: Any]) -> String? {
         (tile["tile-data"] as? [String: Any])?["bundle-identifier"] as? String

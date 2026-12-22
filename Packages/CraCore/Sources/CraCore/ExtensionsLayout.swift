@@ -55,7 +55,7 @@ public enum ExtensionsLayout {
         var result: [Section] = []
         let shared = sorted.filter { shares.isShared($0.id) }
         if !shared.isEmpty {
-            result.append(Section(kind: .shared, title: "Shared across Profiles", rows: shared.map { Row(id: $0.id, profile: nil) }))
+            result.append(Section(kind: .shared, title: L10n.tr("Shared across Profiles"), rows: shared.map { Row(id: $0.id, profile: nil) }))
         }
         let own = sorted.filter { $0.installedByChrome && !shares.isShared($0.id) }
         for profile in allProfiles {
@@ -64,7 +64,7 @@ public enum ExtensionsLayout {
         }
         let copies = sorted.filter { !$0.installedByChrome && !shares.isShared($0.id) }
         if !copies.isEmpty {
-            result.append(Section(kind: .craCopies, title: "Added to Cra", rows: copies.map { Row(id: $0.id, profile: nil) }))
+            result.append(Section(kind: .craCopies, title: L10n.tr("Added to Cra"), rows: copies.map { Row(id: $0.id, profile: nil) }))
         }
         return result
     }
@@ -79,6 +79,6 @@ public enum ExtensionsLayout {
     /// The line under a shared extension: whose data it uses, when one profile's.
     public static func homeLine(_ id: String, shares: SharedExtensions, names: [String: String]) -> String? {
         guard let home = shares.home(of: id) else { return nil }
-        return "Settings and sign-in from \(names[home] ?? home)"
+        return L10n.tr("Settings and sign-in from \(names[home] ?? home)")
     }
 }

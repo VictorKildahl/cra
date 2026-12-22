@@ -18,13 +18,13 @@ public enum DownloadMenu {
 
         public var name: String {
             switch self {
-            case .image: "Image"
-            case .diskImage: "Disk Image"
+            case .image: L10n.tr("Image")
+            case .diskImage: L10n.tr("Disk Image")
             case .pdf: "PDF"
-            case .movie: "Movie"
-            case .audio: "Audio"
-            case .zip: "Zip Archive"
-            case .archive: "Archive"
+            case .movie: L10n.tr("Movie")
+            case .audio: L10n.tr("Audio")
+            case .zip: L10n.tr("Zip Archive")
+            case .archive: L10n.tr("Archive")
             }
         }
 
@@ -48,16 +48,16 @@ public enum DownloadMenu {
     }
 
     public static func title(_ action: Action, kind: Kind?, fileName: String) -> String {
-        let noun = kind?.name ?? { let ext = (fileName as NSString).pathExtension; return ext.isEmpty ? "File" : ext }()
+        let noun = kind?.name ?? { let ext = (fileName as NSString).pathExtension; return ext.isEmpty ? L10n.tr("File") : ext }()
         switch action {
-        case .open: return "Open \(noun)"
-        case .copy: return "Copy \(noun)"
-        case .showInFinder: return "Show in Finder"
-        case .pause: return "Pause Download"
-        case .resume: return "Resume Download"
-        case .cancel: return "Cancel Download"
-        case .hide: return "Hide from Cra"
-        case .moveToTrash: return "Move to Trash"
+        case .open: return L10n.tr("Open \(noun)")
+        case .copy: return L10n.tr("Copy \(noun)")
+        case .showInFinder: return L10n.tr("Show in Finder")
+        case .pause: return L10n.tr("Pause Download")
+        case .resume: return L10n.tr("Resume Download")
+        case .cancel: return L10n.tr("Cancel Download")
+        case .hide: return L10n.tr("Hide from Cra")
+        case .moveToTrash: return L10n.tr("Move to Trash")
         }
     }
 }

@@ -5,7 +5,7 @@ import Testing
 
 /// The open favorite's soft shadow, as Arc draws it (GitHub #1237, measured 5 Dec 2026 from a 2x capture of Arc).
 struct FavoriteTileShadowTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1237"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1237"))
     func theOpenTileCastsArcsSoftShadow() throws {
         let shadow = try #require(FavoriteTileShadow.arc(selected: true))
         // Arc darkens what's under the tile most (~5 %), then beside it (~3.5 %), least above (~2 %): a faint black
@@ -16,13 +16,13 @@ struct FavoriteTileShadowTests {
         #expect(shadow.opacity <= 0.15, "soft: a flat outline with a hard shadow isn't Arc's either")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1237"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1237"))
     func tilesThatArentOpenCastNone() {
         // Arc's GitHub tile beside the open one ends sharply at its fill.
         #expect(FavoriteTileShadow.arc(selected: false) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1237"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1237"))
     func theShadowNeverShowsUnderTheTile() {
         // The open tile's fill is translucent: a shadow under it greyed the fill (#F9F9F9 drew as #EDEDED).
         let tile = CGRect(x: 0, y: 0, width: 152, height: 47)

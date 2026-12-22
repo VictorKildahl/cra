@@ -19,7 +19,7 @@ struct CleanURLTests {
     }
 
     /// A link from a newsletter, shared on: every utm_ key and the click id go, what the page needs stays (#1517).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1517"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1517"))
     func aSharedLinkLosesItsCampaignKeys() {
         #expect(CleanURL.withoutTrackers(
             "https://news.example/story?id=7&utm_source=newsletter&utm_medium=email&utm_campaign=dec&utm_term=b&utm_content=top&fbclid=abc")
@@ -29,7 +29,7 @@ struct CleanURLTests {
 
     /// A Google Ads click lands with `gad_source` and `gad_campaignid`, a Google Shopping one with `srsltid`:
     /// Arc's Copy URL leaves them out, and Cra kept them (#1517, 12 Dec).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1517"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1517"))
     func aGoogleAdsLinkLosesItsAdKeys() {
         #expect(CleanURL.withoutTrackers(
             "https://www.br.dk/produkter/lavalampe-i-metal-blaa-og-groen/200141406/?gad_source=1&gad_campaignid=18305242518")
@@ -40,7 +40,7 @@ struct CleanURLTests {
 
     /// The rest of Arc's list of analytics keys, read from Arc 1.177's binary: the exact keys, and the
     /// prefixes that start a family (`hsa_`, `matomo_`, `mtm_`, `piwik_`, `pk_`).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1517"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1517"))
     func arcsAnalyticsKeysGoToo() {
         let keys = ["_bta_c", "_bta_tid", "_ke", "_openstat", "ef_id", "epik", "gdffi", "gdfms", "gdftrk", "igsh", "mkwid",
                     "pcrid", "s_kwcid", "sb_referer_host", "soc_src", "soc_trk", "cm_mmc",
@@ -87,14 +87,14 @@ struct CleanURLTests {
 struct CopiedLinksTests {
     let a = UUID(), b = UUID(), c = UUID(), d = UUID()
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/322"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/322"))
     func severalPicksCopyEveryPickInSidebarOrder() {
         #expect(CleanURL.tabsToCopy(picked: [c, a], listed: [a, b, c, d], open: b) == [a, c])
         #expect(CleanURL.links(["https://a.example/?utm_source=x", "https://c.example/"])
             == "https://a.example/\nhttps://c.example/")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/322"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/322"))
     func noPicksCopyTheOpenTab() {
         #expect(CleanURL.tabsToCopy(picked: [], listed: [a, b], open: b) == [b])
         #expect(CleanURL.tabsToCopy(picked: [], listed: [a, b], open: nil) == [])
@@ -103,7 +103,7 @@ struct CopiedLinksTests {
 
     /// A pick hidden since (its folder closed) still counts, as ⌘W still closes it; it goes after
     /// the listed picks.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/322"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/322"))
     func picksNoLongerListedFollowTheListedOnes() {
         #expect(CleanURL.tabsToCopy(picked: [d, b], listed: [a, b, c], open: a) == [b, d])
     }

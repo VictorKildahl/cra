@@ -4,7 +4,7 @@ import Testing
 
 /// What Cra hands off to an iPhone (GitHub #745): the front page's web address, never an incognito window's.
 struct HandoffPageTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/745"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/745"))
     func aWebPageIsOfferedToOtherDevices() {
         #expect(HandoffPage.url(for: "https://github.com/VictorKildahl/cra/issues/745", offTheRecord: false)?.absoluteString
             == "https://github.com/VictorKildahl/cra/issues/745")
@@ -18,7 +18,7 @@ struct HandoffPageTests {
             == "https://example.org/items?filter%5B%5D=red%20blue&sku=A%26B#tab%7Cone%2Ftwo")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/745"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/745"))
     func pagesAnIPhoneCantOpenAndIncognitoOnesStayOnTheMac() {
         #expect(HandoffPage.url(for: "https://example.com/", offTheRecord: true) == nil)
         for address in ["chrome://settings", "cra://newtab", "file:///Users/x/a.html", "data:text/html,hi", "about:blank",

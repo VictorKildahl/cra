@@ -7,7 +7,7 @@ import Testing
 struct CopyCheckTests {
     /// The ink (stroke included) is a 0.83 square on the glyph's centre: 10 pt for the toolbar's
     /// 12 pt link, 11.6 pt for the sidebar's 14 pt one.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/361"), arguments: [12.0, 14.0] as [CGFloat])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/361"), arguments: [12.0, 14.0] as [CGFloat])
     func inkFillsTheMeasuredSquare(glyph: CGFloat) {
         let p = CopyCheck.points(glyphSize: glyph), half = CopyCheck.lineWidth(glyphSize: glyph) / 2
         let minX = p.map(\.x).min()! - half, maxX = p.map(\.x).max()! + half
@@ -21,7 +21,7 @@ struct CopyCheckTests {
 
     /// A checkmark: the short leg runs down to the vertex at the bottom, the long leg up to the
     /// top-right corner, and it is the longer one.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/361"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/361"))
     func shapeIsACheckmark() {
         let p = CopyCheck.points(glyphSize: 12)
         #expect(p[1].y > p[0].y && p[1].y > p[2].y, "vertex lowest (y down)")
@@ -32,7 +32,7 @@ struct CopyCheckTests {
 
     /// The phases follow each other as in Arc: the link is gone before the check draws, the check is
     /// whole well before it un-draws, and the link returns as the un-draw ends.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/361"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/361"))
     func phasesInOrder() {
         #expect(CopyCheck.linkOutDuration < CopyCheck.checkInStart)
         let whole = CopyCheck.checkInStart + max(CopyCheck.checkDrawDuration, CopyCheck.checkFadeInDuration)
@@ -42,7 +42,7 @@ struct CopyCheckTests {
 
     /// The link's spring, stepped like Core Animation's: from 0.5 it peaks at ~1.15 about 0.125 s
     /// in (both captures: 1.14 sidebar, 1.17 toolbar) and is within 2 % by 0.45 s.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/361"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/361"))
     func springMatchesTheCapture() {
         var x = Double(CopyCheck.linkInScale), v = 0.0, t = 0.0, peak = 0.0, peakAt = 0.0, late = 0.0
         let k = Double(CopyCheck.springStiffness), c = Double(CopyCheck.springDamping), dt = 1.0 / 2000

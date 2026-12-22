@@ -13,10 +13,10 @@ public enum RecentPagesPreview {
         /// Arc's empty card (its "Empty state header for … preview" strings).
         public var emptyText: String {
             switch self {
-            case .linear: "Recent Linear projects and issues appear here."
-            case .notion: "Recent Notion docs appear here."
-            case .figma: "Recent Figma files appear here."
-            case .confluence: "Recent Confluence pages appear here."
+            case .linear: L10n.tr("Recent Linear projects and issues appear here.")
+            case .notion: L10n.tr("Recent Notion docs appear here.")
+            case .figma: L10n.tr("Recent Figma files appear here.")
+            case .confluence: L10n.tr("Recent Confluence pages appear here.")
             }
         }
 
@@ -33,10 +33,10 @@ public enum RecentPagesPreview {
         /// The ＋'s name for VoiceOver and its tooltip.
         public var newLabel: String {
             switch self {
-            case .linear: "New Issue"
-            case .notion: "New Page"
-            case .figma: "New File"
-            case .confluence: "New Page"
+            case .linear: L10n.tr("New Issue")
+            case .notion: L10n.tr("New Page")
+            case .figma: L10n.tr("New File")
+            case .confluence: L10n.tr("New Page")
             }
         }
     }
@@ -146,9 +146,9 @@ public enum SidebarTabPreview: Equatable, Sendable {
     /// "Disable Live Calendar", which also stops the tile's countdown and Join link).
     public var turnOffTitle: String? {
         switch self {
-        case .calendar: "Disable Live Calendar"
-        case .outlookCalendar: "Turn Off Outlook Calendar Preview"
-        case .notionCalendar: "Turn Off Notion Calendar Preview"
+        case .calendar: L10n.tr("Disable Live Calendar")
+        case .outlookCalendar: L10n.tr("Turn Off Outlook Calendar Preview")
+        case .notionCalendar: L10n.tr("Turn Off Notion Calendar Preview")
         default: nil
         }
     }
