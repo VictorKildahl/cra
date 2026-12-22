@@ -254,16 +254,17 @@ final class PermissionCardView: NSView {
 
         // Arc's words, the lock drawn inline as the toolbar's and the Site Control Center's.
         let font = NSFont.systemFont(ofSize: 11, weight: .medium)
-        let text = NSMutableAttributedString(string: L10n.tr("Click the "), attributes: [.font: font, .foregroundColor: NSColor.white])
+        var icon = NSAttributedString()
         if let lock = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: "lock")?
             .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold)) {
             let attachment = NSTextAttachment()
             attachment.image = lock
             attachment.bounds = NSRect(x: 0, y: -0.5, width: lock.size.width, height: lock.size.height)
-            text.append(NSAttributedString(attachment: attachment))
+            icon = NSAttributedString(attachment: attachment)
         }
-        text.append(NSAttributedString(string: L10n.tr(" to change this any time"), attributes: [.font: font, .foregroundColor: NSColor.white]))
-        hint.attributedStringValue = text
+        // One sentence with the lock in its slot (#2389).
+        hint.attributedStringValue = NSAttributedString(l10n: L10n.tr("Click the \(L10nSlots.at(0)) to change this any time"),
+                                                        attributes: [.font: font, .foregroundColor: NSColor.white], slots: [icon])
 
         // Arc: the cancel button first, then the one that allows.
         let order = actions.indices.sorted { (actions[$0].role == .cancel ? 0 : 1) < (actions[$1].role == .cancel ? 0 : 1) }

@@ -169,8 +169,9 @@ struct ShortcutsPane: View {
                 ShortcutRecorder(action: a).padding(.top, 14)
                 let c = conflicts(of: a)
                 if !c.isEmpty {
-                    Text((c.count == 1 ? L10n.tr("This shortcut conflicts with another shortcut: ") : L10n.tr("This shortcut conflicts with other shortcuts: "))
-                         + c.map { L10n.lookup($0.name) }.joined(separator: ", "))
+                    let names = c.map { L10n.lookup($0.name) }.joined(separator: ", ")
+                    Text(c.count == 1 ? L10n.tr("This shortcut conflicts with another shortcut: \(names)")
+                                      : L10n.tr("This shortcut conflicts with other shortcuts: \(names)"))
                         .font(.system(size: 11)).foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 8)

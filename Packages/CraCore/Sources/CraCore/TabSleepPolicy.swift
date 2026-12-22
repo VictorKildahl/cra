@@ -137,7 +137,7 @@ public struct TabSleepPolicy: Equatable, Sendable {
                 if ps.count == 1 {
                     detail = "hidden \(lo) min" + (ended == 1 ? ", its renderer ended" : "")
                 } else {
-                    detail = L10n.tr("\(ps.count) pages hidden ") + (lo == hi ? "\(lo)" : "\(lo)–\(hi)") + " min"
+                    detail = "\(ps.count) pages hidden " + (lo == hi ? "\(lo)" : "\(lo)–\(hi)") + " min"
                         + (ended == 0 ? "" : ", \(ended) renderer\(ended == 1 ? "" : "s") ended")
                 }
                 return "tab sleep \(verb) \(hosts.joined(separator: ", ")) (\(detail)\(why))"
