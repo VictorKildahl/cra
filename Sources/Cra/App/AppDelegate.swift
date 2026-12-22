@@ -1198,6 +1198,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let self, let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+                // In front for a pinch on Picture in Picture's window only: the user is still in the app before it (#2400).
+                guard !PictureInPicturePinchHelper.shared.isHelper(app.processIdentifier) else { return }
                 let isCra = app.processIdentifier == me
                 self.frontmostApps.activated(app.processIdentifier, isCra: isCra, at: self.store.clock.now)
                 guard isCra else { return }
