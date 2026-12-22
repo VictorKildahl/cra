@@ -10,19 +10,32 @@ extension BrowserManager {
     static let readerSecondLook: TimeInterval = 1.5
 
     func probeReader(_ id: UUID, _ browser: CraBrowser) {
-        guard let rt = runtimes[id], rt.browser === browser else { return }
+        guard let rt = runtimes[id], rt.browser === browser, !rt.discarded else { return }
+        guard visibleTabIDs.contains(id) else {
+            rt.readerProbePending = Self.readerReadable(browser)
+            return
+        }
+        rt.readerProbePending = false
         probeReader(id, revision: rt.navigationRevision, again: true)
     }
 
     /// One look at the page `revision` loaded; with `again`, another a moment later if it had no article yet.
     private func probeReader(_ id: UUID, revision: UInt, again: Bool) {
-        guard let rt = runtimes[id], rt.navigationRevision == revision, Self.readerReadable(rt.browser) else { return }
+        guard let rt = runtimes[id], rt.navigationRevision == revision, !rt.discarded, Self.readerReadable(rt.browser) else { return }
+        guard visibleTabIDs.contains(id) else {
+            rt.readerProbePending = true
+            return
+        }
+        rt.readerProbePending = false
         rt.browser.evaluate(inIsolatedWorld: PageScript.world, params: Self.readerParams(ReaderArticle.probeScript)) { [weak self] result, _ in
             let score = Self.readerNumber(result)
             DispatchQueue.main.async {
                 guard let self, let rt = self.runtimes[id], rt.navigationRevision == revision else { return }
+                let wasOffered = ReaderArticle.offersReader(score: rt.readerScore)
                 if let score, score > (rt.readerScore ?? -1) { rt.readerScore = score }
-                self.delegate?.browserManagerDidUpdate(id)
+                if ReaderArticle.offersReader(score: rt.readerScore) != wasOffered {
+                    self.delegate?.browserManagerDidUpdate(id)
+                }
                 guard again, !ReaderArticle.offersReader(score: rt.readerScore) else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.readerSecondLook) { [weak self] in
                     self?.probeReader(id, revision: revision, again: false)
@@ -44,6 +57,7 @@ extension BrowserManager {
     func leaveReader(_ id: UUID) {
         guard let rt = runtimes[id] else { return }
         rt.readerScore = nil
+        rt.readerProbePending = false
         guard rt.reader != nil else { return }
         rt.reader = nil
         CraLog.note("reader closed: the page changed")

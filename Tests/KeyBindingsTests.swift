@@ -53,6 +53,7 @@ enum KeyBindingsTests {
         siteDataKey(registry)
         newGroupWithTabKey(registry)
         newTabInGroupKey(registry)
+        sharedNewGroupWithTabShortcut(registry)
         notifyMeCommand(registry)
         exitKeys(registry)
 
@@ -162,6 +163,49 @@ enum KeyBindingsTests {
         expect(registry.action(for: optionCommandT)?.id == "newTabInGroup", "with cards off ⌥⌘T runs New Tab in Group too")
         expect(registry.action(for: controlCommandG) == nil, "nor does the key given New Group with Tab")
         expect(registry.action("newTabInGroup") != nil, "the command is still in the list, for Settings to hide")
+    }
+
+    // promise: #2368
+    /// New Group with Tab given ⌘G (Find Next's default shortcut) runs New Group with Tab while
+    /// sidebar rows are picked and Find is closed, bypassing the Edit ▸ Find Next menu item, and
+    /// stays Find Next when nothing is picked, Find is open, a Little Window/Peek is in front, or
+    /// Open folders on cards is off.
+    @MainActor
+    static func sharedNewGroupWithTabShortcut(_ registry: KeyBindingRegistry) {
+        guard let cmdG = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
+                                          windowNumber: 0, context: nil, characters: "g", charactersIgnoringModifiers: "g",
+                                          isARepeat: false, keyCode: 5) else {
+            return expect(false, "set up: ⌘G event")
+        }
+        registry.setShortcuts([Shortcut("g", .command)], for: "newGroupWithTab")
+        defer {
+            registry.resetShortcuts(for: "newGroupWithTab")
+            registry.offers = { _ in true }
+            registry.shortcutContext = { _ in .init() }
+        }
+
+        registry.offers = { TabGroupEdits.offers(action: $0, cards: true) }
+        registry.shortcutContext = { _ in SharedShortcut.Context(canGroupPickedRows: true, findOpen: false, littleWindowInFront: false) }
+        let picked = registry.resolvedAction(for: cmdG)
+        expect(picked?.action.id == "newGroupWithTab", "⌘G with picked rows and Find closed resolves to New Group with Tab")
+        expect(picked?.bypassesMenuBar == true, "and skips the menu bar so Find Next does not claim it")
+
+        registry.shortcutContext = { _ in SharedShortcut.Context(canGroupPickedRows: false, findOpen: false, littleWindowInFront: false) }
+        let unpicked = registry.resolvedAction(for: cmdG)
+        expect(unpicked?.action.id == "findNext" && unpicked?.bypassesMenuBar == false, "⌘G with nothing picked stays Find Next")
+
+        registry.shortcutContext = { _ in SharedShortcut.Context(canGroupPickedRows: true, findOpen: true, littleWindowInFront: false) }
+        let findOpen = registry.resolvedAction(for: cmdG)
+        expect(findOpen?.action.id == "findNext" && findOpen?.bypassesMenuBar == false, "⌘G while Find is open stays Find Next")
+
+        registry.shortcutContext = { _ in SharedShortcut.Context(canGroupPickedRows: true, findOpen: false, littleWindowInFront: true) }
+        let little = registry.resolvedAction(for: cmdG)
+        expect(little?.action.id == "findNext" && little?.bypassesMenuBar == false, "⌘G in a Little Window or Peek stays Find Next")
+
+        registry.offers = { TabGroupEdits.offers(action: $0, cards: false) }
+        registry.shortcutContext = { _ in SharedShortcut.Context(canGroupPickedRows: true, findOpen: false, littleWindowInFront: false) }
+        let cardsOff = registry.resolvedAction(for: cmdG)
+        expect(cardsOff?.action.id == "findNext" && cardsOff?.bypassesMenuBar == false, "⌘G with cards off stays Find Next")
     }
 
     /// Clear Site Data and Refresh has no key of its own, so it can't clash with a hyper-key setup, and takes

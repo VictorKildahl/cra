@@ -746,7 +746,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// The Peek closed last over this window and the tab it came from: Arc's ⇧⌘T brings it back
     /// when nothing was archived after it.
-    var closedPeek: (url: String, tabID: UUID?, at: Date)?
+    var closedPeek: ReopenClosedTab.ClosedPeek?
 
     var libraryPinStart: LibrarySwipe.PinStart?
 
@@ -880,7 +880,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.closeGroup = { [weak self] id, closing in self?.closeGroupAsking(id, closing: closing) }
         sidebarActions.moveBlankWindow = { [weak self] space in
             guard let self else { return }
-            self.app.moveBlankWindow(self, toSpace: space)
+            let tabs = self.store.space(self.focusedSpaceID).map { self.store.children(of: $0.todayContainerID).map(\.id) } ?? []
+            ProfileMoveDialog.ask(tabs, toSpace: space, in: self.store, over: self.window) {
+                self.app.moveBlankWindow(self, toSpace: space)
+            }
         }
         sidebarActions.tearOffTab = { [weak self] id, point in
             guard let self else { return }
@@ -930,10 +933,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.newSpaceWith = { [weak self] ids in
             self?.beginSpaceCreation { space in
                 guard let self else { return }
-                for id in PickedTabsMenu.moveOrder(ids.map { ($0, self.store.isPinned($0)) }) {
-                    self.store.moveTab(id, toSpace: space, window: self.windowID)
+                ProfileMoveDialog.ask(ids, toSpace: space, in: self.store, over: self.window) {
+                    for id in PickedTabsMenu.moveOrder(ids.map { ($0, self.store.isPinned($0)) }) {
+                        self.store.moveTab(id, toSpace: space, window: self.windowID)
+                    }
+                    self.sidebarUI.clearPicks()
                 }
-                self.sidebarUI.clearPicks()
             }
         }
         sidebarActions.changeSpaceIcon = { [weak self] s, anchor in self?.showSpaceIconPicker(space: s, anchor: anchor) }

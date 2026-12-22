@@ -37,6 +37,12 @@ public struct StackedWindow: Equatable {
 /// purpose (Victor, 20 Nov 2026). Cra notes the window that was just in front of the browser window and puts it back
 /// behind it, as the link arrives and again as the Little Window comes up.
 public enum LittleWindowRaise {
+    /// Whether macOS brings Cra forward with something for it to open, a link clicked in another app, from the flags of
+    /// AppKit's activation event. The link itself comes 1 to 15 ms later, after AppKit has raised the browser window: put
+    /// back only then, it showed in front for 50 to 80 ms. The flag isn't documented (measured on macOS 27, 22 Dec 2026:
+    /// 0x440 for a link, 0x40 for another app's activate or a reopen); without it the windows go back as the link arrives.
+    public static func comesForwardForLink(activationFlags: Int) -> Bool { activationFlags & 0x400 != 0 }
+
     /// Other apps' normal windows in front of window `number` that overlap it.
     public static func othersOver(_ number: Int, in stack: [StackedWindow], pid: Int32) -> Int {
         guard let i = stack.firstIndex(where: { $0.number == number }) else { return 0 }

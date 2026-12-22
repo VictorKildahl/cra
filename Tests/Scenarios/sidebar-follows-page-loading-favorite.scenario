@@ -1,0 +1,33 @@
+# promise: #1850
+# "Sidebar follows the page" (PageTint): selecting an unvisited Favorite in the same Space darkened the sidebar to the
+# Space's own theme while the new page loaded, then flashed back once the load ended (GitHub #1850, shiroemons, 1.0.1).
+# While the new tab has a page whose colour is not known yet, the Space keeps the outgoing page's colour until the new
+# page reports its own; a blank tab returns to the Space's theme.
+port 47858
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "sidebarFollowsPage": true, "translucentSidebar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"My Space","emoji":"🌍","theme":{"colors":["#1C242B","#3A3660"],"intensity":1,"noise":0,"appearance":"dark","vibrant":false,"solid":false},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-12T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":["F0000000-0000-0000-0000-000000000101","F0000000-0000-0000-0000-000000000102","F0000000-0000-0000-0000-000000000103"],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000101","parentID":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47858/toolbar-colour.html?n=earth","savedURL":"http://127.0.0.1:47858/toolbar-colour.html?n=earth","savedTitle":"Earth"}}}},{"id":"F0000000-0000-0000-0000-000000000102","parentID":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47858/toolbar-colour.html?n=moon&delay=3","savedURL":"http://127.0.0.1:47858/toolbar-colour.html?n=moon&delay=3","savedTitle":"Moon"}}}},{"id":"F0000000-0000-0000-0000-000000000103","parentID":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47858/sidebar-follows-page-dark.html?n=dark&delay=3","savedURL":"http://127.0.0.1:47858/sidebar-follows-page-dark.html?n=dark&delay=3","savedTitle":"Dark"}}}}]}
+# Open the first Favorite (light header) and wait for the sidebar to take its colour (#F6F8FA: 246/248/250 active, 252/254/255 inactive).
+cra://debug?selectTab=n=earth
+until-log cra://debug?themeShown=earth Cra theme colour earth: .* top=(246/248/250|252/254/255)$
+# Switch to an unvisited slow Favorite with no saved colour: keep Earth's colour while it loads, never the dark theme.
+cra://debug?selectTab=n=moon
+cra://debug?themeShown=moon-loading
+expect-log Cra theme colour moon-loading: .* top=(246/248/250|252/254/255)$
+expect-log Cra theme shown moon-loading: .* shell=light sidebar=light
+# Once Moon finishes, switch to an unvisited slow dark Favorite: stay light while it loads, then switch straight to dark (#0D1117: 13/17/23 active, 0/0/0 inactive).
+expect-log GET /toolbar-colour\.html\?n=moon&delay=3
+cra://debug?selectTab=n=dark
+cra://debug?themeShown=dark-loading
+expect-log Cra theme colour dark-loading: .* top=(246/248/250|252/254/255)$
+expect-log Cra theme shown dark-loading: .* shell=light sidebar=light
+until-log cra://debug?themeShown=dark-loaded Cra theme colour dark-loaded: .* top=(13/17/23|0/0/0)$
+# Back to Earth (now remembered), then open an empty split pane: a blank tab has no page colour, so the dark Space theme (#1C242B: 28/36/43 active, 1/9/16 inactive) returns.
+cra://debug?selectTab=n=earth
+until-log cra://debug?themeShown=earth-again Cra theme colour earth-again: .* top=(246/248/250|252/254/255)$
+cra://action/addSplitView
+until-log cra://debug?themeShown=blank-pane Cra theme colour blank-pane: .* top=(28/36/43|1/9/16)$
+# Switched off while on a tinted page: the Space's own dark theme returns.
+cra://debug?selectTab=n=earth&pinned=1
+until-log cra://debug?themeShown=earth-before-off Cra theme colour earth-before-off: .* top=(246/248/250|252/254/255)$
+cra://debug?sidebarFollowsPage=off
+until-log cra://debug?themeShown=off Cra theme colour off: .* top=(28/36/43|1/9/16)$

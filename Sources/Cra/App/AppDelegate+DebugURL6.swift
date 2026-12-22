@@ -992,6 +992,9 @@ extension AppDelegate {
             openLink(url, in: .incognito, space: nil, fromIncognito: false)
             return true
         }
+        // profileMoveAsks=again: a move to another profile asks, whatever "Don’t ask again" an earlier run of the test copy
+        // left in its preferences (#2320).
+        if dict["profileMoveAsks"] == "again" { UserDefaults.standard.removeObject(forKey: ProfileMoveDialog.bypassKey); return true }
         // dialogField=<label>: the open dialog's title, its field's text and whether all of it is selected (Rename Space…).
         if let label = dict["dialogField"] {
             guard let dialog = AppDialog.presented, dialog.isShowing else { CraLog.note("dialog field \(label): no dialog"); return true }

@@ -1,11 +1,12 @@
 import AppKit
 import CraEngine
 
-/// During a custom full-screen entry, deliver typing to the new bar's field editor before AppKit
-/// can discard it on the way to the key window (#1318).
+/// Tells the shown tooltip of each key press before anything takes it (#2154). During a custom full-screen entry, delivers
+/// typing to the new bar's field editor before AppKit can discard it on the way to the key window (#1318).
 @objc(CraBrowserApplication)
 final class CraBrowserApplication: CraApplication {
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown { ArcTooltipController.shared.keyDown(event) }
         // The bar drawn in its browser window (#1927) has the keys there: the event is the browser window's.
         if event.type == .keyDown, isActive,
            let panel = event.overlayOrWindow as? CommandBarPanel, panel.isKeyWindow,

@@ -277,7 +277,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// The Peek closed, and its page is asked whether it may go ("Leave site?", #944): Cancel brings it back.
     var closeQuestion: PageCloseAsk?
     /// What ⇧⌘T offered before this close, given back when Cancel keeps the Peek.
-    var closedPeekBefore: (url: String, tabID: UUID?, at: Date)?
+    var closedPeekBefore: ReopenClosedTab.ClosedPeek?
     /// The Peek closed because its link only downloaded (#1756): ⇧⌘T doesn't bring it back, which would download again.
     var closedForDownload = false
     /// The page as the close began (Chromium's screenshot), for the card growing back after Cancel.
@@ -375,8 +375,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// ⌥⌘-clicked link the window opens (#1751): it takes that tab's profile and container.
     /// `space` is the space a cra://open asked for (#168).
     /// `session` is the page whose sessionStorage a Peek's page starts with a copy of (PeekPage.startsWithTheTabsSession).
+    /// `history` is the back and forward list a Peek had when it closed (⇧⌘T, #2320).
     init(app: AppDelegate, url: String?, peekOver parent: MainWindowController? = nil, opener: CraBrowser? = nil, fromTab: UUID? = nil,
-         space: UUID? = nil, adopting adoptedBrowser: CraBrowser? = nil, handoff: AgentHandoffSession? = nil, session: CraBrowser? = nil) {
+         space: UUID? = nil, adopting adoptedBrowser: CraBrowser? = nil, handoff: AgentHandoffSession? = nil, session: CraBrowser? = nil,
+         history: PageHistory? = nil) {
         self.app = app
         self.handoff = handoff
         self.isHandoff = handoff != nil
@@ -584,7 +586,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                 : app.store.container(state.containerID).map(app.store.containerPath) ?? app.store.profilePath(profile: state.profileID)
             if isPeek { shell.layoutSubtreeIfNeeded() }
             let b = PageEngines.makeBrowser(frame: shell.page.bounds, url: url.map { $0.isEmpty ? "about:blank" : $0 }, delegate: self,
-                                            incognito: isIncognito, profilePath: profilePath, opener: opener,
+                                            incognito: isIncognito, profilePath: profilePath, opener: opener, history: history,
                                             duplicating: session?.currentURL == url ? nil : session)
             attach(b)
             openedURL = url

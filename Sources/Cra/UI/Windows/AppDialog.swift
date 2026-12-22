@@ -42,6 +42,9 @@ final class AppDialog {
 
     let suppressionTitle: String?
 
+    /// A name in the title and the message that stands out in bold, as Arc's space names do (#2320).
+    let strong: String?
+
     var isSuppressed = false
 
     /// The default button is off, and Return does nothing, while this is set: the install sheet's first half second (#998).
@@ -65,7 +68,7 @@ final class AppDialog {
          input: String? = nil, placeholder: String = "", requiresInput: Bool = false, suppressionTitle: String? = nil,
          icon: Icon = .mark, list: ListBox? = nil, messageSpacing: CGFloat? = nil, width: CGFloat = 450, buttonSpacing: CGFloat = 38,
          buttonOutset: CGFloat = 10.5, older: Bool = false, top: CGFloat? = nil, inputSpacing: CGFloat = 18,
-         needsClick: Bool = false) {
+         needsClick: Bool = false, strong: String? = nil) {
         self.title = title
         self.message = message
         self.actions = DialogActions(actions, needsClick: needsClick)
@@ -82,6 +85,7 @@ final class AppDialog {
         self.placeholder = placeholder
         self.requiresInput = requiresInput
         self.suppressionTitle = suppressionTitle
+        self.strong = strong
     }
 
     convenience init(error: Error) {
@@ -288,6 +292,15 @@ private struct AppDialogView: View {
         .environment(\.dialogPalette, dialog.palette)
     }
 
+    /// `text` with the first `strong` in it heavier.
+    private static func marked(_ text: String, strong: String?, _ weight: Font.Weight) -> AttributedString {
+        var marked = AttributedString(text)
+        if let strong, !strong.isEmpty, let range = marked.range(of: strong) {
+            marked[range].font = .system(size: weight == .bold ? 17.5 : 14, weight: weight)
+        }
+        return marked
+    }
+
     private var details: some View {
         VStack(alignment: .leading, spacing: 0) {
             if dialog.icon == .envelope {
@@ -316,13 +329,13 @@ private struct AppDialogView: View {
                 .padding(.top, dialog.icon == .application ? -1 : 0)
                 .accessibilityHidden(true)
             }
-            Text(dialog.title)
+            Text(Self.marked(dialog.title, strong: dialog.strong, .bold))
                 .font(.system(size: 17.5, weight: .semibold))
                 .foregroundStyle(Color(dialog.palette.title))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, titleSpacing)
             if !dialog.message.isEmpty {
-                Text(dialog.message)
+                Text(Self.marked(dialog.message, strong: dialog.strong, .semibold))
                     .font(.system(size: 14))
                     .lineSpacing(0.7)
                     .foregroundStyle(Color(dialog.palette.body))

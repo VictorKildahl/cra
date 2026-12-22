@@ -155,8 +155,7 @@
 "Pinned" = "已固定";
 "Allowed" = "已允许";
 "Off" = "关";
-"This shortcut conflicts with another shortcut: " = "此快捷键与另一个快捷键冲突：";
-"This shortcut conflicts with other shortcuts: " = "此快捷键与其他快捷键冲突：";
+"%@ is already in use by “%@”" = "“%2$@”已在使用 %1$@";
 "Remove Shortcut" = "移除快捷键";
 "Show or hide the sidebar." = "显示或隐藏侧边栏。";
 "Show or hide the toolbar above the page." = "显示或隐藏页面上方的工具栏。";
@@ -1112,8 +1111,6 @@
 "Reset All Shortcuts" = "重置所有快捷键";
 "Extension Shortcuts…" = "扩展快捷键…";
 "Priority" = "优先级";
-"Press keys…" = "请按键…";
-"Record Shortcut" = "录制快捷键";
 "Change Shortcut" = "更改快捷键";
 "Click, then press the new shortcut. Esc cancels, ⌫ removes it." = "点按后按下新的快捷键。按 Esc 取消，按 ⌫ 移除。";
 "Switch to the %@. item in the sidebar. A split counts as one." = "切换到侧边栏中的第 %@ 项。一组分屏算作一项。";
@@ -1456,6 +1453,7 @@
 "Checking for updates…" = "正在检查更新…";
 "Your browser is up to date" = "浏览器已是最新版本";
 "%@ of %@" = "%@ / %@";
+"%@ of %@ %@" = "%@ / %@ %@";
 "Downloading…" = "正在下载…";
 "Preparing update…" = "正在准备更新…";
 "Install and Relaunch" = "安装并重新启动";
@@ -1522,6 +1520,13 @@
 "Add To Split" = "添加到分屏";
 "Cannot Add New Pane" = "无法添加新窗格";
 "Open this page in %@?" = "在 %@ 中打开此网页？";
+"Move tab to %@?" = "移动标签页到“%@”？";
+"Move tabs to %@?" = "移动这些标签页到“%@”？";
+"%@ is using a different Profile, so you might get logged out or lose your progress in this tab." = "“%@”使用的是另一个配置文件，因此你可能会被退出登录，或丢失此标签页中的进度。";
+"%@ is using a different Profile, so you might get logged out or lose your progress in these tabs." = "“%@”使用的是另一个配置文件，因此你可能会被退出登录，或丢失这些标签页中的进度。";
+"This can’t be undone!" = "此操作无法撤销！";
+"Move it" = "移动";
+"Move them" = "移动";
 "Each Profile has different browser data, so this webpage might look a little different." = "各配置文件使用不同的浏览数据，因此网页看起来可能略有不同。";
 "Don’t ask again" = "不再询问";
 "More Spaces" = "更多空间";
@@ -1700,7 +1705,6 @@
 "This Window" = "此窗口";
 "No block list is in use." = "未使用任何拦截列表。";
 "In use: %@ from %@." = "正在使用：%@，来自 %@。";
-"%@ rules" = "%@ 条规则";
 "Pop-up Blocked" = "已拦截弹出式窗口";
 "Pop-ups Blocked" = "已拦截多个弹出式窗口";
 "%@ Pop-ups Blocked on This Page" = "已在此网页拦截 %@ 个弹出式窗口";
@@ -2027,8 +2031,6 @@
 "Allow %@ to use a browser permission?" = "允许 %@ 使用浏览器权限？";
 "Allow %@ to %@?" = "允许 %@ %@？";
 "Copy Links" = "复制链接";
-"Share %@ Items…" = "分享 %@ 个项目…";
-"New Folder with %@ Items" = "用 %@ 个项目新建文件夹";
 "Archive Items" = "归档项目";
 "Archive Tabs" = "归档标签页";
 "File on your device" = "设备上的文件";
@@ -2656,11 +2658,8 @@
 "1 domain" = "1 个域名";
 "1 rule Cra can’t use" = "Cra 无法使用 1 条规则";
 "%@ rules Cra can’t use" = "Cra 无法使用 %@ 条规则";
-"1 rule" = "1 条规则";
 "No favorites" = "没有收藏";
 "No tabs" = "没有标签页";
-"New Group with %@ Items" = "用 %@ 个项目新建标签页组";
-"New Group with %@ Tabs" = "用 %@ 个标签页新建标签页组";
 "sync" = "同步";
 "not synced" = "不同步";
 "%@ opens in Safari’s engine from now on. Chrome extensions don’t run there, and a Boost’s colours tint pictures too. %@’s own cookies come along, so you stay signed in; sites it signs in through, like Google or Apple, ask once more there." = "%@ 今后将使用 Safari 引擎打开。Chrome 扩展无法在该引擎中运行，Boost 的配色也会影响图片。%@ 自身的 Cookie 会随之迁移，让你保持登录状态。如果通过 Google 或 Apple 等第三方网站登录，则需要重新登录一次。";
@@ -2708,10 +2707,6 @@
 "access your %@" = "访问你的%@";
 ", " = "、";
 "%@ and %@" = "%@和%@";
-"%@ of 1 favorite" = "%@ / 1 项收藏";
-"%@ of %@ favorites" = "%@ / %@ 项收藏";
-"%@ of 1 tab" = "%@ / 1 个标签页";
-"%@ of %@ tabs" = "%@ / %@ 个标签页";
 
 "args: words after the alias · currentURL: page URL or null\nReturn an HTTP(S) URL, or null to search normally." = "args：别名后面的文字 · currentURL：当前网页的网址或 null\n请返回 HTTP(S) 网址，或返回 null 以执行普通搜索。";
 "email links" = "电子邮件链接";
@@ -2736,8 +2731,6 @@
 "These sites stay light. %@" = "这些网站将保持浅色外观。%@";
 "These sites never go to sleep. %@" = "这些网站永不休眠。%@";
 "%@ Cra can’t use" = "%@ 条 Cra 无法使用";
-"1 list" = "1 个列表";
-"%@ lists" = "%@ 个列表";
 "Profiles %@ to your other Macs, not their logins or history." = "配置文件会%@到你的其他 Mac，但不包含登录状态或浏览记录。";
 "Profiles are %@ between computers." = "配置文件在电脑之间%@。";
 "Clear glass" = "透明";

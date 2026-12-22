@@ -180,6 +180,8 @@ final class TabRuntime {
     /// when it last loaded (ReaderArticle.probeScript, nil until it answers): the URL field offers Reader from there.
     var reader: NSView?
     var readerScore: Double?
+    /// The page finished loading while hidden, so Reader article probing waits until the tab comes on screen.
+    var readerProbePending = false
     /// Chrome-style hosting: the page's own window (nil until created, or for an embedded page).
     var hostWindow: NSWindow? { browser.hostWindow }
     /// The window the page shows in: its Chrome window over the card (Chrome-style hosting) or the Cra window
@@ -871,6 +873,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                     if needsSnapshot(rt) { scheduleSnapshot(id) }
                     if rt.toolbarSamplePending { sampleToolbarColor(id) }
                 }
+                // Not held back by a frame still loading (an ad): the article itself had loaded, and no later event asks again.
+                if rt.readerProbePending { probeReader(id, rt.browser) }
                 log(id, "shown: \(site(rt.browser.currentURL, id, rt.browser))\(rt.browser.isLoading ? ", loading" : "")\(rt.browser.isCreated ? "" : ", page not created yet")")
                 // A loading page is probed once it has loaded (didChangeLoading), or says it never did.
                 scheduleProbe(id, rt, after: rt.browser.isLoading ? 12 : 3)
@@ -934,23 +938,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
               !rt.browser.isClosed, store.item(id)?.isTab == true else { completion?(); return }
         rt.historyWork?.cancel()
         rt.historyWork = nil
-        if let page = rt.browser as? WebKitBrowser {
-            if let state = page.savedInteractionState {
-                PageHistoryStore.shared.save(PageHistory(engine: .webKit, url: page.currentURL, state: state, savedAt: clock.now), for: id, now: now)
-            }
-            completion?()
-            return
-        }
-        rt.browser.sendDevToolsMethod("Cra.getHistory", params: "{}") { [weak self, weak rt] result, _ in
-            MainActor.assumeIsolated {
-                defer { completion?() }
-                guard let self, let rt, self.runtimes[id] === rt, let result,
-                      let reply = try? JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any],
-                      let encoded = reply["history"] as? String, let state = Data(base64Encoded: encoded), !state.isEmpty,
-                      let url = reply["url"] as? String else { return }
-                PageHistoryStore.shared.save(PageHistory(engine: .chromium, url: url, state: state, index: reply["index"] as? Int ?? 0,
-                                                         savedAt: self.clock.now), for: id, now: now)
-            }
+        PageEngines.readHistory(of: rt.browser, at: { [clock] in clock.now }) { [weak self, weak rt] history in
+            defer { completion?() }
+            guard let self, let rt, self.runtimes[id] === rt, let history else { return }
+            PageHistoryStore.shared.save(history, for: id, now: now)
         }
     }
 
@@ -1349,6 +1340,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             rt.snapshotNavigation = nil
             rt.snapshotCapturedAt = nil
             rt.soundPlaying = false
+            rt.readerProbePending = false
+            rt.readerScore = nil
             rt.sleepRefusal = nil
             // The error page went with the page: a sleeping row shows the saved title (ErrorPageTitle).
             rt.errorPageTitle = ErrorPageTitle()

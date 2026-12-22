@@ -789,6 +789,8 @@ extension AppDelegate {
         if dict["pipLoseWindow"] != nil { for w in mainWindows { w.browsers.debugLosePictureInPictureWindow() }; return true }
         if dict["pipShow"] != nil { PictureInPictureChrome.shared.debugShow(); return true }
         if let what = dict["pipPointer"] { PictureInPictureChrome.shared.debugPointer(what); return true }
+        if let fingers = dict["pipTouch"].flatMap(Int.init) { PictureInPictureChrome.shared.debugTouch(fingers); return true }
+        if let label = dict["pipKeys"] { CraLog.note("pip keys \(label): \(PictureInPictureChrome.shared.keysReadout())"); return true }
         if let how = dict["pipKey"] { PictureInPictureChrome.shared.debugTakeKey(how); return true }
         // pipAttachThrows=<n>: the next n PiP overlays throw while AppKit orders them in (crash-pip-attach-exception).
         if let count = dict["pipAttachThrows"].flatMap(Int.init) { PictureInPictureChrome.shared.debugAttachThrows(count); return true }
@@ -890,6 +892,13 @@ extension AppDelegate {
             } else {
                 CraLog.note("peek swipe \(label): \(peek.swipeReadout())")
             }
+            return true
+        }
+        // peekHistory=<label>: "peek history <label>: back=0|1 forward=0|1 url=<url>", the front window's Peek (#2320).
+        if let label = dict["peekHistory"] {
+            let page = littleWindows.first { $0.isPeek && !$0.isParked && $0.peekParent === main }?.browser
+            CraLog.note("peek history \(label): "
+                + (page.map { "back=\($0.canGoBack ? 1 : 0) forward=\($0.canGoForward ? 1 : 0) url=\($0.currentURL)" } ?? "none"))
             return true
         }
         // peekReopen=<label>&x=&y=: ⇧⌘T in the front window with the pointer at x, y (fractions of the window, y

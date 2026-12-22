@@ -1,0 +1,53 @@
+# promise: #2400
+# Cra in full screen, its video in Picture in Picture on the desktop and another app in front: a pinch over the window
+# works after a click on it, as in Arc, and before one the app in front keeps the front and the keyboard. The helper that
+# takes the pinch (CraCore PictureInPicturePinchTurn) comes forward as two fingers touch the window and gives the front
+# back; the window then has the keyboard again for the playback keys, the desktop stays on screen, and the helper ends as
+# the video's tab closes. The touches are made in the app: only a trackpad sends real ones, and the pinch.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=60
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/sound-video.html
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"unmute()","userGesture":true,"awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"unmuted"
+cra://debug?fullscreen=1
+wait 3
+space previous
+wait 3
+expect-log enters Picture in Picture
+cra://debug?pipKeys=out
+expect-log pip keys out: window=0 cra=0 helper=1
+
+# Two fingers before a click: the helper stays behind.
+cra://debug?pipTouch=2
+wait 1.5
+reject-log pip: the pinch helper gave the front back
+
+# After a click it comes forward, gives the front back, and the window has the keyboard again.
+cra://debug?pipClick=1
+expect-log pip: a press on the window leaves Cra behind
+cra://debug?pipKeys=clicked
+expect-log pip keys clicked: window=1 cra=0 helper=1
+cra://debug?pipTouch=2
+wait 1.5
+expect-log pip: the pinch helper gave the front back \(#2400\)
+cra://debug?pipKeys=pinched
+expect-log pip keys pinched: window=1 cra=0 helper=1
+cra://debug?windowState=pinched
+expect-log window state pinched: main0 fullscreen=1 visible=1 onSpace=0
+cra://debug?appKey=49
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'space paused '+document.querySelector('video').paused"}
+expect-log Cra cdp Runtime.evaluate .*"value":"space paused true"
+
+# The video's tab closes: its window goes, and the helper with it.
+cra://debug?closeRow=sound-video
+wait 2
+cra://debug?pipKeys=closed
+expect-log pip keys closed: window=0 cra=[01] helper=0

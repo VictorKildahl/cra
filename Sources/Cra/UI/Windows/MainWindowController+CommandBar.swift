@@ -376,7 +376,7 @@ extension MainWindowController {
         case .switchSpace(let id):
             store.focusSpace(id, window: windowID)
         case .moveToSpace(let id):
-            if let t = selectedTabID { store.moveTabAndFollow(t, toSpace: id, window: windowID) }
+            moveOpenTab(toSpace: id)
         case .revealFolder(let id):
             guard store.spaceID(ofItem: id) == focusedSpaceID else { return }
             store.revealInSidebar(id, window: windowID)
@@ -388,9 +388,21 @@ extension MainWindowController {
             DispatchQueue.main.async { SpaceListView.jumpToFolder(id, for: ui, space: space) }
         case .moveToFolder(let id):
             // Arc's toast says which folder took it, as ⌘D's says which space (#1503).
-            if let t = selectedTabID, store.moveTabToFolder(t, folder: id, window: windowID) {
+            guard let t = selectedTabID, let space = store.spaceID(ofItem: id) else { return }
+            ProfileMoveDialog.ask([store.splitContaining(t)?.id ?? t], toSpace: space, in: store, over: window) { [weak self] in
+                guard let self, store.moveTabToFolder(t, folder: id, window: windowID) else { return }
                 showToast(PinTabToast.text(folderTitle: store.item(id)?.title ?? ""))
             }
+        }
+    }
+
+    /// The open tab, with its split, moves to that space and the window goes along: the command bar's "Move to Today in
+    /// <space>" and the Move Tab to Space shortcuts.
+    func moveOpenTab(toSpace sid: UUID) {
+        guard let t = selectedTabID else { return }
+        ProfileMoveDialog.ask([store.splitContaining(t)?.id ?? t], toSpace: sid, in: store, over: window) { [weak self] in
+            guard let self else { return }
+            store.moveTabAndFollow(t, toSpace: sid, window: windowID)
         }
     }
 

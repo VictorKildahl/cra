@@ -270,7 +270,7 @@ class ReleaseDSYMTests(unittest.TestCase):
         nightly_yml = (ROOT / ".github/workflows/nightly.yml").read_text()
 
         self.assertIn('ditto -c -k --keepParent "$DSYMS" "build/dist/Cra$SUFFIX-dSYMs.zip"', release_sh)
-        self.assertIn('for dsym_bin in Cra CraPluginHost CraDockTile; do', release_sh)
+        self.assertIn('for dsym_bin in Cra CraPluginHost CraPinchHelper CraDockTile; do', release_sh)
         self.assertIn('Cra$SUFFIX-dSYMs.zip', keep_pending)
         self.assertIn('cp "$RESUME/$ARCH/Cra$SUFFIX-dSYMs.zip" "build/dist/Cra$SUFFIX-dSYMs.zip"', release_sh)
 

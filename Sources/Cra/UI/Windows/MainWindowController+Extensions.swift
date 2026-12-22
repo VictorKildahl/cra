@@ -449,17 +449,14 @@ extension MainWindowController {
         showToolbarExtensionsMenu(from: button, inToolbar: false)
     }
 
-    /// Arc's Extensions popover from the developer bar's puzzle piece (#944): the page's profile and its extensions.
-    func showDeveloperExtensions(from anchor: NSRect?) {
-        guard let window, let content = window.contentView, let anchor else { return }
+    /// Arc's Extensions popover from the developer bar's puzzle piece (#944): the current profile’s extensions and management actions.
+    func showDeveloperExtensions(from anchor: DeveloperExtensionsAnchor) {
+        guard let window else { return }
         ExtensionStore.shared.reload()
-        let rect = content.convert(window.convertFromScreen(anchor), from: nil)
-        let profileID = selectedTabID.flatMap { id in
-            store.profileList(ofItem: id)?.profileID ?? store.spaceID(ofItem: id).flatMap { store.spaces[$0]?.profileID }
-        } ?? store.spaces[focusedSpaceID]?.profileID
-        developerExtensions.show(relativeTo: rect, of: content, profile: profileDirectoryName, profileName: store.profileName(profileID),
+        developerExtensions.show(anchor: anchor, in: window, profile: profileDirectoryName,
                                  incognito: pageIsIncognito, tab: selectedTabID, dark: SystemAppearance.shared.isDark,
-                                 run: { [weak self] id in self?.runExtensionAction(id) })
+                                 run: { [weak self] id in self?.runExtensionAction(id) },
+                                 open: { [weak self] in self?.openTab($0) })
     }
 
     func showToolbarExtensionsMenu(from anchor: NSRect? = nil, inToolbar: Bool = false) {

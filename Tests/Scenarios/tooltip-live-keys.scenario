@@ -1,0 +1,53 @@
+# promise: #2154
+# A tooltip's key caps go down while their keys are held, and its shortcut presses them all and sends the tip away until
+# the pointer has left its button and come back, as in Arc (giladgd, #2154). Another key only closes the tip, as before.
+# 1048576 is ⌘, 131072 ⇧. ⌃⌥⇧⌘8 is no shortcut of Cra's, so typing it does nothing else.
+# The tips are percent-encoded whole: beside %20, a bare ⌘ makes the URL's %20 literal and the tip loses its caps.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=tip
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?tooltip=Copy%20URL%20%28%E2%87%A7%E2%8C%98C%29
+wait 0.5
+cra://debug?tooltipKeys=rest
+expect-log tooltip keys rest: caps=⇧ ⌘ C returns=1$
+cra://debug?flags=1048576
+wait 0.3
+cra://debug?tooltipKeys=command
+expect-log tooltip keys command: caps=⇧ \[⌘\] C returns=1$
+cra://debug?flags=1179648
+wait 0.3
+cra://debug?tooltipKeys=both
+expect-log tooltip keys both: caps=\[⇧\] \[⌘\] C returns=1$
+cra://debug?flags=0
+wait 0.3
+cra://debug?tooltipKeys=released
+expect-log tooltip keys released: caps=⇧ ⌘ C returns=1$
+# Another key: the tip closes, and the pointer resting on the button brings it again.
+cra://debug?key=8,28,1966080
+wait 0.5
+cra://debug?tooltipKeys=other
+expect-log tooltip keys other: caps=none returns=1$
+# Its own shortcut: gone until the pointer has been away.
+cra://debug?tooltip=Test%20%28%E2%8C%83%E2%8C%A5%E2%87%A7%E2%8C%988%29
+wait 0.5
+cra://debug?tooltipKeys=again
+expect-log tooltip keys again: caps=⌃ ⌥ ⇧ ⌘ 8 returns=1$
+cra://debug?key=8,28,1966080
+wait 1
+cra://debug?tooltipKeys=fired
+expect-log tooltip keys fired: caps=none returns=0$
+cra://debug?tooltipLeave=1
+wait 0.3
+cra://debug?tooltipKeys=back
+expect-log tooltip keys back: caps=none returns=1$
+# A shortcut Cra runs itself, Hide Sidebar, sends its tip away too, though Cra's own key handling takes the event.
+cra://debug?tooltip=Hide%20Sidebar%20%28%E2%8C%83%E2%8C%98H%29
+wait 0.5
+cra://debug?tooltipKeys=own
+expect-log tooltip keys own: caps=⌃ ⌘ H returns=1$
+cra://debug?key=h,4,1310720
+wait 1
+cra://debug?tooltipKeys=own-fired
+expect-log tooltip keys own-fired: caps=none returns=0$

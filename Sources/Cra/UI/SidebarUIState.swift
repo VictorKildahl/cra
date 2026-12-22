@@ -451,7 +451,7 @@ final class SidebarActions {
     /// Toolbar Extensions button: the extensions menu, under the pointer.
     var showExtensionsMenu: () -> Void = {}
     /// The developer bar's puzzle piece: Arc's Extensions popover under it, for the pane (#944).
-    var showDeveloperExtensions: (UUID?, NSRect?) -> Void = { _, _ in }
+    var showDeveloperExtensions: (UUID?, DeveloperExtensionsAnchor) -> Void = { _, _ in }
     /// Arc's translate popover for a tab (#310), hung under its button (screen rect).
     var showTranslate: (UUID, NSRect?) -> Void = { _, _ in }
     /// The blocked pop-ups menu for a tab, hung from the button's frame on screen (#357).

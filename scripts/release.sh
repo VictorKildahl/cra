@@ -61,7 +61,7 @@ for ARCH in $ARCHS; do
         { echo "Release stopped (CRA_SKIP_ENTITLEMENTS=\"<why>\" to release anyway)" >&2; exit 1; }
     fi
     SUFFIX="$(scripts/asset-suffix.sh "$APP")"
-    for dsym_bin in Cra CraPluginHost CraDockTile; do
+    for dsym_bin in Cra CraPluginHost CraPinchHelper CraDockTile; do
       [ -s "$DSYMS/$dsym_bin.dSYM/Contents/Resources/DWARF/$dsym_bin" ] ||
         { echo "Release stopped: missing dSYM $DSYMS/$dsym_bin.dSYM/Contents/Resources/DWARF/$dsym_bin" >&2; exit 1; }
     done

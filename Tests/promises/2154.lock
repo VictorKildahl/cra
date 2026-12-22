@@ -4,6 +4,14 @@
 #2154  Packages/CraCore/Tests/CraCoreTests/CaptureEditorMotionTests.swift::theCardMovesAsArcs  e3e34b7e6d90
 #2154  Packages/CraCore/Tests/CraCoreTests/CaptureEditorMotionTests.swift::theCardStartsOverTheCapture  245cd8e93688
 #2154  Packages/CraCore/Tests/CraCoreTests/CaptureMenuLayoutTests.swift::copySaveAndMessageLeaveTheMenuUp  3e95567c9376
+#2154  Packages/CraCore/Tests/CraCoreTests/TooltipKeysTests.swift::aCapIsDownWhileItsModifierIsHeld  1c5493bb7533
+#2154  Packages/CraCore/Tests/CraCoreTests/TooltipKeysTests.swift::aTipWhoseShortcutWasTypedWaitsForThePointerToComeBack  f5e8b049fa6e
+#2154  Packages/CraCore/Tests/CraCoreTests/TooltipKeysTests.swift::anotherKeyIsNotTheShortcut  897113b16eb4
+#2154  Packages/CraCore/Tests/CraCoreTests/TooltipKeysTests.swift::capsReadBackAsTheirChord  36e4a8382d21
+#2154  Packages/CraCore/Tests/CraCoreTests/TooltipKeysTests.swift::keysHeldAsTheTipShowsAreDownAtOnce  6b9634a0ce1a
+#2154  Packages/CraCore/Tests/CraCoreTests/TooltipKeysTests.swift::theFaceSinksOntoItsEdge  279d0d6e63ce
+#2154  Packages/CraCore/Tests/CraCoreTests/TooltipKeysTests.swift::theKeyIsMatchedByPlaceWhereTheLayoutNeedsIt  b0009d5598b3
+#2154  Packages/CraCore/Tests/CraCoreTests/TooltipKeysTests.swift::theShortcutPressesEveryCapAndFires  f5dd7b2097ef
 #2154  Tests/CaptureOverlayTests.swift::checkCopySaveAndMessageKeepTheCapture  13c2bd7b1fd0
 #2154  Tests/CaptureOverlayTests.swift::checkEditOpensFromTheCapture  c13d7ef0ed70
 #2154  Tests/EaselCanvasTests.swift::captureEditorGlides  9c7f618ff700
@@ -11,3 +19,5 @@
 #2154  Tests/Scenarios/capture-editor-text.scenario  0f56e71d9f4b
 #2154  Tests/Scenarios/capture-menu-stays.scenario  b0210124d110
 #2154  Tests/Scenarios/site-controls-capture-name.scenario  8c24dcf55e1e
+#2154  Tests/Scenarios/tooltip-live-keys-page.scenario  dbb2f2d5bc5d
+#2154  Tests/Scenarios/tooltip-live-keys.scenario  ef928aacb90e

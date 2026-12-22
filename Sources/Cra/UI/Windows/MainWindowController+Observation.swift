@@ -317,8 +317,9 @@ extension MainWindowController {
     }
 
     /// Settings ▸ Tabs ▸ "Sidebar follows the page" (PageTint): the selected tab's toolbar colour (the focused pane in a
-    /// split), as ToolbarColor reads it but with no canvas stand-in, so a page whose colour isn't known yet leaves the
-    /// space's own. Returns whether it changed.
+    /// split), as ToolbarColor reads it but with no canvas stand-in. While switching to a page whose colour isn't known
+    /// yet (e.g., an unvisited Favorite), the Space keeps its previous page colour until the new page reports one (#1850);
+    /// an empty Space or blank tab returns to the Space's own theme. Returns whether it changed.
     @discardableResult
     func syncPageTint() -> Bool {
         var fronts: [UUID: (reported: String?, remembered: String?)] = [:]
@@ -326,11 +327,12 @@ extension MainWindowController {
             // The spaces a swipe pages through each show their own front page's colour, not only this one (#1850).
             for space in store.pagedSpaces(window: windowID) {
                 let tab = space.id == focusedSpaceID ? selectedTabID : store.selectedTabID(in: space.id, window: windowID)
-                guard let tab else { continue }
-                fronts[space.id] = (browsers.runtime(for: tab)?.themeColor, store.item(tab)?.tab?.themeColor)
+                // An empty space or blank tab has no page colour to wait for, so it returns to the space's theme.
+                guard let tab, let item = store.item(tab), item.isTab, !item.isEmptyTab else { continue }
+                fronts[space.id] = (browsers.runtime(for: tab)?.themeColor, item.tab?.themeColor)
             }
         }
-        let tints = PageTint.colors(enabled: store.settings.sidebarFollowsPage, fronts: fronts)
+        let tints = PageTint.colors(enabled: store.settings.sidebarFollowsPage, fronts: fronts, keeping: sidebarUI.pageTints)
         guard sidebarUI.pageTints != tints else { return false }
         sidebarUI.pageTints = tints
         return true
