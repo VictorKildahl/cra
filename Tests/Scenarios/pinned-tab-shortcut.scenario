@@ -86,7 +86,7 @@ until-log cra://debug?shortcutKeyCaps=favorite shortcut key caps favorite: ⌃ �
 cra://debug?recordShortcut=pinnedTab:B0000000-0000-0000-0000-000000000001
 until-log cra://debug?shortcutsPane=tab shortcuts pane tab: .*recording=pinnedTab:B0000000-0000-0000-0000-000000000001
 cra://debug?recordKeys=m&key=t&code=17
-until-log cra://debug?shortcutWarning=taken shortcut warning taken: “New Tab” already uses this shortcut\.$
+until-log cra://debug?shortcutWarning=taken shortcut warning taken: “New Tab…” already uses this shortcut\.$
 until-log cra://debug?shortcutKeyCaps=kept shortcut key caps kept: ⌃ ⌥ G width=
 cra://debug?recordShortcut=pinnedTab:B0000000-0000-0000-0000-000000000001
 cra://debug?recordKeys=-&key=y&code=16
