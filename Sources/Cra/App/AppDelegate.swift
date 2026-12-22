@@ -134,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         PictureInPictureChrome.shared.windowsComingForward = { [unowned self] in
             // A second press before the first has landed picks its windows afresh: held back, none would count.
             CraWindow.stayBehindWhileComingForward = false
-            let behind = BrowserWindowsBehind(forPictureInPicture: NSApp.windows, stack: StackedWindow.onScreen(),
+            let behind = BrowserWindowsBehind(comingForward: NSApp.windows, stack: StackedWindow.onScreen(),
                                               displays: MainWindowController.activeDisplayBounds())
             CraLog.note("pip: behind while Cra comes forward: \(behind.names)")
             CraWindow.stayBehindWhileComingForward = true
@@ -1117,6 +1117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // First: AppKit has just raised Cra's windows for a press on Picture in Picture's window, and those the user's
         // app covered go back behind it before the window server shows them over it (#741, #1882).
         pipActivationBehind?.keepBehind()
+        keepWindowsBehindForLink()
         comingForward = false
         installURLEventHandler()
         // keyOnComingForward's window=<n>: made key on the next turn, once AppKit has settled the keys on the window it
@@ -1136,6 +1137,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Read now: a press on a Picture in Picture window brings Cra forward with the pointer down (#1275).
         let pointerDown = NSEvent.pressedMouseButtons != 0
         DispatchQueue.main.async { [self] in raiseBrowserWindowOnAnotherSpace(pointerDown: pointerDown) }
+    }
+
+    /// A link clicked in another app brings Cra forward: the windows that app covered go back behind it in the same turn
+    /// AppKit raised them, before the window server shows them, so only the Little Window comes up (#607). A link that
+    /// opens in a space shows its browser window itself (openExternalURL).
+    private func keepWindowsBehindForLink() {
+        let event = NSApp.currentEvent
+        let flags = event?.type == .appKitDefined && event?.subtype == .applicationActivated ? event?.data2 ?? 0 : 0
+        guard debugLinkOnComingForward || LittleWindowRaise.comesForwardForLink(activationFlags: flags),
+              let before = beforeComingForward else { return }
+        debugLinkOnComingForward = false
+        let behind = BrowserWindowsBehind(comingForward: NSApp.windows, stack: before.stack,
+                                          displays: MainWindowController.activeDisplayBounds())
+        behind.keepBehind()
+        CraLog.note("coming forward for a link: stays behind: \(behind.names)")
     }
 
     func applicationDidResignActive(_ notification: Notification) {
@@ -1177,6 +1193,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// cra://debug?keyOnComingForward=1: the next time Cra comes forward, the browser window is made key on the
     /// way, as AppKit does by itself at times (#659).
     var debugKeyOnComingForward = false
+    /// cra://debug?linkOnComingForward=1: the next time Cra comes forward counts as for a link. A scenario's `cover link`
+    /// brings it forward without LaunchServices, so without the link's flag.
+    var debugLinkOnComingForward = false
     /// keyOnComingForward's window=<n>: the nth browser window (oldest first), made key as Cra has come forward
     /// (applicationDidBecomeActive). Made key on the way instead, AppKit gave the keys back to the window in use.
     weak var debugKeyOnComingForwardWindow: NSWindow?
