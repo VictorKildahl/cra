@@ -433,7 +433,7 @@ struct SiteControlCenterColors {
 }
 
 /// A view that tracks the pointer and acts on release, the base of the popover's controls.
-private class SiteHoverView: NSView {
+class SiteHoverView: NSView {
     var hovered = false { didSet { if hovered != oldValue { refresh(); onHover() } } }
     var onClick: () -> Void = {}
     var onHover: () -> Void = {}
@@ -706,18 +706,38 @@ private final class SiteExtensionTile: SiteTile {
 }
 
 /// Arc draws these raised: a top-lit gradient, a light top edge and a dark outline.
-private final class SiteActionButton: SiteHoverView {
+final class SiteActionButton: SiteHoverView {
     private let colors: SiteControlCenterColors
     private let fill = CAGradientLayer()
     private let highlight = CAGradientLayer()
     private let highlightMask = CAShapeLayer()
     private let outline = CAShapeLayer()
-    private let glyph = NSImageView()
+    private let content: NSView
     private var tip: ArcTooltipAnchorView?
     /// The keys its tip shows (cra://debug?siteControls=, #2154).
     var tipKeys: String { tip?.keys.joined() ?? "" }
 
-    init(symbol: String, help: String, colors: SiteControlCenterColors, action: @escaping () -> Void) {
+    convenience init(symbol: String, help: String, colors: SiteControlCenterColors, action: @escaping () -> Void) {
+        let glyph = NSImageView()
+        glyph.image = symbol == BoostGlyph.symbol ? BoostGlyph.creationImage() : SidebarSymbols.image(symbol, size: 15)
+        glyph.contentTintColor = colors.text
+        glyph.imageScaling = .scaleNone
+        self.init(content: glyph, colors: colors, action: action)
+        tip = ArcTooltipAnchorView.attach(to: self, help: help)
+        setAccessibilityLabel(tip?.text)
+    }
+
+    convenience init(title: String, colors: SiteControlCenterColors, action: @escaping () -> Void) {
+        let label = NSTextField(labelWithString: title)
+        label.font = .systemFont(ofSize: 13)
+        label.textColor = colors.text
+        label.sizeToFit()
+        self.init(content: label, colors: colors, action: action)
+        setAccessibilityLabel(title)
+    }
+
+    private init(content: NSView, colors: SiteControlCenterColors, action: @escaping () -> Void) {
+        self.content = content
         self.colors = colors
         super.init(frame: .zero)
         onClick = action
@@ -737,13 +757,8 @@ private final class SiteActionButton: SiteHoverView {
         outline.strokeColor = colors.actionOutline.cgColor
         outline.lineWidth = 0.5
         layer?.addSublayer(outline)
-        glyph.image = symbol == BoostGlyph.symbol ? BoostGlyph.creationImage() : SidebarSymbols.image(symbol, size: 15)
-        glyph.contentTintColor = colors.text
-        glyph.imageScaling = .scaleNone
-        addSubview(glyph)
-        tip = ArcTooltipAnchorView.attach(to: self, help: help)
+        addSubview(content)
         setAccessibilityElement(true)
-        setAccessibilityLabel(tip?.text)
         setAccessibilityRole(.button)
         refresh()
     }
@@ -772,7 +787,11 @@ private final class SiteActionButton: SiteHoverView {
     /// The fill, outline and glyph scaled about the button's middle (its layer's sublayers, from the layer's anchor at its corner).
     private func scaleTransform(_ s: CGFloat) -> CATransform3D {
         let mid = CGPoint(x: bounds.midX, y: bounds.midY)
-        return CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(mid.x, mid.y, 0), s, s, 1), -mid.x, -mid.y, 0)
+        // Keep the same edge travel on the wide Portrait button as on a Site Control Center tile.
+        let tileWidth = SiteControlCenterMetrics.tile.width
+        let scaleX = 1 + (s - 1) * tileWidth / max(bounds.width, tileWidth)
+        let centered = CATransform3DMakeTranslation(mid.x, mid.y, 0)
+        return CATransform3DTranslate(CATransform3DScale(centered, scaleX, s, 1), -mid.x, -mid.y, 0)
     }
 
     private func applyScale(animated: Bool) {
@@ -816,7 +835,11 @@ private final class SiteActionButton: SiteHoverView {
         highlightMask.path = CGPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerWidth: 6.5, cornerHeight: 6.5, transform: nil)
         outline.path = CGPath(roundedRect: bounds, cornerWidth: 7, cornerHeight: 7, transform: nil)
         CATransaction.commit()
-        glyph.frame = bounds
+        if let label = content as? NSTextField {
+            label.frame.origin = NSPoint(x: bounds.midX - label.frame.width / 2, y: bounds.midY - label.frame.height / 2)
+        } else {
+            content.frame = bounds
+        }
     }
 }
 

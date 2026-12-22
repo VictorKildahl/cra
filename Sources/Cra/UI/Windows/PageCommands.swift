@@ -128,9 +128,11 @@ enum PageCommands {
         nextPortraitAnchor = nil
         guard let b = host.commandBrowser, let window = host.commandWindow, let content = window.contentView else { return }
         if PortraitCapturePopover.shared.isShown { PortraitCapturePopover.shared.close(); return }
+        let deadline = PortraitCapturePopover.shared.deadline(for: anchor?.view)
         let siteColor = PortraitCapture.parseColor(host.commandPageColor)
-        b.captureScreenshot(params: #"{"format":"png"}"#) { [weak host, weak window] shot, error in
-            MainActor.assumeIsolated {
+        b.captureScreenshot(params: #"{"format":"png","optimizeForSpeed":true}"#) { [weak host, weak window] shot, error in
+            Task { @MainActor [weak host, weak window] in
+                if let deadline, PortraitCapturePopover.shared.deadline(for: anchor?.view) != deadline { return }
                 guard let host, let window, window.isVisible else { return }
                 guard let shot, let o = try? JSONSerialization.jsonObject(with: Data(shot.utf8)) as? [String: Any],
                       let b64 = o["data"] as? String, let png = Data(base64Encoded: b64), let page = NSImage(data: png),
@@ -141,7 +143,12 @@ enum PageCommands {
                 }
                 let pageRect = host.commandPageScreenRect.map { content.convert(window.convertFromScreen($0), from: nil) } ?? content.bounds
                 let place = anchor.flatMap { $0.view.window === window ? $0 : nil } ?? (content, pageRect, .minX)
-                let source = PortraitCapturePopover.Source(page: page, siteColor: siteColor, wallpaper: desktopPicture(for: window))
+                let source = PortraitCapturePopover.Source(page: page, siteColor: siteColor, wallpaperURL: desktopPicture(for: window))
+                if let deadline {
+                    try? await Task.sleep(until: deadline, clock: .continuous)
+                    guard PortraitCapturePopover.shared.deadline(for: anchor?.view) == deadline,
+                          anchor?.view.window === window, PortraitCapturePopover.takesHover(window), host.commandBrowser === b else { return }
+                }
                 PortraitCapturePopover.shared.show(relativeTo: place.rect, of: place.view, edge: place.edge, source: source) { [weak host] png, size in
                     guard let host else { return }
                     CraLog.note("portrait capture copied \(Int(size.width))x\(Int(size.height))")
@@ -152,12 +159,12 @@ enum PageCommands {
     }
 
     /// The window's screen's desktop picture, for Use Desktop Wallpaper; nil when macOS gives none it can draw.
-    private static func desktopPicture(for window: NSWindow) -> NSImage? {
+    private static func desktopPicture(for window: NSWindow) -> URL? {
         guard let screen = window.screen ?? NSScreen.main, let url = NSWorkspace.shared.desktopImageURL(for: screen) else { return nil }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue,
               let image = NSImage(contentsOf: url), image.size.width > 0 else { return nil }
-        return image
+        return url
     }
 
     /// Arc's (and Chrome's) Edit ▸ Find ▸ Jump to Selection (⌘J): the page scrolls its selection into view.

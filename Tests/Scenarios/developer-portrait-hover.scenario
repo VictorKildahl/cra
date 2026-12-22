@@ -1,0 +1,50 @@
+# Hovering the developer bar’s portrait button opens its preview without a click.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=700 stalls50=10   # turning developer mode on stalls 130–650 ms (a reload)
+cra://open?url=${ORIGIN}/portrait-capture.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://action/toggleDeveloperMode
+wait 2
+cra://debug?mainFrame=100,100,1280,800
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?toolbarButton=capture
+expect-log toolbar button point: [0-9]+ [0-9]+
+# Clicked in the page first, as while you work in it: the page's own window has the keyboard then.
+click page-top
+wait 0.5
+cra://debug?portraitCapture=none
+expect-log portrait capture none: shown=0
+click toolbar-button captureWindow move
+wait 1
+cra://debug?portraitCapture=hover
+expect-log portrait capture hover: shown=1 .* edge=under
+click page-top move
+wait 1
+cra://debug?portraitCapture=away
+expect-log portrait capture away: shown=0
+# A deliberate click after the dwell keeps the preview open. A second click toggles it off (#1295).
+click toolbar-button captureWindow move
+wait 1
+cra://debug?portraitCapture=again
+expect-log portrait capture again: shown=1 .* edge=under
+click toolbar-button captureWindow
+wait 1
+cra://debug?portraitCapture=clicked
+expect-log portrait capture clicked: shown=1 .* edge=under
+click toolbar-button captureWindow
+wait 1
+cra://debug?portraitCapture=closed
+expect-log portrait capture closed: shown=0
+# The bar appears under the pointer, which lies still where the button comes: no preview.
+cra://action/toggleDeveloperMode
+wait 2
+cra://action/toggleDeveloperMode
+wait 2
+cra://debug?toolbarButton=capture
+wait 1
+cra://debug?portraitCapture=still
+expect-log portrait capture still: shown=0

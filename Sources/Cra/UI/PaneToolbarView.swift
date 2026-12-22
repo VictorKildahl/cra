@@ -617,10 +617,16 @@ final class PaneToolbarView: NSView {
                 return devSecondDivider
             case .captureWindow:
                 // Arc's Capture Window: Capture in Portrait Mode's popover, hung under the button (#1295).
-                return glyph("captureWindow", SidebarSymbols.portraitCapture, help: L10n.tr("Capture in Portrait Mode"), width: rightBox, iconSize: developerIcon) { bar in
+                let button = glyph("captureWindow", SidebarSymbols.portraitCapture, help: L10n.tr("Capture in Portrait Mode"), width: rightBox, iconSize: developerIcon) { bar in
                     if let b = bar.buttons["captureWindow"] { PageCommands.nextPortraitAnchor = (b, b.bounds, .minY) }
                     bar.actions.performAction("capturePortrait")
                 }
+                button.onPress = { PortraitCapturePopover.shared.cancelHover() }
+                button.onHover = { [weak button] inside in
+                    guard let button else { return }
+                    PortraitCapturePopover.shared.hover(button, inside: inside)
+                }
+                return button
             case .capture:
                 return glyph("capture", "camera", help: L10n.tr("Capture a portion of this page") + (KeyBindingRegistry.shared.action("capturePage")?.primary.map { " (\($0.display))" } ?? ""), width: rightBox, iconSize: developerIcon) { $0.actions.performAction("capturePage") }
             case .console:
@@ -1219,14 +1225,18 @@ final class ToolbarGlyphButton: NSView {
         trackPointer()
     }
 
-    override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
+    var onHover: ((Bool) -> Void)?
+    var onPress: (() -> Void)?
+
+    override func mouseEntered(with event: NSEvent) { pointerHoverChecked(true) }
+    override func mouseExited(with event: NSEvent) { pointerHoverChecked(false) }
     private func scaleForPress(_ on: Bool) {
         guard scalesOnPress, let layer else { return }
         SidebarPressFill.scaleButton(layer, pressed: on, animated: window != nil)
     }
 
     override func mouseDown(with event: NSEvent) {
+        onPress?()
         receivedMouseDown = true
         if hold.down(event, enabled: enabled, secondary: secondaryAction.map { f in { [weak self] in if let self { f(self) } } }) {
             contextClick = true
@@ -1979,6 +1989,7 @@ extension ToolbarGlyphButton: PointerHovering {
     func pointerHoverChecked(_ inside: Bool) {
         guard hovering != inside else { return }
         hovering = inside
+        onHover?(inside && enabled)
     }
 }
 
