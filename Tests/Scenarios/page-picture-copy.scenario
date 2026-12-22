@@ -7,4 +7,4 @@ cra://open?url=${ORIGIN}/toolbar-dark.html
 until-log cra://debug?pictureCopy=dark Cra picture copy dark: copied=#0D1117 screenshot=#0D1117 same=1 thumbnail=[23]\d\dx[12]\d\d$
 until-log cra://debug?toolbarColor=dark toolbar colour dark: bar=0D1117$
 cra://open?url=${PAGE}?n=plain
-until-log cra://debug?pictureCopy=plain Cra picture copy plain: copied=(#[0-9A-F]{6}) screenshot=\1 same=1 thumbnail=[23]\d\dx[12]\d\d$
+until-log cra://debug?pictureCopy=plain Cra picture copy plain: copied=#FFFFFF screenshot=#FFFFFF same=1 thumbnail=[23]\d\dx[12]\d\d$
