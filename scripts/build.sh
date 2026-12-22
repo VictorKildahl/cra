@@ -216,6 +216,7 @@ if [ "$CONFIG" = release ]; then
   scripts/strip-release-binaries.sh "$STAGE/dSYMs" \
     --exec "$APP/Contents/MacOS/$EXE" \
     --exec "$APP/Contents/MacOS/CraPluginHost" \
+    --exec "$PINCH_HELPER/Contents/MacOS/CraPinchHelper" \
     --dylib "$DOCK_TILE/Contents/MacOS/CraDockTile"
 fi
 # Three checks that only read Cra's own binaries, at once; the build fails after all three if any failed.
