@@ -170,6 +170,37 @@ struct SidebarBackdropTests {
         #expect(active(macOSDark: true, oneColour: false) == SidebarBackdrop.solidActive)
     }
 
+    /// Arc's editor saves every theme with `translucencyStyle` light, which keeps the lighter material on macOS Dark
+    /// (Arc 1.178.2, 22 Dec 2026): 64 + 0.515 · backdrop in front, about 207 behind another app. #666666 at 0.6 read
+    /// 153 behind (giladgd, #2363, where Cra read 66), and ikoshura's own Arc read 72 with #1A1A1A at 1, docked (#1304).
+    /// An imported theme keeps the style Arc saved.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2363"))
+    func aSpaceMadeInTheEditorKeepsArcsLighterGreyOnMacOSDark() throws {
+        func docked(_ theme: SpaceTheme, active: Bool) -> SidebarBackdrop {
+            let t = theme.resolved(systemDark: true)
+            return SidebarBackdrop.resolve(solid: true, active: active, fullscreen: false, reduceTransparency: false, tintAvailable: false,
+                                           vibrant: vibrant, darkGradient: t.dockedOnDarkGradientGrey, oneColour: t.dockedOnDarkGrey,
+                                           macOSDark: true)
+        }
+        for (hex, value, intensity, seen) in [("#666666", 0x66, 0.6, 153.0), ("#1A1A1A", 0x1A, 1, 72)] {
+            for appearance in ["dark", "auto"] {
+                let theme = SpaceThemeVariants.theme(key: [hex], intensity: intensity, noise: 0, appearance: appearance)
+                let alpha = SpaceTheme.solidAlpha(intensity: intensity)
+                #expect(abs(alpha * Double(value) + (1 - alpha) * material(docked(theme, active: false), over: 0) - seen) < 4, "\(hex) \(appearance)")
+                let front = docked(theme, active: true)
+                #expect(abs(material(front, over: 0) - 64) < 4 && abs(material(front, over: 255) - 195) < 5, "\(hex) \(appearance)")
+            }
+        }
+        let pair = SpaceThemeVariants.theme(key: ["#666789", "#7F6589"], intensity: 0.8, noise: 0, appearance: "dark")
+        #expect(docked(pair, active: false) == .solidInactive && docked(pair, active: true) == .solidActive)
+
+        // Imported: no pad colours. Saved dark or without a style it stays on the dark grey (#876), saved light it doesn't.
+        var imported = SpaceTheme(colors: ["#26456B", "#26456B"], intensity: 0.8, noise: 0, appearance: "dark", solid: true)
+        #expect(docked(imported, active: false) == .solidInactiveDark && docked(imported, active: true) == .solidActiveDarkOneColour)
+        imported.lightTranslucency = true
+        #expect(docked(imported, active: false) == .solidInactive)
+    }
+
     /// The material follows the space's Light or Dark, as Arc's follows its own appearance, and Auto
     /// follows macOS, as Arc on Automatic does (#455).
     @Test(.bug("https://github.com/crabrowser/cra/issues/455"))
