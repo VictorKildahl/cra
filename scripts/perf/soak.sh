@@ -5,6 +5,7 @@
 #
 #   scripts/perf/soak.sh build/Cra.app build/perf/<label>
 #   ROUNDS=<n> (default 30)  EVERY=<rounds between readings> (default 5)  REST=<seconds before a reading> (default 20)
+#   SEED=<folder>  files its data folder starts with, for a profile the size of a real one (a big history.json)
 #   PARTS="tabs bar sidebar windows spaces" (default: all) finds which part grows
 #
 # soak.jsonl has a line per reading: the round, the main process's own footprint and the whole tree's (fp.swift), and
@@ -20,6 +21,7 @@ mkdir -p "$TOOLS"
 rm -rf "$OUT"; mkdir -p "$OUT"; : > "$OUT/commands"; : > "$OUT/soak.jsonl"
 DATA="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/cra-soak.XXXXXX")" && pwd -P)"
 echo '{"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "disabledDefaultDeveloperHosts": ["127.0.0.1"]}' > "$DATA/settings.json"
+[ -z "${SEED:-}" ] || cp -R "$SEED"/. "$DATA/"
 python3 -I -u "$B/server.py" "$B/pages" 0 "$OUT/marks.jsonl" > "$OUT/port" 2>"$OUT/server.err" &
 SRV=$!; PORT=""
 for _ in $(seq 100); do PORT=$(head -1 "$OUT/port"); [ -n "$PORT" ] && break; sleep 0.1; done
@@ -63,6 +65,8 @@ for r in $(seq 1 "$ROUNDS"); do
     do_ action/newLittleWindow 1.2; do_ action/closeLittleWindows 1
   fi
   if has spaces; then do_ action/nextSpace; do_ action/previousSpace; fi
+  # Every round ends as it began: what a closed window left in Today goes, and one page is open.
+  do_ action/clearToday 1; do_ "open?url=$PAGE?n=home" 1.5
   kill -0 $PID 2>/dev/null || { echo "Cra ended in round $r"; exit 1; }
   if [ $((r % EVERY)) = 0 ]; then sleep "$REST"; read_ "$r" round; fi
 done
