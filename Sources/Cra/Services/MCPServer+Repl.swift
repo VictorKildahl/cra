@@ -397,7 +397,7 @@ extension MCPServer {
         run.ledger.markInFlightUnknown(reason: Self.terminationTag(for: outcome.reason))
         syncHeaderNotices(for: run)
 
-        let summary = run.ledger.safetySummary()
+        let summary = run.ledger.safetySummary { self.isReplTrackedTabStillOpen($0, owner: run.owner) }
         let canDeliverReply: Bool
         switch outcome.reason {
         case .peerDisconnected:
@@ -445,7 +445,7 @@ extension MCPServer {
         // Single synchronous @MainActor assembly -> envelope check -> socket check -> atomic tryBeginCommit() -> state commit -> completion.
         syncHeaderNotices(for: run)
 
-        let summary = run.ledger.safetySummary()
+        let summary = run.ledger.safetySummary { self.isReplTrackedTabStillOpen($0, owner: run.owner) }
         let (validatedResult, overflowed) = buildSuccessResult(outcome: outcome, summary: summary, run: run)
 
         if run.clientID >= 0 && !MCPConnection.peerCanReceive(run.clientID) {
@@ -501,6 +501,14 @@ extension MCPServer {
               run.finalized,
               replAdmission.isDrained(invocationID: invocationID) else { return }
         activeReplRuns.removeValue(forKey: invocationID)
+    }
+
+    private func isReplTrackedTabStillOpen(_ rawID: String, owner: UUID) -> Bool {
+        guard let id = UUID(uuidString: rawID), let app else { return false }
+        if let agent = agentTabs[id] {
+            return agent.owner == owner && allowsTab(id, owner: owner, app: app)
+        }
+        return ownedTabs[owner]?.contains(id) == true && allowsTab(id, owner: owner, app: app)
     }
 
     private func syncHeaderNotices(for run: ActiveReplRun) {

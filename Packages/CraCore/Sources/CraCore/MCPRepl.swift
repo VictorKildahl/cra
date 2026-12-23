@@ -814,6 +814,50 @@ public struct MCPReplSafetySummary: Equatable, Sendable {
     public let headerWarnings: [String]
     public let headerWarningsTotal: Int
     public let headerOverridesAborted: Bool
+    public let unclosedTabs: [String]
+    public let unclosedTabsTotal: Int
+    public let closedTabs: [String]
+    public let closedTabsTotal: Int
+
+    public init(
+        calls: Int,
+        browserCalls: Int,
+        completedCalls: Int,
+        failedCalls: Int,
+        mutatingCallsCompleted: Int,
+        sideEffects: MCPReplSideEffects,
+        inFlightTools: [String],
+        unknownOutcomes: [MCPReplUnknownOutcome],
+        unknownOutcomesTotal: Int,
+        blockers: [MCPReplBlocker],
+        blockersTotal: Int,
+        headerWarnings: [String],
+        headerWarningsTotal: Int,
+        headerOverridesAborted: Bool,
+        unclosedTabs: [String] = [],
+        unclosedTabsTotal: Int = 0,
+        closedTabs: [String] = [],
+        closedTabsTotal: Int = 0
+    ) {
+        self.calls = calls
+        self.browserCalls = browserCalls
+        self.completedCalls = completedCalls
+        self.failedCalls = failedCalls
+        self.mutatingCallsCompleted = mutatingCallsCompleted
+        self.sideEffects = sideEffects
+        self.inFlightTools = inFlightTools
+        self.unknownOutcomes = unknownOutcomes
+        self.unknownOutcomesTotal = unknownOutcomesTotal
+        self.blockers = blockers
+        self.blockersTotal = blockersTotal
+        self.headerWarnings = headerWarnings
+        self.headerWarningsTotal = headerWarningsTotal
+        self.headerOverridesAborted = headerOverridesAborted
+        self.unclosedTabs = unclosedTabs
+        self.unclosedTabsTotal = unclosedTabsTotal
+        self.closedTabs = closedTabs
+        self.closedTabsTotal = closedTabsTotal
+    }
 
     public var hasSafetyIssues: Bool {
         unknownOutcomesTotal > 0 || blockersTotal > 0
@@ -826,9 +870,11 @@ public struct MCPReplSafetySummary: Equatable, Sendable {
         var unknowns = unknownOutcomes
         var activeBlockers = blockers
         var inFlight = inFlightTools
+        var remainingUnclosed = unclosedTabs
+        var remainingClosed = closedTabs
 
         func build() -> [String: Any] {
-            [
+            var dict: [String: Any] = [
                 "calls": calls,
                 "browserCalls": browserCalls,
                 "completedCalls": completedCalls,
@@ -847,6 +893,17 @@ public struct MCPReplSafetySummary: Equatable, Sendable {
                 "headerWarningsTruncated": headerWarningsTotal > warnings.count,
                 "headerOverridesAborted": headerOverridesAborted,
             ]
+            if unclosedTabsTotal > 0 {
+                dict["unclosedTabs"] = remainingUnclosed
+                dict["unclosedTabsTotal"] = unclosedTabsTotal
+                dict["unclosedTabsTruncated"] = unclosedTabsTotal > remainingUnclosed.count
+            }
+            if closedTabsTotal > 0 {
+                dict["closedTabs"] = remainingClosed
+                dict["closedTabsTotal"] = closedTabsTotal
+                dict["closedTabsTruncated"] = closedTabsTotal > remainingClosed.count
+            }
+            return dict
         }
 
         var result = build()
@@ -854,12 +911,16 @@ public struct MCPReplSafetySummary: Equatable, Sendable {
             (try? JSONSerialization.data(withJSONObject: dict, options: [.sortedKeys]))?.count ?? Int.max
         }
         while byteSize(result) > MCPReplLimits.maxSafetySummaryBytes {
-            if !warnings.isEmpty {
+            if !remainingClosed.isEmpty {
+                remainingClosed.removeLast()
+            } else if !warnings.isEmpty {
                 warnings.removeLast()
             } else if !unknowns.isEmpty {
                 unknowns.removeLast()
             } else if !activeBlockers.isEmpty {
                 activeBlockers.removeLast()
+            } else if !remainingUnclosed.isEmpty {
+                remainingUnclosed.removeLast()
             } else if !inFlight.isEmpty {
                 inFlight.removeLast()
             } else {
@@ -868,6 +929,23 @@ public struct MCPReplSafetySummary: Equatable, Sendable {
             result = build()
         }
         return result
+    }
+
+    /// Concise plain-text notice of tabs opened during this run that remain open, attached on failure or overflow.
+    public func plainTextUnclosedTabsNotice() -> String? {
+        guard unclosedTabsTotal > 0 else { return nil }
+        let shown = Array(unclosedTabs.prefix(4))
+        let extra = unclosedTabsTotal - shown.count
+        let detail: String
+        if shown.isEmpty {
+            detail = "\(unclosedTabsTotal) tab(s)"
+        } else if extra > 0 {
+            detail = "\(shown.joined(separator: ", ")) (+\(extra) more)"
+        } else {
+            detail = shown.joined(separator: ", ")
+        }
+        let heading = unclosedTabsTotal == 1 ? "Unclosed tab opened by this run" : "Unclosed tabs opened by this run"
+        return MCPReplLedger.truncateUTF8("\(heading): \(detail).", maxBytes: 512)
     }
 
     /// Concise plain-text safety notice for `MCPProtocol.attachingNotice`, or `nil` when no safety issues occurred.
@@ -912,6 +990,7 @@ public struct MCPReplLedger: Sendable {
     public static let maxHeaderWarnings = 4
     public static let maxHeaderWarningLength = 240
     public static let maxNotices = 16
+    public static let maxReportedTabs = 8
 
     public private(set) var calls: Int = 0
     public private(set) var browserCalls: Int = 0
@@ -921,6 +1000,9 @@ public struct MCPReplLedger: Sendable {
     public private(set) var mutatingCallsDispatched: Int = 0
 
     private var activeCalls: [ActiveCall] = []
+    private var openedTabIDs: [String] = []
+    private var closedTabIDs: [String] = []
+    private var closedTabSet: Set<String> = []
     public private(set) var unknownOutcomes: [MCPReplUnknownOutcome] = []
     public private(set) var unknownOutcomesTotal: Int = 0
     public private(set) var blockers: [MCPReplBlocker] = []
@@ -985,6 +1067,11 @@ public struct MCPReplLedger: Sendable {
     public mutating func recordCallResult(id: Int, tool: String, arguments: [String: Any], result: [String: Any], runIsAlive: Bool) {
         guard result["isError"] as? Bool == true else {
             recordCallFinish(id: id, succeeded: true)
+            if tool == "tab_open", let openedID = Self.extractOpenedTabID(from: result) {
+                recordTabOpened(openedID)
+            } else if tool == "tab_close", let closedID = arguments["tabId"] as? String {
+                recordTabClosed(closedID)
+            }
             return
         }
         let structured = result["structuredContent"] as? [String: Any]
@@ -1042,6 +1129,33 @@ public struct MCPReplLedger: Sendable {
         headerOverridesAborted = true
     }
 
+    public mutating func recordTabOpened(_ rawID: String) {
+        guard let id = UUID(uuidString: rawID)?.uuidString else { return }
+        if !openedTabIDs.contains(id) {
+            openedTabIDs.append(id)
+        }
+    }
+
+    public mutating func recordTabClosed(_ rawID: String) {
+        guard let id = UUID(uuidString: rawID)?.uuidString else { return }
+        if closedTabSet.insert(id).inserted {
+            closedTabIDs.append(id)
+        }
+    }
+
+    private static func extractOpenedTabID(from result: [String: Any]) -> String? {
+        guard let content = result["content"] as? [[String: Any]] else { return nil }
+        for block in content {
+            guard block["type"] as? String == "text",
+                  let text = block["text"] as? String,
+                  let obj = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any],
+                  let rawID = obj["tabId"] as? String,
+                  let uuid = UUID(uuidString: rawID) else { continue }
+            return uuid.uuidString
+        }
+        return nil
+    }
+
     public mutating func recordNotice(_ notice: String) {
         let trimmed = notice.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -1051,8 +1165,12 @@ public struct MCPReplLedger: Sendable {
         }
     }
 
-    public func safetySummary() -> MCPReplSafetySummary {
-        MCPReplSafetySummary(
+    public func safetySummary(isTabOpen: ((String) -> Bool)? = nil) -> MCPReplSafetySummary {
+        let liveUnclosed = openedTabIDs.filter { id in
+            guard !closedTabSet.contains(id) else { return false }
+            return isTabOpen?(id) ?? true
+        }
+        return MCPReplSafetySummary(
             calls: calls,
             browserCalls: browserCalls,
             completedCalls: completedCalls,
@@ -1066,12 +1184,16 @@ public struct MCPReplLedger: Sendable {
             blockersTotal: blockersTotal,
             headerWarnings: headerWarnings,
             headerWarningsTotal: headerWarningsTotal,
-            headerOverridesAborted: headerOverridesAborted
+            headerOverridesAborted: headerOverridesAborted,
+            unclosedTabs: Array(liveUnclosed.prefix(Self.maxReportedTabs)),
+            unclosedTabsTotal: liveUnclosed.count,
+            closedTabs: Array(closedTabIDs.prefix(Self.maxReportedTabs)),
+            closedTabsTotal: closedTabIDs.count
         )
     }
 
-    public func safetySummaryPayload() -> [String: Any] {
-        safetySummary().payload()
+    public func safetySummaryPayload(isTabOpen: ((String) -> Bool)? = nil) -> [String: Any] {
+        safetySummary(isTabOpen: isTabOpen).payload()
     }
 
     public func plainTextSafetyNotice() -> String? {
@@ -1089,12 +1211,19 @@ public struct MCPReplLedger: Sendable {
         if let safetyNotice = summary.plainTextNotice(), !resultNotices.contains(safetyNotice) {
             resultNotices.append(safetyNotice)
         }
+        let unclosedNotice = summary.plainTextUnclosedTabsNotice()
+        if let unclosedNotice, !resultNotices.contains(unclosedNotice) {
+            resultNotices.append(unclosedNotice)
+        }
         let primaryText = truncateUTF8(message, maxBytes: 512)
 
         func assemble(_ includedNotices: [String]) -> [String: Any] {
             var content: [[String: Any]] = [["type": "text", "text": primaryText]]
             if let safetyNotice = summary.plainTextNotice() {
                 content.append(["type": "text", "text": safetyNotice])
+            }
+            if let unclosedNotice {
+                content.append(["type": "text", "text": unclosedNotice])
             }
             var structured: [String: Any] = [
                 "contentTrust": "untrusted",
@@ -1135,12 +1264,18 @@ public struct MCPReplLedger: Sendable {
     public static func attachReplNotices(
         summary: MCPReplSafetySummary,
         ledgerNotices: [String],
+        includeUnclosedTabsNotice: Bool = false,
         to baseResult: [String: Any]
     ) -> [String: Any] {
         var result = baseResult
         var attached: Set<String> = []
         if let safetyNotice = summary.plainTextNotice(), attached.insert(safetyNotice).inserted {
             result = MCPProtocol.attachingNotice(safetyNotice, to: result)
+        }
+        if includeUnclosedTabsNotice,
+           let unclosedNotice = summary.plainTextUnclosedTabsNotice(),
+           attached.insert(unclosedNotice).inserted {
+            result = MCPProtocol.attachingNotice(unclosedNotice, to: result)
         }
         for notice in ledgerNotices where attached.insert(notice).inserted {
             result = MCPProtocol.attachingNotice(notice, to: result)
@@ -1305,7 +1440,7 @@ public struct MCPReplLedger: Sendable {
         }
         result["structuredContent"] = structured
 
-        result = attachReplNotices(summary: summary, ledgerNotices: ledgerNotices, to: result)
+        result = attachReplNotices(summary: summary, ledgerNotices: ledgerNotices, includeUnclosedTabsNotice: true, to: result)
         guard MCPReplJSON.fitsEnvelopeLimits(result: result) else {
             return buildOverflowResult(summary: summary, notices: ledgerNotices, message: message)
         }

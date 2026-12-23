@@ -60,7 +60,7 @@ final class MCPServer {
 
     @ObservationIgnored var pages: [UUID: MCPPage] = [:]
 
-    @ObservationIgnored private var ownedTabs: [UUID: Set<UUID>] = [:]
+    @ObservationIgnored var ownedTabs: [UUID: Set<UUID>] = [:]
     /// Sidebar tabs opened via `tab_open windowless=true` when Show what agents do put them in front (#1557).
     @ObservationIgnored private var shownWindowlessTabs: [UUID: UUID] = [:]
 
