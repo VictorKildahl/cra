@@ -1,4 +1,5 @@
 import CoreGraphics
+import CraCore
 import Foundation
 import ImageIO
 import Testing
@@ -145,6 +146,30 @@ struct AppIconGridTests {
             #expect(to > from, "no C in \(id).png")
             let off = Double(from + to) / 2 - Double(tileFrom + tileTo) / 2
             #expect(abs(off - expected) <= 2, "\(id).png's C is \(off) px from the tile's middle, not \(expected) (\(from)…\(to) of \(tileFrom)…\(tileTo))")
+        }
+    }
+
+    /// Arcade and Landscape are Cra's own scenes with the C as a white line drawing (#2511): the C's line is the only pure
+    /// white in them, sits where the rest of the set's does, and its outer edge is as large (271 x 310 px of 512).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2511"))
+    func theScenesCarryTheSetsC() throws {
+        for id in ["arcade", "landscape"] {
+            // Pictures, like the rest of the ready-made ones: macOS has no Icon Composer icon of them to draw.
+            #expect(!AppIconBundle.drawsLayered(id, macOSMajor: 27))
+            #expect(AppIconBundle.dockImage(picked: id, defaultID: "segments", bundleIconStale: false) == id)
+            let pixels = try #require(Self.rgba(Self.root.appendingPathComponent("resources/app-icons/\(id).png")), "\(id).png is missing")
+            let (tileFrom, tileTo) = try #require(Self.opaqueColumns(pixels))
+            #expect(tileFrom == 50 && tileTo == 461, "\(id)'s tile is off the icon grid: \(tileFrom)…\(tileTo)")
+            var x = (from: 512, to: -1), y = (from: 512, to: -1)
+            for row in 0..<512 { for column in 0..<512 {
+                let i = (row * 512 + column) * 4
+                guard (0..<4).allSatisfy({ pixels[i + $0] >= 253 }) else { continue }
+                x = (min(x.from, column), max(x.to, column))
+                y = (min(y.from, row), max(y.to, row))
+            } }
+            let off = Double(x.from + x.to) / 2 - Double(tileFrom + tileTo) / 2
+            #expect(abs(off + 6.5) <= 1.5, "\(id)'s C is \(off) px from the tile's middle")
+            #expect(abs(x.to - x.from + 1 - 271) <= 4 && abs(y.to - y.from + 1 - 310) <= 4, "\(id)'s C is \(x.to - x.from + 1) x \(y.to - y.from + 1) px")
         }
     }
 

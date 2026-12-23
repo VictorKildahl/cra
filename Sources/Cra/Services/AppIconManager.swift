@@ -102,6 +102,7 @@ extension AppIconManager {
     /// hologram, neon, flutedGlass, schoolbook, colorful, and the canary and Early Birds channel icons), redrawn around
     /// Cra's C by Provok (github.com/mat-up/cra-icons, MIT; sources in brand/arc-icons). Arc's Original is a composed
     /// icon now, Gilad's C on Silver (resources/AppIcon-Original.icon, PR #935), as Midnight, Mono and Violet are.
+    /// Then Cra's own scenes, Arcade and Landscape (#2511).
     static let readyMade = [
         Option(id: "candy", name: L10n.key("Candy")),
         Option(id: "hologram", name: L10n.key("Hologram")),
@@ -111,6 +112,8 @@ extension AppIconManager {
         Option(id: "colorful", name: L10n.key("Colorful")),
         Option(id: "canary", name: L10n.key("Canary")),
         Option(id: "early-birds", name: L10n.key("Early Birds")),
+        Option(id: "arcade", name: L10n.key("Arcade")),
+        Option(id: "landscape", name: L10n.key("Landscape")),
     ]
 
     /// Every mark on every background (AppIconComposition, #1399), whose ids include the five that shipped before,

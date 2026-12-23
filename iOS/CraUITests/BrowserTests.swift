@@ -3613,7 +3613,7 @@ final class AppIconDockTests: BrowserTestCase {
             XCTAssertLessThanOrEqual(frame.width, 200, "\(icon) grew to the iPad sheet's width")
         }
         keep("app-icon-picker-ipad")
-        let last = app.buttons["icon-early-birds"]
+        let last = app.buttons["icon-landscape"]
         for _ in 0..<8 where !(last.exists && sheet.contains(last.frame)) { app.scrollViews.firstMatch.swipeUp() }
         XCTAssertTrue(last.exists && sheet.contains(last.frame), "the last icon never scrolled into the picker \(sheet)")
     }
@@ -3626,7 +3626,8 @@ final class AppIconDockTests: BrowserTestCase {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraShortcut", "change-icon"])
         XCTAssertTrue(app.navigationBars["App Icon"].waitForExistence(timeout: 5))
         keep("app-icon-picker-arc-set")
-        for icon in ["original", "candy", "hologram", "neon", "fluted-glass", "schoolbook", "colorful", "canary", "early-birds"] {
+        for icon in ["original", "candy", "hologram", "neon", "fluted-glass", "schoolbook", "colorful", "canary", "early-birds",
+                     "arcade", "landscape"] {
             XCTAssertTrue(reveal(icon, down: true), "\(icon) is in the picker")
         }
         keep("app-icon-picker-arc-set-end")
@@ -3741,10 +3742,10 @@ final class AppIconDockTests: BrowserTestCase {
         let first = app.buttons["icon-segments"].frame
         XCTAssertEqual(first.minX, shelf.frame.minX + 24, accuracy: 6, "the row starts at \(first.minX), not the sheet's left margin \(shelf.frame.minX + 24)")
         keep("icon-dock-ipad")
-        let last = app.buttons["icon-early-birds"]
+        let last = app.buttons["icon-landscape"]
         for _ in 0..<6 where !(last.exists && last.isHittable) { shelf.swipeLeft() }
         sleep(1)
-        XCTAssertTrue(last.exists && last.isHittable, "the row never scrolled to Early Birds")
+        XCTAssertTrue(last.exists && last.isHittable, "the row never scrolled to Landscape")
         XCTAssertEqual(last.frame.maxX, shelf.frame.maxX - 24, accuracy: 6,
                        "the row ends at \(last.frame.maxX), not the sheet's right margin \(shelf.frame.maxX - 24)")
         keep("icon-dock-ipad-end")

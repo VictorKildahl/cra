@@ -3,7 +3,7 @@
 // SVG filters (shadows, blurs, glows) and masks.
 // Original isn't one of them since 29 Nov 2026: it is Gilad's Icon Composer icon (resources/AppIcon-Original.icon),
 // rendered by scripts/render-app-icon-preview.sh.
-//   swift scripts/make-arc-icons.swift [id …]      all eight without ids
+//   swift scripts/make-arc-icons.swift [id …]      all of them without ids
 //   swift scripts/make-arc-icons.swift --out <dir> [id …]   writes there instead (to compare)
 // With --ios it renders them for the iPhone app instead: the tile alone, square to its corners (iOS cuts them
 // itself, and the in-app picker rounds them less), 1024 px and opaque, into iOS/Cra/Resources/Assets.xcassets as
@@ -21,13 +21,15 @@ if let i = args.firstIndex(of: "--out"), i + 1 < args.count {
 }
 let forIOS = args.contains("--ios")
 args.removeAll { $0 == "--ios" }
-let all = ["candy", "hologram", "neon", "fluted-glass", "schoolbook", "colorful", "canary", "early-birds"]
+let all = ["candy", "hologram", "neon", "fluted-glass", "schoolbook", "colorful", "canary", "early-birds",
+           "arcade", "landscape"]
 let ids = args.isEmpty ? all : args
 
 /// Each icon's name in the iPhone app's asset catalog (MobileAppIcon.alternateName).
 let iosNames = ["candy": "AppIcon-Candy", "hologram": "AppIcon-Hologram", "neon": "AppIcon-Neon",
                 "fluted-glass": "AppIcon-FlutedGlass", "schoolbook": "AppIcon-Schoolbook", "colorful": "AppIcon-Colorful",
-                "canary": "AppIcon-Canary", "early-birds": "AppIcon-EarlyBirds"]
+                "canary": "AppIcon-Canary", "early-birds": "AppIcon-EarlyBirds",
+                "arcade": "AppIcon-Arcade", "landscape": "AppIcon-Landscape"]
 /// The rounded tile every icon draws once (824 px on the grid), and the square that replaces it for iOS.
 let squircle = "M100 396C100 292.4 100 240.6 120.2 201C137.9 166.2 166.2 137.9 201 120.2C240.6 100 292.4 100 396 100H628C731.6 100 783.4 100 823 120.2C857.8 137.9 886.1 166.2 903.8 201C924 240.6 924 292.4 924 396V628C924 731.6 924 783.4 903.8 823C886.1 857.8 857.8 886.1 823 903.8C783.4 924 731.6 924 628 924H396C292.4 924 240.6 924 201 903.8C166.2 886.1 137.9 857.8 120.2 823C100 783.4 100 731.6 100 628V396Z"
 
