@@ -22,7 +22,7 @@ if [ "${1:-}" = "--real" ]; then
     echo 'extension PageWatchModelTests { static let heldOutCases: [Case] = [] }' > "$HELD_OUT"
   fi
   xcrun swiftc -swift-version 5 -parse-as-library \
-    "${CRACORE[@]}" "${SUPPORT[@]}" Sources/Cra/Services/PageWatchModel.swift \
+    "${CRACORE[@]}" "${SUPPORT[@]}" Sources/Cra/Services/PageWatchModel.swift Sources/Cra/Services/LanguageModelFailure.swift \
     Tests/PageWatchModelTests.swift "$HELD_OUT" -o "$TEST_DIR/page-watch-model-tests"
   "$TEST_DIR/page-watch-model-tests"
 fi

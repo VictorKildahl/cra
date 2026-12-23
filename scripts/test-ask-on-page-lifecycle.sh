@@ -18,7 +18,7 @@ xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
   Sources/Cra/Services/Import/*.swift Sources/Cra/Services/SidebarStore.swift Sources/Cra/Services/SidebarIntegrity.swift \
   Sources/Cra/Services/Persistence.swift Tests/Support/LegacyLiveFolderResults.swift Sources/Cra/Services/FaviconCache.swift \
   Sources/Cra/Services/SafeStorage.swift Sources/Cra/App/EngineFramework.swift Sources/Cra/Services/CraLog.swift Sources/Cra/Services/Scheduler.swift \
-  Sources/Cra/Services/TidyTabsService.swift Sources/Cra/Services/TidyTabsModel.swift Sources/Cra/Services/AskOnPageService.swift \
+  Sources/Cra/Services/TidyTabsService.swift Sources/Cra/Services/TidyGroupNamesService.swift Sources/Cra/Services/TidyTabsModel.swift Sources/Cra/Services/LanguageModelFailure.swift Sources/Cra/Services/AskOnPageService.swift \
   Tests/Support/ManualScheduler.swift Sources/Cra/Services/AskOnPagePageSource.swift Tests/AskOnPageSupport/BrowserServices.swift \
   Tests/AskOnPageSupport/RealStoreServices.swift "$TEST_DIR/ProductionMaxSwitch.swift" Tests/AskOnPageLifecycleTests.swift -o "$TEST_DIR/ask-lifecycle-tests"
 "$TEST_DIR/ask-lifecycle-tests" "$@"

@@ -29,6 +29,14 @@ import Foundation
         installs.append((id, profilePath ?? "Default"))
         completion("offline in the harness")
     }
+    /// Packages handed over (#2521): the file, the extension and the profile's key.
+    public static var packages: [(file: String, id: String, profile: String)] = []
+    @objc(installPackage:extension:manifest:profilePath:completion:)
+    public static func installPackage(_ file: String, extension id: String, manifest: String, profilePath: String?,
+                                      completion: @escaping (String?) -> Void) {
+        packages.append((file, id, profilePath ?? "Default"))
+        completion(nil)
+    }
     @objc public static func uninstallExtension(_ id: String, profilePath: String?) -> Bool {
         let key = profilePath ?? "Default"
         guard (managed[profileFolder(key)] ?? []).contains(id) == false,

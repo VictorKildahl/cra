@@ -43,6 +43,17 @@ public struct CommandBarTones: Equatable, Sendable {
         return dark ? ArcThemeData.Color(RGB(white, white, white), 1) : ArcThemeData.Color(.black, glass ? 0.5 : 0.4)
     }
 
+    /// The selected row's colour on the bar as it is drawn. Arc's panel stays near 28 grey, but dark glass takes on the
+    /// page, from about 30 to 78 grey, and a black space's row (49) was hard to see over a dark page and gone over a grey
+    /// one (c0nfsd, #2433). There its brightest channel is at least `glassFloor`, the hue kept; other spaces' rows are
+    /// that bright already.
+    public func selection(dark: Bool, glass: Bool) -> ArcThemeData.Color {
+        let c = selection.rgb, top = max(c.r, c.g, c.b)
+        guard dark, glass, top < Self.glassFloor else { return selection }
+        return ArcThemeData.Color(c.mixed(with: .white, (Self.glassFloor - top) / (1 - top)), selection.alpha)
+    }
+    static let glassFloor = 0.43
+
     public init(selection: ArcThemeData.Color, badge: RGB, fieldSelection: RGB? = nil) {
         (self.selection, self.badge) = (selection, badge)
         self.fieldSelection = fieldSelection ?? selection.rgb

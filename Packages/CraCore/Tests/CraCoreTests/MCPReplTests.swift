@@ -167,6 +167,10 @@ struct MCPReplTests {
         #expect(MCPReplLimits.maxStateOwners == 32)
         #expect(MCPReplLimits.maxSafetySummaryBytes == 4_096)
         #expect(MCPReplLimits.maxOverflowResultBytes == 8_192)
+        #expect(MCPReplLimits.maxRunImages == 8)
+        #expect(MCPReplLimits.maxRunImageBytes == 4 * 1024 * 1024)
+        #expect(MCPReplLimits.maxDisplayedImages == 4)
+        #expect(MCPReplLimits.maxOmittedImageEntries == 16)
         #expect(MCPReplLimits.worstCaseRequestIDPlaceholder.utf8.count == 256)
 
         #expect(MCPReplLimits.clampedTimeoutMs(nil) == 30_000)
@@ -717,6 +721,164 @@ struct MCPReplTests {
         #expect(notice.contains("sideEffects=none"))
     }
 
+    @Test func ledgerTracksOpenedClosedAndUnclosedTabsAcrossSuccessFailureAndOverflow() throws {
+        let t1 = "11111111-1111-1111-1111-111111111111"
+        let t2 = "22222222-2222-2222-2222-222222222222"
+        let t0 = "00000000-0000-0000-0000-000000000000"
+
+        func openResult(_ tabID: String, isError: Bool = false) -> [String: Any] {
+            if isError {
+                return MCPError.content("Refused", code: .failed)
+            }
+            return ["content": [["type": "text", "text": #"{"tabId":"\#(tabID)","status":"opened"}"#]], "isError": false]
+        }
+
+        // 1. Non-tab runs omit unclosedTabs/closedTabs completely (zero byte overhead).
+        var noTabLedger = MCPReplLedger()
+        noTabLedger.recordCallStart(id: 1, tool: "tabs_list", arguments: [:])
+        noTabLedger.recordCallResult(id: 1, tool: "tabs_list", arguments: [:], result: ["content": [["type": "text", "text": "[]"]], "isError": false], runIsAlive: true)
+        let noTabPayload = noTabLedger.safetySummaryPayload()
+        #expect(noTabPayload["unclosedTabs"] == nil && noTabPayload["unclosedTabsTotal"] == nil && noTabPayload["unclosedTabsTruncated"] == nil)
+        #expect(noTabPayload["closedTabs"] == nil && noTabPayload["closedTabsTotal"] == nil && noTabPayload["closedTabsTruncated"] == nil)
+        #expect(noTabLedger.safetySummary().plainTextUnclosedTabsNotice() == nil)
+
+        // 2. Open T1 & T2 (lowercase normalized), failed open/close ignored, close T1 and pre-existing T0.
+        var ledger = MCPReplLedger()
+        ledger.recordCallStart(id: 1, tool: "tab_open", arguments: ["url": "https://a.test"])
+        ledger.recordCallResult(id: 1, tool: "tab_open", arguments: ["url": "https://a.test"], result: openResult(t1.lowercased()), runIsAlive: true)
+        ledger.recordCallStart(id: 2, tool: "tab_open", arguments: ["url": "https://b.test"])
+        ledger.recordCallResult(id: 2, tool: "tab_open", arguments: ["url": "https://b.test"], result: openResult(t2), runIsAlive: true)
+        ledger.recordCallStart(id: 3, tool: "tab_open", arguments: ["url": "bad"])
+        ledger.recordCallResult(id: 3, tool: "tab_open", arguments: ["url": "bad"], result: openResult("33333333-3333-3333-3333-333333333333", isError: true), runIsAlive: true)
+        ledger.recordCallStart(id: 4, tool: "tab_close", arguments: ["tabId": t1])
+        ledger.recordCallResult(id: 4, tool: "tab_close", arguments: ["tabId": t1], result: ["content": [["type": "text", "text": #"{"status":"closed"}"#]], "isError": false], runIsAlive: true)
+        ledger.recordCallStart(id: 5, tool: "tab_close", arguments: ["tabId": t2])
+        ledger.recordCallResult(id: 5, tool: "tab_close", arguments: ["tabId": t2], result: MCPError.content("Pinned", code: .failed), runIsAlive: true)
+        ledger.recordCallStart(id: 6, tool: "tab_close", arguments: ["tabId": t0])
+        ledger.recordCallResult(id: 6, tool: "tab_close", arguments: ["tabId": t0], result: ["content": [["type": "text", "text": #"{"status":"closed"}"#]], "isError": false], runIsAlive: true)
+
+        let summary = ledger.safetySummary()
+        #expect(!summary.hasSafetyIssues)
+        #expect(summary.unclosedTabs == [t2])
+        #expect(summary.unclosedTabsTotal == 1)
+        #expect(summary.closedTabs == [t1, t0])
+        #expect(summary.closedTabsTotal == 2)
+        let payload = summary.payload()
+        #expect(payload["unclosedTabs"] as? [String] == [t2])
+        #expect(payload["unclosedTabsTotal"] as? Int == 1)
+        #expect(payload["unclosedTabsTruncated"] as? Bool == false)
+        #expect(payload["closedTabs"] as? [String] == [t1, t0])
+        #expect(payload["closedTabsTotal"] as? Int == 2)
+        #expect(payload["closedTabsTruncated"] as? Bool == false)
+
+        // 3. External closure / handoff promotion filters out no-longer-open tabs on finalization.
+        let filteredSummary = ledger.safetySummary { _ in false }
+        #expect(filteredSummary.unclosedTabs.isEmpty && filteredSummary.unclosedTabsTotal == 0)
+        #expect(filteredSummary.payload()["unclosedTabs"] == nil)
+        #expect(filteredSummary.closedTabs == [t1, t0])
+
+        // 4. Success result keeps unclosedTabs in structuredContent.repl/summary without noisy plain-text notice.
+        let (okResult, overflowed) = MCPReplLedger.buildSuccessResult(
+            hasValue: true,
+            value: ["tabId": t2],
+            logs: [],
+            logsTruncated: false,
+            summary: summary,
+            ledgerNotices: []
+        )
+        #expect(!overflowed)
+        let okContent = try #require(okResult["content"] as? [[String: Any]])
+        #expect(okContent.count == 1)
+        let okStructured = try #require(okResult["structuredContent"] as? [String: Any])
+        let okRepl = try #require(okStructured["repl"] as? [String: Any])
+        #expect(okRepl["unclosedTabs"] as? [String] == [t2])
+
+        // 5. Failure and overflow results surface unclosedTabs in both structuredContent.repl and plain text.
+        let failResult = MCPReplLedger.buildFailureResult(
+            mcpCode: .timedOut,
+            replErrorCode: "timed_out",
+            message: "browser_repl timed out.",
+            logs: [],
+            logsTruncated: false,
+            summary: summary,
+            ledgerNotices: []
+        )
+        let failContent = try #require(failResult["content"] as? [[String: Any]])
+        let failTexts = failContent.compactMap { $0["text"] as? String }.joined(separator: "\n")
+        #expect(failTexts.contains("Unclosed tab opened by this run: \(t2)."))
+        let failRepl = try #require((failResult["structuredContent"] as? [String: Any])?["repl"] as? [String: Any])
+        #expect(failRepl["unclosedTabs"] as? [String] == [t2])
+        #expect(failRepl["closedTabs"] as? [String] == [t1, t0])
+
+        let overflowResult = MCPReplLedger.buildOverflowResult(summary: summary)
+        let overflowTexts = (try #require(overflowResult["content"] as? [[String: Any]])).compactMap { $0["text"] as? String }.joined(separator: "\n")
+        #expect(overflowTexts.contains("Unclosed tab opened by this run: \(t2)."))
+
+        // 6. Opening and closing 10 tabs then leaking an 11th reports the 11th without truncation by earlier closed tabs.
+        var loopLedger = MCPReplLedger()
+        var seq = 1
+        for i in 1...10 {
+            let id = String(format: "AAAAAAAA-AAAA-AAAA-AAAA-%012d", i)
+            loopLedger.recordCallStart(id: seq, tool: "tab_open", arguments: ["url": "https://example.com/\(i)"])
+            loopLedger.recordCallResult(id: seq, tool: "tab_open", arguments: ["url": "https://example.com/\(i)"], result: openResult(id), runIsAlive: true)
+            seq += 1
+            loopLedger.recordCallStart(id: seq, tool: "tab_close", arguments: ["tabId": id])
+            loopLedger.recordCallResult(id: seq, tool: "tab_close", arguments: ["tabId": id], result: ["content": [["type": "text", "text": #"{"status":"closed"}"#]], "isError": false], runIsAlive: true)
+            seq += 1
+        }
+        let leakedID = "AAAAAAAA-AAAA-AAAA-AAAA-000000000011"
+        loopLedger.recordCallStart(id: seq, tool: "tab_open", arguments: ["url": "https://example.com/11"])
+        loopLedger.recordCallResult(id: seq, tool: "tab_open", arguments: ["url": "https://example.com/11"], result: openResult(leakedID), runIsAlive: true)
+        let loopSummary = loopLedger.safetySummary()
+        #expect(loopSummary.unclosedTabs == [leakedID] && loopSummary.unclosedTabsTotal == 1)
+        #expect(loopSummary.closedTabs.count == MCPReplLedger.maxReportedTabs && loopSummary.closedTabsTotal == 10)
+        #expect(loopSummary.payload()["closedTabsTruncated"] as? Bool == true)
+        #expect(loopSummary.payload()["unclosedTabsTruncated"] as? Bool == false)
+
+        // 7. More than maxReportedTabs unclosed tabs cap at 8 in payload and 4 (+N more) in plain text, staying <= 4 KiB.
+        var manyLedger = MCPReplLedger()
+        for i in 1...10 {
+            let id = String(format: "BBBBBBBB-BBBB-BBBB-BBBB-%012d", i)
+            manyLedger.recordTabOpened(id)
+        }
+        let manySummary = manyLedger.safetySummary()
+        #expect(manySummary.unclosedTabs.count == MCPReplLedger.maxReportedTabs)
+        #expect(manySummary.unclosedTabsTotal == 10)
+        #expect(manySummary.payload()["unclosedTabsTruncated"] as? Bool == true)
+        let manyNotice = try #require(manySummary.plainTextUnclosedTabsNotice())
+        #expect(manyNotice.contains("Unclosed tabs opened by this run:") && manyNotice.contains("(+6 more)"))
+        let encoded = try JSONSerialization.data(withJSONObject: manySummary.payload(), options: [.sortedKeys])
+        #expect(encoded.count <= MCPReplLimits.maxSafetySummaryBytes)
+
+        // 8. Count-only fallback notice when IDs are empty and 4 KiB shrink ladder drops closedTabs before unclosedTabs.
+        let countOnlySummary = MCPReplSafetySummary(
+            calls: 2, browserCalls: 2, completedCalls: 2, failedCalls: 0, mutatingCallsCompleted: 2,
+            sideEffects: .dispatched, inFlightTools: [], unknownOutcomes: [], unknownOutcomesTotal: 0,
+            blockers: [], blockersTotal: 0, headerWarnings: [], headerWarningsTotal: 0,
+            headerOverridesAborted: false, unclosedTabs: [], unclosedTabsTotal: 2
+        )
+        #expect(countOnlySummary.plainTextUnclosedTabsNotice() == "Unclosed tabs opened by this run: 2 tab(s).")
+
+        let hugeUnclosed = (1...120).map { String(format: "CCCCCCCC-CCCC-CCCC-CCCC-%012d", $0) }
+        let hugeClosed = (1...120).map { String(format: "DDDDDDDD-DDDD-DDDD-DDDD-%012d", $0) }
+        let oversizedSummary = MCPReplSafetySummary(
+            calls: 160, browserCalls: 160, completedCalls: 160, failedCalls: 0, mutatingCallsCompleted: 160,
+            sideEffects: .dispatched, inFlightTools: [], unknownOutcomes: [], unknownOutcomesTotal: 0,
+            blockers: [], blockersTotal: 0, headerWarnings: [], headerWarningsTotal: 0,
+            headerOverridesAborted: false,
+            unclosedTabs: hugeUnclosed, unclosedTabsTotal: hugeUnclosed.count,
+            closedTabs: hugeClosed, closedTabsTotal: hugeClosed.count
+        )
+        let shrunkPayload = oversizedSummary.payload()
+        let shrunkData = try JSONSerialization.data(withJSONObject: shrunkPayload, options: [.sortedKeys])
+        #expect(shrunkData.count <= MCPReplLimits.maxSafetySummaryBytes)
+        #expect((shrunkPayload["closedTabs"] as? [String])?.isEmpty == true)
+        #expect(shrunkPayload["closedTabsTruncated"] as? Bool == true)
+        let keptUnclosed = try #require(shrunkPayload["unclosedTabs"] as? [String])
+        #expect(!keptUnclosed.isEmpty && keptUnclosed.count < hugeUnclosed.count)
+        #expect(shrunkPayload["unclosedTabsTruncated"] as? Bool == true)
+    }
+
     // MARK: - 7. MCPReplToolCatalog
 
     @Test func toolCatalogRespectsAllowlistAndDisabledTools() {
@@ -762,9 +924,560 @@ struct MCPReplTests {
         #expect(roundTripped.allowsHistory && !roundTripped.allowsRepl)
     }
 
-    // MARK: - 8. MCPReplProcess (Real posix_spawn, Non-Blocking Pipes, Watchdog, Arbitration)
+    // MARK: - 8. MCPReplImageStore & Returned Image Attachment
+
+    private static func decodeSuccessBody(_ result: [String: Any]) throws -> [String: Any] {
+        let content = try #require(result["content"] as? [[String: Any]])
+        let firstText = try #require(content.first?["text"] as? String)
+        return try #require(try JSONSerialization.jsonObject(with: Data(firstText.utf8)) as? [String: Any])
+    }
+
+    @Test func imageStoreLimitsAtomicBatchInvalidRejectionClearAndUniqueRunTokens() throws {
+        // Default run tokens are 8-char lowercase hex and never collide across runs.
+        var run1 = MCPReplImageStore()
+        var run2 = MCPReplImageStore()
+        let first1 = try run1.store(mimeType: "image/png", data: "AAAA").get()
+        let first2 = try run2.store(mimeType: "image/png", data: "BBBB").get()
+        #expect(first1.id != first2.id)
+        #expect(first1.id.hasPrefix("img_") && first1.id.hasSuffix("_1"))
+        #expect(first1.id.count == "img_".count + 8 + "_1".count)
+        let tokenPart = String(first1.id.dropFirst(4).dropLast(2))
+        #expect(tokenPart.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) })
+
+        // Explicit token vs empty token fallback.
+        var explicit = MCPReplImageStore(runToken: "cafe0123")
+        let explicitEntry = try explicit.store(mimeType: "image/jpeg", data: "Zm9v").get()
+        #expect(explicitEntry.id == "img_cafe0123_1")
+        #expect(explicitEntry.base64Bytes == 4)
+        #expect(explicitEntry.contentBlock()["type"] as? String == "image")
+        #expect(explicitEntry.contentBlock()["mimeType"] as? String == "image/jpeg")
+        #expect(explicitEntry.contentBlock()["data"] as? String == "Zm9v")
+        #expect(explicitEntry.handleDictionary()["imageId"] as? String == "img_cafe0123_1")
+        #expect(explicitEntry.handleDictionary()["mimeType"] as? String == "image/jpeg")
+        #expect(explicitEntry.handleDictionary()["base64Bytes"] as? Int == 4)
+
+        var emptyToken = MCPReplImageStore(runToken: "")
+        let emptyTokenEntry = try emptyToken.store(mimeType: "image/png", data: "AAAA").get()
+        #expect(emptyTokenEntry.id.count == "img_".count + 8 + "_1".count)
+
+        // Invalid images rejected without mutating store.
+        var store = MCPReplImageStore(runToken: "deadbeef")
+        for (mime, data) in [("", "AAAA"), ("text/plain", "AAAA"), ("image/", "AAAA"), ("image/ png", "AAAA"), ("image/png", ""), ("image/png", "   \n")] {
+            let outcome = store.store(mimeType: mime, data: data)
+            #expect(outcome == .failure(.invalidImage))
+        }
+        #expect(MCPReplImageStoreError.invalidImage.code == "invalid_image")
+        #expect(store.isEmpty && store.count == 0 && store.totalBase64Bytes == 0)
+
+        // Atomic batch rollback on invalid entry leaves count, bytes, and nextID unchanged.
+        let badBatch = store.storeAll([
+            (mimeType: "image/png", data: "AAAA"),
+            (mimeType: "text/plain", data: "BBBB"),
+        ])
+        #expect(badBatch == .failure(.invalidImage))
+        #expect(store.isEmpty && store.totalBase64Bytes == 0)
+
+        // Count limit: 8 succeed, 9th fails; atomic batch of 2 when 7 stored rolls back cleanly.
+        for i in 1...7 {
+            let entry = try store.store(mimeType: "image/png", data: "AAAA").get()
+            #expect(entry.id == "img_deadbeef_\(i)")
+        }
+        #expect(store.count == 7 && store.totalBase64Bytes == 28)
+        let overCountBatch = store.storeAll([
+            (mimeType: "image/png", data: "BBBB"),
+            (mimeType: "image/png", data: "CCCC"),
+        ])
+        #expect(overCountBatch == .failure(.countLimitExceeded(max: 8)))
+        #expect(MCPReplImageStoreError.countLimitExceeded(max: 8).code == "image_limit_exceeded")
+        #expect(store.count == 7 && store.totalBase64Bytes == 28)
+
+        let eighth = try store.store(mimeType: "image/png", data: "DDDD").get()
+        #expect(eighth.id == "img_deadbeef_8")
+        #expect(store.entry(for: eighth.id) == eighth)
+        #expect(store.store(mimeType: "image/png", data: "EEEE") == .failure(.countLimitExceeded(max: 8)))
+
+        // clear() resets entries and totalBase64Bytes.
+        store.clear()
+        #expect(store.isEmpty && store.count == 0 && store.totalBase64Bytes == 0)
+        #expect(store.entry(for: eighth.id) == nil)
+
+        // Byte limit: exact 4 MiB fits, +1 byte fails, and atomic batch rollback preserves state.
+        let twoMiB = String(repeating: "A", count: 2 * 1024 * 1024)
+        let exactBatch = try store.storeAll([
+            (mimeType: "image/jpeg", data: twoMiB),
+            (mimeType: "image/jpeg", data: twoMiB),
+        ]).get()
+        #expect(exactBatch.count == 2)
+        #expect(store.totalBase64Bytes == MCPReplLimits.maxRunImageBytes)
+        #expect(store.store(mimeType: "image/jpeg", data: "A") == .failure(.byteLimitExceeded(maxBytes: MCPReplLimits.maxRunImageBytes)))
+        #expect(MCPReplImageStoreError.byteLimitExceeded(maxBytes: MCPReplLimits.maxRunImageBytes).code == "image_limit_exceeded")
+
+        store.clear()
+        _ = try store.store(mimeType: "image/jpeg", data: twoMiB).get()
+        let overByteBatch = store.storeAll([
+            (mimeType: "image/jpeg", data: String(repeating: "B", count: 1024 * 1024)),
+            (mimeType: "image/jpeg", data: String(repeating: "C", count: 1024 * 1024 + 1)),
+        ])
+        #expect(overByteBatch == .failure(.byteLimitExceeded(maxBytes: MCPReplLimits.maxRunImageBytes)))
+        #expect(store.count == 1 && store.totalBase64Bytes == twoMiB.utf8.count)
+    }
+
+    @Test func subcallOutcomeStripsBase64PreservesMetadataAndHandlesErrorsAndLimits() throws {
+        var store = MCPReplImageStore(runToken: "11223344")
+
+        // Single inline image: strips raw base64, preserves JSON metadata + notices.
+        let singleShot: [String: Any] = [
+            "content": [
+                ["type": "text", "text": #"{"width":1280,"height":800,"format":"jpeg"}"#],
+                ["type": "image", "mimeType": "image/jpeg", "data": "ZmFrZWpwZWc="],
+                ["type": "text", "text": "Viewport resized for capture"],
+            ],
+            "isError": false,
+        ]
+        if case .success(let value) = MCPReplImageStore.subcallOutcome(from: singleShot, imageStore: &store) {
+            let dict = try #require(value as? [String: Any])
+            #expect(dict["imageId"] as? String == "img_11223344_1")
+            #expect(dict["mimeType"] as? String == "image/jpeg")
+            #expect(dict["base64Bytes"] as? Int == "ZmFrZWpwZWc=".utf8.count)
+            #expect(dict["width"] as? Int == 1280)
+            #expect(dict["height"] as? Int == 800)
+            #expect(dict["notices"] as? [String] == ["Viewport resized for capture"])
+            #expect(dict["data"] == nil)
+            #expect(dict["images"] == nil)
+        } else {
+            Issue.record("expected single-image subcallOutcome to succeed")
+        }
+        #expect(store.count == 1)
+
+        // Multi-image: stores all and exposes handles under `images`, with non-JSON text preserved under `text`.
+        let multiShot: [String: Any] = [
+            "content": [
+                ["type": "text", "text": "Captured two panels"],
+                ["type": "image", "mimeType": "image/png", "data": "AAAA"],
+                ["type": "image", "mimeType": "image/webp", "data": "BBBBBBBB"],
+            ],
+            "isError": false,
+        ]
+        if case .success(let value) = MCPReplImageStore.subcallOutcome(from: multiShot, imageStore: &store) {
+            let dict = try #require(value as? [String: Any])
+            #expect(dict["text"] as? String == "Captured two panels")
+            let images = try #require(dict["images"] as? [[String: Any]])
+            #expect(images.count == 2)
+            #expect(images[0]["imageId"] as? String == "img_11223344_2")
+            #expect(images[0]["mimeType"] as? String == "image/png")
+            #expect(images[0]["base64Bytes"] as? Int == 4)
+            #expect(images[0]["data"] == nil)
+            #expect(images[1]["imageId"] as? String == "img_11223344_3")
+            #expect(images[1]["mimeType"] as? String == "image/webp")
+            #expect(images[1]["base64Bytes"] as? Int == 8)
+        } else {
+            Issue.record("expected multi-image subcallOutcome to succeed")
+        }
+        #expect(store.count == 3)
+
+        // saveToFile / text-only results store 0 images and preserve parsed JSON or plain text.
+        let saveToFileResult: [String: Any] = [
+            "content": [["type": "text", "text": #"{"path":"/tmp/shot.png","width":800}"#]],
+            "isError": false,
+        ]
+        if case .success(let value) = MCPReplImageStore.subcallOutcome(from: saveToFileResult, imageStore: &store) {
+            let dict = try #require(value as? [String: Any])
+            #expect(dict["path"] as? String == "/tmp/shot.png")
+            #expect(dict["width"] as? Int == 800)
+        } else {
+            Issue.record("expected saveToFile subcallOutcome to succeed")
+        }
+        #expect(store.count == 3)
+
+        let textWithNotices: [String: Any] = [
+            "content": [
+                ["type": "text", "text": #"{"ok":true}"#],
+                ["type": "text", "text": "Notice A"],
+            ],
+            "isError": false,
+        ]
+        if case .success(let value) = MCPReplImageStore.subcallOutcome(from: textWithNotices, imageStore: &store) {
+            let dict = try #require(value as? [String: Any])
+            #expect(dict["ok"] as? Bool == true)
+            #expect(dict["notices"] as? [String] == ["Notice A"])
+        } else {
+            Issue.record("expected text-with-notices subcallOutcome to succeed")
+        }
+
+        // Error result never stores images even if an image block is attached.
+        let errorWithImage: [String: Any] = [
+            "content": [
+                ["type": "text", "text": "Capture denied"],
+                ["type": "image", "mimeType": "image/png", "data": "CCCC"],
+            ],
+            "isError": true,
+            "structuredContent": ["error": ["code": "tool_disabled", "setting": "allowsScripts"]],
+        ]
+        if case .failure(let code, let message, let setting, let structured) = MCPReplImageStore.subcallOutcome(from: errorWithImage, imageStore: &store) {
+            #expect(code == "tool_disabled")
+            #expect(message == "Capture denied")
+            #expect(setting == "allowsScripts")
+            #expect(structured != nil)
+        } else {
+            Issue.record("expected error subcallOutcome to fail")
+        }
+        #expect(store.count == 3)
+
+        // Store limit exceeded during subcallOutcome returns a catchable failure.
+        let hugeResult: [String: Any] = [
+            "content": [["type": "image", "mimeType": "image/png", "data": String(repeating: "Z", count: MCPReplLimits.maxRunImageBytes + 1)]],
+            "isError": false,
+        ]
+        if case .failure(let code, let message, let setting, let result) = MCPReplImageStore.subcallOutcome(from: hugeResult, imageStore: &store) {
+            #expect(code == "image_limit_exceeded")
+            #expect(message.contains("saveToFile"))
+            #expect(setting == nil && result == nil)
+        } else {
+            Issue.record("expected oversized subcallOutcome to fail with image_limit_exceeded")
+        }
+        #expect(store.count == 3)
+    }
+
+    @Test func extractReturnedHandlesOrderingDedupStaleFabricatedAndNoFalsePositives() throws {
+        var earlierRunStore = MCPReplImageStore(runToken: "aaaa0001")
+        let staleShot = try earlierRunStore.store(mimeType: "image/png", data: "AAAA").get()
+
+        var store = MCPReplImageStore(runToken: "bbbb0002")
+        let shot1 = try store.store(mimeType: "image/png", data: "AAAA").get()
+        let shot2 = try store.store(mimeType: "image/jpeg", data: "BBBB").get()
+        let shot3 = try store.store(mimeType: "image/png", data: "CCCC").get()
+
+        // Array index order preserved.
+        let arrayExtracted = store.extractReturnedHandles(from: [shot2.handleDictionary(), shot1.handleDictionary()])
+        #expect(arrayExtracted.validEntries == [shot2, shot1])
+        #expect(arrayExtracted.unknownHandleIDs.isEmpty)
+
+        // Dictionary sorted-key order (`a` before `z`).
+        let dictExtracted = store.extractReturnedHandles(from: [
+            "z": shot1.handleDictionary(),
+            "a": shot2.handleDictionary(),
+        ])
+        #expect(dictExtracted.validEntries == [shot2, shot1])
+
+        // Spread + nested handle (`{ ...shot1, extra: shot2 }`), deep nesting, and first-seen dedup.
+        var spreadShot = shot1.handleDictionary()
+        spreadShot["extra"] = shot2.handleDictionary()
+        spreadShot["dup"] = shot1.handleDictionary()
+        let nestedValue: [String: Any] = [
+            "b_nested": [["item": shot3.handleDictionary()], ["again": shot2.handleDictionary()]],
+            "a_spread": spreadShot,
+        ]
+        let nestedExtracted = store.extractReturnedHandles(from: nestedValue)
+        #expect(nestedExtracted.validEntries == [shot1, shot2, shot3])
+
+        // Stale handle from earlier run + fabricated handles detected; ordinary business JSON NOT false-positived.
+        let mixed: [Any] = [
+            staleShot.handleDictionary(),
+            ["imageId": "img_fake", "note": "fabricated"],
+            ["imageId": "bare-id"],
+            ["imageId": "with-mime", "mimeType": "image/png", "label": "before"],
+            ["imageId": "with-bytes", "base64Bytes": 10, "label": "after"],
+            ["imageId": "img_fake"], // duplicate unknown handle should dedup
+            // Non-handle business JSON objects must NOT trigger unknownHandleIDs:
+            ["sku": "101", "title": "Shoe", "imageId": "prod-42"],
+            ["imageId": 42],
+            ["imageId": ""],
+            ["sku": "102", "imageId": "prod-43", "base64Bytes": true],
+            ["sku": "103", "imageId": "prod-44", "base64Bytes": 12.5],
+            ["sku": "104", "imageId": "prod-45", "mimeType": "text/plain"],
+        ]
+        let mixedExtracted = store.extractReturnedHandles(from: mixed)
+        #expect(mixedExtracted.validEntries.isEmpty)
+        #expect(mixedExtracted.unknownHandleIDs == [
+            staleShot.id,
+            "img_fake",
+            "bare-id",
+            "with-mime",
+            "with-bytes",
+        ])
+    }
+
+    @Test func buildSuccessResultAttachesImagesPreservesCLITailNoticesAndEnforcesLimits() throws {
+        let pngBytes = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        let pngBase64 = pngBytes.base64EncodedString()
+        var ledger = MCPReplLedger()
+        ledger.recordHeaderWarning("Header override paused")
+        ledger.recordNotice("Extra REPL notice")
+        let summary = ledger.safetySummary()
+
+        // 1. [text, image..., notices...] integrates cleanly with MCPCommandLine.output(..., json: true).
+        do {
+            var store = MCPReplImageStore(runToken: "c001c001")
+            let fresh = try store.store(mimeType: "image/png", data: pngBase64).get()
+            let (result, overflowed) = MCPReplLedger.buildSuccessResult(
+                hasValue: true,
+                value: ["fresh": fresh.handleDictionary(), "stale": ["imageId": "img_old_1"]],
+                logs: [],
+                logsTruncated: false,
+                summary: summary,
+                ledgerNotices: ledger.notices,
+                imageStore: store
+            )
+            #expect(!overflowed)
+            #expect(result["isError"] as? Bool == false)
+            #expect(MCPReplJSON.fitsEnvelopeLimits(result: result))
+
+            let content = try #require(result["content"] as? [[String: Any]])
+            #expect(content.count == 4) // [text, image, safetyNotice, ledgerNotice]
+            #expect(content[0]["type"] as? String == "text")
+            #expect(content[1]["type"] as? String == "image")
+            #expect(content[1]["data"] as? String == pngBase64)
+            #expect(content[2]["type"] as? String == "text")
+            #expect(content[3]["type"] as? String == "text")
+
+            let body = try Self.decodeSuccessBody(result)
+            let omitted = try #require(body["omittedImages"] as? [[String: Any]])
+            #expect(omitted.count == 1)
+            #expect(omitted[0]["imageId"] as? String == "img_old_1")
+            #expect(omitted[0]["reason"] as? String == "unknown_handle")
+
+            let wire = try JSONSerialization.data(withJSONObject: MCPProtocol.result(id: 1, value: result))
+            let cli = MCPCommandLine.output(for: wire, command: .call("browser_repl", arguments: "{}"), json: true)
+            #expect(!cli.failed)
+            #expect(cli.outputs.count == 2)
+            if case .text(let jsonText) = cli.outputs[0] {
+                let parsed = try #require(try JSONSerialization.jsonObject(with: Data(jsonText.utf8)) as? [String: Any])
+                #expect((parsed["omittedImages"] as? [[String: Any]])?.count == 1)
+            } else {
+                Issue.record("expected first CLI output to be JSON text")
+            }
+            #expect(cli.outputs[1] == .image(pngBytes, fileExtension: "png"))
+            #expect(cli.structuredContent?.contains("Extra REPL notice") == true)
+        }
+
+        // 2. >4 handles returned: attaches first 4 in order, 5th+ recorded with reason == "limit_exceeded".
+        do {
+            var store = MCPReplImageStore(runToken: "c002c002")
+            let shots = try (1...6).map { _ in try store.store(mimeType: "image/png", data: pngBase64).get() }
+            let (result, overflowed) = MCPReplLedger.buildSuccessResult(
+                hasValue: true,
+                value: shots.map { $0.handleDictionary() },
+                logs: [],
+                logsTruncated: false,
+                summary: MCPReplLedger().safetySummary(),
+                ledgerNotices: [],
+                imageStore: store
+            )
+            #expect(!overflowed)
+            let content = try #require(result["content"] as? [[String: Any]])
+            let imageBlocks = content.filter { $0["type"] as? String == "image" }
+            #expect(imageBlocks.count == MCPReplLimits.maxDisplayedImages)
+            let body = try Self.decodeSuccessBody(result)
+            let omitted = try #require(body["omittedImages"] as? [[String: Any]])
+            #expect(omitted.map { $0["imageId"] as? String } == [shots[4].id, shots[5].id])
+            #expect(omitted.allSatisfy { $0["reason"] as? String == "limit_exceeded" })
+        }
+
+        // 3. Per-image 1 MiB envelope fitting: [450KB, 650KB, 200KB] attaches [img1, img3], omits img2.
+        do {
+            var store = MCPReplImageStore(runToken: "c003c003")
+            let img1 = try store.store(mimeType: "image/jpeg", data: String(repeating: "A", count: 450_000)).get()
+            let img2 = try store.store(mimeType: "image/jpeg", data: String(repeating: "B", count: 650_000)).get()
+            let img3 = try store.store(mimeType: "image/jpeg", data: String(repeating: "C", count: 200_000)).get()
+            let (result, overflowed) = MCPReplLedger.buildSuccessResult(
+                hasValue: true,
+                value: [img1.handleDictionary(), img2.handleDictionary(), img3.handleDictionary()],
+                logs: [],
+                logsTruncated: false,
+                summary: MCPReplLedger().safetySummary(),
+                ledgerNotices: [],
+                imageStore: store
+            )
+            #expect(!overflowed)
+            #expect(result["isError"] as? Bool == false)
+            #expect(MCPReplJSON.fitsEnvelopeLimits(result: result))
+
+            let content = try #require(result["content"] as? [[String: Any]])
+            let attachedData = content.filter { $0["type"] as? String == "image" }.compactMap { $0["data"] as? String }
+            #expect(attachedData == [img1.data, img3.data])
+            let body = try Self.decodeSuccessBody(result)
+            let omitted = try #require(body["omittedImages"] as? [[String: Any]])
+            #expect(omitted.count == 1)
+            #expect(omitted[0]["imageId"] as? String == img2.id)
+            #expect(omitted[0]["reason"] as? String == "envelope_limit")
+        }
+
+        // 4. 750 KB image + double-escaped text (< 200 KB in content[0].text, > 350 KB in envelope) > 1 MiB:
+        // omits image with envelope_limit while keeping isError == false and overflowed == false.
+        do {
+            var store = MCPReplImageStore(runToken: "c004c004")
+            let shot = try store.store(mimeType: "image/jpeg", data: String(repeating: "D", count: 750_000)).get()
+            let escapedText = String(repeating: "\"", count: 90_000)
+            let (result, overflowed) = MCPReplLedger.buildSuccessResult(
+                hasValue: true,
+                value: ["shot": shot.handleDictionary(), "quotes": escapedText],
+                logs: [],
+                logsTruncated: false,
+                summary: MCPReplLedger().safetySummary(),
+                ledgerNotices: [],
+                imageStore: store
+            )
+            #expect(!overflowed)
+            #expect(result["isError"] as? Bool == false)
+            #expect(MCPReplJSON.fitsEnvelopeLimits(result: result))
+
+            let content = try #require(result["content"] as? [[String: Any]])
+            #expect(content.filter { $0["type"] as? String == "image" }.isEmpty)
+            let body = try Self.decodeSuccessBody(result)
+            let omitted = try #require(body["omittedImages"] as? [[String: Any]])
+            #expect(omitted.count == 1)
+            #expect(omitted[0]["imageId"] as? String == shot.id)
+            #expect(omitted[0]["reason"] as? String == "envelope_limit")
+        }
+
+        // 5. Convergence: adding omission note for img2 nudges tight img1 over 1 MiB -> drops img1 and records both.
+        do {
+            let emptySummary = MCPReplLedger().safetySummary()
+            let probeImg2Data = String(repeating: "B", count: 100_000)
+            var probeStore = MCPReplImageStore(runToken: "c005c005")
+            let probe1 = try probeStore.store(mimeType: "image/jpeg", data: "AAAA").get()
+            let probe2 = try probeStore.store(mimeType: "image/jpeg", data: probeImg2Data).get()
+            let (probeResult, _) = MCPReplLedger.buildSuccessResult(
+                hasValue: true,
+                value: [probe1.handleDictionary(), probe2.handleDictionary()],
+                logs: [],
+                logsTruncated: false,
+                summary: emptySummary,
+                ledgerNotices: [],
+                imageStore: probeStore
+            )
+            // Measure baseline envelope with only probe1 attached (drop probe2 block to measure exact overhead).
+            var probeContent = try #require(probeResult["content"] as? [[String: Any]])
+            probeContent.removeLast()
+            var singleProbe = probeResult
+            singleProbe["content"] = probeContent
+            let baselineBytes = try JSONSerialization.data(
+                withJSONObject: MCPProtocol.result(id: MCPReplLimits.worstCaseRequestIDPlaceholder, value: singleProbe),
+                options: [.sortedKeys]
+            ).count
+            // Pick img1 so [img1] alone fits with ~30 bytes of headroom, but adding img2's omission entry exceeds 1 MiB.
+            let tightLength = 4 + (MCPProtocol.messageLimit - baselineBytes) - 30
+            var store = MCPReplImageStore(runToken: "c005c005")
+            let tightImg1 = try store.store(mimeType: "image/jpeg", data: String(repeating: "A", count: tightLength)).get()
+            let bigImg2 = try store.store(mimeType: "image/jpeg", data: probeImg2Data).get()
+
+            // Verify tightImg1 alone really fits before bigImg2's omission metadata pushes the envelope over 1 MiB.
+            let (aloneResult, aloneOverflow) = MCPReplLedger.buildSuccessResult(
+                hasValue: true,
+                value: [tightImg1.handleDictionary(), ["other": bigImg2.base64Bytes]],
+                logs: [],
+                logsTruncated: false,
+                summary: emptySummary,
+                ledgerNotices: [],
+                imageStore: store
+            )
+            #expect(!aloneOverflow)
+            #expect(((aloneResult["content"] as? [[String: Any]]) ?? []).filter { $0["type"] as? String == "image" }.count == 1)
+
+            let (result, overflowed) = MCPReplLedger.buildSuccessResult(
+                hasValue: true,
+                value: [tightImg1.handleDictionary(), bigImg2.handleDictionary()],
+                logs: [],
+                logsTruncated: false,
+                summary: emptySummary,
+                ledgerNotices: [],
+                imageStore: store
+            )
+            #expect(!overflowed)
+            #expect(result["isError"] as? Bool == false)
+            #expect(MCPReplJSON.fitsEnvelopeLimits(result: result))
+
+            let content = try #require(result["content"] as? [[String: Any]])
+            #expect(content.filter { $0["type"] as? String == "image" }.isEmpty)
+            let body = try Self.decodeSuccessBody(result)
+            let omitted = try #require(body["omittedImages"] as? [[String: Any]])
+            // bigImg2 is omitted first during greedy scan; tightImg1 is popped second during convergence.
+            #expect(omitted.compactMap { $0["imageId"] as? String } == [bigImg2.id, tightImg1.id])
+            #expect(omitted.allSatisfy { $0["reason"] as? String == "envelope_limit" })
+        }
+
+        // 6. Stale-only, bounded omittedImages cap (25 -> 16 + omittedImagesTotal == 25), and unreferenced screenshots.
+        do {
+            let emptySummary = MCPReplLedger().safetySummary()
+            var store = MCPReplImageStore(runToken: "c006c006")
+            _ = try store.store(mimeType: "image/png", data: pngBase64).get()
+
+            // Unreferenced screenshot stored in run but not returned: 0 images attached, no omittedImages key.
+            let (unrefResult, unrefOverflow) = MCPReplLedger.buildSuccessResult(
+                hasValue: true,
+                value: ["ok": true],
+                logs: [],
+                logsTruncated: false,
+                summary: emptySummary,
+                ledgerNotices: [],
+                imageStore: store
+            )
+            #expect(!unrefOverflow)
+            let unrefContent = try #require(unrefResult["content"] as? [[String: Any]])
+            #expect(unrefContent.filter { $0["type"] as? String == "image" }.isEmpty)
+            let unrefBody = try Self.decodeSuccessBody(unrefResult)
+            #expect(unrefBody["omittedImages"] == nil)
+            #expect(unrefBody["omittedImagesTotal"] == nil)
+
+            // 25 fabricated handles -> capped at 16 with omittedImagesTotal == 25.
+            let fakeHandles = (1...25).map { ["imageId": "img_fake_\($0)"] }
+            let (capResult, capOverflow) = MCPReplLedger.buildSuccessResult(
+                hasValue: true,
+                value: fakeHandles,
+                logs: [],
+                logsTruncated: false,
+                summary: emptySummary,
+                ledgerNotices: [],
+                imageStore: store
+            )
+            #expect(!capOverflow)
+            #expect(capResult["isError"] as? Bool == false)
+            #expect(MCPReplJSON.fitsEnvelopeLimits(result: capResult))
+            let capContent = try #require(capResult["content"] as? [[String: Any]])
+            #expect(capContent.filter { $0["type"] as? String == "image" }.isEmpty)
+            let capBody = try Self.decodeSuccessBody(capResult)
+            let capOmitted = try #require(capBody["omittedImages"] as? [[String: Any]])
+            #expect(capOmitted.count == MCPReplLimits.maxOmittedImageEntries)
+            #expect(capBody["omittedImagesTotal"] as? Int == 25)
+            #expect(capOmitted.allSatisfy { $0["reason"] as? String == "unknown_handle" })
+
+            // buildFailureResult never includes image blocks.
+            let failResult = MCPReplLedger.buildFailureResult(
+                mcpCode: .failed,
+                replErrorCode: "runtime_error",
+                message: "script failed",
+                logs: [],
+                logsTruncated: false,
+                summary: emptySummary,
+                ledgerNotices: []
+            )
+            let failContent = try #require(failResult["content"] as? [[String: Any]])
+            #expect(failContent.filter { $0["type"] as? String == "image" }.isEmpty)
+        }
+    }
+
+    // MARK: - 9. MCPReplProcess (Real posix_spawn, Non-Blocking Pipes, Watchdog, Arbitration)
 
     #if os(macOS)
+    /// Page data can hold `imageId` fields of its own. The notes about them never cost the script its answer.
+    @Test func notesAboutUnknownImagesNeverReplaceAnAnswerThatFits() throws {
+        let rows = (1...16).map { ["imageId": "img_shop_\($0)"] }
+        let text = String(repeating: "x", count: MCPReplLimits.maxContentTextBytes - 2_000)
+        let (result, overflowed) = MCPReplLedger.buildSuccessResult(
+            hasValue: true,
+            value: ["rows": rows, "text": text],
+            logs: [],
+            logsTruncated: false,
+            summary: MCPReplLedger().safetySummary(),
+            ledgerNotices: []
+        )
+        #expect(!overflowed)
+        let body = try Self.decodeSuccessBody(result)
+        #expect((body["value"] as? [String: Any])?["text"] as? String == text)
+        #expect(body["omittedImages"] == nil)
+        #expect(body["omittedImagesTotal"] as? Int == 16)
+    }
+
     @Test func processCompletesWithSubcallsSleepsLogsAndCommitArbitration() throws {
         let helperBody = """
         import json, sys

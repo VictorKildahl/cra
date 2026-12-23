@@ -79,6 +79,21 @@ struct TabSleepPolicyTests {
         #expect(policy.candidates(many, visible: [visible], now: now) == [many[12].id, many[11].id, many[10].id])
     }
 
+    /// The 10 used last are counted once over all windows: the tab on screen in each, then the ones hidden most recently
+    /// in any. Short times and memory pressure take those too, as in one window.
+    @Test func theTenUsedLastAreCountedOverAllWindows() {
+        let a = pages(hiddenMinutesAgo: [301, 303, 305, 307, 309, 311, 313])
+        let b = TabSleepPolicyTests().pages(hiddenMinutesAgo: [302, 304, 306, 308, 310, 312])
+        let recent = TabSleepPolicy.recentlyShown(a + b, visible: [a[0].id, b[0].id], count: TabSleepPolicy.protectedRecentTabs)
+        #expect(recent == Set((a[...4] + b[...4]).map(\.id)))
+        let timer = TabSleepPolicy.timer(.fourHours)
+        #expect(timer.candidates(a, visible: [a[0].id], recent: recent, now: now) == [a[7].id, a[6].id, a[5].id])
+        #expect(timer.candidates(b, visible: [b[0].id], recent: recent, now: now) == [b[6].id, b[5].id])
+        for policy in [TabSleepPolicy.timer(.twoHours), .memoryPressure(.warning), .memoryPressure(.critical)] {
+            #expect(policy.candidates(a, visible: [a[0].id], recent: recent, now: now) == a.dropFirst().reversed().map(\.id))
+        }
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/153")) func eightHoursKeepsThemToo() {
         let p = pages(hiddenMinutesAgo: [9 * 60])
         #expect(TabSleepPolicy.timer(.eightHours).candidates(p, visible: [visible], now: now) == [])

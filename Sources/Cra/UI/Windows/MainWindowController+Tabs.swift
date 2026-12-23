@@ -55,13 +55,14 @@ extension MainWindowController {
         }
     }
 
-    /// A ⌘-click on Reload (the sidebar's ↻ or a toolbar's) duplicates tab `id` right after it, in the background, or in
-    /// front with ⇧ too, as Arc, Safari and Chrome do (#1149); false when it was a plain click, which reloads. Logs
+    /// A ⌘-click or a middle click on Reload (the sidebar's ↻ or a toolbar's) duplicates tab `id` right after it, in the
+    /// background, or in front with ⇧ too, as Chrome does (#1149); false when it was a plain click, which reloads. Logs
     /// "reload: duplicated <address> in the background|in front".
-    func duplicateIfCommandClickedReload(_ id: UUID?) -> Bool {
+    func duplicateIfReloadClickAsks(_ id: UUID?) -> Bool {
         guard let id, let e = NSApp.currentEvent else { return false }
         let action = ReloadClick.action(commandHeld: e.modifierFlags.contains(.command), shiftHeld: e.modifierFlags.contains(.shift),
-                                        byMouse: e.type == .leftMouseUp || e.type == .leftMouseDown)
+                                        byMouse: e.type == .leftMouseUp || e.type == .leftMouseDown,
+                                        middleButton: e.isMiddleClick)
         guard case .duplicate(let select) = action, let copy = store.duplicateTab(id, window: windowID, select: select) else { return false }
         CraLog.note("reload: duplicated \(copy.tab?.url ?? "-") \(select ? "in front" : "in the background")")
         return true

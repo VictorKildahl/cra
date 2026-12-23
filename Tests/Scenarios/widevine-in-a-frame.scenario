@@ -31,9 +31,8 @@ cra://debug?siteControlsRead=1
 expect-log site controls settings: .*Safari’s Engine, Off
 cra://debug?siteControlsPress=Safari’s Engine, Off
 expect-log moves to WebKit for 127\.0\.0\.1, as chosen
-wait 2
-cra://debug?cdp=Runtime.evaluate&params={"expression":"[document.title,'userAgentData' in navigator].join()"}
-expect-log Cra cdp Runtime.evaluate .*"value":"Framed same,false"
+# Asked until the page is there: it waits for the blocking rules, which take WebKit seconds to compile on a slow Mac.
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"[document.title,Reflect.has(navigator,'userAgentData')].join()"} Cra cdp Runtime.evaluate .*"value":"Framed same,false"
 cra://debug?safariEngine=off
 expect-log moves to Chromium for 127\.0\.0\.1, as chosen
 wait 2

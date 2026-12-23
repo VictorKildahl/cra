@@ -485,6 +485,8 @@ final class SidebarGlyphButton: NSView {
     /// Takes the click that reaches it while its window isn't key: a button on a card that never becomes key, as the tab
     /// card's are (TabHoverCardController).
     var takesFirstClick = false
+    /// A middle click presses it as a click does (Reload, whose action tells the two apart: ReloadClick).
+    var takesMiddleClick = false
     private let hold = ButtonHold()
     /// The hover fill, on a layer of its own so a press shrinks it (#1750).
     private var pressFill: SidebarPressFill!
@@ -893,6 +895,15 @@ final class SidebarGlyphButton: NSView {
         if turnsOnPress { glyph.pressTurn(false, spring: Self.refreshPressSpring) }
         if hold.up() { return }
         if enabled, hitArea.contains(convert(event.locationInWindow, from: nil)) { action() }
+    }
+    override func otherMouseDown(with event: NSEvent) {
+        takesMiddleClick && event.isMiddleClick ? mouseDown(with: event) : super.otherMouseDown(with: event)
+    }
+    override func otherMouseDragged(with event: NSEvent) {
+        takesMiddleClick && event.isMiddleClick ? mouseDragged(with: event) : super.otherMouseDragged(with: event)
+    }
+    override func otherMouseUp(with event: NSEvent) {
+        takesMiddleClick && event.isMiddleClick ? mouseUp(with: event) : super.otherMouseUp(with: event)
     }
     override func rightMouseDown(with event: NSEvent) {
         guard enabled, let secondaryAction else { return super.rightMouseDown(with: event) }
@@ -1482,6 +1493,7 @@ class SidebarRowView: NSView {
                     shadow.isHidden = true
                 }
                 shadowMask?.mask = nil
+                list?.hideGlowSpill(for: self)
                 glowFadeSpans = SelectedTabGlowFade()
                 glowFadeState = nil
                 fillLayer.cornerRadius = SidebarFolderCards.cornerRadius(level: level, roundness: CraMetrics.roundness)
@@ -1586,7 +1598,8 @@ class SidebarRowView: NSView {
 
     /// The fill, its hairline and its glow (both its sublayers) slide in from `from`, in this row's coordinates, to where
     /// they rest. The row goes under the rows it passes, so their titles stay over the fill.
-    func glide(from: CGRect) {
+    @discardableResult
+    func glide(from: CGRect) -> CAAnimation {
         let o = SelectionGlide.offset(from: from, to: fillLayer.frame)
         var t = CATransform3DMakeTranslation(o.dx, o.dy, 0)
         t = CATransform3DScale(t, o.sx, o.sy, 1)
@@ -1604,6 +1617,7 @@ class SidebarRowView: NSView {
         }
         fillLayer.add(slide, forKey: Self.glideKey)
         CATransaction.commit()
+        return slide
     }
 
     /// A glide stops where it is: the row lost the selection, or the next glide starts from here.
@@ -1663,6 +1677,7 @@ class SidebarRowView: NSView {
             shadow.isHidden = true
         }
         shadowMask?.mask = nil
+        list?.hideGlowSpill(for: self)
         if !keepHairline { hairlineLayer?.isHidden = true }
         CATransaction.commit()
         glowFadeSpans = SelectedTabGlowFade()
@@ -1715,6 +1730,7 @@ class SidebarRowView: NSView {
         shadow.shadowColor = NSColor.black.cgColor
         shadow.shadowRadius = SidebarRowShadow.layerRadius
         mask.mask = nil
+        list?.hideGlowSpill(for: self)
         CATransaction.commit()
         glowFadeSpans = SelectedTabGlowFade()
         glowFadeState = nil
@@ -1778,8 +1794,11 @@ class SidebarRowView: NSView {
         if let look, let clip = enclosingScrollView?.contentView {
             let visible = convert(clip.bounds, from: clip)
             let top = fillFrame.minY
+            let room = list?.glowRoom ?? 0
+            let spill = SelectedTabGlowFade.spill(fillTop: 0, fillBottom: l.bounds.height, visibleTop: visible.minY - top, room: room)
+            list?.placeGlowSpill(for: self, fill: fillFrame, corner: fillLayer.cornerRadius, look: look, strength: spill)
             spans = SelectedTabGlowFade.fade(fillTop: 0, fillBottom: l.bounds.height,
-                                             visibleTop: visible.minY - top, visibleBottom: visible.maxY - top, reach: look.reach)
+                                             visibleTop: visible.minY - top, visibleBottom: visible.maxY - top, reach: look.reach, room: room)
         }
         let state = GlowFadeState(spans: spans, area: area)
         let needsMask = spans.top != nil || spans.bottom != nil
@@ -1823,12 +1842,13 @@ class SidebarRowView: NSView {
     }
 
     /// cra://debug?rowGlowFade (#2102): where the open row's glow fades, "top=<clear>-><full> bottom=…", each "none"
-    /// when the glow has room there, in points from the fill's top.
+    /// when the glow has room there, in points from the fill's top. "top=over <strength>": it goes on above the list.
     var debugGlowFade: String {
         func text(_ s: SelectedTabGlowFade.Span?) -> String {
             s.map { String(format: "%.0f->%.0f", $0.clear, $0.full) } ?? "none"
         }
-        return "top=\(text(glowFadeSpans.top)) bottom=\(text(glowFadeSpans.bottom))"
+        let over = list?.debugGlowSpill(for: self).map { String(format: "over %.2f", $0) }
+        return "top=\(over ?? text(glowFadeSpans.top)) bottom=\(text(glowFadeSpans.bottom))"
     }
 
     override func layout() {
@@ -2123,6 +2143,7 @@ struct TabRowModel: Equatable {
     /// The page the tab shows now, its address: responsive tab titles drop a short title when the row goes to another
     /// page, so a click on a link never leaves the title of the page before on the row (ResponsiveTitleBoard).
     var page: String = ""
+    var opensInToday: Bool = false
 }
 
 final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
@@ -2492,7 +2513,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
 
     override func hoverMoved(to point: NSPoint) { setOverIcon(canReset && iconRegion.contains(point)) }
 
-    private var canReset: Bool { model.map { $0.navigatedAway && !$0.editing } ?? false }
+    private var canReset: Bool { model.map { $0.navigatedAway && !$0.editing && !$0.opensInToday } ?? false }
     /// Arc's icon region (TabCellView.BackgroundRegion.icon): the 36 pt square at the fill's left.
     private var iconRegion: NSRect {
         NSRect(x: fillLeading, y: 0, width: Self.iconRegionWidth, height: bounds.height)
@@ -2939,6 +2960,11 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
 
     // Responsive tab titles: where the name starts, from the last layout.
     private var responsiveTitleX: CGFloat = 0
+    private var responsiveTitle = ResponsiveTitleRow()
+
+    func forgetResponsiveTitleIfUsed() {
+        responsiveTitle.forget(self)
+    }
 
     /// Responsive tab titles: the controls the row shows at rest, which the title's width leaves room for. On hover the
     /// close button takes the slot the unread dot or the agent face sits in, and "Share this tab instead" comes with
@@ -2957,19 +2983,15 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// shows at rest: a hover never swaps the title, and a row under the pointer follows a resize.
     private func refreshResponsiveTitle() {
         guard let m = model, let font = titleLabel.font else { return }
-        let width = TabRowTrailing.layout(rowWidth: bounds.width, textX: responsiveTitleX,
-                                          controls: restingTrailingControls).textWidth
-        guard m.responsiveTitle, width > 0 else {
-            ResponsiveTitles.shared.forget(self)
-            if titleLabel.stringValue != m.title { titleLabel.stringValue = m.title }
-            return
-        }
-        let text = ResponsiveTitles.shared.title(for: m.title, page: m.page, width: width, font: font,
-                                                 row: self) { [weak self] text in
-            guard let self, titleLabel.stringValue != text else { return }
-            titleLabel.stringValue = text
-        }
-        if titleLabel.stringValue != text { titleLabel.stringValue = text }
+        responsiveTitle.refresh(enabled: m.responsiveTitle, title: m.title, page: m.page, font: font, row: self,
+                                width: {
+                                    TabRowTrailing.layout(rowWidth: bounds.width, textX: responsiveTitleX,
+                                                          controls: restingTrailingControls).textWidth
+                                },
+                                apply: { [weak self] text in
+                                    guard let self, titleLabel.stringValue != text else { return }
+                                    titleLabel.stringValue = text
+                                })
     }
 
     /// `cra://debug?responsiveTitleRow=<label>&row=<part of its address>`: the row's responsive title, whether the
@@ -2977,7 +2999,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// last measured it for. A row under the pointer takes that width from its own bounds, so a drag of the sidebar's
     /// edge changes it; it used to keep the width it had when the pointer came onto it.
     var responsiveTitleReadout: String {
-        let width = ResponsiveTitles.shared.measuredWidth(of: self)
+        let width = ResponsiveTitles.sharedIfInitialized?.measuredWidth(of: self)
         return "hovered=\(isHovered ? 1 : 0) controls=\(restingTrailingControls.count) "
             + "width=\(width.map { String(Int($0.rounded())) } ?? "-") shown='\(titleLabel.stringValue)'"
     }
@@ -3045,7 +3067,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// Arc switches tabs on the press (SidebarRowPress.selectsOnPress): a plain single press on the
     /// row, not on a pinned tab's icon away from home (that one goes back or separates on release).
     override func pressDown(_ event: NSEvent, at point: NSPoint) -> Bool {
-        guard let m = model, let list, !m.editing,
+        guard let m = model, let list, !m.editing, !m.opensInToday,
               SidebarRowPress.selectsOnPress(pressRow, clickCount: event.clickCount,
                                              modified: !event.modifierFlags.intersection([.command, .shift, .control, .option]).isEmpty,
                                              inPicks: list.closeGroup(for: m.id).count > 1,
@@ -3061,10 +3083,19 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         guard let m = model, let list else { return }
         // A click on the row (not the field) ends a rename, so it can never get stuck.
         if m.editing { commitRename() }
+
+        // A saved-page click must not reset the pin's page or turn a second click into Rename.
+        if m.opensInToday, event.modifierFlags.intersection([.command, .shift, .control, .option]).isEmpty {
+            list.ui.iconWentBack = nil
+            list.clickTab(m.id, event: event)
+            return
+        }
+
         // Arc: the favicon of a pinned tab away from its page takes it back there and opens it;
         // with ⌘ the page moves out to a new Today tab first (GitHub #139). A double-click there
         // goes back once and doesn't rename the tab now at home (#345).
-        let action = PinnedIconClick.action(clickCount: event.clickCount, onIcon: iconRegion.contains(point), navigatedAway: canReset,
+        let action = PinnedIconClick.action(clickCount: event.clickCount, onIcon: iconRegion.contains(point),
+                                            navigatedAway: m.navigatedAway && !m.editing,
                                             command: event.modifierFlags.contains(.command), previousWentBack: list.ui.iconWentBack == m.id)
         list.ui.iconWentBack = action.wentBack ? m.id : nil
         switch action {
@@ -3570,6 +3601,8 @@ struct SplitRowModel: Equatable {
         var title: String
         var icon: NSImage?
         var flipIcon: Bool
+        /// Below 1, the pane's icon and title are drawn faded: its page isn't loaded (UnloadedTabFade, #2549).
+        var fade: Double = 1
     }
     var id: UUID
     var depth: Int
@@ -3586,6 +3619,8 @@ struct SplitRowModel: Equatable {
     var cells: [Cell]
     /// Arc's Change Icon… on a split (#600): its emoji or glyph, shown where the pane count goes.
     var icon: NSImage? = nil
+    /// Below 1, a renamed split's icon (or count) and name are drawn faded: none of its pages is loaded (#2549).
+    var fade: Double = 1
 
     /// Arc's customInfo layout for a renamed split, or one with an icon: the pane count (or the
     /// icon) and the name, "N Tabs" when it has none, one row.
@@ -3639,6 +3674,14 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
         addSubview(titleLabel)
     }
 
+    /// `cra://debug?fadedSplits`: a renamed split's name, or each pane's title, with 1 where it and its icon are drawn faded.
+    var fadedReadout: String {
+        guard let m = model, m.named else { return cells.map(\.fadedReadout).joined(separator: ", ") }
+        let mark: NSView = m.icon == nil ? countBadge : iconView
+        let faded = mark.alphaValue < 1 && (titleLabel.textColor?.alphaComponent ?? 1) < colors.textPrimary.alphaComponent
+        return "\(m.shownTitle) \(faded ? 1 : 0)"
+    }
+
     /// Where the pane count or the icon sits, for the icon picker's arrow.
     var iconRect: NSRect { countBadge.frame }
 
@@ -3673,8 +3716,11 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
         iconView.image = m.icon
         iconView.contentTintColor = colors.textSecondary
         iconView.isHidden = !m.named || m.icon == nil
+        // As a folder's: the subviews' alpha, not the row's, which a drag sets.
+        countBadge.alphaValue = m.fade
+        iconView.alphaValue = m.fade
         titleLabel.stringValue = m.named ? m.shownTitle : ""
-        titleLabel.textColor = colors.textPrimary
+        titleLabel.textColor = colors.textPrimary.multipliedAlpha(m.fade)
         titleLabel.isHidden = !m.named || m.editing
         if m.editing != (renameField != nil) { m.editing ? beginRename(m.renameText) : endRename() }
         if m.focusRing != (focusRing != nil) {
@@ -3948,6 +3994,8 @@ final class SplitCellView: NSView, ArcTooltipTarget {
     private var closeButton: SidebarClose.Button?
     private var optionMonitor: Any?
     private var title = ""
+    /// cra://debug?fadedSplits: the title, with 1 where it and the icon were last drawn faded (#2549).
+    private(set) var fadedReadout = ""
     var hovering = false
 
     init(cellID: UUID, row: SplitRowView) {
@@ -3974,9 +4022,10 @@ final class SplitCellView: NSView, ArcTooltipTarget {
 
     func apply(_ m: SplitRowModel.Cell, colors: SidebarColors, pill shown: Bool) {
         title = m.title
-        favicon.show(m.icon, flip: m.flipIcon, colors: colors)
+        favicon.show(m.icon, flip: m.flipIcon, colors: colors, opacity: m.fade)
         titleLabel.stringValue = m.title
-        titleLabel.textColor = colors.textPrimary
+        titleLabel.textColor = colors.textPrimary.multipliedAlpha(m.fade)
+        fadedReadout = "\(m.title) \(favicon.shownOpacity < 1 && (titleLabel.textColor?.alphaComponent ?? 1) < colors.textPrimary.alphaComponent ? 1 : 0)"
         close?.colors = colors
         // Arc's open split: each pane a pill a shade darker than the white fill (224 on 241).
         pill.backgroundColor = (colors.isDark ? NSColor.white : .black).withAlphaComponent(0.07).cgColor

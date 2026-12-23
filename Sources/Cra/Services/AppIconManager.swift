@@ -83,7 +83,15 @@ extension AppIconManager {
 
     struct Option: Identifiable, Equatable {
         let id: String
-        let name: String
+        private let englishName: String
+
+        /// In Cra's language; `readyMade` holds the English.
+        var name: String { L10n.lookup(englishName) }
+
+        init(id: String, name: String) {
+            self.id = id
+            englishName = name
+        }
     }
 
     static let defaultID = "segments"
@@ -94,15 +102,18 @@ extension AppIconManager {
     /// hologram, neon, flutedGlass, schoolbook, colorful, and the canary and Early Birds channel icons), redrawn around
     /// Cra's C by Provok (github.com/mat-up/cra-icons, MIT; sources in brand/arc-icons). Arc's Original is a composed
     /// icon now, Gilad's C on Silver (resources/AppIcon-Original.icon, PR #935), as Midnight, Mono and Violet are.
+    /// Then Cra's own scenes, Arcade and Landscape (#2511).
     static let readyMade = [
-        Option(id: "candy", name: "Candy"),
-        Option(id: "hologram", name: "Hologram"),
-        Option(id: "neon", name: "Neon"),
-        Option(id: "fluted-glass", name: "Fluted Glass"),
-        Option(id: "schoolbook", name: "Schoolbook"),
-        Option(id: "colorful", name: "Colorful"),
-        Option(id: "canary", name: "Canary"),
-        Option(id: "early-birds", name: "Early Birds"),
+        Option(id: "candy", name: L10n.key("Candy")),
+        Option(id: "hologram", name: L10n.key("Hologram")),
+        Option(id: "neon", name: L10n.key("Neon")),
+        Option(id: "fluted-glass", name: L10n.key("Fluted Glass")),
+        Option(id: "schoolbook", name: L10n.key("Schoolbook")),
+        Option(id: "colorful", name: L10n.key("Colorful")),
+        Option(id: "canary", name: L10n.key("Canary")),
+        Option(id: "early-birds", name: L10n.key("Early Birds")),
+        Option(id: "arcade", name: L10n.key("Arcade")),
+        Option(id: "landscape", name: L10n.key("Landscape")),
     ]
 
     /// Every mark on every background (AppIconComposition, #1399), whose ids include the five that shipped before,

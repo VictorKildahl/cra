@@ -7,6 +7,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
+        BrowseForMe.model.refresh()
         let directory = LaunchOptions.dataDirectory
         let browser = BrowserViewController(store: TabStore(directory: directory), settings: MobileSettingsStore(directory: directory))
         let window = UIWindow(windowScene: scene)
@@ -108,6 +109,10 @@ enum LaunchOptions {
         if let asked = LaunchOptions.value("CraOnboarding") { return asked == "YES" }
         return !seen && LaunchOptions.value("CraDataDir") == nil
     }
+
+    /// `-CraHangServices YES`: the services Cra asks as it opens never answer (the on-device model, and the share inbox
+    /// held by another process), for a test (#2479).
+    static var hangsServices: Bool { LaunchOptions.value("CraHangServices") == "YES" }
 
     static var fakeVoice: String? { LaunchOptions.value("CraFakeVoice") }
     /// `-CraFakeWallet YES`: Wallet takes only passes Apple's certificate chain signed, so a test's passes are offered in a

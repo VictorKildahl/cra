@@ -36,26 +36,29 @@ struct ImportedLogin: Codable {
     var passwordElement: String = ""
     var password: String
     var signonRealm: String
+    /// The kind of sign-in it was saved for (SavedLoginScheme); nil when the source doesn't say.
+    var scheme: Int64?
     var created: Int64
     /// The source browser's profile folder it was read from.
     var sourceProfile: String?
 
-    /// A login from a CSV or Firefox: the realm is the page's origin.
-    init?(url: String, username: String, password: String, created: Int64 = ChromiumTime.now) {
+    /// A login from a CSV or Firefox: the realm is the page's origin, then `httpRealm` when it belongs to the browser's
+    /// own sign-in box (#2492).
+    init?(url: String, username: String, password: String, httpRealm: String = "", created: Int64 = ChromiumTime.now) {
         guard let u = URL(string: url), let scheme = u.scheme, let host = u.host, !password.isEmpty else { return nil }
         let origin = "\(scheme)://\(host)\(u.port.map { ":\($0)" } ?? "")"
         originURL = origin + "/"
-        signonRealm = origin + "/"
+        signonRealm = origin + "/" + httpRealm
         self.username = username
         self.password = password
         self.created = created
     }
 
     init(originURL: String, actionURL: String, usernameElement: String, username: String, passwordElement: String,
-         password: String, signonRealm: String, created: Int64) {
+         password: String, signonRealm: String, scheme: Int64?, created: Int64) {
         self.originURL = originURL; self.actionURL = actionURL; self.usernameElement = usernameElement
         self.username = username; self.passwordElement = passwordElement; self.password = password
-        self.signonRealm = signonRealm; self.created = created
+        self.signonRealm = signonRealm; self.scheme = scheme; self.created = created
     }
 }
 
@@ -367,7 +370,7 @@ enum CredentialImport {
                 if !logins.isEmpty { createDatabase(loginsDB, like: template.appendingPathComponent("Login Data")) }
             }
             let cookiesOK = cookies.isEmpty || insertCookies(cookies, into: cookiesDB, key: key)
-            let loginsOK = logins.isEmpty || insertLogins(logins, into: loginsDB)
+            let loginsOK = logins.isEmpty || insertLogins(logins.map { ($0.l, $0.encrypted) }, into: loginsDB)
             if !cookies.isEmpty && cookiesOK { cookiesImported(profileDir: dir) }
             if cookiesOK { pending.cookies.removeAll { ($0.profile ?? "Default") == folder } }
             if loginsOK { pending.logins.removeAll { ($0.profile ?? "Default") == folder } }
@@ -512,20 +515,52 @@ enum CredentialImport {
         }
     }
 
-    private static func insertLogins(_ logins: [Pending.Login], into url: URL) -> Bool {
+    static let loginsRepairedMarker = ".logins-repaired"
+
+    /// Imports before #2492 saved every password as a page form's, so the browser's own sign-in box never offered the
+    /// ones that belong to it. Called from main.swift before Chromium starts, for each profile; a marker file keeps it
+    /// to once, since imports now write the right kind.
+    static func repairImportedLogins(profileDir: URL) {
+        let fm = FileManager.default
+        let marker = profileDir.appendingPathComponent(loginsRepairedMarker)
+        guard !fm.fileExists(atPath: marker.path), let db = open(profileDir.appendingPathComponent("Login Data")) else { return }
+        defer { sqlite3_close(db) }
+        let ok = transaction(db) {
+            for row in SQLite.rows(db, "SELECT rowid AS row, scheme, signon_realm FROM logins WHERE scheme = \(SavedLoginScheme.form)") {
+                guard let id = row["row"] as? Int64, let scheme = row["scheme"] as? Int64, let realm = row["signon_realm"] as? String,
+                      SavedLoginScheme.needsRepair(scheme: scheme, realm: realm) else { continue }
+                let sql = "UPDATE logins SET scheme = \(SavedLoginScheme.basic) WHERE rowid = \(id)"
+                if sqlite3_exec(db, sql, nil, nil, nil) != SQLITE_OK { return false }
+            }
+            return true
+        }
+        if ok {
+            fm.createFile(atPath: marker.path, contents: Data())
+        } else {
+            NSLog("Cra: could not repair imported passwords")
+        }
+    }
+
+    /// `encrypted` is the password, encrypted for Cra's profile.
+    static func insertLogins(_ logins: [(login: ImportedLogin, encrypted: Data)], into url: URL) -> Bool {
         guard let db = open(url) else { return false }
         defer { sqlite3_close(db) }
         return transaction(db) {
-            for p in logins {
-                let l = p.l
-                // A login already saved in Cra for the same site and user wins.
-                let exists = SQLite.rows(db, "SELECT 1 FROM logins WHERE signon_realm = '\(l.signonRealm.replacingOccurrences(of: "'", with: "''"))' AND username_value = '\(l.username.replacingOccurrences(of: "'", with: "''"))' LIMIT 1")
-                if !exists.isEmpty { continue }
+            for (l, encrypted) in logins {
+                // A login already saved in Cra for the same site and user wins. Its kind is set right when the other browser
+                // knows it: an earlier import saved a Digest one as a form's, and the repair could only guess Basic (#2492).
+                let same = "signon_realm = '\(l.signonRealm.replacingOccurrences(of: "'", with: "''"))' AND username_value = '\(l.username.replacingOccurrences(of: "'", with: "''"))'"
+                if let saved = SQLite.rows(db, "SELECT scheme FROM logins WHERE \(same) LIMIT 1").first {
+                    if let kind = l.scheme, SavedLoginScheme.corrects(saved: saved["scheme"] as? Int64, source: kind, realm: l.signonRealm),
+                       sqlite3_exec(db, "UPDATE logins SET scheme = \(kind) WHERE \(same)", nil, nil, nil) != SQLITE_OK { return false }
+                    continue
+                }
                 let ok = insert(db, table: "logins", values: [
                     "origin_url": l.originURL, "action_url": l.actionURL, "username_element": l.usernameElement,
-                    "username_value": l.username, "password_element": l.passwordElement, "password_value": p.encrypted,
+                    "username_value": l.username, "password_element": l.passwordElement, "password_value": encrypted,
                     "submit_element": "", "signon_realm": l.signonRealm, "date_created": l.created,
-                    "blacklisted_by_user": false, "scheme": Int64(0), "password_type": Int64(0), "times_used": Int64(0),
+                    "blacklisted_by_user": false, "scheme": SavedLoginScheme.forImport(source: l.scheme, realm: l.signonRealm),
+                    "password_type": Int64(0), "times_used": Int64(0),
                     "date_password_modified": l.created, "date_last_used": Int64(0),
                 ], orIgnore: true)
                 if !ok { return false }

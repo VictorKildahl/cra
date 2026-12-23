@@ -930,6 +930,14 @@ extension MainWindowController {
         return "faded folders \(label): \(shown)"
     }
 
+    /// `cra://debug?fadedSplits=<label>`: each shown split's panes by title, or a renamed split's name, with 1 where it is
+    /// drawn faded (UnloadedTabFade, #2549), sorted.
+    func fadedSplitsReadout(_ label: String) -> String {
+        window?.contentView?.layoutSubtreeIfNeeded()
+        let rows = (window?.contentView.map { Self.views(SplitRowView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }
+        return "faded splits \(label): \(rows.map(\.fadedReadout).sorted().joined(separator: " | "))"
+    }
+
     /// `cra://debug?fadedFavorites=<label>`: each shown favorite by its page's address, with 1 where its icon is drawn faded
     /// ("Fade tabs that aren’t loaded" ▸ Favorites, UnloadedTabFade, #1715), sorted.
     func fadedFavoritesReadout(_ label: String) -> String {
@@ -1279,6 +1287,11 @@ extension MainWindowController {
         if escapeLeavesWindowFullscreen(event, origin: .pageLeftIt, from: "the page left it") { return true }
         return app.handleUnhandledKey(event)
     }
+    func browserManagerKeysAreElsewhere(than tabID: UUID) -> Bool {
+        let keys = sidePanelFocusContext
+        return commandBar.isOpen || keys.otherWindowIsKey || keys.ownFieldHasKeys || keys.findBarHasKeys || keys.peekHasKeys
+    }
+
     /// A page took the keyboard focus. Split view: clicking into another pane focuses it (Arc: focusedContentID follows
     /// the click); its toolbar gets the options button and shortcuts act on it. Not while the ⌘T bar is open (#923):
     /// see PageFocusSelection. A hidden page asking for focus: the Picture in Picture window's "back to tab" button.

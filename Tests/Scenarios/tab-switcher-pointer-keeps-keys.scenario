@@ -1,0 +1,35 @@
+# promise: #2320
+# Pointing at a card in the tab switcher highlights it, and the next ⌃Tab goes on from the card the keys were on, as in Arc:
+# card two, the pointer on card one, Tab: card three. Letting go of ⌃ right after pointing opens the card pointed at.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=1
+wait 1
+cra://open?url=${PAGE}?n=2
+wait 1
+cra://open?url=${PAGE}?n=3
+wait 1
+cra://open?url=${PAGE}?n=4
+wait 1
+cra://open?url=${PAGE}?n=5
+wait 2
+cra://debug?switcher=held
+wait 0.5
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=1/5
+cra://debug?switcherPoint=0
+wait 0.3
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=0/5
+cra://debug?key=%09,48,262144
+wait 0.3
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=2/5
+cra://debug?switcherPoint=4
+wait 0.3
+cra://debug?modifierFlags=0
+wait 1.5
+cra://debug?switcher=state
+expect-log tab switcher state: open=0
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'switched:'+location.search"}
+expect-log Cra cdp Runtime.evaluate .*"value":"switched:\?n=1"

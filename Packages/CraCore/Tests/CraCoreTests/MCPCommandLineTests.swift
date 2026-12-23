@@ -54,7 +54,8 @@ struct MCPCommandLineTests {
     @Test func helpAndTools() {
         #expect(MCPCommandLine.parse([]) == .success(.help))
         #expect(MCPCommandLine.parse(["--help"]) == .success(.help))
-        #expect(MCPCommandLine.parse(["tools"]) == .success(.tools))
+        #expect(MCPCommandLine.parse(["tools"]) == .success(.tools()))
+        #expect(MCPCommandLine.parse(["tools", "--schema"]) == .success(.tools(schema: true)))
         #expect(MCPCommandLine.parse(["help", "page_read"]) == .success(.usage("page_read")))
         let usage = MCPCommandLine.usage("page_read")
         #expect(usage.hasPrefix("cra page_read\n"))
@@ -77,7 +78,7 @@ struct MCPCommandLineTests {
         #expect(params?["name"] as? String == "page_read")
         #expect((params?["arguments"] as? [String: Any])?["tabId"] as? String == "ABC")
         #expect(lines.allSatisfy { !$0.contains(10) })
-        let list = try #require(JSONSerialization.jsonObject(with: MCPCommandLine.requests(for: .tools)[2]) as? [String: Any])
+        let list = try #require(JSONSerialization.jsonObject(with: MCPCommandLine.requests(for: .tools())[2]) as? [String: Any])
         #expect(list["method"] as? String == "tools/list")
     }
 
@@ -109,7 +110,7 @@ struct MCPCommandLineTests {
         #expect(error.outputs == [.text("tabId must be a UUID.")] && error.failed)
 
         let tools = Data(#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"tabs_list","description":"List tabs. More detail."}]}}"#.utf8)
-        #expect(MCPCommandLine.output(for: tools, command: .tools).outputs == [.text("tabs_list\n    List tabs.")])
+        #expect(MCPCommandLine.output(for: tools, command: .tools()).outputs == [.text("tabs_list\n    List tabs.")])
     }
 
     @Test func approvalsSkipTheShellToTheAgent() {
@@ -153,7 +154,7 @@ struct MCPCommandLineTests {
         let meta = (initialize["params"] as? [String: Any])?["_meta"] as? [String: Any]
         #expect(meta?["craSession"] as? String == "research")
         // The default session is the agent's own: an empty name, which the server keys on who runs the command.
-        let plain = try #require(JSONSerialization.jsonObject(with: MCPCommandLine.requests(for: .tools)[0]) as? [String: Any])
+        let plain = try #require(JSONSerialization.jsonObject(with: MCPCommandLine.requests(for: .tools())[0]) as? [String: Any])
         #expect(((plain["params"] as? [String: Any])?["_meta"] as? [String: Any])?["craSession"] as? String == "")
         #expect(MCPCommandLine.requests(for: .skill).isEmpty && MCPCommandLine.requests(for: .install).isEmpty)
     }
@@ -195,6 +196,7 @@ struct MCPCommandLineTests {
         #expect(skill.contains("`cra-dev doctor --mcp`") == false && MCPCommandLine.skill(command: "cra-dev").contains("`cra-dev doctor --mcp`"))
         #expect(skill.contains("`page_mock`") && skill.contains("Let agents run JavaScript in pages"))
         #expect(skill.contains("viewport=true") && skill.contains("compact=true") && skill.contains("maxElements") && skill.contains("rootRef"))
+        #expect(skill.contains("`browser_repl`") && skill.contains("cra.page_screenshot") && !skill.contains("cra.display"))
         // Help stays in sync with supported argument types, -h/--help and full setting names.
         #expect(MCPCommandLine.help.contains("comma-separated lists") && MCPCommandLine.help.contains("JSON objects"))
         #expect(MCPCommandLine.help.contains("-h, --help"))
@@ -327,11 +329,67 @@ struct MCPCommandLineTests {
     }
 
     @Test func toolsAsJSON() throws {
-        let line = Data(#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"tabs_list","description":"List tabs. More detail."}]}}"#.utf8)
-        let printed = MCPCommandLine.output(for: line, command: .tools, json: true).outputs
+        let line = Data(#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"tabs_list","description":"List tabs. More detail.","inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}}]}}"#.utf8)
+        let printed = MCPCommandLine.output(for: line, command: .tools(), json: true).outputs
         guard case .text(let text) = printed.first else { Issue.record("no text"); return }
         let tools = try #require(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [[String: String]])
         #expect(tools == [["name": "tabs_list", "description": "List tabs. More detail."]])
+    }
+
+    @Test func toolsWithSchemaPreservesFullLiveMetadata() throws {
+        let inv = try MCPCommandLine.invocation(["tools", "--schema"], environment: [:]).get()
+        #expect(inv.command == .tools(schema: true) && !inv.json)
+        let jsonInv = try MCPCommandLine.invocation(["--json", "tools", "--schema"], environment: [:]).get()
+        #expect(jsonInv.command == .tools(schema: true) && jsonInv.json)
+        let compactInv = try MCPCommandLine.invocation(["tools", "--schema"], environment: ["CRA_COMPACT": "1"]).get()
+        #expect(compactInv.command == .tools(schema: true) && compactInv.compact)
+        for bad in [["tools", "extra"], ["tools", "--full"], ["tools", "--schema", "--schema"], ["--schema", "tools"]] {
+            if case .success = MCPCommandLine.invocation(bad, environment: [:]) {
+                Issue.record("expected usage failure for \(bad)")
+            }
+        }
+        if case .failure(let failure) = MCPCommandLine.invocation(["--json", "tools", "--full"], environment: [:]) {
+            #expect(failure.json && failure.message == "Usage: cra tools [--schema]")
+        } else {
+            Issue.record("expected --json failure for cra --json tools --full")
+        }
+        #expect(MCPCommandLine.usage("tools").contains("--schema"))
+        #expect(MCPCommandLine.requests(for: .tools(schema: true)) == MCPCommandLine.requests(for: .tools()))
+
+        let line = Data(#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"tabs_list","description":"List tabs.\u001b[2J\u009b31m\u007f More.","inputSchema":{"type":"object","properties":{"limit":{"type":"integer","minimum":1}},"additionalProperties":false},"annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false},"outputSchema":{"type":"object"}},{"description":"missing name ignored"}]}}"#.utf8)
+
+        let textOut = MCPCommandLine.output(for: line, command: .tools(schema: true), json: false, compact: true)
+        #expect(!textOut.failed)
+        guard case .text(let prettyText) = textOut.outputs.first else { Issue.record("no text"); return }
+        #expect(prettyText.contains("\n"))
+        let prettyTools = try #require(JSONSerialization.jsonObject(with: Data(prettyText.utf8)) as? [[String: Any]])
+        #expect(prettyTools.count == 1)
+        #expect(prettyTools[0]["name"] as? String == "tabs_list")
+        #expect(((prettyTools[0]["inputSchema"] as? [String: Any])?["properties"] as? [String: Any])?["limit"] != nil)
+        #expect((prettyTools[0]["annotations"] as? [String: Any])?["readOnlyHint"] as? Bool == true)
+        #expect((prettyTools[0]["outputSchema"] as? [String: Any])?["type"] as? String == "object")
+        let safePretty = MCPCommandLine.printable(prettyText)
+        #expect(!safePretty.contains("\u{1B}") && !safePretty.unicodeScalars.contains { (0x7F...0x9F).contains($0.value) })
+        #expect(safePretty.contains(#"\u009b"#) && safePretty.contains(#"\u007f"#))
+
+        let jsonOut = MCPCommandLine.output(for: line, command: .tools(schema: true), json: true)
+        #expect(!jsonOut.failed)
+        guard case .text(let compactText) = jsonOut.outputs.first else { Issue.record("no text"); return }
+        let envelope = MCPCommandLine.json(printed: [.text(compactText)], exit: .ok, command: .tools(schema: true))
+        #expect(!envelope.unicodeScalars.contains { (0x7F...0x9F).contains($0.value) })
+        #expect(envelope.contains(#"\u009b"#) && envelope.contains(#"\u007f"#))
+        let parsedEnvelope = try #require(JSONSerialization.jsonObject(with: Data(envelope.utf8)) as? [String: Any])
+        #expect(parsedEnvelope["ok"] as? Bool == true)
+        let resultTools = try #require(parsedEnvelope["result"] as? [[String: Any]])
+        #expect(resultTools.count == 1)
+        #expect((resultTools[0]["annotations"] as? [String: Any])?["destructiveHint"] as? Bool == false)
+        #expect(((resultTools[0]["inputSchema"] as? [String: Any])?["additionalProperties"] as? Bool) == false)
+
+        let emptyLine = Data(#"{"jsonrpc":"2.0","id":2,"result":{"tools":[]}}"#.utf8)
+        let emptyOut = MCPCommandLine.output(for: emptyLine, command: .tools(schema: true), json: true)
+        guard case .text(let emptyText) = emptyOut.outputs.first else { Issue.record("no text"); return }
+        let emptyEnvelope = MCPCommandLine.json(printed: [.text(emptyText)], exit: .ok, command: .tools(schema: true))
+        #expect(emptyEnvelope == #"{"ok":true,"result":[]}"#)
     }
 
     @Test func launchRefreshesOnlyWhatIsSafe() {
@@ -503,7 +561,7 @@ struct MCPCommandLineTests {
         #expect((try? MCPCommandLine.invocation(["--keep", "nan", "tabs_list"], environment: [:]).get()) == nil)
         #expect((try? MCPCommandLine.invocation(["tabs_list"], environment: ["CRA_SESSION_KEEP": "-5"]).get()) == nil)
 
-        let reqs = MCPCommandLine.requests(for: .tools, session: "work", keep: 300)
+        let reqs = MCPCommandLine.requests(for: .tools(), session: "work", keep: 300)
         let initObj = try #require(JSONSerialization.jsonObject(with: reqs[0]) as? [String: Any])
         let meta = try #require((initObj["params"] as? [String: Any])?["_meta"] as? [String: Any])
         #expect(meta["craSession"] as? String == "work" && meta["craSessionKeep"] as? Double == 300)
@@ -681,7 +739,8 @@ struct MCPCommandLineTests {
 
     @Test func builtInSubcommandsUsageAndHelp() {
         let extraArgCases: [([String], String)] = [
-            (["tools", "extra"], "Usage: cra tools"),
+            (["tools", "extra"], "Usage: cra tools [--schema]"),
+            (["tools", "--schema", "extra"], "Usage: cra tools [--schema]"),
             (["install", "extra"], "Usage: cra install"),
             (["skill", "extra"], "Usage: cra skill"),
             (["sessions", "extra"], "Usage: cra sessions"),
@@ -912,13 +971,28 @@ struct MCPCommandLineTests {
     }
 
     @Test func bridgeLaunchArgumentsGuardMalformedMCPEntry() {
-        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "/tmp/mcp.sock"]) == .connect(socketPath: "/tmp/mcp.sock"))
+        #expect(MCPCommandLine.bridgeUsage == "Usage: Cra --mcp [--repl-only] <socket-path>")
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "/tmp/mcp.sock"]) == .connect(socketPath: "/tmp/mcp.sock", replOnly: false))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--repl-only", "/tmp/mcp.sock"]) == .connect(socketPath: "/tmp/mcp.sock", replOnly: true))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "/tmp/mcp.sock", "--repl-only"]) == .connect(socketPath: "/tmp/mcp.sock", replOnly: true))
         #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--repl-only"]) == .usage(MCPCommandLine.bridgeUsage))
         #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", ""]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--repl-only", ""]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "", "--repl-only"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--repl-only", "--repl-only", "/tmp/mcp.sock"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--repl-only", "/tmp/mcp.sock", "--repl-only"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--unknown"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--unknown", "/tmp/mcp.sock"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "/tmp/mcp.sock", "-x"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--repl-only=true", "/tmp/mcp.sock"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--", "/tmp/mcp.sock"]) == .usage(MCPCommandLine.bridgeUsage))
         #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "/tmp/a.sock", "/tmp/b.sock"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--repl-only", "/tmp/a.sock", "/tmp/b.sock"]) == .usage(MCPCommandLine.bridgeUsage))
         #expect(MCPCommandLine.bridgeLaunch(arguments: []) == .notBridge)
         #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra"]) == .notBridge)
         #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--cli", "tools"]) == .notBridge)
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--repl-only", "/tmp/mcp.sock"]) == .notBridge)
         #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "ext+container:name=Work&url=https://example.com"]) == .notBridge)
         #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--other", "--mcp"]) == .notBridge)
     }

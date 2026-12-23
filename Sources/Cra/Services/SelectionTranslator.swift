@@ -10,6 +10,8 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
 
     enum Status: Equatable {
         case loading
+        /// macOS asks to download a language: no popover until it is answered (#2524).
+        case asking
         case translated(String)
         /// No translation: the line shown instead.
         case note(String)
@@ -51,7 +53,69 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
         dismiss()
         generation &+= 1
         let currentGeneration = generation
+        guard showPopover(at: anchor, in: view) else { return false }
+        sourceView = view
+        activeState = ActiveState(sourceText: trimmed, anchor: anchor, status: .loading)
+        installDismissMonitors(for: view)
 
+        let finish: (SelectionTranslation.Answer) -> Void = { [weak self] in self?.finish($0, generation: currentGeneration) }
+        if let translateHandler {
+            translateHandler(trimmed, view) { finish($0.map { .translated($0) } ?? .failed) }
+        } else {
+            cancelTranslation = OnDeviceTranslator.translateSelection(trimmed, in: view, asks: { [weak self] in
+                guard let self, self.generation == currentGeneration else { return }
+                self.stepAside()
+            }, done: finish)
+        }
+        return true
+    }
+
+    /// Puts the answer in the popover, bringing it back first when it stepped aside. The sheet macOS asked in may still be
+    /// sliding away, and would close it again: that is waited for, up to four seconds.
+    private func finish(_ answer: SelectionTranslation.Answer, generation asked: UInt64, tries: Int = 40) {
+        guard generation == asked, var state = activeState else { return }
+        if state.status == .asking, let view = sourceView {
+            if view.window?.attachedSheet != nil, tries > 0 {
+                return DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                    self?.finish(answer, generation: asked, tries: tries - 1)
+                }
+            }
+            guard showPopover(at: state.anchor, in: view) else { return dismiss() }
+        }
+        if case .translated(let text) = answer, let translated = SelectionTranslation.trimmedText(text) {
+            state.status = .translated(translated)
+            activeState = state
+            contentView?.showTranslated(translated)
+        } else {
+            let note = answer.note() ?? SelectionTranslation.Answer.failed.note() ?? ""
+            state.status = .note(note)
+            activeState = state
+            contentView?.showNote(note)
+        }
+        if let size = contentView?.frame.size {
+            popover?.contentSize = size
+        }
+    }
+
+    /// macOS asks to download a language, in a sheet over the page: the popover goes, and comes back with the answer. Left
+    /// open, it was closed by the sheet, which ended the work and took the sheet's own view away (#2524).
+    func stepAside() {
+        guard var state = activeState, state.status == .loading else { return }
+        state.status = .asking
+        activeState = state
+        closePopover()
+    }
+
+    private func closePopover() {
+        let current = popover
+        popover = nil
+        contentView = nil
+        current?.delegate = nil
+        if current?.isShown == true { current?.performClose(nil) }
+    }
+
+    /// The popover, saying "Translating…", at `anchor` in `view`. False when it couldn't be shown.
+    private func showPopover(at anchor: SelectionTranslation.PopoverAnchor, in view: NSView) -> Bool {
         let content = SelectionTranslatePopoverView(onCopy: { [weak self] in self?.copyTranslation() })
         let p = NSPopover()
         p.behavior = .transient
@@ -59,8 +123,10 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
         p.delegate = self
         let controller = NSViewController()
         controller.view = content
-        controller.preferredContentSize = content.frame.size
         p.contentViewController = controller
+        // Not the controller's preferredContentSize: with one, a later contentSize grows the popover but not its content,
+        // which stays at the bottom with its end out of sight (#2514).
+        p.contentSize = content.frame.size
 
         let shown: Bool
         if let showPopoverHandler {
@@ -75,32 +141,6 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
 
         popover = p
         contentView = content
-        sourceView = view
-        activeState = ActiveState(sourceText: trimmed, anchor: anchor, status: .loading)
-        installDismissMonitors(for: view)
-
-        let finish: (SelectionTranslation.Answer) -> Void = { [weak self] answer in
-            guard let self, self.generation == currentGeneration, var state = self.activeState else { return }
-            if case .translated(let text) = answer, let translated = SelectionTranslation.trimmedText(text) {
-                state.status = .translated(translated)
-                self.activeState = state
-                self.contentView?.showTranslated(translated)
-            } else {
-                let note = answer.note() ?? SelectionTranslation.Answer.failed.note() ?? ""
-                state.status = .note(note)
-                self.activeState = state
-                self.contentView?.showNote(note)
-            }
-            if let size = self.contentView?.frame.size {
-                self.popover?.contentSize = size
-            }
-        }
-
-        if let translateHandler {
-            translateHandler(trimmed, view) { finish($0.map { .translated($0) } ?? .failed) }
-        } else {
-            cancelTranslation = OnDeviceTranslator.translateSelection(trimmed, in: view, done: finish)
-        }
         return true
     }
 
@@ -132,24 +172,16 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
         cancelTranslation?()
         cancelTranslation = nil
         removeMonitors()
-        let current = popover
-        popover = nil
-        contentView = nil
         sourceView = nil
         activeState = nil
-        current?.delegate = nil
-        if current?.isShown == true {
-            current?.performClose(nil)
-        }
+        closePopover()
     }
 
-    /// Dismisses the active popover when a scroll event lands inside the source page view.
-    func handleScrollEvent(_ event: NSEvent) {
-        guard let view = sourceView, let window = view.window, event.window === window else { return }
-        let location = view.convert(event.locationInWindow, from: nil)
-        if view.bounds.contains(location) {
-            dismiss()
-        }
+    /// Dismisses the active popover when a scroll event lands inside the source page view. Not while macOS asks: there is
+    /// no popover then, and the page scrolls behind the sheet (#2524).
+    func scrolled(at point: NSPoint, in window: NSWindow?) {
+        guard activeState?.status != .asking, let view = sourceView, let window, window === view.window else { return }
+        if view.bounds.contains(view.convert(point, from: nil)) { dismiss() }
     }
 
     /// Scenario readout (`cra://debug?selectionTranslate=state`).
@@ -159,11 +191,18 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
         let statusText: String
         switch state.status {
         case .loading: statusText = "loading"
+        case .asking: statusText = "asking"
         case .translated(let text): statusText = "translated:\(text)"
         case .note(let text): statusText = "note:\(text)"
         }
         return "open side=\(state.anchor.side.rawValue) x=\(Int(r.midX.rounded())) y=\(Int(r.midY.rounded())) \(statusText)"
     }
+
+    /// Where the popover's text and its Copy button are in the popover's window (`cra://debug?selectionTranslate=layout`).
+    var debugLayout: String { contentView?.debugLayout ?? "closed" }
+
+    /// Turns the wheel over the translated text, on the view that is really under it there.
+    func debugScrollText(by dy: Int32) { contentView?.debugScroll(by: dy) }
 
     func popoverDidClose(_ notification: Notification) {
         cancelTranslation?()
@@ -177,7 +216,7 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
 
     private func installDismissMonitors(for view: NSView) {
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            MainActor.assumeIsolated { self?.handleScrollEvent(event) }
+            MainActor.assumeIsolated { self?.scrolled(at: event.locationInWindow, in: event.window) }
             return event
         }
         guard let window = view.window else { return }
@@ -261,6 +300,7 @@ final class SelectionTranslatePopoverView: NSView {
         textLabel.stringValue = text
         copyButton.isEnabled = true
         relayout()
+        scrollView.flashScrollers()
     }
 
     func showNote(_ note: String) {
@@ -270,16 +310,40 @@ final class SelectionTranslatePopoverView: NSView {
         relayout()
     }
 
+    var debugLayout: String {
+        guard let window else { return "no window" }
+        let text = scrollView.convert(scrollView.bounds, to: nil), copy = copyButton.convert(copyButton.bounds, to: nil)
+        let shown = scrollView.contentView.bounds
+        return "text \(Int(window.frame.height - text.maxY)) under the top, Copy \(Int(copy.minY)) over the bottom, "
+            + "showing \(Int(shown.minY))-\(Int(shown.maxY)) of \(Int(textLabel.frame.height)), "
+            + "\(Int(shown.width)) of \(Int(textLabel.frame.width)) wide"
+    }
+
+    func debugScroll(by dy: Int32) {
+        guard let window, let root = window.contentView?.superview ?? window.contentView,
+              let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: dy, wheel2: 0, wheel3: 0),
+              let event = NSEvent(cgEvent: cg) else { return }
+        let middle = scrollView.convert(NSPoint(x: scrollView.bounds.midX, y: scrollView.bounds.midY), to: nil)
+        root.hitTest(root.superview?.convert(middle, from: nil) ?? middle)?.scrollWheel(with: event)
+    }
+
     @objc private func copyPressed() {
         onCopy()
     }
 
     private func relayout() {
         let contentWidth = Self.width - 2 * Self.inset
-        let fitted = textLabel.sizeThatFits(NSSize(width: contentWidth, height: .greatestFiniteMagnitude))
-        let textHeight = max(20, ceil(fitted.height))
+        func height(at width: CGFloat) -> CGFloat {
+            max(20, ceil(textLabel.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height))
+        }
+        var textWidth = contentWidth, textHeight = height(at: contentWidth)
+        // A scroll bar that is always there (a mouse, or the Mac's setting) takes its width from the text's.
+        if textHeight > Self.maxTextHeight, scrollView.scrollerStyle == .legacy {
+            textWidth -= NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+            textHeight = height(at: textWidth)
+        }
         let visibleTextHeight = min(textHeight, Self.maxTextHeight)
-        textLabel.frame = NSRect(x: 0, y: 0, width: contentWidth, height: textHeight)
+        textLabel.frame = NSRect(x: 0, y: 0, width: textWidth, height: textHeight)
         scrollView.frame = NSRect(x: Self.inset, y: Self.inset, width: contentWidth, height: visibleTextHeight)
 
         copyButton.sizeToFit()

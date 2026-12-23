@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Selection Translate Long</title>
+<style>
+  body { margin: 40px; font: 18px/1.6 -apple-system, sans-serif; }
+  p { margin: 0; height: 30px; overflow: hidden; }
+</style>
+</head>
+<body>
+<p id="some"></p>
+<p id="much" style="margin-top:40px"></p>
+<script>
+const line = 'Le petit chat noir dort sur le grand fauteuil rouge pendant que la pluie tombe doucement sur le jardin. ';
+document.getElementById('some').textContent = line.repeat(3);
+document.getElementById('much').textContent = line.repeat(20);
+</script>
+</body>
+</html>

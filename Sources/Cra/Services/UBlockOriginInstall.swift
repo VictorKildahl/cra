@@ -22,6 +22,10 @@ final class UBlockOriginInstall {
     /// A package bigger than this isn't uBlock Origin (1.77.4's is 6 MB).
     private static let maxBytes = 32 << 20
 
+    /// The releases' copy's ID. A scenario's stand-in for it, with the package it installs (CRA_UBLOCK_PACKAGE): only
+    /// uBlock Origin's own key can sign one with its ID.
+    static let currentID = ProcessInfo.processInfo.environment["CRA_UBLOCK_ID"] ?? UBlockOrigin.extensionID
+
     /// The old copy's ID. A scenario's stand-in for it: the Web Store no longer has the package to install.
     private static let oldCopyID = ProcessInfo.processInfo.environment["CRA_UBLOCK_OLD_ID"] ?? UBlockOrigin.webStoreID
 
@@ -29,7 +33,7 @@ final class UBlockOriginInstall {
     private var replacing = false
 
     /// uBlock Origin as installed in some profile, nil when it isn't.
-    var installed: ExtensionStore.Entry? { entry(UBlockOrigin.extensionID) }
+    var installed: ExtensionStore.Entry? { entry(Self.currentID) }
 
     /// The Web Store's old copy, nil without it.
     var oldCopy: ExtensionStore.Entry? { entry(Self.oldCopyID) }
@@ -109,12 +113,24 @@ final class UBlockOriginInstall {
             guard CraEngineRuntime.loadState(ofProfile: path) == 2 else { continue }
             let switches = UBlockOrigin.switches(for: blocker, hasCurrent: current.contains(profile), hasOld: old.contains(profile))
             for (copy, on) in switches.sorted(by: { $0.key < $1.key }) {
-                let id = copy == UBlockOrigin.webStoreID ? Self.oldCopyID : copy
+                let id = copy == UBlockOrigin.webStoreID ? Self.oldCopyID : Self.currentID
                 let done = CraEngineRuntime.setExtensionEnabled(id, enabled: on, profilePath: path)
                 CraLog.note("uBlock Origin: \(id) \(on ? "on" : "off") in \(profile)\(done ? "" : " failed")")
             }
         }
         ExtensionStore.shared.reload()
+    }
+
+    /// The package being fetched for the profiles uBlock Origin is shared with: they all wait for the same one.
+    private var fetching: Task<URL, Error>?
+
+    /// The current package, for another profile (ExtensionStore.installShared).
+    func package() async throws -> URL {
+        if let file = ProcessInfo.processInfo.environment["CRA_UBLOCK_PACKAGE"] { return URL(fileURLWithPath: file) }
+        let task = fetching ?? Task { try await Self.download() }
+        fetching = task
+        defer { if fetching == task { fetching = nil } }
+        return try await task.value
     }
 
     private struct Failure: Error {

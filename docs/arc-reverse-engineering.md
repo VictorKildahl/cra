@@ -149,8 +149,13 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   in the site's colour (hard-coded, e.g. YouTube #FF0000, GitHub #743FC7; glow in the same colour) before the
   field, placeholder "Search…", rows reduced to the typed search tinted with that colour. Backspace on the empty
   field drops the pill and puts back what was typed; Escape returns to how the bar opened. Cra: SiteSearch.all.
-  Past searches on the site were not listed (one typed row, here and in ChatGPT's scope on 1.174); Cra can list them,
-  off by default (#2478, `SiteSearchHistory`).
+  With no matching past search only the typed row was listed (here and in ChatGPT's scope on 1.174). A reporter's recording of
+  1.167.1 (23 Dec, #2478) shows what happens with one: `s` in GitHub's scope completes to `swi` in the field ("wi" selected),
+  the past search is the first row and selected, the typed `s` the second, both with a magnifier. A second
+  recording (23 Dec, `swi` searched more than once and `swift` last) shows several: every past search that begins with what is
+  typed is above the typed row (`s`: swi, swift, s; `sw`: swift, swi, sw), and one made exactly as typed stays first and
+  completes nothing (`swi`: swi, swift). Cra does the same (`SiteSearchHistory`), always the newest first ([U] what puts `swi`
+  before `swift` for `s` but after it for `sw`). With nothing typed Arc listed one visited page of the site's; Cra lists none.
 - [O capture] Site Search with "Space or Tab" enabled (19 Dec 2026, reporter's Arc capture in #2048): when
   `Space or Tab` is picked in `chrome://settings/searchEngines`, Arc draws `Search <name> [Tab] or [Space]`,
   with "or" in the hint's grey and equal gaps around "or" matching the hint-to-Tab gap. Cra: CommandBarScopeHint.
@@ -550,7 +555,8 @@ No decompiler, so property names and types are observed; the algorithms are infe
   last one hidden or used as the "insert a pane here" handle when `displayInteractivePaneInsertionDraggerHandle`.
 - [O] Resize: `PaneResizeState { initialClickLocationInDragHandle: CGPoint, canSnapToCenter, isCenterSnapped }`
   driven by `handleDraggerPanGesture:` (NSPanGestureRecognizer) and `handleDraggerDoubleClickGesture:`
-  (double-click a handle = reset to equal widths, [I]). Dragging snaps to the 50/50 centre when allowed.
+  (double-click a handle = the two panes beside it share their combined width equally; a third pane and the
+  selection stay: giladgd's Arc comparison in #2320, item 14, Dec 2026). Dragging snaps to the 50/50 centre when allowed.
   Pane add/remove animates via `StateTransition` (collapsed ↔ expanded, remove on completion).
 - [O] Panes are hosted in `SplitViewContentPaneView: NSView { contentView, contentConstraints:
   LayoutConstraintsMap<NSLayoutConstraint.Attribute>, lockContentWidth: Bool, lockedContentAlignment:
@@ -682,7 +688,7 @@ No decompiler, so property names and types are observed; the algorithms are infe
    `BrowserManager.show` to a set of visible tabs and `onWebFrame` to deliver per-tab rects.
 3. Resize: pan on the handle updates factors; during the drag freeze each page window's size (Cra already
    has `frozenWebBounds`) and only move it, resize once on mouse-up (Arc's lockContentWidth/throttle);
-   double-click = equal widths; snap at 50/50.
+   double-click = its two panes equal; snap at 50/50.
 4. Creation: ⌃⇧= adds an empty pane (placeholder with dashed border + command bar); drag a sidebar tab onto
    the content card: edges insert, centre replaces; option-click a tab adds it as a pane; context menu
    "Open in Split View"; "Separate", "Flip orientation", "Close pane".
@@ -1464,6 +1470,11 @@ File ▸ Open Command Bar on an open tab, its field set over AX, the `commandBar
   command bar, as with nothing picked; the picks stay picked, and Esc closes the bar and the empty pane. Arc has no
   key for the picks: Open in Split View in their menu is the only way to split them. Esc doesn't clear Arc's picks.
   Cra: ⌃⇧= unchanged; the menu row is pinned by Tests/Scenarios/picked-tabs-split.scenario.
+- [O live] Arc 1.152.0, 23 Dec 2026 (issue #2516, offline copy on a fake home, three throwaway Today tabs, New Folder on a shortcut):
+  New Folder first asks for a name in a dialog ("New Folder…", "What are you organizing?", Cancel, Create). With two
+  tabs picked by real clicks, both went in the new folder in sidebar order; with only the open tab it was empty. Each
+  folder went to the end of Pinned. Cra: the same, with the name typed in the row, pinned by
+  Tests/Scenarios/new-folder-picked-tabs.scenario.
 - [O live] Arc 1.175, 5 Dec 2026 (issue #1226, a Blank Window with example.com): View ▸ Add Split View, then one real click
   on the example.com pane closes the command bar and the empty pane together; Esc does the same. Cra closed only the
   bar. Cra: a bar dismissed without a pick closes its empty pane (EmptyPaneBar), pinned by
@@ -2125,6 +2136,9 @@ browsers on this Mac read read-only. Dia's onboarding itself was not re-run past
   the profile's `Cookies` / `Login Data` before CEF starts (both are locked while Chromium runs) and
   only when no other instance is up, then deletes the file. Verified end-to-end against this Mac's Dia
   profile (1 login + 3052 cookies decrypted, staged, applied on relaunch, idempotent on re-run).
+  A login's `scheme` says which kind of sign-in it's for (0 a page's form, 1 Basic, 2 Digest), and Chromium only offers one
+  of the same kind; the import keeps it, and a Firefox export's `httpRealm` gives it (#2492). Until 23 Dec every one was
+  saved as 0; `repairImportedLogins` sets the ones with a sign-in box's realm (`https://host/<realm>`) to 1, once a profile.
 - [O] Cra's own Safe Storage (reported by Rainatsu, 27 Oct 2026). Until then Cra ran Chromium with
   `--use-mock-keychain`, so its profile's v10 values used the public secret "mock_password", and imports
   moved Keychain-protected data under it. Now Chromium reads "Cra Safe Storage" (account "Chromium"):

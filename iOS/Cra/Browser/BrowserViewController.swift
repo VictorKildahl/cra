@@ -526,6 +526,11 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         center.addObserver(self, selector: #selector(faviconsChanged), name: FaviconStore.didChange, object: nil)
         center.addObserver(self, selector: #selector(syncedSidebarChanged), name: SyncedSidebar.changed, object: nil)
 
+        BrowseForMe.model.changed = { [weak self] in
+            guard let self, self.isSearching else { return }
+            self.sheet.offersBrowseForMe = BrowseForMe.isOffered
+            self.placeCoachMark()
+        }
         ContentBlocker.shared.prepare()
         BlockLists.shared.set(addresses: settings.value.customBlocklists)
         DownloadManager.shared.load(from: LaunchOptions.dataDirectory)
@@ -542,7 +547,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
            presentedViewController == nil {
             // First launch: onboarding first; the search sheet comes up when it is done.
             didShowOnboarding = true
-            return showOnboarding()
+            // Its steps depend on Apple Intelligence; a phone that doesn't say soon gets the ones without (#2479).
+            return BrowseForMe.model.whenKnown(within: 0.5) { [weak self] in self?.showOnboarding() }
         }
         if !didOfferSearchOnLaunch {
             didOfferSearchOnLaunch = true
@@ -1271,6 +1277,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     @objc func appDidBecomeActive() {
         liftPrivacyCover()
+        BrowseForMe.model.refresh()
         takeSharedLinks()
         BlockLists.shared.refreshDue()
     }
@@ -2216,6 +2223,16 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         LaunchAction.pending = nil
         didOfferSearchOnLaunch = true
         switch action {
+        case .search, .browseForMe:
+            // Where the question goes depends on Apple Intelligence, which a launch may not have heard about yet (#2479).
+            BrowseForMe.model.whenKnown(within: 1) { [weak self] in self?.perform(action) }
+        default:
+            perform(action)
+        }
+    }
+
+    private func perform(_ action: LaunchAction) {
+        switch action {
         case .search(let query):
             if let query, !query.trimmingCharacters(in: .whitespaces).isEmpty {
                 incognitoSearch = false
@@ -2254,7 +2271,6 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         model.selected = space
         model.favicon = { [weak self] in self?.favicons.icon(for: $0) }
         model.fetchFavicon = { [weak self] in self?.favicons.fetchFromHomePage(for: $0) }
-        model.close = { [weak self] in self?.dismiss(animated: true) }
         model.open = { [weak self] address, space in
             guard let self else { return }
             self.dismiss(animated: true)
@@ -2274,6 +2290,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         model.showShareGuide = { [weak self] closed in self?.showShareGuide(closed: closed) }
         model.showLastRead()
         let sheet = UIHostingController(rootView: SpacesView(model: model))
+        model.close = { [weak sheet] in sheet?.closeSheet() }
         sheet.view.backgroundColor = .clear
         CardSheet.present(sheet, from: topPresenter)
     }
@@ -2302,7 +2319,6 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         let model = ArchiveModel(tabs: store.archived)
         model.favicon = { [weak self] in self?.favicons.icon(for: $0.url) }
         model.removeTabs = { [weak self] in self?.store.removeArchived($0) }
-        model.done = { [weak self] in self?.dismiss(animated: true) }
         model.restore = { [weak self] id in
             guard let self else { return }
             self.dismiss(animated: true)
@@ -2314,6 +2330,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             self.refreshTabStack()
         }
         let sheet = UIHostingController(rootView: ArchiveView(model: model))
+        model.done = { [weak sheet] in sheet?.closeSheet() }
         sheet.sheetPresentationController?.prefersGrabberVisible = true
         topPresenter.present(sheet, animated: true)
     }
@@ -2423,12 +2440,12 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     @objc func showDownloads() {
         let model = DownloadsModel()
-        model.done = { [weak self] in self?.dismiss(animated: true) }
         model.open = { [weak self] item in
             guard let self else { return }
             DownloadManager.shared.open(item, from: self.topPresenter)
         }
         let sheet = UIHostingController(rootView: DownloadsView(model: model))
+        model.done = { [weak sheet] in sheet?.closeSheet() }
         sheet.sheetPresentationController?.prefersGrabberVisible = true
         topPresenter.present(sheet, animated: true)
     }
@@ -3048,4 +3065,10 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         }
         refreshTabStack()
     }
+}
+
+extension UIViewController {
+    /// The sheet's own close button: only it goes, as with a swipe down, so one opened from Settings leaves Settings up
+    /// (#2513). The browser's `dismiss` takes every sheet over it.
+    func closeSheet() { presentingViewController?.dismiss(animated: true) }
 }

@@ -23,6 +23,18 @@ struct SharedExtensionsFollowUpTests {
         #expect(shares.managedIDs(allProfiles: all) == ["Default": [translate], "Profile W": [translate]])
     }
 
+    /// Found with #2521: sharing an extension that is turned off in its home turned it on everywhere, so uBlock Origin
+    /// would have run beside Cra's own ad blocker.
+    @Test func anExtensionTurnedOffAtHomeIsSharedTurnedOff() {
+        var shares = SharedExtensions()
+        shares.share(translate, from: "Default", with: ["Profile W"], off: true)
+        #expect(!shares.isOn(translate))
+        let result = shares.followSwitch(translate, offIn: ["Default"], loaded: all, allProfiles: all)
+        #expect(!result.on && result.apply == ["Profile W": false])
+        shares.share(translate, from: "Default", with: ["Profile W"])
+        #expect(shares.isOn(translate))
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/595")) func everyIncludedProfileUsesTheHomesData() {
         var shares = SharedExtensions()
         shares.share(translate, from: "Profile W", with: ["Default", "Profile W"])

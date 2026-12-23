@@ -533,13 +533,13 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>few</key>
-			<string>%lld вкладки давно не использовались</string>
+			<string>Вы давно не открывали %lld вкладки</string>
 			<key>many</key>
-			<string>%lld вкладок давно не использовались</string>
+			<string>Вы давно не открывали %lld вкладок</string>
 			<key>one</key>
-			<string>%lld вкладка давно не использовалась</string>
+			<string>Вы давно не открывали %lld вкладку</string>
 			<key>other</key>
-			<string>%lld вкладок давно не использовались</string>
+			<string>Вы давно не открывали %lld вкладок</string>
 		</dict>
 	</dict>
 	<key>New Folder with %lld Items</key>
@@ -620,6 +620,166 @@
 			<string>Поделиться %lld объектом…</string>
 			<key>other</key>
 			<string>Поделиться %lld объектами…</string>
+		</dict>
+	</dict>
+	<key>Cra froze %lld times for a second or more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld зависания на секунду или дольше</string>
+			<key>many</key>
+			<string>%lld зависаний на секунду или дольше</string>
+			<key>one</key>
+			<string>%lld зависание на секунду или дольше</string>
+			<key>other</key>
+			<string>%lld зависаний на секунду или дольше</string>
+		</dict>
+	</dict>
+	<key>%lld pauses of a quarter second or more since launch.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>С момента запуска — %lld задержки от 250 мс.</string>
+			<key>many</key>
+			<string>С момента запуска — %lld задержек от 250 мс.</string>
+			<key>one</key>
+			<string>С момента запуска — %lld задержка от 250 мс.</string>
+			<key>other</key>
+			<string>С момента запуска — %lld задержек от 250 мс.</string>
+		</dict>
+	</dict>
+	<key>%lld long passes in menus, drags, alerts or start-up</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld долгих цикла в меню, диалогах, при запуске или перетаскивании</string>
+			<key>many</key>
+			<string>%lld долгих циклов в меню, диалогах, при запуске или перетаскивании</string>
+			<key>one</key>
+			<string>%lld долгий цикл в меню, диалогах, при запуске или перетаскивании</string>
+			<key>other</key>
+			<string>%lld долгих циклов в меню, диалогах, при запуске или перетаскивании</string>
+		</dict>
+	</dict>
+	<key>%lld pages stopped (“Aw, Snap!”)</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Сбой на %lld страницах («Опаньки…»)</string>
+			<key>many</key>
+			<string>Сбой на %lld страницах («Опаньки…»)</string>
+			<key>one</key>
+			<string>Сбой на %lld странице («Опаньки…»)</string>
+			<key>other</key>
+			<string>Сбой на %lld страницах («Опаньки…»)</string>
+		</dict>
+	</dict>
+	<key>Cra put %lld tabs to sleep that used too much memory</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Cra выгрузил %lld вкладки из-за большого расхода памяти</string>
+			<key>many</key>
+			<string>Cra выгрузил %lld вкладок из-за большого расхода памяти</string>
+			<key>one</key>
+			<string>Cra выгрузил %lld вкладку из-за большого расхода памяти</string>
+			<key>other</key>
+			<string>Cra выгрузил %lld вкладок из-за большого расхода памяти</string>
+		</dict>
+	</dict>
+	<key>%lld pages stopped responding</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld страницы перестали отвечать</string>
+			<key>many</key>
+			<string>%lld страниц перестали отвечать</string>
+			<key>one</key>
+			<string>%lld страница перестала отвечать</string>
+			<key>other</key>
+			<string>%lld страниц перестали отвечать</string>
+		</dict>
+	</dict>
+	<key>Tab sleeping has %lld tabs asleep.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Сейчас выгружены %lld вкладки.</string>
+			<key>many</key>
+			<string>Сейчас выгружено %lld вкладок.</string>
+			<key>one</key>
+			<string>Сейчас выгружена %lld вкладка.</string>
+			<key>other</key>
+			<string>Сейчас выгружено %lld вкладок.</string>
+		</dict>
+	</dict>
+	<key>%lld routes set.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Настроено %lld правила.</string>
+			<key>many</key>
+			<string>Настроено %lld правил.</string>
+			<key>one</key>
+			<string>Настроено %lld правило.</string>
+			<key>other</key>
+			<string>Настроено %lld правил.</string>
 		</dict>
 	</dict>
 </dict>

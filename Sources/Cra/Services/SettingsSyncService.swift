@@ -866,9 +866,10 @@ extension SettingsSyncService {
         return d
     }()
 
-    /// This Mac's bundle, encoded, and what it was made from. A look every 30 seconds used to sort,
+    /// This Mac's bundle and what it was made from. A look every 30 seconds used to sort,
     /// encode and hash the whole sidebar each time, also when nothing had changed (#615): now that
-    /// happens again only when the sidebar, the settings or the shortcuts did.
+    /// happens again only when the sidebar, the settings or the shortcuts did. Encoded and hashed only
+    /// when `localFiles` asks: the check after a tab switch or a page change goes by the values alone.
     private struct Local {
         struct Key: Equatable {
             var document: SidebarStore.DocumentKey
@@ -877,11 +878,13 @@ extension SettingsSyncService {
         }
         var key: Key
         var bundle: Bundle
-        var files: [String: Data]
-        var hashes: [String: String]
+        /// Empty until encoded.
+        var files: [String: Data] = [:]
+        var hashes: [String: String] = [:]
     }
 
-    private func localFiles() throws -> Local {
+    /// This Mac's bundle as values, `files` and `hashes` perhaps still empty.
+    private func localValues() -> Local {
         let keys = (try? Data(contentsOf: AppPaths.file(SettingsSync.keybindingsName))) ?? Data("{}".utf8)
         let settings = store.settings.forSync()
         let key = Local.Key(document: store.documentKey, settings: settings, keybindings: keys)
@@ -889,21 +892,22 @@ extension SettingsSyncService {
         var doc = store.document.forSync()
         // The store keeps items in a dictionary: the same sidebar must encode to the same bytes.
         doc.sortItemsForSync()
-        let bundle = Bundle(document: doc, settings: settings, keybindings: keys)
-        let files = try files(of: bundle)
-        localEncodes += 1
-        let made = Local(key: key, bundle: bundle, files: files, hashes: files.mapValues(Self.hash))
+        let made = Local(key: key, bundle: Bundle(document: doc, settings: settings, keybindings: keys))
         local = made
         return made
     }
 
-    private func localBundle() -> Bundle {
-        if let made = try? localFiles() { return made.bundle }
-        var doc = store.document.forSync()
-        doc.sortItemsForSync()
-        let keys = (try? Data(contentsOf: AppPaths.file(SettingsSync.keybindingsName))) ?? Data("{}".utf8)
-        return Bundle(document: doc, settings: store.settings.forSync(), keybindings: keys)
+    private func localFiles() throws -> Local {
+        var made = localValues()
+        guard made.files.isEmpty else { return made }
+        made.files = try files(of: made.bundle)
+        localEncodes += 1
+        made.hashes = made.files.mapValues(Self.hash)
+        local = made
+        return made
     }
+
+    private func localBundle() -> Bundle { localValues().bundle }
 
     private func files(of bundle: Bundle) throws -> [String: Data] {
         [SettingsSync.sidebarName: try Self.encoder.encode(bundle.document),

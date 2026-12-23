@@ -11,7 +11,8 @@ public enum MCPCommandLine {
     public enum Command: Equatable {
         case help
         /// Every tool the running Cra offers (tools/list, so tools turned off in Settings are left out).
-        case tools
+        /// When `schema` is true (`cra tools --schema`), full tool objects including `inputSchema` and `annotations` are printed.
+        case tools(schema: Bool = false)
         /// One tool's arguments, from the local schema.
         case usage(String)
         case call(String, arguments: String)
@@ -94,7 +95,7 @@ public enum MCPCommandLine {
         Usage: cra [options] <tool> [name=value ...]
                cra <tool> '{"name": "value"}'
                cra <tool> -               the arguments as one JSON object on stdin
-               cra tools          every tool the running Cra offers
+               cra tools          every tool the running Cra offers (add --schema for full JSON schemas and annotations)
                cra help <tool>    one tool's arguments
                cra schema <tool>  one tool's full JSON schema: each argument's description, choices and limits
                cra doctor --mcp   passive local MCP preflight without connecting or opening Cra
@@ -136,8 +137,8 @@ public enum MCPCommandLine {
                    usage: "Usage: cra help [tool]",
                    description: "Show general help, a subcommand's usage, or one tool's arguments."),
         Subcommand(name: "tools", aliases: [],
-                   usage: "Usage: cra tools",
-                   description: "List every tool the running Cra offers."),
+                   usage: "Usage: cra tools [--schema]",
+                   description: "List every tool the running Cra offers (add --schema for full JSON schemas and annotations)."),
         Subcommand(name: "schema", aliases: [],
                    usage: "Usage: cra [--json] schema <tool>",
                    description: "Print one tool's full JSON schema (descriptions, choices and limits)."),
@@ -265,8 +266,9 @@ public enum MCPCommandLine {
                 if let targetSub = subcommand(target) { return .success(.usage(targetSub.name)) }
                 return schema(target) == nil ? .failure(unknown(target)) : .success(.usage(target))
             case "tools":
-                guard words.count == 1 else { return .failure(Failure(message: sub.usage)) }
-                return .success(.tools)
+                if words.count == 1 { return .success(.tools()) }
+                if words == ["tools", "--schema"] { return .success(.tools(schema: true)) }
+                return .failure(Failure(message: sub.usage))
             case "skill":
                 guard words.count == 1 else { return .failure(Failure(message: sub.usage)) }
                 return .success(.skill)
@@ -427,8 +429,16 @@ public enum MCPCommandLine {
             return ([.text(error["message"] as? String ?? "Cra refused the request.")], true, nil)
         }
         let result = reply["result"] as? [String: Any] ?? [:]
-        if command == .tools {
+        if case .tools(let includeSchema) = command {
             let tools = result["tools"] as? [[String: Any]] ?? []
+            if includeSchema {
+                let list = tools.filter { $0["name"] is String }
+                let options: JSONSerialization.WritingOptions = json
+                    ? [.sortedKeys, .withoutEscapingSlashes]
+                    : [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+                let data = (try? JSONSerialization.data(withJSONObject: list, options: options)) ?? Data("[]".utf8)
+                return ([.text(String(decoding: data, as: UTF8.self))], false, nil)
+            }
             if json {
                 let list = tools.compactMap { tool -> [String: String]? in
                     guard let name = tool["name"] as? String else { return nil }
@@ -862,10 +872,9 @@ public enum MCPCommandLine {
 
         # Cra from the shell
 
-        `\(c)` runs one of Cra's agent tools against the user's running Cra and prints the answer: JSON text, or the path
-        of a saved image. `\(c) tools` lists the tools, `\(c) help <tool>` shows a tool's arguments and
-        `\(c) schema <tool>` its full JSON schema. Arguments are `name=value` words (numbers, true/false, JSON/comma arrays,
-        JSON objects) or one JSON object.
+        `\(c)` runs Cra's agent tools against the running Cra and prints JSON text or saved image paths. `\(c) tools` lists
+        tools (`--schema`: live schemas), `\(c) help <tool>` arguments, `\(c) schema <tool>` one JSON schema.
+        Arguments are `name=value` words (numbers, true/false, JSON/comma arrays, JSON objects) or one JSON object.
 
         ## A task
 
@@ -883,8 +892,7 @@ public enum MCPCommandLine {
         \(c) tab_close tabId=<id>
         ```
 
-        - `tab_open` prints the `tabId` every page tool takes. `tabs_list` lists the user's tabs; the one they're looking
-          at is `active`. `tabs_search query=mail` finds one.
+        - `tab_open` prints `tabId`. `tabs_list` lists tabs (`active`: the user sees it). `tabs_search query=mail` finds one.
         - `page_snapshot` gives refs (`e12`) to click, type and fill; narrow big pages with `viewport=true`, `compact=true`,
           `maxElements`, or `rootRef`. Each action prints what changed, so another snapshot is rarely needed.
         - Several steps in one command:
@@ -893,10 +901,15 @@ public enum MCPCommandLine {
         \(c) page_batch '{"tabId": "<id>", "steps": [{"tool": "page_fill", "arguments": {"ref": "e7", "text": "ana@example.com"}}, {"tool": "page_press", "arguments": {"key": "Enter"}}]}'
         ```
 
-        - A page's JavaScript dialog (alert, confirm, prompt) stops page tools on that tab until answered:
-          `\(c) page_dialog tabId=<id> action=accept` (or `action=dismiss`, `promptText=...`). Native prompts (`permission`,
-          `bubble`, `external_app`) report read-only as `blocker` in `tabs_list` and action replies; `page_dialog` doesn't
-          handle them.
+        - `browser_repl` runs async JS (`cra.<tool>()`): returning `cra.page_screenshot()` handles returns images (or `saveToFile: true`):
+
+        ```sh
+        \(c) browser_repl code='return await cra.page_screenshot({tabId: "<id>"});'
+        ```
+
+        - JS dialogs (alert, confirm, prompt) block tools on that tab until answered: `\(c) page_dialog tabId=<id> action=accept`
+          (`dismiss`, `promptText=...`). Native prompts (`permission`, `bubble`, `external_app`) report read-only as `blocker` in
+          `tabs_list` and action replies; `page_dialog` doesn't handle them.
         - Long text or JSON the shell would mangle goes on stdin: `\(c) page_fill -` reads one JSON object.
         - `tab_open windowless=true` makes a hidden page outside the sidebar (needed for `page_download`).
         - `page_console` and `page_network` show logs and requests; `page_mock` stubs or fails loopback HTTP(S) (`localhost`,
@@ -920,12 +933,11 @@ public enum MCPCommandLine {
         - Exit 0: done (stdout). 1: tool failed or Cra refused (stderr). 2: bad command. 3: Cra unreachable (`\(c) doctor --mcp`
           runs passive preflight without opening Cra) - ask the user to open Cra and turn on Settings ▸ AI ▸ Agents ▸ Allow
           local agents to control Cra.
-        - The first command asks the user to allow it in Cra and waits up to 90 seconds for their answer. If it then
-          fails with "Cra is asking the user to allow", tell the user and run it again once they have.
+        - First command asks the user to allow it and waits up to 90 s. If it fails with "Cra is asking the user to allow", tell
+          the user and retry once allowed.
         - `\(c) --json <tool> ...` prints one JSON object: `{"ok": true, "result": ..., "images": [...]}` or
           `{"ok": false, "code": ..., "error": ...}`.
-        - `\(c) --compact <tool> ...` (or `CRA_COMPACT=1`) prints compact plain text for `tabs_list`, `page_read` and
-          `page_snapshot` to save context tokens while keeping `--json` unchanged.
+        - `\(c) --compact <tool> ...` (or `CRA_COMPACT=1`) prints compact text for `tabs_list`, `page_read` and `page_snapshot`.
 
         ## Rules
 
@@ -1025,25 +1037,38 @@ public enum MCPCommandLine {
         return words
     }
 
-    // MARK: Bridge launch (`Cra --mcp <socket-path>`)
+    // MARK: Bridge launch (`Cra --mcp [--repl-only] <socket-path>`)
 
     /// How `main.swift` handles `--mcp` launch arguments (`CommandLine.arguments`).
     public enum BridgeLaunch: Equatable, Sendable {
         /// Not a `--mcp` invocation; continue normal startup.
         case notBridge
-        /// Valid `Cra --mcp <socket-path>`; connect the stdio bridge to that socket.
-        case connect(socketPath: String)
-        /// Malformed `--mcp` invocation (missing, empty, or extra arguments); print usage and exit 2.
+        /// Valid `Cra --mcp [--repl-only] <socket-path>`; connect the stdio bridge to that socket.
+        case connect(socketPath: String, replOnly: Bool = false)
+        /// Malformed `--mcp` invocation (missing, empty, duplicate, unknown flag, or extra arguments); print usage and exit 2.
         case usage(String)
     }
 
-    public static let bridgeUsage = "Usage: Cra --mcp <socket-path>"
+    public static let bridgeUsage = "Usage: Cra --mcp [--repl-only] <socket-path>"
 
-    /// Inspects `CommandLine.arguments` for `Cra --mcp`: rejects missing, empty, or extra arguments
-    /// instead of falling through to launch the desktop GUI.
+    /// Inspects `CommandLine.arguments` for `Cra --mcp`: accepts optional `--repl-only` before or after the socket path,
+    /// and rejects missing, empty, duplicate, unknown flag, or extra arguments instead of launching the desktop GUI.
     public static func bridgeLaunch(arguments: [String]) -> BridgeLaunch {
         guard arguments.count >= 2, arguments[1] == "--mcp" else { return .notBridge }
-        guard arguments.count == 3, !arguments[2].isEmpty else { return .usage(bridgeUsage) }
-        return .connect(socketPath: arguments[2])
+        var replOnly = false
+        var socketPath: String?
+        for arg in arguments.dropFirst(2) {
+            if arg == "--repl-only" {
+                guard !replOnly else { return .usage(bridgeUsage) }
+                replOnly = true
+            } else if arg.hasPrefix("-") {
+                return .usage(bridgeUsage)
+            } else {
+                guard socketPath == nil, !arg.isEmpty else { return .usage(bridgeUsage) }
+                socketPath = arg
+            }
+        }
+        guard let socketPath else { return .usage(bridgeUsage) }
+        return .connect(socketPath: socketPath, replOnly: replOnly)
     }
 }

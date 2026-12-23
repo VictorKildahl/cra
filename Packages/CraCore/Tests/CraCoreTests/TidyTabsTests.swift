@@ -381,3 +381,58 @@ struct TidyOffersLazilyTests {
         #expect(TidyTabs.offers(todayTabs: counted, looseTabs: [1], tidied: nil) && read == TidyTabs.minimumTabs)
     }
 }
+
+/// Tidy Tabs' new groups are named from their own tabs once the groups are settled (#2167).
+struct TidyGroupNamingTests {
+    private func tabs(_ titles: String...) -> [TidyTabs.Tab] {
+        titles.map { TidyTabs.Tab(id: UUID(), title: $0, host: "en.wikipedia.org") }
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2167"))
+    func aGroupIsNamedFromItsOwnTabs() {
+        let all = tabs("Matrix diagonalization", "Used bike Aarhus", "Eigenvalues and eigenvectors")
+        let asked = TidyTabs.namingTabs(for: .init(name: "Mathematics", tabs: [0, 2]), in: all)
+        #expect(asked?.map(\.title) == ["Matrix diagonalization", "Eigenvalues and eigenvectors"])
+        #expect(asked.map(LinkGroupNames.prompt)?.contains("0: Matrix diagonalization (en.wikipedia.org)") == true)
+        // One tab, or one tab with a title, keeps the name it has.
+        #expect(TidyTabs.namingTabs(for: .init(name: "Bikes", tabs: [1]), in: all) == nil)
+        let untitled = [all[0], TidyTabs.Tab(id: UUID(), title: "en.wikipedia.org", host: "en.wikipedia.org")]
+        #expect(TidyTabs.namingTabs(for: .init(name: "Mathematics", tabs: [0, 1]), in: untitled) == nil)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2167"))
+    func theNameThatComesReplacesTheBroadOne() {
+        let plan = TidyTabs.Plan(newGroups: [.init(name: "Mathematics", tabs: [0, 1]), .init(name: "Shopping", tabs: [2, 3]),
+                                             .init(name: "Entertainment", tabs: [4, 5]), .init(name: "Calendar", tabs: [6])], joins: [:])
+        let named = plan.named(["\"Linear Algebra\".", nil, "  ", nil], existingGroups: [])
+        #expect(named.newGroups.map(\.name) == ["Linear Algebra", "Shopping", "Entertainment", "Calendar"])
+        #expect(named.newGroups.map(\.tabs) == [[0, 1], [2, 3], [4, 5], [6]])
+        // Too few names, or none: the groups keep theirs.
+        #expect(plan.named([], existingGroups: []) == plan)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2167"))
+    func groupsGivenOneNameBecomeOne() {
+        let plan = TidyTabs.Plan(newGroups: [.init(name: "Home", tabs: [0, 5]), .init(name: "Music", tabs: [1, 2]),
+                                             .init(name: "Boiler", tabs: [3, 4])], joins: [:])
+        let named = plan.named(["Heat Pump", nil, "heat pump"], existingGroups: [])
+        #expect(named.newGroups == [.init(name: "Heat Pump", tabs: [0, 3, 4, 5]), .init(name: "Music", tabs: [1, 2])])
+    }
+
+    /// A second tidy: the group's own name is one Today has, where the broad one it came with matched nothing.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2167"))
+    func aNameTodayHasJoinsThatGroup() {
+        let algebra = TidyTabs.ExistingGroup(id: UUID(), name: "Linear Algebra")
+        let film = TidyTabs.ExistingGroup(id: UUID(), name: "Dune")
+        let plan = TidyTabs.Plan(newGroups: [.init(name: "Mathematics", tabs: [3, 4]), .init(name: "Movies", tabs: [5, 6])],
+                                 joins: [film.id: [0]])
+        let named = plan.named(["linear algebra", nil], existingGroups: [algebra, film])
+        #expect(named.joins == [film.id: [0], algebra.id: [3, 4]])
+        #expect(named.newGroups == [.init(name: "Movies", tabs: [5, 6])])
+    }
+
+    @Test func namesAreInTheMacsLanguage() {
+        #expect(LinkGroupNames.language(preferred: ["da-DK", "en-DK"]) == "Danish")
+        #expect(LinkGroupNames.language(preferred: []) == "English")
+    }
+}

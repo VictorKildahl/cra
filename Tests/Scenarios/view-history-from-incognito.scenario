@@ -1,0 +1,18 @@
+# promise: #2320
+# ⌘Y in an incognito window goes to the History tab used last in the normal window, as in Arc, instead of opening another.
+# In the normal window each press still opens one.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://action/viewArchive
+wait 2
+cra://action/viewArchive
+wait 2
+cra://open?url=${PAGE}?n=page
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+until-log cra://debug?browserWindows=before Cra browser windows before: kind=normal .*tabs=\[[^]]*chrome://history[^]]*chrome://history[^]]*\] open=\S*n=page 
+cra://action/newIncognitoWindow
+wait 2
+cra://action/viewArchive
+until-log cra://debug?browserWindows=after Cra browser windows after: kind=normal .*open=chrome://history .*active=1
+reject-log Cra browser windows after: kind=normal .*tabs=\[[^]]*chrome://history[^]]*chrome://history[^]]*chrome://history
+expect-log Cra browser windows after: kind=incognito .*tabs=\[\] open=- .*active=0

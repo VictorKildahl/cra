@@ -59,6 +59,10 @@ struct BehaviorPage: View {
                                   detail: "Spaces on the same profile share their Favorites.",
                                   isOn: Binding(get: { store.settings.sharedFavorites }, set: { store.setFavoritesShared($0) }))
                 SettingsCardDivider()
+                SettingsToggleRow("Open pinned tabs in Today",
+                                  detail: "Clicking a pinned tab opens its saved page in a new Today tab. The pin stays unchanged.",
+                                  isOn: $store.settings.openPinnedTabsInToday)
+                SettingsCardDivider()
                 // GitHub #1422, not in Arc: Arc's "Auto archived N tabs" toast always shows (AutoArchiveNotice).
                 SettingsToggleRow("Show a toast when tabs are archived",
                                   detail: "A toast says how many tabs were archived.",
@@ -199,11 +203,9 @@ struct BehaviorPage: View {
 
     private var routesDetail: String {
         let lead = L10n.tr("Send links from other apps to the space you choose, by what their address contains.")
-        switch store.settings.linkRoutes.count {
-        case 0: return lead
-        case 1: return lead + " 1 route set."
-        case let n: return lead + " \(n) routes set."
-        }
+        let count = store.settings.linkRoutes.count
+        guard count > 0 else { return lead }
+        return "\(lead) \(L10n.plural("%lld routes set.", one: "%lld route set.", count))"
     }
 }
 

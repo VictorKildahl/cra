@@ -17,6 +17,7 @@
 #include "base/json/json_writer.h"
 #include "base/pickle.h"
 #include "base/strings/sys_string_conversions.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/supports_user_data.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/thread_pool.h"
@@ -30,6 +31,8 @@
 #include "chrome/browser/profiles/profile_observer.h"
 #include "components/crx_file/id_util.h"
 #include "extensions/browser/extension_registry.h"
+#include "extensions/browser/crx_installer.h"
+#include "extensions/browser/install/crx_install_error.h"
 #include "extensions/browser/install_approval.h"
 #include "extensions/common/extension.h"
 #include "extensions/common/mojom/manifest.mojom-shared.h"
@@ -756,6 +759,41 @@ void InstallFromWebStore(Profile* profile,
                    base::BindOnce([](base::OnceCallback<void(std::string)> done, base::DictValue,
                                      std::string error) { std::move(done).Run(std::move(error)); },
                                   std::move(done)));
+}
+
+void InstallPackage(Profile* profile,
+                    const base::FilePath& file,
+                    const std::string& id,
+                    const base::DictValue& manifest,
+                    base::OnceCallback<void(std::string error)> done) {
+  if (!crx_file::id_util::IdIsValid(id)) {
+    std::move(done).Run("needs a valid extension id");
+    return;
+  }
+  if (!profile || profile->IsOffTheRecord()) {
+    std::move(done).Run("not in an off-the-record profile");
+    return;
+  }
+  if (extensions::ExtensionRegistry::Get(profile)->GetInstalledExtension(id)) {
+    std::move(done).Run(std::string());
+    return;
+  }
+  // The approval pins the ID and the permissions (CrxInstaller::CheckExpectations and AllowInstall).
+  std::unique_ptr<extensions::InstallApproval> approval = extensions::InstallApproval::CreateWithNoInstallPrompt(
+      profile, id, manifest.Clone(), /*strict_manifest_check=*/false);
+  scoped_refptr<extensions::CrxInstaller> installer =
+      extensions::CrxInstaller::Create(profile, nullptr, approval.get());
+  installer->set_allow_silent_install(true);
+  installer->set_error_on_unsupported_requirements(true);
+  installer->set_off_store_install_allow_reason(extensions::CrxInstaller::OffStoreInstallAllowedFromSettingsPage);
+  installer->set_install_immediately(true);
+  installer->AddInstallerCallback(base::BindOnce(
+      [](base::OnceCallback<void(std::string)> done, const std::optional<extensions::CrxInstallError>& error) {
+        std::string message = error ? base::UTF16ToUTF8(error->message()) : std::string();
+        std::move(done).Run(error && message.empty() ? "install failed" : message);
+      },
+      std::move(done)));
+  installer->InstallCrx(file);
 }
 
 bool MediaPositionNow(content::WebContents* contents, double* position, double* duration) {

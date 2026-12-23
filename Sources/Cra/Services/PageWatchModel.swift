@@ -66,15 +66,11 @@ enum PageWatchModel {
             let session = LanguageModelSession(instructions: request.fitted.instructions)
             let result = try await session.respond(to: request.fitted.prompt, generating: Answer.self, options: options)
             return .answer(value(result.content))
-        } catch let error as LanguageModelSession.GenerationError {
-            switch error {
-            case .refusal, .guardrailViolation: return .refused
-            default:
-                // The kind only: the error's description can quote the request, which holds page text.
-                CraLog.note("Notify Me: the model failed at \(request.stage.rawValue) (\(kind(of: error)))")
-                return .failed
-            }
         } catch {
+            guard let failure = LanguageModelFailure(error) else { return .failed }
+            if failure == .guardrail || failure == .refusal { return .refused }
+            // The kind only: the error's description can quote the request, which holds page text.
+            CraLog.note("Notify Me: the model failed at \(request.stage.rawValue) (\(failure.rawValue))")
             return .failed
         }
     }
@@ -95,20 +91,6 @@ enum PageWatchModel {
     @available(macOS 26.0, *)
     private static var options: GenerationOptions {
         GenerationOptions(sampling: .greedy, maximumResponseTokens: maximumResponseTokens)
-    }
-
-    @available(macOS 26.0, *)
-    private static func kind(of error: LanguageModelSession.GenerationError) -> String {
-        switch error {
-        case .exceededContextWindowSize: "context window"
-        case .assetsUnavailable: "assets unavailable"
-        case .rateLimited: "rate limited"
-        case .concurrentRequests: "concurrent requests"
-        case .decodingFailure: "decoding"
-        case .unsupportedGuide: "unsupported guide"
-        case .unsupportedLanguageOrLocale: "language"
-        default: "other"
-        }
     }
     #endif
 }

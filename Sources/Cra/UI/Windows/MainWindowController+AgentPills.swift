@@ -211,7 +211,8 @@ extension MainWindowController {
             // The glow asks which tab at every look, so it never stays with a tab it knew earlier: another agent's step in
             // a tab out of sight neither takes it off this page nor brings it back over a page no agent works in.
             glow.show(spot: { [weak self] in self?.agentGlowSpot() }, step: step && tab == agentGlowTab,
-                      stillShows: { [weak self] in self?.agentGlowTarget().map { self?.agentGlowShows(on: $0) ?? false } ?? false }, in: window)
+                      stillShows: { [weak self] in self?.agentGlowTarget().map { self?.agentGlowShows(on: $0) ?? false } ?? false },
+                      lookInterval: { [weak self] in self?.agentGlowLookInterval }, in: window)
             raiseOverlayPanels()
             return
         }
@@ -238,7 +239,7 @@ extension MainWindowController {
                   stillShows: { [weak self] in
                       guard let self else { return false }
                       return self.agentGlowShownTab == tab && self.agentGlowShows(on: tab)
-                  }, in: window)
+                  }, lookInterval: { [weak self] in self?.agentGlowLookInterval }, in: window)
         raiseOverlayPanels()
     }
 
@@ -276,8 +277,18 @@ extension MainWindowController {
     }
 
     private func agentGlowShows(on tab: UUID) -> Bool {
-        let pillUp = agentPillPerPage ? agentPills[tab]?.isUp ?? false : windowAgentPill.isUp
-        return MCPAgentPresence.PageGlow.shows(enabled: MCPServer.shared.pageGlow, pillUp: pillUp, tabWatched: agentTabIsWatched(tab))
+        MCPAgentPresence.PageGlow.shows(enabled: MCPServer.shared.pageGlow, pillUp: agentPillIsUp(on: tab), tabWatched: agentTabIsWatched(tab))
+    }
+
+    private func agentPillIsUp(on tab: UUID) -> Bool {
+        agentPillPerPage ? agentPills[tab]?.isUp ?? false : windowAgentPill.isUp
+    }
+
+    /// How often the glow looks again. Not asked of the page's frame: one that comes late tells nobody, so the looks wait for it.
+    private var agentGlowLookInterval: TimeInterval? {
+        let tab = agentPillPerPage ? agentGlowShownTab.flatMap { browsers.visibleTabIDs.contains($0) ? $0 : nil } : agentGlowTarget()
+        return MCPAgentPresence.PageGlow.lookInterval(enabled: MCPServer.shared.pageGlow, pillUp: tab.map(agentPillIsUp) ?? false,
+                                                      tabInFront: tab != nil, windowSeen: agentWindowIsSeen)
     }
 
     /// Tests (cra://debug?mcpGlow=<label>): the glow on screen, "shown fits=1" over the agent's pane, "fading" while a
@@ -385,9 +396,12 @@ extension MainWindowController {
     /// The user can see tab `id`'s page: it is shown in this window, and the window is on screen
     /// and not covered. Only then does the agent's cursor show and its pointer slow down to be followed.
     func agentTabIsWatched(_ id: UUID) -> Bool {
-        guard !Self.agentTabsNeverWatched, let window, window.isVisible, !window.isMiniaturized, window.occlusionState.contains(.visible) || Self.agentTabsWatchedUnseen,
-              browsers.visibleTabIDs.contains(id), browsers.runtime(for: id)?.pageScreenFrame != nil else { return false }
-        return true
+        agentWindowIsSeen && browsers.visibleTabIDs.contains(id) && browsers.runtime(for: id)?.pageScreenFrame != nil
+    }
+
+    private var agentWindowIsSeen: Bool {
+        guard !Self.agentTabsNeverWatched, let window, window.isVisible, !window.isMiniaturized else { return false }
+        return window.occlusionState.contains(.visible) || Self.agentTabsWatchedUnseen
     }
 
     /// Tests (cra://debug?mcpWatched=on): a shown tab counts as watched in a window behind other

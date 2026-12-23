@@ -345,7 +345,7 @@ private final class MediaPreviewPanel: NSView {
 
     func show(_ file: MediaLibrary.File, canBack: Bool, canForward: Bool, thumbnailSize: CGSize? = nil) {
         name.stringValue = file.name
-        age.stringValue = MediaPreview.age(file.date, now: Date())
+        age.stringValue = MediaPreview.age(file.date, now: Date(), locale: L10n.locale)
         backButton.isEnabled = canBack
         forwardButton.isEnabled = canForward
         let url = URL(fileURLWithPath: file.path)

@@ -204,4 +204,27 @@ struct SelectedTabGlowFadeTests {
         // Scrolled half under the top: the row itself is cut there, so its glow is too.
         #expect(SelectedTabGlowFade.fade(fillTop: -10, fillBottom: 22, visibleTop: 0, visibleBottom: 600, reach: 60.5).top == nil)
     }
+
+    /// 1.0.4 ended the first tab's glow at the list's top, 6 pt over the tab: it goes on behind the space's name.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2102"))
+    func theFirstTabsGlowGoesOnBehindTheSpaceName() {
+        func spill(_ top: Double, room: Double) -> Double {
+            SelectedTabGlowFade.spill(fillTop: top, fillBottom: top + 36, visibleTop: 0, room: room)
+        }
+        #expect(spill(6, room: 43) == 1)
+        #expect(SelectedTabGlowFade.fade(fillTop: 6, fillBottom: 42, visibleTop: 0, visibleBottom: 600, reach: 60.5, room: 43)
+            == SelectedTabGlowFade())
+        // The bottom edge has no room under it and fades as before.
+        #expect(SelectedTabGlowFade.fade(fillTop: 6, fillBottom: 42, visibleTop: 0, visibleBottom: 50, reach: 60.5, room: 43)
+            == SelectedTabGlowFade(bottom: .init(clear: 50, full: 42)))
+        // It goes as the row scrolls away under the name.
+        #expect(spill(0, room: 43) == 1)
+        #expect(spill(-9, room: 43) == 0.75)
+        #expect(spill(-36, room: 43) == 0)
+        #expect(spill(-400, room: 43) == 0)
+        // No name over the list (Arc's single space, the Library's cards): it fades at the edge.
+        #expect(spill(6, room: 4) == 0)
+        #expect(SelectedTabGlowFade.fade(fillTop: 6, fillBottom: 42, visibleTop: 0, visibleBottom: 600, reach: 60.5, room: 4).top
+            == .init(clear: 0, full: 6))
+    }
 }

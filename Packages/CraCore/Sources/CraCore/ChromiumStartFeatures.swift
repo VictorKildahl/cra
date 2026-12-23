@@ -72,9 +72,19 @@ public enum ChromiumStartFeatures {
         "OffscreenCanvasPropagateVisibility",
     ]
 
+    /// Chromium's switches that raise an extension's service worker while it runs, a popup's page until it shows, and any
+    /// tab's page while it loads. Without them Chromium runs extension processes at background priority, and on a busy
+    /// Mac Dashlane's popup took about 5 s to open (crbug.com/549552319, GitHub #2499). Off by default in Chromium 159.
+    public static let extensionPriority = [
+        "ExtensionServiceWorkerVoter",
+        "PMLoadingPageVoterV2",
+        "PMWithheldFromViewVoter",
+    ]
+
     /// Full feature set Cra passes to the engine at launch.
     public static func launch(macOSMajor: Int, notificationCenterUsable: Bool) -> [String] {
         forEngine(macOSMajor: macOSMajor, notificationCenterUsable: notificationCenterUsable) + backgroundWebGLMemory
+            + extensionPriority
     }
 
     /// Whether this process can ask for UNUserNotificationCenter. macOS raises an NSInternalInconsistencyException,

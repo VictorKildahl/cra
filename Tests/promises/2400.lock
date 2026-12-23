@@ -2,5 +2,5 @@
 #2400  Packages/CraCore/Tests/CraCoreTests/PictureInPicturePinchHelperTests.swift::twoFingersAfterAClickBringTheHelperForward  926f921fba01
 #2400  Packages/CraCore/Tests/CraCoreTests/PictureInPicturePinchHelperTests.swift::twoFingersBeforeAClickLeaveTheAppInFrontAlone  dac6d7af2f16
 #2400  Tests/PictureInPictureOverlayTests.swift::aPinchTheHelperPassesOnResizes  92b9e8e2a70d
-#2400  Tests/PictureInPictureOverlayTests.swift::thePinchHelperEndsWithTheWindow  c56c7bfce065
+#2400  Tests/PictureInPictureOverlayTests.swift::thePinchHelperEndsWithTheWindow  7f0f229a2a24
 #2400  Tests/Scenarios/pip-pinch-helper.scenario  244a250c8f5f

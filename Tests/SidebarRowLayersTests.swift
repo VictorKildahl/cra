@@ -124,6 +124,12 @@ final class SpaceListView {
     var preparesControlGlass = false
     var palette = SpacePalette(isDark: false)
     var favicons: Any = ()
+    /// The room over the list and what a row asked to have drawn there (#2102).
+    var glowRoom = 0.0
+    var spill: Double?
+    func placeGlowSpill(for row: SidebarRowView, fill: CGRect, corner: CGFloat, look: SelectedTabLook, strength: Double) { spill = strength }
+    func hideGlowSpill(for row: SidebarRowView) { spill = nil }
+    func debugGlowSpill(for row: SidebarRowView) -> Double? { spill.flatMap { $0 > 0 ? $0 : nil } }
     func takeSelectionGlass() -> SidebarControlGlass { SidebarControlGlass() }
     func returnSelectionGlass(_ glass: SidebarControlGlass) {}
     func depth(of key: RowKey) -> Int { 0 }
@@ -294,6 +300,15 @@ private func testGlowFadeDetachedInMiddleAndAttachedAtEdges() {
     expect(pathPointer(shadow?.shadowPath) == initialShadowPath, "listScrolled at edge must not rebuild shadowPath")
     expect(pathPointer(mask?.path) == initialMaskPath, "listScrolled at edge must not rebuild shadowMask.path")
     expect(pathPointer(hairlineMask?.path) == initialHairlinePath, "listScrolled at edge must not rebuild hairlineMask.path")
+
+    // With the space's name over the list the glow goes on behind it, and nothing fades (#2102).
+    host.list.glowRoom = 43
+    host.row.listScrolled()
+    expect(mask?.mask == nil && host.list.spill == 1, "room over the list must take the glow on, not fade it")
+    expect(host.row.debugGlowFade == "top=over 1.00 bottom=none", "expected the glow over the edge, got \(host.row.debugGlowFade)")
+    host.list.glowRoom = 0
+    host.row.listScrolled()
+    expect(mask?.mask === fade && host.list.spill == 0, "with no room the glow must fade at the edge")
 
     // Repeated listScrolled at the same scroll position must short-circuit without mutating glowFade.
     let sentinel: [NSNumber] = [0.123]

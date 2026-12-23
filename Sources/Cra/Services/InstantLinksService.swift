@@ -216,7 +216,7 @@ extension InstantLinksService {
                 if Task.isCancelled { return nil }
                 // Whatever the model throws (a guardrail's false positive, the context window, an unsupported
                 // language, no model), the phrase is searched as it stands. Only the kind is logged.
-                return fallbackPlan(for: phrase, failure: Self.failureKind(error))
+                return fallbackPlan(for: phrase, failure: (LanguageModelFailure(error) ?? .other).rawValue)
             }
         }
         #endif
@@ -228,26 +228,6 @@ extension InstantLinksService {
         CraLog.note("Instant Links: the model failed (\(failure)); searching the phrase as typed")
         lastFellBack = true
         return InstantLinks.plainPlan(for: phrase)
-    }
-
-    private static func failureKind(_ error: Error) -> String {
-        #if canImport(FoundationModels)
-        if #available(macOS 26.0, *), let e = error as? LanguageModelSession.GenerationError {
-            return switch e {
-            case .guardrailViolation: "guardrail"
-            case .exceededContextWindowSize: "context window"
-            case .unsupportedLanguageOrLocale: "language"
-            case .assetsUnavailable: "unavailable"
-            case .rateLimited: "rate limited"
-            case .concurrentRequests: "busy"
-            case .decodingFailure: "decoding"
-            case .unsupportedGuide: "guide"
-            case .refusal: "refusal"
-            @unknown default: "other"
-            }
-        }
-        #endif
-        return "other"
     }
 
     // MARK: The searches
