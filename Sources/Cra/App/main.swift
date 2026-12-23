@@ -31,6 +31,18 @@ if CommandLine.arguments.dropFirst().first == ChromiumFilterLists.origin { Chrom
 // Chromium's DevTools pipe (extension buttons' popups) can only use descriptors 3 and 4: hold them before AppKit
 // or anything else opens a file, and let go just before Chromium starts (#752).
 let pipeDescriptorsAtLaunch = DevToolsPipeDescriptors.reserve()
+// Scenario launch-opens-files: a thread that opens and closes files until Chromium is up, as icons read in the
+// background do (crash-launch-pipe-race).
+if ProcessInfo.processInfo.environment["CRA_TEST_LAUNCH_FILES"] == "1" {
+    Thread.detachNewThread {
+        let end = Date().addingTimeInterval(10)
+        while Date() < end {
+            let fds = (0..<4).map { _ in open("/etc/hosts", O_RDONLY) }
+            usleep(200)
+            for fd in fds where fd >= 0 { close(fd) }
+        }
+    }
+}
 
 // A staged update run once before it is installed, so macOS has checked the new bundle by the
 // time the user starts it (UpdatePrewarm). Nothing else of Cra runs; the exit status says whether
@@ -38,8 +50,8 @@ let pipeDescriptorsAtLaunch = DevToolsPipeDescriptors.reserve()
 if ProcessInfo.processInfo.environment[UpdatePrewarm.environmentKey] == "1" { exit(StagedUpdateFiles.prewarmStatus()) }
 
 switch MCPCommandLine.bridgeLaunch(arguments: CommandLine.arguments) {
-case .connect(let path):
-    MCPConnection.bridge(path: path)
+case .connect(let path, let replOnly):
+    MCPConnection.bridge(path: path, replOnly: replOnly)
 case .usage(let message):
     _ = MCPConnection.write(Data((message + "\n").utf8), to: STDERR_FILENO)
     exit(MCPCommandLine.Exit.usage.rawValue)
@@ -105,7 +117,12 @@ MainActor.assumeIsolated {
         if CredentialImport.hasPending { CredentialImport.applyPending(root: AppPaths.chromiumCache) }
         CredentialImport.repairImportedCookies(profileDir: profile)
         // WebKit's data for a deleted profile goes with its Chromium folder (PageEngines).
-        ProfileCleanup.removed = { name in MainActor.assumeIsolated { WebKitStores.removeProfile(folderName: name) } }
+        ProfileCleanup.removed = { name in
+            MainActor.assumeIsolated {
+                WebKitStores.removeProfile(folderName: name)
+                BoostZoomStore.shared.removeProfile(folderName: name)
+            }
+        }
         ProfileCleanup.run()
         // Agents' empty profiles (tab_open clean=true) from an earlier run: Chromium held them open until it quit.
         ProfileCleanup.remove(MCPCleanProfile.leftovers(in: ProfileCleanup.chromiumFolders))
@@ -138,8 +155,9 @@ MainActor.assumeIsolated {
     CraLog.note("bundle language: \(Bundle.main.preferredLocalizations.first ?? "-")")
     CraLog.note("cra language: \(L10n.language)\(L10n.catalog.rejected.isEmpty ? "" : ", \(L10n.catalog.rejected.count) translations left out")")
     let useChromeStyle = ProcessInfo.processInfo.environment["CRA_CHROME_STYLE"] == "1"
-    // Freed last, right before the pipe is made (as runMessageLoop starts).
-    let freed = DevToolsPipeDescriptors.release()
+    // Given up last, right before the pipe is made (as runMessageLoop starts).
+    let takesHolds = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.takesHeldPipeDescriptors)) && CraEngineRuntime.takesHeldPipeDescriptors()
+    let freed = DevToolsPipeDescriptors.handOver(engineTakesHolds: takesHolds)
     CraLog.note(DevToolsPipeDescriptors.logLine(found: pipeDescriptorsAtLaunch, freed: freed))
     // Cra.app replaced while this Cra started: the new copy opens instead of Chrome stopping on its files.
     ReplacedAtLaunch.check()

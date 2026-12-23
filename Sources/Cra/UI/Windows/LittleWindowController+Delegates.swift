@@ -322,7 +322,7 @@ extension LittleWindowController {
 
     func browser(_ browser: CraBrowser, didChangeTitle title: String) {
         state.title = title
-        window?.title = title.isEmpty ? "Little Window" : title
+        window?.title = title.isEmpty ? L10n.tr("Little Window") : title
     }
 
     func browser(_ browser: CraBrowser, didChangeSoundPlaying playing: Bool) {
@@ -387,6 +387,11 @@ extension LittleWindowController {
             browser.mainDocumentCommitted()
             if browser === self.browser { stripColor.committed() }
             pageStyle.committed(browser, settings: pageStyleSettings)
+            let otherKey = NSApp.keyWindow.map { $0 !== window && !EmbeddedPages.isHost($0) } ?? false
+            if browser === self.browser, heldFocus.waits,
+               heldFocus.committed(stillFocused: true, keysElsewhere: otherKey || commandBar.isOpen || finder.barHasKeys) {
+                browser.setFocused(true)
+            }
         }
         if committed { AppLinkPrompt.pageLoaded(browser) }
         syncAwaitsFirstResponse(browser)

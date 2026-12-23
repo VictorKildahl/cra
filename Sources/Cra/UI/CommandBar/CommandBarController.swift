@@ -229,7 +229,14 @@ extension CommandBarController {
         if let scope {
             switch scope {
             case .site(let site):
-                result = listed(engine.suggestions(for: newQuery, in: site))
+                // The profile's older searches there come in a moment later (#2478).
+                if engine.listsPastSearches {
+                    engine.fetchHistory(for: newQuery, spaceShown: spaceShown) { [weak self] in
+                        guard let self, self.isOpen, self.query == newQuery, self.scope == scope, !self.arrowed else { return }
+                        self.result = self.listed(self.engine.suggestions(for: newQuery, in: site, spaceShown: spaceShown))
+                    }
+                }
+                result = listed(engine.suggestions(for: newQuery, in: site, spaceShown: spaceShown))
             case .tabs:
                 result = listed(engine.suggestions(for: newQuery, inTabsOf: focusedSpaceID ?? store.focusedSpaceID, currentTabID: store.selectedTabID))
             case .actions:
@@ -622,8 +629,8 @@ extension CommandBarController {
         hoverGate.listChanged(pointerAt: NSEvent.mouseLocation)
     }
 
-    /// An open tab's or an archived page's row as this window's bar lists it: in a Little Window, a
-    /// page to load there, listed like a history row (no "Switch to Tab" or "Restore").
+    /// An open tab's or an archived page's row as this window's bar lists it: in a Little Window, and for
+    /// an archived page under ⌘L, a page to load there, listed like a history row (no "Switch to Tab" or "Restore").
     private func inWindow(_ s: Suggestion) -> Suggestion {
         let row: LittleBarRows.Row
         switch s.kind {
@@ -633,7 +640,8 @@ extension CommandBarController {
         }
         var tabsScope = false
         if case .tabs = scope { tabsScope = true }
-        guard LittleBarRows.action(for: row, in: window, tabsScope: tabsScope) == .loadInWindow, let url = s.url, !url.isEmpty else { return s }
+        guard LittleBarRows.action(for: row, in: window, tabsScope: tabsScope, editingAddress: mode == .editURL) == .loadInWindow,
+              let url = s.url, !url.isEmpty else { return s }
         return Suggestion(id: s.id, kind: .history, title: s.title, subtitle: SuggestionEngine.humanURL(url), url: url,
                           faviconKey: s.faviconKey, symbol: s.symbol, trailing: nil, score: s.score, loose: s.loose)
     }

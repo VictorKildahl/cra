@@ -26,6 +26,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var openCommandPanel: NSWindow? { commandBar.isOpen ? _commandPanel : nil }
     var commandHost: CommandBarView! { ensureCommandBarPanel(); return _commandHost }
     let tabSwitcher = TabSwitcher()
+    /// The tabs ⌘W in the switcher is closing, whose pages may still be on their way out: off its cards at once (#2473).
+    var closingFromSwitcher: Set<UUID> = []
     private var _tabSwitcherPanel: TabSwitcherPanel?
     var tabSwitcherPanelIfLoaded: TabSwitcherPanel? { _tabSwitcherPanel }
     var tabSwitcherPanel: TabSwitcherPanel {
@@ -117,6 +119,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var shownFloatingSidebarOutline: Bool?
     var lastSidebarWidth: CGFloat = 0
     var commandBarOpenedAt = Date.distantPast
+    /// What the window shows under the open command bar, as last looked at (closeCommandBarOverAnotherTab).
+    var shownUnderCommandBar: CommandBarClosing.Shown?
     /// The extension whose popup was open as the command bar came up over it, taking its focus (#1654).
     var popupUnderCommandBar: String?
     /// The sidebar address the open bar hangs from (#663), nil while it is the centred bar.
@@ -125,6 +129,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var commandBarOverDeveloperBar = false
     /// The empty split pane the open bar is filling (Add Split View): it closes with the bar when nothing is picked (#1226).
     var commandBarEmptyPane: UUID?
+    /// The Library button over the page while a download lands with the sidebar hidden (#2320).
+    var downloadLanding: DownloadLandingPanel?
     /// The home page (CraCore HomePage), made the first time a card shows it.
     lazy var homePage: HomePageView = makeHomePage()
     /// True once `homePage` has been instantiated, so guards avoid triggering the lazy getter.
@@ -394,6 +400,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return NSView() }
             return PaneToolbarView(paneTabID: id, store: self.store, ui: self.sidebarUI, actions: self.sidebarActions)
         }
+        shell.onSidebarShown = { [weak self] in self?.downloadLanding?.close() }
         shell.onPaneResizeBegan = { [weak self] in self?.pageWindowsFollowLive = true }
         // The divider's 50/50 snap (#1417) ticks like a tab reorder does, with the same setting.
         shell.onDividerSnap = { [weak self] in
@@ -440,6 +447,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             return TabSwitcherKeys.direction(of: press, shortcuts: { app.bindings.action($0)?.shortcuts ?? [] },
                                              typable: KeyboardLayoutCharacters.types)
         }
+        tabSwitcher.closes = { [weak app] event, hold in
+            guard let app, let press = Shortcut.press(event) else { return false }
+            return TabSwitcherKeys.closes(press, hold: hold.rawValue, chords: app.bindings.action("closeTab")?.shortcuts ?? [],
+                                          typable: KeyboardLayoutCharacters.types)
+        }
+        tabSwitcher.onClose = { [weak self] in self?.closeSwitcherCard($0) }
 
         wireActions()
         // Arc's drag of the sidebar's edge (#287, SidebarResize): the edge stays under the pointer,
@@ -449,6 +462,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return }
             sidebarResize = SidebarResize(startWidth: Double(shell.sidebarWidth))
             hiddenByResize = false
+            // Responsive tab titles hold in this window until the drag ends, then each of its rows changes once
+            // (ResponsiveTitleBoard).
+            ResponsiveTitles.shared.resizeBegan(window)
         }
         shell.resizeHandle.onResize = { [weak self] translation, speed in
             guard let self, var resize = sidebarResize else { return }
@@ -491,13 +507,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             hiddenByResize = false
             store.prefs.sidebarWidth = Double(shell.sidebarWidth)
             lastSidebarWidth = shell.sidebarWidth
+            ResponsiveTitles.shared.resizeEnded(window)
         }
         // Arc: a double click on the edge gives the sidebar its default width, 228 pt (#819).
         shell.resizeHandle.onDoubleClick = { [weak self] in
             guard let self, sidebarResize == nil else { return }
             let width = CGFloat(SidebarResize.doubleClickWidth)
+            ResponsiveTitles.shared.resizeBegan(window)
             shell.sidebarWidth = width
             shell.layoutSubtreeIfNeeded()
+            ResponsiveTitles.shared.resizeEnded(window)
             store.prefs.sidebarWidth = Double(width)
             lastSidebarWidth = width
             CraLog.note("sidebar edge double click: \(Int(width)) pt")
@@ -530,13 +549,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // Only an embedded page is cut off by the window; one in its own window would show past it.
         shell.pageBesideLibrary = { [weak self] in
             guard let self, EmbeddedPages.isEnabled, sidebarUI.libraryPage != nil || sidebarUI.libraryReveal != nil else { return nil }
-            let width = CGFloat(store.prefs.sidebarWidth)
+            let width = CGFloat(store.prefs.sidebarWidth), swiping = sidebarUI.libraryReveal != nil
             if let pin = libraryPinStart {
                 let progress = 1 - pin.remaining(at: sidebarUI.libraryReveal ?? pin.reveal)
                 let inset = shell.cardInset
-                return .init(tabSidebar: inset + (width - inset) * progress)
+                return .init(tabSidebar: inset + (width - inset) * progress, swiping: swiping)
             }
-            return .init(tabSidebar: sidebarUI.libraryOpenedFromHidden ? nil : width)
+            return .init(tabSidebar: sidebarUI.libraryOpenedFromHidden ? nil : width, swiping: swiping)
         }
         shell.onAnimatePaneFrames = { [weak self] frames, d, timing in self?.animatePageWindows(to: frames, duration: d, timing: timing) }
         // A Peek keeps to the page area while the sidebar slides in or out under it (#402).
@@ -1773,6 +1792,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let onSpace = window?.isOnActiveSpace == true && !debugOffActiveSpace
         let shown = host?.isVisible == true && anchor?.isHiddenOrHasHiddenAncestor == false
         let byAddress = browsers.takeDownloadOpenedByAddress()
+        if landDownloadOnPage(download.identifier, onSpace: onSpace, thrown: !byAddress) {
+            DownloadHistory.shared.cancelBin(window: windowID)
+            putAwayBin(download.identifier, after: DownloadTuck.after)
+            return
+        }
         // Never at a window on a Space that isn't in front: the flight's panel brought it into view (#1459).
         if let window, let anchor, let host,
            DownloadBin.flies(windowVisible: window.isVisible, onActiveSpace: onSpace, libraryShown: shown, openedByAddress: byAddress) {
@@ -1786,6 +1810,30 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         DownloadHistory.shared.cancelBin(window: windowID)
         putAwayBin(download.identifier, after: DownloadTuck.after)
+    }
+
+    /// With the sidebar hidden, its Library button comes in over the page's corner for the download to land on, as in Arc
+    /// (#2320). False when the sidebar's own button is on screen.
+    private func landDownloadOnPage(_ id: UInt32, onSpace: Bool, thrown: Bool) -> Bool {
+        let target = DownloadLandingButton.target(sidebarOnScreen: shell.sidebarVisible || shell.floatingSidebar,
+                                                  pageFullScreen: shell.contentFullscreen)
+        guard let window, target != .sidebar else { return false }
+        guard target == .page, window.isVisible, onSpace else {
+            CraLog.note("Download \(id) flight: none (sidebar hidden, page full screen=\(shell.contentFullscreen ? 1 : 0) onSpace=\(onSpace ? 1 : 0))")
+            return true
+        }
+        let landing = downloadLanding ?? DownloadLandingPanel(
+            over: window, page: window.convertToScreen(shell.convert(shell.contentContainer.frame, to: nil)),
+            sidebarOnRight: shell.sidebarSide == .right) { [weak self] in
+                self?.downloadLanding?.close()
+                self?.showLibrary(.downloads)
+            }
+        landing.onClose = { [weak self] in self?.downloadLanding = nil }
+        downloadLanding = landing
+        landing.land(after: thrown ? DownloadFlight.launch(over: window, from: NSEvent.mouseLocation, to: landing.badgeCentre,
+                                                           landed: DownloadLandingButton.badge) : DownloadLandingButton.slide)
+        CraLog.note("Download \(id) flight: \(thrown ? "thrown at" : "lands on") the page's Library button")
+        return true
     }
 
     /// The bin leaves 30 s after its download starts, but not while a download runs: its badge is how a

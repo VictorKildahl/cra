@@ -29,7 +29,7 @@ wait 2
 cra://debug?pipCaptions=1
 expect-log pip captions: From the player
 # The player takes its line away: the window does too.
-cra://debug?cdp=Runtime.evaluate&params={"expression":"frames[0].document.querySelector('.vjs-text-track-cue').remove(),'gone'"}
+cra://debug?cdp=Runtime.evaluate&params={"expression":"frames[0].document.querySelector('.caption-visual-line').remove(),'gone'"}
 wait 2
 cra://debug?pipCaptions=1
 expect-log pip captions: none

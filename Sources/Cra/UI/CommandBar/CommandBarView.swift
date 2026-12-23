@@ -181,13 +181,13 @@ final class CommandBarView: NSView {
         keycap.wantsLayer = true
         keycap.layer?.cornerRadius = CommandBarScopeHint.keycapCornerRadius
         keycap.layer?.cornerCurve = .continuous
-        keycapLabel.stringValue = L10n.tr("Tab")
+        keycapLabel.stringValue = CommandBarScopeHint.tabKey
         keycap.addSubview(keycapLabel)
         orLabel.stringValue = CommandBarScopeHint.connector
         spaceKeycap.wantsLayer = true
         spaceKeycap.layer?.cornerRadius = CommandBarScopeHint.keycapCornerRadius
         spaceKeycap.layer?.cornerCurve = .continuous
-        spaceKeycapLabel.stringValue = L10n.tr("Space")
+        spaceKeycapLabel.stringValue = CommandBarScopeHint.spaceKey
         spaceKeycap.addSubview(spaceKeycapLabel)
         list.wantsLayer = true
         list.layer?.masksToBounds = true
@@ -960,10 +960,12 @@ final class CommandBarRowView: NSView {
     private let arrow = NSImageView()
     /// Arc's Delete Suggestion (#779): a 24 pt ✕ tile where the arrow goes, on the row the pointer is on.
     private let deleteTile = CommandBarDeleteTile()
-    /// A space's row: the space in a pill after "Focus on", its icon then its name (CommandBarSpaceRow).
+    /// A space's row: the space in a pill after "Focus on", its icon then its name (CommandBarSpaceRow), and the words a
+    /// language has after the space.
     private let pill = NSView()
     private let spaceIcon = NSImageView()
     private let pillName = NSTextField.sidebarLabel(size: 14, weight: .semibold)
+    private let pillTail = NSTextField.sidebarLabel(size: 14, weight: .semibold)
     /// The bar wears Liquid Glass: the quieter words are a step stronger (CommandBarTones.secondaryText, #2433).
     var onGlass = false
     private var shown: (Suggestion, NSImage?, Bool, NSColor, Space?, Bool, Bool, Bool, Bool)?
@@ -996,7 +998,7 @@ final class CommandBarRowView: NSView {
         pill.layer?.cornerRadius = CommandBarSpaceRow.pillCorner
         pill.layer?.cornerCurve = .continuous
         pillName.lineBreakMode = .byTruncatingTail
-        for v in [iconBox, icon, emoji, label, trailing, arrowBox, arrow, deleteTile, pill, spaceIcon, pillName] as [NSView] { addSubview(v) }
+        for v in [iconBox, icon, emoji, label, trailing, arrowBox, arrow, deleteTile, pill, spaceIcon, pillName, pillTail] as [NSView] { addSubview(v) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -1014,7 +1016,8 @@ final class CommandBarRowView: NSView {
         if spaceIcon.isHidden { glyph = "" }
         else if case .emoji(let emoji) = shown?.4?.icon { glyph = emoji }
         else { glyph = "[icon]" }
-        return "lead=\(label.stringValue) tile=\(tile) pill=\(glyph) \(pillName.stringValue) gap=\(pill.frame.minX - titleEnd) height=\(pill.frame.height)"
+        let tail = pillTail.stringValue.isEmpty ? "" : " tail=\(pillTail.stringValue)"
+        return "lead=\(label.stringValue) tile=\(tile) pill=\(glyph) \(pillName.stringValue) gap=\(pill.frame.minX - titleEnd) height=\(pill.frame.height)\(tail)"
     }
 
     /// cra://debug?commandBarType (#1759): the title's and the trailing words' type, and the tile's arrow.
@@ -1089,8 +1092,11 @@ final class CommandBarRowView: NSView {
             pillName.font = .systemFont(ofSize: size, weight: weight)
             pillName.textColor = ink
             pillName.stringValue = spaceName
+            pillTail.font = pillName.font
+            pillTail.textColor = ink
+            pillTail.stringValue = CommandBarSpaceRow.words.tail
         }
-        let t = NSMutableAttributedString(string: spaceName == nil ? s.title : CommandBarSpaceRow.lead,
+        let t = NSMutableAttributedString(string: spaceName == nil ? s.title : CommandBarSpaceRow.words.lead,
                                           attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: ink])
         let detail = compact ? "" : Self.detail(s)
         t.append(NSAttributedString(string: detail, attributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: secondaryInk]))
@@ -1206,16 +1212,22 @@ final class CommandBarRowView: NSView {
             // Drawn widths, as the trailing label is measured; the labels' own height.
             let iconSize = spaceIcon.image?.size ?? .zero
             let nameSize = CGSize(width: ceil(pillName.attributedStringValue.size().width), height: pillName.intrinsicContentSize.height)
-            frames = CommandBarSpaceRow.frames(titleEnd: x + lead, iconSize: iconSize, nameSize: nameSize, height: h, maxX: right - 8)
+            let tailSize = CGSize(width: pillTail.stringValue.isEmpty ? 0 : ceil(pillTail.attributedStringValue.size().width),
+                                  height: pillTail.intrinsicContentSize.height)
+            frames = CommandBarSpaceRow.frames(titleEnd: x + lead, iconSize: iconSize, nameSize: nameSize, height: h, maxX: right - 8,
+                                               leads: !label.stringValue.isEmpty, tailWidth: tailSize.width)
             if let f = frames {
                 label.frame.size.width = lead + 2 * SidebarText.inset
                 pill.frame = f.pill
                 spaceIcon.frame = f.icon
                 pillName.frame = f.name.insetBy(dx: -SidebarText.inset, dy: 0)
+                pillTail.frame = NSRect(x: f.tailX, y: (h - tailSize.height) / 2, width: tailSize.width, height: tailSize.height)
+                    .insetBy(dx: -SidebarText.inset, dy: 0)
             }
         }
         spaceIcon.isHidden = spaceIcon.image == nil || (shown?.0.pillName != nil && frames == nil)
         for v in [pill, pillName] as [NSView] { v.isHidden = frames == nil }
+        pillTail.isHidden = frames == nil || pillTail.stringValue.isEmpty
     }
 
     override func updateTrackingAreas() {

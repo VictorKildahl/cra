@@ -1,0 +1,17 @@
+# promise: crash-hung-page-dump-rosetta
+# "Exit page" in Chrome's "Page Unresponsive" quit all of Cra: before Chrome ends the page it writes a crash report of the
+# page's process from the browser's own, and Crashpad checked that the process's main program is the last thing macOS
+# lists in it. Under Rosetta (the Intel Cra on an Apple silicon Mac) it is the third.
+# It fails without cra-crash-dump-rosetta.patch only on the Intel app: CRA_APP=build/x86_64/Cra.app. The dialog itself is
+# page-hung.scenario, which takes the screen.
+# Chrome keeps the report in the home folder, whatever the data folder is: this run gets one of its own.
+home
+budget rss=900
+pace 0.5
+cra://open?url=${PAGE}?n=dumped
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?dumpHungPage=1
+expect-log Cra hung page dump: process=found dumps=1$
+# Cra and the page are both still there.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'still '+'here'"}
+expect-log "value":"still here"

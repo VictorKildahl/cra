@@ -46,8 +46,10 @@ public enum LaunchShimmer {
     /// Whether a browser window that comes up plays it. Only as Cra starts: the windows the launch shows, also when a
     /// web app's launch held them back until Cra was opened (#2072), and not a window opened later. Not the window
     /// onboarding shows at the end of a first launch (Arc's first launch has its own welcome), not a window going back
-    /// into full screen (its own move fills the screen), and not with Reduce Motion on.
-    public static func plays(launching: Bool, onboarding: Bool, enteringFullScreen: Bool, reduceMotion: Bool) -> Bool {
-        launching && !onboarding && !enteringFullScreen && !reduceMotion
+    /// into full screen (its own move fills the screen), not with Reduce Motion on, and not with Settings ▸ System ▸
+    /// Environment ▸ "Show launch animation" off (#2347).
+    public static func plays(launching: Bool, onboarding: Bool, enteringFullScreen: Bool, reduceMotion: Bool,
+                             showLaunchAnimation: Bool) -> Bool {
+        launching && showLaunchAnimation && !onboarding && !enteringFullScreen && !reduceMotion
     }
 }

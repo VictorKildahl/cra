@@ -440,10 +440,11 @@ struct MediaOptInCard: View {
 }
 
 /// Arc's menu on a media pick (the tile's right-click, the preview's ⋯): Copy Image, Send via
-/// iMessage, AirDrop, Show in Finder, Hide from Cra (CraCore MediaLibrary.Action).
+/// iMessage, AirDrop, Show in Finder, Hide from Cra (CraCore MediaLibrary.Action). `hide` replaces hiding it from Media.
 @MainActor
 enum MediaMenu {
-    static func make(for file: MediaLibrary.File, store: SidebarStore, done: @escaping (MediaLibrary.Action) -> Void = { _ in }) -> NSMenu {
+    static func make(for file: MediaLibrary.File, store: SidebarStore, hide: ((MediaLibrary.File) -> Void)? = nil,
+                     done: @escaping (MediaLibrary.Action) -> Void = { _ in }) -> NSMenu {
         let url = URL(fileURLWithPath: file.path)
         let video = MediaLibrary.isVideo(file.path)
         let m = NSMenu()
@@ -458,7 +459,7 @@ enum MediaMenu {
                 case .airDrop: NSSharingService(named: .sendViaAirDrop)?.perform(withItems: [url])
                 case .showInFinder: NSWorkspace.shared.activateFileViewerSelecting([url])
                 case .hide:
-                    if !store.settings.mediaHidden.contains(file.path) { store.settings.mediaHidden.append(file.path) }
+                    if let hide { hide(file) } else if !store.settings.mediaHidden.contains(file.path) { store.settings.mediaHidden.append(file.path) }
                 }
                 done(action)
             }

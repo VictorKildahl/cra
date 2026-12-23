@@ -211,5 +211,389 @@
 			<string>%lld Uzantıyı İçe Aktar</string>
 		</dict>
 	</dict>
+	<key>New Header with %lld Items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Öğeyle Yeni Başlık</string>
+			<key>other</key>
+			<string>%lld Öğeyle Yeni Başlık</string>
+		</dict>
+	</dict>
+	<key>rules</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>kural</string>
+			<key>other</key>
+			<string>kural</string>
+		</dict>
+	</dict>
+	<key>favorites</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>favori</string>
+			<key>other</key>
+			<string>favori</string>
+		</dict>
+	</dict>
+	<key>tabs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>sekme</string>
+			<key>other</key>
+			<string>sekme</string>
+		</dict>
+	</dict>
+	<key>%lld lists</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld liste</string>
+			<key>other</key>
+			<string>%lld liste</string>
+		</dict>
+	</dict>
+	<key>Share %lld Items…</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Öğeyi Paylaş…</string>
+			<key>other</key>
+			<string>%lld Öğeyi Paylaş…</string>
+		</dict>
+	</dict>
+	<key>New Group with %lld Items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Öğeyle Yeni Grup</string>
+			<key>other</key>
+			<string>%lld Öğeyle Yeni Grup</string>
+		</dict>
+	</dict>
+	<key>New Group with %lld Tabs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Sekmeyle Yeni Grup</string>
+			<key>other</key>
+			<string>%lld Sekmeyle Yeni Grup</string>
+		</dict>
+	</dict>
+	<key>New Folder with %lld Items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Öğeyle Yeni Klasör</string>
+			<key>other</key>
+			<string>%lld Öğeyle Yeni Klasör</string>
+		</dict>
+	</dict>
+	<key>%lld tabs haven’t been touched in a while</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld sekmeye bir süredir dokunulmadı</string>
+			<key>other</key>
+			<string>%lld sekmeye bir süredir dokunulmadı</string>
+		</dict>
+	</dict>
+	<key>It opens as a new Easel in this space, with %lld items. Changes you make stay on this Mac.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Bu alanda %lld öğeli yeni bir tuval olarak açılır. Yaptığınız değişiklikler bu Mac’te kalır.</string>
+			<key>other</key>
+			<string>Bu alanda %lld öğeli yeni bir tuval olarak açılır. Yaptığınız değişiklikler bu Mac’te kalır.</string>
+		</dict>
+	</dict>
+	<key>Send the %lld crash reports to help fix it? It shows what Cra was doing when it crashed. It never holds the sites you visit, and nothing that identifies you or this Mac.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Sorunun giderilmesine yardımcı olmak için çökme raporu gönderilsin mi? Cra’nın çöktüğü sırada ne yaptığını gösterir. Ziyaret ettiğiniz siteler ve sizi ya da bu Mac’i tanımlayan hiçbir bilgi yer almaz.</string>
+			<key>other</key>
+			<string>Sorunun giderilmesine yardımcı olmak için %lld çökme raporu gönderilsin mi? Cra’nın çöktüğü sırada ne yaptığını gösterir. Ziyaret ettiğiniz siteler ve sizi ya da bu Mac’i tanımlayan hiçbir bilgi yer almaz.</string>
+		</dict>
+	</dict>
+	<key>Cra froze %lld times for a second or more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Cra %lld kez bir saniye veya daha uzun süre dondu</string>
+			<key>other</key>
+			<string>Cra %lld kez bir saniye veya daha uzun süre dondu</string>
+		</dict>
+	</dict>
+	<key>%lld pauses of a quarter second or more since launch.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Açılıştan beri çeyrek saniye veya daha uzun %lld duraklama.</string>
+			<key>other</key>
+			<string>Açılıştan beri çeyrek saniye veya daha uzun %lld duraklama.</string>
+		</dict>
+	</dict>
+	<key>%lld long passes in menus, drags, alerts or start-up</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Menü, sürükleme, uyarı veya açılışta %lld uzun tur</string>
+			<key>other</key>
+			<string>Menü, sürükleme, uyarı veya açılışta %lld uzun tur</string>
+		</dict>
+	</dict>
+	<key>%lld pages stopped (“Aw, Snap!”)</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld sayfa durdu (“Aw, Snap!”)</string>
+			<key>other</key>
+			<string>%lld sayfa durdu (“Aw, Snap!”)</string>
+		</dict>
+	</dict>
+	<key>Cra put %lld tabs to sleep that used too much memory</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Cra, çok fazla bellek kullanan %lld sekmeyi uyuttu</string>
+			<key>other</key>
+			<string>Cra, çok fazla bellek kullanan %lld sekmeyi uyuttu</string>
+		</dict>
+	</dict>
+	<key>%lld pages stopped responding</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld sayfa yanıt vermeyi bıraktı</string>
+			<key>other</key>
+			<string>%lld sayfa yanıt vermeyi bıraktı</string>
+		</dict>
+	</dict>
+	<key>Tab sleeping has %lld tabs asleep.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Sekme uyutma şu anda %lld sekmeyi uykuda tutuyor.</string>
+			<key>other</key>
+			<string>Sekme uyutma şu anda %lld sekmeyi uykuda tutuyor.</string>
+		</dict>
+	</dict>
+	<key>Cra just blocked %lld trackers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Cra az önce %lld izleyici engelledi</string>
+			<key>other</key>
+			<string>Cra az önce %lld izleyici engelledi</string>
+		</dict>
+	</dict>
+	<key>Cra scrubbed %lld trackers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Cra %lld izleyiciyi temizledi</string>
+			<key>other</key>
+			<string>Cra %lld izleyiciyi temizledi</string>
+		</dict>
+	</dict>
+	<key>%lld rings</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld halka</string>
+			<key>other</key>
+			<string>%lld halka</string>
+		</dict>
+	</dict>
+	<key>Reading %lld web pages</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld web sayfası okunuyor</string>
+			<key>other</key>
+			<string>%lld web sayfası okunuyor</string>
+		</dict>
+	</dict>
+	<key>Read %lld web pages</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld web sayfası okundu</string>
+			<key>other</key>
+			<string>%lld web sayfası okundu</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

@@ -26,6 +26,7 @@ enum SiteIconLoaderTests {
         ("cache-settles", readingMoreKeysThanCapacitySettlesWithoutThrash),
         ("cache-bytes", byteBudgetAndPressureTrimBoundMemory),
         ("cache-downsample", downsamplingCapsRegularAndPreservesCustomIcons),
+        ("prune-disk", pruneDiskRemovesStaleUnreferencedIconsAndKeepsReferenced),
         ("cache-targeted-notify", targetedFaviconNotificationsMatchPinnedFolderAndPeekRows),
         ("cache-pixel-analysis", glyphToneMainColorAndSelectionColorsMatchExpectedPixels),
     ]
@@ -372,6 +373,57 @@ enum SiteIconLoaderTests {
         withObservationTracking { _ = cache.images } onChange: { removeChanges.add(1) }
         cache.removeCustomIcon(customKey)
         expect(removeChanges.count == 1 && cache.storedImage(customKey) == nil, "removeCustomIcon notifies once and removes file")
+    }
+
+    @MainActor private static func pruneDiskRemovesStaleUnreferencedIconsAndKeepsReferenced() async {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("cra-favicon-prune-\(UUID().uuidString)", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        let now = Date()
+        let sample = png(blue, side: 16)!
+        func writeIcon(_ key: String, ageDays: Double) -> URL {
+            let url = dir.appendingPathComponent(FaviconCache.fileName(key))
+            try? sample.write(to: url)
+            try? fm.setAttributes([.modificationDate: now.addingTimeInterval(-ageDays * 24 * 3600)], ofItemAtPath: url.path)
+            return url
+        }
+
+        let keepHost = writeIcon("keep.example", ageDays: 90)
+        let keepCustom = writeIcon("custom-pinned", ageDays: 90)
+        let keepHistorySection = writeIcon("docs.daily.example/spreadsheets", ageDays: 90)
+        let keepHistoryHost = writeIcon("docs.daily.example", ageDays: 90)
+        let expiredOrphan = writeIcon("expired-orphan.example", ageDays: 45)
+        let lostCustom = writeIcon("custom-3f2a", ageDays: 90)
+        let recent0 = writeIcon("recent-0.example", ageDays: 4)
+        let recent1 = writeIcon("recent-1.example", ageDays: 3)
+        let recent2 = writeIcon("recent-2.example", ageDays: 2)
+        let recent3 = writeIcon("recent-3.example", ageDays: 1)
+        let nonPNG = dir.appendingPathComponent("notes.txt")
+        try? Data("keep".utf8).write(to: nonPNG)
+        try? fm.setAttributes([.modificationDate: now.addingTimeInterval(-90 * 24 * 3600)], ofItemAtPath: nonPNG.path)
+
+        let keptKeys: Set<String> = [
+            "keep.example",
+            "custom-pinned",
+            "docs.daily.example/spreadsheets",
+            "docs.daily.example",
+        ]
+        FaviconCache.pruneDisk(keepingKeys: keptKeys, maxUnreferenced: 2, maxAge: 30 * 24 * 3600, now: now, folder: dir)
+        FaviconCache.waitForWrites()
+
+        expect(fm.fileExists(atPath: keepHost.path), "referenced host favicon survives pruning")
+        expect(fm.fileExists(atPath: keepCustom.path), "referenced custom icon survives pruning")
+        expect(fm.fileExists(atPath: keepHistorySection.path) && fm.fileExists(atPath: keepHistoryHost.path),
+               "history-referenced favicons survive pruning")
+        expect(fm.fileExists(atPath: lostCustom.path), "a picture someone chose stays, also when nothing shows it")
+        expect(fm.fileExists(atPath: nonPNG.path), "non-png files are left untouched")
+        expect(!fm.fileExists(atPath: expiredOrphan.path), "unreferenced icon older than maxAge is pruned")
+        expect(!fm.fileExists(atPath: recent0.path) && !fm.fileExists(atPath: recent1.path),
+               "oldest unreferenced icons above maxUnreferenced cap are pruned")
+        expect(fm.fileExists(atPath: recent2.path) && fm.fileExists(atPath: recent3.path),
+               "newest unreferenced icons within maxUnreferenced cap survive")
     }
 
     @MainActor private static func targetedFaviconNotificationsMatchPinnedFolderAndPeekRows() async {

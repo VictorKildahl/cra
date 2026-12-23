@@ -1,0 +1,44 @@
+# promise: #2320
+# A playing video its page made with disablePictureInPicture floats as its tab is left, as in Arc (GitHub #2320, item 31),
+# and plays on in the page when the tab is shown again, with the page's flag back as it was. A paused one stays in its
+# page. Chromium refuses a request for such a video, so Cra takes the flag off for its own.
+# No & in a script: it ends the cra:// query.
+requires alone Picture in Picture windows beside another Cra's (pip-auto-every-switch)
+budget rss=900 stalls50=40
+pace 0.5
+
+cra://open?url=file://${FIXTURES}/Pages/video.html?n=film
+expect-log loaded file:
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>(window.went=0,window.came=0,v.addEventListener('enterpictureinpicture',()=>went++),v.addEventListener('leavepictureinpicture',()=>came++),v.disablePictureInPicture=true,v.muted=false,v.volume=1,'opted-out:'+v.disablePictureInPicture))(document.getElementById('v'))","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"opted-out:true"
+# The unmute's own activation runs out after five seconds.
+wait 6
+cra://open?url=${PAGE}?n=away
+expect-log enters Picture in Picture
+wait 2
+cra://debug?selectTab=n=film
+expect-log leaves Picture in Picture
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>['home1',went,came,document.pictureInPictureElement?'pip':'page',v.paused?'paused':'playing',v.disablePictureInPicture].join())(document.getElementById('v'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"home1,1,1,page,playing,true"
+
+# A second time: the flag that came back doesn't stop the next one.
+cra://debug?selectTab=n=away
+wait 3
+cra://debug?selectTab=n=film
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>['home2',went,came,document.pictureInPictureElement?'pip':'page',v.paused?'paused':'playing',v.disablePictureInPicture].join())(document.getElementById('v'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"home2,2,2,page,playing,true"
+
+# Paused, it stays in its page.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>(v.pause(),'now:'+(v.paused?'paused':'playing')))(document.getElementById('v'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"now:paused"
+wait 1
+cra://debug?selectTab=n=away
+wait 3
+cra://debug?selectTab=n=film
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>['home3',went,came,document.pictureInPictureElement?'pip':'page',v.paused?'paused':'playing',v.disablePictureInPicture].join())(document.getElementById('v'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"home3,2,2,page,paused,true"
+reject-log refuses Picture in Picture

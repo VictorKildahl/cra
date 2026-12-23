@@ -10,6 +10,13 @@ import Testing
         #expect(PictureInPictureCaptions.text(" \n ") == "")
     }
 
+    @Test func aShowingTrackWinsOverThePlayersOwnText() {
+        #expect(PictureInPictureCaptions.line(from: #"["From the track","From the player"]"#) == "From the track")
+        #expect(PictureInPictureCaptions.line(from: #"[" \n ","From the player"]"#) == "From the player")
+        #expect(PictureInPictureCaptions.line(from: #"["",""]"#) == "")
+        #expect(PictureInPictureCaptions.line(from: "") == "")
+    }
+
     @Test func theLinesGrowWithTheWindowAndClearTheScrubber() {
         #expect(PictureInPictureCaptions.fontSize(width: 200) == 11)
         #expect(PictureInPictureCaptions.fontSize(width: 500) == 21)

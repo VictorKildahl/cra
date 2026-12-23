@@ -150,7 +150,7 @@ final class SidebarView: NSView {
     /// Whether the space pages' mask is still catching up with the column's size, which shows the next space's
     /// column past the column's edge (PagerMask, #679), for cra.log.
     var pagesMaskTrails: Bool { PagerMask.trails(trayMask) }
-    private let bannerHost = UpdateBannerView()
+    private let bannerHost: UpdateBannerView
     /// The update banner's ✕ (cra://debug?updateNotice=hover|close, #2002).
     func debugUpdateBannerClose(press: Bool) -> String { bannerHost.debugClose(press: press) }
     var debugUpdateBannerMotion: String { bannerHost.debugMotion }
@@ -242,7 +242,10 @@ final class SidebarView: NSView {
         trayHost = DownloadsTrayView(ui: ui)
         player = NowPlayingTrayView(store: store, ui: ui, favicons: favicons)
         dock = SpaceDockView(store: store, ui: ui, actions: actions)
+        bannerHost = UpdateBannerView(sidebar: .init(store: store, ui: ui, favicons: favicons))
         super.init(frame: .zero)
+        // The banner's card can follow this window's Space (the card for old tabs): the sidebar makes room as it changes.
+        bannerHost.onChange = { [weak self] in self?.needsLayout = true }
         wantsLayer = true
         // Both views must participate in the Space layer's recession, instead of AppKit
         // flattening the header into the parent while transforming only the pager.
@@ -357,7 +360,6 @@ final class SidebarView: NSView {
     }
 
     private func observe() {
-        var bannerHeight: CGFloat = 0
         let (space, library, trayOpen, recentCount, controlOpacity) = withObservationTracking {
             let space = store.focusedSpace(window: ui.windowID)
             // Settings ▸ Tabs ▸ Sidebar follows the page: the front page's colour (PageTint).
@@ -368,7 +370,6 @@ final class SidebarView: NSView {
             _ = SidebarGlassSetting.shared.isOn
             _ = ReduceTransparency.shared.isOn
             _ = ui.windowActive
-            bannerHeight = UpdateBannerView.preferredHeight
             return (space, ui.libraryPage, ui.downloadsListOpen, DownloadHistory.shared.recent(incognito: ui.isIncognito).count,
                     SidebarControlGlass.isClear(in: store.settings) ? CGFloat(ClearGlass.controlStrength)
                         : SidebarControlGlass.opacity(in: store.settings))
@@ -426,7 +427,6 @@ final class SidebarView: NSView {
             creationHost?.palette = palette
             newSpacePlus.ink = colors.textPrimary
         }
-        self.bannerHeight = bannerHeight
         updateTrayMask(open: trayOpen, rows: recentCount)
         showLibrary(library)
         needsLayout = true
@@ -531,6 +531,7 @@ final class SidebarView: NSView {
         }
     }
 
+    /// The banner's room, as the last layout measured it for the column's width.
     private var bannerHeight: CGFloat = 0
 
     /// DownloadsTrayMask: the tab list is hidden from 3 pt above the downloads list's first row
@@ -581,6 +582,15 @@ final class SidebarView: NSView {
         }
         CATransaction.commit()
     }
+
+    /// For `cra://debug?oldTabsCard`: the card for old tabs this sidebar shows (UpdateBannerView.debugOldTabsCard).
+    var debugOldTabsCard: String { bannerHost.debugOldTabsCard }
+
+    /// For `cra://debug?oldTabsCardIcons`: that card's icons against what the tab rows draw (UpdateBannerView).
+    var debugOldTabsCardIcons: String { bannerHost.debugOldTabsCardIcons }
+
+    /// For `cra://debug?oldTabsCardPress`: a button of that card, pressed as a click does.
+    func debugPressOldTabsCard(_ button: String) -> Bool { bannerHost.debugPressOldTabsCard(button) }
 
     /// For `cra://debug?downloadsTray` (#1747): where the list ends against the dock, and whether the
     /// player and the banner show.
@@ -857,6 +867,7 @@ final class SidebarView: NSView {
         // Arc's list viewport ends 50 pt above the window bottom; the dock sits centred in that band.
         let dockH: CGFloat = 36
         dock.frame = NSRect(x: 8, y: b.height - 6 - dockH, width: b.width - 16, height: dockH)
+        bannerHeight = bannerHost.preferredHeight(width: b.width)
         let bannerTop = b.height - 6 - dockH - 8 - bannerHeight
         bannerHost.frame = NSRect(x: 0, y: bannerTop, width: b.width, height: bannerHeight)
         // The player rests where the list ends and takes that room from it; opened, it grows over the list.
@@ -1424,8 +1435,10 @@ final class SidebarTopBarView: NSView {
     }
 
     // A double click on the empty strip does the title bar's double-click action; a drag moves
-    // the window (from the floating sidebar too, without tearing its panel off).
+    // the window (from the floating sidebar too, without tearing its panel off), an inactive
+    // window's too, as a title bar's press does.
     override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     private var press = WindowDragGesture(source: "sidebar top")
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2, convert(event.locationInWindow, from: nil).y < CraMetrics.titleAreaHeight {
@@ -3297,7 +3310,8 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         targeted = true
         if !selected {
             let id = spaceID
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            // Arc's wait, not half a second (SpaceDock.dragSwitchDelay, #2320 item 24).
+            DispatchQueue.main.asyncAfter(deadline: .now() + SpaceDock.dragSwitchDelay) { [weak self] in
                 guard let self, self.targeted else { return }
                 self.store.focusSpace(id, window: self.ui.windowID)
             }

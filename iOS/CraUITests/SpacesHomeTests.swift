@@ -12,6 +12,22 @@ final class SpacesHomeTests: BrowserTestCase {
         noThanks.tap()
     }
 
+    /// The share prompt's title and the line under it keep inside the screen in Chinese, which has no place to break them
+    /// as English does: the line ran off both edges (#240).
+    func testTheSharePromptKeepsItsTextOnScreenInChinese() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraOpenTo", "spaces", "-CraSyncDir", "demo",
+                "-AppleLanguages", "(zh-Hans-CN)", "-AppleLocale", "zh_CN"])
+        XCTAssertTrue(app.buttons["share-prompt-no-thanks"].waitForExistence(timeout: 8), "the Spaces sheet came up")
+        XCTAssertNotEqual(app.buttons["share-prompt-no-thanks"].label, "No, thanks", "Cra is in Chinese")
+        let screen = app.windows.firstMatch.frame
+        for id in ["share-prompt-title", "share-prompt-body"] {
+            let text = app.descendants(matching: .any)[id].firstMatch
+            XCTAssertTrue(text.exists, id)
+            XCTAssertGreaterThanOrEqual(text.frame.minX, screen.minX, id)
+            XCTAssertLessThanOrEqual(text.frame.maxX, screen.maxX, id)
+        }
+    }
+
     private func openSpacesFromTheTabRow() {
         app.buttons["bar-tabs"].tap()
         XCTAssertTrue(app.buttons["bar-spaces"].waitForExistence(timeout: 5))

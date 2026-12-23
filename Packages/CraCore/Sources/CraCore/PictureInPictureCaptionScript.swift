@@ -3,6 +3,10 @@ public enum PictureInPictureCaptionScript {
     /// Runs in every frame's isolated world. The frame whose video is in Picture in Picture reads its subtitles as they
     /// change and tells the top frame; `__craCaptions.next(last)` there answers once they differ from `last`, so
     /// nothing polls. `channel` is PageScript's per-launch name.
+    /// Players that lay their own text over the video, one element per line or block, none inside another: only ones
+    /// tried on the real site. YouTube and Prime Video.
+    static let players = [".ytp-caption-window-container .caption-visual-line", ".atvwebplayersdk-captions-text"]
+
     public static func source(channel: String) -> String {
         """
         (() => {
@@ -16,15 +20,10 @@ public enum PictureInPictureCaptionScript {
             for (const answer of waiting.splice(0)) answer(JSON.stringify(current));
           };
           if (isTop) {
-            addEventListener('message', e => { if (e.data?.channel === channel && typeof e.data.text === 'string') publish(e.data.text.slice(0, 1000)); });
+            addEventListener('message', e => { if (e.data?.channel === channel && typeof e.data.text === 'string') publish(e.data.text.slice(0, 5000)); });
             api.next = last => new Promise(answer => { if (current !== last) answer(JSON.stringify(current)); else waiting.push(answer); });
           }
-          // Players that lay their own text over the video, one element per line or block, none inside another.
-          const players = [
-            '.ytp-caption-window-container .caption-visual-line', '.player-timedtext-text-container', '.atvwebplayersdk-captions-text',
-            '.dss-subtitle-renderer-cue', '.jw-text-track-cue', '.vjs-text-track-cue', '.shaka-text-container', '.plyr__caption',
-            '.bmpui-ui-subtitle-label', '.vp-captions', '[data-a-target="player-captions"]',
-          ].join(',');
+          const players = '\(players.joined(separator: ","))';
           let video, container, observer, sent = '';
           const send = text => {
             if (text === sent) return;
@@ -45,7 +44,7 @@ public enum PictureInPictureCaptionScript {
             }
             return '';
           };
-          const read = () => { if (video) send((fromTracks() || fromPage()).slice(0, 1000)); };
+          const read = () => { if (video) send(JSON.stringify([fromTracks().slice(0, 1000), fromPage().slice(0, 1000)])); };
           const watch = node => {
             if (node === container) return;
             observer?.disconnect();

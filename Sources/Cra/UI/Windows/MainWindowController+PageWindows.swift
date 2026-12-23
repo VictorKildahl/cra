@@ -892,6 +892,20 @@ extension MainWindowController {
         return "row title \(label): '\(m.title)' away=\(m.navigatedAway ? 1 : 0)"
     }
 
+    /// `cra://debug?responsiveTitleRow=<label>&row=<text in its tab's address>|hovered`: "responsive title row <label>:
+    /// hovered=0|1 controls=<n> width=<pt> shown='…'", one tab row's responsive title (TabRowView), or "no row at
+    /// <text>". `row=hovered` is the row the pointer is on, whichever it is. The width is the resting one the model was
+    /// asked for, which follows the row's bounds under the pointer as well.
+    func responsiveTitleRowReadout(_ label: String, row part: String) -> String {
+        window?.contentView?.layoutSubtreeIfNeeded()
+        let rows = (window?.contentView.map { Self.views(TabRowView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }
+        let found = part == "hovered"
+            ? rows.first { $0.isHovered }
+            : rows.first { $0.model.map { store.item($0.id)?.tab?.url.contains(part) == true } ?? false }
+        guard let row = found else { return "responsive title row \(label): no row at \(part)" }
+        return "responsive title row \(label): \(row.responsiveTitleReadout)"
+    }
+
     /// `cra://debug?fadedRows=<label>`: each shown tab row by its tab's address, with 1 where its icon and title are drawn
     /// faded ("Fade pinned tabs that aren’t loaded", "Fade Today tabs that aren’t loaded", UnloadedTabFade), sorted.
     func fadedRowsReadout(_ label: String) -> String {
@@ -1265,6 +1279,11 @@ extension MainWindowController {
         if escapeLeavesWindowFullscreen(event, origin: .pageLeftIt, from: "the page left it") { return true }
         return app.handleUnhandledKey(event)
     }
+    func browserManagerKeysAreElsewhere(than tabID: UUID) -> Bool {
+        let keys = sidePanelFocusContext
+        return commandBar.isOpen || keys.otherWindowIsKey || keys.ownFieldHasKeys || keys.findBarHasKeys || keys.peekHasKeys
+    }
+
     /// A page took the keyboard focus. Split view: clicking into another pane focuses it (Arc: focusedContentID follows
     /// the click); its toolbar gets the options button and shortcuts act on it. Not while the ⌘T bar is open (#923):
     /// see PageFocusSelection. A hidden page asking for focus: the Picture in Picture window's "back to tab" button.

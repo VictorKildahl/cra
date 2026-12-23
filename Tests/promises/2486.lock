@@ -1,0 +1,5 @@
+#2486  Packages/CraCore/Tests/CraCoreTests/PerfPageTextTests.swift::aTabPutToSleepForItsMemoryIsNotAFailedLoad  e906cbddae88
+#2486  Packages/CraCore/Tests/CraCoreTests/PerfPageTextTests.swift::eventsAndStatesAreShownInCrasLanguage  ff9da7a47da6
+#2486  Packages/CraCore/Tests/CraCoreTests/PerfPageTextTests.swift::eventsReadAsBeforeInEnglish  f8778ca43500
+#2486  Packages/CraCore/Tests/CraCoreTests/PerfPageTextTests.swift::everyFindingIsShownInCrasLanguage  c12d727c271d
+#2486  Packages/CraCore/Tests/CraCoreTests/PerfPageTextTests.swift::theExportAndCopySummaryStayEnglish  ab0adbe307a5

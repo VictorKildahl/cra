@@ -234,6 +234,28 @@ struct SidebarModelTests {
         #expect(!settings.isDeveloperMode(url: "http://localhost/"))
     }
 
+    /// #2320 item 32: Arc's Site Control Center has no Automatic Picture-In-Picture row on an http page. A site with a
+    /// choice of its own keeps it there, or a site blocked over https could not be allowed again over http.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func automaticPictureInPictureRowIsForSecurePages() {
+        var settings = AppSettings()
+        #expect(settings.showsAutoPictureInPicture(url: "https://www.youtube.com/watch?v=1"))
+        #expect(settings.showsAutoPictureInPicture(url: "HTTPS://example.com/"))
+        #expect(!settings.showsAutoPictureInPicture(url: "http://127.0.0.1:48174/Film"), "Arc has no row on http, loopback too")
+        #expect(!settings.showsAutoPictureInPicture(url: "http://media.home/"))
+        #expect(!settings.showsAutoPictureInPicture(url: "cra://history"))
+        #expect(!settings.showsAutoPictureInPicture(url: ""))
+
+        settings.toggleAutoPictureInPicture(url: "http://media.home/")
+        #expect(settings.showsAutoPictureInPicture(url: "http://media.home/film"), "blocked: the row is what allows it again")
+        #expect(!settings.showsAutoPictureInPicture(url: "http://other.home/"))
+        settings.toggleAutoPictureInPicture(url: "http://media.home/")
+        #expect(!settings.showsAutoPictureInPicture(url: "http://media.home/"), "back to the setting for every site")
+
+        // The row's place only: whether leaving a video opens Picture in Picture on an http page is as before.
+        #expect(settings.allowsAutoPictureInPicture(url: "http://media.home/"))
+    }
+
     /// #326 (CallMeAl3x): the Site Control Center's Automatic Picture-In-Picture switch is per site
     /// in Arc. Turning it off on music.youtube.com left youtube.com, every other site and Settings ▸
     /// Tabs' "Enable Picture in Picture when you leave a video tab" (the default) as they were.

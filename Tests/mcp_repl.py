@@ -11,6 +11,7 @@ Usage:
 """
 
 import argparse
+import base64
 import http.server
 import json
 import os
@@ -231,6 +232,33 @@ def make_handler(station: StationState):
 
             if parsed.path == "/repl-page2":
                 self._send(200, "<!doctype html><meta charset='utf-8'><title>REPL Page 2</title><h1>Page Two</h1>")
+                return
+
+            if parsed.path == "/repl-noise":
+                # Deterministic high-entropy canvas so each PNG is ~350-460 KB base64:
+                # safely below the 750 KB single-image cap, while 3-4 PNGs exceed the 1 MiB MCP envelope.
+                html = """<!doctype html><meta charset='utf-8'><title>REPL Noise Fixture</title>
+<style>body{margin:0;background:#fff}</style>
+<canvas id='noise' width='360' height='240'></canvas>
+<div id='noise-ready'>INIT</div>
+<script>
+const c = document.getElementById('noise');
+const ctx = c.getContext('2d');
+const img = ctx.createImageData(360, 240);
+let s = 0x12345678;
+for (let i = 0; i < img.data.length; i += 4) {
+  s ^= (s << 13); s >>>= 0;
+  s ^= (s >>> 17); s >>>= 0;
+  s ^= (s << 5); s >>>= 0;
+  img.data[i] = s & 255;
+  img.data[i + 1] = (s >>> 8) & 255;
+  img.data[i + 2] = (s >>> 16) & 255;
+  img.data[i + 3] = 255;
+}
+ctx.putImageData(img, 0, 0);
+document.getElementById('noise-ready').textContent = 'READY';
+</script>"""
+                self._send(200, html)
                 return
 
             if parsed.path == "/slow-page":
@@ -639,7 +667,7 @@ def run_regressions(cra: CraInstance, base_url: str, station: StationState):
         checks.append(name)
         print(f"PASS {name}", flush=True)
 
-    # 1. Standard handshake includes browser_repl when enabled
+    # 1. Standard handshake vs Compact handshake (cra.replOnly: {})
     client = cra.connect(name="repl-main")
     std_list_resp, std_wire_bytes = client.call_raw("tools/list")
     std_tools = std_list_resp["result"]["tools"]
@@ -649,6 +677,21 @@ def run_regressions(cra: CraInstance, base_url: str, station: StationState):
         len(std_tools) == 41 and "browser_repl" in std_names,
         {"count": len(std_tools), "wire_bytes": std_wire_bytes},
     )
+
+    compact_client = cra.connect(name="repl-compact", experimental={"cra.replOnly": {}})
+    compact_exp = compact_client.init_response["result"].get("capabilities", {}).get("experimental", {})
+    compact_list_resp, compact_wire_bytes = compact_client.call_raw("tools/list")
+    compact_tools = compact_list_resp["result"]["tools"]
+    compact_names = [t["name"] for t in compact_tools]
+    check(
+        "compact handshake negotiates cra.replOnly and advertises only browser_repl",
+        isinstance(compact_exp.get("cra.replOnly"), dict)
+        and compact_names == ["browser_repl"]
+        and compact_wire_bytes < std_wire_bytes // 10,
+        {"exp": compact_exp, "names": compact_names, "compact_bytes": compact_wire_bytes, "std_bytes": std_wire_bytes},
+    )
+    compact_tabs = tool_json(compact_client.tool("tabs_list"))
+    check("compact mode still allows direct tools/call for other enabled tools", isinstance(compact_tabs, list))
 
     # 2. Verify -mcpAllowsRepl YES launch override does NOT persist to mcp.json when another setting changes
     cra.command("cra://debug?mcpScripts=off")
@@ -1048,6 +1091,306 @@ def run_regressions(cra: CraInstance, base_url: str, station: StationState):
         {"rc": cli_plain.returncode, "stdout": cli_plain.stdout, "stderr": cli_plain.stderr},
     )
 
+    # 11. browser_repl screenshot handles, implicit image attachment, caps, omission, and CLI --json extraction
+    def image_blocks(response):
+        return [c for c in response.get("result", {}).get("content", []) if c.get("type") == "image"]
+
+    def is_valid_image_bytes(raw: bytes, mime_type: str) -> bool:
+        if mime_type == "image/jpeg":
+            return raw.startswith(b"\xff\xd8\xff")
+        if mime_type == "image/png":
+            return raw.startswith(b"\x89PNG\r\n\x1a\n")
+        return False
+
+    shot_tab = tool_json(client.tool("tab_open", {"url": base_url + "/repl-home", "windowless": True}))["tabId"]
+    noise_tab = tool_json(client.tool("tab_open", {
+        "url": base_url + "/repl-noise",
+        "windowless": True,
+        "width": 640,
+        "height": 480,
+        "deviceScaleFactor": 1,
+    }))["tabId"]
+    cli_tab = tool_json(client.tool("tab_open", {"url": base_url + "/repl-home", "windowless": False, "select": False}))["tabId"]
+    try:
+        tool_json(client.tool("page_wait", {"tabId": shot_tab, "selector": "#intro"}))
+        tool_json(client.tool("page_wait", {"tabId": noise_tab, "selector": "#noise-ready", "text": "READY"}))
+        tool_json(client.tool("page_wait", {"tabId": cli_tab, "selector": "#intro"}))
+
+        # 11a. Inline page_screenshot returns native MCP image block + lightweight handle, and deduplicates repeats
+        shot_resp = client.repl("return await cra.page_screenshot({ tabId: args.tabId });", args={"tabId": shot_tab})
+        shot_payload = repl_payload(shot_resp)
+        shot_val = shot_payload["value"]
+        shot_imgs = image_blocks(shot_resp)
+        shot_bytes = base64.b64decode(shot_imgs[0]["data"]) if shot_imgs else b""
+        dup_resp = client.repl(
+            "const s = await cra.page_screenshot({ tabId: args.tabId }); return [s, s];",
+            args={"tabId": shot_tab},
+        )
+        dup_payload = repl_payload(dup_resp)
+        dup_imgs = image_blocks(dup_resp)
+        dup_bytes = base64.b64decode(dup_imgs[0]["data"]) if dup_imgs else b""
+        check(
+            "11a: browser_repl returns native MCP image block + lightweight handle (no data) and deduplicates [shot, shot]",
+            len(shot_imgs) == 1
+            and shot_imgs[0].get("mimeType") == "image/jpeg"
+            and is_valid_image_bytes(shot_bytes, "image/jpeg")
+            and isinstance(shot_val, dict)
+            and isinstance(shot_val.get("imageId"), str)
+            and shot_val["imageId"].startswith("img_")
+            and shot_val.get("mimeType") == "image/jpeg"
+            and shot_val.get("base64Bytes") == len(shot_imgs[0]["data"])
+            and "data" not in shot_val
+            and not shot_payload.get("omittedImages")
+            and len(dup_imgs) == 1
+            and is_valid_image_bytes(dup_bytes, "image/jpeg")
+            and len(dup_imgs[0]["data"]) == dup_payload["value"][0]["base64Bytes"]
+            and not dup_payload.get("omittedImages"),
+            {"shot_val": shot_val, "shot_img_count": len(shot_imgs), "dup_img_count": len(dup_imgs)},
+        )
+
+        # 11b. cra.replOnly compact client returning await cra.page_screenshot({ tabId }) also returns native MCP image block
+        compact_shot_resp = compact_client.repl(
+            """
+            const { tabId } = await cra.tab_open({ url: args.url, windowless: true });
+            try {
+              await cra.page_wait({ tabId, selector: '#intro' });
+              return await cra.page_screenshot({ tabId });
+            } finally {
+              await cra.tab_close({ tabId });
+            }
+            """,
+            args={"url": base_url + "/repl-home"},
+        )
+        compact_shot_payload = repl_payload(compact_shot_resp)
+        compact_shot_val = compact_shot_payload["value"]
+        compact_shot_imgs = image_blocks(compact_shot_resp)
+        compact_shot_bytes = base64.b64decode(compact_shot_imgs[0]["data"]) if compact_shot_imgs else b""
+        check(
+            "11b: cra.replOnly compact client returning page_screenshot handle returns valid native MCP image block",
+            len(compact_shot_imgs) == 1
+            and compact_shot_imgs[0].get("mimeType") == "image/jpeg"
+            and is_valid_image_bytes(compact_shot_bytes, "image/jpeg")
+            and isinstance(compact_shot_val, dict)
+            and isinstance(compact_shot_val.get("imageId"), str)
+            and compact_shot_val.get("base64Bytes") == len(compact_shot_imgs[0]["data"])
+            and "data" not in compact_shot_val
+            and not compact_shot_payload.get("omittedImages"),
+            {"val": compact_shot_val, "img_count": len(compact_shot_imgs)},
+        )
+
+        # 11c. 5 screenshots (including 4 concurrent via Promise.all across distinct tabs) -> first 4 attached in order, 5th omitted with limit_exceeded
+        concurrent_tabs = [shot_tab]
+        try:
+            for idx in range(3):
+                opened = client.tool(
+                    "tab_open",
+                    {"url": f"{base_url}/catalog?page={idx + 2}", "windowless": True},
+                )
+                extra_tab = json.loads(opened["result"]["content"][0]["text"])["tabId"]
+                concurrent_tabs.append(extra_tab)
+                client.tool("page_wait", {"tabId": extra_tab, "text": "Catalog Page"})
+            five_resp = client.repl(
+                """
+                const first = await cra.page_screenshot({ tabId: args.tabIds[0] });
+                const rest = await Promise.all(
+                  args.tabIds.map((tabId) => cra.page_screenshot({ tabId }))
+                );
+                return [first, ...rest];
+                """,
+                args={"tabIds": concurrent_tabs},
+            )
+        finally:
+            for extra_tab in concurrent_tabs[1:]:
+                try:
+                    client.tool("tab_close", {"tabId": extra_tab})
+                except Exception:
+                    pass
+        five_payload = repl_payload(five_resp)
+        five_handles = five_payload["value"]
+        five_imgs = image_blocks(five_resp)
+        five_omitted = five_payload.get("omittedImages", [])
+        check(
+            "11c: 5 screenshots (4 concurrent Promise.all) attach first 4 in order and omit 5th with limit_exceeded",
+            isinstance(five_handles, list)
+            and len(five_handles) == 5
+            and all("data" not in h and isinstance(h.get("imageId"), str) for h in five_handles)
+            and len(five_imgs) == 4
+            and all(
+                is_valid_image_bytes(base64.b64decode(img["data"]), img["mimeType"])
+                and len(img["data"]) == five_handles[i]["base64Bytes"]
+                for i, img in enumerate(five_imgs)
+            )
+            and len(five_omitted) == 1
+            and five_omitted[0].get("imageId") == five_handles[4]["imageId"]
+            and five_omitted[0].get("reason") == "limit_exceeded",
+            {"handles": five_handles, "img_count": len(five_imgs), "omitted": five_omitted},
+        )
+
+        # 11d. Over-1-MiB screenshots (4 /repl-noise PNGs) -> isError=False, fits what fits, omits rest with envelope_limit, commits state
+        env_resp = client.repl(
+            """
+            state.afterEnvelopeOmit = 'committed';
+            const shots = [];
+            for (let i = 0; i < 4; i++) {
+              shots.push(await cra.page_screenshot({ tabId: args.tabId, format: 'png' }));
+            }
+            return shots;
+            """,
+            args={"tabId": noise_tab},
+            timeout_ms=60000,
+        )
+        env_payload = repl_payload(env_resp)
+        env_handles = env_payload["value"]
+        env_imgs = image_blocks(env_resp)
+        env_omitted = env_payload.get("omittedImages", [])
+        state_after_env = repl_payload(client.repl("return state.afterEnvelopeOmit;"))["value"]
+        expected_omitted_ids = [h["imageId"] for h in env_handles[len(env_imgs):]]
+        check(
+            "11d: over-1-MiB PNG screenshots succeed with isError=False, attach fitting images, omit rest with envelope_limit, and commit state",
+            isinstance(env_handles, list)
+            and len(env_handles) == 4
+            and 1 <= len(env_imgs) < 4
+            and all(
+                img.get("mimeType") == "image/png"
+                and is_valid_image_bytes(base64.b64decode(img["data"]), "image/png")
+                and len(img["data"]) == env_handles[i]["base64Bytes"]
+                for i, img in enumerate(env_imgs)
+            )
+            and len(env_omitted) == 4 - len(env_imgs)
+            and all(entry.get("reason") == "envelope_limit" for entry in env_omitted)
+            and [entry.get("imageId") for entry in env_omitted] == expected_omitted_ids
+            and state_after_env == "committed",
+            {
+                "sizes": [h.get("base64Bytes") for h in env_handles],
+                "img_count": len(env_imgs),
+                "omitted": env_omitted,
+                "state_after": state_after_env,
+            },
+        )
+
+        # 11e. Stale handle in state + fabricated handle (alone -> 0 images; mixed with fresh -> ONLY fresh attached)
+        run1_resp = client.repl(
+            "const s = await cra.page_screenshot({ tabId: args.tabId }); state.staleShot = s; return { savedId: s.imageId };",
+            args={"tabId": shot_tab},
+        )
+        run1_payload = repl_payload(run1_resp)
+        saved_id = run1_payload["value"]["savedId"]
+        run1_imgs = image_blocks(run1_resp)
+
+        stale_alone_resp = client.repl(
+            "return { stale: state.staleShot, fake: { imageId: 'img_fake_1', mimeType: 'image/png' } };"
+        )
+        stale_alone_payload = repl_payload(stale_alone_resp)
+        stale_alone_imgs = image_blocks(stale_alone_resp)
+        stale_alone_omitted = stale_alone_payload.get("omittedImages", [])
+
+        stale_mixed_resp = client.repl(
+            """
+            const fresh = await cra.page_screenshot({ tabId: args.tabId });
+            return [state.staleShot, fresh, { imageId: 'img_fake_1', mimeType: 'image/png' }];
+            """,
+            args={"tabId": shot_tab},
+        )
+        stale_mixed_payload = repl_payload(stale_mixed_resp)
+        stale_mixed_imgs = image_blocks(stale_mixed_resp)
+        stale_mixed_omitted = stale_mixed_payload.get("omittedImages", [])
+        fresh_handle = stale_mixed_payload["value"][1]
+        fresh_bytes = base64.b64decode(stale_mixed_imgs[0]["data"]) if stale_mixed_imgs else b""
+        check(
+            "11e: stale handle from state + fabricated handle omitted with unknown_handle (alone -> 0 images; mixed -> only fresh attached)",
+            len(run1_imgs) == 0
+            and not run1_payload.get("omittedImages")
+            and len(stale_alone_imgs) == 0
+            and {e.get("imageId") for e in stale_alone_omitted} == {saved_id, "img_fake_1"}
+            and all(e.get("reason") == "unknown_handle" for e in stale_alone_omitted)
+            and len(stale_mixed_imgs) == 1
+            and is_valid_image_bytes(fresh_bytes, "image/jpeg")
+            and len(stale_mixed_imgs[0]["data"]) == fresh_handle["base64Bytes"]
+            and {e.get("imageId") for e in stale_mixed_omitted} == {saved_id, "img_fake_1"}
+            and all(e.get("reason") == "unknown_handle" for e in stale_mixed_omitted),
+            {
+                "saved_id": saved_id,
+                "run1_imgs": len(run1_imgs),
+                "alone_imgs": len(stale_alone_imgs),
+                "alone_omitted": stale_alone_omitted,
+                "mixed_imgs": len(stale_mixed_imgs),
+                "mixed_omitted": stale_mixed_omitted,
+            },
+        )
+
+        # 11f. Direct page_screenshot outside REPL and saveToFile=true inside REPL unchanged
+        direct_resp = client.tool("page_screenshot", {"tabId": shot_tab})
+        direct_imgs = image_blocks(direct_resp)
+        direct_texts = [c["text"] for c in direct_resp["result"]["content"] if c.get("type") == "text"]
+        direct_meta = json.loads(direct_texts[0]) if direct_texts else {}
+        direct_bytes = base64.b64decode(direct_imgs[0]["data"]) if direct_imgs else b""
+
+        save_resp = client.repl(
+            "return await cra.page_screenshot({ tabId: args.tabId, saveToFile: true });",
+            args={"tabId": shot_tab},
+        )
+        save_payload = repl_payload(save_resp)
+        save_val = save_payload["value"]
+        save_imgs = image_blocks(save_resp)
+        save_path = Path(save_val["path"]) if isinstance(save_val, dict) and isinstance(save_val.get("path"), str) else None
+        check(
+            "11f: direct page_screenshot outside REPL and saveToFile=true inside REPL remain unchanged",
+            len(direct_imgs) == 1
+            and is_valid_image_bytes(direct_bytes, direct_imgs[0].get("mimeType", ""))
+            and "imageId" not in direct_meta
+            and isinstance(direct_meta.get("width"), int)
+            and len(save_imgs) == 0
+            and not save_payload.get("omittedImages")
+            and "imageId" not in save_val
+            and save_path is not None
+            and save_path.is_file()
+            and is_valid_image_bytes(save_path.read_bytes(), "image/jpeg"),
+            {"direct_meta": direct_meta, "save_val": save_val, "save_imgs": len(save_imgs)},
+        )
+
+        # 11g. Cra --cli --json browser_repl returning screenshot extracts valid JPEG file in `images`
+        cli_shot = subprocess.run(
+            [
+                str(cra.executable),
+                "--cli",
+                "--json",
+                "browser_repl",
+                f'code=return await cra.page_screenshot({{tabId: "{cli_tab}"}});',
+            ],
+            env=cra.cli_env(),
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        cli_shot_payload = json.loads(cli_shot.stdout) if cli_shot.stdout.strip() else {}
+        cli_images = cli_shot_payload.get("images")
+        cli_img_path = Path(cli_images[0]) if isinstance(cli_images, list) and len(cli_images) == 1 else None
+        cli_img_ok = bool(cli_img_path and cli_img_path.is_file() and is_valid_image_bytes(cli_img_path.read_bytes(), "image/jpeg"))
+        try:
+            cli_val = (cli_shot_payload.get("result") or {}).get("value") if isinstance(cli_shot_payload.get("result"), dict) else None
+            check(
+                "11g: Cra --cli --json browser_repl code=... extracts valid JPEG file in images and parsed result.value",
+                cli_shot.returncode == 0
+                and cli_shot_payload.get("ok") is True
+                and isinstance(cli_val, dict)
+                and isinstance(cli_val.get("imageId"), str)
+                and "data" not in cli_val
+                and isinstance(cli_images, list)
+                and len(cli_images) == 1
+                and cli_img_ok,
+                {"rc": cli_shot.returncode, "out": cli_shot.stdout, "err": cli_shot.stderr},
+            )
+        finally:
+            if cli_img_path and cli_img_path.is_file():
+                cli_img_path.unlink(missing_ok=True)
+    finally:
+        for tid in (shot_tab, noise_tab, cli_tab):
+            try:
+                tool_json(client.tool("tab_close", {"tabId": tid}))
+            except Exception:
+                pass
+
+    compact_client.close()
     other.close()
     client.close()
     return checks
@@ -1415,16 +1758,20 @@ def measure_binary_sizes(app: Path, baseline_app: Path | None):
 
 
 def run_benchmarks(cra: CraInstance, base_url: str, station: StationState, baseline_app: Path | None, default_handshake: tuple[int, int]):
-    # 1. Measure real handshake tools/list wire bytes across default vs full-enabled modes:
+    # 1. Measure real handshake tools/list wire bytes across all three modes from real Cra MCP connections:
     #    - default 37-tool (scripts off, history off, repl off — measured from default-config Cra launch)
-    #    - full 42-tool (with history + scripts + repl on)
+    #    - standard 42-tool (with history + scripts + repl on)
+    #    - compact 1-tool (cra.replOnly: {})
     default_count, default_bytes = default_handshake
 
     full_client = cra.connect(name="bench-full")
     full_list, full_bytes = full_client.call_raw("tools/list")
     full_count = len(full_list["result"]["tools"])
 
-    repl_client = cra.connect(name="bench-repl")
+    compact_client = cra.connect(name="bench-compact", experimental={"cra.replOnly": {}})
+    compact_list, compact_bytes = compact_client.call_raw("tools/list")
+    compact_count = len(compact_list["result"]["tools"])
+    assert compact_count == 1 and compact_list["result"]["tools"][0]["name"] == "browser_repl", compact_list
 
     handshake = {
         "full_enabled": {
@@ -1437,29 +1784,36 @@ def run_benchmarks(cra: CraInstance, base_url: str, station: StationState, basel
             "wire_bytes_measured": default_bytes,
             "estimated_tokens_bytes_div_4": round(default_bytes / 4.0, 1),
         },
+        "compact_repl_mode": {
+            "tool_count": compact_count,
+            "wire_bytes_measured": compact_bytes,
+            "estimated_tokens_bytes_div_4": round(compact_bytes / 4.0, 1),
+            "reduction_vs_full_pct": round((1.0 - compact_bytes / full_bytes) * 100.0, 2),
+            "reduction_vs_default_pct": round((1.0 - compact_bytes / default_bytes) * 100.0, 2),
+        },
     }
 
     # Warm up BOTH clients (tabs_list + trivial REPL) and record standalone trivial REPL spawn/exit latency.
     _ = tool_json(full_client.tool("tabs_list"))
     t_warm = time.perf_counter()
-    assert repl_payload(repl_client.repl("return 1;", timeout_ms=10000))["value"] == 1
+    assert repl_payload(compact_client.repl("return 1;", timeout_ms=10000))["value"] == 1
     trivial_repl_warmup_ms = round((time.perf_counter() - t_warm) * 1000.0, 1)
     t_triv = time.perf_counter()
-    assert repl_payload(repl_client.repl("return 2;", timeout_ms=10000))["value"] == 2
+    assert repl_payload(compact_client.repl("return 2;", timeout_ms=10000))["value"] == 2
     trivial_repl_wall_ms = round((time.perf_counter() - t_triv) * 1000.0, 1)
 
     # Task 1: Multi-page pagination + conditional filtering + deduplicated aggregation
     t1_expected = expected_task1_summary()
     t1_atomic = run_task1_atomic(full_client, base_url)
     t1_batch = run_task1_page_batch(full_client, base_url)
-    t1_repl = run_task1_repl(repl_client, base_url)
+    t1_repl = run_task1_repl(compact_client, base_url)
     assert t1_atomic["result"] == t1_expected, (t1_atomic["result"], t1_expected)
     assert t1_batch["result"] == t1_expected, (t1_batch["result"], t1_expected)
     assert t1_repl["result"] == t1_expected, (t1_repl["result"], t1_expected)
 
     # Task 2: page_network(urlFilter=...) API inspection + transient failure retry
     t2_atomic = run_task2_atomic(full_client, base_url, run_id="atomic-t2")
-    t2_repl = run_task2_repl(repl_client, base_url, run_id="repl-t2")
+    t2_repl = run_task2_repl(compact_client, base_url, run_id="repl-t2")
     expected_t2 = {
         "orderId": "ORD-2026-9941",
         "filteredCount": 3,
@@ -1472,7 +1826,7 @@ def run_benchmarks(cra: CraInstance, base_url: str, station: StationState, basel
     # Task 3: Dual-tab cross-comparison + form write-back
     t3_expected = expected_task3_reconciliation()
     t3_atomic = run_task3_atomic(full_client, base_url, run_id="atomic-t3")
-    t3_repl = run_task3_repl(repl_client, base_url, run_id="repl-t3")
+    t3_repl = run_task3_repl(compact_client, base_url, run_id="repl-t3")
     for label, res, rid in [("atomic", t3_atomic, "atomic-t3"), ("repl", t3_repl, "repl-t3")]:
         assert res["result"]["mismatches"] == t3_expected["mismatches"], (label, res)
         assert res["result"]["deltaTotal"] == t3_expected["deltaTotal"], (label, res)
@@ -1480,7 +1834,7 @@ def run_benchmarks(cra: CraInstance, base_url: str, station: StationState, basel
         assert station.audit_submissions.get(rid, {}).get("ok") is True, (label, station.audit_submissions)
 
     full_client.close()
-    repl_client.close()
+    compact_client.close()
 
     binary = measure_binary_sizes(cra.app, baseline_app)
 
@@ -1521,10 +1875,11 @@ def format_markdown_report(report: dict) -> str:
     lines = [
         "### Handshake `tools/list` Wire Size (Measured vs Estimated Tokens)",
         "",
-        "| Mode | Tool Count | Wire Bytes (Measured) | Est. Tokens (`bytes/4`, Estimated) |",
-        "| --- | ---: | ---: | ---: |",
-        f"| Full enabled | {h['full_enabled']['tool_count']} | {h['full_enabled']['wire_bytes_measured']:,} B | ~{h['full_enabled']['estimated_tokens_bytes_div_4']:,.0f} |",
-        f"| Default (all optional gates off) | {h['default_37_tools']['tool_count']} | {h['default_37_tools']['wire_bytes_measured']:,} B | ~{h['default_37_tools']['estimated_tokens_bytes_div_4']:,.0f} |",
+        "| Mode | Tool Count | Wire Bytes (Measured) | Est. Tokens (`bytes/4`, Estimated) | Reduction |",
+        "| --- | ---: | ---: | ---: | ---: |",
+        f"| Full enabled | {h['full_enabled']['tool_count']} | {h['full_enabled']['wire_bytes_measured']:,} B | ~{h['full_enabled']['estimated_tokens_bytes_div_4']:,.0f} | baseline |",
+        f"| Default (all optional gates off) | {h['default_37_tools']['tool_count']} | {h['default_37_tools']['wire_bytes_measured']:,} B | ~{h['default_37_tools']['estimated_tokens_bytes_div_4']:,.0f} | — |",
+        f"| Compact (`cra.replOnly: {{}}`) | {h['compact_repl_mode']['tool_count']} | {h['compact_repl_mode']['wire_bytes_measured']:,} B | ~{h['compact_repl_mode']['estimated_tokens_bytes_div_4']:,.0f} | -{h['compact_repl_mode']['reduction_vs_full_pct']:.1f}% vs full / -{h['compact_repl_mode']['reduction_vs_default_pct']:.1f}% vs default |",
         "",
         "### End-to-End Multi-Step Benchmarks (Real Chromium + `MCPServer`, Single-Run Local HTTP Station)",
         "",

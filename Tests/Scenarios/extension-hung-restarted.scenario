@@ -1,0 +1,21 @@
+# promise: #1766
+# An extension that checks every request and has stopped answering holds every page of its profile, for good. Cra turns
+# it off and on again, as people did by hand to get their pages back: the page that waited loads, the next one too, and
+# the extension is on and answering.
+budget rss=1100 stalls50=40
+cra://debug?installExtension=${FIXTURES}/BusyExtension
+relaunch
+cra://open?url=${ORIGIN}/extension-context.html?n=first
+wait 3
+cra://open?url=${ORIGIN}/extension-context.html?n=cra-hung
+wait 40
+expect-log extension Cra Busy Extension Fixture .*background page: no answer in 3 s
+expect-log extension Cra Busy Extension Fixture .*restarted in Default: a page waited and it didn't answer
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'waited '+new URL(location).searchParams.get('n')+' '+document.readyState","returnByValue":true}
+expect-log "value":"waited cra-hung complete"
+cra://open?url=${ORIGIN}/extension-context.html?n=next
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'after '+new URL(location).searchParams.get('n')+' '+document.readyState","returnByValue":true}
+expect-log "value":"after next complete"
+cra://debug?exportDiagnostics=${DATA}/after.zip
+expect-log diagnostics: extension Cra Busy Extension Fixture .*background page: answered in [0-9]+ ms

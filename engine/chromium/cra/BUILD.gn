@@ -38,6 +38,7 @@ source_set("core") {
   deps = [
     "//base",
     "//chrome/browser",
+    "//chrome/browser/hang_monitor",
     "//chrome/browser/prefs:util",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/permissions/system",

@@ -270,7 +270,7 @@ extension FaviconCache {
         }
     }
 
-    static func isCustom(_ key: String) -> Bool { key.hasPrefix("custom-") }
+    nonisolated static func isCustom(_ key: String) -> Bool { key.hasPrefix("custom-") }
 
     /// Fits an image the user picked into a 256px square and caches it under a
     /// fresh key, so a replaced icon never shows a stale copy.
@@ -390,6 +390,43 @@ extension FaviconCache {
     /// Returns once the icon files asked for so far are written (tests).
     static func waitForWrites() { persistenceQueue.sync {} }
 
+    /// Prunes unreferenced on-disk favicon files older than `maxAge` or beyond `maxUnreferenced` off the main thread.
+    /// A picture someone chose for a tab or folder always stays: it can't be fetched again.
+    nonisolated static func pruneDisk(keepingKeys: Set<String>, maxUnreferenced: Int = 512,
+                          maxAge: TimeInterval = 30 * 24 * 3600, now: Date = Date(),
+                          folder: URL = AppPaths.favicons) {
+        let keptFiles = Set(keepingKeys.map(Self.fileName))
+        let cutoff = now.addingTimeInterval(-maxAge)
+        let cap = max(0, maxUnreferenced)
+        persistenceQueue.async {
+            let fm = FileManager.default
+            guard let urls = try? fm.contentsOfDirectory(at: folder,
+                                                         includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey],
+                                                         options: [.skipsHiddenFiles]) else { return }
+            var candidates: [(url: URL, modified: Date)] = []
+            var pruned = 0
+            for url in urls {
+                let name = url.lastPathComponent
+                guard url.pathExtension.lowercased() == "png", !keptFiles.contains(name), !isCustom(name) else { continue }
+                guard let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .isRegularFileKey]),
+                      values.isRegularFile == true else { continue }
+                let modified = values.contentModificationDate ?? .distantPast
+                if modified < cutoff {
+                    if (try? fm.removeItem(at: url)) != nil { pruned += 1 }
+                } else {
+                    candidates.append((url, modified))
+                }
+            }
+            if candidates.count > cap {
+                candidates.sort { $0.modified < $1.modified }
+                for entry in candidates.prefix(candidates.count - cap) {
+                    if (try? fm.removeItem(at: entry.url)) != nil { pruned += 1 }
+                }
+            }
+            if pruned > 0 { CraLog.note("favicons: pruned \(pruned) stale disk files") }
+        }
+    }
+
     /// 64 px covers every unzoomed UI surface at 2x (largest: RiseSiteTile at 28 pt = 56 px).
     nonisolated static let maxStoredSide = 64
     nonisolated static let maxCustomSide = 256
@@ -502,7 +539,7 @@ extension FaviconCache {
         return Data(hash.finalize())
     }
 
-    static func fileName(_ key: String) -> String {
+    nonisolated static func fileName(_ key: String) -> String {
         let safe = key.map { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" ? String($0) : "_" }.joined()
         return safe + ".png"
     }

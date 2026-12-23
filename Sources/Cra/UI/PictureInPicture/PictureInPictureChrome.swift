@@ -205,7 +205,7 @@ final class PictureInPictureChrome {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.watchCaptions(after: last, watch: watch) }
                 return
             }
-            self.captions = PictureInPictureCaptions.text(said)
+            self.captions = PictureInPictureCaptions.line(from: said)
             self.watchCaptions(after: said, watch: watch)
         }
     }

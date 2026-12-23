@@ -422,5 +422,345 @@
 			<string>ЛЕТ</string>
 		</dict>
 	</dict>
+	<key>%lld items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld объекта</string>
+			<key>many</key>
+			<string>%lld объектов</string>
+			<key>one</key>
+			<string>%lld объект</string>
+			<key>other</key>
+			<string>%lld объектов</string>
+		</dict>
+	</dict>
+	<key>%lld lists</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld списка</string>
+			<key>many</key>
+			<string>%lld списков</string>
+			<key>one</key>
+			<string>%lld список</string>
+			<key>other</key>
+			<string>%lld списков</string>
+		</dict>
+	</dict>
+	<key>rules</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>правила</string>
+			<key>many</key>
+			<string>правил</string>
+			<key>one</key>
+			<string>правило</string>
+			<key>other</key>
+			<string>правил</string>
+		</dict>
+	</dict>
+	<key>favorites</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Избранное</string>
+			<key>many</key>
+			<string>Избранное</string>
+			<key>one</key>
+			<string>Избранное</string>
+			<key>other</key>
+			<string>Избранное</string>
+		</dict>
+	</dict>
+	<key>tabs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Вкладки</string>
+			<key>many</key>
+			<string>Вкладки</string>
+			<key>one</key>
+			<string>Вкладки</string>
+			<key>other</key>
+			<string>Вкладки</string>
+		</dict>
+	</dict>
+	<key>%lld tabs haven’t been touched in a while</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Вы давно не открывали %lld вкладки</string>
+			<key>many</key>
+			<string>Вы давно не открывали %lld вкладок</string>
+			<key>one</key>
+			<string>Вы давно не открывали %lld вкладку</string>
+			<key>other</key>
+			<string>Вы давно не открывали %lld вкладок</string>
+		</dict>
+	</dict>
+	<key>New Folder with %lld Items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Создать папку из %lld объектов</string>
+			<key>many</key>
+			<string>Создать папку из %lld объектов</string>
+			<key>one</key>
+			<string>Создать папку из %lld объекта</string>
+			<key>other</key>
+			<string>Создать папку из %lld объектов</string>
+		</dict>
+	</dict>
+	<key>New Group with %lld Items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Создать группу из %lld объектов</string>
+			<key>many</key>
+			<string>Создать группу из %lld объектов</string>
+			<key>one</key>
+			<string>Создать группу из %lld объекта</string>
+			<key>other</key>
+			<string>Создать группу из %lld объектов</string>
+		</dict>
+	</dict>
+	<key>New Group with %lld Tabs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Создать группу из %lld вкладок</string>
+			<key>many</key>
+			<string>Создать группу из %lld вкладок</string>
+			<key>one</key>
+			<string>Создать группу из %lld вкладки</string>
+			<key>other</key>
+			<string>Создать группу из %lld вкладок</string>
+		</dict>
+	</dict>
+	<key>Share %lld Items…</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Поделиться %lld объектами…</string>
+			<key>many</key>
+			<string>Поделиться %lld объектами…</string>
+			<key>one</key>
+			<string>Поделиться %lld объектом…</string>
+			<key>other</key>
+			<string>Поделиться %lld объектами…</string>
+		</dict>
+	</dict>
+	<key>Cra froze %lld times for a second or more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld зависания на секунду или дольше</string>
+			<key>many</key>
+			<string>%lld зависаний на секунду или дольше</string>
+			<key>one</key>
+			<string>%lld зависание на секунду или дольше</string>
+			<key>other</key>
+			<string>%lld зависаний на секунду или дольше</string>
+		</dict>
+	</dict>
+	<key>%lld pauses of a quarter second or more since launch.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>С момента запуска — %lld задержки от 250 мс.</string>
+			<key>many</key>
+			<string>С момента запуска — %lld задержек от 250 мс.</string>
+			<key>one</key>
+			<string>С момента запуска — %lld задержка от 250 мс.</string>
+			<key>other</key>
+			<string>С момента запуска — %lld задержек от 250 мс.</string>
+		</dict>
+	</dict>
+	<key>%lld long passes in menus, drags, alerts or start-up</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld долгих цикла в меню, диалогах, при запуске или перетаскивании</string>
+			<key>many</key>
+			<string>%lld долгих циклов в меню, диалогах, при запуске или перетаскивании</string>
+			<key>one</key>
+			<string>%lld долгий цикл в меню, диалогах, при запуске или перетаскивании</string>
+			<key>other</key>
+			<string>%lld долгих циклов в меню, диалогах, при запуске или перетаскивании</string>
+		</dict>
+	</dict>
+	<key>%lld pages stopped (“Aw, Snap!”)</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Сбой на %lld страницах («Опаньки…»)</string>
+			<key>many</key>
+			<string>Сбой на %lld страницах («Опаньки…»)</string>
+			<key>one</key>
+			<string>Сбой на %lld странице («Опаньки…»)</string>
+			<key>other</key>
+			<string>Сбой на %lld страницах («Опаньки…»)</string>
+		</dict>
+	</dict>
+	<key>Cra put %lld tabs to sleep that used too much memory</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Cra выгрузил %lld вкладки из-за большого расхода памяти</string>
+			<key>many</key>
+			<string>Cra выгрузил %lld вкладок из-за большого расхода памяти</string>
+			<key>one</key>
+			<string>Cra выгрузил %lld вкладку из-за большого расхода памяти</string>
+			<key>other</key>
+			<string>Cra выгрузил %lld вкладок из-за большого расхода памяти</string>
+		</dict>
+	</dict>
+	<key>%lld pages stopped responding</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld страницы перестали отвечать</string>
+			<key>many</key>
+			<string>%lld страниц перестали отвечать</string>
+			<key>one</key>
+			<string>%lld страница перестала отвечать</string>
+			<key>other</key>
+			<string>%lld страниц перестали отвечать</string>
+		</dict>
+	</dict>
+	<key>Tab sleeping has %lld tabs asleep.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Сейчас выгружены %lld вкладки.</string>
+			<key>many</key>
+			<string>Сейчас выгружено %lld вкладок.</string>
+			<key>one</key>
+			<string>Сейчас выгружена %lld вкладка.</string>
+			<key>other</key>
+			<string>Сейчас выгружено %lld вкладок.</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

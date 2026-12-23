@@ -60,4 +60,34 @@ struct SpaceSearchEngineTests {
         #expect(!String(decoding: plain, as: UTF8.self).contains("searchEngine"))
         #expect(try JSONDecoder().decode(Space.self, from: plain).searchEngine == nil)
     }
+
+    // MARK: Settings names the spaces that search elsewhere (GitHub #2481)
+
+    /// A fresh document's space, named, with an engine of its own.
+    private func space(_ title: String, _ keyword: String?) throws -> Space {
+        var space = try #require(SidebarDocument.fresh().spaces.first)
+        space.title = title
+        space.searchEngine = keyword
+        return space
+    }
+
+    /// The report: Bing (then Google) is the profile's engine, Startpage isn't in its list any more, and the space
+    /// searches Startpage all the same.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2481"))
+    func settingsNamesASpaceThatSearchesAnotherEngine() throws {
+        let home = try space("Home", nil), work = try space("Work", "startpage.com")
+        for engine in [Self.bing, E.google] {
+            let list = SpaceSearchElsewhere.list([home, work], default: engine, among: Self.rows)
+            #expect(list.map(\.id) == [work.id])
+            #expect(list.map(\.space) == ["Work"] && list.map(\.engine) == ["Startpage"])
+        }
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2481"))
+    func aSpaceThatSearchesTheProfilesEngineIsNotNamed() throws {
+        let gone = try space("Gone", "gone.example"), none = try space("None", nil), own = try space("Own", "BING.com")
+        #expect(SpaceSearchElsewhere.list([gone, none, own], default: Self.bing, among: Self.rows).isEmpty)
+        // Its own engine stays its own: the profile takes another, and the space is named.
+        #expect(SpaceSearchElsewhere.list([gone, none, own], default: E.google, among: Self.rows).map(\.engine) == ["Microsoft Bing"])
+    }
 }

@@ -41,31 +41,31 @@ public struct MobileTab: Codable, Equatable, Identifiable {
     }
 }
 
-/// How long a tab stays open without being looked at: Arc Search's "Archive Inactive Tabs"
-/// choices, one day unless changed.
-public enum MobileArchiveAfter: String, Codable, CaseIterable, Identifiable {
-    case twelveHours, oneDay, threeDays, sevenDays, thirtyDays
+/// App Settings ▸ Archive Inactive Tabs: the Mac's times and Never (asked for on Discord, 23 Dec 2026), where Arc Search
+/// had 12 hours, 1 day, 3 days, 7 days and 30 days. One day unless changed, as in Arc Search.
+extension AutoArchiveChoice {
+    public static let mobileDefault = AutoArchiveChoice.after(.twentyFourHours)
 
-    public var id: String { rawValue }
-
-    public var interval: TimeInterval {
-        switch self {
-        case .twelveHours: return 12 * 3600
-        case .oneDay: return 24 * 3600
-        case .threeDays: return 3 * 24 * 3600
-        case .sevenDays: return 7 * 24 * 3600
-        case .thirtyDays: return 30 * 24 * 3600
+    /// `archiveAfter` in the iPhone's settings.json. Builds up to 0.1.8 had names of their own for a day and for three
+    /// days, which the Mac doesn't have: those tabs now wait 7 days, never sooner than asked.
+    init(mobileStored: String) {
+        switch mobileStored {
+        case "oneDay": self = .after(.twentyFourHours)
+        case "threeDays": self = .after(.sevenDays)
+        default: self.init(stored: mobileStored)
         }
     }
 
     /// The row's value in Settings and its menu: "After 1 day". Whole sentences, so a translation can inflect them.
     public var settingValue: String {
         switch self {
-        case .twelveHours: return L10n.tr("After 12 hours")
-        case .oneDay: return L10n.tr("After 1 day")
-        case .threeDays: return L10n.tr("After 3 days")
-        case .sevenDays: return L10n.tr("After 7 days")
-        case .thirtyDays: return L10n.tr("After 30 days")
+        case .after(.twelveHours): return L10n.tr("After 12 hours")
+        case .after(.twentyFourHours): return L10n.tr("After 1 day")
+        case .after(.sevenDays): return L10n.tr("After 7 days")
+        case .after(.thirtyDays): return L10n.tr("After 30 days")
+        case .after(.ninetyDays): return L10n.tr("After 90 days")
+        case .after(.oneHundredEightyDays): return L10n.tr("After 180 days")
+        case .never: return L10n.tr("Never")
         }
     }
 }
@@ -182,13 +182,13 @@ public struct MobileTabsDocument: Codable, Equatable {
 
     /// Moves the tabs nobody looked at for `after` into the archive, newest first, and returns
     /// how many went. The tab on screen stays, and incognito tabs are never kept in the archive:
-    /// they close.
+    /// they close. Never leaves every tab open.
     @discardableResult
-    public mutating func archiveStale(after: MobileArchiveAfter, now: Date, archiveLimit: Int = 500) -> Int {
-        let interval = after.interval
-        let stale = tabs.filter { $0.id != selected && now.timeIntervalSince($0.lastActive) >= interval }
-        guard !stale.isEmpty else { return 0 }
-        let ids = Set(stale.map(\.id))
+    public mutating func archiveStale(after: AutoArchiveChoice, now: Date, archiveLimit: Int = 500) -> Int {
+        let ids = Set(AutoArchive.due(tabs.map { .init(id: $0.id, lastActive: $0.lastActive) },
+                                      selected: selected.map { [$0] } ?? [], choice: after, now: now))
+        guard !ids.isEmpty else { return 0 }
+        let stale = tabs.filter { ids.contains($0.id) }
         tabs.removeAll { ids.contains($0.id) }
         let kept = stale.filter { !$0.isIncognito }.sorted { $0.lastActive > $1.lastActive }
         archived = Array((kept + archived).sorted { $0.lastActive > $1.lastActive }.prefix(archiveLimit))

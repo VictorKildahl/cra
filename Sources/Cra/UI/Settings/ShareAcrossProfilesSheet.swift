@@ -30,7 +30,7 @@ struct ShareAcrossProfilesSheet: View {
                 ForEach(ordered, id: \.folder) { p in
                     Toggle(isOn: Binding(get: { p.folder == home || picked.contains(p.folder) },
                                          set: { on in if on { picked.insert(p.folder) } else { picked.remove(p.folder) } })) {
-                        Text(p.folder == home ? "\(p.name) (set up here)" : p.name)
+                        Text(p.folder == home ? L10n.tr("\(p.name) (set up here)") : p.name)
                     }
                     .toggleStyle(.checkbox)
                     .disabled(p.folder == home)

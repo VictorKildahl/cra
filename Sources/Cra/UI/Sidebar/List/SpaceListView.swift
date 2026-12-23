@@ -655,6 +655,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         let fadeUnloaded = store.settings.fadeUnloadedPinnedTabs
         let fadeUnloadedToday = store.settings.fadeUnloadedTodayTabs
         let showLoaded = store.settings.showLoadedTabsInClosedFolders
+        // Settings ▸ Max ▸ Responsive tab titles, while Apple Intelligence can run: read here, so turning either off
+        // rebuilds the rows on their page titles.
+        let responsiveSwitch = store.settings.responsiveTabTitles
+        let responsiveModel = TidyTabsService.shared.modelAvailable
         let refreshing = LiveFolderManager.shared.refreshing
         let tidyEffects = TidyTitlesService.shared.effects
         let incognito = store.isIncognito(space: spaceID)
@@ -850,7 +854,10 @@ final class SpaceListView: NSView, NSDraggingSource {
                     tidyRename: tidyRename,
                     fade: UnloadedTabFade.opacity(fadePinned: fadeUnloaded, fadeToday: fadeUnloadedToday, pinned: pinned,
                                                   awake: awake.contains(item.id), selected: selected),
-                    containerColor: store.container(ofItem: item.id)?.color.hex))
+                    containerColor: store.container(ofItem: item.id)?.color.hex,
+                    responsiveTitle: ResponsiveTitle.rewrites(switchOn: responsiveSwitch, modelAvailable: responsiveModel,
+                                                              customTitle: item.title != nil, editing: renaming == item.id),
+                    page: tab.url, opensInToday: store.pinnedTodayURL(item.id) != nil))
             case .split:
                 let children = store.children(of: item.id).filter(\.isTab)
                 let cells = children.map { c -> SplitRowModel.Cell in
@@ -1222,6 +1229,9 @@ final class SpaceListView: NSView, NSDraggingSource {
     private func retire(_ v: SidebarRowView) {
         if hovered === v { hovered = nil }
         TabHoverCardController.shared.cancel(v)
+        // Its responsive title goes with it: the key there is the view's address, so a row made where this one stood
+        // would take over its short title (ResponsiveTitles).
+        ResponsiveTitles.shared.forget(v)
         v.removeFromSuperview()
     }
 
@@ -2739,6 +2749,13 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     func clickTab(_ id: UUID, event: NSEvent) {
         let flags = event.modifierFlags
+        let modified = !flags.intersection([.command, .shift, .control, .option]).isEmpty
+        if store.openPinnedTabInToday(id, modified: modified, window: ui.windowID) {
+            ui.clearPicks()
+            ui.keyboardFocusID = nil
+            return
+        }
+
         let open = store.selectedTabID(window: ui.windowID)
         // What the tab menu's Open in Split View needs (SidebarMenus.tab): a tab with a page open in this space.
         let canSplit = open.map { store.item($0)?.isEmptyTab == false && store.spaceID(ofItem: id) == store.focusedSpaceID(window: ui.windowID) } ?? false
@@ -3724,14 +3741,23 @@ final class SpaceListDocument: NSView {
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     private var press = WindowDragGesture(source: "sidebar empty space")
+    private var allowsWindowDrag: Bool {
+        SidebarWindowDrag.movesWindow(in: .emptySpace,
+                                      disableEmptySpaceDrag: list?.store.settings.disableSidebarEmptyWindowDrag ?? false)
+    }
     override func mouseDown(with event: NSEvent) {
         list?.actions.pressEmptySpace()
-        guard event.clickCount == 2, let list else { return press.begin(event) }
+        guard event.clickCount == 2, let list else {
+            if allowsWindowDrag { press.begin(event) } else { _ = press.finish() }
+            return
+        }
         _ = press.finish()
         CraLog.note("sidebar empty space double-click: new tab")
         list.actions.openCommandBar(.newTab)
     }
-    override func mouseDragged(with event: NSEvent) { press.drag(event) }
+    override func mouseDragged(with event: NSEvent) {
+        if allowsWindowDrag { press.drag(event) } else { _ = press.finish() }
+    }
     override func mouseUp(with event: NSEvent) { _ = press.finish() }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { list?.dragUpdated(sender, entered: true) ?? [] }

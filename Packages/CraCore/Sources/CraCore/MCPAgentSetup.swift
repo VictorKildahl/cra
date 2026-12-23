@@ -40,6 +40,7 @@ public struct MCPAgentApp: Sendable, Equatable, Identifiable {
     /// Paths in the home folder that show it's installed when no app is (a CLI's own folder).
     public let markers: [String]
     /// What happens next, said once Cra is added.
+    /// Its English key; `L10n.lookup` shows it.
     public let afterAdding: String
 }
 
@@ -79,39 +80,39 @@ public enum MCPAgentSetup {
     public static let agents: [MCPAgentApp] = [
         MCPAgentApp(id: "claude-code", name: "Claude Code", detail: "Desktop or Terminal", popular: true,
                     files: [claudeCode], apps: ["Claude"], bundleIDs: ["com.anthropic.claudefordesktop"],
-                    markers: [".claude.json", ".claude"], afterAdding: "New Claude Code sessions can use Cra."),
+                    markers: [".claude.json", ".claude"], afterAdding: L10n.key("New Claude Code sessions can use Cra.")),
         MCPAgentApp(id: "claude-cowork", name: "Claude Cowork", detail: "Claude app", popular: true,
                     files: [MCPConfigFile("Library/Application Support/Claude/claude_desktop_config.json", .json(key: "mcpServers", stdioType: false))],
                     apps: ["Claude"], bundleIDs: ["com.anthropic.claudefordesktop"],
-                    markers: ["Library/Application Support/Claude"], afterAdding: "Quit and reopen Claude to use Cra in its chats and Cowork."),
+                    markers: ["Library/Application Support/Claude"], afterAdding: L10n.key("Quit and reopen Claude to use Cra in its chats and Cowork.")),
         MCPAgentApp(id: "codex", name: "Codex", detail: "Desktop or Terminal", popular: true,
                     files: [codex], apps: ["Codex"], bundleIDs: ["com.openai.codex"],
-                    markers: [".codex"], afterAdding: "New Codex sessions can use Cra."),
+                    markers: [".codex"], afterAdding: L10n.key("New Codex sessions can use Cra.")),
         MCPAgentApp(id: "cursor", name: "Cursor", detail: "", popular: true,
                     files: [MCPConfigFile(".cursor/mcp.json", .json(key: "mcpServers", stdioType: false))],
                     apps: ["Cursor"], bundleIDs: ["com.todesktop.230313mzl4w4u92"],
-                    markers: [".cursor"], afterAdding: "Cursor lists Cra in Settings ▸ MCP; new chats can use it."),
+                    markers: [".cursor"], afterAdding: L10n.key("Cursor lists Cra in Settings ▸ MCP; new chats can use it.")),
         MCPAgentApp(id: "t3-code", name: "T3 Code", detail: "", popular: true,
                     files: [codex, claudeCode], apps: ["T3 Code", "T3 Code (Alpha)", "T3 Code (Beta)", "T3 Code (Nightly)"], bundleIDs: [],
-                    markers: [], afterAdding: "New T3 Code threads can use Cra."),
+                    markers: [], afterAdding: L10n.key("New T3 Code threads can use Cra.")),
         MCPAgentApp(id: "conductor", name: "Conductor", detail: "", popular: true,
                     files: [claudeCode, codex], apps: ["Conductor"], bundleIDs: ["com.conductor.app"],
-                    markers: [], afterAdding: "New Conductor workspaces can use Cra."),
+                    markers: [], afterAdding: L10n.key("New Conductor workspaces can use Cra.")),
         MCPAgentApp(id: "vscode", name: "VS Code", detail: "", popular: false,
                     files: [MCPConfigFile("Library/Application Support/Code/User/mcp.json", .json(key: "servers", stdioType: true))],
                     apps: ["Visual Studio Code"], bundleIDs: ["com.microsoft.VSCode"],
-                    markers: ["Library/Application Support/Code"], afterAdding: "VS Code lists Cra under MCP Servers; start it from there."),
+                    markers: ["Library/Application Support/Code"], afterAdding: L10n.key("VS Code lists Cra under MCP Servers; start it from there.")),
         MCPAgentApp(id: "windsurf", name: "Windsurf", detail: "", popular: false,
                     files: [MCPConfigFile(".codeium/windsurf/mcp_config.json", .json(key: "mcpServers", stdioType: false))],
                     apps: ["Windsurf"], bundleIDs: ["com.exafunction.windsurf"],
-                    markers: [".codeium/windsurf"], afterAdding: "Refresh Windsurf's MCP servers to use Cra."),
+                    markers: [".codeium/windsurf"], afterAdding: L10n.key("Refresh Windsurf's MCP servers to use Cra.")),
         MCPAgentApp(id: "gemini-cli", name: "Gemini CLI", detail: "", popular: false,
                     files: [MCPConfigFile(".gemini/settings.json", .json(key: "mcpServers", stdioType: false))],
-                    apps: [], bundleIDs: [], markers: [".gemini"], afterAdding: "New Gemini CLI sessions can use Cra."),
+                    apps: [], bundleIDs: [], markers: [".gemini"], afterAdding: L10n.key("New Gemini CLI sessions can use Cra.")),
         MCPAgentApp(id: "lm-studio", name: "LM Studio", detail: "", popular: false,
                     files: [MCPConfigFile(".lmstudio/mcp.json", .json(key: "mcpServers", stdioType: false))],
                     apps: ["LM Studio"], bundleIDs: ["ai.elementlabs.lmstudio"],
-                    markers: [".lmstudio"], afterAdding: "LM Studio's chats can use Cra once it's turned on in Program ▸ Integrations."),
+                    markers: [".lmstudio"], afterAdding: L10n.key("LM Studio's chats can use Cra once it's turned on in Program ▸ Integrations.")),
     ]
 
     /// The files to write for an agent: those whose folder exists (T3 Code writes Codex's only
@@ -140,6 +141,29 @@ public enum MCPAgentSetup {
 
     // MARK: Reading and editing a file
 
+    /// Treats a valid user-added `--repl-only` flag (before or after the socket path) as current
+    /// when `command` and socket match `entry`.
+    private static func argsMatch(_ existing: [String]?, expected: [String]) -> Bool {
+        guard let existing else { return false }
+        if existing == expected { return true }
+        guard case .connect(let expectedSocket, let expectedReplOnly) = MCPCommandLine.bridgeLaunch(arguments: ["Cra"] + expected),
+              case .connect(let existingSocket, let existingReplOnly) = MCPCommandLine.bridgeLaunch(arguments: ["Cra"] + existing) else {
+            return false
+        }
+        return existingSocket == expectedSocket && (!expectedReplOnly || existingReplOnly)
+    }
+
+    /// Preserves a valid user-added `--repl-only` flag across updates (for example after moving
+    /// Cra.app or changing data folders) while discarding malformed flags.
+    private static func mergedArgs(for entry: MCPServerEntry, existing: [String]?) -> [String] {
+        guard let existing,
+              case .connect(let expectedSocket, false) = MCPCommandLine.bridgeLaunch(arguments: ["Cra"] + entry.args),
+              case .connect(_, true) = MCPCommandLine.bridgeLaunch(arguments: ["Cra"] + existing) else {
+            return entry.args
+        }
+        return ["--mcp", "--repl-only", expectedSocket]
+    }
+
     public static func state(of entry: MCPServerEntry, in data: Data?, format: MCPConfigFormat) -> MCPEntryState {
         switch format {
         case .json(let key, _):
@@ -148,19 +172,20 @@ public enum MCPAgentSetup {
             guard let servers = servers as? [String: Any] else { return .unreadable }
             guard let server = servers[entry.name] else { return .absent }
             guard let server = server as? [String: Any] else { return .outdated }
-            return server["command"] as? String == entry.command && server["args"] as? [String] == entry.args ? .current : .outdated
+            return server["command"] as? String == entry.command
+                && argsMatch(server["args"] as? [String], expected: entry.args) ? .current : .outdated
         case .codexTOML:
             let lines = tomlLines(data)
             if hasInlineDefinition(entry.name, lines) { return .unreadable }
             guard let block = tomlBlock(entry.name, lines) else { return .absent }
             let body = lines[(block.lowerBound + 1)..<block.upperBound].joined(separator: "\n")
             return tomlValue("command", in: body).flatMap(tomlString) == entry.command
-                && tomlValue("args", in: body).flatMap(tomlStringArray) == entry.args ? .current : .outdated
+                && argsMatch(tomlValue("args", in: body).flatMap(tomlStringArray), expected: entry.args) ? .current : .outdated
         }
     }
 
     /// The file with Cra's entry added or brought up to date. The rest stays as it was, the
-    /// entry's other keys (env, a timeout) included.
+    /// entry's other keys (env, a timeout) and any `--repl-only` flag included.
     public static func adding(_ entry: MCPServerEntry, to data: Data?, format: MCPConfigFormat) throws -> Data {
         switch format {
         case .json(let key, let stdioType):
@@ -171,18 +196,25 @@ public enum MCPAgentSetup {
                 servers = existing
             }
             var server = servers[entry.name] as? [String: Any] ?? [:]
+            let args = mergedArgs(for: entry, existing: server["args"] as? [String])
             if stdioType { server["type"] = "stdio" }
             server["command"] = entry.command
-            server["args"] = entry.args
+            server["args"] = args
             servers[entry.name] = server
             root[key] = servers
             return try jsonData(root)
         case .codexTOML:
             var lines = tomlLines(data)
             if hasInlineDefinition(entry.name, lines) { throw MCPAgentSetupError.definedInline }
+            let block = tomlBlock(entry.name, lines)
+            let existingArgs = block.flatMap { block in
+                tomlValue("args", in: lines[(block.lowerBound + 1)..<block.upperBound].joined(separator: "\n"))
+                    .flatMap(tomlStringArray)
+            }
+            let args = mergedArgs(for: entry, existing: existingArgs)
             let fresh = ["command = \(tomlQuoted(entry.command))",
-                         "args = [\(entry.args.map(tomlQuoted).joined(separator: ", "))]"]
-            if let block = tomlBlock(entry.name, lines) {
+                         "args = [\(args.map(tomlQuoted).joined(separator: ", "))]"]
+            if let block {
                 let kept = tomlKeysKept(Array(lines[(block.lowerBound + 1)..<block.upperBound]), dropping: ["command", "args"])
                 lines.replaceSubrange((block.lowerBound + 1)..<block.upperBound, with: fresh + kept)
             } else {

@@ -128,7 +128,7 @@ extension TabsMenu {
         case "newFolder":
             // On cards New Group…, an empty group at the top of Today, which an incognito window has none of, as it gets no
             // New Group with Tab (TabGroupEdits.newGroup(inToday:)).
-            let title = TabGroupEdits.commandName(id, name: L10n.tr("New Folder"), cards: f.cards) + "…"
+            let title = L10n.lookup(TabGroupEdits.commandName(id, name: L10n.key("New Folder"), cards: f.cards)) + "…"
             return RowState(enabled: f.window != .blank && !f.makingSpace && !(f.cards && f.window == .incognito), title: title)
         case "nextTab", "previousTab":
             // Somewhere to go: any tab with none selected, another tab with one selected.

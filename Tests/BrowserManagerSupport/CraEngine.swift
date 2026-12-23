@@ -149,7 +149,9 @@ open class CraBrowser {
     public func setBoostTint(_ tint: String?) { boostTint = tint }
     public private(set) var backgroundProbes = 0
     public func probeBackgroundColor() { backgroundProbes += 1 }
-    public func setFocused(_ focused: Bool) {}
+    /// Times the page was given the focus.
+    public private(set) var focusRequests = 0
+    public func setFocused(_ focused: Bool) { if focused { focusRequests += 1 } }
     public func findText(_ text: String, forward: Bool, matchCase: Bool, findNext: Bool, generation: UUID, quote: Bool) {}
     public func stopFinding(_ clearSelection: Bool) {}
     public private(set) var pictureInPictureRequests = 0
@@ -196,6 +198,10 @@ open class CraBrowser {
     /// Every isolated-world evaluation's params, in order.
     public private(set) var isolatedParams: [String] = []
     /// Recorded as "<world>:Runtime.evaluate".
+    /// The zoom level of the page's site; every setZoomLevel in order (#2320).
+    public private(set) var zoomLevels: [Double] = []
+    public func zoomLevel() -> Double { zoomLevels.last ?? 0 }
+    public func setZoomLevel(_ level: Double) { zoomLevels.append(level) }
     public func evaluate(inIsolatedWorld world: String, params: String, completion: @escaping (String?, String?) -> Void) {
         lastIsolatedParams = params
         isolatedParams.append(params)
@@ -222,6 +228,7 @@ open class CraBrowser {
     }
     /// Main-frame navigations started: each setLoading(true) is one; a frame's load (setFrameLoading) isn't.
     public var navigationStarts = 0
+    public var navigatingURL: String?
     public func setLoading(_ loading: Bool) {
         if loading { navigationStarts += 1 }
         isLoading = loading

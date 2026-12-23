@@ -30,13 +30,82 @@ public final class MCPOnDemand {
         let request = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any]
         let method = request?["method"] as? String
         if method == "tools/call" { return .needsCra(replay: replay, replayAnswers: replayAnswers) }
-        if let method, method == "initialize" || request?["id"] == nil {
-            replay.append(line)
-            if let id = request?["id"], let key = Self.key(id) { replayAnswers.append(key) }
-        }
         var answer: Data?
         session.receive(line, perform: { _, _, _ in }, completion: { answer = $0 })
+        if let method, method == "initialize" || request?["id"] == nil {
+            let replayedLine = method == "initialize"
+                ? Self.replayedInitialize(line, request: request, answer: answer)
+                : line
+            replay.append(replayedLine)
+            if let id = request?["id"], let key = Self.key(id) { replayAnswers.append(key) }
+        }
         return .answered(answer)
+    }
+
+    /// Drops an un-advertised `cra.replOnly` from the replayed `initialize` so enabling `allowsRepl` before the first
+    /// call can't turn on compact mode in Cra without the client ever receiving handshake confirmation.
+    private nonisolated static func replayedInitialize(_ line: Data, request: [String: Any]?, answer: Data?) -> Data {
+        if let answer,
+           let reply = (try? JSONSerialization.jsonObject(with: answer)) as? [String: Any],
+           let result = reply["result"] as? [String: Any],
+           let caps = result["capabilities"] as? [String: Any],
+           let exp = caps["experimental"] as? [String: Any],
+           exp["cra.replOnly"] != nil {
+            return line
+        }
+        guard var req = request,
+              var params = req["params"] as? [String: Any],
+              var caps = params["capabilities"] as? [String: Any],
+              var exp = caps["experimental"] as? [String: Any],
+              exp["cra.replOnly"] != nil else {
+            return line
+        }
+        exp.removeValue(forKey: "cra.replOnly")
+        if exp.isEmpty {
+            caps.removeValue(forKey: "experimental")
+        } else {
+            caps["experimental"] = exp
+        }
+        params["capabilities"] = caps
+        req["params"] = params
+        return (try? JSONSerialization.data(withJSONObject: req, options: [.sortedKeys])) ?? line
+    }
+
+    /// Injects `params.capabilities.experimental["cra.replOnly"] = {}` into a well-formed JSON-RPC `initialize`
+    /// request for `Cra --mcp --repl-only`, preserving sibling experimental keys. Non-`initialize` traffic and
+    /// malformed `initialize` requests pass through unchanged so `MCPSession` still returns `-32602`; non-object
+    /// `experimental`, existing `cra.replOnly`, and rewrites exceeding `MCPProtocol.messageLimit` are left intact.
+    /// Returns `handledInitialize == true` only for well-formed `initialize` requests that advance `MCPSession`
+    /// past `.fresh`, so callers can disable inspection after the handshake.
+    public nonisolated static func injectReplOnlyCapability(into line: Data) -> (line: Data, handledInitialize: Bool) {
+        guard var request = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+              request["jsonrpc"] as? String == "2.0",
+              request["method"] as? String == "initialize",
+              let id = request["id"], MCPProtocol.isValidRequestID(id),
+              var params = request["params"] as? [String: Any],
+              params["protocolVersion"] is String,
+              var capabilities = params["capabilities"] as? [String: Any],
+              let client = params["clientInfo"] as? [String: Any],
+              client["name"] is String, client["version"] is String else {
+            return (line, false)
+        }
+        var experimental: [String: Any]
+        if let existing = capabilities["experimental"] {
+            guard let object = existing as? [String: Any] else { return (line, true) }
+            if object["cra.replOnly"] != nil { return (line, true) }
+            experimental = object
+        } else {
+            experimental = [:]
+        }
+        experimental["cra.replOnly"] = [:] as [String: Any]
+        capabilities["experimental"] = experimental
+        params["capabilities"] = capabilities
+        request["params"] = params
+        guard let rewritten = try? JSONSerialization.data(withJSONObject: request, options: [.sortedKeys]),
+              rewritten.count <= MCPProtocol.messageLimit else {
+            return (line, true)
+        }
+        return (rewritten, true)
     }
 
     /// The id a line from Cra answers, in the form replayAnswers holds; nil for a line that answers no request.

@@ -280,15 +280,28 @@ final class SuggestionEngine {
         return result
     }
 
-    /// The bar scoped to a site (after Tab): one row, the typed text searched there.
-    func suggestions(for rawQuery: String, in site: SiteSearch) -> SuggestionResult {
+    /// The bar scoped to a site (after Tab): the typed text searched there, and with "Past searches in site search" on
+    /// (#2478) the searches made there before that it starts, from the bar's profile's history.
+    func suggestions(for rawQuery: String, in site: SiteSearch, spaceShown: UUID? = nil) -> SuggestionResult {
+        barProfile = profile(spaceShown: spaceShown)
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
         var result = SuggestionResult(query: query)
         guard !query.isEmpty else { return result }
         result.items = [Suggestion(id: "typed", kind: .search, title: query, subtitle: site.rowCaption ?? "", url: site.searchURL(query),
                                    faviconKey: nil, symbol: "magnifyingglass", trailing: nil, score: 1000)]
+        guard listsPastSearches, let history = SiteSearchHistory(site) else { return result }
+        let pages = searchIndex.history.rows.map { (url: $0.0.url, lastVisit: $0.0.lastVisit) }
+            + chromium.rows(for: query, profile: barProfile).map { (url: $0.entry.url, lastVisit: $0.entry.lastVisit) }
+        result.items += history.past(query, pages: pages, limit: CommandBarRowWindow.rows(store.settings) - 1).map {
+            Suggestion(id: "past:\($0)", kind: .search, title: $0, subtitle: "", url: site.searchURL($0), faviconKey: nil,
+                       symbol: "clock", trailing: nil, score: 0)
+        }
         return result
     }
+
+    /// Whether a site search lists the searches made there before (#2478). An incognito window suggests nothing from
+    /// the normal profile.
+    var listsPastSearches: Bool { store.settings.siteSearchHistory && !incognito }
 
     /// The bar scoped to a space's open tabs ("%" Tab): its favorites, pinned and today tabs but
     /// the one in front, and nothing from history, the archive or the network.
@@ -1261,7 +1274,7 @@ final class SuggestionEngine {
             let sid = store.spaceID(ofItem: id)
             let spaceName = sid.flatMap { store.space($0)?.title } ?? ""
             s.spaceID = sid
-            s.subtitle = [spaceName, store.isPinned(id) ? "Pinned" : "", Self.humanURL(s.url ?? "")].filter { !$0.isEmpty }.joined(separator: " · ")
+            s.subtitle = [spaceName, store.isPinned(id) ? L10n.tr("Pinned") : "", Self.humanURL(s.url ?? "")].filter { !$0.isEmpty }.joined(separator: " · ")
         case .archived(let id) where s.id.hasPrefix("arch:"):
             guard let entry = store.archive.first(where: { $0.id == id }) else { break }
             let spaceName = entry.sourceSpaceID.flatMap { store.space($0)?.title } ?? ""

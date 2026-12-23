@@ -756,13 +756,43 @@ turning **Let agents run JavaScript in pages** off, or when the client's MCP ses
 
 - **Gate & composite permissions**: requires **Settings ▸ AI ▸ Agents ▸ Let agents automate multiple browser actions** (`allowsRepl` in `mcp.json`, off by default; hidden from `tools/list` and refused while off). For automated tests, `-mcpAllowsRepl YES` enables it for that run without persisting `allowsRepl: true` to `mcp.json`, and turning the switch off in Settings revokes it immediately. Every inner tool call still enforces Cra's live Settings gates (`allowsScripts` for `page_evaluate`, `page_mock`, `browser_headers`, and `page_network` with `body=true`; `allowsHistory` for `history_search`), **Profiles agents can access**, per-tab leases, and active dialog or handoff locks — turning REPL on never bypasses those switches. Your agent program sees one tool, though: if it asks you per tool, or you blocked single Cra tools there, allowing `browser_repl` allows all the tools below.
 - **Curated allowlist & exclusions**: exposes 38 browser tools on a frozen `cra` object (`cra.<tool>(args)` and `cra.callRaw(tool, args)`) — including tabs, sidebar folders, page reads/input/network/styles, exports (`page_screenshot`, `page_pdf`, `page_download`/`download_*`), and gated tools when enabled — plus `cra.sleep(ms)` and `cra.help([tool])` (`cra.help()` returns a compact catalog; `cra.help("tool_name")` returns that tool's metadata object including its full `inputSchema`). Excludes recursive `browser_repl`, `page_batch`, `tab_handoff`, and `page_upload` (preventing silent local-file upload past per-tool client prompts). Any unknown or newly added tool is denied by default.
-- **Sandboxed helper & resource bounds**: `CraPluginHost --mcp-repl` enters macOS `sandbox_init("(version 1)(deny default)")`, removes `WebAssembly`, and watches its parent PID via `kqueue`. The Seatbelt sandbox isolates the helper process itself; permitted subcalls still execute inside Cra with your signed-in session (up to 200 combined tool and `cra.sleep` calls per invocation). Each run is bounded to `args` <= 64 KiB (plain JSON object, depth <= 32), `timeoutMs` 1,000–120,000 ms (default 30,000 ms), 4 concurrent subcalls per run (16 global), 1 active run per session, 4 global helpers, and a 128 MiB sampled memory footprint. A single tool result over 1 MiB, or several waiting at once beyond 2 MiB, fails that call with `result_too_large` (the call itself ran); a script that receives more than 8 MiB in all ends with `ipc_limit_exceeded`, so save large screenshots with `saveToFile: true`.
+- **Sandboxed helper & resource bounds**: `CraPluginHost --mcp-repl` enters macOS `sandbox_init("(version 1)(deny default)")`, removes `WebAssembly`, and watches its parent PID via `kqueue`. The Seatbelt sandbox isolates the helper process itself; permitted subcalls still execute inside Cra with your signed-in session (up to 200 combined tool and `cra.sleep` calls per invocation). Each run is bounded to `args` <= 64 KiB (plain JSON object, depth <= 32), `timeoutMs` 1,000–120,000 ms (default 30,000 ms), 4 concurrent subcalls per run (16 global), 1 active run per session, 4 global helpers, and a 128 MiB sampled memory footprint. A single tool result over 1 MiB, or several waiting at once beyond 2 MiB, fails that call with `result_too_large` (the call itself ran); a script that receives more than 8 MiB in all ends with `ipc_limit_exceeded`. Inline `page_screenshot` subcalls keep raw base64 off the helper IPC channel (see **Returning screenshots** below), while `saveToFile: true` writes large captures directly to `mcp-exports`.
+- **Returning screenshots**: calling `cra.page_screenshot({ tabId, ... })` without `saveToFile: true` stores the encoded image in Cra's run-scoped in-memory image store (up to 8 images and 4 MiB of base64 data per run, never written to disk or stored in `state`) and returns a lightweight handle `{ imageId, mimeType, base64Bytes, ... }` preserving screenshot metadata (`width`, `height`, `scale`, `format`, without raw base64 `data`). Simply return handles anywhere in the script's return value (for example `return await cra.page_screenshot({ tabId })` or `return { summary, shots: [a, b] }`) to attach them as native MCP `image` content blocks alongside the JSON text reply; unreferenced screenshots taken during the run are not attached. Cra traverses the returned value deterministically (arrays in index order, object properties in sorted key order), deduplicates repeated handles preserving first-seen order, attaches up to 4 unique images, and greedily fits each image within the 1 MiB MCP response envelope — keeping `isError: false` and committing `state` even when later images do not fit. Handles carry unique per-run IDs and expire when the run finishes (never reusable via `state` across runs). Any omitted handles are listed in the JSON text part under `omittedImages` (`[{ imageId, reason, message }]`, capped at 16 entries with optional `omittedImagesTotal`) with `reason` `"limit_exceeded"` (beyond 4 images), `"envelope_limit"` (would exceed the 1 MiB MCP response limit), or `"unknown_handle"` (stale handle from an earlier run or fabricated handle). Pass `saveToFile: true` inside `browser_repl` to write full-size screenshots to `mcp-exports` without creating a handle or attaching an inline `image` block.
 - **In-memory `state` & CLI session sharing**: `state` is a mutable plain-JSON object (<= 256 KiB, depth <= 32) persisted in memory per MCP session (never written to disk; up to 32 live sessions). Pass `reset=true` to clear `state` before running; failed, timed-out, cancelled, or permission-revoked runs do not commit updated `state`. `cra` CLI invocations share `state` across commands in the same named kept session (`--session NAME`, `--keep S`) until the session closes, expires, or is stopped.
 - **Safety notices**: every executed script reply (including errors and oversized-output fallbacks; pre-execution admission rejections return standard MCP errors) includes `structuredContent.repl` with a bounded safety summary (`sideEffects`: `none`, `dispatched`, or `unknown`; `unknownOutcomes`, `blockers`, `headerWarnings`, and `headerOverridesAborted`) and appends a plain-text safety notice whenever warnings or uncertain outcomes occurred. Parameter-level mutations (`page_network`/`page_console` with `clear: true`, `page_screenshot` with `saveToFile: true`) are tracked as mutating side effects. If the user clicks **Abort** on the `browser_headers` banner mid-script, subsequent `browser_headers` `set` calls inside that invocation are refused.
+- **Opt-in compact discovery (`cra.replOnly` and `--repl-only`)**: clients may pass `capabilities.experimental["cra.replOnly"] = {}` in `initialize` (matching `cra.payload` and `cra.disabledTools`), or launch the stdio bridge with `--repl-only` (`Cra --mcp --repl-only <socket>` or `Cra --mcp <socket> --repl-only`), which injects `cra.replOnly: {}` into the client's `initialize` request for MCP hosts that do not expose custom experimental capabilities. While **Settings ▸ AI ▸ Agents ▸ Let agents automate multiple browser actions** (`allowsRepl`) is on at initialization, Cra echoes `cra.replOnly: {}`, returns REPL-focused `initialize.instructions`, and `tools/list` returns only `browser_repl`. When `allowsRepl` is off (the default) — or toggled off later — Cra safely falls back to the normal enabled `tools/list` and default instructions (and on-demand cold start strips `cra.replOnly` before replaying `initialize` to Cra so the mode never switches silently mid-session). Settings ▸ AI ▸ Agents recognizes `--repl-only` entries as **Added** and preserves the flag when updating Cra's path or socket. Compact discovery affects `tools/list` and `initialize.instructions` only — direct `tools/call` for other enabled tools (including `tab_handoff` and `page_upload`, which are excluded from inside `browser_repl`) still works:
+
+  **Claude Code**:
+
+  ```sh
+  claude mcp add cra -- "/Applications/Cra.app/Contents/MacOS/Cra" --mcp --repl-only "$HOME/Library/Application Support/Cra/mcp.sock"
+  ```
+
+  **Codex** (`~/.codex/config.toml`):
+
+  ```toml
+  [mcp_servers.cra]
+  command = "/Applications/Cra.app/Contents/MacOS/Cra"
+  args = ["--mcp", "--repl-only", "/Users/<you>/Library/Application Support/Cra/mcp.sock"]
+  ```
+
+  **Cursor** (`~/.cursor/mcp.json`):
+
+  ```json
+  {
+    "mcpServers": {
+      "cra": {
+        "command": "/Applications/Cra.app/Contents/MacOS/Cra",
+        "args": ["--mcp", "--repl-only", "/Users/<you>/Library/Application Support/Cra/mcp.sock"]
+      }
+    }
+  }
+  ```
 - **Timeout & retry boundaries**: `browser_repl` has a per-request timeout of `timeoutMs` + 10 s (11–130 s, default 40 s for a 30,000 ms script). `notifications/cancelled`, disconnect, **Take Over**, or narrowing permissions terminates the helper and cancels in-flight subcalls. So does turning off **Approve local agents without asking**. Once the client has closed its side of the connection, as when its program crashed, input tools and `page_wait` in a running script are refused, as they are outside one. Because earlier subcalls may have mutated pages before a timeout or failure, inspect `structuredContent.repl` and page state before retrying.
 
 ```sh
 printf '%s' '{"code": "return await cra.tabs_list();"}' | cra browser_repl -
+cra browser_repl code='return await cra.page_screenshot({tabId: "<id>"});'
 ```
 
 ## From a shell (`cra`)
@@ -804,8 +834,8 @@ A second copy (a worktree build, an older Cra) never takes a working `cra` over,
 
 **Arguments and answers.** Arguments are `name=value`, read by the tool's types (numbers, `true`/`false`, arrays as
 JSON or a comma-separated list), or one JSON object. A mistyped tool or argument names the closest one. The answer is
-printed on stdout. `page_screenshot` writes its image to a private file in the temporary folder and prints the path.
-`--json` prints one object instead, `{"ok": true, "result", "images"}` or `{"ok": false, "code", "error"}`. An
+printed on stdout. `page_screenshot` — and `browser_repl` runs that return screenshot handles — write each returned image to a private file in the temporary folder and print its path.
+`--json` prints one object instead, `{"ok": true, "result", "images"}` (with `images` listing the extracted image file paths when present) or `{"ok": false, "code", "error"}`. An
 argument given twice is a mistake, not the last one winning. `-` reads the arguments as one JSON object on stdin, for
 long text and JSON a shell would mangle; arguments over 1 MiB are refused before anything is sent (Cra reads at most
 1 MiB a message; on a live MCP connection, an oversized message is skipped up to its newline and answered with a
@@ -930,7 +960,7 @@ python3 Tests/mcp_profiles.py --app build/Cra.app      # Profiles agents can acc
 python3 Tests/mcp_cli.py --app build/Cra.app           # cra: approval past the shell, kept sessions, --session, the agent on the pill, exit statuses
 python3 Tests/mcp_windowless.py --app build/Cra.app    # windowless sizes and colour scheme (page_viewport), clean profiles, a Cra the bridge opens and that quits
 python3 Tests/mcp_handoff.py --app build/Cra.app       # same-document tab_handoff, Little Window adoption, Return/Promote/Cancel/Take Over/disconnect cleanup
-python3 Tests/mcp_repl.py --all --app build/Cra.app    # browser_repl sandbox, state, permissions & A/B benchmarks (omit --all for regressions only)
+python3 Tests/mcp_repl.py --all --app build/Cra.app    # browser_repl sandbox, state, permissions, compact mode & A/B benchmarks (omit --all for regressions only)
 ```
 
 `mcp_extended.py --with-pip` also checks Document Picture in Picture, which floats a window over

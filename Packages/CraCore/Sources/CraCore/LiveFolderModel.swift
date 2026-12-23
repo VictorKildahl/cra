@@ -266,8 +266,16 @@ public enum LiveItemPage {
         guard let page = URLComponents(string: pageURL), let item = URLComponents(string: itemURL),
               let scheme = page.scheme?.lowercased(), scheme == item.scheme?.lowercased(),
               page.host?.lowercased() == item.host?.lowercased(), page.port == item.port else { return false }
+        if item.host?.lowercased() == "app.notion.com", let id = notionPage(item.path) { return notionPage(page.path) == id }
         let path = trimmed(page.percentEncodedPath.lowercased()), base = trimmed(item.percentEncodedPath.lowercased())
         return !base.isEmpty && (path == base || path.hasPrefix(base + "/"))
+    }
+
+    /// Notion puts a page's title before its id once the page is open, and changes it when the page is renamed:
+    /// /p/<id> becomes /p/Trip-plan-<id> (#1918).
+    private static func notionPage(_ path: String) -> String? {
+        let id = trimmed(path.lowercased()).suffix(32)
+        return id.count == 32 && id.allSatisfy(\.isHexDigit) ? String(id) : nil
     }
 
     private static func trimmed(_ path: String) -> String {

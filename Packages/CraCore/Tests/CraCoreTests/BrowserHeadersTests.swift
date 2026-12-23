@@ -205,6 +205,24 @@ struct BrowserHeadersTests {
         #expect(store.rules(for: owner).map(\.id) == ["good"])
     }
 
+    /// 22 Dec: the rules were back 2.7 s after Resume, and the requests in between were listed as conflicts for good.
+    @Test func resumedSessionIsCheckedOnlyOnceItsRulesAreBack() {
+        let resumed = UUID(), other = UUID()
+        var watch = BrowserHeaders.ConflictWatch()
+        #expect(watch.checked([resumed, other], paused: [resumed]) == [other])
+
+        let first = watch.resumed([resumed])
+        #expect(watch.checked([resumed, other], paused: []) == [other])
+
+        let second = watch.resumed([resumed])
+        watch.rulesAreBack(after: first)
+        #expect(watch.checked([resumed], paused: []).isEmpty, "paused and resumed again: the newer answer counts")
+
+        watch.rulesAreBack(after: second)
+        #expect(watch.checked([resumed, other], paused: []) == [resumed, other])
+        #expect(watch.checked([resumed], paused: [resumed]).isEmpty)
+    }
+
     @Test func scopedBannerSummaryAndPauseStateIsolateOwnersAndFormatCompactCopy() {
         var store = BrowserHeaders.Store()
         let ownerA = UUID()

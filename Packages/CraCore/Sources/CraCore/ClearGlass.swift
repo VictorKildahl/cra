@@ -1,8 +1,7 @@
 import Foundation
 
-/// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow (not in Arc): the open tab's row drawn as a lit pane, a light fill
-/// with a half-point hairline that is brighter along its top, and a soft glow around it that falls only outside the row.
-/// Off is Arc's row. The same with or without glass: the rows themselves are never glass.
+/// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow adds a half-point hairline and an outer glow to the open tab.
+/// The row keeps the space palette's selected fill with or without sidebar translucency. Off is Arc's row.
 public enum SelectedTabGlow: String, Codable, CaseIterable, Sendable {
     case off, soft, full
 
@@ -21,9 +20,6 @@ public enum SelectedTabGlow: String, Codable, CaseIterable, Sendable {
 
 /// How the open tab's row is drawn under Selected tab glow: what the app's row layers take (SidebarRowViews).
 public struct SelectedTabLook: Equatable, Sendable {
-    /// The row's fill: near-black (18, 18, 18) at 50 % over a dark space, so the open row sits
-    /// darker than the sidebar with the glow lighting round it, and white at 70 % over a light one.
-    public var fill: ArcThemeData.Color
     /// The hairline round the fill, `hairlineWidth` wide, a vertical gradient from its top edge to its bottom one.
     public var hairlineTop: ArcThemeData.Color
     public var hairlineBottom: ArcThemeData.Color
@@ -42,7 +38,6 @@ public struct SelectedTabLook: Equatable, Sendable {
         let white = RGB(1, 1, 1), black = RGB(0, 0, 0)
         let glow = dark ? ArcThemeData.Color(white, 0.15 * mode.opacityScale) : ArcThemeData.Color(black, 0.12 * mode.opacityScale)
         return SelectedTabLook(
-            fill: dark ? ArcThemeData.Color(RGB(18.0 / 255, 18.0 / 255, 18.0 / 255), 0.5) : ArcThemeData.Color(white, 0.7),
             hairlineTop: dark ? ArcThemeData.Color(white, 0.15) : ArcThemeData.Color(white, 0.98),
             hairlineBottom: dark ? ArcThemeData.Color(white, 0.15) : ArcThemeData.Color(black, 0.06),
             glow: glow,

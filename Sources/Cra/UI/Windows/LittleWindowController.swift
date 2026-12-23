@@ -734,6 +734,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             window.makeKey()
             if let render = EmbeddedPages.renderView(in: b.containerView) { window.makeFirstResponder(render) }
         }
+        if !(b is WebKitBrowser) { heldFocus.focused(loading: b.isLoading, committed: b.hasCommittedLoad) }
         b.setFocused(true)
         browsersBehind.putBack(clickedIfKey: true)
         // Focusing the page moves Chrome's hidden window over to this one (FollowWindow in the
@@ -853,6 +854,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// What Cra puts on the page, as on a tab's (Arc styles and blocks Little Arc's page as a tab's); it goes with
     /// the page into a tab.
     let pageStyle = PageStyle()
+    /// Focus the page was given while the engine held its first load for the ad filter (HeldPageFocus).
+    var heldFocus = HeldPageFocus()
+
 
     /// What the page's settings say, for its PageStyle: a Peek's page takes the theme of the space its tab is in
     /// (the window's if the tab is gone), a Little Window's the space "Open in" names.
@@ -870,7 +874,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// The lists, Dark websites' sites or a boost changed: the page as they now stand.
     func refreshElementHiding() { if let browser { pageStyle.applyElementHiding(to: browser, settings: pageStyleSettings) } }
     func refreshKeptLight() { if let browser { pageStyle.applyKeptLight(to: browser, settings: pageStyleSettings) } }
-    func reapplyBoost(host: String) { if let browser { pageStyle.reapplyBoost(to: browser, host: host) } }
+    func reapplyBoost(host: String, scripts: Bool) {
+        if let browser { pageStyle.reapplyBoost(to: browser, host: host, scripts: scripts) }
+    }
 
     // MARK: Boosts
 
@@ -897,6 +903,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             },
             toggleDevTools: { [weak self] in self?.runDevTools(.toggle) },
             devToolsOpen: { [weak self] in self?.devTools.state == .open },
+            toast: { [weak self] in self?.showToast($0) },
             shelfMetrics: { [weak self] in (self?.shell.bottomBarHeight ?? 0, self?.shell.page.frame.height ?? 0) })
     }
 

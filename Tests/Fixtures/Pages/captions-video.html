@@ -22,7 +22,9 @@
   };
   window.then = text => { subtitles.addCue(new VTTCue(v.currentTime + 7, 3600, text)); return 'then'; };
   if (location.search.includes('player')) {
-    const line = Object.assign(document.createElement('div'), { className: 'vjs-text-track-cue', textContent: 'From the player' });
-    document.getElementById('box').append(line);
+    // As YouTube lays its captions over the video.
+    const lines = Object.assign(document.createElement('div'), { className: 'ytp-caption-window-container' });
+    lines.append(Object.assign(document.createElement('span'), { className: 'caption-visual-line', textContent: 'From the player' }));
+    document.getElementById('box').append(lines);
   }
 </script>

@@ -57,10 +57,8 @@ final class CoachMarkView: UIView {
 
     /// Lays the text above `field` and the line onto `chipTop`, both in this view.
     func place(field: CGRect, chipTop: CGPoint) {
-        let height = 2 * (MobileCoachMark.lineSpacing + 3)
-        let textBottom = field.minY - MobileCoachMark.textAboveField + MobileCoachMark.lineSpacing / 2 + 3
-        label.frame = CGRect(x: 20, y: textBottom - height, width: bounds.width - 40, height: height)
-        let start = CGPoint(x: bounds.midX, y: textBottom + MobileCoachMark.lineStartGap)
+        label.frame = MobileCoachMark.textFrame(fieldTop: field.minY, width: bounds.width)
+        let start = CGPoint(x: bounds.midX, y: label.frame.maxY + MobileCoachMark.lineStartGap)
         let corners = MobileCoachMark.path(from: start, toChipTop: chipTop)
         let radius = min(MobileCoachMark.turnRadius, abs(corners.secondTurn.x - corners.firstTurn.x) / 2,
                          (corners.firstTurn.y - corners.start.y))
@@ -87,14 +85,17 @@ final class CoachMarkView: UIView {
 }
 
 extension BrowserViewController {
-    /// Puts the coach mark over the sheet while the sheet offers it, and fades it otherwise.
+    /// Puts the coach mark over the sheet while the sheet offers it and its text fits, and fades it otherwise.
     func placeCoachMark() {
         coachMark.frame = view.bounds
-        let target = isSearching && switcher == nil && !sheet.isHidden ? sheet.coachTarget : nil
-        if let target {
-            coachMark.place(field: sheet.convert(target.field, to: view), chipTop: sheet.convert(target.chipTop, to: view))
+        var alpha: CGFloat = 0
+        if isSearching, switcher == nil, !sheet.isHidden, let target = sheet.coachTarget {
+            let field = sheet.convert(target.field, to: view)
+            if MobileCoachMark.fits(fieldTop: field.minY, safeTop: view.safeAreaInsets.top) {
+                coachMark.place(field: field, chipTop: sheet.convert(target.chipTop, to: view))
+                alpha = 1
+            }
         }
-        let alpha: CGFloat = target == nil ? 0 : 1
         guard coachMark.alpha != alpha else { return }
         UIView.animate(withDuration: 0.3) { self.coachMark.alpha = alpha }
     }

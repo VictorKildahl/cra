@@ -200,7 +200,7 @@ struct SiteSettingsView: View {
         NavigationStack {
             List {
                 let rows = SiteOptionRows(model: model, global: model.host == nil)
-                Section(L10n.tr("\(model.host ?? L10n.tr("all sites")) settings").uppercased()) { rows.blockers }.settingsRow()
+                Section(MobileSettings.siteHeader(host: model.host)) { rows.blockers }.settingsRow()
                 Section { rows.behaviour }.settingsRow()
                 Section {
                     NavigationLink { AppSettingsList(model: model).toolbarRole(.editor) } label: {
@@ -346,7 +346,7 @@ struct AppSettingsList: View {
                         .accessibilityIdentifier("setting-duo-layout")
                 }
                 ValueRow(label: SettingLabel(title: L10n.tr("Archive Inactive Tabs"), symbol: "archivebox.fill", color: .purple),
-                         selection: model.binding(\.archiveAfter), options: MobileArchiveAfter.allCases, title: \.settingValue)
+                         selection: model.binding(\.archiveAfter), options: AutoArchiveChoice.all, title: \.settingValue)
                     .accessibilityIdentifier("setting-archive-after")
                 ValueRow(label: SettingLabel(title: L10n.tr("Open App Links in..."), symbol: "arrow.up.forward.square", color: .blue),
                          selection: model.binding(\.openAppLinksIn), options: MobileAppLinks.allCases, title: \.label)

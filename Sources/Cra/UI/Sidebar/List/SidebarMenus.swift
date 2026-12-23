@@ -84,6 +84,7 @@ enum SidebarMenus {
     /// Close or Delete archives the group's tabs and removes it.
     private static func cardsGroup(_ item: SidebarItem, list: SpaceListView) -> NSMenu {
         let menu = menu()
+        openPinnedFolderItem(menu, item, list: list)
         let group: TabGroupCards.Group = item.isTabGroup ? .tidyTabs : item.isLinkGroup ? .linkGroup : .folder
         addGroupRows(TabGroupEdits.menu(group), to: menu, item, list: list)
         return menu
@@ -526,12 +527,23 @@ enum SidebarMenus {
         }
     }
 
+    private static func openPinnedFolderItem(_ menu: NSMenu, _ item: SidebarItem, list: SpaceListView) {
+        let store = list.store
+        guard item.isFolder, PinnedTabOpening.isInPinned(item.id, item: { store.item($0) }) else { return }
+        let tabs = PinnedTabOpening.folderTabs(item.id) { store.item($0) }
+        add(menu, L10n.tr("Open All in New Tabs"), enabled: !tabs.isEmpty) {
+            store.openPinnedFolderInToday(item.id, window: list.ui.windowID)
+        }
+        menu.addItem(.separator())
+    }
+
     /// Arc's folder menu. On Open folders on cards, the group's menu as on any group (cardsGroup).
     static func folder(_ item: SidebarItem, list: SpaceListView) -> NSMenu {
         if list.store.settings.folderCards { return cardsGroup(item, list: list) }
         let store = list.store, ui = list.ui
         let id = item.id
         let menu = menu()
+        openPinnedFolderItem(menu, item, list: list)
         colorRow(menu, item, list: list)
         add(menu, L10n.tr("Change Icon…")) { list.showFolderIconPicker(id) }
         add(menu, L10n.tr("Rename…")) { ui.renamingID = id }
@@ -678,6 +690,16 @@ enum SidebarMenus {
             alert.present(over: window) { if $0 == .alertFirstButtonReturn { store.deleteFolder(id) } }
         } else if alert.runModal() == .alertFirstButtonReturn {
             store.deleteFolder(id)
+        }
+    }
+
+    /// Arc asks first, in these words (#2320): nothing brings a cleared archive back.
+    static func confirmClearArchive(_ store: SidebarStore, in window: NSWindow? = nil) {
+        let alert = AppDialog.archiveClearing()
+        if let window = window ?? AppDialog.parentWindow {
+            alert.present(over: window) { if $0 == .alertFirstButtonReturn { store.clearArchive() } }
+        } else if alert.runModal() == .alertFirstButtonReturn {
+            store.clearArchive()
         }
     }
 

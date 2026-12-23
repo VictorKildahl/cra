@@ -21,6 +21,19 @@ public enum MobileCoachMark {
     public static let lineSpacing: CGFloat = 24
     public static let textAboveField: CGFloat = 95
     public static let lineStartGap: CGFloat = 18
+    static let lineHeight = lineSpacing + 3
+
+    /// The two lines of text over a field whose top edge is at `fieldTop`.
+    public static func textFrame(fieldTop: CGFloat, width: CGFloat) -> CGRect {
+        let bottom = fieldTop - textAboveField + lineSpacing / 2 + 3
+        return CGRect(x: 20, y: bottom - 2 * lineHeight, width: width - 40, height: 2 * lineHeight)
+    }
+
+    /// An iPhone on its side or a short iPad window puts the field so near the top that the first line was cut off.
+    public static func fits(fieldTop: CGFloat, safeTop: CGFloat) -> Bool {
+        textFrame(fieldTop: fieldTop, width: 0).minY >= safeTop
+    }
+
     /// The line's level stretch is this far under its start, it turns over 26 pt, and its point
     /// stops 6 pt above the chip.
     public static let bendDrop: CGFloat = 47

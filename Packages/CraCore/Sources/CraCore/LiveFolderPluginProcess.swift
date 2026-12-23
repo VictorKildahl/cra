@@ -4,6 +4,8 @@ import Darwin
 public struct LiveFolderPluginRequest: Codable, Sendable {
     public let url: String
     public let headers: [String: String]?
+    /// Posted as application/json, to an address the manifest's `sessionPosts` names. Nil is a GET.
+    public let json: String?
 }
 
 public struct LiveFolderPluginResponse: Codable, Sendable {
@@ -22,7 +24,7 @@ public struct LiveFolderPluginResponse: Codable, Sendable {
 #if os(macOS)
 public enum LiveFolderPluginProcess {
     public static func invoke(executable: URL, script: String, method: String, input: Data,
-                              origins: [LiveFolderSessionOrigin], timeout: TimeInterval = 30,
+                              origins: [LiveFolderSessionOrigin], posts: [String] = [], timeout: TimeInterval = 30,
                               fetch: (LiveFolderPluginRequest) throws -> LiveFolderPluginResponse) throws -> Data {
         let process = Process()
         let incoming = Pipe(), outgoing = Pipe()
@@ -81,7 +83,14 @@ public enum LiveFolderPluginProcess {
                 guard let url = URL(string: request.url), origins.contains(where: { $0.permits(url) }) else {
                     throw failure("Plugin requested an origin without permission")
                 }
-                let blockedHeaders = Set(["cookie", "authorization", "proxy-authorization", "host", "origin", "referer"])
+                if let json = request.json {
+                    guard posts.contains(request.url) else { throw failure("Plugin posted to an address without permission") }
+                    guard json.utf8.count <= 64 * 1024, (try? JSONSerialization.jsonObject(with: Data(json.utf8))) != nil else {
+                        throw failure("Plugin posted something that isn't JSON, or too much of it")
+                    }
+                }
+                var blockedHeaders = Set(["cookie", "authorization", "proxy-authorization", "host", "origin", "referer"])
+                if request.json != nil { blockedHeaders.insert("content-type") }
                 guard (request.headers ?? [:]).allSatisfy({ key, value in
                     !blockedHeaders.contains(key.lowercased()) && !key.contains("\r") && !key.contains("\n")
                         && !value.contains("\r") && !value.contains("\n")

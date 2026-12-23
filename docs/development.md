@@ -115,10 +115,15 @@ comes on screen and its page has loaded, what the page holds (`blank`, `visibili
 and body child counts, `painted` for a first contentful paint, `frameRate` for the animation
 frames it got in half a second, `video` for the first video's dropped/total frames) and where Cra put it (view size, `window=covered` when another
 window hides it, `display=` the refresh rate of the display it is on). A visible page with
-`frameRate=0` was never asked to draw; frames without `painted` never reached the screen. `chromium.log` holds Chromium's warnings,
+`frameRate=0` was never asked to draw; frames without `painted` never reached the screen. A page still loading
+twelve seconds after it was shown also gets a line for each extension whose background page or service worker doesn't answer
+(`no answer in 3 s`): one with a blocking `webRequest` listener holds every page of its profile. If it still doesn't
+ten seconds later and the page still waits, Cra turns it off and on again (`restarted in <profile>`), at most once in
+ten minutes. `chromium.log` holds Chromium's warnings,
 failed page loads and crashed renderers. Each launch keeps the last one's as `*.previous.log`.
 Logs name sites by host only. Help ▸ Export Diagnostics… zips both with the GPU report,
-the displays and their refresh rates, whether Stage Manager is on, the on-screen pages' state, settings, extensions and the last week's crash reports, with
+the displays and their refresh rates, whether Stage Manager is on, the on-screen pages' state, settings, extensions (which are off where, whether each one's
+background answers, and each extension process's CPU) and the last week's crash reports, with
 addresses cut to their host; `cra://debug?exportDiagnostics=<path>` does the same without
 the save panel.
 
@@ -311,6 +316,8 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
   stops the card and the work behind it.
 - `scripts/test-link-summary-image.sh`: the card's picture over a local server: images only, at most 4 MB, every
   redirect checked, nothing kept and no cookies sent.
+- `scripts/test-behind-window-capture.sh`: the sidebar's blur layer has every setting macOS gives the one in
+  `NSVisualEffectView`, read from both on the macOS it runs on (#2459).
 - `scripts/test-emoji-label.sh`: a space's emoji label in the dock and the space header, drawn
   clipped to its frame and with the cell's text cut at the baseline, as macOS 27 draws it: `EmojiLabel`
   shows the emoji's whole picture, in the same place (#399).

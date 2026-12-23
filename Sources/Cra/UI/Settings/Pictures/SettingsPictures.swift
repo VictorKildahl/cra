@@ -700,6 +700,40 @@ extension SettingsArt {
             .at(9, 7)
         }
     }
+
+    /// A site search with the site's earlier searches under the typed row, each with a clock (#2478).
+    static var siteSearchHistory: some View {
+        let t = ArtTint.rose
+        let site = Color(hex: "#FF0000")
+        return ArtCanvas(tint: t) {
+            ZStack(alignment: .topLeading) {
+                Color(red: 42 / 255, green: 40 / 255, blue: 42 / 255)
+                HStack(spacing: 3) {
+                    Capsule().fill(site).frame(width: 15, height: 6)
+                    Capsule().fill(Color.white.opacity(0.45)).frame(width: 14, height: 2.4)
+                }
+                .at(5, 4)
+                RoundedRectangle(cornerRadius: 2, style: .continuous).fill(site).frame(width: 60, height: 7)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.9)).frame(width: 14, height: 2.2).padding(.leading, 11)
+                    }
+                    .at(5, 13)
+                VStack(alignment: .leading, spacing: 2.5) {
+                    ForEach([30, 22], id: \.self) { width in
+                        HStack(spacing: 3) {
+                            Image(systemName: "clock").font(.system(size: 5.5, weight: .semibold)).foregroundStyle(Color.white.opacity(0.7))
+                            Capsule().fill(Color.white.opacity(0.5)).frame(width: CGFloat(width), height: 2.2)
+                        }
+                    }
+                }
+                .at(8, 23)
+            }
+            .frame(width: 70, height: 42, alignment: .topLeading)
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .shadow(color: .black.opacity(0.25), radius: 2.5, y: 1)
+            .at(9, 7)
+        }
+    }
 }
 
 // MARK: - Videos

@@ -27,6 +27,7 @@ enum CloudSyncServiceTests {
         await theCloudKitSwitchMovesSyncAndBackWithICloudDriveOn(data)
         await theCloudKitSwitchOffWithICloudDriveOffTurnsSyncOff(data)
         await tabsRestoredAfterManyBundlesSurviveTheOtherMacsMerge(data)
+        await oldTabsBroughtBackByCommandZAfterManyBundlesSurviveTheOtherMacsMerge(data)
         await theArchiveReachesTheOtherMacThroughCloudKit(data)
         await thePollerLooksLessOftenInTheBackground(data)
         thePollerLooksLessOftenInTheBackgroundOnAFolder(data)
@@ -306,6 +307,86 @@ enum CloudSyncServiceTests {
         b.clock.advance(by: SettingsSyncService.pollInterval)
         await b.settle()
         expect(holds(b.store) == tabs.count, "the second Mac keeps the restored tabs, not reading them as closed there (#2165)")
+        b.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await b.settle()
+        a.clock.advance(by: SettingsSyncService.pollInterval)
+        await a.settle()
+        expect(holds(a.store) == tabs.count, "and the first Mac still has them after the second's next bundle (#2165)")
+
+        a.sync.disable()
+        b.sync.disable()
+    }
+
+    // promise: #2165
+    /// The sidebar's card for old tabs (OldTabsCard) with Sync on, after #2165: Clean Up Once archives the card's tabs as
+    /// one Clear, and ⌘Z brings the whole batch back in one bundle, as a restore from the Archive does. A ⌘Z that comes
+    /// after more bundles than the history keeps no longer names the clean-up bundle; the second Mac, idle, had applied
+    /// that one, and an older bundle that still had the tabs made it read them as closed there and delete them on both Macs.
+    private static func oldTabsBroughtBackByCommandZAfterManyBundlesSurviveTheOtherMacsMerge(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        func fresh() {
+            for name in ["sidebar.json", "archive.json", "sync.json", "sync-history.json"] { try? FileManager.default.removeItem(at: AppPaths.file(name)) }
+        }
+        fresh()
+        let a = Mac("Card Air", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: start))
+        // The card shows only where the profile's archive waits longer than a day; a day later its tabs are old.
+        let space = a.store.focusedSpace(window: nil)
+        a.store.settings.setAutoArchive(.never, profileID: space.profileID, otherProfiles: a.store.profiles.map(\.id))
+        // A profile asks Never until someone turns the row on (CleanUpTabsAsk.standard), and this Mac wants the card.
+        a.store.settings.setAskToCleanUpTabs(.onceAWeek, profileID: space.profileID)
+        let tabs = (1...OldTabsCard.minimumTabs + 2).map {
+            a.store.createTab(url: "https://example.com/old-\($0)", title: "Old \($0)", in: space.id, select: false).id
+        }
+        a.clock.advance(by: 86400 + 1)
+        await a.sync.refreshCloudAccount()
+        _ = a.sync.enableICloud()
+        await a.settle()
+        a.store.flushSaves()
+        fresh()
+        let b = Mac("Card Mini", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: a.clock.now))
+        await b.sync.refreshCloudAccount()
+        _ = b.sync.enableICloud()
+        await b.settle()
+        b.sync.useRemote()
+        await b.settle()
+        func holds(_ store: SidebarStore) -> Int { tabs.filter { store.items[$0] != nil }.count }
+        expect(holds(b.store) == tabs.count, "the second Mac took the first's tabs")
+        // A change on the second Mac reaches the first: a bundle both have, older than what comes next.
+        _ = b.store.createSpace(title: "Mini Space", emoji: "🖥️")
+        b.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await b.settle()
+        a.clock.advance(by: SettingsSyncService.pollInterval)
+        await a.settle()
+        expect(a.store.orderedSpaces.map(\.title).contains("Mini Space"), "the first Mac applied the second's bundle")
+
+        // The first Mac answers the card with Clean Up Once; the second, idle, applies that.
+        guard let card = a.store.oldTabsCard(window: nil) else { return expect(false, "the first Mac shows the card for its day-old tabs") }
+        expect(Set(card.tabs) == Set(tabs), "the card counts the day-old tabs")
+        expect(a.store.answerOldTabsCard(.cleanUpOnce, space: card.spaceID) == tabs.count, "Clean Up Once archives them")
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await a.settle()
+        b.clock.advance(by: SettingsSyncService.pollInterval)
+        await b.settle()
+        expect(holds(b.store) == 0, "the clean-up reached the second Mac")
+
+        // Changes on the first Mac before the second looks again, a bundle each, one more than the history keeps: the
+        // clean-up bundle is no longer among the parents the ⌘Z bundle names.
+        for n in 1...(SyncHistory.limit + 1) {
+            _ = a.store.createTab(url: "https://example.com/later-\(n)", title: "Later \(n)", in: space.id, select: false)
+            a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+            await a.settle()
+        }
+        // ⌘Z (undoClosedTab) brings the whole Clear back in one change.
+        a.store.reopenLastClosed(undo: true)
+        expect(holds(a.store) == tabs.count, "⌘Z brings all of them back on the first Mac")
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await a.settle()
+
+        // The second Mac merges the ⌘Z bundle and writes its result; the first applies it.
+        b.clock.advance(by: SettingsSyncService.pollInterval)
+        await b.settle()
+        expect(holds(b.store) == tabs.count, "the second Mac keeps the tabs ⌘Z brought back, not reading them as closed there (#2165)")
         b.clock.advance(by: SettingsSync.writeSoonDelay + 1)
         await b.settle()
         a.clock.advance(by: SettingsSyncService.pollInterval)

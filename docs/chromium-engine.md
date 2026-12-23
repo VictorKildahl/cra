@@ -663,5 +663,20 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     `peek-tab-session`.
   - `cra-remote-debugging.patch`: "Allow remote debugging" at chrome://inspect works beside Cra's own debugging pipe, and
     Cra asks before each connection (#2427). Scenario `remote-debugging-asks`.
+- 22 Dec 2026: **engine-159.0.8154.113-15**: three crash fixes.
+  - `cra-launch-without-descriptors.patch`: with no file descriptor left, starting a page's process quit the whole
+    browser. Now that page fails to start and the others stay (crash-no-descriptors-left). Scenario `no-descriptors-left`.
+  - `cra-shared-worker-attach-ended.patch`: a debugging tool that attached again to a shared worker that had ended quit
+    Cra. It is refused now (crash-shared-worker-attach). Scenario `debug-ended-shared-worker`.
+  - The debugging pipe goes straight over the /dev/null Cra holds on descriptors 3 and 4, so a file another thread
+    opens at launch can't take one (crash-launch-pipe-race). Scenario `launch-opens-files`.
   - Translate "…" on selected text (#2131, notdanna), its popover placed right in another site's frame too. Scenario
     `translate-selection`. An agent's clean session gets an empty off-the-record profile (#2273, Zingzy).
+- 23 Dec 2026: **engine-159.0.8154.113-16**: one crash fix, and a live folder can post.
+  - `cra-crash-dump-rosetta.patch`: "Exit page" in "Page Unresponsive" quit the Intel Cra on an Apple silicon Mac.
+    Chrome writes a crash report of the page first, and Crashpad expected the main program last in macOS's list of what
+    a process has loaded; under Rosetta it is third (crash-hung-page-dump-rosetta). Scenario `hung-page-dump`, which
+    fails without the patch on the Intel app only.
+  - `+postPluginURL:json:headers:profilePath:completion:` sends a live folder's session request as a POST of JSON
+    (`fetch.mm`), which is the only way Notion lists the pages you opened lately (#1918). `fetchPluginURL` still sends
+    the same GET. Scenario `live-folder-post`.

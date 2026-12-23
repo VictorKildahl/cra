@@ -1,0 +1,25 @@
+# promise: #2320
+# A download with the sidebar hidden lands on a Library button that comes in over the page's corner (giladgd, #2320 item
+# 16), stays a moment and goes; a click on it opens Library ▸ Downloads. Cra threw the glyph at the hidden sidebar.
+home
+budget rss=700 stalls50=10
+cra://debug?windowSize=1200x800
+cra://open?url=file://${FIXTURES}/Pages/downloads.html
+expect-log loaded file:
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":36,"y":56,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":36,"y":56,"button":"left","clickCount":1}
+expect-log flight: thrown at the page's Library button
+expect-log Download landing: button 46 wide at 30,30 with the download on it$
+until-log cra://debug?downloadLanding=gone download landing gone: none
+# Held in place for the click.
+cra://debug?downloadLandingHold=1
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":36,"y":56,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":36,"y":56,"button":"left","clickCount":1}
+until-log cra://debug?downloadLanding=held download landing held: button 46 wide at 30,30 with the download on it$
+cra://debug?downloadLanding=press&press=1
+until-log cra://debug?downloadLanding=pressed download landing pressed: none
+until-log cra://debug?libraryShown=open library shown open: downloads
+reject-log fault:

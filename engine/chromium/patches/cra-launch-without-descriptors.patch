@@ -1,0 +1,21 @@
+diff --git a/sandbox/mac/seatbelt_exec.cc b/sandbox/mac/seatbelt_exec.cc
+index 6f69126..8ded390 100644
+--- a/sandbox/mac/seatbelt_exec.cc
++++ b/sandbox/mac/seatbelt_exec.cc
+@@ -83,8 +83,14 @@ const char kSeatbeltClientName[] = "seatbelt-client";
+ }  // namespace switches
+ 
+ SeatbeltExecClient::SeatbeltExecClient() {
+-  if (pipe(pipe_) != 0)
+-    logging::PFatal("SeatbeltExecClient: pipe failed");
++  // Cra (crash-no-descriptors-left): with no descriptor left for the pipe, the
++  // browser quit, and every tab with it. GetReadFD() is then -1, and the
++  // launcher reports this one child as failed to launch, as it already does
++  // for any it can't start.
++  if (pipe(pipe_) != 0) {
++    logging::PError("SeatbeltExecClient: pipe failed");
++    pipe_[0] = pipe_[1] = -1;
++  }
+ }
+ 
+ SeatbeltExecClient::~SeatbeltExecClient() {

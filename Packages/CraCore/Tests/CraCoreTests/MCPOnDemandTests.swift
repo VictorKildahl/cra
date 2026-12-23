@@ -92,4 +92,199 @@ struct MCPOnDemandTests {
         let allAllowed = Data(#"{"allowsScripts":true,"allowsHistory":true,"allowsRepl":true}"#.utf8)
         #expect(MCPOnDemand.disabledTools(settings: allAllowed).isEmpty)
     }
+
+    @Test func replOnlyCompactHandshakeAnsweredWithoutCra() throws {
+        let initCompact: [String: Any] = ["jsonrpc": "2.0", "id": 0, "method": "initialize", "params": [
+            "protocolVersion": "2025-11-25",
+            "capabilities": ["experimental": ["cra.replOnly": [:] as [String: Any]]],
+            "clientInfo": ["name": "claude-code", "version": "2.1.332"],
+        ]]
+
+        // When allowsRepl is enabled (browser_repl not disabled), cold-start answers compact handshake without Cra.
+        let enabledBridge = MCPOnDemand(disabledTools: ["history_search"])
+        let hello = try reply(enabledBridge.receive(line(initCompact)))
+        let exp = try #require(((hello["result"] as? [String: Any])?["capabilities"] as? [String: Any])?["experimental"] as? [String: Any])
+        let replOnly = try #require(exp["cra.replOnly"] as? [String: Any])
+        #expect(replOnly.isEmpty)
+        #expect(enabledBridge.receive(line(initialized)) == .answered(nil))
+        let compactList = try reply(enabledBridge.receive(line(["jsonrpc": "2.0", "id": 2, "method": "tools/list"])))
+        let compactNames = ((compactList["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        #expect(compactNames == ["browser_repl"])
+        let call = line(["jsonrpc": "2.0", "id": "r1", "method": "tools/call", "params": ["name": "browser_repl", "arguments": ["code": "return 1;"]]])
+        #expect(enabledBridge.receive(call) == .needsCra(replay: [line(initCompact), line(initialized)], replayAnswers: ["0"]))
+
+        // When allowsRepl is off (default), cold-start does NOT advertise cra.replOnly, omits browser_repl from
+        // tools/list, and strips cra.replOnly from the replayed initialize so enabling allowsRepl before first
+        // tools/call cannot silently activate compact mode in Cra without client negotiation.
+        let disabledBridge = MCPOnDemand(disabledTools: MCPOnDemand.disabledTools(settings: nil))
+        let disabledHello = try reply(disabledBridge.receive(line(initCompact)))
+        #expect(((disabledHello["result"] as? [String: Any])?["capabilities"] as? [String: Any])?["experimental"] == nil)
+        #expect(disabledBridge.receive(line(initialized)) == .answered(nil))
+        let defaultList = try reply(disabledBridge.receive(line(["jsonrpc": "2.0", "id": 3, "method": "tools/list"])))
+        let defaultNames = ((defaultList["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        #expect(defaultNames.count == 37)
+        #expect(!defaultNames.contains("browser_repl"))
+
+        guard case .needsCra(let replayedLines, let replayIDs) = disabledBridge.receive(call) else {
+            Issue.record("expected .needsCra for first tools/call")
+            return
+        }
+        #expect(replayIDs == ["0"])
+        // Simulate Cra waking up later with allowsRepl now ON: replaying into a live MCPSession must NOT enter compact mode.
+        let liveSession = MCPSession()
+        liveSession.disabledTools = { [] }
+        for replayed in replayedLines {
+            liveSession.receive(replayed, perform: { _, _, _ in }, completion: { _ in })
+        }
+        var liveListReply: Data?
+        liveSession.receive(line(["jsonrpc": "2.0", "id": 4, "method": "tools/list"]), perform: { _, _, _ in }, completion: { liveListReply = $0 })
+        let liveListObj = try #require(liveListReply.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        let liveNames = ((liveListObj["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        #expect(liveNames.count == MCPProtocol.tools.count)
+        #expect(liveNames.contains("browser_repl") && liveNames.contains("tabs_list"))
+    }
+
+    @Test func injectReplOnlyCapabilityHandlesValidEdgeCasesAndMalformedInitialize() throws {
+        let plain = line(initialize)
+        let injected = MCPOnDemand.injectReplOnlyCapability(into: plain)
+        #expect(injected.handledInitialize)
+        let injectedObj = try #require(JSONSerialization.jsonObject(with: injected.line) as? [String: Any])
+        let injectedExp = try #require(((injectedObj["params"] as? [String: Any])?["capabilities"] as? [String: Any])?["experimental"] as? [String: Any])
+        #expect((injectedExp["cra.replOnly"] as? [String: Any])?.isEmpty == true)
+
+        let withPayload = line(["jsonrpc": "2.0", "id": 1, "method": "initialize", "params": [
+            "protocolVersion": MCPProtocol.version,
+            "capabilities": ["roots": ["listChanged": true], "experimental": ["cra.payload": [:] as [String: Any]]],
+            "clientInfo": ["name": "codex", "version": "1.0"],
+        ]])
+        let merged = MCPOnDemand.injectReplOnlyCapability(into: withPayload)
+        #expect(merged.handledInitialize)
+        let mergedObj = try #require(JSONSerialization.jsonObject(with: merged.line) as? [String: Any])
+        let mergedCaps = try #require((mergedObj["params"] as? [String: Any])?["capabilities"] as? [String: Any])
+        #expect((mergedCaps["roots"] as? [String: Bool]) == ["listChanged": true])
+        let mergedExp = try #require(mergedCaps["experimental"] as? [String: Any])
+        #expect(mergedExp["cra.payload"] != nil)
+        #expect((mergedExp["cra.replOnly"] as? [String: Any])?.isEmpty == true)
+
+        let existingRepl = line(["jsonrpc": "2.0", "id": 2, "method": "initialize", "params": [
+            "protocolVersion": MCPProtocol.version,
+            "capabilities": ["experimental": ["cra.replOnly": ["custom": 1]]],
+            "clientInfo": ["name": "codex", "version": "1.0"],
+        ]])
+        let preservedExisting = MCPOnDemand.injectReplOnlyCapability(into: existingRepl)
+        #expect(preservedExisting.handledInitialize && preservedExisting.line == existingRepl)
+
+        let existingNonObjRepl = line(["jsonrpc": "2.0", "id": 3, "method": "initialize", "params": [
+            "protocolVersion": MCPProtocol.version,
+            "capabilities": ["experimental": ["cra.replOnly": false]],
+            "clientInfo": ["name": "codex", "version": "1.0"],
+        ]])
+        let preservedNonObjRepl = MCPOnDemand.injectReplOnlyCapability(into: existingNonObjRepl)
+        #expect(preservedNonObjRepl.handledInitialize && preservedNonObjRepl.line == existingNonObjRepl)
+
+        for badExp: Any in [[1], true, NSNull(), "nope"] {
+            let raw = line(["jsonrpc": "2.0", "id": 4, "method": "initialize", "params": [
+                "protocolVersion": MCPProtocol.version,
+                "capabilities": ["experimental": badExp],
+                "clientInfo": ["name": "codex", "version": "1.0"],
+            ]])
+            let out = MCPOnDemand.injectReplOnlyCapability(into: raw)
+            #expect(out.handledInitialize && out.line == raw)
+        }
+
+        let ping = line(["jsonrpc": "2.0", "id": 5, "method": "ping"])
+        let pingOut = MCPOnDemand.injectReplOnlyCapability(into: ping)
+        #expect(!pingOut.handledInitialize && pingOut.line == ping)
+        let broken = Data("{not-json".utf8)
+        let brokenOut = MCPOnDemand.injectReplOnlyCapability(into: broken)
+        #expect(!brokenOut.handledInitialize && brokenOut.line == broken)
+
+        let malformedCases: [[String: Any]] = [
+            ["jsonrpc": "2.0", "id": 10, "method": "initialize"],
+            ["jsonrpc": "2.0", "id": 11, "method": "initialize", "params": ["protocolVersion": MCPProtocol.version, "clientInfo": ["name": "a", "version": "1"]]],
+            ["jsonrpc": "2.0", "id": 12, "method": "initialize", "params": ["protocolVersion": MCPProtocol.version, "capabilities": "bad", "clientInfo": ["name": "a", "version": "1"]]],
+            ["jsonrpc": "2.0", "id": 13, "method": "initialize", "params": ["capabilities": [:] as [String: Any], "clientInfo": ["name": "a", "version": "1"]]],
+            ["jsonrpc": "2.0", "id": 14, "method": "initialize", "params": ["protocolVersion": MCPProtocol.version, "capabilities": [:] as [String: Any]]],
+            ["jsonrpc": "2.0", "id": 15, "method": "initialize", "params": "not-an-object"],
+        ]
+        let session = MCPSession()
+        for bad in malformedCases {
+            let raw = line(bad)
+            let out = MCPOnDemand.injectReplOnlyCapability(into: raw)
+            #expect(!out.handledInitialize && out.line == raw)
+            var replyData: Data?
+            session.receive(out.line, perform: { _, _, _ in }, completion: { replyData = $0 })
+            let replyObj = try #require(replyData.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+            #expect((replyObj["error"] as? [String: Any])?["code"] as? Int == -32602)
+        }
+        let notifInit = line(["jsonrpc": "2.0", "method": "initialize", "params": [
+            "protocolVersion": MCPProtocol.version, "capabilities": [:] as [String: Any], "clientInfo": ["name": "a", "version": "1"],
+        ]])
+        let notifOut = MCPOnDemand.injectReplOnlyCapability(into: notifInit)
+        #expect(!notifOut.handledInitialize && notifOut.line == notifInit)
+
+        let paddedBase = line(["jsonrpc": "2.0", "id": 20, "method": "initialize", "params": [
+            "protocolVersion": MCPProtocol.version,
+            "capabilities": [:] as [String: Any],
+            "clientInfo": ["name": "codex", "version": "1.0"],
+            "_meta": ["pad": ""],
+        ]])
+        let padCount = MCPProtocol.messageLimit - paddedBase.count - 5
+        let nearLimit = line(["jsonrpc": "2.0", "id": 20, "method": "initialize", "params": [
+            "protocolVersion": MCPProtocol.version,
+            "capabilities": [:] as [String: Any],
+            "clientInfo": ["name": "codex", "version": "1.0"],
+            "_meta": ["pad": String(repeating: "a", count: padCount)],
+        ]])
+        #expect(nearLimit.count <= MCPProtocol.messageLimit)
+        let limitOut = MCPOnDemand.injectReplOnlyCapability(into: nearLimit)
+        #expect(limitOut.handledInitialize && limitOut.line == nearLimit)
+    }
+
+    @Test func onDemandInstructionsMatchSessionAcrossAllModesAndReplayConsistently() throws {
+        let initCompact: [String: Any] = ["jsonrpc": "2.0", "id": 0, "method": "initialize", "params": [
+            "protocolVersion": MCPProtocol.version,
+            "capabilities": ["experimental": ["cra.replOnly": [:] as [String: Any]]],
+            "clientInfo": ["name": "claude-code", "version": "2.1.332"],
+        ]]
+        let call = line(["jsonrpc": "2.0", "id": "c1", "method": "tools/call", "params": ["name": "tabs_list", "arguments": [:] as [String: Any]]])
+
+        let offBridge = MCPOnDemand(disabledTools: MCPOnDemand.disabledTools(settings: nil))
+        let offHello = try reply(offBridge.receive(line(initCompact)))
+        #expect((offHello["result"] as? [String: Any])?["instructions"] as? String == MCPSession.instructions(allowsRepl: false, replOnly: false))
+        _ = offBridge.receive(line(initialized))
+        guard case .needsCra(let offReplay, _) = offBridge.receive(call) else {
+            Issue.record("expected .needsCra for offBridge")
+            return
+        }
+        let lateLive = MCPSession()
+        lateLive.disabledTools = { [] }
+        var lateInitReply: Data?
+        for item in offReplay {
+            lateLive.receive(item, perform: { _, _, _ in }, completion: { if lateInitReply == nil { lateInitReply = $0 } })
+        }
+        let lateInitObj = try #require(lateInitReply.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        #expect((lateInitObj["result"] as? [String: Any])?["instructions"] as? String == MCPSession.instructions(allowsRepl: true, replOnly: false))
+
+        let stdBridge = MCPOnDemand(disabledTools: [])
+        let stdHello = try reply(stdBridge.receive(line(initialize)))
+        #expect((stdHello["result"] as? [String: Any])?["instructions"] as? String == MCPSession.instructions(allowsRepl: true, replOnly: false))
+
+        let compactBridge = MCPOnDemand(disabledTools: ["history_search"])
+        let compactHello = try reply(compactBridge.receive(line(initCompact)))
+        #expect((compactHello["result"] as? [String: Any])?["instructions"] as? String == MCPSession.instructions(allowsRepl: true, replOnly: true))
+        _ = compactBridge.receive(line(initialized))
+        guard case .needsCra(let compactReplay, _) = compactBridge.receive(call) else {
+            Issue.record("expected .needsCra for compactBridge")
+            return
+        }
+        let compactLive = MCPSession()
+        compactLive.disabledTools = { ["history_search"] }
+        var compactLiveInit: Data?
+        for item in compactReplay {
+            compactLive.receive(item, perform: { _, _, _ in }, completion: { if compactLiveInit == nil { compactLiveInit = $0 } })
+        }
+        let compactLiveObj = try #require(compactLiveInit.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        #expect((compactLiveObj["result"] as? [String: Any])?["instructions"] as? String == MCPSession.instructions(allowsRepl: true, replOnly: true))
+    }
 }

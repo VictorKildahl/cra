@@ -19,7 +19,8 @@ expect-log Cra cdp Runtime.evaluate .*"value":"linked-\?n=linked-rgb\(1, 2, 3\)-
 
 # A link's popup (window.open) from another site: a new tab whose page had no address when it committed.
 cra://open?url=${LOCALNET}/page.html?n=opener
-expect-log loaded nas\.local \(HTTP 200\)
+# Not "loaded nas.local", which the first page logged: on a busy Mac window.open then ran while this one was loading.
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'ready:'+document.readyState+location.search"} "value":"ready:complete\?n=opener"
 wait 1
 cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=popup'))","userGesture":true}
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)

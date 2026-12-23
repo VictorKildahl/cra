@@ -41,6 +41,11 @@ extension LiveFolderPluginStore {
         package.isInside(Bundle.main.resourceURL!)
     }
 
+    /// The sites `configuration`'s folder may be read from with the user's session.
+    func origins(_ configuration: LiveFolderPluginConfiguration, _ package: LiveFolderPluginPackage) throws -> [LiveFolderSessionOrigin] {
+        try configuration.allowedOrigins(package.manifest, bundled: isBundled(package)).map { try LiveFolderSessionOrigin($0) }
+    }
+
     func setEnabled(_ enabled: Bool, id: String) async {
         if enabled { disabled.remove(id) } else { disabled.insert(id) }
         disabledFile.saveNow(disabled.sorted())
@@ -54,8 +59,8 @@ extension LiveFolderPluginStore {
         guard !packages.contains(where: { $0.manifest.id == package.manifest.id }) else {
             throw LiveFolderPluginError.invalidManifest("A plugin with this ID is already installed")
         }
-        guard package.manifest.legacySource == nil, package.manifest.legacyCommand == nil else {
-            throw LiveFolderPluginError.invalidManifest("Legacy migration metadata is reserved for bundled plugins")
+        guard !package.manifest.needsBundledPackage else {
+            throw LiveFolderPluginError.invalidManifest("Legacy migration metadata and POST requests are reserved for bundled plugins")
         }
         let data = try await invoke(package, method: "describe", input: Data("{}".utf8), origins: [], profile: nil)
         let presentation = try JSONDecoder().decode(LiveFolderPluginPresentation.self, from: data)
@@ -143,9 +148,8 @@ extension LiveFolderPluginStore {
         var loadedEntries: [String: Entry] = [:]
         for package in scanned.packages {
             do {
-                if !package.isInside(builtin),
-                   package.manifest.legacySource != nil || package.manifest.legacyCommand != nil {
-                    throw LiveFolderPluginError.invalidManifest("Legacy migration metadata is reserved for bundled plugins")
+                if !package.isInside(builtin), package.manifest.needsBundledPackage {
+                    throw LiveFolderPluginError.invalidManifest("Legacy migration metadata and POST requests are reserved for bundled plugins")
                 }
                 guard isEnabled(package.manifest.id) else { continue }
                 let data = try await invoke(package, method: "describe", input: Data("{}".utf8), origins: [], profile: nil)
@@ -174,6 +178,7 @@ extension LiveFolderPluginStore {
                 isCurrent: @escaping @MainActor @Sendable () -> Bool = { true }) async throws -> Data {
         let executable = Self.executable
         let id = package.manifest.id
+        let posts = isBundled(package) ? package.manifest.sessionPosts ?? [] : []
         // The helper's pipe and each session request block their thread until the answer comes (up
         // to the 30 s deadline): a queue of their own, not Swift's cooperative pool, which has a
         // thread per core and stalls every other task in Cra while they are all waiting.
@@ -181,7 +186,7 @@ extension LiveFolderPluginStore {
             Self.queue.async {
                 continuation.resume(with: Result {
                     try LiveFolderPluginProcess.invoke(executable: executable, script: package.script, method: method,
-                        input: input, origins: origins) { request in
+                        input: input, origins: origins, posts: posts) { request in
                             try Self.fetch(request, origins: origins, profile: profile, pluginID: id, isCurrent: isCurrent)
                         }
                 })
@@ -194,10 +199,10 @@ extension LiveFolderPluginStore {
     /// CRA_LIVE_FOLDER_DEBUG=1 writes every session response a plugin gets to <data dir>/live-folder-debug/.
     nonisolated private static let debug = ProcessInfo.processInfo.environment["CRA_LIVE_FOLDER_DEBUG"] == "1"
 
-    nonisolated private static func dump(_ request: String, _ response: LiveFolderPluginResponse, pluginID: String) {
+    nonisolated private static func dump(_ method: String, _ request: String, _ response: LiveFolderPluginResponse, pluginID: String) {
         let dir = AppPaths.file("live-folder-debug")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let text = "GET \(request)\nstatus \(response.status)\nfinal \(response.url)\n\n\(response.body)"
+        let text = "\(method) \(request)\nstatus \(response.status)\nfinal \(response.url)\n\n\(response.body)"
         let file = dir.appendingPathComponent("\(pluginID)-\(Int(Date().timeIntervalSince1970 * 1000)).txt")
         try? text.write(to: file, atomically: true, encoding: .utf8)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
@@ -219,13 +224,20 @@ extension LiveFolderPluginStore {
                     pending.resolve(LiveFolderPluginResponse(status: 0, url: target, body: ""))
                     return
                 }
-                CraEngineRuntime.fetchPluginURL(target, headers: request.headers, profilePath: profile) { status, finalURL, _, body in
-                    pending.resolve(LiveFolderPluginResponse(status: Int(status), url: finalURL, body: body))
+                let answer: (Int, String, String, String) -> Void = { status, finalURL, _, body in
+                    pending.resolve(LiveFolderPluginResponse(status: status, url: finalURL, body: body))
+                }
+                if let json = request.json {
+                    CraEngineRuntime.postPluginURL(target, json: json, headers: request.headers, profilePath: profile, completion: answer)
+                } else {
+                    CraEngineRuntime.fetchPluginURL(target, headers: request.headers, profilePath: profile, completion: answer)
                 }
             }
             let response = try pending.wait()
-            if debug { dump(target, response, pluginID: pluginID) }
+            if debug { dump(request.json == nil ? "GET" : "POST", target, response, pluginID: pluginID) }
             if (300..<400).contains(response.status) {
+                // What was posted never follows a redirect to an address the manifest didn't name.
+                if request.json != nil { return LiveFolderPluginResponse(status: 401, url: request.url, body: "") }
                 address = response.url
                 continue
             }

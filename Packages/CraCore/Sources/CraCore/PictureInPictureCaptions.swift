@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// Subtitles on the Picture in Picture window. Chromium's window shows the video's pixels only, so a site's subtitles
 /// (its `<track>` cues, or text its player lays over the video) stay behind in the page: `script` reads the line that
@@ -11,7 +12,14 @@ public enum PictureInPictureCaptions {
     public static let boxAlpha: CGFloat = 0.6
     public static let boxRadius: CGFloat = 4
 
-    /// What the page said, as the window draws it: trimmed lines, no empty ones, the last `maxLines`.
+    /// The line to show for what the page said (PictureInPictureCaptionScript: its showing tracks' cues, then its
+    /// player's own text): the track's, which the site declares as its subtitles, else the player's, else none.
+    public static func line(from said: String) -> String {
+        let sources = (try? JSONDecoder().decode([String].self, from: Data(said.utf8))) ?? []
+        return sources.lazy.map(text).first { !$0.isEmpty } ?? ""
+    }
+
+    /// Lines from one source, as the window draws them: trimmed lines, no empty ones, the last `maxLines`.
     public static func text(_ raw: String) -> String {
         let lines = raw.split(whereSeparator: \.isNewline)
             .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }

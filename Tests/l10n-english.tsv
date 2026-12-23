@@ -1,5 +1,6 @@
-# iPhone text that stays English on purpose (Discussion #240): file, text, why, with tabs between.
-# scripts/l10n.py check fails on any other text in the iPhone app that skips L10n, and on a line here nothing needs.
+# Text that stays English on purpose (Discussion #240): file, text, why, with tabs between.
+# scripts/l10n.py check fails on any other text in its PLAIN_SOURCES (the iPhone app, the Mac's Performance page) that
+# skips L10n, on text the rest of the Mac app puts on screen that does (SHOWN), and on a line here nothing needs.
 # "NOT COVERED" is text a person does read, in a place that can't load Cra's tables yet.
 Packages/CraCore/Sources/CraCore/Mobile/MobileBrowseForMe.swift	%@ for beginners	a made-up answer for tests
 Packages/CraCore/Sources/CraCore/Mobile/MobileBrowseForMe.swift	About %@	a made-up answer for tests
@@ -31,6 +32,9 @@ Packages/CraCore/Sources/CraCore/Mobile/MobileUserAgent.swift	 Safari/	part of a
 Packages/CraCore/Sources/CraCore/Mobile/MobileUserAgent.swift	Version/	part of a web request
 Packages/CraCore/Sources/CraCore/Mobile/MobileUserAgent.swift	Version/%@.%@ Mobile/15E148 Safari/604.1	part of a web request
 Packages/CraCore/Sources/CraCore/Mobile/MobileWidgetLook.swift	Search	NOT COVERED: the widgets don't link CraCore (#2063), so they have no tables
+Packages/CraCore/Sources/CraCore/Perf/PerfInsights.swift	%@ MB	a unit, the same in the report and on the page
+Packages/CraCore/Sources/CraCore/Perf/PerfPageText.swift	Cra	the app's name
+Sources/Cra/Perf/PerformancePane.swift	Perf	a folder's name
 iOS/Cra/AI/BrowseForMe.swift	Accept-Language	part of a web request
 iOS/Cra/AI/BrowseForMe.swift	Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1	part of a web request
 iOS/Cra/AI/BrowseForMe.swift	User-Agent	part of a web request
@@ -127,3 +131,9 @@ iOS/CraWidgets/CraWidgets.swift	Search	NOT COVERED: the widgets don't link CraCo
 iOS/CraWidgets/CraWidgets.swift	Spaces	NOT COVERED: the widgets don't link CraCore (#2063), so they have no tables
 iOS/CraWidgets/CraWidgets.swift	Voice	NOT COVERED: the widgets don't link CraCore (#2063), so they have no tables
 iOS/CraWidgets/CraWidgets.swift	Voice Search	NOT COVERED: the widgets don't link CraCore (#2063), so they have no tables
+Sources/Cra/Services/Import/DiaSidebar.swift	Folder	the name a folder or Space without one is saved under by an import
+Sources/Cra/Services/Import/Importers.swift	Space	the name a folder or Space without one is saved under by an import
+Sources/Cra/Services/Import/PhiImporter.swift	Folder	the name a folder or Space without one is saved under by an import
+Sources/Cra/UI/Settings/MaxPane.swift	Navan Itinerary.pdf	a made-up file in a picture
+Sources/Cra/UI/Windows/ChromiumDialogs.swift	Bubble	a readout's made-up window
+Sources/Cra/UI/Windows/DevToolsWindowChrome.swift	DevTools - 	Chromium's own name for the window

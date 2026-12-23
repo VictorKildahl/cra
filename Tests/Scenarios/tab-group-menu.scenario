@@ -30,7 +30,7 @@ wait 1
 cra://debug?folderMenu=2&label=below
 expect-log folder menu below: Colors [^|]*\|──\|Rename…\|Change Icon…\|──\|Pin\|──\|New Tab in Group\|New Group\|──\|Separate Tabs\|Duplicate\|──\|Copy All Links\|Share Group…[^|]*\|Move to ▸\|──\|Close$
 cra://debug?folderMenu=1&label=pinned
-expect-log folder menu pinned: Colors [^|]*\|──\|Rename…\|Change Icon…\|──\|Unpin\|──\|New Tab in Group\|New Group\|──\|Separate Tabs\|Duplicate\|──\|Copy All Links\|Share Group…[^|]*\|Move to ▸\|──\|Delete$
+expect-log folder menu pinned: Open All in New Tabs\|──\|Colors [^|]*\|──\|Rename…\|Change Icon…\|──\|Unpin\|──\|New Tab in Group\|New Group\|──\|Separate Tabs\|Duplicate\|──\|Copy All Links\|Share Group…[^|]*\|Move to ▸\|──\|Delete$
 cra://debug?folderMenu=3&label=link
 expect-log folder menu link: Colors [^|]*\|──\|Rename…\|Change Icon…\|──\|Pin\|──\|New Tab in Group\|New Group\|──\|Separate Tabs\|Duplicate\|──\|Copy All Links\|Share Group…[^|]*\|Move to ▸\|──\|Close$
 cra://debug?groupMenu=1&label=tidy

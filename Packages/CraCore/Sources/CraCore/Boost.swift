@@ -35,10 +35,10 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         case none, upper, lower, capitalize
         public var title: String {
             switch self {
-            case .none: "As Is"
-            case .upper: "UPPERCASE"
-            case .lower: "lowercase"
-            case .capitalize: "Title Case"
+            case .none: L10n.tr("As Is")
+            case .upper: L10n.tr("UPPERCASE")
+            case .lower: L10n.tr("lowercase")
+            case .capitalize: L10n.tr("Title Case")
             }
         }
     }
@@ -60,6 +60,10 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         strength = Double.random(in: 0.3...0.8)
         darkHue = Double.random(in: 0..<1)
         invert = Bool.random()
+        // Arc moves these too; how far wasn't seen, so not to the ends, where a page gets dim and flat.
+        contrast = Double.random(in: 25...75)
+        brightness = Double.random(in: 25...75)
+        saturation = Double.random(in: 25...75)
         font = Self.editorFontIndices.randomElement()
         textScale = [0.9, 1, 1.1, 1.25, 1.5].randomElement() ?? 1
         textCase = TextCase.allCases.randomElement() ?? .none
@@ -193,6 +197,28 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
     /// The boost for a page, if one applies: same host, or a subdomain of it.
     public static func applying(to url: String, from boosts: [Boost]) -> [Boost] {
         onSite(of: url, from: boosts).filter(\.enabled)
+    }
+
+    /// The Boosts whose look a page shows: those that are on, or while the editor is open on one that is off
+    /// (`previewing`), the ones that would be on with it switched on, as Arc shows it (#2320, item 30).
+    public static func showing(on url: String, from boosts: [Boost], previewing: UUID?) -> [Boost] {
+        guard let previewing, onSite(of: url, from: boosts).contains(where: { $0.id == previewing && !$0.enabled }) else {
+            return applying(to: url, from: boosts)
+        }
+        return applying(to: url, from: turningOn(previewing, in: boosts, keeping: Set(BuiltInBoosts.all.map(\.id))))
+    }
+
+    /// What a page gets from the Boosts on its site, nil for nothing: the look (`showing`) as a stylesheet and the
+    /// engine's tint, and the JavaScript of the Boosts that are on. A Boost that is only previewed runs none of its own.
+    public static func onPage(at url: String, from boosts: [Boost], previewing: UUID?,
+                              engineTints: Bool) -> (css: String, js: String, tint: String?)? {
+        let shown = showing(on: url, from: boosts, previewing: previewing), on = applying(to: url, from: boosts)
+        guard !shown.isEmpty || !on.isEmpty else { return nil }
+        // One tint, as the stylesheet's filters were: the last boost's wins.
+        // The engine that tints also zooms by site (BoostZooms); a WebKit page's zoom is its own, so its size stays CSS.
+        return (shown.map { $0.stylesheet(engineTints: engineTints, zoomsSite: engineTints) }.joined(separator: "\n"),
+                on.map(\.js).filter { !$0.isEmpty }.joined(separator: ";\n"),
+                shown.compactMap(\.tint?.engineString).last)
     }
 
     /// A boost's JavaScript as Cra hands it to a page it takes to be at `url` (GitHub #1740): it runs only when the
@@ -332,7 +358,8 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
-    public func stylesheet(engineTints: Bool) -> String {
+    /// `zoomsSite`: the page's site is zoomed to the Boost's Size (BoostZooms), so the sheet leaves it out.
+    public func stylesheet(engineTints: Bool, zoomsSite: Bool = false) -> String {
         var rules: [String] = []
         let filters = filterSteps(engineTints: engineTints).map { step -> String in
             switch step {
@@ -352,7 +379,7 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         if let font, Self.fonts.indices.contains(font) {
             rules.append("body, body * { font-family: \"\(Self.fonts[font])\", sans-serif !important; }")
         }
-        if textScale != 1 { rules.append("html { zoom: \(fmt(textScale)) !important; }") }
+        if textScale != 1, !zoomsSite { rules.append("html { zoom: \(fmt(textScale)) !important; }") }
         switch textCase {
         case .none: break
         case .upper: rules.append("body, body * { text-transform: uppercase !important; }")

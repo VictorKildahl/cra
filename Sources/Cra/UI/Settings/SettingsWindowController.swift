@@ -88,6 +88,8 @@ final class SettingsNavigation {
     /// The first tab's Share Cra with a Friend sheet is up.
     var sharing = false
     var quickActions = false
+    /// Privacy's Block lists sheet.
+    @ObservationIgnored let blockLists = BlockListsSheetState()
 
     // Search (Discussion #1089, not in Arc): the field takes the tabs' place and the results the pane's.
     var searching = false
@@ -110,15 +112,36 @@ final class SettingsNavigation {
     func reveal(_ entry: SettingsEntry) {
         endSearch()
         let target = SettingsGate.target(for: entry, in: gateState())
-        show(target.place)
-        highlight = target.highlight
+        CraLog.note("settings search: showed \(target.place.name)\(target.sheet.map { " on its \($0.rawValue) sheet" } ?? ""), "
+                    + "lit \(target.highlight ?? "nothing")")
+        light(target.highlight, on: target.place)
+        if target.sheet == .blockLists { blockLists.isShown = true }
+    }
+
+    /// A place with one of its rows scrolled to and lit for a moment.
+    private func light(_ row: String?, on place: SettingsPlace) {
+        show(place)
+        highlight = row
         highlightGeneration += 1
         let generation = highlightGeneration
-        CraLog.note("settings search: showed \(target.place.name), lit \(highlight ?? "nothing")")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
             guard let self, self.highlightGeneration == generation else { return }
             self.highlight = nil
         }
+    }
+
+    /// The command bar's Edit Ad Block Filters…: My filters, its editor open.
+    func editFilters() {
+        endSearch()
+        blockLists.edit(store)
+        light("My filters", on: SettingsPlace(.privacy))
+        blockLists.isShown = true
+    }
+
+    /// Privacy with its Ad blocker row lit: where uBlock Origin is installed.
+    func showAdBlocker() {
+        endSearch()
+        light("Ad blocker", on: SettingsPlace(.privacy))
     }
 }
 
@@ -146,6 +169,11 @@ final class SettingsWindowController: NSWindowController {
         nav.show(SettingsPlace(.commandBar))
         nav.quickActions = true
     }
+    /// Edit Ad Block Filters…, with Cra's own ad blocker.
+    func editFilters() { nav.editFilters() }
+    /// Edit Ad Block Filters…, with uBlock Origin chosen but not installed.
+    func showAdBlocker() { nav.showAdBlocker() }
+    var blockLists: BlockListsSheetState { nav.blockLists }
     /// Shortcuts with `action` chosen.
     func showShortcut(_ action: String) {
         nav.shortcut = action
@@ -279,7 +307,7 @@ struct SettingsRoot: View {
         .environment(\.settingsHighlight, nav.highlight)
         // Arc's title, the tab's name, centred and dimmed in the title bar (the system's would sit beside the buttons).
         .overlay(alignment: .top) {
-            Text(nav.searching ? "Search Settings" : nav.tab.title(fullName: store.memberFullName))
+            Text(nav.searching ? L10n.tr("Search Settings") : nav.tab.title(fullName: store.memberFullName))
                 .font(.system(size: 13, weight: .bold)).foregroundStyle(.secondary)
                 .frame(height: 28)
                 .allowsHitTesting(false)
@@ -330,7 +358,7 @@ struct SettingsRoot: View {
             case .general: GeneralPage()
             case .profiles: ProfilesPane(nav: nav, actions: actions)
             case .shortcuts: ShortcutsPane(nav: nav, actions: actions)
-            case .privacy: PrivacyPane(actions: actions)
+            case .privacy: PrivacyPane(actions: actions, blockLists: nav.blockLists)
             case .extensions: ExtensionsPane(actions: actions)
             case .design, .tabs, .ai, .system: EmptyView()
             }

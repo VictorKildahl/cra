@@ -1,0 +1,22 @@
+# promise: #2478
+# Settings ▸ Design ▸ Command bar ▸ "Past searches in site search" (#2478, not in Arc): with Tab's site search on GitHub,
+# the searches made there before that the typed text starts are listed under it, the newest first, and picking one searches
+# it again. The site's other pages and other sites' searches aren't. The list is SiteSearchHistoryTests; this is the wiring.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "siteSearchHistory": true}
+seed history.json [{"url":"https://github.com/search?q=swift+testing&type=repositories","title":"Repository search results","lastVisit":"2026-12-01T00:00:00Z","visitCount":2},{"url":"https://github.com/search?q=swiftui%20list","title":"Search","lastVisit":"2026-12-03T00:00:00Z","visitCount":1},{"url":"https://github.com/search?q=rust","title":"Search","lastVisit":"2026-12-04T00:00:00Z","visitCount":1},{"url":"https://github.com/swiftlang/swift","title":"swift","lastVisit":"2026-12-05T00:00:00Z","visitCount":9},{"url":"https://www.youtube.com/results?search_query=swift+song","title":"swift song","lastVisit":"2026-12-06T00:00:00Z","visitCount":1}]
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=site-history
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://commandbar?query=github
+until-log cra://debug?commandBarScope=enter command bar scope enter: GitHub
+cra://commandbar?query=swi
+until-log cra://debug?commandBarRows=past Cra command bar rows past: open=1 mode=newTab selected=0 other:https://github\.com/search\?q=swi \| other:https://github\.com/search\?q=swiftui%20list \| other:https://github\.com/search\?q=swift%20testing completion=-
+# An arrow down shows the past search in the field, and Return would search it.
+cra://debug?commandBarMove=1
+until-log cra://debug?commandBarTarget=arrowed command bar target arrowed: past:swiftui list .* preview=swiftui list
+# Nothing typed lists nothing: Return opens the site.
+cra://commandbar?query=
+until-log cra://debug?commandBarRows=empty Cra command bar rows empty: open=1 mode=newTab selected=0 +completion=-
+cra://dismiss
+reject-log fault:

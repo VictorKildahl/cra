@@ -121,9 +121,9 @@ final class RiseHomeView: HomeDesignView {
         scopePillLabel.textColor = .white
         scopePill.addSubview(scopePillLabel)
         scopeHint.font = .systemFont(ofSize: 13, weight: .semibold)
-        scopeKey.text = "Tab"
+        scopeKey.text = CommandBarScopeHint.tabKey
         scopeOr.font = .systemFont(ofSize: 13, weight: .semibold)
-        scopeSpaceKey.text = "Space"
+        scopeSpaceKey.text = CommandBarScopeHint.spaceKey
         infoBadge.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 15, weight: .medium))
         infoBadge.imageScaling = .scaleNone
         infoBadge.onPress = { [weak self] in self?.search?.controller.showNotice() }

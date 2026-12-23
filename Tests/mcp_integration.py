@@ -631,7 +631,10 @@ try:
           client.tool("page_screenshot", {"tabId": tab, "fullPage": True, "export": True}).get("error", {}).get("code") == -32602
           and not any((profile / "mcp-exports").glob("*.png")) and not any((profile / "mcp-exports").glob("*.jpg")))
     # Coordinate contract: fullPage and element screenshots must never alter viewport x/y scale.
-    value(evaluate(client, tab, "window.scrollTo(0, 0); document.querySelector('#name').value = 'coord-preserved'; true"))
+    # #go is centred in view rather than read at the page's top: in CI's 686×614 window it sits below the fold, where an
+    # x/y click is refused as outside the viewport.
+    centre_go = "document.querySelector('#go').scrollIntoView({block: 'center', inline: 'center'});"
+    value(evaluate(client, tab, centre_go + " document.querySelector('#name').value = 'coord-preserved'; true"))
     vp_shot = client.tool("page_screenshot", {"tabId": tab})["result"]
     vp_meta = json.loads(vp_shot["content"][1]["text"])
     go_rect = value(evaluate(client, tab, "(() => { const r = document.querySelector('#go').getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2, vw: document.documentElement.clientWidth, vh: document.documentElement.clientHeight}; })()"))["result"]["value"]
@@ -643,7 +646,7 @@ try:
     elem_inline = client.tool("page_screenshot", {"tabId": tab, "selector": "#go"})["result"]
     elem_inline_meta = json.loads(elem_inline["content"][1]["text"])
     check("inline element screenshot warns not for x/y input", not elem_inline["isError"] and "Not for x/y input" in elem_inline_meta["coordinates"])
-    value(evaluate(client, tab, "window.scrollTo(0, 0); true"))
+    value(evaluate(client, tab, centre_go + " true"))
     value(client.tool("page_click", {"tabId": tab, "x": click_x, "y": click_y}))
     check("viewport x/y click still hits after fullPage and element screenshots", value(evaluate(client, tab, "document.querySelector('#out').textContent"))["result"]["value"] == "coord-preserved")
     # On-screen shown tab fullPage, beyond-viewport selector, nativeResolution, and repeated 1/sec captures (#1834).
@@ -770,7 +773,13 @@ try:
     # needs; #1158 read it for every capture, so a plain page_screenshot of a DRM site came back as an error.
     webkit_tab = value(client.tool("tab_open", {"url": url.replace("127.0.0.1", "localhost") + "/webkit"}))["tabId"]
     eventually(lambda: any(t["id"] == webkit_tab and t["loaded"] for t in tabs(client)))
-    webkit_shot = client.tool("page_screenshot", {"tabId": webkit_tab})["result"]
+    # "loaded" in tabs_list says the tab isn't asleep, not that its page is there. Until it is, Cra refuses the capture
+    # (#1554): only that answer is asked again, so any other error still fails here.
+    def webkit_capture():
+        shot = client.tool("page_screenshot", {"tabId": webkit_tab})["result"]
+        waiting = shot["isError"] and "no committed document" in shot["content"][0].get("text", "")
+        return None if waiting else shot
+    webkit_shot = eventually(webkit_capture)
     print("WebKit screenshot: " + (webkit_shot["content"][0].get("text", "image") if webkit_shot["isError"] else "image"), flush=True)
     check("a WebKit tab's viewport screenshot is a JPEG", not webkit_shot["isError"] and base64.b64decode(webkit_shot["content"][0]["data"])[:3] == b"\xff\xd8\xff")
     webkit_native_shot = client.tool("page_screenshot", {"tabId": webkit_tab, "nativeResolution": True, "format": "jpeg"})["result"]

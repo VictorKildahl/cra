@@ -550,6 +550,9 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// Scenarios: the page's DevTools host loses the page, as when Chrome shows a prerendered page in the tab, and a client
 /// new to it enables the Page domain there; the completion gets the answer.
 - (void)disconnectDevToolsHost:(void (^)(NSString *answer))completion;
+/// Scenarios: Chrome's crash report of a hung page's process, as "Exit page" in its "Page Unresponsive" dialog writes it.
+/// `found`: the page had a process to report on.
+- (void)dumpHungPage:(void (^)(BOOL found))completion;
 /// The page on screen's connection; nil before anything has committed.
 - (nullable CraSSLStatus *)sslStatus;
 - (void)notifyMoveOrResizeStarted;
@@ -677,6 +680,9 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 + (void)endAgentCleanSession:(NSString *)sessionKey;
 /// How many clean MCP sessions still have an off-the-record profile (tests: none stays after its connection, #2273).
 + (NSInteger)agentCleanProfileCount;
+/// YES: Chromium's DevTools pipe is put straight over /dev/null on descriptors 3 and 4, so Cra keeps holding them until
+/// then and no other thread's file gets one (crash-launch-pipe-race). An engine without this method needs them closed.
++ (BOOL)takesHeldPipeDescriptors;
 /// YES when another Cra is running and was told about this launch (exit quietly): after -runMessageLoop returns.
 + (BOOL)anotherInstanceWasNotified;
 /// Called in the running instance when another launch is handed over.
@@ -808,6 +814,11 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 + (void)fetchPluginURL:(NSString *)url headers:(nullable NSDictionary<NSString *, NSString *> *)headers
           profilePath:(nullable NSString *)profilePath
            completion:(void (^)(NSInteger status, NSString *finalURL, NSString *mimeType, NSString *body))completion;
+/// fetchPluginURL as a POST of `json` (application/json), for a service whose lists only answer one (Notion, #1918).
++ (void)postPluginURL:(NSString *)url json:(NSString *)json
+             headers:(nullable NSDictionary<NSString *, NSString *> *)headers
+         profilePath:(nullable NSString *)profilePath
+          completion:(void (^)(NSInteger status, NSString *finalURL, NSString *mimeType, NSString *body))completion;
 /// Same, inside an attached target's session (Target.attachToTarget with flatten).
 + (void)sendBrowserDevToolsMethod:(NSString *)method params:(NSString *)params sessionID:(nullable NSString *)sessionID
                        completion:(void (^)(NSString * _Nullable result, NSString * _Nullable error))completion;
