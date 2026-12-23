@@ -60,6 +60,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var littleWindowArchiveCheck: ScheduledWork?
     /// The app in use before Cra came forward, which a Little Window opened from it goes back to (#430).
     private var frontmostApps = FrontmostAppHistory()
+    /// The apps behind `frontmostApps`' ids (#2570).
+    private var knownApps = FrontmostApps<NSRunningApplication>()
 
     /// Use Both's presses between OnPreKeyEvent and OnKeyEvent (#374).
     private var useBoth = UseBothPresses()
@@ -1235,8 +1237,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Arc's frontmostApplicationHistory: which app was in front before Cra (#430).
     private func observeFrontmostApp() {
         let me = NSRunningApplication.current.processIdentifier
-        if let front = NSWorkspace.shared.frontmostApplication?.processIdentifier, front != me {
-            frontmostApps = FrontmostAppHistory(frontmost: front)
+        if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != me {
+            frontmostApps = FrontmostAppHistory(frontmost: knownApps.id(of: front, processID: front.processIdentifier))
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
@@ -1244,11 +1246,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 // In front for a pinch on Picture in Picture's window only: the user is still in the app before it (#2400).
                 guard !PictureInPicturePinchHelper.shared.isHelper(app.processIdentifier) else { return }
                 let isCra = app.processIdentifier == me
-                self.frontmostApps.activated(app.processIdentifier, isCra: isCra, at: self.store.clock.now)
+                let id = self.knownApps.id(of: app, processID: app.processIdentifier, isGone: \.isTerminated)
+                self.frontmostApps.activated(id, isCra: isCra, at: self.store.clock.now)
                 guard isCra else { return }
                 for w in self.littleWindows { w.focusReturn.craCameForward(from: self.frontmostApps.beforeCra) }
             }
         }
+    }
+
+    /// The app a Little Window goes back to (`LittleWindowReturn.target`), unless it has quit.
+    func appToReturnTo(_ id: Int32) -> NSRunningApplication? {
+        knownApps.app(id).flatMap { $0.isTerminated ? nil : $0 }
     }
 
     /// #430: the browser window or Settings taking the keyboard means Cra is in use, and a Little

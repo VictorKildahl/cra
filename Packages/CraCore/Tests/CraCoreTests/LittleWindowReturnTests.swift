@@ -169,3 +169,57 @@ struct LittleWindowCloseNextTests {
         #expect(hold.releases(craResigned: false, at: LittleWindowReturnTests.t0 + KeyboardHold.limit))
     }
 }
+
+/// #2570: Discord restarts itself in place after an update, and macOS reports its process id as -1 from then on. A Little
+/// Window opened from it looked it up by that id as it closed, found nothing, and the browser window came forward.
+struct FrontmostAppsTests {
+    private struct App: Equatable { let name: String }
+    private let discord = App(name: "Discord"), other = App(name: "Other"), slack = App(name: "Slack")
+    private static let t0 = Date(timeIntervalSinceReferenceDate: 800_000_000)
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2570"))
+    func anAppWithoutAProcessIDIsStillTheOneToGoBackTo() {
+        var apps = FrontmostApps<App>()
+        var history = FrontmostAppHistory()
+        history.activated(apps.id(of: discord, processID: -1), isCra: false, at: Self.t0)
+        history.activated(900, isCra: true, at: Self.t0 + 10)
+        var back = LittleWindowReturn(app: history.returnApp(at: Self.t0 + 10.3))
+        back.littleWindowBecameKey()
+        #expect(back.target(closingKeyWindow: true, craActive: true, movedToTab: false).flatMap(apps.app) == discord)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2570"))
+    func twoAppsWithoutAProcessIDStayApart() {
+        var apps = FrontmostApps<App>()
+        let first = apps.id(of: discord, processID: -1), second = apps.id(of: other, processID: -1)
+        #expect(first != second)
+        #expect(apps.app(first) == discord)
+        #expect(apps.app(second) == other)
+        #expect(apps.id(of: discord, processID: -1) == first)
+    }
+
+    /// Restarted while a Little Window opened from it is open: the id that window kept still finds it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2570"))
+    func anAppThatLosesItsProcessIDKeepsItsID() {
+        var apps = FrontmostApps<App>()
+        let id = apps.id(of: discord, processID: 501)
+        #expect(id == 501)
+        #expect(apps.id(of: discord, processID: -1) == id)
+        #expect(apps.app(id) == discord)
+    }
+
+    @Test func aReusedProcessIDIsTheNewApp() {
+        var apps = FrontmostApps<App>()
+        _ = apps.id(of: slack, processID: 501)
+        #expect(apps.id(of: other, processID: 501) == 501)
+        #expect(apps.app(501) == other)
+    }
+
+    @Test func appsThatQuitAreLetGo() {
+        var apps = FrontmostApps<App>()
+        let id = apps.id(of: slack, processID: 501)
+        _ = apps.id(of: other, processID: 502, isGone: { $0 == slack })
+        #expect(apps.app(id) == nil)
+        #expect(apps.app(502) == other)
+    }
+}
