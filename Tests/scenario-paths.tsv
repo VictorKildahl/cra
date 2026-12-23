@@ -22,3 +22,4 @@
 ^Sources/Cra/UI/Windows/(PermissionPopover|LittleWindowController\+Permissions)\.swift	peek-permission-not-now,peek-permission-card,permission-card
 ^(Sources/Cra/Services/(SelectionTranslator|OnDeviceTranslator)|Packages/CraCore/Sources/CraCore/SelectionTranslation)\.swift	translate-selection,translate-selection-long,translate-selection-download
 ^Sources/Cra/UI/NotifyMe(Popover|Debug)\.swift	page-watch,notify-me-error-line
+^(Sources/Cra/Services/(UBlockOriginInstall|ExtensionStore)|Packages/CraCore/Sources/CraCore/(ExtensionSource|SharedExtensions))\.swift	ublock-origin-shared,ublock-origin-shared-refused,extension-shared-managed

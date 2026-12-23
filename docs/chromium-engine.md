@@ -680,3 +680,9 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   - `+postPluginURL:json:headers:profilePath:completion:` sends a live folder's session request as a POST of JSON
     (`fetch.mm`), which is the only way Notion lists the pages you opened lately (#1918). `fetchPluginURL` still sends
     the same GET. Scenario `live-folder-post`.
+- 23 Dec 2026: **engine-159.0.8154.113-17**: uBlock Origin can be shared across profiles (#2521).
+  - `+installPackage:extension:manifest:profilePath:completion:` installs a signed .crx in a loaded profile without
+    asking again (`cra::InstallPackage`, Chrome's own CrxInstaller). Chrome checks the signature, that the package is
+    that extension's, and that it asks for no more than the copy the person has. Cra calls it for uBlock Origin only,
+    whose releases are its one source since the Web Store took it down. Scenarios `ublock-origin-shared`,
+    `ublock-origin-shared-refused`.

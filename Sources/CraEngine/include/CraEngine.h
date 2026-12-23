@@ -849,6 +849,14 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 + (void)installWebStoreExtension:(NSString *)extensionID manifest:(NSString *)manifestJSON
                      profilePath:(nullable NSString *)profilePath
                       completion:(void (^)(NSString * _Nullable error))completion;
+/// Installs the signed package `file` (.crx) in a loaded profile (nil profilePath is Default), for an extension the Web
+/// Store doesn't have, such as uBlock Origin's own releases (#2521): no prompt, the package must be `extensionID`'s and
+/// may not ask for more than `manifestJSON` (the copy the person has), and Chrome updates it from its own update address.
+/// The completion is installWebStoreExtension's. Engine -17 and later.
++ (void)installPackage:(NSString *)file extension:(NSString *)extensionID manifest:(NSString *)manifestJSON
+           profilePath:(nullable NSString *)profilePath
+            completion:(void (^)(NSString * _Nullable error))completion
+    NS_SWIFT_NAME(installPackage(_:extension:manifest:profilePath:completion:));
 /// Uninstalls an extension from a loaded profile (nil profilePath is Default) with its data, as chrome://extensions'
 /// Remove does, without asking. NO when the profile hasn't loaded (this doesn't load it), the extension isn't there,
 /// or a policy keeps it: take it out of setManagedExtensionIDs first.
