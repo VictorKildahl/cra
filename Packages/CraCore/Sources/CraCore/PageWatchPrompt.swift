@@ -283,8 +283,8 @@ public struct PageWatchAnswer: Equatable, Sendable {
     /// A notification's body shows about two lines; longer is cut with an ellipsis.
     public static let maximumSummaryLength = 140
     /// What an empty or unusable summary becomes.
-    public static let changedSummary = "The page changed."
-    public static let matchedSummary = "The page changed in the way you asked about."
+    public static var changedSummary: String { L10n.tr("The page changed.") }
+    public static var matchedSummary: String { L10n.tr("The page changed in the way you asked about.") }
 
     public var matches: Bool
     public var summary: String

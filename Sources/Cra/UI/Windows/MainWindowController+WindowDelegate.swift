@@ -94,6 +94,7 @@ extension MainWindowController {
     func windowDidDeminiaturize(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
         refreshShadow()
+        agentGlow?.look()
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
@@ -361,6 +362,7 @@ extension MainWindowController {
         if let window { browsers.windowOcclusionChanged(occluded: !window.occlusionState.contains(.visible)) }
         // Seen again, or gone from the Space in front (moved in Mission Control): the drawn shadow follows (#1693).
         drawnShadow?.place()
+        agentGlow?.look()
         leaveIfCovered()
         startCoverageRecheck()
         comeHomeIfBackInSight()
@@ -767,6 +769,7 @@ extension MainWindowController {
         leaveSpaceCreation()
         // The Boost editor beside it closes too, or its site's pages in other windows keep showing a Boost that is off.
         if let window { BoostEditorController.shared.windowClosing(window) }
+        if let window { PictureInPictureChrome.shared.handKeysOn(from: window) }
         // The drawn shadow goes with the window, not after it.
         drawnShadow?.hide()
         askOnPage.reset()

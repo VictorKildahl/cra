@@ -1,0 +1,4 @@
+#2521  Packages/CraCore/Tests/CraCoreTests/UBlockOriginTests.swift::uBlockOriginFromItsReleasesCanBeShared  d8f7f6e67e7b
+#2521  Tests/ExtensionStoreMigrationTests.swift::uBlockOriginIsShared  911f2b6c1533
+#2521  Tests/Scenarios/ublock-origin-shared-refused.scenario  8600558a290b
+#2521  Tests/Scenarios/ublock-origin-shared.scenario  e6b222e3c4cc

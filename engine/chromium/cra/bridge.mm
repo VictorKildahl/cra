@@ -6083,6 +6083,28 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                              done(error.empty() ? nil : base::SysUTF8ToNSString(error));
                            }));
 }
++ (void)installPackage:(NSString*)file
+             extension:(NSString*)extensionID
+              manifest:(NSString*)manifestJSON
+           profilePath:(NSString*)profilePath
+            completion:(void (^)(NSString*))completion {
+  void (^done)(NSString*) = [completion copy];
+  Profile* profile = [self loadedProfile:profilePath];
+  if (!profile) {
+    done(@"the profile isn't loaded");
+    return;
+  }
+  std::optional<base::DictValue> manifest =
+      base::JSONReader::ReadDict(base::SysNSStringToUTF8(manifestJSON), base::JSON_PARSE_RFC);
+  if (!manifest) {
+    done(@"needs the extension's manifest");
+    return;
+  }
+  cra::InstallPackage(profile, base::FilePath(file.fileSystemRepresentation), base::SysNSStringToUTF8(extensionID), *manifest,
+                      base::BindOnce(^(std::string error) {
+                        done(error.empty() ? nil : base::SysUTF8ToNSString(error));
+                      }));
+}
 + (BOOL)uninstallExtension:(NSString*)extensionID profilePath:(NSString*)profilePath {
   Profile* profile = [self loadedProfile:profilePath];
   if (!profile) {

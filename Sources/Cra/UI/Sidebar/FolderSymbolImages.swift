@@ -4,30 +4,30 @@ import CoreText
 extension FolderSymbol {
     var title: String {
         switch self {
-        case .star: return "Star"
-        case .bookmark: return "Bookmark"
-        case .heart: return "Heart"
-        case .bolt: return "Lightning"
-        case .triangle: return "Triangle"
-        case .asterisk: return "Asterisk"
-        case .bell: return "Bell"
-        case .lightbulb: return "Lightbulb"
-        case .chat: return "Chat"
-        case .people: return "People"
-        case .tools: return "Tools"
-        case .egg: return "Egg"
-        case .circle: return "Circle"
-        case .moon: return "Moon"
-        case .planet: return "Planet"
-        case .leaf: return "Leaf"
-        case .cloud: return "Cloud"
-        case .paw: return "Paw"
-        case .cutlery: return "Cutlery"
-        case .airplane: return "Airplane"
-        case .music: return "Music"
-        case .video: return "Video"
-        case .code: return "Code"
-        case .skull: return "Skull"
+        case .star: return L10n.tr("Star")
+        case .bookmark: return L10n.tr("Bookmark")
+        case .heart: return L10n.tr("Heart")
+        case .bolt: return L10n.tr("Lightning")
+        case .triangle: return L10n.tr("Triangle")
+        case .asterisk: return L10n.tr("Asterisk")
+        case .bell: return L10n.tr("Bell")
+        case .lightbulb: return L10n.tr("Lightbulb")
+        case .chat: return L10n.tr("Chat")
+        case .people: return L10n.tr("People")
+        case .tools: return L10n.tr("Tools")
+        case .egg: return L10n.tr("Egg")
+        case .circle: return L10n.tr("Circle")
+        case .moon: return L10n.tr("Moon")
+        case .planet: return L10n.tr("Planet")
+        case .leaf: return L10n.tr("Leaf")
+        case .cloud: return L10n.tr("Cloud")
+        case .paw: return L10n.tr("Paw")
+        case .cutlery: return L10n.tr("Cutlery")
+        case .airplane: return L10n.tr("Airplane")
+        case .music: return L10n.tr("Music")
+        case .video: return L10n.tr("Video")
+        case .code: return L10n.tr("Code")
+        case .skull: return L10n.tr("Skull")
         }
     }
 

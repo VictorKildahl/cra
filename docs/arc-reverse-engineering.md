@@ -555,7 +555,8 @@ No decompiler, so property names and types are observed; the algorithms are infe
   last one hidden or used as the "insert a pane here" handle when `displayInteractivePaneInsertionDraggerHandle`.
 - [O] Resize: `PaneResizeState { initialClickLocationInDragHandle: CGPoint, canSnapToCenter, isCenterSnapped }`
   driven by `handleDraggerPanGesture:` (NSPanGestureRecognizer) and `handleDraggerDoubleClickGesture:`
-  (double-click a handle = reset to equal widths, [I]). Dragging snaps to the 50/50 centre when allowed.
+  (double-click a handle = the two panes beside it share their combined width equally; a third pane and the
+  selection stay: giladgd's Arc comparison in #2320, item 14, Dec 2026). Dragging snaps to the 50/50 centre when allowed.
   Pane add/remove animates via `StateTransition` (collapsed ↔ expanded, remove on completion).
 - [O] Panes are hosted in `SplitViewContentPaneView: NSView { contentView, contentConstraints:
   LayoutConstraintsMap<NSLayoutConstraint.Attribute>, lockContentWidth: Bool, lockedContentAlignment:
@@ -687,7 +688,7 @@ No decompiler, so property names and types are observed; the algorithms are infe
    `BrowserManager.show` to a set of visible tabs and `onWebFrame` to deliver per-tab rects.
 3. Resize: pan on the handle updates factors; during the drag freeze each page window's size (Cra already
    has `frozenWebBounds`) and only move it, resize once on mouse-up (Arc's lockContentWidth/throttle);
-   double-click = equal widths; snap at 50/50.
+   double-click = its two panes equal; snap at 50/50.
 4. Creation: ⌃⇧= adds an empty pane (placeholder with dashed border + command bar); drag a sidebar tab onto
    the content card: edges insert, centre replaces; option-click a tab adds it as a pane; context menu
    "Open in Split View"; "Separate", "Flip orientation", "Close pane".
@@ -1469,6 +1470,11 @@ File ▸ Open Command Bar on an open tab, its field set over AX, the `commandBar
   command bar, as with nothing picked; the picks stay picked, and Esc closes the bar and the empty pane. Arc has no
   key for the picks: Open in Split View in their menu is the only way to split them. Esc doesn't clear Arc's picks.
   Cra: ⌃⇧= unchanged; the menu row is pinned by Tests/Scenarios/picked-tabs-split.scenario.
+- [O live] Arc 1.152.0, 23 Dec 2026 (issue #2516, offline copy on a fake home, three throwaway Today tabs, New Folder on a shortcut):
+  New Folder first asks for a name in a dialog ("New Folder…", "What are you organizing?", Cancel, Create). With two
+  tabs picked by real clicks, both went in the new folder in sidebar order; with only the open tab it was empty. Each
+  folder went to the end of Pinned. Cra: the same, with the name typed in the row, pinned by
+  Tests/Scenarios/new-folder-picked-tabs.scenario.
 - [O live] Arc 1.175, 5 Dec 2026 (issue #1226, a Blank Window with example.com): View ▸ Add Split View, then one real click
   on the example.com pane closes the command bar and the empty pane together; Esc does the same. Cra closed only the
   bar. Cra: a bar dismissed without a pick closes its empty pane (EmptyPaneBar), pinned by

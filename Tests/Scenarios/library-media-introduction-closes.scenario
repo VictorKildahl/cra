@@ -1,0 +1,23 @@
+# promise: #2320
+# The × on Library ▸ Media's introduction closes the card alone, as in Arc: Media stays open and empty, its search ready, and
+# the card is still gone when the page is opened again. No file is read until Show Media.
+budget rss=700 stalls50=30
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"mediaLibraryEnabled":false}
+cra://debug?windowSize=1280x800
+cra://action/viewMedia
+wait 1
+cra://debug?mediaIntroduction=first
+wait 1
+expect-log media introduction first: card=1 empty=- search=0\.5
+cra://debug?mediaIntroduction=closed&close=1
+wait 1
+expect-log media introduction closed: card=0 empty=Nothing here yet! search=1\.0
+cra://debug?libraryShown=closed
+expect-log library shown closed: media
+cra://action/viewDownloads
+wait 1
+cra://action/viewMedia
+wait 1
+cra://debug?mediaIntroduction=again
+wait 1
+expect-log media introduction again: card=0 empty=Nothing here yet! search=1\.0

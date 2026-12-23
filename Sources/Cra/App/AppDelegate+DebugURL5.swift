@@ -70,7 +70,8 @@ extension AppDelegate {
         if dict["freezingState"] != nil { for w in mainWindows { w.browsers.logFreezingStates() }; return true }
         if let s = dict["freezeTabs"].flatMap(Double.init) {
             freezeAfter = s
-            for w in mainWindows { w.browsers.freezeIdleTabs(hiddenLongerThan: s) }
+            let recent = BrowserManager.recentlyShown(in: mainWindows.map { $0.browsers })
+            for w in mainWindows { w.browsers.freezeIdleTabs(hiddenLongerThan: s, recent: recent) }
             return true
         }
         // One tab-sleeping pass with a short threshold (seconds), so it can be tried without waiting
@@ -194,6 +195,16 @@ extension AppDelegate {
         // index a scenario's files on every Mac (#1468). mediaLibraryOn=1|0: Library ▸ Media's Show Media pressed, or not.
         if let name = dict["spotlitScreenshot"] {
             ScreenshotWatcher.shared.addSpotlitForTests(named: name)
+            return true
+        }
+        // mediaIntroduction=<label>[&close=1]: "media introduction <label>: card=1|0 empty=<title> search=<alpha>", what
+        // Library ▸ Media shows, half a second after its × with close=1 (#2320).
+        if let label = dict["mediaIntroduction"] {
+            let list = (main.shell.sidebarHost as? SidebarView)?.debugLibrary
+            if dict["close"] == "1" { _ = list?.debugMediaIntroduction(close: true) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                CraLog.note("media introduction \(label): \(list?.debugMediaIntroduction(close: false) ?? "no library")")
+            }
             return true
         }
         if let v = dict["mediaLibraryOn"] { store.settings.mediaLibraryEnabled = v == "1"; return true }
@@ -507,6 +518,8 @@ extension AppDelegate {
         // switcherKeysHeld=control: the next ⌃Tab finds ⌃ held, as a hand on it does, until the switcher closes (#1759).
         if let held = dict["switcherKeysHeld"] { TabSwitcher.debugKeysHeld = held == "control" ? .control : nil; return true }
         if let v = dict["switcherEscapeDown"] { TabSwitcher.debugEscapeDown = v == "1"; return true }
+        // switcherPoint=<n>: the pointer moves over that card, the first being 0 (#2320).
+        if let n = dict["switcherPoint"].flatMap(Int.init) { main.tabSwitcher.point(at: n); return true }
         if dict["switcher"] == "state" { main.debugTabSwitcherState(); return true }
         // window=<n> (oldest first, #1910): that browser window's switcher instead of the front one's.
         if let mode = dict["switcher"] {

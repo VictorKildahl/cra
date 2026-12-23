@@ -1200,11 +1200,13 @@ final class SidebarTopBarView: NSView {
             shown.append(button("dback", symbol: "arrow.left", help: L10n.tr("Go Back (⌘[)"), size: dev[0], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
             shown.append(button("dforward", symbol: "arrow.right", help: L10n.tr("Go Forward (⌘])"), size: dev[1], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
             shown.append(button("dreload", symbol: reloadSymbol, help: L10n.tr("Refresh (⌘R)"), size: dev[2], height: h, iconSize: reloadIconSize(refresh.glyph), weight: navWeight, active: nil, animated: true) { [weak self] in self?.actions.reload() })
+            buttons["dreload"]?.takesMiddleClick = true
             if let spin = refresh.spin { buttons["dreload"]?.spin(spin); debugRefreshSpins.append("\(spin)") }
         } else if navRow {
             shown.append(button("back", symbol: "arrow.left", help: L10n.tr("Go Back (⌘[)"), size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
             shown.append(button("forward", symbol: "arrow.right", help: L10n.tr("Go Forward (⌘])"), size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
             shown.append(button("reload", symbol: reloadSymbol, help: L10n.tr("Refresh (⌘R)"), size: 32, height: 32, iconSize: reloadIconSize(refresh.glyph), weight: navWeight, active: active, animated: true) { [weak self] in self?.actions.reload() })
+            buttons["reload"]?.takesMiddleClick = true
             if let spin = refresh.spin { buttons["reload"]?.spin(spin); debugRefreshSpins.append("\(spin)") }
         }
         for (k, b) in buttons where !shown.contains(where: { $0 === b }) {

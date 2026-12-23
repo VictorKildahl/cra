@@ -96,6 +96,38 @@ import Testing
         #expect(paused.position(at: 30) == 10)
     }
 
+    /// The open cards' times move on only while one runs in sight. Before, an open island ticked four times a second
+    /// whatever it showed: 240 a minute for a paused card, a live one, a call or a covered window.
+    @Test func ticksOnlyWhileATimeRunsInSight() {
+        /// The ticks in a minute from `start`, asking after each as the tray does.
+        func ticks(open: Bool = true, visible: Bool = true, _ clocks: NowPlayingClock?..., from start: TimeInterval = 0) -> Int {
+            var now = start, count = 0
+            while let interval = NowPlayingIsland.tickInterval(open: open, visible: visible, clocks: clocks, at: now), count < 240 {
+                now += interval
+                count += 1
+            }
+            return count
+        }
+        func clock(at position: Double = 0, of duration: Double? = 120, rate: Double = 1, playing: Bool = true) -> NowPlayingClock {
+            NowPlayingClock(position: position, duration: duration, rate: rate, playing: playing, readAt: 0)
+        }
+        #expect(ticks(clock()) == 240)
+        #expect(ticks(open: false, clock()) == 0)
+        #expect(ticks(visible: false, clock()) == 0)
+        #expect(ticks(clock(playing: false)) == 0)
+        #expect(ticks(clock(rate: 0)) == 0)
+        #expect(ticks(clock(of: .infinity)) == 0)
+        #expect(ticks(clock(of: nil)) == 0)
+        // A call or an agent's card has no times.
+        #expect(ticks(nil) == 0)
+        #expect(ticks() == 0)
+        // One running card in the stack is enough.
+        #expect(ticks(nil, clock(playing: false), clock()) == 240)
+        // Two seconds from the end: the last tick is the one that shows the end.
+        #expect(ticks(clock(at: 118)) == 8)
+        #expect(ticks(clock(at: 118), from: 5) == 0)
+    }
+
     /// A card's model as the app's holds it: the words, the artwork and the play state beside the read.
     private struct Card: NowPlayingIslandModel {
         var title = "Slow Tides"

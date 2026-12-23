@@ -1,5 +1,5 @@
-// Cra's page-recovery script (resources/blocklist/page-recovery.js) and typed-input sleep probe
-// (PageScript.swift + BrowserManager.swift).
+// Cra's page-recovery script (resources/blocklist/page-recovery.js), typed-input sleep probe
+// (PageScript.swift + BrowserManager.swift) and video watch across a hidden page (PageScript.swift).
 // Run by scripts/test.sh; filter-dialog-reuse and tab-sleep-probe scenarios lock the browser paths.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -575,4 +575,159 @@ test('PageScript isolatedWorld typed WeakRef tracking + BrowserManager sleepProb
     fresh.value = '';
     assert.equal(probe(), '');
     assert.equal(sandbox.__cra.typed.size, 2);
+});
+
+function createVideoEnv() {
+    class FakeNode {
+        constructor() {
+            this.childNodes = [];
+            this.parentNode = null;
+            this.listeners = [];
+        }
+        get ownerDocument() { return document; }
+        get childElementCount() { return this.childNodes.length; }
+        get isConnected() {
+            let root = this.getRootNode();
+            while (root.host) root = root.host.getRootNode();
+            return root === document;
+        }
+        getRootNode() { return this.parentNode ? this.parentNode.getRootNode() : this; }
+        append(node) { node.parentNode = this; this.childNodes.push(node); }
+        addEventListener(type, fn) { this.listeners.push({ type, fn }); }
+        fire(type, target = this) {
+            for (const l of this.listeners) if (l.type === type) l.fn({ type, target, currentTarget: this, isTrusted: true });
+        }
+    }
+    class Element extends FakeNode {
+        attachShadow() {
+            this.shadowRoot = new ShadowRoot();
+            this.shadowRoot.host = this;
+            return this.shadowRoot;
+        }
+    }
+    class ShadowRoot extends FakeNode {}
+    class HTMLVideoElement extends Element {
+        constructor() {
+            super();
+            Object.assign(this, { videoWidth: 640, readyState: 4, paused: true, ended: false });
+        }
+        play() { this.paused = false; this.getRootNode().fire('playing', this); }
+        pause() { this.paused = true; this.getRootNode().fire('pause', this); }
+    }
+    const observers = [];
+    class MutationObserver {
+        constructor(cb) { this.cb = cb; this.targets = new Set(); observers.push(this); }
+        observe(target) { this.targets.add(target); }
+        disconnect() { this.targets.clear(); }
+    }
+
+    let walks = 0;
+    const document = new FakeNode();
+    Object.assign(document, {
+        hidden: false,
+        readyState: 'complete',
+        createTreeWalker(root) {
+            walks++;
+            const nodes = [];
+            const collect = node => { for (const child of node.childNodes) { nodes.push(child); collect(child); } };
+            collect(root);
+            return { nextNode: () => nodes.shift() ?? null };
+        },
+    });
+    const body = new Element();
+    document.append(body);
+
+    const win = {
+        document, Element, ShadowRoot, HTMLVideoElement, MutationObserver,
+        NodeFilter,
+        addEventListener() {},
+    };
+    win.window = win.top = win;
+    const start = pageScriptSwift.indexOf('(() => {', pageScriptSwift.indexOf('static let videoPlayback = """'));
+    const source = pageScriptSwift.slice(start, pageScriptSwift.indexOf('\n    """', start)).replace(/\\\(channel\)/g, 'testchan');
+    vm.runInContext(source, vm.createContext(win));
+
+    return {
+        body, Element, HTMLVideoElement,
+        state: () => win.__craVideo.debug(),
+        walks: () => walks,
+        // Only an observer watching the document hears of the insertion.
+        insert(node) {
+            body.append(node);
+            for (const o of observers) if (o.targets.has(document)) o.cb([{ addedNodes: [node], removedNodes: [] }]);
+        },
+        setHidden(hidden) { document.hidden = hidden; document.fire('visibilitychange'); },
+    };
+}
+
+test('video watch sees a shadow root added while the page was hidden', () => {
+    for (const stopsWhileHidden of [false, true]) {
+        const env = createVideoEnv();
+        const first = new env.HTMLVideoElement();
+        env.body.append(first);
+        first.play();
+        assert.equal(env.state(), 'watching playing');
+
+        env.setHidden(true);
+        const host = new env.Element();
+        const shadow = host.attachShadow();
+        const added = new env.HTMLVideoElement();
+        shadow.append(added);
+        env.insert(host);
+        if (stopsWhileHidden) first.pause();
+        env.setHidden(false);
+        if (!stopsWhileHidden) first.pause();
+        assert.equal(env.state(), 'waiting idle');
+
+        added.play();
+        assert.equal(env.state(), 'waiting playing');
+
+        // Another round trip adds no second set of listeners to the root.
+        const listeners = shadow.listeners.length;
+        env.setHidden(true);
+        env.setHidden(false);
+        assert.equal(shadow.listeners.length, listeners);
+        assert.equal(env.state(), 'waiting playing');
+    }
+});
+
+test('video watch does not walk a page on show when no video played in it', () => {
+    const env = createVideoEnv();
+    env.body.append(new env.HTMLVideoElement());
+    const walks = env.walks();
+    env.setHidden(true);
+    env.setHidden(false);
+    assert.equal(env.walks(), walks);
+    assert.equal(env.state(), 'waiting idle');
+});
+
+test('video watch reports idle on show when the video stopped while hidden', () => {
+    const env = createVideoEnv();
+    const video = new env.HTMLVideoElement();
+    env.body.append(video);
+    video.play();
+    env.setHidden(true);
+    video.paused = true; // Its pause event never reached the watch.
+    env.setHidden(false);
+    assert.equal(env.state(), 'waiting idle');
+});
+
+test('video watch starts on show for a video that began while hidden', () => {
+    const env = createVideoEnv();
+    const video = new env.HTMLVideoElement();
+    env.body.append(video);
+    env.setHidden(true);
+    video.play();
+    assert.equal(env.state(), 'waiting playing');
+    env.setHidden(false);
+    assert.equal(env.state(), 'watching playing');
+
+    // The watch is live again: a shadow root added now is captured.
+    const host = new env.Element();
+    const added = new env.HTMLVideoElement();
+    host.attachShadow().append(added);
+    env.insert(host);
+    video.pause();
+    added.play();
+    assert.equal(env.state(), 'waiting playing');
 });

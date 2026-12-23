@@ -64,6 +64,13 @@ final class CommandBarView: NSView {
         return "field=\(field) selection=\(selection) \(row)"
     }
 
+    /// cra://debug?commandBarRowFill (#2433): the selected row's fill as last drawn, "#RRGGBB at 0.86".
+    var debugRowFill: String {
+        guard let c = shownHighlight?.usingColorSpace(.sRGB) else { return "none" }
+        return String(format: "#%02X%02X%02X at %.2f", Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()),
+                      Int((c.blueComponent * 255).rounded()), c.alphaComponent)
+    }
+
     /// "13 medium": a font's size and weight, as the type rules name them.
     static func describe(_ font: NSFont) -> String {
         let traits = font.fontDescriptor.object(forKey: .traits) as? [NSFontDescriptor.TraitKey: Any]
@@ -390,7 +397,8 @@ final class CommandBarView: NSView {
             highlight = NSColor(hex: hex)
             fieldFill = highlight
         } else {
-            highlight = Self.ink(tones.selection.rgb, tones.selection.alpha)
+            let row = tones.selection(dark: dark, glass: glassy)
+            highlight = Self.ink(row.rgb, row.alpha)
             // Arc 1.178 fills the field's selection with the space's subtitle colour, opaque, not the row's: on a grey
             // or black space the row's is a faint grey a shade above the dark bar (#2115).
             fieldFill = Self.ink(tones.fieldSelection)

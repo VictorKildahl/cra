@@ -67,6 +67,13 @@ run the classes a change touches, and the whole suite in halves.
    [docs/web-features.md](docs/web-features.md) maps every way a page reaches its browser to its test
    (`Tests/web-features.tsv`). A change to how Cra hosts pages runs `scripts/scenario.sh web-features` first; a
    new page feature gets its row and scenario; `scripts/release.sh` won't release a build that fails them.
+9. **Every text a person reads goes through `L10n`.** Use `L10n.tr("…")`, `L10n.key("…")` (tables such
+   as `KeyAction`), `L10n.plural("%lld …", n)` (with English forms in
+   `resources/l10n/en.lproj/Localizable.stringsdict`) or `L10nSlots.at(n)` (views/styled spans); prefer
+   `static var` over `static let` for new localized constants. Don't concatenate sentence fragments or
+   branch on `count == 1`. Use macOS key symbols (`⌘F`, `⇧↩`, `⌘E`, `⌥`, `⌃`), never `"Command + F"` or
+   `"Shift + Enter"`. Never wrap non-UI strings in `L10n`, and never edit `resources/l10n/<lang>.lproj/`
+   in a feature PR. `scripts/l10n.py check` (part of `scripts/test.sh`) checks these.
 
 ## Known exceptions
 

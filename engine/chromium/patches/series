@@ -121,6 +121,7 @@ cra-feature-observer-after-performance-manager.patch
 cra-password-save-prompt.patch
 cra-paint-holding.patch
 cra-dark-site-own-theme.patch
+cra-dark-page-frames.patch
 cra-dark-websites-background-threshold.patch
 cra-test-pasteboard.patch
 cra-extension-tab-group-maker.patch

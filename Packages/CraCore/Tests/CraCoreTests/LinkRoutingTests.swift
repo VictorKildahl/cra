@@ -81,6 +81,23 @@ struct LinkRoutingTests {
         #expect(settings.space(forTypedURL: "https://other.test/") == nil, "no match: not the default")
     }
 
+    /// A typed URL whose first match is a Little Window route opens there, as in Arc; the default never applies to it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func typedURLFollowsLittleWindowRoutes() {
+        let work = UUID()
+        var settings = AppSettings()
+        settings.defaultLinkDestination = .littleWindowInUse
+        settings.linkRoutes = [
+            LinkRoute(match: .contains, text: "docs.example", destination: .space(work)),
+            LinkRoute(match: .contains, text: "-little", destination: .littleWindowInUse),
+            LinkRoute(match: .contains, text: "small.example", destination: .littleWindow(space: work)),
+        ]
+        #expect(settings.littleWindow(forTypedURL: "https://example.com/a-little") == .littleWindowInUse)
+        #expect(settings.littleWindow(forTypedURL: "https://small.example/") == .littleWindow(space: work))
+        #expect(settings.littleWindow(forTypedURL: "https://docs.example/a-little") == nil, "first match: a space")
+        #expect(settings.littleWindow(forTypedURL: "https://other.test/") == nil, "no match: not the default")
+    }
+
     /// The Library's Restore follows a route that names a place, as in Arc; any other page goes back where it was closed.
     @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
     func restoredPageFollowsTheRouteThatNamesAPlace() {

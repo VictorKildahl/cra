@@ -22,6 +22,7 @@ enum CloudSyncServiceTests {
         await anAccountCheckThatNeverAnswersGivesUpAndAsksAgain(data)
         await syncedMeansEveryChangeIsInICloud(data)
         await theDetailsSheetSaysWhatTheRoundsDid(data)
+        await aSettledRoundReadsNoneOfTheBundlesFiles(data)
         await aTestZoneStaysOutOfTheDocumentsContainerAndCanBeDeleted(data)
         await anInvalidTestZoneSyncsNothing(data)
         await theCloudKitSwitchMovesSyncAndBackWithICloudDriveOn(data)
@@ -1019,6 +1020,41 @@ enum CloudSyncServiceTests {
         expect(d.received == server.paths.count && d.lastRound == .idle && server.saves == saves,
                "every record is fetched again, and the bundle is in step without sending anything")
         expect(a.sync.lastSync == a.clock.now && a.sync.cloudProgress == .upToDate, "and it says so")
+        a.sync.disable()
+    }
+
+    /// Every round, idle ones too, read and hashed the whole mirror three times, two of them on the main thread for the
+    /// status line and the waiting count (CloudSyncMirror.fullReads).
+    private static func aSettledRoundReadsNoneOfTheBundlesFiles(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+        let a = Mac("Settled", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: Date(timeIntervalSince1970: 1_800_800_000)))
+        _ = a.store.createSpace(title: "Settled Space", emoji: "🪨")
+        await a.sync.refreshCloudAccount()
+        _ = a.sync.enableICloud()
+        await a.settle()
+        func reads() -> Int { a.sync.cloud?.fullReads ?? -1 }
+        expect(zoneHolds("Settled Space", server) && reads() == 1, "turning on sends the bundle, read once: \(reads())")
+
+        a.clock.advance(by: 60)
+        await a.settle()
+        expect(a.sync.cloudDetails.lastAttempt == a.clock.now && a.sync.cloudDetails.lastRound == .idle && a.sync.cloudProgress == .upToDate,
+               "a round ran and found nothing to do")
+        expect(reads() == 1, "without reading the bundle's files: \(reads())")
+
+        // A change whose save fails: read once for the upload, and not again to say what waits.
+        server.nextAtomicSaveError = .quotaExceeded
+        _ = a.store.createSpace(title: "Refused Space", emoji: "🧱")
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await a.settle()
+        expect(a.sync.cloudDetails.lastRound == .failed && a.sync.cloudDetails.waiting == 2 && a.sync.cloudProgress == .sending,
+               "the changed sidebar and the manifest wait to go")
+        expect(reads() == 2, "one read for the failed round: \(reads())")
+
+        a.clock.advance(by: SettingsSyncService.pollInterval)
+        await a.settle()
+        expect(zoneHolds("Refused Space", server) && a.sync.cloudDetails.waiting == 0, "the next round sends them")
+        expect(reads() == 3, "read once more: \(reads())")
         a.sync.disable()
     }
 

@@ -138,4 +138,22 @@ struct UnloadedTabFadeTests {
         #expect(UnloadedTabFade.folderOpacity(fadePinned: false, fadeToday: false, pinned: true, tabs: asleep) == 1,
                 "both off, as in Arc, every folder is drawn whole")
     }
+
+    /// #2549 (c0nfsd): a pinned split none of whose pages was loaded stayed whole next to faded tabs.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2549"))
+    func eachPaneOfASplitFadesLikeATabAndItsNameLikeAFolder() {
+        let faded = UnloadedTabFade.opacity
+        func split(_ fadePinned: Bool, _ fadeToday: Bool, pinned: Bool, selected: Bool = false, _ awake: [Bool]) -> [Double] {
+            let o = UnloadedTabFade.splitOpacity(fadePinned: fadePinned, fadeToday: fadeToday, pinned: pinned, selected: selected, awake: awake)
+            return o.panes + [o.name]
+        }
+        #expect(split(true, false, pinned: true, [false, false]) == [faded, faded, faded])
+        #expect(split(false, true, pinned: false, [false, false]) == [faded, faded, faded])
+        #expect(split(true, false, pinned: true, [true, false]) == [1, faded, 1], "a loaded pane is whole, and so is the split's name")
+        #expect(split(true, false, pinned: true, [true, true]) == [1, 1, 1])
+        #expect(split(true, false, pinned: true, selected: true, [false, false]) == [1, 1, 1], "the open split is whole while its pages load")
+        #expect(split(false, true, pinned: true, [false, false]) == [1, 1, 1], "Today's switch leaves pinned splits alone")
+        #expect(split(true, false, pinned: false, [false, false]) == [1, 1, 1], "the pinned switch leaves Today's splits alone")
+        #expect(split(false, false, pinned: true, [false, false]) == [1, 1, 1], "both off, as in Arc, every split is drawn whole")
+    }
 }

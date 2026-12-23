@@ -312,6 +312,8 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         CGFloat(NowPlayingIsland.openLayout(width: Double(width), progressRow: hasProgressRow).height)
     }
 
+    var shownClock: NowPlayingClock? { model?.call == nil ? model?.clock : nil }
+
     /// The progress row from the clock, moved on to `now` (the tray ticks it while the card is open). A label's new
     /// text lays out the main window, so a text is set only when it changed, and a running time not at all at rest, where
     /// the open part is faded out: the poll's read every 2 s would lay the window out for nothing. setOpened sets it.

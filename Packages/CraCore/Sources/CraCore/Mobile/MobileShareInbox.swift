@@ -148,6 +148,13 @@ public struct MobileShareInbox: Codable, Equatable {
         return taken
     }
 
+    /// Whether links wait in `folder`'s inbox, read without coordination (every write replaces the file whole): `update`
+    /// waits for as long as another process holds the file, so it is only for when there is something to take (#2479).
+    public static func hasLinks(in folder: URL) -> Bool {
+        (try? Data(contentsOf: folder.appendingPathComponent(fileName)))
+            .flatMap { try? JSONDecoder.inbox.decode(MobileShareInbox.self, from: $0) }?.items.isEmpty == false
+    }
+
     /// Reads, changes and writes the inbox in `folder` as one coordinated step, so the extension
     /// and the app never write over each other.
     @discardableResult

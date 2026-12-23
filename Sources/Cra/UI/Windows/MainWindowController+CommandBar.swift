@@ -357,6 +357,14 @@ extension MainWindowController {
             let group = commandBar.group.flatMap { store.item($0)?.isFolder == true ? $0 : nil }
             let destination = TypedDestination.of(loadsInSelectedTab: (mode == .editURL || fillsEmptyPane) && selectedTabID != nil && !leavesPinned,
                                                   route: route, focused: focusedSpaceID, group: group)
+            // Its route may be a Little Window, which leaves this window's tab as it is, as in Arc (#2320).
+            if mode == .newTab, destination != .selectedTab, !isStandalone,
+               case .littleWindow(let space)? = store.settings.littleWindow(forTypedURL: url) {
+                let space = app.openableSpace(space)
+                if entered { store.recordTyped(url: url, profile: store.profileID(space: space ?? focusedSpaceID)) }
+                app.openLittleWindow(url: url, space: space)
+                return
+            }
             // Counted in the profile it opens in, not the one it was typed in (#864).
             if entered { store.recordTyped(url: url, profile: store.profileID(space: destination.space(focused: focusedSpaceID))) }
 

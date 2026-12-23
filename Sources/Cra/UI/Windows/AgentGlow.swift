@@ -78,6 +78,8 @@ final class AgentGlow {
     private var spot: () -> (frame: NSRect, radii: WindowCorners)? = { nil }
     /// Asked again while the glow is up (MCPAgentPresence.PageGlow.shows); it goes when the answer is no.
     private var stillShows: () -> Bool = { false }
+    /// How often to look again now, nil while it can't be seen (MCPAgentPresence.PageGlow.lookInterval).
+    private var lookInterval: () -> TimeInterval? = { nil }
     private var watch: Timer?
     private var resize: NSObjectProtocol?
 
@@ -123,9 +125,11 @@ final class AgentGlow {
 
     /// Over `spot()` (on screen, with its corners' radii) in `window`. `step`: the agent just acted there, so a glow
     /// already up brightens a little and settles back (not with Reduce Motion on).
-    func show(spot: @escaping () -> (frame: NSRect, radii: WindowCorners)?, step: Bool, stillShows: @escaping () -> Bool, in window: NSWindow) {
+    func show(spot: @escaping () -> (frame: NSRect, radii: WindowCorners)?, step: Bool, stillShows: @escaping () -> Bool,
+              lookInterval: @escaping () -> TimeInterval?, in window: NSWindow) {
         self.spot = spot
         self.stillShows = stillShows
+        self.lookInterval = lookInterval
         guard place(in: window) else {
             // Out for now, and back when the page is: the pill is still up.
             out(why: "the agent's page is not on screen", atOnce: true)
@@ -191,9 +195,9 @@ final class AgentGlow {
     /// The browser window the glow belongs to while the pill is up, also while the glow is out for another tab in front.
     private weak var host: NSWindow?
 
-    /// Follows the page as the window resizes, and looks again five times a second for as long as the pill is up, as the
-    /// agent's cursor does: out at once when the agent's tab leaves the front or the window can't be seen (covered,
-    /// minimised), and back when it can. Only the pill going, Take Over or the window closing stops it (`stop`).
+    /// Follows the page as the window resizes, and looks again five times a second while the glow could be seen, as the
+    /// agent's cursor does. The looks rest while the agent's tab is behind or the window can't be seen (covered,
+    /// minimised); the window has it look when that changes. The pill going, Take Over or the window closing ends it (`stop`).
     private func keepUp(in window: NSWindow) {
         host = window
         if resize == nil {
@@ -204,26 +208,36 @@ final class AgentGlow {
                 }
             }
         }
-        if watch == nil {
-            watch = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.look() }
-            }
+        syncWatch()
+    }
+
+    private func syncWatch() {
+        let interval = host == nil ? nil : lookInterval()
+        guard interval != watch?.timeInterval else { return }
+        watch?.invalidate()
+        watch = nil
+        guard let interval else { return }
+        watch = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.look() }
         }
     }
 
-    private func look() {
+    /// One look: out at once when the page can't be seen, back when it can, and the next looks start or rest with it.
+    func look() {
         guard let window = host else { return stop() }
         if stillShows() {
-            if !isShown { show(spot: spot, step: false, stillShows: stillShows, in: window) }
+            if !isShown { show(spot: spot, step: false, stillShows: stillShows, lookInterval: lookInterval, in: window) }
             else if !place(in: window) { out(why: "the agent's page is not on screen", atOnce: true) }
         } else if attached != nil {
             out(why: "the agent's tab is not in front", atOnce: true)
         }
+        syncWatch()
     }
 
-    /// Out at once while the pill stays up, for the agent's tab leaving the front: the looks bring it back with the tab.
+    /// Out at once while the pill stays up, for the agent's tab leaving the front: it comes back with the tab.
     func away(why: String) {
         out(why: why, atOnce: true)
+        syncWatch()
     }
 
     /// Out for good while the pill lasts: at once on Take Over, else fading as the pill goes. `why` is for the log.
