@@ -83,11 +83,16 @@ public enum L10n {
         text.uppercased(with: Locale(identifier: language))
     }
 
+    /// The locale for formatting dates, times and numbers in Cra's language (`en_US` in English or pseudo mode).
+    public static var locale: Locale {
+        let catalog = catalog
+        return Locale(identifier: catalog.isPseudo || catalog.language == "en" ? "en_US" : catalog.language)
+    }
+
     /// A language's name in Cra's language, as the system has it: "de" is "German", and "Almanca" in Turkish (#2469).
     /// Nil for a code the system doesn't know.
     public static func languageName(_ code: String) -> String? {
-        let catalog = catalog
-        let locale = Locale(identifier: catalog.isPseudo || catalog.language == "en" ? "en_US" : catalog.language)
+        let locale = locale
         return locale.localizedString(forIdentifier: code) ?? locale.localizedString(forLanguageCode: code)
     }
 
