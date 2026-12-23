@@ -78,6 +78,15 @@ public struct SidebarBackdrop: Equatable, Sendable {
     /// same through a Space swipe, where the app is inactive until it lands).
     public static let solidReduced = SidebarBackdrop(source: .none, dim: 1, liftTop: 0.63, liftBottom: 0.63)
 
+    /// The light imported themes' backdrop in a window in use, which CraTuning starts from.
+    public static let lightImportActive = SidebarBackdrop(source: .blur, dim: 0.36, liftTop: 0.35, liftBottom: 0.37)
+
+    /// The grey (0...1) this backdrop shows over a `desktop` of one grey, half way down: the dimmed desktop, then the lift.
+    public func grey(over desktop: Double) -> Double {
+        let lift = (liftTop + liftBottom) / 2
+        return lift + (1 - lift) * (1 - dim) * desktop
+    }
+
     public static func resolve(
         solid: Bool, active: Bool, fullscreen: Bool, reduceTransparency: Bool,
         tintAvailable: Bool, vibrant: Vibrant, lightMaterial: Bool = false, darkGradient: Bool = false,

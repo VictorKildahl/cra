@@ -211,7 +211,7 @@ public enum GroupColor: Hashable, Sendable {
     }
 
     /// Display P3 numbers from OKLCH at its lightness and hue, at its chroma or, where Display P3 cannot hold that, the
-    /// most it can, found by halving: a colorful name made lighter leaves the gamut before white.
+    /// most it can, found by halving: a colorful name made lighter or darker leaves the gamut before white or black.
     static func p3Held(oklch o: (l: Double, c: Double, h: Double)) -> RGB {
         func held(_ c: Double) -> Bool { p3Channels(oklch: (o.l, c, o.h)).allSatisfy { $0 >= -1e-6 && $0 <= 1 + 1e-6 } }
         guard !held(o.c) else { return p3(oklch: o) }
@@ -276,22 +276,21 @@ public enum GroupColor: Hashable, Sendable {
     /// The name and the chevron of a group of this color over a dark or a light space, whose card lies on `grounds`: the
     /// space as drawn under the list, in Display P3 numbers, at its top and its bottom where a gradient makes them
     /// differ. Dia's name (`Tones.title`) as it is where it reads at `nameContrast` on the card over each ground. Else
-    /// its OKLCH hue and chroma, lighter, only until it reads on all of them, the chroma lowered only where Display P3
-    /// cannot hold it; white where no tone of the hue reads. Over a light space every name stays Dia's.
+    /// its OKLCH hue and chroma, lighter over a dark space and darker over a light one, only until it reads on all of
+    /// them, the chroma lowered only where Display P3 cannot hold it; white or black where no tone of the hue reads.
     /// Dia's names are fixed, while the card is a tint that follows the space: on a teal space, #547C7B, lighter than
     /// any dark one Dia draws, purple's name read at 1.3 : 1 on its card (#1268). Nil for neutral and a grey custom color,
     /// which keep the row's own name.
     public func title(dark: Bool, over grounds: [RGB]) -> RGB? {
         let t = tones(dark: dark)
         guard let name = t.title else { return nil }
-        guard dark else { return name }
         let cards = grounds.map { $0.mixed(with: t.box, t.boxAlpha) }
         func reads(_ c: RGB) -> Bool { cards.allSatisfy { Self.contrast(c, $0) >= Self.nameContrast } }
         guard !reads(name) else { return name }
         let own = Self.oklch(name)
         func tone(_ l: Double) -> RGB { Self.p3Held(oklch: (l, own.c, own.h)) }
-        // Halving between the name's lightness, which does not read, and white.
-        var (near, far) = (own.l, 1.0)
+        // Halving between the name's lightness, which does not read, and white or black, the end it moves toward.
+        var (near, far) = (own.l, dark ? 1.0 : 0.0)
         for _ in 0..<Self.nameHalvings {
             let mid = (near + far) / 2
             if reads(tone(mid)) { far = mid } else { near = mid }

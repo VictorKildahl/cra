@@ -269,7 +269,9 @@ extension SpaceTheme {
             solid: overMaterial
         )
         palette.playerGround = playerGround
-        palette.groundGrey = material
+        // A light imported theme lies on its own backdrop, never darker than its 0.35 white lift and 0.56 over a mid-grey
+        // desktop, not on the 0.2 of a dark material: judged over 0.2, a name that reads there was made darker (#1268).
+        palette.groundGrey = dark || overMaterial ? material : SidebarBackdrop.lightImportActive.grey(over: 0.5)
         palette.overlay = overlay
         palette.texture = texture
         palette.themeIntensity = intensity
