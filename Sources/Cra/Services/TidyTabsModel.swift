@@ -72,7 +72,7 @@ enum TidyTabsModel {
                                                        options: GenerationOptions(sampling: .greedy,
                                                                                   maximumResponseTokens: request.responseTokens))
                 return Answer(request: request, proposals: TidyTabs.proposals(answer.content.assignments.map { ($0.tab, $0.group) }))
-            } catch LanguageModelSession.GenerationError.exceededContextWindowSize {
+            } catch where LanguageModelFailure(error) == .contextWindow {
                 throw Failure.contextLimit(request)
             }
         }

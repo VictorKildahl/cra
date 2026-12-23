@@ -46,6 +46,7 @@ enum AskOnPageServiceTests {
         await aStreamedAnswerReachesTheCardTenTimesASecond()
         await anEchoedRequestIsAskedAgain()
         try await schemaAndCompleteness()
+        modelErrorsPickTheRetry()
         print("Ask on Page service: \(checks) checks passed (controlled provider)")
     }
 
@@ -374,6 +375,48 @@ enum AskOnPageServiceTests {
             expect(estimated?.estimatedTokenCount == true && estimated?.isPartialPage == true && estimated!.inputTokens <= 3072,
                    "older-OS byte fallback includes the actual Codable schema and refits the source")
         }
+        #endif
+    }
+
+    /// macOS 27's model throws other types than macOS 26's. Only the old one was read, so on macOS 27 a long page was
+    /// never asked about again in less room, nor a refused question in plain text.
+    private static func modelErrorsPickTheRetry() {
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, *) else { return }
+        typealias Old = LanguageModelSession.GenerationError
+        typealias Case = (error: Error, kind: LanguageModelFailure, failure: AskOnPageService.Failure)
+        var errors: [Case] = [
+            (Old.exceededContextWindowSize(.init(debugDescription: "")), .contextWindow, .contextOverflow),
+            (Old.guardrailViolation(.init(debugDescription: "")), .guardrail, .refused),
+            (Old.refusal(.init(transcriptEntries: []), .init(debugDescription: "")), .refusal, .refused),
+            (Old.assetsUnavailable(.init(debugDescription: "")), .unavailable, .unavailable),
+            (Old.unsupportedLanguageOrLocale(.init(debugDescription: "")), .language, .generationFailed),
+            (Old.rateLimited(.init(debugDescription: "")), .rateLimited, .generationFailed),
+            (Old.concurrentRequests(.init(debugDescription: "")), .busy, .generationFailed),
+            (Old.decodingFailure(.init(debugDescription: "")), .decoding, .generationFailed),
+            (Old.unsupportedGuide(.init(debugDescription: "")), .guide, .generationFailed)]
+        if #available(macOS 27.0, *) {
+            let new: [Case] = [
+                (LanguageModelError.contextSizeExceeded(.init(contextSize: 4_096, tokenCount: 5_000, debugDescription: "")), .contextWindow, .contextOverflow),
+                (LanguageModelError.guardrailViolation(.init(debugDescription: "")), .guardrail, .refused),
+                (LanguageModelError.refusal(.init(explanation: "", debugDescription: "")), .refusal, .refused),
+                (SystemLanguageModel.Error.assetsUnavailable(.init(debugDescription: "")), .unavailable, .unavailable),
+                (LanguageModelError.unsupportedLanguageOrLocale(.init(languageCode: .danish, debugDescription: "")), .language, .generationFailed),
+                (LanguageModelError.rateLimited(.init(resetDate: nil, debugDescription: "")), .rateLimited, .generationFailed),
+                (LanguageModelSession.Error.concurrentRequests, .busy, .generationFailed),
+                (GeneratedContent.ParsingError(rawContent: "page text", debugDescription: ""), .decoding, .generationFailed),
+                (LanguageModelError.unsupportedGenerationGuide(.init(schemaName: nil, debugDescription: "")), .guide, .generationFailed),
+                (LanguageModelError.timeout(.init(debugDescription: "")), .timeout, .generationFailed)]
+            errors += new
+        }
+        for (error, kind, failure) in errors {
+            expect(LanguageModelFailure(error) == kind && AskOnPageLocalModel.failure(for: error) as? AskOnPageService.Failure == failure,
+                   "\(type(of: error)) \(kind.rawValue) becomes \(failure)")
+            expect(CraLog.notes.last == "Ask on Page: the model failed (\(kind.rawValue))", "cra.log names the kind and nothing of the request")
+        }
+        expect(AskOnPageLocalModel.failure(for: CancellationError()) is CancellationError
+               && AskOnPageLocalModel.failure(for: AskOnPageService.Failure.invalidAnswer) as? AskOnPageService.Failure == .invalidAnswer,
+               "a cancellation and Cra's own failures pass through")
         #endif
     }
 
