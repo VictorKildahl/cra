@@ -55,6 +55,8 @@ public struct SplitPaneLayout {
         /// The slide's curve, as cubic Bézier control points: CAMediaTimingFunction's ease-out, the closest
         /// fit to the measured frames.
         public static let dropSlotCurve: [Double] = [0, 0, 0.58, 1]
+        /// The card of a pane picked up by its bar grows in under the pointer, and shrinks away when it's let go (#2403).
+        public static let paneCardDuration: Double = 0.14
     }
 
     public var panes: [Pane]

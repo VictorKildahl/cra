@@ -43,5 +43,18 @@ import Testing
         #expect(!filters.blocks(url: "https://popads.example/allowed", opener: "https://streams.example/watch"))
         // A network rule isn't one for pop-ups: a tab to ads.example still opens.
         #expect(!filters.blocks(url: "https://ads.example/page", opener: "https://streams.example/watch"))
+
+        let titled = "! Title: EasyList\n" + text
+        let standard = DesktopHidingRules.readStandard(titled, address: StandardPopupRules.sources[0],
+                                                       fetched: Date(timeIntervalSince1970: 1_700_000_000),
+                                                       youTube: false, popups: true)
+        #expect(standard.isStandardSubset)
+        #expect(standard.title == "EasyList")
+        #expect(standard.domains.isEmpty)
+        #expect(standard.hidingRules.isEmpty)
+        #expect(standard.networkRules == StandardPopupRules.rules(list))
+        #expect(CachedBlocklist(text: standard.text) == standard)
+        #expect(list.compactedForStandard(youTube: false, popups: true).networkRules == standard.networkRules)
+        #expect(list.compactedForStandard(youTube: false, popups: true).isStandardSubset)
     }
 }

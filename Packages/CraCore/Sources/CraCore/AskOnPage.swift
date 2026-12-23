@@ -318,8 +318,8 @@ public enum AskOnPagePolicy {
     }
 
     public static func placeholder(canAsk: Bool, inConversation: Bool) -> String {
-        if !canAsk { return "Find in page…" }
-        return inConversation ? "Ask a question…" : "Find or ask…"
+        if !canAsk { return L10n.tr("Find in page…") }
+        return inConversation ? L10n.tr("Ask a question…") : L10n.tr("Find or ask…")
     }
 
     /// Display counts cannot prove ownership. Only the manager's correlated final zero may ask.

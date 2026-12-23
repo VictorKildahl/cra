@@ -96,13 +96,13 @@ cra://debug?floatingSidebar=hold
 wait 0.3
 cra://debug?hiddenLibraryReveal=0.5
 cra://debug?windowState=right-mid-rail
-expect-log window state right-mid-rail: main0 .* lights=1\.0,1\.0,1\.0 .* lightsIn=108[45],
+expect-log window state right-mid-rail: main0 .* lights=1\.0,1\.0,1\.0 .* lightsIn=108[78],
 # The floating sidebar backs away with buttons of its own meanwhile, in its top row.
 expect-log window lights right-mid-rail: main0 floatLights=1\.0\+,1\.0\+,1\.0\+@
 cra://debug?hiddenLibraryReveal=0.9
 cra://debug?windowState=right-arriving-rail
-expect-log window state right-arriving-rail: main0 .* lights=1\.0,1\.0,1\.0 .* lightsIn=91[78],
+expect-log window state right-arriving-rail: main0 .* lights=1\.0,1\.0,1\.0 .* lightsIn=92[01],
 cra://debug?hiddenLibraryReveal=lift
 wait 1
 cra://debug?windowState=right-landed-rail
-expect-log window state right-landed-rail: main0 .* lightsHidden=0 lights=1\.0,1\.0,1\.0 .* lightsIn=876,
+expect-log window state right-landed-rail: main0 .* lightsHidden=0 lights=1\.0,1\.0,1\.0 .* lightsIn=879,

@@ -31,9 +31,11 @@
 #include "cra/profile_prefs.h"
 #include "cra/sidebar_bookmarks.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -61,6 +63,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/task_runner.h"
+#include "base/task/bind_post_task.h"
 #include "base/version_info/version_info.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/browser_process.h"
@@ -73,16 +76,20 @@
 #include "chrome/grit/generated_resources.h"
 #include "components/renderer_context_menu/render_view_context_menu_base.h"
 #include "content/public/browser/context_menu_params.h"
+#include "third_party/blink/public/common/context_menu_data/edit_flags.h"
 #include "third_party/blink/public/mojom/context_menu/context_menu.mojom.h"
+#include "third_party/blink/public/mojom/forms/form_control_type.mojom.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/menus/simple_menu_model.h"
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
 #include "chrome/browser/media/webrtc/media_stream_capture_indicator.h"
 #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
+#include "chrome/browser/hang_monitor/hang_crash_dump.h"
 #include "chrome/browser/printing/print_view_manager_common.h"
 #include "chrome/browser/devtools/chrome_devtools_manager_delegate.h"
 #include "chrome/browser/devtools/devtools_toggle_action.h"
 #include "chrome/browser/devtools/devtools_window.h"
+#include "chrome/browser/cra_debugging_hook.h"
 #include "chrome/browser/cra_engine_hooks.h"
 #include "chrome/browser/cra_extension_install_hook.h"
 #include "chrome/browser/cra_password_prompt_hook.h"
@@ -95,6 +102,7 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
 #include "chrome/browser/ui/exclusive_access/keyboard_lock_controller.h"
+#include "chrome/browser/profiles/profile_destroyer.h"
 #include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/ui/browser_tabstrip.h"
 #include "chrome/browser/ui/browser_window/public/browser_collection_observer.h"
@@ -173,6 +181,11 @@
 #include "net/cert/x509_certificate.h"
 #include "net/cert/x509_util.h"
 #include "third_party/skia/include/core/SkColor.h"
+#include "components/viz/common/frame_sinks/copy_output_result.h"
+#include "skia/ext/skia_utils_mac.h"
+#include "third_party/skia/include/core/SkBitmap.h"
+#include "ui/gfx/geometry/rect_conversions.h"
+#include "ui/gfx/geometry/size_conversions.h"
 #include "ui/gfx/image/image.h"
 #include "components/input/native_web_keyboard_event.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
@@ -321,9 +334,12 @@ CraBrowser* _Nullable (^g_extension_tab_handler)(NSString*, NSString* _Nullable,
 void (^g_stray_page_handler)(NSString*, NSString* _Nullable) = nil;
 void (^g_tab_group_handler)(NSString*, NSString*, NSInteger, NSArray<CraBrowser*>*) = nil;
 void (^g_process_event_handler)(NSString*, NSString*, NSString* _Nullable) = nil;
+void (^g_page_ended_handler)(CraBrowser*, NSString*, NSInteger) = nil;
 void (^g_view_source_handler)(CraBrowser*, NSString*) = nil;
 void (^g_relaunch_handler)(NSArray<NSString*>*) = nil;
+void (^g_remote_debugging_handler)(void (^)(BOOL)) = nil;
 NSString* _Nullable (^g_image_search_title)(NSString*) = nil;
+NSString* _Nullable (^g_selection_translate_title)(NSString*, BOOL, BOOL, BOOL) = nil;
 // The "Open Link in New Tab" item: its title and whether its tab opens behind (LinkMenu, GitHub #276).
 NSString* g_link_menu_title = @"Open Link in New Tab";
 BOOL g_link_menu_background = YES;
@@ -335,7 +351,9 @@ constexpr int kMenuOpenLinkNewTab = cra::kCraMenuFirst;
 constexpr int kMenuOpenLinkSplitView = cra::kCraMenuFirst + 1;
 constexpr int kMenuOpenLinkLittleWindow = cra::kCraMenuFirst + 2;
 constexpr int kMenuCaptureImage = cra::kCraMenuFirst + 3;
-void (^g_download_destination_handler)(NSString* _Nullable, NSString*, void (^)(NSString* _Nullable)) = nil;
+constexpr int kMenuTranslateSelection = cra::kCraMenuFirst + 4;
+// The app's answer where a download goes; `save_as` when the page's menu asked a place for it (#2321).
+void (^g_download_destination_handler)(NSString* _Nullable, NSString*, BOOL save_as, void (^)(NSString* _Nullable)) = nil;
 // Chrome windows an extension opened as popups (windows.create type popup), which stay Chrome's.
 NSHashTable<NSWindow*>* g_extension_windows = nil;
 // Set while the bridge makes one of its own hidden Browsers.
@@ -601,6 +619,10 @@ class PageObserver : public content::WebContentsObserver,
         break;
     }
     [owner_ pageProcessEvent:@"terminated" detail:@(what) url:GURL()];
+    // Held for the call: owner_ is weak, and a tab can be closing as its process ends.
+    if (CraBrowser* owner = owner_; owner && g_page_ended_handler && !browser_shutdown::HasShutdownStarted()) {
+      g_page_ended_handler(owner, @(what), web_contents()->GetCrashedErrorCode());
+    }
   }
   void OnRendererUnresponsive(content::RenderProcessHost* host) override {
     [owner_ pageProcessEvent:@"unresponsive" detail:@"" url:GURL()];
@@ -635,7 +657,12 @@ class PageObserver : public content::WebContentsObserver,
       [owner_ applyPageCanvasTo:new_host->GetView()];
     }
   }
-  void RenderViewReady() override { [owner_ applyPageCanvasTo:web_contents()->GetRenderWidgetHostView()]; }
+  void RenderViewReady() override {
+    [owner_ applyPageCanvasTo:web_contents()->GetRenderWidgetHostView()];
+    if (CraBrowser* owner = owner_; owner && g_page_ended_handler) {
+      g_page_ended_handler(owner, @"", 0);
+    }
+  }
 
   void DidStartNavigation(content::NavigationHandle* handle) override {
     WatchInfoBars();
@@ -1178,6 +1205,12 @@ class PageHost : public TabStripModelObserver {
   // An ephemeral group (Chrome's focus mode), which the app doesn't hear of, became a regular one.
   void OnTabGroupPromoted(const tab_groups::TabGroupId& group) override { QueueGroup(group); }
 
+  // Whether the group is in this host's Browser (GroupMakers).
+  bool Holds(const tab_groups::TabGroupId& group) const {
+    TabGroupModel* groups = browser_ ? browser_->GetTabStripModel()->group_model() : nullptr;
+    return groups && groups->ContainsTabGroup(group);
+  }
+
   void OnTabStripModelDestroyed(TabStripModel* model) override;
 
   // A page that was in the window before it became a host: a Cra tab, as an extension's tabs.create page is.
@@ -1368,11 +1401,48 @@ PageHost* HostOf(content::WebContents* contents) {
   return nullptr;
 }
 
-void PageActivation(content::WebContents* contents, bool by_page) {
+// The id of the extension whose chrome.tabs.group made each tab group, by the group, while a host holds the group
+// (ExtensionMadeTabGroup). One map for every host: chrome.tabGroups.move takes a group to another window with its id.
+std::map<tab_groups::TabGroupId, std::string>& GroupMakers() {
+  static auto* makers = new std::map<tab_groups::TabGroupId, std::string>();
+  return *makers;
+}
+
+// Forgets the maker of each group that no host holds any more: the group closed, or its Browser did. Run before each
+// read and each new maker, so it doesn't depend on the group handler, which hears of a closing only while it is set.
+void ForgetMakersOfClosedGroups() {
+  std::erase_if(GroupMakers(), [](const auto& maker) {
+    return std::ranges::none_of(AllHosts(), [&](PageHost* host) { return host->Holds(maker.first); });
+  });
+}
+
+// An extension's chrome.tabs.group made `group` (patches/cra-extension-tab-group-maker.patch): the bridge keeps the
+// extension as its maker (GroupMakers). A group in a Browser of Chrome's own isn't Cra's, and with no app to tell (no
+// group handler) nothing is kept. `extension` is null for a call that came from no extension. The group is queued
+// already, and the app asks for the maker when it hears of the group, in a later task.
+void ExtensionMadeTabGroup(const extensions::Extension* extension, const tab_groups::TabGroupId& group) {
+  ForgetMakersOfClosedGroups();
+  if (!extension || !g_tab_group_handler) {
+    return;
+  }
+  for (PageHost* host : AllHosts()) {
+    if (host->Holds(group)) {
+      GroupMakers().emplace(group, extension->id());
+      return;
+    }
+  }
+}
+
+bool PageActivation(content::WebContents* contents, bool by_page) {
   CraBrowser* browser = BrowserFor(contents);
+  // A web app's window isn't one of Cra's pages: Chrome brings it forward (#1914).
+  if (!browser && cra::IsWebAppPage(contents)) {
+    return false;
+  }
   if ([browser.delegate respondsToSelector:@selector(browserRequestsActivation:byPage:)]) {
     [browser.delegate browserRequestsActivation:browser byPage:by_page];
   }
+  return true;
 }
 
 // Keys in Cra's pages (patches/cra-keys.patch): Cra's reserved shortcuts before the page, the rest after it; what
@@ -1451,6 +1521,7 @@ void ReportDownload(download::DownloadItem* item, bool removed) {
   info.receivedBytes = item->GetReceivedBytes();
   info.totalBytes = item->GetTotalBytes();
   info.percent = item->PercentComplete();
+  info.saveAs = item->GetTargetDisposition() == download::DownloadItem::TARGET_DISPOSITION_PROMPT;
   switch (item->GetState()) {
     case download::DownloadItem::COMPLETE:
       info.state = CraDownloadStateComplete;
@@ -1471,7 +1542,9 @@ void ReportDownload(download::DownloadItem* item, bool removed) {
 }
 
 // Where a download goes (patches/cra-downloads.patch): the app's handler, with the page's profile folder (nil
-// for Default and off the record) and the name Chrome suggests; without one, where Chrome suggests.
+// for Default and off the record), the name Chrome suggests and whether the download asks for a place of its own
+// (Save Image As…, Save Link As…, an extension's saveAs: true: TARGET_DISPOSITION_PROMPT, #2321); without one, where
+// Chrome suggests.
 void DownloadPath(download::DownloadItem* item,
                   const base::FilePath& suggested,
                   base::OnceCallback<void(std::optional<base::FilePath>)> done) {
@@ -1497,7 +1570,8 @@ void DownloadPath(download::DownloadItem* item,
     }
   }
   __block base::OnceCallback<void(std::optional<base::FilePath>)> answer = std::move(done);
-  g_download_destination_handler(profile, name.length ? name : @"download", ^(NSString* path) {
+  BOOL save_as = item->GetTargetDisposition() == download::DownloadItem::TARGET_DISPOSITION_PROMPT;
+  g_download_destination_handler(profile, name.length ? name : @"download", save_as, ^(NSString* path) {
     if (answer) {
       std::move(answer).Run(path.length ? std::optional<base::FilePath>(base::FilePath(UTF8(path))) : std::nullopt);
     }
@@ -1758,6 +1832,28 @@ void BuildArcMenu(content::WebContents* contents, const content::ContextMenuPara
     model->RemoveItemAt(*search);
     model->InsertItemAt(*copy, IDC_CONTENT_CONTEXT_SEARCHWEBFOR, label);
   }
+  // Selected text: macOS on-device "Translate “…”" next to the other selection items (#2131).
+  // The app (SelectionTranslation) decides eligibility and the localized title.
+  if (g_selection_translate_title &&
+      [page.delegate respondsToSelector:@selector(browser:requestsTranslationOfText:atRect:)]) {
+    if (NSString* title = g_selection_translate_title(
+            base::SysUTF16ToNSString(params.selection_text), !params.link_url.is_empty(),
+            params.form_control_type == blink::mojom::FormControlType::kInputPassword,
+            (params.edit_flags & blink::ContextMenuDataEditFlags::kCanTranslate) != 0);
+        title.length > 0) {
+      std::optional<size_t> insert_at;
+      if (std::optional<size_t> look_up = model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_LOOK_UP)) {
+        insert_at = *look_up + 1;
+      } else if (std::optional<size_t> search_now = model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_SEARCHWEBFOR)) {
+        insert_at = *search_now + 1;
+      } else if (std::optional<size_t> copy_now = model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_COPY)) {
+        insert_at = *copy_now;
+      }
+      if (insert_at) {
+        model->InsertItemAt(*insert_at, kMenuTranslateSelection, base::SysNSStringToUTF16(title));
+      }
+    }
+  }
   // "Search Image with Google" becomes Chrome's own "Search <engine> for Image" (CraCore's PageMenuLabels).
   if (std::optional<size_t> lens = model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_SEARCHLENSFORIMAGE);
       lens && g_image_search_title) {
@@ -1816,6 +1912,21 @@ bool PageMenuCommand(content::WebContents* contents, const content::ContextMenuP
         [delegate browser:page requestsCaptureOfImageAt:NSMakePoint(params.x, params.y)];
       }
       return true;
+    case kMenuTranslateSelection:
+      if ([delegate respondsToSelector:@selector(browser:requestsTranslationOfText:atRect:)]) {
+        // Chrome moves the click's point from an iframe of another site to the page (RenderFrameHostImpl::ShowContextMenu)
+        // but leaves the selection's rectangle in that frame, and the popover pointed too high (#2131).
+        gfx::Point origin = params.selection_rect.origin();
+        content::RenderFrameHost* frame = params.form_field_dom_node_id.document.AsRenderFrameHostIfValid();
+        if (content::RenderWidgetHostView* view = frame ? frame->GetView() : nullptr) {
+          origin = view->TransformPointToRootCoordSpace(origin);
+        }
+        NSRect rect = !params.selection_rect.IsEmpty()
+                          ? NSMakeRect(origin.x(), origin.y(), params.selection_rect.width(), params.selection_rect.height())
+                          : (params.x >= 0 && params.y >= 0 ? NSMakeRect(params.x, params.y, 1, 1) : NSZeroRect);
+        [delegate browser:page requestsTranslationOfText:base::SysUTF16ToNSString(params.selection_text) atRect:rect];
+      }
+      return true;
     // View Page Source and View Frame Source go where ⌥⌘U goes, a view-source: tab in front (#348).
     case IDC_VIEW_SOURCE:
     case IDC_CONTENT_CONTEXT_VIEWFRAMESOURCE:
@@ -1866,6 +1977,20 @@ void Relaunch(const base::CommandLine& command_line) {
   if (g_relaunch_handler) {
     g_relaunch_handler(urls);
   }
+}
+
+// A tool on this Mac asks to debug Cra (#2427): the app asks the user. Without a handler, or while quitting, no.
+void AskDebugging(base::OnceCallback<void(bool)> answer) {
+  if (!g_remote_debugging_handler || g_quitting) {
+    std::move(answer).Run(false);
+    return;
+  }
+  __block base::OnceCallback<void(bool)> pending = std::move(answer);
+  g_remote_debugging_handler(^(BOOL allow) {
+    if (pending) {
+      std::move(pending).Run(allow);
+    }
+  });
 }
 
 bool IsCraPage(const content::WebContents* contents) {
@@ -2185,6 +2310,51 @@ base::FilePath ProfileDir(NSString* profilePath) {
   return profilePath.length ? base::FilePath(UTF8(profilePath)) : profiles->user_data_dir().AppendASCII("Default");
 }
 
+// The profile every clean MCP tab's off-the-record profile is made on. An off-the-record profile reads much of the one
+// it is made on: its saved passwords (ProfilePasswordStoreFactory redirects to the original), its site settings and the
+// extensions allowed in incognito. So it is an empty one of Cra's own and never the user's. Its name is a clean
+// profile's (MCPCleanProfile.isFolder), so the next launch removes the folder.
+base::FilePath AgentCleanBaseDir() {
+  return g_browser_process->profile_manager()->user_data_dir().AppendASCII(
+      "Agent Clean 00000000-0000-0000-0000-000000000000");
+}
+
+// A clean MCP session's ("Agent Clean <UUID>") own off-the-record profile on AgentCleanBaseDir: apart from every other
+// session's, and destroyed when its connection ends, though DestroyProfileOnBrowserClose is off (#2273).
+std::map<std::string, Profile::OTRProfileID>& AgentCleanOTRProfileIDs() {
+  static auto* ids = new std::map<std::string, Profile::OTRProfileID>();
+  return *ids;
+}
+
+std::string AgentCleanSessionKey(NSString* profile_path) {
+  if (!profile_path.length) {
+    return "";
+  }
+  NSString* folder = profile_path.lastPathComponent;
+  if (![folder hasPrefix:@"Agent Clean "]) {
+    return "";
+  }
+  return UTF8(folder);
+}
+
+Profile* AgentCleanProfile(Profile* original_profile, const std::string& key) {
+  auto& ids = AgentCleanOTRProfileIDs();
+  auto it = ids.find(key);
+  if (it == ids.end()) {
+    it = ids.emplace(key, Profile::OTRProfileID::CreateUniqueForDevTools()).first;
+  }
+  return original_profile->GetOffTheRecordProfile(it->second, /*create_if_needed=*/true);
+}
+
+void DestroyAgentCleanOTRProfile(base::WeakPtr<Profile> weak_profile) {
+  if (g_quitting) {
+    return;
+  }
+  if (Profile* profile = weak_profile.get()) {
+    ProfileDestroyer::DestroyOTRProfileWhenAppropriateWithTimeout(profile, base::Seconds(60));
+  }
+}
+
 // AuthServerAllowlist as an MDM sets it for Chrome or Edge (e.g. "*.example.com"), which Cra's own bundle id
 // doesn't get; CRA_AUTH_SERVER_ALLOWLIST overrides it for machines without such a profile.
 NSString* ManagedAuthServerAllowlist() {
@@ -2241,12 +2411,23 @@ void CDPDeliver(NSData* chunk) {
   message[@"error"] ? done(nil, json) : done(json, nil);
 }
 
+// Free, or on /dev/null: Cra holds 3 and 4 there from its first line until the pipe goes over them (dup2 swaps in one
+// step), so a file another thread opens meanwhile can't get one (crash-launch-pipe-race).
+bool CDPPipeCanUse(int fd) {
+  struct stat there;
+  if (fstat(fd, &there) != 0) {
+    return errno == EBADF;
+  }
+  struct stat null;
+  return S_ISCHR(there.st_mode) && stat("/dev/null", &null) == 0 && there.st_rdev == null.st_rdev;
+}
+
 // Makes the pipe pair on fds 3 and 4. False (and no pipe) when either is in use.
 bool CDPPipeSetUp() {
   if (g_cdp_write_fd >= 0) {
     return true;
   }
-  if (fcntl(3, F_GETFD) != -1 || fcntl(4, F_GETFD) != -1) {
+  if (!CDPPipeCanUse(3) || !CDPPipeCanUse(4)) {
     return false;
   }
   int to_chrome[2];
@@ -2683,6 +2864,7 @@ void RunReadyBlocks() {
   g_page_menu_command = &PageMenuCommand;
   g_page_menu_show = &PageMenuShow;
   g_relaunch = &Relaunch;
+  g_debugging_approval = &AskDebugging;
   g_link_open = &LinkOpen;
   g_external_protocol = &ExternalProtocol;
   // A copy on its own data folder (a scenario's) leaves the Mac's apps for links alone (#1103).
@@ -2690,6 +2872,7 @@ void RunReadyBlocks() {
   g_navigation_throttles = &AddNavigationThrottles;
   g_download_intercept = &DownloadIntercept;
   g_closing_without_asking = &ClosingWithoutAsking;
+  g_extension_made_tab_group = &ExtensionMadeTabGroup;
   // Cra's app holds a request from a tab behind until its tab shows (BrowserManager, PermissionAsk).
   permissions::cra::g_asks_from_any_tab = [](content::WebContents* contents) { return BrowserFor(contents) != nil; };
   MediaCaptureDevicesDispatcher::GetInstance()->GetMediaStreamCaptureIndicator()->AddObserver(&Captures());
@@ -2879,6 +3062,7 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   NSView* __weak _devToolsFrontendView;
   // An agent page (MCP) renders while never on screen.
   base::ScopedClosureRunner _agentCapture;
+  std::string _agentCleanSessionKey;
   // The identifiers of the document-start scripts installed in the page, and the generation they're from (#845).
   NSMutableArray<NSString*>* _documentStartIdentifiers;
   NSUInteger _documentStartGeneration;
@@ -2977,7 +3161,8 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
     return self;
   }
   ProfileManager* profiles = g_browser_process->profile_manager();
-  base::FilePath dir = ProfileDir(_profilePath);
+  _agentCleanSessionKey = _isAgent ? AgentCleanSessionKey(_profilePath) : "";
+  base::FilePath dir = _agentCleanSessionKey.empty() ? ProfileDir(_profilePath) : AgentCleanBaseDir();
   if (Profile* profile = profiles->GetProfileByPath(dir)) {
     [self createPageInProfile:profile];
   } else {
@@ -3003,7 +3188,9 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   if (_isClosed || g_quitting) {
     return;
   }
-  if (_isIncognito) {
+  if (!_agentCleanSessionKey.empty()) {
+    profile = AgentCleanProfile(profile->GetOriginalProfile(), _agentCleanSessionKey);
+  } else if (_isIncognito) {
     profile = profile->GetPrimaryOTRProfile(/*create_if_needed=*/true);
   }
   // Until a page is first shown, Chromium keeps the visibility it was made with, whatever Cra's container
@@ -3024,12 +3211,16 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   std::unique_ptr<content::WebContents> made = content::WebContents::Create(params);
   CraBrowser* source = _duplicateSource;
   _duplicateSource = nil;
-  if (source && source->_contents && source->_contents->GetBrowserContext() == profile &&
-      source->_contents->GetLastCommittedURL() == GURL(UTF8(_pendingURL))) {
-    // As in WebContentsImpl::Clone, CopyStateFrom clones each session storage namespace
-    // independently. Keep Cra's initial visibility and install the copy before any load.
-    made->GetController().CopyStateFrom(&source->_contents->GetController(), /*needs_reload=*/true);
-    _pendingURL = nil;
+  if (source && source->_contents && source->_contents->GetBrowserContext() == profile) {
+    if (source->_contents->GetLastCommittedURL() == GURL(UTF8(_pendingURL))) {
+      // As in WebContentsImpl::Clone, CopyStateFrom clones each session storage namespace
+      // independently. Keep Cra's initial visibility and install the copy before any load.
+      made->GetController().CopyStateFrom(&source->_contents->GetController(), /*needs_reload=*/true);
+      _pendingURL = nil;
+    } else {
+      // A Peek for a link that would have loaded in `source`: what the site kept for the tab, not its history (#2322).
+      made->GetController().CraCopySessionStorageFrom(&source->_contents->GetController());
+    }
   }
   [self applyCanvasBaseTo:made.get()];
   if (_sidePanel) {
@@ -3219,6 +3410,10 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   page.frame = _container.bounds;
   page.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   [_container addSubview:page];
+  // Its layer has no delegate, so Core Animation cross-fades the whole page area for a quarter of a second whenever a
+  // page view goes in or out: Chromium takes a page out of the back/forward cache a moment after a later link, with
+  // the page on screen fading as it did (GitHub #2332).
+  page.layer.actions = @{@"sublayers" : NSNull.null};
   // A page made hidden (a background tab: a ⌘-click, a restored tab) gets a hidden view from Chrome
   // (WebContentsViewMac::CreateView), and Chrome's view host unhides it when it attaches the page. Cra's
   // pages never attach there (cra_hosted_page.h), so Cra unhides it: the page is shown and hidden with
@@ -3712,6 +3907,17 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
     return;
   }
   cra::DisconnectPageHost(_contents.get(), completion);
+}
+
+// What HungRendererDialogView::ForceCrashHungRenderer does before it ends the process.
+- (void)dumpHungPage:(void (^)(BOOL found))completion {
+  content::RenderProcessHost* host = _contents ? _contents->GetPrimaryMainFrame()->GetProcess() : nullptr;
+  if (!host || !host->GetProcess().IsValid()) {
+    completion(NO);
+    return;
+  }
+  CrashDumpHungChildProcess(host->GetProcess().Handle());
+  completion(YES);
 }
 
 // A prerendered page shown in the tab came with its own DevTools host, and Chrome took the page away from the host
@@ -4694,6 +4900,53 @@ static NSString* CraSiteAccessName(extensions::PermissionsManager::UserSiteAcces
     [self applyCanvasBaseTo:contents];
   }
 }
+// The page's picture as it is on screen, copied straight from the frame its compositor drew last. No DevTools session,
+// nothing drawn again or emulated on the live page, no PNG or JPEG: Page.captureScreenshot has the page draw a frame,
+// reads all of it at full size and encodes it, twice a load, for a few pixels of toolbar colour and a thumbnail
+// (GitHub #2230).
+- (content::RenderWidgetHostView*)viewWithPicture {
+  if (!_contents || _contents->IsBeingDestroyed()) {
+    return nullptr;
+  }
+  content::RenderWidgetHostView* view = _contents->GetRenderWidgetHostView();
+  // A hidden page's compositor is emptied a second after the hide (cra-page-picture.patch), and its view can still
+  // name a surface then: no picture rather than an old or empty one.
+  return view && view->IsShowing() && view->IsSurfaceAvailableForCopy() ? view : nullptr;
+}
+- (NSSize)pictureSize {
+  content::RenderWidgetHostView* view = [self viewWithPicture];
+  return view ? NSSizeFromCGSize(view->GetViewBounds().size().ToCGSize()) : NSZeroSize;
+}
+- (void)copyPictureInRect:(NSRect)rect
+                   pixels:(NSSize)pixels
+               completion:(void (^)(CGImageRef _Nullable))completion {
+  content::RenderWidgetHostView* view = [self viewWithPicture];
+  gfx::Rect area = gfx::ToEnclosingRect(gfx::RectF(rect));
+  if (view) {
+    area.Intersect(gfx::Rect(view->GetViewBounds().size()));
+  }
+  // An empty rect means the whole surface to CopyFromSurface, so one outside the page is refused here.
+  if (!view || area.IsEmpty()) {
+    completion(nil);
+    return;
+  }
+  view->CopyFromSurface(
+      area, gfx::ToRoundedSize(gfx::SizeF(pixels.width, pixels.height)), base::Seconds(2),
+      base::BindPostTaskToCurrentDefault(base::BindOnce(
+          [](void (^done)(CGImageRef), const content::CopyFromSurfaceResult& result) {
+            // A page closed or gone while it was copied, a view with no frame, and a GPU that took too long all end
+            // here with no bitmap.
+            if (!result.has_value() || result->bitmap.drawsNothing()) {
+              done(nil);
+              return;
+            }
+            // The bitmap's own bytes, tagged with its colour space (sRGB when it has none). The rep owns the image.
+            NSBitmapImageRep* rep __attribute__((objc_precise_lifetime)) =
+                skia::SkBitmapToNSBitmapImageRep(result->bitmap);
+            done(rep.CGImage);
+          },
+          [completion copy])));
+}
 - (void)executeJavaScript:(NSString*)script inDevTools:(BOOL)inDevTools {
   if (!inDevTools) {
     [self executeJavaScript:script];
@@ -5122,6 +5375,9 @@ class HeldTaskRunner : public base::TaskRunner {
   return g_live_browsers;
 }
 
++ (BOOL)takesHeldPipeDescriptors {
+  return YES;
+}
 + (BOOL)anotherInstanceWasNotified {
   return g_exit_code == CHROME_RESULT_CODE_NORMAL_EXIT_PROCESS_NOTIFIED;
 }
@@ -5172,6 +5428,9 @@ class HeldTaskRunner : public base::TaskRunner {
 }
 + (void)setImageSearchTitle:(NSString* _Nullable (^)(NSString*))block {
   g_image_search_title = [block copy];
+}
++ (void)setSelectionTranslateTitle:(NSString* _Nullable (^)(NSString*, BOOL, BOOL, BOOL))block {
+  g_selection_translate_title = [block copy];
 }
 + (void)setDocumentStartScript:(NSString*)script isolatedScript:(NSString*)isolatedScript world:(NSString*)world {
   NSMutableArray<NSString*>* all = [NSMutableArray array];
@@ -5260,17 +5519,56 @@ class HeldTaskRunner : public base::TaskRunner {
   return cra_blocker::ShouldBlock(cra_blocker::WebHost(requestURL.UTF8String ?: ""),
                                   cra_blocker::WebHost(pageURL.UTF8String ?: ""));
 }
-// The last incognito window closed: the off-the-record profile's Browser closes, so Chrome destroys the profile
-// and the next incognito page starts a fresh one.
+// The last incognito window closed: the primary off-the-record profile's Browser closes, so Chrome destroys
+// it and the next incognito page starts a fresh one without disturbing clean MCP off-the-record sessions.
 + (void)endIncognitoSession {
   for (PageHost* host : AllHosts()) {
-    if (host->browser() && host->browser()->GetProfile()->IsOffTheRecord()) {
+    if (host->browser() && host->browser()->GetProfile()->IsPrimaryOTRProfile()) {
       host->browser()->GetWindow()->Close();
     }
   }
 }
+// A clean MCP session ended: close its hidden host Browser and destroy its off-the-record profile.
++ (void)endAgentCleanSession:(NSString*)sessionKey {
+  std::string key = UTF8(sessionKey);
+  auto& ids = AgentCleanOTRProfileIDs();
+  auto it = ids.find(key);
+  if (it == ids.end()) {
+    return;
+  }
+  Profile::OTRProfileID otr_id = it->second;
+  ids.erase(it);
+  if (g_quitting || !g_browser_process || !g_browser_process->profile_manager()) {
+    return;
+  }
+  Profile* base_profile = g_browser_process->profile_manager()->GetProfileByPath(AgentCleanBaseDir());
+  if (!base_profile || !base_profile->HasOffTheRecordProfile(otr_id)) {
+    return;
+  }
+  Profile* otr = base_profile->GetOffTheRecordProfile(otr_id, /*create_if_needed=*/false);
+  if (!otr) {
+    return;
+  }
+  for (PageHost* host : AllHosts()) {
+    if (host->browser() && host->browser()->GetProfile() == otr) {
+      host->browser()->GetWindow()->Close();
+    }
+  }
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(&DestroyAgentCleanOTRProfile, otr->GetWeakPtr()));
+}
++ (NSInteger)agentCleanProfileCount {
+  if (g_quitting || !g_browser_process || !g_browser_process->profile_manager()) {
+    return 0;
+  }
+  Profile* base_profile = g_browser_process->profile_manager()->GetProfileByPath(AgentCleanBaseDir());
+  return base_profile ? static_cast<NSInteger>(base_profile->GetAllOffTheRecordProfiles().size()) : 0;
+}
 + (void)setRelaunchHandler:(void (^)(NSArray<NSString*>*))handler {
   g_relaunch_handler = [handler copy];
+}
++ (void)setRemoteDebuggingHandler:(void (^)(void (^answer)(BOOL allow)))handler {
+  g_remote_debugging_handler = [handler copy];
 }
 + (void)setExtensionTabHandler:(CraBrowser* _Nullable (^)(NSString*, NSString* _Nullable, BOOL,
                                                           CraBrowser* _Nullable))handler {
@@ -5281,6 +5579,16 @@ class HeldTaskRunner : public base::TaskRunner {
 }
 + (void)setExtensionTabGroupHandler:(void (^)(NSString*, NSString*, NSInteger, NSArray<CraBrowser*>*))handler {
   g_tab_group_handler = [handler copy];
+}
++ (NSString*)extensionThatMadeTabGroup:(NSString*)groupID {
+  ForgetMakersOfClosedGroups();
+  std::string group = base::SysNSStringToUTF8(groupID);
+  for (const auto& [made, extension] : GroupMakers()) {
+    if (made.ToString() == group) {
+      return NS(extension);
+    }
+  }
+  return nil;
 }
 + (void)setPageWindowStartHandler:(NSRect (^)(NSSize))handler {
   g_page_window_start = [handler copy];
@@ -5311,7 +5619,9 @@ class HeldTaskRunner : public base::TaskRunner {
     @"IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD" : @(IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD),
     @"IDC_CONTENT_CONTEXT_COPYLINKLOCATION" : @(IDC_CONTENT_CONTEXT_COPYLINKLOCATION),
     @"IDC_CONTENT_CONTEXT_COPYIMAGE" : @(IDC_CONTENT_CONTEXT_COPYIMAGE),
+    @"IDC_CONTENT_CONTEXT_SAVEIMAGEAS" : @(IDC_CONTENT_CONTEXT_SAVEIMAGEAS),
     @"IDC_CONTENT_CONTEXT_TRANSLATE" : @(IDC_CONTENT_CONTEXT_TRANSLATE),
+    @"CRA_TRANSLATE_SELECTION" : @(kMenuTranslateSelection),
     @"IDC_RELOAD" : @(IDC_RELOAD),
     @"IDC_BACK" : @(IDC_BACK),
     @"IDC_FORWARD" : @(IDC_FORWARD),
@@ -5332,6 +5642,17 @@ class HeldTaskRunner : public base::TaskRunner {
   return @"none";
 }
 + (void)setDownloadDestinationHandler:(void (^)(NSString* _Nullable, NSString*, void (^)(NSString* _Nullable)))handler {
+  void (^old)(NSString* _Nullable, NSString*, void (^)(NSString* _Nullable)) = [handler copy];
+  // Not `old ? ^… : nil`: the engine's compiler takes no block with nil in a conditional.
+  if (!old) {
+    g_download_destination_handler = nil;
+    return;
+  }
+  g_download_destination_handler =
+      ^(NSString* profile, NSString* name, BOOL, void (^done)(NSString* _Nullable)) { old(profile, name, done); };
+}
++ (void)setSaveAsDownloadDestinationHandler:(void (^)(NSString* _Nullable, NSString*, BOOL,
+                                                      void (^)(NSString* _Nullable)))handler {
   g_download_destination_handler = [handler copy];
 }
 + (BOOL)controlDownload:(uint32_t)identifier action:(CraDownloadControl)action {
@@ -5342,6 +5663,9 @@ class HeldTaskRunner : public base::TaskRunner {
 }
 + (void)setProcessEventHandler:(void (^)(NSString*, NSString*, NSString* _Nullable))handler {
   g_process_event_handler = [handler copy];
+}
++ (void)setPageEndedHandler:(void (^)(CraBrowser*, NSString*, NSInteger))handler {
+  g_page_ended_handler = [handler copy];
 }
 + (BOOL)isExtensionWindow:(NSWindow*)window {
   return [g_extension_windows containsObject:window];
@@ -5481,17 +5805,25 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
          headers:(NSDictionary<NSString*, NSString*>*)headers
      profilePath:(NSString*)profilePath
       completion:(void (^)(NSInteger, NSString*, NSString*, NSString*))completion {
-  [self fetchURL:url headers:headers profilePath:profilePath restricted:NO completion:completion];
+  [self fetchURL:url headers:headers json:nil profilePath:profilePath restricted:NO completion:completion];
 }
 + (void)fetchPluginURL:(NSString*)url
                headers:(NSDictionary<NSString*, NSString*>*)headers
            profilePath:(NSString*)profilePath
             completion:(void (^)(NSInteger, NSString*, NSString*, NSString*))completion {
-  [self fetchURL:url headers:headers profilePath:profilePath restricted:YES completion:completion];
+  [self fetchURL:url headers:headers json:nil profilePath:profilePath restricted:YES completion:completion];
+}
++ (void)postPluginURL:(NSString*)url
+                 json:(NSString*)json
+              headers:(NSDictionary<NSString*, NSString*>*)headers
+          profilePath:(NSString*)profilePath
+           completion:(void (^)(NSInteger, NSString*, NSString*, NSString*))completion {
+  [self fetchURL:url headers:headers json:json profilePath:profilePath restricted:YES completion:completion];
 }
 // The profile loads first if it hasn't, as a page's does.
 + (void)fetchURL:(NSString*)url
          headers:(NSDictionary<NSString*, NSString*>*)headers
+            json:(NSString*)json
      profilePath:(NSString*)profilePath
       restricted:(BOOL)restricted
       completion:(void (^)(NSInteger, NSString*, NSString*, NSString*))completion {
@@ -5502,10 +5834,11 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
   }
   void (^done)(NSInteger, NSString*, NSString*, NSString*) = [completion copy];
   NSDictionary* sent = [headers copy];
+  NSString* body = [json copy];
   base::FilePath dir = ProfileDir(profilePath);
   ProfileManager* profiles = g_browser_process->profile_manager();
   if (Profile* profile = profiles->GetProfileByPath(dir)) {
-    cra::Fetch(profile, target, sent, restricted, done);
+    cra::Fetch(profile, target, sent, body, restricted, done);
     return;
   }
   LoadingProfiles().insert(dir);
@@ -5515,7 +5848,7 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                                    done(0, url, @"", @"");
                                    return;
                                  }
-                                 cra::Fetch(loaded, target, sent, restricted, done);
+                                 cra::Fetch(loaded, target, sent, body, restricted, done);
                                }));
 }
 + (void)searchHistory:(NSString*)text

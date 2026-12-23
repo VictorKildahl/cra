@@ -87,4 +87,27 @@ struct ExtensionPopupFocusTests {
         #expect(!ExtensionPopupFocus.pressOnlyCloses(in: .init(title: "DevTools - chrome-extension://x/popup.html"), modalDialogUp: false))
         #expect(!ExtensionPopupFocus.pressOnlyCloses(in: .init(classBundle: "dk.kildahl.cra"), modalDialogUp: true))
     }
+
+    /// Closing an extension's popup over a Peek (Escape, window.close(), ⌘W, or a click in the window behind the popup)
+    /// returns keyboard focus to the Peek's page (#2304). Switching to another window, opening another popup, or an
+    /// overlay holding the keys (command bar, sheet, alert) keeps its focus instead.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2304"))
+    func closingPopupOverAPeekReturnsFocusOnlyWhenThePeekStaysInFront() {
+        #expect(ExtensionPopupFocus.returnsFocusToPeek(cause: .chrome, hasFrontPeek: true))
+        #expect(ExtensionPopupFocus.returnsFocusToPeek(cause: .command, hasFrontPeek: true))
+        #expect(ExtensionPopupFocus.returnsFocusToPeek(cause: .outsidePress(inHostWindow: true), hasFrontPeek: true))
+        #expect(ExtensionPopupFocus.returnsFocusToPeek(cause: .focusMoved(inHostWindow: true), hasFrontPeek: true))
+
+        #expect(!ExtensionPopupFocus.returnsFocusToPeek(cause: .outsidePress(inHostWindow: false), hasFrontPeek: true))
+        #expect(!ExtensionPopupFocus.returnsFocusToPeek(cause: .focusMoved(inHostWindow: false), hasFrontPeek: true))
+        #expect(!ExtensionPopupFocus.returnsFocusToPeek(cause: .replaced, hasFrontPeek: true))
+
+        #expect(!ExtensionPopupFocus.returnsFocusToPeek(cause: .chrome, hasFrontPeek: false))
+        #expect(!ExtensionPopupFocus.returnsFocusToPeek(cause: .command, hasFrontPeek: false))
+        #expect(!ExtensionPopupFocus.returnsFocusToPeek(cause: .outsidePress(inHostWindow: true), hasFrontPeek: false))
+
+        #expect(!ExtensionPopupFocus.returnsFocusToPeek(cause: .chrome, hasFrontPeek: true, newPopupShown: true))
+        #expect(!ExtensionPopupFocus.returnsFocusToPeek(cause: .chrome, hasFrontPeek: true, otherWindowTookKeys: true))
+        #expect(!ExtensionPopupFocus.returnsFocusToPeek(cause: .chrome, hasFrontPeek: true, hostOverlayHasKeys: true))
+    }
 }

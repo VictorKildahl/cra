@@ -152,10 +152,10 @@ extension CommandBarController {
 
     var placeholder: String {
         if case .site(let site)? = scope { return site.placeholder }
-        if scope != nil { return "Search…" }
+        if scope != nil { return L10n.tr("Search…") }
         switch mode {
-        case .newTab: return "Search or Enter URL…"
-        case .editURL: return "Edit URL or search…"
+        case .newTab: return L10n.tr("Search or Enter URL…")
+        case .editURL: return L10n.tr("Edit URL or search…")
         }
     }
 
@@ -229,7 +229,14 @@ extension CommandBarController {
         if let scope {
             switch scope {
             case .site(let site):
-                result = listed(engine.suggestions(for: newQuery, in: site))
+                // The profile's older searches there come in a moment later (#2478).
+                if engine.listsPastSearches {
+                    engine.fetchHistory(for: newQuery, spaceShown: spaceShown) { [weak self] in
+                        guard let self, self.isOpen, self.query == newQuery, self.scope == scope, !self.arrowed else { return }
+                        self.result = self.listed(self.engine.suggestions(for: newQuery, in: site, completing: self.allowCompletion, spaceShown: spaceShown))
+                    }
+                }
+                result = listed(engine.suggestions(for: newQuery, in: site, completing: allowCompletion, spaceShown: spaceShown))
             case .tabs:
                 result = listed(engine.suggestions(for: newQuery, inTabsOf: focusedSpaceID ?? store.focusedSpaceID, currentTabID: store.selectedTabID))
             case .actions:
@@ -428,7 +435,7 @@ extension CommandBarController {
             guard selected.kind == .search else { return nil }
             text = selected.id == "typed" ? query : selected.title
         } else {
-            guard !SuggestionEngine.looksLikeURL(query) else { return nil }
+            guard !engine.isAddress(query) else { return nil }
             text = query
         }
         let phrase = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -599,7 +606,7 @@ extension CommandBarController {
             } else {
                 // A declined action searches the whole original query, and names the default engine in the visible row.
                 r.items.removeAll { $0.id == "typed" }
-                let caption = "Search \(engine.searchEngine.name)"
+                let caption = L10n.tr("Search \(engine.searchEngine.name)")
                 row = Suggestion(id: "typed", kind: .search, title: query, subtitle: caption, url: engine.searchURL(query),
                                  faviconKey: nil, symbol: "magnifyingglass", trailing: caption, score: 1000)
             }
@@ -622,8 +629,8 @@ extension CommandBarController {
         hoverGate.listChanged(pointerAt: NSEvent.mouseLocation)
     }
 
-    /// An open tab's or an archived page's row as this window's bar lists it: in a Little Window, a
-    /// page to load there, listed like a history row (no "Switch to Tab" or "Restore").
+    /// An open tab's or an archived page's row as this window's bar lists it: in a Little Window, and for
+    /// an archived page under ⌘L, a page to load there, listed like a history row (no "Switch to Tab" or "Restore").
     private func inWindow(_ s: Suggestion) -> Suggestion {
         let row: LittleBarRows.Row
         switch s.kind {
@@ -633,7 +640,8 @@ extension CommandBarController {
         }
         var tabsScope = false
         if case .tabs = scope { tabsScope = true }
-        guard LittleBarRows.action(for: row, in: window, tabsScope: tabsScope) == .loadInWindow, let url = s.url, !url.isEmpty else { return s }
+        guard LittleBarRows.action(for: row, in: window, tabsScope: tabsScope, editingAddress: mode == .editURL) == .loadInWindow,
+              let url = s.url, !url.isEmpty else { return s }
         return Suggestion(id: s.id, kind: .history, title: s.title, subtitle: SuggestionEngine.humanURL(url), url: url,
                           faviconKey: s.faviconKey, symbol: s.symbol, trailing: nil, score: s.score, loose: s.loose)
     }
@@ -668,7 +676,7 @@ extension CommandBarController {
     private var scriptedQuickActionRow: Suggestion? {
         guard let request = quickActionRequest, request.query == query, let url = quickActionURL else { return nil }
         return Suggestion(id: "scriptedQuickAction:\(request.invocation.alias)", kind: .navigate, title: query, subtitle: url,
-                          url: url, faviconKey: nil, symbol: "bolt.fill", trailing: "Quick Action", score: 1000)
+                          url: url, faviconKey: nil, symbol: "bolt.fill", trailing: L10n.tr("Quick Action"), score: 1000)
     }
 
     /// Enter pressed before the local worker replies waits for that reply, rather than accidentally searching the command.

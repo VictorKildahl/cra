@@ -1,0 +1,18 @@
+# Air Traffic Control ▸ Host equals (Discussion #2480, past Arc): a rule for one host takes any page of it, whatever the
+# port and path, and leaves a page of another host that only has the name in its address. The rule is saved as older Cra
+# reads it ("contains" with "host": true, LinkRoutingTests); as a plain Contains the second link went to Work too.
+budget rss=900 stalls50=30
+pace 0.5
+profile ${FIXTURES}/TwoProfiles
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"defaultLinkDestination":{"mostRecentSpace":{}},"linkRoutes":[{"id":"E0000000-0000-0000-0000-000000000001","match":"contains","host":true,"text":"127.0.0.1","destination":{"space":{"_0":"A0000000-0000-0000-0000-000000000002"}}}]}
+
+cra://open?space=A0000000-0000-0000-0000-000000000001&url=about:blank
+wait 1
+
+# Another host, with the rule's name in its query: it stays in the space in use.
+cra://debug?externalURL=${WEBKIT}/page.html?to=127.0.0.1
+until-log cra://debug?browserWindows=otherHost Cra browser windows otherHost: kind=normal space=Home .*open=\S*to=127\.0\.0\.1 
+
+# The rule's host, on the test server's port and with a path and a query: Work.
+cra://debug?externalURL=${PAGE}?n=routed
+until-log cra://debug?browserWindows=ruleHost Cra browser windows ruleHost: kind=normal space=Work .*open=\S*n=routed 

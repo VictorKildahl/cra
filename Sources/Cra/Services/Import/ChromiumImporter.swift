@@ -316,15 +316,15 @@ enum ChromiumImporter {
         }
     }
 
-    private static func readLogins(_ db: SQLiteSnapshot, key: Data) -> [ImportedLogin] {
-        db.rows("SELECT origin_url, action_url, username_element, username_value, password_element, password_value, signon_realm, date_created FROM logins WHERE blacklisted_by_user = 0").compactMap { r in
+    static func readLogins(_ db: SQLiteSnapshot, key: Data) -> [ImportedLogin] {
+        db.rows("SELECT origin_url, action_url, username_element, username_value, password_element, password_value, signon_realm, scheme, date_created FROM logins WHERE blacklisted_by_user = 0").compactMap { r in
             guard let blob = r["password_value"] as? Data, let plain = ChromiumCrypto.decrypt(blob, key: key),
                   let password = String(data: plain, encoding: .utf8), !password.isEmpty,
                   let realm = r["signon_realm"] as? String, let origin = r["origin_url"] as? String else { return nil }
             return ImportedLogin(originURL: origin, actionURL: r["action_url"] as? String ?? "",
                                  usernameElement: r["username_element"] as? String ?? "", username: r["username_value"] as? String ?? "",
                                  passwordElement: r["password_element"] as? String ?? "", password: password, signonRealm: realm,
-                                 created: r["date_created"] as? Int64 ?? ChromiumTime.now)
+                                 scheme: r["scheme"] as? Int64, created: r["date_created"] as? Int64 ?? ChromiumTime.now)
         }
     }
 }

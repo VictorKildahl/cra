@@ -161,6 +161,8 @@ struct SharedExtensionsTests {
                 "a folder of Cra's that loads everywhere")
         #expect(shares.profilesLine(id: bitwarden, installedIn: ["Default"], allProfiles: ["Default"], names: names) == "In Personal",
                 "one profile is named, not 'every'")
+        #expect(shares.profilesLine(id: bitwarden, installedIn: Set(all), allProfiles: all + ["Other"], names: names)
+                == "In Personal, Work and Hobbies")
         shares.share(ublock)
         #expect(shares.profilesLine(id: ublock, installedIn: Set(all), allProfiles: all, names: names) == "Shared with every profile")
         #expect(shares.profilesLine(id: ublock, installedIn: ["Default"], allProfiles: all, names: names)
@@ -188,5 +190,29 @@ struct SharedExtensionsTests {
         #expect(!json.contains("removals"))
         #expect(try JSONDecoder().decode(SharedExtensions.self, from: Data(json.utf8)) == shares)
         #expect(try JSONDecoder().decode(SharedExtensions.self, from: Data("{}".utf8)) == SharedExtensions())
+    }
+
+    /// The Settings pane had its own copy with an English "and" (PR #2444); it asks this one now.
+    @Test func profileNamesAreJoinedAsASentenceSaysThem() {
+        #expect(SharedExtensions.joined([]) == "")
+        #expect(SharedExtensions.joined(["Work"]) == "Work")
+        #expect(SharedExtensions.joined(["Work", "Home"]) == "Work and Home")
+        #expect(SharedExtensions.joined(["Work", "Home", "School"]) == "Work, Home and School")
+    }
+
+    /// Russian said "in the other profiles" for a single one too (PR #2445): one and several have a sentence each.
+    @Test func theQuestionSaysOneProfileOrSeveral() {
+        func title(_ profiles: [String]) -> String { SharedExtensions.useTitle(home: "Work", name: "Bitwarden", profiles: profiles) }
+        #expect(title(["Home"]) == "Use Work’s “Bitwarden” in Home?")
+        #expect(title(["Home", "School"]) == "Use Work’s “Bitwarden” in Home and School?")
+        #expect(title(["Home", "School", "Play"]) == "Use Work’s “Bitwarden” in Home, School and Play?")
+        let russian = L10nCatalog(language: "ru", strings: [
+            "Use %@’s “%@” in %@?": "«%2$@» из «%1$@» и в профиле «%3$@»?",
+            "Use %@’s “%@” in %@ and %@?": "«%2$@» из «%1$@» и в других профилях (%3$@ и %4$@)?",
+        ])
+        L10n.using(russian) {
+            #expect(title(["Home"]) == "«Bitwarden» из «Work» и в профиле «Home»?")
+            #expect(title(["Home", "School"]) == "«Bitwarden» из «Work» и в других профилях (Home и School)?")
+        }
     }
 }

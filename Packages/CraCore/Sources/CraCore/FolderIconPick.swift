@@ -35,8 +35,8 @@ public enum FolderIconPick: Hashable {
     }
 
     /// The folder picker's grid before anything is typed: Arc's 24 folder glyphs in Arc's order, then the space
-    /// picker's symbols, so a folder can match its space. The three a space draws as Arc's own artwork (planet,
-    /// pizza, skull, `ArcSpaceIcon.ionicon`) are left out: on a folder they would be the plain SF Symbol.
+    /// picker's symbols, so a folder can match its space. Those a space draws as Arc's own artwork (planet,
+    /// pizza, skull, shapes, `ArcSpaceIcon.ionicon`) are left out: on a folder they would be the plain SF Symbol.
     public static let pickerSuggestions: [String] = FolderSymbol.allCases.map { FolderIconPick.arc($0).pickerID }
         + SpaceIcon.pickerSymbols.filter { ArcSpaceIcon.ionicon(forSymbol: $0) == nil }
 

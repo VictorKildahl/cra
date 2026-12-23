@@ -153,6 +153,21 @@ struct LiveFolderModelTests {
         #expect(!LiveItemPage.shows("https://jira.example.test/browse/CRA-12", item: "https://jira.example.test/browse/CRA-1"))
     }
 
+    /// Notion adds a page's title to its address once it's open, and changes it with the title: the row's tab is still on
+    /// its page, so it leaves the folder with it as any other does.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1918"))
+    func aNotionTabIsOnItsPageWhateverTitleTheAddressHas() {
+        let id = "0a1b2c3d000040008000000000000001", item = "https://app.notion.com/p/" + id
+        for page in [item, "https://app.notion.com/p/Trip-plan-" + id, "https://app.notion.com/p/Trip-plan-" + id + "?pvs=4#abc",
+                     "https://app.notion.com/team/" + id.uppercased() + "/"] {
+            #expect(LiveItemPage.shows(page, item: item), "\(page)")
+        }
+        for page in ["https://app.notion.com/p/Trip-plan-0a1b2c3d000040008000000000000002", "https://app.notion.com/p/Trip-plan",
+                     "https://app.notion.com/", "https://www.notion.com/p/" + id, "http://app.notion.com/p/" + id] {
+            #expect(!LiveItemPage.shows(page, item: item), "\(page)")
+        }
+    }
+
     @Test func perFolderRefreshIntervalSchedulesDueRefreshesAndFormatsLabels() throws {
         #expect(LiveFolderRefreshInterval.title(for: 300) == "5 minutes")
         #expect(LiveFolderRefreshInterval.title(for: 900) == "15 minutes")

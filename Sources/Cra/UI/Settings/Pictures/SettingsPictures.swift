@@ -700,6 +700,47 @@ extension SettingsArt {
             .at(9, 7)
         }
     }
+
+    /// A site search completed to an earlier search on the site, which is the first row, with another one and then what is typed under it (#2478).
+    static var siteSearchHistory: some View {
+        let t = ArtTint.rose
+        let site = Color(hex: "#FF0000")
+        return ArtCanvas(tint: t) {
+            ZStack(alignment: .topLeading) {
+                Color(red: 42 / 255, green: 40 / 255, blue: 42 / 255)
+                HStack(spacing: 3) {
+                    Capsule().fill(site).frame(width: 15, height: 6)
+                    HStack(spacing: 0.5) {
+                        Capsule().fill(Color.white.opacity(0.75)).frame(width: 9, height: 2.4)
+                        RoundedRectangle(cornerRadius: 1, style: .continuous).fill(Color.white.opacity(0.3)).frame(width: 19, height: 5)
+                    }
+                }
+                .at(5, 4)
+                RoundedRectangle(cornerRadius: 2, style: .continuous).fill(site).frame(width: 60, height: 7)
+                    .overlay(alignment: .leading) {
+                        HStack(spacing: 3) {
+                            Image(systemName: "magnifyingglass").font(.system(size: 5, weight: .semibold)).foregroundStyle(Color.white)
+                            Capsule().fill(Color.white.opacity(0.9)).frame(width: 28, height: 2.2)
+                        }
+                        .padding(.leading, 3)
+                    }
+                    .at(5, 13)
+                VStack(alignment: .leading, spacing: 2.5) {
+                    ForEach([22, 9], id: \.self) { width in
+                        HStack(spacing: 3) {
+                            Image(systemName: "magnifyingglass").font(.system(size: 5, weight: .semibold)).foregroundStyle(Color.white.opacity(0.7))
+                            Capsule().fill(Color.white.opacity(0.5)).frame(width: CGFloat(width), height: 2.2)
+                        }
+                    }
+                }
+                .at(8, 23)
+            }
+            .frame(width: 70, height: 42, alignment: .topLeading)
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .shadow(color: .black.opacity(0.25), radius: 2.5, y: 1)
+            .at(9, 7)
+        }
+    }
 }
 
 // MARK: - Videos

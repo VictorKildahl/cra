@@ -1,0 +1,13 @@
+# promise: #2511
+# Arcade and Landscape, Cra's own scenes with its C: each is in the Icon tab's list and its picture ships in the app, so
+# the Dock is given it ("given=<id>" needs the bundled PNG; an id the list doesn't know is ignored). appIcon= picks
+# without remembering, so the run never writes the defaults the installed Cra reads.
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?appIcon=arcade
+cra://debug?dockTile=arcade
+expect-log dock tile arcade: .* given=arcade$
+cra://debug?appIcon=landscape
+cra://debug?dockTile=landscape
+expect-log dock tile landscape: .* given=landscape$
+reject-log fault:

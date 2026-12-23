@@ -38,7 +38,7 @@ final class DownloadRenameCard: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.addSublayer(shape)
-        label.stringValue = "Download renamed to:"
+        label.stringValue = L10n.tr("Download renamed to:")
         newName.stringValue = rename.newName
         oldName.stringValue = rename.oldName
         for l in [label, newName, oldName] { addSubview(l) }
@@ -50,14 +50,14 @@ final class DownloadRenameCard: NSView {
         layer?.addSublayer(strike)
         layer?.addSublayer(sparkles)
         revert = SidebarGlyphButton(symbol: "arrow.uturn.backward", size: 26, iconSize: 13, weight: .medium,
-                                    help: "Revert to original name", colors: colors) { [weak self] in self?.onRevert() }
+                                    help: L10n.tr("Revert to original name"), colors: colors) { [weak self] in self?.onRevert() }
         close = SidebarGlyphButton(symbol: "xmark", size: 26, iconSize: 13, help: "", colors: colors) { [weak self] in self?.onClose() }
-        close.setCloseMark(minus: false, help: "Close")
+        close.setCloseMark(minus: false, help: L10n.tr("Close"))
         addSubview(revert)
         addSubview(close)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel("Download renamed to:, \(rename.newName), \(rename.oldName)")
+        setAccessibilityLabel(L10n.tr("Download renamed to:, \(rename.newName), \(rename.oldName)"))
         style()
     }
 
@@ -141,7 +141,7 @@ final class DownloadRenameCard: NSView {
             twinkle.keyTimes = [0, 0.3, 0.65, 1]
             twinkle.duration = 1.4 + Double(i) * 0.23
             twinkle.autoreverses = true
-            twinkle.repeatCount = .infinity
+            twinkle.repeatAsAmbient()
             twinkle.beginTime = CACurrentMediaTime() + 0.1 * Double(i)
             twinkle.fillMode = .both
             star.add(twinkle, forKey: "twinkle")

@@ -1,0 +1,33 @@
+# promise: #2290
+# A tab open in two windows, side by side: one real click anywhere on the dimmed page brings the page to that window, and
+# does only that, as in Arc 1.178.2 (22 Dec 2026, live: the page was there within 0.2 s, the link under the click was not
+# followed, a second click on the same spot followed it). There is no card or button that says so any more, so this
+# click is the way back. The page here is one big link.
+requires screen
+budget rss=1200 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "autoArchiveEnabled": false}
+pace 0.5
+wait 2
+cra://open?url=${ORIGIN}/whole-page-link.html?n=link
+expect-log GET /whole-page-link\.html\?n=link
+wait 2
+cra://action/newWindow
+wait 3
+cra://debug?windowsSideBySide=1
+wait 1
+cra://debug?selectTab=n=link&window=1
+wait 3
+app front
+wait 1
+cra://debug?pagesElsewhere=before
+expect-log pages elsewhere before: w0 live=- blurred=n=link \| w1 live=n=link blurred=-$
+
+click elsewhere-page
+wait 2
+cra://debug?pagesElsewhere=clicked
+expect-log pages elsewhere clicked: w0 live=n=link blurred=- \| w1 live=- blurred=n=link$
+reject-log GET /page\.html\?n=followed
+
+# The page is live there now: a click on it is the page's own.
+click pane 1
+expect-log GET /page\.html\?n=followed

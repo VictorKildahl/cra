@@ -739,8 +739,8 @@ extension BrowserViewController: UIGestureRecognizerDelegate {
         voice.onTranscript = { [weak overlay] in overlay?.setTranscript($0) }
         voice.onLevel = { [weak overlay] in overlay?.setLevel($0) }
         voice.onFailure = { [weak overlay] failure in
-            overlay?.setMessage(failure == .denied ? "Allow the microphone and speech recognition in Settings to search by voice."
-                                                   : "Voice search needs on-device speech recognition, which this iPhone doesn't have for your language.")
+            overlay?.setMessage(failure == .denied ? L10n.tr("Allow the microphone and speech recognition in Settings to search by voice.")
+                                                   : L10n.tr("Voice search needs on-device speech recognition, which this iPhone doesn't have for your language."))
         }
         self.voice = voice
         voiceIsIncognito = store.selected?.isIncognito ?? false

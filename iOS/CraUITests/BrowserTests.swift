@@ -772,6 +772,30 @@ final class SettingsTests: BrowserTestCase {
         XCTAssertTrue(app.buttons["bar-settings"].waitForExistence(timeout: 5))
     }
 
+    /// What opens over Settings closes back to it, with its own button as with a swipe: the X of "Sync with Cra for Mac",
+    /// the Archive's check and Downloads' Done took Settings away too and left the tabs.
+    // promise: #2513
+    func testWhatOpensOverSettingsClosesBackToSettings() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO"])
+        waitForPage("First")
+        app.buttons["bar-tabs"].tap()
+        app.buttons["bar-settings"].tap()
+        for (row, close) in [("settings-archive", "archive-done"), ("settings-downloads", "Done"), ("setting-sync", "spaces-close")] {
+            let row = app.buttons[row]
+            scrollUntilHittable(row)
+            row.tap()
+            XCTAssertTrue(app.buttons[close].waitForExistence(timeout: 5), "\(close) didn't open")
+            let covered = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == false"), object: row)
+            XCTAssertEqual(XCTWaiter().wait(for: [covered], timeout: 5), .completed, "\(close) didn't open over Settings")
+            keep("over-settings-\(close)")
+            // Settings has a Done of its own under the sheet: the one in reach is the sheet's.
+            let button = app.buttons.matching(identifier: close).allElementsBoundByIndex.first { $0.isHittable }
+            XCTAssertNotNil(button, "\(close) is out of reach")
+            button?.tap()
+            waitUntilHittable(row)
+        }
+    }
+
     /// Site Settings opens from the page menu on the page's site, and a switch flipped there is
     /// still flipped when the sheet is opened again.
     func testSiteSettingsKeepsASitesChoice() {
@@ -1898,6 +1922,24 @@ final class BrowseQueryEditTests: BrowserTestCase {
 }
 
 final class StarterQuestionsTests: BrowserTestCase {
+    /// On its side an iPhone has no room for the coach mark over the field: half of its text ran off the top.
+    func testTheCoachMarkStaysAwayInLandscape() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "an iPad has the room in landscape")
+        // A failed check skips `defer`, which left the simulator on its side for the next test.
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .portrait
+        launch(["-CraFakeModel", "YES"])
+        let coachMark = app.staticTexts["coach-mark"]
+        XCTAssertTrue(coachMark.waitForExistence(timeout: 10), "upright it shows")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(app.textFields["search-field"].waitForExistence(timeout: 5))
+        sleep(2)
+        keep("coach-mark-landscape")
+        XCTAssertFalse(coachMark.exists, "on its side it would be cut off: \(coachMark.exists ? coachMark.frame : .zero)")
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(coachMark.waitForExistence(timeout: 5), "and it is back upright")
+    }
+
     /// Someone new sees Arc Search's sample questions under the empty field until a first search.
     func testStarterQuestionsShowUntilTheFirstSearch() {
         launch(["-CraFakeModel", "YES"])
@@ -3548,11 +3590,13 @@ final class WidgetGuideTests: BrowserTestCase {
         keep("widget-guide-1")
         app.buttons["widget-guide-next"].tap()
         sleep(2)
-        XCTAssertTrue(title.label.hasPrefix("Start by holding"))
+        // The whole sentence: a prefix let the italic word's debug dump through (Discussion #240).
+        XCTAssertEqual(title.label, "Start by holding anywhere on your home screen")
         keep("widget-guide-2")
         app.buttons["widget-guide-next"].tap()
         sleep(3)
-        XCTAssertTrue(title.label.contains("Add Widget"))
+        XCTAssertTrue(title.label.hasPrefix("Tap ") && title.label.hasSuffix(" Edit and select Add Widget"), title.label)
+        XCTAssertFalse(title.label.contains("("), "the hand is drawn, not described: \(title.label)")
         keep("widget-guide-3")
         app.buttons["widget-guide-next"].tap()
         XCTAssertFalse(title.waitForExistence(timeout: 2), "Done! closes the guide")
@@ -3593,7 +3637,7 @@ final class AppIconDockTests: BrowserTestCase {
             XCTAssertLessThanOrEqual(frame.width, 200, "\(icon) grew to the iPad sheet's width")
         }
         keep("app-icon-picker-ipad")
-        let last = app.buttons["icon-early-birds"]
+        let last = app.buttons["icon-landscape"]
         for _ in 0..<8 where !(last.exists && sheet.contains(last.frame)) { app.scrollViews.firstMatch.swipeUp() }
         XCTAssertTrue(last.exists && sheet.contains(last.frame), "the last icon never scrolled into the picker \(sheet)")
     }
@@ -3606,7 +3650,8 @@ final class AppIconDockTests: BrowserTestCase {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraShortcut", "change-icon"])
         XCTAssertTrue(app.navigationBars["App Icon"].waitForExistence(timeout: 5))
         keep("app-icon-picker-arc-set")
-        for icon in ["original", "candy", "hologram", "neon", "fluted-glass", "schoolbook", "colorful", "canary", "early-birds"] {
+        for icon in ["original", "candy", "hologram", "neon", "fluted-glass", "schoolbook", "colorful", "canary", "early-birds",
+                     "arcade", "landscape"] {
             XCTAssertTrue(reveal(icon, down: true), "\(icon) is in the picker")
         }
         keep("app-icon-picker-arc-set-end")
@@ -3721,10 +3766,10 @@ final class AppIconDockTests: BrowserTestCase {
         let first = app.buttons["icon-segments"].frame
         XCTAssertEqual(first.minX, shelf.frame.minX + 24, accuracy: 6, "the row starts at \(first.minX), not the sheet's left margin \(shelf.frame.minX + 24)")
         keep("icon-dock-ipad")
-        let last = app.buttons["icon-early-birds"]
+        let last = app.buttons["icon-landscape"]
         for _ in 0..<6 where !(last.exists && last.isHittable) { shelf.swipeLeft() }
         sleep(1)
-        XCTAssertTrue(last.exists && last.isHittable, "the row never scrolled to Early Birds")
+        XCTAssertTrue(last.exists && last.isHittable, "the row never scrolled to Landscape")
         XCTAssertEqual(last.frame.maxX, shelf.frame.maxX - 24, accuracy: 6,
                        "the row ends at \(last.frame.maxX), not the sheet's right margin \(shelf.frame.maxX - 24)")
         keep("icon-dock-ipad-end")

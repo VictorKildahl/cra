@@ -1,0 +1,28 @@
+# promise: #1914
+# A web app's picture in picture widget asks for the app's window (window.focus() on its opener). The app's menu came up
+# but its window stayed behind Cra's: page-activate.patch answered for every window, web apps' own too, and Chrome never
+# brought it forward. Fails on engines up to 159.0.8154.113-11.
+requires screen
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${ORIGIN}/webapp/index.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?installApp=
+expect-log installed apps: Fixture App \(Default, launcher in Cra Apps\)
+cra://debug?openApp=Fixture%20App
+expect-log installed apps: opened Fixture App
+wait 4
+cra://debug?clickInApp=%23pip
+expect-log app click: #pip in http://127\.0\.0\.1:[0-9]+/webapp/index\.html
+wait 2
+# Cra's window on top, as when the user went back to browsing.
+cra://debug?activate=1
+wait 1
+cra://debug?webAppInFront=Fixture%20App
+expect-log web app Fixture App: window=1 inFront=0
+cra://debug?clickInApp=%23focus-opener&inFloating=1
+expect-log app click: #focus-opener in
+wait 2
+cra://debug?webAppInFront=Fixture%20App
+expect-log web app Fixture App: window=1 inFront=1

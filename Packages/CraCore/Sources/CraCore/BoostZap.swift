@@ -60,9 +60,9 @@ public enum BoostZap {
 
     // MARK: The confirm popover
 
-    public static let zapThis = "Zap this"
-    public static let zapRelated = "Zap all related elements"
-    public static let cancel = "Cancel"
+    public static let zapThis = L10n.tr("Zap this")
+    public static let zapRelated = L10n.tr("Zap all related elements")
+    public static let cancel = L10n.tr("Cancel")
 
     // MARK: Colours (sRGB 0–255; the theme's own come from the space)
 
@@ -111,16 +111,19 @@ public enum BoostZap {
     *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,sans-serif;-webkit-font-smoothing:antialiased}
     .hl{position:fixed;border:1px solid \(p3(highlight, highlightBorderAlpha));border-radius:3px}
     .dim{position:fixed;inset:0;background:rgba(0,0,0,.36);display:none}
-    .pop{position:fixed;display:none;min-width:364px;border-radius:14px;overflow:hidden;pointer-events:auto;
-    background:linear-gradient(\(p3(popoverTop)),\(p3(popoverBottom)));box-shadow:0 0 0 .5px rgba(0,0,0,.2),0 6px 20px rgba(0,0,0,.25)}
+    .pop{position:fixed;display:none;border-radius:20px;overflow:hidden;pointer-events:auto;
+    background:linear-gradient(\(p3(popoverTop)),\(p3(popoverBottom)));box-shadow:0 0 0 .5px rgba(0,0,0,.2),0 5px 16px rgba(0,0,0,.16)}
     .row{display:flex;gap:9px;padding:9.5px 9px}
-    button{all:unset;height:39px;padding:0 9px;border-radius:9px;color:#fff;font-size:15px;line-height:39px;white-space:nowrap;cursor:default}
-    .this{background:linear-gradient(\(p3((236, 94, 82))),\(p3((229, 60, 47))))}
-    .rel{flex:1;position:relative;overflow:hidden;background:linear-gradient(\(p3((240, 129, 87))),\(p3((233, 97, 46))))}
+    button{all:unset;height:39px;padding:0 9px;border-radius:9px;color:#fff;font-size:15px;line-height:39px;white-space:nowrap;cursor:default;
+    box-shadow:0 2px 9px rgba(0,0,0,.21)}
+    button:enabled:hover{filter:brightness(1.09);box-shadow:0 4px 12px rgba(0,0,0,.23)}
+    button:enabled:active{filter:brightness(.92)}
+    .this{background:linear-gradient(\(p3((235, 78, 70))),\(p3((234, 48, 37))))}
+    .rel{flex:1;position:relative;overflow:hidden;background:linear-gradient(\(p3((244, 151, 96))),\(p3((236, 120, 66))))}
     .rel.scrub{background:linear-gradient(\(p3(sliderTrackTop)),\(p3(sliderTrackBottom)))}
     .rel i{position:absolute;left:0;top:0;bottom:0;width:0;display:none;background:linear-gradient(\(p3(sliderFillTop)),\(p3(sliderFillBottom)))}
     .rel.scrub i{display:block}.rel span{position:relative}
-    .cancel{background:linear-gradient(\(p3((124, 124, 124))),\(p3((90, 90, 90))))}
+    .cancel{background:linear-gradient(\(p3((103, 103, 103))),\(p3((64, 64, 64))))}
     button:disabled{opacity:.45}
     .foot{height:32.5px;line-height:32.5px;padding:0 13px;background:\(p3(popoverFooter));color:\(p3(footerInk));font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .foot b{font-weight:400;margin-right:6px}
@@ -186,8 +189,9 @@ public enum BoostZap {
     let lit=0;
     const draw=()=>{unzoom(tint,host);const e=held?held.el:over;if(!e||!e.isConnected){light([]);lit=0;pop.style.display='none';return}
     const c=held&&held.cands[held.idx];const els=c&&held.idx>0?[...document.querySelectorAll(c.s)]:[e];light(els);lit=els.length;
-    if(held){const b=box(e),w=Math.max(364,b.w+3),ph=91;let x=Math.min(Math.max(0,b.x-2),innerWidth-w),y=b.y+b.h+8;
-    if(y+ph>innerHeight&&b.y-8-ph>=0)y=b.y-8-ph;pop.style.width=w+'px';show(pop,{x,y})}else pop.style.display='none'};
+    if(held){const b=box(e),w=Math.min(innerWidth,427,Math.max(364,b.w+3)),ph=91;let x=Math.min(Math.max(0,b.x+(b.w-w)/2),innerWidth-w),y=b.y+b.h+8;
+    if(y+ph>innerHeight&&b.y-8-ph>=0)y=b.y-8-ph;
+    y=Math.max(0,Math.min(y,innerHeight-ph));pop.style.width=w+'px';show(pop,{x,y})}else pop.style.display='none'};
     const close=()=>{held=null;over=null;rel.classList.remove('scrub');draw()};
     // The slider: the pointer at fraction f of its width (null: off it, the element alone).
     const foot=()=>{const c=held.cands[held.idx];root.querySelector('.foot b').textContent=String(c.n);root.querySelector('.foot span').textContent=c.s};
@@ -206,6 +210,9 @@ public enum BoostZap {
     const click=ev=>{if(ev.target===host)return;block(ev);const t=framed(ev);if(page(t)||dimmed)return;
     if(held){close();return}const cs=cands(t);held={el:t,this:cs[0].s,cands:cs,idx:0};
     foot();rel.disabled=cs.length<2;draw()};
+    // Clear the last highlight when the pointer leaves the page for the editor or shelf.
+    const leave=()=>{if(!held){over=null;draw()}};
+    document.addEventListener('mouseleave',leave);
     let dimmed=false;
     for(const t of ['pointerdown','mousedown','pointerup','mouseup'])document.addEventListener(t,block,true);
     document.addEventListener('mousemove',move,true);document.addEventListener('click',click,true);addEventListener('scroll',draw,true);addEventListener('resize',draw);
@@ -218,7 +225,7 @@ public enum BoostZap {
     dim(on){dimmed=!!on;dim.style.display=on?'block':'none';if(on)close()},
     stop(){for(const t of ['pointerdown','mousedown','pointerup','mouseup'])document.removeEventListener(t,block,true);
     document.removeEventListener('mousemove',move,true);document.removeEventListener('click',click,true);removeEventListener('scroll',draw,true);removeEventListener('resize',draw);
-    host.remove();tint.remove();framesOff.remove();delete window.__craZap}}})()
+    document.removeEventListener('mouseleave',leave);host.remove();tint.remove();framesOff.remove();delete window.__craZap}}})()
     """
 
     /// What the popover zapped since the last call, as a JSON array of selectors; "" for nothing.

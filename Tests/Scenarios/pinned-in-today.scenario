@@ -1,0 +1,50 @@
+# promise: #2420
+# Plain clicks copy a pin's saved page only with the switch on; the folder action works independently.
+port 47242
+budget rss=1100 stalls50=60
+pace 0.5
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"reuseExistingTabs":true,"newTabsAtTop":true,"searchSuggestions":false,"loadPinnedTabsOnLaunch":false,"resetPinnedTabsOnLaunch":false,"folderCards":false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Work","emoji":"","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-22T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-22T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-12-22T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-22T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Reading","children":["F0000000-0000-0000-0000-000000000101","F0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-12-22T08:00:00Z","data":{"folder":{}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","title":"Nested","children":["F0000000-0000-0000-0000-000000000102"],"isUnread":false,"createdAt":"2026-12-22T08:00:00Z","data":{"folder":{}}},{"id":"F0000000-0000-0000-0000-000000000101","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-22T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47242/page.html?n=first","savedURL":"http://127.0.0.1:47242/page.html?n=first","savedTitle":"First"}}}},{"id":"F0000000-0000-0000-0000-000000000102","parentID":"F0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-12-22T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47242/page.html?n=second","savedURL":"http://127.0.0.1:47242/page.html?n=second","savedTitle":"Second"}}}}]}
+
+cra://open?url=${PAGE}?n=existing
+cra://debug?folder=F0000000-0000-0000-0000-000000000001,1
+cra://debug?folder=F0000000-0000-0000-0000-000000000002,1
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000101
+cra://debug?browserWindows=off
+expect-log Cra browser windows off: .*tabs=\[\S*n=first \S*n=second \S*n=existing\] open=\S*n=first
+
+# Browsing away must not affect the address later copies open, or be reset by those clicks.
+cra://debug?cdp=Page.navigate&params={"url":"${PAGE}?n=away"}
+expect-log n=away HTTP
+cra://debug?openPinnedTabsInToday=on
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000101
+cra://debug?browserWindows=first-copy
+expect-log Cra browser windows first-copy: .*tabs=\[\S*n=away \S*n=second \S*n=first \S*n=existing\] open=\S*n=first
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000101
+cra://debug?browserWindows=second-copy
+expect-log Cra browser windows second-copy: .*tabs=\[\S*n=away \S*n=second \S*n=first \S*n=first \S*n=existing\] open=\S*n=first
+
+# Command-click still picks the original pin alongside the current tab instead of opening another copy.
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000101&mods=1048576
+cra://debug?picks=modified
+expect-log picks modified: 2 \S*n=away, \S*n=first
+cra://debug?browserWindows=modified
+expect-log Cra browser windows modified: .*tabs=\[\S*n=away \S*n=second \S*n=first \S*n=first \S*n=existing\] open=\S*n=first
+
+cra://debug?openPinnedTabsInToday=off
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000101
+cra://debug?browserWindows=off-again
+expect-log Cra browser windows off-again: .*tabs=\[\S*n=away \S*n=second \S*n=first \S*n=first \S*n=existing\] open=\S*n=away
+
+# The menu works with the switch off, includes nested tabs, and keeps order with new tabs at the top.
+cra://debug?folderMenu=1&label=off&run=Open%20All%20in%20New%20Tabs
+expect-log folder menu off ran Open All in New Tabs: pinned: - today: n=first n=second n=first n=first n=existing open: n=first
+cra://debug?browserWindows=folder-off
+expect-log Cra browser windows folder-off: .*tabs=\[\S*n=away \S*n=second \S*n=first \S*n=second \S*n=first \S*n=first \S*n=existing\] open=\S*n=first
+
+# Open folders on cards has the same action, independently of the plain-click switch.
+cra://debug?folderCardsOn=1
+cra://debug?openPinnedTabsInToday=on
+cra://debug?folderMenu=1&label=cards&run=Open%20All%20in%20New%20Tabs
+expect-log folder menu cards ran Open All in New Tabs: pinned: - today: n=first n=second n=first n=second n=first n=first n=existing open: n=first
+reject-log sidebar double-click: rename

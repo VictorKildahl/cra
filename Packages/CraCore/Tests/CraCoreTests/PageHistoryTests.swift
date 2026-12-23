@@ -58,6 +58,15 @@ struct PageHistoryTests {
         #expect(kept.contains(open) && kept.isSuperset(of: archive.prefix(25)) && kept.isDisjoint(with: archive.suffix(5)))
     }
 
+    /// Tabs auto-archived as Cra opens keep theirs, and so do the 25 closed before the launch.
+    @Test(.bug("https://github.com/crabrowser/cra/pull/2408"))
+    func tabsArchivedAtLaunchLeaveTheOlderOnesTheirPlaces() {
+        let atLaunch = (0..<30).map { _ in UUID() }, before = (0..<30).map { _ in UUID() }
+        let kept = PageHistory.kept(sidebarTabs: [], launchTabs: Set(atLaunch), archive: atLaunch + before)
+        #expect(kept.isSuperset(of: atLaunch))
+        #expect(kept.isSuperset(of: before.prefix(25)) && kept.isDisjoint(with: before.suffix(5)))
+    }
+
     /// A page nudged under 100 pt opens at the top; a real scroll is put back.
     @Test(.bug("https://github.com/crabrowser/cra/issues/656"))
     func aSmallScrollOpensAtTheTop() {

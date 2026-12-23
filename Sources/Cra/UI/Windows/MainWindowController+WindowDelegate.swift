@@ -115,6 +115,8 @@ extension MainWindowController {
         reclaimPages()
         // Cra's first window: its home page's search opens once the window is in use.
         startHomeSearch()
+        // Back on its desktop, a bar that waited there takes the keys (#1930), once AppKit is done handing them out.
+        if commandBarWaitsOnItsDesktop { DispatchQueue.main.async { [weak self] in self?.commandBarCraCameBack() } }
     }
 
     func windowDidBecomeMain(_ notification: Notification) {
@@ -148,7 +150,7 @@ extension MainWindowController {
             leaveIfCovered()
             startCoverageRecheck()
         }
-        guard (notification.object as? NSWindow) === commandPanel, commandBar.isOpen else { return }
+        guard let panel = commandPanelIfLoaded, (notification.object as? NSWindow) === panel, commandBar.isOpen else { return }
         // A page made behind the bar takes the keys while it opens: it takes them back. A click took them
         // (#807): that closes it, however soon after ⌘T.
         let click = NSApp.currentEvent.map { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0.type) && !commandPanel.owns($0) } ?? false
@@ -356,6 +358,7 @@ extension MainWindowController {
 
     func windowDidChangeOcclusionState(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
+        if let window { browsers.windowOcclusionChanged(occluded: !window.occlusionState.contains(.visible)) }
         // Seen again, or gone from the Space in front (moved in Mission Control): the drawn shadow follows (#1693).
         drawnShadow?.place()
         leaveIfCovered()
@@ -373,17 +376,18 @@ extension MainWindowController {
     }
 
     /// AeroSpace put a window it had parked off the displays back in its tile (WindowCoverage.Leaving): the video comes
-    /// home though the window focused on that workspace may be another app's. Looked at again a moment later, in case the
+    /// home though the window focused on that workspace may be another app's. So does the video of a window back from
+    /// another Space while the video's own window keeps the keyboard (#2394). Looked at again a moment later, in case the
     /// window server lists the move after AppKit says it.
-    private func comeHomeIfBackInSight(again: Bool = true) {
-        guard !isTornDown, let window, browsers.windowCovered, leaving == .offDisplays, !window.isKeyWindow else { return }
+    func comeHomeIfBackInSight(again: Bool = true) {
+        guard !isTornDown, let window, browsers.windowCovered, let leaving, leaving != .covered, !window.isKeyWindow else { return }
         let coverage = Self.coverage(of: window)
-        guard leaving?.comesHomeWithoutKey(now: coverage) == true else {
+        guard leaving.comesHomeWithoutKey(now: coverage, videoWindowHasKeys: PictureInPictureChrome.shared.hasKeys) else {
             if again { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.comeHomeIfBackInSight(again: false) } }
             return
         }
         CraLog.note("window back in sight: \(coverage.summary)")
-        leaving = nil
+        self.leaving = nil
         browsers.windowVisibilityChanged(covered: false)
     }
 
@@ -393,7 +397,12 @@ extension MainWindowController {
     private func startCoverageRecheck() {
         coverageRecheckWork?.cancel()
         coverageRecheck = WindowCoverage.Recheck()
-        guard !browsers.windowCovered, browsers.hasAutoPiPCandidate else { coverageRecheckWork = nil; return }
+        guard !Self.screenIsLocked, !browsers.windowCovered, browsers.hasAutoPiPCandidate else { coverageRecheckWork = nil; return }
+        if NSApp.isHidden {
+            coverageRecheckWork = nil
+            CraLog.note("window coverage look 1: Cra hidden, not on screen")
+            return
+        }
         scheduleCoverageRecheck()
     }
 
@@ -405,8 +414,13 @@ extension MainWindowController {
     }
 
     private func coverageRecheckTick() {
-        guard !isTornDown, let window, !window.isKeyWindow, !browsers.windowCovered, browsers.hasAutoPiPCandidate else {
+        guard !isTornDown, let window, !window.isKeyWindow, !Self.screenIsLocked, !browsers.windowCovered, browsers.hasAutoPiPCandidate else {
             coverageRecheckWork = nil
+            return
+        }
+        if NSApp.isHidden {
+            coverageRecheckWork = nil
+            CraLog.note("window coverage look \(coverageRecheck.attempt): Cra hidden, not on screen")
             return
         }
         let snapshot = Self.coverageSnapshot(of: window)
@@ -751,6 +765,8 @@ extension MainWindowController {
         // A page being made goes with its window: the space it was opened on gets its theme back, and a space
         // whose Create Space was pressed is made.
         leaveSpaceCreation()
+        // The Boost editor beside it closes too, or its site's pages in other windows keep showing a Boost that is off.
+        if let window { BoostEditorController.shared.windowClosing(window) }
         // The drawn shadow goes with the window, not after it.
         drawnShadow?.hide()
         askOnPage.reset()
@@ -987,6 +1003,7 @@ extension MainWindowController {
         windowAgentPill.dismiss()
         downloadWatchdog.tearDown()
         DownloadHistory.shared.cancelBin(window: windowID)
+        downloadLanding?.close()
         coverageRecheckWork?.cancel()
         coverageRecheckWork = nil
         endOffScreenWait()

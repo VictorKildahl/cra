@@ -9,7 +9,7 @@ T="$(mktemp -d "${TMPDIR:-/tmp}/cra-dock-tile.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
   Packages/CraCore/Sources/CraCore/AppIconComposition.swift Packages/CraCore/Sources/CraCore/AppIconBundle.swift \
-  Sources/CraDockTile/CraDockTilePlugIn.swift Tests/DockTilePlugInTests.swift \
+  Packages/CraCore/Sources/CraCore/L10n*.swift Sources/CraDockTile/CraDockTilePlugIn.swift Tests/DockTilePlugInTests.swift \
   -o "$T/dock-tile-plugin-tests"
 pictures=()
 for f in resources/app-icons/*.png; do pictures+=("$(basename "$f" .png)"); done
@@ -17,7 +17,7 @@ pictures+=($(python3 scripts/make-layered-app-icons.py --list))
 "$T/dock-tile-plugin-tests" "${pictures[@]}"
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
   Packages/CraCore/Sources/CraCore/AppIconComposition.swift Packages/CraCore/Sources/CraCore/AppIconBundle.swift \
-  Sources/Cra/Services/AppIconManager.swift Sources/Cra/Services/ChromiumDockTile.swift \
+  Sources/Cra/Services/AppIconManager.swift Packages/CraCore/Sources/CraCore/L10n*.swift Sources/Cra/Services/ChromiumDockTile.swift \
   Tests/AppIconDockImageTests.swift \
   -o "$T/app-icon-dock-image-tests"
 "$T/app-icon-dock-image-tests" resources/app-icons/candy.png

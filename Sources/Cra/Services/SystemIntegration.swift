@@ -24,10 +24,11 @@ final class SystemIntegration {
     }
 
     private init() {
-        refresh()
+        refreshDefaultBrowser()
+        refreshSoon()
         // The default browser and login items can change in System Settings while Cra runs.
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.refreshOffMainThread() }
+            Task { @MainActor in self?.refreshSoon() }
         }
     }
 
@@ -36,8 +37,14 @@ final class SystemIntegration {
     @ObservationIgnored private(set) var looks = (browser: 0, dock: 0, loginItem: 0)
     @ObservationIgnored private(set) var looksOnMain = (dock: 0, loginItem: 0)
 
-    func refresh() {
+    /// Counts the looks made on the main thread, so one started off it before them doesn't bring back what was true then.
+    @ObservationIgnored private var newest = (browser: 0, rest: 0)
+
+    /// Every look at once, on the main thread, which can stand still for a second: only for the login item just changed,
+    /// whose switch shows the answer. Anything else, the first look at launch included, is `refreshSoon`.
+    private func refresh() {
         refreshDefaultBrowser()
+        newest.rest += 1
         looks.dock += 1
         looksOnMain.dock += 1
         let docked = Dock.contains(bundleID: Bundle.main.bundleIdentifier ?? "", in: Dock.persistentApps())
@@ -48,25 +55,28 @@ final class SystemIntegration {
         if launchesAtLogin != login { launchesAtLogin = login }
     }
 
-    /// The same looks for Cra coming forward, made off the main thread. The login item's status is a round trip to
-    /// macOS's background task service (#1584), and made on every ⌘Tab back it held the main thread as Cra came to
-    /// the front, where the windows wait for it (Discord, nyx: Cra took about a second to come forward).
-    private func refreshOffMainThread() {
+    /// The same looks at launch, for Cra coming forward and for a Settings page coming up, made off the main thread. The login
+    /// item's status is a round trip to macOS's background task service (#1584), and made on every ⌘Tab back it held
+    /// the main thread as Cra came to the front, where the windows wait for it (Discord, nyx: Cra took about a second
+    /// to come forward). Settings froze the same way as it opened, 0.9 s for each page that asked.
+    func refreshSoon() {
         let id = Bundle.main.bundleIdentifier ?? ""
+        let started = newest
         Task.detached(priority: .userInitiated) { [weak self] in
             let handler = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!)
             let handlerID = handler.flatMap { Bundle(url: $0)?.bundleIdentifier }
             let docked = Dock.contains(bundleID: id, in: Dock.persistentApps())
             let login = SMAppService.mainApp.status == .enabled
-            await self?.took(handler: handler, isCra: handlerID == id, docked: docked, login: login)
+            await self?.took(handler: handler, isCra: handlerID == id, docked: docked, login: login, started: started)
         }
     }
 
-    private func took(handler: URL?, isCra: Bool, docked: Bool, login: Bool) {
+    private func took(handler: URL?, isCra: Bool, docked: Bool, login: Bool, started: (browser: Int, rest: Int)) {
         looks.browser += 1
         looks.dock += 1
         looks.loginItem += 1
-        setDefaultBrowser(handler, isCra: isCra)
+        if started.browser == newest.browser { setDefaultBrowser(handler, isCra: isCra) }
+        guard started.rest == newest.rest else { return }
         if isInDock != docked { isInDock = docked }
         if launchesAtLogin != login { launchesAtLogin = login }
     }
@@ -76,6 +86,7 @@ final class SystemIntegration {
     /// service, which can keep the main thread waiting: the Cra menu took about three seconds to open on a 2019
     /// MacBook Pro with macOS 15 (#1584).
     func refreshDefaultBrowser() {
+        newest.browser += 1
         looks.browser += 1
         let handler = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!)
         setDefaultBrowser(handler, isCra: handler.flatMap { Bundle(url: $0)?.bundleIdentifier } == Bundle.main.bundleIdentifier)
@@ -91,7 +102,7 @@ final class SystemIntegration {
     /// confirmation, and declining it leaves the old browser in place.
     @discardableResult
     func makeDefaultBrowser() async -> Bool {
-        refresh()
+        refreshDefaultBrowser()
         guard !isDefaultBrowser, !isPromptingDefault else { return isDefaultBrowser }
         isPromptingDefault = true
         defer { isPromptingDefault = false }
@@ -106,7 +117,7 @@ final class SystemIntegration {
         } catch {
             NSLog("Cra: default browser not changed: \(error.localizedDescription)")
         }
-        refresh()
+        refreshDefaultBrowser()
         return isDefaultBrowser
     }
 
@@ -121,7 +132,7 @@ final class SystemIntegration {
         } catch {
             NSLog("Cra: default browser not given back: \(error.localizedDescription)")
         }
-        refresh()
+        refreshDefaultBrowser()
         return !isDefaultBrowser
     }
 
@@ -132,7 +143,7 @@ final class SystemIntegration {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             if on && SMAppService.mainApp.status == .requiresApproval {
-                return "Allow Cra in System Settings ▸ General ▸ Login Items."
+                return L10n.tr("Allow Cra in System Settings ▸ General ▸ Login Items.")
             }
             return nil
         } catch {

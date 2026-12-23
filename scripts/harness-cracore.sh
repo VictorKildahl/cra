@@ -18,7 +18,7 @@ cracore_build() {
   jobs="${CRA_SWIFTC_JOBS:-$(sysctl -n hw.ncpu)}"
   build_jobs="${CRA_CRACORE_BUILD_JOBS:-$jobs}"
   flags="${CRA_TEST_SWIFTC_FLAGS:-}"
-  local sources=("$root"/Packages/CraCore/Sources/CraCore/*.swift "$root"/Packages/CraCore/Sources/CraCore/Perf/*.swift "$root"/Packages/CraCore/Sources/CraCore/Mobile/*.swift)
+  local sources=("$root"/Packages/CraCore/Sources/CraCore/*.swift "$root"/Packages/CraCore/Sources/CraCore/Perf/*.swift "$root"/Packages/CraCore/Sources/CraCore/Mobile/*.swift "$root"/Packages/CraCore/Sources/CraCore/Design/*.swift)
   tag="$(printf '%s\n' "$flags" "$(xcrun swiftc --version 2>&1)" | shasum | cut -c1-12)"
   key="$({ printf '%s\n' "${sources[@]#"$root"/}"; cat "${sources[@]}"; } | shasum | cut -c1-12)"
   cache="$root/build/harness-cracore"
@@ -103,7 +103,12 @@ EOF
   CRACORE=(-j "$jobs" -I "$live" -L "$live" -lCraCore
            -Xlinker -rpath -Xlinker "$live" -Xlinker -rpath -Xlinker @executable_path
            "$root/Sources/Cra/App/CraCoreExports.swift")
-  [ -z "${CRA_TEST_KEEP:-}" ] || cp "$live/libCraCore.dylib" "$CRA_TEST_KEEP/"
+  # Renamed into place too: coverage.py's library build and its on-screen lane finish waiting together and both keep it,
+  # and a cp straight onto that name failed under the other's ("No such file or directory", CI, 23 Dec 2026).
+  if [ -n "${CRA_TEST_KEEP:-}" ]; then
+    cp "$live/libCraCore.dylib" "$CRA_TEST_KEEP/.libCraCore.dylib.$$"
+    mv -f "$CRA_TEST_KEEP/.libCraCore.dylib.$$" "$CRA_TEST_KEEP/libCraCore.dylib"
+  fi
 }
 
 cracore_build

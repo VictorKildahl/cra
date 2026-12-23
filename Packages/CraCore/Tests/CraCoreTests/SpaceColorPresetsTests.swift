@@ -362,4 +362,20 @@ struct SpaceColorPresetsTests {
         #expect(SpaceColorPresets.pageSlideProgress(12 * frame) > 0.99)
         #expect(SpaceColorPresets.pageSlideProgress(0) == 0)
     }
+
+    /// Arc's swatches fade in and out beside the arrows as the row slides (giladgd's recording, #2320 item 23): one
+    /// frame's opacities, pixel by pixel from the left, were 0.12 0.24 0.34 0.49 0.56 0.69 0.78 0.92 0.96 1.00.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func swatchesFadeAtTheRowsEnds() {
+        #expect(SpaceColorPresets.rowWidth == 260)
+        let pixel = 340.0 / 363, arc = [0.12, 0.24, 0.34, 0.49, 0.56, 0.69, 0.78, 0.92, 0.96, 1.00]
+        for (i, seen) in arc.enumerated() {
+            // The row starts at pixel 45 of the crop, the first of these is 39; a pixel is read at its middle.
+            let x = (Double(39 + i) + 0.5 - 45) * pixel
+            #expect(abs(SpaceColorPresets.edgeOpacity(x) - seen) < 0.08, "pixel \(39 + i): \(SpaceColorPresets.edgeOpacity(x)), Arc \(seen)")
+            #expect(abs(SpaceColorPresets.edgeOpacity(SpaceColorPresets.rowWidth - x) - SpaceColorPresets.edgeOpacity(x)) < 1e-9, "the same at the other end")
+        }
+        #expect(SpaceColorPresets.edgeOpacity(-6) == 0 && SpaceColorPresets.edgeOpacity(-20) == 0)
+        #expect(SpaceColorPresets.edgeOpacity(2) == 1 && SpaceColorPresets.edgeOpacity(130) == 1)
+    }
 }

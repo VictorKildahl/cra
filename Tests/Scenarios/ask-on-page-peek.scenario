@@ -2,8 +2,8 @@
 # Ask on Page in a Peek, as in a browser window (#393), over HTTP with the test model. With the setting on,
 # ⌘F typed into the Peek's page opens the card over the Peek's page instead of the plain find bar, its field
 # taking the keys. Typing still finds on the Peek's page; Return after a search that found nothing asks about
-# that page; the answer's quote is found on it; a new document in the Peek ends the conversation; Escape in
-# the card closes it and ⌘F again starts empty. The browser window's find bar stays shut throughout. Before
+# that page; the answer's quote is found on it; a new document in the Peek ends the conversation and
+# closes the card (#2149); Escape in the card closes it and ⌘F again starts empty. The browser window's find bar stays shut throughout. Before
 # #1097 a Peek's ⌘F was always the plain find bar ("Ask on Page stays with browser windows").
 budget rss=900 stalls50=40
 pace 0.5
@@ -55,12 +55,15 @@ expect-log little find state quote: count=1 ordinal=1 final=true purpose=quote$
 cra://debug?littleAskOnPage=quote
 expect-log ask quote: panel=card enabled=true canAsk=true messages=1 finished=true quotes=1 read=- search=\[found\] height=[0-9]+$
 
-# A new document in the Peek ends the conversation; the card can ask about the new one.
+# A new document in the Peek ends the conversation and closes the card, as another page closes any find bar (#2149);
+# ⌘F opens it again, empty, and it can ask about the new one.
 cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"location.href='${ORIGIN}/ask.html?n=2';'went'","returnByValue":true}
 expect-log GET /ask\.html\?n=2 HTTP/1\.1
 wait 2
 cra://debug?littleAskOnPage=navigated
-expect-log ask navigated: panel=card enabled=true canAsk=true messages=0$
+expect-log ask navigated: panel=none enabled=true canAsk=\S+ messages=0$
+cra://debug?key=f,3,1048576&page=1&target=little
+until-log cra://debug?littleAskOnPage=reopened ask reopened: panel=card enabled=true canAsk=true messages=0$
 
 # Escape in the card's field closes it; ⌘F again opens an empty card.
 cra://debug?littleAsk=What%20is%20StandBy%3F

@@ -139,6 +139,30 @@ extension CraBrowser {
         if Thread.isMainThread { enqueue() } else { DispatchQueue.main.async(execute: enqueue) }
     }
 
+    /// The size in points of the page's picture on screen; zero when there is none to copy, and on engines before
+    /// 159.0.8154.113-14, which can't (GitHub #2230).
+    @MainActor
+    var copyablePictureSize: CGSize {
+        responds(to: #selector(getter: CraBrowser.pictureSize)) ? pictureSize : .zero
+    }
+
+    /// Part of the page's picture as it is on screen now, without a screenshot (#2230): the page draws nothing for it and
+    /// nothing is encoded. It waits for the page's captures all the same, since a clipped one has the live page at
+    /// another size while it runs. Nil when there was nothing to copy: the caller takes a screenshot then.
+    @MainActor
+    func copyPicture(_ copy: PagePicture.Copy, completion: @escaping @MainActor (CGImage?) -> Void) {
+        PageCaptures.queue.run(PageCaptures.page(of: self)) { [weak self] done in
+            guard let self, self.copyablePictureSize != .zero else { done(); completion(nil); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + PageCaptures.limit) { done() }
+            self.copyPicture(in: copy.rect, pixels: copy.pixels) { image in
+                MainActor.assumeIsolated {
+                    done()
+                    completion(image)
+                }
+            }
+        }
+    }
+
     @MainActor
     private func timedScreenshot(
         params: String,

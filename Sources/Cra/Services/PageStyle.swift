@@ -114,15 +114,16 @@ final class PageStyle {
               ["http", "https"].contains(scheme.lowercased()), let host = url.host else { return }
         let active = !BlockLists.shared.isPaused(url: browser.currentURL)
         let cookies = active && settings.blockCookieBanners
-        let warnings = active && settings.removesAdblockWarnings
+        let listsBlock = BlockLists.shared.blocks(on: PageEngines.engine(of: browser))
+        let warnings = active && listsBlock && settings.removesAdblockWarnings
         let options = (cookies ? 1 : 0) + (warnings ? 2 : 0)
         if options != recoveryOptions, let recovery = Self.pageRecovery {
             recoveryOptions = options
             let selectors = CookieBanners.selectors.joined(separator: ",")
             Self.runPageScript("(\(recovery))(\(cookies),\(warnings),\(BrowserManager.jsonString(selectors)))", in: browser)
         }
-        applyProceduralHiding(to: browser, host: host)
-        let css = BlockLists.shared.style(for: host)
+        applyProceduralHiding(to: browser, selectors: listsBlock ? BlockLists.shared.procedural(for: host) : [])
+        let css = listsBlock ? BlockLists.shared.style(for: host) : ""
         guard hasElementHidingStyle || !css.isEmpty else { return }
         // Important declarations in a layer outrank unlayered site author styles.
         let layered = css.isEmpty ? "" : "@layer cra-list-filters {\n" + css + "\n}"
@@ -132,8 +133,7 @@ final class PageStyle {
 
     /// The lists' procedural hiding for the page's site, in Cra's world (FilterPageScripts, #845): a promoted post
     /// found by the text in it, again as the page adds posts. An empty list takes back what an earlier one hid.
-    private func applyProceduralHiding(to browser: CraBrowser, host: String) {
-        let selectors = BlockLists.shared.procedural(for: host)
+    private func applyProceduralHiding(to browser: CraBrowser, selectors: [String]) {
         guard hasProceduralHiding || !selectors.isEmpty,
               let expression = FilterPageScripts.proceduralExpression(selectors),
               let params = try? JSONSerialization.data(withJSONObject: ["expression": expression]),
@@ -145,10 +145,11 @@ final class PageStyle {
     /// The page's boost: its stylesheet adopted like the theme data, its script run in the page.
     /// An emptied boost clears what an earlier one adopted. On Cra's Chromium engine its colours go to the engine,
     /// which draws every colour but the page's images through them, as in Arc (#602); WebKit pages keep the
-    /// stylesheet's filter.
-    func applyBoost(to browser: CraBrowser, clearing: Bool = true) {
+    /// stylesheet's filter. `scripts`: false when only the look changed, so a script that is on doesn't run once more.
+    func applyBoost(to browser: CraBrowser, clearing: Bool = true, scripts: Bool = true) {
         let engineTints = Boost.engineDrawsTint(webKitPage: browser is WebKitBrowser)
         let boost = BrowserManager.boostFor?(browser.currentURL, engineTints)
+        zoomSite(in: browser)
         // A new document has nothing adopted: no call unless there is a boost to put on it.
         guard boost != nil || clearing else { return }
         let css = boost?.css ?? ""
@@ -162,13 +163,32 @@ final class PageStyle {
         if engineTints { browser.setBoostTint(boost?.tint) }
         // Only on the site it is for, by the page's own address: at a redirect's commit Cra can still hold the linking
         // site's (#1740).
-        if let js = boost?.js, !js.isEmpty { browser.executeJavaScript(Boost.script(js, forPageAt: browser.currentURL)) }
+        if scripts, let js = boost?.js, !js.isEmpty { browser.executeJavaScript(Boost.script(js, forPageAt: browser.currentURL)) }
+    }
+
+    /// The Boost's Size as the site's zoom (BoostZooms, #2320). The page says which site it is on first: at a
+    /// redirect's commit Cra can still hold the linking site's address (#1740), and the zoom goes to the page's.
+    private func zoomSite(in browser: CraBrowser) {
+        let size = BrowserManager.boostSizeFor?(browser.currentURL)
+        let host = Self.site(of: browser.currentURL)
+        guard !(browser is NativePage), PageEngines.engine(of: browser) == .chromium, !host.isEmpty,
+              BoostZoomStore.shared.needsChange(to: size, host: host, in: browser) else { return }
+        let params = BrowserManager.jsonObjectString(["expression": "location.hostname", "returnByValue": true])
+        let document = document
+        browser.evaluate(inIsolatedWorld: PageScript.world, params: params) { [weak self, weak browser] result, _ in
+            DispatchQueue.main.async {
+                guard let self, let browser, self.document == document, BrowserManager.stringResult(result) == host,
+                      Self.site(of: browser.currentURL) == host else { return }
+                // Asked again: another click on Size may have come since.
+                BoostZoomStore.shared.change(to: BrowserManager.boostSizeFor?(browser.currentURL), host: host, in: browser)
+            }
+        }
     }
 
     /// The page gets its boost again when it is on `host` (the editor's changes, live).
-    func reapplyBoost(to browser: CraBrowser, host: String) {
+    func reapplyBoost(to browser: CraBrowser, host: String, scripts: Bool = true) {
         guard let site = URL(string: browser.currentURL)?.host.map(Boost.siteHost), site == host || site.hasSuffix("." + host) else { return }
-        applyBoost(to: browser)
+        applyBoost(to: browser, scripts: scripts)
     }
 
     /// A CSS filter on `html` also needs the page's background inside the filtered subtree, but only

@@ -138,7 +138,7 @@ public enum PictureInPictureLayout {
     /// Chrome's words for a file on this Mac.
     public static func address(of url: String) -> String {
         guard let u = URL(string: url) else { return "" }
-        if u.isFileURL { return "File on your device" }
+        if u.isFileURL { return L10n.tr("File on your device") }
         return u.host ?? ""
     }
 }
@@ -174,8 +174,9 @@ extension PictureInPictureLayout {
 
     /// Where the window opens, among all connected displays (#316), as Arc's "absolute" placement
     /// does: on the display it was left on, at the same place on it, even after the displays were
-    /// rearranged; a frame without a display, on the display it lies on. Otherwise (nothing left,
-    /// or that display unplugged) Arc's default corner of `current`, the display Chromium opened it on.
+    /// rearranged; a frame without a display, on the display it lies on. With that display unplugged,
+    /// the same corner of `current` (the display Chromium opened it on) at the same size, as Arc keeps
+    /// a corner and a size. With nothing left, Arc's default corner of `current`.
     /// A remembered frame partly off the screen (0.1.38 kept wherever a drag let it go, or the
     /// displays changed since) opens in the nearest corner instead, as a drop there lands (#332).
     public static func initialFrame(aspect: CGFloat, displays: [Display], current: Display, remembered: Placement?) -> CGRect {
@@ -189,6 +190,14 @@ extension PictureInPictureLayout {
                 let was = r.displayFrame ?? d.frame
                 let frame = r.frame.offsetBy(dx: d.frame.minX - was.minX, dy: d.frame.maxY - was.maxY)
                 return initialFrame(aspect: aspect, screen: d.frame, visible: d.visible, remembered: frame)
+            }
+            // Its display isn't connected: the corner of that display it was in, on this one, at its size. Cra opened
+            // Arc's default size in the top-right corner, so a Mac moved between its own screen and a desk's
+            // monitors lost the user's size and corner each time.
+            if r.display != nil, let was = r.displayFrame {
+                let corner = PictureInPictureThrow.corner(for: r.frame, velocity: .zero, in: was)
+                let size = clamp(width: r.frame.width, aspect: aspect, limits: sizeLimits(aspect: aspect, screen: current.frame, visible: current.visible))
+                return frame(in: corner, size: size, on: current)
             }
             if r.display == nil, let d = displays.max(by: { overlap($0.visible, r.frame) < overlap($1.visible, r.frame) }),
                overlap(d.visible, r.frame) > 0 {

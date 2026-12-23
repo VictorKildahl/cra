@@ -91,12 +91,24 @@ extension ExtensionProfiles {
 
 /// The Web Store copies the store refused to install, by profile (web-store-refused.json, #491):
 /// `{"Default": ["<id>", …]}`. A refused copy keeps loading from its folder there and isn't asked
-/// for again, since every ask downloads its CRX. Importing the extension again clears it.
+/// for again, since every ask downloads its CRX. Importing the extension again clears it, and so does a new
+/// version of Cra (`asked(by:)`, #2402): the engine says the same when only the network was down.
 public struct WebStoreRefusals: Codable, Equatable, Sendable {
     public var profiles: [String: [String]]
+    /// The version of Cra the answers were given to; nil in a file from before #2402.
+    public private(set) var askedBy: String?
 
-    public init(profiles: [String: [String]] = [:]) {
+    /// `askedBy` in the file: beside the profiles, where an older Cra reads it as one more profile that never loads.
+    private static let askedByKey = "askedBy"
+
+    public init(profiles: [String: [String]] = [:], askedBy: String? = nil) {
         self.profiles = profiles
+        self.askedBy = askedBy
+    }
+
+    /// The answers `version` of Cra goes by: its own. An older version's are dropped, so each copy is asked for once more.
+    public func asked(by version: String) -> WebStoreRefusals {
+        askedBy == version ? self : WebStoreRefusals(askedBy: version)
     }
 
     public func isRefused(folder: String, inProfile profile: String) -> Bool { profiles[profile]?.contains(folder) ?? false }
@@ -123,10 +135,13 @@ public struct WebStoreRefusals: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         profiles = try decoder.singleValueContainer().decode([String: [String]].self)
+        askedBy = profiles.removeValue(forKey: Self.askedByKey)?.first
     }
 
     public func encode(to encoder: Encoder) throws {
+        var file = profiles
+        if let askedBy { file[Self.askedByKey] = [askedBy] }
         var c = encoder.singleValueContainer()
-        try c.encode(profiles)
+        try c.encode(file)
     }
 }

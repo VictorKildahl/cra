@@ -72,6 +72,7 @@ enum InWindowPanelTests {
         showsAndHidesInPlace()
         followsTheAppsAppearance()
         reorderingKeepsItUp()
+        aFreedPanelLeavesNothing()
         takesAndGivesBackTheKeys()
         aRenameTakesTheKeys()
         aClosedOverlayTakesNoKeys()
@@ -98,7 +99,16 @@ enum InWindowPanelTests {
         return (w, page)
     }
 
-    private static func spin() { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+    /// Lets the next turn happen: everything queued on the main queue so far has run when it returns, also on a busy
+    /// machine, where 0.02 s alone can pass without a turn.
+    private static func spin() {
+        var turned = false
+        DispatchQueue.main.async { turned = true }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        let end = Date().addingTimeInterval(5)
+        while !turned, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        expect(turned, "the main queue had its turn")
+    }
 
     /// Added to the browser window, the panel is never a window on screen: its content is drawn in the window, where its
     /// frame is, and it is the window's child as before.
@@ -189,6 +199,26 @@ enum InWindowPanelTests {
         expect(!panel.isVisible, "left out, it goes on the next turn")
         expect(w.firstResponder === page, "and the keys go back to the page")
         panel.close()
+        w.close()
+    }
+
+    /// A panel freed while it is up (a Peek's address bar, its Peek closed by its page) takes what it drew with it.
+    @MainActor
+    // promise: #2372
+    private static func aFreedPanelLeavesNothing() {
+        let (w, _) = browserWindow()
+        let before = w.contentView!.subviews.count
+        weak var freed: Panel?
+        autoreleasepool {
+            let panel = Panel()
+            panel.isReleasedWhenClosed = false
+            w.addChildWindow(panel, ordered: .above)
+            freed = panel
+            expect(w.contentView!.subviews.count == before + 1, "it is drawn in the window")
+        }
+        spin()
+        expect(freed == nil, "nothing keeps the panel")
+        expect(w.contentView!.subviews.count == before, "and nothing of it stays in the window")
         w.close()
     }
 

@@ -4,6 +4,39 @@ import Testing
 
 /// What a key does while the tab switcher is open with ⌃ held (Arc's ModalItemSwitcher).
 struct TabSwitcherKeysTests {
+    /// ⌘W in the open switcher closes the highlighted card's tab, as in Arc. What holds the switcher open is down too,
+    /// so ⌘W comes as ⌃⌘W from ⌃Tab, ⌃⌥⌘W from ⌃⌥Tab, and ⌘W when Next Recent Tab is on ⌘.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2473"))
+    func closeTabClosesTheCardWhateverHoldsTheSwitcherOpen() {
+        typealias M = KeyChord.Modifiers
+        let commandW = [KeyChord(key: "w", modifiers: M.command.rawValue)]
+        func closes(_ key: String, _ code: UInt16, _ held: M, hold: M, _ chords: [KeyChord]) -> Bool {
+            TabSwitcherKeys.closes(KeyChord.Press(characters: key, keyCode: code, modifiers: held.rawValue), hold: hold.rawValue,
+                                   chords: chords, typable: { _ in true })
+        }
+        #expect(closes("w", 13, [.control, .command], hold: .control, commandW))
+        #expect(closes("w", 13, [.control, .option, .command], hold: [.control, .option], commandW))
+        #expect(closes("w", 13, .command, hold: .command, commandW))
+        // Not W alone, not ⇧⌘W (Close Window), not another key.
+        #expect(!closes("w", 13, .control, hold: .control, commandW))
+        #expect(!closes("w", 13, [.control, .command, .shift], hold: .control, commandW))
+        #expect(!closes("q", 12, [.control, .command], hold: .control, commandW))
+        // The user's own Close Tab key, not ⌘W, once it's changed; none without one.
+        let own = [KeyChord(key: KeyChord.delete, modifiers: M([.command, .shift]).rawValue)]
+        #expect(closes("\u{7F}", 51, [.control, .command, .shift], hold: .control, own))
+        #expect(!closes("w", 13, [.control, .command], hold: .control, own))
+        #expect(!closes("w", 13, [.control, .command], hold: .control, []))
+    }
+
+    /// The cards after the closed one move up into its place; the last one's place goes to the one before it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2473"))
+    func theNextCardTakesTheClosedOnesPlace() {
+        #expect(TabSwitcherKeys.selection(afterClosing: 1, count: 5) == 1)
+        #expect(TabSwitcherKeys.selection(afterClosing: 0, count: 2) == 0)
+        #expect(TabSwitcherKeys.selection(afterClosing: 2, count: 2) == 1)
+        #expect(TabSwitcherKeys.selection(afterClosing: 0, count: 0) == nil)
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/696"))
     func graveGoesBackLikeTheAppSwitcher() {
         // ⌃` steps back, as ` does in macOS's ⌘Tab switcher and in Arc; ⌃⇧` forward again.
@@ -75,6 +108,47 @@ struct TabSwitcherKeysTests {
     }
 }
 
+/// Esc with ⌘ held, which macOS or another program can keep for itself (#2366).
+struct SwitcherEscapeWatchTests {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2366"))
+    func onlyASwitcherHeldWithCommandReadsTheKeyboard() {
+        #expect(SwitcherEscapeWatch.needed(hold: KeyChord.Modifiers.command.rawValue))
+        #expect(SwitcherEscapeWatch.needed(hold: KeyChord.Modifiers([.command, .option]).rawValue))
+        #expect(!SwitcherEscapeWatch.needed(hold: KeyChord.Modifiers.control.rawValue))
+        #expect(!SwitcherEscapeWatch.needed(hold: KeyChord.Modifiers([.control, .option]).rawValue))
+    }
+
+    /// What each reading of the key says to do, in order.
+    private func cancels(startingDown: Bool = false, _ readings: [Bool]) -> [Bool] {
+        var watch = SwitcherEscapeWatch(escDown: startingDown)
+        return readings.map { watch.cancels(escDown: $0) }
+    }
+
+    /// Not at the first reading: a press that comes as a key has mostly been taken by the second. Once per press.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2366"))
+    func aPressCancelsAtItsSecondReading() {
+        #expect(cancels([false, true, true, true, false, true, true]) == [false, false, true, false, false, false, true])
+        #expect(cancels([true, false, true, false]) == [false, false, false, false])
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2366"))
+    func anEscHeldSinceBeforeItOpenedDoesNotCancel() {
+        #expect(cancels(startingDown: true, [true, true, true, false, true, true]) == [false, false, false, false, false, true])
+    }
+
+    /// The Esc whose reading closed the switcher can still come as a key press afterwards: it isn't the page's.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2366"))
+    func onlyTheEscThatClosedItIsKeptFromThePage() {
+        func late(_ pressedAt: Double, key: UInt16 = 53, isRepeat: Bool = false) -> Bool {
+            SwitcherEscapeWatch.isLatePress(keyCode: key, pressedAt: pressedAt, isRepeat: isRepeat, closedAt: 100)
+        }
+        #expect(late(99.97), "pressed before the switcher closed, delivered after")
+        #expect(late(100.4, isRepeat: true), "the same press, still held")
+        #expect(!late(100.4), "a new Esc is the page's")
+        #expect(!late(99.97, key: 2), "D")
+    }
+}
+
 struct TabSwitcherRingTests {
     /// Arc 1.177 (measured 12 Dec 2026): ⌃Tab to a tab in another space shows it only as selected.
     @Test(.bug("https://github.com/crabrowser/cra/issues/1526"))
@@ -136,5 +210,25 @@ struct TabSwitcherScopeTests {
             #expect(TabSwitcherScope.allSpaces(action: "recentTabAllSpacesBackward", inCurrentSpace: inSpace))
         }
         #expect(TabSwitcherScope.labelsSpaces(action: "recentTabAllSpaces"))
+    }
+}
+
+/// How long ⌃Tab waits before its panel shows (#2371): from the key, not from when the cards were ready.
+struct TabSwitcherRevealTests {
+    private func near(_ a: TimeInterval, _ b: TimeInterval) -> Bool { abs(a - b) < 0.0001 }
+
+    @Test func preparingTheCardsCountsTowardsTheWait() {
+        #expect(near(TabSwitcherReveal.wait(pressedAt: 100, now: 100), TabSwitcherReveal.delay))
+        #expect(near(TabSwitcherReveal.wait(pressedAt: 100, now: 100.05), TabSwitcherReveal.delay - 0.05))
+    }
+
+    @Test func aSlowStartShowsAtOnce() {
+        #expect(TabSwitcherReveal.wait(pressedAt: 100, now: 100.2) == 0)
+        #expect(TabSwitcherReveal.wait(pressedAt: 100, now: 104) == 0)
+    }
+
+    @Test func aKeyWithNoTimeOrAheadOfTheClockWaitsTheWholeDelay() {
+        #expect(TabSwitcherReveal.wait(pressedAt: nil, now: 100) == TabSwitcherReveal.delay)
+        #expect(TabSwitcherReveal.wait(pressedAt: 101, now: 100) == TabSwitcherReveal.delay)
     }
 }

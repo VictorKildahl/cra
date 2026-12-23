@@ -14,6 +14,28 @@ public enum PlayerCardMotion {
 
     /// How far the card is on its way `t` seconds into an open or a fold, 0 to 1.
     public static func progress(at t: Double) -> Double {
+        eased(t, duration: duration, curve: curve)
+    }
+
+    /// The title row's fade in as the card opens, on its own curve: it lags the card, 12 % lit 25 ms in, 38 % at 60 ms,
+    /// 72 % at 0.1 s, 96 % at 0.17 s (Arc 1.177 in giladgd's recording, 21 Dec 2026). Fitted within 0.01 of each.
+    public static let titleFadeIn: (duration: Double, curve: (x1: Double, y1: Double, x2: Double, y2: Double))
+        = (0.2, (0.4, 0.3, 0.35, 0.9))
+
+    /// The title row's fade out as the card folds, much quicker than the fold: 60 % lit in Arc's first frame (15 ms),
+    /// 33 % at 33 ms, 13 % at 55 ms, gone at 70 ms. Fitted within 0.01 of each.
+    public static let titleFadeOut: (duration: Double, curve: (x1: Double, y1: Double, x2: Double, y2: Double))
+        = (0.07, (0.3, 0.75, 0.75, 0.8))
+
+    /// How lit the title row is `t` seconds into an open or a fold, 0 to 1.
+    public static func titleOpacity(at t: Double, opening: Bool) -> Double {
+        let fade = opening ? titleFadeIn : titleFadeOut
+        let p = eased(t, duration: fade.duration, curve: fade.curve)
+        return opening ? p : 1 - p
+    }
+
+    /// A cubic Bézier timing curve with these control points, `t` seconds into `duration`, 0 to 1.
+    static func eased(_ t: Double, duration: Double, curve: (x1: Double, y1: Double, x2: Double, y2: Double)) -> Double {
         guard t > 0 else { return 0 }
         guard t < duration else { return 1 }
         let x = t / duration

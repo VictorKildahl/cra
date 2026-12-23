@@ -169,6 +169,23 @@ enum PageEngines {
     /// Whether `browser` is one of the engines' pages (not an easel): only those have a history to save.
     static func savesHistory(_ browser: CraBrowser) -> Bool { !(browser is NativePage) }
 
+    /// The page's back and forward list as it is now (PageHistory), for a new page to open with: Chromium's serialized
+    /// entries, a moment later, or WKWebView's interactionState, at once. nil when nothing committed, or for an easel.
+    static func readHistory(of browser: CraBrowser, at now: @escaping () -> Date, reply: @escaping (PageHistory?) -> Void) {
+        guard savesHistory(browser) else { return reply(nil) }
+        if let page = browser as? WebKitBrowser {
+            return reply(page.savedInteractionState.map { PageHistory(engine: .webKit, url: page.currentURL, state: $0, savedAt: now()) })
+        }
+        browser.sendDevToolsMethod("Cra.getHistory", params: "{}") { result, _ in
+            MainActor.assumeIsolated {
+                guard let result, let answer = try? JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any],
+                      let encoded = answer["history"] as? String, let state = Data(base64Encoded: encoded), !state.isEmpty,
+                      let url = answer["url"] as? String else { return reply(nil) }
+                reply(PageHistory(engine: .chromium, url: url, state: state, index: answer["index"] as? Int ?? 0, savedAt: now()))
+            }
+        }
+    }
+
     /// Whether a navigation `browser` is about to make has to happen in the other engine.
     /// Chromium asks for every main-frame request (CraEngine's OnBeforeBrowse); WebKit only for
     /// addresses Cra loads (-loadURL:), never for the page's own navigations.

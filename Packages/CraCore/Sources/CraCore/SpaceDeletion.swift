@@ -17,4 +17,33 @@ public enum SpaceDeletion {
         guard let i = order.firstIndex(of: deleted), order.count > 1 else { return nil }
         return order[i > 0 ? i - 1 : 1]
     }
+
+    /// An empty space Delete Space took, for ⌘Z to put back (#2320, giladgd's recording of Arc: "Space deleted! Use ⌘Z
+    /// to undo.", then the same space again, in front).
+    public struct Deleted: Equatable, Sendable {
+        /// The space as it was saved, with its name, icon, theme and profile.
+        public var space: Space
+        /// The space's own lists, empty. Shared favorites aren't one: they stayed.
+        public var lists: [SidebarItem]
+        /// The space that was on its left; nil when it was the first.
+        public var left: UUID?
+        /// Its place in the order, for when the space on its left is gone too.
+        public var index: Int
+        public var deletedAt: Date
+
+        public init?(_ space: Space, lists: [SidebarItem], order: [UUID], at deletedAt: Date) {
+            guard let index = order.firstIndex(of: space.id) else { return nil }
+            self.space = space
+            self.lists = lists
+            self.left = index > 0 ? order[index - 1] : nil
+            self.index = index
+            self.deletedAt = deletedAt
+        }
+
+        /// Where it goes back in `order`: right of the space it was right of, first when it was the first.
+        public func place(in order: [UUID]) -> Int {
+            guard let left else { return 0 }
+            return order.firstIndex(of: left).map { $0 + 1 } ?? min(index, order.count)
+        }
+    }
 }

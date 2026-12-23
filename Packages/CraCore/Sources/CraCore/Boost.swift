@@ -35,10 +35,10 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         case none, upper, lower, capitalize
         public var title: String {
             switch self {
-            case .none: "As Is"
-            case .upper: "UPPERCASE"
-            case .lower: "lowercase"
-            case .capitalize: "Title Case"
+            case .none: L10n.tr("As Is")
+            case .upper: L10n.tr("UPPERCASE")
+            case .lower: L10n.tr("lowercase")
+            case .capitalize: L10n.tr("Title Case")
             }
         }
     }
@@ -52,6 +52,40 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         contrast = 50; brightness = 50; saturation = 50
         font = nil; textScale = 1; textCase = .none
         zapped = []; css = ""; js = ""
+    }
+
+    /// Shuffle only the visual controls. Keep the site, code and Zap selections intact.
+    public mutating func shuffleAppearance() {
+        hue = Double.random(in: 0..<1)
+        strength = Double.random(in: 0.3...0.8)
+        darkHue = Double.random(in: 0..<1)
+        invert = Bool.random()
+        // Arc moves these too; how far wasn't seen, so not to the ends, where a page gets dim and flat.
+        contrast = Double.random(in: 25...75)
+        brightness = Double.random(in: 25...75)
+        saturation = Double.random(in: 25...75)
+        font = Self.editorFontIndices.randomElement()
+        textScale = [0.9, 1, 1.1, 1.25, 1.5].randomElement() ?? 1
+        textCase = TextCase.allCases.randomElement() ?? .none
+    }
+
+    public mutating func cycleSize() {
+        switch textScale {
+        case 1: textScale = 1.1
+        case 1.1: textScale = 1.25
+        case 1.25: textScale = 1.5
+        case 1.5: textScale = 0.9
+        default: textScale = 1
+        }
+    }
+
+    public mutating func cycleCase() {
+        switch textCase {
+        case .none: textCase = .upper
+        case .upper: textCase = .lower
+        case .lower: textCase = .capitalize
+        case .capitalize: textCase = .none
+        }
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -81,13 +115,39 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         js = try c.decode(String.self, forKey: .js)
     }
 
-    /// The 20 fonts of the editor's grid (Arc ships its own; these are the Mac's), 5 to a row.
+    /// Stored Boosts reference this list by index. Append new families without moving existing ones.
     public static let fonts = [
         "-apple-system", "ui-rounded", "ui-serif", "ui-monospace", "Helvetica Neue",
         "Avenir Next", "Futura", "Gill Sans", "Optima", "Georgia",
         "Palatino", "Baskerville", "Didot", "American Typewriter", "Menlo",
         "Snell Roundhand", "Copperplate", "Chalkboard SE", "Rockwell", "Marker Felt",
+        "Avenir", "DIN Alternate", "PT Mono", "Courier", "Times New Roman", "Charter",
+        "Hoefler Text", "Chalkboard", "SignPainter", "Papyrus", "Apple Chancery", "Luminari", "Wingdings",
     ]
+
+    /// What a click on a Boost's row in Library ▸ Boosts opens: the site in a Peek with the editor beside it, as in Arc
+    /// 1.178. Cra's own Boosts (BuiltInBoosts) have no editor.
+    public struct LibraryOpen: Equatable, Sendable {
+        public var url: String
+        public var editor: Bool
+
+        public init(url: String, editor: Bool) {
+            self.url = url
+            self.editor = editor
+        }
+    }
+
+    public var libraryOpen: LibraryOpen {
+        LibraryOpen(url: "https://\(host)/", editor: !BuiltInBoosts.isBuiltIn(id))
+    }
+
+    /// Five cells per row, independent of the order used on disk.
+    public static let editorFontIndices = [
+        "-apple-system", "Helvetica Neue", "Avenir", "Futura", "DIN Alternate",
+        "ui-rounded", "PT Mono", "Courier", "Times New Roman", "Charter",
+        "Baskerville", "Hoefler Text", "Palatino", "Chalkboard", "SignPainter",
+        "Snell Roundhand", "Papyrus", "Apple Chancery", "Luminari", "Wingdings",
+    ].compactMap { fonts.firstIndex(of: $0) }
 
     /// The host a boost is keyed by: lowercased, "www." dropped.
     public static func siteHost(_ host: String) -> String {
@@ -139,6 +199,28 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         onSite(of: url, from: boosts).filter(\.enabled)
     }
 
+    /// The Boosts whose look a page shows: those that are on, or while the editor is open on one that is off
+    /// (`previewing`), the ones that would be on with it switched on, as Arc shows it (#2320, item 30).
+    public static func showing(on url: String, from boosts: [Boost], previewing: UUID?) -> [Boost] {
+        guard let previewing, onSite(of: url, from: boosts).contains(where: { $0.id == previewing && !$0.enabled }) else {
+            return applying(to: url, from: boosts)
+        }
+        return applying(to: url, from: turningOn(previewing, in: boosts, keeping: Set(BuiltInBoosts.all.map(\.id))))
+    }
+
+    /// What a page gets from the Boosts on its site, nil for nothing: the look (`showing`) as a stylesheet and the
+    /// engine's tint, and the JavaScript of the Boosts that are on. A Boost that is only previewed runs none of its own.
+    public static func onPage(at url: String, from boosts: [Boost], previewing: UUID?,
+                              engineTints: Bool) -> (css: String, js: String, tint: String?)? {
+        let shown = showing(on: url, from: boosts, previewing: previewing), on = applying(to: url, from: boosts)
+        guard !shown.isEmpty || !on.isEmpty else { return nil }
+        // One tint, as the stylesheet's filters were: the last boost's wins.
+        // The engine that tints also zooms by site (BoostZooms); a WebKit page's zoom is its own, so its size stays CSS.
+        return (shown.map { $0.stylesheet(engineTints: engineTints, zoomsSite: engineTints) }.joined(separator: "\n"),
+                on.map(\.js).filter { !$0.isEmpty }.joined(separator: ";\n"),
+                shown.compactMap(\.tint?.engineString).last)
+    }
+
     /// A boost's JavaScript as Cra hands it to a page it takes to be at `url` (GitHub #1740): it runs only when the
     /// page's own address is on that site. Chromium can report a page reached through a redirect committing before
     /// its address (#869), while Cra still holds the address the link had, on the linking site; that site's script
@@ -179,12 +261,28 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         !webKitPage
     }
 
+    ///
+    /// The three sliders are part of it, as in Arc (1.178.2, 22 Dec 2026, #1857: 48 colours at 41 slider places, within
+    /// 1/255 of a line): Original Saturation is the share of the page's own saturation, the handle's filling the rest;
+    /// Contrast how much of the lightness band stays; Brightness moves the lightness a fifth either way. At their far
+    /// left the page is dimmer and flatter, never black.
     public var tint: Colorize? {
         guard strength > 0 else { return nil }
-        let added = 0.5 * pow(min(1, strength), 1.2)
-        return Colorize(hue: hue, darkHue: darkHue, saturationAdded: added, saturationKept: 0.5,
-                        lightnessAtBlack: 0.4 * added, lightnessScale: 1 - 0.6 * added)
+        let added = pow(min(1, strength), 1.2)
+        let kept = Self.unit(saturation), squeeze = added * (1 - Self.unit(contrast))
+        // Invert lightness turns the page over after the tint, so the shift goes the other way to end up the same.
+        let shift = (Self.unit(brightness) - 0.5) * 2 * Self.brightnessReach * (invert ? -1 : 1)
+        return Colorize(hue: hue, darkHue: darkHue, saturationAdded: added * (1 - kept), saturationKept: kept,
+                        lightnessAtBlack: 0.4 * squeeze + shift, lightnessScale: 1 - 0.6 * squeeze)
     }
+
+    /// How far Arc's Brightness slider moves the lightness at either end (#1857).
+    static let brightnessReach = 0.2
+    /// How far its Contrast slider stretches or flattens the page at either end, against the middle (0.58 and 1 for 0.79).
+    static let contrastReach = 0.27
+
+    /// A slider's 0–100 as 0–1, whatever a shared Boost's file says.
+    private static func unit(_ slider: Double) -> Double { max(0, min(1, slider / 100)) }
 
     /// Arc's Boost colorize, in sRGB's HSL: hue = `hue` + `darkHue` × (1 − l) turns, saturation = `saturationAdded`
     /// + `saturationKept` × s, lightness = `lightnessAtBlack` + `lightnessScale` × l.
@@ -224,7 +322,8 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
     }
 
     /// The filter functions the stylesheet puts on `html`: the tint (unless the engine draws it), invert and the three
-    /// sliders.
+    /// sliders (unless they are in the tint the engine draws). Without a tint the sliders keep the site's own hues, and
+    /// Contrast and Brightness reach as far as Arc's (#1857): 0 used to give a black page or one flat grey.
     public func filterSteps(engineTints: Bool) -> [FilterStep] {
         var steps: [FilterStep] = []
         if invert { steps += [.invert, .hueRotate(degrees: 180)] }
@@ -232,15 +331,16 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
             // A tint: the page washed toward the hue, as much as the handle is out from the middle.
             steps += [.sepia(strength), .hueRotate(degrees: hue * 360 - 38), .saturate(1 + strength * 2)]
         }
-        if contrast != 50 { steps.append(.contrast(contrast / 50)) }
-        if brightness != 50 { steps.append(.brightness(brightness / 50)) }
+        if strength > 0, engineTints { return steps }
+        if contrast != 50 { steps.append(.contrast(1 + (Self.unit(contrast) - 0.5) * 2 * Self.contrastReach)) }
+        if brightness != 50 { steps.append(.brightness(1 + (Self.unit(brightness) - 0.5) * 2 * Self.brightnessReach)) }
         if saturation != 50 { steps.append(.saturate(saturation / 50)) }
         return steps
     }
 
     /// The `html` filter as one colour matrix on sRGB values (0–1): rows r, g, b of [r, g, b, offset], from the
-    /// matrices CSS Filter Effects gives each function, applied in the stylesheet's order. Nil with no filter. WebKit's
-    /// PDF of a page (Capture Full Page) leaves CSS filters out, so Cra lays this over that picture (GitHub #1857).
+    /// matrices CSS Filter Effects gives each function, applied in the stylesheet's order. Nil with no filter. Where
+    /// WebKit's PDF of a page (Capture Full Page) leaves CSS filters out, Cra lays this over that picture (#1857).
     public func filterMatrix(engineTints: Bool) -> [[Double]]? {
         let steps = filterSteps(engineTints: engineTints)
         guard !steps.isEmpty else { return nil }
@@ -258,7 +358,8 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
-    public func stylesheet(engineTints: Bool) -> String {
+    /// `zoomsSite`: the page's site is zoomed to the Boost's Size (BoostZooms), so the sheet leaves it out.
+    public func stylesheet(engineTints: Bool, zoomsSite: Bool = false) -> String {
         var rules: [String] = []
         let filters = filterSteps(engineTints: engineTints).map { step -> String in
             switch step {
@@ -278,7 +379,7 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         if let font, Self.fonts.indices.contains(font) {
             rules.append("body, body * { font-family: \"\(Self.fonts[font])\", sans-serif !important; }")
         }
-        if textScale != 1 { rules.append("html { zoom: \(fmt(textScale)) !important; }") }
+        if textScale != 1, !zoomsSite { rules.append("html { zoom: \(fmt(textScale)) !important; }") }
         switch textCase {
         case .none: break
         case .upper: rules.append("body, body * { text-transform: uppercase !important; }")

@@ -175,10 +175,15 @@ function createEnv(buildTree, { pathname = '/feed', search = '?tab=home' } = {})
         replaceSync(css) { this.css = css; }
     }
 
+    const docListeners = new Map();
     const doc = {
         documentElement: html,
         body,
+        hidden: false,
         adoptedStyleSheets: [],
+        addEventListener(name, fn) { docListeners.set(name, fn); },
+        removeEventListener(name, fn) { if (docListeners.get(name) === fn) docListeners.delete(name); },
+        dispatchVisibility() { const fn = docListeners.get('visibilitychange'); if (fn) fn(); },
         createDocumentFragment() {
             return {
                 querySelector(sel) {
@@ -345,6 +350,67 @@ test('pre-compiled matches-css, matches-path, min-text-length and upward operato
     assert.equal(env.isHidden(env.body.children[1]), false);
 });
 
+// #2490, with Tests/Scenarios/filter-path-rules.scenario (locked)
+test('a rule that starts with :matches-path() asks the document once and hides the same elements', () => {
+    let link, other, elementQueries = 0;
+    const env = createEnv((body, el) => {
+        const main = el('div', { role: 'main' });
+        const card = el('section', { class: 'card' });
+        link = el('a', { class: 'ad' }, 'Sponsored');
+        other = el('a', { class: 'ad' }, 'Story');
+        card.append(link);
+        main.append(card, other);
+        body.append(main);
+        for (const node of [body, main, card, link, other]) {
+            const all = node.querySelectorAll;
+            node.querySelectorAll = function (sel) { elementQueries++; return all.call(this, sel); };
+        }
+    }, { pathname: '/search/', search: '?q=x' });
+
+    env.stats.qsaCalls.length = 0;
+    assert.equal(env.runSelectors([':matches-path(/search/) div[role="main"] a.ad:has-text(Sponsored)']), 1);
+    assert.equal(env.isHidden(link), true);
+    assert.equal(env.isHidden(other), false);
+    assert.deepEqual(env.stats.qsaCalls, ['div[role="main"] a.ad']);
+    assert.equal(elementQueries, 0);
+
+    // Operators after the selector still work, here its card.
+    assert.equal(env.runSelectors([':matches-path(/search/) div[role="main"] a.ad:has-text(Sponsored):upward(.card)']), 1);
+    assert.equal(env.isHidden(link.parentElement), true);
+    assert.equal(env.isHidden(link), false);
+});
+
+test('a rule for another path asks the page nothing', () => {
+    const env = createEnv((body, el) => body.append(el('a', { class: 'ad' }, 'Sponsored')), { pathname: '/feed' });
+    assert.equal(env.runSelectors([
+        ':matches-path(/marketplace) a.ad', 'a.ad:matches-path(/marketplace)', ':matches-path(/marketplace):has-text(Sponsored)',
+    ]), 0);
+    assert.deepEqual(env.stats.qsaCalls, []);
+    assert.equal(env.isHidden(env.body.children[0]), false);
+});
+
+test(':matches-path() before other operators, a child selector, and inside :has() and :not()', () => {
+    const build = (body, el) => {
+        const card = el('div', { class: 'card' });
+        card.append(el('span', { class: 'ad' }, 'Sponsored'));
+        body.append(card);
+    };
+    const hidden = (rule, pathname) => {
+        const env = createEnv(build, { pathname });
+        env.runSelectors([rule]);
+        const card = env.body.children[0];
+        return [env.isHidden(card), env.isHidden(card.children[0])];
+    };
+    assert.deepEqual(hidden(':matches-path(/search) > span.ad', '/search'), [false, true]);
+    assert.deepEqual(hidden(':matches-path(/search):matches-attr(class=ad)', '/search'), [false, true]);
+    assert.deepEqual(hidden('div.card:has(:matches-path(/search) span.ad)', '/search'), [true, false]);
+    assert.deepEqual(hidden('div.card:has(:matches-path(/search) span.ad)', '/feed'), [false, false]);
+    assert.deepEqual(hidden('div.card:not(:matches-path(/search))', '/search'), [false, false]);
+    assert.deepEqual(hidden('div.card:not(:matches-path(/search))', '/feed'), [true, false]);
+    assert.deepEqual(hidden('span.ad:not(:matches-path(/search) span.ad)', '/search'), [false, false]);
+    assert.deepEqual(hidden('span.ad:not(:matches-path(/search) span.ad)', '/feed'), [false, true]);
+});
+
 test('empty selectors disconnect the observer, clear pending timers, unhide elements, and re-attach when resumed', () => {
     const env = createEnv((body, el) => {
         body.append(el('div', { class: 'ad' }, 'Sponsored'));
@@ -399,4 +465,34 @@ test('repeated passes over 400 elements stay fast with pre-compiled operators', 
     const elapsedMs = performance.now() - t0;
     assert.equal(env.win.__craProcedural.count, 80);
     assert.ok(elapsedMs < 2000, `50 passes took ${elapsedMs.toFixed(1)} ms`);
+});
+
+test('visibilitychange pauses observer and timers while hidden and catches up on return', () => {
+    const env = createEnv((body, el) => {
+        body.append(el('div', { class: 'ad' }, 'Sponsored'));
+    });
+
+    assert.equal(env.runSelectors(['div.ad:has-text(Sponsored)']), 1);
+    assert.equal(env.stats.observers[0].disconnected, false);
+
+    // Queue a timer, then hide the document: timer is cancelled and observer disconnected.
+    env.stats.observers[0].trigger();
+    assert.equal(env.stats.timers.size, 1);
+    env.win.document.hidden = true;
+    env.win.document.dispatchVisibility();
+    assert.equal(env.stats.observers[0].disconnected, true);
+    assert.equal(env.stats.timers.size, 0);
+
+    // New ad inserted while hidden is not processed until the tab becomes visible.
+    const lateAd = new FakeElement('div', { class: 'ad' }, 'Sponsored');
+    env.body.append(lateAd);
+    env.stats.observers[0].trigger();
+    assert.equal(env.stats.timers.size, 0);
+    assert.equal(env.isHidden(lateAd), false);
+
+    // Returning to visible hides the ad immediately and reconnects the observer.
+    env.win.document.hidden = false;
+    env.win.document.dispatchVisibility();
+    assert.equal(env.isHidden(lateAd), true);
+    assert.equal(env.stats.observers[0].disconnected, false);
 });

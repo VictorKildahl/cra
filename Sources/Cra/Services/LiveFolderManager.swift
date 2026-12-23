@@ -28,6 +28,9 @@ final class LiveFolderManager {
 
     @ObservationIgnored private var timer: ScheduledWork?
 
+    /// In the background, where `timer` rests: the one wake-up for the next gone item to leave its folder (#697).
+    @ObservationIgnored private var expiry: (at: Date, work: ScheduledWork)?
+
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     @ObservationIgnored var isAppActive: @MainActor () -> Bool = { NSApp?.isActive ?? false }
@@ -101,7 +104,7 @@ extension LiveFolderManager {
                 struct Output: Decodable { var checks: PullRequestChecks? }
                 let input = Input(url: item.url, revision: item.revision, settings: configuration.settings, state: configuration.state)
                 let data = try await LiveFolderPluginStore.shared.invoke(entry.package, method: "checks", input: JSONEncoder().encode(input),
-                    origins: configuration.sessionOrigins.map { try LiveFolderSessionOrigin($0) }, profile: profile,
+                    origins: LiveFolderPluginStore.shared.origins(configuration, entry.package), profile: profile,
                     isCurrent: { store.liveRequestContext(folder.id) == context })
                 checks = try JSONDecoder().decode(Output.self, from: data).checks
             } catch { checks = nil }
@@ -164,10 +167,14 @@ extension LiveFolderManager {
         observers.removeAll()
         timer?.cancel()
         timer = nil
+        expiry?.work.cancel()
+        expiry = nil
     }
 
     func updateTimer(active: Bool? = nil) {
-        let shouldRun = (active ?? isAppActive()) && store?.liveFolders.isEmpty == false
+        let active = active ?? isAppActive()
+        let shouldRun = active && store?.liveFolders.isEmpty == false
+        updateExpiry(active: active)
         if shouldRun {
             guard timer == nil, let store else { return }
             timer = store.clock.every(15) { [weak self] in
@@ -179,6 +186,23 @@ extension LiveFolderManager {
             timer?.cancel()
             timer = nil
         }
+    }
+
+    private func updateExpiry(active: Bool) {
+        guard !active, let store, let goneAt = store.firstGoneLiveItem else {
+            expiry?.work.cancel()
+            expiry = nil
+            return
+        }
+        let due = max(goneAt.addingTimeInterval(Self.retention), store.clock.now.addingTimeInterval(15))
+        if let expiry, expiry.at.isAtOrBefore(due) { return }
+        expiry?.work.cancel()
+        expiry = (due, store.clock.after(due.timeIntervalSince(store.clock.now)) { [weak self] in
+            guard let self else { return }
+            self.expiry = nil
+            self.store?.expireLiveItems(olderThan: Self.retention)
+            self.updateTimer()
+        })
     }
 
     /// Dia waits for an active window (LiveDataRefreshSkipReason.waitingForActiveWindow): nothing
@@ -318,7 +342,7 @@ extension LiveFolderManager {
                         input["groups"] = groups
                         let data = try await LiveFolderPluginStore.shared.invoke(entry.package, method: "refresh",
                             input: JSONSerialization.data(withJSONObject: input),
-                            origins: configuration.sessionOrigins.map { try LiveFolderSessionOrigin($0) }, profile: profile,
+                            origins: LiveFolderPluginStore.shared.origins(configuration, entry.package), profile: profile,
                             isCurrent: { store.liveRequestContext(id) == context })
                         let decoder = JSONDecoder()
                         decoder.dateDecodingStrategy = .secondsSince1970
@@ -420,11 +444,9 @@ extension LiveFolderManager {
         var grouped: [PageChangeKey: (entry: LiveFolderPluginStore.Entry, config: LiveFolderPluginConfiguration, targets: [(UUID, SidebarStore.LiveRequestContext)])] = [:]
         for folder in store.liveFolders {
             guard let live = folder.liveFolder, let configuration = live.plugin,
-                  configuration.sessionOrigins.contains(where: { origin in
-                      guard let origin = try? LiveFolderSessionOrigin(origin) else { return false }
-                      return page.map(origin.permits) == true || before.map(origin.permits) == true
-                  }),
                   let entry = LiveFolderPluginStore.shared.entries[configuration.id],
+                  let origins = try? LiveFolderPluginStore.shared.origins(configuration, entry.package),
+                  origins.contains(where: { page.map($0.permits) == true || before.map($0.permits) == true }),
                   let context = store.liveRequestContext(folder.id),
                   store.profilePath(item: tab) == store.profilePath(item: folder.id) else { continue }
             let key = PageChangeKey(pluginID: configuration.id, settings: configuration.settings, state: configuration.state)

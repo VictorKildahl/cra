@@ -17,7 +17,7 @@ public enum MCPAgentPresence {
 
         public static let standard: Linger = .ten
         public var seconds: TimeInterval { TimeInterval(rawValue) }
-        public var title: String { self == .minute ? "1 minute" : "\(rawValue) seconds" }
+        public var title: String { self == .minute ? L10n.tr("1 minute") : L10n.tr("\(rawValue) seconds") }
         /// A saved number of seconds, or the standard when it is missing or not one of the choices.
         public init(saved: Int?) { self = saved.flatMap(Linger.init(rawValue:)) ?? .standard }
     }

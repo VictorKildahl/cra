@@ -40,7 +40,7 @@ typealias PermissionPopover = AppDialog
 
 // Unrelated shell services required to typecheck the complete production manager.
 // The tab store deliberately remains observable so stale callbacks can be asserted.
-struct TestTab { var url: String; var savedTitle = ""; var muted = false; var faviconKey: String?; var themeColor: String?; var activeTabBeforeCreationID: UUID? }
+struct TestTab { var url: String; var savedTitle = ""; var muted = false; var faviconKey: String?; var themeColor: String?; var activeTabBeforeCreationID: UUID?; var referrerID: UUID? }
 struct TestItem {
     let id: UUID
     var tab: TestTab?
@@ -57,6 +57,9 @@ enum TestRoot { case today }
     var styles: [String: String] = [:]
     var procedurals: [String: [String]] = [:]
     func isPaused(url: String) -> Bool { false }
+    /// Settings ▸ Privacy ▸ Ad blocker, as a case sets it.
+    var adBlocker = AdBlocker.cra
+    func blocks(on engine: PageEngine) -> Bool { adBlocker.blocker(on: engine) == .cra }
     /// The pop-ups a case's `$popup` rules stop, by address, and the page each was asked from (PopupFilters).
     var stoppedPopups: Set<String> = []
     private(set) var popupOpeners: [String] = []
@@ -224,6 +227,8 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
     }
     /// The error page's title a tab's row shows while it shows one (SidebarItem.errorPageTitle), never saved.
     var errorPageTitles: [UUID: String] = [:]
+    func setMuted(_ id: UUID, _ muted: Bool) { items[id]?.tab?.muted = muted }
+
     func updateTab(_ id: UUID, url: String? = nil, title: String? = nil, errorPage: Bool = false) {
         if let url { items[id]?.tab?.url = url }
         guard let title else { return }
@@ -283,7 +288,7 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
         let sid = space ?? focusedSpace
         spaces.insert(sid)
         let previous = selectedTabPerSpace[sid]
-        let item = TestItem(id: UUID(), tab: TestTab(url: url, activeTabBeforeCreationID: previous))
+        let item = TestItem(id: UUID(), tab: TestTab(url: url, activeTabBeforeCreationID: previous, referrerID: referrer))
         items[item.id] = item
         createdAt[item.id] = (parent, index)
         itemSpaces[item.id] = sid
@@ -417,4 +422,11 @@ enum WebKitStores {
         done()
     }
     static func clear(_ clear: BrowsingDataClear.WebKitClear, profilePath: String?) {}
+    static func profileKey(_ profilePath: String?) -> String { profilePath ?? "Default" }
+}
+
+/// The extensions a page that won't load may wait for (extension-busy-stalls-pages.scenario runs the real one).
+@MainActor
+enum ExtensionPulseCheck {
+    static func checkForStalledPage(_ browser: CraBrowser) {}
 }

@@ -3,9 +3,10 @@
 # captures, measured on 2x pixels: Arc's toggle and ← → ↻ sit within half a pixel of the lights' centre, Cra's
 # 2–3 px higher). Every glyph in the lights' row is centred on them: the toggle, and ← → ↻ when the toolbar is
 # hidden (the default here).
+# The toggle's frame reads +0.5 since #2206: measured on Arc 1.178.2, its ink is centred on the lights that way.
 budget rss=600 stalls50=10
 cra://open?url=${PAGE}?n=row
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
 cra://debug?titleRow=start
-expect-log title row start: main0 glyphs=\+0\.0,\+0\.0,\+0\.0,\+0\.0$
+expect-log title row start: main0 glyphs=\+0\.5,\+0\.0,\+0\.0,\+0\.0$

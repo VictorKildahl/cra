@@ -1,0 +1,16 @@
+# A wide target still gets a compact confirmation centred under the highlight.
+budget rss=700 stalls50=10
+cra://debug?windowSize=1280x900
+cra://open?url=${PAGE}?n=zapwide
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/newBoost
+wait 1
+cra://debug?boostZap=1
+expect-log zap on: shelf under the page
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const t=document.createElement('article');t.style.cssText='position:fixed;left:40px;top:50px;width:700px;height:60px';document.body.append(t);t.click();const [x,y,w]=JSON.parse(window.__craZap.state()).popover;return Math.abs(x+w/2-390)+Math.abs(w-427)<=1?'zap-centred':'wrong '+x+','+w})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"zap-centred"
+# A move into the editor clears a hover. It leaves an open confirmation alone.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const z=window.__craZap;const leave=()=>document.dispatchEvent(new MouseEvent('mouseleave'));leave();if(!JSON.parse(z.state()).popover)return 'lost confirmation';z.press('cancel');document.querySelector('article').dispatchEvent(new MouseEvent('mousemove',{bubbles:true}));if(!JSON.parse(z.state()).lit)return 'no hover';leave();return JSON.parse(z.state()).lit?'stuck':'hover cleared'})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"hover cleared"

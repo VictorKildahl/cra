@@ -29,13 +29,15 @@ export LOG CRA_NOTARIZE="$T/notarize" CRA_PACKAGE="$T/package" CRA_STAPLER="$T/s
 fail() { echo "notarize-dist: $*" >&2; exit 1; }
 run() { : > "$LOG"; scripts/notarize-dist.sh "$T/Cra.app" "$T/Cra.dmg" > /dev/null; cat "$LOG"; }
 
-# A new build.
+# A new build, with a sibling dSYM archive already in dist.
 mkdir -p "$T/Cra.app"
+echo dsyms > "$T/Cra-dSYMs.zip"
 echo pending > "$T/Cra.dmg.submission"
 got="$(run)"
 want="$(printf 'notarize Cra.dmg + Cra.app\npackage Cra.app stapled\nnotarize Cra.dmg')"
 [ "$got" = "$want" ] || fail "a new build ran: $got"
 [ ! -e "$T/Cra.dmg.submission" ] || fail "the submission id was left behind"
+[ "$(cat "$T/Cra-dSYMs.zip")" = dsyms ] || fail "Cra-dSYMs.zip was altered by notarize-dist"
 
 # A rerun that stopped on the second submission: the app is stapled, the DMG holds it.
 got="$(run)"

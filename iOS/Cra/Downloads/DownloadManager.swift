@@ -113,7 +113,7 @@ final class DownloadManager: NSObject, WKDownloadDelegate {
     /// `-CraFakeWallet YES` (LaunchOptions.fakesWallet): the passes a test's file holds, offered in a plain alert.
     private static func fakeWalletSheet(passes: Int) -> UIViewController {
         let alert = UIAlertController(title: passes == 1 ? "Add 1 Pass" : "Add \(passes) Passes", message: nil, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: L10n.tr("Cancel"), style: .cancel))
         return alert
     }
 
@@ -178,11 +178,11 @@ struct DownloadsView: View {
                 .onDelete { offsets in model.remove(Set(offsets.map { model.items[$0].id })) }
             }
             .overlay {
-                if model.items.isEmpty { Text("No Downloads").foregroundStyle(.secondary) }
+                if model.items.isEmpty { Text(L10n.tr("No Downloads")).foregroundStyle(.secondary) }
             }
-            .navigationTitle("Downloads")
+            .navigationTitle(L10n.tr("Downloads"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { model.done() }.fontWeight(.semibold) } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.tr("Done")) { model.done() }.fontWeight(.semibold) } }
         }
     }
 }

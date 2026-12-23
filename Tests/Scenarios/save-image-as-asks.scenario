@@ -1,0 +1,24 @@
+# promise: #2321
+# Save Image As… in a page's right-click menu asks where to save the image, as in Chrome and Arc, even when the
+# profile's Download location is a folder (the default). Cra saved it straight to Downloads. The right-click goes
+# through Chromium's real menu and the hook picks Save Image As…; the save panel's question is held (no panel on
+# screen) and answered as Cancel, which saves nothing.
+# Needs engine -11 or later, the first with #2321's bridge change.
+budget rss=700 stalls50=10
+env CRA_TEST_HOLD_DOWNLOAD_DESTINATION=1
+cra://open?url=${ORIGIN}/copy-image.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?nextPageMenuCommand=IDC_CONTENT_CONTEXT_SAVEIMAGEAS
+expect-log Cra next page menu command IDC_CONTENT_CONTEXT_SAVEIMAGEAS: set
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":200,"y":200,"button":"right","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":200,"y":200,"button":"right","clickCount":1}
+expect-log download save panel held: opens in .*/Downloads$
+wait 1
+cra://debug?downloadState=asking
+expect-log download state asking: running=false progress=none rows=\[\] bin=none
+cra://debug?downloadDestination=cancel
+wait 2
+cra://debug?downloadState=cancelled
+expect-log download state cancelled: running=false progress=none rows=\[\] bin=none
+reject-log fault:

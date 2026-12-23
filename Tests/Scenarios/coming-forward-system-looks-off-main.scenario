@@ -2,17 +2,14 @@
 # ⌘Tab back to Cra took about a second, where other apps came forward at once (Discord, nyx). Each time Cra came
 # forward it looked up the default browser, the Dock and the login item on the main thread, and the login item's
 # status is a round trip to macOS's background task service, which took seconds on one Mac (#1584). Coming forward
-# now makes those looks off the main thread; only launch makes them on it.
+# now makes those looks off the main thread, and so does launch since 22 Dec 2026 (Victor's decision).
 budget rss=600 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 cra://open?url=${PAGE}?n=coming-forward
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
-cra://debug?systemLooks=before
-expect-log system looks before: browser=[0-9]+ dock=1 loginItem=1$
+until-log cra://debug?systemLooks=before system looks before: browser=[0-9]+ dock=1 loginItem=1$
 cra://debug?appActivated=1
-wait 1
-cra://debug?systemLooks=after
-expect-log system looks after: browser=[0-9]+ dock=2 loginItem=2$
+until-log cra://debug?systemLooks=after system looks after: browser=[0-9]+ dock=2 loginItem=2$
 cra://debug?systemLooksOnMain=after
-expect-log system looks on main after: dock=1 loginItem=1$
+expect-log system looks on main after: dock=0 loginItem=0$

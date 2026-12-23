@@ -1,0 +1,28 @@
+# A local page must reach the moving card before the live window takes over.
+# The opening callback ignores screenshots delivered after landing.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+# GitHub's virtual Mac answers the Peek's link question later than its 90 ms; this checks how the close runs.
+cra://debug?peekWait=1
+# Nor does its page always answer within the opening's quarter second; a slower opening leaves it time to.
+cra://debug?peekOpening=3
+cra://open?url=${ORIGIN}/peek-origin.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('plain').focus();String(!!window.open('${PAGE}?n=button'))","userGesture":true}
+expect-log peek: from a link at
+expect-log peek opening card shows the page after [0-9]+ ms$
+expect-log peek lands$
+
+# Once the live card takes over, only the parent should be veiled. Closing restores it.
+wait 1
+cra://debug?peeks=landed
+expect-log Cra peeks landed: shown \S+n=button$
+cra://debug?peekShown=landed
+expect-log Cra peek shown landed: veiled=1 alpha=0\.30
+cra://action/closeTab
+wait 1
+cra://debug?peekShown=restored
+expect-log Cra peek shown restored: veiled=0 alpha=1\.00 inset=0\.0,0\.0

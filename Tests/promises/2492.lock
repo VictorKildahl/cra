@@ -1,0 +1,7 @@
+#2492  Packages/CraCore/Tests/CraCoreTests/SavedLoginSchemeTests.swift::importingAgainCorrects  669b2419ea6a
+#2492  Packages/CraCore/Tests/CraCoreTests/SavedLoginSchemeTests.swift::keepsTheSourcesKind  d91fc8d5b540
+#2492  Packages/CraCore/Tests/CraCoreTests/SavedLoginSchemeTests.swift::needsRepair  8e0024588e20
+#2492  Packages/CraCore/Tests/CraCoreTests/SavedLoginSchemeTests.swift::readsTheRealm  aaac617802cc
+#2492  Tests/Scenarios/import-sign-in-box-password.scenario  4cc06a873e03
+#2492  Tests/StoreTests.swift::importedSignInBoxPasswordsKeepTheirKind  7e74de8ab3fe
+#2492  Tests/StoreTests.swift::passwordFilesNameSignInBoxes  35f045817301

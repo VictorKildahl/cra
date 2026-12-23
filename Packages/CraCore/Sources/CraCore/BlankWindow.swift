@@ -11,7 +11,7 @@ import Foundation
 /// Cra gives the window a space of its own that no space list shows (`Space.standaloneWindowID`).
 public enum BlankWindow {
     /// The sidebar header, Arc's words.
-    public static let title = "This Window"
+    public static let title = L10n.tr("This Window")
 
     /// Arc's theme-less window draws Arc's colourless theme, following macOS (#1401). Offline Arc 1.176.1, 10 Dec 2026: a
     /// space with the colourless theme reads what a Blank Window reads beside it, active and inactive, on both halves (150,

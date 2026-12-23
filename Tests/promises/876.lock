@@ -3,6 +3,6 @@
 #876   Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::onlyTheSystemsOwnButtonsAreItsLook  ecf4c4077050
 #876   Tests/DialogTests.swift::checkKeyBadges  a3cbb5592b57
 #876   Tests/DialogTests.swift::checkReturnGlyphAtEveryScale  89e222ad6235
-#876   Tests/Scenarios/sidebar-title-row.scenario  78019136ff4e
-#876   Tests/Scenarios/theme-inactive-ground.scenario  346c867a5f66
+#876   Tests/Scenarios/sidebar-title-row.scenario  3c9925d6f976
+#876   Tests/Scenarios/theme-inactive-ground.scenario  b14378059b59
 #876   Tests/Scenarios/window-buttons-current-look.scenario  a1a9df7f30f0

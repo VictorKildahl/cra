@@ -1,0 +1,107 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Closed shadow root input fixture</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .covered-wrap { position: relative; display: inline-block; }
+  #external-modal {
+    position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); color: #fff;
+    display: flex; align-items: center; justify-content: center; z-index: 10;
+  }
+</style>
+<div class="row">
+  <div id="closed-single"></div>
+</div>
+<div class="row">
+  <div id="closed-nested"></div>
+</div>
+<div class="row">
+  <div id="closed-slot-element"><span class="slot-label">Slotted Closed Action</span></div>
+  <div id="closed-slot-text">Text Slotted Action</div>
+</div>
+<div class="row">
+  <div class="covered-wrap">
+    <div id="closed-covered-outer"></div>
+    <div id="external-modal">External Modal</div>
+  </div>
+  <div id="closed-covered-inner"></div>
+</div>
+<script>
+(() => {
+  const state = {
+    clicks: {single: 0, nested: 0, slotElement: 0, slotText: 0, coveredOuter: 0, coveredInner: 0},
+    hovers: {single: 0},
+  };
+
+  const singleRoot = document.querySelector('#closed-single').attachShadow({mode: 'closed'});
+  singleRoot.innerHTML = `
+    <style>
+      .box { display: flex; gap: 10px; align-items: center; }
+      button, input, .hover { font: 14px system-ui, sans-serif; padding: 6px 10px; }
+      .hover { border: 1px solid #888; cursor: pointer; }
+    </style>
+    <div class="box">
+      <button id="single-btn" type="button">Closed Action</button>
+      <div id="single-hover" class="hover" role="button" tabindex="0">Closed Hover</div>
+      <input id="single-input" type="text" aria-label="Closed Field" value="initial">
+      <input id="steal-source" type="text" aria-label="Closed Steal Source">
+      <input id="steal-target" type="text" aria-label="Closed Steal Target">
+    </div>
+  `;
+  const singleBtn = singleRoot.querySelector('#single-btn');
+  const singleHover = singleRoot.querySelector('#single-hover');
+  const singleInput = singleRoot.querySelector('#single-input');
+  const stealSource = singleRoot.querySelector('#steal-source');
+  const stealTarget = singleRoot.querySelector('#steal-target');
+  singleBtn.addEventListener('click', e => { if (e.isTrusted) state.clicks.single++; });
+  singleHover.addEventListener('mousemove', e => { if (e.isTrusted) state.hovers.single++; });
+  stealSource.addEventListener('input', () => { if (stealSource.value.length === 1) stealTarget.focus(); });
+
+  const outerRoot = document.querySelector('#closed-nested').attachShadow({mode: 'closed'});
+  outerRoot.innerHTML = `<div id="nested-host"></div>`;
+  const innerRoot = outerRoot.querySelector('#nested-host').attachShadow({mode: 'closed'});
+  innerRoot.innerHTML = `
+    <style>button, input { font: 14px system-ui, sans-serif; padding: 6px 10px; margin-right: 8px; }</style>
+    <button id="nested-btn" type="button">Nested Closed Action</button>
+    <input id="nested-input" type="text" aria-label="Nested Closed Field">
+  `;
+  const nestedBtn = innerRoot.querySelector('#nested-btn');
+  const nestedInput = innerRoot.querySelector('#nested-input');
+  nestedBtn.addEventListener('click', e => { if (e.isTrusted) state.clicks.nested++; });
+
+  const slotElRoot = document.querySelector('#closed-slot-element').attachShadow({mode: 'closed'});
+  slotElRoot.innerHTML = `<style>button { font: 14px system-ui, sans-serif; padding: 6px 12px; }</style><button id="slot-el-btn" type="button"><slot></slot></button>`;
+  slotElRoot.querySelector('#slot-el-btn').addEventListener('click', e => { if (e.isTrusted) state.clicks.slotElement++; });
+
+  const slotTextRoot = document.querySelector('#closed-slot-text').attachShadow({mode: 'closed'});
+  slotTextRoot.innerHTML = `<style>button { font: 14px system-ui, sans-serif; padding: 6px 12px; }</style><button id="slot-text-btn" type="button"><slot></slot></button>`;
+  slotTextRoot.querySelector('#slot-text-btn').addEventListener('click', e => { if (e.isTrusted) state.clicks.slotText++; });
+
+  const coveredOuterRoot = document.querySelector('#closed-covered-outer').attachShadow({mode: 'closed'});
+  coveredOuterRoot.innerHTML = `<style>button { font: 14px system-ui, sans-serif; padding: 10px 18px; }</style><button id="covered-outer-btn" type="button">Externally Covered Action</button>`;
+  coveredOuterRoot.querySelector('#covered-outer-btn').addEventListener('click', e => { if (e.isTrusted) state.clicks.coveredOuter++; });
+
+  const coveredInnerRoot = document.querySelector('#closed-covered-inner').attachShadow({mode: 'closed'});
+  coveredInnerRoot.innerHTML = `
+    <style>
+      .wrap { position: relative; display: inline-block; }
+      button { font: 14px system-ui, sans-serif; padding: 10px 18px; }
+      .scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); color: #fff; }
+    </style>
+    <div class="wrap">
+      <button id="covered-inner-btn" type="button">Internally Covered Action</button>
+      <div class="scrim">Inner Overlay</div>
+    </div>
+  `;
+  coveredInnerRoot.querySelector('#covered-inner-btn').addEventListener('click', e => { if (e.isTrusted) state.clicks.coveredInner++; });
+
+  state.values = () => ({
+    single: singleInput.value,
+    nested: nestedInput.value,
+    stealSource: stealSource.value,
+    stealTarget: stealTarget.value,
+  });
+  window.closedShadowState = state;
+})();
+</script>

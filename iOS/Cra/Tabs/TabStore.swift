@@ -172,7 +172,7 @@ final class TabStore {
     }
 
     /// Moves tabs nobody opened for `after` to the archive; their pages are let go.
-    func archiveStale(after: MobileArchiveAfter) {
+    func archiveStale(after: AutoArchiveChoice) {
         let before = Set(document.tabs.map(\.id))
         guard document.archiveStale(after: after, now: now()) > 0 else { return }
         for id in before.subtracting(document.tabs.map(\.id)) {

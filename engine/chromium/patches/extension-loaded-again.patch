@@ -1,0 +1,217 @@
+diff --git a/extensions/browser/extension_prefs.cc b/extensions/browser/extension_prefs.cc
+--- a/extensions/browser/extension_prefs.cc
++++ b/extensions/browser/extension_prefs.cc
+@@ -1569,7 +1569,8 @@ void ExtensionPrefs::OnExtensionInstalled(
+ 
+   FinishExtensionInfoPrefs(extension->id(), install_time,
+                            AppDisplayInfo::RequiresSortOrdinal(*extension),
+-                           page_ordinal, extension_dict.get());
++                           page_ordinal, extension_dict.get(),
++                           install_flags & kInstallFlagCraLoadedAgain);
+ }
+ 
+ void ExtensionPrefs::OnExtensionUninstalled(const ExtensionId& extension_id,
+@@ -2448,7 +2449,10 @@ void ExtensionPrefs::PopulateExtensionInfoPrefs(
+ 
+   // Clear the list of enabled static rulesets for the extension since it
+   // shouldn't persist across extension updates.
+-  removed_prefs.Append(kDNREnabledStaticRulesetIDs);
++  // Cra: unless it is only loaded again, as at every launch (GitHub #2402).
++  if (!(install_flags & kInstallFlagCraLoadedAgain)) {
++    removed_prefs.Append(kDNREnabledStaticRulesetIDs);
++  }
+ 
+   if (util::CanWithholdPermissionsFromExtension(*extension)) {
+     // If the withhold permission creation flag is present it takes precedence
+@@ -2546,7 +2550,8 @@ void ExtensionPrefs::FinishExtensionInfoPrefs(
+     const base::Time install_time,
+     bool needs_sort_ordinal,
+     const syncer::StringOrdinal& suggested_page_ordinal,
+-    prefs::DictionaryValueUpdate* extension_dict) {
++    prefs::DictionaryValueUpdate* extension_dict,
++    bool cra_loaded_again) {
+   CHECK(extension_dict);
+   // Reinitializes various preferences with empty dictionaries.
+   if (!extension_dict->HasKey(pref_names::kPrefPreferences)) {
+@@ -2579,11 +2584,16 @@ void ExtensionPrefs::FinishExtensionInfoPrefs(
+   extension_dict->Remove(kDelayedInstallInfo);
+ 
+   // Clear state that may be registered from a previous install.
+-  extension_dict->Remove(EventRouter::kRegisteredLazyEvents);
+-  extension_dict->Remove(EventRouter::kRegisteredServiceWorkerEvents);
+-  extension_dict->Remove(EventRouter::kFilteredEvents);
+-  extension_dict->Remove(EventRouter::kFilteredServiceWorkerEvents);
+-  extension_dict->Remove(kPrefHasStartedServiceWorker);
++  // Cra: loaded again, it keeps what it listens for. Without that nobody got
++  // runtime.onStartup, or anything else before its worker first ran (GitHub
++  // #2402).
++  if (!cra_loaded_again) {
++    extension_dict->Remove(EventRouter::kRegisteredLazyEvents);
++    extension_dict->Remove(EventRouter::kRegisteredServiceWorkerEvents);
++    extension_dict->Remove(EventRouter::kFilteredEvents);
++    extension_dict->Remove(EventRouter::kFilteredServiceWorkerEvents);
++    extension_dict->Remove(kPrefHasStartedServiceWorker);
++  }
+ 
+   // FYI, all code below here races on sudden shutdown because |extension_dict|,
+   // |app_sorting|, |extension_pref_value_map_|, and (potentially) observers
+diff --git a/extensions/browser/extension_prefs.h b/extensions/browser/extension_prefs.h
+--- a/extensions/browser/extension_prefs.h
++++ b/extensions/browser/extension_prefs.h
+@@ -977,7 +977,8 @@ class ExtensionPrefs : public KeyedService {
+       const base::Time install_time,
+       bool needs_sort_ordinal,
+       const syncer::StringOrdinal& suggested_page_ordinal,
+-      prefs::DictionaryValueUpdate* extension_dict);
++      prefs::DictionaryValueUpdate* extension_dict,
++      bool cra_loaded_again = false);
+ 
+   // Returns true if the prefs have any permission withholding setting stored
+   // for a given extension.
+diff --git a/extensions/browser/extension_registrar.cc b/extensions/browser/extension_registrar.cc
+--- a/extensions/browser/extension_registrar.cc	2026-12-22 07:47:00
++++ b/extensions/browser/extension_registrar.cc	2026-12-22 07:47:17
+@@ -31,6 +31,7 @@
+ #include "extensions/browser/extension_system.h"
+ #include "extensions/browser/extension_util.h"
+ #include "extensions/browser/extensions_browser_client.h"
++#include "extensions/browser/install_flag.h"
+ #include "extensions/browser/lazy_context_id.h"
+ #include "extensions/browser/lazy_context_task_queue.h"
+ #include "extensions/browser/management_policy.h"
+@@ -283,6 +284,16 @@
+   delayed_install_manager_->Remove(extension->id());
+ 
+   delegate_->OnAddNewOrUpdatedExtension(extension);
++
++  // Cra: loaded as InstalledLoader loads an installed extension at start-up.
++  // Told that it was installed, it got runtime.onInstalled at every launch, and
++  // its registered user scripts and content scripts, alarms and menus were
++  // cleared (GitHub #2402).
++  if (install_flags & kInstallFlagCraLoadedAgain) {
++    AddExtension(extension);
++    ProcessManager::Get(browser_context_)->CraOnExtensionLoadedAgain(extension);
++    return;
++  }
+ 
+   FinishInstallation(extension);
+ }
+diff --git a/extensions/browser/install_flag.h b/extensions/browser/install_flag.h
+--- a/extensions/browser/install_flag.h	2026-12-22 07:46:59
++++ b/extensions/browser/install_flag.h	2026-12-22 07:47:17
+@@ -32,6 +32,10 @@
+   // not included in the Enhanced Safe Browsing CRX allowlist and the user has
+   // enabled Enhanced Protection.
+   kInstallFlagBypassedSafeBrowsingFriction = 1 << 5,
++
++  // Cra: a --load-extension extension this profile had at its last launch, in
++  // the same version. It is loaded, not installed (UnpackedInstaller).
++  kInstallFlagCraLoadedAgain = 1 << 16,
+ };
+ 
+ }  // namespace extensions
+diff --git a/extensions/browser/process_manager.cc b/extensions/browser/process_manager.cc
+--- a/extensions/browser/process_manager.cc
++++ b/extensions/browser/process_manager.cc
+@@ -382,6 +382,16 @@
+ 
+   CreateStartupBackgroundHosts();
+   startup_background_hosts_created_ = true;
++}
++
++void ProcessManager::CraOnExtensionLoadedAgain(const Extension* extension) {
++  if (!startup_background_hosts_created_ ||
++      !extension_registry_->enabled_extensions().Contains(extension->id())) {
++    return;
++  }
++  for (auto& observer : observer_list_) {
++    observer.OnBackgroundHostStartup(extension);
++  }
+ }
+ 
+ ExtensionHost* ProcessManager::GetBackgroundHostForExtension(
+diff --git a/extensions/browser/process_manager.h b/extensions/browser/process_manager.h
+--- a/extensions/browser/process_manager.h
++++ b/extensions/browser/process_manager.h
+@@ -135,6 +135,12 @@
+   // Creates background hosts if the embedder is ready and they are not already
+   // loaded.
+   void MaybeCreateStartupBackgroundHosts();
++
++  // Cra: `extension` was in this profile at its last launch, and its install
++  // checks ended after CreateStartupBackgroundHosts() told the others that the
++  // browser started. Tells it now (GitHub #2402). Before that call it does
++  // nothing: the extension is told with the others.
++  void CraOnExtensionLoadedAgain(const Extension* extension);
+ 
+   // Gets the ExtensionHost for the background page for an extension, or null if
+   // the extension isn't running or doesn't have a background page.
+diff --git a/extensions/browser/unpacked_installer.cc b/extensions/browser/unpacked_installer.cc
+--- a/extensions/browser/unpacked_installer.cc	2026-12-22 07:47:00
++++ b/extensions/browser/unpacked_installer.cc	2026-12-22 07:47:17
+@@ -4,6 +4,7 @@
+ 
+ #include "extensions/browser/unpacked_installer.h"
+ 
++#include <optional>
+ #include <string>
+ #include <utility>
+ 
+@@ -112,6 +113,38 @@
+ }
+ #endif
+ 
++// Cra: the version a --load-extension extension last loaded with in a profile.
++// Prefs keep no manifest for one, so nothing else says it.
++constexpr char kCraLoadedVersion[] = "cra_loaded_version";
++
++// Cra: whether `extension` was in this profile at the last launch, from the same
++// folder and in the same version (GitHub #2402). Before the version was kept, the
++// folder alone says so. A reload in the same launch finds the extension in the
++// registry and stays an install, as in Chromium.
++bool CraLoadedBefore(content::BrowserContext* context, const Extension& extension) {
++  if (extension.location() != mojom::ManifestLocation::kCommandLine ||
++      ExtensionRegistry::Get(context)->GetInstalledExtension(extension.id())) {
++    return false;
++  }
++#if BUILDFLAG(IS_MAC)
++  // Cra's own ad blocking sets itself up on every load.
++  if (IsBundledCraFilter(extension)) {
++    return false;
++  }
++#endif
++  const ExtensionPrefs* prefs = ExtensionPrefs::Get(context);
++  std::optional<ExtensionPrefs::InstallRecord> record =
++      prefs->GetInstalledExtensionInfo(extension.id());
++  if (!record ||
++      record->extension_location != mojom::ManifestLocation::kCommandLine ||
++      record->extension_path != extension.path()) {
++    return false;
++  }
++  std::string version;
++  return !prefs->ReadPrefAsString(extension.id(), kCraLoadedVersion, &version) ||
++         version == extension.VersionString();
++}
++
+ const char16_t kUnpackedExtensionsBlocklistedError[] =
+     u"Loading of unpacked extensions is disabled by the administrator.";
+ 
+@@ -591,10 +624,17 @@
+   perms_updater.InitializePermissions(extension());
+   perms_updater.GrantActivePermissions(extension());
+ 
++  const int cra_loaded_again = CraLoadedBefore(browser_context_, *extension())
++                                   ? kInstallFlagCraLoadedAgain
++                                   : kInstallFlagNone;
+   ExtensionRegistrar::Get(browser_context_)
+       ->OnExtensionInstalled(extension(), syncer::StringOrdinal(),
+-                             kInstallFlagInstallImmediately,
++                             kInstallFlagInstallImmediately | cra_loaded_again,
+                              std::move(ruleset_install_prefs_));
++  if (extension()->location() == mojom::ManifestLocation::kCommandLine) {
++    prefs->UpdateExtensionPref(extension()->id(), kCraLoadedVersion,
++                               base::Value(extension()->VersionString()));
++  }
+ 
+   // Record metrics here since the registry would contain the extension by now.
+   ExtensionsBrowserClient::Get()

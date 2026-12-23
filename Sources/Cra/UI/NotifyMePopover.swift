@@ -45,8 +45,9 @@ final class NotifyMePopover: NSObject, NSPopoverDelegate {
         v.onResize = { [weak p] size in p?.contentSize = size }
         let host = NSViewController()
         host.view = v
-        host.preferredContentSize = v.frame.size
         p.contentViewController = host
+        // Not preferredContentSize: with one, the error line's room grows the popover but not its content (#2514).
+        p.contentSize = v.frame.size
         popover = p
         content = v
         p.show(relativeTo: rect, of: view, preferredEdge: .minY)
@@ -65,14 +66,14 @@ final class NotifyMePopoverView: NSView, NSTextFieldDelegate {
     private static let inset: CGFloat = 10
 
     private let model: NotifyMeModel
-    private let title = NSTextField(labelWithString: "Notify Me")
+    private let title = NSTextField(labelWithString: L10n.tr("Notify Me"))
     private let page: NSTextField
     private let fieldBox = NSView()
     let field = NSTextField(string: "")
-    private let hint = NSTextField(wrappingLabelWithString: "Leave empty to be told about any change.")
+    private let hint = NSTextField(wrappingLabelWithString: L10n.tr("Leave empty to be told about any change."))
     let frequency: TranslatePopoverButton
     private let error = NSTextField(wrappingLabelWithString: "")
-    private let notificationsNote = NSTextField(wrappingLabelWithString: "Notifications for Cra are turned off in System Settings, so matches will show in Cra only.")
+    private let notificationsNote = NSTextField(wrappingLabelWithString: L10n.tr("Notifications for Cra are turned off in System Settings, so matches will show in Cra only."))
     let primary: TranslatePopoverButton
     let stop: TranslatePopoverButton?
     private(set) var interval: PageWatchInterval
@@ -89,8 +90,8 @@ final class NotifyMePopoverView: NSView, NSTextFieldDelegate {
         interval = model.watch?.interval ?? .daily
         page = NSTextField(labelWithString: model.pageTitle.isEmpty ? model.host : model.pageTitle)
         frequency = TranslatePopoverButton(title: Self.frequencyTitle(interval), prominent: false)
-        primary = TranslatePopoverButton(title: model.watch == nil ? "Notify Me" : "Done", prominent: true)
-        stop = model.watch == nil ? nil : TranslatePopoverButton(title: "Stop Watching", prominent: false)
+        primary = TranslatePopoverButton(title: model.watch == nil ? L10n.tr("Notify Me") : L10n.tr("Done"), prominent: true)
+        stop = model.watch == nil ? nil : TranslatePopoverButton(title: L10n.tr("Stop Watching"), prominent: false)
         super.init(frame: NSRect(origin: .zero, size: NSSize(width: Self.width, height: 160)))
         wantsLayer = true
         fieldBox.wantsLayer = true
@@ -115,14 +116,14 @@ final class NotifyMePopoverView: NSView, NSTextFieldDelegate {
         field.cell?.isScrollable = true
         field.stringValue = model.watch?.lookFor ?? ""
         field.delegate = self
-        field.setAccessibilityLabel("What should Cra look for?")
+        field.setAccessibilityLabel(L10n.tr("What should Cra look for?"))
         field.setAccessibilityIdentifier("notifyMeLookFor")
         fieldBox.addSubview(field)
 
         for v in [title, page, fieldBox, hint, frequency, error, notificationsNote, primary] as [NSView] { addSubview(v) }
         if let stop { addSubview(stop) }
 
-        frequency.setAccessibilityLabel("Frequency")
+        frequency.setAccessibilityLabel(L10n.tr("Frequency"))
         frequency.setAccessibilityValue(interval.title)
         frequency.setAccessibilityIdentifier("notifyMeFrequency")
         frequency.action = { [weak self] in self?.showFrequencies() }
@@ -143,7 +144,7 @@ final class NotifyMePopoverView: NSView, NSTextFieldDelegate {
 
     override var isFlipped: Bool { true }
 
-    private static func frequencyTitle(_ interval: PageWatchInterval) -> String { "Check " + interval.title }
+    private static func frequencyTitle(_ interval: PageWatchInterval) -> String { L10n.tr("Check \(interval.title)") }
 
     // MARK: Looks
 
@@ -162,7 +163,7 @@ final class NotifyMePopoverView: NSView, NSTextFieldDelegate {
         title.textColor = ink.withAlphaComponent(0.88)
         page.textColor = ink.withAlphaComponent(0.55)
         field.textColor = ink.withAlphaComponent(0.88)
-        field.placeholderAttributedString = NSAttributedString(string: "What should Cra look for?", attributes: [
+        field.placeholderAttributedString = NSAttributedString(string: L10n.tr("What should Cra look for?"), attributes: [
             .font: field.font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: ink.withAlphaComponent(0.4)])
         hint.textColor = ink.withAlphaComponent(0.55)
         notificationsNote.textColor = ink.withAlphaComponent(0.55)
@@ -281,7 +282,14 @@ final class NotifyMePopoverView: NSView, NSTextFieldDelegate {
         show(error: nil)
     }
 
-    private func show(error message: String?) {
+    /// For scenarios: how far the title is under the popover window's top and the buttons are over its bottom.
+    var debugLayout: String {
+        guard let window else { return "no window" }
+        let top = title.convert(title.bounds, to: nil).maxY, bottom = primary.convert(primary.bounds, to: nil).minY
+        return "title \(Int(window.frame.height - top)) under the top, button \(Int(bottom)) over the bottom, height \(Int(bounds.height))"
+    }
+
+    func show(error message: String?) {
         error.stringValue = message ?? ""
         error.isHidden = message == nil
         reflow()

@@ -93,6 +93,11 @@ struct MCPDocsSyncTests {
         #expect(Self.responseTimeout(tool: "tab_handoff", arguments: ["action": "wait", "timeoutMs": 120_000]) == 125)
         #expect(Self.responseTimeout(tool: "tab_handoff", arguments: ["action": "wait", "timeoutMs": 1e30]) == 125)
         #expect(Self.responseTimeout(tool: "tab_handoff", arguments: ["action": "wait", "timeoutMs": -1e30]) == 6)
+        #expect(Self.responseTimeout(tool: "browser_repl") == 40)
+        #expect(Self.responseTimeout(tool: "browser_repl", arguments: ["timeoutMs": 1_000]) == 11)
+        #expect(Self.responseTimeout(tool: "browser_repl", arguments: ["timeoutMs": 120_000]) == 130)
+        #expect(Self.responseTimeout(tool: "browser_repl", arguments: ["timeoutMs": 1e30]) == 130)
+        #expect(Self.responseTimeout(tool: "browser_repl", arguments: ["timeoutMs": -1e30]) == 11)
         #expect(Self.responseTimeout(method: "tools/list") == defaultTimeout)
         #expect(Self.responseTimeout(method: "ping") == defaultTimeout)
 
@@ -110,6 +115,8 @@ struct MCPDocsSyncTests {
                 "extended timeout mismatch in docs/mcp.md: \(collapsed)")
         #expect(collapsed.contains("`page_wait` up to \(Int(waitTimeout)) seconds"),
                 "page_wait timeout mismatch in docs/mcp.md: \(collapsed)")
+        #expect(collapsed.contains("`browser_repl` up to `timeoutMs` + 10 s (11–130 s, default 40 s for a 30,000 ms script)"),
+                "browser_repl timeout mismatch in docs/mcp.md: \(collapsed)")
         #expect(collapsed.contains("everything else \(Int(defaultTimeout))"),
                 "default timeout mismatch in docs/mcp.md: \(collapsed)")
 
@@ -152,12 +159,14 @@ struct MCPDocsSyncTests {
         #expect(missingFromTable.isEmpty, "tools missing from docs/mcp.md ## Tools table: \(missingFromTable)")
         #expect(extraInTable.isEmpty, "unknown tools listed in docs/mcp.md ## Tools table: \(extraInTable)")
 
-        // Every tool disabled when scripts/history are off, plus page_network body=true, is documented under its gate.
-        let allDisabled = MCPSettings(allowsScripts: false, allowsHistory: false).disabledTools
-        let scriptDisabled = MCPSettings(allowsScripts: false, allowsHistory: true).disabledTools
-        let historyDisabled = MCPSettings(allowsScripts: true, allowsHistory: false).disabledTools
+        // Every tool disabled when scripts/history/repl are off, plus page_network body=true, is documented under its gate.
+        let allDisabled = MCPSettings(allowsScripts: false, allowsHistory: false, allowsRepl: false).disabledTools
+        let scriptDisabled = MCPSettings(allowsScripts: false, allowsHistory: true, allowsRepl: true).disabledTools
+        let historyDisabled = MCPSettings(allowsScripts: true, allowsHistory: false, allowsRepl: true).disabledTools
+        let replDisabled = MCPSettings(allowsScripts: true, allowsHistory: true, allowsRepl: false).disabledTools
         #expect(!allDisabled.isEmpty)
-        #expect(allDisabled == scriptDisabled.union(historyDisabled))
+        #expect(replDisabled == ["browser_repl"])
+        #expect(allDisabled == scriptDisabled.union(historyDisabled).union(replDisabled))
 
         let accessSection = try #require(Self.markdownSection(named: "Access and limits", in: docs))
         let jsGateParagraph = try #require(
@@ -171,6 +180,9 @@ struct MCPDocsSyncTests {
         }
         #expect(jsGateParagraph.contains("`page_network`") && jsGateParagraph.contains("`body=true`"),
                 "docs/mcp.md JavaScript gate explanation does not mention `page_network` with `body=true`")
+        let collapsedJSGate = Self.collapseWhitespace(jsGateParagraph)
+        #expect(collapsedJSGate.contains("Let agents automate multiple browser actions") && collapsedJSGate.contains("`browser_repl`"),
+                "docs/mcp.md Access and limits is missing the browser_repl gate explanation")
 
         let collapsedDocs = Self.collapseWhitespace(docs)
         for tool in historyDisabled.sorted() {

@@ -189,7 +189,8 @@ struct SFSymbolPickerScopeTests {
     }
 
     @Test func allAndACategoryBrowseTheCatalog() {
-        #expect(catalog.pickerResults(query: "", scope: .all, suggestions: suggestions).count == catalog.symbols.count - 3)
+        #expect(catalog.pickerResults(query: "", scope: .all, suggestions: suggestions).count
+            == catalog.symbols.count - ArcSpaceIcon.ioniconStandIns.count)
         #expect(catalog.pickerResults(query: "sun", scope: .category("weather"), suggestions: suggestions)
             == catalog.search("sun", in: "weather"))
     }

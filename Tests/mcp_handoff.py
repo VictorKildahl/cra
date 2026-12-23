@@ -406,8 +406,7 @@ try:
     eventually(lambda: value(c1.tool("tab_handoff", {"tabId": t2, "action": "status"}))["state"] == "cancelled")
     check("resume fails after user cancel", failure(c1.tool("tab_handoff", {"tabId": t2, "action": "resume"})) is not None)
     check("page_read fails after user cancel", failure(c1.tool("page_read", {"tabId": t2})) is not None)
-    archive_file = profile / "archive.json"
-    archive_text = archive_file.read_text(errors="replace") if archive_file.exists() else ""
+    archive_text = "".join(f.read_text(errors="replace") for f in profile.glob("archive*.json"))
     check("cancelled handoff page not archived to Library", "/cancel-page" not in archive_text)
 
     t3 = value(c1.tool("tab_open", {"url": base_url + "/agent-cancel", "windowless": True, "handoffCapable": True}))["tabId"]

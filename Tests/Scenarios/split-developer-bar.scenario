@@ -1,0 +1,23 @@
+# promise: #2387
+budget rss=1100 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=about:blank
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=two
+expect-log GET /page.html\?n=two
+wait 2
+cra://debug?paneBars=split
+expect-log pane bars split: bar=32 page=32 \| bar=32 page=32$
+
+cra://action/toggleDeveloperMode
+wait 1
+cra://debug?paneBars=mixed
+expect-log pane bars mixed: bar=32 page=32 \| bar=40 page=40$
+cra://action/toggleDeveloperMode
+wait 1
+cra://debug?paneBars=restored
+expect-log pane bars restored: bar=32 page=32 \| bar=32 page=32$

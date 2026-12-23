@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import CraCore
 
@@ -18,5 +19,34 @@ import Testing
         let tall = CommandBarPlacement.top(windowMinY: 0, windowHeight: 1000)
         #expect(small == 468.5)
         #expect(tall == 668.5)
+    }
+
+    /// Arc in giladgd's picture (#2320), a 1204 pt window with a split: over the left pane the bar is on the
+    /// pane's middle, over the right one its right edge is 80 pt inside the window's.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func inASplitTheAddressBarIsOverItsPane() {
+        let window = CGRect(x: 100, y: 50, width: 1204, height: 840)
+        let left = CGRect(x: 328, y: 140, width: 477, height: 741), right = CGRect(x: 815, y: 140, width: 477, height: 741)
+        let overLeft = CommandBarPlacement.topLeft(pane: left, window: window, width: 766, height: 328.5)
+        #expect(overLeft.x + 383 == left.midX)
+        #expect(overLeft.y == left.midY + 168.5)
+        #expect(CommandBarPlacement.topLeft(pane: right, window: window, width: 766, height: 328.5).x + 766 == window.maxX - 80)
+    }
+
+    /// Over a stacked split's panes the bar and its longest list stay inside the window.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func overAStackedPaneTheWholeListStaysInTheWindow() {
+        let window = CGRect(x: 0, y: 0, width: 1200, height: 700)
+        let upper = CGRect(x: 240, y: 355, width: 950, height: 335), lower = CGRect(x: 240, y: 10, width: 950, height: 335)
+        #expect(CommandBarPlacement.topLeft(pane: upper, window: window, width: 766, height: 328.5).y == 620)
+        #expect(CommandBarPlacement.topLeft(pane: lower, window: window, width: 766, height: 328.5).y == 408.5)
+    }
+
+    /// A window with no room for the margins keeps the bar where a single tab's is.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func aSmallWindowKeepsTheBarInItsMiddle() {
+        let window = CGRect(x: 0, y: 0, width: 700, height: 450)
+        let place = CommandBarPlacement.topLeft(pane: CGRect(x: 350, y: 10, width: 340, height: 430), window: window, width: 620, height: 328.5)
+        #expect(place == CGPoint(x: 40, y: 393.5))
     }
 }

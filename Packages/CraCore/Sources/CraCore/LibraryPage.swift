@@ -10,12 +10,12 @@ public enum LibraryPage: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .media: "Media"
-        case .downloads: "Downloads"
-        case .easels: "Easels"
-        case .spaces: "Spaces"
-        case .boosts: "Boosts"
-        case .archive: "Archived Tabs"
+        case .media: L10n.tr("Media")
+        case .downloads: L10n.tr("Downloads")
+        case .easels: L10n.tr("Easels")
+        case .spaces: L10n.tr("Spaces")
+        case .boosts: L10n.tr("Boosts")
+        case .archive: L10n.tr("Archived Tabs")
         }
     }
     public var symbol: String {
@@ -41,11 +41,11 @@ public enum LibraryPage: String, CaseIterable, Sendable {
     }
     public var searchPrompt: String {
         switch self {
-        case .media: "Search Media…"
-        case .downloads: "Search Downloads…"
-        case .easels: "Search Easels…"
-        case .boosts: "Search Boosts…"
-        default: "Search Archive…"
+        case .media: L10n.tr("Search Media…")
+        case .downloads: L10n.tr("Search Downloads…")
+        case .easels: L10n.tr("Search Easels…")
+        case .boosts: L10n.tr("Search Boosts…")
+        default: L10n.tr("Search Archive…")
         }
     }
 

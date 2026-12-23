@@ -1,4 +1,5 @@
 import SwiftUI
+import CraCore
 
 /// Arc Search's "Bring Arc to your home screen" walkthrough, from 60fps.design's "Add Widget"
 /// clip: the widget with Add Widget and Maybe Later, then "Start by holding anywhere on your home
@@ -20,7 +21,7 @@ struct WidgetGuideView: View {
                     Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(.secondary)
                         .frame(width: 30, height: 30).background(Color(white: 0.92), in: Circle())
                 }
-                .accessibilityLabel("Close")
+                .accessibilityLabel(L10n.tr("Close"))
                 .accessibilityIdentifier("widget-guide-close")
             }
             .padding(.horizontal, 20).padding(.top, 14)
@@ -37,14 +38,14 @@ struct WidgetGuideView: View {
             .transition(.opacity)
             Spacer(minLength: 20)
             Button(action: next) {
-                Text(step == 0 ? "Add Widget" : step == 1 ? "Next" : "Done!")
+                Text(step == 0 ? L10n.tr("Add Widget") : step == 1 ? L10n.tr("Next") : L10n.tr("Done!"))
                     .font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
                     .frame(maxWidth: .infinity).frame(height: 52)
                     .background(Self.button, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .accessibilityIdentifier("widget-guide-next")
             .padding(.horizontal, 22)
-            Button("Maybe Later", action: done)
+            Button(L10n.tr("Maybe Later"), action: done)
                 .font(.system(size: 15, weight: .semibold)).foregroundStyle(Self.button)
                 .padding(.top, 14).padding(.bottom, 8)
                 .opacity(step == 0 ? 1 : 0)
@@ -65,9 +66,10 @@ struct WidgetGuideView: View {
         let font = Font.system(size: 28, weight: .bold, design: .rounded)
         Group {
             switch step {
-            case 0: Text("Bring Cra to your home screen")
-            case 1: Text("Start by holding \(Text("anywhere").italic()) on your home screen")
-            default: Text("Tap \(Image(systemName: "hand.point.up.left")) Edit and select \(Text("Add Widget").italic())")
+            case 0: Text(L10n.tr("Bring Cra to your home screen"))
+            case 1: Text(L10n.tr("Start by holding \(L10nSlots.at(0)) on your home screen"), slots: [Text(L10n.tr("anywhere")).italic()])
+            default: Text(L10n.tr("Tap \(L10nSlots.at(0)) Edit and select \(L10nSlots.at(1))"),
+                          slots: [Text(Image(systemName: "hand.point.up.left")), Text(L10n.tr("Add Widget")).italic()])
             }
         }
         .font(font)
@@ -93,7 +95,7 @@ struct WidgetPreviewCard: View {
                 ], startPoint: .topLeading, endPoint: .bottomTrailing)
                 Image("LaunchMark").resizable().scaledToFit().frame(width: side * 0.2).position(x: side * 0.2, y: side * 0.28)
                 HStack {
-                    Text("Search").font(.system(size: side * 0.1)).foregroundStyle(Color(white: 0.62))
+                    Text(L10n.tr("Search")).font(.system(size: side * 0.1)).foregroundStyle(Color(white: 0.62))
                     Spacer(minLength: 0)
                 }
                 .padding(.leading, side * 0.11)
@@ -111,7 +113,7 @@ struct WidgetPreviewCard: View {
             .clipShape(RoundedRectangle(cornerRadius: side * 0.15, style: .continuous))
         }
         .accessibilityElement()
-        .accessibilityLabel("Cra widget")
+        .accessibilityLabel(L10n.tr("Cra widget"))
     }
 }
 

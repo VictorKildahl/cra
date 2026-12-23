@@ -15,6 +15,11 @@ caffeinate -d scripts/perf/rounds.sh build/perf/gate 2 before=/tmp/before/Cra.ap
 python3 scripts/perf/report.py build/perf/gate/*-[0-9]*
 ```
 
+For growth over a long session, `scripts/perf/soak.sh` puts one copy through the same round of ordinary use over and
+over, back to one page each time, and reads its memory there; `scripts/perf/soak.py` prints the slope per round once the
+caches are warm, what a round wrote to disk and what a quiet minute costs. Run the two builds side by side, so they see
+the same Mac, and `PARTS=windows` (or another part) to find which part of a round grows.
+
 - **Interleave, and compare ranges.** The same build moves 10–20 % between runs on a Mac in use
   (Trend Micro, other builds, agents). Runs of the two builds alternate, and a row is different only
   when the min–max ranges separate. One run that disagrees with another is noise, not a finding.
@@ -286,6 +291,36 @@ front as they already did behind (a local monitor, with Cra's own drags, and a g
 check a still pointer directly. The timer catches missed events at 2 Hz while hidden, 4 Hz when out or missing a
 monitor, and 30 Hz only while the pointer waits at the edge (`inFrontEventsBringTheMoves`; #1229's wait still ends
 on its own timer).
+
+### Done 22 Dec 2026: what a long session adds up
+
+- **Writes**: `history.json` and `commandbar.json` changed at every page or tab switch and were written each time. The
+  first change now starts a wait the later ones join (`JSONStore.saveWithin`: 30 s and 10 s), so a crash can lose that
+  much history; quitting writes both. A file whose bytes are what Cra last wrote isn't written again. Sync's history has
+  no indentation, and what only the pages changed (address, title, icon, colour) goes up after 30 s
+  (`SettingsSync.pagesSettleDelay`); what the user did still goes up after 3 s.
+- **The archive**: every tab closed rewrote all of `archive.json`. What is only put in front of it now goes to
+  `archive-recent.json` (`ArchiveRecent`), tied to the checksum of the `archive.json` it belongs to. The big file is
+  written whole when an entry leaves it, past 200 new ones, and at quit, and the small one goes then.
+- **Out of sight, at rest**: the floating sidebar's pointer monitors, the toolbar's poll and an easel's live pictures
+  stop while the window is covered, minimised or on another Space. The recorder pauses while the displays sleep, and
+  sync looks every 5 minutes with nobody at the Mac.
+- **Endless animations** (the agent marks, the playing bars, the recording dot) run at 30 frames a second
+  (`AmbientMotion`), not a 120 Hz display's; the update card's stars rest after half a minute.
+- **What closed things kept**: a closed window's notification and model observers (`ObserverBag`, `observeChanges(for:)`),
+  a closed tab's back and forward list and its file's encoder (`PageHistoryStore.closed`), a removed item's change
+  counter (`ItemTable`), and the Library's, the downloads' and the players' pictures, which had no limit.
+- Sleeping tabs ask Chromium to hand memory back as closed ones do, and critical memory pressure drops spare pages.
+- **Tabs sleep while macOS is critically short of memory** (`AppSettings.tabSleepAtCriticalMemory`, on by default):
+  memory follows the loaded tabs, and none slept while macOS was out of it. The pages out of sight longest go, never one
+  left in the last 5 minutes; Settings ▸ System ▸ Memory can start at the first warning, or never. An agent's tab closes
+  for good, so it goes only at the first.
+
+Tried and left out, no difference: macOS grouping Chromium's timers (`AlignWakeUps` with `TimerSlackMac`; idle CPU and
+wakeups at 1 and 12 tabs, against a control run with a switch that changes nothing) and compressing page strings
+(`CompressParkableStrings`; memory at 20 settled bench tabs, whose page has few strings, so a heavy page could differ).
+Trap: a process that ends during `bench.sh`'s idle stretch takes its whole CPU time out of the total, so the 1-tab idle
+CPU can come out too low; compare the main process there, or wait until the process count stands still.
 
 ### 3. Leave CEF (browser process, ~50 MB at 20 tabs; any Chromium version)
 

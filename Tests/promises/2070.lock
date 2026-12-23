@@ -2,4 +2,4 @@
 #2070  Packages/CraCore/Tests/CraCoreTests/PageHandoverTests.swift::noColourLeavesArcsCanvas  407f8549921a
 #2070  Packages/CraCore/Tests/CraCoreTests/PageHandoverTests.swift::theGapShowsThePageLeft  c0ab76964ea4
 #2070  Tests/BrowserManagerLifecycleTests.swift::crossSiteHandoverCase  f3431a6f75ec
-#2070  Tests/Scenarios/cross-site-link-no-white.scenario  eaa407447110
+#2070  Tests/Scenarios/cross-site-link-no-white.scenario  aab837dbb751

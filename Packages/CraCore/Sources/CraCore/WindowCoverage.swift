@@ -142,21 +142,29 @@ public enum WindowCoverage {
     }
 
     /// How the window went out of sight, which decides what brings its video home. Covered by another app, or off screen
-    /// (another desktop, the Dock): Arc's way, once the window is key again (#117). Off the displays (AeroSpace parked it
-    /// when its workspace was left): also as soon as it is back in sight, key or not, because switching back to that
-    /// workspace can focus another app's window beside Cra's.
+    /// (another desktop, the Dock): Arc's way, once the window is key again (#117). Off screen, also once it is back in
+    /// sight with the keyboard in the video's own window: a click on that window or a resize on the other desktop gave it
+    /// the keyboard, and it kept it on the way back, so the browser window never became key (#2394). Off the displays
+    /// (AeroSpace parked it when its workspace was left): also as soon as it is back in sight, key or not, because
+    /// switching back to that workspace can focus another app's window beside Cra's.
     public enum Leaving: Sendable, Equatable {
-        case covered, offDisplays
+        case covered, offScreen, offDisplays
 
-        public init(_ reading: Reading) { self = reading.offDisplays ? .offDisplays : .covered }
+        public init(_ reading: Reading) { self = !reading.onScreen ? .offScreen : reading.offDisplays ? .offDisplays : .covered }
 
         /// Whether the video comes home with the window not key, by what the window server shows now.
-        public func comesHomeWithoutKey(now: Reading) -> Bool {
-            self == .offDisplays && now.onScreen && !now.offDisplays && !now.covered
+        /// `videoWindowHasKeys`: the video's Picture in Picture window has the keyboard.
+        public func comesHomeWithoutKey(now: Reading, videoWindowHasKeys: Bool = false) -> Bool {
+            guard now.onScreen, !now.offDisplays, !now.covered else { return false }
+            return switch self {
+            case .covered: false
+            case .offScreen: videoWindowHasKeys
+            case .offDisplays: true
+            }
         }
     }
 
-    /// The Dock's process, as `kCGWindowOwnerName` names it (not localized).
+    /// The Dock's process, as `kCGWindowOwnerName` names it (not localized, so never through L10n).
     static let dockOwner = "Dock"
 
     /// Mission Control or App Exposé is up: the Dock lays its own windows over every display, one at layer 18

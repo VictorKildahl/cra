@@ -32,6 +32,22 @@ enum MCPConnection {
         return count > 0 || count < 0 && [EAGAIN, EWOULDBLOCK, EINTR].contains(errno)
     }
 
+    /// Whether the peer can still receive our reply even after closing its write side (`SHUT_WR`).
+    /// Used by `browser_repl` so piped `Cra --mcp` sessions drain cleanly while dead peers cancel promptly.
+    static func peerCanReceive(_ fd: Int32) -> Bool {
+        guard fd >= 0 else { return false }
+        var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+        while true {
+            let rc = Darwin.poll(&pfd, 1, 0)
+            if rc < 0 {
+                if errno == EINTR { continue }
+                return false
+            }
+            if rc == 0 { return true }
+            return (pfd.revents & Int16(POLLHUP | POLLERR | POLLNVAL)) == 0
+        }
+    }
+
     static func write(_ data: Data, to fd: Int32) -> Bool {
         data.withUnsafeBytes { bytes in
             var offset = 0
@@ -508,7 +524,7 @@ enum MCPConnection {
     /// Runs before AppKit/Chromium initialization. The client launches this mode as its MCP server. `start` gives Cra's
     /// socket, or nil to answer the agent's handshake here and reach Cra with `connect` on its first tool call
     /// (MCPOnDemand, #1570): connectUnlessOnDemand and connectOrOpenCra, unless a test gives its own.
-    static func bridge(path: String, start: ((String) throws -> Int32?)? = nil, connect: ((String) throws -> Int32)? = nil) -> Never {
+    static func bridge(path: String, replOnly: Bool = false, start: ((String) throws -> Int32?)? = nil, connect: ((String) throws -> Int32)? = nil) -> Never {
         let start = start ?? connectUnlessOnDemand
         let connect = connect ?? connectOrOpenCra
         // Both directions write to stdout: Cra's answers, and the bridge's own (a message too long to send, the handshake
@@ -561,10 +577,19 @@ enum MCPConnection {
             } else {
                 handshake = MainActor.assumeIsolated { MCPOnDemand(disabledTools: disabledTools(socketPath: path)) }
             }
+            var pendingInitInjection = replOnly
             let reader = Reader()
             reading: while let piece = reader.piece(STDIN_FILENO) {
                 switch piece {
-                case .line(let line):
+                case .line(let rawLine):
+                    let line: Data
+                    if pendingInitInjection {
+                        let rewritten = MCPOnDemand.injectReplOnlyCapability(into: rawLine)
+                        line = rewritten.line
+                        if rewritten.handledInitialize { pendingInitInjection = false }
+                    } else {
+                        line = rawLine
+                    }
                     if let fd = cra {
                         guard write(line + Data([10]), to: fd) else { break reading }
                         continue

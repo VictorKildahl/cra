@@ -10,18 +10,17 @@ import QuartzCore
 /// - it is a navy disc with a light ring and a down arrow, 32 pt at launch, 48 pt at the
 ///   apex, shrinking linearly to 10 pt on arrival; it fades in over the climb, and the
 ///   arrow turns from ↘ to ↓ during the first half of the flight;
-/// - a faint blue glow surrounds it.
+/// - a faint blue glow surrounds it;
+/// - it falls on past the button and out of the window's bottom edge (#1747). Its path is CraCore's DownloadFlightPath.
 @MainActor
 enum DownloadFlight {
-    nonisolated static let gravity: CGFloat = 2630
-    nonisolated static let apexHeight: CGFloat = 90
     private static let maxDiameter: CGFloat = 48
     private static var flights: [NSPanel] = []
 
-    /// Flies the glyph from `from` to `to` (screen points) over `window`; returns the
-    /// flight time.
+    /// Flies the glyph from `from` through `to` (screen points) over `window`. With `landed` it stops on `to` at that
+    /// diameter instead, and returns after how long.
     @discardableResult
-    static func launch(over window: NSWindow, from: NSPoint, to: NSPoint) -> TimeInterval {
+    static func launch(over window: NSWindow, from: NSPoint, to: NSPoint, landed: CGFloat? = nil) -> TimeInterval {
         let frame = window.frame
         let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -36,7 +35,9 @@ enum DownloadFlight {
 
         // Top-left coordinates inside the panel, like Arc's window-sized view.
         func local(_ p: NSPoint) -> CGPoint { CGPoint(x: p.x - frame.minX, y: frame.maxY - p.y) }
-        let path = Trajectory(start: local(from), end: local(to))
+        let path = landed.map { DownloadFlightPath(start: local(from), end: local(to), landed: $0) }
+            ?? DownloadFlightPath(start: local(from), end: local(to))
+        let total = landed == nil ? path.gone(below: frame.height) : path.landing
 
         let icon = CALayer()
         icon.bounds = CGRect(x: 0, y: 0, width: maxDiameter, height: maxDiameter)
@@ -53,16 +54,15 @@ enum DownloadFlight {
         var positions: [NSValue] = [], transforms: [NSValue] = [], opacities: [NSNumber] = [], times: [NSNumber] = []
         for i in 0...samples {
             let p = CGFloat(i) / CGFloat(samples)
-            positions.append(NSValue(point: path.point(at: p * path.duration)))
-            let apexP = path.apexTime / path.duration
-            // Diameter: 32 → 48 at the apex → 10 on arrival.
-            let d = p < apexP ? 32 + 16 * p / apexP : 48 - 38 * (p - apexP) / (1 - apexP)
-            let turn = min(1, p / 0.5)
+            let at = p * total
+            positions.append(NSValue(point: path.point(at: at)))
+            let d = path.diameter(at: at)
+            let turn = min(1, at / path.landing / 0.5)
             let angle = -(1 - turn * turn * (3 - 2 * turn)) * (.pi / 4)  // ↘ (45°) eased to ↓
             var t = CATransform3DMakeScale(d / maxDiameter, d / maxDiameter, 1)
             t = CATransform3DRotate(t, angle, 0, 0, 1)
             transforms.append(NSValue(caTransform3D: t))
-            opacities.append(NSNumber(value: Double(min(1, p / apexP))))
+            opacities.append(NSNumber(value: Double(min(1, at / path.apexTime))))
             times.append(NSNumber(value: Double(p)))
         }
         func track(_ key: String, _ values: [Any]) -> CAKeyframeAnimation {
@@ -74,7 +74,7 @@ enum DownloadFlight {
         }
         let group = CAAnimationGroup()
         group.animations = [track("position", positions), track("transform", transforms), track("opacity", opacities)]
-        group.duration = path.duration
+        group.duration = total
         group.fillMode = .forwards
         group.isRemovedOnCompletion = false
 
@@ -89,43 +89,22 @@ enum DownloadFlight {
         }
         icon.add(group, forKey: "flight")
         CATransaction.commit()
-        return path.duration
-    }
-
-    /// Projectile from `start` to `end` in top-left coordinates: the apex 90 pt above the
-    /// higher of the two, gravity pulling down, horizontal speed constant.
-    struct Trajectory {
-        let start: CGPoint, end: CGPoint
-        let apexTime: CGFloat, duration: CGFloat, vx: CGFloat, vy: CGFloat
-
-        init(start: CGPoint, end: CGPoint) {
-            self.start = start
-            self.end = end
-            let apexY = min(start.y, end.y) - DownloadFlight.apexHeight
-            let g = DownloadFlight.gravity
-            apexTime = sqrt(2 * (start.y - apexY) / g)
-            duration = apexTime + sqrt(2 * (end.y - apexY) / g)
-            vy = -g * apexTime
-            vx = (end.x - start.x) / duration
-        }
-
-        func point(at t: CGFloat) -> CGPoint {
-            CGPoint(x: start.x + vx * t, y: start.y + vy * t + DownloadFlight.gravity * t * t / 2)
-        }
+        return total
     }
 
     /// The glyph at its largest: navy disc, light ring, down arrow.
-    private static let glyph: NSImage = {
-        let d = maxDiameter
-        return NSImage(size: NSSize(width: d, height: d), flipped: false) { rect in
-            let ring: CGFloat = 2.5
+    private static let glyph = disc(maxDiameter, ring: 2.5, arrow: 0.42, weight: .semibold)
+
+    /// The same disc at another size, `arrow` its glyph's part of the diameter.
+    static func disc(_ d: CGFloat, ring: CGFloat, arrow part: CGFloat, weight: NSFont.Weight) -> NSImage {
+        NSImage(size: NSSize(width: d, height: d), flipped: false) { rect in
             let disc = NSBezierPath(ovalIn: rect.insetBy(dx: ring / 2, dy: ring / 2))
             NSColor(red: 4 / 255, green: 7 / 255, blue: 42 / 255, alpha: 1).setFill()
             disc.fill()
             NSColor(red: 239 / 255, green: 239 / 255, blue: 1, alpha: 1).setStroke()
             disc.lineWidth = ring
             disc.stroke()
-            let config = NSImage.SymbolConfiguration(pointSize: d * 0.42, weight: .semibold)
+            let config = NSImage.SymbolConfiguration(pointSize: d * part, weight: weight)
                 .applying(.init(paletteColors: [NSColor(red: 239 / 255, green: 239 / 255, blue: 1, alpha: 1)]))
             if let arrow = NSImage(systemSymbolName: "arrow.down", accessibilityDescription: nil)?.withSymbolConfiguration(config) {
                 let s = arrow.size
@@ -133,5 +112,5 @@ enum DownloadFlight {
             }
             return true
         }
-    }()
+    }
 }

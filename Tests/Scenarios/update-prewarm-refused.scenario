@@ -5,9 +5,16 @@
 # helpers couldn't load Cra Framework and died at launch (crash reports from 0.1.50 to 0.1.67). The main program links
 # the framework weakly, so the warm-up's run exited 0 either way. A whole copy must still come out warm with its files
 # kept; a copy whose framework doesn't load must come out refused, with its files swapped for fresh ones.
+# The helpers run too, from the framework's Helpers folder, each with --version: since the engine moved them there the
+# warm-up ran the main program alone, and the reports kept coming from helpers (1.0.1 framework, 21 Dec). A copy whose
+# renderer helper doesn't start must come out failed, with its files swapped for fresh ones.
 budget rss=900
 cra://debug?prewarmCopy=whole
+expect-log update prewarm: .*cra-prewarm-whole-.* ran ([2-9]|[1-9][0-9]) programs in
 expect-log prewarm whole copy: outcome=warm renewed=false fresh files=false
 cra://debug?prewarmCopy=refused
 expect-log update prewarm: .* refused \(status 3\): Cra Framework did not load
 expect-log prewarm refused copy: outcome=refused renewed=true fresh files=true
+cra://debug?prewarmCopy=helper-failed
+expect-log update prewarm: Cra Helper \(Aperitif Renderer\) failed \(status 1\).*swapped for fresh ones
+expect-log prewarm helper-failed copy: outcome=failed renewed=true fresh files=true

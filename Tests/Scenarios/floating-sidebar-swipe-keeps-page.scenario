@@ -1,0 +1,18 @@
+# promise: #2277
+# A sideways swipe over the floating sidebar switches space and nothing else, as in Arc. Drawn in the browser window
+# (#1927), the sidebar's lists send a sideways gesture on up for the space swipe, and AppKit handed what reached the
+# window's content to the view under it: the page, whose history swipe went back or forward with the space switch.
+# A test can't make the gesture's touches, so cra://debug?floatingSidebarSwipe= hands the window the swipe's first
+# events over the sidebar and counts the ones the page's view gets.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=two'","userGesture":true}
+wait 1.5
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?floatingSidebarSwipe=out
+expect-log floating sidebar swipe out: sent=4 page=0$

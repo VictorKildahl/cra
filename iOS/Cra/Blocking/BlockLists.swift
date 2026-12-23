@@ -201,11 +201,11 @@ enum BlockListError: Error {
 
     var message: String {
         switch self {
-        case .network: return "Couldn’t reach the list. Cra tries again later."
-        case .status(let code): return "The server answered \(code). Cra tries again later."
-        case .unreadable: return "Cra couldn’t read the list."
-        case .tooBig: return "The list is bigger than 64 MB."
-        case .noRules: return "Cra found no rules it can use in this list."
+        case .network: return L10n.tr("Couldn’t reach the list. Cra tries again later.")
+        case .status(let code): return L10n.tr("The server answered \(code). Cra tries again later.")
+        case .unreadable: return L10n.tr("Cra couldn’t read the list.")
+        case .tooBig: return L10n.tr("The list is bigger than 64 MB.")
+        case .noRules: return L10n.tr("Cra found no rules it can use in this list.")
         }
     }
 }

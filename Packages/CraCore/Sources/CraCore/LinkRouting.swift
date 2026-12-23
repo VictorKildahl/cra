@@ -5,11 +5,18 @@ import Foundation
 // app is checked against the routes in order, the first match decides where it opens
 // and anything else goes to the default destination.
 
-/// Arc's LinkSourceTextMatchingStyle (`matches` / `contains`).
-public enum LinkMatchStyle: String, Codable, CaseIterable, Identifiable {
-    case equals, contains
+/// Arc's LinkSourceTextMatchingStyle (`matches` / `contains`), and past Arc `host` (Discussion #2480): every page of one
+/// host, where "Contains" x.com also takes 500px.com and "Is equal to" only its front page.
+public enum LinkMatchStyle: String, CaseIterable, Identifiable {
+    case equals, contains, host
     public var id: String { rawValue }
-    public var label: String { self == .equals ? "Is equal to" : "Contains" }
+    public var label: String {
+        switch self {
+        case .equals: return L10n.tr("Is equal to")
+        case .contains: return L10n.tr("Contains")
+        case .host: return L10n.tr("Host equals")
+        }
+    }
 }
 
 /// Arc's LinkDestination is `space(ProfileDestination)` or `littleArc(ProfileDestination)`
@@ -50,18 +57,51 @@ public struct LinkRoute: Codable, Identifiable, Equatable {
         self.destination = destination
     }
 
+    private enum CodingKeys: String, CodingKey { case id, match, text, destination, host }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        let name = try c.decode(String.self, forKey: .match)
+        guard let saved = LinkMatchStyle(rawValue: name) else {
+            throw DecodingError.dataCorruptedError(forKey: .match, in: c, debugDescription: "no match called \(name)")
+        }
+        match = try c.decodeIfPresent(Bool.self, forKey: .host) == true ? .host : saved
+        text = try c.decode(String.self, forKey: .text)
+        destination = try c.decode(LinkDestination.self, forKey: .destination)
+    }
+
+    /// `host` is saved as `"match": "contains"` with `"host": true` beside it: a match Cra 1.0.3 doesn't know would fail
+    /// there and take every route with it, and this one it reads as "Contains". The other two are saved as before.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode((match == .host ? LinkMatchStyle.contains : match).rawValue, forKey: .match)
+        if match == .host { try c.encode(true, forKey: .host) }
+        try c.encode(text, forKey: .text)
+        try c.encode(destination, forKey: .destination)
+    }
+
     /// Matches like Arc 1.170 (observed by handing it links, see docs/arc-reverse-engineering.md):
     /// both sides lose case, the scheme and a leading `www.`; "Contains" then searches the
     /// rest including query and fragment, while "Is equal to" also drops the query, the
     /// fragment and trailing slashes, so `example.com/a` equals `http://www.example.com/a/?x#y`
     /// but not `example.com/a/b`. An empty route matches nothing.
+    /// "Host equals" (#2480) compares the two hosts alone, without case, port and a leading `www.`; a subdomain is
+    /// another host. The route's text may be a host or a whole address.
     public func matches(_ url: String) -> Bool {
+        if match == .host {
+            let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let want = LinkRedirectRouting.normalizedHost(of: typed.contains("://") ? typed : "https://" + typed)
+            return want != nil && want == LinkRedirectRouting.normalizedHost(of: url)
+        }
         let want = Self.normalized(text.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !want.isEmpty else { return false }
         let have = Self.normalized(url)
         switch match {
         case .contains: return have.contains(want)
         case .equals: return Self.page(have) == Self.page(want)
+        case .host: return false // above
         }
     }
 
@@ -98,6 +138,13 @@ extension AppSettings {
     public func space(forTypedURL url: String) -> UUID? {
         guard case .space(let id)? = linkRoutes.first(where: { $0.matches(url) })?.destination else { return nil }
         return id
+    }
+
+    /// Where Library ▸ Archived Tabs ▸ Restore brings a page back, as in Arc (#2320): the space or the Little Window its
+    /// first matching route names. Nil is where it was closed: no match (the default never applies), or Most Recent Space.
+    public func destination(forRestoredURL url: String) -> LinkDestination? {
+        guard let route = linkRoutes.first(where: { $0.matches(url) })?.destination, route != .mostRecentSpace else { return nil }
+        return route
     }
 }
 

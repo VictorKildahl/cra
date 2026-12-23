@@ -211,7 +211,9 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
             super.sendEvent(event)
             return
         }
-        // A press beside the overlay with the keys takes them first, on a view that asks for none too (#2278).
+        // A press beside the overlay with the keys takes them first, on a view that asks for none too (#2278). That closes
+        // the command bar, so what the press found open is read before: the bar takes it, not the Library (#1136).
+        let barWasOpen = event.type == .leftMouseDown && (windowController as? MainWindowController)?.commandBar.isOpen == true
         inWindowPanels.pressOutside(event)
         // A press the strip takes keeps its drags and its release from the views under it. AppKit sends a release to the
         // view that had the last press AppKit saw: after a click on the window's top edge, its own title bar, which ran a
@@ -255,9 +257,26 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         }
         // A press on the page beside the open Library that leaves it, with its drags and release, before AppKit hands
         // them to the page (Settings ▸ Tabs ▸ "Click beside the Library closes it").
-        if (windowController as? MainWindowController)?.keepsClickBesideLibrary(event) == true { return }
+        if (windowController as? MainWindowController)?.keepsClickBesideLibrary(event, commandBarWasOpen: barWasOpen) == true { return }
         (windowController as? MainWindowController)?.activatePageForContextMenu(event)
-        super.sendEvent(event)
+        super.sendEvent(pressOnLowLight(event) ?? event)
+    }
+
+    /// A press on the part of a traffic light that hangs below AppKit's title bar, moved up to the part AppKit takes
+    /// presses on (TrafficLightLayout.pressHeight, #2507). Only the press: the button follows the pointer from there.
+    private func pressOnLowLight(_ event: NSEvent) -> NSEvent? {
+        guard event.type == .leftMouseDown else { return nil }
+        let shown = nativeSpaceLights.filter { !$0.isHidden && $0.alphaValue > 0 }
+        guard let bar = shown.first?.superview else { return nil }
+        let lights = shown.map { b -> TrafficLightLayout.Light in
+            let f = b.convert(b.bounds, to: nil)
+            return .init(x: f.minX, y: f.minY, width: f.width, height: f.height, alpha: b.alphaValue)
+        }
+        let at = event.locationInWindow
+        guard let y = TrafficLightLayout.pressHeight(x: at.x, y: at.y, lights: lights, barBottom: bar.convert(bar.bounds, to: nil).minY) else { return nil }
+        return NSEvent.mouseEvent(with: event.type, location: NSPoint(x: at.x, y: y), modifierFlags: event.modifierFlags,
+                                  timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil,
+                                  eventNumber: event.eventNumber, clickCount: event.clickCount, pressure: event.pressure)
     }
 
     /// Whether a left press belongs to the strip above the card (with the 4 pt of the toolbar card it reaches into).
@@ -453,7 +472,7 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         }
         // Same timing as the sidebar's slide (ShellView.animateSidebar).
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.085
+            ctx.duration = SidebarMotion.duration
             for b in buttons { b.animator().alphaValue = hide ? 0 : 1 }
         } completionHandler: { [weak self] in
             guard let self, self.appliedTrafficLightsHidden == hide else { return }
@@ -545,13 +564,19 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         let offset = parked || fullScreen ? 0
             : Double(library?.offset ?? ((shell?.trafficLightsOffset ?? 0) + (shell?.trafficLightsSlideShift ?? 0)))
         let shift = fullScreen || parked || library != nil ? .zero : (floatingLightsShift ?? .zero)
+        // The Library rail aligns with its search field. During a swipe the outgoing Space
+        // row keeps its own position until the Library takes over the native buttons.
+        let inLibrary = !fullScreen && !parked && (library.map { !$0.showsSpaceRow }
+            ?? ((windowController as? MainWindowController)?.sidebarUI.libraryPage != nil))
+        let leading = inLibrary ? 16 : TrafficLightLayout.leading
+        let center = inLibrary ? LibraryMetrics.searchCenterY : CraMetrics.titleRowCenter
         var moved = false
-        let xs = TrafficLightLayout.originsX(system: buttons.map { Double($0.frame.minX) }, leading: TrafficLightLayout.leading + offset)
+        let xs = TrafficLightLayout.originsX(system: buttons.map { Double($0.frame.minX) }, leading: leading + offset)
         for (b, x) in zip(buttons, xs) {
             guard let sv = b.superview else { continue }
             if fullScreen, trafficLightsParked || b.frame.minX > -Self.parkedShift / 2 { continue }
             let x = CGFloat(x) + shift.width - (parked ? Self.parkedShift : 0)
-            let y = sv.bounds.height - CraMetrics.titleRowCenter - b.frame.height / 2 - shift.height
+            let y = sv.bounds.height - center - b.frame.height / 2 - shift.height
             let target = NSPoint(x: x, y: y)
             if abs(b.frame.origin.x - target.x) > 0.5 || abs(b.frame.origin.y - target.y) > 0.5 {
                 b.setFrameOrigin(target)

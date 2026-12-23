@@ -1,0 +1,32 @@
+# promise: crash-site-settings-incognito
+# All Site Settings for a page in an incognito window quit Cra: it opened Chromium's settings in a Peek, which over an
+# incognito window is incognito too, and Chromium has no settings there (its sign-in service is missing off the record).
+# They open in the normal window now, as Chrome's do and as Cra's other settings pages do from an incognito tab (#412),
+# and the incognito window keeps its page. Over a normal tab they still open in a Peek (site-controls-settings-peek).
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=normal
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+# cra://open always picks a normal window: the address goes into the new incognito window's command bar.
+cra://action/newIncognitoWindow
+wait 3
+cra://commandbar?query=${PAGE}%3Fn%3Dprivate
+wait 1
+cra://debug?commandBarReturn=private
+expect-log command bar return private: pressed
+expect-log loaded \(incognito\) \(HTTP 200\)
+wait 1
+
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsPress=More:All%20Site%20Settings
+expect-log site controls more menu picked All Site Settings
+expect-log loaded settings \(HTTP 200\)
+cra://debug?peeks=menu
+expect-log Cra peeks menu: none$
+cra://debug?browserWindows=menu
+expect-log Cra browser windows menu: kind=normal .*open=chrome://settings/content/siteDetails\?site=http%3A%2F%2F127%2E0%2E0%2E1 .*active=1
+expect-log Cra browser windows menu: kind=incognito .*open=\S+\?n=private .*active=0

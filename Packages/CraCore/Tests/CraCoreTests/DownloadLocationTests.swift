@@ -142,6 +142,19 @@ struct DownloadLocationTests {
         #expect(DownloadFileName.unique(relative: "Pins/01.jpg", in: downloads) { taken.contains($0) }.path == "/Users/me/Downloads/Pins/01 (1).jpg")
     }
 
+    /// GitHub #2321: Save Image As… saved the image straight to Downloads. A download the page's menu asks a place for
+    /// (Save Image As…, Save Link As…, Save Video As…, an extension's saveAs: true) opens the save panel, as in Chrome
+    /// and Arc, whatever the profile's Download location says; any other download asks only when the profile does.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2321"))
+    func saveAsAsksEvenWhenTheProfileDoesNot() {
+        let folder = DownloadLocation(folder: "/Users/me/Desktop")
+        #expect(folder.asksWhereToSave(saveAs: true))
+        #expect(!folder.asksWhereToSave(saveAs: false))
+        let asking = DownloadLocation(askWhereToSave: true)
+        #expect(asking.asksWhereToSave(saveAs: true))
+        #expect(asking.asksWhereToSave(saveAs: false))
+    }
+
     @Test func takenNamesGetANumber() {
         let taken: Set = ["/Users/me/Downloads/a.zip", "/Users/me/Downloads/a (1).zip", "/Users/me/Downloads/README"]
         #expect(DownloadFileName.unique("a.zip", in: downloads) { taken.contains($0) }.lastPathComponent == "a (2).zip")

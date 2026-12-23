@@ -1,4 +1,5 @@
 import CraCore
+import Foundation
 import Testing
 
 struct TypedURLTests {
@@ -39,6 +40,22 @@ struct TypedURLTests {
             #expect(!TypedURL.looksLikeURL(input))
         }
         #expect(TypedURL.fromInput("mailto:a@b.c") == "mailto:a@b.c")
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2284"))
+    func aQueryRightAfterTheHostIsAnAddress() {
+        for input in ["jealous.dev?some=query", "example.com?q=1", "www.example.co.uk?a=b&c=d"] {
+            #expect(TypedURL.looksLikeURL(input))
+            #expect(TypedURL.looksLikeURL(input, filePaths: false))
+        }
+        #expect(TypedURL.fromInput("jealous.dev?some=query") == "https://jealous.dev?some=query")
+        #expect(TypedURL.navigation(typed: "jealous.dev?some=query", rowURL: nil, rowIsForTyped: false) == "https://jealous.dev?some=query")
+        #expect(TypedURL.pinnedDestination("jealous.dev?some=query") == "https://jealous.dev?some=query")
+        #expect(MobileSuggestions.destination(forTyped: "jealous.dev?some=query", engine: .google) == "https://jealous.dev?some=query")
+        // Still searches: a number for a TLD before the query, and words after it.
+        for input in ["3.14?x", "chapter-2.16?x", "example.com?q=1 x"] {
+            #expect(!TypedURL.looksLikeURL(input))
+        }
     }
 
     /// Chromium's omnibox opens a host with a known TLD whatever follows it, and keeps one trailing dot
@@ -142,6 +159,52 @@ struct TypedURLTests {
     ])
     func aTopLevelDomainHasALetter(input: String, isAddress: Bool) {
         #expect(TypedURL.looksLikeURL(input) == isAddress)
+    }
+
+    /// "go/docs" opens a company's short link once "go" was entered as an address, over HTTP, as in Chromium's omnibox;
+    /// Cra searched for it every time (YashashGaurav, GoLinks). Before that, and for "and/or" always, it is a search.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2344"))
+    func aOneWordHostTypedBeforeIsAnAddress() {
+        for input in ["go/docs", "GO/docs", "go/docs/a?q=1#b", "go/no-go"] {
+            #expect(TypedURL.looksLikeURL(input, typedHosts: ["go"]), "\(input)")
+            #expect(!TypedURL.looksLikeURL(input), "\(input): never typed")
+        }
+        for input in ["and/or", "24/7", "km/h", "go", "go/docs and more", "gone/docs"] {
+            #expect(!TypedURL.looksLikeURL(input, typedHosts: ["go"]), "\(input)")
+        }
+        #expect(TypedURL.fromInput("go/docs") == "http://go/docs")
+        #expect(TypedURL.navigation(typed: "go/docs", rowURL: nil, rowIsForTyped: false, typedHosts: ["go"]) == "http://go/docs")
+        #expect(TypedURL.navigation(typed: "go/docs", rowURL: nil, rowIsForTyped: false) == nil)
+        #expect(SidebarAddressEdit.commit(typed: "go/docs", currentURL: "", pinned: false, typedHosts: ["go"]) { "search:" + $0 } == .load("http://go/docs"))
+        #expect(SidebarAddressEdit.commit(typed: "go/docs", currentURL: "", pinned: false) { "search:" + $0 } == .load("search:go/docs"))
+    }
+
+    /// A slash at the end makes one word an address the first time too, as in Chromium's omnibox.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2344"))
+    func aOneWordHostWithASlashAtTheEndIsAnAddress() {
+        for input in ["go/", "go/docs/", "intranet/"] {
+            #expect(TypedURL.looksLikeURL(input), "\(input)")
+            #expect(TypedURL.fromInput(input) == "http://" + input)
+        }
+        for input in ["24/7/", "and/or", "go /"] { #expect(!TypedURL.looksLikeURL(input), "\(input)") }
+        #expect(TypedURL.fromInput("localhost/path") == "http://localhost/path")
+    }
+
+    /// Only hosts of one word, entered as an address (not just visited), in the bar's profile.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2344"))
+    func typedHostsComeFromTheProfilesTypedHistory() {
+        let work = UUID()
+        func entry(_ url: String, typed: Int?, profile: UUID?) -> HistoryEntry {
+            var e = HistoryEntry(url: url, title: "", lastVisit: .now, visitCount: 1)
+            e.typedCount = typed
+            e.visited(in: profile)
+            return e
+        }
+        let history = [entry("http://go/docs", typed: 1, profile: work), entry("http://Wiki/", typed: 2, profile: nil),
+                       entry("http://seen/a", typed: nil, profile: work), entry("https://example.com/a", typed: 3, profile: work),
+                       entry("http://[::1]/a", typed: 1, profile: work)]
+        #expect(TypedURL.typedHosts(in: history, on: work) == ["go"])
+        #expect(TypedURL.typedHosts(in: history, on: nil) == ["wiki"])
     }
 
     @Test func searchesAreNotAddresses() {

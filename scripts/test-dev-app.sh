@@ -14,10 +14,11 @@ trap 'rm -rf "$T"' EXIT
 PB=/usr/libexec/PlistBuddy
 
 mkdir -p "$T/scripts" "$T/resources" "$T/bin"
-cp scripts/dev.sh scripts/helper-entitlements.sh "$T/scripts/"
-for f in Info.plist DockTile-Info.plist Cra.entitlements CraHelperJIT.entitlements CraHelperPlugin.entitlements; do
+cp scripts/dev.sh scripts/helper-entitlements.sh scripts/pinch-helper.sh "$T/scripts/"
+for f in Info.plist DockTile-Info.plist PinchHelper-Info.plist Cra.entitlements CraHelperJIT.entitlements CraHelperPlugin.entitlements; do
   cp "resources/$f" "$T/resources/$f"
 done
+mkdir -p "$T/resources/l10n/ru.lproj" && echo '"Close Tab" = "Закрыть вкладку";' > "$T/resources/l10n/ru.lproj/Localizable.strings"
 echo 'int main(void) { return 0; }' > "$T/main.c"
 echo 'int cra_test(void) { return 0; }' > "$T/lib.c"
 exe() { mkdir -p "$(dirname "$1")"; cc "$T/main.c" -o "$1"; }
@@ -40,7 +41,7 @@ versioned() {  # versioned <framework dir> <version> <name>
   ln -s Versions/Current/Resources "$fw/Resources"
 }
 
-marked "$T/bin/Cra" built-cra-main; exe "$T/bin/CraPluginHost"; dylib "$T/bin/libCraDockTile.dylib"
+marked "$T/bin/Cra" built-cra-main; exe "$T/bin/CraPluginHost"; exe "$T/bin/CraPinchHelper"; dylib "$T/bin/libCraDockTile.dylib"
 
 SP="$T/vendor/sparkle/Sparkle.framework"
 versioned "$SP" B Sparkle
@@ -74,6 +75,7 @@ $PB -c 'Print :CFBundleURLTypes' "$APP/Contents/Info.plist" >/dev/null 2>&1 && f
 $PB -c 'Print :SUFeedURL' "$APP/Contents/Info.plist" >/dev/null 2>&1 && fail "CraDev has an update feed"
 carries "$APP/Contents/MacOS/CraDev" built-cra-main || fail "MacOS/CraDev isn't the built Cra"
 [ -f "$APP/Contents/MacOS/CraPluginHost" ] || fail "no CraPluginHost"
+[ -x "$APP/Contents/Helpers/CraPinchHelper.app/Contents/MacOS/CraPinchHelper" ] || fail "no CraPinchHelper"
 [ -f "$APP/Contents/PlugIns/CraDockTile.docktileplugin/Contents/MacOS/CraDockTile" ] || fail "no Dock tile plug-in"
 [ -f "$APP/Contents/Frameworks/Cra Framework.framework/Cra Framework" ] || fail "no engine framework"
 ls "$APP/Contents/Frameworks" | grep -q 'Helper' && fail "the engine build made helper apps of its own: $(ls "$APP/Contents/Frameworks")"
@@ -82,6 +84,8 @@ AH="$APP/Contents/Frameworks/Cra Framework.framework/Versions/Current/Helpers/Cr
 $PB -c 'Print :CFBundleIconName' "$AH/Contents/Info.plist" >/dev/null 2>&1 && fail "the engine's helper still names a catalog icon"
 codesign --verify --deep --strict "$APP" 2>&1 || fail "the bundle's signature doesn't verify"
 cmp -s "$ENG/.cra-source" "$APP/Contents/Resources/engine-source" || fail "the bundle doesn't record its engine"
+cmp -s "$T/resources/l10n/ru.lproj/Localizable.strings" "$APP/Contents/Resources/l10n/ru.lproj/Localizable.strings" ||
+  fail "CraDev has no translations (resources/l10n, Discussion #240)"
 
 # Again with nothing changed: the bundle stays; with another engine it is made again.
 out="$(dev)" || fail "the second build failed: $out"

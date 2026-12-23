@@ -1,0 +1,51 @@
+# promise: #2350
+# Opening an extension's side panel gives its page keyboard focus so an auto-focused field can be typed into
+# immediately, its own ⌘ shortcut works while the panel has focus, and closing or hiding the panel returns focus
+# to the page. Opening while another surface (such as the command bar) owns the keyboard does not steal focus.
+budget rss=900 stalls50=20
+cra://debug?installExtension=${FIXTURES}/SidePanelFocusExtension
+relaunch
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=panel-focus
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?key=Y,16,1179648&page=1&source=keyboard
+expect-log side panel shows [a-p]{32} in Default
+until-log cra://debug?sidePanelFocus=opened side panel focus opened: side-panel$
+cra://debug?key=h,4,0&page=1&target=focused&source=keyboard
+cra://debug?key=i,34,0&page=1&target=focused&source=keyboard
+until-log cra://debug?sidePanelJS=panelState() side panel evaluates panelState\(\) to \{"active":"prompt","value":"hi"\}$
+# The extension's own shortcut still works while the side panel has focus, toggling it closed and returning focus.
+cra://debug?key=Y,16,1179648&page=1&target=focused&source=keyboard
+expect-log side panel hides [a-p]{32}$
+until-log cra://debug?sidePanelFocus=closed side panel focus closed: page$
+# Opening again and closing via the panel's close button also returns keyboard focus to the page.
+cra://debug?key=Y,16,1179648&page=1&source=keyboard
+until-log cra://debug?sidePanelFocus=reopened side panel focus reopened: side-panel$
+cra://debug?sidePanel=close
+until-log cra://debug?sidePanelFocus=closed-button side panel focus closed-button: page$
+# window.close() from inside a focused panel returns keyboard focus to the page.
+cra://debug?key=Y,16,1179648&page=1&source=keyboard
+until-log cra://debug?sidePanelFocus=self-open side panel focus self-open: side-panel$
+cra://debug?sidePanelJS=window.close()
+until-log cra://debug?sidePanelFocus=self-closed side panel focus self-closed: page$
+# Shrinking the window hides the panel and returns focus to the page; widening again does not steal focus back.
+cra://debug?key=Y,16,1179648&page=1&source=keyboard
+until-log cra://debug?sidePanelFocus=before-narrow side panel focus before-narrow: side-panel$
+cra://debug?windowSize=700x800
+until-log cra://debug?sidePanelFocus=narrow side panel focus narrow: page$
+cra://debug?windowSize=1200x800
+until-log cra://debug?sidePanelLook=widened side panel look widened: .*panel=
+cra://debug?sidePanelFocus=widened
+expect-log side panel focus widened: page$
+cra://debug?sidePanel=close
+wait 1
+# Opening the side panel while the command bar has focus does not steal the keyboard from it.
+cra://action/editURL
+wait 1
+cra://debug?key=U,32,1179648&source=keyboard
+expect-log extension command [a-p]{8} open-panel: sent
+until-log cra://debug?sidePanelJS=panelState() side panel evaluates panelState\(\) to \{"active":"prompt","value":""\}$
+cra://debug?sidePanelFocus=command-bar
+expect-log side panel focus command-bar: other$
+reject-log fault:

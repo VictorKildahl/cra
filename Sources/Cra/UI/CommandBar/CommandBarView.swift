@@ -160,7 +160,7 @@ final class CommandBarView: NSView {
         info.contentTintColor = .secondaryLabelColor
         info.onPress = { [weak controller] in controller?.showNotice() }
         closeTile.image = SidebarSymbols.image("xmark", size: 11, weight: .semibold)
-        closeTile.label = "Close"
+        closeTile.label = L10n.tr("Close")
         closeTile.wantsLayer = true
         closeTile.layer?.cornerRadius = LittleCard.closeRadius
         closeTile.layer?.cornerCurve = .continuous
@@ -181,13 +181,13 @@ final class CommandBarView: NSView {
         keycap.wantsLayer = true
         keycap.layer?.cornerRadius = CommandBarScopeHint.keycapCornerRadius
         keycap.layer?.cornerCurve = .continuous
-        keycapLabel.stringValue = "Tab"
+        keycapLabel.stringValue = CommandBarScopeHint.tabKey
         keycap.addSubview(keycapLabel)
         orLabel.stringValue = CommandBarScopeHint.connector
         spaceKeycap.wantsLayer = true
         spaceKeycap.layer?.cornerRadius = CommandBarScopeHint.keycapCornerRadius
         spaceKeycap.layer?.cornerCurve = .continuous
-        spaceKeycapLabel.stringValue = "Space"
+        spaceKeycapLabel.stringValue = CommandBarScopeHint.spaceKey
         spaceKeycap.addSubview(spaceKeycapLabel)
         list.wantsLayer = true
         list.layer?.masksToBounds = true
@@ -234,7 +234,7 @@ final class CommandBarView: NSView {
     }
     /// Liquid Glass command bar (#2011): "glass=1 material=hidden" while the glass is in the material's place.
     var debugGlass: String {
-        "glass=\(glass.background?.superview === self ? 1 : 0) material=\(material.isHidden ? "hidden" : "shown")"
+        "glass=\(glass.background?.superview === self ? 1 : 0) style=\(glass.styleReadout) material=\(material.isHidden ? "hidden" : "shown")"
     }
     /// cra://debug?overlayGround (#2286), its command= part: "within" while the material blurs the page under the bar, "behind" while it
     /// blurs what is behind the bar's window.
@@ -315,6 +315,9 @@ final class CommandBarView: NSView {
         sync()
     }
 
+    /// The panel is on screen: its field takes the keys now (CommandTextField.takeKeys).
+    func takeKeys() { text.takeKeys() }
+
     private func scheduleSync() {
         observation.schedule { [weak self] in self?.sync() }
     }
@@ -347,7 +350,8 @@ final class CommandBarView: NSView {
         let panel = glassy ? CommandBarTones.glassPanel(dark: dark) : CommandBarTones.panel(dark: dark)
         tint.layer?.backgroundColor = Self.ink(panel.rgb, panel.alpha).cgColor
         if glassy {
-            glass.show(in: self, opacity: 1, dark: dark, cornerRadius: compact ? CGFloat(SidebarAddressPanel.cornerRadius) : 12)
+            glass.show(in: self, opacity: 1, dark: dark, cornerRadius: compact ? CGFloat(SidebarAddressPanel.cornerRadius) : 12,
+                       regular: CommandBarTones.glass == .regular)
             glass.fit(to: bounds)
         } else {
             glass.remove()
@@ -523,6 +527,7 @@ final class CommandBarView: NSView {
                 space = s.spaceID.flatMap(c.store.space)
             default: space = nil
             }
+            r.onGlass = glassy
             r.show(s, icon: icon, selected: i == c.selectedIndex, highlight: highlight,
                    space: space,
                    dark: dark, compact: compact, deletable: c.canDelete(row: i))
@@ -614,7 +619,11 @@ final class CommandBarView: NSView {
             let th = ceil(text.field.intrinsicContentSize.height)
             text.field.frame = NSRect(x: x - 1.5, y: mid - th / 2, width: max(0, right - x), height: th)
         } else {
-            text.field.frame = NSRect(x: x - 1.5, y: (fh - 30) / 2 + 3, width: max(0, right - x), height: 30)
+            // Centre the capitals of both the placeholder and typed text on the glyph and scope badge.
+            let field = text.field
+            let y = CommandBarType.fieldTop(mid: mid, baseline: field.firstBaselineOffsetFromTop,
+                                            capHeight: field.font?.capHeight ?? 0, scale: window?.backingScaleFactor ?? 2)
+            field.frame = NSRect(x: x - 1.5, y: y, width: max(0, right - x), height: 30)
         }
         if let card {
             // A hairline: one pixel.
@@ -951,11 +960,15 @@ final class CommandBarRowView: NSView {
     private let arrow = NSImageView()
     /// Arc's Delete Suggestion (#779): a 24 pt ✕ tile where the arrow goes, on the row the pointer is on.
     private let deleteTile = CommandBarDeleteTile()
-    /// A space's row: the space in a pill after "Focus on", its icon then its name (CommandBarSpaceRow).
+    /// A space's row: the space in a pill after "Focus on", its icon then its name (CommandBarSpaceRow), and the words a
+    /// language has after the space.
     private let pill = NSView()
     private let spaceIcon = NSImageView()
     private let pillName = NSTextField.sidebarLabel(size: 14, weight: .semibold)
-    private var shown: (Suggestion, NSImage?, Bool, NSColor, Space?, Bool, Bool, Bool)?
+    private let pillTail = NSTextField.sidebarLabel(size: 14, weight: .semibold)
+    /// The bar wears Liquid Glass: the quieter words are a step stronger (CommandBarTones.secondaryText, #2433).
+    var onGlass = false
+    private var shown: (Suggestion, NSImage?, Bool, NSColor, Space?, Bool, Bool, Bool, Bool)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -985,7 +998,7 @@ final class CommandBarRowView: NSView {
         pill.layer?.cornerRadius = CommandBarSpaceRow.pillCorner
         pill.layer?.cornerCurve = .continuous
         pillName.lineBreakMode = .byTruncatingTail
-        for v in [iconBox, icon, emoji, label, trailing, arrowBox, arrow, deleteTile, pill, spaceIcon, pillName] as [NSView] { addSubview(v) }
+        for v in [iconBox, icon, emoji, label, trailing, arrowBox, arrow, deleteTile, pill, spaceIcon, pillName, pillTail] as [NSView] { addSubview(v) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -1003,7 +1016,8 @@ final class CommandBarRowView: NSView {
         if spaceIcon.isHidden { glyph = "" }
         else if case .emoji(let emoji) = shown?.4?.icon { glyph = emoji }
         else { glyph = "[icon]" }
-        return "lead=\(label.stringValue) tile=\(tile) pill=\(glyph) \(pillName.stringValue) gap=\(pill.frame.minX - titleEnd) height=\(pill.frame.height)"
+        let tail = pillTail.stringValue.isEmpty ? "" : " tail=\(pillTail.stringValue)"
+        return "lead=\(label.stringValue) tile=\(tile) pill=\(glyph) \(pillName.stringValue) gap=\(pill.frame.minX - titleEnd) height=\(pill.frame.height)\(tail)"
     }
 
     /// cra://debug?commandBarType (#1759): the title's and the trailing words' type, and the tile's arrow.
@@ -1024,13 +1038,14 @@ final class CommandBarRowView: NSView {
     func show(_ s: Suggestion, icon image: NSImage?, selected: Bool, highlight: NSColor, space: Space?, dark: Bool, compact: Bool = false,
               deletable: Bool = false) {
         if let o = shown, o.0 == s, o.1 === image, o.2 == selected, o.3 == highlight, o.4 == space, o.5 == dark, o.6 == compact,
-           o.7 == deletable { return }
-        shown = (s, image, selected, highlight, space, dark, compact, deletable)
+           o.7 == deletable, o.8 == onGlass { return }
+        shown = (s, image, selected, highlight, space, dark, compact, deletable, onGlass)
         layer?.backgroundColor = (selected ? highlight : .clear).cgColor
         // Selection changes all foregrounds too, including when reusable rows keep their content.
         // Arc 1.172.1 live (dark): titles (214,214,214), "Switch to Tab" and URLs (117,117,117), white when selected.
         let ink: NSColor = selected ? .white : (dark ? NSColor(white: 0.84, alpha: 1) : NSColor.black.withAlphaComponent(0.85))
-        let secondaryInk = selected ? NSColor.white.withAlphaComponent(0.85) : (dark ? NSColor(white: 0.46, alpha: 1) : NSColor.black.withAlphaComponent(0.40))
+        let secondary = CommandBarTones.secondaryText(dark: dark, glass: onGlass)
+        let secondaryInk = selected ? NSColor.white.withAlphaComponent(0.85) : CommandBarView.ink(secondary.rgb, secondary.alpha)
         if let image {
             icon.isHidden = false
             emoji.isHidden = true
@@ -1077,8 +1092,11 @@ final class CommandBarRowView: NSView {
             pillName.font = .systemFont(ofSize: size, weight: weight)
             pillName.textColor = ink
             pillName.stringValue = spaceName
+            pillTail.font = pillName.font
+            pillTail.textColor = ink
+            pillTail.stringValue = CommandBarSpaceRow.words.tail
         }
-        let t = NSMutableAttributedString(string: spaceName == nil ? s.title : CommandBarSpaceRow.lead,
+        let t = NSMutableAttributedString(string: spaceName == nil ? s.title : CommandBarSpaceRow.words.lead,
                                           attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: ink])
         let detail = compact ? "" : Self.detail(s)
         t.append(NSAttributedString(string: detail, attributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: secondaryInk]))
@@ -1108,7 +1126,7 @@ final class CommandBarRowView: NSView {
         let isTab = s.tabID != nil
         // "Switch to Tab" was 14 pt semibold, a tab's space too; Arc's is 13 pt medium as a command's shortcut (#1759).
         trailing.font = .systemFont(ofSize: CommandBarType.trailingSize, weight: NSFont.Weight(CommandBarType.trailingWeight))
-        trailing.stringValue = isTab ? space?.title ?? "Switch to Tab" : spaceName == nil ? s.trailing ?? "" : ""
+        trailing.stringValue = isTab ? space?.title ?? L10n.tr("Switch to Tab") : spaceName == nil ? s.trailing ?? "" : ""
         // Arc's "Ask ChatGPT" row has the arrow tile too (#828).
         let arrowed = isTab || s.id == "askChatGPT"
         arrowBox.isHidden = !arrowed
@@ -1194,16 +1212,22 @@ final class CommandBarRowView: NSView {
             // Drawn widths, as the trailing label is measured; the labels' own height.
             let iconSize = spaceIcon.image?.size ?? .zero
             let nameSize = CGSize(width: ceil(pillName.attributedStringValue.size().width), height: pillName.intrinsicContentSize.height)
-            frames = CommandBarSpaceRow.frames(titleEnd: x + lead, iconSize: iconSize, nameSize: nameSize, height: h, maxX: right - 8)
+            let tailSize = CGSize(width: pillTail.stringValue.isEmpty ? 0 : ceil(pillTail.attributedStringValue.size().width),
+                                  height: pillTail.intrinsicContentSize.height)
+            frames = CommandBarSpaceRow.frames(titleEnd: x + lead, iconSize: iconSize, nameSize: nameSize, height: h, maxX: right - 8,
+                                               leads: !label.stringValue.isEmpty, tailWidth: tailSize.width)
             if let f = frames {
                 label.frame.size.width = lead + 2 * SidebarText.inset
                 pill.frame = f.pill
                 spaceIcon.frame = f.icon
                 pillName.frame = f.name.insetBy(dx: -SidebarText.inset, dy: 0)
+                pillTail.frame = NSRect(x: f.tailX, y: (h - tailSize.height) / 2, width: tailSize.width, height: tailSize.height)
+                    .insetBy(dx: -SidebarText.inset, dy: 0)
             }
         }
         spaceIcon.isHidden = spaceIcon.image == nil || (shown?.0.pillName != nil && frames == nil)
         for v in [pill, pillName] as [NSView] { v.isHidden = frames == nil }
+        pillTail.isHidden = frames == nil || pillTail.stringValue.isEmpty
     }
 
     override func updateTrackingAreas() {
@@ -1283,14 +1307,14 @@ final class CommandBarDeleteTile: NSImageView {
         if bounds.contains(convert(event.locationInWindow, from: nil)) { onPress() }
     }
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
-    override func accessibilityLabel() -> String? { "Delete Suggestion" }
+    override func accessibilityLabel() -> String? { L10n.tr("Delete Suggestion") }
     override func accessibilityPerformPress() -> Bool { onPress(); return true }
 }
 
 /// The info badge: a click (or an accessibility press) runs `onPress`, as the bar's rows do.
 final class CommandBarBadge: NSImageView {
     var onPress: () -> Void = {}
-    var label = "About search suggestions"
+    var label = L10n.tr("About search suggestions")
 
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
@@ -1317,8 +1341,8 @@ final class SearchSuggestionsBannerView: NSView {
     private let title = NSTextField.sidebarLabel(size: 13, weight: .bold)
     private let subtitle = NSTextField.sidebarLabel(size: 12, weight: .regular)
     private let link = NoticeLinkLabel()
-    private let settings = NoticeButton(title: "Search Settings…")
-    private let dismiss = NoticeButton(title: "Dismiss")
+    private let settings = NoticeButton(title: L10n.tr("Search Settings…"))
+    private let dismiss = NoticeButton(title: L10n.tr("Dismiss"))
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -1327,13 +1351,11 @@ final class SearchSuggestionsBannerView: NSView {
         icon.image = SidebarSymbols.image("info.circle", size: 13, weight: .regular)
         icon.imageScaling = .scaleNone
         icon.contentTintColor = NSColor(white: 115 / 255, alpha: 1)
-        title.stringValue = "We talk to your search engine to help us suggest results."
+        title.stringValue = L10n.tr("We talk to your search engine to help us suggest results.")
         title.textColor = NSColor(white: 237 / 255, alpha: 1)
         let ink = NSColor(white: 126 / 255, alpha: 1), font = NSFont.systemFont(ofSize: 12)
-        let text = NSMutableAttributedString(string: Self.lead, attributes: [.font: font, .foregroundColor: ink])
-        text.append(NSAttributedString(string: "here", attributes: [.font: font, .foregroundColor: ink, .underlineStyle: NSUnderlineStyle.single.rawValue]))
-        text.append(NSAttributedString(string: ".", attributes: [.font: font, .foregroundColor: ink]))
-        subtitle.attributedStringValue = text
+        let here = NSAttributedString(string: Self.here, attributes: [.font: font, .foregroundColor: ink, .underlineStyle: NSUnderlineStyle.single.rawValue])
+        subtitle.attributedStringValue = NSAttributedString(l10n: Self.sentence, attributes: [.font: font, .foregroundColor: ink], slots: [here])
         link.onClick = { [weak self] in self?.onLearnMore() }
         settings.onClick = { [weak self] in self?.onSettings() }
         dismiss.onClick = { [weak self] in self?.onDismiss() }
@@ -1351,7 +1373,11 @@ final class SearchSuggestionsBannerView: NSView {
         for b in [settings, dismiss] { b.set(fill: CommandBarView.ink(tones.noticeButtonFill), outline: CommandBarView.ink(tones.noticeButtonOutline)) }
     }
 
-    private static let lead = "Learn more about your data on Cra "
+    /// One sentence with "here" in its slot, so a translation puts the link where its grammar wants it (#2389).
+    private static let sentence = L10n.tr("Learn more about your data on Cra \(L10nSlots.at(0)).")
+    private static let here = L10n.tr("here")
+    /// The words before the link, which place its click target.
+    private static var lead: String { L10nSlots.around(sentence).before }
 
     func debugPress(_ name: String) -> Bool {
         switch name {
@@ -1378,7 +1404,7 @@ final class SearchSuggestionsBannerView: NSView {
         // The click target over "here".
         let font = NSFont.systemFont(ofSize: 12)
         let lead = ceil((Self.lead as NSString).size(withAttributes: [.font: font]).width)
-        let here = ceil(("here" as NSString).size(withAttributes: [.font: font]).width)
+        let here = ceil((Self.here as NSString).size(withAttributes: [.font: font]).width)
         link.frame = NSRect(x: x + SidebarText.inset + lead - 1, y: subtitle.frame.minY, width: here + 2, height: sh)
     }
 }

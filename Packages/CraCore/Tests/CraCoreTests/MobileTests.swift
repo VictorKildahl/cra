@@ -58,6 +58,13 @@ struct MobileChromeTests {
         #expect(abs((off.maxX - 14) - accessory.midX) <= 3.5)
     }
 
+    /// A translation of "Incognito" longer than the room beside the mask is drawn smaller to fit it; it used to lose
+    /// its first letters (Discussion #240).
+    @Test func aLongIncognitoWordFitsBesideTheMask() {
+        #expect(MobileSearchSheet.incognitoWordWidth(51.6, maskWidth: 28) == 51.6, "English keeps its size")
+        #expect(abs(MobileSearchSheet.incognitoWordWidth(140, maskWidth: 28) - 95.3) < 0.01, "a long word fits its window")
+    }
+
     /// A sheet let go halfway up stays there until the keyboard comes, then goes where the
     /// keyboard puts it; without the hold it aimed at the keyboard-less spot, lower down (#623).
     @Test(.bug("https://github.com/crabrowser/cra/issues/623")) func aLetGoSheetWaitsForTheKeyboardWhereItWasLeft() {
@@ -477,6 +484,15 @@ struct MobileSuggestionsTests {
         #expect(MobileSuggestions.rows(typed: "manga", completions: [], sites: many, limit: 10).count == 3)
     }
 
+    /// #2389: the space's name sits where a translation puts it ("Work alanında Bugün"), not after an English prefix.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2389"))
+    func aSuggestionsPlaceTakesItsSpaceWhereverATranslationPutsIt() {
+        let turkish = L10nFormat.fill("%@ alanında Bugün", [L10nSlots.at(0)]) ?? ""
+        let place = MobileSuggestions.Place(turkish, space: "Work")
+        #expect(place.prefix == "" && place.space == "Work" && place.suffix == " alanında Bugün")
+        #expect(place.text == "Work alanında Bugün")
+    }
+
     @Test func emptyFieldHasNoRows() {
         #expect(MobileSuggestions.rows(typed: "  ", completions: ["a"]).isEmpty)
     }
@@ -718,12 +734,20 @@ struct MobileTabsTests {
         let old = Self.tab("old", hoursAgo: 50), older = Self.tab("older", hoursAgo: 80), fresh = Self.tab("fresh", hoursAgo: 2)
         let secret = Self.tab("secret", hoursAgo: 60, incognito: true), onScreen = Self.tab("on-screen", hoursAgo: 90)
         [older, old, fresh, secret, onScreen].forEach { document.open($0) }
-        #expect(document.archiveStale(after: .oneDay, now: Self.start) == 3)
+        #expect(document.archiveStale(after: .after(.twentyFourHours), now: Self.start) == 3)
         #expect(document.tabs.map(\.title) == ["fresh", "on-screen"])
         #expect(document.archived.map(\.title) == ["old", "older"])
-        #expect(document.archiveStale(after: .thirtyDays, now: Self.start) == 0)
-        #expect(MobileArchiveAfter.allCases.map(\.label) == ["12 hours", "1 day", "3 days", "7 days", "30 days"])
-        #expect(MobileArchiveAfter.oneDay.settingValue == "After 1 day")
+        #expect(document.archiveStale(after: .after(.thirtyDays), now: Self.start) == 0)
+    }
+
+    /// Never, as on the Mac (asked for on Discord, 23 Dec 2026): a tab stays open however long nobody looks at it.
+    @Test func neverLeavesEveryTabOpen() {
+        var document = MobileTabsDocument()
+        let old = Self.tab("old", hoursAgo: 24 * 400), secret = Self.tab("secret", hoursAgo: 24 * 400, incognito: true)
+        [old, secret, Self.tab("on-screen", hoursAgo: 0)].forEach { document.open($0) }
+        #expect(document.archiveStale(after: .never, now: Self.start) == 0)
+        #expect(document.tabs.map(\.title) == ["old", "secret", "on-screen"] && document.archived.isEmpty)
+        #expect(document.archiveStale(after: .after(.oneHundredEightyDays), now: Self.start) == 2)
     }
 
     /// A flick up on the tab button goes to the tab in front in the button, to the page's left in
@@ -778,7 +802,7 @@ struct MobileTabsTests {
         var document = MobileTabsDocument()
         let old = Self.tab("old", hoursAgo: 50), current = Self.tab("current", hoursAgo: 0)
         [old, current].forEach { document.open($0) }
-        document.archiveStale(after: .twelveHours, now: Self.start)
+        document.archiveStale(after: .after(.twelveHours), now: Self.start)
         document.restore(old.id, now: Self.start)
         #expect(document.archived.isEmpty)
         #expect(document.selectedTab?.title == "old")
@@ -924,12 +948,39 @@ struct MobileSettingsTests {
     @Test func aMissingOrOlderFileIsTheDefaults() throws {
         let loaded = try JSONDecoder().decode(MobileSettings.self, from: Data(#"{"searchEngine":"duckduckgo","archiveAfter":"someday"}"#.utf8))
         #expect(loaded.searchEngine == .duckduckgo)
-        #expect(loaded.archiveAfter == .oneDay)
+        #expect(loaded.archiveAfter == .after(.oneHundredEightyDays), "a time from a newer Cra archives later, never sooner")
         #expect(loaded.opensKeyboardOnLaunch && loaded.siteDefaults == MobileSiteOptions())
         #expect(loaded.siteDefaults.blockAds && loaded.siteDefaults.blockTrackers && loaded.siteDefaults.blockCookieBanners)
         #expect(loaded.siteDefaults.swipeToNavigate == .fromAnywhere && loaded.openAppLinksIn == .nativeApp)
         let saved = try JSONEncoder().encode(loaded)
         #expect(try JSONDecoder().decode(MobileSettings.self, from: saved) == loaded)
+    }
+
+    /// Archive Inactive Tabs has the Mac's times and Never, and each survives a relaunch.
+    @Test func theArchiveTimesAreTheMacs() throws {
+        #expect(AutoArchiveChoice.all == AutoArchiveThreshold.allCases.map { .after($0) } + [.never])
+        #expect(AutoArchiveChoice.all.map(\.settingValue)
+            == ["After 12 hours", "After 1 day", "After 7 days", "After 30 days", "After 90 days", "After 180 days", "Never"])
+        for choice in AutoArchiveChoice.all {
+            var settings = MobileSettings()
+            settings.archiveAfter = choice
+            #expect(try JSONDecoder().decode(MobileSettings.self, from: JSONEncoder().encode(settings)).archiveAfter == choice)
+        }
+    }
+
+    /// iPhone 0.1.8 and older wrote a day as "oneDay" and had 3 days, which the Mac doesn't: 7 days, never sooner.
+    @Test(arguments: [("oneDay", AutoArchiveChoice.after(.twentyFourHours)), ("threeDays", .after(.sevenDays)),
+                      ("twelveHours", .after(.twelveHours)), ("sevenDays", .after(.sevenDays)), ("thirtyDays", .after(.thirtyDays))])
+    func anOlderBuildsArchiveTimeIsKept(stored: String, choice: AutoArchiveChoice) throws {
+        let loaded = try JSONDecoder().decode(MobileSettings.self, from: Data(#"{"archiveAfter":"\#(stored)"}"#.utf8))
+        #expect(loaded.archiveAfter == choice)
+    }
+
+    @Test func noArchiveTimeIsADay() throws {
+        #expect(MobileSettings().archiveAfter == .after(.twentyFourHours))
+        for json in ["{}", #"{"archiveAfter":3}"#, #"{"archiveAfter":null}"#] {
+            #expect(try JSONDecoder().decode(MobileSettings.self, from: Data(json.utf8)).archiveAfter == .after(.twentyFourHours))
+        }
     }
 
     /// "Browse for Me" as the search engine: older files load without it, the engine stays for
@@ -2546,6 +2597,7 @@ struct MobileOnboardingTests {
         #expect(MobileAppIcon.allCases.map(\.alternateName) == [
             nil, "AppIcon-Midnight", "AppIcon-Mono", "AppIcon-Violet", "AppIcon-Original", "AppIcon-Candy", "AppIcon-Hologram",
             "AppIcon-Neon", "AppIcon-FlutedGlass", "AppIcon-Schoolbook", "AppIcon-Colorful", "AppIcon-Canary", "AppIcon-EarlyBirds",
+            "AppIcon-Arcade", "AppIcon-Landscape",
         ])
         #expect(MobileAppIcon(alternateName: "AppIcon-Violet") == .violet)
         #expect(MobileAppIcon(alternateName: nil) == .segments)
@@ -2560,11 +2612,11 @@ struct MobileOnboardingTests {
     @Test func iPhoneHasTheMacsIconsWithCrasOwnFirst() {
         #expect(MobileAppIcon.allCases.map(\.rawValue) == [
             "segments", "midnight", "mono", "violet", "original", "candy", "hologram", "neon", "fluted-glass",
-            "schoolbook", "colorful", "canary", "early-birds",
+            "schoolbook", "colorful", "canary", "early-birds", "arcade", "landscape",
         ])
         #expect(MobileAppIcon.allCases.map(\.label) == [
             "Cra", "Midnight", "Mono", "Violet", "Original", "Candy", "Hologram", "Neon", "Fluted Glass", "Schoolbook",
-            "Colorful", "Canary", "Early Birds",
+            "Colorful", "Canary", "Early Birds", "Arcade", "Landscape",
         ])
         #expect(Array(MobileAppIcon.allCases.prefix(4)) == MobileAppIcon.onboardingChoices)
         #expect(MobileAppIcon.earlyBirds.previewName == "AppIcon-EarlyBirds-Preview")
@@ -3429,6 +3481,16 @@ struct MobileCoachMarkTests {
         #expect(MobileCoachMark.shows(startersShown: true, offersBrowseForMe: true))
         #expect(!MobileCoachMark.shows(startersShown: false, offersBrowseForMe: true))
         #expect(!MobileCoachMark.shows(startersShown: true, offersBrowseForMe: false))
+    }
+
+    @Test func itStaysAwayWhereItsTextWouldRunOffTheTop() {
+        let text = MobileCoachMark.textFrame(fieldTop: 400, width: 440)
+        #expect(text == CGRect(x: 20, y: 266, width: 400, height: 54))
+        #expect(MobileCoachMark.fits(fieldTop: 400, safeTop: 62))
+        #expect(MobileCoachMark.fits(fieldTop: 196, safeTop: 62))
+        #expect(!MobileCoachMark.fits(fieldTop: 195, safeTop: 62))
+        // An iPad mini window 706 pt tall, with the keyboard up.
+        #expect(!MobileCoachMark.fits(fieldTop: 85, safeTop: 32))
     }
 
     @Test func theLineDropsRunsAcrossAndStopsAboveTheChip() {

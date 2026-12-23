@@ -218,7 +218,7 @@ private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
     private let title = NSTextField.sidebarLabel(size: 13, weight: .semibold)
     private let list: SpaceListView
     private lazy var brush: SidebarGlyphButton = SidebarGlyphButton(
-        symbol: "paintbrush.pointed.fill", size: 30, height: 30, iconSize: 12, help: "Edit Theme Color", colors: colors) { [weak self] in
+        symbol: "paintbrush.pointed.fill", size: 30, height: 30, iconSize: 12, help: L10n.tr("Edit Theme Color"), colors: colors) { [weak self] in
         guard let self, let s = self.store.space(self.spaceID) else { return }
         self.actions.editSpaceThemeBeside(s, self, self.brush)
     }
@@ -507,8 +507,8 @@ private final class SpaceCardIconBox: SpaceCardHover {
         dash.isHidden = true
         dash.actions = ["strokeColor": NSNull(), "hidden": NSNull(), "path": NSNull(), "bounds": NSNull(), "position": NSNull()]
         layer?.addSublayer(dash)
-        _ = ArcTooltipAnchorView.attach(to: self, help: "Edit Space icon")
-        setAccessibilityLabel("Edit Space icon")
+        _ = ArcTooltipAnchorView.attach(to: self, help: L10n.tr("Edit Space icon"))
+        setAccessibilityLabel(L10n.tr("Edit Space icon"))
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -538,8 +538,8 @@ private final class SpaceMoveHandle: SpaceCardHover {
         glyph.imageScaling = .scaleNone
         glyph.autoresizingMask = [.width, .height]
         addSubview(glyph)
-        _ = ArcTooltipAnchorView.attach(to: self, help: "Drag to Reorder Space")
-        setAccessibilityLabel("Move Space")
+        _ = ArcTooltipAnchorView.attach(to: self, help: L10n.tr("Drag to Reorder Space"))
+        setAccessibilityLabel(L10n.tr("Move Space"))
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -583,8 +583,8 @@ private final class SpaceManagerAddButton: NSButton, PointerHovering {
         isBordered = false
         image = SidebarSymbols.image("plus", size: 15, weight: .semibold)
         imagePosition = .imageOnly
-        toolTip = "New Space"
-        setAccessibilityLabel("New Space")
+        toolTip = L10n.tr("New Space")
+        setAccessibilityLabel(L10n.tr("New Space"))
         wantsLayer = true
         layer?.cornerRadius = side / 2
         core.frame = bounds

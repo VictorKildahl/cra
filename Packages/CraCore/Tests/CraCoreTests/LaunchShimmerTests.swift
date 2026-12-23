@@ -1,4 +1,5 @@
 import CraCore
+import Foundation
 import Testing
 
 /// The shimmer that rises up the browser windows as Cra starts, as Arc's does (#2207).
@@ -51,11 +52,11 @@ struct LaunchShimmerTests {
     /// and not a window opened after the launch.
     @Test(.bug("https://github.com/crabrowser/cra/issues/2207"))
     func onlyTheWindowsALaunchShows() {
-        #expect(LaunchShimmer.plays(launching: true, onboarding: false, enteringFullScreen: false, reduceMotion: false))
-        #expect(!LaunchShimmer.plays(launching: false, onboarding: false, enteringFullScreen: false, reduceMotion: false))
-        #expect(!LaunchShimmer.plays(launching: true, onboarding: true, enteringFullScreen: false, reduceMotion: false))
-        #expect(!LaunchShimmer.plays(launching: true, onboarding: false, enteringFullScreen: true, reduceMotion: false))
-        #expect(!LaunchShimmer.plays(launching: true, onboarding: false, enteringFullScreen: false, reduceMotion: true))
+        #expect(LaunchShimmer.plays(launching: true, onboarding: false, enteringFullScreen: false, reduceMotion: false, showLaunchAnimation: true))
+        #expect(!LaunchShimmer.plays(launching: false, onboarding: false, enteringFullScreen: false, reduceMotion: false, showLaunchAnimation: true))
+        #expect(!LaunchShimmer.plays(launching: true, onboarding: true, enteringFullScreen: false, reduceMotion: false, showLaunchAnimation: true))
+        #expect(!LaunchShimmer.plays(launching: true, onboarding: false, enteringFullScreen: true, reduceMotion: false, showLaunchAnimation: true))
+        #expect(!LaunchShimmer.plays(launching: true, onboarding: false, enteringFullScreen: false, reduceMotion: true, showLaunchAnimation: true))
     }
 
     /// Every start plays it, not only the first after an update (#2283): Arc 1.178.2 played it on two plain quits and
@@ -63,7 +64,27 @@ struct LaunchShimmerTests {
     /// for the update relaunch (software-update-relaunch-animation-*), but the start after a quit plays it too.
     @Test(.bug("https://github.com/crabrowser/cra/issues/2283"))
     func everyStartPlaysItNotOnlyAfterAnUpdate() {
-        let start = { LaunchShimmer.plays(launching: true, onboarding: false, enteringFullScreen: false, reduceMotion: false) }
+        let start = { LaunchShimmer.plays(launching: true, onboarding: false, enteringFullScreen: false, reduceMotion: false, showLaunchAnimation: true) }
         #expect(start() && start(), "the second start after a quit plays it as the first did: nothing remembers it played")
+    }
+
+    /// Settings ▸ System ▸ Environment ▸ "Show launch animation" (#2347): on by default, and with it off the shimmer
+    /// never plays, including after an update. Reduce Motion keeps stopping it on its own.
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/2347"))
+    func settingTurnsItOffForEveryStart() throws {
+        let start = { (show: Bool) in
+            LaunchShimmer.plays(launching: true, onboarding: false, enteringFullScreen: false, reduceMotion: false,
+                                showLaunchAnimation: show)
+        }
+        #expect(start(true))
+        #expect(!start(false))
+        #expect(!start(false), "still off on the start after an update: nothing remembers an update")
+
+        #expect(AppSettings().showLaunchAnimation, "on by default")
+        #expect(UsageStats.reportedSettings.contains("showLaunchAnimation"), "reported like every switch")
+        var off = AppSettings()
+        off.showLaunchAnimation = false
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(off))
+        #expect(!decoded.showLaunchAnimation)
     }
 }

@@ -1,0 +1,40 @@
+# promise: crash-no-descriptors-left
+# With no file descriptor left (a long day of tabs and extensions), opening one more page quit Cra and every tab with it:
+# Chromium stops the whole browser when it can't make the pipe it hands a new page's process its sandbox through. Now only
+# that process fails to start: Cra and the open tabs stay, and pages load again once there are descriptors.
+budget rss=1500 stalls50=60
+launch-fails
+# Cra can't write its files either, and says so.
+expect-faults \.json not saved: 
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+# A page waits for the ad blocker's rules, and they can't be installed without descriptors either.
+expect-log filter page scripts: scriptlets on
+# What a page needs once per launch is opened now (the graphics driver's files, a spare process).
+cra://open?url=chrome://version
+wait 2
+cra://open?url=http://127.0.0.5:9/a
+wait 3
+
+cra://debug?freeDescriptors=1
+expect-log free descriptors 1: holding [1-9][0-9]*, errno 24$
+cra://open?url=http://127.0.0.2:9/a
+wait 1
+# Cra closes files of its own meanwhile: those are taken too.
+cra://debug?freeDescriptors=1
+cra://open?url=http://127.0.0.3:9/a
+wait 1
+cra://debug?freeDescriptors=1
+cra://open?url=http://127.0.0.4:9/a
+expect-log The file descriptor for the sandboxed child is invalid
+cra://debug?selectedTab=without
+expect-log selected tab without: http://127\.0\.0\.4:9/a
+
+cra://debug?freeDescriptors=all
+expect-log free descriptors all: gave back [1-9]
+cra://open?url=${PAGE}?n=after
+expect-log GET /page\.html\?n=after
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'page:'+location.search"}
+expect-log Cra cdp Runtime.evaluate .*"value":"page:\?n=after"

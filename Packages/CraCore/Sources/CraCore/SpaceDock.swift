@@ -26,18 +26,32 @@ public enum SpaceDockMark: Equatable, Sendable {
 /// while the open space shrinks to a 4 pt dot in the others' ink. No hover fill. Cells slide and
 /// the icons trade places in about 0.2 s.
 ///
+/// Arc 1.178.2, measured 22 Dec 2026 (#2429, 50 and 80 spaces, 300 and 210 pt sidebars): no cell is narrower than 8 pt.
+/// A row that no longer fits is cut off where the room ends, before the + button. Opening a space scrolls it to the
+/// middle, a sideways swipe over the row scrolls the row instead of switching spaces, and hovering doesn't move it.
+///
 /// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions #988, tronic1983's patch; not in Arc, off by
 /// default): every space keeps its icon, drawn smaller in a narrower cell (`iconSize`), until the even share
 /// drops under `narrowMinCellWidth`; only then does the dock squeeze into Arc's dots.
 public enum SpaceDock {
     public static let cellWidth: CGFloat = 34
     public static let openCellWidth: CGFloat = 22
+    /// The narrowest cell; more spaces than fit at this width overflow the room (`overflows`).
+    public static let minCellWidth: CGFloat = 8
     public static let dotDiameter: CGFloat = 8
     public static let squeezedDotDiameter: CGFloat = 4
     /// The narrowest even share that still shows every icon in a narrow sidebar's dock (an 8 pt icon).
     public static let narrowMinCellWidth: CGFloat = 10
     /// An icon's size in Arc's cells, 22 pt and wider.
     public static let iconPointSize: CGFloat = 13
+
+    /// How long a dragged tab rests on a space's icon before the sidebar switches to that space (#2320, item 24: "The
+    /// 500 ms delay makes it easy to release before the Space opens", Arc "within 205 ms").
+    ///
+    /// Arc 1.178, measured 20 Dec 2026 from 60 fps frames of a recording against the pointer samples: the space came
+    /// 0.17 to 0.27 s after the pointer reached the icon, with no sign before the slide. Arc shut down on 22 Dec 2026,
+    /// so that is the last measurement of it. Cra waited 0.5 s, long enough to let go before the space opened.
+    public static let dragSwitchDelay: TimeInterval = 0.2
 
     /// An emoji's or symbol's size in a cell this wide: Arc's 13 pt from 18 pt of width, then three quarters
     /// of the width, never under 8 pt (a narrow sidebar's dock, Discussions #988).
@@ -83,8 +97,27 @@ public enum SpaceDock {
         guard count > 0 else { return [] }
         let even = evenWidth(count: count, room: room)
         guard isSqueezed(count: count, room: room, narrow: narrow) else { return Array(repeating: even, count: count) }
-        let rest = max(4, floor((max(0, room) - openCellWidth) / CGFloat(count - 1) * 2) / 2)
+        let rest = max(minCellWidth, floor((max(0, room) - openCellWidth) / CGFloat(count - 1) * 2) / 2)
         return (0..<count).map { $0 == open ? openCellWidth : rest }
+    }
+
+    /// Whether the cells take more than `room`: the row is then cut off at both ends of it instead of running over the
+    /// Library and + buttons (#2429).
+    public static func overflows(_ widths: [CGFloat], room: CGFloat) -> Bool {
+        widths.reduce(0, +) > max(0, room)
+    }
+
+    /// How far a row that overflows `room` is scrolled to have the cell at `index` in the middle, as far as the row's
+    /// ends let it: where Arc puts a space as it opens. 0 for a row that fits.
+    public static func scroll(centring index: Int, _ widths: [CGFloat], room: CGFloat) -> CGFloat {
+        guard widths.indices.contains(index) else { return 0 }
+        return scroll(to: widths[..<index].reduce(0, +) + (widths[index] - max(0, room)) / 2, widths, room: room)
+    }
+
+    /// `x`, kept between the ends of a row that overflows `room`. 0 for a row that fits.
+    public static func scroll(to x: CGFloat, _ widths: [CGFloat], room: CGFloat) -> CGFloat {
+        guard overflows(widths, room: room) else { return 0 }
+        return min(max(0, x), widths.reduce(0, +) - max(0, room))
     }
 
     /// The dot's ink: black on a light space and white on a dark one, at this alpha. Arc 1.171

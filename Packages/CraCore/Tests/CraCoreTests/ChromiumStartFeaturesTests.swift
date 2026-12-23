@@ -79,7 +79,22 @@ import Testing
             for usable in [true, false] {
                 #expect(ChromiumStartFeatures.launch(macOSMajor: major, notificationCenterUsable: usable)
                     == ChromiumStartFeatures.forEngine(macOSMajor: major, notificationCenterUsable: usable)
-                        + ["WebGLDeleteBuffersInBackground", "WebGLDiscardBackBuffer", "OffscreenCanvasPropagateVisibility"])
+                        + ["WebGLDeleteBuffersInBackground", "WebGLDiscardBackBuffer", "OffscreenCanvasPropagateVisibility"]
+                        + ChromiumStartFeatures.extensionPriority)
+            }
+        }
+    }
+
+    /// On a busy Mac, Dashlane's popup took about 5 s to open: Chromium runs extension processes at background priority,
+    /// and the switches that raise them are off by default in Chromium 159.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2499"))
+    func extensionsRunAtAVisiblePagesPriority() {
+        for major in [14, 15, 26, 27] {
+            for usable in [true, false] {
+                let features = ChromiumStartFeatures.launch(macOSMajor: major, notificationCenterUsable: usable)
+                #expect(features.contains("ExtensionServiceWorkerVoter"))
+                #expect(features.contains("PMLoadingPageVoterV2"))
+                #expect(features.contains("PMWithheldFromViewVoter"))
             }
         }
     }

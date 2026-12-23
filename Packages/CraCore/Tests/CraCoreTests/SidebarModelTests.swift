@@ -82,6 +82,39 @@ struct SidebarModelTests {
         #expect(TabData(url: "notes").sidebarSubtitle(developerMode: true) == nil, "no host, no line")
     }
 
+    /// A plugin's line under a live tab (docs/live-folder-plugins.md: a Jira issue's status, an Azure
+    /// DevOps author) shows while the tab is on its item, on any host. A GitHub author keeps showing
+    /// on the rest of github.com.
+    @Test func liveSubtitleOnItsItem() {
+        let item = "https://jira.example.test/browse/CRA-1"
+        var issue = TabData(url: item)
+        issue.liveItemURL = item
+        issue.liveSubtitle = "In Progress"
+        #expect(issue.sidebarSubtitle(developerMode: false) == "In Progress", "a plugin's line shows on its item, off github.com")
+        issue.url = item + "?focusedCommentId=3"
+        #expect(issue.sidebarSubtitle(developerMode: false) == "In Progress", "a page of the item")
+        issue.url = "https://jira.example.test/browse/CRA-12"
+        #expect(issue.sidebarSubtitle(developerMode: false) == nil, "another issue")
+        issue.url = "https://example.com/"
+        #expect(issue.sidebarSubtitle(developerMode: false) == nil, "another site")
+        issue.url = item
+        #expect(issue.sidebarSubtitle(developerMode: true) == "jira.example.test", "developer mode comes first")
+
+        var post = TabData(url: "https://blog.example.test/2026/post")
+        post.liveItemURL = post.url
+        #expect(post.sidebarSubtitle(developerMode: false) == nil, "no subtitle from the plugin, no line")
+
+        let pullURL = "https://github.com/o/r/pull/1"
+        var pull = TabData(url: pullURL)
+        pull.liveItemURL = pullURL
+        pull.liveSubtitle = "octocat"
+        #expect(pull.sidebarSubtitle(developerMode: false) == "octocat")
+        pull.url = "https://github.com/o/r"
+        #expect(pull.sidebarSubtitle(developerMode: false) == "octocat", "the rest of github.com")
+        pull.url = "https://example.com/"
+        #expect(pull.sidebarSubtitle(developerMode: false) == nil, "off GitHub")
+    }
+
     /// GitHub #139: a pinned tab that goes back to its page shows that page's name and favicon,
     /// not the last page's, before it loads again.
     @Test(.bug("https://github.com/crabrowser/cra/issues/139"))
@@ -199,6 +232,28 @@ struct SidebarModelTests {
         settings.developerHosts = ["localhost"]
         settings.toggleDeveloperMode(url: "http://localhost/")
         #expect(!settings.isDeveloperMode(url: "http://localhost/"))
+    }
+
+    /// #2320 item 32: Arc's Site Control Center has no Automatic Picture-In-Picture row on an http page. A site with a
+    /// choice of its own keeps it there, or a site blocked over https could not be allowed again over http.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func automaticPictureInPictureRowIsForSecurePages() {
+        var settings = AppSettings()
+        #expect(settings.showsAutoPictureInPicture(url: "https://www.youtube.com/watch?v=1"))
+        #expect(settings.showsAutoPictureInPicture(url: "HTTPS://example.com/"))
+        #expect(!settings.showsAutoPictureInPicture(url: "http://127.0.0.1:48174/Film"), "Arc has no row on http, loopback too")
+        #expect(!settings.showsAutoPictureInPicture(url: "http://media.home/"))
+        #expect(!settings.showsAutoPictureInPicture(url: "cra://history"))
+        #expect(!settings.showsAutoPictureInPicture(url: ""))
+
+        settings.toggleAutoPictureInPicture(url: "http://media.home/")
+        #expect(settings.showsAutoPictureInPicture(url: "http://media.home/film"), "blocked: the row is what allows it again")
+        #expect(!settings.showsAutoPictureInPicture(url: "http://other.home/"))
+        settings.toggleAutoPictureInPicture(url: "http://media.home/")
+        #expect(!settings.showsAutoPictureInPicture(url: "http://media.home/"), "back to the setting for every site")
+
+        // The row's place only: whether leaving a video opens Picture in Picture on an http page is as before.
+        #expect(settings.allowsAutoPictureInPicture(url: "http://media.home/"))
     }
 
     /// #326 (CallMeAl3x): the Site Control Center's Automatic Picture-In-Picture switch is per site

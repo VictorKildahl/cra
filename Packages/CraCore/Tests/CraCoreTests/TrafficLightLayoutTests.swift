@@ -161,3 +161,42 @@ struct FloatingSidebarLightsTests {
         #expect(TrafficLightLayout.floatingShift(sidebarX: 947, dockedX: 952, retreat: 100, side: .right) == 95)
     }
 }
+
+/// A light hanging below AppKit's title bar takes a press on all of it (GitHub #2507).
+struct TrafficLightPressTests {
+    /// Three lights in an 880 pt tall window, their middle `centre` below its top.
+    private func lights(centre: Double, pitch: Double) -> [TrafficLightLayout.Light] {
+        (0..<3).map { .init(x: 18 + Double($0) * pitch, y: 880 - centre - 7, width: 14, height: 14, alpha: 1) }
+    }
+
+    /// The sidebar slid out puts them 29 pt down. macOS 15's bar ends at 28, above their middle; macOS 26's at 32.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2507"), arguments: [(28.0, 20.0), (32.0, 23.0)])
+    func aPressBelowTheBarGoesToTheLightItIsOn(bar: Double, pitch: Double) throws {
+        let row = lights(centre: 29, pitch: pitch), bottom = 880 - bar
+        for light in row {
+            for y in stride(from: light.y, to: bottom, by: 1) {
+                let height = try #require(TrafficLightLayout.pressHeight(x: light.x + 7, y: y, lights: row, barBottom: bottom))
+                #expect(height > bottom && height < light.y + light.height)
+            }
+        }
+    }
+
+    /// The middle of the close button, where people press: below macOS 15's bar, in macOS 26's.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2507"))
+    func theMiddleNeedsItOnlyBeforeMacOS26() {
+        #expect(TrafficLightLayout.pressHeight(x: 25, y: 851, lights: lights(centre: 29, pitch: 20), barBottom: 852) == 855)
+        #expect(TrafficLightLayout.pressHeight(x: 25, y: 851, lights: lights(centre: 29, pitch: 23), barBottom: 848) == nil)
+    }
+
+    /// Between two lights, beside them, under them and with none shown, a press is the window's own.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2507"))
+    func aPressOnNoLightStaysWhereItIs() {
+        let row = lights(centre: 29, pitch: 20)
+        #expect(TrafficLightLayout.pressHeight(x: 35, y: 847, lights: row, barBottom: 852) == nil)
+        #expect(TrafficLightLayout.pressHeight(x: 10, y: 847, lights: row, barBottom: 852) == nil)
+        #expect(TrafficLightLayout.pressHeight(x: 25, y: 843, lights: row, barBottom: 852) == nil)
+        #expect(TrafficLightLayout.pressHeight(x: 25, y: 847, lights: [], barBottom: 852) == nil)
+        // Wholly under the bar there is no part to press.
+        #expect(TrafficLightLayout.pressHeight(x: 25, y: 837, lights: lights(centre: 43, pitch: 20), barBottom: 852) == nil)
+    }
+}

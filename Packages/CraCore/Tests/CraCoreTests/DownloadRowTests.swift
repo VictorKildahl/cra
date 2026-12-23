@@ -28,9 +28,43 @@ struct DownloadRowTests {
         #expect(DownloadRow.smoothed(2_000_000, 500_000) == 1_550_000)
     }
 
+    @Test func trayTicksOnlyWhileShowingAnAge() {
+        var live = DownloadList.Live(id: 1, name: "a", path: "", started: now, received: 500, total: 900, percent: 55, updated: now)
+        live.bytesPerSecond = 100
+        var rows: [DownloadList.Listed] = [.live(live)]
+        live.paused = true
+        rows.append(.live(live))
+        live.paused = false
+        live.failed = true
+        rows.append(.live(live))
+        live.failed = false
+        live.cancelled = true
+        rows.append(.live(live))
+        #expect(!rows.contains { $0.trayShowsAge })
+
+        rows[0] = .finished(.init(id: UUID(), path: "/a", date: now))
+        #expect(rows.contains { $0.trayShowsAge })
+
+        rows.removeFirst()
+        #expect(!rows.contains { $0.trayShowsAge })
+    }
+
     @Test func failedAndCancelled() {
         #expect(DownloadRow.subtitle(.failed, now: now) == "Failed to Download")
         #expect(DownloadRow.subtitle(.cancelled, now: now) == "Cancelled")
+    }
+
+    /// It said "3 minutes ago" in every language.
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/240"))
+    func finishedShowsItsAgeInCrasLanguage() {
+        let row = DownloadRow.State.finished(at: now.addingTimeInterval(-180))
+        let said = { (language: String) in
+            L10n.using(L10nCatalog(language: language, strings: [:])) { DownloadRow.subtitle(row, now: now) }
+        }
+        #expect(said("zh-Hans").contains("分钟前"))
+        #expect(said("zh-Hant").contains("分鐘前"))
+        #expect(said("tr").contains("dakika önce"))
+        #expect(said("en") == "3 minutes ago")
     }
 
     @Test func finishedShowsItsAge() {

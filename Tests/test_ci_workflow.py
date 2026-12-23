@@ -43,6 +43,18 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn('problem "Cra ended on signal', source)
         self.assertIn('problem "crash report', source)
 
+    def test_the_tests_job_checks_the_translations(self):
+        # Only scripts/test.sh ran them, and CI runs that on a branch's first push alone: a translation pull request
+        # (#2392) was green with 7 pieces the check refuses (22 Dec 2026).
+        ci = (ROOT / ".github/workflows/ci.yml").read_text()
+        job = ci[ci.index("\n  test:\n"):]
+        translations = step(job[:re.search(r"\n  [a-z-]+:\n", job[1:]).start() + 1], "Translations")
+        self.assertIsNotNone(translations, "the Tests job has no Translations step")
+        self.assertIn("python3 -I scripts/l10n.py check", translations)
+        self.assertIn("python3 Tests/test_l10n.py", translations)
+        self.assertNotIn("\n        if:", translations, "it runs for every pull request and push")
+        self.assertNotIn("continue-on-error", translations)
+
 
 def outputs(*paths, arch_code=""):
     """Every line scripts/ci-changes.sh prints for a change to `paths`, as {name: raw value}.
@@ -98,7 +110,8 @@ class CIChangesTests(unittest.TestCase):
         heads = list(re.finditer(r"^  ([a-z-]+):$", body, re.M))
         jobs = {m.group(1): body[m.end():(heads[i + 1].start() if i + 1 < len(heads) else len(body))]
                 for i, m in enumerate(heads)}
-        self.assertNotIn("\n    if:", jobs["test"], "the Tests job must run on every change")
+        self.assertEqual(re.findall(r"\n    if: (.*)", jobs["test"]), ["github.event.pull_request.draft != true"],
+                         "the Tests job must run on every change, a draft pull request's aside")
         self.assertIn("needs.changes.outputs.ios", jobs["iphone"])
         self.assertIn("needs.changes.outputs.app", jobs["build"])
         self.assertIn("needs.changes.outputs.arch", jobs["build-intel"])
@@ -108,6 +121,13 @@ class CIChangesTests(unittest.TestCase):
         # ... in a concurrency group of its own, so a push to main never cancels it while it waits for a runner.
         self.assertIn("github.event_name == 'schedule' && '-daily'", ci[:ci.index("\njobs:\n")])
         self.assertIn("arch\\((x86_64|arm64)\\)", jobs["changes"])
+        # A draft takes no macOS runner: Tests skips itself, the builds with the job they need. Marked ready, it runs.
+        self.assertRegex(jobs["changes"], r"\n    if: github.event.pull_request.draft != true\n")
+        for name in ("iphone", "build", "build-intel"):
+            self.assertIn("\n    needs: changes\n", jobs[name], name)
+            self.assertNotRegex(jobs[name], r"\n    if: .*(always|cancelled)\(\)", name)
+        types = re.search(r"pull_request:\n    types: \[(.*?)\]", ci).group(1).split(", ")
+        self.assertEqual(set(types), {"opened", "synchronize", "reopened", "ready_for_review", "converted_to_draft"})
         # The non-blocking launch checks run on main, where a failure is seen, not on every pull request.
         for name in ("Smoke test", "Scenario"):
             self.assertRegex(step(ci, name), r"if: github.event_name != 'pull_request'")
@@ -228,6 +248,54 @@ class PullRequestBaseTests(unittest.TestCase):
                 self.assertIsNotNone(base, expression)
                 changed = self.git(repo, "diff", "--name-only", base, "HEAD").split()
                 self.assertEqual(changed, ["Tests/Scenarios/space-creation.scenario"], expression)
+
+
+class ReleaseDSYMTests(unittest.TestCase):
+    """Release builds extract and verify dSYMs before stripping, and release packaging + CI preserve them."""
+
+    def test_build_strips_release_binaries_after_extracting_dsyms_and_before_signing(self):
+        build = (ROOT / "scripts/build.sh").read_text()
+        strip_script = (ROOT / "scripts/strip-release-binaries.sh").read_text()
+        self.assertIn('scripts/strip-release-binaries.sh "$STAGE/dSYMs"', build)
+        self.assertLess(build.index("scripts/strip-release-binaries.sh"), build.index("scripts/check-load-paths.sh"))
+        self.assertLess(build.index("scripts/check-load-paths.sh"), build.index("codesign --force"))
+        self.assertIn('FINAL_DSYMS="$(dirname "$FINAL_APP")/dSYMs"', build)
+        self.assertNotIn("2>/dev/null || true", strip_script)
+        self.assertIn('"$STRIP" -x "$bin"', strip_script)
+
+    def test_release_packaging_and_workflows_preserve_dsym_archives(self):
+        release_sh = (ROOT / "scripts/release.sh").read_text()
+        keep_pending = (ROOT / "scripts/keep-pending.sh").read_text()
+        release_yml = (ROOT / ".github/workflows/release.yml").read_text()
+        nightly_yml = (ROOT / ".github/workflows/nightly.yml").read_text()
+
+        self.assertIn('ditto -c -k --keepParent "$DSYMS" "build/dist/Cra$SUFFIX-dSYMs.zip"', release_sh)
+        self.assertIn('for dsym_bin in Cra CraPluginHost CraPinchHelper CraDockTile; do', release_sh)
+        self.assertIn('Cra$SUFFIX-dSYMs.zip', keep_pending)
+        self.assertIn('cp "$RESUME/$ARCH/Cra$SUFFIX-dSYMs.zip" "build/dist/Cra$SUFFIX-dSYMs.zip"', release_sh)
+
+        checksums = step(release_yml, "Checksums for both CPUs")
+        self.assertIsNotNone(checksums)
+        self.assertIn("Cra-dSYMs.zip", checksums)
+        self.assertIn("Cra-Intel-dSYMs.zip", checksums)
+        self.assertIn("sha256sum Cra*.zip Cra*.dmg Cra*.delta > SHA256SUMS.txt", checksums)
+
+        self.assertIn("name: cra-release-dsyms", nightly_yml)
+        self.assertIn("build/Cra-dSYMs.zip", nightly_yml)
+
+
+class NightlyShardTests(unittest.TestCase):
+    def test_every_scenario_is_in_one_of_the_nightlys_jobs(self):
+        # The job list and the n of k/n are written apart: a list of 4 with k/6 would leave a third of them out, unseen.
+        nightly = (ROOT / ".github/workflows/nightly.yml").read_text()
+        shards = re.search(r"\|\| '(\[1, [\d, ]+\])'\)", nightly)
+        self.assertIsNotNone(shards, "nightly.yml has no list of scenario jobs")
+        jobs = [int(n) for n in re.findall(r"\d+", shards.group(1))]
+        self.assertEqual(jobs, list(range(1, len(jobs) + 1)))
+        self.assertEqual(re.findall(r"CRA_SCENARIO_SHARD: \$\{\{ matrix\.shard \}\}/(\d+)", nightly), [str(len(jobs))])
+        self.assertEqual(set(re.findall(r"matrix\.shard \}\}/(\d+)", nightly)), {str(len(jobs))}, "a job's name or summary says another count")
+        # At night they may all run at once: both backdrops' jobs.
+        self.assertEqual(max(int(n) for n in re.findall(r'echo "scenarios=(\d+)"', nightly)), 2 * len(jobs))
 
 
 if __name__ == "__main__":

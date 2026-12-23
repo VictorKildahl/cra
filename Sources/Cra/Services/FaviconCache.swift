@@ -9,6 +9,9 @@ import Observation
 @MainActor
 @Observable
 final class FaviconCache {
+    nonisolated static let keysDidChange = Notification.Name("CraFaviconCacheKeysDidChange")
+    nonisolated static let changedKeysUserInfoKey = "keys"
+
     /// Bumped only for real icon updates (`store`, `removeCustomIcon`, `reset`),
     /// never for disk read-throughs, LRU evictions, or memory-pressure trims, so
     /// reading more keys than `capacity` in one sidebar pass settles without thrashing.
@@ -101,15 +104,8 @@ extension FaviconCache {
         guard let key else { return nil }
         if let colors = selectionPalettes[key] { return colors }
         guard let image = image(forKey: key),
-              let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-        let size = 16
-        var pixels = [UInt8](repeating: 0, count: size * size * 4)
-        guard let context = CGContext(data: &pixels, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
-        else { return nil }
-        context.draw(cg, in: CGRect(x: 0, y: 0, width: size, height: size))
-        let colors = FavoriteSelectionTint.sample(rgba: pixels, width: size, height: size)
+              let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let colors = Self.computeSelectionColors(cg) else { return nil }
         selectionPalettes[key] = colors
         return colors
     }
@@ -120,15 +116,9 @@ extension FaviconCache {
         guard let key else { return nil }
         if let c = mainColors[key] { return c.isEmpty ? nil : c }
         guard let image = image(forKey: key),
-              let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-        let size = 32
-        var pixels = [UInt8](repeating: 0, count: size * size * 4)
-        guard let context = CGContext(data: &pixels, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
-        else { return nil }
-        context.draw(cg, in: CGRect(x: 0, y: 0, width: size, height: size))
-        let color = FavoriteSelectionTint.mainColor(rgba: pixels, width: size, height: size)
+              let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let pixels = Self.render32RGBA(cg) else { return nil }
+        let color = FavoriteSelectionTint.mainColor(rgba: pixels, width: 32, height: 32)
         mainColors[key] = color ?? ""
         return color
     }
@@ -164,12 +154,26 @@ extension FaviconCache {
     func glyphIsDark(forKey key: String?) -> Bool? {
         guard let key, !Self.isCustom(key) || TabCustomIcon.followsTheme(key: key) else { return nil }
         if let v = glyphTone[key] { return v }
-        guard let img = image(forKey: key), let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        guard let img = image(forKey: key), let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let buf = Self.render32RGBA(cg) else { return nil }
+        let v = Self.glyphIsDark(from32RGBA: buf)
+        glyphTone[key] = .some(v)
+        return v
+    }
+
+    nonisolated private static func render32RGBA(_ cg: CGImage) -> [UInt8]? {
+        let size = 32
+        var pixels = [UInt8](repeating: 0, count: size * size * 4)
+        guard let ctx = CGContext(data: &pixels, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
+        else { return nil }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: size, height: size))
+        return pixels
+    }
+
+    nonisolated private static func glyphIsDark(from32RGBA buf: [UInt8]) -> Bool? {
         let w = 32, h = 32
-        var buf = [UInt8](repeating: 0, count: w * h * 4)
-        guard let ctx = CGContext(data: &buf, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
         var opaque = 0, dark = 0, light = 0
         for i in stride(from: 0, to: buf.count, by: 4) where buf[i + 3] > 128 {
             let a = Double(buf[i + 3])
@@ -184,8 +188,18 @@ extension FaviconCache {
         if opaque > 20, opaque < w * h * 85 / 100 {
             if Double(dark) / Double(opaque) > 0.92 { v = true } else if Double(light) / Double(opaque) > 0.92 { v = false }
         }
-        glyphTone[key] = .some(v)
         return v
+    }
+
+    nonisolated private static func computeSelectionColors(_ cg: CGImage) -> [String]? {
+        let size = 16
+        var pixels = [UInt8](repeating: 0, count: size * size * 4)
+        guard let context = CGContext(data: &pixels, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
+        else { return nil }
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: size, height: size))
+        return FavoriteSelectionTint.sample(rgba: pixels, width: size, height: size)
     }
 
     /// Forget in-memory state so files added on disk (imports) are picked up.
@@ -202,6 +216,7 @@ extension FaviconCache {
         cachedBytes = 0
         storeCheck.forgetAll()
         revision &+= 1
+        NotificationCenter.default.post(name: Self.keysDidChange, object: self)
     }
 
     func trimForMemoryPressure(keep: Int = 64) {
@@ -255,7 +270,7 @@ extension FaviconCache {
         }
     }
 
-    static func isCustom(_ key: String) -> Bool { key.hasPrefix("custom-") }
+    nonisolated static func isCustom(_ key: String) -> Bool { key.hasPrefix("custom-") }
 
     /// Fits an image the user picked into a 256px square and caches it under a
     /// fresh key, so a replaced icon never shows a stale copy.
@@ -297,7 +312,11 @@ extension FaviconCache {
         guard Self.isCustom(key) else { return }
         let removed = removeCached(key)
         storeCheck.forget(key)
-        if removed { revision &+= 1 }
+        if removed {
+            revision &+= 1
+            NotificationCenter.default.post(name: Self.keysDidChange, object: self,
+                                            userInfo: [Self.changedKeysUserInfoKey: Set([key])])
+        }
         try? FileManager.default.removeItem(at: AppPaths.favicons.appendingPathComponent(Self.fileName(key)))
     }
 
@@ -315,7 +334,7 @@ extension FaviconCache {
         // alpha last, by turns on GitHub), so the pixels are compared drawn into one layout, not as encoded.
         let fingerprint = Self.fingerprint(of: scaled)
         var toWrite: [(key: String, file: URL, onlyIfMissing: Bool)] = []
-        var storedAny = false
+        var changedKeys: Set<String> = []
         for key in keys {
             let change: FaviconStoreCheck.Change
             if let fingerprint {
@@ -344,11 +363,15 @@ extension FaviconCache {
                 mainColors[key] = nil
                 attemptedDiskLoad.remove(key)
                 touch(key)
-                storedAny = true
+                changedKeys.insert(key)
                 if persist { toWrite.append((key, file, false)) }
             }
         }
-        if storedAny { revision &+= 1 }
+        if !changedKeys.isEmpty {
+            revision &+= 1
+            NotificationCenter.default.post(name: Self.keysDidChange, object: self,
+                                            userInfo: [Self.changedKeysUserInfoKey: changedKeys])
+        }
         evictIfNeeded()
         guard !toWrite.isEmpty else { return }
         guard let cg = scaled.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
@@ -366,6 +389,43 @@ extension FaviconCache {
 
     /// Returns once the icon files asked for so far are written (tests).
     static func waitForWrites() { persistenceQueue.sync {} }
+
+    /// Prunes unreferenced on-disk favicon files older than `maxAge` or beyond `maxUnreferenced` off the main thread.
+    /// A picture someone chose for a tab or folder always stays: it can't be fetched again.
+    nonisolated static func pruneDisk(keepingKeys: Set<String>, maxUnreferenced: Int = 512,
+                          maxAge: TimeInterval = 30 * 24 * 3600, now: Date = Date(),
+                          folder: URL = AppPaths.favicons) {
+        let keptFiles = Set(keepingKeys.map(Self.fileName))
+        let cutoff = now.addingTimeInterval(-maxAge)
+        let cap = max(0, maxUnreferenced)
+        persistenceQueue.async {
+            let fm = FileManager.default
+            guard let urls = try? fm.contentsOfDirectory(at: folder,
+                                                         includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey],
+                                                         options: [.skipsHiddenFiles]) else { return }
+            var candidates: [(url: URL, modified: Date)] = []
+            var pruned = 0
+            for url in urls {
+                let name = url.lastPathComponent
+                guard url.pathExtension.lowercased() == "png", !keptFiles.contains(name), !isCustom(name) else { continue }
+                guard let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .isRegularFileKey]),
+                      values.isRegularFile == true else { continue }
+                let modified = values.contentModificationDate ?? .distantPast
+                if modified < cutoff {
+                    if (try? fm.removeItem(at: url)) != nil { pruned += 1 }
+                } else {
+                    candidates.append((url, modified))
+                }
+            }
+            if candidates.count > cap {
+                candidates.sort { $0.modified < $1.modified }
+                for entry in candidates.prefix(candidates.count - cap) {
+                    if (try? fm.removeItem(at: entry.url)) != nil { pruned += 1 }
+                }
+            }
+            if pruned > 0 { CraLog.note("favicons: pruned \(pruned) stale disk files") }
+        }
+    }
 
     /// 64 px covers every unzoomed UI surface at 2x (largest: RiseSiteTile at 28 pt = 56 px).
     nonisolated static let maxStoredSide = 64
@@ -479,7 +539,7 @@ extension FaviconCache {
         return Data(hash.finalize())
     }
 
-    static func fileName(_ key: String) -> String {
+    nonisolated static func fileName(_ key: String) -> String {
         let safe = key.map { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" ? String($0) : "_" }.joined()
         return safe + ".png"
     }

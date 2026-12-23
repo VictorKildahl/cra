@@ -18,13 +18,13 @@ public enum DownloadMenu {
 
         public var name: String {
             switch self {
-            case .image: "Image"
-            case .diskImage: "Disk Image"
+            case .image: L10n.tr("Image")
+            case .diskImage: L10n.tr("Disk Image")
             case .pdf: "PDF"
-            case .movie: "Movie"
-            case .audio: "Audio"
-            case .zip: "Zip Archive"
-            case .archive: "Archive"
+            case .movie: L10n.tr("Movie")
+            case .audio: L10n.tr("Audio")
+            case .zip: L10n.tr("Zip Archive")
+            case .archive: L10n.tr("Archive")
             }
         }
 
@@ -48,16 +48,16 @@ public enum DownloadMenu {
     }
 
     public static func title(_ action: Action, kind: Kind?, fileName: String) -> String {
-        let noun = kind?.name ?? { let ext = (fileName as NSString).pathExtension; return ext.isEmpty ? "File" : ext }()
+        let noun = kind?.name ?? { let ext = (fileName as NSString).pathExtension; return ext.isEmpty ? L10n.tr("File") : ext }()
         switch action {
-        case .open: return "Open \(noun)"
-        case .copy: return "Copy \(noun)"
-        case .showInFinder: return "Show in Finder"
-        case .pause: return "Pause Download"
-        case .resume: return "Resume Download"
-        case .cancel: return "Cancel Download"
-        case .hide: return "Hide from Cra"
-        case .moveToTrash: return "Move to Trash"
+        case .open: return L10n.tr("Open \(noun)")
+        case .copy: return L10n.tr("Copy \(noun)")
+        case .showInFinder: return L10n.tr("Show in Finder")
+        case .pause: return L10n.tr("Pause Download")
+        case .resume: return L10n.tr("Resume Download")
+        case .cancel: return L10n.tr("Cancel Download")
+        case .hide: return L10n.tr("Hide from Cra")
+        case .moveToTrash: return L10n.tr("Move to Trash")
         }
     }
 }
@@ -81,6 +81,15 @@ public enum QuitPrompt: Equatable, Sendable {
         guard source != .relaunch, source != .agentsDone else { return .none }
         if downloadsRunning { return .downloadsInProgress }
         return warnBeforeQuitting && source == .appMenu ? .confirmQuit : .none
+    }
+
+    /// What a quit that leaves Cra running for the installed sites' apps (MenuBarMode.stayForApps, #2334) asks first. To
+    /// the person it is a quit, so ⌘Q asks as Warn before quitting says. Downloads go on in the Cra that stays, except an
+    /// incognito window's: they end with its session, so those are asked about. A Cra an agent's bridge opened is hidden
+    /// and never asks.
+    public static func beforeStayingForApps(source: MenuBarMode.QuitSource, incognitoDownloadsRunning: Bool,
+                                            warnBeforeQuitting: Bool) -> QuitPrompt {
+        on(source: source, downloadsRunning: incognitoDownloadsRunning, warnBeforeQuitting: warnBeforeQuitting)
     }
 
     /// The key that answers this question with Quit while it shows: ⌘Q again, as Arc's "Quit Arc?" takes it (Arc 1.17x,

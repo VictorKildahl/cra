@@ -108,6 +108,35 @@ struct PeekLayoutTests {
         #expect(PeekLayout.opening(from: Self.link, to: Self.card, at: t).cardOpacity > 0.88)
     }
 
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2363")) func theOpeningEndsWithArcsSmallBounce() {
+        // giladgd's recording of Arc and Cra side by side, 21 Dec 2026: Arc's card goes a point past its place on each
+        // side, 658 for a 656 pt card, for about 0.11 s, then settles. Cra's stopped dead at 656.
+        let card = CGRect(x: 345, y: 12, width: 656, height: 1270), link = CGRect(x: 628, y: 450, width: 83, height: 20)
+        func width(_ t: Double) -> CGFloat { PeekLayout.opening(from: link, to: card, at: t).frame.width }
+        let times = stride(from: 0.0, through: PeekLayout.openDuration, by: 0.001).map { $0 }
+        let widest = times.max { width($0) < width($1) }!
+        #expect(width(widest) > 657.5 && width(widest) < 659)
+        #expect(widest > 0.2 && widest < 0.28)
+        let tallest = times.map { PeekLayout.opening(from: link, to: card, at: $0).frame.height }.max()!
+        #expect(tallest > 1273 && tallest < 1278)
+        // The way there, frame by frame in the recording (its first frame is about 9 ms into the motion).
+        for (ms, measured) in [(88.0, 444.0), (111, 564), (133, 589), (155, 624), (177, 650), (199, 654), (221, 658)] {
+            #expect(abs(width((ms - 9) / 1000) - measured) < 0.045 * 656, "\(ms) ms")
+        }
+        // It lands without a jump: under half a point a side is left when the real card takes over.
+        let last = PeekLayout.opening(from: link, to: card, at: PeekLayout.openDuration - 0.0001).frame
+        #expect(abs(last.width - card.width) < 1 && abs(last.height - card.height) < 1)
+        #expect(PeekLayout.opening(from: link, to: card, at: PeekLayout.openDuration).frame == card)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2363")) func theBounceIsTheSameHoweverFarTheLinkIs() {
+        for link in [Self.link, CGRect(x: 1500, y: 20, width: 68, height: 31), CGRect(x: 900, y: 500, width: 20, height: 20)] {
+            let past = stride(from: 0.0, through: PeekLayout.openDuration, by: 0.001)
+                .map { PeekLayout.opening(from: link, to: Self.card, at: $0).frame.width - Self.card.width }.max()!
+            #expect(past > 4 && past < 5.5, "\(link)")
+        }
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/204")) func closesBackIntoTheLink() {
         let start = PeekLayout.closing(from: Self.card, to: Self.link, at: 0)
         #expect(start.frame == Self.card && start.sourceOpacity == 0 && start.buttonsOpacity == 1)

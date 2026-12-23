@@ -1,0 +1,77 @@
+# promise: #2320
+# A switched-off Boost opened in the editor shows its look on the page at once, as in Arc (item 30: a saved 110 % zoom
+# came up as the editor opened). Cra opened the editor beside an unstyled page, so an edit showed nothing. The Boost
+# stays off, its JavaScript doesn't run, and the page goes back when the editor closes. The rule is BoostTests.
+budget rss=900 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed boosts.json [{"id":"0E5B6E0A-5C3B-4F8D-9C55-4A7C5F2B9E30","host":"127.0.0.1","name":"Off","enabled":false,"hue":0,"strength":0,"invert":false,"contrast":50,"brightness":50,"saturation":50,"textScale":1,"textCase":"none","zapped":[],"css":"body { background: rgb(1, 2, 3) !important; }","js":"window.offRan = 1"},{"id":"0E5B6E0A-5C3B-4F8D-9C55-4A7C5F2B9E31","host":"127.0.0.1","name":"On","enabled":true,"hue":0,"strength":0,"invert":false,"contrast":50,"brightness":50,"saturation":50,"textScale":1,"textCase":"none","zapped":[],"css":"html { outline: 7px solid red !important; }","js":"window.onRan = (window.onRan || 0) + 1"}]
+
+cra://open?url=${PAGE}?n=preview
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'before '+getComputedStyle(document.body).backgroundColor+' '+getComputedStyle(document.documentElement).outlineWidth+' off='+(window.offRan||0)+' on='+(window.onRan||0)"}
+expect-log "value":"before rgba\(0, 0, 0, 0\) 7px off=0 on=1"
+
+# The editor opens on the Boost that is off: its look replaces the look of the site's Boost that is on, as turning it
+# on would. No script runs, neither its own nor the other's again, and the switches stay.
+cra://debug?boostOpen=Off
+expect-log boost open Off: opened
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'editing '+getComputedStyle(document.body).backgroundColor+' '+getComputedStyle(document.documentElement).outlineWidth+' off='+(window.offRan||0)+' on='+(window.onRan||0)"}
+expect-log "value":"editing rgb\(1, 2, 3\) (0px|3px) off=0 on=1"
+cra://debug?boostsRead=1
+expect-log boosts: Off@127\.0\.0\.1=off\|On@127\.0\.0\.1=on$
+
+# An edit shows too, and Reset all Edits, which makes the Boost anew, leaves it off.
+cra://debug?boostMenu=reset&edit=reset
+expect-log boost menu reset:
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'reset '+getComputedStyle(document.body).backgroundColor+' off='+(window.offRan||0)+' on='+(window.onRan||0)"}
+expect-log "value":"reset rgba\(0, 0, 0, 0\) off=0 on=1"
+cra://debug?boostsRead=1
+expect-log boosts: Off@127\.0\.0\.1=off\|On@127\.0\.0\.1=on$
+
+# Closed, the page is as it was.
+cra://debug?boostClose=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'closed '+getComputedStyle(document.body).backgroundColor+' '+getComputedStyle(document.documentElement).outlineWidth+' off='+(window.offRan||0)+' on='+(window.onRan||0)"}
+expect-log "value":"closed rgba\(0, 0, 0, 0\) 7px off=0 on=1"
+
+# A Boost switched off while its editor is open leaves the page at once. The next edit shows, and doesn't switch it on.
+cra://debug?boostOpen=On
+expect-log boost open On: opened
+wait 1
+cra://debug?urlFieldHover=1
+cra://debug?urlFieldPress=siteControls
+expect-log url field press siteControls: pressed true, site control center shown
+cra://debug?siteControlsPress=On, Enabled
+expect-log site controls pressed On, Enabled
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'switched off '+getComputedStyle(document.documentElement).outlineWidth"}
+expect-log "value":"switched off (0px|3px)"
+cra://debug?boostHeader=Renamed
+wait 1.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'edited while off '+getComputedStyle(document.documentElement).outlineWidth"}
+expect-log "value":"edited while off 7px"
+cra://debug?boostsRead=1
+expect-log boosts: Off@127\.0\.0\.1=off\|Renamed@127\.0\.0\.1=off$
+cra://debug?boostClose=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'closed again '+getComputedStyle(document.documentElement).outlineWidth"}
+expect-log "value":"closed again (0px|3px)"
+
+# A window closed with the editor in it takes the look off the site's pages in the other windows too.
+cra://action/newWindow
+wait 1
+cra://open?url=${PAGE}?n=second
+expect-log GET /page.html\?n=second
+wait 1.5
+cra://debug?boostOpen=Renamed
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'second window '+location.search+' '+getComputedStyle(document.documentElement).outlineWidth"}
+expect-log "value":"second window \?n=second 7px"
+cra://action/closeWindow
+wait 1.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'first window '+location.search+' '+getComputedStyle(document.documentElement).outlineWidth"}
+expect-log "value":"first window \?n=preview (0px|3px)"
+reject-log fault:

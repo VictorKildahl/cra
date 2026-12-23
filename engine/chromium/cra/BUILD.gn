@@ -38,6 +38,7 @@ source_set("core") {
   deps = [
     "//base",
     "//chrome/browser",
+    "//chrome/browser/hang_monitor",
     "//chrome/browser/prefs:util",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/permissions/system",
@@ -106,6 +107,7 @@ source_set("core") {
     "//chrome/browser/web_applications/mojom:mojom_web_apps_enum",
     "//components/webapps/browser",
     "//components/webapps/common",
+    "//components/viz/common",
     "//skia",
     "//ui/gfx/codec",
   ]

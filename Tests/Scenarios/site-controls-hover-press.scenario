@@ -1,0 +1,63 @@
+# promise: #1815
+# The Site Control Center answers the pointer as Arc's does (giladgd's recordings in #1815). A setting's circle grows
+# a little with the pointer on its row. The Secure pill and the "…" grow under it too, and pressed they shrink and turn
+# a little more opaque. An extension's pin badge fades in and out, where Cra's was there or gone between two frames. The
+# tip with the extension's name stands on the tile's top right corner and Pin's hangs from the badge, each from a square
+# corner; Cra's hung below the tile's middle, every corner round. The page is this Mac's own http, which reads Secure.
+env CRA_TEST_REDUCE=off
+budget rss=700 stalls50=8
+extension ${FIXTURES}/Extension
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=hoverpress
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?siteControls=1
+wait 2
+cra://debug?siteControlsRead=rest
+expect-log site controls hover rest: .*Cra Scenario Fixture=pin hidden.*Secure=1\.000.*More=1\.000
+cra://debug?siteControlsPress=Hover:Secure
+cra://debug?siteControlsPress=Hover:Cra%20Scenario%20Fixture
+wait 0.6
+cra://debug?siteControlsRead=hovered
+expect-log site controls hover hovered: .*Cra Scenario Fixture=pin shown.*Secure=1\.020.*More=1\.000
+cra://debug?siteControlsPress=Unhover:Cra%20Scenario%20Fixture
+cra://debug?siteControlsPress=Down:Secure
+cra://debug?siteControlsPress=Down:More
+wait 0.6
+cra://debug?siteControlsRead=pressed
+expect-log site controls hover pressed: .*Cra Scenario Fixture=pin hidden.*Secure=0\.975.*More=0\.975
+cra://debug?siteControlsPress=Footer:
+expect-log site controls footer: (pill=white 0\.13 more=white 0\.13|pill=black 0\.14 more=black 0\.17)$
+cra://debug?siteControlsPress=Unhover:Secure
+cra://debug?siteControlsPress=Unhover:More
+wait 0.6
+cra://debug?siteControlsRead=left
+expect-log site controls hover left: .*Secure=1\.000.*More=1\.000
+# A row, by the name VoiceOver reads. Nothing else on it moves.
+cra://debug?siteControlsPress=Hover:Ad%20Blocking,%20On
+wait 0.4
+cra://debug?siteControlsRead=row
+expect-log site controls hover row: .*Ad Blocking, On=1\.025
+# A setting saved builds every control anew: the ones under the pointer stay as they were.
+cra://debug?siteControlsPress=Hover:Cra%20Scenario%20Fixture
+cra://debug?siteControlsPress=Hover:Capture%20the%20full%20page
+cra://debug?siteControlsPress=Hover:Secure
+cra://debug?siteControlsPress=Hover:More
+cra://debug?siteControlsPress=Developer%20Mode,%20Off
+wait 0.6
+cra://debug?siteControlsRead=rebuilt
+expect-log site controls scale rebuilt: .*Capture the full page=1\.02
+expect-log site controls hover rebuilt: Cra Scenario Fixture=pin shown.*Developer Mode, On=1\.000.*Ad Blocking, On=1\.025.*Secure=1\.020.*More=1\.020
+cra://debug?siteControlsPress=Unhover:Secure
+cra://debug?siteControlsPress=Unhover:More
+cra://debug?siteControlsPress=Unhover:Capture%20the%20full%20page
+cra://debug?siteControlsPress=Unhover:Cra%20Scenario%20Fixture
+cra://debug?siteControlsPress=Unhover:Ad%20Blocking,%20On
+wait 0.4
+cra://debug?siteControlsRead=rowleft
+expect-log site controls hover rowleft: .*Ad Blocking, On=1\.000
+cra://debug?siteControlsPress=Tip:Cra%20Scenario%20Fixture
+expect-log site controls Tip:Cra Scenario Fixture: bottomLeading -[56]\.[05],-[56]\.[05]$
+cra://debug?siteControlsPress=PinTip:Cra%20Scenario%20Fixture
+expect-log site controls PinTip:Cra Scenario Fixture: topLeading [12]\.[05],-[12]\.[05]$
+reject-log fault:

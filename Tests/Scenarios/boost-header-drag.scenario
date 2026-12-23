@@ -1,0 +1,10 @@
+# The corner of the close icon lies outside its circle and must still drag the header.
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=boost-editor
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/newBoost
+wait 1
+cra://debug?boostDrag=13,13
+wait 2
+expect-log boost drag 13,13: moved 40,30 reopened at 10,215$

@@ -135,7 +135,7 @@ public enum EaselShareLink {
             return w
         }
         guard !items.isEmpty else { return nil }
-        let wire = Wire(v: version, t: clip(easel.title) ?? "Untitled Easel", ts: easel.titleStyle?.rawValue,
+        let wire = Wire(v: version, t: clip(easel.title) ?? L10n.tr("Untitled Easel"), ts: easel.titleStyle?.rawValue,
                         tz: easel.titleSize.map(round1), p: easel.palette?.rawValue, i: items,
                         m: pictures.isEmpty ? nil : pictures.map { $0.base64EncodedString() })
         let encoder = JSONEncoder()
@@ -177,7 +177,7 @@ public enum EaselShareLink {
             pictures[name] = data
             return name
         }
-        var easel = Easel(title: wire.t.flatMap { clip($0) } ?? "Untitled Easel")
+        var easel = Easel(title: wire.t.flatMap { clip($0) } ?? L10n.tr("Untitled Easel"))
         easel.titleStyle = wire.ts.flatMap(Easel.FontStyle.init(rawValue:))
         easel.titleSize = wire.tz.flatMap { $0.isFinite && $0 >= 6 && $0 <= 400 ? $0 : nil }
         easel.palette = wire.p.flatMap(Easel.Palette.init(rawValue:))

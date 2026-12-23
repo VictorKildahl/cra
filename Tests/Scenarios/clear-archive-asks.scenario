@@ -1,0 +1,34 @@
+# promise: #2320
+# Clear Archive asks first, as in Arc (#2320, item 01): Cra emptied the archive at once, and nothing brings it back.
+# Cancel keeps the archived tab and the Filter picked. Both ways in ask: the command, and the Library button's menu.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://open?url=${PAGE}?n=closed
+expect-log n=closed HTTP
+wait 1
+cra://action/closeTab
+until-log cra://debug?libraryArchive=closed library archive closed: \S+n=closed$
+cra://action/showArchive
+wait 1.5
+cra://debug?libraryFilter=manual
+expect-log library filter manual: closed=manual places= rows=1$
+
+cra://action/clearArchive
+until-log cra://debug?dialogField=command dialog field command: Are you sure you’d like to Clear Archive\? input=-
+cra://debug?libraryArchive=asked
+expect-log library archive asked: \S+n=closed$
+cra://debug?answerDialog=Cancel
+expect-log dialog Are you sure you’d like to Clear Archive\? answered Cancel
+# Nothing may change after Cancel, so the time passing is the test.
+wait 1
+cra://debug?libraryArchive=cancelled
+expect-log library archive cancelled: \S+n=closed$
+cra://debug?libraryFilter=little&as=kept
+expect-log library filter kept: closed=manual places=little rows=0$
+
+cra://debug?archiveMenuClear=1
+until-log cra://debug?dialogField=menu dialog field menu: Are you sure you’d like to Clear Archive\? input=-
+cra://debug?answerDialog=Clear Archive
+until-log cra://debug?libraryArchive=cleared library archive cleared: empty$
+reject-log fault:

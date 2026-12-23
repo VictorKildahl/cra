@@ -83,8 +83,10 @@ final class DropBadgeView: NSView {
 
 @MainActor
 final class CombineDropPreview: NSView {
-    enum Kind: Equatable { case folder, split }
-    init(kind: Kind, target: Any, dragged: Any, depth: Int, palette: SpacePalette, favicons: Any) {
+    private(set) var leading: Bool
+    func move(toLeading leading: Bool) { self.leading = leading }
+    init(leading: Bool, target: Any, palette: SpacePalette, favicons: Any) {
+        self.leading = leading
         super.init(frame: .zero)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -116,12 +118,18 @@ final class SpaceListView {
     struct Settings { var switchTabsFromBehind = false }
     struct Store {
         var settings = Settings()
-        func item(_ id: UUID) -> Any? { nil }
+        func item(_ id: UUID) -> Any? { id }
     }
     var store = Store()
     var preparesControlGlass = false
     var palette = SpacePalette(isDark: false)
     var favicons: Any = ()
+    /// The room over the list and what a row asked to have drawn there (#2102).
+    var glowRoom = 0.0
+    var spill: Double?
+    func placeGlowSpill(for row: SidebarRowView, fill: CGRect, corner: CGFloat, look: SelectedTabLook, strength: Double) { spill = strength }
+    func hideGlowSpill(for row: SidebarRowView) { spill = nil }
+    func debugGlowSpill(for row: SidebarRowView) -> Double? { spill.flatMap { $0 > 0 ? $0 : nil } }
     func takeSelectionGlass() -> SidebarControlGlass { SidebarControlGlass() }
     func returnSelectionGlass(_ glass: SidebarControlGlass) {}
     func depth(of key: RowKey) -> Int { 0 }
@@ -186,6 +194,19 @@ private func makeRowHost(colors: SidebarColors, rowY: CGFloat, rowWidth: CGFloat
 }
 
 // MARK: - Tests
+
+@MainActor
+private func testSplitPreviewUsesRowFill() {
+    let host = makeRowHost(colors: SidebarColors(darkPalette(), glow: .full), rowY: 200)
+    let row = host.row
+    row.applyDecor(DropDecor(splitLeading: false), animated: false)
+    let preview = row.subviews.compactMap { $0 as? CombineDropPreview }.first
+    expect(preview?.frame == row.fillRect, "split preview keeps the tab's vertical margins")
+    row.applyDecor(DropDecor(splitLeading: true), animated: false)
+    expect(preview?.superview === row && preview?.leading == true, "crossing the middle moves the existing preview")
+    row.applyDecor(DropDecor(), animated: false)
+    expect(preview?.superview == nil, "leaving the target removes the preview")
+}
 
 @MainActor
 private func testUnselectedRowAttachesNoShadowOrHairlineLayers() {
@@ -279,6 +300,15 @@ private func testGlowFadeDetachedInMiddleAndAttachedAtEdges() {
     expect(pathPointer(shadow?.shadowPath) == initialShadowPath, "listScrolled at edge must not rebuild shadowPath")
     expect(pathPointer(mask?.path) == initialMaskPath, "listScrolled at edge must not rebuild shadowMask.path")
     expect(pathPointer(hairlineMask?.path) == initialHairlinePath, "listScrolled at edge must not rebuild hairlineMask.path")
+
+    // With the space's name over the list the glow goes on behind it, and nothing fades (#2102).
+    host.list.glowRoom = 43
+    host.row.listScrolled()
+    expect(mask?.mask == nil && host.list.spill == 1, "room over the list must take the glow on, not fade it")
+    expect(host.row.debugGlowFade == "top=over 1.00 bottom=none", "expected the glow over the edge, got \(host.row.debugGlowFade)")
+    host.list.glowRoom = 0
+    host.row.listScrolled()
+    expect(mask?.mask === fade && host.list.spill == 0, "with no room the glow must fade at the edge")
 
     // Repeated listScrolled at the same scroll position must short-circuit without mutating glowFade.
     let sentinel: [NSNumber] = [0.123]
@@ -433,17 +463,69 @@ private func testModeTransitionsAndBoxedCardClearShadow() {
            "boxed card row must detach glowFade")
 }
 
+@MainActor
+private func testSidebarSymbolsCacheAndSoundButtonLazyGuard() {
+    let first = SidebarSymbols.image("speaker.wave.3", size: 13, weight: .regular)
+    let second = SidebarSymbols.image("speaker.wave.3", size: 13, weight: .regular)
+    let differentSize = SidebarSymbols.image("speaker.wave.3", size: 15, weight: .regular)
+    let customFirst = SidebarSymbols.image(SidebarSymbols.siteControls, size: 14, weight: .regular)
+    let customSecond = SidebarSymbols.image(SidebarSymbols.siteControls, size: 14, weight: .regular)
+    expect(first != nil && first === second, "SidebarSymbols.image must cache identical SF symbol requests")
+    expect(differentSize != nil && first !== differentSize, "SidebarSymbols.image must key cache by size and weight")
+    expect(customFirst != nil && customFirst === customSecond, "SidebarSymbols.image must cache custom glyphs")
+
+    let host = makeRowHost(colors: SidebarColors(lightPalette(), glow: .off), rowY: 200)
+    let soundControl = TabRowSoundButton<NSView>()
+    var makeCalls = 0
+    var configureCalls = 0
+
+    // Silent tabs must never instantiate or attach the sound button.
+    let changedSilent = soundControl.sync(in: host.row, audible: false, muted: false, editing: false, make: {
+        makeCalls += 1
+        return NSView()
+    }, configure: { _ in configureCalls += 1 })
+    expect(!changedSilent && makeCalls == 0 && configureCalls == 0 && soundControl.view == nil && !soundControl.isShown,
+           "silent row must not instantiate sound button")
+
+    // Becoming audible instantiates, attaches, and shows the button once.
+    let changedAudible = soundControl.sync(in: host.row, audible: true, muted: false, editing: false, make: {
+        makeCalls += 1
+        return NSView()
+    }, configure: { _ in configureCalls += 1 })
+    expect(changedAudible && makeCalls == 1 && configureCalls == 1 && soundControl.isShown
+           && soundControl.view?.superview === host.row && soundControl.view?.isHidden == false,
+           "audible row must lazily instantiate and show sound button")
+
+    // Editing or returning to silence hides the existing button without re-creating it.
+    let changedEditing = soundControl.sync(in: host.row, audible: true, muted: false, editing: true, make: {
+        makeCalls += 1
+        return NSView()
+    }, configure: { _ in configureCalls += 1 })
+    expect(changedEditing && makeCalls == 1 && !soundControl.isShown && soundControl.view?.isHidden == true,
+           "editing row must hide sound button")
+
+    // Returning to muted reuses and unhides the same button instance.
+    let changedMuted = soundControl.sync(in: host.row, audible: false, muted: true, editing: false, make: {
+        makeCalls += 1
+        return NSView()
+    }, configure: { _ in configureCalls += 1 })
+    expect(changedMuted && makeCalls == 1 && configureCalls == 2 && soundControl.isShown && soundControl.view?.isHidden == false,
+           "muted row must reuse existing sound button")
+}
+
 @main
 struct SidebarRowLayersTests {
     @MainActor
     static func main() {
         _ = NSApplication.shared
+        testSplitPreviewUsesRowFill()
         testUnselectedRowAttachesNoShadowOrHairlineLayers()
         testArcLiftCreatesOnlyShadowWithoutNestedMask()
         testGlowFadeDetachedInMiddleAndAttachedAtEdges()
         testPathCachingReusesPathsUntilGeometryChanges()
         testModeTransitionsAndBoxedCardClearShadow()
         testJumpPillSkipsArrowRebuildWhenEdgeUnchanged()
+        testSidebarSymbolsCacheAndSoundButtonLazyGuard()
         print("SidebarRowLayersTests: \(passed) checks passed")
     }
 }

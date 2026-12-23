@@ -14,7 +14,7 @@ public enum MobileStatusBand {
     public static let incognitoFill = "#0E0D0F"
 
     /// The word in an incognito tab's band.
-    public static let incognitoLabel = "Incognito"
+    public static let incognitoLabel = L10n.tr("Incognito")
 
     /// How much taller than the status bar an incognito tab's band is: room under the safe area for
     /// its word. The page starts below it.

@@ -14,23 +14,22 @@ env CRA_FLAGS=sidebar=panels
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true, "websiteAppearance": "dark"}
 
-cra://open?url=${PAGE}?n=under
+# Dark as well: the first frame read as a tab opens can still be the page before it, and that one was white.
+cra://open?url=${PAGE}?bg=101010
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
 
 # A Peek: window.open from a click (the cdp script counts as one) peeks with peekInEveryTab.
-cra://debug?pageColours=peek&target=little&seconds=4
+cra://debug?pageColours=peek&target=little&until=000000,0D1117&seconds=25
 cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${ORIGIN}/dark-late-paint.html?n=peek'))","userGesture":true}
 expect-log peek: from
-wait 5
 expect-log Cra page colours peek: 000000x[0-9]+ (.* )?(0[0-9A-F]|1[0-9A-F]){3}x[0-9]+$
 reject-log Cra page colours peek: (.* )?([2-9A-F][0-9A-F]){3}x
 cra://action/closeTab
 wait 1
 
-# A new tab of the same site (sampled once it is the tab in front).
+# A new tab of the same site (sampled from when it is the tab in front).
+cra://debug?pageColours=tab&target=next&until=000000,0D1117&seconds=25
 cra://open?url=${ORIGIN}/dark-late-paint.html?n=tab
-cra://debug?pageColours=tab&seconds=4
-wait 5
-expect-log Cra page colours tab: 000000x[0-9]+ (.* )?(0[0-9A-F]|1[0-9A-F]){3}x[0-9]+$
+expect-log Cra page colours tab: ((1[0-9A-F]){3}x[0-9]{1,2} )*000000x[0-9]+ (.* )?(0[0-9A-F]|1[0-9A-F]){3}x[0-9]+$
 reject-log Cra page colours tab: (.* )?([2-9A-F][0-9A-F]){3}x
