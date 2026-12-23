@@ -1301,6 +1301,25 @@ struct MCPReplTests {
     // MARK: - 9. MCPReplProcess (Real posix_spawn, Non-Blocking Pipes, Watchdog, Arbitration)
 
     #if os(macOS)
+    /// Page data can hold `imageId` fields of its own. The notes about them never cost the script its answer.
+    @Test func notesAboutUnknownImagesNeverReplaceAnAnswerThatFits() throws {
+        let rows = (1...16).map { ["imageId": "img_shop_\($0)"] }
+        let text = String(repeating: "x", count: MCPReplLimits.maxContentTextBytes - 2_000)
+        let (result, overflowed) = MCPReplLedger.buildSuccessResult(
+            hasValue: true,
+            value: ["rows": rows, "text": text],
+            logs: [],
+            logsTruncated: false,
+            summary: MCPReplLedger().safetySummary(),
+            ledgerNotices: []
+        )
+        #expect(!overflowed)
+        let body = try Self.decodeSuccessBody(result)
+        #expect((body["value"] as? [String: Any])?["text"] as? String == text)
+        #expect(body["omittedImages"] == nil)
+        #expect(body["omittedImagesTotal"] as? Int == 16)
+    }
+
     @Test func processCompletesWithSubcallsSleepsLogsAndCommitArbitration() throws {
         let helperBody = """
         import json, sys

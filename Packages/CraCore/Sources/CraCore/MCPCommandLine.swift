@@ -882,7 +882,7 @@ public enum MCPCommandLine {
         \(c) tab_close tabId=<id>
         ```
 
-        - `tab_open` prints `tabId`. `tabs_list` lists tabs (`active` is shown). `tabs_search query=mail` finds one.
+        - `tab_open` prints `tabId`. `tabs_list` lists tabs (`active`: the user sees it). `tabs_search query=mail` finds one.
         - `page_snapshot` gives refs (`e12`) to click, type and fill; narrow big pages with `viewport=true`, `compact=true`,
           `maxElements`, or `rootRef`. Each action prints what changed, so another snapshot is rarely needed.
         - Several steps in one command:

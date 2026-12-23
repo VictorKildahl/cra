@@ -1179,7 +1179,7 @@ public struct MCPReplLedger: Sendable {
             ))
         }
 
-        func assemble(included: [MCPReplImageEntry], omitted: [MCPReplOmittedImage]) -> [String: Any]? {
+        func assemble(included: [MCPReplImageEntry], omitted: [MCPReplOmittedImage], countOnly: Bool = false) -> [String: Any]? {
             var body: [String: Any] = [
                 "ok": true,
                 "contentTrust": "untrusted",
@@ -1194,7 +1194,9 @@ public struct MCPReplLedger: Sendable {
             if logsTruncated {
                 body["logsTruncated"] = true
             }
-            if !omitted.isEmpty {
+            if countOnly {
+                body["omittedImagesTotal"] = omitted.count
+            } else if !omitted.isEmpty {
                 let capped = Array(omitted.prefix(MCPReplLimits.maxOmittedImageEntries))
                 body["omittedImages"] = capped.map { $0.toDictionary() }
                 if omitted.count > capped.count {
@@ -1269,10 +1271,8 @@ public struct MCPReplLedger: Sendable {
             finalResult = assemble(included: included, omitted: omitted)
         }
 
-        if let finalResult {
-            return (finalResult, false)
-        }
-        return (buildOverflowResult(summary: summary, notices: ledgerNotices), true)
+        // The answer fits without its images, so notes about them never replace it: only their number, or nothing.
+        return (finalResult ?? assemble(included: [], omitted: omitted, countOnly: true) ?? baseResult, false)
     }
 
     /// Assembles a failed `browser_repl` MCP result with `structuredContent.repl`, falling back to a bounded overflow result if oversized.
