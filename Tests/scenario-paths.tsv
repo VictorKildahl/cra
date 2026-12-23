@@ -20,3 +20,5 @@
 ^Sources/Cra/UI/Sidebar/NowPlaying(Fill|Tray|Island)\.swift	player-card-overlay-ground,player-floating-card-ground,player-island
 ^(Sources/Cra/UI/CommandBar/CommandBarView|Packages/CraCore/Sources/CraCore/CommandBarSpaceRow)\.swift	command-bar-space-first,space-name-icons,command-bar-row-details
 ^Sources/Cra/UI/Windows/(PermissionPopover|LittleWindowController\+Permissions)\.swift	peek-permission-not-now,peek-permission-card,permission-card
+^(Sources/Cra/Services/(SelectionTranslator|OnDeviceTranslator)|Packages/CraCore/Sources/CraCore/SelectionTranslation)\.swift	translate-selection,translate-selection-long
+^Sources/Cra/UI/NotifyMe(Popover|Debug)\.swift	page-watch,notify-me-error-line
