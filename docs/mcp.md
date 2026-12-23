@@ -69,8 +69,18 @@ agent's handshake (initialize, ping and the tool list, without the tools turned 
 settings) by itself, so an agent session that never uses Cra doesn't open it: Claude Code starts
 every MCP server with each session (`MCPOnDemand`, #1570). On the agent's first tool call the bridge
 opens Cra in the background with its windows hidden, and the call goes through once Cra is ready (up
-to 45 seconds); if Cra can't be reached, that call fails with the reason and the next one tries again. That
-Cra quits by itself 15 seconds after the last agent disconnects (90 seconds if no agent ever
+to 45 seconds); if Cra can't be reached, that call fails with the reason and the next one tries again.
+
+The bridge lasts as long as its agent, not as long as Cra (#2567), so agents that never start an ended
+server again, like Claude's desktop app, keep Cra's tools when Cra restarts into an update. When Cra
+closes, a call it hadn't answered fails with "Cra closed before it answered": it isn't sent again, since
+it may have run. The next call connects to the new Cra after the session's handshake is replayed to it.
+For the first 20 seconds the bridge waits for Cra to come back by itself (`MCPAgentLaunch.returnWait`);
+after that it opens Cra hidden, as it does for an agent that starts without one. When Cra itself goes on
+and only closes the agent's connection (**Take Over**, **Forget**), the bridge ends too, so a stopped agent
+can't come back by its next call (`MCPAgentLaunch.closedOnPurpose`).
+
+A Cra that an agent opened quits by itself 15 seconds after the last agent disconnects (90 seconds if no agent ever
 connected, so you have time to allow a new one), without asking, unless you have clicked or typed
 in one of its windows or taken over from an agent, in which case it stays like any Cra you opened.
 Coming to the front alone doesn't count, since macOS can hand the front to a hidden app when
@@ -902,7 +912,8 @@ folder, mode 0600; both ends check they run as the same macOS user. No TCP port 
 exclusive lock keeps a second instance from taking a live socket. 32 clients and 32 messages
 in flight per client are admitted. An agent session holds its connection for as long as it runs,
 idle or not; past 32, the agent's first request is answered with an error that says Cra is
-full, and the bridge prints the same on stderr and exits 1. A socket path is limited to 104
+full, and the bridge prints the same on stderr and exits 1 (one that had a Cra before a restart stays, and only
+that call fails). A socket path is limited to 104
 bytes, so a data folder deep in the file system can't run MCP (Settings shows the error, and
 the setting stays off, so Claude Code's native messaging host isn't linked either).
 

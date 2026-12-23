@@ -1576,6 +1576,11 @@ extension AppDelegate {
                         "recording=\(ShortcutRecorder.current?.recording?.action ?? "-") drawn=\(ShortcutsDetailProbe.chips["captureFullPage"] ?? "-") marked=\(marked.isEmpty ? "-" : marked.joined(separator: ","))")
             return true
         }
+        // shortcutRings=<label>: how many rings have left the chip that records now, 0 with none recording (#2156).
+        if let label = dict["shortcutRings"] {
+            CraLog.note("shortcut rings \(label): \(ShortcutsDetailProbe.rings)")
+            return true
+        }
         // keycapColours=<label>: Settings ▸ Shortcuts' big keys' colours and the Mac's accent colour (#2156).
         if let label = dict["keycapColours"] {
             func hex(_ c: RGB) -> String { String(format: "#%02X%02X%02X", Int((c.r * 255).rounded()), Int((c.g * 255).rounded()), Int((c.b * 255).rounded())) }
@@ -1596,6 +1601,11 @@ extension AppDelegate {
         // again; tooltipLeave=1: the pointer leaves that control (#2154).
         if let label = dict["tooltipKeys"] {
             CraLog.note("tooltip keys \(label): \(ArcTooltipController.shared.debugKeys)")
+            return true
+        }
+        // tooltipSink=<label>: what the caps' last change moved, "none" when they jumped (#2154).
+        if let label = dict["tooltipSink"] {
+            CraLog.note("tooltip sink \(label): \(ArcTooltipController.shared.debugSink)")
             return true
         }
         if dict["tooltipLeave"] == "1" { ArcTooltipController.shared.debugLeave(); return true }

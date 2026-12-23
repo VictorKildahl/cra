@@ -242,6 +242,8 @@ final class ArcTooltipController {
         let caps = label.map { l in zip(l.keys.caps, l.debugSunkCaps).map { $1 ? "[\($0)]" : $0 }.joined(separator: " ") } ?? "none"
         return "caps=\(caps) returns=\(debugAnchor.map { visit.mayShow(ObjectIdentifier($0)) ? "1" : "0" } ?? "-")"
     }
+    /// Testing: what the caps' last change moved (#2154).
+    var debugSink: String { label?.debugSink ?? "none" }
     private weak var debugAnchor: ArcTooltipAnchorView?
     /// Testing: the pointer leaves that control.
     func debugLeave() { if let debugAnchor { mouseExited(debugAnchor) } }
@@ -618,7 +620,9 @@ final class ArcTooltipLabel: NSView {
     private var caps: [NSView] = []
     private var faces: [(face: NSView, glyph: NSView)] = []
     /// The caps' keys, and which are held.
-    var keys: TooltipKeys { didSet { if keys.down != oldValue.down { layoutFaces() } } }
+    var keys: TooltipKeys { didSet { if keys.down != oldValue.down { sinkFaces() } } }
+    /// Testing: what the caps' last change moved, "bounds position", or "none" when they jumped.
+    private(set) var debugSink = "none"
     /// Testing: which caps are drawn down.
     var debugSunkCaps: [Bool] { faces.map { $0.face.frame.minY < TooltipKeys.face(side: Self.cap, down: false).minY } }
     private var pill: ProfilePill?
@@ -678,6 +682,25 @@ final class ArcTooltipLabel: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    /// The caps go down and up in `TooltipKeys.sink`; at once before the tip is on screen (keys held as it opens) and with
+    /// Reduce Motion.
+    private func sinkFaces() {
+        if window == nil || ReduceMotion.isOn {
+            // The last move may still be on them.
+            for f in faces { f.face.layer?.removeAllAnimations(); f.glyph.layer?.removeAllAnimations() }
+            layoutFaces()
+        } else {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = TooltipKeys.sink
+                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                context.allowsImplicitAnimation = true
+                layoutFaces()
+            }
+        }
+        let moved = Set(faces.flatMap { $0.face.layer?.movingKeyPaths ?? [] }.map { String($0.prefix { $0 != "." }) })
+        debugSink = moved.isEmpty ? "none" : moved.sorted().joined(separator: " ")
+    }
 
     private func layoutFaces() {
         for (view, down) in zip(faces, keys.down) {
