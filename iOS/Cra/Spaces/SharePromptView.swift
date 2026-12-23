@@ -18,17 +18,8 @@ struct SharePromptView: View {
             let middle = geometry.size.height / 2
             let width = geometry.size.width
             ZStack(alignment: .topLeading) {
-                ForEach(Array(lines(MobileSyncIntro.shareTitle).enumerated()), id: \.offset) { index, line in
-                    textLine(line, size: 31, weight: .heavy, color: Self.blue)
-                        .position(x: width / 2, y: Self.center(baseline: middle - 136 + CGFloat(index) * 29.7, size: 31, weight: .heavy))
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("share-prompt-title")
-                ForEach(Array(lines(MobileSyncIntro.shareBody).enumerated()), id: \.offset) { index, line in
-                    textLine(line, size: 18, weight: .regular, color: grey)
-                        .position(x: width / 2, y: Self.center(baseline: middle - 63.6 + CGFloat(index) * 24.9, size: 18, weight: .regular))
-                }
-                .accessibilityElement(children: .combine)
+                sentence(MobileSyncIntro.shareTitle, size: 31, weight: .heavy, color: Self.blue, baseline: middle - 136, step: 29.7, width: width, id: "share-prompt-title")
+                sentence(MobileSyncIntro.shareBody, size: 18, weight: .regular, color: grey, baseline: middle - 63.6, step: 24.9, width: width, id: "share-prompt-body")
                 Button(action: setUp) {
                     Text(MobileSyncIntro.shareSetUp).font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
                         .frame(width: width - 60, height: 58)
@@ -63,6 +54,26 @@ struct SharePromptView: View {
             }
         }
         return [text]
+    }
+
+    /// Two lines, the first on `baseline` and the second `step` under it. English breaks where Arc breaks it; another
+    /// language has no such place, so its text wraps inside the buttons' width, in the same two lines' room (#240).
+    @ViewBuilder private func sentence(_ text: String, size: CGFloat, weight: Font.Weight, color: Color,
+                                       baseline: CGFloat, step: CGFloat, width: CGFloat, id: String) -> some View {
+        let parts = lines(text)
+        if parts.count > 1 {
+            ForEach(Array(parts.enumerated()), id: \.offset) { index, line in
+                textLine(line, size: size, weight: weight, color: color)
+                    .accessibilityIdentifier(id)
+                    .position(x: width / 2, y: Self.center(baseline: baseline + CGFloat(index) * step, size: size, weight: weight))
+            }
+        } else {
+            Text(text).font(.system(size: size, weight: weight)).foregroundStyle(color)
+                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
+                .accessibilityIdentifier(id)
+                .frame(width: width - 60)
+                .position(x: width / 2, y: Self.center(baseline: baseline + step / 2, size: size, weight: weight))
+        }
     }
 
     private func textLine(_ text: String, size: CGFloat, weight: Font.Weight, color: Color) -> some View {
