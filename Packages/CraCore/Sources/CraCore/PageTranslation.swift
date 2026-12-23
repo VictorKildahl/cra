@@ -125,7 +125,7 @@ public struct PageTranslation: Equatable, Sendable {
             .sorted { Self.name(of: $0).localizedStandardCompare(Self.name(of: $1)) == .orderedAscending }
     }
 
-    /// A language's name in Cra's English UI, as Chrome's translate bubble names it.
+    /// A language's name in Cra's language, as Chrome's translate bubble names it.
     public static func name(of code: String) -> String {
         switch code {
         case "", "und": return L10n.tr("Unknown")
@@ -137,26 +137,23 @@ public struct PageTranslation: Equatable, Sendable {
         case "tl": return name(of: "fil")
         default: break
         }
-        let english = Locale(identifier: "en_US")
-        return english.localizedString(forIdentifier: code)
-            ?? english.localizedString(forLanguageCode: code)
-            ?? code
+        return L10n.languageName(code) ?? code
     }
 
     /// translate::TranslateErrors in words.
     public static func errorName(_ code: Int) -> String {
         switch code {
-        case 1: return "network"
-        case 2: return "initialization"
-        case 3: return "unknown language"
-        case 4: return "unsupported language"
-        case 5: return "identical languages"
-        case 6: return "translation"
-        case 7: return "timeout"
-        case 8: return "script"
-        case 9: return "bad origin"
-        case 10: return "script load"
-        default: return "unknown"
+        case 1: return L10n.tr("network")
+        case 2: return L10n.tr("initialization")
+        case 3: return L10n.tr("unknown language")
+        case 4: return L10n.tr("unsupported language")
+        case 5: return L10n.tr("identical languages")
+        case 6: return L10n.tr("translation")
+        case 7: return L10n.tr("timeout")
+        case 8: return L10n.tr("script")
+        case 9: return L10n.tr("bad origin")
+        case 10: return L10n.tr("script load")
+        default: return L10n.tr("unknown")
         }
     }
 }

@@ -305,22 +305,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Arc's Boosts: each page on a boosted site gets its boosts; an edit shows at once.
         BrowserManager.boostFor = { [store] url, engineTints in
             guard store.settings.boostsEnabled else { return nil }
-            let boosts = Boost.applying(to: url, from: BoostStore.shared.boosts)
-            guard !boosts.isEmpty else { return nil }
-            // One tint, as the stylesheet's filters were: the last boost's wins.
-            return (boosts.map { $0.stylesheet(engineTints: engineTints) }.joined(separator: "\n"),
-                    boosts.map(\.js).filter { !$0.isEmpty }.joined(separator: ";\n"),
-                    boosts.compactMap(\.tint?.engineString).last)
+            return Boost.onPage(at: url, from: BoostStore.shared.boosts, previewing: BoostStore.shared.previewing, engineTints: engineTints)
+        }
+        BrowserManager.boostSizeFor = { [store] url in
+            guard store.settings.boostsEnabled else { return nil }
+            return BoostZooms.size(of: Boost.showing(on: url, from: BoostStore.shared.boosts, previewing: BoostStore.shared.previewing))
         }
         // Capture Full Page in Safari's engine lays the stylesheet's filter over a WebKit PDF that left it out (#1857).
         WebKitBrowser.boostFilter = { [store] url in
             guard store.settings.boostsEnabled else { return nil }
             // The last boost with a filter wins, as its `html` rule does in the stylesheet.
-            return Boost.applying(to: url.absoluteString, from: BoostStore.shared.boosts).compactMap { $0.filterMatrix(engineTints: false) }.last
+            return Boost.showing(on: url.absoluteString, from: BoostStore.shared.boosts, previewing: BoostStore.shared.previewing)
+                .compactMap { $0.filterMatrix(engineTints: false) }.last
         }
-        BoostStore.changed = { [weak self] host in
-            for m in self?.mainWindows ?? [] { m.browsers.reapplyBoosts(host: host) }
-            for l in self?.littleWindows ?? [] { l.reapplyBoost(host: host) }
+        BoostStore.changed = { [weak self] host, scripts in
+            for m in self?.mainWindows ?? [] { m.browsers.reapplyBoosts(host: host, scripts: scripts) }
+            for l in self?.littleWindows ?? [] { l.reapplyBoost(host: host, scripts: scripts) }
         }
         // A window quit in full screen goes back there before it is on screen, as ⌘N's new window does (#1318). Shown
         // windowed first, it got a Space of its own on macOS 27 that the entry then left behind: a black "Cra" in Mission
@@ -2198,6 +2198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if c.isIncognito, !mainWindows.contains(where: \.isIncognito) {
             CraEngineRuntime.endIncognitoSession()
             WebKitStores.endIncognitoSession()
+            BoostZoomStore.shared.endIncognitoSession()
         }
         // AppKit makes the next window key on its own; until then actions go to the frontmost.
         if let front = NSApp.orderedWindows.compactMap({ w in mainWindows.first { $0.window === w } }).first {

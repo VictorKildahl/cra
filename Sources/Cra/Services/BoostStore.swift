@@ -31,26 +31,52 @@ final class BoostStore {
         boosts = Boost.turningOn(b.id, in: boosts + [b], keeping: Self.builtInIDs)
         fresh = (b.id, wasOn)
         save(b.id)
-        BoostStore.changed?(b.host)
+        BoostStore.changed?(b.host, true)
         return b
     }
 
     /// A switch (the Site Control Center's row, Library ▸ Boosts): on turns the site's other Boosts off (#1857).
     func setEnabled(_ id: UUID, _ on: Bool) {
         guard var b = boost(id) else { return }
+        // A switch pressed beside an open editor decides what the page shows, until the next edit.
+        if let p = previewing.flatMap(boost), p.host == b.host { previewing = nil }
         if on {
             boosts = Boost.turningOn(id, in: boosts, keeping: Self.builtInIDs)
             save(id)
-            BoostStore.changed?(b.host)
+            BoostStore.changed?(b.host, true)
         } else {
             b.enabled = false
             update(b)
         }
     }
 
-    /// The editor closed on `id`: the Boost New Boost made goes again if nothing was set in it, and the site's
-    /// Boosts it turned off come back on.
+    /// The Boost open in the editor: while it is off, its site's pages show its look, but don't run its JavaScript
+    /// (Boost.showing, #2320).
+    @ObservationIgnored private(set) var previewing: UUID?
+
+    func editorOpened(_ id: UUID) { preview(id) }
+
+    private func preview(_ id: UUID?) {
+        let was = previewing
+        guard was != id else { return }
+        previewing = id
+        // Only a Boost that is off looks different with the editor open on it.
+        for host in Set([was, id].compactMap { $0.flatMap(boost) }.filter { !$0.enabled }.map(\.host)) { BoostStore.changed?(host, false) }
+    }
+
+    /// An edit in the editor. The switch stays as it is now: it may have been pressed since the editor opened, and
+    /// Reset all Edits makes the Boost anew.
+    func edit(_ boost: Boost) {
+        var b = boost
+        if let now = self.boost(b.id) { b.enabled = now.enabled }
+        previewing = b.id
+        update(b)
+    }
+
+    /// The editor closed on `id`: its pages stop showing it if it is off. The Boost New Boost made goes again if
+    /// nothing was set in it, and the site's Boosts it turned off come back on.
     func editorClosed(_ id: UUID) {
+        preview(nil)
         guard let f = fresh, f.id == id else { return }
         fresh = nil
         let host = boost(id)?.host
@@ -58,7 +84,7 @@ final class BoostStore {
         guard kept != boosts else { return }
         boosts = kept
         save(id)
-        if let host { BoostStore.changed?(host) }
+        if let host { BoostStore.changed?(host, true) }
     }
 
     /// Cra's own Boosts, which keep their switch when another on their site goes on (#1857).
@@ -74,7 +100,7 @@ final class BoostStore {
         guard let i = boosts.firstIndex(where: { $0.id == boost.id }) else { return }
         boosts[i] = boost
         save(boost.id)
-        BoostStore.changed?(boost.host)
+        BoostStore.changed?(boost.host, boost.enabled)
     }
 
     /// A boost from a link or the gallery (BoostInstall): added, or put in place of the one with its id; on, it is
@@ -83,7 +109,7 @@ final class BoostStore {
         if let i = boosts.firstIndex(where: { $0.id == boost.id }) { boosts[i] = boost } else { boosts.append(boost) }
         if boost.enabled && !BuiltInBoosts.isBuiltIn(boost.id) { boosts = Boost.turningOn(boost.id, in: boosts, keeping: Self.builtInIDs) }
         save(boost.id)
-        BoostStore.changed?(boost.host)
+        BoostStore.changed?(boost.host, true)
     }
 
     /// A built-in Boost isn't deleted: Library ▸ Boosts offers Turn Off for it.
@@ -93,7 +119,7 @@ final class BoostStore {
         let host = boost(id)?.host
         boosts = kept
         save(id)
-        if let host { BoostStore.changed?(host) }
+        if let host { BoostStore.changed?(host, true) }
     }
 
     /// A built-in's change keeps its switch only; the user's own Boosts are kept whole.
@@ -101,6 +127,7 @@ final class BoostStore {
         if BuiltInBoosts.isBuiltIn(id) { offFile.save(BuiltInBoosts.off(in: boosts)) } else { file.save(BuiltInBoosts.saved(boosts)) }
     }
 
-    /// The pages on a host get their boost again (set by the app: BrowserManager re-applies).
-    @ObservationIgnored static var changed: ((String) -> Void)?
+    /// The pages on a host get their boost again (set by the app: BrowserManager re-applies). `scripts`: whether the
+    /// JavaScript of the Boosts that are on runs again too, false when only a Boost that is off changed.
+    @ObservationIgnored static var changed: ((_ host: String, _ scripts: Bool) -> Void)?
 }

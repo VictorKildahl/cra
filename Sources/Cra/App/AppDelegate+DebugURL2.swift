@@ -43,6 +43,8 @@ extension AppDelegate {
         }
         // boostClose=1: the editor closed, as its close button does (#1857).
         if dict["boostClose"] != nil { BoostEditorController.shared.close(); CraLog.note("boost editor closed"); return true }
+        // boostSizeClick=<label>[&shuffle=1]: a click on the editor's Size, or its menu's Shuffle (#2320).
+        if let label = dict["boostSizeClick"] { BoostEditorController.shared.debugSizeClick(label, shuffle: dict["shuffle"] == "1"); return true }
         // boostFonts=1: how far each font cell's "Aa" sits from the cell's middle (#478).
         if dict["boostFonts"] != nil { BoostFontCell.debugMeasure(); return true }
         // portraitCapture=<label>: "portrait capture <label>: shown=… background=… watermark=… image=WxH", Capture in

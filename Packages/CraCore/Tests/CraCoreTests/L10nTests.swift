@@ -376,13 +376,17 @@ struct L10nTests {
 
     // MARK: The installed catalog
 
+    /// The language of the catalogs these tests install for every suite: one the system names languages in English
+    /// for, as the suites running beside them expect. A test that needs a real language uses `L10n.using`.
+    private static let probeLanguage = "en-x-probe"
+
     @Test func theInstalledCatalogIsWhatEveryLookupReads() {
         // Keys no other test reads: suites run side by side, and they all expect English.
-        let probe = L10nCatalog(language: "ru", strings: ["L10nTests probe": "Проба", "L10nTests probe %@": "Проба %@"])
+        let probe = L10nCatalog(language: Self.probeLanguage, strings: ["L10nTests probe": "Проба", "L10nTests probe %@": "Проба %@"])
         defer { L10n.install(.english) }
         #expect(L10n.tr("L10nTests probe") == "L10nTests probe", "English until a catalog is installed")
         L10n.install(probe)
-        #expect(L10n.language == "ru")
+        #expect(L10n.language == Self.probeLanguage)
         #expect(L10n.tr("L10nTests probe") == "Проба")
         let n = 2
         #expect(L10n.tr("L10nTests probe \(n)") == "Проба 2")
@@ -405,7 +409,7 @@ struct L10nTests {
 
         #expect(MobileSpaces.openState(true) == "Open" && MobileSpaces.openState(false) == "Closed")
         defer { L10n.install(.english) }
-        L10n.install(L10nCatalog(language: "zh-Hans", strings: ["Open state": "已打开"]))
+        L10n.install(L10nCatalog(language: Self.probeLanguage, strings: ["Open state": "已打开"]))
         #expect(MobileSpaces.openState(true) == "已打开")
     }
 
@@ -414,7 +418,7 @@ struct L10nTests {
         defer { L10n.install(.english) }
         let failed = LocalAgentsListener.failed(reason: "L10nTests reason")
         #expect(failed.failure == "Could not start: L10nTests reason")
-        L10n.install(L10nCatalog(language: "ru", strings: ["Could not start: %@": "Не удалось запустить: %@"]))
+        L10n.install(L10nCatalog(language: Self.probeLanguage, strings: ["Could not start: %@": "Не удалось запустить: %@"]))
         #expect(failed.failure == "Не удалось запустить: L10nTests reason")
         #expect(LocalAgentsListener.off.failure == nil && LocalAgentsListener.listening.failure == nil)
         #expect(WebsiteAppearance.allCases.map(\.actionID) == ["appearanceAutomatic", "appearanceLight", "appearanceDark"],
@@ -425,7 +429,7 @@ struct L10nTests {
         // A title no other suite searches for: they run side by side, and they all expect English.
         let entry = SettingsEntry(tab: .general, section: "", title: "L10nTests settings probe", detail: "", marked: true)
         defer { L10n.install(.english) }
-        L10n.install(L10nCatalog(language: "ru", strings: ["L10nTests settings probe": "Проверка настроек"]))
+        L10n.install(L10nCatalog(language: Self.probeLanguage, strings: ["L10nTests settings probe": "Проверка настроек"]))
         #expect(SettingsSearch.results(for: "проверка", in: [entry]) == [entry])
         #expect(SettingsSearch.results(for: "settings probe", in: [entry]) == [entry], "the English still finds it")
         L10n.install(.english)
@@ -434,10 +438,50 @@ struct L10nTests {
 
     @Test func shortcutSearchFindsAnActionByItsTranslation() {
         defer { L10n.install(.english) }
-        L10n.install(L10nCatalog(language: "ru", strings: ["L10nTests shortcut probe": "Проверка клавиш"]))
+        L10n.install(L10nCatalog(language: Self.probeLanguage, strings: ["L10nTests shortcut probe": "Проверка клавиш"]))
         #expect(ShortcutSearch.matches("проверка", name: "L10nTests shortcut probe", shortcuts: []))
         #expect(ShortcutSearch.matches("shortcut probe", name: "L10nTests shortcut probe", shortcuts: []), "the English still finds it")
         L10n.install(.english)
         #expect(!ShortcutSearch.matches("проверка", name: "L10nTests shortcut probe", shortcuts: []))
+    }
+
+    // MARK: Text that skipped the translation (#2469)
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2469"))
+    func languageNamesAreInCrasLanguage() {
+        let turkish = L10nCatalog(language: "tr", strings: [
+            "Translate this page to %@?": "Bu sayfa %@ diline çevrilsin mi?",
+            "Translation error (%@)": "Çeviri hatası (%@)", "network": "ağ",
+        ])
+        L10n.using(turkish) {
+            #expect(PageTranslation(target: "de").prompt == "Bu sayfa Almanca diline çevrilsin mi?")
+            #expect(PageTranslation(step: .error, error: 1).toast == "Çeviri hatası (ağ)")
+            #expect(BrowserLanguages.summary(["da", "de"]) == "Danca, Almanca")
+        }
+        L10n.using(L10nCatalog(language: L10nCatalog.pseudoLanguage, strings: [:])) {
+            #expect(L10n.languageName("de") == "German")
+        }
+        #expect(PageTranslation(target: "de").prompt == "Translate this page to German?")
+    }
+
+    /// The command bar's keycaps never show the word for a browser tab or a Cra space.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2469"))
+    func theKeycapsHaveNamesOfTheirOwn() {
+        let words = ["Tab": "标签页", "Space": "空间", "or": "或"]
+        L10n.using(L10nCatalog(language: "zh-Hans", strings: words)) {
+            let hint = CommandBarScopeHint(text: "YouTube", acceptsSpace: true)
+            #expect(hint.keys == ["Tab", "Space"], "English until the keys are translated")
+            #expect(hint.summary == "YouTube Tab 或 Space")
+        }
+        L10n.using(L10nCatalog(language: "zh-Hans", strings: words.merging(["Space key": "空格键"]) { $1 })) {
+            #expect(CommandBarScopeHint.spaceKey == "空格键")
+        }
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2469"))
+    func oneBlockedPopupIsTranslatedToo() {
+        L10n.using(L10nCatalog(language: "tr", strings: ["1 Pop-up Blocked on This Page": "Bu Sayfada 1 Açılır Pencere Engellendi"])) {
+            #expect(BlockedPopups.heading(count: 1) == "Bu Sayfada 1 Açılır Pencere Engellendi")
+        }
     }
 }

@@ -196,6 +196,10 @@ open class CraBrowser {
     /// Every isolated-world evaluation's params, in order.
     public private(set) var isolatedParams: [String] = []
     /// Recorded as "<world>:Runtime.evaluate".
+    /// The zoom level of the page's site; every setZoomLevel in order (#2320).
+    public private(set) var zoomLevels: [Double] = []
+    public func zoomLevel() -> Double { zoomLevels.last ?? 0 }
+    public func setZoomLevel(_ level: Double) { zoomLevels.append(level) }
     public func evaluate(inIsolatedWorld world: String, params: String, completion: @escaping (String?, String?) -> Void) {
         lastIsolatedParams = params
         isolatedParams.append(params)

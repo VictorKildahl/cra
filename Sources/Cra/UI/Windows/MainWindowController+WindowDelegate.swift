@@ -754,6 +754,8 @@ extension MainWindowController {
         // A page being made goes with its window: the space it was opened on gets its theme back, and a space
         // whose Create Space was pressed is made.
         leaveSpaceCreation()
+        // The Boost editor beside it closes too, or its site's pages in other windows keep showing a Boost that is off.
+        if let window { BoostEditorController.shared.windowClosing(window) }
         // The drawn shadow goes with the window, not after it.
         drawnShadow?.hide()
         askOnPage.reset()

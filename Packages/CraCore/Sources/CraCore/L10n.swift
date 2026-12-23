@@ -16,8 +16,12 @@ public enum L10n {
     }
     private static let box = Box()
 
+    /// The catalog `using` puts in place of the installed one.
+    @TaskLocal private static var scoped: L10nCatalog?
+
     /// The catalog every lookup reads.
     public static var catalog: L10nCatalog {
+        if let scoped { return scoped }
         box.lock.lock()
         defer { box.lock.unlock() }
         return box.catalog
@@ -31,6 +35,12 @@ public enum L10n {
         box.lock.lock()
         box.catalog = catalog
         box.lock.unlock()
+    }
+
+    /// Runs `body` with `catalog` in place of the installed one, for this task alone: a test can read real text in
+    /// another language while the suites beside it read English.
+    public static func using<T>(_ catalog: L10nCatalog, _ body: () throws -> T) rethrows -> T {
+        try $scoped.withValue(catalog, operation: body)
     }
 
     /// `english` in Cra's language. Interpolated values (`"Switch to \(name)"`) go in where the translation has its
@@ -66,6 +76,14 @@ public enum L10n {
     /// `text` in lower case by the rules of Cra's language: Turkish's "İ" is "i" and its "I" is "ı" (#2389).
     public static func lowercased(_ text: String, language: String = L10n.language) -> String {
         text.lowercased(with: Locale(identifier: language))
+    }
+
+    /// A language's name in Cra's language, as the system has it: "de" is "German", and "Almanca" in Turkish (#2469).
+    /// Nil for a code the system doesn't know.
+    public static func languageName(_ code: String) -> String? {
+        let catalog = catalog
+        let locale = Locale(identifier: catalog.isPseudo || catalog.language == "en" ? "en_US" : catalog.language)
+        return locale.localizedString(forIdentifier: code) ?? locale.localizedString(forLanguageCode: code)
     }
 
     /// The words Cra's translators gave command `id` for the command bar (`trigger.<id>` in their file).
