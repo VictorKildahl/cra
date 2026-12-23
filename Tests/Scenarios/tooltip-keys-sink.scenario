@@ -1,0 +1,24 @@
+# promise: #2154
+# A tooltip's key caps move down as their keys are pressed and up again as they are let go, as in Arc: they jumped
+# (giladgd, #2154). With Reduce Motion they still do. 1048576 is ⌘.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=sink
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?reduceMotion=off
+cra://debug?tooltip=Copy%20URL%20%28%E2%87%A7%E2%8C%98C%29
+wait 0.5
+cra://debug?tooltipSink=rest
+expect-log tooltip sink rest: none$
+cra://debug?flags=1048576
+until-log cra://debug?tooltipSink=down tooltip sink down: bounds position$
+cra://debug?flags=0
+wait 0.3
+cra://debug?tooltipKeys=released
+expect-log tooltip keys released: caps=⇧ ⌘ C returns=1$
+cra://debug?reduceMotion=on
+cra://debug?flags=1048576
+until-log cra://debug?tooltipKeys=still tooltip keys still: caps=⇧ \[⌘\] C returns=1$
+cra://debug?tooltipSink=still
+expect-log tooltip sink still: none$
