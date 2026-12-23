@@ -721,6 +721,164 @@ struct MCPReplTests {
         #expect(notice.contains("sideEffects=none"))
     }
 
+    @Test func ledgerTracksOpenedClosedAndUnclosedTabsAcrossSuccessFailureAndOverflow() throws {
+        let t1 = "11111111-1111-1111-1111-111111111111"
+        let t2 = "22222222-2222-2222-2222-222222222222"
+        let t0 = "00000000-0000-0000-0000-000000000000"
+
+        func openResult(_ tabID: String, isError: Bool = false) -> [String: Any] {
+            if isError {
+                return MCPError.content("Refused", code: .failed)
+            }
+            return ["content": [["type": "text", "text": #"{"tabId":"\#(tabID)","status":"opened"}"#]], "isError": false]
+        }
+
+        // 1. Non-tab runs omit unclosedTabs/closedTabs completely (zero byte overhead).
+        var noTabLedger = MCPReplLedger()
+        noTabLedger.recordCallStart(id: 1, tool: "tabs_list", arguments: [:])
+        noTabLedger.recordCallResult(id: 1, tool: "tabs_list", arguments: [:], result: ["content": [["type": "text", "text": "[]"]], "isError": false], runIsAlive: true)
+        let noTabPayload = noTabLedger.safetySummaryPayload()
+        #expect(noTabPayload["unclosedTabs"] == nil && noTabPayload["unclosedTabsTotal"] == nil && noTabPayload["unclosedTabsTruncated"] == nil)
+        #expect(noTabPayload["closedTabs"] == nil && noTabPayload["closedTabsTotal"] == nil && noTabPayload["closedTabsTruncated"] == nil)
+        #expect(noTabLedger.safetySummary().plainTextUnclosedTabsNotice() == nil)
+
+        // 2. Open T1 & T2 (lowercase normalized), failed open/close ignored, close T1 and pre-existing T0.
+        var ledger = MCPReplLedger()
+        ledger.recordCallStart(id: 1, tool: "tab_open", arguments: ["url": "https://a.test"])
+        ledger.recordCallResult(id: 1, tool: "tab_open", arguments: ["url": "https://a.test"], result: openResult(t1.lowercased()), runIsAlive: true)
+        ledger.recordCallStart(id: 2, tool: "tab_open", arguments: ["url": "https://b.test"])
+        ledger.recordCallResult(id: 2, tool: "tab_open", arguments: ["url": "https://b.test"], result: openResult(t2), runIsAlive: true)
+        ledger.recordCallStart(id: 3, tool: "tab_open", arguments: ["url": "bad"])
+        ledger.recordCallResult(id: 3, tool: "tab_open", arguments: ["url": "bad"], result: openResult("33333333-3333-3333-3333-333333333333", isError: true), runIsAlive: true)
+        ledger.recordCallStart(id: 4, tool: "tab_close", arguments: ["tabId": t1])
+        ledger.recordCallResult(id: 4, tool: "tab_close", arguments: ["tabId": t1], result: ["content": [["type": "text", "text": #"{"status":"closed"}"#]], "isError": false], runIsAlive: true)
+        ledger.recordCallStart(id: 5, tool: "tab_close", arguments: ["tabId": t2])
+        ledger.recordCallResult(id: 5, tool: "tab_close", arguments: ["tabId": t2], result: MCPError.content("Pinned", code: .failed), runIsAlive: true)
+        ledger.recordCallStart(id: 6, tool: "tab_close", arguments: ["tabId": t0])
+        ledger.recordCallResult(id: 6, tool: "tab_close", arguments: ["tabId": t0], result: ["content": [["type": "text", "text": #"{"status":"closed"}"#]], "isError": false], runIsAlive: true)
+
+        let summary = ledger.safetySummary()
+        #expect(!summary.hasSafetyIssues)
+        #expect(summary.unclosedTabs == [t2])
+        #expect(summary.unclosedTabsTotal == 1)
+        #expect(summary.closedTabs == [t1, t0])
+        #expect(summary.closedTabsTotal == 2)
+        let payload = summary.payload()
+        #expect(payload["unclosedTabs"] as? [String] == [t2])
+        #expect(payload["unclosedTabsTotal"] as? Int == 1)
+        #expect(payload["unclosedTabsTruncated"] as? Bool == false)
+        #expect(payload["closedTabs"] as? [String] == [t1, t0])
+        #expect(payload["closedTabsTotal"] as? Int == 2)
+        #expect(payload["closedTabsTruncated"] as? Bool == false)
+
+        // 3. External closure / handoff promotion filters out no-longer-open tabs on finalization.
+        let filteredSummary = ledger.safetySummary { _ in false }
+        #expect(filteredSummary.unclosedTabs.isEmpty && filteredSummary.unclosedTabsTotal == 0)
+        #expect(filteredSummary.payload()["unclosedTabs"] == nil)
+        #expect(filteredSummary.closedTabs == [t1, t0])
+
+        // 4. Success result keeps unclosedTabs in structuredContent.repl/summary without noisy plain-text notice.
+        let (okResult, overflowed) = MCPReplLedger.buildSuccessResult(
+            hasValue: true,
+            value: ["tabId": t2],
+            logs: [],
+            logsTruncated: false,
+            summary: summary,
+            ledgerNotices: []
+        )
+        #expect(!overflowed)
+        let okContent = try #require(okResult["content"] as? [[String: Any]])
+        #expect(okContent.count == 1)
+        let okStructured = try #require(okResult["structuredContent"] as? [String: Any])
+        let okRepl = try #require(okStructured["repl"] as? [String: Any])
+        #expect(okRepl["unclosedTabs"] as? [String] == [t2])
+
+        // 5. Failure and overflow results surface unclosedTabs in both structuredContent.repl and plain text.
+        let failResult = MCPReplLedger.buildFailureResult(
+            mcpCode: .timedOut,
+            replErrorCode: "timed_out",
+            message: "browser_repl timed out.",
+            logs: [],
+            logsTruncated: false,
+            summary: summary,
+            ledgerNotices: []
+        )
+        let failContent = try #require(failResult["content"] as? [[String: Any]])
+        let failTexts = failContent.compactMap { $0["text"] as? String }.joined(separator: "\n")
+        #expect(failTexts.contains("Unclosed tab opened by this run: \(t2)."))
+        let failRepl = try #require((failResult["structuredContent"] as? [String: Any])?["repl"] as? [String: Any])
+        #expect(failRepl["unclosedTabs"] as? [String] == [t2])
+        #expect(failRepl["closedTabs"] as? [String] == [t1, t0])
+
+        let overflowResult = MCPReplLedger.buildOverflowResult(summary: summary)
+        let overflowTexts = (try #require(overflowResult["content"] as? [[String: Any]])).compactMap { $0["text"] as? String }.joined(separator: "\n")
+        #expect(overflowTexts.contains("Unclosed tab opened by this run: \(t2)."))
+
+        // 6. Opening and closing 10 tabs then leaking an 11th reports the 11th without truncation by earlier closed tabs.
+        var loopLedger = MCPReplLedger()
+        var seq = 1
+        for i in 1...10 {
+            let id = String(format: "AAAAAAAA-AAAA-AAAA-AAAA-%012d", i)
+            loopLedger.recordCallStart(id: seq, tool: "tab_open", arguments: ["url": "https://example.com/\(i)"])
+            loopLedger.recordCallResult(id: seq, tool: "tab_open", arguments: ["url": "https://example.com/\(i)"], result: openResult(id), runIsAlive: true)
+            seq += 1
+            loopLedger.recordCallStart(id: seq, tool: "tab_close", arguments: ["tabId": id])
+            loopLedger.recordCallResult(id: seq, tool: "tab_close", arguments: ["tabId": id], result: ["content": [["type": "text", "text": #"{"status":"closed"}"#]], "isError": false], runIsAlive: true)
+            seq += 1
+        }
+        let leakedID = "AAAAAAAA-AAAA-AAAA-AAAA-000000000011"
+        loopLedger.recordCallStart(id: seq, tool: "tab_open", arguments: ["url": "https://example.com/11"])
+        loopLedger.recordCallResult(id: seq, tool: "tab_open", arguments: ["url": "https://example.com/11"], result: openResult(leakedID), runIsAlive: true)
+        let loopSummary = loopLedger.safetySummary()
+        #expect(loopSummary.unclosedTabs == [leakedID] && loopSummary.unclosedTabsTotal == 1)
+        #expect(loopSummary.closedTabs.count == MCPReplLedger.maxReportedTabs && loopSummary.closedTabsTotal == 10)
+        #expect(loopSummary.payload()["closedTabsTruncated"] as? Bool == true)
+        #expect(loopSummary.payload()["unclosedTabsTruncated"] as? Bool == false)
+
+        // 7. More than maxReportedTabs unclosed tabs cap at 8 in payload and 4 (+N more) in plain text, staying <= 4 KiB.
+        var manyLedger = MCPReplLedger()
+        for i in 1...10 {
+            let id = String(format: "BBBBBBBB-BBBB-BBBB-BBBB-%012d", i)
+            manyLedger.recordTabOpened(id)
+        }
+        let manySummary = manyLedger.safetySummary()
+        #expect(manySummary.unclosedTabs.count == MCPReplLedger.maxReportedTabs)
+        #expect(manySummary.unclosedTabsTotal == 10)
+        #expect(manySummary.payload()["unclosedTabsTruncated"] as? Bool == true)
+        let manyNotice = try #require(manySummary.plainTextUnclosedTabsNotice())
+        #expect(manyNotice.contains("Unclosed tabs opened by this run:") && manyNotice.contains("(+6 more)"))
+        let encoded = try JSONSerialization.data(withJSONObject: manySummary.payload(), options: [.sortedKeys])
+        #expect(encoded.count <= MCPReplLimits.maxSafetySummaryBytes)
+
+        // 8. Count-only fallback notice when IDs are empty and 4 KiB shrink ladder drops closedTabs before unclosedTabs.
+        let countOnlySummary = MCPReplSafetySummary(
+            calls: 2, browserCalls: 2, completedCalls: 2, failedCalls: 0, mutatingCallsCompleted: 2,
+            sideEffects: .dispatched, inFlightTools: [], unknownOutcomes: [], unknownOutcomesTotal: 0,
+            blockers: [], blockersTotal: 0, headerWarnings: [], headerWarningsTotal: 0,
+            headerOverridesAborted: false, unclosedTabs: [], unclosedTabsTotal: 2
+        )
+        #expect(countOnlySummary.plainTextUnclosedTabsNotice() == "Unclosed tabs opened by this run: 2 tab(s).")
+
+        let hugeUnclosed = (1...120).map { String(format: "CCCCCCCC-CCCC-CCCC-CCCC-%012d", $0) }
+        let hugeClosed = (1...120).map { String(format: "DDDDDDDD-DDDD-DDDD-DDDD-%012d", $0) }
+        let oversizedSummary = MCPReplSafetySummary(
+            calls: 160, browserCalls: 160, completedCalls: 160, failedCalls: 0, mutatingCallsCompleted: 160,
+            sideEffects: .dispatched, inFlightTools: [], unknownOutcomes: [], unknownOutcomesTotal: 0,
+            blockers: [], blockersTotal: 0, headerWarnings: [], headerWarningsTotal: 0,
+            headerOverridesAborted: false,
+            unclosedTabs: hugeUnclosed, unclosedTabsTotal: hugeUnclosed.count,
+            closedTabs: hugeClosed, closedTabsTotal: hugeClosed.count
+        )
+        let shrunkPayload = oversizedSummary.payload()
+        let shrunkData = try JSONSerialization.data(withJSONObject: shrunkPayload, options: [.sortedKeys])
+        #expect(shrunkData.count <= MCPReplLimits.maxSafetySummaryBytes)
+        #expect((shrunkPayload["closedTabs"] as? [String])?.isEmpty == true)
+        #expect(shrunkPayload["closedTabsTruncated"] as? Bool == true)
+        let keptUnclosed = try #require(shrunkPayload["unclosedTabs"] as? [String])
+        #expect(!keptUnclosed.isEmpty && keptUnclosed.count < hugeUnclosed.count)
+        #expect(shrunkPayload["unclosedTabsTruncated"] as? Bool == true)
+    }
+
     // MARK: - 7. MCPReplToolCatalog
 
     @Test func toolCatalogRespectsAllowlistAndDisabledTools() {

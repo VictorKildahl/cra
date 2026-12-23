@@ -217,6 +217,94 @@ struct ToolbarAutoHideTests {
         #expect(tracker.pollInterval(receivesPointer: true) == idle)
     }
 
+    /// Before, a bar that was out looked at the pointer 20 times a second for as long as it stayed: 200 looks in 10 s.
+    @Test func aBarThatStaysOutIsPolledSlowly() throws {
+        /// The timer's looks in 10 s with nothing changing under it.
+        func looks(_ tracker: ToolbarAutoHideTracker) throws -> Int {
+            Int((10 / (try #require(tracker.pollInterval(receivesPointer: true)))).rounded())
+        }
+        var tracker = ToolbarAutoHideTracker()
+        tracker.bringOut()
+        tracker.sample(.bar, at: 1)
+        #expect(try looks(tracker) == 40)
+        // A button pressed on it (a menu, a drag), or something hanging from it: the end comes with no event.
+        tracker.sample(.bar, held: true, at: 2)
+        #expect(try looks(tracker) == 200)
+        tracker.sample(.bar, at: 3)
+        #expect(try looks(tracker) == 40)
+        // The keyboard focus keeps it out, wherever the pointer is.
+        tracker.focus(true, at: 4)
+        tracker.sample(.away, at: 5)
+        #expect(try looks(tracker) == 40)
+        // The window under it lost the keys: nothing but the timer sees to the dismissal.
+        tracker.focus(false, at: 6)
+        tracker.sample(.strip, at: 7)
+        #expect(tracker.pollInterval(receivesPointer: false) == 0.05)
+        // The move off it is the first sample away: the fast beat from there, and gone when it was before.
+        tracker.sample(.away, at: 8)
+        #expect(try looks(tracker) == 200)
+        tracker.sample(.away, at: 8 + ToolbarAutoHide.hideDelay)
+        #expect(!tracker.shown)
+        #expect(try looks(tracker) == 40)
+    }
+
+    @Test func continuousMovesWhileShownAreThrottledToTheFastBeat() throws {
+        var tracker = ToolbarAutoHideTracker()
+        // While hidden, every move samples immediately so entering the reveal strip has no lag.
+        tracker.sample(.away, at: 1)
+        #expect(tracker.sampleDelay(for: .move, at: 1.004) == nil)
+        tracker.sample(.strip, at: 1.008)
+        #expect(tracker.sampleDelay(for: .move, at: 1.012) == nil)
+
+        // First move after bringOut or focus samples immediately.
+        tracker.bringOut()
+        #expect(tracker.sampleDelay(for: .move, at: 2) == nil)
+
+        // While shown, continuous moves at 240 Hz cap to 20 Hz (moveSampleInterval = 0.05 s)
+        // while discrete transitions (clicks, enter/exit) always sample immediately.
+        tracker.sample(.bar, at: 10)
+        let delay = try #require(tracker.sampleDelay(for: .move, at: 10.01))
+        #expect(abs(delay - (ToolbarAutoHideTracker.moveSampleInterval - 0.01)) < 1e-9)
+        #expect(tracker.sampleDelay(for: .transition, at: 10.01) == nil)
+        #expect(tracker.sampleDelay(for: .move, at: 10) == ToolbarAutoHideTracker.moveSampleInterval)
+        // A backwards clock never stalls sampling.
+        #expect(tracker.sampleDelay(for: .move, at: 9.99) == nil)
+        // At or past moveSampleInterval, sampling resumes immediately.
+        #expect(tracker.sampleDelay(for: .move, at: 10 + ToolbarAutoHideTracker.moveSampleInterval) == nil)
+
+        // Simulate 1 second of 240 Hz pointer moves while shown on the bar.
+        var samples = 0
+        for step in 1...240 {
+            let t = 10 + Double(step) / 240
+            if tracker.sampleDelay(for: .move, at: t) == nil {
+                tracker.sample(.bar, at: t)
+                samples += 1
+            }
+        }
+        #expect((19...20).contains(samples))
+        // Timer-resting behavior from #2550 stays intact while shown on the bar.
+        #expect(tracker.pollInterval(receivesPointer: true) == 0.25)
+
+        // Focus clears any prior move throttle; leaving focus and hiding via tick/sample/arrive clears it too.
+        tracker.focus(true, at: 12)
+        #expect(tracker.sampleDelay(for: .move, at: 12.004) == nil)
+        tracker.sample(.away, at: 12.01)
+        #expect(tracker.sampleDelay(for: .move, at: 12.02) != nil)
+        tracker.hideDelay = 0
+        tracker.focus(false, at: 12.02)
+        #expect(!tracker.shown)
+        #expect(tracker.sampleDelay(for: .move, at: 12.024) == nil)
+
+        // Hiding via tick and arrive also leaves the next hidden move unthrottled.
+        tracker.hideDelay = ToolbarAutoHide.hideDelay
+        tracker.bringOut()
+        tracker.arrive(.away, at: 20)
+        #expect(tracker.sampleDelay(for: .move, at: 20.01) != nil)
+        tracker.tick(at: 20 + ToolbarAutoHide.hideDelay)
+        #expect(!tracker.shown)
+        #expect(tracker.sampleDelay(for: .move, at: 20 + ToolbarAutoHide.hideDelay + 0.004) == nil)
+    }
+
     @Test func comesOutOnceThePointerHasRestedInTheStrip() {
         var tracker = ToolbarAutoHideTracker()
         let look = tracker.sample(.strip, at: 10)

@@ -124,7 +124,7 @@ struct ExtensionsPane: View {
                 profilesMenu(e)
                 Button(L10n.tr("Remove…")) { confirmRemoveShared(e) }
             case .profile(let folder):
-                if e.fromWebStore && ExtensionStore.canShare {
+                if e.source != nil && ExtensionStore.canShare {
                     Button(ExtensionStore.canShareData ? L10n.tr("Share across Profiles…") : L10n.tr("Share…")) {
                         if ExtensionStore.canShareData { sharing = (e, folder) } else { confirmShare(e) }
                     }

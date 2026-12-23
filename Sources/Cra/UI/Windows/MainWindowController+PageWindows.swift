@@ -930,6 +930,14 @@ extension MainWindowController {
         return "faded folders \(label): \(shown)"
     }
 
+    /// `cra://debug?fadedSplits=<label>`: each shown split's panes by title, or a renamed split's name, with 1 where it is
+    /// drawn faded (UnloadedTabFade, #2549), sorted.
+    func fadedSplitsReadout(_ label: String) -> String {
+        window?.contentView?.layoutSubtreeIfNeeded()
+        let rows = (window?.contentView.map { Self.views(SplitRowView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }
+        return "faded splits \(label): \(rows.map(\.fadedReadout).sorted().joined(separator: " | "))"
+    }
+
     /// `cra://debug?fadedFavorites=<label>`: each shown favorite by its page's address, with 1 where its icon is drawn faded
     /// ("Fade tabs that aren’t loaded" ▸ Favorites, UnloadedTabFade, #1715), sorted.
     func fadedFavoritesReadout(_ label: String) -> String {

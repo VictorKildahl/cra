@@ -11,7 +11,8 @@ public enum MCPCommandLine {
     public enum Command: Equatable {
         case help
         /// Every tool the running Cra offers (tools/list, so tools turned off in Settings are left out).
-        case tools
+        /// When `schema` is true (`cra tools --schema`), full tool objects including `inputSchema` and `annotations` are printed.
+        case tools(schema: Bool = false)
         /// One tool's arguments, from the local schema.
         case usage(String)
         case call(String, arguments: String)
@@ -94,7 +95,7 @@ public enum MCPCommandLine {
         Usage: cra [options] <tool> [name=value ...]
                cra <tool> '{"name": "value"}'
                cra <tool> -               the arguments as one JSON object on stdin
-               cra tools          every tool the running Cra offers
+               cra tools          every tool the running Cra offers (add --schema for full JSON schemas and annotations)
                cra help <tool>    one tool's arguments
                cra schema <tool>  one tool's full JSON schema: each argument's description, choices and limits
                cra doctor --mcp   passive local MCP preflight without connecting or opening Cra
@@ -136,8 +137,8 @@ public enum MCPCommandLine {
                    usage: "Usage: cra help [tool]",
                    description: "Show general help, a subcommand's usage, or one tool's arguments."),
         Subcommand(name: "tools", aliases: [],
-                   usage: "Usage: cra tools",
-                   description: "List every tool the running Cra offers."),
+                   usage: "Usage: cra tools [--schema]",
+                   description: "List every tool the running Cra offers (add --schema for full JSON schemas and annotations)."),
         Subcommand(name: "schema", aliases: [],
                    usage: "Usage: cra [--json] schema <tool>",
                    description: "Print one tool's full JSON schema (descriptions, choices and limits)."),
@@ -265,8 +266,9 @@ public enum MCPCommandLine {
                 if let targetSub = subcommand(target) { return .success(.usage(targetSub.name)) }
                 return schema(target) == nil ? .failure(unknown(target)) : .success(.usage(target))
             case "tools":
-                guard words.count == 1 else { return .failure(Failure(message: sub.usage)) }
-                return .success(.tools)
+                if words.count == 1 { return .success(.tools()) }
+                if words == ["tools", "--schema"] { return .success(.tools(schema: true)) }
+                return .failure(Failure(message: sub.usage))
             case "skill":
                 guard words.count == 1 else { return .failure(Failure(message: sub.usage)) }
                 return .success(.skill)
@@ -427,8 +429,16 @@ public enum MCPCommandLine {
             return ([.text(error["message"] as? String ?? "Cra refused the request.")], true, nil)
         }
         let result = reply["result"] as? [String: Any] ?? [:]
-        if command == .tools {
+        if case .tools(let includeSchema) = command {
             let tools = result["tools"] as? [[String: Any]] ?? []
+            if includeSchema {
+                let list = tools.filter { $0["name"] is String }
+                let options: JSONSerialization.WritingOptions = json
+                    ? [.sortedKeys, .withoutEscapingSlashes]
+                    : [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+                let data = (try? JSONSerialization.data(withJSONObject: list, options: options)) ?? Data("[]".utf8)
+                return ([.text(String(decoding: data, as: UTF8.self))], false, nil)
+            }
             if json {
                 let list = tools.compactMap { tool -> [String: String]? in
                     guard let name = tool["name"] as? String else { return nil }
@@ -863,8 +873,8 @@ public enum MCPCommandLine {
         # Cra from the shell
 
         `\(c)` runs Cra's agent tools against the running Cra and prints JSON text or saved image paths. `\(c) tools` lists
-        tools, `\(c) help <tool>` shows arguments and `\(c) schema <tool>` full JSON schema. Arguments are `name=value` words
-        (numbers, true/false, JSON/comma arrays, JSON objects) or one JSON object.
+        tools (`--schema`: live schemas), `\(c) help <tool>` arguments, `\(c) schema <tool>` one JSON schema.
+        Arguments are `name=value` words (numbers, true/false, JSON/comma arrays, JSON objects) or one JSON object.
 
         ## A task
 

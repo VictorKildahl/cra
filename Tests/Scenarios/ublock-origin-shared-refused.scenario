@@ -1,0 +1,24 @@
+# promise: #2521
+# The package uBlock Origin is shared with is checked by Chrome before it goes into another profile, though nobody is
+# asked again: one changed after it was signed is refused, and the profile stays without it.
+budget rss=900 stalls50=40
+env CRA_UBLOCK_ID=npojibbccocaflcfofbbfkgoncheilfo
+env CRA_UBLOCK_PACKAGE=${FIXTURES}/DroppedMV2Tampered.crx
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Personal","emoji":"🏠","favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}},{"id":"A0000000-0000-0000-0000-000000000002","title":"Random","emoji":"🎲","favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","profileID":"B0000000-0000-0000-0000-000000000001","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}}],"profiles":[{"id":"B0000000-0000-0000-0000-000000000001","name":"Hobbies"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=personal&space=A0000000-0000-0000-0000-000000000001
+expect-log n=personal HTTP
+cra://debug?installCrx=${FIXTURES}/DroppedMV2.crx
+expect-log extension install asked Cra Dropped MV2 CRX: .*add=off
+# Add Extension takes a click a moment after Cra's sheet shows (#998).
+wait 1
+cra://debug?answerDialog=Add Extension
+expect-log extension install Cra Dropped MV2 CRX answered true
+until-log cra://debug?extensionProfiles=personal extension profiles personal: npojibbccocaflcfofbbfkgoncheilfo In Default$
+# Random's profile loads with its page.
+cra://open?url=${PAGE}?n=random&space=A0000000-0000-0000-0000-000000000002
+expect-log n=random HTTP
+cra://debug?shareExtension=npojibbccocaflcfofbbfkgoncheilfo&home=Default&with=Default,Profile%20B0000000-0000-0000-0000-000000000001
+expect-log shared extension npojibbccocaflcfofbbfkgoncheilfo: shared from Default with Default, Profile B0000000-0000-0000-0000-000000000001
+expect-log shared extension npojibbccocaflcfofbbfkgoncheilfo: the install in Profile B0000000-0000-0000-0000-000000000001 failed \(
+reject-log shared extension npojibbccocaflcfofbbfkgoncheilfo: installed in

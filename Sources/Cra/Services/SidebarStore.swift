@@ -603,15 +603,16 @@ extension SidebarStore {
         // to close, on every Mac (#921). Its pane, if any, takes its place.
         var table = items.all
         for id in ThinSplits.collapse(&table) { items[id] = table[id] }
-        for (id, it) in items.all where it.container == nil {
-            if let p = it.parentID, let parent = items[p], parent.children.contains(id) { continue }
-            // Orphan: put it in the first space's today list rather than losing it.
-            if let space = spaceOrder.first.flatMap({ spaces[$0] }) {
-                var fixed = it
-                fixed.parentID = space.todayContainerID
-                items[id] = fixed
-                items[space.todayContainerID]?.children.append(id)
+        // Orphans: put them in the first space's today list rather than losing them. What a list still holds here points
+        // back at it (the pass above), so listed anywhere is listed by its parent.
+        if let today = spaceOrder.first.flatMap({ spaces[$0] })?.todayContainerID {
+            let listed = Set(items.values.lazy.flatMap(\.children))
+            let orphans = items.values.filter { $0.container == nil && !listed.contains($0.id) }
+            for var it in orphans {
+                it.parentID = today
+                items[it.id] = it
             }
+            items[today]?.children += orphans.map(\.id)
         }
     }
 
@@ -4123,7 +4124,7 @@ extension SidebarStore {
         if settings.reopenClosedTabCurrentSpaceOnly, spaces[here]?.favoritesContainerID != r.container { return false }
         let decision = ReopenClosedTab.next(
             closedPinned: closedPinnedTabs, closedPeek: peek,
-            archived: archive.map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
+            archived: archive.filter(\.reopensAsLastClosed).map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
             isPinnedTabAvailable: { [weak self] id in self?.items[id] != nil && self?.isPinned(id) == true },
             isTabSelected: { [weak self] id in id == self?.selectedTabID(window: w) },
             isInCurrentSpace: closedInSpace(here),
@@ -4170,7 +4171,7 @@ extension SidebarStore {
         guard let decision = ReopenClosedTab.next(
             closedPinned: closedPinnedTabs,
             closedPeek: peek,
-            archived: archive.map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
+            archived: archive.filter(\.reopensAsLastClosed).map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
             isPinnedTabAvailable: { [weak self] id in
                 guard let self else { return false }
                 return items[id] != nil && isPinned(id)
@@ -4556,6 +4557,7 @@ extension SidebarStore {
     /// The sidebar's card for old tabs (OldTabsCard) in the Space a window shows: only a Space of the sidebar's list, as the
     /// archive pass takes, never an incognito or Blank Window's.
     func oldTabsCard(window: UUID?) -> OldTabsCard.Card? {
+        guard settings.asksToCleanUpAnyTabs else { return nil }
         let space = focusedSpace(window: window)
         return spaceOrder.contains(space.id) ? oldTabsCard(space) : nil
     }
@@ -4741,7 +4743,7 @@ extension SidebarStore {
         // The space stands where a removed favorite does among what was closed: it comes back when it went last.
         let decision = ReopenClosedTab.next(
             closedPinned: closedPinnedTabs, closedPeek: peek,
-            archived: archive.map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
+            archived: archive.filter(\.reopensAsLastClosed).map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
             isPinnedTabAvailable: { [weak self] id in self?.items[id] != nil && self?.isPinned(id) == true },
             isTabSelected: { [weak self] id in id == self?.selectedTabID(window: w) },
             isInCurrentSpace: closedInSpace(focusedSpaceID(window: w)),
@@ -5419,17 +5421,15 @@ final class ArchiveFile: @unchecked Sendable {
     private var make: (() -> (archive: [ArchivedItem], added: Int?)?)?
 
     /// The archive, and how many of its first entries are in the small file.
-    func load() -> (archive: [ArchivedItem], recentCount: Int) {
+    func load(read: (URL) throws -> Data = { try Data(contentsOf: $0) }) -> (archive: [ArchivedItem], recentCount: Int) {
         let stamp = FileStamp(whole.url)
-        let checksum = (try? Data(contentsOf: whole.url)).map { WrittenFile.checksum(SHA256.hash(data: $0)) }
-        let entries = whole.load(or: { [] })
-        // A damaged file was set aside by the load.
-        let unreadable = checksum != nil && !FileManager.default.fileExists(atPath: whole.url.path)
+        let loaded = whole.loadWithData(or: { [] }, read: read)
+        let checksum = loaded.data.map { WrittenFile.checksum(SHA256.hash(data: $0)) }
         let saved = FileManager.default.fileExists(atPath: recent.url.path)
             ? recent.load(or: { ArchiveRecent(base: "", entries: []) }) : nil
-        if !unreadable, let checksum, let stamp { base = (checksum, stamp) }
-        let joined = ArchiveRecent.joined(saved, whole: entries, wholeChecksum: checksum, wholeUnreadable: unreadable)
-        guard unreadable, joined.recentCount > 0 else { return joined }
+        if !loaded.corrupt, let checksum, let stamp { base = (checksum, stamp) }
+        let joined = ArchiveRecent.joined(saved, whole: loaded.value, wholeChecksum: checksum, wholeUnreadable: loaded.corrupt)
+        guard loaded.corrupt, joined.recentCount > 0 else { return joined }
         // They have no archive.json to belong to any more, so the next launch would leave them out.
         persistenceQueue.sync { write(joined.archive, added: nil) }
         return (joined.archive, 0)

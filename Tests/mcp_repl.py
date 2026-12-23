@@ -785,7 +785,9 @@ def run_regressions(cra: CraInstance, base_url: str, station: StationState):
         and isinstance(tab_ok["value"].get("savedPath"), str)
         and Path(tab_ok["value"]["savedPath"]).is_file()
         and tab_ok["value"]["tabId"] not in tabs_after_ok
-        and tabs_after_ok == tabs_before,
+        and tabs_after_ok == tabs_before
+        and tab_ok["summary"].get("closedTabs") == [tab_ok["value"]["tabId"]]
+        and "unclosedTabs" not in tab_ok["summary"],
         (tab_ok, tabs_before, tabs_after_ok),
     )
 
@@ -802,13 +804,81 @@ def run_regressions(cra: CraInstance, base_url: str, station: StationState):
         args={"url": base_url + "/repl-home"},
     )
     tabs_after_err = {t["id"] for t in tool_json(client.tool("tabs_list"))}
+    tab_err_repl = tab_err["result"].get("structuredContent", {}).get("repl", {})
     check(
         "try/finally closes tab when script throws",
         tab_err["result"].get("isError") is True
         and "intentional_repl_error" in tool_error_text(tab_err)
-        and tabs_after_err == tabs_before,
+        and tabs_after_err == tabs_before
+        and len(tab_err_repl.get("closedTabs", [])) == 1
+        and "unclosedTabs" not in tab_err_repl,
         (tab_err, tabs_after_err),
     )
+
+    # 5b. Unclosed tab reporting on thrown error, timeout (killing helper before finally), and intentional keep on success
+    leak_err = client.repl(
+        """
+        const { tabId } = await cra.tab_open({ url: args.url, windowless: true });
+        await cra.page_wait({ tabId, selector: '#intro' });
+        throw new Error('leak_before_cleanup');
+        """,
+        args={"url": base_url + "/repl-home"},
+    )
+    leak_err_repl = leak_err["result"].get("structuredContent", {}).get("repl", {})
+    leak_err_tabs = leak_err_repl.get("unclosedTabs", [])
+    leak_err_text = tool_error_text(leak_err)
+    check(
+        "thrown script reports unclosed tab in structuredContent.repl and plain text",
+        leak_err["result"].get("isError") is True
+        and len(leak_err_tabs) == 1
+        and leak_err_repl.get("unclosedTabsTotal") == 1
+        and f"Unclosed tab opened by this run: {leak_err_tabs[0]}." in leak_err_text,
+        (leak_err_repl, leak_err_text),
+    )
+    for tid in leak_err_tabs:
+        client.tool("tab_close", {"tabId": tid})
+
+    leak_timeout = client.repl(
+        """
+        const { tabId } = await cra.tab_open({ url: args.url, windowless: true });
+        try {
+          await cra.sleep(5000);
+        } finally {
+          await cra.tab_close({ tabId });
+        }
+        """,
+        args={"url": base_url + "/repl-home"},
+        timeout_ms=1000,
+    )
+    leak_timeout_repl = leak_timeout["result"].get("structuredContent", {}).get("repl", {})
+    leak_timeout_tabs = leak_timeout_repl.get("unclosedTabs", [])
+    leak_timeout_text = tool_error_text(leak_timeout)
+    check(
+        "timed-out script reports unclosed tab even when finally never runs",
+        leak_timeout["result"].get("isError") is True
+        and len(leak_timeout_tabs) == 1
+        and f"Unclosed tab opened by this run: {leak_timeout_tabs[0]}." in leak_timeout_text,
+        (leak_timeout_repl, leak_timeout_text),
+    )
+    for tid in leak_timeout_tabs:
+        client.tool("tab_close", {"tabId": tid})
+
+    kept_resp = client.repl(
+        """
+        const { tabId } = await cra.tab_open({ url: args.url, windowless: true });
+        return { tabId };
+        """,
+        args={"url": base_url + "/repl-home"},
+    )
+    kept_body = repl_payload(kept_resp)
+    kept_id = kept_body["value"]["tabId"]
+    check(
+        "successful run with intentionally kept tab reports unclosedTabs without plain-text warning",
+        kept_body["summary"].get("unclosedTabs") == [kept_id]
+        and len(kept_resp["result"].get("content", [])) == 1,
+        kept_resp,
+    )
+    client.tool("tab_close", {"tabId": kept_id})
 
     folder_res = repl_payload(client.repl(
         """

@@ -17,7 +17,7 @@ struct InstantLinksTests {
 
     @Test func settingsAndRowTextsAreArcs() {
         #expect(InstantLinks.settingsTitle == "Instant Links")
-        #expect(InstantLinks.settingsDetail == "Press Shift + Enter for any web search to instantly open the top result. You can also search multiple queries!")
+        #expect(InstantLinks.settingsDetail == "Press ⇧↩ for any web search to instantly open the top result. You can also search multiple queries!")
         #expect(InstantLinks.searchingTitle == "Searching the web for you…")
         #expect(InstantLinks.errorTitle == "Oops, something went wrong.")
     }

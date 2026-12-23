@@ -9,7 +9,7 @@ xcrun swiftc -swift-version 5 -emit-module -emit-library -module-name CraEngine 
   Tests/PictureInPictureSupport/CraEngine.swift -o "$TEST_DIR/libCraEngine.dylib" -Xlinker -install_name -Xlinker @rpath/libCraEngine.dylib \
   -emit-module-path "$TEST_DIR/CraEngine.swiftmodule"
 xcrun swiftc -swift-version 5 -parse-as-library -D CRA_PIP_OVERLAY_HARNESS ${CRA_TEST_SWIFTC_FLAGS:-} "${CRACORE[@]}" -I "$TEST_DIR" -L "$TEST_DIR" -lCraEngine \
-  Sources/Cra/UI/PictureInPicture/PictureInPictureChrome.swift Sources/Cra/UI/PictureInPicture/PictureInPictureControls.swift \
+  Sources/Cra/UI/PictureInPicture/PictureInPictureChrome.swift Sources/Cra/UI/PictureInPicture/PictureInPictureControls.swift Sources/Cra/UI/PictureInPicture/PictureInPictureCaptionsView.swift \
   Sources/Cra/UI/PictureInPicture/PictureInPicturePinchHelper.swift Sources/Cra/UI/PictureInPicture/ChromiumPictureInPictureSeal.swift Sources/Cra/Services/TestGesture.swift Sources/Cra/UI/Windows/InWindowPanel.swift \
   Tests/PictureInPictureSupport/AppServices.swift Tests/PictureInPictureOverlayTests.swift \
   -o "$TEST_DIR/pip-overlay-tests"

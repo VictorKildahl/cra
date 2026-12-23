@@ -8,7 +8,7 @@ struct FilterListGroupCard<Rows: View>: View {
     @ViewBuilder let rows: () -> Rows
 
     var body: some View {
-        let summary = "\(selected) of \(total) selected"
+        let summary = L10n.tr("\(selected) of \(total) selected")
         SettingsFeatureCard {
             Button { isExpanded.toggle() } label: {
                 SettingsCardRow {

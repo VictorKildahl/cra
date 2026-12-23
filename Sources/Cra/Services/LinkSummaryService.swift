@@ -238,8 +238,7 @@ final class LinkSummaryService {
 
     private static func isContextOverflow(_ error: Error) -> Bool {
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *), let error = error as? LanguageModelSession.GenerationError,
-           case .exceededContextWindowSize = error { return true }
+        if #available(macOS 26.0, *) { return LanguageModelFailure(error) == .contextWindow }
         #endif
         return false
     }
@@ -291,7 +290,7 @@ enum LinkSummaryModel {
             }
             guard LinkSummaryPrompt.fitsContext(inputTokens: tokens, contextSize: size) else { throw overflow() }
         }
-        // Earlier systems have no token API: the model's own exceededContextWindowSize starts the
+        // Earlier systems have no token API: the model's own context overflow starts the
         // compact retry instead.
         try Task.checkCancellation()
         return try await (stream ?? generate)(session, prompt, LinkSummaryPrompt.responseTokenLimit, partial)

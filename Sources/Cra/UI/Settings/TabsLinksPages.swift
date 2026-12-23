@@ -203,11 +203,9 @@ struct BehaviorPage: View {
 
     private var routesDetail: String {
         let lead = L10n.tr("Send links from other apps to the space you choose, by what their address contains.")
-        switch store.settings.linkRoutes.count {
-        case 0: return lead
-        case 1: return lead + " 1 route set."
-        case let n: return lead + " \(n) routes set."
-        }
+        let count = store.settings.linkRoutes.count
+        guard count > 0 else { return lead }
+        return "\(lead) \(L10n.plural("%lld routes set.", one: "%lld route set.", count))"
     }
 }
 

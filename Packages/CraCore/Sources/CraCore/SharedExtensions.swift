@@ -132,12 +132,12 @@ public struct SharedExtensions: Codable, Equatable, Sendable {
 
     /// Shares `id` from `home`, the profile it was set up in, with exactly `profiles` (home always among them): each
     /// gets the store's install and uses home's data for it (discussion #595's follow-up). Profiles made later don't
-    /// get it. True when anything changed.
+    /// get it. `off`: it is turned off in home, and stays off in all of them. True when anything changed.
     @discardableResult
-    public mutating func share(_ id: String, from home: String, with profiles: [String]) -> Bool {
+    public mutating func share(_ id: String, from home: String, with profiles: [String], off: Bool = false) -> Bool {
         let before = self
         let included = Array(Set(profiles + [home])).sorted()
-        shared[id] = Share(included: included, home: home)
+        shared[id] = Share(included: included, home: home, off: off)
         for profile in included { dropRemoval(id, profile: profile) }
         return self != before
     }

@@ -1,0 +1,5 @@
+#2479  Packages/CraCore/Tests/CraCoreTests/MobileLateAnswerTests.swift::aServiceThatNeverAnswersHoldsNothingUp  6ab478637625
+#2479  Packages/CraCore/Tests/CraCoreTests/MobileLateAnswerTests.swift::anAnswerGoesOnAtOnceAndOnlyOnce  b66fd1af1d45
+#2479  Packages/CraCore/Tests/CraCoreTests/MobileLateAnswerTests.swift::theShareInboxIsOnlyLockedForAWaitingLink  3a0a88fb40c1
+#2479  iOS/CraUITests/LaunchFreezeTests.swift::testSearchTakesTextWhenServicesNeverAnswer  1f563905d387
+#2479  iOS/CraUITests/LaunchFreezeTests.swift::testTheWelcomeComesUpWhenServicesNeverAnswer  f9c52fd03063
