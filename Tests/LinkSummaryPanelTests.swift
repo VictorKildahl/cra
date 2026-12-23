@@ -14,6 +14,12 @@ enum LinkSummaryPanelTests {
 
     @MainActor static func pump(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
+    /// Until `done`, for up to 5 s: a busy CI machine finished the 0.14 s closing animation after the 0.4 s this waited.
+    @MainActor static func pump(until done: () -> Bool) {
+        let end = Date().addingTimeInterval(5)
+        while !done(), Date() < end { pump(0.02) }
+    }
+
     @MainActor
     static func main() {
         _ = NSApplication.shared
@@ -57,7 +63,7 @@ enum LinkSummaryPanelTests {
         expect(Mirror(reflecting: retainedCopy.value).children.isEmpty, "a reused loading card cannot retain the previous copy result")
 
         p.closeCard()
-        pump(0.4)
+        pump(until: { !p.isVisible })
         expect(!p.isVisible, "a closed card leaves the screen")
 
         // No room under the link: the small card goes above it. (A window on no screen keeps its
@@ -71,7 +77,7 @@ enum LinkSummaryPanelTests {
         expect(abs(p.cardFrame.height - 86) <= 2, "a two-line small card is Arc's 86 pt (got \(p.cardFrame.height))")
         expect(p.cardFrame.minY - p.frame.minY <= 2, "above its link, the window doesn't reach down over it")
         p.closeCard()
-        pump(0.4)
+        pump(until: { !p.isVisible })
         expect(!p.isVisible, "the small card closes")
 
         // Reduce Motion on: the card fades in and out at its size, and takes a new height at once. Off: Arc's grow and
@@ -95,7 +101,7 @@ enum LinkSummaryPanelTests {
             expect(p.cardFrame.height > height + 40, "\(state): the card has its new height")
             p.closeCard()
             expect(moves() == (reduced ? [] : ["transform"]), "\(state): what closing moves, got \(moves())")
-            pump(0.4)
+            pump(until: { !p.isVisible })
             expect(!p.isVisible, "\(state): the closed card leaves the screen")
         }
         print("Link summary panel: \(checks) checks passed")
