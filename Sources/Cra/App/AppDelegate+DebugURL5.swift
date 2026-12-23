@@ -196,6 +196,16 @@ extension AppDelegate {
             ScreenshotWatcher.shared.addSpotlitForTests(named: name)
             return true
         }
+        // mediaIntroduction=<label>[&close=1]: "media introduction <label>: card=1|0 empty=<title> search=<alpha>", what
+        // Library ▸ Media shows, half a second after its × with close=1 (#2320).
+        if let label = dict["mediaIntroduction"] {
+            let list = (main.shell.sidebarHost as? SidebarView)?.debugLibrary
+            if dict["close"] == "1" { _ = list?.debugMediaIntroduction(close: true) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                CraLog.note("media introduction \(label): \(list?.debugMediaIntroduction(close: false) ?? "no library")")
+            }
+            return true
+        }
         if let v = dict["mediaLibraryOn"] { store.settings.mediaLibraryEnabled = v == "1"; return true }
         // screenshotQuery=<label>: "screenshot query <label>: scope=<folders> values=<attributes> results=<n> read=<n>",
         // where Spotlight looks for screenshots, the dates it gathers with its results, and how many of them the list read.
@@ -507,6 +517,8 @@ extension AppDelegate {
         // switcherKeysHeld=control: the next ⌃Tab finds ⌃ held, as a hand on it does, until the switcher closes (#1759).
         if let held = dict["switcherKeysHeld"] { TabSwitcher.debugKeysHeld = held == "control" ? .control : nil; return true }
         if let v = dict["switcherEscapeDown"] { TabSwitcher.debugEscapeDown = v == "1"; return true }
+        // switcherPoint=<n>: the pointer moves over that card, the first being 0 (#2320).
+        if let n = dict["switcherPoint"].flatMap(Int.init) { main.tabSwitcher.point(at: n); return true }
         if dict["switcher"] == "state" { main.debugTabSwitcherState(); return true }
         // window=<n> (oldest first, #1910): that browser window's switcher instead of the front one's.
         if let mode = dict["switcher"] {
