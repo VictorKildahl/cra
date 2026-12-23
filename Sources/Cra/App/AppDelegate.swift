@@ -3583,8 +3583,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "openLibrary": main.toggleLibrary()
         // Arc's View History (⌘Y): Chromium's page in the space's profile, not the archive (#590).
         case HistoryPage.action:
+            let fromIncognito = store.isIncognito(space: store.focusedSpaceID(window: main.windowID))
             let normal = useNormalWindow()
-            _ = store.createTab(url: HistoryPage.url, select: true)
+            let space = store.focusedSpaceID(window: normal.windowID)
+            let open = fromIncognito ? store.visibleTabs(in: space).compactMap { t in
+                t.tab.map { (id: t.id, url: $0.url, lastActive: $0.timeLastActiveAt ?? t.createdAt) }
+            } : []
+            if let tab = HistoryPage.reused(fromIncognito: fromIncognito, tabs: open) {
+                store.selectTab(tab, in: space, window: normal.windowID)
+            } else {
+                _ = store.createTab(url: HistoryPage.url, select: true)
+            }
             normal.showWindow(nil)
         // View Downloads (⇧⌘J) is a show/hide toggle like Open Library, as in Arc (LibraryShortcut, #649). The other
         // pages' commands (no key of their own) show their page: the command bar and scripts ask for a page.
