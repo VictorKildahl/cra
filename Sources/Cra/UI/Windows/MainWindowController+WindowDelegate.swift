@@ -767,6 +767,7 @@ extension MainWindowController {
         leaveSpaceCreation()
         // The Boost editor beside it closes too, or its site's pages in other windows keep showing a Boost that is off.
         if let window { BoostEditorController.shared.windowClosing(window) }
+        if let window { PictureInPictureChrome.shared.handKeysOn(from: window) }
         // The drawn shadow goes with the window, not after it.
         drawnShadow?.hide()
         askOnPage.reset()

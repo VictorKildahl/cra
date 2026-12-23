@@ -2754,6 +2754,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if PeekInWindowHost.around(window.firstResponder as? NSView)?.level == .find { return event }
             let inPanel = fromBar || fromSettings
             guard window.windowController is MainWindowController || window === self.main.window || inPanel else { return event }
+            // macOS's key for the next window is AppKit's, whatever it types here (#2530).
+            if event.isNextWindowKey { return event }
             if !inPanel, self.undoClosedTab(event) { return nil }
             guard let resolved = self.bindings.resolvedAction(for: event) else { return event }
             let action = resolved.action
@@ -3173,6 +3175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Keys the page let through (the bridge's KeyEvent). Anything we know runs here;
     /// returning false lets the bridge pass the key on to the menu bar (⌘Q, ⌘H…).
     func handleUnhandledKey(_ event: NSEvent) -> Bool {
+        if event.isNextWindowKey { return false }
         if undoClosedTab(event) { return true }
         let resolved = bindings.resolvedAction(for: event)
         // Chromium's page view takes every key equivalent before the menu bar, ⌘ or not, and

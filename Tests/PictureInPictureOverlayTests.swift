@@ -39,6 +39,7 @@ enum PictureInPictureOverlayTests {
         aSwipeLetGoStaysAndAFlickGoesToACorner()
         aPointerMoveEndsASwipeWhoseLiftWasLost()
         theCursorGoesByWhereThePointerIs()
+        chromiumsWindowIsOutOfTheWindowCycle()
         anAttachThatThrowsIsTriedAgain()
         anAttachThatKeepsThrowingGivesChromiumItsWindowBack()
         thePinchHelperEndsWithTheWindow()
@@ -581,6 +582,26 @@ enum PictureInPictureOverlayTests {
     /// (pinches keep it inside), with the overlay as its child as the app lays it. AppKit hands a
     /// magnify only to a window that is ordered in, so both are, but fully transparent and
     /// click-through: nothing shows and the pointer goes past them.
+    // promise: #2530
+    /// ⌘` never picks the video's window. Chromium marks it as part of the window cycle, and macOS goes by that mark
+    /// even with Cra's "ignores the cycle" beside it, so Chromium's has to go. The overlay copies the window's.
+    @MainActor
+    private static func chromiumsWindowIsOutOfTheWindowCycle() {
+        let chrome = PictureInPictureChrome.shared
+        let window = chromiumWindow()
+        window.collectionBehavior.insert(.participatesInCycle)
+        chrome.videoEntered()
+        let overlay = window.childWindows?.first { $0 is PictureInPictureOverlay }
+        expect(overlay != nil, "the overlay is on Chromium's window")
+        for w in [window, overlay].compactMap({ $0 }) {
+            expect(w.collectionBehavior.contains(.ignoresCycle), "out of the window cycle: \(type(of: w))")
+            expect(!w.collectionBehavior.contains(.participatesInCycle), "Chromium's own mark is gone: \(type(of: w))")
+        }
+        expect(chrome.readout().contains("cycle=0"), "the readout says so: \(chrome.readout())")
+        chrome.videoLeft()
+        window.close()
+    }
+
     // promise: crash-pip-attach-exception
     /// AppKit can throw while it lays the overlay on Chromium's window, as a macOS 27.0 beta's remote view did and Cra
     /// quit. Caught, the attach is tried again a moment later, and the overlay goes on.

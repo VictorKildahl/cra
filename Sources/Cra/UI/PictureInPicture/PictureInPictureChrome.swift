@@ -262,7 +262,7 @@ final class PictureInPictureChrome {
         if window.responds(to: NSSelectorFromString("setPreventKeyWindow:")) {
             window.setValue(false, forKey: "preventKeyWindow")
         }
-        window.collectionBehavior.remove(.ignoresCycle)
+        window.collectionBehavior = window.collectionBehavior.subtracting(.ignoresCycle).union(.participatesInCycle)
     }
 
     /// Only the overlay takes the pointer, and Chromium's window is never key: a key PiP window
@@ -279,7 +279,10 @@ final class PictureInPictureChrome {
         }
         // A window that never takes the keyboard has no place in ⌘`'s cycle: on macOS 27 ⌘` from the browser window
         // picked it, it refused the keys and Settings never came forward (#1051).
-        if !window.collectionBehavior.contains(.ignoresCycle) { window.collectionBehavior.insert(.ignoresCycle) }
+        // Chromium's own `.participatesInCycle` goes too: with both, macOS still picks the window, and ⌘` stuck on one
+        // browser window with a video playing over it (#2530).
+        let behavior = window.collectionBehavior.subtracting(.participatesInCycle).union(.ignoresCycle)
+        if window.collectionBehavior != behavior { window.collectionBehavior = behavior }
         // Chromium's view tracks the pointer over a floating window whatever is in front of it
         // (an always-active tracking area, crbug.com/1214013), and `ignoresMouseEvents` doesn't
         // take the area away. Its mouse-entered and -moved events fade Chrome's own controls in,
@@ -353,6 +356,20 @@ final class PictureInPictureChrome {
         ]
     }
 
+    /// A browser window closes while a video's window is up: the next one takes the keys (KeysAfterClose), once the
+    /// closed one has given them up.
+    func handKeysOn(from closing: NSWindow) {
+        guard windowUp else { return }
+        DispatchQueue.main.async { [weak closing] in
+            let windows = NSApp.orderedWindows
+            let next = KeysAfterClose.next(windows.map { w in
+                KeysAfterClose.Window(isVideo: self.isVideoWindow(w), isClosing: w === closing, onScreenHere: w.isVisible && w.isOnActiveSpace,
+                                      takesKeys: w.canBecomeKey, isPanel: w.parent != nil || !w.canBecomeMain)
+            }, appActive: NSApp.isActive, someWindowHasKeys: NSApp.keyWindow != nil)
+            if let next { windows[next].makeKeyAndOrderFront(nil) }
+        }
+    }
+
     /// Every window rests on one display again, inside its limits (`PictureInPictureLayout.rest`).
     private func settle() {
         for o in overlays.values { (o.contentView as? PictureInPictureOverlayView)?.dropped() }
@@ -394,7 +411,7 @@ final class PictureInPictureChrome {
         let shown = overlays.values.compactMap { o in o.parent.map { (o, $0) } }
         guard !shown.isEmpty else { return "windows=0" }
         return "windows=\(shown.count) " + shown.map { o, w in
-            "key=\(w.isKeyWindow ? 1 : 0) appKey=\(NSApp.keyWindow === w ? 1 : 0) mouse=\(w.ignoresMouseEvents ? 0 : 1) preventKey=\(Self.preventsKey(w) ? 1 : 0) chrome=\(Self.chromeButtonsShown(in: w)) hover=\(Self.hoverTracking(w).count) heard=\(Self.chromiumHearsPointer(w)) width=\(Int(w.frame.width)) share=\(Self.share(of: w)) \(o.controls.readout) frame=\(Int(w.frame.minX)),\(Int(w.frame.minY)),\(Int(w.frame.width)),\(Int(w.frame.height)) onScreen=\(PictureInPictureLayout.landing(afterDropping: w.frame, displays: NSScreen.screens.map(Self.display)) == nil ? 1 : 0) overlay=\(o.isVisible ? 1 : 0) videoCrop=\((w.contentView?.layer?.sublayerTransform.m11 ?? 1) > 1 ? 1 : 0) cycle=\(w.collectionBehavior.contains(.ignoresCycle) ? 0 : 1)"
+            "key=\(w.isKeyWindow ? 1 : 0) appKey=\(NSApp.keyWindow === w ? 1 : 0) mouse=\(w.ignoresMouseEvents ? 0 : 1) preventKey=\(Self.preventsKey(w) ? 1 : 0) chrome=\(Self.chromeButtonsShown(in: w)) hover=\(Self.hoverTracking(w).count) heard=\(Self.chromiumHearsPointer(w)) width=\(Int(w.frame.width)) share=\(Self.share(of: w)) \(o.controls.readout) frame=\(Int(w.frame.minX)),\(Int(w.frame.minY)),\(Int(w.frame.width)),\(Int(w.frame.height)) onScreen=\(PictureInPictureLayout.landing(afterDropping: w.frame, displays: NSScreen.screens.map(Self.display)) == nil ? 1 : 0) overlay=\(o.isVisible ? 1 : 0) videoCrop=\((w.contentView?.layer?.sublayerTransform.m11 ?? 1) > 1 ? 1 : 0) cycle=\(w.collectionBehavior.intersection([.ignoresCycle, .participatesInCycle]) == .ignoresCycle ? 0 : 1)"
         }.joined(separator: " | ")
     }
 
