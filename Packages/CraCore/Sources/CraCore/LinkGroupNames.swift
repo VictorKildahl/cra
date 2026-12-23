@@ -88,6 +88,11 @@ public enum LinkGroupNames {
         enabled && isLinkGroup && title == askedTitle && isCraName(title, siteNames: siteNames)
     }
 
+    /// The language names are written in: the Mac's first one, in English for the model ("Danish").
+    public static func language(preferred: [String] = Locale.preferredLanguages) -> String {
+        preferred.first.flatMap { Locale(identifier: "en_US").localizedString(forLanguageCode: $0) } ?? "English"
+    }
+
     public static func instructions(language: String) -> String {
         """
         You name a folder of browser tabs. The person opened these tabs one from another, so they share a topic, task, \
