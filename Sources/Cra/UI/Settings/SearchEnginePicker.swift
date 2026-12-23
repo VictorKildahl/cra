@@ -7,6 +7,8 @@ struct SearchEnginePicker: View {
     let store: SidebarStore
     /// The profile whose card this is (nil is Default): the pick is that profile's own, as in Arc (#1057).
     let profileID: UUID?
+    /// Runs once a pick is set.
+    var onPick: () -> Void = {}
     @State private var engines: [ChromiumSearchEngine] = []
     @State private var selected = ""
     /// The profile's engine as it searches now, for Kagi's key button (#1284).
@@ -53,6 +55,7 @@ struct SearchEnginePicker: View {
         }
         selected = keyword
         reload()
+        onPick()
     }
 
     /// An extension sets the profile's engine, so the pick needs it off, as Chrome's settings page offers (#1987).
@@ -73,6 +76,7 @@ struct SearchEnginePicker: View {
                 SearchEngines.shared.turnOff(blocker, andPick: engine, profileID: profileID, store: store)
             }
             reload()
+            onPick()
         }
     }
 
