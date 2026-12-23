@@ -811,7 +811,8 @@ the app's `SpaceCreationView`. Positions are from the sidebar card's top-left, i
   (Rename this Boost…, Shuffle, Reset all Edits, Delete this Boost, All Boosts…), Undo. A 147 pt colour wheel in a
   brushed grey frame with two handles; Invert lightness, Advanced color controls (a popover: Contrast, Brightness,
   Original Saturation sliders) and Reset to original colors, 42 × 38 each; a white card of 20 "Aa" fonts (5 × 4,
-  26 pt cells); Size and Case (69 × 38); Zap ⚡ and Code {} (147 × 38). Code widens the panel to 480 pt: Back, a
+  26 pt cells); Size and Case (69 × 38; Size is the site's own zoom, 100 → 110 → 125 → 150 → 90 %, with the zoom toast,
+  and ⌘+ goes on from it: #2320, giladgd's pictures of Arc); Zap ⚡ and Code {} (147 × 38). Code widens the panel to 480 pt: Back, a
   CSS / JS switch, a dark editor (479 pt; in 1.172.1 an arc:// page that only says "Internal debugging pages are
   currently disabled"), and a 69 pt strip with 38 pt tools 15 pt in. From Arc's binary: the eyedropper is "Show /
   Hide Selector Picker" (ARC_BoostsEditor.bundle's SelectorPicker.js ranks selectors for the element under the pointer;

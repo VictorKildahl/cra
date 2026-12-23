@@ -899,6 +899,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             },
             toggleDevTools: { [weak self] in self?.runDevTools(.toggle) },
             devToolsOpen: { [weak self] in self?.devTools.state == .open },
+            toast: { [weak self] in self?.showToast($0) },
             shelfMetrics: { [weak self] in (self?.shell.bottomBarHeight ?? 0, self?.shell.page.frame.height ?? 0) })
     }
 

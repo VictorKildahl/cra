@@ -950,6 +950,7 @@ extension MainWindowController {
             },
             toggleDevTools: { [weak self] in self?.browsers.runDevTools(.toggle) },
             devToolsOpen: { [weak self] in self?.browsers.visibleTabHasDevTools ?? false },
+            toast: { [weak self] in self?.showToast($0) },
             shelfMetrics: { [weak self] in (self?.zapCard?.bottomBarHeight ?? 0, self?.zapCard?.webArea.frame.height ?? 0) })
     }
 

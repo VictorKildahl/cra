@@ -307,6 +307,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard store.settings.boostsEnabled else { return nil }
             return Boost.onPage(at: url, from: BoostStore.shared.boosts, previewing: BoostStore.shared.previewing, engineTints: engineTints)
         }
+        BrowserManager.boostSizeFor = { [store] url in
+            guard store.settings.boostsEnabled else { return nil }
+            return BoostZooms.size(of: Boost.showing(on: url, from: BoostStore.shared.boosts, previewing: BoostStore.shared.previewing))
+        }
         // Capture Full Page in Safari's engine lays the stylesheet's filter over a WebKit PDF that left it out (#1857).
         WebKitBrowser.boostFilter = { [store] url in
             guard store.settings.boostsEnabled else { return nil }
@@ -2194,6 +2198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if c.isIncognito, !mainWindows.contains(where: \.isIncognito) {
             CraEngineRuntime.endIncognitoSession()
             WebKitStores.endIncognitoSession()
+            BoostZoomStore.shared.endIncognitoSession()
         }
         // AppKit makes the next window key on its own; until then actions go to the frontmost.
         if let front = NSApp.orderedWindows.compactMap({ w in mainWindows.first { $0.window === w } }).first {

@@ -422,4 +422,5 @@ enum WebKitStores {
         done()
     }
     static func clear(_ clear: BrowsingDataClear.WebKitClear, profilePath: String?) {}
+    static func profileKey(_ profilePath: String?) -> String { profilePath ?? "Default" }
 }

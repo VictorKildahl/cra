@@ -149,6 +149,7 @@ final class PageStyle {
     func applyBoost(to browser: CraBrowser, clearing: Bool = true, scripts: Bool = true) {
         let engineTints = Boost.engineDrawsTint(webKitPage: browser is WebKitBrowser)
         let boost = BrowserManager.boostFor?(browser.currentURL, engineTints)
+        zoomSite(in: browser)
         // A new document has nothing adopted: no call unless there is a boost to put on it.
         guard boost != nil || clearing else { return }
         let css = boost?.css ?? ""
@@ -163,6 +164,25 @@ final class PageStyle {
         // Only on the site it is for, by the page's own address: at a redirect's commit Cra can still hold the linking
         // site's (#1740).
         if scripts, let js = boost?.js, !js.isEmpty { browser.executeJavaScript(Boost.script(js, forPageAt: browser.currentURL)) }
+    }
+
+    /// The Boost's Size as the site's zoom (BoostZooms, #2320). The page says which site it is on first: at a
+    /// redirect's commit Cra can still hold the linking site's address (#1740), and the zoom goes to the page's.
+    private func zoomSite(in browser: CraBrowser) {
+        let size = BrowserManager.boostSizeFor?(browser.currentURL)
+        let host = Self.site(of: browser.currentURL)
+        guard !(browser is NativePage), PageEngines.engine(of: browser) == .chromium, !host.isEmpty,
+              BoostZoomStore.shared.needsChange(to: size, host: host, in: browser) else { return }
+        let params = BrowserManager.jsonObjectString(["expression": "location.hostname", "returnByValue": true])
+        let document = document
+        browser.evaluate(inIsolatedWorld: PageScript.world, params: params) { [weak self, weak browser] result, _ in
+            DispatchQueue.main.async {
+                guard let self, let browser, self.document == document, BrowserManager.stringResult(result) == host,
+                      Self.site(of: browser.currentURL) == host else { return }
+                // Asked again: another click on Size may have come since.
+                BoostZoomStore.shared.change(to: BrowserManager.boostSizeFor?(browser.currentURL), host: host, in: browser)
+            }
+        }
     }
 
     /// The page gets its boost again when it is on `host` (the editor's changes, live).

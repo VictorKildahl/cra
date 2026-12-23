@@ -27,6 +27,7 @@ final class BoostEditorController {
         var toggleDevTools: () -> Void
         var devToolsOpen: () -> Bool
         var reload: () -> Void
+        var toast: (String) -> Void
     }
 
     /// `card`: a Peek's card on screen. Arc 1.178 puts the editor 37 pt right of it, at the height it has beside a tab.
@@ -232,6 +233,13 @@ final class BoostEditorController {
     /// cra://debug?boostHeader=<name>: the boost renamed to <name>, then where the header's Done and Undo
     /// buttons sit, from the panel's left and right edges (negative: pushed out of the panel). Logs
     /// "boost header: done=<x> undo=<x>". A long name pushed both out, so neither could be clicked.
+    /// cra://debug?boostSizeClick=<label>: a click on Size, then what the button says.
+    func debugSizeClick(_ label: String) {
+        guard let model else { return CraLog.note("boost size \(label): no editor") }
+        model.setSize { $0.cycleSize() }
+        CraLog.note("boost size \(label): \(BoostEditorModel.sizeLabel(model.boost.textScale))")
+    }
+
     func debugHeader(name: String) {
         guard let model else { return CraLog.note("boost header: no editor") }
         if model.showingCode { model.setCode(false) }
@@ -315,7 +323,7 @@ final class BoostEditorModel {
     /// A drag on the panel's header or background (no control under it) moves the panel, as Arc's (#1045): the
     /// press and the pointer now in the panel's top-left coordinates, `nil` when the drag ends.
     @ObservationIgnored var onDragPanel: ((from: CGPoint, to: CGPoint)?) -> Void = { _ in }
-    @ObservationIgnored var page = BoostEditorController.PageActions(zap: { _ in }, dim: { _ in }, pick: { _ in }, toggleDevTools: {}, devToolsOpen: { false }, reload: {})
+    @ObservationIgnored var page = BoostEditorController.PageActions(zap: { _ in }, dim: { _ in }, pick: { _ in }, toggleDevTools: {}, devToolsOpen: { false }, reload: {}, toast: { _ in })
     @ObservationIgnored var onClose: () -> Void = {}
     @ObservationIgnored var onWidth: (CGFloat) -> Void = { _ in }
 
@@ -339,6 +347,14 @@ final class BoostEditorModel {
         history.record(boost)
         boost = b
     }
+
+    /// Size zooms the page's site, and says so as ⌘+ does (#2320).
+    func setSize(_ edit: (inout Boost) -> Void) {
+        change(edit)
+        page.toast(Self.sizeLabel(boost.textScale))
+    }
+
+    static func sizeLabel(_ size: Double) -> String { PageZoomSteps.label(level: PageZoomSteps.level(factor: size)) }
 
     func undo() { if let last = history.popLast() { boost = last } }
 
@@ -545,14 +561,14 @@ private struct BoostEditorView: View {
             }
             fonts
             HStack(spacing: 8) {
-                Button { model.change { $0.cycleSize() } } label: {
+                Button { model.setSize { $0.cycleSize() } } label: {
                     let scale = model.boost.textScale
-                    cycleLabel(scale == 1 ? L10n.tr("Size") : "\(Int((scale * 100).rounded())) %", color: BoostStyle.sizeColor(scale))
+                    cycleLabel(scale == 1 ? L10n.tr("Size") : BoostEditorModel.sizeLabel(scale), color: BoostStyle.sizeColor(scale))
                 }
                 .buttonStyle(.plain).help(L10n.tr("Change text size")).accessibilityLabel(L10n.tr("Size"))
                 .contextMenu {
                     ForEach([0.8, 0.9, 1, 1.1, 1.25, 1.5], id: \.self) { s in
-                        Button(s == 1 ? L10n.tr("Original") : "\(Int(s * 100)) %") { model.change { $0.textScale = s } }
+                        Button(s == 1 ? L10n.tr("Original") : BoostEditorModel.sizeLabel(s)) { model.setSize { $0.textScale = s } }
                     }
                 }
                 Button { model.change { $0.cycleCase() } } label: {

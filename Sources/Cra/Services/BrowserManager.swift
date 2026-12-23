@@ -2778,6 +2778,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// the page's engine draws the tint (`tint`, Boost.Colorize.engineString), so `css` leaves it out (#602).
     static var boostFor: ((_ url: String, _ engineTints: Bool) -> (css: String, js: String, tint: String?)?)?
 
+    /// The Size of the site's boosts, which its zoom is set to (BoostZooms, #2320); nil for none.
+    static var boostSizeFor: ((_ url: String) -> Double?)?
+
     /// Every page on `host` gets its boost again (the editor's changes, live).
     func reapplyBoosts(host: String, scripts: Bool = true) {
         for rt in runtimes.values { rt.style.reapplyBoost(to: rt.browser, host: host, scripts: scripts) }

@@ -211,7 +211,8 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         let shown = showing(on: url, from: boosts, previewing: previewing), on = applying(to: url, from: boosts)
         guard !shown.isEmpty || !on.isEmpty else { return nil }
         // One tint, as the stylesheet's filters were: the last boost's wins.
-        return (shown.map { $0.stylesheet(engineTints: engineTints) }.joined(separator: "\n"),
+        // The engine that tints also zooms by site (BoostZooms); a WebKit page's zoom is its own, so its size stays CSS.
+        return (shown.map { $0.stylesheet(engineTints: engineTints, zoomsSite: engineTints) }.joined(separator: "\n"),
                 on.map(\.js).filter { !$0.isEmpty }.joined(separator: ";\n"),
                 shown.compactMap(\.tint?.engineString).last)
     }
@@ -353,7 +354,8 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
-    public func stylesheet(engineTints: Bool) -> String {
+    /// `zoomsSite`: the page's site is zoomed to the Boost's Size (BoostZooms), so the sheet leaves it out.
+    public func stylesheet(engineTints: Bool, zoomsSite: Bool = false) -> String {
         var rules: [String] = []
         let filters = filterSteps(engineTints: engineTints).map { step -> String in
             switch step {
@@ -373,7 +375,7 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         if let font, Self.fonts.indices.contains(font) {
             rules.append("body, body * { font-family: \"\(Self.fonts[font])\", sans-serif !important; }")
         }
-        if textScale != 1 { rules.append("html { zoom: \(fmt(textScale)) !important; }") }
+        if textScale != 1, !zoomsSite { rules.append("html { zoom: \(fmt(textScale)) !important; }") }
         switch textCase {
         case .none: break
         case .upper: rules.append("body, body * { text-transform: uppercase !important; }")
