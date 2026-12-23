@@ -66,6 +66,8 @@
 #2320  Tests/Scenarios/little-window-history.scenario  dfde31aa0b9f
 #2320  Tests/Scenarios/peek-reopen-keeps-history.scenario  b44ca049b434
 #2320  Tests/Scenarios/peek-right-click-stays.scenario  8ea905bf366a
+#2320  Tests/Scenarios/pip-opted-out-frame.scenario  590079402789
+#2320  Tests/Scenarios/pip-opted-out-menu.scenario  89c7fa923bbf
 #2320  Tests/Scenarios/pip-opted-out.scenario  689d80ff71c7
 #2320  Tests/Scenarios/site-controls-pip-blocked.scenario  b32e5290fcc4
 #2320  Tests/Scenarios/space-emoji-search.scenario  f6b96ce74950

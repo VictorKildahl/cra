@@ -694,3 +694,8 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   - `cra-dark-page-frames.patch`: with Dark websites on, a page that is dark without declaring it (#2109) tells its frames
     it is dark. They were told it is light, so a see-through one painted a solid dark box over the page (#2541). A frame
     that paints its own dark background gets no canvas under it. Scenario `dark-websites-frames`.
+- 23 Dec 2026: **engine-159.0.8154.113-19**: Picture in Picture takes a video whose page opted out, in a frame too (#2320).
+  - `PictureInPictureScript` in the bridge, which View ▸ Picture in Picture and a player in an iframe go through, skipped a
+    video made with `disablePictureInPicture`. The flag now comes off for the request and goes back on when the video is
+    home or the page refuses, as Cra's own request already does for a video in the page. Scenarios `pip-opted-out-frame`,
+    `pip-opted-out-menu`.

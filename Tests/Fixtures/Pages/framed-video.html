@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Framed video</title>
+<style>body { margin: 0; background: #111; } iframe { width: 640px; height: 360px; border: 0; } video { width: 640px; height: 360px; }</style>
+<!-- A page whose video plays aloud in a frame, and is made with disablePictureInPicture (#2320). start('cross') puts the
+     frame on localhost, another site and so another process; start('same') on this page's own origin. start, pause and
+     report answer "<label> <times out>,<times home>,<pip|page>,<playing|paused>,<the flag>", from the frame. A scenario
+     starts it with the protocol's user gesture, which allow=autoplay hands on. ?child=1 is the frame: a canvas drawn 30
+     times a second with music-notes' 440 Hz tone, 60 dB below full volume; no media file and no network. -->
+<body>
+<script>
+  if (new URLSearchParams(location.search).has('child')) {
+    const v = Object.assign(document.createElement('video'), { playsInline: true, disablePictureInPicture: true });
+    const count = { out: 0, home: 0 };
+    v.addEventListener('enterpictureinpicture', () => count.out++);
+    v.addEventListener('leavepictureinpicture', () => count.home++);
+    const c = Object.assign(document.createElement('canvas'), { width: 640, height: 360 });
+    const g = c.getContext('2d');
+    let n = 0;
+    setInterval(() => { g.fillStyle = `hsl(${(n += 3) % 360} 60% 40%)`; g.fillRect(0, 0, 640, 360); }, 33);
+    const ctx = new AudioContext(), osc = ctx.createOscillator(), gain = ctx.createGain(), sound = ctx.createMediaStreamDestination();
+    gain.gain.value = 0.001;
+    osc.frequency.value = 440;
+    osc.connect(gain).connect(sound);
+    osc.start();
+    v.srcObject = new MediaStream([...c.captureStream(30).getVideoTracks(), ...sound.stream.getAudioTracks()]);
+    document.body.append(v);
+    const state = () => [count.out, count.home, document.pictureInPictureElement ? 'pip' : 'page',
+                         v.paused ? 'paused' : 'playing', v.disablePictureInPicture].join();
+    addEventListener('message', async e => {
+      if (e.source !== parent) return;
+      if (e.data === 'pause') v.pause();
+      parent.postMessage({ state: state() }, '*');
+    });
+    v.play().then(() => parent.postMessage({ state: state() }, '*'), e => parent.postMessage({ state: String(e) }, '*'));
+  } else {
+    const frame = document.createElement('iframe');
+    const answer = label => new Promise(done => addEventListener('message', e => {
+      if (e.source === frame.contentWindow) done(label + ' ' + e.data.state);
+    }, { once: true }));
+    window.start = kind => {
+      frame.allow = 'autoplay; picture-in-picture';
+      frame.src = (kind === 'cross' ? location.protocol + '//localhost:' + location.port + '/' : '') + 'framed-video.html?child=1';
+      document.body.append(frame);
+      return answer('started');
+    };
+    window.ask = (what, label) => { frame.contentWindow.postMessage(what, '*'); return answer(label); };
+    window.report = label => ask('report', label);
+    window.pause = label => ask('pause', label);
+  }
+</script>
