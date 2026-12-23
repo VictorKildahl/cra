@@ -2585,3 +2585,5 @@
 "Refresh Windsurf's MCP servers to use Cra." = "Cra’yı kullanmak için Windsurf’ün MCP sunucularını yenileyin.";
 "New Gemini CLI sessions can use Cra." = "Yeni Gemini CLI oturumları Cra’yı kullanabilir.";
 "LM Studio's chats can use Cra once it's turned on in Program ▸ Integrations." = "Program ▸ Integrations altında açıldıktan sonra LM Studio sohbetleri Cra’yı kullanabilir.";
+"Space deleted! Use" = "Alan silindi! Geri almak için";
+"to undo." = "tuşlarına basın.";
