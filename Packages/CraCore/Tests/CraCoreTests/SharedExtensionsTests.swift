@@ -8,7 +8,7 @@ struct SharedExtensionsTests {
     let bitwarden = "nngceckbapebfimnlniiiahkandclblb"
     let all = ["Default", "Profile W", "Profile H"]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595"))
     func sharingInstallsInEveryProfileThatLacksIt() {
         var shares = SharedExtensions()
         let changed1 = shares.share(ublock)
@@ -19,7 +19,7 @@ struct SharedExtensionsTests {
         #expect(SharedExtensions().plan(profile: "Profile W", installed: []).isEmpty, "nothing shared, nothing installed")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595"))
     func profilesMadeLaterGetSharedExtensions() {
         var shares = SharedExtensions()
         shares.share(ublock)
@@ -29,7 +29,7 @@ struct SharedExtensionsTests {
         #expect(shares.managedIDs(allProfiles: later)["Profile New"] == [ublock])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595"))
     func takingAProfileOutUninstallsItThereOnce() {
         var shares = SharedExtensions()
         shares.share(ublock)
@@ -45,7 +45,7 @@ struct SharedExtensionsTests {
         #expect(shares.plan(profile: "Profile H", installed: [ublock]).isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595"))
     func puttingAProfileBackCancelsItsUninstall() {
         var shares = SharedExtensions()
         shares.share(ublock)
@@ -60,7 +60,7 @@ struct SharedExtensionsTests {
         #expect(!changed5, "not shared: nothing to put back")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595"))
     func theLastProfileCannotBeTakenOut() {
         var shares = SharedExtensions()
         shares.share(ublock)
@@ -72,7 +72,7 @@ struct SharedExtensionsTests {
         #expect(!shares.canExclude(bitwarden, profile: "Default", allProfiles: all))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595"))
     func removingASharedExtensionRemovesItFromEveryProfile() {
         var shares = SharedExtensions()
         shares.share(ublock)
@@ -89,7 +89,7 @@ struct SharedExtensionsTests {
         #expect(shares.removals["Default"] == [ublock])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595"))
     func stoppingSharingLeavesEveryInstallAlone() {
         var shares = SharedExtensions()
         shares.share(ublock)
@@ -102,7 +102,7 @@ struct SharedExtensionsTests {
         #expect(shares.plan(profile: "Default", installed: [ublock]).isEmpty, "not removed where it is")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595"))
     func sharingAgainPutsItBackEverywhere() {
         var shares = SharedExtensions()
         shares.share(ublock)
@@ -112,7 +112,7 @@ struct SharedExtensionsTests {
         #expect(shares.removals.isEmpty, "the owed uninstall is cancelled")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595"))
     func theStoreIsNotAskedAgainWhereItRefused() {
         var shares = SharedExtensions()
         shares.share(ublock)
@@ -122,7 +122,7 @@ struct SharedExtensionsTests {
         #expect(shares.plan(profile: "Profile H", installed: [], refused: refused) == .init(install: [ublock]))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/842"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/842"))
     func removeOpensTheProfileThatHasIt() {
         // Chrome uninstalls a profile's own install from that profile's chrome://extensions only, so Remove… opens
         // the page there, never in the space Settings was opened from.
@@ -149,7 +149,7 @@ struct SharedExtensionsTests {
                 "a folder of Cra's that loads everywhere")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595"))
     func settingsSaysWhichProfilesHaveIt() {
         let names = ["Default": "Personal", "Profile W": "Work", "Profile H": "Hobbies"]
         var shares = SharedExtensions()
@@ -161,6 +161,8 @@ struct SharedExtensionsTests {
                 "a folder of Cra's that loads everywhere")
         #expect(shares.profilesLine(id: bitwarden, installedIn: ["Default"], allProfiles: ["Default"], names: names) == "In Personal",
                 "one profile is named, not 'every'")
+        #expect(shares.profilesLine(id: bitwarden, installedIn: Set(all), allProfiles: all + ["Other"], names: names)
+                == "In Personal, Work and Hobbies")
         shares.share(ublock)
         #expect(shares.profilesLine(id: ublock, installedIn: Set(all), allProfiles: all, names: names) == "Shared with every profile")
         #expect(shares.profilesLine(id: ublock, installedIn: ["Default"], allProfiles: all, names: names)
@@ -170,7 +172,7 @@ struct SharedExtensionsTests {
                 == "Shared with Personal and Hobbies · Hobbies gets it when one of its spaces opens")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595"))
     func removeSaysWhereItGoes() {
         #expect(ExtensionRemoval.message(isShared: true, isCraCopy: false, profileCount: 3).contains("every profile"))
         #expect(ExtensionRemoval.message(isShared: false, isCraCopy: false, profileCount: 2) == "It will be removed from this profile, with its data.",
@@ -180,7 +182,7 @@ struct SharedExtensionsTests {
         #expect(ExtensionRemoval.message(isShared: false, isCraCopy: true, profileCount: 1) == "It will be removed from this profile, with its data.")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595"))
     func savesWithoutAnEmptyRemovalList() throws {
         var shares = SharedExtensions()
         shares.share(ublock)
@@ -188,5 +190,13 @@ struct SharedExtensionsTests {
         #expect(!json.contains("removals"))
         #expect(try JSONDecoder().decode(SharedExtensions.self, from: Data(json.utf8)) == shares)
         #expect(try JSONDecoder().decode(SharedExtensions.self, from: Data("{}".utf8)) == SharedExtensions())
+    }
+
+    /// The Settings pane had its own copy with an English "and" (PR #2444); it asks this one now.
+    @Test func profileNamesAreJoinedAsASentenceSaysThem() {
+        #expect(SharedExtensions.joined([]) == "")
+        #expect(SharedExtensions.joined(["Work"]) == "Work")
+        #expect(SharedExtensions.joined(["Work", "Home"]) == "Work and Home")
+        #expect(SharedExtensions.joined(["Work", "Home", "School"]) == "Work, Home and School")
     }
 }

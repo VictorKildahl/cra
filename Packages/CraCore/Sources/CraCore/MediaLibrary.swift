@@ -4,20 +4,27 @@ import Foundation
 /// of the Mac's folders, newest first, in a two-column grid, searched by file name. Arc reads the
 /// folders itself (no Spotlight) and shows nothing until "Show Media" is pressed, since reading
 /// Desktop and Documents asks macOS for access. The right-click menu on the Library button picks
-/// the folders ("Show media": Documents, Desktop, Screenshots, Arc Captures, Downloads; Cra saves
-/// captures where you choose, so it has no captures folder).
+/// the folders ("Show media": Documents, Desktop, Screenshots, Arc Captures, Downloads). Captures are
+/// what the capture menu's Save to Library keeps, in a folder of Cra's own (#2154).
 public enum MediaLibrary {
     public enum Folder: String, Codable, CaseIterable, Sendable {
-        case documents, desktop, screenshots, downloads
+        case documents, desktop, screenshots, captures, downloads
 
         public var title: String {
             switch self {
-            case .documents: "Documents"
-            case .desktop: "Desktop"
-            case .screenshots: "Screenshots"
-            case .downloads: "Downloads"
+            case .documents: L10n.tr("Documents")
+            case .desktop: L10n.tr("Desktop")
+            case .screenshots: L10n.tr("Screenshots")
+            case .captures: L10n.tr("Cra Captures")
+            case .downloads: L10n.tr("Downloads")
             }
         }
+    }
+
+    /// The folders Media shows once a capture is saved to the Library: Cra Captures with them, since a capture just saved
+    /// there has to be there. A list saved before Cra had that folder doesn't name it.
+    public static func showingCaptures(_ folders: [Folder]) -> [Folder] {
+        folders.contains(.captures) ? folders : folders + [.captures]
     }
 
     public struct File: Equatable, Sendable {
@@ -57,11 +64,11 @@ public enum MediaLibrary {
 
         public func title(isVideo: Bool) -> String {
             switch self {
-            case .copy: return isVideo ? "Copy Video" : "Copy Image"
-            case .sendMessage: return "Send via iMessage"
+            case .copy: return isVideo ? L10n.tr("Copy Video") : L10n.tr("Copy Image")
+            case .sendMessage: return L10n.tr("Send via iMessage")
             case .airDrop: return "AirDrop"
-            case .showInFinder: return "Show in Finder"
-            case .hide: return "Hide from Cra"
+            case .showInFinder: return L10n.tr("Show in Finder")
+            case .hide: return L10n.tr("Hide from Cra")
             }
         }
 
@@ -154,6 +161,22 @@ public enum MediaLibrary {
             return (changed, nil)
         }
 
+        /// Something changed in the folders: what every page shows is read again, once each, also what the running walk
+        /// reads, which may have passed the new file already. The walk to start now, or nil when one runs or no page asks.
+        public mutating func foldersChanged() -> Request? {
+            for request in wanted.values where !queue.contains(request) { queue.append(request) }
+            guard scanning == nil, !queue.isEmpty else { return nil }
+            scanning = queue.removeFirst()
+            return scanning
+        }
+
+        /// What the pages on screen want read: their folders are the ones to watch.
+        public var requests: [Request] { Array(wanted.values) }
+
+        /// `owner`'s page is on something else than Media now: nothing is read or watched for it, and its files stay, to
+        /// show at once when it comes back.
+        public mutating func rest(_ owner: Owner) { wanted[owner] = nil }
+
         /// What `owner`'s last walk found, nil before its first.
         public func files(for owner: Owner) -> [File]? { results[owner] }
 
@@ -167,7 +190,7 @@ public enum MediaLibrary {
     /// The Media page with no tile: "Nothing here yet!" with a hint while the folders hold nothing, "No matches" while a
     /// search finds nothing. The scan applies the search itself (Newest), so an empty scan alone doesn't say which.
     public static func emptyState(scanned: [File], query: String) -> (title: String, explains: Bool) {
-        scanned.isEmpty && query.trimmingCharacters(in: .whitespaces).isEmpty ? ("Nothing here yet!", true) : ("No matches", false)
+        scanned.isEmpty && query.trimmingCharacters(in: .whitespaces).isEmpty ? (L10n.tr("Nothing here yet!"), true) : (L10n.tr("No matches"), false)
     }
 
     /// Two to a row, as Arc's grid lays them out.

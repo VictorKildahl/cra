@@ -28,4 +28,4 @@ body:
   - type: markdown
     attributes:
       value: |
-        An idea Arc never had goes in [Ideas](https://github.com/VictorKildahl/cra/discussions/categories/ideas) instead, where others can upvote it. Cra has no cloud AI (only the device's own Apple Intelligence), no account and no telemetry, so requests in those directions will be closed. The [roadmap](https://crabrowser.app/roadmap) lists what's already planned.
+        An idea Arc never had goes in [Ideas](https://github.com/crabrowser/cra/discussions/categories/ideas) instead, where others can upvote it. Cra has no cloud AI (only the device's own Apple Intelligence), no account and no telemetry, so requests in those directions will be closed. The [roadmap](https://crabrowser.app/roadmap) lists what's already planned.

@@ -1,0 +1,18 @@
+# An Easel without a name says "Untitled Easel" in see-through white in Dark, black in Light (macOS's placeholder shade),
+# with the caret in front of the U. It was the window's shade, black on a dark canvas in a light window, with
+# the caret in the middle of the words (an X DM, 22 Dec 2026). Typing a name takes the full ink; clearing it goes back.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://action/appearanceDark
+wait 1
+cra://action/newEasel
+wait 2
+cra://debug?easelTitle=-
+expect-log easel title -: typed=- words=#FFFFFF@0\.[2-6][0-9] caret=-?[0-2] centred=1 dark=1$
+cra://debug?easelTitle=Trip
+expect-log easel title Trip: typed=Trip words=#FFFFFF@0\.92 caret=[0-9]+ centred=1 dark=1$
+cra://action/appearanceLight
+wait 1.5
+cra://debug?easelTitle=-
+expect-log easel title -: typed=- words=#000000@0\.[2-6][0-9] caret=-?[0-2] centred=1 dark=0$
+cra://action/appearanceAutomatic

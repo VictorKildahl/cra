@@ -56,13 +56,16 @@ extension LittleWindowController {
         syncBarFocusWatch()
     }
 
-    private func syncBarFocusWatch() {
+    /// Follows the keyboard focus of the window the bar is drawn in: a Peek's card moves into the browser window after its
+    /// bar is set up (PeekInWindow.swift).
+    func syncBarFocusWatch() {
         guard shell.floatsBar, let window else {
             barFocusWatch = nil
             return
         }
-        if barFocusWatch == nil {
-            barFocusWatch = window.observe(\.firstResponder) { [weak self] _, _ in
+        if barFocusWatch == nil || barFocusWindow !== window.drawnIn {
+            barFocusWindow = window.drawnIn
+            barFocusWatch = window.drawnIn.observe(\.firstResponder) { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.barFocusChanged() }
             }
         }
@@ -192,7 +195,9 @@ extension LittleWindowController {
         let line: String
         if command.hasPrefix("at:"), let window {
             let g = command.dropFirst(3).split(separator: ",").compactMap { Double($0) }
-            let p = g.count == 2 ? shell.convert(NSPoint(x: g[0], y: window.frame.height - g[1]), from: nil) : .zero
+            // Through the screen, as `pointerInShell`: a Peek's card can be drawn in the browser window (PeekInWindow.swift).
+            let p = g.count == 2 ? shell.convert(window.convertPoint(fromScreen: NSPoint(x: window.frame.minX + g[0], y: window.frame.maxY - g[1])),
+                                                 from: nil) : .zero
             let where_ = ToolbarAutoHide.classify(p, card: shell.page.frame, container: shell.bounds, barHeight: floatingBarHeight,
                                                   shown: barTracker.shown)
             line = "littleToolbar \(command): \(where_) out=\(barTracker.shown ? 1 : 0)"
@@ -206,14 +211,16 @@ extension LittleWindowController {
         CraLog.note(line)
     }
 
-    /// For cra://debug?littleShown: whether the window is the card, its size, and how far its
-    /// top-right corner is from its screen's visible area's (#337).
+    /// For cra://debug?littleShown: whether the window is the card, its size, how far its
+    /// top-right corner is from its screen's visible area's (#337), and the size it had as `show` ordered it in with the
+    /// scale the window server drew it at then.
     var debugCard: String {
         guard let window else { return "card=-" }
         let f = window.frame, vf = (window.screen ?? placementScreen).visibleFrame
-        return String(format: "card=%d size=%.0fx%.0f corner=%.0f,%.0f strip=%d lights=%d", isCard ? 1 : 0, f.width, f.height,
+        return String(format: "card=%d size=%.0fx%.0f corner=%.0f,%.0f strip=%d lights=%d opened=%@", isCard ? 1 : 0, f.width, f.height,
                       vf.maxX - f.maxX, vf.maxY - f.maxY, shell.hidesBar ? 0 : 1,
-                      window.standardWindowButton(.closeButton)?.isHidden == false ? 1 : 0)
+                      window.standardWindowButton(.closeButton)?.isHidden == false ? 1 : 0,
+                      opened.map { String(format: "%.0fx%.0f@%.0f%%", $0.size.width, $0.size.height, $0.scale * 100) } ?? "-")
     }
 
     /// For cra://debug?devToolsShown: the page's DevTools as they are on screen, read from Chromium's
@@ -228,8 +235,8 @@ extension LittleWindowController {
         }
         // The page's Chrome window (Chrome-style hosting), else its view in this window (the Chromium engine).
         let page: NSRect = {
-            if let host = browser?.hostWindow { return host.parent === window ? host.frame : .zero }
-            guard let view = browser?.containerView, view.window === window, !view.isHiddenOrHasHiddenAncestor else { return .zero }
+            if let host = browser?.hostWindow { return host.hangs(on: window) ? host.frame : .zero }
+            guard let view = browser?.containerView, window.holds(view), !view.isHiddenOrHasHiddenAncestor else { return .zero }
             return window.convertToScreen(view.convert(view.bounds, to: nil))
         }()
         var out = "peek=\(isPeek ? 1 : 0) parked=\(isParked ? 1 : 0) open=\(browser?.hasDevTools == true ? 1 : 0)"
@@ -237,9 +244,9 @@ extension LittleWindowController {
             let split = area.insetBy(dx: -1, dy: -1).contains(page) && (page.width < area.width - 1 || page.height < area.height - 1)
             // Over the area with the page in its hole: Chrome's docked frontend in a window of its own (a Chrome-style
             // page), or in this window's card under the page's view (the engine, EmbeddedDevTools).
-            let holder = EmbeddedDevTools.holder(of: dev).flatMap { $0.window === window ? $0 : nil }
+            let holder = EmbeddedDevTools.holder(of: dev).flatMap { window.holds($0) ? $0 : nil }
             let frame = holder.map { window.convertToScreen($0.convert($0.bounds, to: nil)) } ?? dev.frame
-            let attached = holder != nil || dev.parent === window
+            let attached = holder != nil || dev.hangs(on: window)
             let shown = holder.map { !$0.isHiddenOrHasHiddenAncestor && window.isVisible && window.alphaValue > 0 }
                 ?? (dev.isVisible && dev.alphaValue > 0 && dev.contentView?.isHidden == false)
             out += " docked=\(attached && same(frame, area) && split ? 1 : 0)"
@@ -248,7 +255,7 @@ extension LittleWindowController {
         }
         // focus=devtools: the docked frontend is this window's first responder; panel=: the panel it last said it shows.
         let responder = window.firstResponder as? NSView
-        let holder = EmbeddedDevTools.holder(of: browser?.devToolsWindow).flatMap { $0.window === window ? $0 : nil }
+        let holder = EmbeddedDevTools.holder(of: browser?.devToolsWindow).flatMap { window.holds($0) ? $0 : nil }
         let focus = holder.flatMap { h in responder.map { $0.isDescendant(of: h) } } == true ? "devtools"
             : browser.flatMap { b in responder.map { $0.isDescendant(of: b.containerView) } } == true ? "page" : "other"
         return out + " pageFills=\(same(page, area) ? 1 : 0)" + String(format: " area=%.0fx%.0f", area.width, area.height)
@@ -262,8 +269,8 @@ extension LittleWindowController {
         if step.hasPrefix("go:") { handleCommit(nil, typed: String(step.dropFirst(3)), mode: .newTab) }
     }
 
-    /// Arc grows the window from a small rectangle under the pointer to its
-    /// full frame in about 120 ms (content laid out at full size, no fade).
+    /// Arc's Little Arc grows out of the pointer: at its final frame from the start, drawn scaled by the window server
+    /// from 17 % on a spring (CraCore LittleWindowGrowth), no fade.
     func show() {
         guard let window else { return }
         browsersBehind.putBack(clickedIfKey: false)
@@ -271,32 +278,24 @@ extension LittleWindowController {
             // Arc's card is on screen at its size from its first frame (98 % of it, settling within
             // 100 ms), the bar already in it.
             window.makeKeyAndOrderFront(nil)
+            opened = (window.frame.size, 1)
             rejoinPage()
             NSApp.activate(ignoringOtherApps: true)
             openCommandBar()
             putBrowserWindowsBackOnceShown()
             return
         }
-        let final = window.frame
-        let mouse = NSEvent.mouseLocation
-        var start = NSRect(x: mouse.x - 24, y: mouse.y - 15, width: 48, height: 30)
-        start.origin.x = min(max(final.minX, start.minX), final.maxX - start.width)
-        start.origin.y = min(max(final.minY, start.minY), final.maxY - start.height)
-        // Content stays laid out at the full size (Arc clips it); a Chrome page
-        // window would stick out of the growing frame, so it waits until the end.
-        shell.frozenSize = final.size
-        let host = browser?.hostWindow
-        if let host, host.parent === window { host.alphaValue = 0 }   // orderOut would detach the child
-        window.setFrame(start, display: false)
+        let grower = ReduceMotion.isOn ? nil : LittleWindowGrower(window: window, pointer: NSEvent.mouseLocation)
+        // A Chrome page window is a window of its own, which the growing one's transform doesn't draw smaller: it
+        // waits until the end.
+        let host = grower == nil ? nil : browser?.hostWindow.flatMap { $0.parent === window ? $0 : nil }
+        host?.alphaValue = 0   // orderOut would detach the child
         window.makeKeyAndOrderFront(nil)
+        opened = (window.frame.size, grower?.shrink() == true ? LittleWindowGrowth.firstScale : 1)
         rejoinPage()
         NSApp.activate(ignoringOtherApps: true)
-        // NSWindow frame animation (animationResizeTime is overridden to 120 ms).
-        window.setFrame(final, display: true, animate: true)
-        shell.frozenSize = nil
-        shell.needsLayout = true
-        shell.layoutSubtreeIfNeeded()
-        if let host, host.parent === window { host.alphaValue = 1 }
+        grower?.grow()
+        host?.alphaValue = 1
         // A popup host has no URL until Chromium navigates it, but it is a page
         // all the same: the command bar would cover a sign-in popup.
         if hasPage || isPopupHost { focusPage() } else { openCommandBar() }
@@ -396,6 +395,17 @@ extension LittleWindowController {
         focusPage()
     }
 
+    /// The window closes with the bar still open, which skips windowShouldClose when its page closed itself: by
+    /// window.close(), or asked by a closing Peek (askPageBeforeClosing). A Peek's bar is drawn in the browser window, and
+    /// stayed there over every tab (#2372). It goes now, not after hideCommandPanel's wait, so the keys are back in the
+    /// card before the card gives them up. The browser window opening its own bar over a Peek takes it away too (#2435).
+    func commandBarGoesWithWindow() {
+        guard commandBar.isOpen else { return }
+        commandBarLostKeysTo = .otherWindow
+        commandBar.close()
+        commandPanel.orderOut(nil)
+    }
+
     /// Another app came to the front with the bar open: it stays with what was typed (#551, as in Arc),
     /// below the other app's windows rather than floating over them.
     private func commandBarWaitsForCra() {
@@ -413,7 +423,14 @@ extension LittleWindowController {
     /// Cra is in front again: the bar that waited takes the keys back. A click that brought Cra back
     /// closes it, as any click outside the bar does (MainWindowController.commandBarCraCameBack).
     func commandBarCraCameBack() {
-        guard commandBar.isOpen, !isCard, window?.isVisible == true, let panel = commandPanel else { return }
+        commandBarWaitsOnItsDesktop = false
+        guard commandBar.isOpen, !isCard, let window, window.isVisible, let panel = commandPanel else { return }
+        let shows = window.isOnActiveSpace && !debugOnOtherDesktop
+        if CommandBarClosing.keysOnCraBack(barInPage: false, barsWindowShowsOrHasKeys: shows || window.isKeyWindow,
+                                           otherWindowShows: NSApp.windowOnShowingDesktop(besides: window) != nil) == .waits {
+            commandBarWaitsOnItsDesktop = true
+            return
+        }
         panel.level = .floating
         if let e = NSApp.currentEvent, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(e.type), e.window !== panel {
             commandBarLostTheKeys()
@@ -427,7 +444,7 @@ extension LittleWindowController {
     func commandBarLostTheKeys() {
         commandPanel.keysWent(owns: { [weak self] w in
             guard let self else { return false }
-            return w === self.window || w === self.popup || self.peekWindows.contains { $0 === w }
+            return w === self.window?.drawnIn || w === self.popup || self.peekWindows.contains { $0 === w }
         }, finish: { [weak self] holder in
             guard let self, self.commandBar.isOpen, !self.commandPanel.isKeyWindow else { return }
             guard CommandBarClosing.closesBar(lostKeysTo: holder) else { self.commandBarWaitsForCra(); return }
@@ -455,7 +472,7 @@ extension LittleWindowController {
         }
         guard let s else {
             if typed.isEmpty { return }
-            let address = SuggestionEngine.looksLikeURL(typed)
+            let address = store.isAddress(typed, profile: state.profileID)
             open(address ? SuggestionEngine.urlFromInput(typed) : commandBar.engine.searchURL(typed), address: address)
             return
         }
@@ -470,7 +487,8 @@ extension LittleWindowController {
             store.restoreArchived(id)
             app.main.showWindow(nil)
         case .navigate:
-            let address = TypedURL.navigation(typed: typed, rowURL: s.url, rowIsForTyped: typed == query)
+            let address = TypedURL.navigation(typed: typed, rowURL: s.url, rowIsForTyped: typed == query,
+                                              typedHosts: store.typedHosts(profile: state.profileID))
             open(address ?? commandBar.engine.searchURL(typed), address: address != nil)
         case .search:
             open(s.url ?? commandBar.engine.searchURL(typed))
@@ -502,6 +520,19 @@ extension LittleWindowController {
     /// on it does; logs the rows found (#316).
     /// For `cra://debug?littleShown`: the address pill's padlock and text (#330).
     var debugReadout: String { (shell.toolbarHost as? LittleToolbarView)?.debugReadout ?? "" }
+    func debugClickBack() -> Bool { (shell.toolbarHost as? LittleToolbarView)?.debugClickBack() ?? false }
+
+    var debugNav: String {
+        guard let bar = shell.toolbarHost as? LittleToolbarView, let window, let frameView = window.contentView?.superview else { return "no bar" }
+        // What a press at Back's centre reaches: the strip, or something over it (the traffic lights' group).
+        func hitBack() -> String {
+            let x = LittleNavButtons.backLeft + LittleNavButtons.size / 2
+            // The frame view has no superview: hitTest takes window coordinates.
+            let v = frameView.hitTest(NSPoint(x: x, y: window.frame.height - 8 - LittleMetrics.controlHeight / 2))
+            return v === bar ? "bar" : v.map { String(describing: type(of: $0)) } ?? "none"
+        }
+        return "\(bar.debugNav) hitBack=\(hitBack())"
+    }
 
     /// `cra://debug?littleBarSwipe=<label>&fingers=right|left[&points=n]`: a two-finger swipe of `n`
     /// points (default 120) made of the scroll events a trackpad sends, given to the address bar's

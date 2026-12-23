@@ -29,15 +29,21 @@ struct UpdatePrewarmTests {
         #expect(UpdatePrewarm.pick([], version: "0.1.42", bundleID: id) == nil)
     }
 
-    @Test func helpersRunToo() {
+    @Test(.bug(id: "crash-update-relaunch-library-denied"))
+    func helpersRunToo() {
         // Each helper app is its own program, checked on its first start; frameworks are not run.
-        let entries = ["Chromium Embedded Framework.framework", "Cra Helper (GPU).app", "Cra Helper.app",
-                       "Sparkle.framework", "Cra Helper (Renderer).app"]
-        #expect(UpdatePrewarm.helperExecutables(frameworkEntries: entries) == [
-            "Contents/Frameworks/Cra Helper (GPU).app/Contents/MacOS/Cra Helper (GPU)",
-            "Contents/Frameworks/Cra Helper (Renderer).app/Contents/MacOS/Cra Helper (Renderer)",
-            "Contents/Frameworks/Cra Helper.app/Contents/MacOS/Cra Helper",
+        // They are in the framework's Helpers folder, beside Chrome's tools, which aren't run.
+        let entries = ["Cra Helper (Aperitif Renderer).app", "Cra Helper (GPU).app", "Cra Helper.app",
+                       "app_mode_loader", "chrome_crashpad_handler", "web_app_shortcut_copier"]
+        let helpers = "Contents/Frameworks/Cra Framework.framework/Versions/Current/Helpers"
+        #expect(UpdatePrewarm.helpersFolder == helpers)
+        #expect(UpdatePrewarm.helperExecutables(helpersEntries: entries) == [
+            "\(helpers)/Cra Helper (Aperitif Renderer).app/Contents/MacOS/Cra Helper (Aperitif Renderer)",
+            "\(helpers)/Cra Helper (GPU).app/Contents/MacOS/Cra Helper (GPU)",
+            "\(helpers)/Cra Helper.app/Contents/MacOS/Cra Helper",
         ])
+        // Started without it, a helper would start a browser.
+        #expect(UpdatePrewarm.helperArguments == ["--version"])
     }
 
     @Test func runsAtOnceThenEveryTwentyMinutes() {

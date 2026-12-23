@@ -282,7 +282,7 @@ try:
     # Ensure tools/list advertises tab_handoff (38 when history_search is off by default) and leaves existing contracts intact.
     tools_resp = c1.call("tools/list")["result"]["tools"]
     tool_names = [t["name"] for t in tools_resp]
-    check("tools/list includes tab_handoff (38 with history_search off)", len(tools_resp) == 38 and "tab_handoff" in tool_names and "history_search" not in tool_names, (len(tools_resp), "tab_handoff" in tool_names))
+    check("tools/list includes tab_handoff (40 with history_search off)", len(tools_resp) == 40 and "tab_handoff" in tool_names and "history_search" not in tool_names, (len(tools_resp), "tab_handoff" in tool_names))
 
     # Remember baseline sidebar tabs (non-windowless).
     baseline_sidebar = [t["id"] for t in tabs(c1) if not t.get("windowless")]
@@ -406,8 +406,7 @@ try:
     eventually(lambda: value(c1.tool("tab_handoff", {"tabId": t2, "action": "status"}))["state"] == "cancelled")
     check("resume fails after user cancel", failure(c1.tool("tab_handoff", {"tabId": t2, "action": "resume"})) is not None)
     check("page_read fails after user cancel", failure(c1.tool("page_read", {"tabId": t2})) is not None)
-    archive_file = profile / "archive.json"
-    archive_text = archive_file.read_text(errors="replace") if archive_file.exists() else ""
+    archive_text = "".join(f.read_text(errors="replace") for f in profile.glob("archive*.json"))
     check("cancelled handoff page not archived to Library", "/cancel-page" not in archive_text)
 
     t3 = value(c1.tool("tab_open", {"url": base_url + "/agent-cancel", "windowless": True, "handoffCapable": True}))["tabId"]

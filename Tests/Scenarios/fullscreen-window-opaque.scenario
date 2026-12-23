@@ -1,0 +1,41 @@
+# A full-screen window is opaque (WindowOpacity): nothing is behind it, and the sidebar draws the desktop tint, Cra's own
+# layer, in place of the blur. It stayed see-through under the translucent sidebar and a translucent theme, so the
+# window server hit-tested its pixels one by one, and a drag in the sidebar, which asks it for the window under the
+# pointer at every move, held the Mac with a beachball. In a window the glass shows the desktop, so the window stays
+# see-through there, and again once it leaves full screen. The Translucent sidebar switch changes neither.
+# It takes over a Space, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
+requires screen
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "translucentSidebar": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": false, "vibrant": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": false, "vibrant": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1
+cra://debug?activate=1
+wait 2
+cra://debug?windowShadow=windowed
+expect-log window shadow windowed: shadow=true opaque=false$
+
+cra://debug?fullscreen=1
+wait 3
+cra://debug?windowState=full
+expect-log window state full: main0 fullscreen=1 .* layout=1
+cra://debug?windowShadow=full
+expect-log window shadow full: shadow=[a-z]+ opaque=true$
+
+# Settings ▸ Tabs ▸ Translucent sidebar, off and on again, in full screen.
+cra://debug?translucentSidebar=off
+wait 1
+cra://debug?windowShadow=full-no-glass
+expect-log window shadow full-no-glass: shadow=[a-z]+ opaque=true$
+cra://debug?translucentSidebar=on
+wait 1
+cra://debug?windowShadow=full-glass
+expect-log window shadow full-glass: shadow=[a-z]+ opaque=true$
+
+cra://debug?fullscreen=0
+wait 3
+cra://debug?windowState=windowed-again
+expect-log window state windowed-again: main0 fullscreen=0
+cra://debug?windowShadow=windowed-again
+expect-log window shadow windowed-again: shadow=true opaque=false$
+reject-log fault:

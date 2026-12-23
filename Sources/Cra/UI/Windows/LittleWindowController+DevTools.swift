@@ -55,6 +55,7 @@ extension LittleWindowController {
         devTools.didOpen()
         syncFloatingBar()
         syncDevToolsWindow()
+        BoostEditorController.shared.devToolsChanged()
     }
 
     func browserDidCloseDevTools(_ browser: CraBrowser) {
@@ -62,6 +63,7 @@ extension LittleWindowController {
         clearDevTools()
         layoutPageWindows()
         perform(devTools.didClose())
+        BoostEditorController.shared.devToolsChanged()
     }
 
     /// The docked frontend placed the page (also streamed while its splitter is dragged).
@@ -117,7 +119,7 @@ extension LittleWindowController {
             return
         }
         if !devToolsDocked {
-            guard dev.parent === window else { return }
+            guard dev.hangs(on: window) else { return }
             window.removeChildWindow(dev)
             dev.contentView?.isHidden = false
             dev.alphaValue = 1
@@ -128,7 +130,7 @@ extension LittleWindowController {
             dev.makeKeyAndOrderFront(nil)
             return
         }
-        if dev.parent !== window {
+        if !dev.hangs(on: window) {
             DevToolsWindowChrome.dock(dev)
             // As the page's window: out of sight while a Peek opens or waits on its tab.
             if openingPeek || isParked || isCard { dev.contentView?.isHidden = true }
@@ -138,12 +140,12 @@ extension LittleWindowController {
             dev.orderFront(nil)
             // Child windows ignore orderWindow:relativeTo:; re-adding a child puts it above its
             // siblings. The page's window goes over DevTools, the command bar over both.
-            if let host = browser?.hostWindow, host.parent === window {
+            if let host = browser?.hostWindow, host.hangs(on: window) {
                 window.removeChildWindow(host)
                 window.addChildWindow(host, ordered: .above)
                 host.orderFront(nil)
             }
-            if commandPanel.parent === window { window.removeChildWindow(commandPanel); window.addChildWindow(commandPanel, ordered: .above) }
+            if commandPanel.hangs(on: window) { window.removeChildWindow(commandPanel); window.addChildWindow(commandPanel, ordered: .above) }
             installDevToolsClickMonitor()
         }
         layoutPageWindows()
@@ -153,7 +155,7 @@ extension LittleWindowController {
     /// The page leaves for a tab, or another takes its place: its DevTools close, as a tab's do
     /// when its page moves to another window (BrowserManager.release).
     func endDevTools(of b: CraBrowser) {
-        if let dev = devToolsView?.window, dev.parent === window {
+        if let dev = devToolsView?.window, dev.hangs(on: window) {
             window?.removeChildWindow(dev)
             dev.orderOut(nil)
         }
@@ -183,7 +185,7 @@ extension LittleWindowController {
             guard let self, let window = self.window, let target = event.window,
                   self.pageWindows.contains(where: { $0 === target }),
                   !target.isKeyWindow, target.canBecomeKey, NSApp.isActive,
-                  let key = NSApp.keyWindow, key === window || key.parent === window else { return event }
+                  let key = NSApp.keyWindow, key === window.drawnIn || key.hangs(on: window) else { return event }
             target.makeKey()
             return event
         }
@@ -241,6 +243,13 @@ extension LittleWindowController {
             if !closingPeek { attemptPeekClose(.escape(prefersConfirmation: false)) }
             return true
         }
+        // A Cra shortcut the page left alone runs here, as it does from the browser window: the menu bar took ⌘S
+        // without running Hide Sidebar while a Peek had the page and Cra no key window, so a Use Both or Prefer
+        // Websites ⌘S did nothing in a Peek (#2135). Keys that are only menu items (⌘C, ⌘V) still go to the menu.
+        if event.type == .keyDown, let action = app.bindings.action(for: event) {
+            app.perform(action.id)
+            return true
+        }
         return app.handleUnhandledKey(event)
     }
     func browser(_ browser: CraBrowser, didUpdateDownload download: CraDownloadInfo) {
@@ -256,20 +265,6 @@ extension LittleWindowController {
         // progress, finish or cancel reached nobody and quitting asked about a download long over.
         peekParent?.currentBrowser?.setFocused(true)
         closeWindow()
-    }
-
-    func browser(_ browser: CraBrowser, requestsPermissionForOrigin origin: String, kinds: UInt, completion: @escaping (Bool) -> Void) {
-        // The main window's card, in the page's top left corner as in a Little Arc (#371). A quiet
-        // notification deny here would save a block for the site that its tabs then hit too (#137).
-        let card = PermissionPopover(title: PermissionPrompt.message(origin: origin, kinds: kinds),
-                                     actions: [DialogAction("Allow"), DialogAction("Not Now", role: .cancel)])
-        guard window != nil else { completion(false); return }
-        let page = shell.page
-        permissionCards.append(card)
-        card.present(relativeTo: page.bounds, of: page) { [weak self, weak card] resp in
-            self?.permissionCards.removeAll { $0 === card }
-            completion(resp == .alertFirstButtonReturn)
-        }
     }
 
     /// Chromium's extension install prompt for this window's page (#998): Cra's sheet over this window, as over a main one.
@@ -298,6 +293,7 @@ extension LittleWindowController {
         // Leave on "Leave site?", or a page with nothing to ask (#944): the window goes with it below.
         closeQuestion?.pageClosed()
         self.browser = nil
+        dropPermissionRequests(.tabGone)
         clearDevTools()
         if let pendingHandoff = handoff {
             handoff = nil

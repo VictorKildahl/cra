@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Post a Cra release to the Discord server's #announcements, as the Cra bot.
+"""Post a Cra release to the Discord server's #announcements (📢・news), as the Cra bot, and the same post
+to its platform's channel: a Mac release to 💻・macos, an iPhone one to 📱・ios.
 
     scripts/discord-release.py 0.1.65              wait for the release notes page, then post
     scripts/discord-release.py v0.1.65 --dry-run   print what it would post, post nothing
@@ -21,7 +22,17 @@ page answers (every minute, three hours at most, then it links the release notes
 Discord would keep the 404's card. Nothing is posted twice: a "Cra <version> is out" already in
 the channel's last 50 messages ends it. Pre-releases and tags other than v<version> post nothing.
 
-Environment: DISCORD_BOT_TOKEN; DISCORD_ANNOUNCE_CHANNEL_ID (default #announcements); GH_TOKEN for `gh api`.
+#announcements is the record of what was announced: the platform channel (Victor, 21 Dec 2026) gets
+the post right after it, and only then. Those are chat channels, where a post is soon more than 50
+messages back, so asking them would announce the same version again.
+
+Each post tags one role on its last line, the ones people pick for release alerts when they join (NIK, 22 Dec
+2026): #announcements tags Release Alerts ("All releases"), the platform channel tags macOS or iOS. One each, so
+one answer means one ping a release. The roles aren't mentionable by everyone, so the tag only pings when the Cra bot
+has "Mention @everyone, @here and All Roles" in those channels; allowed_mentions keeps it to that one role.
+
+Environment: DISCORD_BOT_TOKEN; DISCORD_ANNOUNCE_CHANNEL_ID (default #announcements); DISCORD_MACOS_CHANNEL_ID
+and DISCORD_IOS_CHANNEL_ID (default 💻・macos and 📱・ios); GH_TOKEN for `gh api`.
 """
 import json
 import os
@@ -32,11 +43,17 @@ import time
 import urllib.error
 import urllib.request
 
-REPO = "VictorKildahl/cra"
+REPO = "crabrowser/cra"
 API = "https://discord.com/api/v10"
 NOTES_INDEX = "https://crabrowser.app/release-notes"
-ANNOUNCEMENTS = "1574814965100060774"  # the Cra server's #announcements
-USER_AGENT = "DiscordBot (https://github.com/VictorKildahl/cra, 1.0)"
+ANNOUNCEMENTS = "1574814965100060774"  # the Cra server's #announcements (📢・news)
+MACOS = "1583639823434911806"  # 💻・macos
+IOS = "1583639854816825417"  # 📱・ios
+RELEASE_ALERTS = "1583633685972914327"  # the role behind "All releases" in Onboarding
+MACOS_ROLE = "1584646501358112949"  # "macOS"
+IOS_ROLE = "1584646711454859354"  # "iOS"
+CONTENT_LIMIT = 2000  # Discord's, the tag included
+USER_AGENT = "DiscordBot (https://github.com/crabrowser/cra, 1.0)"
 WAIT_SECONDS = 3 * 60 * 60
 POLL_SECONDS = 60
 UPDATE_LINE = "Cra updates by itself, or Cra ▸ Check for Updates…"
@@ -87,7 +104,7 @@ def parse(body):
 
 
 def message(version, parts, notes_url):
-    """The post: Discord's content, no mentions of anyone."""
+    """The post: Discord's content, no mentions of anyone (tagged() adds the channel's role)."""
     head = f"**Cra {version} is out**"
     if parts["title"]:
         head += f": {parts['title']}"
@@ -99,9 +116,16 @@ def message(version, parts, notes_url):
         lines += [f"• {name}" for name in parts["highlights"]]
     lines += ["", notes_url, UPDATE_LINE]
     content = "\n".join(lines)
-    if len(content) > 2000:
-        content = "\n".join([head, "", notes_url, UPDATE_LINE])
-    return {"content": content, "allowed_mentions": {"parse": []}}
+    payload = {"content": content, "allowed_mentions": {"parse": []}}
+    if len(tagged(payload, RELEASE_ALERTS)["content"]) > CONTENT_LIMIT:
+        payload["content"] = "\n".join([head, "", notes_url, UPDATE_LINE])
+    return payload
+
+
+def tagged(payload, role):
+    """The post with role tagged on its last line, so a notification still opens with the version. Only that role can
+    be pinged, whatever the notes say."""
+    return {"content": f"{payload['content']}\n<@&{role}>", "allowed_mentions": {"parse": [], "roles": [role]}}
 
 
 def request(method, url, body=None, headers=None):
@@ -157,12 +181,15 @@ def already_posted(version, channel, auth):
     return any(needle in text for text in recent_posts(channel, auth))
 
 
-def post(payload, channel, auth):
+def post(payload, channel, auth, publish=True):
     """Posts, then publishes the post so servers that follow #announcements (an announcement
-    channel since 5 Dec 2026) get it too. A failed publish leaves the post in place and says so."""
+    channel since 5 Dec 2026) get it too. A failed publish leaves the post in place and says so.
+    A platform channel isn't an announcement channel: publish=False."""
     status, message = request("POST", f"{API}/channels/{channel}/messages", payload, auth)
     if status not in (200, 201):
         sys.exit(f"discord-release: Discord refused the post ({status})")
+    if not publish:
+        return
     message_id = (message or {}).get("id")
     if not message_id:
         print("discord-release: posted, but Discord sent no message id to publish", flush=True)
@@ -180,13 +207,35 @@ def discord():
     return os.environ.get("DISCORD_ANNOUNCE_CHANNEL_ID") or ANNOUNCEMENTS, {"Authorization": f"Bot {token}"}
 
 
+def platform_channel(ios):
+    """The platform's own channel: 📱・ios for an iPhone release, 💻・macos for a Mac one."""
+    if ios:
+        return os.environ.get("DISCORD_IOS_CHANNEL_ID") or IOS
+    return os.environ.get("DISCORD_MACOS_CHANNEL_ID") or MACOS
+
+
+def both_posts(payload, ios):
+    """(#announcements' post, the platform channel's): the same words, each tagging its own role."""
+    return tagged(payload, RELEASE_ALERTS), tagged(payload, IOS_ROLE if ios else MACOS_ROLE)
+
+
+def announce(payload, channel, auth, ios):
+    """#announcements first (the record of what was announced), then the platform's channel. A refused platform post
+    leaves the announcement in place and fails the run, so the workflow shows it."""
+    announcement, platform_post = both_posts(payload, ios)
+    post(announcement, channel, auth)
+    platform = platform_channel(ios)
+    if platform != channel:
+        post(platform_post, platform, auth, publish=False)
+
+
 def version_key(version):
     """(0, 1, 10) for "0.1.10", so versions compare as numbers; None for anything else."""
     return tuple(int(n) for n in version.split(".")) if re.fullmatch(r"\d+(\.\d+)*", version or "") else None
 
 
 def ios_message(app):
-    """The iPhone post: the first lines of What's New and the App Store link, no mentions."""
+    """The iPhone post: the first lines of What's New and the App Store link, no mentions (tagged() adds the role)."""
     head = f"**Cra for iPhone {app['version']} is out**"
     notes = [line.strip() for line in (app.get("releaseNotes") or "").replace("\r\n", "\n").split("\n") if line.strip()]
     notes = [line if len(line) <= IOS_LINE_CHARS else line[:IOS_LINE_CHARS - 1].rstrip() + "…" for line in notes[:IOS_LINES]]
@@ -204,14 +253,14 @@ def run_ios(dry):
         return None
     payload = ios_message(app)
     if dry:
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        print(json.dumps(both_posts(payload, ios=True), ensure_ascii=False, indent=2))
         return payload
     channel, auth = discord()
     announced = [version_key(v) for v in re.findall(r"Cra for iPhone (\d+(?:\.\d+)*) is out", "\n".join(recent_posts(channel, auth)))]
     if announced and max(announced) >= version_key(app["version"]):
         print(f"discord-release: Cra for iPhone {app['version']} is already announced")
         return None
-    post(payload, channel, auth)
+    announce(payload, channel, auth, ios=True)
     print(f"discord-release: announced Cra for iPhone {app['version']}")
     return payload
 
@@ -236,7 +285,7 @@ def run(argv, sleep=time.sleep, clock=time.monotonic):
     notes_url = parts["notes"] or NOTES_INDEX
     if dry:
         payload = message(version, parts, notes_url)
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        print(json.dumps(both_posts(payload, ios=False), ensure_ascii=False, indent=2))
         return payload
     channel, auth = discord()
     if already_posted(version, channel, auth):
@@ -250,7 +299,7 @@ def run(argv, sleep=time.sleep, clock=time.monotonic):
         print(f"discord-release: Cra {version} is already announced")
         return None
     payload = message(version, parts, notes_url)
-    post(payload, channel, auth)
+    announce(payload, channel, auth, ios=False)
     print(f"discord-release: announced Cra {version}")
     return payload
 

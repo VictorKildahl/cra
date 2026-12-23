@@ -126,6 +126,8 @@ if os.path.exists(manifest):
                 os.replace(source, os.path.join(folder, name.split("_0_")[0] + ".png"))
 PY
     fi
+    # xcodebuild's own answer is lost in the pipe above, and it calls a run of 0 tests a success.
+    xcrun xcresulttool get test-results summary --path "$DERIVED/test.xcresult" 2>/dev/null | python3 -I scripts/ios-test-result.py
     ;;
   open)
     boot "$UDID"

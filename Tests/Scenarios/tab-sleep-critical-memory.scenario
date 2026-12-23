@@ -1,0 +1,12 @@
+# promise: #153
+# Tabs sleep for memory out of the box only once macOS calls the shortage critical (Victor, 22 Dec 2026): its first
+# warning, which a small Mac gets often, sweeps nothing. The debug command is a report from macOS at that level; which
+# pages a sweep takes is TabSleepPolicyTests' and the browser manager's.
+budget rss=700 stalls50=25
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?memoryPressure=warning
+wait 1
+reject-log tab sleep: memory pressure
+cra://debug?memoryPressure=critical
+expect-log tab sleep: memory pressure critical, closing up to 9 pages per window

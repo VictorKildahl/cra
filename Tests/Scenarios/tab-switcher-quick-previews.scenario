@@ -1,0 +1,16 @@
+# Leave each loaded page before the usual two-second settling delay. All five
+# recent cards should still have previews when the switcher opens.
+cra://open?url=${PAGE}?n=1
+wait 0.6
+cra://open?url=${PAGE}?n=2
+wait 0.6
+cra://open?url=${PAGE}?n=3
+wait 0.6
+cra://open?url=${PAGE}?n=4
+wait 0.6
+cra://open?url=${PAGE}?n=5
+wait 0.6
+cra://open?url=${PAGE}?n=6
+wait 3
+cra://debug?switcher=1
+expect-log tab switcher previews: 5/5

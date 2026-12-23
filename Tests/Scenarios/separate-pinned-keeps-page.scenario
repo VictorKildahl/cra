@@ -1,0 +1,32 @@
+# promise: #2457
+# ⌘-clicking the favicon of a pinned tab navigated away ("Separate From Pinned Tab") moves
+# the live page to a new Today tab at the top instead of reloading it, keeping in-memory JS
+# state, sessionStorage, and back/forward history, while the pinned tab reloads its home URL.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=home
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/pinTab
+until-log cra://debug?todayOrder=pinned&section=pinned today order pinned: [^ |]*[?]n=home$
+cra://debug?cdp=Page.navigate&params={"url":"${PAGE}?n=away"}
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'at='+location.search"} "value":"at=[?]n=away"
+
+# State that only this live page holds: an in-memory window marker, sessionStorage, and pushState history.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(window.__kept='alive',sessionStorage.setItem('kept','yes'),history.pushState({},'','?n=away-step2'),window.__kept+' '+history.length+' '+location.search)"}
+expect-log "value":"alive 3 \?n=away-step2"
+
+# The only tab row is the pinned tab's; its favicon is 18 pt in from the row's leading edge.
+cra://debug?snapshot=TabRowView&out=/dev/null
+expect-log snapshot: TabRowView at 8,234 size 312x40
+
+# ⌘-click the favicon: the live page moves to Today (top), and the pinned tab returns home.
+cra://debug?clickAt=26,254&mods=1048576
+until-log cra://debug?todayOrder=separated today order separated: [^ |]*[?]n=away-step2$
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'pinned='+location.search"} "value":"pinned=[?]n=home"
+
+# Switching to the separated Today tab shows the same live page without reloading it.
+cra://debug?selectTab=away-step2
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"String(window.__kept)+'|'+sessionStorage.getItem('kept')+'|'+history.length+'|'+location.search"} "value":"alive\|yes\|3\|[?]n=away-step2"
+reject-log GET /page\.html\?n=away-step2
+cra://debug?checkStore=1

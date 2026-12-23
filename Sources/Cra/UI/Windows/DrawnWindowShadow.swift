@@ -26,6 +26,7 @@ final class DrawnWindowShadow {
     /// The look on screen, nil while hidden.
     private(set) var look: DrawnShadowLook?
     private var imageKey: ImageKey?
+    private var shownState: ShownState?
 
     private struct ImageKey: Hashable {
         var active: Bool
@@ -33,12 +34,32 @@ final class DrawnWindowShadow {
         var scale: CGFloat
     }
 
-    /// One image per look, corner radius and screen scale: a few hundred KB each, made once.
+    private struct ShownState: Equatable {
+        var look: DrawnShadowLook
+        var imageKey: ImageKey
+        var ownerFrame: NSRect
+        var ownerLevel: NSWindow.Level
+        var ownerVisible: Bool
+        var ownerMiniaturized: Bool
+        var screenFrame: NSRect?
+        var screenVisibleFrame: NSRect?
+    }
+
+    /// One image per look, corner radius and screen scale, made once.
     private static var images: [ImageKey: CGImage] = [:]
 
-    /// The macOS it runs on, for WindowShadow.kind (#1672). `cra://debug?shadowMacOS=<n>` plays another one, 0 the real one.
-    static var macOSMajorOverride: Int?
-    static var macOSMajor: Int { macOSMajorOverride ?? ProcessInfo.processInfo.operatingSystemVersion.majorVersion }
+    /// Drops cached shadow tiles under memory pressure; active layers retain their own `contents`.
+    static func clearCache() {
+        images.removeAll()
+    }
+
+    /// The macOS it runs on, for WindowShadow.kind (#1672, #2266). `cra://debug?shadowMacOS=<n>` or `<n>.<m>` plays
+    /// another one (`27` is 27.0), 0 the real one.
+    static var macOSOverride: (major: Int, minor: Int)?
+    static var macOS: (major: Int, minor: Int) {
+        let real = ProcessInfo.processInfo.operatingSystemVersion
+        return macOSOverride ?? (real.majorVersion, real.minorVersion)
+    }
 
     init(owner: NSWindow) {
         self.owner = owner
@@ -50,24 +71,35 @@ final class DrawnWindowShadow {
     func show(active: Bool) {
         guard let owner else { return }
         let look = DrawnShadowLook.look(active: active)
-        let panel = self.panel ?? makePanel()
         let key = ImageKey(active: active, radius: Self.cornerRadius(of: owner), scale: max(1, owner.backingScaleFactor))
+        let screen = owner.screen ?? NSScreen.main
+        let state = ShownState(look: look, imageKey: key, ownerFrame: owner.frame, ownerLevel: owner.level,
+                               ownerVisible: owner.isVisible, ownerMiniaturized: owner.isMiniaturized,
+                               screenFrame: screen?.frame, screenVisibleFrame: screen?.visibleFrame)
+        // Skip WindowServer sub-level/order IPC when window geometry, level, visibility, and look are unchanged.
+        if let panel, self.look == look, shownState == state,
+           (panel.isVisible == (owner.isVisible && !owner.isMiniaturized)) || panel.parent === owner {
+            return
+        }
+        let panel = self.panel ?? makePanel()
         if key != imageKey, let image = Self.image(for: key, look: look), let layer = picture {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             layer.contents = image
             layer.contentsScale = key.scale
-            layer.contentsCenter = look.stretchableCenter(cornerRadius: Double(key.radius))
+            layer.contentsCenter = Self.renderStretchableCenter(for: look, radius: Double(key.radius))
             CATransaction.commit()
             imageKey = key
         }
         self.look = look
-        fit()
+        fit(syncLevel: false)
         place()
+        shownState = state
     }
 
     func hide() {
         look = nil
+        shownState = nil
         guard let panel, panel.parent != nil || panel.isVisible else { return }
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
@@ -92,6 +124,7 @@ final class DrawnWindowShadow {
 
     /// The window is going to the Dock: its shadow goes now, not after the animation.
     func windowWillMinimize() {
+        shownState = nil
         guard let panel, panel.isVisible else { return }
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
@@ -111,6 +144,7 @@ final class DrawnWindowShadow {
             guard let self, let panel = self.panel, let owner = self.owner, panel.parent === owner else { return }
             if DrawnShadowPlacement.attachedWhileDragging(Self.buttonDown()) { self.watchDragEnd(); return }
             owner.removeChildWindow(panel)
+            self.shownState = nil
             self.fit()
             self.place()
         }
@@ -120,13 +154,13 @@ final class DrawnWindowShadow {
     static var buttonDown: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
 
     /// The window moved or changed size: the shadow follows, stopped at the menu bar.
-    func fit() {
+    func fit(syncLevel: Bool = true) {
         guard let owner, let panel, let look else { return }
         let whole = look.frame(around: owner.frame)
         let frame = Self.frame(around: owner, look: look)
         let layout = CGRect(origin: .zero, size: whole.size)
         guard panel.frame != frame || picture?.frame != layout else {
-            if panel.parent !== owner, Self.syncSubLevel(of: panel, to: owner) {
+            if syncLevel, panel.parent !== owner, Self.syncSubLevel(of: panel, to: owner) {
                 panel.order(.below, relativeTo: owner.windowNumber)
             }
             return
@@ -136,7 +170,7 @@ final class DrawnWindowShadow {
         picture?.frame = layout
         panel.setFrame(frame, display: false)
         CATransaction.commit()
-        if panel.parent !== owner, Self.syncSubLevel(of: panel, to: owner) {
+        if syncLevel, panel.parent !== owner, Self.syncSubLevel(of: panel, to: owner) {
             panel.order(.below, relativeTo: owner.windowNumber)
         }
     }
@@ -260,12 +294,26 @@ final class DrawnWindowShadow {
         return 16
     }
 
-    /// The shadow of the window's shape at its size in the image (DrawnShadowLook.shapeSize), cut out where the window is,
+    /// The window shape inside the cached nine-part tile needs only corner radius + blur on each side of the
+    /// stretchable center (the outer reach already lives in the left/right/top/bottom margins).
+    private static func renderShapeSize(for look: DrawnShadowLook, radius: Double) -> CGSize {
+        let side = 2 * (radius + look.blur) + 2
+        return CGSize(width: side, height: side)
+    }
+
+    private static func renderStretchableCenter(for look: DrawnShadowLook, radius: Double) -> CGRect {
+        let shape = renderShapeSize(for: look, radius: radius)
+        let width = shape.width + look.left + look.right, height = shape.height + look.top + look.bottom
+        return CGRect(x: (look.left + shape.width / 2 - 0.5) / width, y: (look.bottom + shape.height / 2 - 0.5) / height,
+                      width: 1 / width, height: 1 / height)
+    }
+
+    /// The shadow of the window's shape at its size in the image (renderShapeSize), cut out where the window is,
     /// with the ring round it: what the system draws, in pixels at `key.scale`.
     private static func image(for key: ImageKey, look: DrawnShadowLook) -> CGImage? {
         if let made = images[key] { return made }
         let s = key.scale
-        let shape = look.shapeSize(cornerRadius: Double(key.radius))
+        let shape = renderShapeSize(for: look, radius: Double(key.radius))
         let width = Int(((shape.width + look.left + look.right) * s).rounded()), height = Int(((shape.height + look.top + look.bottom) * s).rounded())
         let ring = CGFloat(look.ringWidth) * s
         // CoreGraphics is y up here: the bottom reach comes first.

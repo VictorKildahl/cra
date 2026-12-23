@@ -16,6 +16,7 @@ let package = Package(
     products: [
         .executable(name: "Cra", targets: ["Cra"]),
         .executable(name: "CraPluginHost", targets: ["CraPluginHost"]),
+        .executable(name: "CraPinchHelper", targets: ["CraPinchHelper"]),
         // Loaded by the Dock, not by Cra; scripts/build.sh wraps it in
         // Cra.app/Contents/PlugIns/CraDockTile.docktileplugin.
         .library(name: "CraDockTile", type: .dynamic, targets: ["CraDockTile"]),
@@ -25,6 +26,10 @@ let package = Package(
     targets: [
         .executableTarget(name: "CraPluginHost", path: "Sources/CraPluginHost",
                           linkerSettings: [.linkedFramework("JavaScriptCore")]),
+        // Takes pinches over Picture in Picture while another app is in front; scripts/pinch-helper.sh wraps it in
+        // Cra.app/Contents/Helpers/CraPinchHelper.app. It compiles its one file of CraCore through a symlink: linked
+        // with all of CraCore it was 23 MB.
+        .executableTarget(name: "CraPinchHelper", path: "Sources/CraPinchHelper"),
         // The bridge lives in Chrome's framework (engine/chromium/cra/bridge.mm); this target is its header.
         .target(
             name: "CraEngine",

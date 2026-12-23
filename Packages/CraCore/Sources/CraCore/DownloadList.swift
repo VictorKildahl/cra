@@ -130,6 +130,12 @@ public enum DownloadList {
         case finished(Entry)
         case live(Live)
 
+        /// Only finished files age. Even the time left changes on Chromium's reports, not between them.
+        public var trayShowsAge: Bool {
+            if case .finished = self { return true }
+            return false
+        }
+
         public var id: String {
             switch self {
             case .finished(let e): return e.id.uuidString
@@ -140,6 +146,12 @@ public enum DownloadList {
             switch self {
             case .finished(let e): return e.date
             case .live(let l): return l.started
+            }
+        }
+        public var path: String {
+            switch self {
+            case .finished(let e): return e.path
+            case .live(let l): return l.path
             }
         }
         public var name: String {

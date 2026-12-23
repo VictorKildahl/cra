@@ -1057,4 +1057,36 @@ struct MCPCommandLineTests {
         }
     }
 
+    @Test func pageBatchJSONParsesStructuredSteps() throws {
+        func decode(_ raw: String) throws -> [String: Any] {
+            try #require(try JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+        }
+        let batchOk = try decode(MCPCommandLine.json(
+            printed: [
+                .text(#"1. page_click: {"status":"completed","input":"chromium"}"#),
+                .text(#"2. page_read: {"text":"hello"}"#),
+            ],
+            exit: .ok,
+            command: .call("page_batch", arguments: "{}")
+        ))
+        #expect(batchOk["ok"] as? Bool == true)
+        let parsedSteps = try #require(batchOk["result"] as? [[String: Any]])
+        #expect(parsedSteps.count == 2)
+        #expect(parsedSteps[0]["step"] as? Int == 1)
+        #expect(parsedSteps[0]["tool"] as? String == "page_click")
+        #expect(parsedSteps[0]["ok"] as? Bool == true)
+        #expect((parsedSteps[0]["result"] as? [String: Any])?["status"] as? String == "completed")
+        #expect(parsedSteps[1]["step"] as? Int == 2)
+        #expect(parsedSteps[1]["tool"] as? String == "page_read")
+        #expect((parsedSteps[1]["result"] as? [String: Any])?["text"] as? String == "hello")
+
+        let batchCompact = try decode(MCPCommandLine.json(
+            printed: [.text(#"3. page_snapshot: {"elements":[]}"#)],
+            exit: .ok,
+            command: .call("page_batch", arguments: "{}")
+        ))
+        let compactSteps = try #require(batchCompact["result"] as? [[String: Any]])
+        #expect(compactSteps.count == 1 && compactSteps[0]["step"] as? Int == 3 && compactSteps[0]["tool"] as? String == "page_snapshot")
+    }
+
 }

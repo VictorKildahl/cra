@@ -19,7 +19,7 @@ struct MCPOnDemandTests {
     private let initialized: [String: Any] = ["jsonrpc": "2.0", "method": "notifications/initialized"]
 
     /// Claude Code starts every MCP server with each session: the handshake is answered without Cra, as Cra answers it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1570")) func handshakeIsAnsweredWithoutCra() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1570")) func handshakeIsAnsweredWithoutCra() throws {
         let bridge = MCPOnDemand(disabledTools: ["page_evaluate"])
         let hello = try reply(bridge.receive(line(initialize)))
         let result = try #require(hello["result"] as? [String: Any])
@@ -36,7 +36,7 @@ struct MCPOnDemandTests {
 
     /// The first tool call needs Cra: the session's initialize and notification go first, and Cra's answer to that
     /// initialize is the one left out.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1570")) func toolCallReplaysTheHandshake() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1570")) func toolCallReplaysTheHandshake() throws {
         let bridge = MCPOnDemand(disabledTools: [])
         _ = bridge.receive(line(initialize))
         _ = bridge.receive(line(initialized))
@@ -50,7 +50,7 @@ struct MCPOnDemandTests {
     }
 
     /// A call Cra can't take fails with the reason, under the call's id, and the session goes on.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1570")) func unreachableCallFails() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1570")) func unreachableCallFails() throws {
         let call = line(["jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": ["name": "tabs_list"]])
         let data = try #require(MCPOnDemand.failedCall(call, message: "Cra didn't open."))
         let answer = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -59,10 +59,88 @@ struct MCPOnDemandTests {
         #expect(result["isError"] as? Bool == true)
     }
 
+    @Test func failedCallAttachesStructuredError() throws {
+        let call = line(["jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": ["name": "tabs_list"]])
+        let data = try #require(MCPOnDemand.failedCall(call, message: "Cra didn't open."))
+        let answer = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let result = try #require(answer["result"] as? [String: Any])
+        let structured = try #require(result["structuredContent"] as? [String: Any])
+        #expect((structured["error"] as? [String: String]) == ["code": "failed"])
+    }
+
+    @Test func disabledToolsCapabilityIsAnsweredWithoutCra() throws {
+        let bridge = MCPOnDemand(disabledTools: ["page_evaluate", "history_search"])
+        let initWithDisabled: [String: Any] = ["jsonrpc": "2.0", "id": 0, "method": "initialize", "params": [
+            "protocolVersion": "2025-06-18",
+            "capabilities": ["experimental": ["cra.disabledTools": [:] as [String: Any]]],
+            "clientInfo": ["name": "claude-code", "version": "2.1.332"]]]
+        let hello = try reply(bridge.receive(line(initWithDisabled)))
+        let caps = try #require((hello["result"] as? [String: Any])?["capabilities"] as? [String: Any])
+        let exp = try #require(caps["experimental"] as? [String: Any])
+        let advertised = try #require(exp["cra.disabledTools"] as? [String: [[String: String]]])
+        #expect(advertised["tools"] == [
+            ["name": "history_search", "setting": "allowsHistory"],
+            ["name": "page_evaluate", "setting": "allowsScripts"],
+        ])
+    }
+
     /// tools/list leaves out what that Cra's mcp.json turns off, and turns off by default what it does with none.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1570")) func turnedOffToolsFollowTheSettingsFile() {
-        #expect(MCPOnDemand.disabledTools(settings: nil) == ["page_evaluate", "page_mock", "browser_headers", "history_search"])
-        let allowed = Data(#"{"allowsScripts":true,"allowsHistory":true}"#.utf8)
-        #expect(MCPOnDemand.disabledTools(settings: allowed).isEmpty)
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1570")) func turnedOffToolsFollowTheSettingsFile() {
+        #expect(MCPOnDemand.disabledTools(settings: nil) == ["page_evaluate", "page_mock", "browser_headers", "history_search", "browser_repl"])
+        let scriptsAndHistory = Data(#"{"allowsScripts":true,"allowsHistory":true}"#.utf8)
+        #expect(MCPOnDemand.disabledTools(settings: scriptsAndHistory) == ["browser_repl"])
+        let allAllowed = Data(#"{"allowsScripts":true,"allowsHistory":true,"allowsRepl":true}"#.utf8)
+        #expect(MCPOnDemand.disabledTools(settings: allAllowed).isEmpty)
+    }
+
+    @Test func replOnlyCompactHandshakeAnsweredWithoutCra() throws {
+        let initCompact: [String: Any] = ["jsonrpc": "2.0", "id": 0, "method": "initialize", "params": [
+            "protocolVersion": "2025-11-25",
+            "capabilities": ["experimental": ["cra.replOnly": [:] as [String: Any]]],
+            "clientInfo": ["name": "claude-code", "version": "2.1.332"],
+        ]]
+
+        // When allowsRepl is enabled (browser_repl not disabled), cold-start answers compact handshake without Cra.
+        let enabledBridge = MCPOnDemand(disabledTools: ["history_search"])
+        let hello = try reply(enabledBridge.receive(line(initCompact)))
+        let exp = try #require(((hello["result"] as? [String: Any])?["capabilities"] as? [String: Any])?["experimental"] as? [String: Any])
+        let replOnly = try #require(exp["cra.replOnly"] as? [String: Any])
+        #expect(replOnly.isEmpty)
+        #expect(enabledBridge.receive(line(initialized)) == .answered(nil))
+        let compactList = try reply(enabledBridge.receive(line(["jsonrpc": "2.0", "id": 2, "method": "tools/list"])))
+        let compactNames = ((compactList["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        #expect(compactNames == ["browser_repl"])
+        let call = line(["jsonrpc": "2.0", "id": "r1", "method": "tools/call", "params": ["name": "browser_repl", "arguments": ["code": "return 1;"]]])
+        #expect(enabledBridge.receive(call) == .needsCra(replay: [line(initCompact), line(initialized)], replayAnswers: ["0"]))
+
+        // When allowsRepl is off (default), cold-start does NOT advertise cra.replOnly, omits browser_repl from
+        // tools/list, and strips cra.replOnly from the replayed initialize so enabling allowsRepl before first
+        // tools/call cannot silently activate compact mode in Cra without client negotiation.
+        let disabledBridge = MCPOnDemand(disabledTools: MCPOnDemand.disabledTools(settings: nil))
+        let disabledHello = try reply(disabledBridge.receive(line(initCompact)))
+        #expect(((disabledHello["result"] as? [String: Any])?["capabilities"] as? [String: Any])?["experimental"] == nil)
+        #expect(disabledBridge.receive(line(initialized)) == .answered(nil))
+        let defaultList = try reply(disabledBridge.receive(line(["jsonrpc": "2.0", "id": 3, "method": "tools/list"])))
+        let defaultNames = ((defaultList["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        #expect(defaultNames.count == 37)
+        #expect(!defaultNames.contains("browser_repl"))
+
+        guard case .needsCra(let replayedLines, let replayIDs) = disabledBridge.receive(call) else {
+            Issue.record("expected .needsCra for first tools/call")
+            return
+        }
+        #expect(replayIDs == ["0"])
+        // Simulate Cra waking up later with allowsRepl now ON: replaying into a live MCPSession must NOT enter compact mode.
+        let liveSession = MCPSession()
+        liveSession.disabledTools = { [] }
+        for replayed in replayedLines {
+            liveSession.receive(replayed, perform: { _, _, _ in }, completion: { _ in })
+        }
+        var liveListReply: Data?
+        liveSession.receive(line(["jsonrpc": "2.0", "id": 4, "method": "tools/list"]), perform: { _, _, _ in }, completion: { liveListReply = $0 })
+        let liveListObj = try #require(liveListReply.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        let liveNames = ((liveListObj["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        #expect(liveNames.count == MCPProtocol.tools.count)
+        #expect(liveNames.contains("browser_repl") && liveNames.contains("tabs_list"))
     }
 }

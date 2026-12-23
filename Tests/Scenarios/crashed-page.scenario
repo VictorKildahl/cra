@@ -1,0 +1,43 @@
+# promise: #2360
+# A tab whose page crashed was an empty card: nothing said what had happened, and nothing offered the page back. Arc
+# shows a sad face, "Tab crashed. Maybe reload the page?" and the error code (CrashedPageTests has the words and the
+# places). The page ends here as in the report, with Task Manager's End task. "reload" brings it back and the card
+# goes, and so does ⌘R. A page that is fine has no card, and neither has one Chromium ended itself (a sleeping tab).
+budget rss=900 stalls50=40
+ends-a-page
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+pace 0.5
+
+cra://open?url=${PAGE}?n=crash
+expect-log loaded 127\.0\.0\.1
+cra://action/taskManager
+expect-log task manager: opened
+wait 3
+cra://debug?crashedPage=before
+expect-log crashed page before: none
+cra://debug?crashedPage=slept&ended=normal%20exit
+expect-log crashed page slept: none
+
+cra://debug?taskManagerEnd=Fixture
+expect-log page process ended \(
+wait 1
+cra://debug?crashedPage=ended
+expect-log crashed page ended: "Tab crashed\. Maybe reload the page\?" "Error code: [0-9]+" covers=1 face=1
+cra://debug?crashedPage=press&reload=1
+wait 2
+cra://debug?crashedPage=reloaded
+expect-log crashed page reloaded: none
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'page:'+location.search"}
+expect-log Cra cdp Runtime.evaluate .*"value":"page:\?n=crash"
+
+# ⌘R. Task Manager comes forward first: behind another window its End task does nothing.
+cra://action/taskManager
+wait 3
+cra://debug?taskManagerEnd=Fixture
+wait 2
+cra://debug?crashedPage=again
+expect-log crashed page again: "Tab crashed\.
+cra://action/reload
+wait 2
+cra://debug?crashedPage=keys
+expect-log crashed page keys: none

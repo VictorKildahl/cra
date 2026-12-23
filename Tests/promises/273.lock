@@ -6,6 +6,7 @@
 #273   Packages/CraCore/Tests/CraCoreTests/PageHistoryTests.swift::closedTabsKeepTheirsForReopening  2803b8d77931
 #273   Tests/BrowserManagerLifecycleTests.swift::pageHistoryCase  4d1b6424e82c
 #273   Tests/Scenarios/back-to-referrer.scenario  0f6d794025d8
+#273   Tests/Scenarios/mouse-back-link-tab.scenario  0e6f2e0550aa
 #273   Tests/Scenarios/page-history-relaunch.scenario  cf1852589121
 #273   Tests/Scenarios/page-history-webkit.scenario  cd70745574c7
 #273   Tests/StoreTests.swift::backToReferrer  73c5f89eb560

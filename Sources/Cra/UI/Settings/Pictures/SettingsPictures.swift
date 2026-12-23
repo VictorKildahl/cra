@@ -157,6 +157,22 @@ extension SettingsArt {
         }
     }
 
+    /// Tab colors (#2178, not in Arc): rows tinted with the colour picked under Tab Color; off, the same rows plain.
+    static func tabColors(_ on: Bool) -> some View {
+        let t = ArtTint.mint
+        let rows: [(Color, CGFloat, Color?)] = [(red, 0.5, red), (yellow, 0.8, nil), (green, 0.45, purple), (purple, 0.65, nil), (blue, 0.55, yellow)]
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                ArtTabRow(favicon: green, title: 0.6, selected: true)
+                ForEach(rows.indices, id: \.self) { i in
+                    ArtTabRow(favicon: rows[i].0, title: rows[i].1, fill: on ? rows[i].2?.opacity(0.3) : nil)
+                }
+            }
+            .clipped()
+            .at(18, 3)
+        }
+    }
+
     /// Favorites per row (Discord #help, Abid; not in Arc): two rows of favorites, `perRow` to a row, over two tabs.
     /// Arc's four are its 47 pt tiles; past four they are the narrow sidebar's small squares.
     static func favoritesPerRow(_ perRow: Int) -> some View {
@@ -631,6 +647,32 @@ extension SettingsArt {
 
 extension SettingsArt {
     /// The command bar after Tab on a site: filled with the site's colour, its pill before the field (#457).
+    /// The bar over a page, the page's colours showing through its glass, a bright rim round it (Discussion #2011).
+    static var liquidGlassCommandBar: some View {
+        let t = ArtTint.sky
+        return ArtCanvas(tint: t) {
+            LinearGradient(colors: [Color(hex: "#FF8A65"), Color(hex: "#7E57C2"), Color(hex: "#29B6F6")],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                .frame(width: 70, height: 46).clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous)).at(9, 5)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 2) {
+                    ArtSymbol(name: "magnifyingglass", size: 3.4, color: .white, weight: .bold)
+                    Capsule().fill(Color.white.opacity(0.85)).frame(width: 18, height: 2)
+                }
+                Rectangle().fill(Color.white.opacity(0.25)).frame(width: 42, height: 0.5)
+                ForEach(0..<3, id: \.self) { i in
+                    Capsule().fill(Color.white.opacity(i == 0 ? 0.8 : 0.55)).frame(width: CGFloat(30 - i * 5), height: 1.8)
+                }
+            }
+            .padding(4)
+            .frame(width: 50, height: 30, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.white.opacity(0.16)))
+            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.white.opacity(0.7), lineWidth: 0.6))
+            .artLift(2)
+            .at(19, 13)
+        }
+    }
+
     static var commandBarSiteColor: some View {
         let t = ArtTint.rose
         let site = Color(hex: "#FF0000")

@@ -8,7 +8,7 @@ struct ProfileAutoArchiveTests {
     static let work = UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!
     static let school = UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/693"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/693"))
     func eachProfileKeepsItsOwnTimer() {
         var s = AppSettings()
         s.setAutoArchive(.after(.sevenDays), profileID: Self.work, otherProfiles: [Self.work, Self.school])
@@ -20,7 +20,7 @@ struct ProfileAutoArchiveTests {
         #expect(s.autoArchive == .twelveHours && s.autoArchiveEnabled)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/693"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/693"))
     func aProfileNeverSetArchivesAsBeforeAndDefaultsChangeLeavesIt() {
         // Before #693 one timer served every profile: a profile never set keeps it after the update.
         var s = AppSettings()
@@ -36,7 +36,7 @@ struct ProfileAutoArchiveTests {
         #expect(s.autoArchive(profileID: Self.work) == .after(.sevenDays))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/693"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/693"))
     func theTimersSurviveTheFileAndAnUnknownOneArchivesLater() throws {
         var s = AppSettings()
         s.setAutoArchive(.after(.ninetyDays), profileID: Self.work, otherProfiles: [Self.work])
@@ -53,7 +53,7 @@ struct ProfileAutoArchiveTests {
         #expect(broken.autoArchive(profileID: Self.work) == .after(.sevenDays))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/693"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/693"))
     func dueTabsFollowTheirSpacesTimer() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
         let old = now.addingTimeInterval(-2 * 86400), older = now.addingTimeInterval(-10 * 86400)

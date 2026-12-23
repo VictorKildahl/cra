@@ -17,9 +17,10 @@ import Foundation
 public enum RecentTabOrder {
     /// Whether ⌃Tab lists a pane: only open tabs. A pinned tab or Favorite counts while its page is loaded, but a
     /// Favorite closed with ⌘W leaves the switcher although its page keeps running (#740), until it's picked again
-    /// (Arc 1.174.2, #784). The tab on screen always counts.
-    public static func listsPane(selected: Bool, pinned: Bool, loaded: Bool, closedWithCmdW: Bool) -> Bool {
-        selected || ((!pinned || loaded) && !closedWithCmdW)
+    /// (Arc 1.174.2, #784). The tab on screen always counts. `closing`: ⌘W in the switcher just closed it, and its page
+    /// is still on its way out (#2473): it is off the list at once, the tab on screen too.
+    public static func listsPane(selected: Bool, pinned: Bool, loaded: Bool, closedWithCmdW: Bool, closing: Bool = false) -> Bool {
+        !closing && (selected || ((!pinned || loaded) && !closedWithCmdW))
     }
 
     public struct Entry: Equatable, Sendable {

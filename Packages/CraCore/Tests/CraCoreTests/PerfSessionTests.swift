@@ -6,19 +6,19 @@ import Testing
 struct PerfSessionTests {
     let start = Date(timeIntervalSince1970: 1_793_000_000)
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/91"), arguments: [(true, [:], true), (false, [:], false), (true, ["CRA_PERF": "0"], false), (true, ["CRA_PERF": "1"], true)]
+    @Test(.bug("https://github.com/crabrowser/cra/issues/91"), arguments: [(true, [:], true), (false, [:], false), (true, ["CRA_PERF": "0"], false), (true, ["CRA_PERF": "1"], true)]
           as [(Bool, [String: String], Bool)])
     func recordingFollowsTheSettingUnlessTheEnvironmentTurnsItOff(setting: Bool, env: [String: String], on: Bool) {
         #expect(PerfSessionRules.recording(setting: setting, environment: env) == on)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/91")) func onlyTheOwnerWritesAndOnlyWhileRecording() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/91")) func onlyTheOwnerWritesAndOnlyWhileRecording() {
         #expect(PerfSessionRules.writesFiles(owner: true, recording: true))
         #expect(!PerfSessionRules.writesFiles(owner: false, recording: true))
         #expect(!PerfSessionRules.writesFiles(owner: true, recording: false))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/91")) func aMarkerLeftBehindIsAnAbnormalEnd() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/91")) func aMarkerLeftBehindIsAnAbnormalEnd() {
         let marker = PerfSessionMarker(id: "abc", launch: 3, startedAt: start, pid: 42, craVersion: "0.1.26")
         var history = PerfHistory()
         history.lastSession = PerfPreviousSession(id: "old", launch: 2, startedAt: start, craVersion: "0.1.25", abnormal: false, endedAt: start)
@@ -172,6 +172,19 @@ struct PerfSampleStackTests {
         ])
         #expect(!lines.joined().contains("/Users"))
         #expect(!lines.joined().contains("0x"))
+    }
+
+    /// A release's symbols are in its dSYMs (#2426), and `sample` prints "???" for its frames. The offset in the image
+    /// finds the function there; where the image was loaded stays out.
+    @Test func aFrameWithoutANameKeepsItsOffset() {
+        let lines = PerfSampleStack.mainThread(from: """
+        Call graph:
+            87 Thread_18463683   DispatchQueue_1: com.apple.main-thread  (serial)
+            + 87 start  (in dyld) + 6992  [0x18c3854e4]
+            +   87 ???  (in Cra)  load address 0x102664000 + 0x41c  [0x10266441c]
+            +     87 ???  (in Cra Framework)  load address 0x110000000 + 0x43c,0x450  [0x11000043c,0x110000450]
+        """)
+        #expect(lines == ["87 start [dyld]", " 87 Cra+0x41c [Cra]", "  87 Cra Framework+0x43c [Cra Framework]"])
     }
 
     @Test func noMainThreadNoLines() {

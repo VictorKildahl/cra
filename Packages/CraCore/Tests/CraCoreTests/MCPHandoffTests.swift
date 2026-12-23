@@ -400,4 +400,42 @@ struct MCPHandoffTests {
         )
         #expect(cardNoReason == "https://example.com — Claude needs a hand")
     }
+
+    @Test func errorCodesAndTerminalReasonMatchContract() throws {
+        #expect(MCPHandoffError.notRegistered.mcpErrorCode == .tabUnavailable)
+        #expect(MCPHandoffError.notOwnedByConnection.mcpErrorCode == .tabUnavailable)
+        #expect(MCPHandoffError.revoked.mcpErrorCode == .tabUnavailable)
+        #expect(MCPHandoffError.waitAlreadyActive.mcpErrorCode == .tabBusy)
+        #expect(MCPHandoffError.notHandoffCapable.mcpErrorCode == .invalidArgument)
+        #expect(MCPHandoffError.cleanProfileUnsupported.mcpErrorCode == .invalidArgument)
+        #expect(MCPHandoffError.shortLivedSessionUnsupported.mcpErrorCode == .invalidArgument)
+        #expect(MCPHandoffError.staleHandoffID.mcpErrorCode == .invalidArgument)
+        #expect(MCPHandoffError.notReturnedByUser.mcpErrorCode == .failed)
+        #expect(MCPHandoffError.notReturnedByUser.mcpErrorReason == nil)
+        #expect(MCPHandoffError.invalidTransition("x").mcpErrorCode == .failed)
+        #expect(MCPHandoffError.invalidTransition("x").mcpErrorReason == nil)
+
+        var store = MCPHandoffStore()
+        let owner = UUID(), tab = UUID(), handoff = UUID()
+        store.register(tabID: tab, owner: owner, handoffCapable: true, clean: false, keptSession: false)
+        try store.start(tabID: tab, owner: owner, handoffID: handoff, reason: nil, keptSession: false)
+        try store.agentCancel(tabID: tab, owner: owner)
+
+        do {
+            try store.agentCancel(tabID: tab, owner: owner)
+            Issue.record("Expected alreadyTerminal")
+        } catch let error as MCPHandoffError {
+            #expect(error.mcpErrorCode == .failed)
+            #expect(error.mcpErrorReason == .handoffTerminal)
+            #expect(error.errorDescription == "Tab handoff is already in terminal state cancelled.")
+        }
+        do {
+            try store.start(tabID: tab, owner: owner, handoffID: UUID(), reason: nil, keptSession: false)
+            Issue.record("Expected alreadyTerminal")
+        } catch let error as MCPHandoffError {
+            #expect(error.mcpErrorCode == .failed)
+            #expect(error.mcpErrorReason == .handoffTerminal)
+            #expect(error.errorDescription == "Cannot start handoff while tab is in state cancelled.")
+        }
+    }
 }

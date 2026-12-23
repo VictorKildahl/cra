@@ -16,14 +16,14 @@ extension AppDelegate {
             guard let self, let browser, let url, !url.isEmpty else { return }
             self.watchVerificationFields(in: browser, initial: false)
             guard self.verificationBrowser === browser, browser.currentURL == url else { return }
-            let action = ShinyToast.Action(title: "AutoFill…") { [weak self, weak browser] in
+            let action = ShinyToast.Action(title: L10n.tr("AutoFill…")) { [weak self, weak browser] in
                 guard let self, let browser, self.verificationBrowser === browser, browser.currentURL == url else { return }
                 self.autoFillVerificationCode()
             }
             if let little = self.keyLittleWindow {
-                if !little.toast.isShown { little.showToast("Verification code", action: action) }
+                if !little.toast.isShown { little.showToast(L10n.tr("Verification code"), action: action) }
             } else if let main = self.main, !main.toast.isShown {
-                main.showToast("Verification code", action: action)
+                main.showToast(L10n.tr("Verification code"), action: action)
             }
         }
     }
@@ -41,12 +41,12 @@ extension AppDelegate {
                 return
             }
             let alert = NSAlert()
-            alert.messageText = "Fill verification code for \(host)?"
-            alert.informativeText = "Choose a suggested code or enter it here. Only use a code sent for this site."
+            alert.messageText = L10n.tr("Fill verification code for \(host)?")
+            alert.informativeText = L10n.tr("Choose a suggested code or enter it here. Only use a code sent for this site.")
             let field = AutoFillHeuristics.codeField()
             alert.accessoryView = field
-            alert.addButton(withTitle: "Fill")
-            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: L10n.tr("Fill"))
+            alert.addButton(withTitle: L10n.tr("Cancel"))
             alert.window.initialFirstResponder = field
             alert.beginSheetModal(for: window) { [weak self, weak browser] response in
                 defer { field.stringValue = "" }
@@ -72,7 +72,7 @@ extension AppDelegate {
             return view.subviews.lazy.compactMap(field).first
         }
         func fill(in view: NSView) -> NSButton? {
-            if let b = view as? NSButton, b.title == "Fill" { return b }
+            if let b = view as? NSButton, b.title == L10n.tr("Fill") { return b }
             return view.subviews.lazy.compactMap(fill).first
         }
         guard let view = sheets.lazy.compactMap(\.contentView).first(where: { field(in: $0) != nil }),

@@ -16,7 +16,7 @@ import Testing
 
     static func isOpen(_ fd: Int32) -> Bool { fcntl(fd, F_GETFD) != -1 }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/752"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/752"))
     func holdsFreeDescriptorsUntilReleased() {
         for fd in Self.fds { close(fd) }
         let found = DevToolsPipeDescriptors.reserve(Self.fds)
@@ -31,7 +31,7 @@ import Testing
         #expect(DevToolsPipeDescriptors.release(Self.fds).isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/752"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/752"))
     func takesOverDescriptorsALauncherLeftOpen() throws {
         var ends: [Int32] = [0, 0]
         try #require(pipe(&ends) == 0)
@@ -46,7 +46,7 @@ import Testing
         for fd in Self.fds { #expect(!Self.isOpen(fd)) }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/752"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/752"))
     func leavesAFileSomethingElsePutThere() throws {
         DevToolsPipeDescriptors.reserve(Self.fds)
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("cra-752-\(UUID().uuidString)")
@@ -59,7 +59,30 @@ import Testing
         close(200)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/752"))
+    /// Freed for even a moment, one went to a file another thread opened, and Cra didn't start.
+    @Test(.bug(id: "crash-launch-pipe-race"))
+    func anEngineThatTakesTheHoldsNeverFindsThemFree() throws {
+        for fd in Self.fds { close(fd) }
+        DevToolsPipeDescriptors.reserve(Self.fds)
+        #expect(DevToolsPipeDescriptors.handOver(Self.fds, engineTakesHolds: true) == Self.fds)
+        for fd in Self.fds { #expect(Self.isNull(fd), "held until the engine puts its pipe there") }
+        #expect(DevToolsPipeDescriptors.release(Self.fds).isEmpty, "the engine's now: Cra closes neither")
+        for fd in Self.fds { close(fd) }
+
+        // Something else's file is not offered, and an engine that needs them free gets them free.
+        DevToolsPipeDescriptors.reserve(Self.fds)
+        let other = open("/dev/zero", O_RDONLY)
+        try #require(other >= 0)
+        #expect(dup2(other, 200) == 200)
+        close(other)
+        #expect(DevToolsPipeDescriptors.handOver(Self.fds, engineTakesHolds: true) == [201])
+        for fd in Self.fds { close(fd) }
+        DevToolsPipeDescriptors.reserve(Self.fds)
+        #expect(DevToolsPipeDescriptors.handOver(Self.fds, engineTakesHolds: false) == Self.fds)
+        for fd in Self.fds { #expect(!Self.isOpen(fd)) }
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/752"))
     func leavesAFileOfMacOSsOwnOpenAtLaunch() throws {
         let system = open("/System/Library/CoreServices/SystemVersion.plist", O_RDONLY)
         try #require(system >= 0)
@@ -80,7 +103,7 @@ import Testing
         #expect(!DevToolsPipeDescriptors.isSystemFile(nil))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/752"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/752"))
     func logLineSaysWhetherChromiumGetsThePipe() {
         #expect(DevToolsPipeDescriptors.logLine(found: [3: .free, 4: .free], freed: [3, 4])
             == "devtools pipe: descriptors 3 and 4 free for Chromium")

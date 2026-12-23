@@ -35,6 +35,26 @@ struct LibraryFilterTests {
         #expect(!f.shows(Self.entry(.manual, space: Self.space)))
     }
 
+    /// Arc's "How was the tab closed?" is one choice: Auto-Closed after Manually Closed takes its place, and the
+    /// place picked stays (giladgd, #2320). Cra kept both reasons picked, which shows every archived tab again.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func aReasonPickedReplacesTheOtherAndKeepsThePlace() {
+        var f = ArchiveFilter()
+        f.toggle(.littleWindow)
+        f.pick(.manual)
+        #expect(f.closed == [.manual])
+        f.pick(.auto)
+        #expect(f.closed == [.auto])
+        #expect(f.places == [.littleWindow])
+        #expect(!f.shows(Self.entry(.manual, space: nil, little: true)))
+        f.pick(.auto)
+        #expect(f.closed.isEmpty, "the picked reason clicked again lets go of it")
+        f.toggle(.space(Self.space))
+        #expect(f.places == [.littleWindow, .space(Self.space)], "places still widen each other")
+        f.toggle(.littleWindow)
+        #expect(f.places == [.space(Self.space)])
+    }
+
     @Test func downloadsByProfile() {
         var f = DownloadFilter()
         #expect(f.shows(profile: "Profile 2"))

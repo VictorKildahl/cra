@@ -21,7 +21,7 @@ Everything is scripted; the only manual part is obtaining the certificate once.
 3. **Notarization credentials.** Create an app-specific password at appleid.apple.com.
    Locally you can store it once: `xcrun notarytool store-credentials cra --apple-id
    you@example.com --team-id ABCDE12345` and then set `NOTARY_KEYCHAIN_PROFILE=cra`.
-4. **GitHub secrets** on `VictorKildahl/cra` (Settings → Secrets and variables → Actions):
+4. **GitHub secrets** on `crabrowser/cra` (Settings → Secrets and variables → Actions):
 
    | Secret | Value |
    |---|---|
@@ -44,7 +44,7 @@ Gatekeeper only checks files carrying the quarantine flag, which browsers set an
 does not. So the friction-free path for an ad-hoc build is `scripts/install.sh`, run as
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/VictorKildahl/cra/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/crabrowser/cra/main/scripts/install.sh | bash
 ```
 
 It downloads `releases/latest/download/Cra.zip`, replaces the app in `/Applications`
@@ -104,7 +104,10 @@ password can be revoked and an Apple ID locked, which stopped 0.1.47's rerun wit
 
 ### Discord
 
-The Cra bot announces every release in the Discord server's #announcements by itself:
+The Cra bot announces every release in the Discord server's #announcements (📢・news) by itself,
+and posts the same words in the platform's channel right after: a Mac release in 💻・macos, an iPhone
+one in 📱・ios. #announcements alone decides what is already announced (the platform channels are chat,
+where the post soon scrolls away), so a release reaches its platform channel only together with it:
 `.github/workflows/discord-release.yml` runs `scripts/discord-release.py` when a release is
 published (release.yml's own publish job dispatches it). The post takes the GitHub notes' `## `
 title, the paragraph under it and the first three **Highlights**, and links the release notes
@@ -121,6 +124,11 @@ live version and posts "Cra for iPhone <version> is out" with its What's New and
 link, once, for a version newer than every one the channel announced. TestFlight builds post
 nothing. Try the words with `scripts/discord-release.py ios --dry-run`, or
 `gh workflow run discord-release-ios.yml -f dry_run=true`.
+
+Each post tags one role on its last line, the ones people pick for release alerts when they join:
+#announcements tags Release Alerts ("All releases"), 💻・macos tags macOS and 📱・ios tags iOS. The
+role ids are in `scripts/discord-release.py`. Members can't mention those roles, so the tag pings
+only while the Cra bot has "Mention @everyone, @here and All Roles" in the three channels.
 
 ### Sponsors in the release notes
 
@@ -179,6 +187,7 @@ jobs on the same Apple silicon runner (Intel is cross-compiled) and a third job 
 |---|---|
 | `Cra.dmg` | `Cra-Intel.dmg` |
 | `Cra.zip` | `Cra-Intel.zip` |
+| `Cra-dSYMs.zip` | `Cra-Intel-dSYMs.zip` |
 | `appcast.xml` | `appcast-intel.xml` |
 
 plus one `SHA256SUMS.txt` for all four archives. The names carry no version so
@@ -472,10 +481,10 @@ to the cask itself is a pull request to Homebrew/homebrew-cask, which a maintain
 Someone who installed from the DMG first gets "there is already an App at
 '/Applications/Cra.app'"; `--adopt` takes that copy over when it's the same version.
 
-**Cra's own tap.** Before the cask was merged, Cra came from
-[VictorKildahl/homebrew-tap](https://github.com/VictorKildahl/homebrew-tap)
-(`brew install --cask victorkildahl/tap/cra`), and that still works. Its `bump-cra.yml` runs
+**Cra's own tap.** Before the cask was merged, Cra came from its own tap, now
+[crabrowser/homebrew-tap](https://github.com/crabrowser/homebrew-tap) (`brew install --cask crabrowser/tap/cra`;
+the older `victorkildahl/tap/cra` still works, GitHub redirects it). Its `bump-cra.yml` runs
 every hour and, when `releases/latest` has a newer tag, rewrites the version and both checksums
-from that release's `SHA256SUMS.txt`; `gh workflow run bump-cra.yml -R VictorKildahl/homebrew-tap`
+from that release's `SHA256SUMS.txt`; `gh workflow run bump-cra.yml -R crabrowser/homebrew-tap`
 runs it at once. Check a tap edit with `brew style` and
-`brew audit --cask --strict --online victorkildahl/tap/cra`.
+`brew audit --cask --strict --online crabrowser/tap/cra`.

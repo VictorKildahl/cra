@@ -12,8 +12,12 @@ public struct SidebarAddressField: Equatable, Sendable {
     public var textLeading: Double
     /// Arc's red crossed-out lock where the magnifier sits: an http page off this Mac (#1737).
     public var showsInsecureLock = false
+    /// Safari's engine plays the page (SafariEngineNotice): its compass where the magnifier sits, the address from the
+    /// same 34 pt. The compass says so under the pointer and opens the Safari part of the Site Control Center. An http
+    /// page's red lock keeps the place.
+    public var showsSafariEngine = false
 
-    public static let placeholder = "Search..."
+    public static var placeholder: String { L10n.tr("Search...") }
 
     /// Arc sets the placeholder in medium and a page's address in regular, both 13 pt (PR #1451, measured on its
     /// field: the placeholder's strokes as wide as Cra's in medium, a fifth wider than in regular).
@@ -75,8 +79,12 @@ public struct SidebarAddressField: Equatable, Sendable {
         reads(address: address, hasPage: hasPage, searching: searching, insecure: false)
     }
 
-    public static func reads(address: String, hasPage: Bool, searching: Bool = false, insecure: Bool) -> SidebarAddressField {
+    /// `safariEngine`: Safari's engine plays the page, for its compass.
+    public static func reads(address: String, hasPage: Bool, searching: Bool = false, insecure: Bool,
+                             safariEngine: Bool = false) -> SidebarAddressField {
         guard hasPage, !searching else { return SidebarAddressField(text: placeholder, showsGlass: true, textLeading: 34) }
-        return SidebarAddressField(text: address, showsGlass: false, textLeading: insecure ? 34 : addressLeading, showsInsecureLock: insecure)
+        let compass = safariEngine && !insecure
+        return SidebarAddressField(text: address, showsGlass: false, textLeading: insecure || compass ? 34 : addressLeading,
+                                   showsInsecureLock: insecure, showsSafariEngine: compass)
     }
 }

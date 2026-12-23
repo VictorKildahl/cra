@@ -12,7 +12,7 @@ struct ExtensionStartUpPagesTests {
         #expect(!pages.drops(profile: "Default", at: launch + 10, alreadyOpen: false), "a page opened later is the extension's own doing")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1558"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1558"))
     func aProfileThatLoadsLaterHasItsOwnTenSeconds() {
         var pages = ExtensionStartUpPages(launchedAt: launch, hasNewExtension: false)
         pages.profileLoaded("Profile B1", at: launch + 60)
@@ -22,7 +22,7 @@ struct ExtensionStartUpPagesTests {
         #expect(!pages.drops(profile: "Profile C2", at: launch + 62, alreadyOpen: false), "a profile not heard loading has the launch's")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1558"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1558"))
     func aNewExtensionsPageOpensOncePerAddress() {
         var pages = ExtensionStartUpPages(launchedAt: launch, hasNewExtension: true)
         pages.profileLoaded("Profile B1", at: launch + 60)
@@ -37,7 +37,7 @@ struct ExtensionStartUpPagesTests {
         #expect(!pages.drops(profile: nil, at: launch + 11, alreadyOpen: false))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1558"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1558"))
     func whatThePersonAsksAnExtensionForIsKept() {
         var pages = ExtensionStartUpPages(launchedAt: launch, hasNewExtension: false)
         pages.profileLoaded("Profile B1", at: launch + 60)

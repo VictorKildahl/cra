@@ -4,7 +4,7 @@ import Testing
 
 /// The sidebar URL field edited in place (#344): what a click does and where Return goes.
 struct SidebarAddressEditTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/900"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/900"))
     func aFilePathLoadsInTheSidebarAddressField() {
         #expect(SidebarAddressEdit.commit(typed: "/tmp/a b.html", currentURL: "https://example.com/", pinned: false, searchURL: { "https://search.test/?q=\($0)" }) == .load("file:///tmp/a%20b.html"))
     }
@@ -13,7 +13,7 @@ struct SidebarAddressEditTests {
 
     /// Off is Arc's field (the command bar); on, a click edits in place. With no tab there is no
     /// address to edit, so the bar makes a new tab either way.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/344"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/344"))
     func clickEditsInPlaceOnlyWhenTurnedOnAndATabIsSelected() {
         #expect(SidebarAddressEdit.click(editInPlace: true, hasTab: true) == .editInPlace)
         #expect(SidebarAddressEdit.click(editInPlace: false, hasTab: true) == .commandBarEditURL)
@@ -22,7 +22,7 @@ struct SidebarAddressEditTests {
     }
 
     /// Return loads an address, or searches for anything else, in the tab; an empty field loads nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/344"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/344"))
     func returnLoadsAnAddressOrASearchInTheTab() {
         let page = "https://example.org/a"
         #expect(SidebarAddressEdit.commit(typed: "example.org/b", currentURL: page, pinned: false, searchURL: search) == .load("https://example.org/b"))
@@ -33,7 +33,7 @@ struct SidebarAddressEditTests {
     }
 
     /// A pinned tab keeps to its host, as with ⌘L: another host opens in a new Today tab.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/344"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/344"))
     func aPinnedTabSendsAnotherHostToANewTab() {
         let page = "https://example.org/a"
         #expect(SidebarAddressEdit.commit(typed: "example.org/b", currentURL: page, pinned: true, searchURL: search) == .load("https://example.org/b"))
@@ -52,7 +52,7 @@ struct SidebarAddressEditTests {
     }
 
     /// Off in a settings.json written before #344, and it survives a save.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/344"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/344"))
     func settingDefaultsOffAndRoundTrips() throws {
         let decoder = JSONDecoder()
         let older = try decoder.decode(AppSettings.self, from: Data("{}".utf8))
@@ -68,7 +68,7 @@ struct SidebarAddressOutsideClickTests {
     /// Arc 1.174.1: a click on empty space in the floating sidebar closes the address panel and
     /// leaves the sidebar out. That panel takes the keys only when a click needs them, so the bar
     /// never lost them and stayed open.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/691"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/691"))
     func aClickInTheFloatingSidebarClosesTheBar() {
         #expect(SidebarAddressOutsideClick.closesBar(barOpen: true, inFloatingSidebar: true))
         #expect(!SidebarAddressOutsideClick.closesBar(barOpen: true, inFloatingSidebar: false))
@@ -78,7 +78,7 @@ struct SidebarAddressOutsideClickTests {
     /// #344's promise: a click elsewhere puts the address back. A click in the sidebar's own window
     /// (empty space, a row, the toolbar) never moved the keys, so the field kept them (#692). A click
     /// on the field itself is editing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/692"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/692"))
     func aClickElsewhereInTheSidebarsWindowEndsTheEdit() {
         #expect(SidebarAddressOutsideClick.endsEdit(editing: true, inSidebarsWindow: true, onField: false))
         #expect(!SidebarAddressOutsideClick.endsEdit(editing: true, inSidebarsWindow: true, onField: true))

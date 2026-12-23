@@ -49,6 +49,10 @@ shortcuts, animations and hover states, at 1x and 2x.
   not from another browser's look. Some deviations are on purpose (favorites per space, the
   hidden sidebar's wider reveal strip): before taking a PR that moves Cra back toward Arc, check
   arc-reverse-engineering.md and the history of the lines it changes.
+- **One vocabulary.** A new view takes its corners, inks, durations, shadows and type sizes from
+  CraCore's `Design` tokens, or from its surface's measured enum, and reads Reduce Motion through
+  `ReduceMotion.isOn` ([design-system.md](design-system.md)). `scripts/lint.py` fails a raw number;
+  a PR that lowers `Tests/lint-baseline.txt` by moving old code onto the tokens is welcome.
 
 ## 3. Native and fast
 
@@ -88,9 +92,10 @@ spent on six space swipes went from about 1900 ms to 440 ms. Keep it that way.
   `windows.json` or the other files load differently updates the fixtures in
   `Packages/CraCore/Tests/CraCoreTests/Fixtures/Model` and says why in the PR. Old files must
   still load.
-- **Matches the code around it.** Naming, structure, comment style. Doc comments say *why*,
-  and an Arc-derived value says where it came from. No dead code, debug prints, commented-out
-  code or leftover flags.
+- **Matches the code around it.** Naming and structure. New comments say only what the code
+  can't, kept short, with the issue linked for the backstory. Doc comments say *why*, and a
+  value taken from Arc says which Arc version it came from, and how it was measured if that
+  isn't obvious. No dead code, debug prints, commented-out code or leftover flags.
 - **Correct in the cases that aren't the demo:** light and dark, every theme and the White and
   Black folder icon styles, 1x and 2x and moving between them, row reuse (a row taking a
   different item must drop the old one's state), empty and huge inputs, a window that isn't key.

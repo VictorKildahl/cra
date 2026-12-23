@@ -1,26 +1,36 @@
 import CoreGraphics
 import Foundation
 
-/// Arc's Extensions popover on the developer bar (giladgd, #944): its puzzle-piece button opens the page's profile
-/// in a pill, then every extension of that profile, one row each with a pin to put it on the bar or take it off.
-/// The bar's sliders opened the Site Control Center instead, which in developer mode hangs from the address glyph.
-/// Measured in giladgd's screenshot of Arc 1.17x (points).
+/// Developer toolbar menu in Arc 1.177, measured in points from the top left.
 public enum DeveloperExtensionsList {
-    public static let symbol = "puzzlepiece.extension"
+    public static let symbol = "puzzlepiece"
     public static let width: CGFloat = 250
-    /// The pill: 8 pt under the top, 16 in, 22 tall, a 14 pt profile glyph 6 pt in, then the name, 7 pt short of its end.
     public static let inset: CGFloat = 16
-    public static let pillTop: CGFloat = 8
-    public static let pillHeight: CGFloat = 22
-    public static let pillGlyph: CGFloat = 14
-    public static let pillPadding: CGFloat = 6
-    /// Rows: 40 pt from 36 pt down, a 24 pt icon 16 pt in, the name 10 pt after it, the pin's centre 24 pt from the end.
-    public static let firstRowTop: CGFloat = 36
+    public static let firstRowTop: CGFloat = 8
     public static let rowHeight: CGFloat = 40
     public static let iconSize: CGFloat = 24
     public static let nameGap: CGFloat = 10
     public static let pinCentreFromEnd: CGFloat = 24
-    public static let bottomInset: CGFloat = 7
+    /// The fill under the row the pointer is over, white on a dark menu and black on a light one, and the text colour's
+    /// share in the rule over Add Extension… (Risengan's captures of Arc 1.177, #2375).
+    public static let rowHoverOpacity: CGFloat = 0.14
+    public static let separatorOpacity: CGFloat = 0.22
+    /// The arrow on the menu's top edge, and the gap from its tip up to the puzzle's box.
+    public static let arrowHeight: CGFloat = 6
+    public static let arrowGap: CGFloat = 4
+
+    public static func separator(rows: Int) -> CGRect? {
+        guard rows > 0 else { return nil }
+        return CGRect(x: 12, y: rowRect(rows - 1).maxY + 8, width: width - 24, height: 1)
+    }
+
+    public static func addRow(rows: Int) -> CGRect {
+        rowRect(0).offsetBy(dx: 0, dy: separator(rows: rows)?.maxY ?? 0)
+    }
+
+    public static func manageRow(rows: Int) -> CGRect {
+        addRow(rows: rows).offsetBy(dx: 0, dy: rowHeight)
+    }
 
     /// Arc lists them by name, a pinned one where its name puts it ("iCloud Passwords" before a pinned "uBlock").
     public static func order<T>(_ items: [T], name: (T) -> String) -> [T] {
@@ -30,7 +40,19 @@ public enum DeveloperExtensionsList {
         }
     }
 
-    public static func height(rows: Int) -> CGFloat { firstRowTop + rowHeight * CGFloat(max(rows, 0)) + bottomInset }
+    public static func height(rows: Int) -> CGFloat { manageRow(rows: rows).maxY + firstRowTop }
+
+    /// Where a menu whose rows take `size` hangs from the puzzle piece, in screen coordinates (y up), and where across it
+    /// the arrow points: centred under `button` as far as the window and the screen let it, the arrow always at the button.
+    /// Asked again whenever the button moves: a pin put on the bar pushes the puzzle left while the menu is up (#2375).
+    public static func placement(button: CGRect, size: CGSize, window: CGRect, screen: CGRect) -> (frame: CGRect, arrowX: CGFloat) {
+        let inWindow = min(max(button.midX - size.width / 2, window.minX), window.maxX - size.width)
+        let x = min(max(inWindow, screen.minX), screen.maxX - size.width)
+        let top = button.midY - CGFloat(DeveloperBarPanel.inputHeight) / 2 - arrowGap
+        let height = min(size.height + arrowHeight, max(0, top - screen.minY))
+        return (CGRect(x: x, y: top - height, width: size.width, height: height),
+                LittleExtensionsMenu.arrowX(buttonMidX: button.midX, popoverMinX: x))
+    }
 
     /// Row `index`'s rect, from the popover's top left (y down).
     public static func rowRect(_ index: Int) -> CGRect {

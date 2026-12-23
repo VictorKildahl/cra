@@ -5,7 +5,7 @@ import CraCore
 /// found an Arc Search screenshot of them. Measured, they are the same: regular, 18 pt, the icons and titles where Arc
 /// put them.
 @Suite struct MobileSpacesRowLookTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1744"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1744"))
     func syncedRowsAreArcSearchs() {
         typealias Row = MobileSpaces.RowLook
         #expect(Row.text == .init(size: 18, weight: .regular))

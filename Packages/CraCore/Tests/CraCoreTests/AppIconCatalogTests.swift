@@ -12,7 +12,7 @@ struct AppIconCatalogTests {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent()
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/739")) func theBundledIconHasALightADarkAndATintedLook() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/739")) func theBundledIconHasALightADarkAndATintedLook() throws {
         let out = FileManager.default.temporaryDirectory.appendingPathComponent("cra-app-icon-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: out) }
         let compiled = try Self.run(Self.root.appendingPathComponent("scripts/compile-app-icon.sh").path, out.path)
@@ -32,7 +32,7 @@ struct AppIconCatalogTests {
     /// (refraction, the specular highlight inside each segment). 3225cbae took them out so Xcode 26.6 could compile it,
     /// which made it flatter than designed; Victor, 27 Nov: "we need to use his proper versions". On an older Xcode,
     /// scripts/compile-app-icon.sh compiles a copy without them, and refuses to for a release.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/739")) func theIconKeepsGiladsMacOS27Features() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/739")) func theIconKeepsGiladsMacOS27Features() throws {
         let json = try Data(contentsOf: Self.root.appendingPathComponent("resources/AppIcon.icon/icon.json"))
         let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
         #expect(Set(icon["features"] as? [String] ?? []) == ["refractivity", "specular-location"])
@@ -51,7 +51,7 @@ struct AppIconCatalogTests {
     ///   icon macOS draws from Assets.car (Finder, the Dock) paints every shape in the layer's fill, so the rectangle
     ///   filled the whole tile, and clips a layer to its paths' bounds, which cut the stroke's outer half off. The
     ///   border is now the stroke's outline as one filled path.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func theBorderRoundTheCIsDrawnByMacOS() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/935")) func theBorderRoundTheCIsDrawnByMacOS() throws {
         for name in ["AppIcon.icon", "AppIcon-Original.icon"] {
             let folder = Self.root.appendingPathComponent("resources/\(name)")
             let json = try Data(contentsOf: folder.appendingPathComponent("icon.json"))
@@ -74,7 +74,7 @@ struct AppIconCatalogTests {
     /// on the tiles Cra had before: Segments on the original logo's sand (#f2e3c4 to #e8d3aa, top to bottom) and
     /// Original on the grey the old Original's frosted tile showed in Settings (#b8b8b8 to #cbcbcb). Dark, Clear and
     /// Tinted draw macOS's own tile.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func theBorderStandsOutOnSandAndGrey() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/935")) func theBorderStandsOutOnSandAndGrey() throws {
         for (name, top, bottom) in [("AppIcon.icon", "f2e3c4", "e8d3aa"), ("AppIcon-Original.icon", "b8b8b8", "cbcbcb")] {
             let json = try Data(contentsOf: Self.root.appendingPathComponent("resources/\(name)/icon.json"))
             let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
@@ -91,7 +91,7 @@ struct AppIconCatalogTests {
     /// icons' size, 0.66 of the tile's width (every group at 0.88 of Gilad's scale), and the border is opaque white
     /// like the old sticker edge in the light look; Dark and Tinted keep Gilad's. Under it, a full-strength neutral shadow,
     /// the closest of Icon Composer's to the old Original's soft shadow straight down (Victor picked it, 30 Nov 2026).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func theCIsTheOldSizeInASolidWhiteBorder() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/935")) func theCIsTheOldSizeInASolidWhiteBorder() throws {
         for name in ["AppIcon.icon", "AppIcon-Original.icon"] {
             let json = try Data(contentsOf: Self.root.appendingPathComponent("resources/\(name)/icon.json"))
             let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
@@ -122,7 +122,7 @@ struct AppIconCatalogTests {
     /// the front segment's group (so the icon keeps four groups). Clear and Tinted draw them clear, so those looks keep
     /// the plain glass. Fully opaque, those colours read as near-black dots on the C at Dock size, so they are 35 %
     /// see-through and the front segment shows through them (Victor, 10 Dec 2026: "feel free to open a pr with the 35%").
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func segmentsIsSolidWithTheLogosOverlaps() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/935")) func segmentsIsSolidWithTheLogosOverlaps() throws {
         let json = try Data(contentsOf: Self.root.appendingPathComponent("resources/AppIcon.icon/icon.json"))
         let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
         let groups = (icon["groups"] as? [[String: Any]] ?? []).filter { $0["name"] as? String != "bubble" }
@@ -152,7 +152,7 @@ struct AppIconCatalogTests {
     /// The composed icons keep Segments' overlaps (#935): Segments on every other background has them as Cra's own icon
     /// does, and the Violet mark has them in its own colours multiplied, as Segments' are in its colours (Victor, 9 Dec:
     /// "I want the icon we also had yesterday with the clear overlaps"), as see-through as Segments' own.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func composedIconsKeepTheOverlaps() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/935")) func composedIconsKeepTheOverlaps() throws {
         let out = try Self.generate()
         defer { try? FileManager.default.removeItem(at: out) }
         var opacities: [String: [Double]] = [:]
@@ -182,7 +182,7 @@ struct AppIconCatalogTests {
     /// GitHub #1399: Settings ▸ Icon composes the icon from a mark and a background, and every pair but Segments on
     /// sand (Cra.app's own icon) is an Icon Composer icon scripts/make-layered-app-icons.py writes at build time. Its
     /// ids are the picks the app looks for a bundle of (AppIconBundle.layeredIDs), in the same order.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func theGeneratorWritesEveryLayeredPick() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func theGeneratorWritesEveryLayeredPick() throws {
         let listed = try Self.run("/usr/bin/python3", Self.root.appendingPathComponent("scripts/make-layered-app-icons.py").path, "--list")
         #expect(listed.status == 0)
         #expect(listed.output.split(separator: "\n").map(String.init) == AppIconBundle.layeredIDs)
@@ -190,7 +190,7 @@ struct AppIconCatalogTests {
 
     /// Each generated icon is one macOS draws: at most four groups (actool fails on more), and it ships exactly the
     /// layers it names, so none is missing from the catalog and none is carried for nothing (#1399).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func everyGeneratedIconIsOneMacOSDraws() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func everyGeneratedIconIsOneMacOSDraws() throws {
         let out = try Self.generate()
         defer { try? FileManager.default.removeItem(at: out) }
         let written = try FileManager.default.contentsOfDirectory(atPath: out.path)
@@ -210,7 +210,7 @@ struct AppIconCatalogTests {
     /// A generated pick looks in the Dark icon style as in the default one: the tile keeps the picked background and
     /// every layer its colour. Left to macOS, every background became its black tile, the same icon for all eight, and
     /// the preview in Settings showed Original on Forest without the forest (#1399). Original on silver is Gilad's.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func aGeneratedPickKeepsItsLookInTheDarkStyle() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func aGeneratedPickKeepsItsLookInTheDarkStyle() throws {
         let out = try Self.generate()
         defer { try? FileManager.default.removeItem(at: out) }
         func looks(_ specs: Any?) -> (light: NSDictionary?, dark: NSDictionary?) {
@@ -231,7 +231,7 @@ struct AppIconCatalogTests {
     }
 
     /// Original on silver is Gilad's Original as he made it, not a copy put together again (#1399).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func originalIsGiladsIconUnchanged() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func originalIsGiladsIconUnchanged() throws {
         let out = try Self.generate()
         defer { try? FileManager.default.removeItem(at: out) }
         let made = out.appendingPathComponent("AppIcon-original.icon")
@@ -246,7 +246,7 @@ struct AppIconCatalogTests {
     /// The picks with a committed picture for macOS 14 and 15 (resources/app-icons/<id>.png) are the ones that shipped as
     /// pictures before they were Icon Composer icons; the build draws one for every other pick, and <id>-glass.png for
     /// these (scripts/compile-layered-app-icons.sh, which scripts/test-layered-app-icons.sh runs in full, #1399).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func onlyThePicksPicturedBeforeHaveACommittedPicture() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func onlyThePicksPicturedBeforeHaveACommittedPicture() {
         for id in AppIconBundle.layeredIDs {
             let committed = FileManager.default.fileExists(
                 atPath: Self.root.appendingPathComponent("resources/app-icons/\(id).png").path)

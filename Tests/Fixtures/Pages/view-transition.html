@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>View transition</title>
+<!-- Two pages of one site that opt into cross-document view transitions, as WordPress 7.0's admin does
+     (wp-admin/css/view-transitions.css): a light body (#F0F0F1, WordPress admin's), a dark bar and menu (#1D2327) with a
+     name of its own, and a square in the middle, blue on ?page=a and red on ?page=b. Anywhere is a link to the other
+     page; ?delay=<s> on it makes the fixture server answer that late, and ?auto=<s> has the page follow it
+     itself after that long (and the next page too). -->
+<style>
+@view-transition { navigation: auto; }
+html, body { margin: 0; height: 100%; }
+body { background: #f0f0f1; color: #1d2327; font: 14px sans-serif; }
+#bar { position: fixed; left: 0; right: 0; top: 0; height: 32px; background: #1d2327; }
+#menu { position: fixed; left: 0; top: 32px; bottom: 0; width: 160px; background: #1d2327; view-transition-name: menu; }
+#block { position: fixed; left: calc(50% - 150px); top: calc(50% - 150px); width: 300px; height: 300px; background: #3366cc; }
+#go { position: fixed; inset: 0; display: block; }
+h1 { margin: 48px 0 0 180px; }
+</style>
+<div id="bar"></div><div id="menu"></div>
+<h1 id="title">Media</h1>
+<div id="block"></div>
+<a id="go" href=""></a>
+<script>
+const query = new URLSearchParams(location.search);
+const b = query.get("page") === "b";
+if (b) { block.style.background = "#cc3333"; title.textContent = "Pages"; }
+go.href = "view-transition.html?page=" + (b ? "a" : "b") + "&delay=" + (query.get("delay") || "0.3");
+if (query.get("auto")) go.href += "&auto=" + query.get("auto");
+if (query.get("warm")) { go.href += "&warm=1"; if (b) document.body.style.background = "#f6eee6"; }
+if (query.get("auto")) setTimeout(() => { location.href = go.href; }, query.get("auto") * 1000);
+</script>

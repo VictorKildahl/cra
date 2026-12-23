@@ -62,7 +62,7 @@ extension TidyTitlesService {
 
     static let subtitleShown: TimeInterval = 3.65
 
-    static let subtitle = "Double-click to rename"
+    static let subtitle = L10n.tr("Double-click to rename")
 
     private struct Request {
         let token = UUID()

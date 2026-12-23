@@ -4,7 +4,7 @@ import Testing
 @Suite struct ChromeCommandPagesTests {
     final class Page { let name: String; init(_ name: String) { self.name = name } }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/855"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/855"))
     func theTaskManagerOpensWithNoPageInFront() {
         let a = Page("a"), b = Page("b"), little = Page("little")
         // No tab selected: the window's other pages, then the Little Window's, are asked.
@@ -18,7 +18,7 @@ import Testing
 }
 
 @Suite struct EscapeShortcutTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/855"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/855"))
     func shiftEscapeCanBeTheTaskManagersShortcut() {
         let shift = KeyChord.Modifiers.shift.rawValue
         // Settings ▸ Shortcuts: ⇧⎋ is recorded, plain Esc still stops recording, ⌫ still clears.

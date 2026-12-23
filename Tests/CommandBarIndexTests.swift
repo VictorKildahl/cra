@@ -20,10 +20,16 @@ enum CommandBarIndexTests {
         setenv("CRA_DATA_DIR", data.path, 1)
 
         indexReusedAcrossOpensAndSliceInvalidation()
+        prepareIndexCoalescesAndEvictDropsCache()
         cachedHistoryURLSetAndTopKNarrowing()
+        localResultCacheAvoidsRescanOnAsyncCallbacks()
         deleteArchivedTabAndQuickActions()
         searchEnginesCachedKeywordsDoesNotBlock()
         scopeHintReflectsSpaceTriggerSetting()
+        crasOwnEnginesTakeTab()
+        customSearchEnginesTakeTab()
+        dynamicAliasKeepsItsArgumentSeparator()
+        oneWordHostFollowsTheProfilesHistory()
         print("Command bar index: \(checks) checks passed")
     }
 
@@ -67,6 +73,8 @@ enum CommandBarIndexTests {
         engine.beginSession(spaceShown: nil, prepareAsync: false)
         let afterTab = engine.suggestions(for: "rust", mode: .newTab, currentTabID: nil)
         check(afterTab.items.contains { $0.url == "https://rust-lang.org/" }, "new tab is indexed")
+        let scoped = engine.suggestions(for: "Repo Swift", inTabsOf: space, currentTabID: nil)
+        check(scoped.items.compactMap(\.url) == ["https://github.com/apple/swift"], "Search Tabs matches both words in either order")
         check(engine.tabBuildCount == 2 && engine.archiveBuildCount == 1 && engine.historyBuildCount == 1,
               "tab mutation rebuilds only tab slice")
         engine.endSession()
@@ -88,6 +96,45 @@ enum CommandBarIndexTests {
         check(afterArchive.items.contains { $0.url == "https://go.dev/" }, "archived tab is indexed")
         check(engine.archiveBuildCount == 2 && engine.historyBuildCount == 2,
               "archive mutation keeps history slice cached")
+        engine.endSession()
+    }
+
+    @MainActor
+    private static func prepareIndexCoalescesAndEvictDropsCache() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        let space = store.orderedSpaces[0].id
+
+        _ = store.createTab(url: "https://swift.org/", title: "Swift.org", in: space, select: true)
+        for i in 0..<600 {
+            store.recordVisit(url: "https://example.test/page/\(i)", title: "Page \(i)", profile: nil)
+        }
+        let archived = store.createTab(url: "https://webkit.org/", title: "WebKit", in: space, select: false)
+        store.archiveTab(archived.id, reason: .manual)
+
+        // Immediate query after prepareAsync: true coalesces with the in-flight build instead of rebuilding twice.
+        engine.beginSession(spaceShown: nil, prepareAsync: true)
+        let res = engine.suggestions(for: "swift", mode: .newTab, currentTabID: nil)
+        check(res.items.contains { $0.url == "https://swift.org/" }, "coalesced query returns expected tab")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        check(engine.tabBuildCount == 1 && engine.archiveBuildCount == 1 && engine.historyBuildCount == 1,
+              "prepareIndex + immediate query builds each slice once (got \(engine.tabBuildCount)/\(engine.archiveBuildCount)/\(engine.historyBuildCount))")
+        engine.endSession()
+
+        // endSession keeps slices warm; evictCachedIndex drops them so the next query rebuilds lazily.
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        _ = engine.suggestions(for: "webkit", mode: .newTab, currentTabID: nil)
+        check(engine.tabBuildCount == 1 && engine.archiveBuildCount == 1 && engine.historyBuildCount == 1,
+              "endSession retains cached slices")
+        engine.endSession()
+
+        engine.evictCachedIndex()
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        let afterEvict = engine.suggestions(for: "webkit", mode: .newTab, currentTabID: nil)
+        check(afterEvict.items.contains { $0.url == "https://webkit.org/" }, "post-eviction query rebuilds index")
+        check(engine.tabBuildCount == 2 && engine.archiveBuildCount == 2 && engine.historyBuildCount == 2,
+              "evictCachedIndex forces lazy rebuild on next query")
         engine.endSession()
     }
 
@@ -130,6 +177,49 @@ enum CommandBarIndexTests {
         check(withChromium.items.contains { $0.url == "https://gitlab.com/older" }, "unknown Chromium history row is added")
         check(withChromium.items.filter { $0.url == "https://github.com/org/repo" }.count == 1,
               "known history.json URL is filtered via cached historyURLSet")
+        engine.endSession()
+    }
+
+    @MainActor
+    private static func localResultCacheAvoidsRescanOnAsyncCallbacks() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        let space = store.orderedSpaces[0].id
+
+        _ = store.createTab(url: "https://github.com/apple/swift", title: "Swift on GitHub", in: space, select: false)
+        let arch = store.createTab(url: "https://github.com/apple/swift-nio", title: "Swift NIO", in: space, select: false)
+        store.archiveTab(arch.id, reason: .manual)
+        for i in 0..<150 {
+            store.recordVisit(url: "https://git-docs-\(i).example.test/", title: "Git Guide \(i)", profile: nil)
+        }
+
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        let initial = engine.suggestions(for: "git", mode: .newTab, currentTabID: nil)
+        check(engine.localScoreCount == 1, "first query scores local sources once (got \(engine.localScoreCount))")
+        check(initial.items.contains { $0.url == "https://github.com/apple/swift" }, "initial query finds local tab")
+
+        // Async ChromiumHistory callback merges new rows without rescanning local tabs/archive/history.
+        CraEngineRuntime.stubHistoryRows = [
+            ["url": "https://git-scm.com/docs", "title": "Git Reference", "visitCount": 25, "lastVisit": 1_800_000_000.0],
+        ]
+        var historyDone = false
+        engine.fetchHistory(for: "git", spaceShown: nil) { historyDone = true }
+        check(historyDone, "fetchHistory finishes")
+        let afterHistory = engine.suggestions(for: "git", mode: .newTab, currentTabID: nil)
+        check(engine.localScoreCount == 1, "relisting after ChromiumHistory reuses cached local scores (got \(engine.localScoreCount))")
+        check(afterHistory.items.contains { $0.url == "https://git-scm.com/docs" }, "ChromiumHistory row merges into cached local results")
+
+        // Async SearchSuggestions callback also reuses cached local results.
+        let afterSecondRelist = engine.suggestions(for: "git", mode: .newTab, currentTabID: nil)
+        check(engine.localScoreCount == 1, "repeated relist for same query reuses cached local scores")
+        check(afterSecondRelist.items.map(\.id) == afterHistory.items.map(\.id), "cached relist stays deterministic")
+
+        // Store mutation bumps stamps and invalidates local cache.
+        _ = store.createTab(url: "https://github.com/crabrowser/cra", title: "Cra GitHub", in: space, select: false)
+        let afterMutation = engine.suggestions(for: "git", mode: .newTab, currentTabID: nil)
+        check(engine.localScoreCount == 2, "tab mutation invalidates local result cache (got \(engine.localScoreCount))")
+        check(afterMutation.items.contains { $0.url == "https://github.com/crabrowser/cra" }, "new tab appears after invalidation")
         engine.endSession()
     }
 
@@ -256,5 +346,120 @@ enum CommandBarIndexTests {
               "exact keyword advertises Tab alone when Space triggering is off")
         check(engine.spaceScope(before: "yt", after: "yt ", typed: true) == nil,
               "spaceScope agrees with scopeAcceptsSpace when disabled")
+    }
+
+    /// Cra's own engines that the profile's Chromium list lacks (Kagi; Default's list here holds YouTube and DuckDuckGo)
+    /// take Tab as Settings ▸ Profiles' engines do, read beside the list each time: nothing is written into it.
+    @MainActor
+    private static func crasOwnEnginesTakeTab() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        // SuggestionEngine holds its bindings unowned: the local keeps the registry alive.
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        let kagi = engine.suggestions(for: "kagi.com", mode: .newTab, currentTabID: nil)
+        check(kagi.scope?.hint == "Search Kagi", "Cra's own Kagi offers Tab where the profile's list lacks it")
+        if case .site(let site) = kagi.scope {
+            check(site.searchURL("swift testing") == "https://kagi.com/search?q=swift%20testing", "Tab searches Kagi")
+        } else {
+            check(false, "Kagi's offer is a site scope")
+        }
+        check(engine.suggestions(for: "ecosia.org", mode: .newTab, currentTabID: nil).scope?.hint == "Search Ecosia",
+              "Cra's own Ecosia offers Tab where the profile's list lacks it")
+        check(!SearchEngines.shared.keywords(profilePath: nil).contains { $0.keyword == "kagi.com" || $0.keyword == "ecosia.org" },
+              "the profile's Chromium list stays without them")
+    }
+
+    /// Settings ▸ Profiles' engines (CustomSearchEngine), through the calls its rows make: an engine added with its
+    /// address takes Tab on the keyword made from its host, the pencil's keyword takes it instead and reaches the profile's
+    /// default where the engine is that default, and a removed engine takes Tab no more. Runs last: it leaves Default's
+    /// pick waiting for a profile that never loads here.
+    @MainActor
+    private static func customSearchEnginesTakeTab() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        // SuggestionEngine holds its bindings unowned: the local keeps the registry alive, as in the tests above.
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        let refused = SearchEngines.shared.addCustom("example.test/find?q=", profileID: nil, store: store)
+        check(refused == .failure(.noQuery) && store.settings.customSearchEngines.isEmpty, "an address without %s is not added")
+        guard case .success(let custom) = SearchEngines.shared.addCustom("example.test/find?q=%s", profileID: nil, store: store) else {
+            return check(false, "an address with %s is added")
+        }
+        check(custom.keyword == "example.test" && store.settings.customSearchEngines == [custom], "the app's list holds it, its keyword from its host")
+        let offered = engine.suggestions(for: "example.test", mode: .newTab, currentTabID: nil)
+        check(offered.scope?.hint == "Search Example", "its keyword offers Tab")
+        if case .site(let site) = offered.scope {
+            check(site.searchURL("swift testing") == "https://example.test/find?q=swift%20testing", "Tab searches its address")
+        }
+
+        // Picked as Default's engine, then renamed: the default takes the new keyword.
+        SearchEngines.shared.setDefault(custom.chromium, profileID: nil, store: store)
+        check(SearchEngines.shared.editCustom(custom.id, name: "Example", keyword: "ex", profileID: nil, store: store) == nil, "the pencil's keyword is taken")
+        check(SearchEngines.shared.defaultEngine(profilePath: nil, legacy: .google).keyword == "ex", "the default takes the new keyword")
+        engine.resetIndex()
+        check(engine.suggestions(for: "ex", mode: .newTab, currentTabID: nil).scope?.hint == "Search Example", "the new keyword offers Tab")
+        check(engine.suggestions(for: "example.test", mode: .newTab, currentTabID: nil).scope == nil, "the old keyword offers nothing")
+
+        SearchEngines.shared.removeCustom(custom.id, store: store)
+        engine.resetIndex()
+        check(store.settings.customSearchEngines.isEmpty, "the remove button takes it out of the list")
+        check(engine.suggestions(for: "ex", mode: .newTab, currentTabID: nil).scope == nil, "a removed engine's keyword offers nothing")
+    }
+
+    // promise: #2344
+    /// "go/docs" opens once go was entered as an address in the bar's profile, and is searched again once that is gone.
+    @MainActor
+    private static func oneWordHostFollowsTheProfilesHistory() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        let home = store.orderedSpaces[0].id
+        let work = store.createProfile(name: "Work \(UUID().uuidString)").id
+        let typed = "go\(UUID().uuidString.prefix(8).lowercased())/docs"
+        engine.beginSession(spaceShown: home, prepareAsync: false)
+        func opens() -> Bool {
+            engine.suggestions(for: typed, mode: .newTab, currentTabID: nil, spaceShown: home).items.contains { $0.id == "typed" && $0.url == "http://" + typed }
+        }
+        check(!opens() && !engine.isAddress(typed), "a host never entered is searched")
+        store.recordTyped(url: "http://" + typed, profile: work)
+        check(!opens() && store.isAddress(typed, profile: work), "entered in another profile, it opens only there")
+        store.recordTyped(url: "http://" + typed, profile: store.profileID(space: home))
+        check(opens() && engine.isAddress(typed), "entered in this profile, it opens")
+        store.clearHistory(.allTime)
+        check(!opens() && !store.isAddress(typed, profile: work), "clearing history forgets the host")
+        engine.endSession()
+        withExtendedLifetime(bindings) {}
+    }
+
+    // promise: #2181
+    @MainActor
+    private static func dynamicAliasKeepsItsArgumentSeparator() {
+        let profile = AppPaths.chromiumCache.appendingPathComponent("Default", isDirectory: true)
+        try? FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
+        var db: OpaquePointer?
+        check(sqlite3_open(profile.appendingPathComponent("Web Data").path, &db) == SQLITE_OK, "create dynamic alias fixture")
+        defer { sqlite3_close(db) }
+        let sql = """
+        CREATE TABLE IF NOT EXISTS keywords (
+            id INTEGER PRIMARY KEY, short_name TEXT, keyword TEXT, url TEXT, suggest_url TEXT,
+            favicon_url TEXT, prepopulate_id INTEGER, safe_for_autoreplace INTEGER,
+            is_active INTEGER, starter_pack_id INTEGER, sync_guid TEXT
+        );
+        INSERT OR REPLACE INTO keywords VALUES
+            (1, 'YouTube', 'yt', 'https://www.youtube.com/results?search_query={searchTerms}', '', '', 0, 0, 1, 0, '');
+        """
+        check(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK, "seed a keyword matching the alias")
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        defer { CraEngineRuntime.stubPreferences.removeAll() }
+
+        // A dynamic alias owns the following space, even when Chromium has a keyword with the same name.
+        CraEngineRuntime.stubPreferences[SiteSearch.spaceTriggersPref] = "true"
+        check(store.saveQuickAction(alias: "yt", action: .javaScript("return null;")) == nil, "save a dynamic keyword alias")
+        let dynamic = engine.suggestions(for: "yt", mode: .newTab, currentTabID: nil)
+        check(dynamic.scope?.hint == "Search YouTube" && !dynamic.scopeAcceptsSpace,
+              "a dynamic alias offers an explicit Tab scope, not an automatic Space scope")
+        check(engine.spaceScope(before: "YT", after: "YT ", typed: true) == nil,
+              "typing a space after the dynamic alias starts its arguments")
     }
 }

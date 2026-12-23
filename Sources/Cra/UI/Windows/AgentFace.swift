@@ -136,10 +136,10 @@ final class AgentFaceView: NSView {
         super.init(frame: NSRect(x: 0, y: 0, width: side + 4, height: side + 4))
         wantsLayer = true
         layer?.addSublayer(face)
-        if ownsPointer { _ = ArcTooltipAnchorView.attach(to: self, help: "An agent is working in this tab") }
+        if ownsPointer { _ = ArcTooltipAnchorView.attach(to: self, help: L10n.tr("An agent is working in this tab")) }
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
-        setAccessibilityLabel("Agent working")
+        setAccessibilityLabel(L10n.tr("Agent working"))
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -177,6 +177,7 @@ final class AgentFaceView: NSView {
                     self.face.look(pick == 0 ? CGVector(dx: -1, dy: 0) : pick == 1 ? CGVector(dx: 1, dy: 0.3) : .zero, duration: 0.25)
                 }
             }
+            glance?.tolerance = 0.4
         }
     }
 
@@ -247,6 +248,8 @@ final class AgentCursor {
             window.addChildWindow(panel, ordered: .above)
             panel.orderFront(nil)
             Self.showing.add(panel)
+            // On top of the window's children now: back under the floating sidebar (#1719).
+            (window.windowController as? MainWindowController)?.raiseOverlayPanels()
         }
         return frame
     }
@@ -353,17 +356,27 @@ final class AgentCursor {
         face.stopBlinking()
         point = nil
         guard isShown else { return }
+        // Without a fade (actions off) the panel leaves now: a completion block can come a run-loop turn later.
+        if CATransaction.disableActions() {
+            face.opacity = 0
+            return removePanel()
+        }
         CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in
+        // Held until the fade is over, as AgentPill's: the window drops a tab's cursor as it hides it (#2213).
+        CATransaction.setCompletionBlock { [self] in
             MainActor.assumeIsolated {
-                guard let self, self.point == nil else { return }
-                Self.showing.remove(self.panel)
-                self.panel.parent?.removeChildWindow(self.panel)
-                self.panel.orderOut(nil)
+                guard self.point == nil else { return }
+                self.removePanel()
             }
         }
         face.opacity = 0
         CATransaction.commit()
+    }
+
+    private func removePanel() {
+        Self.showing.remove(panel)
+        panel.parent?.removeChildWindow(panel)
+        panel.orderOut(nil)
     }
 }
 

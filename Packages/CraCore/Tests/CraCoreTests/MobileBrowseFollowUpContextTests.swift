@@ -12,7 +12,7 @@ struct MobileBrowseFollowUpContextTests {
         return String(html[start..<end]).replacingOccurrences(of: "&amp;", with: "&")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2064"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2064"))
     func followUpChipCarriesPriorQuestionContext() throws {
         let answer = MobileBrowseForMe.Answer(
             title: "US Thanksgiving Date",
@@ -35,7 +35,7 @@ struct MobileBrowseFollowUpContextTests {
         #expect(request.searchQuery == "when is thanksgiving what about Canada")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2064"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2064"))
     func chainedFollowUpsCarryBoundedConversationAndSkipEarlierQuestions() throws {
         let turn1 = MobileBrowseForMe.Turn(query: "when is thanksgiving", title: "US Thanksgiving Date")
         let turn2Answer = MobileBrowseForMe.Answer(
@@ -73,7 +73,7 @@ struct MobileBrowseFollowUpContextTests {
         #expect(turns.map(\.query) == ["second", "third", "fourth"])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2064"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2064"))
     func searchQueryDeduplicatesSelfContainedFollowUpsAndRespectsLengthCap() {
         let ovens = [MobileBrowseForMe.Turn(query: "pizza ovens", title: "About pizza ovens")]
         #expect(MobileBrowseForMe.searchQuery(for: "best pizza ovens", context: ovens) == "best pizza ovens")
@@ -114,7 +114,7 @@ struct MobileBrowseFollowUpContextTests {
         #expect(combined.hasSuffix("what about gamma"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2064"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2064"))
     func tabAddressRoundTripsSpecialCharactersAndMalformedParams() throws {
         let context = [
             MobileBrowseForMe.Turn(query: "C++ & Rust: which is faster?", title: "C++ & Rust = Speed #1"),
@@ -141,7 +141,7 @@ struct MobileBrowseFollowUpContextTests {
         #expect(MobileBrowseForMe.request(fromTabAddress: "cra-browse:%ZZ") == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2064"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2064"))
     func promptsAndRewriterIncludeContextAndRejectBadRewrites() {
         #expect(MobileBrowseForMe.instructions.contains("follow-up"))
         #expect(MobileBrowseForMe.instructions.contains("context"))
@@ -169,7 +169,7 @@ struct MobileBrowseFollowUpContextTests {
         #expect(MobileBrowseForMe.cleanedRewrittenQuery(String(repeating: "a", count: 250), fallback: fallback) == fallback)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2064"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2064"))
     func toggleAddressEditAndCapsuleKeepFollowUpContext() throws {
         let context = [MobileBrowseForMe.Turn(query: "when is thanksgiving", title: "US Thanksgiving Date")]
         let address = MobileBrowseForMe.tabAddress(query: "what about Canada", context: context)

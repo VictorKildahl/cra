@@ -6,7 +6,7 @@ import Testing
 struct ExtensionIncognitoTests {
     /// "Allow in Incognito" is `incognito: true` in the extension's extensions.settings entry;
     /// missing or false means not allowed.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/620"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/620"))
     func allowedIDsReadAllowInIncognito() {
         let settings: [String: Any] = [
             "ublock": ["state": 1, "incognito": true],
@@ -20,7 +20,7 @@ struct ExtensionIncognitoTests {
     }
 
     /// A normal window lists every turned-on extension; an incognito one only those allowed there.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/620"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/620"))
     func incognitoListsOnlyAllowed() {
         #expect(ExtensionIncognito.lists(allowedInIncognito: false, incognito: false))
         #expect(ExtensionIncognito.lists(allowedInIncognito: true, incognito: false))

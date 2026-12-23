@@ -16,6 +16,14 @@ public enum LittleWindowPlacement {
         }
     }
 
+    /// Whether a Little Window's size is the one the next opens at: any size the person gave it, also through a window
+    /// manager, macOS' tiling or the green button, as Little Arc does (measured in Arc 1.178.2, #2430). Only a drag of
+    /// its edge counted before. `placed` is the size Cra last gave it; a size macOS gave it because a display came or
+    /// went isn't the person's either.
+    public static func remembers(_ size: CGSize, placed: CGSize, displaysChanged: Bool) -> Bool {
+        !displaysChanged && size != placed
+    }
+
     public static let cascadeStep: CGFloat = 24
 
     /// How many steps down and right: the standalone Little Windows on screen.

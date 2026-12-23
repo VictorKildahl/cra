@@ -57,7 +57,7 @@ public struct PlayerCall: Equatable, Sendable {
     /// Arc's tooltips; a dimmed button has none, as the music card's dimmed track buttons.
     public func help(_ button: Button) -> String {
         guard enabled(button) else { return "" }
-        return button == .microphone ? "Toggle Microphone" : "Toggle Camera"
+        return button == .microphone ? L10n.tr("Toggle Microphone") : L10n.tr("Toggle Camera")
     }
 }
 

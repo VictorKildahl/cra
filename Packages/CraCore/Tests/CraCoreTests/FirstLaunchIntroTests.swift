@@ -8,7 +8,7 @@ import Testing
 struct FirstLaunchIntroTests {
     typealias Intro = FirstLaunchIntro
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1877"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1877"))
     func playsOnlyOnTheFirstLaunchOnceWithoutReduceMotion() {
         #expect(Intro.start(firstRun: true, played: false, reduceMotion: false) == .plays)
         // File ▸ Import… runs the same window from the import step: no show.
@@ -19,7 +19,7 @@ struct FirstLaunchIntroTests {
         #expect(!Intro.Start.reduceMotion.plays && Intro.Start.plays.plays)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1877"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1877"))
     func introPlayedIsSavedAndStaysOnThisMac() throws {
         let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(old.introPlayed == false, "a settings.json from before the intro still gets it on a first launch")
@@ -33,7 +33,7 @@ struct FirstLaunchIntroTests {
         #expect(UsageStats.unreportedSettings.contains("introPlayed"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1877"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1877"))
     func theFourColoursComeInOneAtATimeAndCircleTheMiddle() {
         // Nothing but the dark at first.
         #expect(Intro.dots(at: 0.4).allSatisfy { $0.opacity == 0 && $0.size == 0 && $0.rippleOpacity == 0 })
@@ -74,7 +74,7 @@ struct FirstLaunchIntroTests {
         (CGPoint(x: 43.08, y: 17.82), CGPoint(x: 23.55, y: 16.11)),
     ]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1877"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1877"))
     func theColoursCurlIntoTheMarkAndItLandsOnTheCoversMark() {
         #expect(Intro.mark(at: Intro.Beat.curl.lowerBound - 0.01) == nil)
         // At the curl's start each stroke is its colour's dot, the same size in the same place.
@@ -112,7 +112,7 @@ struct FirstLaunchIntroTests {
         #expect(Intro.frame(at: Intro.length).cover.mark == 1 && Intro.frame(at: Intro.length).mark == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1877"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1877"))
     func theCoversWordsComeInAfterTheMarkLandsAndItEndsByItself() {
         let landing = Intro.frame(at: Intro.Beat.stageOut.lowerBound)
         #expect(landing.cover.title == 0 && landing.cover.body == 0 && landing.cover.button == 0 && landing.stage == 1)
@@ -134,7 +134,7 @@ struct FirstLaunchIntroTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1877"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1877"))
     func escapeFadesTheShowAndBringsTheCoverInAtOnce() {
         #expect(Intro.frame(at: 1.0, skippedAt: 1.0) == Intro.frame(at: 1.0))
         let mid = Intro.frame(at: 1.0 + Intro.skipFade / 2, skippedAt: 1.0)

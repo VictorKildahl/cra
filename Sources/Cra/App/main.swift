@@ -1,18 +1,20 @@
 import AppKit
 import CraEngine
 
-/// During a custom full-screen entry, deliver typing to the new bar's field editor before AppKit
-/// can discard it on the way to the key window (#1318).
+/// Tells the shown tooltip of each key press before anything takes it (#2154). During a custom full-screen entry, delivers
+/// typing to the new bar's field editor before AppKit can discard it on the way to the key window (#1318).
 @objc(CraBrowserApplication)
 final class CraBrowserApplication: CraApplication {
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown { ArcTooltipController.shared.keyDown(event) }
+        // The bar drawn in its browser window (#1927) has the keys there: the event is the browser window's.
         if event.type == .keyDown, isActive,
-           let panel = keyWindow as? CommandBarPanel, event.window === panel,
+           let panel = event.overlayOrWindow as? CommandBarPanel, panel.isKeyWindow,
            let host = panel.parent?.windowController as? MainWindowController,
            host.acceptsEarlyTyping, host.openCommandPanel === panel,
            event.modifierFlags.isDisjoint(with: [.command, .control, .function]), event.characters?.isEmpty == false,
            let editor = panel.firstResponder as? NSTextView, editor.isFieldEditor {
-            panel.sendEvent(event)
+            if let window = panel.hostWindow { window.sendEvent(event) } else { panel.sendEvent(event) }
             return
         }
         super.sendEvent(event)
@@ -29,6 +31,18 @@ if CommandLine.arguments.dropFirst().first == ChromiumFilterLists.origin { Chrom
 // Chromium's DevTools pipe (extension buttons' popups) can only use descriptors 3 and 4: hold them before AppKit
 // or anything else opens a file, and let go just before Chromium starts (#752).
 let pipeDescriptorsAtLaunch = DevToolsPipeDescriptors.reserve()
+// Scenario launch-opens-files: a thread that opens and closes files until Chromium is up, as icons read in the
+// background do (crash-launch-pipe-race).
+if ProcessInfo.processInfo.environment["CRA_TEST_LAUNCH_FILES"] == "1" {
+    Thread.detachNewThread {
+        let end = Date().addingTimeInterval(10)
+        while Date() < end {
+            let fds = (0..<4).map { _ in open("/etc/hosts", O_RDONLY) }
+            usleep(200)
+            for fd in fds where fd >= 0 { close(fd) }
+        }
+    }
+}
 
 // A staged update run once before it is installed, so macOS has checked the new bundle by the
 // time the user starts it (UpdatePrewarm). Nothing else of Cra runs; the exit status says whether
@@ -58,9 +72,16 @@ MainActor.assumeIsolated {
     // Start-up phases count from here, before AppDelegate decodes the data folder's files.
     AutoFillHeuristics.install()
     Perf.launch()
+    // Cra's own text in the Mac's language (#240), before the first menu or window is made.
+    CraLocalization.installAtLaunch()
     // Order matters: the bridge's NSApplication (CraApplication) must exist before Chromium
     // initializes, and Chromium must be initialized before any browser is made.
     let app = CraBrowserApplication.shared
+    // An installed site's app opened on its own: Cra runs it with no Dock icon, as Safari's web apps run with no browser
+    // in the Dock (#2334). Before AppKit finishes launching, so the icon never appears.
+    if !MenuBarMode.showsInDockAtLaunch(startedByAppLauncher: WebAppLaunch.startedByLauncher(arguments: CommandLine.arguments)) {
+        app.setActivationPolicy(.accessory)
+    }
     let delegate = AppDelegate()
     app.delegate = delegate
     // And stays Cra's: Chrome's AppController, made on first use, would take it (#2069).
@@ -96,7 +117,12 @@ MainActor.assumeIsolated {
         if CredentialImport.hasPending { CredentialImport.applyPending(root: AppPaths.chromiumCache) }
         CredentialImport.repairImportedCookies(profileDir: profile)
         // WebKit's data for a deleted profile goes with its Chromium folder (PageEngines).
-        ProfileCleanup.removed = { name in MainActor.assumeIsolated { WebKitStores.removeProfile(folderName: name) } }
+        ProfileCleanup.removed = { name in
+            MainActor.assumeIsolated {
+                WebKitStores.removeProfile(folderName: name)
+                BoostZoomStore.shared.removeProfile(folderName: name)
+            }
+        }
         ProfileCleanup.run()
         // Agents' empty profiles (tab_open clean=true) from an earlier run: Chromium held them open until it quit.
         ProfileCleanup.remove(MCPCleanProfile.leftovers(in: ProfileCleanup.chromiumFolders))
@@ -127,9 +153,11 @@ MainActor.assumeIsolated {
     // macOS's own parts of Cra (open and save panels, the menu items it adds) take the bundle's language: one of
     // Chromium's, which Info.plist declares as Arc's bundle does (#2077, bundle-language scenario).
     CraLog.note("bundle language: \(Bundle.main.preferredLocalizations.first ?? "-")")
+    CraLog.note("cra language: \(L10n.language)\(L10n.catalog.rejected.isEmpty ? "" : ", \(L10n.catalog.rejected.count) translations left out")")
     let useChromeStyle = ProcessInfo.processInfo.environment["CRA_CHROME_STYLE"] == "1"
-    // Freed last, right before the pipe is made (as runMessageLoop starts).
-    let freed = DevToolsPipeDescriptors.release()
+    // Given up last, right before the pipe is made (as runMessageLoop starts).
+    let takesHolds = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.takesHeldPipeDescriptors)) && CraEngineRuntime.takesHeldPipeDescriptors()
+    let freed = DevToolsPipeDescriptors.handOver(engineTakesHolds: takesHolds)
     CraLog.note(DevToolsPipeDescriptors.logLine(found: pipeDescriptorsAtLaunch, freed: freed))
     // Cra.app replaced while this Cra started: the new copy opens instead of Chrome stopping on its files.
     ReplacedAtLaunch.check()
@@ -147,8 +175,8 @@ MainActor.assumeIsolated {
                 .activate()
             exit(0)
         }
-        let alert = AppDialog(title: "Cra could not start Chromium",
-                              message: "Chromium failed to initialize. See \(AppPaths.log.path).")
+        let alert = AppDialog(title: L10n.tr("Cra could not start Chromium"),
+                              message: L10n.tr("Chromium failed to initialize. See \(AppPaths.log.path)."))
         alert.runModal()
         exit(1)
     }
@@ -160,7 +188,6 @@ MainActor.assumeIsolated {
         ready = true
         ChromiumFilterLists.finishStartupProfileInstall()
         ChromiumBluetoothCache.install()
-        ChromiumDockTile.install()
         ChromiumHistorySwipe.install()
         ChromiumQuitCancel.install { delegate.quitWasCancelled() }
 
@@ -200,7 +227,7 @@ MainActor.assumeIsolated {
     let notificationsUsable = ChromiumStartFeatures.notificationCenterUsable(bundleIdentifier: Bundle.main.bundleIdentifier,
                                                                              bundlePath: Bundle.main.bundlePath)
     if !notificationsUsable { CraLog.note("Notifications: macOS can't read Cra's bundle identifier; page banners are off") }
-    CraEngineRuntime.setEnabledFeatures(ChromiumStartFeatures.forEngine(macOSMajor: macOS, notificationCenterUsable: notificationsUsable))
+    CraEngineRuntime.setEnabledFeatures(ChromiumStartFeatures.launch(macOSMajor: macOS, notificationCenterUsable: notificationsUsable))
     CraEngineRuntime.runMessageLoop()
     if !ready { didNotStart() }
     PerfRecorder.quit()

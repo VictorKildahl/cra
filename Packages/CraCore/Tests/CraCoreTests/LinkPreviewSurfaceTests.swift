@@ -33,7 +33,7 @@ struct LinkPreviewSurfaceTests {
 
     /// A tab: what the browser window's preview said before, now one line of the table each. ⌥⇧⌘ is Split View, as ⌥ is
     /// (LinkSplitClick, as in Arc 1.178); it said "in a new tab and focus it".
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func aTabSaysWhatEachKeySetDoesThere() {
         Self.expectTable(.tab, ["⇧": "in Peek", "⌥": "in Split View", "⌘": "in a new tab", "⌥⇧": "in Peek",
                            "⇧⌘": "in a new tab and focus it", "⌥⌘": "in Split View", "⌥⇧⌘": "in Split View"])
@@ -45,7 +45,7 @@ struct LinkPreviewSurfaceTests {
     /// A Peek: ⇧ and ⌥⇧ open a new window, ⌥ and ⌥⇧⌘ Split View with the tab under the Peek, ⌥⌘ a Little Window under
     /// its switch, else Split View, as in Arc 1.178 (WindowLinkClick), ⌘ a tab behind in its window, ⇧⌘ leaves the Peek
     /// for a tab in front. The group switch doesn't reach it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func aPeekSaysOnlyTheTabsItOpens() {
         var table = ["⇧": "in a new window", "⌥": "in Split View", "⌥⇧": "in a new window", "⌘": "in a new tab",
                      "⇧⌘": "in a new tab and focus it", "⌥⌘": "in Split View", "⌥⇧⌘": "in Split View"]
@@ -56,7 +56,7 @@ struct LinkPreviewSurfaceTests {
 
     /// A Little Window, as in Arc 1.178 (WindowLinkClick): ⇧ and ⌥⇧ open a new window, ⌥⌘ a second Little Window under
     /// its switch, and ⌘, ⌥ and a tab in front load in it, so they name nothing. ⌘ said "in a Little Window", one behind.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func aLittleWindowSaysOnlyTheLittleWindowItOpens() {
         Self.expectTable(.littleWindow, ["⇧": "in a new window", "⌥⇧": "in a new window"])
         Self.expectTable(.littleWindow, ["⇧": "in a new window", "⌥⇧": "in a new window", "⌥⌘": "in a Little Window"],
@@ -67,7 +67,7 @@ struct LinkPreviewSurfaceTests {
     /// Little Window, a split, a tab or a Peek. ⇧ and ⌥⇧ ask for a Peek, or ⌥⇧ for the group's tab, as in the top frame
     /// and as Arc 1.178's peek (PeekTrigger.webKitAsks); they named nothing while WebKit loaded them in the frame. ⌥⇧⌘ is
     /// Split View, as ⌥ is.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func aLinkInAFrameOnWebKitSaysOnlyWhatLeavesTheFrame() {
         Self.expectTable(.webKitFrame, ["⇧": "in Peek", "⌥": "in Split View", "⌘": "in a new tab", "⌥⇧": "in Peek",
                                    "⇧⌘": "in a new tab and focus it", "⌥⌘": "in Split View", "⌥⇧⌘": "in Split View"])
@@ -78,7 +78,7 @@ struct LinkPreviewSurfaceTests {
 
     /// A frame's ⇧ and ⌥⇧ name what the top frame of the same page names for them, the switches on or off, and with
     /// Shift-click Peek off nothing, where the frame loads the click (#1771).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func aFrameOnWebKitSaysWhatItsTopFrameSaysForShiftAndOptionShift() {
         let top = LinkPreview.surface(webKit: true, inFrame: false), frame = LinkPreview.surface(webKit: true, inFrame: true)
         for bits in [Self.shift, Self.option | Self.shift] {
@@ -105,7 +105,7 @@ struct LinkPreviewSurfaceTests {
     /// a tab's words, and ⇧⌘ there says a tab in front, as in Arc 1.178 (PeekPage.clickAsksForTab). The preview had a
     /// surface of its own for a tab whose links peek, which said "in Peek". Scenario link-preview-pinned-tab reads a pinned
     /// tab's preview.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func aChromiumPageIsATabSurfaceAndSaysATabInFrontForShiftCommand() {
         #expect(LinkPreview.surface(webKit: false) == .tab)
         #expect(Self.shown(LinkPreview.surface(webKit: false), Self.shift | Self.command)
@@ -114,7 +114,7 @@ struct LinkPreviewSurfaceTests {
 
     /// A link in a frame below the top one is `.webKitFrame` on Safari's engine, pinned or not; Chromium's frames are their
     /// tab's (FrameLinkHover.inFrame is WebKit's).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func aFrameOfAWebKitPageIsItsOwnSurface() {
         #expect(LinkPreview.surface(webKit: true, inFrame: true) == .webKitFrame)
         #expect(LinkPreview.surface(webKit: true, inFrame: false) == .tab)

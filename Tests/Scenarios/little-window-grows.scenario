@@ -1,0 +1,53 @@
+# A Little Window grows out of the pointer as Arc's Little Arc does: it has its final frame as it is ordered in, and
+# the window server draws it smaller, from about a quarter of its size, until it has grown. Before, it was ordered in
+# as a 48 × 30 rectangle and its frame was animated to the final one. opened= is its size as it was ordered in and the
+# scale the window server took for its first frame.
+# A link from another app, with that app's window over the browser window: the Little Window comes up in front of
+# the browser window (behind=0) and of the other app's window (under=0), and the browser window stays behind that
+# app's window (over=1, #607), as before.
+budget rss=700 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+pace 0.5
+
+cra://debug?reduceMotion=off
+cra://open?url=${PAGE}?n=main
+wait 2
+# The browser window was in use (key) before another app came over it.
+cra://debug?activate=1
+wait 1
+cover
+cra://debug?yieldTo=${COVER}
+wait 1
+
+# A link clicked in that app: it brings Cra forward, then the link arrives.
+cover link
+cra://debug?externalURL=${PAGE}?n=little
+wait 2
+cra://debug?littleShown=link
+expect-log little shown link: windows=1 .* card=0 size=([0-9]+x[0-9]+) .* opened=\1@[0-9]{2}% .* behind=0 over=[1-9] under=0
+
+# Reduce motion: at its size from the first frame. Closing the first one brought the other app back to the front.
+cra://action/closeWindow
+wait 1
+cra://debug?reduceMotion=on
+cover link
+cra://debug?externalURL=${PAGE}?n=still
+wait 2
+cra://debug?littleShown=still
+expect-log little shown still: windows=1 .* card=0 size=([0-9]+x[0-9]+) .* opened=\1@100% .* behind=0 over=[1-9] under=0
+
+# ⌘O sent right behind the link: the page is the window's from the start, so it moves to the space's tabs and the
+# window closes.
+cra://debug?reduceMotion=off
+cra://action/closeWindow
+wait 1
+cover link
+pace 0
+cra://debug?externalURL=${PAGE}?n=moved
+cra://action/promoteLittleWindow
+pace 0.5
+wait 2
+cra://debug?littleShown=moved
+expect-log little shown moved: windows=0
+cra://debug?browserWindows=moved
+expect-log Cra browser windows moved: .* open=[^ ]*n=moved

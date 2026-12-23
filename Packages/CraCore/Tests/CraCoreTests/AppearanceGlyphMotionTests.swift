@@ -6,7 +6,7 @@ import Testing
 
     /// Arc's chosen Auto glyph: the three sparkles shrink and spring back one after another, the big one first, every
     /// 1.5 s, and the twinkle is the same each cycle.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1220"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1220"))
     func autosSparklesTwinkleInTurnEveryCycleAndAHalf() {
         let stars = M.stars("auto")
         #expect(stars.count == 3)
@@ -29,7 +29,7 @@ import Testing
 
     /// Coming back, a star goes a little past its size before it settles, as Arc's do (about 3 % over), and never
     /// further than 6 %.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1220"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1220"))
     func aStarSpringsBackALittlePastItsSize() {
         let star = M.stars("auto")[0]
         let grown = stride(from: 0.0, through: 1.5, by: 0.005).map { M.scale(star, at: $0) }
@@ -38,7 +38,7 @@ import Testing
     }
 
     /// Arc's chosen Dark glyph: only the moon's two stars twinkle, the one at the right first, and they all but vanish.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1220"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1220"))
     func darksMoonStaysAndItsStarsTwinkle() {
         let stars = M.stars("dark")
         #expect(stars.count == 2)
@@ -48,7 +48,7 @@ import Testing
     }
 
     /// Arc's chosen Light glyph: the sun turns clockwise at a steady 45° a second, one ray to the next each second.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1220"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1220"))
     func theSunTurnsARayASecond() {
         #expect(M.sunAngle(at: 0) == 0)
         #expect(M.sunAngle(at: 1) == 45)
@@ -59,7 +59,7 @@ import Testing
 
     /// Arc's Auto sparkles have the big star at the lower left; macOS 26's symbol has it at the lower right, so Cra
     /// flips that one glyph, and the stars are where they sit on the flipped symbol.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1220"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1220"))
     func autosSparklesFaceAsArcs() {
         #expect(M.mirrored("auto") && !M.mirrored("light") && !M.mirrored("dark"))
         let big = M.stars("auto")[0], next = M.stars("auto")[1]

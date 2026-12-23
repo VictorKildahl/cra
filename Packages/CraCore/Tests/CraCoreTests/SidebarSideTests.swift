@@ -12,14 +12,14 @@ struct SidebarSideTests {
 
     // MARK: The mirror
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464")) func theLeftSideLeavesFramesWhereTheyAre() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/464")) func theLeftSideLeavesFramesWhereTheyAre() {
         let sidebar = CGRect(x: 20, y: 10, width: 264, height: 880)
         #expect(SidebarSide.left.place(sidebar, in: bounds) == sidebar)
         #expect(SidebarSide.left.place(CGPoint(x: 30, y: 40), in: bounds) == CGPoint(x: 30, y: 40))
         #expect(SidebarSide.left.place(dx: 12) == 12)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464")) func theRightSideMirrorsAcrossTheMiddle() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/464")) func theRightSideMirrorsAcrossTheMiddle() {
         // The sidebar against the left edge lands against the right one, its width kept.
         let sidebar = SidebarSide.right.place(CGRect(x: 20, y: 10, width: 264, height: 880), in: bounds)
         #expect(sidebar == CGRect(x: 1420 - 264, y: 10, width: 264, height: 880))
@@ -31,7 +31,7 @@ struct SidebarSideTests {
         #expect(SidebarSide.right.place(CGRect(x: -264, y: 10, width: 264, height: 880), in: bounds).minX == bounds.maxX + 20)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464")) func pointsMirrorBothWays() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/464")) func pointsMirrorBothWays() {
         let p = CGPoint(x: 25, y: 300)
         #expect(SidebarSide.right.place(p, in: bounds) == CGPoint(x: 1415, y: 300))
         #expect(SidebarSide.right.place(SidebarSide.right.place(p, in: bounds), in: bounds) == p)
@@ -41,7 +41,7 @@ struct SidebarSideTests {
 
     /// Folder and pinned-tab previews open beside the sidebar over the page, and a favorite's card
     /// overlaps its tile by Arc's 4 pt, on the page's side.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464")) func cardsOpenOnThePagesSide() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/464")) func cardsOpenOnThePagesSide() {
         let sidebar = CGRect(x: 1136, y: 0, width: 264, height: 880)
         #expect(SidebarSide.left.cardMinX(beside: CGRect(x: 0, y: 0, width: 264, height: 880), gap: 8, width: 300) == 272)
         #expect(SidebarSide.right.cardMinX(beside: sidebar, gap: 8, width: 300) == sidebar.minX - 8 - 300)
@@ -50,14 +50,14 @@ struct SidebarSideTests {
         #expect(SidebarSide.right.cardMinX(beside: tile, gap: -4, width: 280) + 280 == 1154)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464")) func theToggleShowsTheSidebarsSide() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/464")) func theToggleShowsTheSidebarsSide() {
         #expect(SidebarSide.left.toggleSymbol == "sidebar.left")
         #expect(SidebarSide.right.toggleSymbol == "sidebar.right")
     }
 
     // MARK: The setting
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464")) func arcsLeftIsTheDefaultAndOlderFilesKeepIt() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/464")) func arcsLeftIsTheDefaultAndOlderFilesKeepIt() throws {
         func decode(_ json: String) throws -> AppSettings { try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8)) }
         #expect(AppSettings().sidebarSide == .left)
         #expect(try decode("{}").sidebarSide == .left)
@@ -71,7 +71,7 @@ struct SidebarSideTests {
     }
 
     /// Reported like every switch, so how many people use it shows (Victor, 1 Dec 2026; was unreported until then).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464")) func theSideIsReported() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/464")) func theSideIsReported() {
         var settings = AppSettings()
         settings.sidebarSide = .right
         #expect(UsageStats.reportedSettings.contains("sidebarSide"))
@@ -80,24 +80,24 @@ struct SidebarSideTests {
 
     // MARK: The hidden sidebar
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464"), arguments: [(1420.0, true), (1410.0, true), (1409.9, false), (1424.0, true), (1424.1, false), (25.0, false)])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/464"), arguments: [(1420.0, true), (1410.0, true), (1409.9, false), (1424.0, true), (1424.1, false), (25.0, false)])
     func theRevealStripIsAtTheRightEdge(x: Double, reveals: Bool) {
         #expect(FloatingSidebarGeometry.shouldReveal(at: CGPoint(x: x, y: 100), in: bounds, side: .right) == reveals)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464")) func edgeToEdgeTheRightStripIsFivePoints() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/464")) func edgeToEdgeTheRightStripIsFivePoints() {
         #expect(FloatingSidebarGeometry.shouldReveal(at: CGPoint(x: 1415, y: 100), in: bounds, edgeToEdge: true, side: .right))
         #expect(!FloatingSidebarGeometry.shouldReveal(at: CGPoint(x: 1414.9, y: 100), in: bounds, edgeToEdge: true, side: .right))
     }
 
     /// Thrown past the right edge, the pointer brings it out there (#350's zone, mirrored).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464"), arguments: [(1424.1, 100.0, true), (1500.0, 100.0, true), (1676.0, 100.0, true), (1676.1, 100.0, false),
+    @Test(.bug("https://github.com/crabrowser/cra/issues/464"), arguments: [(1424.1, 100.0, true), (1500.0, 100.0, true), (1676.0, 100.0, true), (1676.1, 100.0, false),
                       (-80.0, 100.0, false), (1500.0, 9.9, false)])
     func besideTheRightEdgeIsOffTheEdge(x: Double, y: Double, off: Bool) {
         #expect(FloatingSidebarGeometry.isOffLeftEdge(CGPoint(x: x, y: y), in: bounds, sidebarWidth: 264, side: .right) == off)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464")) func itLeavesOncePastTheSidebarFromTheRight() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/464")) func itLeavesOncePastTheSidebarFromTheRight() {
         func hides(_ x: CGFloat) -> Bool {
             FloatingSidebarGeometry.shouldHide(at: CGPoint(x: x, y: 400), in: bounds, sidebarWidth: 264, pressedMouseButtons: 0, side: .right)
         }
@@ -111,7 +111,7 @@ struct SidebarSideTests {
         #expect(hides(-80))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464")) func aPointerThrownPastTheRightEdgeRevealsAfterItRests() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/464")) func aPointerThrownPastTheRightEdgeRevealsAfterItRests() {
         var off = FloatingSidebarOffEdge()
         #expect(off.sample(CGPoint(x: 1300, y: 400), in: bounds, sidebarWidth: 264, side: .right, at: 0) == .away)
         #expect(off.sample(CGPoint(x: 1500, y: 400), in: bounds, sidebarWidth: 264, side: .right, at: 0.03) == .waiting)
@@ -125,7 +125,7 @@ struct SidebarSideTests {
     // MARK: Beside the sidebar
 
     /// A Peek is centred on the page area left of the sidebar, and only that area closes it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464")) func aPeekKeepsToThePageLeftOfTheSidebar() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/464")) func aPeekKeepsToThePageLeftOfTheSidebar() {
         let area = PeekLayout.area(window: CGSize(width: 1400, height: 880), contentMinX: 0, contentMaxX: 1136)
         #expect(area == CGRect(x: 0, y: 0, width: 1136, height: 880))
         let window = CGRect(x: 100, y: 50, width: 1400, height: 880)
@@ -137,7 +137,7 @@ struct SidebarSideTests {
     }
 
     /// Next to a right-hand sidebar the drag is still the sidebar's, as Arc's 40 pt band is on the left.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464")) func aSplitDropLeavesTheBandBesideARightHandSidebar() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/464")) func aSplitDropLeavesTheBandBesideARightHandSidebar() {
         let a = UUID()
         let area = CGRect(x: 0, y: 0, width: 1000, height: 600)
         func propose(_ x: CGFloat, docked: Bool = true) -> SplitDropProposal.Target? {
@@ -152,7 +152,7 @@ struct SidebarSideTests {
     }
 
     /// With the sidebar hidden the toolbar's toggle ends the bar, on the side the sidebar comes from.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/464")) func theToolbarToggleEndsTheBar() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/464")) func theToolbarToggleEndsTheBar() {
         let bar = ToolbarComposition(kind: .normal, inSplit: false, sidebarVisible: false, sidebarSide: .right, focusedPane: true,
                                      canGoBack: true, canGoForward: false, isLoading: false, pinnedExtensions: ["x"])
         #expect(bar.left == [.back(enabled: true), .forward(enabled: false), .reload(loading: false, enabled: true)])

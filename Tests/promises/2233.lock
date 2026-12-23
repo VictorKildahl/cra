@@ -1,0 +1,3 @@
+#2233  Packages/CraCore/Tests/CraCoreTests/UnloadedTabFadeTests.swift::aFolderWhoseTabsAreAllUnloadedFadesOnItsSectionsSwitch  3e18a12301c2
+#2233  Packages/CraCore/Tests/CraCoreTests/UnloadedTabFadeTests.swift::unloadedTabsShowSeeThroughOnTheirSwitches  1e30e4009c0b
+#2233  Tests/Scenarios/fade-unloaded-folders.scenario  8a607fd5b94a

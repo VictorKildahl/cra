@@ -44,7 +44,7 @@ struct UpdatedCardRowsTests {
     /// Air Traffic Control on the card's links (#1334): a route that matches a row's own address sends its page to
     /// the route's space, as a URL typed in ⌘T; Sponsor Cra and Star go by the site's redirect, so a route on
     /// GitHub's address moves the new tab once it gets there. With no route, the space in use.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1334"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1334"))
     func cardLinksFollowAirTrafficControl() {
         let home = UUID(), work = UUID()
         var s = AppSettings()

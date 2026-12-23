@@ -1,0 +1,26 @@
+# promise: #2363
+# A Peek opens on Arc's own spring: its card goes 0.44 % of the way past its place, whatever it grew from, and settles
+# there (giladgd's side-by-side recording of Arc and Cra, 21 Dec 2026). Cra's card stopped dead at its place.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+# A busy Mac answers the Peek's link question later than its 90 ms; this checks how the card opens.
+cra://debug?peekWait=1
+cra://open?url=${ORIGIN}/peek-origin.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+
+cra://debug?peekBounce=first
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('plain').focus();String(!!window.open('${PAGE}?n=first'))","userGesture":true}
+expect-log peek: from a link at
+expect-log Cra peek bounce first: past=0\.[34]\d% rests=0\.00$
+cra://action/closeTab
+wait 1
+
+cra://debug?peekBounce=again
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('plain').focus();String(!!window.open('${PAGE}?n=again'))","userGesture":true}
+expect-log Cra peek bounce again: past=0\.[34]\d% rests=0\.00$
+cra://action/closeTab
+wait 1
+cra://debug?peeks=after
+expect-log Cra peeks after: none$

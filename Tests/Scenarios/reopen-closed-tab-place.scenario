@@ -24,9 +24,7 @@ wait 1
 cra://debug?todayOrder=closed
 expect-log today order closed: \S+n=d \| \S+n=c \| \S+n=a$
 cra://action/reopenClosedTab
-wait 2
-cra://debug?todayOrder=reopened
-expect-log today order reopened: \S+n=d \| \S+n=c \| \S+n=b \| \S+n=a$
+until-log cra://debug?todayOrder=reopened today order reopened: \S+n=d \| \S+n=c \| \S+n=b \| \S+n=a$
 cra://debug?selectedTab=reopened
 expect-log selected tab reopened: \S+n=b$
 

@@ -18,16 +18,26 @@ public enum CleanURL {
     /// HubSpot ads, Matomo and Piwik prefixes.
     static let trackerPrefixes = ["utm_", "gad_", "hsa_", "matomo_", "mtm_", "piwik_", "pk_"]
 
-    /// The address without tracking parameters (the families and click ids above). Anything that isn't
+    /// Keys that track only on one site and its subdomains, and can be what a page needs elsewhere: Reddit's `share_id`
+    /// says who shared the link (#1517).
+    static let siteTrackerKeys: [(site: String, keys: Set<String>)] = [("reddit.com", ["share_id"])]
+
+    private static func siteKeys(_ url: String) -> Set<String> {
+        guard let host = URLComponents(string: url)?.host?.lowercased() else { return [] }
+        return siteTrackerKeys.first { host == $0.site || host.hasSuffix("." + $0.site) }?.keys ?? []
+    }
+
+    /// The address without tracking parameters (the families, click ids and site keys above). Anything that isn't
     /// an http(s) URL with such a parameter comes back unchanged, byte for byte.
     public static func withoutTrackers(_ url: String) -> String {
         guard let q = url.firstIndex(of: "?"), url.hasPrefix("http://") || url.hasPrefix("https://") else { return url }
         let hash = url[q...].firstIndex(of: "#") ?? url.endIndex
         let pairs = url[url.index(after: q)..<hash].split(separator: "&", omittingEmptySubsequences: false)
+        let siteKeys = siteKeys(String(url[..<q]))
         let kept = pairs.filter { pair in
             let key = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
             let lower = key.lowercased()
-            return !(trackerPrefixes.contains { lower.hasPrefix($0) } || trackerKeys.contains(lower))
+            return !(trackerPrefixes.contains { lower.hasPrefix($0) } || trackerKeys.contains(lower) || siteKeys.contains(lower))
         }
         guard kept.count != pairs.count else { return url }
         return String(url[..<q]) + (kept.isEmpty ? "" : "?" + kept.joined(separator: "&")) + String(url[hash...])

@@ -21,8 +21,8 @@ final class LittleShellView: NSView {
     var showsChevron: () -> Bool = { true }
     /// The puzzle piece is shown: the page's profile has an extension (#1157).
     var showsPuzzle: () -> Bool = { false }
-    /// While the window grows open, lay out for this (final) size anchored top-left.
-    var frozenSize: NSSize? { didSet { needsLayout = true } }
+    /// Whether the strip shows its Back arrow (`LittleNavButtons`: only with a page behind), which moves the pill.
+    var showsBack: () -> Bool = { false }
     /// Arc's Peek card: its own 32 pt bar, the page edge to edge, 8 pt corners all round.
     var isPeek = false {
         didSet {
@@ -34,6 +34,21 @@ final class LittleShellView: NSView {
     }
     private var hasBar: Bool { ToolbarAutoHide.littleWindowHasBar(barless: hidesBar, pageFullscreen: pageFullscreen) }
     private var barHeight: CGFloat { hasBar ? (isPeek ? PeekLayout.barHeight : LittleMetrics.barHeight) : 0 }
+    /// Arc's Zap shelf (BoostZap) under the page, inside the window's rim, with the window's bottom corners; the page
+    /// ends above it.
+    var bottomBar: NSView? {
+        didSet {
+            guard bottomBar !== oldValue else { return }
+            oldValue?.removeFromSuperview()
+            if let bottomBar {
+                bottomBar.wantsLayer = true
+                addSubview(bottomBar)
+            }
+            needsLayout = true
+        }
+    }
+    /// The shelf's height, 0 without one or while the page (a video) has the whole window.
+    var bottomBarHeight: CGFloat { bottomBar == nil || pageFullscreen ? 0 : CGFloat(BoostZap.shelfHeight) }
     /// A page with no toolbar over it (an easel in Peek).
     var hidesBar = false { didSet { syncBarVisibility(); needsLayout = true } }
     /// The page (a video) is in full screen: it has the whole window, with no bar above or over it.
@@ -52,8 +67,7 @@ final class LittleShellView: NSView {
         didSet {
             guard floatsBar != oldValue else { return }
             barRevealed = false
-            // Over the page while it floats, under it otherwise (the window's open animation grows
-            // the page from under the strip).
+            // Over the page while it floats, under it otherwise.
             addSubview(toolbarHost, positioned: floatsBar ? .above : .below, relativeTo: page)
             syncBarVisibility()
             needsLayout = true
@@ -77,7 +91,7 @@ final class LittleShellView: NSView {
         barRevealed = revealed
         guard animated, window != nil else { syncBarVisibility(); needsLayout = true; layoutSubtreeIfNeeded(); return }
         if revealed { toolbarHost.isHidden = false }
-        let target = barFrame(in: layoutBounds)
+        let target = barFrame(in: bounds)
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = revealed ? ToolbarAutoHide.revealDuration : ToolbarAutoHide.hideDuration
             ctx.timingFunction = CAMediaTimingFunction(name: revealed ? .easeOut : .easeIn)
@@ -138,6 +152,8 @@ final class LittleShellView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    var debugPeekBar: PeekBarView? { toolbarHost as? PeekBarView }
+
     func setPeekBar(_ bar: PeekBarView) {
         toolbarHost.removeFromSuperview()
         toolbarHost = bar
@@ -190,18 +206,21 @@ final class LittleShellView: NSView {
         onPointer?(p)
     }
 
-    /// Mirrors LittleToolbarView's layout (pill from x 83, 10pt gap, button, 7pt margin).
+    /// Mirrors LittleToolbarView's layout (Back while it shows, the pill after it, 10pt gap, button, 7pt margin).
     private func hoverTarget(x: CGFloat, y: CGFloat) -> LittleHover {
         guard y >= 8, y <= 8 + LittleMetrics.controlHeight else { return .none }
         let w = bounds.width
         let buttonLeft = w - LittleMetrics.rightMargin - openButtonWidth()
         let pillRight = buttonLeft - LittleMetrics.pillGap
-        if x >= LittleMetrics.pillLeft, x < pillRight {
+        let showsBack = showsBack()
+        if LittleNavButtons.isOnBack(x, showsBack: showsBack) { return .back }
+        let pillLeft = LittleNavButtons.pillLeft(showsBack: showsBack)
+        if x >= pillLeft, x < pillRight {
             if showsPuzzle(), abs(x - (pillRight - 46)) <= 13 { return .puzzle }
             if abs(x - (pillRight - 15)) <= 13 { return .link }
             // The profile indicator at the pill's left, where the magnifier would be (#1157).
             let chipW = profileChipWidth()
-            let chipLeft = LittleMetrics.pillLeft + LittleMetrics.profileChipLeading
+            let chipLeft = pillLeft + LittleMetrics.profileChipLeading
             if chipW > 0, x >= chipLeft, x < chipLeft + chipW { return .profile }
             return .pill
         }
@@ -217,12 +236,6 @@ final class LittleShellView: NSView {
         onPointer?(nil)
     }
 
-    /// The area laid out: the final size while the window grows open, anchored top left.
-    private var layoutBounds: NSRect {
-        let size = frozenSize ?? bounds.size
-        return NSRect(x: 0, y: bounds.height - size.height, width: size.width, height: size.height)
-    }
-
     /// The strip's frame: across the top, or just above the window while a floating bar is away.
     private func barFrame(in b: NSRect) -> NSRect {
         let barH = barHeight
@@ -231,7 +244,7 @@ final class LittleShellView: NSView {
 
     override func layout() {
         super.layout()
-        let b = layoutBounds
+        let b = bounds
         let fullscreen = window?.styleMask.contains(.fullScreen) ?? false
         if isCard {
             CATransaction.begin()
@@ -249,6 +262,23 @@ final class LittleShellView: NSView {
             top += bannerH
         }
         var pageFrame = NSRect(x: inset, y: b.minY + inset, width: max(0, b.width - 2 * inset), height: max(0, b.height - top - inset))
+        let shelfH = min(bottomBarHeight, pageFrame.height)
+        if let bottomBar {
+            bottomBar.isHidden = shelfH == 0
+            bottomBar.frame = NSRect(x: pageFrame.minX, y: pageFrame.minY, width: pageFrame.width, height: shelfH)
+            if let layer = bottomBar.layer {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                layer.cornerRadius = pageCornerRadius
+                layer.cornerCurve = .continuous
+                layer.masksToBounds = true
+                // A flipped view's layer has its bottom edge at MaxY.
+                layer.maskedCorners = bottomBar.isFlipped ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+                CATransaction.commit()
+            }
+            pageFrame.origin.y += shelfH
+            pageFrame.size.height -= shelfH
+        }
         if !isCard, let _ = headerBannerSummary {
             if !headerBannerDismissed && pageFrame.width >= 120 && pageFrame.height >= HeaderOverrideBannerView.height + 40 {
                 let bannerH = HeaderOverrideBannerView.height
@@ -278,12 +308,16 @@ final class LittleShellView: NSView {
         }
         page.frame = pageFrame
         page.layer?.cornerRadius = pageCornerRadius
-        let corners: CACornerMask = floatsBar ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
-            : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        // The bottom corners are the shelf's while there is one.
+        let bottom: CACornerMask = shelfH > 0 ? [] : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        let corners: CACornerMask = floatsBar ? bottom.union([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) : bottom
         if page.layer?.maskedCorners != corners { page.layer?.maskedCorners = corners }
         for sub in page.subviews where sub.frame != page.bounds { sub.frame = page.bounds }
         onPageFrame?(convert(page.frame, to: nil))
     }
+
+    /// A press on a Peek's card in the browser window doesn't drag that window (PeekInWindow.swift).
+    override var mouseDownCanMoveWindow: Bool { !isPeek && super.mouseDownCanMoveWindow }
 
     /// The page's bottom corners follow the window's, just inside its rim.
     var pageCornerRadius: CGFloat {
@@ -318,10 +352,10 @@ struct BrowserWindowsBehind {
         }
     }
 
-    /// Every window of Cra's behind another app's as Cra comes forward for Picture in Picture's window, Settings and
-    /// Little Windows too (#1411), in the order they go back (PictureInPictureFront.putBehind). `displays`: the active
-    /// displays' bounds, so a window AeroSpace parked off them stays where it is.
-    init(forPictureInPicture windows: [NSWindow], stack: [StackedWindow], displays: [CGRect]) {
+    /// Every window of Cra's behind another app's as Cra comes forward for Picture in Picture's window or a link (#607),
+    /// Settings and Little Windows too (#1411), in the order they go back (PictureInPictureFront.putBehind).
+    /// `displays`: the active displays' bounds, so a window AeroSpace parked off them stays where it is.
+    init(comingForward windows: [NSWindow], stack: [StackedWindow], displays: [CGRect]) {
         let facts = windows.map {
             PictureInPictureFront.OwnWindow(number: $0.windowNumber, shown: $0.isVisible && $0.alphaValue > 0,
                                             attached: $0.parent != nil || $0.sheetParent != nil,
@@ -335,7 +369,8 @@ struct BrowserWindowsBehind {
     /// Their classes, back to front, for cra.log.
     var names: String { pairs.map { String(describing: type(of: $0.window)) }.joined(separator: ",") }
 
-    /// Back behind the window that was in front of each, as Cra comes forward for Picture in Picture's window (#741):
+    /// Back behind the window that was in front of each, as Cra comes forward for Picture in Picture's window (#741) or
+    /// a link (#607):
     /// AppKit raises Cra's windows as the activation lands, and called as it lands (NSApplication.didBecomeActive) this
     /// puts them back in the same turn, before the window server shows them in front. They stay on screen the whole time
     /// (#1882): taken out of sight instead, a window the other app only partly covered went away for a moment.
@@ -360,17 +395,105 @@ struct BrowserWindowsBehind {
 /// A panel like Little Arc's, so it can open on another app's full-screen Space (#186), that
 /// otherwise acts as the window it was: main when titled, Escape left to the page and the app.
 final class LittleWindow: NSPanel {
-    /// Arc's open animation: ~120 ms from a small rectangle to the full frame.
-    override func animationResizeTime(_ newFrame: NSRect) -> TimeInterval { LittleMetrics.openDuration }
     /// A Peek is borderless (Arc's card has no title bar) but still takes the keyboard, unless it
     /// waits on its tab out of sight (#242).
     var isParked = false
+
+    // MARK: Drawn in the browser window (PeekInWindow.swift, CRA_FLAGS=sidebar=window)
+
+    /// The Peek's card in the browser window, and that window; nil for a window of its own. With them this window is never
+    /// ordered in, and answers for the browser window below.
+    private(set) var host: PeekInWindowHost?
+    private(set) weak var browserWindow: NSWindow?
+
+    func draw(in window: NSWindow) {
+        guard host == nil, let content = super.contentView else { return }
+        super.contentView = NSView()
+        let h = PeekInWindowHost(content, level: .card, panel: self)
+        h.alphaValue = alphaValue
+        browserWindow = window
+        host = h
+    }
+
+    override var contentView: NSView? {
+        get { host?.content ?? super.contentView }
+        set { super.contentView = newValue }
+    }
+    override var isVisible: Bool { host.map { $0.superview != nil && browserWindow?.isVisible == true } ?? super.isVisible }
+    override var parent: NSWindow? {
+        get { host.map { $0.superview == nil ? nil : browserWindow } ?? super.parent }
+        set { super.parent = newValue }
+    }
+    override var childWindows: [NSWindow]? {
+        guard host != nil else { return super.childWindows }
+        return browserWindow?.childWindows?.filter { PeekChildWindows.owner(of: $0) === self }
+    }
+    override func addChildWindow(_ child: NSWindow, ordered place: NSWindow.OrderingMode) {
+        guard host != nil else { super.addChildWindow(child, ordered: place); return }
+        browserWindow?.addChildWindow(child, ordered: place)
+        PeekChildWindows.set(self, for: child)
+    }
+    override func removeChildWindow(_ child: NSWindow) {
+        guard host != nil else { super.removeChildWindow(child); return }
+        browserWindow?.removeChildWindow(child)
+        PeekChildWindows.set(nil, for: child)
+    }
+    override func convertToScreen(_ rect: NSRect) -> NSRect { host == nil ? super.convertToScreen(rect) : browserWindow?.convertToScreen(rect) ?? rect }
+    override func convertFromScreen(_ rect: NSRect) -> NSRect { host == nil ? super.convertFromScreen(rect) : browserWindow?.convertFromScreen(rect) ?? rect }
+    override func convertPoint(toScreen point: NSPoint) -> NSPoint { host == nil ? super.convertPoint(toScreen: point) : browserWindow?.convertPoint(toScreen: point) ?? point }
+    override func convertPoint(fromScreen point: NSPoint) -> NSPoint { host == nil ? super.convertPoint(fromScreen: point) : browserWindow?.convertPoint(fromScreen: point) ?? point }
+    override var isOnActiveSpace: Bool { host == nil ? super.isOnActiveSpace : browserWindow?.isOnActiveSpace ?? false }
+    override var screen: NSScreen? { host == nil ? super.screen : browserWindow?.screen }
+    override var backingScaleFactor: CGFloat { host == nil ? super.backingScaleFactor : browserWindow?.backingScaleFactor ?? 2 }
+    override var occlusionState: NSWindow.OcclusionState { host == nil ? super.occlusionState : browserWindow?.occlusionState ?? [] }
+    override var isKeyWindow: Bool { host == nil ? super.isKeyWindow : browserWindow?.isKeyWindow == true && holdsFirstResponder }
+    override var firstResponder: NSResponder? { host == nil ? super.firstResponder : holdsFirstResponder ? browserWindow?.firstResponder : nil }
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        guard let host else { return super.makeFirstResponder(responder) }
+        return browserWindow?.makeFirstResponder(responder ?? host) ?? false
+    }
+    override func beginSheet(_ sheet: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
+        guard host != nil, let browserWindow else { super.beginSheet(sheet, completionHandler: handler); return }
+        browserWindow.beginSheet(sheet, completionHandler: handler)
+    }
+    override var attachedSheet: NSWindow? { host == nil ? super.attachedSheet : browserWindow?.attachedSheet }
+
+    private var holdsFirstResponder: Bool {
+        guard let host, let view = browserWindow?.firstResponder as? NSView else { return false }
+        // Its find bar, in the card too, has keys of its own, as the bar's panel does.
+        return view.isDescendant(of: host) && PeekInWindowHost.around(view) === host
+    }
+    /// The card has the browser window's keys until its page takes them.
+    private func takeKeysInWindow() {
+        guard let host, !isParked, !holdsFirstResponder else { return }
+        browserWindow?.makeFirstResponder(host)
+    }
+    override func makeKey() {
+        guard host != nil else { super.makeKey(); return }
+        guard canBecomeKey else { return }
+        browserWindow?.makeKey()
+        takeKeysInWindow()
+    }
+    override func orderFront(_ sender: Any?) {
+        guard let host, let browserWindow else { super.orderFront(sender); return }
+        host.attach(to: browserWindow)
+    }
+    override func orderFrontRegardless() {
+        guard let host, let browserWindow else { super.orderFrontRegardless(); return }
+        host.attach(to: browserWindow)
+    }
+    override func orderOut(_ sender: Any?) {
+        guard let host else { super.orderOut(sender); return }
+        host.removeFromSuperview()
+    }
+
     override var canBecomeKey: Bool { !isParked && !CraWindow.stayBehindWhileComingForward }
     /// A Peek's card casts its shadow from the dim panel behind it (#2005): told when the card moves, shows or hides.
     var onCardChange: (() -> Void)?
-    override var alphaValue: CGFloat { didSet { onCardChange?() } }
+    override var alphaValue: CGFloat { didSet { host?.alphaValue = alphaValue; onCardChange?() } }
     override func setFrame(_ frameRect: NSRect, display flag: Bool) {
         super.setFrame(frameRect, display: flag)
+        host?.follow()
         onCardChange?()
     }
     /// A panel never becomes main; a titled window did, and the browser window's active look
@@ -454,6 +577,13 @@ final class LittleWindow: NSPanel {
     }
 
     override func makeKeyAndOrderFront(_ sender: Any?) {
+        if let host, let browserWindow {
+            host.attach(to: browserWindow)
+            guard canBecomeKey else { return }
+            browserWindow.makeKeyAndOrderFront(sender)
+            takeKeysInWindow()
+            return
+        }
         super.makeKeyAndOrderFront(sender)
         positionTrafficLights()
     }
@@ -612,7 +742,7 @@ private final class LittlePopupShadowView: NSView {
 final class LittleHandoffBannerView: NSView {
     static let height: CGFloat = 34
     private let label = NSTextField(labelWithString: "")
-    private let returnButton = NSButton(title: "Return to Agent", target: nil, action: nil)
+    private let returnButton = NSButton(title: L10n.tr("Return to Agent"), target: nil, action: nil)
     private let bottomHairline = NSView()
     private var lastPresentation: MCPHandoffBanner.Presentation?
     private var reduceTransparencyObserver: NSObjectProtocol?
@@ -738,10 +868,10 @@ final class LittleHandoffBannerView: NSView {
             if presentation.buttonVisible {
                 if presentation.buttonProminent {
                     returnButton.font = .systemFont(ofSize: 11, weight: .semibold)
-                    returnButton.title = presentation.buttonTitle ?? "Return to Agent"
+                    returnButton.title = presentation.buttonTitle ?? L10n.tr("Return to Agent")
                 } else {
                     returnButton.attributedTitle = NSAttributedString(
-                        string: presentation.buttonTitle ?? "Return (Not Waiting)",
+                        string: presentation.buttonTitle ?? L10n.tr("Return (Not Waiting)"),
                         attributes: [
                             .font: NSFont.systemFont(ofSize: 11, weight: .medium),
                             .foregroundColor: NSColor.secondaryLabelColor,

@@ -15,7 +15,7 @@ struct ToastTonesTests {
 
     /// The reporter's theme, #1A1A1A. Arc's pill is darker than the page: 24 → 18.5 over 31 in the reporter's capture,
     /// 28 → 22 over 65 offline. Cra's read 118 → 99.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1531"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1531"))
     func aDarkGreyThemesToastIsDarkerThanThePage() {
         let tones = ToastTones(colors: ["#1A1A1A"])
         #expect(tones.dark)
@@ -28,7 +28,7 @@ struct ToastTonesTests {
 
     /// Arc's default theme in dark mode, #010220 / #1A001F at 0.8: nearly black in the window, a deep purple toast,
     /// 47/21/88 → 35/17/67 over its page of 65/57/75. The colours' plain average came out nearly black.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1531"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1531"))
     func theDefaultDarkThemesToastIsDeepPurple() {
         let tones = ToastTones(colors: ["#010220", "#1A001F"])
         #expect(tones.dark)
@@ -38,7 +38,7 @@ struct ToastTonesTests {
 
     /// A mid blue pair, #1E3A8A / #3B2A7A: a dark navy toast with white text, 39/41/106 → 30/32/81 over 85/85/131. A
     /// brightness rule on the plain average called it light, with black text.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1531"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1531"))
     func aBlueThemesToastIsDarkNavy() {
         let tones = ToastTones(colors: ["#1E3A8A", "#3B2A7A"])
         #expect(tones.dark)
@@ -50,7 +50,7 @@ struct ToastTonesTests {
     /// Arc's default theme in light mode, #C8CAFF / #FFE5E5: a strong lilac toast with black text, 202/176/215 →
     /// 186/153/202 over 209/203/211. Arc takes 0.25 off the lightness of colours this pale; Cra's came out a pale grey
     /// lilac.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1531"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1531"))
     func theDefaultLightThemesToastIsStrongLilac() {
         let tones = ToastTones(colors: ["#C8CAFF", "#FFE5E5"])
         #expect(!tones.dark)
@@ -60,7 +60,7 @@ struct ToastTonesTests {
     }
 
     /// One pale colour on its own, #C8CAFF: 163/167/247 → 137/141/242 over 200/201/237, bluer than the theme.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1531"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1531"))
     func aPaleColoursToastIsDeeper() {
         let tones = ToastTones(colors: ["#C8CAFF"])
         #expect(readsArcs(tones, over: page(200, 201, 237), top: [163, 167, 247], bottom: [137, 141, 242], within: 4),
@@ -68,7 +68,7 @@ struct ToastTonesTests {
     }
 
     /// A light gradient takes a white sheen (40 % at the top, 20 % at the bottom) and black text.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1531"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1531"))
     func aLightThemeTakesAWhiteSheenAndBlackText() {
         let tones = ToastTones(colors: ["#F8D558", "#A4F454"])
         #expect(!tones.dark)

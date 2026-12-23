@@ -14,14 +14,19 @@ public struct SettingsEntry: Hashable, Sendable {
     /// The row marks itself in its pane, so picking it scrolls to it and lights it. A plain button or switch
     /// doesn't: picking it goes to its section's header instead.
     public let marked: Bool
+    /// Words that find it too, though Settings doesn't show them: "Dia" on each row that brings Dia's look or behavior
+    /// (scripts/settings-index.py's KEYWORDS).
+    public let keywords: String
 
-    public init(tab: SettingsTab, page: SettingsPage? = nil, section: String, title: String, detail: String, marked: Bool) {
+    public init(tab: SettingsTab, page: SettingsPage? = nil, section: String, title: String, detail: String, marked: Bool,
+                keywords: String = "") {
         self.tab = tab
         self.page = page
         self.section = section
         self.title = title
         self.detail = detail
         self.marked = marked
+        self.keywords = keywords
     }
 
     /// Where picking it goes: its tab, on its page.
@@ -29,7 +34,7 @@ public struct SettingsEntry: Hashable, Sendable {
 
     /// "Design ▸ Sidebar ▸ Folders": the tab, its page and the section, each when there is one.
     public func trail(fullName: String = "") -> String {
-        [tab.title(fullName: fullName), page?.title ?? "", section].filter { !$0.isEmpty }.joined(separator: " ▸ ")
+        [tab.title(fullName: fullName), page?.title ?? "", L10n.lookup(section)].filter { !$0.isEmpty }.joined(separator: " ▸ ")
     }
 
     /// The title of the row its pane scrolls to and lights when it is picked: its own, or its section's. Nil when
@@ -44,9 +49,10 @@ public struct SettingsEntry: Hashable, Sendable {
 public enum SettingsIndex {}
 
 /// Settings search (Discussion #1089, not in Arc: Arc's Settings has no search field). Every word typed has to
-/// start a word somewhere in the entry (its title, detail, section or tab), so "dark" finds "Dark Mode" and
+/// start a word somewhere in the entry (its title, detail, section, tab or keywords), so "dark" finds "Dark Mode" and
 /// "Switch to Dark Mode" but "ark" finds neither; case and accents don't count. Titles rank above sections and
-/// tabs, which rank above details; a title the whole query starts ranks first.
+/// tabs, which rank above details and keywords; a title the whole query starts ranks first. In another language
+/// (#240) an entry is found by its English words and by its translation's.
 public enum SettingsSearch {
     public static func results(for query: String, in entries: [SettingsEntry] = SettingsIndex.entries,
                                limit: Int = 60) -> [SettingsEntry] {
@@ -55,7 +61,8 @@ public enum SettingsSearch {
         let phrase = terms.joined(separator: " ")
         var scored: [(entry: SettingsEntry, score: Int, order: Int)] = []
         for (order, e) in entries.enumerated() {
-            let title = words(e.title), place = words(e.section + " " + (e.page?.title ?? "") + " " + e.tab.title), detail = words(e.detail)
+            let title = bothWords(e.title), detail = bothWords(e.detail) + words(e.keywords)
+            let place = bothWords(e.section) + words((e.page?.title ?? "") + " " + e.tab.title)
             var score = 0
             var all = true
             for t in terms {
@@ -65,8 +72,8 @@ public enum SettingsSearch {
                 else { all = false; break }
             }
             guard all else { continue }
-            let joinedTitle = title.joined(separator: " ")
-            if joinedTitle.hasPrefix(phrase) { score += 6 } else if joinedTitle.contains(phrase) { score += 3 }
+            let titles = Set([words(e.title), words(L10n.lookup(e.title))].map { $0.joined(separator: " ") })
+            if titles.contains(where: { $0.hasPrefix(phrase) }) { score += 6 } else if titles.contains(where: { $0.contains(phrase) }) { score += 3 }
             scored.append((e, score, order))
         }
         var seen = Set<String>()
@@ -76,6 +83,12 @@ public enum SettingsSearch {
             .filter { seen.insert($0.place.name + "/" + $0.title).inserted }
             .prefix(limit)
             .map { $0 }
+    }
+
+    /// The words of `s` and of its translation into Cra's language, when it has one.
+    static func bothWords(_ s: String) -> [String] {
+        let translated = L10n.lookup(s)
+        return translated == s ? words(s) : words(s) + words(translated)
     }
 
     /// Lowercased, accent-free words: letters and digits, with ⌘ ⌥ ⇧ ⌃ kept as words of their own, each in American

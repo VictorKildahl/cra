@@ -21,7 +21,7 @@ struct DocumentPictureInPictureDragTests {
     /// and keeping the other axis: Arc 1.173's Document PiP, a 400 × 240 window dragged by its top bar
     /// half past the left edge at 691 pt from the bottom, came back to x = 10 at the same height (live,
     /// 23 Nov 2026). Wholly on screen it stays.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/702"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/702"))
     func draggedPastTheEdgeSlidesBackOnScreen() {
         #expect(dragged(to: CGPoint(x: -200, y: 691)) == CGRect(x: 10, y: 691, width: 400, height: 240))
         #expect(dragged(to: CGPoint(x: 600, y: -120)) == CGRect(x: 600, y: 10, width: 400, height: 240))
@@ -34,7 +34,7 @@ struct DocumentPictureInPictureDragTests {
     }
 
     /// Moved without the button held (the site, a window manager, Cra's own slide), it is left where it is.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/702"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/702"))
     func onlyAMouseDragSlidesIt() {
         var drag = DocumentPictureInPictureDrag()
         drag.moved(buttonDown: false)
@@ -46,7 +46,7 @@ struct DocumentPictureInPictureDragTests {
     }
 
     /// Chromium's floating top-level window that isn't the video's; not its bubbles, not Cra's windows.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/702"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/702"))
     func whichWindowsAreDocumentPictureInPicture() {
         #expect(DocumentPictureInPictureDrag.isDocumentWindow(className: "NativeWidgetMacNSWindow", floating: true, hasParent: false, isVideo: false))
         #expect(!DocumentPictureInPictureDrag.isDocumentWindow(className: "NativeWidgetMacNSWindow", floating: true, hasParent: false, isVideo: true))

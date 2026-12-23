@@ -1,0 +1,18 @@
+# promise: #1747
+# Arc's downloads list stays up for half a second while the pointer is in the bar beside the Library button (the spaces,
+# the +), so one that cut the corner on its way up to a download still finds it; out of the bar it closes at once
+# (GitHub #1747). Cra's closed 0.07 s after the pointer left the button, wherever it went. downloadsDockWait puts
+# the hover checks' pointer on the button, then beside it, without moving the real one.
+home
+budget rss=600 stalls50=5
+cra://open?url=file://${FIXTURES}/Pages/downloads.html
+expect-log loaded file:
+wait 1
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":36,"y":56,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":36,"y":56,"button":"left","clickCount":1}
+expect-log Download finished from a data: address
+wait 1
+cra://debug?downloadsDockWait=beside
+wait 2
+expect-log downloads dock wait beside: open=1 after0.3=open after0.8=closed$
+reject-log fault:

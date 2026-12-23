@@ -20,10 +20,23 @@ import UniformTypeIdentifiers
 final class CaptureOverlay {
     enum Action: Equatable {
         case copy, save, message, newEasel, retake
+        /// Save to Library: in Library ▸ Media, or taken out of it again (#2154).
+        case library
         /// Arc's image editor over the capture (#851); the capture stays, edited.
         case edit
         /// The easel picked in the menu.
         case sendToEasel(UUID)
+
+        /// Copy, Save… and Send via iMessage…: the capture and its menu stay up after them, as in Arc (#2154).
+        var keepsCaptureOpen: Bool {
+            switch self {
+            case .library: CaptureMenuLayout.keepsCaptureOpen(.library)
+            case .copy: CaptureMenuLayout.keepsCaptureOpen(.copy)
+            case .save: CaptureMenuLayout.keepsCaptureOpen(.save)
+            case .message: CaptureMenuLayout.keepsCaptureOpen(.message)
+            case .edit, .retake, .newEasel, .sendToEasel: false
+            }
+        }
 
         /// New Easel or an easel's row: the capture keeps where on its page it came from.
         var goesToAnEasel: Bool {
@@ -46,6 +59,14 @@ final class CaptureOverlay {
     private var closed = false
     /// Called once, when the overlay goes away; with the action and the capture's PNG if one was chosen.
     var onFinish: ((Action?, Data?) -> Void)?
+    /// Copy, Save… or Send via iMessage… chosen with the capture's PNG: the capture stays up (#2154).
+    var onAction: ((Action, Data) -> Void)?
+    /// The capture's file in Library ▸ Media, once Save to Library has put it there (#2154); its row says so.
+    var libraryFile: URL? { didSet { view.showInLibrary(libraryFile != nil) } }
+    /// The capture came back from the editor with something drawn on it.
+    var onEdited: ((Data) -> Void)?
+    /// Save…'s sheet or Messages' window holding the keys, which would otherwise end the mode (stepAway).
+    private var away = 0
 
     /// How many overlays were built and the longest the main thread spent building one, for
     /// cra://debug?captureOverlays= (the easel scenario keeps it under a frame's worth of stall).
@@ -62,10 +83,15 @@ final class CaptureOverlay {
         view = CaptureView(frame: NSRect(origin: .zero, size: pageRect.size), pixels: pixels, browser: browser, scale: window.backingScaleFactor)
         panel.contentView = view
         view.finish = { [weak self] action, png in self?.finish(action, png) }
+        view.perform = { [weak self] action, png in
+            guard let self, !self.closed else { return }
+            self.onAction?(action, png)
+        }
+        view.onEdited = { [weak self] png in self?.onEdited?(png) }
         panel.onResignKey = { [weak self] in
             // Another window took the keys (the sidebar, another app): the mode ends, as in Arc.
             // Not while the editor is open: its Image tool's file picker takes them (#851).
-            guard let self, !self.closed, self.view.isSettled, self.view.editor == nil, !self.staysWithoutKeys else { return }
+            guard let self, !self.closed, self.view.isSettled, self.view.editor == nil, !self.staysWithoutKeys, self.away == 0 else { return }
             CraLog.note("capture: another window took the keys, the mode ends")
             self.finish(nil, nil)
         }
@@ -79,6 +105,26 @@ final class CaptureOverlay {
     var parentWindow: NSWindow? { parent }
 
     func close() { finish(nil, nil) }
+
+    /// The window a row's sheet goes on (Save…'s panel): the capture's own, so it shows over the grey page.
+    var sheetHost: NSWindow { panel }
+    /// Whether a row's sheet or window has the keys now (#2154).
+    var isAway: Bool { away > 0 }
+
+    /// A row's sheet or window takes the keys without ending the capture (#2154): Save…'s panel, Messages' compose
+    /// window. Call what it returns once that has gone, and the menu has the keys again.
+    func stepAway() -> () -> Void {
+        away += 1
+        var back = false
+        return { [weak self] in
+            guard !back, let self else { return }
+            back = true
+            self.away -= 1
+            guard !self.closed, self.away == 0 else { return }
+            self.panel.makeKeyAndOrderFront(nil)
+            self.view.focusMenu()
+        }
+    }
 
     /// Capture Image…: takes the image at `rect` (page points) straight away (CaptureView.lift).
     func lift(_ rect: CGRect) { view.lift(rect) }
@@ -238,6 +284,9 @@ final class CaptureView: NSView {
     enum Mode { case selecting, dragging(start: CGPoint), captured(CGRect) }
 
     var finish: ((CaptureOverlay.Action?, Data?) -> Void)?
+    /// A row that keeps the capture up (Copy, Save…, Send via iMessage…, #2154), with the capture's PNG.
+    var perform: ((CaptureOverlay.Action, Data) -> Void)?
+    var onEdited: ((Data) -> Void)?
     /// The page as shown: taken again while it scrolls under the mode (#195).
     private var shot: CGImage
     private weak var browser: CraBrowser?
@@ -690,7 +739,7 @@ final class CaptureView: NSView {
     /// Arc's Edit row: the capture opens in Arc's image editor over the page; a click on the dark page around it
     /// brings the capture back, with what was drawn, and the menu stays to copy, save or send it.
     func openEditor() {
-        guard editor == nil, case .captured = mode, let image = capturedImage,
+        guard editor == nil, case .captured(let rect) = mode, let image = capturedImage,
               let e = retainedEditor ?? CaptureEditors.make(bounds, image) else { return }
         retainedEditor = e
         e.frame = bounds
@@ -698,6 +747,7 @@ final class CaptureView: NSView {
         e.onDone = { [weak self] edited in self?.edited(edited) }
         addSubview(e)
         e.layoutSubtreeIfNeeded()
+        e.open(from: rect)
         e.focus()
     }
 
@@ -705,6 +755,7 @@ final class CaptureView: NSView {
         guard image !== capturedImage, let png = Self.png(image) else { actionsMenu?.focus(); return }
         capturedImage = image
         capturedPNG = png
+        onEdited?(png)
         if case .captured(let rect) = mode {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -733,6 +784,7 @@ final class CaptureView: NSView {
         let menu = CaptureMenu(easels: CaptureOverlay.easels(), maxHeight: room) { [weak self] action in
             guard let self else { return }
             if action == .edit { self.openEditor(); return }
+            if action.keepsCaptureOpen { self.perform?(action, self.capturedPNG ?? png); return }
             self.isSettled = false
             if action == .retake {
                 self.finish?(.retake, nil)
@@ -762,6 +814,13 @@ final class CaptureView: NSView {
         actionsMenu = m
         m.focus()
     }
+
+    /// The menu's field takes the keys again, after a row's sheet or window has gone (#2154).
+    func focusMenu() {
+        if let menu = actionsMenu { menu.focus() } else { window?.makeFirstResponder(self) }
+    }
+
+    func showInLibrary(_ saved: Bool) { actionsMenu?.inLibrary = saved }
 
     private func dropMenu() {
         guard let menu = actionsMenu else { return }
@@ -916,8 +975,8 @@ final class CaptureBubble: NSView {
     static let size = CGSize(width: 354, height: 65)
     static let bottomInset: CGFloat = 36.5
     static let cornerRadius: CGFloat = 17
-    static let clickText = "Click or drag to capture a portion of this page"
-    static let dragText = "Drag to capture a portion of this page"
+    static let clickText = L10n.tr("Click or drag to capture a portion of this page")
+    static let dragText = L10n.tr("Drag to capture a portion of this page")
 
     private let glowPink = CAGradientLayer()
     private let glowBlue = CAGradientLayer()
@@ -1008,7 +1067,8 @@ final class CaptureBubble: NSView {
 /// narrows the rows as you type; 40 pt rows with a 13 pt symbol centred 25 pt in at white 30 % and
 /// 14 pt medium text from 41 pt at white 90 %; sections apart by 9 pt with a hairline 10 pt in from
 /// both sides. The last section is where the capture can go: New Easel, then each easel by name
-/// (CraCore CaptureMenuLayout). Edit opens Arc's image editor (#851); Arc's Save to Library row Cra doesn't have.
+/// (CraCore CaptureMenuLayout). Edit opens Arc's image editor (#851); Save to Library, first, has a circle that fills
+/// with a check once the capture is there (#2154).
 final class CaptureMenu: NSView, NSTextFieldDelegate {
     static let cornerRadius: CGFloat = 10
 
@@ -1026,6 +1086,15 @@ final class CaptureMenu: NSView, NSTextFieldDelegate {
     private let colors = CaptureMenuColors()
     /// Escape in the field.
     var onCancel: () -> Void = {}
+    /// The capture is in Library ▸ Media: its row reads "Saved to Library", the circle filled, and stays picked.
+    var inLibrary = false {
+        didSet {
+            guard inLibrary != oldValue else { return }
+            let picked = selected
+            narrow()
+            selected = picked.flatMap { rowViews.indices.contains($0) ? $0 : nil }
+        }
+    }
 
     init(easels: [CaptureMenuLayout.Destination], maxHeight: CGFloat = .infinity, choose: @escaping (CaptureOverlay.Action) -> Void) {
         self.easels = easels
@@ -1057,11 +1126,11 @@ final class CaptureMenu: NSView, NSTextFieldDelegate {
         field.focusRingType = .none
         field.font = font
         field.textColor = colors.text
-        field.placeholderAttributedString = NSAttributedString(string: "Send To…", attributes: [.font: font, .foregroundColor: colors.prompt])
+        field.placeholderAttributedString = NSAttributedString(string: L10n.tr("Send To…"), attributes: [.font: font, .foregroundColor: colors.prompt])
         field.cell?.usesSingleLineMode = true
         field.cell?.lineBreakMode = .byTruncatingTail
         field.delegate = self
-        field.setAccessibilityLabel("Send To")
+        field.setAccessibilityLabel(L10n.tr("Send To"))
         let fh = ceil(field.intrinsicContentSize.height)
         field.frame = NSRect(x: 8, y: ((m.fieldHeight - fh) / 2).rounded(), width: fieldBox.frame.width - 16, height: fh)
         fieldBox.addSubview(field)
@@ -1077,8 +1146,9 @@ final class CaptureMenu: NSView, NSTextFieldDelegate {
 
     override var isFlipped: Bool { true }
 
-    private static func symbol(_ item: CaptureMenuLayout.Item) -> String {
+    private static func symbol(_ item: CaptureMenuLayout.Item, inLibrary: Bool) -> String {
         switch item {
+        case .library: inLibrary ? "checkmark.circle.fill" : "circle"
         case .copy: "doc.on.doc.fill"
         case .save: "square.and.arrow.down.fill"
         case .message: "message.fill"
@@ -1091,6 +1161,7 @@ final class CaptureMenu: NSView, NSTextFieldDelegate {
 
     private static func action(_ item: CaptureMenuLayout.Item) -> CaptureOverlay.Action {
         switch item {
+        case .library: .library
         case .copy: .copy
         case .save: .save
         case .message: .message
@@ -1121,7 +1192,7 @@ final class CaptureMenu: NSView, NSTextFieldDelegate {
             }
             for row in section {
                 let index = rowViews.count
-                let v = CaptureMenuRow(title: row.title, symbol: Self.symbol(row.item), colors: colors) { [weak self] in self?.choose(Self.action(row.item)) }
+                let v = CaptureMenuRow(title: row.title, symbol: Self.symbol(row.item, inLibrary: inLibrary), colors: colors) { [weak self] in self?.choose(Self.action(row.item)) }
                 v.onHover = { [weak self] inside in
                     if inside { self?.selected = index } else if self?.selected == index { self?.selected = nil }
                 }
@@ -1165,7 +1236,7 @@ final class CaptureMenu: NSView, NSTextFieldDelegate {
     func controlTextDidChange(_ obj: Notification) { narrow() }
 
     private func narrow() {
-        sections = CaptureMenuLayout.sections(easels: easels, filter: field.stringValue, maxHeight: maxHeight)
+        sections = CaptureMenuLayout.sections(easels: easels, filter: field.stringValue, maxHeight: maxHeight, inLibrary: inLibrary)
         rebuild()
         // The menu keeps its top (its view counts down from there) and ends under its last row.
         frame.size.height = intrinsicContentSize.height

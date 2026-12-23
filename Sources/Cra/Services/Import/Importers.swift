@@ -924,6 +924,8 @@ extension SidebarStore {
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
+                // Merged into Cra's own history, so that is read first.
+                self.waitForSecondaryLoad()
                 var changed = 0, visited = 0
                 for (source, rows) in rows {
                     let entries = ImportedTypedHistory.merging(rows.typed, into: self.history, profile: source.profile)

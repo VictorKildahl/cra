@@ -13,7 +13,7 @@ struct SiteEnginesTests {
         ProtectedVideoPages().row(tab: tab, url: url, engine: engine, sites: sites ?? self.sites, choices: none)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1203")) func everyWebPageHasTheSwitch() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1203")) func everyWebPageHasTheSwitch() {
         // A page that never asked for Widevine gets it too, http or https.
         #expect(row("https://github.com/VictorKildahl/cra", .chromium) == .off)
         #expect(row("http://127.0.0.1:8123/page.html", .chromium) == .off)
@@ -25,7 +25,7 @@ struct SiteEnginesTests {
         #expect(row("https://github.com/", .chromium, sites: ProtectedMediaSites(isEnabled: false)) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1540")) func aMixedSitesPagesHaveTheSwitchToo() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1540")) func aMixedSitesPagesHaveTheSwitchToo() {
         // YouTube's ordinary pages never ask for Widevine, so they had no row and YouTube had no way into
         // Safari's engine (#1540, Discord). Now: the whole-site switch, and the command bar's way to it.
         for url in ["https://www.youtube.com/", "https://www.youtube.com/watch?v=cat", "https://athome.fandango.com/"] {
@@ -51,7 +51,7 @@ struct SiteEnginesTests {
         #expect(ProtectedVideoPages().row(tab: tab, url: watch, engine: .chromium, sites: self.sites, choices: always) == .protectedVideos)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1203")) func anySiteMovesToSafarisEngineAndBack() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1203")) func anySiteMovesToSafarisEngineAndBack() {
         let github = "https://github.com/VictorKildahl/cra/issues"
         var choices = none.choosing(.webKit, for: github)
         #expect(choices.added == ["github.com"])
@@ -68,7 +68,7 @@ struct SiteEnginesTests {
         #expect(!sites.movesWhenWidevineFails(at: github, choices: choices, incognito: false))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1203")) func theServicesListStillWins() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1203")) func theServicesListStillWins() {
         // A site chosen for Safari's engine and then forgotten leaves the services alone.
         var choices = none.choosing(.webKit, for: "https://github.com/").forgetting("github.com")
         #expect(choices == none)
@@ -86,7 +86,7 @@ struct SiteEnginesTests {
         #expect(ProtectedMediaSites(removedHosts: choices.removed).engine(for: "https://www.netflix.com/") == .webKit)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1203")) func settingsListsTheChosenSites() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1203")) func settingsListsTheChosenSites() {
         var choices = none.choosing(.webKit, for: "https://www.github.com/")
             .choosing(.chromium, for: "https://www.netflix.com/browse")
             .choosing(.chromium, for: "https://www.amazon.com/gp/video/detail/1")
@@ -109,7 +109,7 @@ struct SiteEnginesTests {
         #expect(told.siteEngines == [SiteEngineChoice(site: "a.com", engine: .webKit)])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1203")) func theCommandIsTheSwitch() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1203")) func theCommandIsTheSwitch() {
         #expect(SafariEngineCommand.title(row: .off, engine: .chromium) == "Open in Safari’s Engine")
         #expect(SafariEngineCommand.title(row: .videosOff, engine: .chromium) == "Open in Safari’s Engine")
         #expect(SafariEngineCommand.title(row: .on, engine: .webKit) == "Open in Chromium")
@@ -120,7 +120,7 @@ struct SiteEnginesTests {
         #expect(SafariEngineCommand.title(row: .protectedVideos, engine: .chromium) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1203")) func theSwitchSaysWhatDoesntCarryOver() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1203")) func theSwitchSaysWhatDoesntCarryOver() {
         let on = SafariEngineRow.off.help(site: "github.com")
         #expect(on.hasPrefix("github.com opens in Safari’s engine"))
         for said in ["extensions", "Boost", "cookies", "signed in", "Google"] { #expect(on.contains(said), "\(said)") }

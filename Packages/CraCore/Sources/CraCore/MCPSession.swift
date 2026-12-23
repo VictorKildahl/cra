@@ -6,6 +6,7 @@ import CoreFoundation
 public final class MCPSession {
     private enum Phase { case fresh, initializing, ready }
     private var phase = Phase.fresh
+    private var negotiatedReplMode = false
     /// The name the client gave in `initialize`, once it has.
     public private(set) var clientName: String?
     /// The session the client named in `initialize` (`_meta.craSession`, which `cra` sends), kept between its
@@ -59,9 +60,7 @@ public final class MCPSession {
             completion(nil)
             return
         }
-        let validID = (id as? String).map { $0.utf8.count <= 256 }
-            ?? (id is NSNumber && CFGetTypeID(id as CFTypeRef) != CFBooleanGetTypeID())
-        guard validID else {
+        guard MCPProtocol.isValidRequestID(id) else {
             send(MCPProtocol.error(id: NSNull(), code: -32600, message: "Invalid request ID"))
             return
         }
@@ -93,12 +92,33 @@ public final class MCPSession {
             }
             var capabilities: [String: Any] = ["tools": [:] as [String: Any]]
             if let offered = params["capabilities"] as? [String: Any],
-               let experimental = offered["experimental"] as? [String: Any], experimental["cra.payload"] != nil {
+               let experimental = offered["experimental"] as? [String: Any] {
+                var advertised: [String: Any] = [:]
                 let disabled = disabledTools()
-                let features = ["page_read.links", "page_read.maxChars", "page_batch.compact"].filter {
-                    !disabled.contains(String($0.prefix { $0 != "." }))
+                if experimental["cra.payload"] != nil {
+                    let features = ["page_read.links", "page_read.maxChars", "page_batch.compact"].filter {
+                        !disabled.contains(String($0.prefix { $0 != "." }))
+                    }
+                    advertised["cra.payload"] = ["features": features]
                 }
-                capabilities["experimental"] = ["cra.payload": ["features": features]]
+                if experimental["cra.disabledTools"] != nil {
+                    let entries: [[String: String]] = disabled.sorted().map { tool in
+                        var entry = ["name": tool]
+                        if let setting = MCPSettings.setting(forDisabledTool: tool) {
+                            entry["setting"] = setting
+                        }
+                        return entry
+                    }
+                    advertised["cra.disabledTools"] = ["tools": entries]
+                }
+                if experimental["cra.replOnly"] is [String: Any],
+                   !disabled.contains("browser_repl") {
+                    negotiatedReplMode = true
+                    advertised["cra.replOnly"] = [:] as [String: Any]
+                }
+                if !advertised.isEmpty {
+                    capabilities["experimental"] = advertised
+                }
             }
             send(MCPProtocol.result(id: id, value: [
                 "protocolVersion": versions.contains(requested) ? requested : MCPProtocol.version,
@@ -116,7 +136,13 @@ public final class MCPSession {
             switch method {
             case "tools/list":
                 let off = disabledTools()
-                send(MCPProtocol.result(id: id, value: ["tools": MCPProtocol.tools.filter { !off.contains($0["name"] as? String ?? "") }]))
+                let listed: [[String: Any]]
+                if negotiatedReplMode && !off.contains("browser_repl") {
+                    listed = MCPProtocol.tools.filter { $0["name"] as? String == "browser_repl" }
+                } else {
+                    listed = MCPProtocol.tools.filter { !off.contains($0["name"] as? String ?? "") }
+                }
+                send(MCPProtocol.result(id: id, value: ["tools": listed]))
             case "tools/call":
                 guard let name = params["name"] as? String,
                       let arguments = (params["arguments"] ?? [:]) as? [String: Any] else {
@@ -125,7 +151,8 @@ public final class MCPSession {
                 }
                 if disabledTools().contains(name) {
                     let rejected = MCPProtocol.content(offReason(name), failed: true)
-                    send(MCPProtocol.result(id: id, value: MCPInputOutcome.rejected(rejected, for: name, code: .toolDisabled)))
+                    let setting = MCPSettings.setting(forDisabledTool: name)
+                    send(MCPProtocol.result(id: id, value: MCPInputOutcome.rejected(rejected, for: name, code: .toolDisabled, setting: setting)))
                     return
                 }
                 if let problem = MCPProtocol.problem(name: name, arguments: arguments) {

@@ -16,8 +16,8 @@ public enum SafariEngineCommand {
     public static func title(row: SafariEngineRow?, engine: PageEngine) -> String? {
         guard let row else { return nil }
         switch engine {
-        case .webKit: return row.isOn ? "Open in Chromium" : nil
-        case .chromium: return row.isOn ? nil : "Open in Safari’s Engine"
+        case .webKit: return row.isOn ? L10n.tr("Open in Chromium") : nil
+        case .chromium: return row.isOn ? nil : L10n.tr("Open in Safari’s Engine")
         }
     }
 }

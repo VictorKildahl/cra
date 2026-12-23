@@ -9,7 +9,7 @@ import Foundation
 public enum LinkMatchStyle: String, Codable, CaseIterable, Identifiable {
     case equals, contains
     public var id: String { rawValue }
-    public var label: String { self == .equals ? "Is equal to" : "Contains" }
+    public var label: String { self == .equals ? L10n.tr("Is equal to") : L10n.tr("Contains") }
 }
 
 /// Arc's LinkDestination is `space(ProfileDestination)` or `littleArc(ProfileDestination)`
@@ -98,6 +98,13 @@ extension AppSettings {
     public func space(forTypedURL url: String) -> UUID? {
         guard case .space(let id)? = linkRoutes.first(where: { $0.matches(url) })?.destination else { return nil }
         return id
+    }
+
+    /// Where Library ▸ Archived Tabs ▸ Restore brings a page back, as in Arc (#2320): the space or the Little Window its
+    /// first matching route names. Nil is where it was closed: no match (the default never applies), or Most Recent Space.
+    public func destination(forRestoredURL url: String) -> LinkDestination? {
+        guard let route = linkRoutes.first(where: { $0.matches(url) })?.destination, route != .mostRecentSpace else { return nil }
+        return route
     }
 }
 

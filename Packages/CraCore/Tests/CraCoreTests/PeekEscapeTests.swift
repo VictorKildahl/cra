@@ -4,7 +4,7 @@ import Testing
 
 /// Esc closes a Peek even when its page keeps every Esc, as Gmail does (GitHub #520).
 struct PeekEscapeTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/520"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/520"))
     func anEscThePageLeavesAloneIsThePages() {
         var escapes = PeekEscapePresses()
         // The page sees it first: Cra waits for it to come back.
@@ -16,7 +16,7 @@ struct PeekEscapeTests {
         #expect(!asks)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/520"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/520"))
     func anEscThePageKeepsAsksAndTheNextOneCloses() {
         var escapes = PeekEscapePresses()
         let takes = escapes.beforePage(at: 10, holding: nil, isRepeat: false)
@@ -37,7 +37,7 @@ struct PeekEscapeTests {
         #expect(closesACall)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/520"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/520"))
     func aDoubleEscClosesBeforeThePill() {
         var escapes = PeekEscapePresses()
         let first = escapes.beforePage(at: 10, holding: nil, isRepeat: false)
@@ -54,7 +54,7 @@ struct PeekEscapeTests {
         #expect(!next)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/520"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/520"))
     func aHeldEscStaysThePages() {
         var escapes = PeekEscapePresses()
         _ = escapes.beforePage(at: 10, holding: nil, isRepeat: false)
@@ -68,7 +68,7 @@ struct PeekEscapeTests {
         #expect(PeekEscapePresses.answerTime == UseBothPresses.answerTime)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/520"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/520"))
     func theEscAPeekActsOnIsAPlainEsc() {
         typealias M = KeyChord.Modifiers
         #expect(PeekEscapePresses.isEscape(keyCode: 53, modifiers: 0))
@@ -84,7 +84,7 @@ struct PeekEscapeTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/520"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/520"))
     func aPillThatCameUpMeanwhileIsntReplaced() {
         var escapes = PeekEscapePresses()
         _ = escapes.beforePage(at: 10, holding: nil, isRepeat: false)
@@ -96,7 +96,7 @@ struct PeekEscapeTests {
         #expect(!takes)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/520"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/520"))
     func afterThePillGivesUpTheNextEscIsThePagesAgain() {
         var escapes = PeekEscapePresses()
         _ = escapes.beforePage(at: 10, holding: nil, isRepeat: false)

@@ -10,7 +10,7 @@ struct SpaceIconTests {
     }
 
     /// Edit Space… → Save leaves the icon as it was: a symbol, an emoji or none (#205).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/205"), arguments: [("", "square.on.square.fill"), ("🏠", nil), ("", nil)] as [(String, String?)])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/205"), arguments: [("", "square.on.square.fill"), ("🏠", nil), ("", nil)] as [(String, String?)])
     func savingTheIconItReadsChangesNothing(emoji: String, symbol: String?) {
         let space = Self.space(emoji: emoji, symbol: symbol)
         var saved = space
@@ -19,7 +19,7 @@ struct SpaceIconTests {
     }
 
     /// Setting an icon writes both fields, so an emoji and a symbol never stack (#205).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/205"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/205"))
     func iconsNeverStack() {
         var s = Self.space(emoji: "", symbol: "star.fill")
         #expect(s.icon == .symbol("star.fill"))
@@ -32,7 +32,7 @@ struct SpaceIconTests {
     }
 
     /// Menus put the emoji before the name, and nothing before it for a symbol or no icon (#252).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/252"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/252"))
     func menuLabel() {
         #expect(Self.space(emoji: "🏠", symbol: nil).labeled == "🏠 S")
         #expect(Self.space(emoji: "", symbol: nil).labeled == "S")
@@ -40,7 +40,7 @@ struct SpaceIconTests {
     }
 
     /// A symbol wins over an emoji stored beside it; an empty symbol counts as none.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/205"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/205"))
     func readingTheStoredPair() {
         #expect(SpaceIcon(emoji: "🌱", symbol: "square.on.square.fill") == .symbol("square.on.square.fill"))
         #expect(SpaceIcon(emoji: "🌱", symbol: "") == .emoji("🌱"))

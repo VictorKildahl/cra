@@ -2,7 +2,7 @@ import Testing
 @testable import CraCore
 
 @Suite struct DeleteShortcutTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1360"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1360"))
     func modifiedDeleteKeysCanBeShortcuts() {
         let shifted = KeyChord.Modifiers([.command, .shift]).rawValue
         #expect(KeyChord.recordingStep(keyCode: 51, modifiers: shifted) == .record)

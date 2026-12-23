@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/VictorKildahl/cra/releases/latest/download/Cra.dmg"><b>Download for macOS</b></a> ·
-  <a href="https://github.com/VictorKildahl/cra/releases/latest/download/Cra-Intel.dmg">Intel Mac</a> ·
+  <a href="https://github.com/crabrowser/cra/releases/latest/download/Cra.dmg"><b>Download for macOS</b></a> ·
+  <a href="https://github.com/crabrowser/cra/releases/latest/download/Cra-Intel.dmg">Intel Mac</a> ·
   <a href="https://apps.apple.com/app/id6834101298">iPhone (App Store)</a> ·
   <a href="https://crabrowser.app">crabrowser.app</a> ·
   <a href="https://crabrowser.app/release-notes">What's new</a> ·
@@ -20,9 +20,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/VictorKildahl/cra/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/VictorKildahl/cra?label=release"></a>
+  <a href="https://github.com/crabrowser/cra/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/crabrowser/cra?label=release"></a>
   <img alt="macOS 14+, Apple silicon and Intel" src="https://img.shields.io/badge/macOS-14%2B%20·%20Apple%20silicon%20%26%20Intel-lightgrey">
-  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/github/license/VictorKildahl/cra"></a>
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/github/license/crabrowser/cra"></a>
 </p>
 
 <p align="center">
@@ -41,13 +41,13 @@ layer built in, so sites and Chrome extensions work as they do in Chrome.
 ## Install
 
 <p align="center">
-  <a href="https://github.com/VictorKildahl/cra/releases/latest/download/Cra.dmg"><img alt="Download for Mac" src="docs/assets/download.png" width="272" height="60"></a>
+  <a href="https://github.com/crabrowser/cra/releases/latest/download/Cra.dmg"><img alt="Download for Mac" src="docs/assets/download.png" width="272" height="60"></a>
 </p>
 
 <p align="center">
   Open the DMG and drag Cra to Applications.<br>
   It's signed and notarized by Apple, and keeps itself up to date.<br>
-  On an Intel Mac, download <a href="https://github.com/VictorKildahl/cra/releases/latest/download/Cra-Intel.dmg">Cra-Intel.dmg</a> instead.
+  On an Intel Mac, download <a href="https://github.com/crabrowser/cra/releases/latest/download/Cra-Intel.dmg">Cra-Intel.dmg</a> instead.
 </p>
 
 <p align="center">
@@ -133,6 +133,12 @@ you'll use most:
 | <kbd>⌘</kbd> <kbd>Y</kbd> | History and archive |
 | <kbd>⌃</kbd> <kbd>D</kbd> | Developer Mode |
 | <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>I</kbd> | DevTools |
+
+To jump to a specific pin or favorite from any space, go to **Settings ▸ Shortcuts ▸
+Pinned Tabs & Favorites**, click the tab's keys and press a combination
+with ⌘ or ⌃. Text fields keep ⌃ and ⌃⇧ for editing. To jump while typing, use ⌃⌥ or a
+shortcut with ⌘. The shortcut follows the tab when you rename it or move it to another space.
+Unpinning the tab pauses its shortcut. You can remove it under **Unavailable Tabs**.
 
 Pages get the first chance at shortcuts Cra doesn't reserve, like in Chrome, so ⌘F in
 Google Docs works. The [full list](https://crabrowser.app/shortcuts) is on the site.

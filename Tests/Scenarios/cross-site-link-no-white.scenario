@@ -14,23 +14,28 @@ seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true,
 
 # A click on the link (a real one for the page: it gets the user's activation, so Chromium may hold the page left).
 # The dark site is a web app that draws 1.2 s after it loads, and its load ends at once: the light page and its blue
-# square stay on screen until it draws, then its colour (#0D1117, 10151D on screen). As the views change over, the
-# light page's own colour may show for a frame or two (F5F5F5), as in Arc; white never. (507BD0: the square,
-# a step off in the colour conversion now and then.)
+# square stay on screen until it draws, then its colour (#0D1117, 10151D on screen), with nothing in between: neither
+# white nor the light page's bare colour (F5F5F5), which showed for a frame or two as the views changed over until
+# #2332. (507BD0: the square, a step off in the colour conversion now and then.)
 cra://open?url=${ORIGIN}/light-link.html?block=1%26to=${LOCALNET}/dark-script-late.html
+# A tab's first page waits for the ad filter's rules: each watch starts once the page it leaves from is on screen.
+expect-log GET /light-link.html\?block=1
 wait 3
+until-log cra://debug?pageColours=start1&seconds=0.3 Cra page colours start1: 507[BC]D0x[0-9]+$
 cra://debug?pageColours=clicked&seconds=5
 cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":100,"y":100,"button":"left","buttons":1,"clickCount":1}
 cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":100,"y":100,"button":"left","buttons":0,"clickCount":1}
 wait 6
-expect-log Cra page colours clicked: (507[BC]D0x[0-9]+ )+(F5F5F5x[1-9] (507[BC]D0x[0-9]+ )+)?10151Dx[0-9]+$
+expect-log Cra page colours clicked: (507[BC]D0x[0-9]+ )+10151Dx[0-9]+$
 reject-log Cra page colours clicked: (.* )?FFFFFFx
 
 # The page follows the link itself (its script, with no click on it): Chromium shows no page between them then, only
 # the colour behind it, which is now the light page's (#F2F2F2, F5F5F5 on screen) until the dark site's late
 # stylesheet comes.
 cra://open?url=${ORIGIN}/light-link.html?to=${LOCALNET}/dark-slow-css.html%3FcssDelay%3D1
+expect-log GET /light-link.html\?to=
 wait 3
+until-log cra://debug?pageColours=start2&seconds=0.3 Cra page colours start2: F5F5F5x[0-9]+$
 cra://debug?pageColours=unclicked&seconds=5
 cra://debug?cdp=Runtime.evaluate&params={"expression":"(location.href=go.href,'followed')"}
 wait 6

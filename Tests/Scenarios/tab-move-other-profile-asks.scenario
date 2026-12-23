@@ -1,0 +1,75 @@
+# promise: #2320
+# Moving a tab to a space on another profile asks first, as Arc did (#2320, item 02): the page loads anew there, so what
+# was typed into it and its sign-in are gone. Cra moved it at once. Cancel leaves the tab, its page and "Don’t ask again"
+# as they were; within a profile nothing is asked. Home and Side are on Default, Acme on a profile of its own.
+budget rss=900 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002","A0000000-0000-0000-0000-000000000003"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-22T09:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Acme","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-12-22T09:00:00Z","profileID":"B0000000-0000-0000-0000-000000000001"},{"id":"A0000000-0000-0000-0000-000000000003","title":"Side","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000031","pinnedContainerID":"C0000000-0000-0000-0000-000000000032","todayContainerID":"C0000000-0000-0000-0000-000000000033","createdAt":"2026-12-22T09:00:00Z"}],"profiles":[{"id":"B0000000-0000-0000-0000-000000000001","name":"Acme"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-22T09:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-22T09:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-22T09:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-12-22T09:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":["D0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-12-22T09:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-12-22T09:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000031","children":[],"isUnread":false,"createdAt":"2026-12-22T09:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"C0000000-0000-0000-0000-000000000032","children":["D0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-12-22T09:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"C0000000-0000-0000-0000-000000000033","children":[],"isUnread":false,"createdAt":"2026-12-22T09:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"D0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-12-22T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=acme","savedURL":"http://127.0.0.1/page.html?n=acme","savedTitle":"Acme Pinned"}}}},{"id":"D0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000032","children":[],"isUnread":false,"createdAt":"2026-12-22T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=side","savedURL":"http://127.0.0.1/page.html?n=side","savedTitle":"Side Pinned"}}}}]}
+cra://debug?profileMoveAsks=again
+cra://open?url=${PAGE}?n=draft
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.body.dataset.draft='unsent'"}
+
+# Move to ▸ Acme from the tab's menu, then Cancel with the box ticked: still in Home with its draft.
+cra://debug?tabMenu=1&label=ask&run=Acme
+until-log cra://debug?dialogField=ask dialog field ask: Move tab to Acme\? input=-
+cra://debug?answerDialog=Cancel&tick=1
+until-log cra://debug?itemParent=n=draft Cra: item parent n=draft: Home$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'kept draft: ['+(document.body.dataset.draft||'')+']'"}
+expect-log kept draft: \[unsent\]
+
+# Side is on the same profile: it goes at once, its page as it was, and back.
+cra://debug?tabMenu=1&label=side&run=Side
+until-log cra://debug?itemParent=n=draft Cra: item parent n=draft: Side$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'side draft: ['+(document.body.dataset.draft||'')+']'"}
+expect-log side draft: \[unsent\]
+cra://debug?tabMenu=2&label=home&run=Home
+until-log cra://debug?itemParent=n=draft Cra: item parent n=draft: Home$
+
+# The command bar's and the shortcut's move asks as well.
+cra://action/moveTabToSpace2
+until-log cra://debug?dialogField=key dialog field key: Move tab to Acme\? input=-
+cra://debug?answerDialog=Cancel
+until-log cra://debug?itemParent=n=draft Cra: item parent n=draft: Home$
+
+# Agreed to: it goes, the window with it, and its page is a new one.
+cra://debug?tabMenu=1&label=go&run=Acme
+until-log cra://debug?dialogField=go dialog field go: Move tab to Acme\? input=-
+cra://debug?answerDialog=Move it
+until-log cra://debug?itemParent=n=draft Cra: item parent n=draft: Acme$
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'moved draft: ['+(document.body.dataset.draft||'')+']'"}
+expect-log moved draft: \[\]
+
+# Dragged from Acme's Pinned over to Side and let go there: Cancel, and it's still Acme's; agreed to, and it's where it fell.
+cra://debug?reorder=cancel&drag=D0000000-0000-0000-0000-000000000001&path=&hold=0&keep=1
+cra://debug?edgeDrag=next&hold=0.8
+wait 1.5
+cra://debug?dragOver=cancel&drag=D0000000-0000-0000-0000-000000000001&path=D0000000-0000-0000-0000-000000000002:0.1
+expect-log drag over cancel: insert 0$
+cra://debug?dragDrop=cancel
+until-log cra://debug?dialogField=cancel dialog field cancel: Move tab to Side\? input=-
+cra://debug?answerDialog=Cancel
+until-log cra://debug?itemParent=n=acme Cra: item parent n=acme: Acme$
+cra://action/previousSpace
+wait 1
+cra://debug?reorder=drop&drag=D0000000-0000-0000-0000-000000000001&path=&hold=0&keep=1
+cra://debug?edgeDrag=next&hold=0.8
+wait 1.5
+cra://debug?dragOver=drop&drag=D0000000-0000-0000-0000-000000000001&path=D0000000-0000-0000-0000-000000000002:0.1
+expect-log drag over drop: insert 0$
+cra://debug?dragDrop=drop
+until-log cra://debug?dialogField=drop dialog field drop: Move tab to Side\? input=-
+cra://debug?answerDialog=Move it
+until-log cra://debug?itemParent=n=acme Cra: item parent n=acme: Side$
+cra://action/previousSpace
+wait 1
+
+# The box ticked on Cancel counted for nothing, so it asks again; ticked and agreed to, it doesn't after that.
+cra://debug?tabMenu=1&label=back&run=Home
+until-log cra://debug?dialogField=back dialog field back: Move tab to Home\? input=-
+cra://debug?answerDialog=Move it&tick=1
+until-log cra://debug?itemParent=n=draft Cra: item parent n=draft: Home$
+cra://debug?tabMenu=1&label=unasked&run=Acme
+until-log cra://debug?itemParent=n=draft Cra: item parent n=draft: Acme$
+reject-log fault:

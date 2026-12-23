@@ -1,0 +1,6 @@
+#2457  Packages/CraCore/Tests/CraCoreTests/SeparatedPinnedPageTests.swift::nothingLiveToHandOver  f64a5aabd443
+#2457  Packages/CraCore/Tests/CraCoreTests/SeparatedPinnedPageTests.swift::pendingCloseStaysWithPinnedTab  8aca7a1eb007
+#2457  Packages/CraCore/Tests/CraCoreTests/SeparatedPinnedPageTests.swift::theSeparatedTabTakesThePinnedTabsLivePage  4a2d9a74a2ea
+#2457  Tests/BrowserManagerLifecycleTests.swift::separatePinnedTabKeepsLivePageCase  116584fd4e57
+#2457  Tests/BrowserManagerLifecycleTests.swift::separatedTabKeepsMuteCase  de2cb7fc1b49
+#2457  Tests/Scenarios/separate-pinned-keeps-page.scenario  a036b995f218

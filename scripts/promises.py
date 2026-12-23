@@ -3,7 +3,7 @@
 
 A test that pins a shipped issue's behaviour is marked with the issue:
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/155"), arguments: ...)   Swift Testing
+    @Test(.bug("https://github.com/crabrowser/cra/issues/155"), arguments: ...)    Swift Testing
     // promise: #155 #171                                     a harness func (Tests/*.swift), the
     private static func themePreview() { ... }               line right above it (or its attributes)
     # promise: #155                                           a scenario (Tests/Scenarios): the file
@@ -49,7 +49,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 LOCK_DIR = ROOT / "Tests" / "promises"
 LEGACY_LOCK = ROOT / "Tests" / "promises.lock"
 SOURCES = ["Packages/CraCore/Tests", "Tests", "iOS/CraUITests"]
-ISSUE = re.compile(r"github\.com/VictorKildahl/cra/issues/(\d+)")
+# The repo lived at VictorKildahl/cra until it moved to the crabrowser org; a .bug link may name either owner.
+ISSUE = re.compile(r"github\.com/(?:VictorKildahl|crabrowser)/cra/issues/(\d+)")
+# The lock's hashes were taken with the old owner in the links: hash the new owner as the old one, so moving the
+# repo (and a link rewritten to the new owner) changes no promise.
+OWNER = re.compile(r"github\.com/crabrowser/cra\b")
 CRASH = r"(?:crash|web)-[a-z0-9]+(?:-[a-z0-9]+)*"
 # A promise's ID: an issue ("#155"), a crash report's fix ("crash-fedcm-dialog") or a web feature ("web-page-repost").
 TAG = re.compile(r"#\d+|" + CRASH)
@@ -124,6 +128,7 @@ def balanced(s: str, i: int, open_: str, close: str) -> int:
 
 def normalise(code: str) -> str:
     code = re.sub(r"^\s*//.*$", "", code, flags=re.M)
+    code = OWNER.sub("github.com/VictorKildahl/cra", code)
     return " ".join(code.split())
 
 

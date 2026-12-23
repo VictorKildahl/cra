@@ -8,11 +8,36 @@ import UniformTypeIdentifiers
 /// Window with Arc's taller title row: the traffic lights sit 24pt from the top.
 /// They are AppKit's, drawn as in Apple's apps: in colour while the window is in use, grey while it isn't (Victor, 7 Dec
 /// 2026, GitHub #1321; Arc mutes them to grey discs until hovered). See WindowLights.
-final class CraWindow: NSWindow, FloatingLightsWindow {
+final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
     /// While Cra comes forward for a press on Picture in Picture's window (#741), a browser window takes neither the
     /// keyboard nor main, nor do Settings and Little Windows (#1411): the window's overlay has the keyboard, and Cra's
     /// windows stay behind the app in use (PictureInPictureChrome.pressed).
     static var stayBehindWhileComingForward = false
+    /// The find bar drawn in this window keeps the keys from the page it searches (FindBarKeys). The page gets them first,
+    /// and the bar has them back before the next event, caret and all: a new page refused them found nothing it was
+    /// searched for. Under the overlays drawn in the window (InWindowPanelRoster, makeFirstResponder below).
+    private func makeFirstResponderKeepingFindBar(_ responder: NSResponder?) -> Bool {
+        guard let page = responder as? NSView, NSStringFromClass(type(of: page)) == "RenderWidgetHostViewCocoa",
+              let had = firstResponder as? NSView, let bar = PeekInWindowHost.around(had), bar.level == .find else {
+            return super.makeFirstResponder(responder)
+        }
+        let press = NSApp.currentEvent.map { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0.type) } ?? false
+        // A Peek's bar is in its card, as its page is; the window's own is in neither.
+        let own = PeekInWindowHost.around(page) === bar.superview as? PeekInWindowHost
+        // A field's first responder is the window's editor, lent to it.
+        let field = (had as? NSTextView)?.delegate as? NSTextField
+        let caret = (had as? NSTextView)?.selectedRange()
+        let took = super.makeFirstResponder(responder)
+        guard took, FindBarKeys.barKeeps(fromItsOwnPage: own, onPress: press) else { return took }
+        DispatchQueue.main.async { [weak self, weak bar, weak page, weak had, weak field] in
+            guard let self, let page, self.firstResponder === page, bar?.window === self, let holder = field ?? had else { return }
+            guard self.makeFirstResponder(holder), let caret, let editor = field?.currentEditor(),
+                  NSMaxRange(caret) <= (editor.string as NSString).length else { return }
+            editor.selectedRange = caret
+        }
+        return took
+    }
+
     override var canBecomeKey: Bool { !Self.stayBehindWhileComingForward && super.canBecomeKey }
     override var canBecomeMain: Bool { !Self.stayBehindWhileComingForward && super.canBecomeMain }
 
@@ -179,6 +204,17 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
     private var stripPress = TitleStripPress()
 
     override func sendEvent(_ event: NSEvent) {
+        // A press or key of an overlay drawn in the window (#1927) goes to it, as it went to the overlay's own window.
+        if let panel = inWindowPanels.panel(taking: event) {
+            if event.type == .keyDown, panel.takesHostedKey(event) { return }
+            if event.type == .leftMouseDown { _ = stripPress.keeps(.press(takenByStrip: false)) }
+            super.sendEvent(event)
+            return
+        }
+        // A press beside the overlay with the keys takes them first, on a view that asks for none too (#2278). That closes
+        // the command bar, so what the press found open is read before: the bar takes it, not the Library (#1136).
+        let barWasOpen = event.type == .leftMouseDown && (windowController as? MainWindowController)?.commandBar.isOpen == true
+        inWindowPanels.pressOutside(event)
         // A press the strip takes keeps its drags and its release from the views under it. AppKit sends a release to the
         // view that had the last press AppKit saw: after a click on the window's top edge, its own title bar, which ran a
         // double click's zoom a second time and the window went straight back (TitleStripPress).
@@ -221,7 +257,7 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
         }
         // A press on the page beside the open Library that leaves it, with its drags and release, before AppKit hands
         // them to the page (Settings ▸ Tabs ▸ "Click beside the Library closes it").
-        if (windowController as? MainWindowController)?.keepsClickBesideLibrary(event) == true { return }
+        if (windowController as? MainWindowController)?.keepsClickBesideLibrary(event, commandBarWasOpen: barWasOpen) == true { return }
         (windowController as? MainWindowController)?.activatePageForContextMenu(event)
         super.sendEvent(event)
     }
@@ -241,6 +277,7 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
             if current is SidebarView || current is NSControl || current is NSTextView
                 || NSStringFromClass(type(of: current)) == "WebContentsViewCocoa" { return false }
             if let shell = current as? ShellView, shell.contentFullscreen { return false }
+            if current is PeekInWindowHost { return false }
             v = current.superview
         }
         return view != nil
@@ -274,8 +311,8 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
     /// The frame's hover area for the lights (Option, and the ×, − and + on hover) is laid out once, where AppKit put the
     /// buttons, and never follows them: moved buttons only lit for a pointer where they used to be.
     ///
-    /// In the window (CRA_FLAGS=sidebar=window), where the window's own lights stand in for the floating sidebar's,
-    /// `_updateMouseTracking` rebuilds it from where the buttons are now. It runs once they have stopped moving, not on
+    /// `_updateMouseTracking` rebuilds it from where the buttons are now: a sidebar on the right takes them there (#464),
+    /// and one drawn in the window (CRA_FLAGS=sidebar=window) into its row. It runs once they have stopped moving, not on
     /// every frame of the sidebar's slide.
     private func refitLightsHoverOnceStill() {
         lightsHoverRefit?.cancel()
@@ -295,6 +332,18 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
         let sel = NSSelectorFromString("_updateMouseTracking")
         guard frame.responds(to: sel) else { CraLog.note("lights hover: frame has no _updateMouseTracking"); return }
         frame.perform(sel)
+    }
+
+    /// For `cra://debug?windowState`: whether AppKit's hover area for the lights is on them (`on`), so the pointer over them
+    /// brings out their ×, − and +, or was left somewhere else (`off`); `hidden` while they are.
+    var lightsHoverReadout: String {
+        guard let frame = contentView?.superview else { return "-" }
+        let lights = nativeSpaceLights
+        guard !lights.isEmpty, !lights.contains(where: \.isHidden) else { return "hidden" }
+        let row = lights.map { $0.convert($0.bounds, to: frame) }.reduce(NSRect.null) { $0.union($1) }
+        // The three share one area, the frame's own and a light tall; the green one has another for its tiling menu.
+        let areas = frame.trackingAreas.filter { ($0.owner as AnyObject?) === frame && $0.rect.height < 2 * row.height }
+        return areas.contains { $0.rect.insetBy(dx: -1, dy: -1).contains(row) } ? "on" : "off"
     }
 
     struct DockedLibraryControls: Equatable {
@@ -406,7 +455,7 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
         }
         // Same timing as the sidebar's slide (ShellView.animateSidebar).
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.085
+            ctx.duration = SidebarMotion.duration
             for b in buttons { b.animator().alphaValue = hide ? 0 : 1 }
         } completionHandler: { [weak self] in
             guard let self, self.appliedTrafficLightsHidden == hide else { return }
@@ -439,6 +488,45 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
         positionTrafficLights()
     }
 
+    // MARK: Overlays drawn in the window (#1927)
+
+    /// The overlay panels drawn in this window (InWindowPanel), with CRA_FLAGS=sidebar=window.
+    private(set) lazy var inWindowPanels: InWindowPanelRoster = {
+        let roster = InWindowPanelRoster(window: self)
+        // A Peek is still a window over this one: the overlays opened meanwhile are windows too, so the ⌘T bar opened
+        // from it stays over it (#379), and a folder's preview from the sidebar slid out over it isn't under it.
+        roster.drawsOverlays = { [weak self] in (self?.windowController as? MainWindowController)?.peekOver != true }
+        roster.isPage = { NSStringFromClass(type(of: $0)) == "RenderWidgetHostViewCocoa" }
+        return roster
+    }()
+
+    /// With the sidebar in the window, an overlay panel added here is drawn in the window instead, as Arc's are.
+    override func addChildWindow(_ childWin: NSWindow, ordered place: NSWindow.OrderingMode) {
+        guard FloatingSidebarController.inWindow, inWindowPanels.add(childWin) else {
+            (childWin as? InWindowPanel)?.leaveWindow()
+            return super.addChildWindow(childWin, ordered: place)
+        }
+    }
+
+    override func removeChildWindow(_ childWin: NSWindow) {
+        guard inWindowPanels.remove(childWin) else { return super.removeChildWindow(childWin) }
+    }
+
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        // The command bar and a folder's preview keep the keys first (#1927), then the find bar (#2137).
+        inWindowPanels.makeFirstResponder(responder) { makeFirstResponderKeepingFindBar($0) }
+    }
+
+    override func becomeKey() {
+        super.becomeKey()
+        inWindowPanels.syncKeys()
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        inWindowPanels.syncKeys()
+    }
+
     /// Also from the shell's layout while the sidebar is on the right, where the lights go with it.
     func positionTrafficLights() {
         // Full screen is the system's to place, except lights still out of the window (#449).
@@ -459,21 +547,27 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
         let offset = parked || fullScreen ? 0
             : Double(library?.offset ?? ((shell?.trafficLightsOffset ?? 0) + (shell?.trafficLightsSlideShift ?? 0)))
         let shift = fullScreen || parked || library != nil ? .zero : (floatingLightsShift ?? .zero)
+        // The Library rail aligns with its search field. During a swipe the outgoing Space
+        // row keeps its own position until the Library takes over the native buttons.
+        let inLibrary = !fullScreen && !parked && (library.map { !$0.showsSpaceRow }
+            ?? ((windowController as? MainWindowController)?.sidebarUI.libraryPage != nil))
+        let leading = inLibrary ? 16 : TrafficLightLayout.leading
+        let center = inLibrary ? LibraryMetrics.searchCenterY : CraMetrics.titleRowCenter
         var moved = false
-        let xs = TrafficLightLayout.originsX(system: buttons.map { Double($0.frame.minX) }, leading: TrafficLightLayout.leading + offset)
+        let xs = TrafficLightLayout.originsX(system: buttons.map { Double($0.frame.minX) }, leading: leading + offset)
         for (b, x) in zip(buttons, xs) {
             guard let sv = b.superview else { continue }
             if fullScreen, trafficLightsParked || b.frame.minX > -Self.parkedShift / 2 { continue }
             let x = CGFloat(x) + shift.width - (parked ? Self.parkedShift : 0)
-            let y = sv.bounds.height - CraMetrics.titleRowCenter - b.frame.height / 2 - shift.height
+            let y = sv.bounds.height - center - b.frame.height / 2 - shift.height
             let target = NSPoint(x: x, y: y)
             if abs(b.frame.origin.x - target.x) > 0.5 || abs(b.frame.origin.y - target.y) > 0.5 {
                 b.setFrameOrigin(target)
                 moved = true
             }
         }
-        // In the window: the hover goes with them once they stop (refitLightsHoverOnceStill).
-        if moved, FloatingSidebarController.inWindow { refitLightsHoverOnceStill() }
+        // The hover goes with them once they stop (refitLightsHoverOnceStill).
+        if moved { refitLightsHoverOnceStill() }
     }
 }
 

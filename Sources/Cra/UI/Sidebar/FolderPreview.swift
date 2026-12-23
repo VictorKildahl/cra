@@ -44,12 +44,14 @@ final class FolderPreviewController {
         }
         if isOpen, !panelHovered { scheduleClose() }
         guard let (row, id) = folder, list.store.settings.folderPreviews, list.ui.draggingID == nil,
-              Self.canPreview(in: list.ui),
+              Self.canPreview(in: list),
               NSEvent.pressedMouseButtons == 0 else { return }
         let work = DispatchWorkItem { [weak self, weak row, weak list] in
             MainActor.assumeIsolated {
+                // A press during the wait may be a drag's: the preview would open under the row it lifts.
                 guard let self, let row, let list, row.isHovered, row.previewFolderID == id,
-                      Self.canPreview(in: list.ui), !list.store.isExpanded(id, window: list.ui.windowID) else { return }
+                      Self.canPreview(in: list), !list.store.isExpanded(id, window: list.ui.windowID),
+                      NSEvent.pressedMouseButtons == 0, list.ui.draggingID == nil else { return }
                 self.open(id, row: row, list: list)
             }
         }
@@ -58,8 +60,18 @@ final class FolderPreviewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + FolderPreviewMetrics.openDelay, execute: work)
     }
 
-    private static func canPreview(in ui: SidebarUIState) -> Bool {
-        !ui.spaceSwipeTracking && ui.spaceSwipe == 0 && ui.libraryReveal == nil && ui.libraryPage == nil
+    private static func canPreview(in list: SpaceListView) -> Bool {
+        let ui = list.ui
+        return FolderPreviewPresence.opensOnHover(naming: isNaming(in: list.window),
+                                                  sidebarMoving: ui.spaceSwipeTracking || ui.spaceSwipe != 0,
+                                                  libraryShown: ui.libraryReveal != nil || ui.libraryPage != nil)
+    }
+
+    /// A row's or the space's name field has the keys in the sidebar's window.
+    private static func isNaming(in window: NSWindow?) -> Bool {
+        guard let editor = window?.firstResponder as? NSTextView, editor.isFieldEditor,
+              let field = editor.delegate as? NSTextField else { return false }
+        return field.delegate is SidebarRowView || field.delegate is SpaceHeaderView
     }
 
     /// The preview does not move with its folder row; remove it before the sidebar moves.
@@ -197,7 +209,7 @@ final class FolderPreviewController {
             clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] e in
                 MainActor.assumeIsolated {
                     guard let self, let panel = self.panel,
-                          e.window !== panel || !panel.preview.frame.contains(e.locationInWindow) else { return }
+                          !panel.owns(e) || !panel.preview.frame.contains(panel.location(of: e)) else { return }
                     // A click on the folder itself opens it; the preview just goes.
                     self.close(restoreFocus: false)
                 }
@@ -333,7 +345,7 @@ enum FolderPreviewMetrics {
 }
 
 /// A borderless panel that can take the search field's keys without activating anything else.
-final class FolderPreviewPanel: NSPanel {
+final class FolderPreviewPanel: InWindowPanel {
     let preview = FolderPreviewView()
     private var side = SidebarSide.left
     private var dismissal: UUID?
@@ -367,6 +379,9 @@ final class FolderPreviewPanel: NSPanel {
     }
 
     override func cancelOperation(_ sender: Any?) { FolderPreviewController.shared.close() }
+
+    /// The content view is the shadow's margin around the card (#1927).
+    override var contentIsClearRoom: Bool { true }
 
     var cardFrame: NSRect { frame.insetBy(dx: Self.shadowMargin, dy: Self.shadowMargin) }
 
@@ -533,7 +548,7 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(listScrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         addSubview(scroll)
         // Arc: "No tabs matching that search 🤔", wrapping the emoji onto a second line.
-        empty.stringValue = "No tabs matching that search 🤔"
+        empty.stringValue = L10n.tr("No tabs matching that search 🤔")
         empty.font = .systemFont(ofSize: 13)
         empty.textColor = FolderPreviewColors.secondary
         empty.alignment = .center
@@ -643,6 +658,15 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
 
     // MARK: Layout
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        // Drawn in the browser window (#1927) the material blurs the page under the preview, not the desktop (#2286).
+        blur.groundForOverlay(self)
+    }
+
+    /// cra://debug?overlayGround (#2286), its folder= part: what the material blurs, "within" the browser window or "behind" it.
+    var debugGround: String { blur.groundReadout }
+
     override func layout() {
         super.layout()
         let w = bounds.width
@@ -719,14 +743,14 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
         let m = NSMenu()
         m.autoenablesItems = false
         c.extended = true
-        MenuItems.add(m, action: "copyURL", title: "Copy Link") {
+        MenuItems.add(m, action: "copyURL", title: L10n.tr("Copy Link")) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(CleanURL.withoutTrackers(item.url), forType: .string)
         }
-        MenuItems.add(m, "Open in Split View") { c.openInSplitView(item.id) }
-        MenuItems.add(m, action: "duplicateTab", title: "Duplicate") { c.duplicate(item.id) }
+        MenuItems.add(m, L10n.tr("Open in Split View")) { c.openInSplitView(item.id) }
+        MenuItems.add(m, action: "duplicateTab", title: L10n.tr("Duplicate")) { c.duplicate(item.id) }
         m.addItem(.separator())
-        MenuItems.add(m, "Archive") { c.archive(item.id) }
+        MenuItems.add(m, L10n.tr("Archive")) { c.archive(item.id) }
         return m
     }
 
@@ -890,7 +914,7 @@ final class FolderPreviewRowView: NSView {
         item = nil
         favicon.isHidden = true
         plus.isHidden = false
-        title.stringValue = "New Tab"
+        title.stringValue = L10n.tr("New Tab")
         toolTip = nil
         age.stringValue = ""
         age.isHidden = true

@@ -7,7 +7,9 @@ import tempfile
 import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/download-release.py"
-URL = "https://github.com/VictorKildahl/cra/releases/download/engine-test/cra_framework_arm64.tar.xz"
+URL = "https://github.com/crabrowser/cra/releases/download/engine-test/cra_framework_arm64.tar.xz"
+# Before the repo moved to the crabrowser org (ENGINE_URL, an older checkout's fetch-engine.sh).
+OLD_URL = "https://github.com/VictorKildahl/cra/releases/download/engine-test/cra_framework_arm64.tar.xz"
 PAYLOAD = b"Engine archive fixture"
 
 class DownloadTests(unittest.TestCase):
@@ -55,7 +57,13 @@ Path(args[args.index('--output')+1]).write_bytes(data)
         result,calls,data=self.run_download('fallback')
         self.assertEqual(result.returncode,0,'A failed release download must recover through the official API: '+result.stderr)
         self.assertEqual(data,PAYLOAD)
-        self.assertEqual(calls[-1],'https://api.github.com/repos/VictorKildahl/cra/releases/assets/123')
+        self.assertEqual(calls[-1],'https://api.github.com/repos/crabrowser/cra/releases/assets/123')
+
+    def test_an_old_owner_url_still_recovers_through_the_api(self):
+        result,calls,data=self.run_download('fallback', OLD_URL)
+        self.assertEqual(result.returncode,0,'A link from before the move must still recover: '+result.stderr)
+        self.assertEqual(data,PAYLOAD)
+        self.assertEqual(calls[-1],'https://api.github.com/repos/crabrowser/cra/releases/assets/123')
 
     def test_corrupt_fallback_preserves_existing_archive(self):
         result,_,data=self.run_download('corrupt')

@@ -4,6 +4,12 @@ import Foundation
 /// tabs and folders, then its Today tabs, one Space per page. Read from the `sidebar.json` the
 /// Mac app syncs (`SettingsSync`); the phone opens things from it and does not write it.
 public enum MobileSpaces {
+    /// What VoiceOver says a folder or Display Options is. Not the translation of Open the button, so it has a key of
+    /// its own.
+    public static func openState(_ open: Bool) -> String {
+        open ? L10n.lookup(L10n.key("Open state"), english: "Open") : L10n.tr("Closed")
+    }
+
     public struct Row: Equatable, Identifiable {
         public enum Kind: Equatable {
             case tab(url: String)
@@ -90,7 +96,7 @@ public enum MobileSpaces {
                     return [Row(id: id, kind: .tab(url: tab.url), title: title, depth: depth)]
                 case .folder:
                     let open = openFolders.contains(id)
-                    let folder = Row(id: id, kind: .folder(open: open), title: item.title ?? "Folder", depth: depth,
+                    let folder = Row(id: id, kind: .folder(open: open), title: item.title ?? L10n.tr("Folder"), depth: depth,
                                      folder: folderLook(item, moreFolderIcons: moreFolderIcons))
                     return [folder] + (open ? rows(under: id, depth: depth + 1) : [])
                 case .split, .container:
@@ -103,8 +109,8 @@ public enum MobileSpaces {
         return ordered.filter { $0.standaloneWindowID == nil }.map { space in
             let pinned = rows(under: space.pinnedContainerID, depth: 0)
             let today = rows(under: space.todayContainerID, depth: 0)
-            let header = today.isEmpty ? [] : [Row(id: space.todayContainerID, kind: .todayHeader, title: "Today", depth: 0)]
-            let newTabRow = newTab ? [Row(id: space.pinnedContainerID, kind: .newTab, title: "New Tab", depth: 0)] : []
+            let header = today.isEmpty ? [] : [Row(id: space.todayContainerID, kind: .todayHeader, title: L10n.tr("Today"), depth: 0)]
+            let newTabRow = newTab ? [Row(id: space.pinnedContainerID, kind: .newTab, title: L10n.tr("New Tab"), depth: 0)] : []
             return SpaceView(id: space.id, title: space.title, emoji: space.emoji, symbol: space.symbol,
                              iconImage: space.iconImage, iconImageTinted: space.iconImageTinted == true,
                              colors: space.theme.colors, rows: pinned + newTabRow + header + today, theme: space.theme)

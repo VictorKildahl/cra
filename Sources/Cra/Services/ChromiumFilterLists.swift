@@ -1,3 +1,4 @@
+import CryptoKit
 import CraEngine
 import Darwin
 import Foundation
@@ -23,6 +24,9 @@ enum ChromiumFilterLists {
         guard let source = Bundle.main.resourceURL?.appendingPathComponent("blocklist/chromium"),
               let executable = Bundle.main.executableURL else { throw CocoaError(.fileNoSuchFile) }
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? fm.removeItem(at: dir.appendingPathComponent("applied"))
+        try? fm.removeItem(at: dir.appendingPathComponent("applied-mode"))
+        try? fm.removeItem(at: dir.appendingPathComponent("failed"))
         if !fm.fileExists(atPath: dir.appendingPathComponent("revision.json").path) { try publish([]) }
         let manifest: [String: Any] = ["name": host, "description": "Cra filter list updates", "path": executable.path,
                                        "type": "stdio", "allowed_origins": [origin]]
@@ -69,12 +73,6 @@ enum ChromiumFilterLists {
         }
     }
 
-    private struct Snapshot: Encodable {
-        let revision: String
-        let rules: [DesktopNetworkRules.Rule]
-        let siteExceptions: [DesktopNetworkRules.Rule]
-    }
-
     /// Serializes snapshot writes so `rules.json` and `revision.json` can never interleave across threads.
     private static let snapshotQueue = DispatchQueue(label: "dk.kildahl.cra.filter-snapshot-writer")
     private static let demandLock = NSLock()
@@ -92,13 +90,10 @@ enum ChromiumFilterLists {
     @discardableResult
     static func publish(_ rules: [DesktopNetworkRules.Rule], siteExceptions: [DesktopNetworkRules.Rule] = []) throws -> String {
         try snapshotQueue.sync {
-            let revision = UUID().uuidString
-            let encoder = JSONEncoder()
-            try encoder.encode(Snapshot(revision: revision, rules: rules, siteExceptions: siteExceptions))
-                .write(to: directory.appendingPathComponent("rules.json"), options: .atomic)
-            try encoder.encode(["revision": revision]).write(to: directory.appendingPathComponent("revision.json"), options: .atomic)
+            let outcome = try FilterSnapshotPublish.writeIfNeeded(rules: rules, siteExceptions: siteExceptions, in: directory,
+                                                                  sha256: { Array(SHA256.hash(data: $0)) })
             expectBlockNetworkRules(!rules.isEmpty)
-            return revision
+            return outcome.revision
         }
     }
 
@@ -252,7 +247,9 @@ enum ChromiumFilterLists {
                   UUID(uuidString: revision) != nil else { return }
             last = contents
             awaiting = revision
-            send(contents)
+            if let message = try? JSONEncoder().encode(["revision": revision]) {
+                send(message)
+            }
             sendSnapshot(revision)
             updatePendingTimer()
         }
@@ -283,10 +280,12 @@ enum ChromiumFilterLists {
             guard (1...4096).contains(size), let payload = read(size) else { break }
             guard let reply = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any] else { continue }
             if let revision = reply["applied"] as? String, UUID(uuidString: revision) != nil {
+                let mode = (reply["dynamicReused"] as? Bool == true) ? "reused" : "updated"
                 queue.sync {
                     guard awaiting == revision else { return }
                     awaiting = nil
                     updatePendingTimer()
+                    try? Data(mode.utf8).write(to: dir.appendingPathComponent("applied-mode"), options: .atomic)
                     try? Data(revision.utf8).write(to: dir.appendingPathComponent("applied"), options: .atomic)
                 }
             } else if let revision = reply["failed"] as? String, UUID(uuidString: revision) != nil {

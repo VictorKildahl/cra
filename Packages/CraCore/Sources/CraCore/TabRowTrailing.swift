@@ -42,6 +42,17 @@ public enum TabRowTrailing {
         public var textWidth: CGFloat
     }
 
+    /// The controls a tab's row shows at rest, leading to trailing, each in the close button's slot: the agent face, a
+    /// peek badge and the unread dot. The close button and "Share this tab instead" come with the pointer, so a row at
+    /// rest shows neither. Give each control's own width, nil for one the row does not show.
+    ///
+    /// Responsive tab titles ask the model for about this width, never the hovered one: on hover the close button
+    /// takes the slot the dot or the face sits in, so the name's box is the same either way.
+    public static func restingControls(agentFace: CGFloat?, peekBadge: CGFloat?, unreadDot: CGFloat?,
+                                       slot: CGFloat) -> [Control] {
+        [agentFace, peekBadge, unreadDot].compactMap { $0 }.map { Control(width: $0, slot: slot) }
+    }
+
     /// `controls` leading to trailing; `textX` is where the name starts, in the row's coordinates.
     public static func layout(rowWidth: CGFloat, textX: CGFloat, controls: [Control]) -> Layout {
         var right = rowWidth - endInset

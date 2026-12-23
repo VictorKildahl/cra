@@ -8,13 +8,13 @@ public enum ArcSpaceIcon {
     public static let fallback = "🗂️"
 
     /// Arc's Icon tab in its order (7 rows of 8), each beside the SF Symbol Cra's Icon tab shows in
-    /// the same slot. Arc's planet, pizza and skull have no SF Symbol and get the nearest one.
+    /// the same slot. Arc's planet, pizza, skull and shapes have no SF Symbol and get the nearest one.
     public static let picker: [(arc: String, symbol: String)] = [
         ("star", "star.fill"), ("bookmark", "bookmark.fill"), ("heart", "heart.fill"), ("flag", "flag.fill"),
         ("flash", "bolt.fill"), ("triangle", "triangle.fill"), ("medical", "asterisk"), ("notifications", "bell.fill"),
         ("bulb", "lightbulb.fill"), ("shapes", "triangle.circle.fill"), ("grid", "square.grid.2x2.fill"),
         ("apps", "circle.grid.3x3.fill"), ("layers", "square.stack.3d.up.fill"), ("server", "cylinder.split.1x2.fill"),
-        ("albums", "archivebox.fill"), ("copy", "square.on.square.fill"),
+        ("albums", "rectangle.stack.fill"), ("copy", "square.on.square.fill"),
         ("folder", "folder.fill"), ("fileTrayFull", "tray.full.fill"), ("calendar", "calendar"), ("mail", "envelope.fill"),
         ("checkbox", "checkmark.square.fill"), ("document", "doc.fill"), ("book", "book.fill"),
         ("chatBubbleEllipses", "ellipsis.bubble.fill"),
@@ -30,11 +30,12 @@ public enum ArcSpaceIcon {
         ("skull", "theatermasks.fill"), ("receipt", "scroll.fill"), ("thumbsUp", "hand.thumbsup.fill"), ("train", "tram.fill"),
     ]
 
-    /// Arc's planet, pizza and skull have no SF Symbol. A space keeps the stand-in's name from `picker`, which older Cra
+    /// Arc's planet, pizza, skull and shapes (a triangle over a circle) have no SF Symbol. A space keeps the stand-in's name from `picker`, which older Cra
     /// and the iPhone draw, and the Mac draws Arc's own Ionicons glyph for it, as Arc does (giladgd, #944). Keyed by the
     /// stand-in, valued by Arc's icon name.
     public static let ioniconStandIns: [String: String] = [
         "globe.americas.fill": "planet", "birthday.cake.fill": "pizza", "theatermasks.fill": "skull",
+        "triangle.circle.fill": "shapes",
     ]
 
     /// Arc's icon name for a stored space symbol the Mac draws from Ionicons, nil for an SF Symbol.

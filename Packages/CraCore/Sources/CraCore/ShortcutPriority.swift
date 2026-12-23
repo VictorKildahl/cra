@@ -16,18 +16,18 @@ public enum ShortcutPriority: String, CaseIterable, Codable, Hashable, Sendable 
     /// The pop-up's item: Arc's names, with Cra for Arc.
     public var title: String {
         switch self {
-        case .preferCra: "Prefer Cra"
-        case .useBoth: "Use Both"
-        case .preferWebsites: "Prefer Websites"
+        case .preferCra: L10n.tr("Prefer Cra")
+        case .useBoth: L10n.tr("Use Both")
+        case .preferWebsites: L10n.tr("Prefer Websites")
         }
     }
 
     /// The line under the pop-up: Arc's wording, with Cra for Arc.
     public var subtitle: String {
         switch self {
-        case .preferCra: "When shortcuts conflict, Cra wins."
-        case .useBoth: "Press this shortcut once to use the website’s shortcut. Press it twice to use Cra’s shortcut."
-        case .preferWebsites: "When shortcuts conflict, the website wins."
+        case .preferCra: L10n.tr("When shortcuts conflict, Cra wins.")
+        case .useBoth: L10n.tr("Press this shortcut once to use the website’s shortcut. Press it twice to use Cra’s shortcut.")
+        case .preferWebsites: L10n.tr("When shortcuts conflict, the website wins.")
         }
     }
 
@@ -42,12 +42,35 @@ public enum ShortcutPriority: String, CaseIterable, Codable, Hashable, Sendable 
         }
     }
 
-    /// Each action's priority until the user picks one: what Cra did before the choice existed.
-    /// The actions Cra took before the page (Chrome calls them reserved) prefer Cra, the rest prefer
-    /// websites, as in Chrome.
-    public static func defaultPriority(for action: String) -> ShortcutPriority {
-        preferCraByDefault.contains(action) ? .preferCra : .preferWebsites
+    /// Does Cra take a press of `action` typed in DevTools before they see it? Only the shortcut that closes them, also
+    /// with Use Both: DevTools are no website whose shortcut comes first, and ⇧⌘D is their "Restore last dock
+    /// position", so the first press moved them and only the second closed them (#2414). The rest of a Use Both
+    /// shortcut's presses go to DevTools first, as to a page.
+    public func takesBeforeDevTools(_ action: String) -> Bool {
+        self != .preferWebsites && action == "devTools"
     }
+
+    /// Each action's priority until the user picks one: Arc's for the actions Arc has (`arcDefaults`, #2135).
+    /// Cra's own do what Cra did before the choice existed: the ones it took before the page (Chrome calls
+    /// them reserved) prefer Cra, the rest prefer websites, as in Chrome.
+    public static func defaultPriority(for action: String) -> ShortcutPriority {
+        if PinnedTabShortcut.tabID(for: action) != nil { return .preferCra }
+        return arcDefaults[action] ?? (preferCraByDefault.contains(action) ? .preferCra : .preferWebsites)
+    }
+
+    /// Where Arc 1.178's Settings ▸ Shortcuts has each shortcut that differs from Cra's rule above, read row
+    /// by row in Arc on 19 Dec 2026 (GitHub #2135, giladgd). The rest of Arc's match the rule already.
+    /// Go Back and Forward stay Prefer Websites: Cra gives an action one priority, and Arc's alternates
+    /// (⌘← and ⌘→, which move the caret in a text field) prefer websites; ⌘[ and ⌘] prefer Arc there.
+    public static let arcDefaults: [String: ShortcutPriority] = {
+        var d: [String: ShortcutPriority] = [:]
+        for a in ["toggleSidebar", "toggleToolbar", "addSplitView", "closeSplitPane", "devTools", "inspectElement",
+                  "pinTab", "print", "viewSource", "joinNextMeeting", "toggleDeveloperMode", "revealTab"] { d[a] = .useBoth }
+        d["copyURLQuote"] = .preferCra
+        for a in ["nextSpace", "previousSpace", "settings", "newBlankWindow", "jsConsole", "openLibrary", "clearToday",
+                  "viewArchive"] + (1...9).flatMap({ ["item\($0)", "space\($0)"] }) { d[a] = .preferWebsites }
+        return d
+    }()
 
     /// The shortcuts Cra took before the page saw them before #374 (AppDelegate.reservedActions).
     /// Copy URL is among them like Arc's: Google Docs takes ⇧⌘C for its word count (GitHub #194).

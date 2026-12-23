@@ -1,4 +1,5 @@
 import CraCore
+import Foundation
 import Testing
 
 struct QuickActionsTests {
@@ -34,5 +35,68 @@ struct QuickActionsTests {
                     "https://user@example.com", "file:///tmp", "javascript:alert(1)", "cra://settings", "data:text/plain,hi"] {
             #expect(QuickActions(["doc": url]).destinations.isEmpty)
         }
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2181"))
+    func dynamicAliasesReceiveOnlyTheirArgumentsAndThePageURL() throws {
+        var actions = QuickActions(["work": "https://example.com/team"])
+        #expect(actions.save(alias: " GH ", action: .javaScript("return currentURL;")) == nil)
+        let query = " \tGH  issue\n123  "
+        let invocation = try #require(actions.invocation(for: query, currentURL: "https://github.com/team/app/pulls"))
+        #expect(invocation.alias == "gh")
+        #expect(invocation.args == ["issue", "123"])
+        #expect(invocation.currentURL == "https://github.com/team/app/pulls")
+        #expect(actions.invocation(for: "gh", currentURL: "")?.currentURL == nil)
+        #expect(actions.invocation(for: "gh", currentURL: nil)?.args == [])
+        for query in ["g", "github", "other gh", "work", "work notes", " \n\t "] {
+            #expect(actions.invocation(for: query, currentURL: nil) == nil)
+        }
+        #expect(actions.url(for: "gh") == nil)
+        #expect(actions.url(for: "work") == "https://example.com/team")
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2181"))
+    func aliasesAreUniqueAcrossBothDestinationTypes() {
+        var actions = QuickActions(["work": "https://example.com/team"])
+        #expect(actions.save(alias: "work", action: .javaScript("return currentURL;")) != nil)
+        #expect(actions.save(alias: "gh", action: .javaScript("return currentURL;")) == nil)
+        #expect(actions.save(alias: "gh", url: "https://github.com") != nil)
+        #expect(actions.save(alias: "work", action: .javaScript("return currentURL;"), replacing: "work") == nil)
+        #expect(actions.url(for: "work") == nil)
+        #expect(actions.invocation(for: "work", currentURL: nil) != nil)
+        #expect(actions.save(alias: "repo", url: "https://github.com", replacing: "work") == nil)
+        #expect(actions.invocation(for: "work", currentURL: nil) == nil)
+        #expect(actions.url(for: "repo") == "https://github.com")
+        #expect(actions.save(alias: "gh", action: .javaScript("  "), replacing: "gh") != nil)
+        #expect(actions.entries["gh"] == .javaScript("return currentURL;"))
+        actions.remove("gh")
+        #expect(actions.invocation(for: "gh 123", currentURL: nil) == nil)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2181"))
+    func legacyAliasesKeepTheirStringFormatWhenSaved() throws {
+        let legacy = ["doc": "https://docs.new", "team": "https://example.com/team"]
+        let actions = QuickActions(try JSONDecoder().decode([String: String].self, from: JSONEncoder().encode(legacy)))
+        #expect(actions.destinations == legacy)
+        #expect(try JSONDecoder().decode([String: String].self, from: JSONEncoder().encode(actions.destinations)) == legacy)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2181"))
+    func separateFilesShareOneAliasNamespace() throws {
+        let urls = ["doc": "https://docs.new", "work": "https://example.com/team"]
+        let scripts = ["work": "return currentURL;", "gh": "return 'https://github.com';",
+                       "empty": " \n ", "two words": "return null;", "UPPER": "return null;"]
+        let actions = QuickActions(urls, scripts: scripts)
+        #expect(actions.destinations == urls)
+        #expect(actions.scripts == ["gh": scripts["gh"]!])
+        #expect(actions.entries.count == 3)
+        #expect(actions.invocation(for: "work", currentURL: nil) == nil)
+
+        let savedURLs = try JSONEncoder().encode(actions.destinations)
+        let savedScripts = try JSONEncoder().encode(actions.scripts)
+        let older = try JSONDecoder().decode([String: String].self, from: savedURLs)
+        let reloaded = QuickActions(older, scripts: try JSONDecoder().decode([String: String].self, from: savedScripts))
+        #expect(older == urls)
+        #expect(reloaded == actions)
     }
 }

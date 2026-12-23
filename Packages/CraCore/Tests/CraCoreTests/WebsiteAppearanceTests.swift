@@ -33,7 +33,7 @@ struct WebsiteAppearanceTests {
 
     /// Arc's Switch to Light Mode / Dark Mode turn Arc itself, not only its pages; Automatic hands
     /// the browser back to the Mac (#362).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/362"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/362"))
     func lightAndDarkTurnTheBrowserToo() {
         #expect(WebsiteAppearance.allCases.map(\.forcesDark) == [nil, false, true])
     }
@@ -41,7 +41,7 @@ struct WebsiteAppearanceTests {
     /// Chromium's own Mode (chrome://settings/appearance: Device, Light, Dark) is the same setting:
     /// a choice made there comes back as Cra's, so the next launch doesn't put Device back (#630).
     /// Values Chromium may add later change nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/630"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/630"))
     func chromiumsModeComesBack() {
         for appearance in WebsiteAppearance.allCases {
             #expect(WebsiteAppearance(chromiumMode: appearance.chromiumMode) == appearance)
@@ -54,7 +54,7 @@ struct WebsiteAppearanceTests {
     /// included. While Cra's was set to Light or Dark it decided every space's sidebar (#700), so a press that left it
     /// alone changed the editor's card and nothing else: the reporter's sidebar stayed light under the moon. Now every
     /// press sets it, from Automatic too, as in Arc (Victor, 4 Dec 2026), and Auto hands it back to the Mac.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1144"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1144"))
     func theEditorsSunAndMoonMoveAForcedAppearance() {
         #expect(WebsiteAppearance.light.pressedInThemeEditor("dark") == .dark)
         #expect(WebsiteAppearance.dark.pressedInThemeEditor("light") == .light)

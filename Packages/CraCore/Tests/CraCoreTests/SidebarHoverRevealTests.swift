@@ -3,7 +3,7 @@ import Testing
 
 /// Arc's two-step hover reveal on the URL field and the line above Today (#1748).
 @Suite struct SidebarHoverRevealTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1748"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1748"))
     func coverGoesOnAtOnceAndButtonsFadeInOverIt() {
         var r = SidebarHoverReveal()
         #expect(!r.covered && !r.buttonsOpaque)
@@ -12,7 +12,7 @@ import Testing
         #expect(r.covered && r.buttonsOpaque)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1748"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1748"))
     func coverStaysOnUntilTheButtonsHaveFadedOut() {
         var r = SidebarHoverReveal(shown: true)
         r.show(false)
@@ -23,7 +23,7 @@ import Testing
         #expect(r.phase == .hidden && !r.covered)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1748"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1748"))
     func comingBackWhileTheyLeaveKeepsTheCover() {
         var r = SidebarHoverReveal(shown: true)
         r.show(false)
@@ -33,7 +33,7 @@ import Testing
         #expect(r.phase == .shown && r.covered && r.buttonsOpaque)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1748"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1748"))
     func hidingWhenNothingIsOutChangesNothing() {
         var r = SidebarHoverReveal()
         r.show(false)
@@ -41,7 +41,7 @@ import Testing
         #expect(r.phase == .hidden)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1748"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1748"))
     func bothPlacesFadeTogether() {
         // One duration for the URL field's buttons and the line's words, so they come and go as one (Arc 1.177:
         // about 0.14 s and 0.11 s, within a frame of each other at the reporter's capture rate).

@@ -446,7 +446,7 @@ try:
     quit_browser()
     launch(True)
     client = Client()
-    check("38 tools advertised (history off)", len(client.call("tools/list")["result"]["tools"]) == 38)
+    check("40 tools advertised (history off)", len(client.call("tools/list")["result"]["tools"]) == 40)
     check("socket mode 0600", socket_path.stat().st_mode & 0o777 == 0o600)
     command("cra://open?url=" + quote(url + "/regression", safe=""))
     tab = eventually(lambda: next((t["id"] for t in tabs(client) if t["url"] == url + "/regression"), None))
@@ -590,7 +590,7 @@ try:
         timeout = client.tool("page_wait", {"tabId": tab, condition: requested, "timeoutMs": 0})["result"]
         expected_unmet = "url" if condition == "urlPrefix" else condition
         check("wait identifies unmet " + condition, timeout["isError"] and
-              timeout.get("structuredContent") == {"wait": {"unmet": expected_unmet}} and requested not in json.dumps(timeout), timeout)
+              timeout.get("structuredContent") == {"wait": {"unmet": expected_unmet}, "error": {"code": "timed_out"}} and requested not in json.dumps(timeout), timeout)
     value(client.tool("page_wait", {"tabId": tab, "urlPrefix": url + "/"}))
     check("wait matches urlPrefix", True)
     timeout = client.tool("page_wait", {"tabId": tab, "text": "Ready to continue", "selector": "#delayed-status",
@@ -631,7 +631,10 @@ try:
           client.tool("page_screenshot", {"tabId": tab, "fullPage": True, "export": True}).get("error", {}).get("code") == -32602
           and not any((profile / "mcp-exports").glob("*.png")) and not any((profile / "mcp-exports").glob("*.jpg")))
     # Coordinate contract: fullPage and element screenshots must never alter viewport x/y scale.
-    value(evaluate(client, tab, "window.scrollTo(0, 0); document.querySelector('#name').value = 'coord-preserved'; true"))
+    # #go is centred in view rather than read at the page's top: in CI's 686×614 window it sits below the fold, where an
+    # x/y click is refused as outside the viewport.
+    centre_go = "document.querySelector('#go').scrollIntoView({block: 'center', inline: 'center'});"
+    value(evaluate(client, tab, centre_go + " document.querySelector('#name').value = 'coord-preserved'; true"))
     vp_shot = client.tool("page_screenshot", {"tabId": tab})["result"]
     vp_meta = json.loads(vp_shot["content"][1]["text"])
     go_rect = value(evaluate(client, tab, "(() => { const r = document.querySelector('#go').getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2, vw: document.documentElement.clientWidth, vh: document.documentElement.clientHeight}; })()"))["result"]["value"]
@@ -643,7 +646,7 @@ try:
     elem_inline = client.tool("page_screenshot", {"tabId": tab, "selector": "#go"})["result"]
     elem_inline_meta = json.loads(elem_inline["content"][1]["text"])
     check("inline element screenshot warns not for x/y input", not elem_inline["isError"] and "Not for x/y input" in elem_inline_meta["coordinates"])
-    value(evaluate(client, tab, "window.scrollTo(0, 0); true"))
+    value(evaluate(client, tab, centre_go + " true"))
     value(client.tool("page_click", {"tabId": tab, "x": click_x, "y": click_y}))
     check("viewport x/y click still hits after fullPage and element screenshots", value(evaluate(client, tab, "document.querySelector('#out').textContent"))["result"]["value"] == "coord-preserved")
     # On-screen shown tab fullPage, beyond-viewport selector, nativeResolution, and repeated 1/sec captures (#1834).

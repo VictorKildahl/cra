@@ -1,0 +1,49 @@
+diff --git a/content/public/browser/navigation_controller.h b/content/public/browser/navigation_controller.h
+--- a/content/public/browser/navigation_controller.h
++++ b/content/public/browser/navigation_controller.h
+@@ -762,6 +762,11 @@
+   virtual void CopyStateFrom(NavigationController* source,
+                              bool needs_reload) = 0;
+ 
++  // Cra: gives this controller, whose tab should be new, its own copy of
++  // `source`'s session storage and nothing else of it: a Peek for a link that
++  // would have loaded in `source`'s tab (GitHub #2322).
++  virtual void CraCopySessionStorageFrom(NavigationController* source) = 0;
++
+   // Returns whether it is safe to call PruneAllButLastCommitted. There must be
+   // a last committed entry, and if there is a pending entry, it must be new and
+   // not an existing entry.
+diff --git a/content/browser/renderer_host/navigation_controller_impl.h b/content/browser/renderer_host/navigation_controller_impl.h
+--- a/content/browser/renderer_host/navigation_controller_impl.h
++++ b/content/browser/renderer_host/navigation_controller_impl.h
+@@ -159,6 +159,7 @@
+   void Reload(ReloadType reload_type, bool check_for_repost) override;
+   void NotifyEntryChanged(NavigationEntry* entry) override;
+   void CopyStateFrom(NavigationController* source, bool needs_reload) override;
++  void CraCopySessionStorageFrom(NavigationController* source) override;
+   bool CanPruneAllButLastCommitted() override;
+   void PruneAllButLastCommitted() override;
+   void DeleteNavigationEntries(
+diff --git a/content/browser/renderer_host/navigation_controller_impl.cc b/content/browser/renderer_host/navigation_controller_impl.cc
+--- a/content/browser/renderer_host/navigation_controller_impl.cc
++++ b/content/browser/renderer_host/navigation_controller_impl.cc
+@@ -3111,6 +3111,19 @@
+   FinishRestore(source->last_committed_entry_index_, RestoreType::kRestored);
+ }
+ 
++void NavigationControllerImpl::CraCopySessionStorageFrom(
++    NavigationController* temp) {
++  DCHECK_EQ(1, GetEntryCount());
++  DCHECK(GetLastCommittedEntry()->IsInitialEntry());
++  DCHECK(!GetPendingEntry());
++  for (auto& it : static_cast<NavigationControllerImpl*>(temp)
++                      ->session_storage_namespace_map_) {
++    session_storage_namespace_map_[it.first] =
++        static_cast<SessionStorageNamespaceHandleImpl*>(it.second.get())
++            ->Clone();
++  }
++}
++
+ bool NavigationControllerImpl::CanPruneAllButLastCommitted() {
+   // If there is no last committed entry, we cannot prune.
+   if (last_committed_entry_index_ == -1) {

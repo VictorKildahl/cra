@@ -11,7 +11,7 @@ struct TabRowTrailingTests {
     /// On hover, the name runs to 15 pt before the close button (13 pt from the label's widened box),
     /// as in Arc; it stopped 26 pt short, about two characters before Arc's (#243). The button stays
     /// 6 pt from the row's end.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/243"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/243"))
     func hoveredNameRunsToTheCloseButton() {
         let l = TabRowTrailing.layout(rowWidth: Self.width, textX: Self.textX, controls: [Self.close])
         #expect(l.controlX == [Self.width - 6 - 24])
@@ -20,7 +20,7 @@ struct TabRowTrailingTests {
 
     /// At rest, with nothing at the row's end, the name keeps its 21 pt tail (#243: Arc's rows match
     /// there).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/243"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/243"))
     func restingTailIsUnchanged() {
         let l = TabRowTrailing.layout(rowWidth: Self.width, textX: Self.textX, controls: [])
         #expect(Self.textX + l.textWidth == Self.width - 21)
@@ -51,6 +51,29 @@ struct TabRowTrailingTests {
             #expect(l.controlX[i] - (l.controlX[i - 1] + controls[i - 1].width) >= 11)
         }
         #expect(Self.textX + l.textWidth == l.controlX[0] - 15)
+    }
+
+    /// A row at rest still shows the unread dot, a peek badge and the agent face, each in the close
+    /// button's slot, and the close button only on hover. Responsive tab titles take the width of
+    /// that resting set: asked with no control at all, the model got a box 15 pt wider than the row
+    /// of an unread tab has, and its answer came back cut.
+    @Test func restingControlsLeaveTheNameLessThanAnEmptyRow() {
+        let empty = TabRowTrailing.layout(rowWidth: Self.width, textX: Self.textX,
+                                          controls: TabRowTrailing.restingControls(agentFace: nil, peekBadge: nil,
+                                                                                   unreadDot: nil, slot: 24))
+        #expect(Self.textX + empty.textWidth == Self.width - TabRowTrailing.restingTail)
+
+        let unread = TabRowTrailing.restingControls(agentFace: nil, peekBadge: nil, unreadDot: 6, slot: 24)
+        #expect(unread == [TabRowTrailing.Control(width: 6, slot: 24)])
+        let dot = TabRowTrailing.layout(rowWidth: Self.width, textX: Self.textX, controls: unread)
+        #expect(dot.textWidth == empty.textWidth - 15)
+
+        // An agent's tab with a Peek open and an unread page: three slots, the face first, as the row shows them.
+        let three = TabRowTrailing.restingControls(agentFace: 20, peekBadge: 16, unreadDot: 6, slot: 24)
+        #expect(three.map(\.width) == [20, 16, 6])
+        #expect(three.allSatisfy { $0.slot == 24 && $0.gapAfter == TabRowTrailing.controlGap })
+        let all = TabRowTrailing.layout(rowWidth: Self.width, textX: Self.textX, controls: three)
+        #expect(all.textWidth < dot.textWidth)
     }
 
     /// A row too narrow for its name gives it no width rather than a negative one.

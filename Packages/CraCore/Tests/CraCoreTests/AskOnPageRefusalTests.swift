@@ -9,7 +9,7 @@ struct AskOnPageRefusalTests {
     /// quoted answer ("May contain sensitive content") and the card said "Sorry, I encountered an error".
     /// The same question in plain text it answers ("Abdul El-Sayed"). A quoted or listed answer the model
     /// refuses is asked once more in plain text: the same page and question, plain instructions, no quotes.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/584"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/584"))
     func aRefusedAnswerIsAskedAgainInPlainText() async throws {
         #expect(AskOnPage.Form.quoted.afterRefusal == .plain)
         #expect(AskOnPage.Form.summary.afterRefusal == .plain)

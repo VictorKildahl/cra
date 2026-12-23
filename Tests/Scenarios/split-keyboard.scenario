@@ -10,6 +10,9 @@ wait 1
 cra://action/addRightSplit
 cra://navigate?url=${PAGE}?n=two
 expect-log GET /page.html\?n=two
+# The new pane's ⌘T bar, still open after the page is loaded into the pane, is closed, as a person would before moving
+# between panes: drawn in the browser window (#1927) it has the keys there, as its window had.
+cra://dismiss
 wait 1
 cra://debug?paneFrames=right
 expect-log pane frames right: horizontal 0,0,(\d+)x(\d+) \| \d+,0,\1x\2 columns=- rows=-$
@@ -18,6 +21,7 @@ expect-log pane frames right: horizontal 0,0,(\d+)x(\d+) \| \d+,0,\1x\2 columns=
 cra://action/addBottomSplit
 cra://navigate?url=${PAGE}?n=three
 expect-log GET /page.html\?n=three
+cra://dismiss
 wait 1
 cra://debug?paneFrames=below
 expect-log pane frames below: stacks 0,0,\d+x\d+ \| (\d+),0,(\d+)x\d+ \| \1,\d+,\2x\d+ columns=- rows=-$
@@ -47,6 +51,7 @@ wait 1
 cra://key?chars=up&shift=1&cmd=1
 cra://navigate?url=${PAGE}?n=four
 expect-log GET /page.html\?n=four
+cra://dismiss
 wait 1
 cra://debug?paneFrames=between
 expect-log pane frames between: stacks 0,0,\d+x(\d+) \| \d+,0,\d+x\1 \| (\d+),0,(\d+)x\d+ \| \2,\d+,\3x\d+ columns=- rows=-$

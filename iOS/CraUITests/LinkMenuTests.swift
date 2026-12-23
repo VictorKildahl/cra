@@ -24,7 +24,7 @@ final class LinkMenuTests: BrowserTestCase {
         let link = app.webViews.links["Read later"]
         XCTAssertTrue(link.waitForExistence(timeout: 10))
         link.press(forDuration: 1.5)
-        let share = app.buttons["Share..."]
+        let share = app.buttons["Share Link"]
         XCTAssertTrue(share.waitForExistence(timeout: 5))
         share.tap()
         if UIDevice.current.userInterfaceIdiom == .pad {
@@ -38,6 +38,42 @@ final class LinkMenuTests: BrowserTestCase {
         closeShareSheet(openedFrom: link)
         app.buttons["bar-menu"].tap()
         XCTAssertTrue(app.buttons["menu-tile-share"].waitForExistence(timeout: 5))
+    }
+
+    // promise: #2269
+    /// Arc Search's link menu, not WebKit's: the link's short address on top, then Open Link, Open in New Tab,
+    /// Open in Background Tab, Open in Incognito, Copy Link and Share Link, by the link and on screen.
+    func testALinksMenuIsArcSearchs() {
+        let page = "data:text/html,<meta name=viewport content=width=device-width><title>First</title>"
+            + "<h1 style=font-family:-apple-system;padding:24px>First</h1>"
+            + "<a href=https://www.example.com/help/links style=font-size:48px;padding:24px>Read later</a>"
+        launch(["-CraOpenURL", page, "-CraSearch", "NO"])
+        waitForPage("First")
+        let link = app.webViews.links["Read later"]
+        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        link.press(forDuration: 1.5)
+        let address = app.staticTexts["link-menu-address"]
+        XCTAssertTrue(address.waitForExistence(timeout: 5), "the menu is headed by the link's address")
+        XCTAssertEqual(address.label, "example.com/help/links")
+        let ids = ["open", "openInNewTab", "openInBackgroundTab", "openInIncognito", "copyLink", "share"]
+        let rows = ids.map { app.buttons["link-menu-\($0)"] }
+        XCTAssertEqual(rows.map(\.label), ["Open Link", "Open in New Tab", "Open in Background Tab", "Open in Incognito", "Copy Link", "Share Link"])
+        let frames = rows.map(\.frame)
+        XCTAssertTrue(zip(frames, frames.dropFirst()).allSatisfy { $0.maxY <= $1.minY + 1 }, "in that order, down: \(frames)")
+        XCTAssertLessThan(address.frame.maxY, frames[0].minY + 1)
+        let screen = app.windows.firstMatch.frame
+        XCTAssertTrue(frames.allSatisfy { screen.contains($0) }, "on screen: \(frames) in \(screen)")
+        keep("arc-link-menu")
+        // A touch off the menu puts it away and leaves the page.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertTrue(address.waitForNonExistence(timeout: 2), "a touch off the menu puts it away")
+        XCTAssertTrue(app.webViews.staticTexts["First"].exists)
+        // A picked row puts the menu away.
+        link.press(forDuration: 1.5)
+        let copy = app.buttons["link-menu-copyLink"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        copy.tap()
+        XCTAssertTrue(copy.waitForNonExistence(timeout: 2), "a pick puts the menu away")
     }
 
     // promise: #713
@@ -94,7 +130,7 @@ final class LinkMenuTests: BrowserTestCase {
         XCTAssertTrue(app.buttons["Open in Incognito"].exists)
         keep("link-menu")
         background.tap()
-        XCTAssertFalse(background.waitForExistence(timeout: 2))
+        XCTAssertTrue(background.waitForNonExistence(timeout: 2), "the pick puts the menu away")
         XCTAssertTrue(app.webViews.staticTexts["First"].exists, "the page stays on screen")
         sleep(2)
         app.buttons["bar-tabs"].tap()
@@ -164,7 +200,7 @@ final class LinkMenuTests: BrowserTestCase {
         let background = app.buttons["Open in Background Tab"]
         XCTAssertTrue(background.waitForExistence(timeout: 5))
         background.tap()
-        XCTAssertFalse(background.waitForExistence(timeout: 2))
+        XCTAssertTrue(background.waitForNonExistence(timeout: 2), "the pick puts the menu away")
         XCTAssertTrue(app.webViews.links["Secret"].exists, "the private page stays on screen")
         sleep(2)
         app.buttons["bar-tabs"].tap()
