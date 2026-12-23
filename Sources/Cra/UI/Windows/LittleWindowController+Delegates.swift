@@ -322,7 +322,7 @@ extension LittleWindowController {
 
     func browser(_ browser: CraBrowser, didChangeTitle title: String) {
         state.title = title
-        window?.title = title.isEmpty ? "Little Window" : title
+        window?.title = title.isEmpty ? L10n.tr("Little Window") : title
     }
 
     func browser(_ browser: CraBrowser, didChangeSoundPlaying playing: Bool) {

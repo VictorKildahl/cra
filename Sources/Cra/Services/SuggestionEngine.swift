@@ -1274,7 +1274,7 @@ final class SuggestionEngine {
             let sid = store.spaceID(ofItem: id)
             let spaceName = sid.flatMap { store.space($0)?.title } ?? ""
             s.spaceID = sid
-            s.subtitle = [spaceName, store.isPinned(id) ? "Pinned" : "", Self.humanURL(s.url ?? "")].filter { !$0.isEmpty }.joined(separator: " · ")
+            s.subtitle = [spaceName, store.isPinned(id) ? L10n.tr("Pinned") : "", Self.humanURL(s.url ?? "")].filter { !$0.isEmpty }.joined(separator: " · ")
         case .archived(let id) where s.id.hasPrefix("arch:"):
             guard let entry = store.archive.first(where: { $0.id == id }) else { break }
             let spaceName = entry.sourceSpaceID.flatMap { store.space($0)?.title } ?? ""

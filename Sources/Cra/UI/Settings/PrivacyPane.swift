@@ -74,7 +74,7 @@ struct PrivacyPane: View {
                 if SettingsGate.blockLists.isOpen(SettingsGate.State(settings: store.settings)) {
                     SettingsCardDivider()
                     SettingsPlainRow("Block lists",
-                                       detail: "Pick lists one by one, add a list by its address or write your own filters."
+                                       detail: L10n.tr("Pick lists one by one, add a list by its address or write your own filters.")
                                            + (BlockLists.shared.inUse.map { " " + BlockListCount.inUse(rules: $0.rules, lists: $0.lists) } ?? ""),
                                        trailing: { Button(L10n.tr("Advanced…")) { blockLists.isShown = true } })
                 }

@@ -3480,7 +3480,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "cast": if main.currentBrowser?.runChromeCommand("IDC_ROUTE_MEDIA") != true { main.showToast(L10n.tr("Nothing to Cast")) }
         case "taskManager": openTaskManager()
         case "showArchive": main.showLibrary(.archive)
-        case "clearArchive": store.clearArchive()
+        case "clearArchive": SidebarMenus.confirmClearArchive(store)
         case "stayOnTop": main.toggleStayOnTop()
         case "allowAppleEventsJavaScript": store.settings.allowAppleEventsJavaScript.toggle()
         case "appearanceAutomatic": store.settings.websiteAppearance = .automatic

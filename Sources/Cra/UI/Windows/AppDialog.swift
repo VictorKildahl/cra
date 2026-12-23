@@ -101,6 +101,8 @@ extension AppDialog {
         case extensionInstall(NSImage?)
         /// Arc's save-password sheet (#1513): a white key on a 62 pt tile.
         case passwordKey
+        /// Arc's Clear Archive sheet (#2320): a white archive box on the same tile.
+        case archive
     }
 
     /// Lines in a box under the title, in Dia's style: the install sheet's "It can:" (#998).
@@ -110,6 +112,13 @@ extension AppDialog {
     }
 
     var inset: CGFloat { older ? 48.5 : 38.5 }
+
+    /// Arc's question before Clear Archive, word for word (giladgd's capture in #2320): nothing brings a cleared archive back.
+    static func archiveClearing() -> AppDialog {
+        AppDialog(title: L10n.tr("Are you sure you’d like to Clear Archive?"),
+                  message: L10n.tr("This action is permanent."),
+                  actions: [DialogAction(L10n.tr("Clear Archive"), role: .destructive), .cancel], icon: .archive)
+    }
 
     static func easelDeletion() -> AppDialog {
         AppDialog(title: L10n.tr("Are you sure you want to delete this Easel?"),
@@ -311,7 +320,10 @@ private struct AppDialogView: View {
                 ExtensionInstallIcons(extensionIcon: image)
                     .accessibilityHidden(true)
             } else if dialog.icon == .passwordKey {
-                PasswordKeyTile()
+                DialogIconTile(symbol: "key.fill", height: 38.2)
+                    .accessibilityHidden(true)
+            } else if dialog.icon == .archive {
+                DialogIconTile(symbol: "archivebox", height: 30)
                     .accessibilityHidden(true)
             } else if dialog.icon != .none {
                 ZStack {
@@ -368,7 +380,7 @@ private struct AppDialogView: View {
         case .envelope: return 23.5
         // Arc 1.176.0's install sheet (2x capture, 30 Nov 2026): the title's caps 120 pt down, 20 pt under the icons' art.
         case .extensionInstall: return 16.5
-        case .passwordKey: return 17.5
+        case .passwordKey, .archive: return 17.5
         case .application: return 18
         case .mark: return 17.5
         }
@@ -393,17 +405,21 @@ private struct AppDialogView: View {
 
 /// The tile on Arc's save-password sheet (#1513), to the reporter's 2x capture of Arc (issue 1513, 11 Dec 2026): 62 pt
 /// square in #2A2E47 on the card's #111525, a white upright key 33 pt tall in its middle (key.fill draws 38.2 pt high for that).
-struct PasswordKeyTile: View {
+/// Its Clear Archive sheet has the same tile with an archive box, 28 × 26 pt (#2320).
+struct DialogIconTile: View {
+    let symbol: String
+    let height: CGFloat
+
     var body: some View {
         RoundedRectangle(cornerRadius: 13, style: .continuous)
             .fill(Color(.sRGB, red: 42 / 255, green: 46 / 255, blue: 71 / 255))
             .frame(width: 62, height: 62)
-            .overlay(key.resizable().renderingMode(.template).scaledToFit().frame(height: 38.2).foregroundStyle(.white))
+            .overlay(glyph.resizable().renderingMode(.template).scaledToFit().frame(height: height).foregroundStyle(.white))
     }
 
     /// Through NSImage: SwiftUI's Image(systemName:) draws nothing in a view cached to a bitmap (the dialog snapshots).
-    private var key: Image {
-        Image(nsImage: NSImage(systemSymbolName: "key.fill", accessibilityDescription: nil) ?? NSImage())
+    private var glyph: Image {
+        Image(nsImage: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
     }
 }
 

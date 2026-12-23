@@ -5,3 +5,4 @@
 zh-Hans
 zh-Hant mac
 tr mac
+ru

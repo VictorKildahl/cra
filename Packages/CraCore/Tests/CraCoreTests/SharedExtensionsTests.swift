@@ -199,4 +199,20 @@ struct SharedExtensionsTests {
         #expect(SharedExtensions.joined(["Work", "Home"]) == "Work and Home")
         #expect(SharedExtensions.joined(["Work", "Home", "School"]) == "Work, Home and School")
     }
+
+    /// Russian said "in the other profiles" for a single one too (PR #2445): one and several have a sentence each.
+    @Test func theQuestionSaysOneProfileOrSeveral() {
+        func title(_ profiles: [String]) -> String { SharedExtensions.useTitle(home: "Work", name: "Bitwarden", profiles: profiles) }
+        #expect(title(["Home"]) == "Use Work’s “Bitwarden” in Home?")
+        #expect(title(["Home", "School"]) == "Use Work’s “Bitwarden” in Home and School?")
+        #expect(title(["Home", "School", "Play"]) == "Use Work’s “Bitwarden” in Home, School and Play?")
+        let russian = L10nCatalog(language: "ru", strings: [
+            "Use %@’s “%@” in %@?": "«%2$@» из «%1$@» и в профиле «%3$@»?",
+            "Use %@’s “%@” in %@ and %@?": "«%2$@» из «%1$@» и в других профилях (%3$@ и %4$@)?",
+        ])
+        L10n.using(russian) {
+            #expect(title(["Home"]) == "«Bitwarden» из «Work» и в профиле «Home»?")
+            #expect(title(["Home", "School"]) == "«Bitwarden» из «Work» и в других профилях (Home и School)?")
+        }
+    }
 }

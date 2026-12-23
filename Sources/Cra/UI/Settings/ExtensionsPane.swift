@@ -200,7 +200,7 @@ struct ExtensionsPane: View {
         return Menu(L10n.tr("Profiles")) {
             ForEach(profiles, id: \.folder) { p in
                 let included = shares.profiles(of: e.extensionID, allProfiles: folders).contains(p.folder)
-                Toggle(p.folder == home ? "\(p.name) (its settings)" : p.name, isOn: Binding(get: { included }, set: { on in
+                Toggle(p.folder == home ? L10n.tr("\(p.name) (its settings)") : p.name, isOn: Binding(get: { included }, set: { on in
                     if on { confirmInclude(e, profile: p) } else { confirmExclude(e, profile: p) }
                 }))
                 .disabled(included && !shares.canExclude(e.extensionID, profile: p.folder, allProfiles: folders))
@@ -232,7 +232,7 @@ struct ExtensionsPane: View {
         }
         let homeName = names[home] ?? home
         let list = replaced.map { names[$0] ?? $0 }
-        AppDialog(title: L10n.tr("Use \(homeName)’s “\(e.name)” in \(SharedExtensions.joined(list))?"),
+        AppDialog(title: SharedExtensions.useTitle(home: homeName, name: e.name, profiles: list),
                   message: list.count == 1
                     ? L10n.tr("\(SharedExtensions.joined(list)) has “\(e.name)” already, with its own settings and sign-in. While it’s shared, it uses \(homeName)’s instead. Websites’ cookies and logins stay each profile’s own.")
                     : L10n.tr("\(SharedExtensions.joined(list)) have “\(e.name)” already, with their own settings and sign-in. While it’s shared, they use \(homeName)’s instead. Websites’ cookies and logins stay each profile’s own."),
@@ -249,7 +249,7 @@ struct ExtensionsPane: View {
             return
         }
         let homeName = names[home] ?? home
-        AppDialog(title: L10n.tr("Use \(homeName)’s “\(e.name)” in \(profile.name)?"),
+        AppDialog(title: SharedExtensions.useTitle(home: homeName, name: e.name, profiles: [profile.name]),
                   message: L10n.tr("\(profile.name) has “\(e.name)” already, with its own settings and sign-in. While it’s shared, it uses \(homeName)’s instead."),
                   actions: [DialogAction(L10n.tr("Share")), .cancel]).present(over: window) { response in
             if response == .alertFirstButtonReturn { extensions.setShared(e, profile: profile.folder, included: true) }

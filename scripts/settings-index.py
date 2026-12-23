@@ -49,8 +49,8 @@ FILES = [
 SHEETS = {"Sources/Cra/UI/Settings/BlockListsSheet.swift": "blockLists"}
 
 LIT = r'"((?:[^"\\\n]|\\.)*)"'
-# A literal may be wrapped for translation (L10n.tr("…"), Discussion #240): the index keeps the English.
-TR = r"(?:L10n\.tr\(\s*)?"
+# A literal may be wrapped for translation (L10n.tr("…") or L10n.key("…"), Discussion #240): the index keeps the English.
+TR = r"(?:L10n\.(?:tr|key)\(\s*)?"
 # Rows that carry a title (and often a detail) and mark themselves for a search (SettingsSearchTarget).
 ROW = re.compile(r"\bSettings(?:SwitchRow|ToggleRow|PlainRow|FeatureRow|SwitchLine|TileRow)\(\s*" + TR + LIT)
 HEADER = re.compile(r"\bSettingsHeader\(\s*" + TR + LIT)

@@ -894,6 +894,7 @@
 "Share “%@” with every profile?" = "与所有配置文件共享“%@”？";
 "Cra installs it from the Chrome Web Store in each of your profiles, and in profiles you make later. Each profile keeps its own settings for it.\n\nChrome’s extension manager then shows it as managed by Cra: choose its profiles or remove it here, in Settings." = "Cra 会从 Chrome 应用商店为每个配置文件安装此扩展，包括以后新建的配置文件。各配置文件保留各自的扩展设置。\n\nChrome 扩展程序管理器会将此扩展显示为由 Cra 管理。你可以在“设置”中选择共享范围或移除扩展。";
 "Use %@’s “%@” in %@?" = "在 %3$@ 中使用 %1$@ 的“%2$@”？";
+"Use %@’s “%@” in %@ and %@?" = "在 %3$@和%4$@ 中使用 %1$@ 的“%2$@”？";
 "%@ has “%@” already, with its own settings and sign-in. While it’s shared, it uses %@’s instead. Websites’ cookies and logins stay each profile’s own." = "%@ 已有“%@”，并有自己的设置和登录状态。共享期间将改用 %@ 的扩展设置和登录状态。各配置文件的网站 Cookie 和登录状态仍彼此独立。";
 "%@ have “%@” already, with their own settings and sign-in. While it’s shared, they use %@’s instead. Websites’ cookies and logins stay each profile’s own." = "%@ 都已有“%@”，并有各自的设置和登录状态。共享期间将改用 %@ 的扩展设置和登录状态。各配置文件的网站 Cookie 和登录状态仍彼此独立。";
 "%@ has “%@” already, with its own settings and sign-in. While it’s shared, it uses %@’s instead." = "%@ 已有“%@”，并有自己的设置和登录状态。共享期间将改用 %@ 的扩展设置和登录状态。";
@@ -2929,3 +2930,38 @@
 "Show launch animation" = "显示启动动画";
 "When" = "触发时机";
 "The top of the sidebar and the toolbar still move the window." = "仍可从侧边栏顶部和工具栏拖移窗口。";
+
+/* Settings menus and messages that stayed in English */
+"12 hours" = "12 小时";
+"24 hours" = "24 小时";
+"7 days" = "7 天";
+"30 days" = "30 天";
+"90 days" = "90 天";
+"180 days" = "180 天";
+"15 minutes" = "15 分钟";
+"30 minutes" = "30 分钟";
+"2 hours" = "2 小时";
+"4 hours" = "4 小时";
+"8 hours" = "8 小时";
+"6 hours (default)" = "6 小时（默认）";
+"Critically low" = "严重不足";
+"Running low" = "不足";
+"%@ seconds" = "%@ 秒";
+"As Is" = "保持原样";
+"UPPERCASE" = "全部大写";
+"lowercase" = "全部小写";
+"Title Case" = "单词首字母大写";
+"Copy selector for this" = "复制此元素的选择器";
+"Copy selector for related" = "复制相关元素的选择器";
+"This .crx is in an older format (version %@) that Chrome no longer installs. Get a current build of the extension." = "此 .crx 使用旧格式（版本 %@），Chrome 已不再支持安装。请获取该扩展的最新版本。";
+"That file isn't a Chrome extension package (.crx)." = "该文件不是 Chrome 扩展程序包 (.crx)。";
+"iCloud couldn't be reached. The next round tries again." = "无法连接 iCloud。下次同步时会重试。";
+"Put %%s where the search words go, as in https://example.com/search?q=%%s" = "在搜索词的位置填入 %%s，例如 https://example.com/search?q=%%s";
+"Type a web address that starts with https:// or http://" = "请输入以 https:// 或 http:// 开头的网址";
+"With two or more spaces" = "有两个或更多空间时";
+"Pinned tabs" = "固定标签页";
+"Today tabs" = "今天的标签页";
+"Favorites, Pinned and Today" = "收藏、固定和今天";
+"Edge to edge" = "无边距";
+"Added" = "已添加";
+"Can’t edit" = "无法编辑";

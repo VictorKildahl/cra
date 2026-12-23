@@ -19,12 +19,12 @@ public enum AutoArchiveThreshold: String, Codable, CaseIterable, Identifiable, S
     }
     public var label: String {
         switch self {
-        case .twelveHours: return "12 hours"
-        case .twentyFourHours: return "24 hours"
-        case .sevenDays: return "7 days"
-        case .thirtyDays: return "30 days"
-        case .ninetyDays: return "90 days"
-        case .oneHundredEightyDays: return "180 days"
+        case .twelveHours: return L10n.tr("12 hours")
+        case .twentyFourHours: return L10n.tr("24 hours")
+        case .sevenDays: return L10n.tr("7 days")
+        case .thirtyDays: return L10n.tr("30 days")
+        case .ninetyDays: return L10n.tr("90 days")
+        case .oneHundredEightyDays: return L10n.tr("180 days")
         }
     }
 

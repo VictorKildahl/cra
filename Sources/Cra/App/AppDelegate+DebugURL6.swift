@@ -489,20 +489,28 @@ extension AppDelegate {
             }
             return true
         }
-        // pageColours=<label>&seconds=<s>[&target=little]: the colours on screen at the centre of the current page,
-        // or of the next Little Window or Peek to open, every frame for that long, as runs: a page opening on a
+        // pageColours=<label>&seconds=<s>[&target=little|next]: the colours on screen at the centre of the current page,
+        // of the next Little Window or Peek to open, or of the next page to be the one in front, every frame for that
+        // long, as runs: a page opening on a
         // dark site shows Arc's canvas until it draws, never Chromium's white (X, 22 Nov). &at=<x>,<y>: that point,
         // in points from the page's top left, instead of its centre (#2332: the dark menu down a light page).
+        // &until=<canvas>,<page>: it ends once the page has gone from the one colour and settled on the other, `seconds`
+        // at the most: a fixed time ended before the page drew on a busy Mac.
         if let label = dict["pageColours"] {
             let seconds = dict["seconds"].flatMap(Double.init) ?? 3
             let at = dict["at"].map { $0.split(separator: ",").compactMap { Double($0) } }
                 .flatMap { $0.count == 2 ? NSPoint(x: $0[0], y: $0[1]) : nil }
             let before = littleWindows.count
             let little = dict["target"] == "little"
-            WindowColourProbe.record(seconds: seconds, at: at, view: { [weak self] in
+            // Asked before the tab opens: asked after, a busy Mac heard it once the page had drawn (page-pre-frame-canvas).
+            var other = dict["target"] == "next" ? main.currentBrowser?.containerView : nil
+            WindowColourProbe.record(seconds: seconds, at: at, until: dict["until"], view: { [weak self] in
                 guard let self else { return nil }
                 if little { return self.littleWindows.count > before ? self.littleWindows.last?.browser?.containerView : nil }
-                return self.main.currentBrowser?.containerView
+                let shown = self.main.currentBrowser?.containerView
+                guard shown != nil, shown !== other else { return nil }
+                other = nil
+                return shown
             }) { CraLog.note("Cra page colours \(label): \($0)") }
             return true
         }
@@ -511,6 +519,16 @@ extension AppDelegate {
         if dict["pageSession"] == "disconnect" {
             main.currentBrowser?.disconnectDevToolsHost { answer in
                 CraLog.note("Cra page session disconnected: Page.enable on the old host → \(answer)")
+            }
+            return true
+        }
+        // dumpHungPage=1: what "Exit page" in Chrome's "Page Unresponsive" does before it ends the page: a crash report of
+        // the page's process, written by Cra itself (crash-hung-page-dump-rosetta). `dumps`: the reports there are.
+        if dict["dumpHungPage"] != nil {
+            main.currentBrowser?.dumpHungPage { found in
+                let files = FileManager.default.enumerator(at: AppPaths.supportDir, includingPropertiesForKeys: nil)
+                let dumps = files?.compactMap { $0 as? URL }.filter { $0.pathExtension == "dmp" }.count ?? 0
+                CraLog.note("Cra hung page dump: process=\(found ? "found" : "none") dumps=\(dumps)")
             }
             return true
         }
@@ -612,9 +630,16 @@ extension AppDelegate {
             return true
         }
         // pluginFetch=<url>: the session fetch a live folder's plug-in makes; logs what the plug-in would see.
+        // json=<body> posts that instead of a GET, as the Documents folder asks Notion (#1918).
         if let url = dict["pluginFetch"] {
-            CraEngineRuntime.fetchPluginURL(url, headers: nil, profilePath: nil) { status, finalURL, _, body in
-                CraLog.note("plugin fetch status=\(status) body=\(body.isEmpty ? "empty" : "\(body.count) chars") url=\(finalURL)")
+            let kind = dict["json"] == nil ? "fetch" : "post"
+            let seen: (Int, String, String, String) -> Void = { status, finalURL, _, body in
+                CraLog.note("plugin \(kind) status=\(status) body=\(body.isEmpty ? "empty" : "\(body.count) chars") url=\(finalURL)")
+            }
+            if let json = dict["json"] {
+                CraEngineRuntime.postPluginURL(url, json: json, headers: nil, profilePath: nil, completion: seen)
+            } else {
+                CraEngineRuntime.fetchPluginURL(url, headers: nil, profilePath: nil, completion: seen)
             }
             return true
         }

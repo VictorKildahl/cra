@@ -23,6 +23,8 @@ enum HitchMonitor {
         guard let path = ProcessInfo.processInfo.environment["CRA_HITCH_LOG"], !path.isEmpty else { return }
         FileManager.default.createFile(atPath: path, contents: nil)
         handle = FileHandle(forWritingAtPath: path)
+        // The wall clock beside this log's own, so scripts/stall-agreement.py can lay the recorder's stalls over these.
+        write(String(format: "clock %.3f", Date().timeIntervalSince1970))
         let thread = Thread {
             let done = DispatchSemaphore(value: 0)
             while true {

@@ -576,7 +576,7 @@ public enum CloudSyncFailure: Equatable, Sendable {
     /// What Settings ▸ Sync ▸ Details… says of it: the line, or a plain sentence for one that has none.
     public var detail: String {
         switch self {
-        case .transient: return "iCloud couldn't be reached. The next round tries again."
+        case .transient: return L10n.tr("iCloud couldn't be reached. The next round tries again.")
         case .onThisMac: return L10n.tr("Cra couldn't read or write its copy of the bundle on this Mac. The next round tries again.")
         default: return line ?? ""
         }
