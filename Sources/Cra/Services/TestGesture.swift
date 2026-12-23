@@ -7,7 +7,15 @@ import AppKit
 enum TestGesture {
     /// Screen scenarios can send clicks and keys to the window the user is working in.
     /// A test copy behind another app has a front window but no key window.
+    /// A panel drawn in its browser window (InWindowPanel, #1927) takes its events through that window, at the same place
+    /// on screen; any other window takes them itself.
+    static func routed(_ window: NSWindow, _ point: NSPoint = .zero) -> (window: NSWindow, point: NSPoint) {
+        guard let p = window as? InWindowPanel, p.hosted, let host = p.hostWindow else { return (window, point) }
+        return (host, NSPoint(x: p.frame.minX + point.x - host.frame.minX, y: p.frame.minY + point.y - host.frame.minY))
+    }
+
     private static func inputWindow(_ window: NSWindow) -> NSWindow {
+        let window = routed(window).window
         guard ProcessInfo.processInfo.environment["CRA_TEST_INPUT_WINDOW"] == "front" else { return window }
         return NSApp.keyWindow ?? NSApp.orderedWindows.first { $0.isVisible && $0.canBecomeKey } ?? window
     }
@@ -34,6 +42,7 @@ enum TestGesture {
     /// `gap`: seconds between a multi-click's presses, still counted as one double-click (#1087: a slower pair).
     static func click(at point: NSPoint, in window: NSWindow, clicks: Int = 1, modifiers: NSEvent.ModifierFlags = [],
                       right: Bool = false, gap: TimeInterval = 0) {
+        let (window, point) = routed(window, point)
         let target = inputWindow(window)
         // clickAt measures from the top left, even when the front window is a different height.
         let location = NSPoint(x: point.x, y: point.y + (target.frame.height - window.frame.height))
@@ -66,7 +75,7 @@ enum TestGesture {
     /// Within a microsecond: the queue hands the event back on the window server's nanosecond clock.
     static func posted(_ event: NSEvent) -> Bool { postedPresses.contains { abs($0 - event.timestamp) < 1e-6 } }
 
-    private static func post(_ e: NSEvent) {
+    static func post(_ e: NSEvent) {
         if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(e.type) {
             postedPresses.append(e.timestamp)
             if postedPresses.count > 16 { postedPresses.removeFirst() }
@@ -77,6 +86,7 @@ enum TestGesture {
     /// One left-button event at a point of the window, through the app's event queue: a press held
     /// (`.leftMouseDown`) or let go (`.leftMouseUp`), as the pointer's.
     static func button(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) {
+        let (window, point) = routed(window, point)
         guard let e = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
                                          pressure: type == .leftMouseDown ? 1 : 0) else { return }
@@ -87,6 +97,7 @@ enum TestGesture {
     /// there, through the app's event queue as `click`'s are: the view under the press gets the
     /// drags, as the pointer's would (a drag on the sidebar's empty space, #547).
     static func drag(from point: NSPoint, by delta: NSPoint, steps: Int = 4, in window: NSWindow) {
+        let (window, point) = routed(window, point)
         let steps = max(steps, 1)
         var events: [(NSEvent.EventType, NSPoint, Float)] = [(.leftMouseDown, point, 1)]
         for i in 1...steps {
@@ -105,6 +116,7 @@ enum TestGesture {
     /// A middle click (button 2) at a point of the window, through the app's event queue: the window's
     /// event monitors and the view under it get it as they get the mouse's.
     static func middleClick(at point: NSPoint, in window: NSWindow) {
+        let (window, point) = routed(window, point)
         for type in [NSEvent.EventType.otherMouseDown, .otherMouseUp] {
             guard let cg = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
@@ -181,7 +193,8 @@ enum TestGesture {
     /// `label`: logs "page key <label>: page|window", whether the page's view had the key down or the window kept it. A view
     /// with a text field focused asks macOS's text input about a key first, which beeps at a command it doesn't know.
     static func pageKey(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags, in roots: [NSView], window: NSWindow?,
-                        fromKeyboard: Bool = false, throughApp: Bool = false, throughQueue: Bool = false, label: String? = nil) {
+                        fromKeyboard: Bool = false, throughApp: Bool = false, throughQueue: Bool = false, label: String? = nil,
+                        pressedAgo: Double = 0) {
         func isPage(_ v: NSView) -> Bool { NSStringFromClass(type(of: v)) == "RenderWidgetHostViewCocoa" }
         func pageView(_ v: NSView) -> NSView? { isPage(v) ? v : v.subviews.lazy.compactMap(pageView).first }
         let focused = (window?.firstResponder as? NSView).flatMap { isPage($0) ? $0 : nil }
@@ -195,7 +208,8 @@ enum TestGesture {
             if let label { CraLog.note("page key \(label): \(watch.map { $0.stop() ? "page" : "window" } ?? "not watched")") }
         }
         for type in [NSEvent.EventType.keyDown, .keyUp] {
-            guard let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+            guard let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: modifiers,
+                                           timestamp: ProcessInfo.processInfo.systemUptime - pressedAgo,
                                            windowNumber: target.windowNumber, context: nil, characters: characters,
                                            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode) else { return }
             // `throughQueue`: into the app's event queue, as a typed key comes, so the app's key monitors see it on the way (#1955).

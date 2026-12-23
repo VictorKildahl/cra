@@ -19,6 +19,8 @@ enum ShinyToastTests {
         aDarkGreyThemesToastIsArcs()
         twoFingersUpSendATimedToastAway()
         aDragUpSendsATimedToastAwayAndPressesNothing()
+        theEngineNoticeHangsUnderItsIconAndFoldsIntoIt()
+        withReduceMotionAToastOnlyFades()
         print("Shiny toast: \(checks) checks passed")
     }
 
@@ -162,7 +164,9 @@ enum ShinyToastTests {
         window.close()
     }
 
-    /// Two fingers up on "Copied Current URL" send it away; fingers down, and a toast that waits for its ✕, leave it up.
+    // promise: #1966
+    /// Two fingers up on "Copied Current URL" send it away, fingers down leave it up; a toast that waits for its ✕ goes
+    /// as the ✕ sends it, its onClose run once (#1966: any toast swipes away, as Arc's).
     @MainActor
     private static func twoFingersUpSendATimedToastAway() {
         let window = offscreenWindow(width: 1280)
@@ -183,10 +187,27 @@ enum ShinyToastTests {
         swipe(toast, up: true)
         expect(!toast.isShown, "two fingers up send it away")
         let stays = ShinyToast()
-        stays.show("Slow to respond", action: .init(title: "Stop Loading", run: {}), page: page(window), in: window, colors: colors, onClose: {})
+        var closed = 0
+        stays.show("Slow to respond", action: .init(title: "Stop Loading", run: {}), page: page(window), in: window, colors: colors,
+                   onClose: { closed += 1 })
         swipe(stays, up: true)
-        expect(stays.isShown, "a toast that stays until its ✕ stays")
-        stays.dismiss()
+        expect(!stays.isShown, "a toast that waits for its ✕ goes on a swipe too")
+        expect(closed == 1, "and is told it closed, once (\(closed))")
+        // A plain toast at the top right ("Page Saved", no button) takes the pointer too, so it swipes away (#1966).
+        let plain = ShinyToast()
+        plain.show("Page Saved", page: page(window), in: window, colors: colors)
+        expect(window.childWindows?.last?.ignoresMouseEvents == false, "a plain toast at the top right takes the pointer")
+        swipe(plain, up: true)
+        expect(!plain.isShown, "and two fingers up send it away")
+        // Toward its edge (right) it goes too; toward the page (left) it stays.
+        let edge = ShinyToast()
+        edge.show("Page Saved", page: page(window), in: window, colors: colors)
+        edge.debugSwipe("left", points: 60)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        expect(edge.isShown, "two fingers toward the page leave it up")
+        edge.debugSwipe("right", points: 40)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        expect(!edge.isShown, "two fingers toward its edge send it away")
         window.close()
     }
 
@@ -223,6 +244,43 @@ enum ShinyToastTests {
         window.close()
     }
 
+    /// The Safari engine notice hangs under the compass in the address field, not at the page's top right, where it
+    /// covered the site's Sign In: centred under the icon, 8 pt into the page, a caret on its top edge pointing up at the
+    /// icon, words only (no Why? and no ✕), clicks going through to the page, and no timer of its own. fold() takes it
+    /// into the icon. A toast at the top right has no caret.
+    @MainActor
+    private static func theEngineNoticeHangsUnderItsIconAndFoldsIntoIt() {
+        let window = offscreenWindow(width: 1280)
+        // The toolbar's 32 pt over the page, the compass's 24 pt box 4 pt from its top and bottom.
+        let page = NSRect(x: 0, y: 0, width: 1280, height: 388)
+        let compass = NSRect(x: 600, y: 392, width: 24, height: 24)
+        let toast = ShinyToast()
+        toast.show("Apple TV plays with Safari's engine", page: page, in: window, colors: colors, hanging: compass)
+        expect(toast.isShown, "the notice is up on its window")
+        let icon = window.convertToScreen(compass), top = window.convertToScreen(page).maxY
+        guard let tip = toast.caretTip else { return expect(false, "the notice has a caret") }
+        expect(tip.x == icon.midX, "its caret points at the compass's middle (\(tip.x) against \(icon.midX))")
+        expect(tip.y <= icon.minY, "its caret's tip is under the compass (\(tip.y) against \(icon.minY))")
+        // Its window starts on a whole point, so a pill of an odd width is centred to half a point; its caret is exact.
+        expect(abs(toast.frame.midX - icon.midX) <= 0.5, "the pill is centred under the compass (\(toast.frame))")
+        expect(toast.frame.maxY == top - 8, "its top is 8 pt into the page (\(toast.frame.maxY) against \(top - 8))")
+        expect(toast.frame.height == ShinyToast.height, "the pill is the toast's 42 pt, the caret over it (\(toast.frame.height))")
+        expect(toast.debugButtons.isEmpty, "words only: no Why? and no ✕ (\(toast.debugButtons))")
+        expect(window.childWindows?.first?.ignoresMouseEvents == true, "a click goes through it to the page")
+        let words = layer(pill(window), "Apple TV plays with Safari's engine")
+        expect(words.frame.maxX <= toast.frame.width, "its words fit the pill")
+        toast.fold()
+        expect(toast.caretTip == nil, "folding, it hangs no more")
+        RunLoop.main.run(until: Date().addingTimeInterval(ShinyToast.foldDuration + 0.3))
+        expect(!toast.isShown, "folded into the compass, it is off the window")
+
+        let plain = ShinyToast()
+        plain.show("New Tab Created", page: page, in: window, colors: colors)
+        expect(plain.caretTip == nil, "a toast at the top right has no caret")
+        plain.dismiss()
+        window.close()
+    }
+
     /// Cut to the window: the pill starts 9 pt in from its left edge, the text is narrower than it measures and ends in
     /// "…", and it ends before Stop Loading and the ✕.
     @MainActor
@@ -243,6 +301,39 @@ enum ShinyToastTests {
                    + "before a button at \(b.frame.minX) pt")
         }
         expect(buttons.allSatisfy { $0.frame.maxX <= label.superlayer!.bounds.width }, "in a \(size) window, the buttons stay inside the pill")
+    }
+
+    /// Reduce Motion on: the toast fades in at its size, doesn't bump for a second message, and fades away. Off: Arc's
+    /// spring, bump and shrink. It sprang whatever the setting said (design system audit, 21 Dec 2026).
+    @MainActor
+    private static func withReduceMotionAToastOnlyFades() {
+        defer { ReduceMotion.force(nil) }
+        for reduced in [false, true] {
+            ReduceMotion.force(reduced)
+            let state = "Reduce Motion \(reduced ? "on" : "off")", moved = reduced ? [] : ["transform.scale"]
+            let window = offscreenWindow(width: 1280)
+            let toast = ShinyToast()
+            toast.show("Copied", page: page(window), in: window, colors: colors)
+            // Its clock stands still while it is read: on a busy Mac a 0.2 s bump was over before the check came.
+            pill(window).speed = 0
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            expect(pill(window).movingKeyPaths == moved, "\(state): coming in moves \(moved), got \(pill(window).movingKeyPaths)")
+            expect(!(pill(window).animationKeys() ?? []).isEmpty, "\(state): it doesn't just appear")
+            expect(pill(window).opacity == 1, "\(state): it is there")
+            pill(window).removeAllAnimations()
+            toast.show("Copied again", page: page(window), in: window, colors: colors)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            expect(pill(window).movingKeyPaths == moved, "\(state): a second message moves \(moved), got \(pill(window).movingKeyPaths)")
+            pill(window).removeAllAnimations()
+            let layer = pill(window)
+            layer.speed = 1
+            toast.dismiss()
+            expect(layer.movingKeyPaths == moved, "\(state): going moves \(moved), got \(layer.movingKeyPaths)")
+            expect(layer.animation(forKey: "fade") != nil, "\(state): it fades away")
+            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            expect(!toast.isShown, "\(state): it is gone")
+            window.close()
+        }
     }
 
     @MainActor
@@ -281,7 +372,11 @@ enum ShinyToastTests {
         ceil((text as NSString).size(withAttributes: [.font: ShinyToast.font]).width)
     }
 
+    /// What isn't so yet gets up to 5 s to come true: a toast leaves its window when Core Animation says its fade ended,
+    /// which on a busy CI runner took longer than the 0.4 s the tests wait.
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
+        let end = Date().addingTimeInterval(5)
+        while !condition(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
         guard condition() else { fatalError(message) }
         checks += 1
     }

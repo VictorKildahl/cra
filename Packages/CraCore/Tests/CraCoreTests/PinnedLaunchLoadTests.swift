@@ -13,7 +13,7 @@ struct PinnedLaunchLoadTests {
 
     /// Each space's Favorites, then its pinned tabs top to bottom, into folders and splits, in the order of the spaces.
     /// Today's tabs and a live folder's tabs, which come and go with their service, aren't loaded.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1283"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1283"))
     func favoritesThenPinnedTabsInSidebarOrder() {
         let first = UUID(), second = UUID()
         var favorites = SidebarItem.container(.favorites(spaceID: first))

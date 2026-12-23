@@ -31,10 +31,14 @@ extension MainWindowController {
         let step = MCPAgentPresence.PillTabs<AgentPillWords>.Step(session: session, tab: tab, at: Date(),
                                                                   words: AgentPillWords(text: text, takeOver: takeOver, close: close))
         if let look = agentPillTabs.step(step, watched: agentTabsWatched, linger: lingers) {
-            windowAgentPill.show(text, tabWatched: look == .full, lingers: lingers, page: { [weak self] in
-                guard let self else { return nil }
-                return self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
-            }, in: window, takeOver: takeOver, close: close)
+            // No pill comes up over a window on another desktop: macOS would go there at the agent's step (#1930). The next
+            // step with the window in sight brings it.
+            if windowAgentPill.isShown || window.takesHoverPanels {
+                windowAgentPill.show(text, tabWatched: look == .full, lingers: lingers, page: { [weak self] in
+                    guard let self else { return nil }
+                    return self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
+                }, in: window, takeOver: takeOver, close: close)
+            }
         } else {
             windowAgentPill.stay(lingers: lingers)
         }
@@ -250,17 +254,25 @@ extension MainWindowController {
 
     /// Round the marked tab's whole pane, its toolbar too (Victor, 3 Dec 2026: with the toolbar shown the glow stopped
     /// at it), with the pane's corners; just the page when the pane can't be had or doesn't hold it.
-    private func agentGlowSpot() -> (frame: NSRect, radius: CGFloat)? {
+    private func agentGlowSpot() -> (frame: NSRect, radii: WindowCorners)? {
         agentGlowTarget().flatMap { agentGlowSpot(on: $0) }
     }
 
-    private func agentGlowSpot(on tab: UUID) -> (frame: NSRect, radius: CGFloat)? {
+    private func agentGlowSpot(on tab: UUID) -> (frame: NSRect, radii: WindowCorners)? {
         guard let window, let page = browsers.runtime(for: tab)?.pageScreenFrame else { return nil }
+        var spot = (frame: page, radius: shell.paneCornerRadius)
         if let card = shell.card(for: tab), card.window === window, !card.isHiddenOrHasHiddenAncestor {
             let frame = window.convertToScreen(card.convert(card.bounds, to: nil))
-            if frame.insetBy(dx: -1, dy: -1).contains(page) { return (frame, card.cornerRadius) }
+            if frame.insetBy(dx: -1, dy: -1).contains(page) { spot = (frame, card.cornerRadius) }
         }
-        return (page, shell.paneCornerRadius)
+        // Its panel isn't clipped by the window's rounded corners: on one, it rounds with the window (#1719).
+        return (spot.frame, agentGlowWindowCorners(window).covering(spot.frame, in: window.frame, radius: Double(spot.radius)))
+    }
+
+    /// The window's corners on screen, one by one on macOS 27 (#1819); square in full screen.
+    private func agentGlowWindowCorners(_ window: NSWindow) -> WindowCorners {
+        if window.styleMask.contains(.fullScreen) || shell.contentFullscreen { return WindowCorners(uniform: 0) }
+        return shell.windowCorners ?? WindowCorners(uniform: Double(LittleWindow.cornerRadius(of: window)))
     }
 
     private func agentGlowShows(on tab: UUID) -> Bool {
@@ -270,13 +282,52 @@ extension MainWindowController {
 
     /// Tests (cra://debug?mcpGlow=<label>): the glow on screen, "shown fits=1" over the agent's pane, "fading" while a
     /// fade-out is still on screen, or "none". With the toolbar shown in the pane, " toolbar=1" when the glow takes it
-    /// in, past the top of the page.
+    /// in, past the top of the page. With the hidden sidebar slid out, " sidebar=below" when the glow is under it, as it
+    /// must be (#1719: it drew over the sidebar), or " sidebar=above".
     var agentGlowState: String {
         guard let glow = agentGlow else { return "none" }
         let state = glow.state
-        guard state.hasPrefix("shown"), let tab = agentPillPerPage ? agentGlowShownTab : agentGlowTarget(), let card = shell.card(for: tab),
-              card.barInset > 0, let page = browsers.runtime(for: tab)?.pageScreenFrame, let frame = glow.frame else { return state }
-        return state + " toolbar=\(frame.maxY >= page.maxY + card.barInset - 1 ? 1 : 0)"
+        guard state.hasPrefix("shown") else { return state }
+        return state + agentGlowToolbarReadout + agentGlowSidebarReadout
+    }
+
+    private var agentGlowToolbarReadout: String {
+        guard let glow = agentGlow, let tab = agentPillPerPage ? agentGlowShownTab : agentGlowTarget(), let card = shell.card(for: tab),
+              card.barInset > 0, let page = browsers.runtime(for: tab)?.pageScreenFrame, let frame = glow.frame else { return "" }
+        return " toolbar=\(frame.maxY >= page.maxY + card.barInset - 1 ? 1 : 0)"
+    }
+
+    /// Tests (cra://debug?mcpGlow=<label>&glowCorners=1): the glow's corners and the window's, top-left, top-right,
+    /// bottom-left, bottom-right, and " corners=1" when each on a corner of the window rounds at least as much as the
+    /// window there, so none pokes out past it (#1719: square, edge to edge with Rounded corners off).
+    var agentGlowCornersReadout: String {
+        guard let window, let glow = agentGlow, glow.isShown, let frame = glow.frame else { return "" }
+        let corners = agentGlowWindowCorners(window), mine = glow.radii
+        let least = corners.covering(frame, in: window.frame, radius: 0)
+        let inside = [(mine.topLeft, least.topLeft), (mine.topRight, least.topRight), (mine.bottomLeft, least.bottomLeft),
+                      (mine.bottomRight, least.bottomRight)].allSatisfy { $0.0 >= $0.1 - 0.5 }
+        func four(_ r: WindowCorners) -> String { String(format: "%.0f,%.0f,%.0f,%.0f", r.topLeft, r.topRight, r.bottomLeft, r.bottomRight) }
+        return " corners=\(inside ? 1 : 0) glow=\(four(mine)) window=\(four(corners))"
+    }
+
+    /// Read from the window server's order, front to back; from the window's child order when it doesn't list both yet.
+    private var agentGlowSidebarReadout: String {
+        // Both drawn in the browser window: by their hosts' places there.
+        if FloatingSidebarController.inWindow {
+            guard floatingSidebar?.isShown == true, let root = window?.contentView, let glow = agentGlow?.inWindowHost,
+                  glow.superview === root, let sidebar = root.subviews.last(where: { $0 is FloatingSidebarInWindowHost }) else { return "" }
+            let under = (glow.layer?.zPosition ?? 0) < (sidebar.layer?.zPosition ?? 0)
+                && (root.subviews.firstIndex(of: glow) ?? 0) < (root.subviews.firstIndex(of: sidebar) ?? 0)
+            return " sidebar=\(under ? "below" : "above")"
+        }
+        guard let window, let sidebar = floatingSidebar?.attachedPanels.last, sidebar.isVisible,
+              let glow = AgentGlow.panels(over: window).first else { return "" }
+        var frontToBack = NSWindow.windowNumbers(options: [])?.map(\.intValue) ?? []
+        if !frontToBack.contains(sidebar.windowNumber) || !frontToBack.contains(glow.windowNumber) {
+            frontToBack = (window.childWindows ?? []).reversed().map(\.windowNumber)
+        }
+        guard let mine = frontToBack.firstIndex(of: glow.windowNumber), let its = frontToBack.firstIndex(of: sidebar.windowNumber) else { return "" }
+        return " sidebar=\(mine > its ? "below" : "above")"
     }
 
     /// Tests (cra://debug?mcpPill=open|close|takeover): a click on the face (one pill per window: opens the whole pill),
@@ -373,6 +424,7 @@ extension MainWindowController {
     func commitAddress(_ typed: String, in id: UUID) {
         guard let item = store.item(id) else { return }
         switch SidebarAddressEdit.commit(typed: typed, currentURL: item.tab?.url ?? "", pinned: store.isPinned(id),
+                                         typedHosts: store.typedHosts(profile: store.profileID(item: id)),
                                          searchURL: commandBar.engine.searchURL) {
         case .none: break
         case .load(let url):

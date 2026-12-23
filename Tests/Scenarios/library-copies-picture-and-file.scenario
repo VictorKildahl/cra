@@ -1,0 +1,35 @@
+# Copy Image in the Library puts one thing on the clipboard, the file and its picture together: on a Media tile it was
+# two things and pasted twice, on a row of the downloads list the file alone, which an app that pastes only images
+# can't use. ⌘C in Media's preview copies what it shows (X DM, 22 Dec 2026). The board is the test copy's own.
+env CRA_TEST_PASTEBOARD=cra.scenario.library-copies-picture-and-file
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"mediaLibraryEnabled":true,"mediaFolders":["downloads"]}
+cra://debug?setPasteboard=start
+cra://debug?downloadsFolderFile=shot.png
+wait 0.3
+cra://debug?downloadsHover=1
+expect-log downloads folder in the list: 1
+cra://debug?libraryCopy=shot.png&from=list
+expect-log library copy shot\.png: Copy Image$
+cra://debug?pasteboardItems=list
+expect-log pasteboard items list: 1 files=shot\.png$
+cra://debug?pasteboardImage=list
+expect-log pasteboard image list: 32x24$
+cra://debug?downloadsHover=0
+
+cra://action/viewMedia
+until-log cra://debug?mediaFiles=open media files open: shot\.png$
+cra://debug?setPasteboard=again
+cra://debug?libraryCopy=shot.png&from=media
+cra://debug?pasteboardItems=tile
+expect-log pasteboard items tile: 1 files=shot\.png$
+cra://debug?pasteboardImage=tile
+expect-log pasteboard image tile: 32x24$
+
+cra://debug?setPasteboard=preview
+cra://debug?mediaPreview=shot.png
+expect-log media preview shot\.png: open$
+wait 0.5
+cra://debug?key=c,8,1048576
+expect-log media preview copies its file$
+cra://debug?pasteboardItems=key
+expect-log pasteboard items key: 1 files=shot\.png$

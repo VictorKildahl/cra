@@ -189,7 +189,7 @@ enum FirefoxImporter {
     }
 }
 
-/// Exported password files: Firefox (url, username, password, …) and Safari
+/// Exported password files: Firefox (url, username, password, httpRealm, …) and Safari
 /// (Title, URL, Username, Password, Notes, OTPAuth). Columns are found by name.
 enum PasswordCSV {
     static func logins(in text: String) -> [ImportedLogin] {
@@ -199,9 +199,12 @@ enum PasswordCSV {
         guard let urlCol = header.firstIndex(where: { $0 == "url" || $0 == "origin" }),
               let userCol = header.firstIndex(where: { $0 == "username" || $0 == "login" }),
               let passCol = header.firstIndex(of: "password") else { return [] }
+        // Firefox's: filled for a password that belongs to the browser's own sign-in box (#2492).
+        let realmCol = header.firstIndex(of: "httprealm")
         return rows.compactMap { r in
             guard r.count > max(urlCol, userCol, passCol) else { return nil }
-            return ImportedLogin(url: r[urlCol], username: r[userCol], password: r[passCol])
+            let realm = realmCol.flatMap { $0 < r.count ? r[$0] : nil } ?? ""
+            return ImportedLogin(url: r[urlCol], username: r[userCol], password: r[passCol], httpRealm: realm)
         }
     }
 

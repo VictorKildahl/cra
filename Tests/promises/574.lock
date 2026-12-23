@@ -1,7 +1,9 @@
+#574   Packages/CraCore/Tests/CraCoreTests/ExtensionPageRetryTests.swift::aPageFocusedWhileHeldIsFocusedAgainOnce  6f36ecca5e9d
 #574   Packages/CraCore/Tests/CraCoreTests/PageDialogPlacementTests.swift::aBubbleOverTheSidebarIsOnTheWindow  3770d4c4f881
 #574   Packages/CraCore/Tests/CraCoreTests/PageDialogPlacementTests.swift::anAlertOverThePageIsOnThePage  39da5a1e7e35
 #574   Packages/CraCore/Tests/CraCoreTests/PageDialogPlacementTests.swift::elsewhereIsOff  208002bd0a23
 #574   Packages/CraCore/Tests/CraCoreTests/PageDialogPlacementTests.swift::whatTheStripMadeOfOneIsASliver  874d4f592a90
+#574   Tests/Scenarios/first-page-new-profile-focus.scenario  1edea1d42d5a
 #574   Tests/Scenarios/page-device-chooser.scenario  306e19c8e144
 #574   Tests/Scenarios/page-dialog-leave-site.scenario  a4d4559539af
 #574   Tests/Scenarios/page-dialog-sign-in.scenario  7b1b4f09dfa4

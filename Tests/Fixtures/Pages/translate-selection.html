@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Selection Translate</title>
+<style>
+  body { margin: 40px; font: 18px/1.6 -apple-system, sans-serif; }
+  #main-text { margin: 0 0 32px; }
+  iframe { width: 420px; height: 120px; border: 1px solid #ccc; display: block; }
+</style>
+</head>
+<body>
+<p id="main-text">Bonjour le monde</p>
+<iframe id="child-frame" srcdoc="<!doctype html><html><body style='margin:24px;font:18px/1.6 -apple-system,sans-serif;'><p id='frame-text'>Salut du cadre</p></body></html>"></iframe>
+<iframe id="other-site" style="margin-top:40px"></iframe>
+<p id="english">Good morning to all of you, it is a lovely day outside.</p>
+<script>
+// Another site (localhost beside 127.0.0.1): its frame runs in a process of its own.
+document.getElementById('other-site').src = 'http://localhost:' + location.port + '/translate-selection-frame.html';
+</script>
+</body>
+</html>

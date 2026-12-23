@@ -1,3 +1,5 @@
+import Foundation
+
 /// Where the keys go when the ⌘T / ⌘L bar closes.
 public enum CommandBarClosing: Equatable, Sendable {
     /// A pick, Escape or a shortcut closed it: the keys were still the bar's.
@@ -20,6 +22,24 @@ public enum CommandBarClosing: Equatable, Sendable {
     /// bar open with what was typed and gives it the keys again when Cra comes back.
     public static func closesBar(lostKeysTo holder: KeyHolder) -> Bool {
         holder != .none
+    }
+
+    /// What a browser window shows under its open bar: its space, and the tab open in that space (nil for none).
+    public struct Shown: Equatable, Sendable {
+        public var space: UUID
+        public var tab: UUID?
+
+        public init(space: UUID, tab: UUID?) {
+            self.space = space
+            self.tab = tab
+        }
+    }
+
+    /// Whether the open bar closes because its window went from showing `before` to `now`: another tab in the same space,
+    /// however it came there (a link from another app, the open tab closing), as after a shortcut (#1428). Another
+    /// space shows another tab too, and the bar stays open to follow it (#721).
+    public static func closesBar(shownBefore before: Shown, now: Shown) -> Bool {
+        now.space == before.space && now.tab != before.tab
     }
 
     /// How long after opening the bar takes the keys back when they go: a page made behind it (⌘Return's
@@ -46,12 +66,22 @@ public enum CommandBarClosing: Equatable, Sendable {
         case panel
         /// The home page's search field: the bar drawn in the page has no panel to bring back.
         case pageField
+        /// Nothing yet: the bar stays open on its own desktop, while another Cra window is on the one in front.
+        case waits
     }
 
     /// Where the keys go when Cra comes back with the bar open: to its field in the page when the bar is the home page's
     /// own search (its panel was never placed, and brought to the front it showed in the screen's corner), else to its panel.
     public static func keysOnCraBack(barInPage: Bool) -> ComingBack {
         barInPage ? .pageField : .panel
+    }
+
+    /// The same, knowing where the bar's window is. With it on a macOS desktop that isn't in front and another Cra window
+    /// here, the bar waits: its panel taking the keys took the user to its desktop, and a link from another app, which
+    /// brings Cra forward first, opened there (GitHub #1930). It has them again once its window shows or takes the keys.
+    public static func keysOnCraBack(barInPage: Bool, barsWindowShowsOrHasKeys: Bool, otherWindowShows: Bool) -> ComingBack {
+        if !barInPage, !barsWindowShowsOrHasKeys, otherWindowShows { return .waits }
+        return keysOnCraBack(barInPage: barInPage)
     }
 
     /// True when the bar's window takes the keys back and focuses its page. Never from another

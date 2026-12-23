@@ -103,35 +103,49 @@ enum WindowColourProbe {
         return hex(NSBitmapImageRep(cgImage: image).colorAt(x: 0, y: 0))
     }
 
-    /// Samples `view()` every display frame for `seconds` (waiting for it to exist), then hands back the runs.
-    static func record(seconds: Double, view: @escaping @MainActor () -> NSView?, done: @escaping @MainActor (String) -> Void) {
-        recordRuns(seconds: seconds, view: view) { runs in
-            done(runs.isEmpty ? "none" : runs.map { "\($0.colour)x\($0.count)" }.joined(separator: " "))
-        }
+    /// Samples `view()` every display frame for `seconds` (waiting for it to exist), then hands back the runs. `at`: a
+    /// point that many points from the view's top left instead of its centre (#2332: a dark menu down a light page).
+    /// `until`: the colours to see (ShownColours); the recording ends once the page has settled on the last, and
+    /// `seconds` is the longest it waits.
+    static func record(seconds: Double, at: NSPoint? = nil, until: String? = nil, view: @escaping @MainActor () -> NSView?,
+                       done: @escaping @MainActor (String) -> Void) {
+        sample(seconds: seconds, at: at, until: until, view: view) { done($0.text) }
     }
 
-    typealias ColourRun = (colour: String, count: Int)
+    typealias ColourRun = ShownColours.Run
 
-    static func recordRuns(seconds: Double, view: @escaping @MainActor () -> NSView?,
+    static func recordRuns(seconds: Double, at: NSPoint? = nil, view: @escaping @MainActor () -> NSView?,
                            done: @escaping @MainActor ([ColourRun]) -> Void) {
-        var runs: [ColourRun] = []
+        sample(seconds: seconds, at: at, until: nil, view: view) { done($0.runs) }
+    }
+
+    private static func sample(seconds: Double, at: NSPoint?, until: String?, view: @escaping @MainActor () -> NSView?,
+                               done: @escaping @MainActor (ShownColours) -> Void) {
+        var shown = ShownColours(awaiting: until)
         let end = Date().addingTimeInterval(seconds)
         Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { timer in
             MainActor.assumeIsolated {
-                if let v = view(), let c = colour(at: v) {
-                    if runs.last?.0 == c { runs[runs.count - 1].1 += 1 } else { runs.append((c, 1)) }
-                }
-                guard Date().isAtOrAfter(end) else { return }
+                if let v = view(), let c = colour(at: at, in: v) { shown.add(c) }
+                guard shown.isSettled || Date().isAtOrAfter(end) else { return }
                 timer.invalidate()
-                done(runs)
+                done(shown)
             }
         }
     }
 
+    /// What is on screen `offset` points from `view`'s top left, or at its centre without one.
+    private static func colour(at offset: NSPoint?, in view: NSView) -> String? {
+        guard let offset else { return colour(at: view) }
+        return colours(in: view, at: [point(offset, in: view)])?.first
+    }
+
+    /// `offset` points from `view`'s top left, in its own coordinates.
+    static func point(_ offset: NSPoint, in view: NSView) -> NSPoint {
+        NSPoint(x: view.bounds.minX + offset.x, y: view.isFlipped ? view.bounds.minY + offset.y : view.bounds.maxY - offset.y)
+    }
+
     /// Compare composited frames in sRGB code values, allowing for sampling jitter.
     static func channelDistance(_ a: String, _ b: String) -> Int {
-        guard let lhs = Int(a, radix: 16), let rhs = Int(b, radix: 16) else { return 255 }
-        func delta(_ shift: Int) -> Int { abs(((lhs >> shift) & 255) - ((rhs >> shift) & 255)) }
-        return max(delta(16), delta(8), delta(0))
+        ShownColours.channelDistance(a, b)
     }
 }

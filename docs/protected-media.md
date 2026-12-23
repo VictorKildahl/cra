@@ -7,10 +7,10 @@ Everything else stays in Chromium.
 ## Confirmed playing
 
 - **Disney+**, signed in, on Cra 0.1.31: confirmed by a user in
-  [#66](https://github.com/VictorKildahl/cra/issues/66#issuecomment-6660281915) ("it works
+  [#66](https://github.com/crabrowser/cra/issues/66#issuecomment-6660281915) ("it works
   perfectly"), the issue that reported Disney+'s error 83 in Chromium.
 - **Prime Video**, signed in, on Cra 0.1.31: confirmed by another user in
-  [#66](https://github.com/VictorKildahl/cra/issues/66#issuecomment-6666097911).
+  [#66](https://github.com/crabrowser/cra/issues/66#issuecomment-6666097911).
 - **EZDRM's public FairPlay stream**: plays end to end (certificate, licence, keys, 720p video).
 
 It isn't only a fixed list of sites. **Any other site whose Widevine fails moves to WebKit by
@@ -128,9 +128,9 @@ fails, it moves to WebKit as if its switch had been turned on.
   pane. A copy that fails or takes over 2 seconds moves the page all the same, which then asks to
   sign in. The switch turned on by hand moves the same way, cookies included, so a site moved
   either way arrives signed in.
-- **Telling:** the once-per-service toast, "<site> plays with Safari's engine" with **Why?**,
-  which opens the Site Control Center: its Protected Media card says what changes, and its
-  switch is there.
+- **Telling:** the once-per-service notice, "<site> plays with Safari's engine", under the compass
+  in the address field, which then marks the page; a click on the compass opens the Protected
+  Media card, which says what changes, and the switch (see "How Cra tells the user").
 - **Taking it back:** the switch turned off puts the site back in Chromium and keeps it there:
   `protected-media.json`'s `kept` (written only once it has an entry) lists it, and Widevine
   failing there moves it no more. Turning the switch on again lifts that.
@@ -246,7 +246,8 @@ to sign in before it plays, so it isn't moved.
   with the switch is a whole-site entry and behaves as one; taken back to Chromium, it is mixed again.
 - **On the switched page** the Site Control Center's Protected Media card and the dimmed
   extension buttons say "This video", not the site: the rest of YouTube keeps its extensions. The
-  once-per-service "plays with Safari's engine" toast doesn't show for it; the prompt was the telling.
+  once-per-service "plays with Safari's engine" notice doesn't show for it (its compass does); the
+  prompt was the telling.
 
 A switched page is remembered for the session only. After a relaunch its tab opens in Chromium,
 where the film asks for Widevine again: with Always it moves by itself, otherwise the prompt
@@ -285,11 +286,22 @@ services pick their DRM by browser.
 
 ## How Cra tells the user
 
-- **Once per service, a toast that stays**: the first time a service's page shows, "Spotify
-  plays with Safari's engine" with a Why? button that opens the Site Control Center. It has no
-  timer and stays through Why?. Only its ✕ closes it, so Cra knows it was seen; the ✕ shows its
-  round fill only under the pointer. Services whose ✕ was pressed are kept in the
-  `told` list of `protected-media.json`. One left open shows again the next session.
+- **A compass in the address field**: on every page Safari's engine plays, before the link glyph in
+  the toolbar's address, or where the magnifier sits in the sidebar's field with the toolbar
+  hidden. Its tooltip says "Spotify plays with Safari's engine", and a click opens the Site
+  Control Center's Safari part alone under it: the Protected Media card (as in the Site Control
+  Center, below) and the Safari's Engine switch, nothing else. Not with Safari's engine as the web
+  engine, where every page is its by the user's choice (`SafariEngineNotice.showsCompass`).
+- **Once per service, a notice that folds into the compass**: the first time a service's page
+  shows, the words alone ("Spotify plays with Safari's engine", no button, no ✕) hang under the
+  compass with a caret pointing at it, for 3 s, then fold into it. Only then is the service kept in
+  the `told` list of `protected-media.json`, and later visits show the compass alone. Clicks go
+  through the notice to the page. It used to sit at the page's top right, over most sites' Sign
+  In, until its ✕ was pressed. The notice belongs to its tab: another tab in front, its tab closed
+  or a page Chromium plays takes it away untold, so it comes again on the next visit. With no
+  compass on screen (the toolbar and the sidebar both hidden) it waits for a later visit.
+  CraCore's `SafariEngineNotice` decides it (SafariEngineNoticeTests), `ToastPlacement.hanging`
+  places it, and scenario `safari-engine-notice` drives it.
 - **The Site Control Center**: on a WebKit page, a Protected Media card comes before the Extensions
   grid. It names the service, says why, and lists what that means here: you sign in once,
   extensions can't reach the page, and Web Inspector opens instead of DevTools. The grid under it
@@ -304,7 +316,7 @@ services pick their DRM by browser.
   act on the page, so they dim and their tooltip says "Extensions don't run on Spotify"
   (`ExtensionLaunch.runsOnWebKitPage`, PolicyTests, `webkit-extension-popups.scenario`).
 
-All three follow the page's real engine (`TabNavState.protectedMedia`, from the page), not its
+All four follow the page's real engine (`TabNavState.protectedMedia`, from the page), not its
 address. A WebKit page signing in on accounts.spotify.com still counts as Spotify's.
 
 ## Ad blocking
@@ -359,8 +371,10 @@ Tested by `WebKitContentRulesTests` and `webkit-ad-blocking.scenario`.
   Enter Picture in Picture does), so on a WebKit page Cra now takes it like any other video:
   from View ▸ Picture in Picture, from the sidebar player's button, and as its tab is left
   (`PictureInPictureRequest` in CraCore). The Site Control Center's switch still turns leaving
-  the tab off for a site. A Chromium page's opted-out video is left alone, because Chromium
-  refuses the request. An ask that opens nothing says why in `cra.log` ("has no video for
+  the tab off for a site. A Chromium page's opted-out video is taken too, as in Arc (#2320):
+  Chromium refuses the request while the attribute is there, so Cra takes it off for its own ask
+  and puts it back when the video is home (a player in an iframe is still left alone: the engine's
+  request in the frames skips an opted-out video). An ask that opens nothing says why in `cra.log` ("has no video for
   Picture in Picture", "refuses Picture in Picture: …"). A player inside an iframe of a WebKit page isn't reached: WebKit has
   no way to run the ask in every frame.
 - **Chromium's fullscreen handling**: WebKit takes a fullscreen video to its own fullscreen
@@ -387,7 +401,7 @@ default, is everything above; WebKit opens every http(s) page in WebKit
 (`ProtectedMediaSites.defaultEngine`), streaming sites included, and leaves only what Chromium alone
 shows (`chrome://`, `file:`, `about:`) in Chromium. The Safari's Engine switch still keeps a site in
 Chromium (`kept`), mixed sites have nothing left to ask about, and the "plays with Safari's engine"
-toast stays quiet. A Chromium page open at the switch moves on its next navigation; a WebKit page
+notice and its compass stay quiet. A Chromium page open at the switch moves on its next navigation; a WebKit page
 stays until Cra opens it again. It's `defaultEngine` in `protected-media.json`, written only when it
 is `webKit`. Rules: `DefaultWebEngineTests`; wiring: the `web-engine-setting` scenario.
 

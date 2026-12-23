@@ -344,6 +344,26 @@ public enum GroupColor: Hashable, Sendable {
         return Array(([color] + recents.filter { $0 != color }).prefix(recentLimit))
     }
 
+    /// Chromium's tab group colors, `tab_groups::TabGroupColorId` as the engine sends them, in its order.
+    public enum Chromium: Int, CaseIterable, Sendable {
+        case grey, blue, red, yellow, green, pink, purple, cyan, orange
+    }
+
+    /// An extension's group color as Dia shows it: grey is neutral, yellow amber and pink rose, and cyan, which Dia
+    /// has no swatch for, blue.
+    public init(_ chromium: Chromium) {
+        switch chromium {
+        case .grey: self = .neutral
+        case .blue, .cyan: self = .blue
+        case .red: self = .red
+        case .yellow: self = .amber
+        case .green: self = .green
+        case .pink: self = .rose
+        case .purple: self = .purple
+        case .orange: self = .orange
+        }
+    }
+
     static func rgb(_ hex: UInt32) -> RGB {
         RGB(Double((hex >> 16) & 0xFF) / 255, Double((hex >> 8) & 0xFF) / 255, Double(hex & 0xFF) / 255)
     }

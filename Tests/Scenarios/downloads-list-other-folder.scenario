@@ -1,0 +1,27 @@
+# promise: #2510
+# A file Cra downloads is listed wherever it was saved, not only in the Downloads folder: in the list hovering the
+# Library button opens and in Library ▸ Downloads, still after a relaunch. Only other apps' files are limited to the
+# Downloads folder, and to the hover list, as in Arc 1.177.0 (downloads-tray-folder-files). The save panel's answer is
+# held (no panel on screen) and given as a panel's would be: saved at a path outside the run's Downloads folder.
+home
+budget rss=600 stalls50=10
+env CRA_TEST_HOLD_DOWNLOAD_DESTINATION=1
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "downloadLocations": {"Default": {"askWhereToSave": true}}}
+cra://open?url=file://${FIXTURES}/Pages/downloads.html
+expect-log loaded file:
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":36,"y":56,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":36,"y":56,"button":"left","clickCount":1}
+expect-log download save panel held
+cra://debug?downloadDestination=save&path=${DATA}/saved-elsewhere.3mf
+expect-log Download finished from a data: address
+cra://debug?downloadsHover=1
+until-log cra://debug?downloadsList=hover downloads list hover: saved-elsewhere\.3mf$
+cra://debug?libraryDownloads=page
+expect-log library downloads page: saved-elsewhere\.3mf: [^|]*$
+cra://debug?downloadsHover=0
+relaunch
+cra://debug?downloadsHover=1
+until-log cra://debug?downloadsList=again downloads list again: saved-elsewhere\.3mf$
+cra://debug?libraryDownloads=page-again
+expect-log library downloads page-again: saved-elsewhere\.3mf: [^|]*$
+reject-log fault:

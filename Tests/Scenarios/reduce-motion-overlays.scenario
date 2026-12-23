@@ -1,0 +1,56 @@
+# With Reduce Motion on, a Peek fades in and out at its place instead of growing out of its link and going back into it,
+# the page behind doesn't travel, Expand doesn't bounce, and the update banners fade in and stand still. Off, all of it
+# moves as Arc's does. They moved whatever the setting said (design system audit, 21 Dec 2026). The toast and the link
+# preview's card: scripts/test-shiny-toast.sh and scripts/test-link-summary-panel.sh.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+cra://debug?peekWait=1
+cra://open?url=${ORIGIN}/peek-origin.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+
+cra://debug?reduceMotion=off
+cra://debug?peekMotion=moving
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('plain').focus();String(!!window.open('${PAGE}?n=moving'))","userGesture":true}
+expect-log Cra peek motion moving: opens narrowest=0\.[0-8]\d behind=moves$
+cra://action/closeTab
+expect-log Cra peek motion moving: closes narrowest=0\.[0-8]\d behind=moves$
+wait 1
+
+cra://debug?reduceMotion=on
+cra://debug?peekMotion=still
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('plain').focus();String(!!window.open('${PAGE}?n=still'))","userGesture":true}
+expect-log Cra peek motion still: opens narrowest=1\.00 behind=still$
+cra://debug?peekShown=open
+expect-log Cra peek shown open: veiled=1 alpha=0\.\d+ inset=9\.0,9\.0
+cra://action/closeTab
+expect-log Cra peek motion still: closes narrowest=1\.00 behind=still$
+wait 1
+cra://debug?peeks=after
+expect-log Cra peeks after: none$
+cra://debug?peekShown=closed
+expect-log Cra peek shown closed: veiled=0 alpha=1\.00 inset=0\.0,0\.0
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=expand'))","userGesture":true}
+wait 1.5
+cra://action/promoteLittleWindow
+expect-log Cra peek expand pop: peak=1\.000$
+
+cra://debug?bannerReady=9.9.9
+wait 1
+cra://debug?updateNotice=motion
+expect-log update banner motion: none$
+cra://debug?bannerReady=none
+wait 1
+cra://debug?banner=9.9.9
+wait 1
+cra://debug?updateNotice=motion
+expect-log update banner motion: none$
+cra://debug?banner=none
+wait 1
+cra://debug?reduceMotion=off
+cra://debug?bannerReady=9.9.9
+wait 1
+cra://debug?updateNotice=motion
+expect-log update banner motion: path,transform\.scale,transform\.translation\.y$

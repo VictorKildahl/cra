@@ -1,7 +1,8 @@
 {
   "images" : [
     { "filename" : "cra-mark.png", "idiom" : "universal", "scale" : "1x" },
-    { "filename" : "cra-mark@2x.png", "idiom" : "universal", "scale" : "2x" }
+    { "filename" : "cra-mark@2x.png", "idiom" : "universal", "scale" : "2x" },
+    { "filename" : "cra-mark@3x.png", "idiom" : "universal", "scale" : "3x" }
   ],
   "info" : {
     "author" : "xcode",

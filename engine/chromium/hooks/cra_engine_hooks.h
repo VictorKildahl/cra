@@ -34,6 +34,12 @@ struct NativeWebKeyboardEvent;
 namespace download {
 class DownloadItem;
 }
+namespace extensions {
+class Extension;
+}
+namespace tab_groups {
+class TabGroupId;
+}
 class GURL;
 namespace url {
 class Origin;
@@ -52,8 +58,9 @@ inline bool g_embedder_owns_app = false;
 // A page asked to come to the front: an extension (chrome.tabs.update with active: true, or chrome.windows.update
 // with focused: true for its window's active tab; by_page false) or the page itself (window.focus(), clients.focus()
 // after a notification click). Cra selects its tab; Chrome's window never shows (patches/page-activate.patch,
-// patches/extension-tab-activate.patch, patches/extension-window-focus.patch).
-using PageActivationHook = void (*)(content::WebContents* contents, bool by_page);
+// patches/extension-tab-activate.patch, patches/extension-window-focus.patch). Returns false for a page of an installed
+// web app's own window, which does show: Chrome brings that one forward itself (GitHub #1914).
+using PageActivationHook = bool (*)(content::WebContents* contents, bool by_page);
 inline PageActivationHook g_page_activation = nullptr;
 
 // A page's translate state changed (`state_json`: CraTranslateState plus the step), for Cra's own translate UI
@@ -209,6 +216,12 @@ inline ExtensionStorageContextHook g_extension_storage_context = nullptr;
 using ExtensionStoragePeersHook = std::vector<content::BrowserContext*> (*)(content::BrowserContext* context,
                                                                            const std::string& extension_id);
 inline ExtensionStoragePeersHook g_extension_storage_peers = nullptr;
+
+// An extension's chrome.tabs.group made a new tab group, once it is made: Cra's app names the extension that made a
+// group. Chrome keeps no extension with a group: its TabGroupVisualData holds the title, the colour and the closed
+// state (patches/cra-extension-tab-group-maker.patch).
+using ExtensionMadeTabGroupHook = void (*)(const extensions::Extension* extension, const tab_groups::TabGroupId& group);
+inline ExtensionMadeTabGroupHook g_extension_made_tab_group = nullptr;
 
 // Adaptive Dark Mode (Safari 27.3 design): whether a page of Cra's is darkened at paint time by
 // Blink's DarkModeFilter (patches/cra-adaptive-dark-mode.patch). Null until Cra configures it;

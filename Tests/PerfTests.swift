@@ -12,6 +12,8 @@ enum PerfTests {
     /// process of its own, all at once (most of each is waiting on the run loop, `sample` or the watchdog).
     @MainActor static let tests: [(name: String, run: @MainActor () -> Void)] = [
         ("availableFilesystemCapacityIsSampled", { availableFilesystemCapacityIsSampled() }),
+        ("cpuSamplesDoNotAccumulateHostReferences", { cpuSamplesDoNotAccumulateHostReferences() }),
+        ("aHelpersArgumentsAreReadCheaply", { aHelpersArgumentsAreReadCheaply() }),
         ("stallsAreRecordedWithTheirBreadcrumbs", { stallsAreRecordedWithTheirBreadcrumbs() }),
         ("aHangIsWrittenWhileItLastsWithItsStack", { aHangIsWrittenWhileItLastsWithItsStack() }),
         ("aSessionThatNeverQuitIsAbnormalNextLaunch", { aSessionThatNeverQuitIsAbnormalNextLaunch() }),
@@ -25,6 +27,9 @@ enum PerfTests {
         ("aThreadClockThatStepsBackIsNoCost", { aThreadClockThatStepsBackIsNoCost() }),
         ("aNoteBeforeTheLogOpensIsKept", { aNoteBeforeTheLogOpensIsKept() }),
         ("pausingStopsSamplingAndWatchdogUntilResumed", { pausingStopsSamplingAndWatchdogUntilResumed() }),
+        ("unchangedBlackBoxSkipsWritesUntilStateChanges", { unchangedBlackBoxSkipsWritesUntilStateChanges() }),
+        ("rotateKeepsCurrentSessionHangFiles", { rotateKeepsCurrentSessionHangFiles() }),
+        ("idleWatchdogParksWhenRunLoopSleeps", { idleWatchdogParksWhenRunLoopSleeps() }),
     ]
 
     /// No arguments: every test, one after another. `--list`: their names. A name: that test only.
@@ -57,6 +62,16 @@ enum PerfTests {
     /// Runs the main run loop, as Cra's does, for `seconds`.
     static func spin(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
+    /// Runs the main run loop until `done` answers true, for at most `seconds`, and answers whether it did.
+    /// A file the recorder writes on its sample timer never arrives at a fixed time: the timer takes 500 ms of
+    /// leeway, and these tests run side by side with each other and with the other harnesses of
+    /// scripts/test.sh. So a test waits for the file and keeps the deadline, which still fails when it never comes.
+    static func waitUntil(_ seconds: Double = 5, _ done: () -> Bool) -> Bool {
+        let limit = Date().addingTimeInterval(seconds)
+        while !done(), Date() < limit { spin(0.05) }
+        return done()
+    }
+
     @MainActor static func report() -> PerfReport? {
         var out: PerfReport?
         PerfRecorder.shared?.snapshot { out = $0 }
@@ -84,6 +99,45 @@ enum PerfTests {
         expect((sampler.read(dataFolder: folder).freeDiskBytes ?? -1) > 0, "available filesystem blocks sampled")
         expect(PerfSystemSampler.availableDisk(root.appendingPathComponent("absent-volume-path")) == nil,
                "missing filesystem path has unknown capacity")
+    }
+
+    static func cpuSamplesDoNotAccumulateHostReferences() {
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
+        func references() -> mach_port_urefs_t {
+            var count: mach_port_urefs_t = 0
+            expect(mach_port_get_refs(mach_task_self_, host, mach_port_right_t(MACH_PORT_RIGHT_SEND), &count) == KERN_SUCCESS,
+                   "read host port references")
+            return count
+        }
+        var sampler = PerfSystemSampler()
+        _ = sampler.read(dataFolder: root)
+        let before = references()
+        for _ in 0..<32 { _ = sampler.read(dataFolder: root) }
+        expect(references() == before, "CPU samples keep the host port reference count steady")
+    }
+
+    /// A new helper's `--type=` out of arguments as long as Chromium's, from a real process. Splitting them all into
+    /// Strings was most of the recorder's cost in a short run (22 Dec 2026). The fastest of 50 reads, so a busy Mac
+    /// doesn't count.
+    static func aHelpersArgumentsAreReadCheaply() {
+        let helper = Process()
+        helper.executableURL = URL(fileURLWithPath: "/bin/sh")
+        helper.arguments = ["-c", "sleep 30; :", "helper"] + (0..<100).map { "--enable-features=SomeFeatureOfChromium\($0)" }
+            + ["--utility-sub-type=audio.mojom.AudioService", "--type=utility"]
+        do { try helper.run() } catch { expect(false, "started a process to read: \(error)"); return }
+        defer { helper.terminate() }
+        let pid = helper.processIdentifier
+        expect(PerfProcessSampler.chromiumType(of: pid) == "utility", "a helper's type read from its arguments")
+        expect(PerfProcessSampler.argument("--utility-sub-type=", of: pid) == "audio.mojom.AudioService", "and its service")
+        expect(PerfProcessSampler.argument("--no-such=", of: pid) == nil, "an argument it doesn't have")
+        let fastest = (0..<50).map { _ in
+            let start = MainLoopObserver.threadCPU()
+            _ = PerfProcessSampler.chromiumType(of: pid)
+            return Double(MainLoopObserver.threadCPU() &- start) / 1e6
+        }.min()!
+        print("  a helper's type read in \(fastest) ms")
+        expect(fastest < 0.08, "reading a helper's type takes \(fastest) ms")
     }
 
     // promise: #91
@@ -172,7 +226,9 @@ enum PerfTests {
         expect(hang.map { $0.endedMs ?? 0 >= 1000 } == true, "and how long it was in the end (\(hang?.endedMs ?? -1))")
         expect(hang?.stack.contains { $0.contains("busyMainThreadForPerfTest") } == true,
                "with the main thread's stack from sample (\(hang?.stackNote ?? "")): \(hang?.stack.prefix(6) ?? [])")
-        expect(hang?.stack.contains { $0.contains("/Users") || $0.contains("0x") } == false, "no paths or addresses")
+        // A frame without a name keeps its offset in its image, `Cra+0x41c` (#2426): that is no address.
+        let leaks = hang?.stack.filter { $0.contains("/Users") || $0.replacingOccurrences(of: "+0x", with: "+").contains("0x") }
+        expect(leaks == [], "no paths or addresses: \(leaks ?? [])")
         let r = report()
         expect(r?.mainThread.hangs == 1 && r?.events.first?.kind == "hang", "counted as a hang")
         PerfRecorder.quit()
@@ -423,12 +479,13 @@ enum PerfTests {
     @MainActor static func pausingStopsSamplingAndWatchdogUntilResumed() {
         let c = config("paused")
         start(c)
-        spin(0.6)
         let files = PerfFiles(folder: c.folder)
-        if let raw = try? String(contentsOf: files.blackBox, encoding: .utf8) {
+        // The black box comes on the second sample, and the file is renamed over, so it is whole when it is there.
+        let written = waitUntil { FileManager.default.fileExists(atPath: files.blackBox.path) }
+        if written, let raw = try? String(contentsOf: files.blackBox, encoding: .utf8) {
             expect(!raw.contains("\n  "), "blackbox.json is written compactly without pretty indentation")
         } else {
-            expect(false, "blackbox.json exists before pausing")
+            expect(false, "blackbox.json exists before pausing (none in 5 s)")
         }
         PerfRecorder.setPaused(true)
         spin(0.2)
@@ -455,6 +512,100 @@ enum PerfTests {
         // Quitting while paused must resume the suspended timer cleanly before cancelling.
         PerfRecorder.quit()
         expect(PerfRecorder.shared == nil, "quitting while paused succeeds cleanly")
+    }
+
+    @MainActor static func unchangedBlackBoxSkipsWritesUntilStateChanges() {
+        var c = config("unchanged-blackbox")
+        c.historyEvery = 100
+        start(c)
+        let files = PerfFiles(folder: c.folder)
+        let initial = report()
+        expect(initial?.session.launch == 1 && FileManager.default.fileExists(atPath: files.marker.path),
+               "async startup prepares storage and writes session marker before first report")
+        expect(waitUntil { FileManager.default.fileExists(atPath: files.blackBox.path) },
+               "initial blackbox.json is written (none in 5 s)")
+
+        let writesAfterFirst = report()?.selfCost.writes ?? 0
+        spin(0.65)
+        let writesWhileUnchanged = report()?.selfCost.writes ?? 0
+        expect(writesWhileUnchanged == writesAfterFirst,
+               "unchanged blackbox.json writes are skipped (\(writesAfterFirst) -> \(writesWhileUnchanged))")
+
+        Perf.time(.jsonSave, ms: 12)
+        var writesAfterChange = writesAfterFirst
+        for _ in 0..<40 where writesAfterChange == writesAfterFirst {
+            spin(0.05)
+            writesAfterChange = report()?.selfCost.writes ?? 0
+        }
+        expect(writesAfterChange == writesAfterFirst + 1,
+               "blackbox.json is rewritten once state changes (\(writesAfterFirst) -> \(writesAfterChange))")
+
+        PerfRecorder.clear()
+        var writesAfterClear = writesAfterChange
+        for _ in 0..<40 where writesAfterClear == writesAfterChange {
+            spin(0.05)
+            writesAfterClear = report()?.selfCost.writes ?? 0
+        }
+        expect(writesAfterClear > writesAfterChange && FileManager.default.fileExists(atPath: files.blackBox.path),
+               "clearing resets the blackbox fingerprint so the next tick writes again (\(writesAfterChange) -> \(writesAfterClear))")
+        PerfRecorder.quit()
+    }
+
+    @MainActor static func rotateKeepsCurrentSessionHangFiles() {
+        let fm = FileManager.default
+        let files = PerfFiles(folder: root.appendingPathComponent("rotate-keeps-current"))
+        files.prepare()
+
+        let older = files.hang(session: "old00001", number: 1)
+        let previous = files.hang(session: "prev0001", number: 1)
+        let current = files.hang(session: "curr0001", number: 1)
+        try? Data("{}".utf8).write(to: older)
+        try? Data("{}".utf8).write(to: previous)
+        try? Data("{}".utf8).write(to: current)
+
+        files.rotate(keepingHangsOf: "prev0001", currentSession: "curr0001")
+        expect(!fm.fileExists(atPath: older.path), "older session hang file is pruned during rotation")
+        expect(fm.fileExists(atPath: previous.path), "previous session hang file is kept during rotation")
+        expect(fm.fileExists(atPath: current.path), "current session launch hang file survives rotation")
+
+        // First-ever launch (no previous session): current-session hang file must still survive.
+        let firstLaunch = PerfFiles(folder: root.appendingPathComponent("rotate-keeps-current-first"))
+        firstLaunch.prepare()
+        let currentFirst = firstLaunch.hang(session: "first001", number: 1)
+        try? Data("{}".utf8).write(to: currentFirst)
+        firstLaunch.rotate(keepingHangsOf: nil, currentSession: "first001")
+        expect(fm.fileExists(atPath: currentFirst.path), "current session hang survives rotation with no previous session")
+    }
+
+    @MainActor static func idleWatchdogParksWhenRunLoopSleeps() {
+        var looks = 0
+        var hangs = 0
+        var keepWatching = false
+        let observer = MainLoopObserver(
+            stallMs: 60_000, slowMs: 60_000, hangMs: 300,
+            onStall: { _, _, _ in }, onSlow: { _, _, _ in },
+            onHang: { _, _, _ in hangs += 1 },
+            onWatch: { looks += 1 },
+            keepWatching: { keepWatching }
+        )
+        observer.start()
+        spin(0.05)
+        let beforeIdle = looks
+        RunLoop.main.run(until: Date().addingTimeInterval(1.4))
+        let idleLooks = looks - beforeIdle
+        expect(idleLooks <= 1, "watchdog parks while main run loop sleeps (\(idleLooks) looks in 1.4 s)")
+
+        DispatchQueue.main.async { usleep(700_000) }
+        spin(0.9)
+        expect(hangs >= 1, "parked watchdog wakes on pass entry and catches hangs (\(hangs))")
+
+        keepWatching = true
+        let beforeKept = looks
+        DispatchQueue.main.async {}
+        spin(0.7)
+        expect(looks > beforeKept, "keepWatching keeps watchdog awake when slow sample is finishing (\(looks - beforeKept))")
+        keepWatching = false
+        observer.stop()
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

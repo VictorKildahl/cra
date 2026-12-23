@@ -37,6 +37,33 @@ struct ObserveChangesTests {
         #expect(fired.value)
     }
 
+    /// A closed window's observers held its state for the session and ran at every change.
+    @Test func anOwnersObserverEndsWithIt() async {
+        final class Owner { let counter: Counter; init(_ c: Counter) { counter = c } }
+        let store = Store()
+        var counter: Counter? = Counter()
+        weak var held = counter
+        var owner: Owner? = Owner(counter!)
+        weak var heldOwner = owner
+        var reads = 0, applied: [Int] = []
+        observeChanges(for: owner!, of: { o -> Int in
+            reads += 1
+            return o.counter.value + (store.settings.httpsOnly ? 100 : 0)
+        }, apply: { applied.append($1) })
+        counter!.value = 1
+        await settle()
+        #expect(applied == [0, 1], "it follows changes while its owner lives")
+        owner = nil
+        counter = nil
+        #expect(heldOwner == nil && held == nil, "and holds neither its owner nor what it reads")
+        let before = reads
+        store.settings.httpsOnly = true
+        await settle()
+        store.settings.httpsOnly = false
+        await settle()
+        #expect(reads == before && applied == [0, 1], "nothing runs once the owner is gone")
+    }
+
     @Test func appliesOnceThenOnlyRealChanges() async {
         let store = Store()
         var applied: [Bool] = []
@@ -63,7 +90,7 @@ struct ObserveChangesTests {
     /// A view's own refreshes (hover, timers, scroll) while its observation is armed add no second one: every
     /// `withObservationTracking` stayed registered until its value changed, and SidebarTopBarView's piled up to
     /// millions of tiny allocations over a long session (#1912, PR #1993).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1912"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1912"))
     func externalRefreshesDoNotMultiplyObservers() async {
         let model = Counter()
         let gate = ObservationGate()
@@ -98,7 +125,7 @@ struct ObserveChangesTests {
 
     /// A view that starts reading other objects (a split pane given another tab) observes those, and the observation
     /// it replaced does nothing when it fires (#1912, PR #1993).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1912"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1912"))
     func rearmSwitchesDependenciesAndIgnoresStaleCallbacks() async {
         let first = Counter(), second = Counter()
         let gate = ObservationGate()
@@ -138,7 +165,7 @@ struct ObserveChangesTests {
 
     /// Scheduled refreshes and a synchronous one after a change make one pass, and observation is armed again after it
     /// (#1912, PR #1993).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1912"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1912"))
     func scheduleCoalescesWithMutationsAndSynchronousSync() async {
         let model = Counter()
         let gate = ObservationGate()
@@ -167,7 +194,7 @@ struct ObserveChangesTests {
     }
 
     /// A view off screen stops after the first change and catches up with the latest value when it shows (#1077, #1912).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1912"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1912"))
     func visibilityPauseAndCatchUp() async {
         let model = Counter()
         let gate = ObservationGate()

@@ -7,7 +7,7 @@ struct MCPScreenshotTests {
     /// A clip makes Chromium resize the page's view to the clip at its scale and emulate that scale until the capture
     /// returns; one that never returned left the page drawn at a third of its size in the top-left corner. The request
     /// carries no clip and no beyond-the-viewport capture, the two that make Chromium change the page.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1180"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1180"))
     func theRequestLeavesThePageAlone() {
         let params = MCPScreenshot.request
         #expect(params["clip"] == nil)
@@ -17,7 +17,7 @@ struct MCPScreenshotTests {
 
     /// One image pixel is one CSS pixel up to 1280 on the long side, as before; the reporter's 1874 × 1132 viewport
     /// comes back 1280 × 773 and taps scale back by 1874 / 1280.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1180"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1180"))
     func theImageKeepsThePixelBudget() {
         #expect(MCPScreenshot.scale(width: 1874, height: 1132) == 1280.0 / 1874)
         #expect(MCPScreenshot.size(width: 1874, height: 1132) == CGSize(width: 1280, height: 773))
@@ -79,7 +79,7 @@ struct MCPScreenshotTests {
     /// Page.getFrameTree that reading devicePixelRatio needs, so a plain page_screenshot there failed once
     /// #1158 read the ratio for every capture. Only clipped captures use it; the viewport plan comes out
     /// the same whatever the ratio, so the viewport capture never asks.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1158"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1158"))
     func theViewportCaptureNeverAsksForTheDevicePixelRatio() throws {
         #expect(!MCPScreenshot.Options().needsDevicePixelRatio)
         #expect(!MCPScreenshot.Options(target: .viewport, format: .png).needsDevicePixelRatio)

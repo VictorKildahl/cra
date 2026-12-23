@@ -40,8 +40,9 @@ extension Easel {
 
     /// The easel with the items `ids` moved by `d`. With `snap` (Use Alignment Guides) their box goes
     /// onto the nearest edges of the other items, and all of them move with it; the guides to draw come
-    /// back too.
-    public func moving(_ ids: [UUID], by d: Point, snap: Bool) -> (easel: Easel, guides: [Guide]) {
+    /// back too. `within` the home sheet (#2308, as on Arc's page) they stop at its top and left edges; items an older
+    /// easel put further up or left (#580) go no further out than they were.
+    public func moving(_ ids: [UUID], by d: Point, snap: Bool, within home: Rect? = nil) -> (easel: Easel, guides: [Guide]) {
         let picked = Set(ids)
         var delta = d
         var guides: [Guide] = []
@@ -50,6 +51,9 @@ extension Easel {
             let snapped = Self.snapped(moved, to: items.filter { !picked.contains($0.id) }.map(\.frame))
             delta = Point(d.x + snapped.frame.x - moved.x, d.y + snapped.frame.y - moved.y)
             guides = snapped.guides
+        }
+        if let home, let box = Self.bounds(of: items.filter { picked.contains($0.id) }.map(\.frame)) {
+            delta = Point(max(delta.x, min(0, home.x - box.x)), max(delta.y, min(0, home.y - box.y)))
         }
         var out = self
         for i in out.items.indices where picked.contains(out.items[i].id) { out.items[i] = out.items[i].moved(by: delta) }

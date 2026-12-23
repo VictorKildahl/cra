@@ -51,12 +51,18 @@ struct SpacePalette {
     /// on a dark grey on macOS Dark (SidebarBackdrop.solidInactiveDark, #876).
     var oneColour = false
     var macOSDark = false
+    /// The docked sidebar's own answer to `darkGradient` and `oneColour`: a theme made in the editor has Arc's light
+    /// style, which keeps the lighter grey there but not in the floating sidebar (#2363).
+    var dockedDarkGradient = false
+    var dockedOneColour = false
     /// The sidebar's colour at the bottom of the tab list, opaque, as it shows over its material: what a
     /// now-playing card in the theme's colour is laid over (NowPlayingTint.theme, Ideas #366).
     var playerGround: Color = .clear
     /// The sidebar's colour at the top of the tab list, opaque, as it shows over its material: with `playerGround`, what
     /// a group's card is laid over, which its name reads against (GroupColor.title, #1268).
     var ground: Color = .clear
+    /// Both, in Display P3 numbers.
+    var grounds: [RGB] { [ground, playerGround].compactMap { NSColor($0).displayP3 } }
     /// Added to every channel of the gradient as drawn: an opaque theme in a window that isn't in front, as Arc's
     /// (OpaqueThemeInactive, #1401). Set per window by `shown(windowActive:)`; 0 everywhere else.
     var inactiveShift = 0.0
@@ -153,8 +159,10 @@ extension SpaceTheme {
         p.lightMaterial = glassDark.map { !$0 } ?? lightMaterial
         p.darkGradient = !glass && theme.drawnOverDarkGradientMaterial
         p.glass = glass
-        p.oneColour = !glass && theme.solid
+        p.oneColour = !glass && theme.solid && theme.lightTranslucency != true
         p.macOSDark = SystemAppearance.shared.macOSDark
+        p.dockedDarkGradient = !glass && theme.dockedOnDarkGradientGrey
+        p.dockedOneColour = !glass && theme.dockedOnDarkGrey
         return p
     }
 
@@ -177,13 +185,30 @@ extension SpaceTheme {
         let tone = { (hex: String) -> Color in
             overGrey ? SpaceTheme.overArcGround(hex, intensity: intensity) : SpaceTheme.mix(hex, towardWhite: !dark, amount: pull)
         }
-        var stops = base.map(tone)
-        let overlay = layers.overlay.map(tone)
+        let extendedColor: ([Double]) -> Color? = { rgb in
+            guard rgb.count >= 3 else { return nil }
+            return Color(nsColor: SpaceBackground.extendedColor(r: rgb[0], g: rgb[1], b: rgb[2], a: 1))
+        }
+        var stops: [Color]
+        let overlay: Color?
+        if !overGrey, pull == 0, let ext = extendedColors, ext.count >= base.count {
+            stops = ext.prefix(base.count).enumerated().map { i, rgb in extendedColor(rgb) ?? tone(base[i]) }
+            overlay = layers.overlay.map { hex in ext.count > 2 ? (extendedColor(ext[2]) ?? tone(hex)) : tone(hex) }
+        } else {
+            stops = base.map(tone)
+            overlay = layers.overlay.map(tone)
+        }
         if stops.count == 1 {
             stops.append(overGrey ? stops[0].blendedToward(.white, 0.15) : SpaceTheme.mix(base[0], towardWhite: !dark, amount: pull + 0.15))
         }
 
-        let folder = FolderTones(themeColor: self.accent ?? base[0], dark: dark)
+        let folder: FolderTones = {
+            if let raw = extendedColors?.first, raw.count >= 3 {
+                return FolderTones(themeRGB: RGB(raw[0], raw[1], raw[2]), dark: dark)
+            }
+            return FolderTones(themeColor: self.accent ?? base[0], dark: dark)
+        }()
+        let folderColor: (RGB) -> Color = { Color(nsColor: SpaceBackground.extendedColor($0)) }
         let alphaTop = glass ? SidebarGlass.alpha(intensity: intensity) : overMaterial ? SpacePalette.solidAlpha(intensity: intensity)
             : vibrant ? (dark ? max(0.35, min(0.9, intensity * 2.2)) : min(0.95, intensity * 1.70)) : 1
         let alphaBottom = glass ? SidebarGlass.alpha(intensity: intensity) : overMaterial ? SpacePalette.solidAlpha(intensity: intensity)
@@ -212,10 +237,10 @@ extension SpaceTheme {
             pillHoverFill: Color(SidebarTones.pillHover(dark: dark)),
             // Arc: the toolbar is the first theme color at ~46% (dark) / lightened a touch (dark themes).
             toolbarFill: SpaceTheme.toolbarColor(self.accent ?? base[0], dark: dark),
-            folderTint: dark ? ground.blendedToward(.white, 0.85) : Color(folder.outline),
-            folderFill: dark ? darkFill : Color(folder.front),
-            folderBack: dark ? darkFill : Color(folder.back),
-            countBadgeFill: dark ? Color(hex: self.accent ?? base[0]).opacity(0.6) : Color(folder.front),
+            folderTint: dark ? ground.blendedToward(.white, 0.85) : folderColor(folder.outline),
+            folderFill: dark ? darkFill : folderColor(folder.front),
+            folderBack: dark ? darkFill : folderColor(folder.back),
+            countBadgeFill: dark ? Color(hex: self.accent ?? base[0]).opacity(0.6) : folderColor(folder.front),
             noise: noise,
             // Calibrated against Arc's rendering of a 0.25-intensity vibrant theme.
             // Fitted to Arc's Victor theme (intensity 0.25) over white and black
@@ -315,7 +340,7 @@ struct NoiseOverlay: View {
         Image(nsImage: NoiseTexture.image(texture))
             .resizable(resizingMode: .tile)
             .opacity(amount * NoiseTexture.strength(texture, isDark: isDark))
-            .blendMode(isDark ? .screen : .multiply)
+            .blendMode(isDark ? (texture == .grain ? .hardLight : .screen) : .multiply)
             .allowsHitTesting(false)
     }
 }
@@ -354,15 +379,29 @@ struct SpaceBackground: View {
     /// layer's straight blend between this many is within 1/255 of the curve.
     static let sampleCount = 9
 
+    static func extendedColor(r: Double, g: Double, b: Double, a: Double = 1) -> NSColor {
+        if r < 0 || r > 1 || g < 0 || g > 1 || b < 0 || b > 1 {
+            let comps: [CGFloat] = [CGFloat(r), CGFloat(g), CGFloat(b), CGFloat(a)]
+            return NSColor(colorSpace: .extendedSRGB, components: comps, count: 4)
+        }
+        return NSColor(srgbRed: r, green: g, blue: b, alpha: a)
+    }
+
+    static func extendedColor(_ c: RGB, a: Double = 1) -> NSColor {
+        extendedColor(r: c.r, g: c.g, b: c.b, a: a)
+    }
+
     static func samples(_ palette: SpacePalette) -> [NSColor] {
         let stops = stops(palette).map { s -> SpaceGradient.RGBA in
-            let c = s.color.usingColorSpace(.sRGB) ?? .gray
+            let c = s.color.usingColorSpace(.extendedSRGB) ?? s.color.usingColorSpace(.sRGB) ?? .gray
             return SpaceGradient.RGBA(r: c.redComponent, g: c.greenComponent, b: c.blueComponent, a: c.alphaComponent)
         }
         let shift = palette.inactiveShift
         return SpaceGradient.samples(stops, count: sampleCount).map {
-            NSColor(srgbRed: OpaqueThemeInactive.apply($0.r, shift: shift), green: OpaqueThemeInactive.apply($0.g, shift: shift),
-                    blue: OpaqueThemeInactive.apply($0.b, shift: shift), alpha: $0.a)
+            let r = shift == 0 ? $0.r : OpaqueThemeInactive.apply($0.r, shift: shift)
+            let g = shift == 0 ? $0.g : OpaqueThemeInactive.apply($0.g, shift: shift)
+            let b = shift == 0 ? $0.b : OpaqueThemeInactive.apply($0.b, shift: shift)
+            return extendedColor(r: r, g: g, b: b, a: $0.a)
         }
     }
 
@@ -395,8 +434,8 @@ struct SpaceBackground: View {
         return samples(palette).map { tint in
             let a = tint.alphaComponent
             func composite(_ component: Double) -> Double { a * component + (1 - a) * ground }
-            return NSColor(srgbRed: composite(tint.redComponent), green: composite(tint.greenComponent),
-                           blue: composite(tint.blueComponent), alpha: 1)
+            return extendedColor(r: composite(tint.redComponent), g: composite(tint.greenComponent),
+                                 b: composite(tint.blueComponent), a: 1)
         }
     }
 
@@ -416,7 +455,7 @@ struct SpaceBackground: View {
             let top = palette.gradientAlpha * (palette.vibrant ? CraTuning.shared.gradientAlphaTopScale : 1)
             let bottom = palette.gradientAlphaBottom * (palette.vibrant ? CraTuning.shared.gradientAlphaBottomScale : 1)
             let a = min(1, (top + (bottom - top) * t) * scale)
-            let rgb = NSColor(c).usingColorSpace(.sRGB) ?? .gray
+            let rgb = NSColor(c).usingColorSpace(.extendedSRGB) ?? NSColor(c).usingColorSpace(.sRGB) ?? .gray
             return (rgb.withAlphaComponent(rgb.alphaComponent * a), t)
         }
     }
@@ -426,16 +465,19 @@ struct SpaceBackground: View {
     /// palette's. Clear for a theme without one, so it fades in and out on a swipe.
     static func overlaySamples(_ palette: SpacePalette) -> [NSColor] {
         let n = sampleCount
-        guard let overlay = palette.overlay, let rgb = NSColor(overlay).usingColorSpace(.sRGB) else {
+        guard let overlay = palette.overlay,
+              let rgb = NSColor(overlay).usingColorSpace(.extendedSRGB) ?? NSColor(overlay).usingColorSpace(.sRGB) else {
             return Array(repeating: NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0), count: n)
         }
         let scale = palette.vibrant ? CraTuning.shared.gradientAlphaScale : 1
         let top = palette.gradientAlpha * (palette.vibrant ? CraTuning.shared.gradientAlphaTopScale : 1)
         let bottom = palette.gradientAlphaBottom * (palette.vibrant ? CraTuning.shared.gradientAlphaBottomScale : 1)
         let shift = palette.inactiveShift
-        let colour = NSColor(srgbRed: OpaqueThemeInactive.apply(rgb.redComponent, shift: shift),
-                             green: OpaqueThemeInactive.apply(rgb.greenComponent, shift: shift),
-                             blue: OpaqueThemeInactive.apply(rgb.blueComponent, shift: shift), alpha: 1)
+        let colour = extendedColor(
+            r: shift == 0 ? rgb.redComponent : OpaqueThemeInactive.apply(rgb.redComponent, shift: shift),
+            g: shift == 0 ? rgb.greenComponent : OpaqueThemeInactive.apply(rgb.greenComponent, shift: shift),
+            b: shift == 0 ? rgb.blueComponent : OpaqueThemeInactive.apply(rgb.blueComponent, shift: shift),
+            a: 1)
         return (0..<n).map { i in
             let t = Double(i) / Double(n - 1)
             let base = min(1, (top + (bottom - top) * t) * scale)
@@ -962,22 +1004,24 @@ final class PagedGradientView: NSView {
 
     // Weight the visible contribution, not the colours of clear pixels.
     private static func mixVisible(_ x: NSColor, _ y: NSColor, _ f: Double) -> NSColor {
-        let x = x.usingColorSpace(.sRGB) ?? x, y = y.usingColorSpace(.sRGB) ?? y
+        let x = x.usingColorSpace(.extendedSRGB) ?? x.usingColorSpace(.sRGB) ?? x
+        let y = y.usingColorSpace(.extendedSRGB) ?? y.usingColorSpace(.sRGB) ?? y
         let wa = (1 - f) * x.alphaComponent, wb = f * y.alphaComponent
         let alpha = wa + wb
         guard alpha > 0 else { return .clear }
         func blend(_ x: Double, _ y: Double) -> Double { (wa * x + wb * y) / alpha }
-        return NSColor(srgbRed: blend(x.redComponent, y.redComponent),
-                       green: blend(x.greenComponent, y.greenComponent),
-                       blue: blend(x.blueComponent, y.blueComponent), alpha: alpha)
+        return SpaceBackground.extendedColor(r: blend(x.redComponent, y.redComponent),
+                                             g: blend(x.greenComponent, y.greenComponent),
+                                             b: blend(x.blueComponent, y.blueComponent), a: alpha)
     }
 
     private static func mix(_ x: NSColor, _ y: NSColor, _ f: Double) -> NSColor {
-        let x = x.usingColorSpace(.sRGB) ?? x, y = y.usingColorSpace(.sRGB) ?? y
+        let x = x.usingColorSpace(.extendedSRGB) ?? x.usingColorSpace(.sRGB) ?? x
+        let y = y.usingColorSpace(.extendedSRGB) ?? y.usingColorSpace(.sRGB) ?? y
         let a = SpaceGradient.RGBA(r: x.redComponent, g: x.greenComponent, b: x.blueComponent, a: x.alphaComponent)
         let b = SpaceGradient.RGBA(r: y.redComponent, g: y.greenComponent, b: y.blueComponent, a: y.alphaComponent)
         let mixed = SpaceGradient.mix(a, b, f)
-        return NSColor(srgbRed: mixed.r, green: mixed.g, blue: mixed.b, alpha: mixed.a)
+        return SpaceBackground.extendedColor(r: mixed.r, g: mixed.g, b: mixed.b, a: mixed.a)
     }
 }
 
@@ -1005,7 +1049,7 @@ enum CraMetrics {
     static let rowInset: CGFloat = 8
     static let rowLeading: CGFloat = 10
     static let contentInset: CGFloat = 10
-    static let contentCornerRadius: CGFloat = 6
+    static let contentCornerRadius: CGFloat = Design.Radius.pageCard
     static let toolbarHeight = CGFloat(PaneBar.height)
     static let developerToolbarHeight = CGFloat(PaneBar.developerHeight)
     /// Traffic lights, sidebar toggle and nav buttons share this centre line.

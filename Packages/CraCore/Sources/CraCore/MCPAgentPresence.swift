@@ -17,7 +17,7 @@ public enum MCPAgentPresence {
 
         public static let standard: Linger = .ten
         public var seconds: TimeInterval { TimeInterval(rawValue) }
-        public var title: String { self == .minute ? "1 minute" : "\(rawValue) seconds" }
+        public var title: String { self == .minute ? L10n.tr("1 minute") : L10n.tr("\(rawValue) seconds") }
         /// A saved number of seconds, or the standard when it is missing or not one of the choices.
         public init(saved: Int?) { self = saved.flatMap(Linger.init(rawValue:)) ?? .standard }
     }
@@ -313,6 +313,9 @@ public enum MCPAgentPresence {
             default: what = "is modifying browser HTTP headers"
             }
         case "page_download": what = site.map { "is downloading from \($0)" } ?? "is downloading a file"
+        case "site_notes":
+            let forHost = site.map { " for \($0)" } ?? ""
+            what = arguments["action"] as? String == "delete" ? "is clearing notes\(forHost)" : "is saving notes\(forHost)"
         case "download_cancel": what = "is cancelling a download"
         case "page_pdf": what = site.map { "is saving \($0) as a PDF" } ?? "is saving a PDF"
         default: what = "is using Cra"

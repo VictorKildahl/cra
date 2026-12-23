@@ -1,0 +1,35 @@
+# promise: #2478
+# With Tab's site search on GitHub, the newest search made there before that begins with what is typed completes it in the
+# field and is the first, selected row, the others that begin with it are next, and what is typed is under them, as in Arc
+# (#2478, two recordings of 1.167.1). The site's other pages and other sites' searches aren't listed. The settings are as Cra 1.0.4 saved
+# them, with the switch off for everyone. The list is SiteSearchHistoryTests; this is the wiring.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "siteSearchHistory": false}
+seed history.json [{"url":"https://github.com/search?q=swift+testing&type=repositories","title":"Repository search results","lastVisit":"2026-12-01T00:00:00Z","visitCount":2},{"url":"https://github.com/search?q=swiftui%20list","title":"Search","lastVisit":"2026-12-03T00:00:00Z","visitCount":1},{"url":"https://github.com/search?q=rust","title":"Search","lastVisit":"2026-12-04T00:00:00Z","visitCount":1},{"url":"https://github.com/swiftlang/swift","title":"swift","lastVisit":"2026-12-05T00:00:00Z","visitCount":9},{"url":"https://www.youtube.com/results?search_query=swift+song","title":"swift song","lastVisit":"2026-12-06T00:00:00Z","visitCount":1}]
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=site-history
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://commandbar?query=github
+until-log cra://debug?commandBarScope=enter command bar scope enter: GitHub
+cra://commandbar?query=swi
+until-log cra://debug?commandBarRows=past Cra command bar rows past: open=1 mode=newTab selected=0 other:https://github\.com/search\?q=swiftui%20list \| other:https://github\.com/search\?q=swift%20testing \| other:https://github\.com/search\?q=swi completion=swiftui list
+# Return searches what the field shows.
+until-log cra://debug?commandBarTarget=first command bar target first: past:swiftui list
+# Two arrows down are on what was typed, and Return would search that.
+cra://debug?commandBarMove=2
+until-log cra://debug?commandBarTarget=arrowed command bar target arrowed: typed .* preview=swi$
+# Typed for real: the rest is written selected after it, and Delete takes only that away. What was typed is then searched.
+cra://commandbar?query=
+wait 1
+cra://debug?commandBarEdit=sw
+wait 1
+cra://debug?commandBarEdit=i
+expect-log command bar edit: query="swi" field="swiftui list" suffix=9$
+cra://debug?commandBarCommands=deleteBackward&label=suggestion
+expect-log command bar commands suggestion: query="swi" field="swi" selected=3\+0$
+until-log cra://debug?commandBarRows=deleted Cra command bar rows deleted: open=1 mode=newTab selected=0 other:https://github\.com/search\?q=swi \| other:https://github\.com/search\?q=swiftui%20list \| other:https://github\.com/search\?q=swift%20testing completion=-
+# Nothing typed lists nothing: Return opens the site.
+cra://commandbar?query=
+until-log cra://debug?commandBarRows=empty Cra command bar rows empty: open=1 mode=newTab selected=0 +completion=-
+cra://dismiss
+reject-log fault:

@@ -1,0 +1,13 @@
+# promise: #2307
+# A trackpad pinch out on an easel keeps the page in the middle, as View ▸ Zoom Out (⌘−) and Arc do: the
+# pinch is AppKit's own, where the mouse is, and off is the page's middle from the view's in points.
+cra://action/newEasel
+wait 2
+cra://debug?easelPinch=0
+expect-log easel pinch: zoom=1\.00 off=0$
+cra://debug?easelPinch=-0.1,-0.15,-0.2,-0.2
+expect-log easel pinch: zoom=0\.4[89] off=0$
+# ⌘− from there keeps it there too.
+cra://action/zoomOut
+cra://debug?easelPinch=-0.2
+expect-log easel pinch: zoom=0\.3[0-9] off=0$

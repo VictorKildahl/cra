@@ -63,6 +63,30 @@ public enum ChromiumStartFeatures {
         atStart(macOSMajor: macOSMajor, notificationCenterUsable: notificationCenterUsable) + [webAppNotifications]
     }
 
+    /// Chromium's background WebGL and OffscreenCanvas memory switches (reclaiming backbuffers and unused WebGL
+    /// buffers when tabs go hidden and propagating hidden visibility to OffscreenCanvas workers). Off by default in
+    /// Chromium 159 source without field trials.
+    public static let backgroundWebGLMemory = [
+        "WebGLDeleteBuffersInBackground",
+        "WebGLDiscardBackBuffer",
+        "OffscreenCanvasPropagateVisibility",
+    ]
+
+    /// Chromium's switches that raise an extension's service worker while it runs, a popup's page until it shows, and any
+    /// tab's page while it loads. Without them Chromium runs extension processes at background priority, and on a busy
+    /// Mac Dashlane's popup took about 5 s to open (crbug.com/549552319, GitHub #2499). Off by default in Chromium 159.
+    public static let extensionPriority = [
+        "ExtensionServiceWorkerVoter",
+        "PMLoadingPageVoterV2",
+        "PMWithheldFromViewVoter",
+    ]
+
+    /// Full feature set Cra passes to the engine at launch.
+    public static func launch(macOSMajor: Int, notificationCenterUsable: Bool) -> [String] {
+        forEngine(macOSMajor: macOSMajor, notificationCenterUsable: notificationCenterUsable) + backgroundWebGLMemory
+            + extensionPriority
+    }
+
     /// Whether this process can ask for UNUserNotificationCenter. macOS raises an NSInternalInconsistencyException,
     /// which ends the app, unless the main bundle is an app with an identifier it can read: Cra's Info.plist unreadable
     /// (an app copied in by another account, without read access for this one), or a Cra binary run outside its app.

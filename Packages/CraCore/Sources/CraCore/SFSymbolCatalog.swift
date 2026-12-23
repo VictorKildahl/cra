@@ -126,8 +126,8 @@ extension SFSymbolCatalog {
     }
 
     /// The Icon tab's grid. Searching the suggestions alone would find next to nothing, so a query
-    /// typed there searches every symbol. Three names in the suggestions are drawn as Arc's planet,
-    /// pizza and skull (`ArcSpaceIcon.ionicon`) instead of their own symbol. Search results skip
+    /// typed there searches every symbol. Some names in the suggestions are drawn as Arc's planet,
+    /// pizza, skull and shapes (`ArcSpaceIcon.ionicon`) instead of their own symbol. Search results skip
     /// them, or "cake" would show a pizza.
     public func pickerResults(query: String, scope: Scope, suggestions: [String]) -> [String] {
         let found: [String]

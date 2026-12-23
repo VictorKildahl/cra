@@ -12,7 +12,7 @@ cra://debug?rowContainer=plain&row=n=plain
 expect-log row container plain: none bar=none folder=Default$
 # Home's menu offers Default Container ▸ after Set Profile ▸.
 cra://debug?spaceMenu=home
-expect-log space menu home: .*Set Profile ▸\|Default Container ▸\|Search Engine ▸\|
+expect-log space menu home: .*Set Profile ▸\|Default Container ▸\|Engines ▸\|
 cra://debug?spaceContainer=Work
 expect-log space container Home: Work$
 # A tab from nothing opens in Work, in Work's own folder; the tab that was open stays in none.

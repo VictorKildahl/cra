@@ -6,7 +6,7 @@ struct PageCaptureQueueTests {
     /// The reporter's case: MCP's full-page capture runs, the tab's thumbnail asks for one on the same page. It waits
     /// until Chromium has answered the full-page one; started inside it, it kept that capture's emulated size as the
     /// page's own and put it back last, so the page stayed small in the corner.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1180"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1180"))
     func aSecondCaptureOfThePageWaitsForTheFirst() {
         let queue = PageCaptureQueue<Int>()
         var log: [String] = []
@@ -23,7 +23,7 @@ struct PageCaptureQueueTests {
     }
 
     /// Captures of one page run in the order they were asked for; another page's capture doesn't wait.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1180"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1180"))
     func pagesWaitInOrderButNotForEachOther() {
         let queue = PageCaptureQueue<Int>()
         var log: [String] = []
@@ -41,7 +41,7 @@ struct PageCaptureQueueTests {
     }
 
     /// A capture that says it's done twice (Chromium's answer, then the time limit) lets only one waiting capture go.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1180"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1180"))
     func onlyTheFirstDoneCounts() {
         let queue = PageCaptureQueue<Int>()
         var log: [String] = []

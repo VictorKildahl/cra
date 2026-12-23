@@ -1,0 +1,5 @@
+#2488  Packages/CraCore/Tests/CraCoreTests/FolderPreviewEntryTests.swift::aNamedSplitReadsItsNameAndThreePanesTheirCount  c32aaf94c42f
+#2488  Packages/CraCore/Tests/CraCoreTests/FolderPreviewEntryTests.swift::aSplitIsOneRowWithItsPanesInOrder  7110760665cf
+#2488  Packages/CraCore/Tests/CraCoreTests/FolderPreviewEntryTests.swift::theSearchFindsASplitByEitherPaneAndItsName  96f8cd46f487
+#2488  Packages/CraCore/Tests/CraCoreTests/FolderPreviewEntryTests.swift::twoTitlesShareTheRowsWidth  13b1e0e9ec2d
+#2488  Tests/Scenarios/folder-preview-split-row.scenario  54587851f8d9

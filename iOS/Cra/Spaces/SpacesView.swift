@@ -165,7 +165,7 @@ struct SpacesView: View {
         if LaunchOptions.value("CraSyncedRowTypeReadout") == "YES" {
             Rectangle().fill(.clear).frame(width: 1, height: 1)
                 .accessibilityElement()
-                .accessibilityLabel("Row type")
+                .accessibilityLabel(L10n.tr("Row type"))
                 .accessibilityValue(MobileSpaces.RowLook.readout(text: MobileSpaces.RowLook.text, icon: Metrics.icon, side: Metrics.side,
                                                                  gap: Metrics.gap, pitch: Metrics.row))
                 .accessibilityIdentifier("synced-row-type")
@@ -185,7 +185,7 @@ struct SpacesView: View {
         .buttonStyle(.plain)
         .padding(.top, 18)
         .padding(.trailing, 21)
-        .accessibilityLabel("Close")
+        .accessibilityLabel(L10n.tr("Close"))
         .accessibilityIdentifier("spaces-close")
     }
 
@@ -250,7 +250,7 @@ struct SpacesView: View {
     /// Open or Closed; `-CraFolderGlyphReadout YES` adds what the glyph draws for a UI test (#1446): "star inside",
     /// "💡 alone" or nothing for the plain folder, and the White or Black colour.
     private func folderValue(open: Bool, look: MobileSpaces.FolderLook?) -> String {
-        let state = open ? "Open" : "Closed"
+        let state = MobileSpaces.openState(open)
         guard LaunchOptions.value("CraFolderGlyphReadout") == "YES", let look else { return state }
         var parts = [state]
         if let plugin = look.livePlugin, UIImage(named: "live-folder-\(plugin)") != nil {

@@ -104,7 +104,8 @@ struct MCPReferencesTests {
         }
         #expect(MCPProtocol.validate(name: "page_scroll", arguments: ["tabId": "id", "selector": "body", "dy": -800]))
         #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "timeoutMs": 0]))
-        #expect(!MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "timeoutMs": 10001]))
+        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "timeoutMs": 30000]))
+        #expect(!MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "timeoutMs": 30001]))
         #expect(!MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "state": "visible"]))
         #expect(!MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "selector": "a", "state": "banana"]))
         #expect(!MCPProtocol.validate(name: "page_history", arguments: ["tabId": "id", "action": "close"]))

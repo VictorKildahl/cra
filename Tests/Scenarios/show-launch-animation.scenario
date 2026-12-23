@@ -1,0 +1,17 @@
+# promise: #2347
+# Settings ▸ System ▸ Environment ▸ "Show launch animation" (on by default) turns the launch shimmer off on every start,
+# including after an update, without turning off Reduce Motion.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showLaunchAnimation": false}
+cra://debug?windowSize=1200x800
+wait 1
+cra://debug?settingsPane=system/environment
+wait 1
+cra://debug?settingsRows=on&find=Show launch animation
+expect-log settings rows on: Show launch animation=shown$
+cra://debug?launchShimmerState=before
+expect-log launch shimmer setting before: off$
+relaunch
+wait 2
+cra://debug?launchShimmerState=after
+expect-log launch shimmer setting after: off$
+reject-log launch shimmer: main0 plays

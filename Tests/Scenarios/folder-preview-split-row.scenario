@@ -1,0 +1,30 @@
+# promise: #2488
+# A Split View in a closed folder is one row in the folder's preview, its panes' icons side by side (discussion #2488).
+# Each pane had a row of its own, with nothing to say they go together. A search for either pane finds the row, a click
+# opens both panes, and the row's menu acts on both.
+budget rss=1200 stalls50=40
+port 47143
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001","D0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=overview","savedTitle":"Fixture overview","timeLastActiveAt":"2026-11-06T09:00:00Z","savedURL":"http://127.0.0.1:47143/page.html?n=overview"}}}},{"id":"D0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":["E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"split":{"_0":{"focusTabID":"E0000000-0000-0000-0000-000000000003"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"D0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=mock","savedTitle":"Fixture mock","timeLastActiveAt":"2026-11-06T08:10:00Z","savedURL":"http://127.0.0.1:47143/page.html?n=mock"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"D0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=spec","savedTitle":"Fixture spec","timeLastActiveAt":"2026-11-06T08:30:00Z","savedURL":"http://127.0.0.1:47143/page.html?n=spec"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=notes","savedTitle":"Fixture notes","timeLastActiveAt":"2026-11-06T08:20:00Z","savedURL":"http://127.0.0.1:47143/page.html?n=notes"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=loose","savedTitle":"Fixture loose","timeLastActiveAt":"2026-11-06T08:00:00Z","savedURL":"http://127.0.0.1:47143/page.html?n=loose"}}}}]}
+wait 2
+cra://debug?selectTab=n=loose
+expect-log n=loose HTTP
+cra://debug?folderPreview=F0000000-0000-0000-0000-000000000001
+until-log cra://debug?folderPreviewRows=open Cra folderPreview open: rows=Fixture overview, 2 icons: Fixture mock \| Fixture spec, Fixture notes$
+# m, o, c, k: the split's first pane, though its second was used last.
+cra://debug?key=m,46,0&target=folderPreview
+cra://debug?key=o,31,0&target=folderPreview
+cra://debug?key=c,8,0&target=folderPreview
+cra://debug?key=k,40,0&target=folderPreview
+until-log cra://debug?folderPreviewRows=found Cra folderPreview found: rows=2 icons: Fixture mock \| Fixture spec$
+cra://debug?folderPreviewMenu=0&label=split
+expect-log Cra folderPreview split: menu=Copy Links, Duplicate, -, Archive$
+cra://debug?folderPreviewClick=0
+until-log cra://debug?split=clicked split clicked: panes=.*n=mock.*n=spec.* selected=[^ ]*n=spec
+cra://debug?selectTab=n=loose
+cra://debug?folderPreview=F0000000-0000-0000-0000-000000000001
+until-log cra://debug?folderPreviewRows=again Cra folderPreview again: rows=2 icons: Fixture mock \| Fixture spec, Fixture overview, Fixture notes$
+cra://debug?folderPreviewMenu=0&press=Archive&label=archive
+until-log cra://debug?folderPreviewRows=archived Cra folderPreview archived: rows=Fixture overview, Fixture notes$
+cra://debug?folderPreview=close
+reject-log fault:

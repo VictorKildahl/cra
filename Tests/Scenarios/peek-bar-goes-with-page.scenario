@@ -1,0 +1,44 @@
+# promise: #2372
+# ⌘L's address bar over a Peek goes with the Peek, whichever way the Peek closes: closed as always (it fades out, then its
+# page is asked and closes), or by its page (window.close()). The bar is drawn in the browser window, as the Peek is, and
+# it stayed there over every tab and space.
+env CRA_FLAGS=sidebar=window
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?overlaysLeft=peek
+expect-log overlays left peek: shown=0 orphaned=0$
+cra://action/editURL
+wait 0.5
+cra://debug?overlaysLeft=bar
+expect-log overlays left bar: shown=[1-9] orphaned=0$
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"setTimeout(()=>window.close(),50);'closing'"}
+wait 1.5
+cra://debug?peekClose=after
+expect-log peek close after: no Peek
+cra://debug?overlaysLeft=after
+expect-log overlays left after: shown=0 orphaned=0$
+# The keyboard is the tab's page's again.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'keys:'+document.hasFocus()+location.search"}
+expect-log "value":"keys:true\?n=under"
+
+# Closed as always, with the bar open: the bar goes as the Peek starts to close, not once its page has answered.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=second'))","userGesture":true}
+wait 1.5
+cra://action/editURL
+wait 0.5
+cra://debug?overlaysLeft=second
+expect-log overlays left second: shown=[1-9] orphaned=0$
+cra://debug?peekClose=second&attempt=closeButton
+wait 1.5
+expect-log peek close: the page closed
+cra://debug?overlaysLeft=closed
+expect-log overlays left closed: shown=0 orphaned=0$
+reject-log fault:

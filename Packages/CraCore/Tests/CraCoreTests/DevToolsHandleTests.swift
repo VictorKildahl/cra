@@ -5,7 +5,7 @@ import Testing
 struct DevToolsHandleTests {
     /// Docked right, as Chrome docks them: the page gives up 9 pt, the 10 pt strip runs from there over the frontend's
     /// 1 pt divider, the dot in its middle, and dragging it moves DevTools' edge with the pointer.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1762"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1762"))
     func dockedRightTheStripSitsBetweenPageAndDevTools() throws {
         let frontend = CGRect(x: 0, y: 0, width: 1000, height: 700)
         let room = CGRect(x: 0, y: 0, width: 600, height: 700)
@@ -23,7 +23,7 @@ struct DevToolsHandleTests {
 
     /// Docked at the bottom or on the left, the strip turns with them; undocked (the page fills the frontend) or a room too
     /// small to share, there is none.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1762"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1762"))
     func theStripFollowsTheDockSide() throws {
         let frontend = CGRect(x: 0, y: 0, width: 1000, height: 700)
         let bottom = try #require(DevToolsHandle.split(room: CGRect(x: 0, y: 300, width: 1000, height: 400), frontend: frontend))
@@ -50,7 +50,7 @@ struct DevToolsHandleTests {
 
     /// Arc's greys: dark, a darker edge on each side of a fill that darkens towards DevTools, the dot a tint lighter;
     /// light, the fill near white with shaded edges and the dot a tint darker.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1762"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1762"))
     func theStripHasArcsGreys() {
         for dark in [true, false] {
             let s = DevToolsHandle.stops(dark: dark)

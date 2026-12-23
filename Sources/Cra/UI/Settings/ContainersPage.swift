@@ -5,15 +5,15 @@ import SwiftUI
 /// profile, so a page of its own beside the other tab settings, as Firefox keeps them, not inside each profile's card.
 /// A tab goes in one from its menu (Move to Container ▸); Clear Data… opens Chrome's Delete browsing data in a tab in that
 /// container, which deletes its cookies and site data at once and keeps it; removing one puts its tabs back in their
-/// space's profile and deletes its cookies and site data at the next launch. Only spaces on Default have containers, as a
-/// space uses a profile or containers, never both (Discussion #1749).
+/// space's profile and deletes its cookies and site data at the next launch. Each profile has its own (GitHub #2012), listed
+/// under its name once there are profiles; a space lists its profile's.
 struct ContainersPage: View {
     @Environment(SidebarStore.self) private var store
     let actions: SettingsActions
 
     var body: some View {
         SettingsCardPane {
-            SettingsBlurb("A tab in a container keeps its own cookies and site data, so you can be signed in to two accounts of one site side by side. Right-click a tab and choose Move to Container; links and pop-ups it opens stay in its container. To open a space’s new tabs in one, right-click the space and choose Default Container. Containers work in spaces on the Default profile; a space on another profile keeps that profile’s sign-ins and has none.")
+            SettingsBlurb("A tab in a container keeps its own cookies and site data, so you can be signed in to two accounts of one site side by side. Right-click a tab and choose Move to Container; links and pop-ups it opens stay in its container. To open a space’s new tabs in one, right-click the space and choose Default Container. Each profile has its own containers, and a space lists its profile’s.")
             // #2047, not in Arc (whose tabs had none): off, the menus offer no containers and new tabs ignore a space's
             // default one. Tabs already in a container stay in it, and their menu keeps the row to take them out.
             SettingsFeatureCard {
@@ -23,22 +23,36 @@ struct ContainersPage: View {
                                                 set: { store.settings.tabContainersEnabled = $0 }))
             }
             .padding(.top, 16)
-            SettingsCard {
-                ForEach(Array(store.tabContainers.enumerated()), id: \.element.id) { i, c in
-                    if i > 0 { SettingsCardDivider() }
-                    row(c)
-                }
-                if !store.tabContainers.isEmpty { SettingsCardDivider() }
-                SettingsCardRow {
-                    Button("Add Container") {
-                        let used = Set(store.tabContainers.map(\.color))
-                        store.addContainer(name: "Container \(store.tabContainers.count + 1)",
-                                           color: TabContainer.Color.allCases.first { !used.contains($0) } ?? .blue)
+            // Default's, then each profile's under its name (#2012); with no profiles, one list as before.
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach([nil] + store.profiles.map { Optional($0.id) }, id: \.self) { profileID in
+                    if !store.profiles.isEmpty {
+                        SettingsHeader(store.profileName(profileID)).padding(.top, 20)
                     }
-                } trailing: { EmptyView() }
+                    card(profileID)
+                        .padding(.top, store.profiles.isEmpty ? 16 : 8)
+                }
             }
             .settingsSearchTarget("Tab Containers")
-            .padding(.top, 16)
+        }
+    }
+
+    private func card(_ profileID: UUID?) -> some View {
+        let list = SpaceContainerRule.containers(forProfile: profileID, in: store.tabContainers)
+        return SettingsCard {
+            ForEach(Array(list.enumerated()), id: \.element.id) { i, c in
+                if i > 0 { SettingsCardDivider() }
+                row(c)
+            }
+            if !list.isEmpty { SettingsCardDivider() }
+            SettingsCardRow {
+                Button(L10n.tr("Add Container")) {
+                    let used = Set(list.map(\.color))
+                    store.addContainer(name: L10n.tr("Container \(list.count + 1)"),
+                                       color: TabContainer.Color.allCases.first { !used.contains($0) } ?? .blue, profileID: profileID)
+                }
+                .accessibilityLabel(L10n.tr("Add Container to \(store.profileName(profileID))"))
+            } trailing: { EmptyView() }
         }
     }
 
@@ -56,16 +70,16 @@ struct ContainersPage: View {
                     Image(nsImage: SidebarMenus.containerDot(c.color, size: 14))
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .help("Colour")
-                TextField("Name", text: Binding(get: { c.name }, set: { var e = c; e.name = $0; store.updateContainer(e) }))
+                .help(L10n.tr("Colour"))
+                TextField(L10n.tr("Name"), text: Binding(get: { c.name }, set: { var e = c; e.name = $0; store.updateContainer(e) }))
                     .textFieldStyle(.plain).font(.system(size: 13))
             }
         } trailing: {
             HStack(spacing: 8) {
-                Button("Clear Data…") { actions.clearContainerData(c.id) }
-                    .help("Choose what to delete from this container, such as its cookies and cached files. The container and its tabs stay.")
-                Button("Remove") { store.removeContainer(c.id) }
-                    .help("Its tabs go back to their space’s profile; its cookies and site data are deleted.")
+                Button(L10n.tr("Clear Data…")) { actions.clearContainerData(c.id) }
+                    .help(L10n.tr("Choose what to delete from this container, such as its cookies and cached files. The container and its tabs stay."))
+                Button(L10n.tr("Remove")) { store.removeContainer(c.id) }
+                    .help(L10n.tr("Its tabs go back to their space’s profile; its cookies and site data are deleted."))
             }
         }
     }

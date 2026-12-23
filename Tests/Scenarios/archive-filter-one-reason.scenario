@@ -1,0 +1,28 @@
+# promise: #2320
+# Library ▸ Archived Tabs ▸ Filter: "How was the tab closed?" is one choice, as in Arc (giladgd's Arc recording in
+# #2320, item 04). Auto-Closed after Manually Closed takes its place, and "Where was the tab?" keeps what was picked.
+# Cra kept both reasons picked, which showed every archived tab again (CraCore ArchiveFilter.pick).
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://open?url=${PAGE}?n=closed
+expect-log n=closed HTTP
+wait 1
+cra://action/closeTab
+wait 1
+cra://action/showArchive
+wait 1.5
+
+cra://debug?libraryFilter=manual
+expect-log library filter manual: closed=manual places= rows=1$
+cra://debug?libraryFilter=auto
+expect-log library filter auto: closed=auto places= rows=0$
+cra://debug?libraryFilter=little
+expect-log library filter little: closed=auto places=little rows=0$
+cra://debug?libraryFilter=manual&as=manual-again
+expect-log library filter manual-again: closed=manual places=little rows=0$
+cra://debug?libraryFilter=little&as=little-off
+expect-log library filter little-off: closed=manual places= rows=1$
+cra://debug?libraryFilter=manual&as=manual-off
+expect-log library filter manual-off: closed= places= rows=1$
+reject-log fault:

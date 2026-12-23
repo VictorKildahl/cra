@@ -1,0 +1,51 @@
+# promise: #2157
+# A favorite's preview card (Gmail's inbox, a calendar's day) opened from the floating sidebar belongs to it, as a
+# folder's preview does. The card lies beside the sidebar, past where the pointer sends the sidebar away, so moving
+# onto the card sent the sidebar in at once; Arc keeps it out until the pointer leaves the card too. And the card
+# hangs from the sidebar's panel, which leaves the screen and comes back with the next reveal, so a card still up as
+# the sidebar went stayed with it and was there again on the next reveal (GitHub #2157, ikoshura).
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+pace 0.5
+cra://open?url=${PAGE}?n=main
+expect-log GET \S*\?n=main
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+# The pointer rests over the page, far from the sidebar, as it is while on the card.
+cra://debug?floatingSidebar=restPointerPage
+expect-log floating sidebar rest pointer: over the page
+cra://debug?gmailPreview=3&previewOn=sidebar
+cra://debug?previewShown=up
+expect-log preview card up: shown on the floating sidebar
+# The pointer leaves the sidebar's area for the card: with the card up the sidebar stays out.
+cra://debug?floatingSidebar=release
+cra://debug?floatingSidebar=pointerAway
+wait 1.5
+cra://debug?floatingSidebar=state:withCard
+expect-log floating sidebar withCard: out
+# The card goes (the pointer left it too), and the sidebar follows.
+cra://debug?previewDismiss=1
+cra://debug?floatingSidebar=pointerAway
+wait 1.5
+cra://debug?floatingSidebar=state:afterCard
+expect-log floating sidebar afterCard: in
+# The sidebar sent away while its card is up takes the card along, and the next reveal brings no card.
+cra://debug?floatingSidebar=1
+wait 1
+cra://debug?floatingSidebar=hold
+wait 0.5
+cra://debug?gmailPreview=3&previewOn=sidebar
+cra://debug?previewShown=again
+expect-log preview card again: shown on the floating sidebar
+cra://debug?floatingSidebar=0
+wait 1.5
+cra://debug?previewShown=gone
+expect-log preview card gone: none$
+cra://debug?floatingSidebar=1
+wait 1.5
+cra://debug?previewShown=revealed
+expect-log preview card revealed: none$
+reject-log fault:

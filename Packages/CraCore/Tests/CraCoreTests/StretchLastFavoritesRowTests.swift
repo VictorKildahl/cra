@@ -11,7 +11,7 @@ struct StretchLastFavoritesRowTests {
     static let stretched = TabSize(stretchLastFavoritesRow: true)
 
     /// Fourteen favorites four to a row end 4 + 4 + 4 + 2: the last two take half the row each.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1456"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1456"))
     func aShortLastRowFillsTheWidth() {
         let grid = FavoritesLayout(count: 14, width: 331, size: Self.stretched)
         let arc = FavoritesLayout(count: 14, width: 331)
@@ -23,7 +23,7 @@ struct StretchLastFavoritesRowTests {
     }
 
     /// Arc's evened-out rows, 5 → 3 + 2: the last two stretch past the third column.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1456"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1456"))
     func evenedOutRowsStretchTheirShortRow() {
         let grid = FavoritesLayout(count: 5, width: 331, size: Self.stretched)
         #expect(grid.columns == 3 && grid.rows == 2)
@@ -32,7 +32,7 @@ struct StretchLastFavoritesRowTests {
     }
 
     /// A full last row is Arc's grid as it is.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1456"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1456"))
     func aFullLastRowIsUnchanged() {
         let grid = FavoritesLayout(count: 8, width: 331, size: Self.stretched)
         let arc = FavoritesLayout(count: 8, width: 331)
@@ -41,7 +41,7 @@ struct StretchLastFavoritesRowTests {
 
     /// Off, every grid's short last row keeps the grid's tile width from the left: Arc's, Fit more in a narrow sidebar's
     /// and Favorites per row's past four.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1456"),
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1456"),
           arguments: [TabSize.arc, TabSize(narrow: true), TabSize(favoritesPerRow: 6), TabSize(favoritesPerRow: 8)])
     func offEveryShortLastRowKeepsTheGridsTiles(size: TabSize) {
         for width in [84.0, 148, 214, 284, 331, 484] as [CGFloat] {
@@ -57,7 +57,7 @@ struct StretchLastFavoritesRowTests {
 
     /// The dense grid (Favorites per row past four, or Fit more in a narrow sidebar) fills its rows without evening them
     /// out, so a lone last tile spans the row, and favorites fewer than the columns share their one row.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1456"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1456"))
     func theDenseGridStretchesToo() {
         let six = FavoritesLayout(count: 7, width: 484, size: TabSize(favoritesPerRow: 6, stretchLastFavoritesRow: true))
         #expect(six.columns == 6)
@@ -68,7 +68,7 @@ struct StretchLastFavoritesRowTests {
     }
 
     /// #176's drop slot follows the stretched tiles: a point over the first wide tile is its slot, not the second's.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1456"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1456"))
     func aDropLandsOnTheStretchedTileUnderThePointer() {
         let grid = FavoritesLayout(count: 5, width: 331, size: Self.stretched)
         #expect(grid.slot(at: CGPoint(x: 120, y: 60)) == 3)
@@ -78,7 +78,7 @@ struct StretchLastFavoritesRowTests {
     }
 
     /// Off by default; saved, read back and named in a usage report.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1456"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1456"))
     func theSettingIsOffByDefault() throws {
         let fresh = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(!fresh.stretchLastFavoritesRow && fresh.tabSize == .arc)

@@ -1,4 +1,5 @@
 import CoreGraphics
+import CraCore
 import Foundation
 import ImageIO
 import Testing
@@ -8,7 +9,7 @@ import Testing
 /// 0.1.57). Since Gilad's Icon Composer icon became Cra's (27 Nov), actool renders it from resources/AppIcon.icon
 /// (scripts/compile-app-icon.sh, as scripts/build.sh does); macOS 26 and later draw the catalog (AppIconCatalogTests).
 struct AppIconGridTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/739")) func theBundledIconSitsOnApplesGrid() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/739")) func theBundledIconSitsOnApplesGrid() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -37,7 +38,7 @@ struct AppIconGridTests {
 
     /// Settings ▸ Icon's Segments tile on macOS 26 (resources/app-icons/segments-glass.png, scripts/render-app-icon-preview.sh
     /// renders it from resources/AppIcon.icon) sits on the grid like the picker's other tiles: 412 of 512 px, centred (#865).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/865")) func theGlassSegmentsTileSitsOnTheGrid() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/865")) func theGlassSegmentsTileSitsOnTheGrid() throws {
         let png = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -52,7 +53,7 @@ struct AppIconGridTests {
 
     /// Original's tile in Settings ▸ Icon, and the picture the Dock is given when it's picked, is Gilad's bordered icon
     /// (resources/AppIcon-Original.icon, PR #935) rendered by scripts/render-app-icon-preview.sh on the grid: 412 of 512 px.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func theOriginalTileIsGiladsOnTheGrid() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/935")) func theOriginalTileIsGiladsOnTheGrid() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -70,7 +71,7 @@ struct AppIconGridTests {
     /// included (scripts/render-icon-as-macos.sh). They were Icon Composer's ictool renderings, which draw the same file
     /// flatter, so the tile didn't look like the Dock beside it (Victor, 30 Nov 2026). The old flat Segments tile is
     /// 11 645 channels more than 40 off this; a fresh render of the same icon on the same Mac is 0.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func theTilesAreTheIconsAsMacOSDrawsThem() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/935")) func theTilesAreTheIconsAsMacOSDrawsThem() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -145,6 +146,30 @@ struct AppIconGridTests {
             #expect(to > from, "no C in \(id).png")
             let off = Double(from + to) / 2 - Double(tileFrom + tileTo) / 2
             #expect(abs(off - expected) <= 2, "\(id).png's C is \(off) px from the tile's middle, not \(expected) (\(from)…\(to) of \(tileFrom)…\(tileTo))")
+        }
+    }
+
+    /// Arcade and Landscape are Cra's own scenes with the C as a white line drawing (#2511): the C's line is the only pure
+    /// white in them, sits where the rest of the set's does, and its outer edge is as large (271 x 310 px of 512).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2511"))
+    func theScenesCarryTheSetsC() throws {
+        for id in ["arcade", "landscape"] {
+            // Pictures, like the rest of the ready-made ones: macOS has no Icon Composer icon of them to draw.
+            #expect(!AppIconBundle.drawsLayered(id, macOSMajor: 27))
+            #expect(AppIconBundle.dockImage(picked: id, defaultID: "segments", bundleIconStale: false) == id)
+            let pixels = try #require(Self.rgba(Self.root.appendingPathComponent("resources/app-icons/\(id).png")), "\(id).png is missing")
+            let (tileFrom, tileTo) = try #require(Self.opaqueColumns(pixels))
+            #expect(tileFrom == 50 && tileTo == 461, "\(id)'s tile is off the icon grid: \(tileFrom)…\(tileTo)")
+            var x = (from: 512, to: -1), y = (from: 512, to: -1)
+            for row in 0..<512 { for column in 0..<512 {
+                let i = (row * 512 + column) * 4
+                guard (0..<4).allSatisfy({ pixels[i + $0] >= 253 }) else { continue }
+                x = (min(x.from, column), max(x.to, column))
+                y = (min(y.from, row), max(y.to, row))
+            } }
+            let off = Double(x.from + x.to) / 2 - Double(tileFrom + tileTo) / 2
+            #expect(abs(off + 6.5) <= 1.5, "\(id)'s C is \(off) px from the tile's middle")
+            #expect(abs(x.to - x.from + 1 - 271) <= 4 && abs(y.to - y.from + 1 - 310) <= 4, "\(id)'s C is \(x.to - x.from + 1) x \(y.to - y.from + 1) px")
         }
     }
 

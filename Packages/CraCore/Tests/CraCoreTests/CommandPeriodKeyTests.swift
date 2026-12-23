@@ -7,7 +7,7 @@ struct CommandPeriodKeyTests {
     let command = KeyChord.Modifiers.command.rawValue
     func esc(_ modifiers: UInt = 0) -> KeyChord.Press { KeyChord.Press(characters: KeyChord.escape, keyCode: 53, modifiers: modifiers) }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1955"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1955"))
     func aPlainEscForCommandPeriodIsCommandPeriod() {
         let pressed = KeyChord.Press(characters: ".", keyCode: 47, modifiers: command)
         #expect(CommandPeriodKey.isItsEscape(fromPage: esc(), pressed: pressed, pressedAgo: 0.05))
@@ -16,7 +16,7 @@ struct CommandPeriodKeyTests {
     }
 
     /// A real Esc, or an Esc with nothing pressed behind it, stays Esc.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1955"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1955"))
     func aRealEscStaysEsc() {
         #expect(!CommandPeriodKey.isItsEscape(fromPage: esc(), pressed: esc(), pressedAgo: 0.05))
         #expect(!CommandPeriodKey.isItsEscape(fromPage: esc(), pressed: nil, pressedAgo: 0))

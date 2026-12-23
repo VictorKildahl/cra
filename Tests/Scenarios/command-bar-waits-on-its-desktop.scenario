@@ -1,0 +1,22 @@
+# promise: #1930
+# A Cra window on each of two macOS desktops, the one on the desktop the user has left with its command bar open (⌘N
+# opens it). Cra comes forward, as for a link from another app: that bar took the keys back, and macOS went to its
+# desktop before the link had opened. It waits there now, open and at the normal level, while a Cra window is on the
+# desktop in front, and has the keys again once its own desktop is. (A test copy can't switch desktops: mainOtherSpace
+# marks the window, and Cra coming forward is posted.)
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"openExternalLinksInLittleWindow":false}
+cra://open?url=${PAGE}?n=here
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/newWindow
+until-log cra://debug?commandBarKeys=opened command bar keys opened: open=1
+cra://debug?appResigned=1
+cra://debug?mainOtherSpace=1
+cra://debug?appActivated=1
+expect-log command bar: waits on its own desktop$
+cra://debug?commandBarKeys=away
+expect-log command bar keys away: open=1 .* level=0$
+cra://debug?appResigned=1
+cra://debug?mainOtherSpace=0
+cra://debug?appActivated=1
+until-log cra://debug?commandBarKeys=back command bar keys back: open=1 .* level=3$

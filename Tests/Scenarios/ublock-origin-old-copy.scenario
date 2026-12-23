@@ -1,0 +1,29 @@
+# Settings ▸ Privacy ▸ Ad blocker: the Chrome Web Store's old uBlock Origin, which no longer updates, is recognized beside the
+# one from uBlock Origin's releases. Choosing uBlock Origin turns only the new one on, and Remove Old Copy takes the old one out
+# for good. Offline: two fixtures stand for the copies, one with the releases' ID, one named the old copy by CRA_UBLOCK_OLD_ID.
+budget rss=800 stalls50=30
+env CRA_UBLOCK_OLD_ID=jeackjeedkojbpbfclolioidbpgjnnjg
+extension ${FIXTURES}/Extension
+extension ${FIXTURES}/UBlockOriginExtension
+pace 0.5
+
+cra://open?url=${PAGE}?n=old-copy
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?uBlockOrigin=start
+expect-log ublock origin start: installed=9\.9 copies=both
+cra://debug?adBlocker=uBlockOrigin
+expect-log uBlock Origin: fkgkibajhfbepljeaefdnfnegdcjomkh on in Default$
+expect-log uBlock Origin: jeackjeedkojbpbfclolioidbpgjnnjg off in Default$
+expect-log extension jeackjeedkojbpbfclolioidbpgjnnjg turned off in Default
+cra://debug?uBlockOrigin=remove&run=removeOld
+expect-log uBlock Origin: the Web Store copy removed from Default
+wait 1
+cra://debug?uBlockOrigin=removed
+expect-log ublock origin removed: installed=9\.9 copies=current
+
+# It doesn't come back at the next launch.
+relaunch
+wait 1
+cra://debug?uBlockOrigin=relaunched
+expect-log ublock origin relaunched: installed=9\.9 copies=current

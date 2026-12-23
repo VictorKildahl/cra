@@ -4,6 +4,40 @@ import Testing
 
 /// Arc's Tidy Tabs with the Mac's own model: what the sidebar makes of the model's answer.
 struct TidyTabsTests {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2180"))
+    func manualHeaderSettingIsOptInAndSurvivesSavingAndSync() throws {
+        let older = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!AppSettings().manualTabHeaders && !older.manualTabHeaders)
+        var enabled = older
+        enabled.manualTabHeaders = true
+        let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(enabled))
+        #expect(saved.manualTabHeaders)
+        #expect(older.applyingSynced(saved).manualTabHeaders)
+        #expect(UsageStats.reportedSettings.contains("manualTabHeaders"))
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2180"))
+    func manualHeaderRequiresLooseTodayTabsAndKeepsSidebarOrder() {
+        let sid = UUID()
+        var today = SidebarItem.container(.today(spaceID: sid))
+        let a = SidebarItem.tab("https://a.example", parent: today.id)
+        let b = SidebarItem.tab("https://b.example", parent: today.id)
+        let folder = SidebarItem.tabGroup("Existing", parent: today.id)
+        let nested = SidebarItem.tab("https://nested.example", parent: folder.id)
+        let pinned = SidebarItem.container(.pinned(spaceID: sid))
+        let p = SidebarItem.tab("https://p.example", parent: pinned.id)
+        today.children = [a.id, folder.id, b.id]
+        let all = Dictionary(uniqueKeysWithValues: [today, a, b, folder, nested, pinned, p].map { ($0.id, $0) })
+        let item: (UUID) -> SidebarItem? = { all[$0] }
+
+        #expect(TidyTabs.headerTabs([b.id, a.id, b.id], today: today, item: item) == [a.id, b.id])
+        #expect(TidyTabs.headerTabs([a.id], today: today, item: item) == [a.id])
+        for picks in [[], [UUID()], [a.id, p.id], [a.id, nested.id], [folder.id]] {
+            #expect(TidyTabs.headerTabs(picks, today: today, item: item) == nil)
+        }
+        #expect(TidyTabs.headerTabs([p.id], today: pinned, item: item) == nil)
+    }
+
     @Test func offeredFromSixTodayTabsUntilTidied() {
         let six = ["a", "b", "c", "d", "e", "f"]
         #expect(TidyTabs.offers(todayTabs: 6, looseTabs: six, tidied: nil))
@@ -128,9 +162,9 @@ struct TidyTabsTests {
                                    .init(name: "Calendar", tabs: [4])])
     }
 
-    /// Today's groups stay out of the prompt: listed, the on-device model filed almost every tab into
-    /// them (16 Nov 2026, 35 of 41 tabs into a listed group they had nothing to do with). A name the
-    /// model comes up with on its own still joins the group that has it.
+    /// Unless asked (macOS 26), Today's groups stay out of the prompt: listed, macOS 26's model filed almost
+    /// every tab into them (16 Nov 2026, 35 of 41 tabs into a listed group they had nothing to do with). A
+    /// name the model comes up with on its own still joins the group that has it.
     @Test func existingGroupsJoinByNameWithoutBeingListed() throws {
         let tabs = (0..<8).map { TidyTabs.Tab(id: UUID(), title: "Lisbon tab \($0)", host: "") }
         let lisbon = TidyTabs.ExistingGroup(id: UUID(), name: "Lisbon Trip")
@@ -140,10 +174,57 @@ struct TidyTabsTests {
         #expect(try #require(request.reduced()).plan([.init(name: "Lisbon Trip", tabs: [0])]).joins == [lisbon.id: [0]])
     }
 
+    /// #2167: unlisted, a later tidy names its tabs afresh, so they land in new groups beside the ones Today
+    /// has (4 of 22 tabs of a second tidy joined one). Listed before the tabs, quoted, 46 of 46 joined, and
+    /// an unrelated "Lisbon Trip" and "Gardening" got 0 of 174 tabs (20 Dec 2026, macOS 27.3). macOS 26's
+    /// model filed 35 of 41 tabs into listed groups (#443), so a request lists them only when asked.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2167"))
+    func existingGroupsAreListedBeforeTheTabsWhenAsked() throws {
+        let tabs = [TidyTabs.Tab(id: UUID(), title: "Alfama hotels", host: "booking.com"),
+                    .init(id: UUID(), title: "Tomato seedlings", host: "")]
+        let lisbon = TidyTabs.ExistingGroup(id: UUID(), name: "Lisbon Trip")
+        let quoted = TidyTabs.ExistingGroup(id: UUID(), name: "Say \"hi\", Bob")
+        let duplicate = TidyTabs.ExistingGroup(id: UUID(), name: "LISBON TRIP")
+        let long = TidyTabs.ExistingGroup(id: UUID(), name: String(repeating: "n", count: 33))
+        let combining = TidyTabs.ExistingGroup(id: UUID(), name: "e" + String(repeating: "\u{301}", count: 200))
+        let empty = TidyTabs.ExistingGroup(id: UUID(), name: "  ")
+        let request = try #require(TidyTabs.request(tabs: tabs, existingGroups: [lisbon, quoted, duplicate, long, combining, empty],
+                                                    listingExistingGroups: true))
+        #expect(request.prompt == """
+        Groups I already have: "Lisbon Trip", "Say \\"hi\\", Bob". Give a tab one of these names when it fits.
+
+        Here are my tabs, in the format 'id: title':
+        0: Alfama hotels
+        1: Tomato seedlings
+        """)
+        // A reduced request still lists them, and an answer naming one still joins it.
+        let reduced = try #require(request.reduced())
+        #expect(reduced.tabs.count == 1)
+        #expect(reduced.prompt.hasPrefix("Groups I already have: \"Lisbon Trip\""))
+        #expect(reduced.plan([.init(name: "Lisbon Trip", tabs: [0])]).joins == [lisbon.id: [0]])
+        // Unasked, or with no group to name, the prompt is the tabs alone.
+        #expect(try #require(TidyTabs.request(tabs: tabs, existingGroups: [lisbon])).prompt.hasPrefix("Here are my tabs"))
+        #expect(try #require(TidyTabs.request(tabs: tabs, existingGroups: [empty], listingExistingGroups: true))
+            .prompt.hasPrefix("Here are my tabs"))
+    }
+
+    @Test func listedGroupsAreCappedAndCountInThePromptBudget() throws {
+        let groups = (0..<40).map { TidyTabs.ExistingGroup(id: UUID(), name: "Group \($0)") }
+        let tabs = (0..<60).map { TidyTabs.Tab(id: UUID(), title: "Tab \($0) " + String(repeating: "x", count: 60), host: "") }
+        let listed = try #require(TidyTabs.request(tabs: tabs, existingGroups: groups, listingExistingGroups: true))
+        let unlisted = try #require(TidyTabs.request(tabs: tabs, existingGroups: groups))
+        #expect(listed.prompt.contains("\"Group 11\""))
+        #expect(!listed.prompt.contains("\"Group 12\""))
+        #expect(listed.promptBytes <= TidyTabs.fallbackPromptBytes)
+        #expect(listed.tabs.count < unlisted.tabs.count)
+        // Every group can still be joined by name, listed or not.
+        #expect(listed.plan([.init(name: "Group 39", tabs: [0])]).joins == [groups[39].id: [0]])
+    }
+
     /// #1929: the model names a tab's group shorter or longer than the group Today has: "Rust" for a Rust
     /// page beside a "Rust Programming" group made by an earlier tidy. Every word of one name in the other
     /// joins the group; with two groups that fit, neither is a better answer, so the tab gets a new group.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1929"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1929"))
     func aNameInsideAnExistingGroupsNameJoinsIt() throws {
         let tabs = (0..<4).map { TidyTabs.Tab(id: UUID(), title: "Tab \($0)", host: "") }
         let rust = TidyTabs.ExistingGroup(id: UUID(), name: "Rust Programming")
@@ -158,7 +239,7 @@ struct TidyTabsTests {
         #expect(request.plan([.init(name: "Programming Rust", tabs: [0])]).joins == [rust.id: [0]])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1929"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1929"))
     func aNameThatFitsTwoGroupsMakesItsOwn() throws {
         let tabs = [TidyTabs.Tab(id: UUID(), title: "A", host: "")]
         let games = TidyTabs.ExistingGroup(id: UUID(), name: "Rust Games")
@@ -188,7 +269,7 @@ struct TidyTabsTests {
     /// "Course", "Model", "Telepathy"…). When the model names the tabs rather than grouping them, the
     /// one-tab groups are left out and those tabs stay loose; the real group stays, and a name Today
     /// already has still takes its tab.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/594"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/594"))
     func aModelThatNamesEveryTabLeavesThemLoose() {
         let ai = TidyTabs.ExistingGroup(id: UUID(), name: "Reading")
         var assignments: [(tab: Int, group: String)] = [(0, "AI"), (1, "AI"), (2, "AI"), (3, "Coding"), (4, "Course"),
@@ -284,7 +365,7 @@ struct TabGroupItemTests {
 struct TidyOffersLazilyTests {
     /// GitHub #618: the sidebar asked whether to offer Tidy on every rebuild and read every Today tab to
     /// answer. The lazy form reads only as far as it needs and gives the old answer, checked on random Todays.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/618"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/618"))
     func theLazyAnswerIsTheOldOne() {
         var rng = SystemRandomNumberGenerator()
         for _ in 0..<2_000 {
@@ -298,5 +379,60 @@ struct TidyOffersLazilyTests {
         var read = 0
         let counted = (0..<5_000).lazy.map { i -> Int in read += 1; return i }
         #expect(TidyTabs.offers(todayTabs: counted, looseTabs: [1], tidied: nil) && read == TidyTabs.minimumTabs)
+    }
+}
+
+/// Tidy Tabs' new groups are named from their own tabs once the groups are settled (#2167).
+struct TidyGroupNamingTests {
+    private func tabs(_ titles: String...) -> [TidyTabs.Tab] {
+        titles.map { TidyTabs.Tab(id: UUID(), title: $0, host: "en.wikipedia.org") }
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2167"))
+    func aGroupIsNamedFromItsOwnTabs() {
+        let all = tabs("Matrix diagonalization", "Used bike Aarhus", "Eigenvalues and eigenvectors")
+        let asked = TidyTabs.namingTabs(for: .init(name: "Mathematics", tabs: [0, 2]), in: all)
+        #expect(asked?.map(\.title) == ["Matrix diagonalization", "Eigenvalues and eigenvectors"])
+        #expect(asked.map(LinkGroupNames.prompt)?.contains("0: Matrix diagonalization (en.wikipedia.org)") == true)
+        // One tab, or one tab with a title, keeps the name it has.
+        #expect(TidyTabs.namingTabs(for: .init(name: "Bikes", tabs: [1]), in: all) == nil)
+        let untitled = [all[0], TidyTabs.Tab(id: UUID(), title: "en.wikipedia.org", host: "en.wikipedia.org")]
+        #expect(TidyTabs.namingTabs(for: .init(name: "Mathematics", tabs: [0, 1]), in: untitled) == nil)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2167"))
+    func theNameThatComesReplacesTheBroadOne() {
+        let plan = TidyTabs.Plan(newGroups: [.init(name: "Mathematics", tabs: [0, 1]), .init(name: "Shopping", tabs: [2, 3]),
+                                             .init(name: "Entertainment", tabs: [4, 5]), .init(name: "Calendar", tabs: [6])], joins: [:])
+        let named = plan.named(["\"Linear Algebra\".", nil, "  ", nil], existingGroups: [])
+        #expect(named.newGroups.map(\.name) == ["Linear Algebra", "Shopping", "Entertainment", "Calendar"])
+        #expect(named.newGroups.map(\.tabs) == [[0, 1], [2, 3], [4, 5], [6]])
+        // Too few names, or none: the groups keep theirs.
+        #expect(plan.named([], existingGroups: []) == plan)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2167"))
+    func groupsGivenOneNameBecomeOne() {
+        let plan = TidyTabs.Plan(newGroups: [.init(name: "Home", tabs: [0, 5]), .init(name: "Music", tabs: [1, 2]),
+                                             .init(name: "Boiler", tabs: [3, 4])], joins: [:])
+        let named = plan.named(["Heat Pump", nil, "heat pump"], existingGroups: [])
+        #expect(named.newGroups == [.init(name: "Heat Pump", tabs: [0, 3, 4, 5]), .init(name: "Music", tabs: [1, 2])])
+    }
+
+    /// A second tidy: the group's own name is one Today has, where the broad one it came with matched nothing.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2167"))
+    func aNameTodayHasJoinsThatGroup() {
+        let algebra = TidyTabs.ExistingGroup(id: UUID(), name: "Linear Algebra")
+        let film = TidyTabs.ExistingGroup(id: UUID(), name: "Dune")
+        let plan = TidyTabs.Plan(newGroups: [.init(name: "Mathematics", tabs: [3, 4]), .init(name: "Movies", tabs: [5, 6])],
+                                 joins: [film.id: [0]])
+        let named = plan.named(["linear algebra", nil], existingGroups: [algebra, film])
+        #expect(named.joins == [film.id: [0], algebra.id: [3, 4]])
+        #expect(named.newGroups == [.init(name: "Movies", tabs: [5, 6])])
+    }
+
+    @Test func namesAreInTheMacsLanguage() {
+        #expect(LinkGroupNames.language(preferred: ["da-DK", "en-DK"]) == "Danish")
+        #expect(LinkGroupNames.language(preferred: []) == "English")
     }
 }

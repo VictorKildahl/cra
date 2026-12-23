@@ -195,6 +195,7 @@ struct MCPCommandLineTests {
         #expect(skill.contains("`cra-dev doctor --mcp`") == false && MCPCommandLine.skill(command: "cra-dev").contains("`cra-dev doctor --mcp`"))
         #expect(skill.contains("`page_mock`") && skill.contains("Let agents run JavaScript in pages"))
         #expect(skill.contains("viewport=true") && skill.contains("compact=true") && skill.contains("maxElements") && skill.contains("rootRef"))
+        #expect(skill.contains("`browser_repl`") && skill.contains("cra.page_screenshot") && !skill.contains("cra.display"))
         // Help stays in sync with supported argument types, -h/--help and full setting names.
         #expect(MCPCommandLine.help.contains("comma-separated lists") && MCPCommandLine.help.contains("JSON objects"))
         #expect(MCPCommandLine.help.contains("-h, --help"))
@@ -912,13 +913,28 @@ struct MCPCommandLineTests {
     }
 
     @Test func bridgeLaunchArgumentsGuardMalformedMCPEntry() {
-        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "/tmp/mcp.sock"]) == .connect(socketPath: "/tmp/mcp.sock"))
+        #expect(MCPCommandLine.bridgeUsage == "Usage: Cra --mcp [--repl-only] <socket-path>")
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "/tmp/mcp.sock"]) == .connect(socketPath: "/tmp/mcp.sock", replOnly: false))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--repl-only", "/tmp/mcp.sock"]) == .connect(socketPath: "/tmp/mcp.sock", replOnly: true))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "/tmp/mcp.sock", "--repl-only"]) == .connect(socketPath: "/tmp/mcp.sock", replOnly: true))
         #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--repl-only"]) == .usage(MCPCommandLine.bridgeUsage))
         #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", ""]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--repl-only", ""]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "", "--repl-only"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--repl-only", "--repl-only", "/tmp/mcp.sock"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--repl-only", "/tmp/mcp.sock", "--repl-only"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--unknown"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--unknown", "/tmp/mcp.sock"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "/tmp/mcp.sock", "-x"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--repl-only=true", "/tmp/mcp.sock"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--", "/tmp/mcp.sock"]) == .usage(MCPCommandLine.bridgeUsage))
         #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "/tmp/a.sock", "/tmp/b.sock"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "--repl-only", "/tmp/a.sock", "/tmp/b.sock"]) == .usage(MCPCommandLine.bridgeUsage))
         #expect(MCPCommandLine.bridgeLaunch(arguments: []) == .notBridge)
         #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra"]) == .notBridge)
         #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--cli", "tools"]) == .notBridge)
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--repl-only", "/tmp/mcp.sock"]) == .notBridge)
         #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "ext+container:name=Work&url=https://example.com"]) == .notBridge)
         #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--other", "--mcp"]) == .notBridge)
     }
@@ -1055,6 +1071,38 @@ struct MCPCommandLineTests {
             let notChecked = try #require(sc["notChecked"] as? [String])
             #expect(Set(notChecked) == ["live_connection", "peer_identity", "authorization", "available_tools", "live_client_count"])
         }
+    }
+
+    @Test func pageBatchJSONParsesStructuredSteps() throws {
+        func decode(_ raw: String) throws -> [String: Any] {
+            try #require(try JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+        }
+        let batchOk = try decode(MCPCommandLine.json(
+            printed: [
+                .text(#"1. page_click: {"status":"completed","input":"chromium"}"#),
+                .text(#"2. page_read: {"text":"hello"}"#),
+            ],
+            exit: .ok,
+            command: .call("page_batch", arguments: "{}")
+        ))
+        #expect(batchOk["ok"] as? Bool == true)
+        let parsedSteps = try #require(batchOk["result"] as? [[String: Any]])
+        #expect(parsedSteps.count == 2)
+        #expect(parsedSteps[0]["step"] as? Int == 1)
+        #expect(parsedSteps[0]["tool"] as? String == "page_click")
+        #expect(parsedSteps[0]["ok"] as? Bool == true)
+        #expect((parsedSteps[0]["result"] as? [String: Any])?["status"] as? String == "completed")
+        #expect(parsedSteps[1]["step"] as? Int == 2)
+        #expect(parsedSteps[1]["tool"] as? String == "page_read")
+        #expect((parsedSteps[1]["result"] as? [String: Any])?["text"] as? String == "hello")
+
+        let batchCompact = try decode(MCPCommandLine.json(
+            printed: [.text(#"3. page_snapshot: {"elements":[]}"#)],
+            exit: .ok,
+            command: .call("page_batch", arguments: "{}")
+        ))
+        let compactSteps = try #require(batchCompact["result"] as? [[String: Any]])
+        #expect(compactSteps.count == 1 && compactSteps[0]["step"] as? Int == 3 && compactSteps[0]["tool"] as? String == "page_snapshot")
     }
 
 }

@@ -15,6 +15,8 @@ final class SparePages {
     private var spares: [String: CraBrowser] = [:]
     private var pending: [String: ScheduledWork] = [:]
 
+    var allSpares: [CraBrowser] { Array(spares.values) }
+
     /// A spare for `profilePath` that Chromium has finished making, or nil. It is no longer kept.
     func take(profilePath: String?) -> CraBrowser? {
         let key = SparePage.key(profilePath: profilePath)

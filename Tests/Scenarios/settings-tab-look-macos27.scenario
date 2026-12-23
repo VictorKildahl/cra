@@ -1,0 +1,19 @@
+# promise: #2158
+# Arc's Settings tabs are the system toolbar, so they change with macOS: on 27.3 the bar is a step lighter than the page
+# and the chosen tab sits on Liquid Glass (ikoshura's capture), on 26.7 the bar is the page's colour and the chosen tab
+# an outlined pill (Arc 1.178.2). Cra draws its own tabs and follows Arc per release (SettingsTabBarLook); settingsTabLook
+# draws another release's look, so this Mac shows both.
+budget rss=900 stalls50=20
+cra://action/settings
+wait 1
+cra://debug?settingsPane=general
+wait 1
+cra://debug?settingsTabLook=26
+wait 1
+cra://debug?settingsTabLook=state&label=26
+expect-log settings tab look 26: outlined pill, flat bar, drawn outlined$
+cra://debug?settingsTabLook=27
+wait 1
+cra://debug?settingsTabLook=state&label=27
+expect-log settings tab look 27: glass pill, bar lift 0\.036 dark 0\.000 light, drawn glass$
+cra://debug?settingsTabLook=system

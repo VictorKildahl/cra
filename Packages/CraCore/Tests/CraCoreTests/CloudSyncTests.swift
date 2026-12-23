@@ -30,7 +30,7 @@ struct CloudSyncTests {
     /// GitHub #1670: CloudKit sync ships behind a per-Mac switch, off by default (Victor, 16 Dec 2026): before, only
     /// CRA_SYNC_CLOUDKIT=1 turned it on, which no one using a release sets. The switch or that variable turns it on, and
     /// neither does in a build not signed for CloudKit, where CKContainer traps.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func cloudKitWhenTheSwitchOrTheEnvironmentAsksInABuildSignedForIt() {
         let cases: [(setting: Bool, environment: [String: String], signed: Bool, uses: Bool, canChange: Bool)] = [
             (false, [:], true, false, true),
@@ -53,7 +53,7 @@ struct CloudSyncTests {
 
     /// GitHub #1670: in a build not signed for CloudKit the switch can't turn on, and its line says so; a copy the
     /// environment holds on says that. A switch that works needs no line beyond what it does.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func theSwitchSaysWhyItCantBeFlipped() {
         #expect(CloudKitSwitch(setting: false, forced: false, signed: false).note == CloudKitSwitch.unsignedLine)
         #expect(CloudKitSwitch(setting: true, forced: false, signed: false).note == CloudKitSwitch.unsignedLine,
@@ -67,7 +67,7 @@ struct CloudSyncTests {
     /// GitHub #1670: with iCloud Drive off, "Sync with iCloud" can't turn on through the Documents container, and its line
     /// sent people to turn iCloud Drive on, which a managed Mac can't. With Sync through CloudKit there to turn on, the line
     /// points at it; where that switch can't help (unsigned, or already on) the line is as before.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func withICloudDriveOffTheLinePointsAtTheSwitch() {
         let before = ICloudSyncUnavailable.reason(hasIdentity: false)
         let line = CloudKitSwitch(setting: false, forced: false, signed: true).unavailableLine(hasIdentity: false)
@@ -89,7 +89,7 @@ struct CloudSyncTests {
     /// GitHub #1670: a managed Mac whose profile turns iCloud Drive off (allowCloudDocumentSync) gives Cra no ubiquity
     /// identity, so "Sync with iCloud" couldn't turn on. CloudKit doesn't need iCloud Drive: with the account there,
     /// sync goes through CloudKit whatever iCloud Drive says.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func cloudKitSyncsWithICloudDriveOff() {
         let choice = CloudSyncAvailability.choose(cloudKit: true, account: .available, hasDriveIdentity: false)
         #expect(choice == .cloudKit)
@@ -98,7 +98,7 @@ struct CloudSyncTests {
 
     /// GitHub #1670: CloudKit's account check can hang. Cra waits 10 s for it; no answer counts as "couldn't say", which
     /// says why under the switch and asks again on the next poll, as an iCloud that can't be reached does.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func anAccountCheckWithNoAnswerIsAskedAgain() {
         #expect(CloudSyncAvailability.Account.deadline == 10)
         #expect(CloudSyncAvailability.Account.couldNotDetermine.asksAgain, "no answer in time: ask on the next poll")
@@ -138,7 +138,7 @@ struct CloudSyncTests {
     /// GitHub #1670: with CloudKit, the service keeps its bundle in the mirror folder whether iCloud Drive is on or off,
     /// and copies each whole bundle into the Documents container only while iCloud Drive is on: the iPhone and older Cra
     /// read only there.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func cloudKitKeepsTheBundleInTheMirrorAndCopiesItForTheIPhoneWhenItCan() {
         #expect(CloudSyncRoute.choose(.cloudKit, hasDriveIdentity: false) == CloudSyncRoute(folder: .mirror, copiesToDocuments: false))
         #expect(CloudSyncRoute.choose(.cloudKit, hasDriveIdentity: true) == CloudSyncRoute(folder: .mirror, copiesToDocuments: true))
@@ -147,7 +147,7 @@ struct CloudSyncTests {
     /// GitHub #1670: the iPhone writes its "Pin to Space:" requests (PhonePins) only into the Documents container, so a
     /// Mac on CloudKit that keeps a copy there reads them there as well as in its mirror. Before, it read only the mirror,
     /// which the zone never fills with a phone's file, and the phone's pins never reached it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func aMacOnCloudKitReadsThePhonesPinsInTheDocumentsContainer() {
         #expect(CloudSyncRoute(folder: .mirror, copiesToDocuments: true).phonePinsFolders == [.mirror, .documents])
         #expect(CloudSyncRoute(folder: .mirror, copiesToDocuments: false).phonePinsFolders == [.mirror])
@@ -160,7 +160,7 @@ struct CloudSyncTests {
     /// GitHub #1670: trying CloudKit sync with two copies of Cra on Victor's own Mac and Apple ID must not touch his real
     /// sync. `CRA_SYNC_CLOUDKIT_ZONE` names another zone, with its own subscription; only a plain name counts, and never
     /// CraSync itself, so a typo can't make a test copy delete or write the real zone as a "test" one.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func aTestZoneIsReadFromTheEnvironmentAndOnlyAPlainNameCounts() {
         let test = CloudSyncZone.from(environment: [CloudSyncZone.environmentKey: "CraSyncTest"]).zone!
         #expect(test.name == "CraSyncTest" && test.isTest)
@@ -180,7 +180,7 @@ struct CloudSyncTests {
     /// GitHub #1670: a CRA_SYNC_CLOUDKIT_ZONE that isn't a test zone's name ("CraSync Test", CraSync itself in any case)
     /// doesn't fall back to CraSync, the zone Victor's released Cra syncs through: that copy doesn't sync at all. The
     /// switch's line says why, the readout says `zone=invalid`, and there is no zone to sync through.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func anInvalidTestZoneNeverFallsBackToCraSync() {
         for value in ["", "CraSync", "crasync", "CRASYNC", "CraSync Test", "Cra/Sync", "_defaultZone", "Crå", "zone.test",
                       String(repeating: "z", count: 65), "CraSyncTest\n"] {
@@ -202,7 +202,7 @@ struct CloudSyncTests {
     /// GitHub #1670: a copy on a test zone never copies its bundle to, or takes one from, the iCloud Documents container,
     /// whatever iCloud Drive is: that is the folder a released Cra on the same Apple ID syncs through. And a copy that names
     /// a test zone but runs without CloudKit can't turn "Sync with iCloud" on, rather than sync through that container.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func aTestZoneNeverReachesTheDocumentsContainer() {
         #expect(CloudSyncRoute.choose(.cloudKit, hasDriveIdentity: true, testZone: true) == CloudSyncRoute(folder: .mirror, copiesToDocuments: false))
         #expect(CloudSyncRoute.choose(.cloudKit, hasDriveIdentity: false, testZone: true) == CloudSyncRoute(folder: .mirror, copiesToDocuments: false))
@@ -215,7 +215,7 @@ struct CloudSyncTests {
     }
 
     /// GitHub #1670: deleting the test zone forgets everything cloud-sync.json held of it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func deletingTheTestZoneForgetsItInTheStateFile() {
         var state = CloudSyncState()
         state.apply(changed: [CloudSyncRecord(name: CloudSync.manifestRecordName, kind: .manifest, path: SettingsSync.manifestName, hash: "m")],
@@ -245,7 +245,7 @@ struct CloudSyncTests {
     /// and the 30-second poll does the job then.
     /// GitHub #1670: CKContainer traps in a build signed without CloudKit for Cra's container, and CRA_SYNC_CLOUDKIT=1
     /// alone made one. The transport is made only when the signature carries both entitlements.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func cloudKitOnlyWhenSignedForTheContainer() {
         let container = [CloudSync.containerID]
         #expect(CloudSync.signedForCloudKit(containers: container, services: ["CloudKit", "CloudDocuments"]))
@@ -260,7 +260,7 @@ struct CloudSyncTests {
 
     /// GitHub #1670: requestRateLimited, serviceUnavailable and zoneBusy come with how long to wait. Rounds kept running
     /// on the 30-second poll, on pushes and after writes, each refused again. They wait as long as CloudKit asks.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func aRateLimitHoldsRoundsForAsLongAsCloudKitAsks() {
         var pause = CloudSyncPause()
         #expect(pause.allows(Self.when), "no limit: rounds run")
@@ -274,7 +274,7 @@ struct CloudSyncTests {
 
     /// GitHub #1670: a full iCloud, an account CloudKit doesn't take and a rate limit stopped sync with no word: the
     /// round's failure went only to the log. Each says why under the switch, in plain words; a blip says nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func aStoppedSyncSaysWhy() {
         #expect(CloudSyncFailure.storageFull.line?.hasPrefix("Your iCloud storage is full, so Sync with iCloud can't save.") == true)
         #expect(CloudSyncFailure.notSignedIn.line?.contains("signed in to iCloud in System Settings") == true)
@@ -289,7 +289,7 @@ struct CloudSyncTests {
     /// GitHub #1670: CloudKit refuses one request of more than 400 saves and deletes (limitExceeded), and the first upload
     /// of a bundle with many easels and pictures passed that: every round failed for ever. New records go first, in
     /// chunks of at most 400; what another Mac reads changes in one atomic save after them.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func aFirstUploadOfMoreThan400RecordsGoesInChunks() throws {
         let pictures = (0..<850).map { String(format: "Easels/E/p%03d.png", $0) }
         let save = ["settings.json", "sidebar.json"] + pictures + [CloudSync.manifestRecordName]
@@ -332,7 +332,7 @@ struct CloudSyncTests {
     /// GitHub #1670: with CloudKit, Settings ▸ Sync said "Synced" when the service wrote its bundle into the mirror, on
     /// this Mac, before anything reached iCloud. It's "Synced" only when the mirror, the zone and what this Mac last
     /// moved agree; until then it says what's on the way.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func syncedOnlyWhenEveryChangeIsInICloud() {
         #expect(CloudSyncProgress.of(mirror: "m2", zone: "m1", synced: "m1") == .sending, "written here, not sent yet")
         #expect(CloudSyncProgress.of(mirror: "m1", zone: nil, synced: nil) == .sending, "the first Mac, before its first upload")
@@ -348,7 +348,7 @@ struct CloudSyncTests {
 
     /// GitHub #1670: Settings ▸ Sync ▸ Details…, with CloudKit: what the rounds did, in words for the sheet and its Copy
     /// Report, and as one-word fields for `cra://debug?sync=`.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func theDetailsSayWhatTheRoundsDid() {
         var details = CloudSyncDetails()
         let date: (Date) -> String = { "t\(Int($0.timeIntervalSince1970))" }
@@ -422,7 +422,7 @@ struct CloudSyncTests {
         #expect(pause.limited(retryAfter: .nan, at: Self.when) > 0, "a broken one waits as if none was given")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func aMacBuildIsSignedForPushByTheMacsOwnKey() {
         // scripts/build.sh signs the Mac app with com.apple.developer.aps-environment; "aps-environment" is the iPhone's
         // key. Asking for the iPhone's found nothing on a Mac signed for push, so pushes never registered (16 Dec, two
@@ -463,7 +463,7 @@ struct CloudSyncTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func aRecordNameDoesntSayWhichFileItHolds() {
         // A record's name is the one part of it CloudKit can't encrypt: an easel picture's file name stays out of it.
         let picture = "Easels/\(Self.easelID.uuidString)/Bank statement.png"
@@ -627,7 +627,7 @@ struct CloudSyncTests {
     /// Victor (15 Dec 2026, option A): a Mac on CloudKit also reads the Documents container while it keeps a copy there,
     /// so a Mac still on an older Cra, which syncs only through that container, keeps syncing both ways. Without it the
     /// older Mac's changes reached nobody on CloudKit and the copy wrote over them.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func anOlderCrasBundleInTheDocumentsContainerIsTakenIntoTheMirror() {
         // The Documents copy was this Mac's ("D"); an older Cra wrote "O" over it, whole.
         #expect(CloudSync.documentsStep(mirror: "D", documents: "O", documentsWhole: true, documentsSynced: "D",
@@ -639,7 +639,7 @@ struct CloudSyncTests {
                 "what was taken isn't taken again")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func theCopyNeverWritesOverABundleNotYetTaken() {
         // The older Cra's bundle is still arriving (iCloud downloading, or the older Cra still writing): wait, don't copy.
         #expect(CloudSync.documentsStep(mirror: "L", documents: "O", documentsWhole: false, documentsSynced: "D",
@@ -651,7 +651,7 @@ struct CloudSyncTests {
         #expect(CloudSync.documentsSynced(after: .wait, mirror: "Z", documents: "O", previous: "D") == "D")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func whatThisMacHasIsCopiedForTheIPhoneAndOlderCra() {
         #expect(CloudSync.documentsStep(mirror: "L", documents: "D", documentsWhole: true, documentsSynced: "D",
                                         zone: "D", synced: "D", mirrorUnlooked: false) == .copy)
@@ -668,7 +668,7 @@ struct CloudSyncTests {
 
     /// Another Mac on CloudKit copied the zone's bundle there too: it comes through the zone, not the Documents container,
     /// so the same bundle never reaches the service twice.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func aCopyByAnotherCloudKitMacIsLeftToTheZone() {
         // This Mac hasn't downloaded "Z" yet: wait for the zone round, and don't copy over it meanwhile.
         #expect(CloudSync.documentsStep(mirror: "L", documents: "Z", documentsWhole: true, documentsSynced: "D",
@@ -682,7 +682,7 @@ struct CloudSyncTests {
     /// own last bundle there, which no copy had marked seen. The next round took it into the mirror as an older Cra's, the
     /// service found its own write there and wrote nothing over it, and the round after sent that old bundle up to the
     /// zone over the newer one. A bundle this Mac wrote is seen: written over once the mirror is looked at, never taken.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func thisMacsOwnBundleInTheDocumentsContainerIsNeverTaken() {
         #expect(CloudSync.documentsStep(mirror: "L", documents: "A", documentsWhole: true, documentsSynced: nil,
                                         zone: "L", synced: "L", mirrorUnlooked: false, documentsOwn: true) == .copy)

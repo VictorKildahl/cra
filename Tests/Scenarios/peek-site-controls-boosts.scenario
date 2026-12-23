@@ -1,0 +1,35 @@
+# promise: #2309
+# A Peek on a boosted site: its Site Control Center lists the site's Boosts, each a switch, as Arc's does (giladgd,
+# #2309). Cra left the section out, though the sliders showed the boost. The switch turns the boost off on the Peek's
+# page at once. The editor works on the tab's page, so the Peek's rows have no chevron (CraCore SiteControlBoosts).
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+seed boosts.json [{"id":"0E5B6E0A-5C3B-4F8D-9C55-4A7C5F2B9E11","host":"127.0.0.1","name":"Test Boost","enabled":true,"hue":0,"strength":0,"invert":false,"contrast":50,"brightness":50,"saturation":50,"textScale":1,"textCase":"none","zapped":[],"css":"body { background: rgb(1, 2, 3) !important; }","js":""}]
+
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'peek background '+getComputedStyle(document.body).backgroundColor","returnByValue":true}&target=little
+expect-log Cra cdp Runtime\.evaluate .*"value":"peek background rgb\(1, 2, 3\)"
+cra://debug?sidebarAddress=peek
+expect-log sidebar address peek: url=\S*n=peek
+cra://debug?urlFieldHover=1
+expect-log url field: copyURL siteControls$
+cra://debug?urlFieldPress=siteControls
+expect-log url field press siteControls: pressed true, site control center shown
+cra://debug?siteControlsRead=peek
+expect-log site controls: actions=.* boosts=Test Boost, Enabled$
+expect-log site controls boost editors peek: none$
+expect-log site controls page peek: \S*n=peek$
+
+# The row's switch: the boost goes off on the Peek's page.
+cra://debug?siteControlsPress=Test Boost, Enabled
+expect-log site controls pressed Test Boost, Enabled
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'peek unboosted '+getComputedStyle(document.body).backgroundColor","returnByValue":true}&target=little
+expect-log Cra cdp Runtime\.evaluate .*"value":"peek unboosted rgba\(0, 0, 0, 0\)"
+reject-log fault:

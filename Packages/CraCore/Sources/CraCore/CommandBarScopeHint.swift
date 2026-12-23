@@ -6,17 +6,21 @@ import CoreGraphics
 public struct CommandBarScopeHint: Equatable, Sendable {
     public let text: String
     public let keys: [String]
-    public static let connector = "or"
+    public static var connector: String { L10n.tr("or") }
+    /// The keycaps' names. "Tab" and "Space" are a browser tab and a Cra space everywhere else, so the keys have
+    /// keys of their own (#2469).
+    public static var tabKey: String { L10n.lookup(L10n.key("Tab key"), english: "Tab") }
+    public static var spaceKey: String { L10n.lookup(L10n.key("Space key"), english: "Space") }
 
     public init(text: String, acceptsSpace: Bool) {
         self.text = text
-        self.keys = acceptsSpace ? ["Tab", "Space"] : ["Tab"]
+        self.keys = acceptsSpace ? [Self.tabKey, Self.spaceKey] : [Self.tabKey]
     }
 
     public var showsSpace: Bool { keys.count > 1 }
 
     /// Plain description of the offered hint, e.g. "Search YouTube Tab" or "Search YouTube Tab or Space".
-    public var summary: String { "\(text) \(keys.joined(separator: " \(Self.connector) "))" }
+    public var summary: String { L10n.tr("\(text) \(keys.joined(separator: " \(Self.connector) "))") }
 
     /// Command bar keycap and spacing metrics: Arc 1.170 measured 23 pt tall, 4 pt padding around the key name,
     /// 10 pt after the hint and 14 pt before the text field; the #2048 Arc capture shows equal gaps around "or"

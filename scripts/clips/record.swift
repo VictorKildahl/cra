@@ -1,5 +1,7 @@
 // record <pid> <seconds> <out.mov> [x,y,w,h]: records only that app's windows (even when
 // covered) at 120 fps. The rect is in global points; default: the app's largest window.
+// The filter is the display with every OTHER app left out, not the app itself: an app or window
+// filter makes macOS 26 draw its capture icon over the traffic lights (Victor, 21 Dec 2026).
 import AVFoundation
 import Foundation
 import ScreenCaptureKit
@@ -18,7 +20,7 @@ final class Delegate: NSObject, SCRecordingOutputDelegate, SCStreamOutput {
 
 Task {
     let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-    guard let app = content.applications.first(where: { $0.processID == pid }) else { print("no app"); exit(1) }
+    guard content.applications.contains(where: { $0.processID == pid }) else { print("no app"); exit(1) }
     var rect: CGRect
     if a.count > 4 {
         let n = a[4].split(separator: ",").map { Double($0)! }
@@ -29,7 +31,8 @@ Task {
         rect = w.frame
     }
     guard let display = content.displays.first(where: { $0.frame.intersects(rect) }) else { print("no display"); exit(1) }
-    let filter = SCContentFilter(display: display, including: [app], exceptingWindows: [])
+    let others = content.applications.filter { $0.processID != pid }
+    let filter = SCContentFilter(display: display, excludingApplications: others, exceptingWindows: [])
     let cfg = SCStreamConfiguration()
     let scale = CGFloat(filter.pointPixelScale)
     cfg.sourceRect = rect.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)

@@ -1,0 +1,29 @@
+<!doctype html>
+<title>Admin menu</title>
+<!-- A page of a site's admin area as WordPress's is (#2332): a dark menu down its left (#1D2327) beside a light page
+     (#F0F0F1), its colours in a stylesheet that holds the page back until it comes. Every link in the menu goes to
+     this page again on the same site, answered late (?delay=), as an admin's next page is. A square in the middle is
+     blue, on ?page=posts red. ?auto=<s>: the page follows a link itself after that long, and so does the next one.
+     ?nostore=1: the server says no-store, for the next page too. -->
+<link rel="stylesheet" href="admin-menu.css?delay=0.2">
+<body>
+<div id="menuback"></div>
+<ul id="menu">
+  <li><a id="dashboard">Dashboard</a></li>
+  <li><a id="posts">Posts</a></li>
+  <li><a id="media">Media</a></li>
+</ul>
+<div id="block"></div>
+<div id="content">
+  <h1 id="title">Dashboard</h1>
+  <p>A light page beside a dark menu. Following a link in the menu keeps this page on screen until the next one draws.</p>
+</div>
+<script>
+const query = new URLSearchParams(location.search), page = query.get("page") || "dashboard";
+title.textContent = page;
+document.title = "Admin " + page;
+if (page === "posts") block.className = "red";
+const kept = ["auto", "nostore"].filter((name) => query.get(name)).map((name) => "&" + name + "=" + query.get(name)).join("");
+for (const link of document.querySelectorAll("#menu a")) link.href = "admin-menu.html?page=" + link.id + "&delay=0.3" + kept;
+if (query.get("auto")) setTimeout(() => { location.href = (page === "posts" ? media : posts).href; }, query.get("auto") * 1000);
+</script>

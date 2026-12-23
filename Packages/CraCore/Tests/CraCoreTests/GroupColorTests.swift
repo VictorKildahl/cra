@@ -198,6 +198,35 @@ struct GroupColorTests {
         #expect(light.box == .black && light.boxAlpha == 0.07 && light.title == nil)
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2178"))
+    func tabColorsAreOptIn() throws {
+        #expect(!AppSettings().tabColors)
+        var settings = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!settings.tabColors)
+        settings.tabColors = true
+        let saved = try JSONEncoder().encode(settings)
+        #expect(try JSONDecoder().decode(AppSettings.self, from: saved).tabColors)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2178"))
+    func tabTintRoundTripsAndClearsWithoutChangingOlderFiles() throws {
+        var tab = SidebarItem.tab("https://a.example/", title: "A", parent: UUID())
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let original = try encoder.encode(tab)
+        #expect(!String(decoding: original, as: UTF8.self).contains("tabColor"))
+
+        for color in [GroupColor.blue, .custom(0x12A5A8)] {
+            tab.tabColor = color
+            let saved = try encoder.encode(tab)
+            tab = try JSONDecoder().decode(SidebarItem.self, from: saved)
+            #expect(tab.tabColor == color)
+            #expect(tab.groupColor == nil)
+            tab.tabColor = GroupColor.clicked(color, own: tab.tabColor)
+            #expect(try encoder.encode(tab) == original)
+        }
+    }
+
     /// A group without a color of its own draws the color of the nearest group around it that has one, at any depth,
     /// as Dia does, and follows it when that color changes; one with its own draws it, and keeps it when a group around
     /// it changes. Neutral picked is a color of its own too. No color on the group or around it is neutral.
@@ -448,5 +477,16 @@ struct GroupColorTests {
         #expect(recents == [d, a, c], "at most 3: the oldest goes")
         for dia in GroupColor.dias { #expect(GroupColor.recents(recents, adding: dia) == recents, "\(dia) never joins") }
         #expect(GroupColor.recentLimit == 3)
+    }
+
+    /// Chromium's 9 colors as Dia's 8, for the groups extensions make: grey is neutral, yellow amber, pink rose, and
+    /// cyan, which has no swatch, blue. `Chromium` is `tab_groups::TabGroupColorId`, so its raw values are the
+    /// engine's.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2096"))
+    func chromiumsNineColorsMapOntoDiasEight() {
+        let mapped = GroupColor.Chromium.allCases.map { ($0.rawValue, GroupColor($0)) }
+        #expect(mapped.map(\.0) == Array(0...8))
+        #expect(mapped.map(\.1) == [.neutral, .blue, .red, .amber, .green, .rose, .purple, .blue, .orange])
+        #expect(Set(mapped.map(\.1)) == Set(GroupColor.dias), "every one of Dia's colors is reached")
     }
 }

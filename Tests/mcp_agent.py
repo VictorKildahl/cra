@@ -554,9 +554,9 @@ try:
     check("dismissing the re-prompted agent closes its connection", eventually(lambda: auto.proc.poll() is not None))
 
     advertised = client.call("tools/list")["result"]["tools"]
-    check("38 tools advertised (history off)", len(advertised) == 38 and any(t["name"] == "page_mock" for t in advertised) and any(t["name"] == "tab_handoff" for t in advertised) and any(t["name"] == "browser_headers" for t in advertised), [tool["name"] for tool in advertised])
+    check("40 tools advertised (history off)", len(advertised) == 40 and any(t["name"] == "page_mock" for t in advertised) and any(t["name"] == "tab_handoff" for t in advertised) and any(t["name"] == "browser_headers" for t in advertised), [tool["name"] for tool in advertised])
     command("cra://debug?mcpScripts=off")
-    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 35)
+    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 37)
     off_names = [t["name"] for t in client.call("tools/list")["result"]["tools"]]
     check("script-gated tools are off unless the user turns scripts on",
           "page_evaluate" not in off_names and "page_mock" not in off_names and "browser_headers" not in off_names
@@ -564,7 +564,7 @@ try:
           and "page_mock is off" in failure(client.tool("page_mock", tabId="x", action="list"))
           and "browser_headers is off" in failure(client.tool("browser_headers", action="list")))
     command("cra://debug?mcpScripts=on")
-    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 38)
+    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 40)
     def js(tab, expression):
         return value(client.tool("page_evaluate", tabId=tab, expression=expression))["result"].get("value")
     def events(tab):
@@ -730,9 +730,13 @@ try:
 
     value(client.tool("page_type", tabId=tab, selector="#q", text="cra mcp\n"))
     check("a newline in a search box submits it", "searched=cra mcp" in events(tab))
+    # Over a plain heading, not the viewport's middle: in a short window (CI's runners show 686×614) the middle is
+    # the 10,000-character textarea filled above, which takes the wheel itself, as a real wheel over it would.
+    # The heading is centred first, so page_scroll has nothing to scroll into view and only the wheel moves the page.
+    js(tab, "document.querySelector('section:has(#search) h2').scrollIntoView({block: 'center'}); 1")
     small = js(tab, "scrollY")
-    value(client.tool("page_scroll", tabId=tab, dy=12))
-    check("a small scroll is one real wheel step", js(tab, "scrollY") != small)
+    value(client.tool("page_scroll", tabId=tab, selector="section:has(#search) h2", dy=12))
+    check("a small scroll is one real wheel step", 0 < js(tab, "scrollY") - small <= 40)
     compact = value(client.tool("page_snapshot", tabId=tab, interactive=True))["elements"]
     check("interactive snapshot keeps controls only", compact and all(e["role"] not in ("StaticText", "paragraph") for e in compact) and any(e["name"] == "Bottom button" for e in compact))
     found = value(client.tool("page_snapshot", tabId=tab, query="frame input"))["elements"]
@@ -1257,11 +1261,13 @@ try:
     value(client.tool("page_wait", tabId=net_tab, selector="#net-small", state="visible"))
     value(client.tool("page_network", tabId=net_tab))
     check("page_network refuses invalid id/body combinations",
-          "id doesn't go with writesOnly, failedOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, writesOnly=True))
-          and "id doesn't go with writesOnly, failedOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, failedOnly=True))
-          and "id doesn't go with writesOnly, failedOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, failedOnly=False))
-          and "id doesn't go with writesOnly, failedOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, clear=True))
-          and "id doesn't go with writesOnly, failedOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, resourceTypes=["Fetch"]))
+          "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter" in failure(client.tool("page_network", tabId=net_tab, id=1, writesOnly=True))
+          and "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter" in failure(client.tool("page_network", tabId=net_tab, id=1, failedOnly=True))
+          and "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter" in failure(client.tool("page_network", tabId=net_tab, id=1, failedOnly=False))
+          and "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter" in failure(client.tool("page_network", tabId=net_tab, id=1, clear=True))
+          and "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter" in failure(client.tool("page_network", tabId=net_tab, id=1, resourceTypes=["Fetch"]))
+          and "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter" in failure(client.tool("page_network", tabId=net_tab, id=1, urlFilter="/api/"))
+          and "urlFilter must not be empty" in failure(client.tool("page_network", tabId=net_tab, urlFilter="   "))
           and "body needs id" in failure(client.tool("page_network", tabId=net_tab, body=True)))
     value(client.tool("page_click", tabId=net_tab, selector="#net-small", changes=False))
     value(client.tool("page_click", tabId=net_tab, selector="#net-large", changes=False))
@@ -1300,7 +1306,12 @@ try:
 
     # With page_evaluate on: a Fetch POST body is redacted (also over 16 KB, via Network.getRequestPostData) and a binary
     # response body is skipped.
-    small_bodies = value(client.tool("page_network", tabId=net_tab, id=small_req["id"], body=True))
+    # A request's state leaves pending when its response starts, its body only once Chromium has the last byte: until then
+    # page_network skips the body as in_progress (slow CI runners showed an empty responseBody here).
+    def finished_bodies(req):
+        return eventually(lambda: (lambda b: b if b.get("responseBodySkipped") != "in_progress" else None)(
+            value(client.tool("page_network", tabId=net_tab, id=req["id"], body=True))))
+    small_bodies = finished_bodies(small_req)
     small_req_body = small_bodies.get("requestBody", "")
     small_resp_body = small_bodies.get("responseBody", "")
     check("page_network(id:, body=true) redacts Fetch bodies when page_evaluate is on",
@@ -1311,16 +1322,17 @@ try:
           and all(s not in small_resp_body for s in ("resp_pw_secret", "resp_access_tok")),
           small_bodies)
 
-    large_bodies = value(client.tool("page_network", tabId=net_tab, id=large_req["id"], body=True))
+    large_bodies = finished_bodies(large_req)
     large_req_body = large_bodies.get("requestBody", "")
     large_resp_body = large_bodies.get("responseBody", "")
     check("page_network fetches >16KB POST via Network.getRequestPostData, redacts, and truncates to 16KB",
           large_bodies.get("requestBodyTruncated") is True and len(large_req_body.encode("utf-8")) <= 16384
           and "statusCode" in large_req_body and "large_pw_secret" not in large_req_body
           and "received" in large_resp_body and "resp_large_tok_secret" not in large_resp_body,
-          {"req_len": len(large_req_body), "resp": large_resp_body, "trunc": large_bodies.get("requestBodyTruncated")})
+          {"req_len": len(large_req_body), "resp": large_resp_body, "trunc": large_bodies.get("requestBodyTruncated"),
+           "respSkipped": large_bodies.get("responseBodySkipped")})
 
-    bin_bodies = value(client.tool("page_network", tabId=net_tab, id=bin_req["id"], body=True))
+    bin_bodies = finished_bodies(bin_req)
     check("page_network skips binary response body without emitting base64",
           "responseBody" not in bin_bodies and bin_bodies.get("responseBodySkipped") == "binary",
           bin_bodies)
@@ -1352,6 +1364,14 @@ try:
           and len(failed_writes) == 1 and "/api/net-500" in failed_writes[0]["url"]
           and ok_detail.get("id") == ok_row["id"] and ok_detail.get("status") == "200" and "ok_sec" not in json.dumps(ok_detail),
           {"failed": failed_list, "writes": failed_writes, "ok_detail": ok_detail})
+
+    filtered_list = value(client.tool("page_network", tabId=net_tab, urlFilter="/API/NET-500"))
+    filtered_secret = value(client.tool("page_network", tabId=net_tab, urlFilter="err500_sec"))
+    check("page_network urlFilter matches redacted URLs case-insensitively",
+          filtered_list.get("count") == 1
+          and "/api/net-500?token=…" in filtered_list["requests"][0]["url"]
+          and filtered_secret.get("count") == 0,
+          {"filtered": filtered_list, "secret": filtered_secret})
 
     # With page_evaluate off a body is refused: redaction goes by field name and can't know every private field. id
     # alone still gives headers, redirects and timing.
@@ -1703,6 +1723,8 @@ try:
         resumed_list = value(client.tool("browser_headers", action="list"))
         check("resuming header overrides re-enables all stored rules immediately",
               resumed_echo is not None and resumed_list.get("paused") is None, (resumed_echo, resumed_list))
+        check("a request between Resume and Chromium having the rules back isn't reported as a conflict",
+              not resumed_list.get("conflicts"), resumed_list)
         value(client.tool("browser_headers", action="clear", id="e2e-while-paused"))
 
         value(other_client.tool("tab_close", tabId=other_tab))
@@ -2075,6 +2097,14 @@ try:
     value(client.tool("tab_move", tabId=spare, section="today"))
     check("tab_move unpins it again", row()["section"] == "today" and "folder" not in row())
     check("tab_move names the spaces when one isn't found", "Spaces:" in failure(client.tool("tab_move", tabId=spare, space="Nowhere")))
+    # promise: #2133
+    # Folders an agent makes can be renamed and deleted; a delete never archives the user's tabs unasked.
+    value(client.tool("tab_move", tabId=spare, folder="Agent work"))
+    check("folder_rename renames", value(client.tool("folder_rename", folder="Agent work", name="Agent done"))["folder"] == "Agent done" and row().get("folder") == "Agent done")
+    check("folder_delete refuses a folder that holds tabs", "moveTabsToToday" in failure(client.tool("folder_delete", folder="Agent done")) and row().get("folder") == "Agent done")
+    gone = value(client.tool("folder_delete", folder="Agent done", moveTabsToToday=True))
+    check("folder_delete moves its tabs to Today, open", gone["movedToToday"] == 1 and row()["section"] == "today" and "folder" not in row() and row()["loaded"])
+    check("the folder is gone", "No folder is called Agent done" in failure(client.tool("folder_rename", folder="Agent done", name="x")))
 
     # Pages can't tell an agent is there. (Console capture's Runtime domain stays off until asked;
     # Chromium 156 no longer reads the Error.stack bait pages once used to spot it, so it isn't checked.)
@@ -2160,7 +2190,9 @@ try:
         clock = line.split(" ")[1]
         h, m, s = clock.split(":")
         return int(h) * 3600 + int(m) * 60 + float(s)
-    shows = [stamp(l) for l in log.splitlines() if "mcp pill shows:" in l]
+    # From cra.log, stamped as the words change: browser.log's lines (stderr) get their time when they are written, up
+    # to 0.2 s later on a busy Mac.
+    shows = [stamp(l) for l in (profile / "cra.log").read_text(errors="replace").splitlines() if "mcp pill shows:" in l]
     steps = [l for l in log.splitlines() if "mcp pill: " in l]
     check("the pill's words change at most once per 0.7 s", len(shows) >= 2 and all(b - a >= 0.68 for a, b in zip(shows, shows[1:])), shows[:20])
     check("quick steps fold into fewer changes of the pill", len(shows) < len(steps), [len(shows), len(steps)])

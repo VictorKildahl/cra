@@ -808,4 +808,100 @@ struct MCPNetworkTests {
         #expect(respH["x-server-secret"] == "…")
         #expect(respH["set-cookie"] == "…")
     }
+
+    @Test func urlFilterMatchesBeforeLimitPreservesRedactionAndCombinesWithOtherFilters() throws {
+        var log = MCPNetworkLog()
+        _ = log.beginCapture()
+
+        // Early target request buried behind >900 later requests to verify filtering runs before suffix(100).
+        log.recordEvent(method: "Network.requestWillBeSent", params: req(
+            id: "early-target",
+            url: "https://API.Example.com/v2/Users/Profile?token=secret123&mode=full",
+            method: "POST",
+            type: "Fetch"
+        ))
+        log.recordEvent(method: "Network.responseReceived", params: resp(id: "early-target", status: 500))
+        log.recordEvent(method: "Network.loadingFinished", params: ["requestId": "early-target"])
+
+        // Redirected request: urlFilter checks the current/final redacted URL, not the prior hop.
+        log.recordEvent(method: "Network.requestWillBeSent", params: req(
+            id: "redir-entry",
+            url: "https://example.com/old-hop?token=hopsec",
+            method: "GET",
+            type: "Document"
+        ))
+        log.recordEvent(method: "Network.requestWillBeSent", params: [
+            "requestId": "redir-entry",
+            "type": "Document",
+            "request": ["url": "https://example.com/new-destination?ok=1", "method": "GET"],
+            "redirectResponse": ["status": 302],
+        ])
+        log.recordEvent(method: "Network.responseReceived", params: resp(id: "redir-entry", status: 200))
+        log.recordEvent(method: "Network.loadingFinished", params: ["requestId": "redir-entry"])
+
+        for i in 1...950 {
+            let rid = "noise-\(i)"
+            log.recordEvent(method: "Network.requestWillBeSent", params: req(
+                id: rid,
+                url: "https://cdn.example.com/assets/chunk-\(i).js",
+                method: "GET",
+                type: "Script"
+            ))
+            log.recordEvent(method: "Network.responseReceived", params: resp(id: rid, status: 200))
+            log.recordEvent(method: "Network.loadingFinished", params: ["requestId": rid])
+        }
+
+        // Unfiltered list hides entry #1 behind the last 100 entries.
+        let defaultList = log.list(writesOnly: false, clear: false, note: nil)
+        let defaultRows = try #require(defaultList["requests"] as? [[String: Any]])
+        #expect(defaultList["count"] as? Int == 952)
+        #expect(defaultRows.count == 100)
+        #expect(!defaultRows.contains { ($0["id"] as? Int) == 1 })
+
+        // Case-insensitive substring match recovers entry #1 from before the 100-entry window.
+        let hit = log.list(writesOnly: false, urlFilter: "  /v2/users/profile?TOKEN=  ", clear: false, note: nil)
+        let hitRows = try #require(hit["requests"] as? [[String: Any]])
+        #expect(hit["count"] as? Int == 1)
+        #expect(hit["truncated"] == nil)
+        #expect(hitRows.compactMap { $0["id"] as? Int } == [1])
+        #expect((hitRows.first?["url"] as? String)?.contains("token=…") == true)
+
+        // Secret oracle check: stripped token values must not match.
+        let secretProbe = log.list(writesOnly: false, urlFilter: "secret123", clear: false, note: nil)
+        #expect(secretProbe["count"] as? Int == 0)
+
+        // Redirect check: current/final URL matches, prior hop URL does not.
+        let finalHit = log.list(writesOnly: false, urlFilter: "NEW-DESTINATION", clear: false, note: nil)
+        #expect(finalHit["count"] as? Int == 1)
+        #expect((finalHit["requests"] as? [[String: Any]])?.first?["id"] as? Int == 2)
+        let oldHopMiss = log.list(writesOnly: false, urlFilter: "old-hop", clear: false, note: nil)
+        #expect(oldHopMiss["count"] as? Int == 0)
+
+        // Direct whitespace/nil urlFilter calls do not restrict results.
+        #expect(log.list(writesOnly: false, urlFilter: "   \n ", clear: false, note: nil)["count"] as? Int == 952)
+
+        // AND semantics across writesOnly, failedOnly, resourceTypes and urlFilter.
+        let combined = log.list(writesOnly: true, failedOnly: true, resourceTypes: ["fetch"], urlFilter: "api.example.com", clear: false, note: nil)
+        #expect(combined["count"] as? Int == 1)
+        let noWrite = log.list(writesOnly: true, urlFilter: "new-destination", clear: false, note: nil)
+        #expect(noWrite["count"] as? Int == 0)
+
+        // More than 100 matching entries keeps the last 100 and reports total count + truncated.
+        let many = log.list(writesOnly: false, urlFilter: "/assets/chunk-", clear: false, note: nil)
+        let manyRows = try #require(many["requests"] as? [[String: Any]])
+        #expect(many["count"] as? Int == 950)
+        #expect(manyRows.count == 100)
+        #expect(many["truncated"] as? String == "Showing the last 100.")
+        #expect((manyRows.last?["url"] as? String)?.hasSuffix("/chunk-950.js") == true)
+
+        // Non-matching entries remain available for id lookups when clear=false.
+        if case .found = log.detailPlan(id: 2) {} else {
+            Issue.record("Expected non-matching entry 2 to stay queryable")
+        }
+
+        // clear=true returns only matching rows but empties the entire log.
+        let cleared = log.list(writesOnly: false, urlFilter: "users/profile", clear: true, note: "done")
+        #expect(cleared["count"] as? Int == 1 && cleared["note"] as? String == "done")
+        #expect(log.list(writesOnly: false, clear: false, note: nil)["count"] as? Int == 0)
+    }
 }

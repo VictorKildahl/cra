@@ -17,11 +17,24 @@ public enum PageTint {
     /// The page colour of each Space a window pages through, keyed by Space: its front page's toolbar colour as
     /// reported, else as remembered (ToolbarColor.hex(reported:remembered:)), the focused Space's and the others' alike.
     /// A swipe between two Spaces then blends page to page; it blended toward the other Space's own theme, which only
-    /// came back to the page's colour once that Space was in front (GitHub #1850). A Space with no colour known is
-    /// left out and shows its theme. Empty with the switch off.
-    public static func colors(enabled: Bool, fronts: [UUID: (reported: String?, remembered: String?)]) -> [UUID: String] {
+    /// came back to the page's colour once that Space was in front (GitHub #1850).
+    ///
+    /// When a Space has a front page whose colour isn't known yet (e.g., the first visit to a Favorite while it loads),
+    /// it keeps `previous[space]` instead of flashing its own theme; an empty Space or blank tab is left out of `fronts`
+    /// and returns to its theme. A Space with no previous colour keeps its theme until its page reports one. Empty with
+    /// the switch off.
+    public static func colors(enabled: Bool, fronts: [UUID: (reported: String?, remembered: String?)],
+                              keeping previous: [UUID: String] = [:]) -> [UUID: String] {
         guard enabled else { return [:] }
-        return fronts.compactMapValues { ToolbarColor.hex(reported: $0.reported, remembered: $0.remembered) }
+        var result: [UUID: String] = [:]
+        for (space, front) in fronts {
+            if let hex = ToolbarColor.hex(reported: front.reported, remembered: front.remembered) {
+                result[space] = hex
+            } else if let held = previous[space], HexColor.components(held) != nil {
+                result[space] = held
+            }
+        }
+        return result
     }
 
     /// Under "Translucent sidebar" the page's colour at the glass's thin opacity read as another colour than the opaque

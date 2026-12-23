@@ -20,7 +20,7 @@ struct SiteLinksTests {
             == "https://crabrowser.app/?utm_source=cra-app&utm_campaign=help-menu")
     }
 
-    @Test(arguments: ["https://github.com/VictorKildahl/cra/issues", "http://crabrowser.app/help",
+    @Test(arguments: ["https://github.com/crabrowser/cra/issues", "http://crabrowser.app/help",
                       "https://crabrowser.app.evil.example/", "https://evilcrabrowser.app/", "not a url"])
     func leavesEverythingElseAlone(url: String) {
         #expect(SiteLinks.tagged(url, from: .helpMenu) == url)
@@ -46,6 +46,6 @@ struct HelpMenuLinksTests {
         #expect(urls.contains("https://crabrowser.app/help?utm_source=cra-app&utm_campaign=help-menu"))
         #expect(urls.contains("https://crabrowser.app/support?utm_source=cra-app&utm_campaign=help-menu"))
         #expect(urls.contains("https://crabrowser.app/go/star?utm_source=cra-app&utm_campaign=help-menu"))
-        #expect(urls.contains("https://github.com/VictorKildahl/cra/issues"))
+        #expect(urls.contains("https://github.com/crabrowser/cra/issues"))
     }
 }

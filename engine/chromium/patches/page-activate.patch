@@ -16,8 +16,8 @@ diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_content
    browser_->GetTabStripModel()->ActivateTabAt(index);
 +  // Cra: the page asked to come to the front (window.focus(), or clients.focus() after a notification
 +  // click). Cra selects its tab and brings its own window forward; Chrome's window never shows.
-+  if (cra::g_page_activation) {
-+    cra::g_page_activation(contents, /*by_page=*/true);
++  // An installed web app's window is Chrome's own and shows: it comes forward as in Chrome.
++  if (cra::g_page_activation && cra::g_page_activation(contents, /*by_page=*/true)) {
 +    return;
 +  }
    window_->Activate();

@@ -6,7 +6,7 @@ import Testing
 struct EaselTonesTests {
     private func rgb255(_ i: EaselTones.Ink) -> [Int] { [i.r, i.g, i.b].map { Int(($0 * 255).rounded()) } }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1042"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1042"))
     func lightIsArcsWhiteEasel() {
         let t = EaselTones(dark: false)
         #expect(rgb255(t.canvas) == [255, 255, 255] && t.canvas.alpha == 1, "a flat white canvas, no veiled backdrop")
@@ -16,7 +16,7 @@ struct EaselTonesTests {
         #expect(rgb255(t.toolHover) == [240, 241, 243] && rgb255(t.toolPicked) == [227, 230, 231])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1042"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1042"))
     func darkKeepsTheEaselAsItWas() {
         let t = EaselTones(dark: true)
         #expect(rgb255(t.canvas) == [0, 0, 0] && t.canvas.alpha == 0.5, "the backdrop under a 50 % veil")

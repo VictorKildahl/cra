@@ -20,7 +20,7 @@ final class AppIconManager {
 
     private init() {
         let stored = UserDefaults.standard.string(forKey: Keys.selected) ?? Self.defaultID
-        let custom = NSImage(contentsOf: Self.customURL)
+        let custom = FileManager.default.fileExists(atPath: Self.customURL.path) ? NSImage(contentsOf: Self.customURL) : nil
         let known = Self.isPreset(stored) || (stored == Self.customID && custom != nil)
         selectedID = known ? stored : Self.defaultID
         customImage = custom
@@ -83,7 +83,15 @@ extension AppIconManager {
 
     struct Option: Identifiable, Equatable {
         let id: String
-        let name: String
+        private let englishName: String
+
+        /// In Cra's language; `readyMade` holds the English.
+        var name: String { L10n.lookup(englishName) }
+
+        init(id: String, name: String) {
+            self.id = id
+            englishName = name
+        }
     }
 
     static let defaultID = "segments"
@@ -94,15 +102,18 @@ extension AppIconManager {
     /// hologram, neon, flutedGlass, schoolbook, colorful, and the canary and Early Birds channel icons), redrawn around
     /// Cra's C by Provok (github.com/mat-up/cra-icons, MIT; sources in brand/arc-icons). Arc's Original is a composed
     /// icon now, Gilad's C on Silver (resources/AppIcon-Original.icon, PR #935), as Midnight, Mono and Violet are.
+    /// Then Cra's own scenes, Arcade and Landscape (#2511).
     static let readyMade = [
-        Option(id: "candy", name: "Candy"),
-        Option(id: "hologram", name: "Hologram"),
-        Option(id: "neon", name: "Neon"),
-        Option(id: "fluted-glass", name: "Fluted Glass"),
-        Option(id: "schoolbook", name: "Schoolbook"),
-        Option(id: "colorful", name: "Colorful"),
-        Option(id: "canary", name: "Canary"),
-        Option(id: "early-birds", name: "Early Birds"),
+        Option(id: "candy", name: L10n.key("Candy")),
+        Option(id: "hologram", name: L10n.key("Hologram")),
+        Option(id: "neon", name: L10n.key("Neon")),
+        Option(id: "fluted-glass", name: L10n.key("Fluted Glass")),
+        Option(id: "schoolbook", name: L10n.key("Schoolbook")),
+        Option(id: "colorful", name: L10n.key("Colorful")),
+        Option(id: "canary", name: L10n.key("Canary")),
+        Option(id: "early-birds", name: L10n.key("Early Birds")),
+        Option(id: "arcade", name: L10n.key("Arcade")),
+        Option(id: "landscape", name: L10n.key("Landscape")),
     ]
 
     /// Every mark on every background (AppIconComposition, #1399), whose ids include the five that shipped before,
@@ -113,7 +124,7 @@ extension AppIconManager {
 
     /// What Settings ▸ Icon calls an icon, nil for an id it doesn't know.
     static func name(of id: String) -> String? {
-        if id == customID { return "Your own icon" }
+        if id == customID { return L10n.tr("Your own icon") }
         return AppIconComposition.name(of: id) ?? readyMade.first { $0.id == id }?.name
     }
 
@@ -142,9 +153,10 @@ extension AppIconManager {
         // Before applyToBundle: its note is lost if the take-off finishes before CraLog.startSession opens the log, which
         // is how long the main thread takes from here, and registering the observer took long enough to lose it.
         iconStyleObserver = IconStyleObserver { [weak self] in self?.iconStyleChanged() }
-        setDockImage()
-        applyToBundle()
-        iconStyleObserver = IconStyleObserver { [weak self] in self?.iconStyleChanged() }
+        if AppIconBundle.dockImage(picked: shownID, defaultID: Self.defaultID, bundleIconStale: bundleIconStale) != nil {
+            setDockImage()
+        }
+        if bundleIconStale { applyToBundle() }
         // Posted before the global default says the new appearance, so read a moment later.
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { _ in
@@ -412,11 +424,18 @@ extension AppIconManager {
         gaveDockImage = dockImage != nil
         applicationIconSets += 1
         let chromiumView = NSApp.dockTile.contentView.flatMap { ChromiumDockTile.isChromiumView($0) ? $0 : nil }
-        NSApp.applicationIconImage = dockImage
+        NSApp.applicationIconImage = Self.applicationIcon(from: dockImage)
         if let chromiumView {
             NSApp.dockTile.contentView = chromiumView
             NSApp.dockTile.display()
         }
+    }
+
+    /// Wraps a 512 px dock image at 128x128 pt (keeping the 512 px CGImage) so AppKit caches the Dock icon at
+    /// 256x256 px on 2x displays instead of 1024x1024 px.
+    static func applicationIcon(from dockImage: NSImage?) -> NSImage? {
+        guard let dockImage, let cg = dockImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        return NSImage(cgImage: cg, size: NSSize(width: 128, height: 128))
     }
 
     /// Encoding and writing the drawing, off the main thread and one after another, so an older drawing never lands on

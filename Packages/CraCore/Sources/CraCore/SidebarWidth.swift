@@ -11,4 +11,12 @@ public enum SidebarWidth {
     public static func clamped(_ width: Double) -> Double {
         min(max(width, minimum), maximum)
     }
+
+    /// Where the docked sidebar ends and the page begins, for a sidebar `width` wide. At rest that is a whole point, as after
+    /// a drag: a restored width with a fraction (281.609375, #2476) put the whole page between two pixels, and its text
+    /// looked soft. While a Library swipe moves the edge (`swiping`) it follows the fingers exactly, or the page would go
+    /// in steps beside the Library.
+    public static func edge(_ width: Double, swiping: Bool) -> Double {
+        swiping ? width : width.rounded()
+    }
 }

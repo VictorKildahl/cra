@@ -26,8 +26,8 @@ public enum ReloadMenuRows {
     /// command's name.
     public static func title(_ id: String) -> String? {
         switch id {
-        case "reload": "Reload"
-        case "hardReload": "Refresh (Ignore Cache)"
+        case "reload": L10n.tr("Reload")
+        case "hardReload": L10n.tr("Refresh (Ignore Cache)")
         default: nil
         }
     }

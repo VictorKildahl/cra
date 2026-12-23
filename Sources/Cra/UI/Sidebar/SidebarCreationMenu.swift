@@ -53,9 +53,72 @@ struct SidebarCreationMenuColors {
     var isDark = true
 }
 
+enum SidebarCreationSymbol: String {
+    case space = "rectangle.portrait.on.rectangle.portrait.angled"
+    case folder
+    case group = "rectangle.stack"
+    case easel = "scribble"
+    case boost = "paintbrush"
+    case split = "rectangle.split.2x1"
+    case tab = "plus.rectangle"
+
+    func image() -> NSImage? {
+        func symbol(_ name: String, size: CGFloat = 20) -> NSImage? {
+            let config = NSImage.SymbolConfiguration(pointSize: size, weight: .medium)
+            return NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+        }
+        guard let base = symbol(rawValue) else { return nil }
+        let badge: String
+        let box: NSRect
+        let mark: NSRect
+        switch self {
+        case .space:
+            badge = Self.tab.rawValue
+            box = NSRect(x: 0, y: 0, width: 24, height: 24)
+            mark = NSRect(x: 8.25, y: 3.75, width: 11.5, height: 11.5)
+        case .boost:
+            badge = "sparkle"
+            box = NSRect(x: 3, y: 0, width: 22, height: 24)
+            mark = NSRect(x: 2, y: 14.5, width: 10, height: 10)
+        case .split:
+            badge = Self.tab.rawValue
+            box = NSRect(x: 0, y: 2, width: 24, height: 20)
+            mark = NSRect(x: 12.75, y: 6.25, width: 11.5, height: 11.5)
+        default:
+            return base
+        }
+        guard let accent = symbol(badge, size: self == .boost ? mark.height : 20) else { return base }
+        func draw(_ image: NSImage, fitting box: NSRect) {
+            let scale = min(box.width / image.size.width, box.height / image.size.height)
+            let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
+            image.draw(in: NSRect(x: box.midX - size.width / 2, y: box.midY - size.height / 2,
+                                  width: size.width, height: size.height))
+        }
+        let image = NSImage(size: NSSize(width: 24, height: 24), flipped: false) { _ in
+            draw(base, fitting: box)
+            if self == .split {
+                // Centre the opening on the visible SF plus inside its image bounds.
+                mark.insetBy(dx: 0.5, dy: 1).offsetBy(dx: 0, dy: -0.5).fill(using: .clear)
+            }
+            if self == .boost {
+                draw(accent, fitting: mark)
+            } else {
+                // Use the centre of New Tab’s symbol at its menu size so all three pluses match.
+                NSGraphicsContext.saveGraphicsState()
+                mark.insetBy(dx: 1.25, dy: 1.25).clip()
+                draw(accent, fitting: NSRect(x: mark.midX - 12, y: mark.midY - 12, width: 24, height: 24))
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+}
+
 struct SidebarCreationMenuItem {
     let title: String
-    let symbol: String
+    let symbol: SidebarCreationSymbol
     let shortcut: String
     let enabled: Bool
     let action: () -> Void
@@ -74,7 +137,7 @@ protocol ArcMenuContent: NSView {
 /// ArcMenu's open and close: from 95 % about the tail's tip, 100 ms scale and 50 ms fade in, 70 ms out.
 @MainActor
 enum ArcMenuMotion {
-    /// `tip` is the tail's tip in the (flipped) view's coordinates.
+    /// `tip` is the pivot for the layer transform.
     static func animate(_ view: NSView, tip: CGPoint, opening: Bool, delegate: CAAnimationDelegate?) {
         guard let layer = view.layer else { return }
         let x = tip.x - view.bounds.width * layer.anchorPoint.x
@@ -134,14 +197,23 @@ final class SidebarCreationMenuController {
         }
         let rect = parent.convertToScreen(anchor.convert(anchor.bounds, to: nil))
         let screen = parent.screen?.visibleFrame ?? rect.insetBy(dx: -1000, dy: -1000)
-        let size = menu.frame.size
-        // Arc 1.172.1 (live, 9 Nov 2026): the button's centre 194 pt into the fill, the tail 3.5 pt left of
-        // it, the tail's tip 10 pt above the button.
-        let x = min(max(rect.midX - Self.buttonCentre, screen.minX + 4), screen.maxX - size.width - 4)
-        let y = min(rect.maxY + 10, screen.maxY - size.height - 4)
-        menu.arrowX = min(max(rect.midX - x - 3.5, 18), size.width - 18)
-        present(menu, frame: NSRect(x: x, y: y, width: size.width, height: size.height), from: anchor, anchorTakesClicks: true,
+        // Inside the window as Arc keeps it, its tail on the + (#2279).
+        let placement = SidebarCreationMenuLayout.place(button: rect, size: menu.frame.size, window: parent.frame,
+                                                        screen: screen)
+        menu.arrowX = placement.arrowX
+        present(menu, frame: placement.frame, from: anchor, anchorTakesClicks: true,
                 parentMoveNotification: NSWindow.willMoveNotification, onOpenChange: onOpenChange)
+    }
+
+    /// Scenarios (#2279): where the open menu hangs, in points: its left edge from the window's, its right edge from the
+    /// window's right edge, and its tail's tip from the button's centre; "closed" without one.
+    var debugGeometry: String {
+        guard let menu = content as? (NSView & ArcMenuContent), let popup = menu.window,
+              let anchor, let parent = anchor.window else { return "closed" }
+        let button = parent.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+        func pt(_ v: CGFloat) -> String { String(format: "%.1f", v) }
+        return "left=\(pt(popup.frame.minX - parent.frame.minX)) right=\(pt(parent.frame.maxX - popup.frame.maxX))"
+            + " tail=\(pt(popup.frame.minX + menu.arrowX - button.midX))"
     }
 
     /// Shows `menu` at `frame` (screen) as a child of `anchor`'s window. `anchorTakesClicks`: a left
@@ -203,8 +275,6 @@ final class SidebarCreationMenuController {
             MainActor.assumeIsolated { self?.close() }
         })
     }
-
-    static let buttonCentre: CGFloat = 194
 
     func close(animated: Bool = true) {
         guard let popup = panel else { return }
@@ -286,8 +356,7 @@ final class SidebarCreationMenuView: NSView, ArcMenuContent {
             row.action = #selector(choose(_:))
             row.tag = index
             let icon = NSImageView(frame: NSRect(x: 9, y: 8, width: 24, height: 24))
-            icon.image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 20, weight: .medium))
+            icon.image = item.symbol.image()
             icon.contentTintColor = item.enabled ? colors.ink : colors.disabled
             icon.imageScaling = .scaleProportionallyDown
             row.addSubview(icon)
@@ -303,7 +372,9 @@ final class SidebarCreationMenuView: NSView, ArcMenuContent {
     override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
 
     func animate(opening: Bool, delegate: CAAnimationDelegate? = nil) {
-        ArcMenuMotion.animate(self, tip: CGPoint(x: arrowX, y: bounds.height), opening: opening, delegate: delegate)
+        // The drawing is flipped, but the window applies the scale in upward-growing coordinates.
+        let tip = convert(CGPoint(x: arrowX, y: bounds.maxY), to: nil)
+        ArcMenuMotion.animate(self, tip: tip, opening: opening, delegate: delegate)
     }
 
     private func rowRect(_ index: Int) -> NSRect {

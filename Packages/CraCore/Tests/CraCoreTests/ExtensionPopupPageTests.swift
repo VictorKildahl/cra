@@ -8,7 +8,7 @@ struct ExtensionPopupPageTests {
     /// Bitwarden sets its popup to "popup/index.html#/" (chrome.action.setPopup, after its inline menu or a notification
     /// opened the popup). Cra skipped a popup address with a fragment: it waited 3 s, not for the page, and a slower
     /// open came up bare where Chrome put it, no title bar or lights (GitHub #1710, Chandraprakash-Darji).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1710"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1710"))
     func aPopupAddressWithAFragmentIsThePopup() {
         let popup = "popup/index.html"
         #expect(ExtensionPopupPage.isPopup(address: "chrome-extension://\(Self.bitwarden)/popup/index.html#/",
@@ -19,7 +19,7 @@ struct ExtensionPopupPageTests {
                                            extensionID: Self.bitwarden, popupPath: popup), "as before")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1710"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1710"))
     func aManifestPopupWithAQueryOrFragmentCountsByItsPath() {
         let id = "abcdefghijklmnopabcdefghijklmnop"
         #expect(ExtensionPopupPage.isPopup(address: "chrome-extension://\(id)/popup.html?mode=popup",

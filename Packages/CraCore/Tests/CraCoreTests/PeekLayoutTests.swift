@@ -41,7 +41,7 @@ struct PeekLayoutTests {
         #expect(window.contains(area))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/242")) func aClickOnTheSidebarIsTheSidebars() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/242")) func aClickOnTheSidebarIsTheSidebars() {
         // Arc 1.172.1, 8 Nov: a click on another tab's row with a Peek over the page opens that tab
         // (the Peek waits on its own); only the page area closes the Peek.
         let window = CGRect(x: 0, y: 33, width: 1728, height: 1084)
@@ -61,7 +61,7 @@ struct PeekLayoutTests {
         #expect(card.width == (Self.window.width * 0.8).rounded())
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/204")) func withoutALinkItGrowsFromTheArea() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/204")) func withoutALinkItGrowsFromTheArea() {
         // Arc from a link that covers the page (3 Nov): the card starts as the whole area.
         let area = PeekLayout.area(window: Self.window, contentMinX: 347)
         let card = PeekLayout.card(in: area)
@@ -85,7 +85,7 @@ struct PeekLayoutTests {
         #expect(abs(PeekLayout.Curve.easeOutCubic(0.5) - 0.875) < 0.02)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/204")) func opensFromTheLinkAndLandsOnTheCard() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/204")) func opensFromTheLinkAndLandsOnTheCard() {
         let start = PeekLayout.opening(from: Self.link, to: Self.card, at: 0)
         #expect(start.frame == Self.link)
         #expect(start.cardOpacity == 0 && start.buttonsOpacity == 0)
@@ -94,7 +94,7 @@ struct PeekLayoutTests {
         #expect(end.cardOpacity == 1 && end.buttonsOpacity == 1)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/204")) func heightLagsWidthAsInArc() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/204")) func heightLagsWidthAsInArc() {
         // Arc, run A: when the width was 60.3 % of the way, the height was 47.9 %.
         var t = 0.0
         while PeekLayout.opening(from: Self.link, to: Self.card, at: t).frame.width < Self.link.width + 0.603 * (Self.card.width - Self.link.width) { t += 0.0005 }
@@ -108,7 +108,36 @@ struct PeekLayoutTests {
         #expect(PeekLayout.opening(from: Self.link, to: Self.card, at: t).cardOpacity > 0.88)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/204")) func closesBackIntoTheLink() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2363")) func theOpeningEndsWithArcsSmallBounce() {
+        // giladgd's recording of Arc and Cra side by side, 21 Dec 2026: Arc's card goes a point past its place on each
+        // side, 658 for a 656 pt card, for about 0.11 s, then settles. Cra's stopped dead at 656.
+        let card = CGRect(x: 345, y: 12, width: 656, height: 1270), link = CGRect(x: 628, y: 450, width: 83, height: 20)
+        func width(_ t: Double) -> CGFloat { PeekLayout.opening(from: link, to: card, at: t).frame.width }
+        let times = stride(from: 0.0, through: PeekLayout.openDuration, by: 0.001).map { $0 }
+        let widest = times.max { width($0) < width($1) }!
+        #expect(width(widest) > 657.5 && width(widest) < 659)
+        #expect(widest > 0.2 && widest < 0.28)
+        let tallest = times.map { PeekLayout.opening(from: link, to: card, at: $0).frame.height }.max()!
+        #expect(tallest > 1273 && tallest < 1278)
+        // The way there, frame by frame in the recording (its first frame is about 9 ms into the motion).
+        for (ms, measured) in [(88.0, 444.0), (111, 564), (133, 589), (155, 624), (177, 650), (199, 654), (221, 658)] {
+            #expect(abs(width((ms - 9) / 1000) - measured) < 0.045 * 656, "\(ms) ms")
+        }
+        // It lands without a jump: under half a point a side is left when the real card takes over.
+        let last = PeekLayout.opening(from: link, to: card, at: PeekLayout.openDuration - 0.0001).frame
+        #expect(abs(last.width - card.width) < 1 && abs(last.height - card.height) < 1)
+        #expect(PeekLayout.opening(from: link, to: card, at: PeekLayout.openDuration).frame == card)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2363")) func theBounceIsTheSameHoweverFarTheLinkIs() {
+        for link in [Self.link, CGRect(x: 1500, y: 20, width: 68, height: 31), CGRect(x: 900, y: 500, width: 20, height: 20)] {
+            let past = stride(from: 0.0, through: PeekLayout.openDuration, by: 0.001)
+                .map { PeekLayout.opening(from: link, to: Self.card, at: $0).frame.width - Self.card.width }.max()!
+            #expect(past > 4 && past < 5.5, "\(link)")
+        }
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/204")) func closesBackIntoTheLink() {
         let start = PeekLayout.closing(from: Self.card, to: Self.link, at: 0)
         #expect(start.frame == Self.card && start.sourceOpacity == 0 && start.buttonsOpacity == 1)
         let end = PeekLayout.closing(from: Self.card, to: Self.link, at: PeekLayout.closeScaleDuration)
@@ -120,7 +149,7 @@ struct PeekLayoutTests {
         #expect(a > 0.15 && a < 0.5)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/204")) func pageScalesWithTheWidthFromTheTopLeft() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/204")) func pageScalesWithTheWidthFromTheTopLeft() {
         let frame = PeekLayout.frame(from: Self.link, to: Self.card, p: 0.6, q: 0.48)
         let c = PeekLayout.content(in: frame, card: Self.card)
         #expect(abs(c.width - frame.width) < 0.001)
@@ -129,7 +158,7 @@ struct PeekLayoutTests {
         #expect(PeekLayout.content(in: Self.card, card: Self.card) == CGRect(origin: .zero, size: Self.card.size))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/204")) func columnRidesTheCorner() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/204")) func columnRidesTheCorner() {
         let column = PeekLayout.column(beside: Self.card)
         #expect(PeekLayout.column(column, card: Self.card, frame: Self.card) == column)
         let half = CGRect(x: 600, y: 300, width: Self.card.width / 2, height: 400)
@@ -139,7 +168,7 @@ struct PeekLayoutTests {
         #expect(abs(c.minX - half.maxX - PeekLayout.buttonGap / 2) < 0.001)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/204")) func linkFractionsMapOntoThePage() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/204")) func linkFractionsMapOntoThePage() {
         let page = CGRect(x: 347, y: 0, width: 1371, height: 1032)
         // Run A's link: 60, 90, 68 × 31 CSS px in a 1371 × 1032 view.
         let f = CGRect(x: 60.0 / 1371, y: 90.0 / 1032, width: 68.0 / 1371, height: 31.0 / 1032)
@@ -157,12 +186,12 @@ struct PeekLayoutTests {
 
     static let page = CGRect(x: 347, y: 0, width: 1381, height: 1084)
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/359")) func aLinkThePageFoundWins() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/359")) func aLinkThePageFoundWins() {
         #expect(PeekLayout.origin(link: Self.link, pointer: CGPoint(x: 900, y: 500), sinceMouseDown: 0.1, page: Self.page) == .link(Self.link))
         #expect(PeekLayout.origin(link: Self.link, pointer: nil, sinceMouseDown: .infinity, page: Self.page) == .link(Self.link))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/359")) func aClickThePageCantPlaceGrowsFromThePointer() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/359")) func aClickThePageCantPlaceGrowsFromThePointer() {
         // A link in a shadow root the page script can't open, in another site's frame, or a page too
         // busy to answer in time: the click was still on the link, so the card grows from there,
         // not from the window's whole area.
@@ -176,7 +205,7 @@ struct PeekLayoutTests {
         #expect(edge?.rect.size == PeekLayout.clickSourceSize)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/359")) func noClickNoLinkStillGrowsFromTheArea() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/359")) func noClickNoLinkStillGrowsFromTheArea() {
         // Return on a link nobody focused, or a page's own window.open: no click to grow from, so the
         // whole area, as before (withoutALinkItGrowsFromTheArea).
         let p = CGPoint(x: 900, y: 500)
@@ -186,7 +215,7 @@ struct PeekLayoutTests {
         #expect(PeekLayout.origin(link: nil, pointer: CGPoint(x: 100, y: 500), sinceMouseDown: 0.1, page: Self.page) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/359")) func theScriptLooksInsideShadowRoots() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/359")) func theScriptLooksInsideShadowRoots() {
         // Reddit's post links sit in open shadow roots: elementFromPoint and activeElement stop at the
         // host, and closest() never leaves a root. The script goes in, and back out through hosts.
         let s = PeekLayout.sourceScript(pointer: CGPoint(x: 0.25, y: 0.5))
@@ -205,7 +234,7 @@ struct PeekLayoutTests {
     /// #682: on X the timeline re-renders while a Peek is open and swaps the link's element for a new one in the same
     /// place; the close asked for the old element, got null and grew out to the whole area. A script that fails is
     /// not a link that's gone either.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/682"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/682"))
     func aCloseGoesToTheAreaOnlyWhenTheLinkIsGone() {
         let stored = CGRect(x: 100, y: 500, width: 129, height: 18)
         let moved = CGRect(x: 100, y: 420, width: 129, height: 18)
@@ -216,7 +245,7 @@ struct PeekLayoutTests {
         #expect(PeekLayout.closeTarget(.noAnswer, stored: stored, area: area) == .link(stored))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/682"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/682"))
     func aRecycledLinkIsFoundAgainByItsAddress() {
         let open = PeekLayout.sourceScript(pointer: CGPoint(x: 0.25, y: 0.5))
         #expect(open.contains("__craPeekHref"))
@@ -244,7 +273,7 @@ struct PeekLayoutTests {
     /// A Peek closed with its button, a key or a click behind it closes as Arc's does, in 0.16 s, already a good way
     /// home a third of the way in; only a close that carries on from a swipe takes the slower, eased path (#1757: every
     /// close into a link took 0.27 s with a slow start, and Cra's Peek closed visibly later than Arc's).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1757"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1757"))
     func aPeekClosesAsFastAsArcsUnlessItCarriesOnFromASwipe() {
         let link = PeekLayout.CloseTarget.link(Self.link), area = PeekLayout.CloseTarget.area(Self.card.insetBy(dx: -40, dy: -40))
         #expect(PeekLayout.closeDuration(to: link, swiped: false) == 0.16)
@@ -270,7 +299,7 @@ struct PeekLayoutTests {
 /// The card behind a Peek, as Arc 1.177 draws it (#1826): the whole card draws back, and it turns see-through
 /// rather than darker, so a dark theme is what makes it look dark.
 struct PeekBackdropCardTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1826"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1826"))
     func theWholeCardDrawsBackAndTurnsSeeThrough() {
         let veiled = PeekLayout.backdrop(veiled: true, edgeToEdge: false)
         let size = CGSize(width: 1381, height: 736)
@@ -284,7 +313,7 @@ struct PeekBackdropCardTests {
     /// Arc 1.177's binary (Aawegg, 17 Dec 2026): the page card goes 9 pt in on every side at any size, by
     /// 1 − 18 / width across and 1 − 18 / height down, to 0.3, on the card's close spring and back on its open one.
     /// Cra's 0.985 both ways put a 1381 × 736 pt page 10.4 pt in at the sides and 5.5 pt at the top and bottom.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1826"), arguments: [CGSize(width: 1381, height: 736), CGSize(width: 700, height: 500), CGSize(width: 2400, height: 1300)])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1826"), arguments: [CGSize(width: 1381, height: 736), CGSize(width: 700, height: 500), CGSize(width: 2400, height: 1300)])
     func theCardGoesNinePointsInOnEverySide(size: CGSize) {
         let scale = PeekLayout.backdrop(veiled: true, edgeToEdge: false).scale(of: size)
         let bounds = CGRect(origin: .zero, size: size)
@@ -304,7 +333,7 @@ struct PeekBackdropCardTests {
 struct PeekExpandPopTests {
     /// Out to 101.4 % at 0.11 s and back to the card's own size by 0.24 s, rising all the way to the peak and
     /// falling all the way after it (giladgd's Arc 1.177 recording).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1827"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1827"))
     func theCardSwellsAndSettlesInArcsTime() {
         #expect(PeekLayout.expandPop(at: 0) == 1)
         #expect(abs(PeekLayout.expandPop(at: 0.11) - 1.014) < 1e-9)
@@ -322,7 +351,7 @@ struct PeekExpandPopTests {
     /// Arc's card has a soft shadow and no line round it (#2005): the reporter's crops of Arc 1.178 at 1x put the page
     /// 14.5–16 % darker at the card's edge, 7–9 % 2.5 pt out, 2–3 % 5.5 pt out and nothing 10 pt out. Cra's card had the
     /// window server's shadow, still 3 % darker 10 pt out, with a black line at the edge.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2005"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2005"))
     func theCardsShadowIsArcs() {
         let at = PeekLayout.shadowDarkness(outside:)
         #expect(at(0.5) > 0.13 && at(0.5) < 0.17)

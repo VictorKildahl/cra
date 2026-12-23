@@ -1,0 +1,5 @@
+#2366  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::aPressCancelsAtItsSecondReading  8983604cf9e1
+#2366  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::anEscHeldSinceBeforeItOpenedDoesNotCancel  59bbacb7c554
+#2366  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::onlyASwitcherHeldWithCommandReadsTheKeyboard  e70219e0f590
+#2366  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::onlyTheEscThatClosedItIsKeptFromThePage  5809b6fde4cc
+#2366  Tests/Scenarios/tab-switcher-command-escape.scenario  34d80e89a89d

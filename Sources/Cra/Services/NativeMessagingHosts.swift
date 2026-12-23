@@ -13,7 +13,7 @@ import os
 /// imported from (imported-browsers.json), never from a browser's folder Cra wasn't
 /// asked to read: macOS can keep Chrome's and Brave's folders from other apps, and
 /// reading them at launch showed "Data Access Blocked" on Cra's first launch (#757).
-/// For apps that install only into browsers they know (1Password, Bitwarden, AdGuard, Proton Pass, StopTheMadness Pro, Free Download Manager, Enpass, Claude Code),
+/// For apps that install only into browsers they know (1Password, Bitwarden, AdGuard, Proton Pass, StopTheMadness Pro, Free Download Manager, Enpass, D.Launcher 2, Claude Code),
 /// Cra writes the manifest itself when the app is installed and no browser's was linked (#847, #920,
 /// #1009, #1285, #1328, #1382, #1473); Claude Code's only while Allow local agents to control Cra is on, and the one Claude Code
 /// installed in a browser's folder links only then too. MCPServer links again when that changes;
@@ -57,7 +57,7 @@ enum NativeMessagingHosts {
             }
         }
 
-        // Apps that install their manifest only into browsers they know (1Password, Bitwarden, AdGuard, Proton Pass, StopTheMadness Pro, Free Download Manager, Enpass, Claude Code):
+        // Apps that install their manifest only into browsers they know (1Password, Bitwarden, AdGuard, Proton Pass, StopTheMadness Pro, Free Download Manager, Enpass, D.Launcher 2, Claude Code):
         // with the app installed and no browser's manifest linked above, Cra writes it into its own folder and links
         // that (KnownNativeHosts, #847). Claude Code's helper is looked for in this user's home folder, and only while
         // Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra is on (MCPServer saves it on only while its listener

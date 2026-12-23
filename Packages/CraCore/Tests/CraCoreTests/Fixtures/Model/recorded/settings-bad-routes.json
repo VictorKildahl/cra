@@ -40,6 +40,7 @@
   "showStatusBar" : true,
   "showToolbar" : false,
   "tabSleepAfter" : "fourHours",
+  "tabSleepAtCriticalMemory" : true,
   "tabSleepOnMemoryPressure" : false,
   "tabSleepTimerEnabled" : true,
   "toolbarDefaultMigrated" : true,

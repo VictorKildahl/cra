@@ -18,15 +18,20 @@ public enum WindowShadow {
     }
 
     public static func kind(seeThrough: Bool, powerSaving: Bool, fullScreen: Bool, liveResize: Bool = false,
-                            macOSMajor: Int = 26) -> Kind {
+                            macOSMajor: Int = 26, macOSMinor: Int = 0) -> Kind {
         guard casts(seeThrough: seeThrough, powerSaving: powerSaving) else { return .none }
-        return seeThrough && !fullScreen && !liveResize && drawsShadow(macOSMajor: macOSMajor) ? .drawn : .system
+        return seeThrough && !fullScreen && !liveResize && drawsShadow(macOSMajor: macOSMajor, macOSMinor: macOSMinor)
+            ? .drawn : .system
     }
 
     /// Whether Cra draws a see-through window's shadow itself on this macOS. The drawn shadow is fitted to macOS 26's
-    /// system shadow and checked there. On macOS 27 its window came out as a light box with hard edges that brightened
-    /// whatever was behind it, instead of a dark fade (#1672), so there the window keeps the system's shadow, as Arc's does.
-    public static func drawsShadow(macOSMajor: Int) -> Bool { macOSMajor < 27 }
+    /// system shadow and checked there. On macOS 27.0 to 27.2 its window came out as a light box with hard edges that
+    /// brightened whatever was behind it, instead of a dark fade (#1672), so there the window keeps the system's shadow,
+    /// as Arc's does. macOS 27.3 draws it as it should, and the system's shadow brought #1068's cost back there: an idle,
+    /// see-through window kept WindowServer at 30 to 65 % of the GPU (#2266). So from 27.3 on Cra draws it again.
+    public static func drawsShadow(macOSMajor: Int, macOSMinor: Int = 0) -> Bool {
+        macOSMajor < 27 || (macOSMajor, macOSMinor) >= (27, 3)
+    }
 }
 
 /// The light line just inside a window's edge, which macOS draws as part of the system shadow (#1881). A window with the
@@ -145,10 +150,10 @@ public enum PowerSaving: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .off: "Off"
-        case .lowBattery: "At 20% battery"
-        case .onBattery: "On battery"
-        case .always: "Always"
+        case .off: L10n.tr("Off")
+        case .lowBattery: L10n.tr("At 20% battery")
+        case .onBattery: L10n.tr("On battery")
+        case .always: L10n.tr("Always")
         }
     }
 
@@ -183,10 +188,14 @@ public extension AppSettings {
 /// the windows behind it, counts them as occluded, and a see-through window's costs (#1068) go. A translucent theme
 /// counted as see-through even where its backdrop was the flat fill, under a full black dim with no capture (an
 /// inactive window, Reduce transparency). A Space swipe can uncover a material mid-way, so it stays see-through.
+/// In full screen nothing is behind the window: the sidebar draws the desktop tint, Cra's own layer, in place of the
+/// blur. A see-through full-screen window made the window server hit-test its pixels one by one, and a sidebar drag,
+/// which asks it for the window under the pointer at every move, held the Mac up to 16 s (a beachball).
 public enum WindowOpacity {
-    public static func opaque(backdrop: SidebarBackdrop?, swiping: Bool, hasSolidBackground: Bool) -> Bool {
+    public static func opaque(backdrop: SidebarBackdrop?, swiping: Bool, hasSolidBackground: Bool,
+                              fullScreen: Bool = false) -> Bool {
         guard !swiping else { return false }
-        if hasSolidBackground { return true }
+        if hasSolidBackground || fullScreen { return true }
         guard let backdrop else { return false }
         return backdrop.source == .none && backdrop.dim >= 1
     }

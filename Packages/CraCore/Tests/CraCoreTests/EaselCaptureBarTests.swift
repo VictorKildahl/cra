@@ -8,7 +8,7 @@ struct EaselCaptureBarTests {
     let card = Easel.Rect(x: 100, y: 200, width: 300, height: 200)
     let liveable = Easel.Capture(url: "https://example.com", image: "a.png", viewport: .init(1280, 800), area: .init(x: 0, y: 0, width: 300, height: 200))
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1168"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1168"))
     func theBarFlipsACaptureBetweenScreenshotAndLive() {
         #expect(Easel.captureBarButtons(liveable) == [.showLive, .open])
         var live = liveable
@@ -18,7 +18,7 @@ struct EaselCaptureBarTests {
         #expect(Easel.captureBarButtons(Easel.Capture(url: "https://example.com", image: "a.png")) == [.open])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1168"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1168"))
     func theButtonsSitAtTheBarsRightEnd() {
         let bar = Easel.captureBarRect(card: card)
         #expect(bar == Easel.Rect(x: 106, y: 358, width: 288, height: 36))

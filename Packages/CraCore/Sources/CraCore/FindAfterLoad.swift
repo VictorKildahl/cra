@@ -39,4 +39,12 @@ public struct FindAfterLoad: Equatable, Sendable {
         barShown && findsWhileTyping && barTab == tab && shownTab == tab
             && !query.replacingOccurrences(of: "\r", with: "").isEmpty
     }
+
+    /// Whether the bar over a tab closes as the tab's address goes from `old` to `new`: Arc's closes whenever its tab's
+    /// address changes (a link, a form, an address typed, back or forward, and a jump to an anchor on the same page too)
+    /// and stays through a reload (#2149; measured in Arc 1.178.2, 20 Dec 2026).
+    public static func closesBar(leaving old: String?, for new: String) -> Bool {
+        guard let old, !old.isEmpty else { return false }
+        return old != new
+    }
 }

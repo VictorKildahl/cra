@@ -146,6 +146,13 @@ public struct ToolbarAutoHideTracker: Equatable, Sendable {
 
     public init() {}
 
+    /// The browser window gets moves as events, but a window can move under a still pointer.
+    /// Keep the fast beat for the strip's wait and for dismissal, even as another window takes over.
+    public func pollInterval(receivesPointer: Bool) -> TimeInterval? {
+        guard receivesPointer || (shown && !focused) else { return nil }
+        return shown || stripSince != nil ? 1.0 / 20 : 1.0 / 4
+    }
+
     /// One pointer sample. `held` keeps a toolbar that is out where it is: a mouse button is down
     /// (a drag that began on the bar, a menu being pulled), or something hangs under the bar.
     /// Returns the time to call `tick(at:)`, when the state may change without the pointer moving.
@@ -240,5 +247,12 @@ extension AppSettings {
     /// need the window (a split, DevTools, a page in full screen).
     public func hidesToolbar(above url: String?) -> Bool {
         autoHideToolbar && showToolbar && url.map(isDeveloperMode) != true
+    }
+
+    /// Whether a tab's page going from `old` to `new` changes the bar the window lays out above it: the developer bar
+    /// shows or goes with the toolbar hidden, or the toolbar stops or starts floating (#2142). Both turn on Developer
+    /// Mode for the site, so a move within one site, or between two sites alike, changes nothing.
+    public func changesWindowBar(from old: String?, to new: String?) -> Bool {
+        showsBar(above: old) != showsBar(above: new) || hidesToolbar(above: old) != hidesToolbar(above: new)
     }
 }

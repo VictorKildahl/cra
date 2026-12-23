@@ -10,7 +10,7 @@ import WebKit
 /// and element-hiding rules now go through FilterList. The #507 file stays as it was, so an older
 /// Cra still reads it; the list's text is kept in a file of its own beside it.
 struct AddedListRulesTests {
-    static let issue = "https://github.com/VictorKildahl/cra/issues/570"
+    static let issue = "https://github.com/crabrowser/cra/issues/570"
 
     static let mixed = """
     [Adblock Plus 2.0]
@@ -26,7 +26,7 @@ struct AddedListRulesTests {
     """
 
     /// Path rules, exceptions and hiding rules apply, not only the domains; a scriptlet is counted.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/570")) func anAddedListAppliesItsPathAndHidingRules() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/570")) func anAddedListAppliesItsPathAndHidingRules() throws {
         let rules = BlocklistRules(text: Self.mixed)
         #expect(rules.hasFilterRules)
         #expect(rules.title == "Regional list")
@@ -60,7 +60,7 @@ struct AddedListRulesTests {
 
     /// A list with nothing but domain rules (hosts files, oisd's "||domain^" form) blocks exactly as
     /// #507 had it: by domain, third party, merged with the other lists. Its row is unchanged.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/570")) func aListOfOnlyDomainsStaysADomainList() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/570")) func aListOfOnlyDomainsStaysADomainList() {
         let text = """
         # Title: oisd small
         127.0.0.1 localhost
@@ -81,7 +81,7 @@ struct AddedListRulesTests {
 
     /// The new file holds the list as fetched under three lines of its own, and reads back. The #507
     /// file beside it is written exactly as before, so an older Cra still reads its domains.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/570")) func theListsTextIsKeptInAFileOfItsOwn() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/570")) func theListsTextIsKeptInAFileOfItsOwn() throws {
         let fetched = Date(timeIntervalSince1970: 1_800_000_000)
         let url = "https://lists.example/regional.txt"
         let kept = CachedBlocklistRules(url: url, fetched: fetched, listText: Self.mixed)
@@ -118,7 +118,7 @@ struct AddedListRulesTests {
     /// Without the new file (a list an older Cra fetched, or one fetched before this change) the
     /// list blocks its domains, as #507 did, until its next fetch writes the file. A file from
     /// another fetch (an older Cra fetched the list again and left it) is not used either.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/570")) func withoutItsRulesFileAListFallsBackToItsDomains() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/570")) func withoutItsRulesFileAListFallsBackToItsDomains() {
         let fetched = Date(timeIntervalSince1970: 1_800_000_000)
         let url = "https://lists.example/regional.txt"
         let kept = CachedBlocklist(url: url, list: ParsedBlocklist(text: Self.mixed), fetched: fetched)
@@ -147,7 +147,7 @@ struct AddedListRulesTests {
     /// A big list in EasyList's shape (its sections, rule forms and proportions; made up, no list's
     /// text copied) is split into rule lists under WebKit's 150,000 rules a list, each with the
     /// list's exceptions after its rules, and every one compiles in WebKit's own compiler.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/570")) func aBigListStaysUnderWebKitsLimits() async throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/570")) func aBigListStaysUnderWebKitsLimits() async throws {
         let text = SyntheticEasyList.text()
         let parsed = ParsedBlocklist(text: text)
         var clock = ContinuousClock.now
@@ -212,7 +212,7 @@ struct AddedListRulesTests {
     /// A list past one rule list is split into several, each with all the list's exceptions after
     /// its share of the rules (an exception only undoes rules before it in the same rule list). The
     /// domain lists' merged domains come first, as #507 named them.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/570")) func aListPastOneRuleListIsSplitWithItsExceptionsInEach() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/570")) func aListPastOneRuleListIsSplitWithItsExceptionsInEach() throws {
         let blocks = (0..<25).map { "/ad-path-\($0)/loader.js" }
         let text = (blocks + ["##.banner", "@@||good.example^", "@@||fine.example/ad-path-3/"]).joined(separator: "\n")
         let rules = BlocklistRules(text: text)
@@ -232,7 +232,7 @@ struct AddedListRulesTests {
     /// At launch a list's compiled rule lists are found by name, without reading the list: the names
     /// carry the fetch and how many there are, so a set cut short (Cra quit while compiling) is
     /// compiled again, and a new fetch or a new conversion gets new names.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/570")) func compiledRuleListsAreFoundByName() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/570")) func compiledRuleListsAreFoundByName() {
         let fetched = Date(timeIntervalSince1970: 1_800_000_000)
         let file = CachedBlocklistRules(url: "https://lists.example/regional.txt", fetched: fetched, listText: Self.mixed)
         let key = file.ruleListKey
@@ -254,7 +254,7 @@ struct AddedListRulesTests {
 
     /// The kept files as Cra writes them (Fixtures/Model): an older Cra's #507 file loads and saves
     /// back unchanged, and so does the new one.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/570")) func keptFilesLoadAsRecorded() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/570")) func keptFilesLoadAsRecorded() throws {
         func text(_ folder: String, _ name: String) throws -> String {
             let url = try #require(Bundle.module.url(forResource: name, withExtension: nil, subdirectory: "Fixtures/Model/\(folder)"))
             return try String(contentsOf: url, encoding: .utf8)

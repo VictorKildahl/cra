@@ -16,12 +16,13 @@ final class MediaPreviewController {
 
     var isShown: Bool { overlay != nil }
 
-    /// `thumbnail` is where the picked picture is drawn, in screen points.
+    /// `thumbnail` is where the picked picture is drawn, in screen points. `hide` is what Hide from Cra does to a file
+    /// that isn't Media's.
     func show(_ files: [MediaLibrary.File], at index: Int, from thumbnail: NSRect?, over parent: NSWindow,
-              currentThumbnail: @escaping () -> NSRect?) {
+              hide: ((MediaLibrary.File) -> Void)? = nil, currentThumbnail: @escaping () -> NSRect?) {
         guard files.indices.contains(index) else { return }
         overlay?.close(animated: false)
-        let o = MediaPreviewOverlay(parent: parent, files: files, index: index, thumbnail: thumbnail,
+        let o = MediaPreviewOverlay(parent: parent, files: files, index: index, thumbnail: thumbnail, hide: hide,
                                     currentThumbnail: currentThumbnail) { [weak self] in self?.overlay = nil }
         overlay = o
         o.open()
@@ -29,6 +30,12 @@ final class MediaPreviewController {
     }
 
     func close() { overlay?.close(animated: true) }
+
+    /// For cra://debug?mediaPreviewShows: the file on show, its place among the ones to step through.
+    var readout: String { overlay?.readout ?? "none" }
+    var window: NSWindow? { overlay }
+    func debugStep(_ delta: Int) { overlay?.step(delta) }
+    func debugHide() { overlay?.debugHide() }
 }
 
 private final class MediaPreviewOverlay: NSWindow {
@@ -36,6 +43,7 @@ private final class MediaPreviewOverlay: NSWindow {
     private var files: [MediaLibrary.File]
     private var index: Int
     private let thumbnail: NSRect?
+    private let hide: ((MediaLibrary.File) -> Void)?
     private let currentThumbnail: () -> NSRect?
     private let openedAt: Int
     private let onClose: () -> Void
@@ -46,11 +54,12 @@ private final class MediaPreviewOverlay: NSWindow {
     private var keys: Any?
 
     init(parent: NSWindow, files: [MediaLibrary.File], index: Int, thumbnail: NSRect?,
-         currentThumbnail: @escaping () -> NSRect?, onClose: @escaping () -> Void) {
+         hide: ((MediaLibrary.File) -> Void)?, currentThumbnail: @escaping () -> NSRect?, onClose: @escaping () -> Void) {
         hostWindow = parent
         self.files = files
         self.index = index
         self.thumbnail = thumbnail
+        self.hide = hide
         self.currentThumbnail = currentThumbnail
         openedAt = index
         self.onClose = onClose
@@ -88,7 +97,9 @@ private final class MediaPreviewOverlay: NSWindow {
         root.layoutSubtreeIfNeeded()
         parent.addChildWindow(self, ordered: .above)
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard let self, !self.closing, e.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return e }
+            guard let self, !self.closing else { return e }
+            if Self.copyKey.matches(e) { self.copyFile(); return nil }
+            guard e.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return e }
             return self.handle(e) ? nil : e
         }
         let reduce = ReduceMotion.isOn
@@ -201,7 +212,9 @@ private final class MediaPreviewOverlay: NSWindow {
         CATransaction.commit()
     }
 
-    private func step(_ delta: Int) {
+    var readout: String { "\(files[index].name) \(index + 1) of \(files.count)\(panel.cutsTitle ? ", its button's title cut off" : "")" }
+
+    func step(_ delta: Int) {
         guard let next = MediaPreview.step(index, by: delta, count: files.count) else { NSSound.beep(); return }
         index = next
         CraLog.note("media preview shows \(files[index].name)")
@@ -214,10 +227,25 @@ private final class MediaPreviewOverlay: NSWindow {
         close(animated: true)
     }
 
+    /// ⌘C copies what the preview shows, as its menu's Copy Image does. It went to the page behind the preview.
+    private static let copyKey = Shortcut("c", .command)
+
+    private func copyFile() {
+        FileCopy.put(URL(fileURLWithPath: files[index].path), on: AppDelegate.pasteboard)
+        CraLog.note("media preview copies its file")
+    }
+
     /// The ⋯ menu: Arc's media menu (the tile's right-click), CraCore MediaLibrary.Action.
-    private func fileMenu(at point: NSPoint) {
-        guard let store = (NSApp.delegate as? AppDelegate)?.store else { return }
-        let m = MediaMenu.make(for: files[index], store: store) { [weak self] action in
+    private func fileMenu(at point: NSPoint) { makeFileMenu()?.popUp(positioning: nil, at: point, in: panel) }
+
+    func debugHide() {
+        guard let m = makeFileMenu() else { return }
+        m.performActionForItem(at: m.items.count - 1)
+    }
+
+    private func makeFileMenu() -> NSMenu? {
+        guard let store = (NSApp.delegate as? AppDelegate)?.store else { return nil }
+        return MediaMenu.make(for: files[index], store: store, hide: hide) { [weak self] action in
             guard let self, action == .hide else { return }
             // Hidden: the next one shows, or the preview closes with nothing left.
             self.files.remove(at: self.index)
@@ -226,7 +254,6 @@ private final class MediaPreviewOverlay: NSWindow {
             self.panel.show(self.files[self.index], canBack: self.index > 0, canForward: self.index < self.files.count - 1)
             NotificationCenter.default.post(name: MediaPreviewController.hidden, object: nil)
         }
-        m.popUp(positioning: nil, at: point, in: panel)
     }
 
     /// Esc closes, ← → step, Space closes a picture (as Quick Look; a video keeps it for play/pause).
@@ -267,13 +294,14 @@ private final class MediaPreviewPanel: NSView {
     private let backdrop = CALayer()
     private let wash = CALayer()
     private let header = NSView()
-    private let closeButton = HeaderButton(symbol: "xmark", label: "Close")
-    private let backButton = HeaderButton(symbol: "chevron.left", label: "Previous")
-    private let forwardButton = HeaderButton(symbol: "chevron.right", label: "Next")
+    private let closeButton = HeaderButton(symbol: "xmark", label: L10n.tr("Close"))
+    private let backButton = HeaderButton(symbol: "chevron.left", label: L10n.tr("Previous"))
+    private let forwardButton = HeaderButton(symbol: "chevron.right", label: L10n.tr("Next"))
     private let name = NSTextField(labelWithString: "")
     private let age = NSTextField(labelWithString: "")
-    private let moreButton = HeaderButton(symbol: "ellipsis", label: "More", filled: true)
-    private let openButton = HeaderButton(symbol: "arrow.up.right", label: "Open in Preview", title: "Open in Preview", filled: true)
+    private let moreButton = HeaderButton(symbol: "ellipsis", label: L10n.tr("More"), filled: true)
+    var cutsTitle: Bool { openButton.cutsTitle }
+    private let openButton = HeaderButton(symbol: "arrow.up.right", label: L10n.tr("Open in Preview"), title: L10n.tr("Open in Preview"), filled: true)
     private let picture = NSImageView()
     private var player: AVPlayerView?
     private var mediaSize = NSSize(width: 4, height: 3)
@@ -321,8 +349,8 @@ private final class MediaPreviewPanel: NSView {
         backButton.isEnabled = canBack
         forwardButton.isEnabled = canForward
         let url = URL(fileURLWithPath: file.path)
-        let app = NSWorkspace.shared.urlForApplication(toOpen: url).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? "Preview"
-        openButton.setTitle("Open in \(app)")
+        let app = NSWorkspace.shared.urlForApplication(toOpen: url).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? L10n.tr("Preview")
+        openButton.setTitle(L10n.tr("Open in \(app)"))
         stop()
         let ext = url.pathExtension.lowercased()
         isVideo = ["mov", "mp4", "m4v"].contains(ext)
@@ -449,7 +477,10 @@ private final class HeaderButton: NSView {
         superview?.superview?.needsLayout = true
     }
 
-    var fittingWidth: CGFloat { text.stringValue.isEmpty ? 36 : ceil(text.intrinsicContentSize.width) + 12 + 6 + 14 + 10 }
+    private var textWidth: CGFloat { ceil(text.attributedStringValue.size().width) }
+    var fittingWidth: CGFloat { text.stringValue.isEmpty ? 36 : textWidth + 12 + 6 + 14 + 10 }
+    /// The title's last letter has no room: a label draws its text an inset in from its frame on both sides.
+    var cutsTitle: Bool { text.frame.width < textWidth + 2 * SidebarText.inset }
 
     private func refresh() {
         let base: CGFloat = filled ? 0.14 : 0
@@ -462,9 +493,8 @@ private final class HeaderButton: NSView {
         if text.stringValue.isEmpty {
             glyph.frame = NSRect(x: (bounds.width - s.width) / 2, y: (bounds.height - s.height) / 2, width: s.width, height: s.height)
         } else {
-            let tw = ceil(text.intrinsicContentSize.width)
-            text.frame = NSRect(x: 12, y: (bounds.height - 17) / 2, width: tw, height: 17)
-            glyph.frame = NSRect(x: text.frame.maxX + 6, y: (bounds.height - s.height) / 2, width: s.width, height: s.height)
+            text.frame = NSRect(x: 12 - SidebarText.inset, y: (bounds.height - 17) / 2, width: textWidth + 2 * SidebarText.inset, height: 17)
+            glyph.frame = NSRect(x: 12 + textWidth + 6, y: (bounds.height - s.height) / 2, width: s.width, height: s.height)
         }
     }
 

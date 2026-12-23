@@ -2,4 +2,4 @@
 #588   Packages/CraCore/Tests/CraCoreTests/ProtectedVideosTests.swift::fandangoAtHomeIsMixed  d5277a730acc
 #588   Packages/CraCore/Tests/CraCoreTests/ProtectedVideosTests.swift::fandangoPageIsItsPlayPath  652264e70a77
 #588   Packages/CraCore/Tests/CraCoreTests/ProtectedVideosTests.swift::fandangoSessionCookiesAreCopied  141115c66d55
-#588   Tests/Scenarios/widevine-in-a-frame.scenario  6cfe915f3c8e
+#588   Tests/Scenarios/widevine-in-a-frame.scenario  8d68e8656687

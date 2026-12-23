@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>WebKit first load</title>
+<img id="ok" alt="Allowed image">
+<script>
+  const base = "http://127.0.0.1:" + location.port + "/icon-blue.png";
+  document.getElementById("ok").src = base + "?wk=fetch-image";
+  // Fired during the first load so a race before content rules install lets the request reach the server.
+  window.firstLoadResult = fetch(base + "?wk=fetch", { mode: "no-cors" })
+    .then(() => "first:sent", e => "first:" + e.name);
+  window.firstLoadResult.then(v => { document.title = v; });
+</script>

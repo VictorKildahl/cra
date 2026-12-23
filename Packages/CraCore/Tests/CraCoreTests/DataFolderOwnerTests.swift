@@ -5,7 +5,7 @@ struct DataFolderOwnerTests {
     private let alive: Set<Int32> = [500, 777]
 
     /// A test copy with a data folder of its own owns it while the installed Cra runs (GitHub #299's scenario).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/299"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/299"))
     func aFolderNoOneLocksIsFree() {
         #expect(DataFolderOwner.isFree(lockTarget: nil, host: "mac", me: 777) { alive.contains($0) })
     }

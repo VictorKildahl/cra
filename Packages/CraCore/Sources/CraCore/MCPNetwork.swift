@@ -11,6 +11,7 @@ public struct MCPNetworkLog: Sendable {
     public static let responseBodyLimit = 16_384
     public static let totalPostDataCap = 1_048_576
     public static let urlByteLimit = 500
+    public static let maxURLFilterBytes = 512
     public static let errorByteLimit = 200
     public static let maxHeadersPerSide = 64
     public static let maxHeaderNameBytes = 128
@@ -576,6 +577,7 @@ public struct MCPNetworkLog: Sendable {
         writesOnly: Bool,
         failedOnly: Bool = false,
         resourceTypes: [String]? = nil,
+        urlFilter: String? = nil,
         clear: Bool,
         note: String?
     ) -> [String: Any] {
@@ -584,10 +586,16 @@ public struct MCPNetworkLog: Sendable {
         let wantedTypes: Set<String>? = resourceTypes.map { list in
             Set(list.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
         }
+        // Match against the stored, redacted entry.url so urlFilter can never probe stripped secrets.
+        let needle: String? = urlFilter.flatMap { raw in
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed.lowercased()
+        }
         let matching = entries.filter { entry in
             (!writesOnly || entry.isWrite)
                 && (!failedOnly || entry.isFailed)
                 && (wantedTypes.map { $0.contains(entry.type.lowercased()) } ?? true)
+                && (needle.map { entry.url.lowercased().contains($0) } ?? true)
         }
         var shown = matching.suffix(Self.listLimit).map { Self.describeListEntry($0, includeID: true) }
 

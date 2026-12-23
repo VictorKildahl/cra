@@ -3,7 +3,7 @@ import Testing
 
 struct ImportedAddressTests {
     /// What Arc import always kept, now every browser's: files, bookmarklets, other browsers' own pages.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/742"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/742"), arguments: [
         "https://example.com/",
         "http://localhost:3000",
         "file:///Users/me/notes.html",
@@ -25,7 +25,7 @@ struct ImportedAddressTests {
 
     /// What can't work once imported: nothing, a blank or new tab page, a dead blob:, a Firefox history
     /// query, and Cra's own cra: commands (another app's data never reaches them).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/742"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/742"), arguments: [
         "",
         "  \n",
         "about:blank",

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Desktop apps (1Password, Bitwarden, AdGuard, Proton Pass, StopTheMadness Pro, Free Download Manager, Enpass) whose browser extension reaches them through a native messaging host,
+/// Desktop apps (1Password, Bitwarden, AdGuard, Proton Pass, StopTheMadness Pro, Free Download Manager, Enpass, D.Launcher 2) whose browser extension reaches them through a native messaging host,
 /// and that install the host's manifest only into the browsers they know, never into Cra's profile. Cra links other browsers' manifests only for
 /// the browsers the person imported from (reading Chrome's folder unasked set off macOS's "Data Access Blocked",
 /// #757), so someone who never imported had no 1Password connection: the extension found no host and fell back to
@@ -109,6 +109,16 @@ public enum KnownNativeHosts {
         paths: ["/Applications/Enpass.app/Contents/Helpers/EnpassNMHost.app/Contents/MacOS/EnpassNMHost"],
         allowedOrigins: ["chrome-extension://kmcfomidfpdkfieipokbalgegidffkal/"])
 
+    /// D.Launcher 2 (DITEC), which starts the D.Signer apps that sign documents on slovensko.sk, from the manifest 2.0.7.0
+    /// writes for Chrome (23 Dec 2026): its `dBridge2Nm` in a bundle of its own inside the app, and the D.Bridge 2
+    /// extensions. Its installer puts the app in `~/Applications`, and writes the manifest only for Chrome, Chromium and
+    /// Firefox.
+    public static let dLauncher = Host(
+        name: "sk.ditec.dbridge2.nm", description: "D.Bridge 2 native messaging host",
+        paths: ["~/Applications/D.Launcher 2.app/Contents/Applications/dBridge2Nm.app/Contents/MacOS/dBridge2Nm",
+                "/Applications/D.Launcher 2.app/Contents/Applications/dBridge2Nm.app/Contents/MacOS/dBridge2Nm"],
+        allowedOrigins: ["chrome-extension://fngbdhimbgbonhlibfmiemipheabfdmj/", "chrome-extension://japafgjbmccagfkbllkgmnafbcoofccp/"])
+
     /// Claude Code, from the manifest it writes for Chrome, Brave, Arc, Edge, Chromium, Vivaldi and Opera (30 Nov
     /// 2026): its `chrome-native-host` script in `~/.claude/chrome`, and the Claude in Chrome extension. Without it the
     /// extension can't reach Claude Code (#920). Claude Code then works in the browser's pages, so only with local
@@ -119,7 +129,7 @@ public enum KnownNativeHosts {
         allowedOrigins: ["chrome-extension://fcoeoabgfenejglbffodgkkbkcdhcgfn/"], needsLocalAgents: true)
 
     public static let all: [Host] = [onePassword, bitwarden, adGuard, protonPass, stopTheMadnessPro, freeDownloadManager, enpass,
-                                     claudeCode]
+                                     dLauncher, claudeCode]
 
     /// The manifests Cra writes: each known host whose helper `exists`, unless `linked` (the file names already in
     /// Cra's NativeMessagingHosts folder: linked from a browser, or the person's own) has it, or it needs `localAgents`

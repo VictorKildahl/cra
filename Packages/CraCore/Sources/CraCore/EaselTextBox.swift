@@ -34,6 +34,25 @@ extension Easel {
     }
 }
 
+/// An easel without a name. Its file, sidebar row and Library tile say "Untitled Easel"; the title box on the canvas is
+/// empty and shows those words as a placeholder, so typing replaces them.
+extension Easel {
+    /// Whether nobody has named it (the words in English too: a file from before Cra's language was changed).
+    public var isUntitled: Bool { title.isEmpty || title == L10n.tr("Untitled Easel") || title == L10n.key("Untitled Easel") }
+
+    /// What the title box holds.
+    public var typedTitle: String { isUntitled ? "" : title }
+
+    /// The title field in its box `x`…`x + width`. With a name it fills the box and centres the text. Empty, it is as
+    /// wide as the placeholder (`placeholderWidth`, with `inset` on both sides), in the middle of the box, and left-aligned:
+    /// an empty centred field has its caret in the middle of the words, not in front of them.
+    public static func titleField(x: Double, width: Double, placeholderWidth: Double, inset: Double, isEmpty: Bool) -> (x: Double, width: Double) {
+        guard isEmpty else { return (x, width) }
+        let fitted = min(width, placeholderWidth.rounded(.up) + inset * 2)
+        return (x + (width - fitted) / 2, fitted)
+    }
+}
+
 /// What a key that ends a line does while a text box on an Easel is being typed in (#580).
 public enum EaselTextKey: Equatable, Sendable {
     /// A new line in the text.
@@ -50,5 +69,24 @@ public enum EaselTextKey: Equatable, Sendable {
         case "cancelOperation:": self = .finish
         default: self = .pass
         }
+    }
+}
+
+/// Starting a text box: the Text tool's click, and a double-click on an empty spot with the Pointer tool, as Arc 1.178.2
+/// does (#2244, checked live 21 Dec 2026). Either way the box is picked and ready to type, its left edge at the point
+/// and centred on it from top to bottom.
+extension Easel {
+    /// What an empty text box says, as Arc's.
+    public static let textPlaceholder = L10n.tr("Start typing to enter text")
+
+    /// A new, empty text box at `p`.
+    public static func newText(at p: Point) -> Item {
+        Item(kind: .text("", size: 18), frame: .init(x: p.x, y: p.y - 12, width: textMinWidth, height: 26))
+    }
+
+    /// Whether a press starts a text box: the second click of a double-click, on no item, with the Pointer tool and
+    /// without ⌘ or ⇧ (those pick). One click there starts a selection box; on an item a double-click edits or opens it.
+    public static func startsText(clickCount: Int, tool: Tool, onItem: Bool, extending: Bool) -> Bool {
+        tool == .pointer && clickCount == 2 && !onItem && !extending
     }
 }

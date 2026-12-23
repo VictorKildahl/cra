@@ -42,7 +42,7 @@ struct LinkRoutingTests {
 
     /// A Little Window route can name a space (#258): the route hands it on, the Little Window
     /// switch leaves it alone while it stays on.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/258"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/258"))
     func littleWindowRouteNamesItsSpace() {
         let work = UUID()
         var settings = AppSettings()
@@ -61,7 +61,7 @@ struct LinkRoutingTests {
     /// wins and a route to a space sends the new tab there. The default never applies (a typed URL
     /// that matches nothing stays in the space in use, in Arc too), and neither does a first match
     /// to Most Recent Space or a Little Window, which leave it where it is.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/421"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/421"))
     func typedURLFollowsSpaceRoutes() {
         let personal = UUID(), work = UUID()
         var settings = AppSettings()
@@ -81,10 +81,27 @@ struct LinkRoutingTests {
         #expect(settings.space(forTypedURL: "https://other.test/") == nil, "no match: not the default")
     }
 
+    /// The Library's Restore follows a route that names a place, as in Arc; any other page goes back where it was closed.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func restoredPageFollowsTheRouteThatNamesAPlace() {
+        let work = UUID()
+        var settings = AppSettings()
+        settings.defaultLinkDestination = .space(work)
+        settings.linkRoutes = [
+            LinkRoute(match: .contains, text: "news.example", destination: .mostRecentSpace),
+            LinkRoute(match: .contains, text: "small.example", destination: .littleWindow(space: work)),
+            LinkRoute(match: .contains, text: "example", destination: .space(work)),
+        ]
+        #expect(settings.destination(forRestoredURL: "https://docs.example/a") == .space(work))
+        #expect(settings.destination(forRestoredURL: "https://small.example/") == .littleWindow(space: work))
+        #expect(settings.destination(forRestoredURL: "https://news.example/") == nil, "first match: Most Recent Space")
+        #expect(settings.destination(forRestoredURL: "https://other.test/") == nil, "no match: not the default")
+    }
+
     /// settings.json: a Little Window without a space is saved as before #258, so files don't change
     /// on update, and one with a space still reads as a Little Window in Cra from before #258
     /// instead of failing and taking every route with it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/258"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/258"))
     func littleWindowSpaceFormat() throws {
         let work = try #require(UUID(uuidString: "A0000000-0000-0000-0000-000000000002"))
         let encoder = JSONEncoder()
@@ -108,9 +125,58 @@ struct LinkRoutingTests {
         var destination: Destination
     }
 
+    /// "Host equals" (Discussion #2480, past Arc): every page of one host, and no other host that only contains its name.
+    /// A leading `www.` doesn't count, as for the other two.
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/2480"), arguments: [
+        ("x.com", "https://x.com/", true),
+        ("x.com", "https://x.com/example/status/123?s=20", true),
+        ("x.com", "http://X.com:8080/a#b", true),
+        ("x.com", "https://www.x.com/home", true),
+        (" https://www.X.com/home?a#b ", "https://x.com/other", true),
+        ("localhost:3000", "http://localhost:5173/", true),
+        ("bücher.example", "https://xn--bcher-kva.example/a", true),
+        ("x.com", "https://500px.com/photo/123", false),
+        ("x.com", "https://www.v2ex.com/", false),
+        ("x.com", "https://mobile.x.com/", false),
+        ("x.com", "https://example.org/?next=https://x.com/", false),
+        ("x.com", "https://x.com.example.org/", false),
+        ("x.com", "https://x.com@example.org/", false),
+        ("x.com", "mailto:someone@x.com", false),
+        ("", "https://x.com/", false),
+        ("https://", "https://x.com/", false),
+    ])
+    func hostEquals(text: String, url: String, matches: Bool) {
+        #expect(LinkRoute(match: .host, text: text).matches(url) == matches)
+    }
+
+    /// settings.json: the older two are saved as they were, and "Host equals" as a "contains" with a mark of its own. A
+    /// match older Cra doesn't know would fail there and take every route with it; it reads this one as "Contains".
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/2480"))
+    func hostEqualsFormat() throws {
+        let id = try #require(UUID(uuidString: "A0000000-0000-0000-0000-000000000001"))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        func json(_ m: LinkMatchStyle) throws -> String { String(decoding: try encoder.encode(LinkRoute(id: id, match: m, text: "x.com")), as: UTF8.self) }
+        let rest = #""id":"A0000000-0000-0000-0000-000000000001","match":"#
+        #expect(try json(.contains) == #"{"destination":{"mostRecentSpace":{}},"# + rest + #""contains","text":"x.com"}"#)
+        #expect(try json(.equals) == #"{"destination":{"mostRecentSpace":{}},"# + rest + #""equals","text":"x.com"}"#)
+        #expect(try json(.host) == #"{"destination":{"mostRecentSpace":{}},"host":true,"# + rest + #""contains","text":"x.com"}"#)
+
+        let routes = LinkMatchStyle.allCases.map { LinkRoute(match: $0, text: "x.com", destination: .space(id)) }
+        let saved = try encoder.encode(routes)
+        #expect(try JSONDecoder().decode([LinkRoute].self, from: saved) == routes)
+        #expect(try JSONDecoder().decode([RouteBefore2480].self, from: saved).map(\.match) == [.equals, .contains, .contains])
+    }
+
+    /// LinkRoute's match as Cra 1.0.3 declared it.
+    private struct RouteBefore2480: Decodable {
+        enum Match: String, Decodable { case equals, contains }
+        var match: Match
+    }
+
     @Test func styles() {
-        #expect(LinkMatchStyle.allCases.map(\.label) == ["Is equal to", "Contains"])
-        #expect(LinkMatchStyle.allCases.map(\.id) == ["equals", "contains"])
+        #expect(LinkMatchStyle.allCases.map(\.label) == ["Is equal to", "Contains", "Host equals"])
+        #expect(LinkMatchStyle.allCases.map(\.id) == ["equals", "contains", "host"])
         let route = LinkRoute()
         #expect(route.match == .contains && route.text.isEmpty && route.destination == .mostRecentSpace)
     }
@@ -137,7 +203,7 @@ struct LinkRoutingTests {
 
     /// In-app link clicks route to configured space routes (#868), excluding defaults,
     /// same-space, missing/standalone spaces, and non-http(s) schemes.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/868"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/868"))
     func inAppLinkRoutesToTargetSpace() {
         let pro = UUID(), personal = UUID(), missing = UUID()
         var settings = AppSettings()
@@ -166,7 +232,7 @@ struct LinkRoutingTests {
     /// A new tab moves to the route's space when its redirect lands (#868): while its first page loads, and
     /// for `clientRedirectGrace` after, so a 200 redirector (google.com/url?q=…) that moves on by script still
     /// routes. It moves once, and the window follows only when the tab is the one in front.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/868"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/868"))
     func transientTabMovesOnRedirectAndGuardedAgainstLoops() {
         let pro = UUID(), personal = UUID(), work = UUID()
         let available: (UUID) -> Bool = { $0 == pro || $0 == personal || $0 == work }
@@ -223,7 +289,7 @@ struct LinkRoutingTests {
     /// A navigation inside any other tab stays in that tab and its space (#868), as in Arc, whose Air Traffic
     /// Control never routes in-tab navigation: a pinned, favorite or split tab, one that has settled, and one
     /// whose address the user typed (⌘L).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/868"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/868"))
     func settledPinnedFavoriteAndSplitTabsStayInTheirTab() {
         let pro = UUID(), personal = UUID()
         let available: (UUID) -> Bool = { $0 == pro || $0 == personal }

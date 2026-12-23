@@ -1,0 +1,17 @@
+# promise: #2374
+# Names on a 1x screen under macOS 15 were smeared over two rows of pixels (@sldx, 22 Dec 2026): a row centres its name, so
+# it starts on half a point, which macOS 26 rounds by itself and older ones don't. Laid out as for such a screen
+# (labelPixels&scale=1), no name in the window sits between two pixels; as this Mac draws them, they stay where they were.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=two
+wait 3
+cra://debug?labelPixels=before
+expect-log label pixels before: [1-9]\d*/\d+
+cra://debug?labelPixels=whole&scale=1
+expect-log label pixels whole: 0/[1-9]\d*$
+cra://debug?labelPixels=back
+cra://debug?rowTops=back&scale=2
+expect-log row tops back: Fixture two=11\.5\|Fixture one=11\.5 newTab=11\.5$

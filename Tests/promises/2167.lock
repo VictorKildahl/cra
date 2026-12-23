@@ -1,0 +1,8 @@
+#2167  Packages/CraCore/Tests/CraCoreTests/TidyTabsTests.swift::aGroupIsNamedFromItsOwnTabs  e93599d2aa3b
+#2167  Packages/CraCore/Tests/CraCoreTests/TidyTabsTests.swift::aNameTodayHasJoinsThatGroup  29a284e9fcaf
+#2167  Packages/CraCore/Tests/CraCoreTests/TidyTabsTests.swift::existingGroupsAreListedBeforeTheTabsWhenAsked  0770fa6e973e
+#2167  Packages/CraCore/Tests/CraCoreTests/TidyTabsTests.swift::groupsGivenOneNameBecomeOne  aacfb382d0d7
+#2167  Packages/CraCore/Tests/CraCoreTests/TidyTabsTests.swift::theNameThatComesReplacesTheBroadOne  e2a2c5cab78d
+#2167  Tests/TidyTabsServiceTests.swift::aCancelledRunAsksForNoMoreNames  b7b7d62141fd
+#2167  Tests/TidyTabsServiceTests.swift::newGroupsAreNamedFromTheirOwnTabs  62d3fad89a99
+#2167  Tests/TidyTabsServiceTests.swift::requestNamesTodaysGroupsFromMacOS27  d7a2a88b4a32

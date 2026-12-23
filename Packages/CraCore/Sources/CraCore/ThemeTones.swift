@@ -89,8 +89,14 @@ extension SpaceTheme {
     /// that, then `above` when it is darker than that; hue and saturation stay.
     private static func paletteTone(_ hex: String?, below: Double? = nil, above: Double? = nil) -> RGB {
         let c = HexColor.components(hex ?? "") ?? (0.5, 0.5, 0.5)
-        let p3 = displayP3(RGB(c.r, c.g, c.b))
-        var (h, s, l) = hsl(p3)
+        return paletteTone(RGB(c.r, c.g, c.b), below: below, above: above)
+    }
+
+    public static func paletteTone(_ source: RGB, below: Double? = nil, above: Double? = nil) -> RGB {
+        let p3 = displayP3(source)
+        // Clamp Display P3 channels to [0, 1] after converting from extended-sRGB so HSL saturation stays well-formed.
+        let clampedP3 = RGB(max(0, min(1, p3.r)), max(0, min(1, p3.g)), max(0, min(1, p3.b)))
+        var (h, s, l) = hsl(clampedP3)
         func luminance(_ l: Double) -> Double { p3Luminance(fromHSL(h, s, l)) }
         // Bisect the lightness in lo...hi whose luminance is `target` (luminance rises with lightness).
         func solve(_ target: Double, _ lo: Double, _ hi: Double) -> Double {
@@ -171,6 +177,14 @@ public struct FolderTones: Equatable, Sendable {
         let light = SpaceTheme.tintedLight(hex), shaded = SpaceTheme.shadedDark(hex)
         self.init(outline: dark ? light : shaded, front: dark ? shaded : light, back: SpaceTheme.midTone(hex))
     }
+
+    /// Derives folder tones from wide-gamut extended-sRGB theme colors without clamping to sRGB first.
+    public init(themeRGB source: RGB, dark: Bool) {
+        let light = SpaceTheme.paletteTone(source, above: 0.856)
+        let shaded = SpaceTheme.paletteTone(source, below: 0.1)
+        let mid = SpaceTheme.paletteTone(source, below: 0.495, above: 0.306)
+        self.init(outline: dark ? light : shaded, front: dark ? shaded : light, back: mid)
+    }
 }
 
 /// Arc's hover tips (ArcTooltipConfiguration.colorPalette) are painted from the palette of the
@@ -215,7 +229,7 @@ public struct TooltipTones: Equatable, Sendable {
 }
 
 /// The round Close, Expand and Add to Split buttons beside a Peek, in the browser's appearance (#1869). Dark: the dark
-/// tip's fill under the Little Window's space name colour. Light: white with the glyph in the space's colour, measured
+/// tip's fill under 94 % white. Light: white with the glyph in the space's colour, measured
 /// on a reporter's Arc in Light over a theme whose shadedDark is about (33, 42, 251): fill (253, 253, 255), white with
 /// 1 % of it, and glyphs (47, 57, 255), the colour itself. They were the dark ones in Light too.
 public struct PeekControlTones: Equatable, Sendable {
@@ -225,7 +239,7 @@ public struct PeekControlTones: Equatable, Sendable {
     public init(theme: SpaceTheme, darkAppearance: Bool, systemDark: Bool) {
         if darkAppearance {
             fill = TooltipTones(shadedDark: theme.shadedDark).fill
-            ink = LittleStripTones(target: theme, systemDark: systemDark).spaceName
+            ink = RGB.white.mixed(with: fill, 0.06)
         } else {
             fill = RGB.white.mixed(with: theme.shadedDark, 0.01)
             ink = theme.shadedDark

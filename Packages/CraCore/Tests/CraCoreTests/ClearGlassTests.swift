@@ -4,6 +4,12 @@ import Testing
 
 /// Selected tab glow and Clear glass (not in Arc): the numbers the app draws, pinned.
 @Suite struct ClearGlassTests {
+    @Test func bothGlassSelectorsKeepTheShortEnglishLabel() {
+        #expect(GlassStyle.clear.title == "Clear")
+        #expect(GlassControlsChoice.clear.title == GlassStyle.clear.title)
+        #expect(GlassControlsChoice.tinted.title == GlassStyle.tinted.title)
+    }
+
     private func close(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
 
     /// Both off by default, an older settings.json loads them off, an unknown value loads off rather than failing the
@@ -35,21 +41,21 @@ import Testing
         #expect(!s.clearGlass(supported: true, reduceTransparency: false))
     }
 
-    /// Off leaves Arc's row; Full and Soft differ only in the glow, Soft at 45 % of its strength and 60 % of its reach.
+    /// Off leaves Arc's row; Full and Soft differ only in the glow, Soft at 45 % of its strength and 60 % of its radius.
     @Test func selectedTabLook() throws {
         #expect(SelectedTabLook.look(.off, dark: true) == nil && SelectedTabLook.look(.off, dark: false) == nil)
         let dark = try #require(SelectedTabLook.look(.full, dark: true))
-        // The open row darker than a dark sidebar, lit round its edge.
-        #expect(dark.fill == ArcThemeData.Color(RGB(18.0 / 255, 18.0 / 255, 18.0 / 255), 0.5))
         #expect(dark.hairlineTop == ArcThemeData.Color(RGB(1, 1, 1), 0.15) && dark.hairlineBottom == dark.hairlineTop)
         #expect(dark.glow == ArcThemeData.Color(RGB(1, 1, 1), 0.15) && dark.glowRadius == 15 && dark.glowDrop == 0.5)
         let light = try #require(SelectedTabLook.look(.full, dark: false))
-        #expect(light.fill == ArcThemeData.Color(RGB(1, 1, 1), 0.7))
         #expect(light.hairlineTop == ArcThemeData.Color(RGB(1, 1, 1), 0.98) && light.hairlineBottom == ArcThemeData.Color(RGB(0, 0, 0), 0.06))
         #expect(light.glow == ArcThemeData.Color(RGB(0, 0, 0), 0.12) && light.glowRadius == 12.5)
-        let soft = try #require(SelectedTabLook.look(.soft, dark: true))
-        #expect(close(soft.glow.alpha, 0.0675) && close(soft.glowRadius, 9))
-        #expect(soft.fill == dark.fill && soft.hairlineTop == dark.hairlineTop, "Soft only softens the glow")
+        for (isDark, full) in [(true, dark), (false, light)] {
+            let soft = try #require(SelectedTabLook.look(.soft, dark: isDark))
+            #expect(soft.hairlineTop == full.hairlineTop && soft.hairlineBottom == full.hairlineBottom)
+            #expect(soft.glow.rgb == full.glow.rgb && soft.glowDrop == full.glowDrop)
+            #expect(close(soft.glow.alpha, full.glow.alpha * 0.45) && close(soft.glowRadius, full.glowRadius * 0.6))
+        }
         #expect(close(dark.reach, 60.5))
         #expect(SelectedTabLook.hairlineWidth == 0.5)
     }
@@ -174,28 +180,51 @@ import Testing
 }
 
 struct SelectedTabGlowFadeTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2102"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2102"))
     func theFirstTabsGlowFadesOutUnderTheSpaceName() {
         // The first tab 4 pt under the list's top, its glow reaching 60.5 pt: it fades from the fill's top to the edge.
         let first = SelectedTabGlowFade.fade(fillTop: 4, fillBottom: 36, visibleTop: 0, visibleBottom: 600, reach: 60.5)
         #expect(first == SelectedTabGlowFade(top: .init(clear: 0, full: 4)))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2102"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2102"))
     func aTabWithRoomAllRoundFadesNothing() {
         #expect(SelectedTabGlowFade.fade(fillTop: 200, fillBottom: 232, visibleTop: 0, visibleBottom: 600, reach: 60.5)
             == SelectedTabGlowFade())
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2102"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2102"))
     func theLastTabFadesAtTheBottom() {
         #expect(SelectedTabGlowFade.fade(fillTop: 560, fillBottom: 592, visibleTop: 0, visibleBottom: 600, reach: 60.5)
             == SelectedTabGlowFade(bottom: .init(clear: 600, full: 592)))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2102"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2102"))
     func aRowPartlyUnderTheEdgeIsCutAsTheRowIs() {
         // Scrolled half under the top: the row itself is cut there, so its glow is too.
         #expect(SelectedTabGlowFade.fade(fillTop: -10, fillBottom: 22, visibleTop: 0, visibleBottom: 600, reach: 60.5).top == nil)
+    }
+
+    /// 1.0.4 ended the first tab's glow at the list's top, 6 pt over the tab: it goes on behind the space's name.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2102"))
+    func theFirstTabsGlowGoesOnBehindTheSpaceName() {
+        func spill(_ top: Double, room: Double) -> Double {
+            SelectedTabGlowFade.spill(fillTop: top, fillBottom: top + 36, visibleTop: 0, room: room)
+        }
+        #expect(spill(6, room: 43) == 1)
+        #expect(SelectedTabGlowFade.fade(fillTop: 6, fillBottom: 42, visibleTop: 0, visibleBottom: 600, reach: 60.5, room: 43)
+            == SelectedTabGlowFade())
+        // The bottom edge has no room under it and fades as before.
+        #expect(SelectedTabGlowFade.fade(fillTop: 6, fillBottom: 42, visibleTop: 0, visibleBottom: 50, reach: 60.5, room: 43)
+            == SelectedTabGlowFade(bottom: .init(clear: 50, full: 42)))
+        // It goes as the row scrolls away under the name.
+        #expect(spill(0, room: 43) == 1)
+        #expect(spill(-9, room: 43) == 0.75)
+        #expect(spill(-36, room: 43) == 0)
+        #expect(spill(-400, room: 43) == 0)
+        // No name over the list (Arc's single space, the Library's cards): it fades at the edge.
+        #expect(spill(6, room: 4) == 0)
+        #expect(SelectedTabGlowFade.fade(fillTop: 6, fillBottom: 42, visibleTop: 0, visibleBottom: 600, reach: 60.5, room: 4).top
+            == .init(clear: 0, full: 6))
     }
 }

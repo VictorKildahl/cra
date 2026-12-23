@@ -23,6 +23,14 @@ enum TidyTabsModel {
         return TidyTabs.fallbackPromptBytes
     }
 
+    /// Whether a request names Today's groups (#2167). macOS 27's model reuses them for tabs that fit and
+    /// left an unrelated "Lisbon Trip" and "Gardening" with 0 of 174 tabs (20 Dec 2026, macOS 27.3); macOS 26's
+    /// filed 35 of 41 tabs into listed groups (#443), so there they still only join by name.
+    static var listsExistingGroups: Bool {
+        if #available(macOS 27, *) { return true }
+        return false
+    }
+
     /// One context-specific retry only. Other errors and cancellation propagate to the caller.
     static func group(_ request: TidyTabs.Request, attempt: Attempt? = nil) async throws -> Answer {
         let respond = attempt ?? nativeAttempt

@@ -1,0 +1,39 @@
+# promise: #2012
+# Each profile has its own containers (GitHub #2012, hightechdad23, Victor 19 Dec 2026). Home is on Default, Acme on the
+# Acme profile. A container added under Acme (Settings ▸ Containers lists each profile's) is offered in Acme's spaces: a
+# tab there goes in it, with a cookie of its own, while Default's Work isn't offered there and Acme's Client isn't
+# offered in Home.
+budget rss=900 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Acme","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","profileID":"B0000000-0000-0000-0000-000000000001"}],"profiles":[{"id":"B0000000-0000-0000-0000-000000000001","name":"Acme"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?addContainer=Client&profile=Acme
+expect-log add container: Client profile=Acme$
+cra://debug?containers=added
+expect-log containers added: Personal,Work,Banking,Shopping,Client@Acme saved=1
+# In Acme: Client is offered and keeps its own cookie; Work, Default's, isn't.
+cra://debug?focusSpace=Acme
+wait 1
+cra://open?url=${PAGE}?n=acme
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?rowContainer=work-refused&row=n=acme&move=Work
+expect-log row container work-refused: none bar=none folder=Profile [0-9A-F-]+$
+cra://debug?rowContainer=client&row=n=acme&move=Client
+wait 3
+cra://debug?rowContainer=in-client&row=n=acme
+expect-log row container in-client: Client bar=#AF51F5 folder=container Client$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=client; path=/';'client cookie: ['+document.cookie+']'"}
+expect-log client cookie: \[who=client\]
+cra://debug?containerSpaces=acme
+expect-log container spaces acme: Home profile=Default offers=1 containerTabs=0 \| Acme profile=Acme offers=1 containerTabs=1$
+# In Home: Acme's Client isn't offered, and Home's page has none of Client's cookie.
+cra://debug?focusSpace=Home
+wait 1
+cra://open?url=${PAGE}?n=home
+wait 2
+cra://debug?rowContainer=client-refused&row=n=home&move=Client
+expect-log row container client-refused: none bar=none folder=Default$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'home cookie: ['+document.cookie+']'"}
+expect-log home cookie: \[\]
+# No question: every container tab is in a space of its own profile.
+reject-log container question

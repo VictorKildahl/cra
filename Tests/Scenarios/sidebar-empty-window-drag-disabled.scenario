@@ -1,0 +1,36 @@
+# promise: #2437
+# With "Disable window dragging from empty sidebar space" on, dragging the empty space below the
+# tabs or the sidebar column's gaps leaves the window where it is. The strip at the top of the
+# sidebar still moves it, and a double-click and right-click on the empty space keep working.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "disableSidebarEmptyWindowDrag": true}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+
+# Dragging the empty space below the tabs and the column's margin does not start a window drag.
+cra://debug?hitAt=120,520&move=1
+expect-log hit at 120,520: SpaceListDocument- <
+cra://debug?dragAt=120,520&by=40,30
+cra://debug?hitAt=4,105&move=1
+expect-log hit at 4,105: SpaceColumnView- <
+cra://debug?dragAt=4,105&by=40,30
+wait 0.5 # nothing may log after the disabled sidebar drags
+reject-log window drag from sidebar empty space
+reject-log window drag from sidebar column
+
+# Double-click on the empty space still opens the New Tab command bar.
+cra://debug?clickAt=120,520&clicks=2
+expect-log sidebar empty space double-click: new tab
+until-log cra://debug?commandBarRows=double Cra command bar rows double: open=1 mode=newTab
+cra://dismiss
+
+# Right-click on the empty space still offers the space's menu.
+cra://debug?listMenu=empty
+expect-log list menu empty: .*New Folder.*
+
+# The sidebar's top strip still moves the window (even from behind another app).
+cra://debug?hitAt=120,22&move=1
+expect-log hit at 120,22: SidebarTopBarView- <
+cra://debug?dragAt=120,22&by=40,30
+expect-log window drag from sidebar top

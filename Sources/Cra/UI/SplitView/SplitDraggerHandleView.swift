@@ -11,6 +11,7 @@ final class SplitDraggerHandleView: NSView {
     var onDragEnded: (() -> Void)?
     var onDoubleClick: (() -> Void)?
     var hitOutset: CGFloat = SplitPaneLayout.Constants.handleHitOutset
+    private var hitBounds: NSRect { bounds.insetBy(dx: -hitOutset, dy: -hitOutset) }
 
     private let pill = NSView()
     private var tracking: NSTrackingArea?
@@ -52,7 +53,7 @@ final class SplitDraggerHandleView: NSView {
     /// The gap is narrow; accept hits a little outside it.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let p = convert(point, from: superview)
-        return bounds.insetBy(dx: -hitOutset, dy: -hitOutset).contains(p) ? self : nil
+        return hitBounds.contains(p) ? self : nil
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -62,7 +63,7 @@ final class SplitDraggerHandleView: NSView {
     private var resizeCursor: NSCursor { orientation == .horizontal ? .resizeLeftRight : .resizeUpDown }
 
     override func resetCursorRects() {
-        addCursorRect(bounds.insetBy(dx: -hitOutset, dy: -hitOutset), cursor: resizeCursor)
+        addCursorRect(hitBounds, cursor: resizeCursor)
     }
 
     /// The page window next to us is usually the key window, so track always
@@ -70,13 +71,25 @@ final class SplitDraggerHandleView: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let t = tracking { removeTrackingArea(t) }
-        let t = NSTrackingArea(rect: bounds.insetBy(dx: -hitOutset, dy: -hitOutset), options: [.mouseEnteredAndExited, .cursorUpdate, .activeAlways], owner: self, userInfo: nil)
+        let t = NSTrackingArea(rect: hitBounds, options: [.mouseEnteredAndExited, .mouseMoved, .cursorUpdate, .activeAlways], owner: self, userInfo: nil)
         addTrackingArea(t)
         tracking = t
     }
 
     override func cursorUpdate(with event: NSEvent) { resizeCursor.set() }
-    override func mouseEntered(with event: NSEvent) { hovered = true; refreshPill(); resizeCursor.set() }
+    override func mouseMoved(with event: NSEvent) { resizeCursor.set() }
+    override func mouseEntered(with event: NSEvent) {
+        hovered = true
+        refreshPill()
+        resizeCursor.set()
+        // Chromium can restore the page cursor after AppKit delivers the crossing.
+        // Reassert once after the next display frame, even if the pointer has stopped.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 30) { [weak self] in
+            guard let self, hovered, let window, window.isVisible, !isHiddenOrHasHiddenAncestor,
+                  hitBounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) else { return }
+            resizeCursor.set()
+        }
+    }
     override func mouseExited(with event: NSEvent) { hovered = false; refreshPill(); if !dragging { NSCursor.arrow.set() } }
 
     /// While dragging, the cursor stays the resize cursor wherever the pointer is: the snap and the panes' minimum
@@ -89,7 +102,7 @@ final class SplitDraggerHandleView: NSView {
             window?.enableCursorRects()
             window?.invalidateCursorRects(for: self)
             let p = convert(window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
-            (bounds.insetBy(dx: -hitOutset, dy: -hitOutset).contains(p) ? resizeCursor : NSCursor.arrow).set()
+            (hitBounds.contains(p) ? resizeCursor : NSCursor.arrow).set()
         }
     }
 

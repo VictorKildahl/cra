@@ -23,7 +23,7 @@ struct TabGroupCardsTests {
         (true, true, true, true, false),
     ]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1093"), arguments: expansionCases)
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1093"), arguments: expansionCases)
     func aTidyTabsGroupOnCardsIsOpenUntilClosed(tabGroup: Bool, opened: Bool, closed: Bool, cards: Bool, expanded: Bool) {
         let id = UUID()
         var prefs = WindowPrefs()
@@ -34,7 +34,7 @@ struct TabGroupCardsTests {
 
     /// On cards a Tidy Tabs group's tabs sit one level in, so the group's card holds them as an open folder's holds its
     /// rows (SidebarFolderCards). With cards off they sit at the header's depth, as in Arc; a folder's are always one in.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1093"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1093"))
     func aTidyTabsGroupAndItsTabsAreOneCard() {
         let d = TabGroupCards.childDepth(tabGroup: true, depth: 0, cards: true)
         // Reading (open), Fixture wiki, Fixture news, then a loose tab.

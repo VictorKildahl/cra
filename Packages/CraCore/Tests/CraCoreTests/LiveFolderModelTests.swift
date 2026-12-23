@@ -15,7 +15,7 @@ struct LiveFolderModelTests {
     /// Arc's Pull Requests ▸ Single Sign-On ▸ Required (requireSSO, toggleSSO): switched off, the
     /// organisations that want SSO no longer hold the folder back, so the key, its sign-in rows and
     /// the 30-second retries go, and the folder shows the pull requests it can read.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1279"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1279"))
     func singleSignOnSwitchedOffStopsHoldingTheFolderBack() throws {
         var plugin = LiveFolderPluginConfiguration(id: "github", settings: ["other": "kept"], filters: [], sessionOrigins: [])
         var snapshot = LiveFolderPluginSnapshot(items: [], actions: [.init(title: "Sign In to acme with SSO…",
@@ -53,7 +53,7 @@ struct LiveFolderModelTests {
         try presentation.validate()
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/521"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/521"))
     func singleSignOnShowsAKeyAndSignedOutAWarning() {
         var folder = LiveFolderData()
         #expect(folder.alert == nil)
@@ -134,7 +134,7 @@ struct LiveFolderModelTests {
 
     /// A live tab still shows its pull request on any of the request's own pages, so it can leave the
     /// folder once the request closes; another page or another request is somewhere else (#697).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/697"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/697"))
     func aTabOnAPullRequestsOwnPagesStillShowsIt() {
         let pr = "https://github.com/team/app/pull/9"
         for page in [pr, pr + "/", pr + "/files", pr + "/commits/abc123", pr + "#issuecomment-42", pr + "?w=1",
@@ -151,6 +151,21 @@ struct LiveFolderModelTests {
         #expect(!LiveItemPage.shows("https://git.example.test/gitlab/team/app/-/merge_requests/72", item: mr), "another port")
         #expect(LiveItemPage.shows("https://jira.example.test/browse/CRA-1?focusedCommentId=3", item: "https://jira.example.test/browse/CRA-1"))
         #expect(!LiveItemPage.shows("https://jira.example.test/browse/CRA-12", item: "https://jira.example.test/browse/CRA-1"))
+    }
+
+    /// Notion adds a page's title to its address once it's open, and changes it with the title: the row's tab is still on
+    /// its page, so it leaves the folder with it as any other does.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1918"))
+    func aNotionTabIsOnItsPageWhateverTitleTheAddressHas() {
+        let id = "0a1b2c3d000040008000000000000001", item = "https://app.notion.com/p/" + id
+        for page in [item, "https://app.notion.com/p/Trip-plan-" + id, "https://app.notion.com/p/Trip-plan-" + id + "?pvs=4#abc",
+                     "https://app.notion.com/team/" + id.uppercased() + "/"] {
+            #expect(LiveItemPage.shows(page, item: item), "\(page)")
+        }
+        for page in ["https://app.notion.com/p/Trip-plan-0a1b2c3d000040008000000000000002", "https://app.notion.com/p/Trip-plan",
+                     "https://app.notion.com/", "https://www.notion.com/p/" + id, "http://app.notion.com/p/" + id] {
+            #expect(!LiveItemPage.shows(page, item: item), "\(page)")
+        }
     }
 
     @Test func perFolderRefreshIntervalSchedulesDueRefreshesAndFormatsLabels() throws {

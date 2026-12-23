@@ -33,7 +33,7 @@ The bundle identifier is `dk.kildahl.cra`, the Mac app's, so both can use the iC
     scripts/ios.sh run                       # build, install and launch in the simulator
     scripts/ios.sh run -CraDataDir fresh     # with an empty data folder
     scripts/ios.sh shot /tmp/cra.png         # screenshot
-    scripts/ios.sh test                      # UI tests; screenshots in build/ios/test-screens
+    scripts/ios.sh test                      # UI tests; screenshots in build/ios/test-screens; fails when a test fails or none ran
     scripts/ios.sh open                      # show the Simulator window
     swift test --package-path Packages/CraCore --filter Mobile   # the decisions, on the Mac
 
@@ -266,6 +266,15 @@ A UI test can open the simulator's widget gallery: `XCUIDevice.shared.press(.hom
 Add Widget, type "Cra" into the gallery's search field, tap the result and take screenshots
 (swipe left for the medium one). Keep such a test out of the suite: it leaves the home screen in
 edit mode.
+
+The Lock Screen's gallery: `perform(NSSelectorFromString("pressLockButton"))` on `XCUIDevice.shared`, press home,
+long-press the Lock Screen, tap Customise (on SpringBoard), then on `com.apple.PosterBoard` wait for the button
+`grouped-widgets-reticle-view`, tap it and tap the "Cra" row.
+
+A widget that stays a grey placeholder failed to draw. `xcrun simctl spawn <udid> log stream --level debug --predicate
+'subsystem == "com.apple.chrono" AND process CONTAINS "CraWidgets"'` says why. A picture with too many pixels for the
+widget's size is one reason, and one size that fails ends the reload the others share (#2063). An extension already
+running keeps the old build: uninstall Cra before installing the new one.
 
 A UI test that leaves SpringBoard in home-screen edit mode makes the next run fail with "Busy
 (Application failed preflight checks)" for the test runner: `xcrun simctl shutdown` and `boot`

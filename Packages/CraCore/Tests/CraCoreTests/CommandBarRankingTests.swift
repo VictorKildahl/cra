@@ -7,7 +7,7 @@ struct CommandBarRankingTests {
 
     /// GitHub #617: the empty bar sorted every tab by last activity to take seven. The bounded pick gives
     /// the same seven, in the same order (latest first, ties as given), without sorting 5,000.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/617"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/617"))
     func theMostRecentSevenAreTheSortedSeven() {
         var rng = SystemRandomNumberGenerator()
         let items = (0..<5000).map { i in (id: i, date: now.addingTimeInterval(-Double(Int.random(in: 0..<300, using: &rng)) * 60)) }
@@ -77,7 +77,7 @@ struct CommandBarRankingTests {
     /// tab outranked "Extension: Dark Reader" (80, the start of its name), and the bar's five rows showed only pages and
     /// the typed search. Arc lists the extension. The command goes right under the typed row, above the pages; with
     /// nothing completing it goes first.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1775"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1775"))
     func aCommandTheTextStartsGoesAboveThePages() {
         let rows = [Row(), Row(), Row(), Row(), Row(), Row(command: true, score: 80, startsName: true)]
         func named(_ r: Row) -> Bool { r.command && r.score >= 68 }
@@ -100,7 +100,7 @@ struct CommandBarRankingTests {
         #expect(CommandBarRanking.namedCommandSlot(.typed) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/911"))
     func aSpaceTheTextStartsLeads() {
         let rows: [String?] = [nil, nil, "FINANCE", nil]
         #expect(CommandBarRanking.leadingSpace("finan", in: rows, spaceTitle: { $0 }) == 2)
@@ -111,7 +111,7 @@ struct CommandBarRankingTests {
     /// address, and showed no "Focus on" row: the completing row took the first place before the space was tried, and
     /// the space's row ranked below the five shown. The space goes first and is selected, the tab one row down. One
     /// typed letter names no space, so a completion from one letter (#1244 asks for it, as in Arc) still leads.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/911"))
     func aSpaceTheTextNamesGoesBeforeATabWhoseAddressItCompletes() {
         #expect(CommandBarRanking.firstRow("rndm", space: (4, "RNDM"), completion: 0, command: false) == .space(4))
         // A command the text names doesn't take it back while an address completes the text.
@@ -130,7 +130,7 @@ struct CommandBarRankingTests {
     /// A space typed after the name, as in Arc ("rt " lists Focus on RT first): the space goes first over a command the
     /// text names too ("library " with a space called Library and Open Library…). The bar trims the text, so "rndm "
     /// found what "rndm" found, the tab first.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/911"))
     func aSpaceTypedAfterTheNamePutsTheSpaceFirst() {
         #expect(CommandBarRanking.firstRow("library ", space: (2, "Library"), completion: nil, command: true) == .space(2))
         #expect(CommandBarRanking.firstRow("rndm ", space: (4, "RNDM"), completion: 0, command: false) == .space(4))
@@ -140,7 +140,7 @@ struct CommandBarRankingTests {
     /// The space after the name goes before a command only when each typed word is a whole word of the name, in any
     /// case: "rndm " for RNDM, "rndm eu " for RNDM EU. After only the start of a name ("new ", a space called News) the
     /// command the text names keeps the first row (New Tab…) while nothing completes, as with no space after the text.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/911"))
     func aSpaceAfterOnlyTheStartOfANameKeepsTheCommandFirst() {
         #expect(CommandBarRanking.firstRow("new ", space: (2, "News"), completion: nil, command: true) == .command)
         #expect(CommandBarRanking.firstRow("rndm ", space: (2, "RNDM"), completion: nil, command: true) == .space(2))
@@ -151,7 +151,7 @@ struct CommandBarRankingTests {
     /// A text that ends in a space picks its space among the names that hold each typed word whole: "new " with News and
     /// New York gives New York, though News is shorter. With News alone the command keeps the first row, and without the
     /// space News is still the shortest match.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/911"))
     func aSpaceAfterTheTextPicksTheSpaceThatHoldsTheWordWhole() {
         let both: [String?] = [nil, "News", "New York"]
         #expect(CommandBarRanking.leadingSpace("new", endsInSpace: true, in: both, spaceTitle: { $0 }) == 2)
@@ -162,7 +162,7 @@ struct CommandBarRankingTests {
     /// Cra goes past Arc, which matches the start of the whole name only: each typed word starts a word of the name, in
     /// order, from its first word. "lo s" and "lo spac ne" find LONG SPACE NEME, in any case. A word from inside the name
     /// ("space") still finds nothing, so a search that shares a word with a space keeps Return; nor does one letter.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/911"))
     func typedWordsThatStartTheWordsOfTheNameFindTheSpace() {
         let rows: [String?] = [nil, "Finance", "LONG SPACE NEME", nil]
         #expect(CommandBarRanking.leadingSpace("lo s", in: rows, spaceTitle: { $0 }) == 2)
@@ -181,7 +181,7 @@ struct CommandBarRankingTests {
 
     /// Several spaces match: the exact name wins ("rndm", RNDM before RNDM EU), then the shortest name ("fin", Finance
     /// before Fine Art), then the rank order.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/911"))
     func theExactNameThenTheShortestLeads() {
         #expect(CommandBarRanking.leadingSpace("rndm", in: [nil, "RNDM EU", "RNDM"], spaceTitle: { $0 }) == 2)
         #expect(CommandBarRanking.leadingSpace("fin", in: [nil, "Fine Art", "Finance"], spaceTitle: { $0 }) == 2)
@@ -190,7 +190,7 @@ struct CommandBarRankingTests {
 
     /// The whole name only: a word inside it would take Return from a search that shares the word. Nor an address,
     /// a single letter, or text longer than the name.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/911"))
     func otherwiseNoSpaceLeads() {
         #expect(CommandBarRanking.leadingSpace("proj", in: ["Side Projects"], spaceTitle: { $0 }) == nil)
         #expect(CommandBarRanking.leadingSpace("localhost", in: ["Localhost"], spaceTitle: { $0 }) == nil)
@@ -229,5 +229,28 @@ struct CommandBarRankingTests {
         for i in 0..<20 { add("c", 97 + Double(i) * 0.01, "c-dup-\(i)") }
         #expect(collector.items.count == 3)
         #expect(collector.items[1] == "e1" && collector.items[2] == "b1")
+    }
+
+    @Test func topScoredSkipsKeyClosureBelowMinScore() {
+        var collector = CommandBarRanking.TopScored<String>(capacity: 2)
+        var keyCalls = 0
+        func add(_ key: String, _ score: Double, _ label: String) {
+            collector.consider(score: score, key: {
+                keyCalls += 1
+                return key
+            }) { label }
+        }
+        add("a", 80, "a1")
+        add("b", 90, "b1")
+        #expect(keyCalls == 2)
+        // Below or equal to current minimum (80): rejected before evaluating key closure.
+        add("c", 80, "c1")
+        add("d", 50, "d1")
+        add("a", 75, "a-low")
+        #expect(keyCalls == 2)
+        // Above minimum: evaluates key closure and updates collector.
+        add("a", 95, "a-high")
+        #expect(keyCalls == 3)
+        #expect(collector.items == ["a-high", "b1"])
     }
 }

@@ -31,7 +31,8 @@ final class SidebarControlGlass {
 
     private(set) var background: NSView?
 
-    func show(in host: NSView, opacity: CGFloat, dark: Bool, tint: NSColor? = nil, cornerRadius: CGFloat? = nil) {
+    /// `regular`: macOS' blurred glass for behind text (the command bar, #2433), instead of the controls' clear one.
+    func show(in host: NSView, opacity: CGFloat, dark: Bool, tint: NSColor? = nil, cornerRadius: CGFloat? = nil, regular: Bool = false) {
         #if compiler(>=6.2)
         if #available(macOS 26, *) {
             let glass: GlassBackground
@@ -39,7 +40,6 @@ final class SidebarControlGlass {
                 glass = existing
             } else {
                 glass = GlassBackground(frame: host.bounds)
-                glass.style = .clear
                 glass.autoresizingMask = [.width, .height]
                 glass.setAccessibilityElement(false)
                 glass.wantsLayer = true
@@ -52,6 +52,8 @@ final class SidebarControlGlass {
                 // A glass kept from another host, or from before this one was resized, comes back at its old size.
                 glass.frame = host.bounds
             }
+            let style: NSGlassEffectView.Style = regular ? .regular : .clear
+            if glass.style != style { glass.style = style }
             let radius = cornerRadius ?? host.layer?.cornerRadius ?? 0
             if glass.cornerRadius != radius { glass.cornerRadius = radius }
             if glass.alphaValue != opacity { glass.alphaValue = opacity }
@@ -60,6 +62,14 @@ final class SidebarControlGlass {
             if glass.tintColor != tint { glass.tintColor = tint }
         }
         #endif
+    }
+
+    /// "clear" or "regular" as drawn, "none" without glass (cra://debug?commandBarGlass).
+    var styleReadout: String {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *), let glass = background as? GlassBackground { return glass.style == .regular ? "regular" : "clear" }
+        #endif
+        return "none"
     }
 
     func fit(to frame: CGRect) {

@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 struct MCPAgentsTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1361"))
     func aDamagedAgentKeepsTheOtherAnswers() {
         let json = #"{"allowsHistory":true,"agents":[{"id":"a|team:X","name":"A","via":"","allowed":true,"decided":"2026-11-21T14:56:36Z"},{"id":"b|team:Y","name":"B","via":"","allowed":false}]}"#
         let settings = MCPSettings.decode(Data(json.utf8))
@@ -12,7 +12,7 @@ struct MCPAgentsTests {
         #expect(MCPAgents.decision(for: "a|team:X", in: settings.agents) == true)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1361"))
     func aDroppedRefusalIsAskedAgain() {
         let good = #"{"id":"a|team:X","name":"A","via":"","allowed":true,"decided":"2026-11-21T14:56:36Z"}"#
         let bad = #"{"id":"b|team:Y","name":"B","via":"","allowed":false}"#
@@ -87,7 +87,7 @@ struct MCPAgentsTests {
 
     /// One damaged value in mcp.json threw the whole file away, so limited profiles came back as All profiles, the
     /// switches went off and every remembered agent was forgotten. Each value now falls back alone (#1361).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1361"))
     func oneDamagedValueKeepsTheRestOfMCPJSON() {
         let damaged = [
             #"{"profiles":["default"],"allowsScripts":"yes"}"#,
@@ -105,7 +105,7 @@ struct MCPAgentsTests {
 
     /// A damaged agent entry is dropped, and the others kept. "Approve local agents without asking" then goes off: the
     /// dropped entry may have been a refusal, which approving unknown agents would quietly undo (#1361).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1361"))
     func aDamagedAgentIsAskedAgain() {
         let json = #"{"approvesAgents":true,"agents":[{"id":"a|team:A","name":"A","via":"","allowed":true,"decided":"2026-12-01T10:00:00Z"},"#
             + #"{"id":"b|team:B","name":"B","via":"","allowed":false}]}"#
@@ -121,7 +121,7 @@ struct MCPAgentsTests {
         #expect(MCPSettings.decode(Data(#"{"approvesAgents":true}"#.utf8)).approvesAgents)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/862"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/862"))
     func howLongTheAgentStaysIsKeptInMCPJSON() throws {
         // mcp.json from before the setting keeps its answers and gets the standard.
         let older = Data(#"{"agents":[],"allowsHistory":true,"allowsScripts":false}"#.utf8)
@@ -164,6 +164,30 @@ struct MCPAgentsTests {
         #expect(MCPAgents.access(for: unknownID, in: agents, approvesAgents: true) == .allow)
         let afterForget = agents.filter { $0.id != refusedID }
         #expect(MCPAgents.access(for: refusedID, in: afterForget, approvesAgents: true) == .allow)
+    }
+
+    @Test func unknownSignerIsAlwaysRefusedEvenWithAutoApproveOrSavedAllow() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let unknownID = MCPAgents.identity(clientName: "mystery", signer: "unknown")
+        let malformedID = "malformed-without-signer"
+        let saved = [
+            MCPAgent(id: unknownID, name: "mystery", via: "", allowed: true, decided: now),
+            MCPAgent(id: malformedID, name: "malformed", via: "", allowed: true, decided: now),
+        ]
+        for id in [unknownID, malformedID] {
+            #expect(MCPAgents.signer(for: id) == .unknown)
+            #expect(MCPAgents.access(for: id, in: [], approvesAgents: false) == .deny)
+            #expect(MCPAgents.access(for: id, in: [], approvesAgents: true) == .deny)
+            #expect(MCPAgents.access(for: id, in: saved, approvesAgents: false) == .deny)
+            #expect(MCPAgents.access(for: id, in: saved, approvesAgents: true) == .deny)
+        }
+        // Normal team: and path: agents keep exact existing behavior.
+        let teamID = MCPAgents.identity(clientName: "claude-code", signer: "team:TEAM1")
+        let pathID = MCPAgents.identity(clientName: "python-cli", signer: "path:/usr/local/bin/python3")
+        #expect(MCPAgents.access(for: teamID, in: [], approvesAgents: false) == .ask)
+        #expect(MCPAgents.access(for: teamID, in: [], approvesAgents: true) == .allow)
+        #expect(MCPAgents.access(for: pathID, in: [], approvesAgents: false) == .ask)
+        #expect(MCPAgents.access(for: pathID, in: [], approvesAgents: true) == .allow)
     }
 
     @Test func theGlowSwitchIsOffUntilTurnedOnAndKeptInMCPJSON() throws {
@@ -322,7 +346,7 @@ struct MCPAgentsTests {
 
     /// Discussion #1123's marks, each a setting in Settings ▸ AI ▸ Agents (Victor, 3 Dec 2026): off in a new profile and in an
     /// mcp.json from before them, so Cra is as it was; turned on, kept; a value that isn't one is off.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1123"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1123"))
     func theAgentMarksAreOffUntilTurnedOnAndKeptInMCPJSON() throws {
         for settings in [MCPSettings(), MCPSettings.decode(nil),
                          MCPSettings.decode(Data(#"{"agents":[],"allowsHistory":true,"pageGlow":true}"#.utf8))] {
@@ -340,9 +364,38 @@ struct MCPAgentsTests {
     }
 
     @Test func pageMockFollowsAllowsScriptsInDisabledTools() {
-        #expect(MCPSettings(allowsScripts: false, allowsHistory: false).disabledTools == ["page_evaluate", "page_mock", "browser_headers", "history_search"])
-        #expect(MCPSettings(allowsScripts: false, allowsHistory: true).disabledTools == ["page_evaluate", "page_mock", "browser_headers"])
-        #expect(MCPSettings(allowsScripts: true, allowsHistory: false).disabledTools == ["history_search"])
-        #expect(MCPSettings(allowsScripts: true, allowsHistory: true).disabledTools.isEmpty)
+        #expect(MCPSettings(allowsScripts: false, allowsHistory: false).disabledTools == ["page_evaluate", "page_mock", "browser_headers", "history_search", "browser_repl"])
+        #expect(MCPSettings(allowsScripts: false, allowsHistory: true).disabledTools == ["page_evaluate", "page_mock", "browser_headers", "browser_repl"])
+        #expect(MCPSettings(allowsScripts: true, allowsHistory: false).disabledTools == ["history_search", "browser_repl"])
+        #expect(MCPSettings(allowsScripts: true, allowsHistory: true).disabledTools == ["browser_repl"])
+        #expect(MCPSettings(allowsScripts: true, allowsHistory: true, allowsRepl: true).disabledTools.isEmpty)
+    }
+
+    @Test func allowsReplDefaultsOffRoundTripsAndMapsDisabledSetting() throws {
+        // Default OFF for fresh, nil, legacy, and damaged mcp.json files.
+        #expect(!MCPSettings().allowsRepl)
+        #expect(!MCPSettings.decode(nil).allowsRepl)
+        let legacy = MCPSettings.decode(Data(#"{"agents":[],"allowsScripts":true,"allowsHistory":true}"#.utf8))
+        #expect(!legacy.allowsRepl && legacy.allowsScripts && legacy.allowsHistory)
+        let damaged = MCPSettings.decode(Data(#"{"allowsRepl":"yes","allowsScripts":true,"allowsHistory":true}"#.utf8))
+        #expect(!damaged.allowsRepl && damaged.allowsScripts && damaged.allowsHistory)
+
+        // Round-trips when enabled and maps setting key for browser_repl.
+        let enabled = MCPSettings(allowsScripts: false, allowsHistory: false, allowsRepl: true)
+        #expect(MCPSettings.decode(enabled.encoded()) == enabled)
+        let encodedObj = try #require(try JSONSerialization.jsonObject(with: enabled.encoded()) as? [String: Any])
+        #expect(encodedObj["allowsRepl"] as? Bool == true)
+        #expect(!enabled.disabledTools.contains("browser_repl"))
+        #expect(MCPSettings().disabledTools.contains("browser_repl"))
+        #expect(MCPSettings.setting(forDisabledTool: "browser_repl") == "allowsRepl")
+
+        // Non-persisted runtime override pattern: effective flag can be enabled in memory while saved settings stay false.
+        var persisted = MCPSettings(allowsScripts: false, allowsHistory: false, allowsRepl: false)
+        let allowsReplForRun = true
+        let effectiveAllowsRepl = persisted.allowsRepl || allowsReplForRun
+        #expect(effectiveAllowsRepl)
+        persisted.allowsScripts = true // unrelated setting save
+        let reloaded = MCPSettings.decode(persisted.encoded())
+        #expect(reloaded.allowsScripts && !reloaded.allowsRepl)
     }
 }

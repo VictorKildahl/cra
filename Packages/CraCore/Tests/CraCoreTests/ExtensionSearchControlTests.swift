@@ -15,7 +15,7 @@ struct ExtensionSearchControlTests {
     }
 
     /// The Kagi Search extension from Arc's import sets the engine: Settings names it, so a pick can turn it off.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1987"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1987"))
     func kagiSearchExtensionSetsTheEngine() {
         let settings: [String: Any] = [
             "cdglnehniifkbagbbombnjghhcihifij": Self.ext("13400000000000000", search: Self.kagi),
@@ -29,7 +29,7 @@ struct ExtensionSearchControlTests {
     }
 
     /// Turned off, or with no search provider, an extension sets nothing; of two, the latest install wins.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1987"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1987"))
     func onlyEnabledLatestWins() {
         let settings: [String: Any] = [
             "aaa": Self.ext("13400000000000500", search: Self.kagi),

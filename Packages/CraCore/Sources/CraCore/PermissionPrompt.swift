@@ -9,43 +9,43 @@ import Foundation
 public enum PermissionPrompt {
     /// Chrome's wording (its *_PERMISSION_FRAGMENT strings), in the order the sheet lists them.
     public static let requests: [(kind: UInt, wants: String)] = [
-        (8, "show notifications"),
-        (1 << 5, "see text and images copied to the clipboard"),
-        (1 << 6, "manage windows on all your displays"),
-        (1 << 7, "access other devices on your local network"),
-        (1 << 8, "access other apps and services on this device"),
-        (1 << 9, "use its cookies and site data on this page"),
-        (1 << 10, "let the sites it embeds use their cookies and site data"),
-        (1 << 11, "use the fonts on your computer"),
-        (1 << 12, "know when you're actively using this device"),
-        (1 << 13, "control and reprogram your MIDI devices"),
-        (1 << 14, "download multiple files"),
-        (1 << 15, "override some keys on your keyboard, like Esc"),
-        (1 << 16, "lock and use your mouse"),
-        (1 << 17, "play protected content"),
-        (1 << 18, "open a kind of link, like email or calendar links"),
-        (1 << 19, "create a 3D map of your surroundings and track camera position"),
-        (1 << 20, "use virtual reality devices and data"),
-        (1 << 21, "track your hands"),
-        (1 << 22, "use your motion sensors"),
-        (1 << 23, "store files on this device"),
-        (1 << 24, "use your accounts to log in to websites"),
-        (1 << 25, "scroll and zoom the contents of your shared tab"),
-        (1 << 26, "install web apps"),
-        (1 << 27, "edit files on this device"),
-        (1 << 28, "sign you in automatically"),
+        (8, L10n.key("show notifications")),
+        (1 << 5, L10n.key("see text and images copied to the clipboard")),
+        (1 << 6, L10n.key("manage windows on all your displays")),
+        (1 << 7, L10n.key("access other devices on your local network")),
+        (1 << 8, L10n.key("access other apps and services on this device")),
+        (1 << 9, L10n.key("use its cookies and site data on this page")),
+        (1 << 10, L10n.key("let the sites it embeds use their cookies and site data")),
+        (1 << 11, L10n.key("use the fonts on your computer")),
+        (1 << 12, L10n.key("know when you're actively using this device")),
+        (1 << 13, L10n.key("control and reprogram your MIDI devices")),
+        (1 << 14, L10n.key("download multiple files")),
+        (1 << 15, L10n.key("override some keys on your keyboard, like Esc")),
+        (1 << 16, L10n.key("lock and use your mouse")),
+        (1 << 17, L10n.key("play protected content")),
+        (1 << 18, L10n.key("open a kind of link, like email or calendar links")),
+        (1 << 19, L10n.key("create a 3D map of your surroundings and track camera position")),
+        (1 << 20, L10n.key("use virtual reality devices and data")),
+        (1 << 21, L10n.key("track your hands")),
+        (1 << 22, L10n.key("use your motion sensors")),
+        (1 << 23, L10n.key("store files on this device")),
+        (1 << 24, L10n.key("use your accounts to log in to websites")),
+        (1 << 25, L10n.key("scroll and zoom the contents of your shared tab")),
+        (1 << 26, L10n.key("install web apps")),
+        (1 << 27, L10n.key("edit files on this device")),
+        (1 << 28, L10n.key("sign you in automatically")),
     ]
 
     public static func message(origin: String, kinds: UInt) -> String {
         var devices: [String] = []
-        if kinds & 1 != 0 { devices.append("camera") }
-        if kinds & 2 != 0 { devices.append("microphone") }
-        if kinds & 4 != 0 { devices.append("location") }
-        var wants = devices.isEmpty ? [] : ["use your \(list(devices))"]
-        wants += requests.filter { kinds & $0.kind != 0 }.map(\.wants)
-        if kinds & 16 != 0, !wants.isEmpty { wants.append("use another browser permission") }
-        return wants.isEmpty ? "\(origin) is asking for a browser permission"
-                             : "\(origin) wants to \(list(wants))"
+        if kinds & 1 != 0 { devices.append(L10n.tr("camera")) }
+        if kinds & 2 != 0 { devices.append(L10n.tr("microphone")) }
+        if kinds & 4 != 0 { devices.append(L10n.tr("location")) }
+        var wants = devices.isEmpty ? [] : [L10n.tr("use your \(list(devices))")]
+        wants += requests.filter { kinds & $0.kind != 0 }.map { L10n.lookup($0.wants) }
+        if kinds & 16 != 0, !wants.isEmpty { wants.append(L10n.tr("use another browser permission")) }
+        return wants.isEmpty ? L10n.tr("\(origin) is asking for a browser permission")
+                             : L10n.tr("\(origin) wants to \(list(wants))")
     }
 
     /// Arc 1.174's question in the popover that hangs from the address field's site controls (#943): "Allow
@@ -53,14 +53,14 @@ public enum PermissionPrompt {
     /// accesses, listed with commas as Arc does; every other kind keeps Chrome's words. The site is its host.
     public static func question(origin: String, kinds: UInt) -> String {
         var devices: [String] = []
-        if kinds & 1 != 0 { devices.append("camera") }
-        if kinds & 2 != 0 { devices.append("microphone") }
-        if kinds & 4 != 0 { devices.append("location") }
-        var wants = devices.isEmpty ? [] : ["access your " + devices.joined(separator: ", ")]
-        wants += requests.filter { kinds & $0.kind != 0 }.map(\.wants)
-        if kinds & 16 != 0, !wants.isEmpty { wants.append("use another browser permission") }
+        if kinds & 1 != 0 { devices.append(L10n.tr("camera")) }
+        if kinds & 2 != 0 { devices.append(L10n.tr("microphone")) }
+        if kinds & 4 != 0 { devices.append(L10n.tr("location")) }
+        var wants = devices.isEmpty ? [] : [L10n.tr("access your \(devices.joined(separator: L10n.tr(", ")))")]
+        wants += requests.filter { kinds & $0.kind != 0 }.map { L10n.lookup($0.wants) }
+        if kinds & 16 != 0, !wants.isEmpty { wants.append(L10n.tr("use another browser permission")) }
         let site = host(origin)
-        return wants.isEmpty ? "Allow \(site) to use a browser permission?" : "Allow \(site) to \(list(wants))?"
+        return wants.isEmpty ? L10n.tr("Allow \(site) to use a browser permission?") : L10n.tr("Allow \(site) to \(list(wants))?")
     }
 
     /// The site as the popover names it: the origin's host, with its port when it has one.
@@ -81,6 +81,7 @@ public enum PermissionPrompt {
     /// "a", "a and b", "a, b and c".
     private static func list(_ items: [String]) -> String {
         guard let last = items.last, items.count > 1 else { return items.first ?? "" }
-        return items.dropLast().joined(separator: ", ") + " and " + last
+        let first = items.dropLast().joined(separator: L10n.tr(", "))
+        return L10n.tr("\(first) and \(last)")
     }
 }

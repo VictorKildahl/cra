@@ -1,7 +1,9 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Canvas undo</title>
-<style>html, body { margin: 0; height: 100%; } canvas { display: block; width: 100%; height: 100%; background: #eef; outline: none; }</style>
+<style>html, body { margin: 0; height: 100%; } canvas { display: block; width: 100%; height: 100%; background: #eef; outline: none; } p { position: absolute; margin: 20px; }</style>
+<!-- Something drawn, as a canvas app has: Chromium keeps keys from a page for its first seconds while it is blank. -->
+<p>A drawing</p>
 <canvas id="canvas" tabindex="0"></canvas>
 <script>
   // A canvas app's own undo, as Figma, Excalidraw or tldraw have it: a focused canvas, not a text field, that

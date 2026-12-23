@@ -46,6 +46,38 @@ struct SidebarGlassTests {
         }
     }
 
+    /// GitHub #2132: a window that isn't in front goes flat under the glass too, as every other Cra sidebar does
+    /// (Arc's material, an opaque theme) and as the glass does with Reduce transparency. It had stayed glass, so an
+    /// inactive window looked the same as an active one. The text keeps its colours: Cra dims nothing while inactive.
+    /// The glass player at the bottom follows the sidebar, so the two never part.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2132"))
+    func anInactiveWindowGoesFlatUnderTheGlass() {
+        for dark in [false, true] {
+            for fullscreen in [false, true] {
+                let inactive = SidebarGlass.backdrop(dark: dark, active: false, fullscreen: fullscreen,
+                                                     reduceTransparency: false, tintAvailable: true)
+                #expect(inactive == SidebarGlass.backdrop(dark: dark, fullscreen: fullscreen, reduceTransparency: true, tintAvailable: true))
+                #expect(inactive.source == .none)
+                let active = SidebarGlass.backdrop(dark: dark, active: true, fullscreen: fullscreen,
+                                                   reduceTransparency: false, tintAvailable: true)
+                #expect(active.source != .none)
+            }
+        }
+        // The player card: flat with the sidebar, glass again when the window is.
+        #expect(NowPlayingTint.glassGround(glass: true, active: false, fullScreen: false, reduceTransparency: false,
+                                           captureAvailable: true, tintAvailable: true) == .flat)
+        #expect(NowPlayingTint.glassGround(glass: true, active: true, fullScreen: false, reduceTransparency: false,
+                                           captureAvailable: true, tintAvailable: true) == .behindWindow)
+        let colour = (r: 0.2, g: 0.3, b: 0.4)
+        let flat = NowPlayingTint.glassOverlay(sidebarGlass: true, active: false, colour: colour, colourAlpha: 0.3,
+                                               dark: true, reduceTransparency: false)
+        #expect(flat?.a == 1)
+        let reduced = NowPlayingTint.glassOverlay(sidebarGlass: true, colour: colour, colourAlpha: 0.3, dark: true, reduceTransparency: true)
+        #expect(flat?.r == reduced?.r && flat?.g == reduced?.g && flat?.b == reduced?.b)
+        #expect((NowPlayingTint.glassOverlay(sidebarGlass: true, active: true, colour: colour, colourAlpha: 0.3,
+                                             dark: true, reduceTransparency: false)?.a ?? 1) < 1)
+    }
+
     /// The floating sidebar over a page: no grey lift on a dark theme, so the page shows through darkened.
     @Test func theFloatingSidebarDropsTheGreyLift() {
         #expect(SidebarGlass.floatingLift(dark: true, reduceTransparency: false, lift: 0.2) == 0)
@@ -149,7 +181,7 @@ struct SidebarGlassTests {
     /// GitHub #1144: under the glass the theme editor's sun and moon changed nothing, because the glass and its text
     /// took light or dark from the space's colour. Now the space's Light or Dark picks the glass, Auto as macOS
     /// shows and View ▸ Appearance over both, the way Arc's appearance picks its material, and the text follows it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1144")) func theSpacesLightOrDarkPicksTheGlass() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1144")) func theSpacesLightOrDarkPicksTheGlass() {
         func picked(_ hex: String, _ appearance: String) -> SpaceTheme {
             var t = SpaceTheme(colors: [hex], intensity: 0.5, noise: 0, appearance: appearance, solid: true)
             t.key = [hex]

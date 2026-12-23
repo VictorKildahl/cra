@@ -49,16 +49,43 @@ enum PerfEngine {
         }
     }
 
+    private struct LivePage {
+        enum Source {
+            case window(rt: TabRuntime, manager: BrowserManager)
+            case agent(id: UUID, browser: CraBrowser)
+        }
+
+        let source: Source
+        let shown: Bool
+        let state: String
+
+        var browser: CraBrowser {
+            switch source {
+            case .window(let rt, _): return rt.browser
+            case .agent(_, let browser): return browser
+            }
+        }
+
+        var isAgent: Bool {
+            if case .agent = source { return true }
+            return false
+        }
+    }
+
     /// Every live page, with where it is: what a runaway line lists and what the sites refresh asks.
-    private static func livePages(_ app: AppDelegate) -> [(rt: TabRuntime, manager: BrowserManager, shown: Bool, state: String)] {
-        app.mainWindows.compactMap(\.browsers).flatMap { m in
+    private static func livePages(_ app: AppDelegate) -> [LivePage] {
+        let windowPages = app.mainWindows.compactMap(\.browsers).flatMap { m in
             m.runtimes.values.filter { !$0.discarded && $0.browser.isCreated && !$0.browser.isClosed }.map { rt in
                 let shown = m.visibleTabIDs.contains(rt.tabID)
                 let state = rt.browser.isInPictureInPicture ? "Picture in Picture"
                     : !shown ? "hidden" : m.windowCovered ? "shown, window covered" : "shown"
-                return (rt, m, shown || rt.browser.isInPictureInPicture, state)
+                return LivePage(source: .window(rt: rt, manager: m), shown: shown || rt.browser.isInPictureInPicture, state: state)
             }
         }
+        let agentPages = app.liveAgentPages.map { id, browser in
+            LivePage(source: .agent(id: id, browser: browser), shown: false, state: "windowless agent")
+        }
+        return windowPages + agentPages
     }
 
     /// The engine's Cra.getProcessInfo: each frame's process and site (`frames: [{pid, site, main}]`).
@@ -74,7 +101,7 @@ enum PerfEngine {
                     return (Int32(pid), f["site"] as? String ?? "", f["main"] as? Bool ?? false)
                 }
             DispatchQueue.main.async {
-                if frames == nil, error != nil { processInfoMissing = true }
+                if frames == nil, error != nil, !browser.isClosed { processInfoMissing = true }
                 done(frames)
             }
         }
@@ -88,8 +115,8 @@ enum PerfEngine {
         var sites: [Int32: [String]] = [:]
         var left = pages.count
         for page in pages {
-            processInfo(page.rt.browser) { frames in
-                for f in frames ?? [] where !f.site.isEmpty && !page.rt.browser.isIncognito {
+            processInfo(page.browser) { frames in
+                for f in frames ?? [] where !f.site.isEmpty && !page.browser.isIncognito {
                     let host = CraLog.host("https://" + f.site)
                     if !(sites[f.pid]?.contains(host) ?? false) { sites[f.pid, default: []].append(host) }
                 }
@@ -126,24 +153,24 @@ enum PerfEngine {
             logged = true
             for (i, page) in pages.enumerated() {
                 let parts = [procs[i], heaps[i]].compactMap { $0 }
-                let site = page.rt.browser.isIncognito ? "(incognito)" : CraLog.host(page.rt.browser.currentURL)
+                let site = page.browser.isIncognito ? "(incognito)" : CraLog.host(page.browser.currentURL)
                 CraLog.note("perf: page \(site) \(page.state): \(parts.isEmpty ? "no answer in 3 s" : parts.joined(separator: "; "))")
             }
-            sleepRunaways(found, pages: pages, pids: pids)
+            sleepRunaways(found, pages: pages, pids: pids, app: app)
         }
         let done = { left -= 1; if left == 0 { finish() } }
         for (i, page) in pages.enumerated() {
-            processInfo(page.rt.browser) { frames in
+            processInfo(page.browser) { frames in
                 if let frames {
                     pids[i] = Set(frames.map(\.pid))
                     let main = frames.first { $0.main }.map { "pid \($0.pid)" } ?? "no live frame"
-                    let others = page.rt.browser.isIncognito ? [] : frames.filter { !$0.main }
+                    let others = page.browser.isIncognito ? [] : frames.filter { !$0.main }
                         .map { "\($0.site.isEmpty ? "(no site)" : CraLog.host("https://" + $0.site)) pid \($0.pid)" }
                     procs[i] = main + (others.isEmpty ? "" : ", frames " + others.joined(separator: ", "))
                 }
                 done()
             }
-            page.rt.browser.sendDevToolsMethod("Runtime.getHeapUsage", params: "{}") { result, _ in
+            page.browser.sendDevToolsMethod("Runtime.getHeapUsage", params: "{}") { result, _ in
                 let heap = (result?.data(using: .utf8)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
                 DispatchQueue.main.async {
                     if let used = heap?["usedSize"] as? Double {
@@ -163,15 +190,15 @@ enum PerfEngine {
 
     /// A page process past PerfRunawaySleep.bytes: the hidden pages with a frame in it sleep, counted
     /// for the Performance pane's insight. Without the engine's pids nothing says which pages.
-    private static func sleepRunaways(_ found: [PerfRunaway], pages: [(rt: TabRuntime, manager: BrowserManager, shown: Bool, state: String)],
-                                      pids: [Set<Int32>]) {
+    private static func sleepRunaways(_ found: [PerfRunaway], pages: [LivePage],
+                                      pids: [Set<Int32>], app: AppDelegate) {
         for r in found where PerfRunawaySleep.applies(r, bytes: runawaySleepBytes) {
             let size = String(format: "%.1f GB", Double(r.usage.footprintBytes) / Double(1 << 30))
             guard !processInfoMissing else {
                 CraLog.note("perf: can't tell which pages pid \(r.usage.pid) holds (an engine without Cra.getProcessInfo), none sleep")
                 continue
             }
-            let candidates = pages.indices.map { (id: $0, pids: pids[$0], shown: pages[$0].shown) }
+            let candidates = pages.indices.map { (id: $0, pids: pids[$0], shown: pages[$0].shown, ephemeral: pages[$0].isAgent) }
             let chosen = PerfRunawaySleep.pages(for: r.usage.pid, among: candidates)
             if chosen.isEmpty {
                 let shown = candidates.contains { $0.pids.contains(r.usage.pid) }
@@ -179,8 +206,15 @@ enum PerfEngine {
             }
             for i in chosen {
                 let page = pages[i]
-                guard page.manager.sleepRunaway(page.rt.tabID) else { continue }
-                let site = page.rt.browser.isIncognito ? nil : CraLog.host(page.rt.browser.currentURL)
+                let reclaimed: Bool
+                switch page.source {
+                case .window(let rt, let manager):
+                    reclaimed = manager.sleepRunaway(rt.tabID)
+                case .agent(let id, _):
+                    reclaimed = app.sleepRunawayAgentTab(id)
+                }
+                guard reclaimed else { continue }
+                let site = page.browser.isIncognito ? nil : CraLog.host(page.browser.currentURL)
                 Perf.count(.runawaySlept, size, site: site)
             }
         }
@@ -193,13 +227,19 @@ enum PerfEngine {
     /// (GitHub #135), and the state every stall is tagged with.
     private static func observeApp(_ app: AppDelegate) {
         var last: (active: Bool, onScreen: Bool)?
+        var displaysAsleep = false
+        let pause = {
+            guard let last else { return }
+            PerfRecorder.setPaused(!HitchMonitor.background
+                && PerfPause.pauses(active: last.active, onScreen: last.onScreen, displaysAsleep: displaysAsleep))
+        }
         let update = { [weak app] in
             guard let app else { return }
             let now = (NSApp.isActive, app.mainWindows.contains { $0.window?.occlusionState.contains(.visible) == true })
             guard last.map({ $0 != now }) ?? true else { return }
             last = now
             Perf.app(active: now.0, onScreen: now.1)
-            PerfRecorder.setPaused(!HitchMonitor.background && !now.0 && !now.1)
+            pause()
         }
         let center = NotificationCenter.default
         let marks: [(Notification.Name, String?)] = [
@@ -212,6 +252,14 @@ enum PerfEngine {
                 MainActor.assumeIsolated {
                     if let mark { HitchMonitor.mark(mark) }
                     update()
+                }
+            }
+        }
+        for (name, asleep) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    displaysAsleep = asleep
+                    pause()
                 }
             }
         }

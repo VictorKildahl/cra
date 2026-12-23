@@ -88,9 +88,12 @@ enum ExtensionPopupWindowTests {
         await staysOpenForASheetOnIt()
         await staysOpenForASheetOnASheetOnIt()
         // Before the drag tests: they dequeue events themselves, after which an await never resumes in this harness.
-        await takesItsBubbleBackFromChrome()
         try! fallbackPopupLifecycle()
+        await reportsDismissalHostAndCause()
+        await fallbackPopupReportsDismissalOwnerAndCause()
+        await takesItsBubbleBackFromChrome()
         popoverPageLiesBesideItsMaterial()
+        escClosesItsPageWindowWhenThePageLeavesIt()
         hangsUnderItsButtonUntilDragged()
         hangsFromTheWindowCornerWithoutAButton()
         keepsItsPageInTheFrameWhenChromeMovesItMidDrag()
@@ -680,6 +683,178 @@ enum ExtensionPopupWindowTests {
         ExtensionPopupWindow.closeShown()
     }
 
+    // promise: #2304
+    /// Closing a popup reports the window it hung from and why it closed, so a Peek still over that window can take
+    /// keyboard focus back (#2304) without stealing focus from another window or a replacement popup.
+    @MainActor
+    private static func reportsDismissalHostAndCause() async {
+        func flush() async {
+            for _ in 0..<2 {
+                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    DispatchQueue.main.async { cont.resume() }
+                }
+            }
+        }
+        // Drain any queued dismissals from earlier tests before observing.
+        await flush()
+        var events: [(host: NSWindow?, cause: ExtensionPopupFocus.CloseCause)] = []
+        ExtensionPopupWindow.onDismiss = { host, cause in events.append((host, cause)) }
+        defer { ExtensionPopupWindow.onDismiss = nil }
+
+        let browser = NSWindow(contentRect: NSRect(x: -12000, y: -10000, width: 800, height: 600),
+                               styleMask: [.borderless], backing: .buffered, defer: false)
+        browser.isReleasedWhenClosed = false
+        let peek = NSWindow(contentRect: NSRect(x: -11900, y: -9900, width: 600, height: 500),
+                            styleMask: [.borderless], backing: .buffered, defer: false)
+        peek.isReleasedWhenClosed = false
+        let other = NSWindow(contentRect: NSRect(x: -11000, y: -10000, width: 400, height: 300),
+                             styleMask: [.borderless], backing: .buffered, defer: false)
+        other.isReleasedWhenClosed = false
+        browser.orderFront(nil)
+        browser.addChildWindow(peek, ordered: .above)
+        peek.orderFront(nil)
+        other.orderFront(nil)
+        defer { browser.removeChildWindow(peek); peek.orderOut(nil); browser.orderOut(nil); other.orderOut(nil) }
+
+        func show(under parent: NSWindow) -> NSWindow {
+            let page = NSWindow(contentRect: NSRect(x: -11800, y: -9800, width: 240, height: 180),
+                                styleMask: [.borderless], backing: .buffered, defer: false)
+            page.isReleasedWhenClosed = false
+            parent.addChildWindow(page, ordered: .above)
+            ExtensionPopupWindow.present(page, anchor: NSPoint(x: -11500, y: -9500))
+            page.orderFront(nil)
+            return page
+        }
+
+        // 1. Chrome closes its own bubble (Escape / window.close()).
+        let chromeClosed = show(under: browser)
+        expect(ExtensionPopupWindow.isAnyShown, "a presented popup counts as shown (#2304)")
+        chromeClosed.close()
+        await flush()
+        expect(!ExtensionPopupWindow.isAnyShown, "closing the bubble clears isAnyShown (#2304)")
+        expect(events.count == 1 && events[0].host === browser && events[0].cause == .chrome,
+               "Chrome closing its bubble reports .chrome on the host window (#2304)")
+
+        // 2. Cra closes the popup explicitly (⌘W / toggle).
+        events.removeAll()
+        _ = show(under: peek)
+        ExtensionPopupWindow.closeShown()
+        await flush()
+        expect(events.count == 1 && events[0].host === browser && events[0].cause == .command,
+               "closing via command reports .command on the host window (#2304)")
+
+        // 3. Outside press on the Peek or its browser window: same root window.
+        events.removeAll()
+        _ = show(under: browser)
+        NSApp.sendEvent(click(at: NSPoint(x: 20, y: 20), in: peek, timestamp: 10))
+        await flush()
+        expect(events.count == 1 && events[0].host === browser && events[0].cause == .outsidePress(inHostWindow: true),
+               "a press on the Peek over the host window reports outsidePress(inHostWindow: true) (#2304)")
+
+        // 4. Outside press on an unrelated window: different root window.
+        events.removeAll()
+        _ = show(under: browser)
+        NSApp.sendEvent(click(at: NSPoint(x: 20, y: 20), in: other, timestamp: 11))
+        await flush()
+        expect(events.count == 1 && events[0].host === browser && events[0].cause == .outsidePress(inHostWindow: false),
+               "a press on another window reports outsidePress(inHostWindow: false) (#2304)")
+
+        // 5. Replacing an open popup with another popup reports .replaced.
+        events.removeAll()
+        _ = show(under: browser)
+        let second = show(under: browser)
+        await flush()
+        expect(events.count == 1 && events[0].cause == .replaced,
+               "replacing a popup reports .replaced (#2304)")
+        second.close()
+        await flush()
+    }
+
+    // promise: #2304
+    /// Closing a fallback ExtensionPageWindow reports its owner and close cause on Esc, window.close(), toggle,
+    /// outside click and replacement (#2304). Runs after `fallbackPopupLifecycle` so its layout cache fixture stays clean.
+    @MainActor
+    private static func fallbackPopupReportsDismissalOwnerAndCause() async {
+        func flush() async {
+            for _ in 0..<2 {
+                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    DispatchQueue.main.async { cont.resume() }
+                }
+            }
+        }
+        await flush()
+        var events: [(host: NSWindow?, cause: ExtensionPopupFocus.CloseCause)] = []
+        ExtensionPopupWindow.onDismiss = { host, cause in events.append((host, cause)) }
+        defer { ExtensionPopupWindow.onDismiss = nil }
+
+        let app = AppDelegate()
+        let browser = NSWindow(contentRect: NSRect(x: -12000, y: -10000, width: 800, height: 600),
+                               styleMask: [.borderless], backing: .buffered, defer: false)
+        browser.isReleasedWhenClosed = false
+        browser.orderFront(nil)
+        defer { ExtensionPageWindow.dismiss(owner: browser); browser.orderOut(nil) }
+
+        let trigger = NSRect(x: 100, y: 100, width: 32, height: 26)
+        func openFallback() -> (ExtensionPageWindow, CraBrowser) {
+            var captured: CraBrowser?
+            CraBrowser.extensionPageCreated = { captured = $0 }
+            defer { CraBrowser.extensionPageCreated = nil }
+            ExtensionPageWindow.open(url: "chrome-extension://abcdef12/popup.html", anchor: NSPoint(x: -11500, y: -9500),
+                                     app: app, owner: browser, profilePath: "test",
+                                     triggerFrame: browser.convertToScreen(trigger))
+            guard let popup = browser.childWindows?.first(where: { $0 is ExtensionPageWindow }) as? ExtensionPageWindow,
+                  let page = captured else { fatalError("Fallback popup missing") }
+            return (popup, page)
+        }
+
+        events.removeAll()
+        let (escPopup, escPage) = openFallback()
+        expect(ExtensionPopupWindow.isAnyShown, "a fallback ExtensionPageWindow counts as shown (#2304)")
+        let esc = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                   windowNumber: escPopup.windowNumber, context: nil, characters: "\u{1B}",
+                                   charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53)!
+        _ = escPopup.browser(escPage, handleUnhandledKeyEvent: esc)
+        await flush()
+        expect(!ExtensionPopupWindow.isAnyShown, "closing the fallback popup clears isAnyShown (#2304)")
+        expect(events.count == 1 && events[0].host === browser && events[0].cause == .chrome,
+               "Esc on the fallback popup reports .chrome on its owner (#2304)")
+
+        events.removeAll()
+        let (selfPopup, selfPage) = openFallback()
+        selfPopup.browserDidClose(selfPage)
+        await flush()
+        expect(events.count == 1 && events[0].host === browser && events[0].cause == .chrome,
+               "window.close() on the fallback popup reports .chrome on its owner (#2304)")
+
+        events.removeAll()
+        _ = openFallback()
+        expect(ExtensionPageWindow.closeIfShowing(id: "abcdef12", owner: browser), "closeIfShowing closes the matching fallback popup (#2304)")
+        await flush()
+        expect(events.count == 1 && events[0].host === browser && events[0].cause == .command,
+               "toggling the fallback popup closed reports .command on its owner (#2304)")
+
+        events.removeAll()
+        _ = openFallback()
+        NSApp.sendEvent(click(at: NSPoint(x: trigger.midX, y: trigger.midY), in: browser, timestamp: 12))
+        await flush()
+        expect(events.count == 1 && events[0].host === browser && events[0].cause == .command,
+               "clicking the fallback popup's trigger button reports .command (#2304)")
+
+        events.removeAll()
+        _ = openFallback()
+        NSApp.sendEvent(click(at: NSPoint(x: 20, y: 20), in: browser, timestamp: 13))
+        await flush()
+        expect(events.count == 1 && events[0].host === browser && events[0].cause == .outsidePress(inHostWindow: false),
+               "clicking elsewhere in the owner passes through and reports outsidePress(inHostWindow: false) (#2304)")
+
+        events.removeAll()
+        _ = openFallback()
+        ExtensionPageWindow.dismiss(owner: browser)
+        await flush()
+        expect(events.count == 1 && events[0].host === browser && events[0].cause == .replaced,
+               "dismissing the fallback popup reports .replaced on its owner (#2304)")
+    }
+
     /// A stand-in for Chrome's bubble, framed under `anchor`.
     @MainActor
     private static func presentPopup(anchor: NSPoint) -> (page: NSWindow, frame: ExtensionPopupWindow) {
@@ -723,6 +898,41 @@ enum ExtensionPopupWindowTests {
                "the material is the popover's first layer, under the page (#1787)")
         expect(popup.debugPageLayering == "page beside the material, corners=\(Int(ExtensionPopover.cornerRadius))",
                "the page lies beside the material and rounds its own corners (#1787)")
+    }
+
+    /// Esc in an extension's popup page in Cra's own window (a WebKit page's popup): the page gets it first, and one the
+    /// page leaves alone closes the popup, as Chrome's popup does (ExtensionViewHost::HandleKeyboardEvent) and Arc's. The
+    /// window closed only on ⌘W, so 1Password's popup on hbomax.com stayed open on Esc.
+    @MainActor
+    private static func escClosesItsPageWindowWhenThePageLeavesIt() {
+        let app = AppDelegate()
+        let owner = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: 240, height: 180),
+                             styleMask: [.borderless], backing: .buffered, defer: false)
+        owner.isReleasedWhenClosed = false
+        owner.orderFront(nil)
+        defer { ExtensionPageWindow.dismiss(owner: owner); owner.orderOut(nil) }
+        var captured: CraBrowser?
+        CraBrowser.extensionPageCreated = { captured = $0 }
+        defer { CraBrowser.extensionPageCreated = nil }
+        ExtensionPageWindow.open(url: "chrome-extension://keys/popup.html", anchor: NSPoint(x: -8800, y: -8850), app: app,
+                                 owner: owner, profilePath: "test")
+        guard let popup = owner.childWindows?.first(where: { $0 is ExtensionPageWindow }) as? ExtensionPageWindow,
+              let page = captured else { fatalError("The page window should open") }
+        func key(_ characters: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: popup.windowNumber,
+                             context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false,
+                             keyCode: code)!
+        }
+        let esc = key("\u{1B}", 53)
+        expect(!popup.browser(page, handleKeyEvent: esc) && popup.parent === owner,
+               "Esc goes to the page first: a page that takes it keeps the popup open")
+        expect(!popup.browser(page, handleUnhandledKeyEvent: key("\r", 36)) && popup.parent === owner,
+               "another key the page left alone leaves the popup open")
+        expect(!popup.browser(page, handleUnhandledKeyEvent: key("\u{1B}", 53, .shift)) && popup.parent === owner,
+               "⇧⎋ is another key and leaves the popup open")
+        expect(popup.browser(page, handleUnhandledKeyEvent: esc) && popup.parent == nil && !popup.isVisible && page.closeRequested,
+               "an Esc the page left alone closes the popup")
+        expect(CraLog.notes.contains("extension page window closed by Esc"), "its close is logged")
     }
 
     // Drive the real fallback window with the same replies Chromium supplies, but no live extension.

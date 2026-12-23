@@ -20,11 +20,12 @@ mkdir -p "$T/src"
 # folder alone. The driver says what it compiles (-driver-show-incremental: an unchanged object isn't written again, so
 # its date tells nothing).
 R="$T/repo"; C="$R/Packages/CraCore/Sources/CraCore"
-mkdir -p "$R/scripts" "$C/Perf" "$C/Mobile"
+mkdir -p "$R/scripts" "$C/Perf" "$C/Mobile" "$C/Design"
 cp scripts/harness-cracore.sh "$R/scripts/"
 echo 'public func one() -> Int { 1 }' > "$C/One.swift"
 echo 'public func two() -> Int { 2 }' > "$C/Two.swift"
 echo 'public func perf() -> Int { 3 }' > "$C/Perf/Perf.swift"
+echo 'public func design() -> Int { 4 }' > "$C/Design/Design.swift"
 echo 'public func mobile() -> Int { 4 }' > "$C/Mobile/Mobile.swift"
 cracore() {
   ( CRA_TEST_SWIFTC_FLAGS=-driver-show-incremental; source "$R/scripts/harness-cracore.sh" ) > "$T/cracore.log" 2>&1 ||
@@ -70,6 +71,15 @@ CRA_CRACORE_WAIT=1 cracore
 ! grep -q "Incremental compilation" "$T/cracore.log" || fail "a build used the incremental folder while another held it"
 [ "$(built)" != "$before" ] && [ -s "$R/build/harness-cracore/$(built)/libCraCore.dylib" ] || fail "the build beside made no library"
 rm -rf "$inc.lock"
+# Two harnesses that keep the library for coverage.py at once: each copies it under a name of its own and renames it, so
+# neither writes to the file the other is putting there. This cp fails on the shared name, as CI's did under the other's.
+mkdir -p "$T/keep" "$T/cp"
+printf '%s\n' '#!/bin/bash' 'to="${!#}"' "case \"\$to\" in \"$T/keep/\"|\"$T/keep\"|\"$T/keep/libCraCore.dylib\") echo \"cp: \$to: No such file or directory\" >&2; exit 1 ;; esac" \
+  'exec /bin/cp "$@"' > "$T/cp/cp"
+chmod +x "$T/cp/cp"
+CRA_TEST_KEEP="$T/keep" PATH="$T/cp:$PATH" cracore
+[ "$(ls -A "$T/keep")" = libCraCore.dylib ] || fail "the kept library isn't there alone: $(ls -A "$T/keep")"
+cmp -s "$T/keep/libCraCore.dylib" "$(ls -d "$R"/build/harness-cracore/live-*)/libCraCore.dylib" || fail "the kept library isn't the one harnesses link"
 # A miss compiles incrementally (build/harness-inc): each harness's folder is new and its sources may be in it, yet
 # the second build, from another folder with one file changed, compiles only that file.
 prog() {  # prog <folder> <a's value> [env...]: main.swift prints a(), b.swift is never changed

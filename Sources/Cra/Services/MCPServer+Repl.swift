@@ -1,0 +1,606 @@
+import AppKit
+import CraCore
+import Foundation
+
+@MainActor
+final class ActiveReplRun {
+    let id: UUID
+    let owner: UUID
+    let agentName: String?
+    let clientID: Int32
+    let timeoutMs: Int
+    let reply: MCPReply?
+    let finishOnEOF: (() -> Void)?
+    let canContinue: () -> Bool
+    let completion: ([String: Any]) -> Void
+    let startPermissionEpoch: UInt64
+    let startOwnerEpoch: UInt64
+
+    var process: MCPReplProcess?
+    var ledger = MCPReplLedger()
+    var imageStore = MCPReplImageStore()
+    var headerOverridesAborted = false
+    var seenHeaderWarnings: Set<String> = []
+    var finalized = false
+    var isCancelledOrTerminated = false
+
+    init(
+        id: UUID,
+        owner: UUID,
+        agentName: String?,
+        clientID: Int32,
+        timeoutMs: Int,
+        reply: MCPReply?,
+        finishOnEOF: (() -> Void)?,
+        canContinue: @escaping () -> Bool,
+        completion: @escaping ([String: Any]) -> Void,
+        startPermissionEpoch: UInt64,
+        startOwnerEpoch: UInt64
+    ) {
+        self.id = id
+        self.owner = owner
+        self.agentName = agentName
+        self.clientID = clientID
+        self.timeoutMs = timeoutMs
+        self.reply = reply
+        self.finishOnEOF = finishOnEOF
+        self.canContinue = canContinue
+        self.completion = completion
+        self.startPermissionEpoch = startPermissionEpoch
+        self.startOwnerEpoch = startOwnerEpoch
+    }
+
+    deinit {
+        imageStore.clear()
+    }
+}
+
+extension MCPServer {
+    func hasActiveReplRun(for owner: UUID) -> Bool {
+        replAdmission.activeInvocation(for: owner) != nil
+    }
+
+    func handleHeaderAbortForRepl(owners: Set<UUID>?) {
+        let abortNotice = BrowserHeaders.formatNotice(.abortedByUser)
+        for run in activeReplRuns.values where !run.finalized {
+            if let owners, !owners.contains(run.owner) { continue }
+            run.headerOverridesAborted = true
+            run.ledger.markHeaderOverridesAborted()
+            if run.seenHeaderWarnings.insert(abortNotice).inserted {
+                run.ledger.recordHeaderWarning(abortNotice)
+                run.ledger.recordNotice(abortNotice)
+            }
+        }
+    }
+
+    func revokeReplPermissions(reason: String = "Permissions were narrowed while browser_repl was running.") {
+        replStateStore.revokeAll()
+        let runs = Array(activeReplRuns.values)
+        for run in runs where !run.finalized {
+            cancelReplRun(run, reason: .cancelled(reason))
+        }
+    }
+
+    func cancelReplRuns(forClient clientID: Int32) {
+        let runs = activeReplRuns.values.filter { $0.clientID == clientID && !$0.finalized }
+        for run in runs {
+            cancelReplRun(run, reason: .peerDisconnected)
+        }
+    }
+
+    func cancelReplRuns(forOwner owner: UUID, clearState: Bool, reason: String) {
+        if clearState {
+            replStateStore.clearOwner(owner)
+        }
+        let runs = activeReplRuns.values.filter { $0.owner == owner && !$0.finalized }
+        for run in runs {
+            cancelReplRun(run, reason: .cancelled(reason))
+        }
+    }
+
+    func cancelAllReplRuns(clearAllState: Bool, reason: String) {
+        if clearAllState {
+            replStateStore.revokeAll()
+        }
+        let runs = Array(activeReplRuns.values)
+        for run in runs where !run.finalized {
+            cancelReplRun(run, reason: .cancelled(reason))
+        }
+    }
+
+    func runRepl(
+        _ arguments: [String: Any],
+        owner: UUID,
+        agentName: String?,
+        clientID: Int32,
+        reply: MCPReply?,
+        finishOnEOF: (() -> Void)?,
+        canContinue: @escaping () -> Bool,
+        completion: @escaping ([String: Any]) -> Void
+    ) {
+        guard effectiveAllowsRepl else {
+            completion(MCPError.content(MCPReplPolicy.disabledReason, code: .toolDisabled, setting: "allowsRepl"))
+            return
+        }
+        guard canContinue(), isReplSessionActive(owner: owner) else {
+            completion(MCPError.content("MCP session is no longer active.", code: .pageUnavailable))
+            return
+        }
+        guard let executable = Self.replHelperExecutableURL() else {
+            completion(MCPError.content("CraPluginHost helper binary is unavailable.", code: .pageUnavailable))
+            return
+        }
+        guard let code = arguments["code"] as? String else {
+            completion(MCPError.content("browser_repl needs code.", code: .invalidArgument))
+            return
+        }
+        let scriptArgs = arguments["args"] as? [String: Any] ?? [:]
+        let reset = arguments["reset"] as? Bool == true
+        let requestedTimeout: Int? = (arguments["timeoutMs"] as? NSNumber).flatMap { number in
+            guard CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite else { return nil }
+            return number.intValue
+        }
+        let timeoutMs = MCPReplLimits.clampedTimeoutMs(requestedTimeout)
+
+        let invocationID = UUID()
+        if let refusal = replAdmission.admitRun(invocationID: invocationID, owner: owner) {
+            completion(MCPError.content(refusal, code: .failed))
+            return
+        }
+        guard replStateStore.reserveSlot(for: owner) else {
+            replAdmission.markHelperReaped(invocationID: invocationID)
+            replAdmission.releaseOwnerLock(invocationID: invocationID, owner: owner)
+            completion(MCPError.content(
+                "Cra already holds browser_repl state for \(MCPReplLimits.maxStateOwners) active sessions. Close or wait for idle sessions to expire.",
+                code: .failed
+            ))
+            return
+        }
+
+        let epochs: (permission: UInt64, owner: UInt64)
+        if reset {
+            epochs = replStateStore.reset(owner: owner)
+        } else {
+            epochs = replStateStore.epoch(for: owner)
+        }
+        let initialState = replStateStore.stateObject(for: owner)
+        let helpCatalog = MCPReplToolCatalog.helpCatalog(disabledTools: effectiveDisabledTools)
+
+        let run = ActiveReplRun(
+            id: invocationID,
+            owner: owner,
+            agentName: agentName,
+            clientID: clientID,
+            timeoutMs: timeoutMs,
+            reply: reply,
+            finishOnEOF: finishOnEOF,
+            canContinue: canContinue,
+            completion: completion,
+            startPermissionEpoch: epochs.permission,
+            startOwnerEpoch: epochs.owner
+        )
+        activeReplRuns[invocationID] = run
+        syncHeaderNotices(for: run)
+
+        let config = MCPReplStartConfiguration(
+            executable: executable,
+            code: code,
+            args: scriptArgs,
+            state: initialState,
+            helpCatalog: helpCatalog,
+            timeoutMs: timeoutMs
+        )
+
+        let process = MCPReplProcess(
+            configuration: config,
+            isPeerAlive: { clientID < 0 || MCPConnection.peerCanReceive(clientID) },
+            onSubcall: { [weak self, weak run] request, respond in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self, let run else {
+                            respond(.failure(code: "failed", message: "browser_repl run is no longer active."))
+                            return
+                        }
+                        self.handleReplSubcall(run: run, request: request, respond: respond)
+                    }
+                }
+            },
+            onSleepAdmit: { [weak run] _ in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        run?.ledger.recordSleep()
+                    }
+                }
+                return nil
+            },
+            onTerminal: { [weak self, weak run] outcome in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self, let run else { return }
+                        self.finalizeReplRun(run, outcome: outcome)
+                    }
+                }
+            },
+            onReaped: { [weak self] in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        self.replAdmission.markHelperReaped(invocationID: invocationID)
+                        self.removeReplRunIfFinishedAndDrained(invocationID)
+                    }
+                }
+            }
+        )
+        run.process = process
+
+        reply?.setOnCancel { [weak self, weak run] in
+            let cancelAction: @MainActor () -> Void = {
+                guard let self, let run else { return }
+                self.cancelReplRun(run, reason: .cancelled("browser_repl was cancelled."))
+            }
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { cancelAction() }
+            } else {
+                DispatchQueue.main.async { MainActor.assumeIsolated { cancelAction() } }
+            }
+        }
+
+        do {
+            try process.start()
+        } catch {
+            reply?.setOnCancel(nil)
+            run.finalized = true
+            run.isCancelledOrTerminated = true
+            run.imageStore.clear()
+            replStateStore.releaseReservation(for: owner)
+            replAdmission.markHelperReaped(invocationID: invocationID)
+            replAdmission.releaseOwnerLock(invocationID: invocationID, owner: owner)
+            activeReplRuns.removeValue(forKey: invocationID)
+            completion(MCPError.content(error.localizedDescription, code: .failed))
+        }
+    }
+
+    // MARK: - Subcall Dispatch
+
+    private func isReplRunAlive(_ run: ActiveReplRun) -> Bool {
+        !run.finalized
+            && !run.isCancelledOrTerminated
+            && (run.process?.isRunning ?? false)
+            && (run.clientID < 0 || MCPConnection.peerCanReceive(run.clientID))
+            && run.canContinue()
+            && effectiveAllowsRepl
+            && replStateStore.epoch(for: run.owner) == (run.startPermissionEpoch, run.startOwnerEpoch)
+    }
+
+    private func handleReplSubcall(
+        run: ActiveReplRun,
+        request: MCPReplSubcallRequest,
+        respond: @escaping (MCPReplSubcallResponse) -> Void
+    ) {
+        guard isReplRunAlive(run) else {
+            respond(.failure(code: "failed", message: "browser_repl run is no longer active."))
+            return
+        }
+
+        // Record any pending Abort/Pause/Conflict notices into the append-only ledger BEFORE an inner call can mutate them.
+        syncHeaderNotices(for: run)
+
+        if let problem = MCPReplPolicy.problem(subcall: request.tool, arguments: request.arguments) {
+            respond(.failure(code: "invalid_argument", message: problem))
+            return
+        }
+        if effectiveDisabledTools.contains(request.tool) {
+            let setting = MCPSettings.setting(forDisabledTool: request.tool)
+            respond(.failure(code: "tool_disabled", message: replOffReason(for: request.tool), setting: setting))
+            return
+        }
+        if let problem = MCPProtocol.problem(name: request.tool, arguments: request.arguments) {
+            respond(.failure(code: "invalid_argument", message: problem))
+            return
+        }
+        let isHeaderSet = request.tool == "browser_headers" && (request.arguments["action"] as? String) == "set"
+        if isHeaderSet && run.headerOverridesAborted {
+            respond(.failure(
+                code: "failed",
+                message: "Header overrides were aborted by the user during this browser_repl run; inspect state before setting new rules."
+            ))
+            return
+        }
+        if let refusal = replAdmission.admitSubcall(invocationID: run.id) {
+            respond(.failure(code: "failed", message: refusal))
+            return
+        }
+
+        run.ledger.recordCallStart(id: request.id, tool: request.tool, arguments: request.arguments)
+
+        let innerCanContinue: () -> Bool = { [weak self, weak run] in
+            guard let self, let run else { return false }
+            if isHeaderSet && run.headerOverridesAborted { return false }
+            // As outside a script: input stops once its client has closed its side, which is how an agent that crashed
+            // looks (`Cra --mcp` waits on for the answer). Reads and sleeps still finish for a piped call.
+            if run.clientID >= 0, MCPProtocol.requiresOpenPeer(request.tool), !MCPConnection.peerIsOpen(run.clientID) { return false }
+            return self.isReplRunAlive(run)
+        }
+
+        runReplInnerTool(
+            request.tool,
+            arguments: request.arguments,
+            owner: run.owner,
+            agentName: run.agentName,
+            clientID: run.clientID,
+            canContinue: innerCanContinue
+        ) { [weak self, weak run] mcpResult in
+            guard let self else {
+                respond(.failure(code: "page_unavailable", message: "Cra MCP server is unavailable."))
+                return
+            }
+            guard let run else {
+                respond(.failure(code: "failed", message: "browser_repl run is no longer active."))
+                return
+            }
+            defer {
+                self.replAdmission.finishSubcall(invocationID: run.id)
+                self.removeReplRunIfFinishedAndDrained(run.id)
+            }
+
+            let structured = mcpResult["structuredContent"] as? [String: Any]
+
+            self.syncHeaderNotices(for: run)
+
+            if let blocker = structured?["blocker"] as? [String: Any],
+               let kind = blocker["kind"] as? String {
+                run.ledger.recordBlocker(tool: request.tool, kind: kind)
+            }
+
+            if !run.finalized {
+                run.ledger.recordCallResult(id: request.id, tool: request.tool, arguments: request.arguments,
+                                            result: mcpResult, runIsAlive: self.isReplRunAlive(run))
+            }
+
+            // Reject late subcalls after cancel/finalization so they cannot re-populate a cleared image store.
+            guard !run.finalized, !run.isCancelledOrTerminated else {
+                respond(.failure(code: "failed", message: "browser_repl run is no longer active."))
+                return
+            }
+
+            switch MCPReplImageStore.subcallOutcome(from: mcpResult, imageStore: &run.imageStore) {
+            case .success(let result):
+                respond(.success(result))
+            case .failure(let code, let message, let setting, let result):
+                respond(.failure(code: code, message: message, setting: setting, result: result))
+            }
+        }
+    }
+
+    // MARK: - Finalization & Cancellation
+
+    private func cancelReplRun(_ run: ActiveReplRun, reason: MCPReplTerminationReason) {
+        guard !run.finalized else { return }
+        run.isCancelledOrTerminated = true
+        run.imageStore.clear()
+        run.process?.cancel(reason: reason)
+    }
+
+    private func finalizeReplRun(_ run: ActiveReplRun, outcome: MCPReplRunOutcome) {
+        if case .completed = outcome.reason {
+            finalizeCompletedReplRun(run, outcome: outcome)
+            return
+        }
+
+        guard !run.finalized else { return }
+        run.finalized = true
+        run.isCancelledOrTerminated = true
+        run.imageStore.clear()
+        run.reply?.setOnCancel(nil)
+        replStateStore.releaseReservation(for: run.owner)
+
+        run.ledger.markInFlightUnknown(reason: Self.terminationTag(for: outcome.reason))
+        syncHeaderNotices(for: run)
+
+        let summary = run.ledger.safetySummary()
+        let canDeliverReply: Bool
+        switch outcome.reason {
+        case .peerDisconnected:
+            canDeliverReply = false
+        default:
+            canDeliverReply = (run.clientID < 0 || MCPConnection.peerCanReceive(run.clientID))
+                && run.canContinue() && run.reply?.isPending != false && run.reply?.isCancelled != true
+        }
+
+        if canDeliverReply {
+            let errorResult = buildFailureResult(outcome: outcome, summary: summary, run: run)
+            _ = BrowserHeadersService.shared.consumeAllPendingNotices(for: run.owner)
+            run.completion(errorResult)
+        } else {
+            if run.headerOverridesAborted && isLive(run.owner) {
+                BrowserHeadersService.shared.rearmPendingAbort(for: run.owner)
+            }
+            if let finishOnEOF = run.finishOnEOF {
+                finishOnEOF()
+            } else {
+                let errorResult = buildFailureResult(outcome: outcome, summary: summary, run: run)
+                run.completion(errorResult)
+            }
+        }
+
+        replAdmission.releaseOwnerLock(invocationID: run.id, owner: run.owner)
+        removeReplRunIfFinishedAndDrained(run.id)
+    }
+
+    private func finalizeCompletedReplRun(_ run: ActiveReplRun, outcome: MCPReplRunOutcome) {
+        guard !run.finalized, !run.isCancelledOrTerminated else { return }
+
+        // Verify epochs and session/reply liveness BEFORE trying to commit.
+        let currentEpochs = replStateStore.epoch(for: run.owner)
+        guard effectiveAllowsRepl,
+              currentEpochs.permission == run.startPermissionEpoch,
+              currentEpochs.owner == run.startOwnerEpoch,
+              run.canContinue(),
+              run.reply?.isPending != false,
+              run.reply?.isCancelled != true else {
+            cancelReplRun(run, reason: .cancelled("Permissions or session state changed before browser_repl could commit."))
+            return
+        }
+
+        // Single synchronous @MainActor assembly -> envelope check -> socket check -> atomic tryBeginCommit() -> state commit -> completion.
+        syncHeaderNotices(for: run)
+
+        let summary = run.ledger.safetySummary()
+        let (validatedResult, overflowed) = buildSuccessResult(outcome: outcome, summary: summary, run: run)
+
+        if run.clientID >= 0 && !MCPConnection.peerCanReceive(run.clientID) {
+            cancelReplRun(run, reason: .peerDisconnected)
+            return
+        }
+
+        guard let process = run.process, process.tryBeginCommit() else {
+            // A concurrent watchdog timeout or cancel won on `stateLock`; its `onTerminal` handles delivery.
+            run.imageStore.clear()
+            return
+        }
+
+        run.finalized = true
+        run.imageStore.clear()
+        run.reply?.setOnCancel(nil)
+
+        var replyResult = validatedResult
+        if !overflowed, let stateData = outcome.stateData {
+            let committed = replStateStore.commit(
+                owner: run.owner,
+                stateData: stateData,
+                expectedPermissionEpoch: run.startPermissionEpoch,
+                expectedOwnerEpoch: run.startOwnerEpoch
+            )
+            if !committed {
+                replStateStore.releaseReservation(for: run.owner)
+                replyResult = MCPReplLedger.buildFailureResult(
+                    mcpCode: .failed,
+                    replErrorCode: "state_commit_failed",
+                    message: "browser_repl could not persist session state because state limits or session permissions changed.",
+                    logs: outcome.logs.map { $0.toDictionary() },
+                    logsTruncated: outcome.logsTruncated,
+                    summary: summary,
+                    ledgerNotices: run.ledger.notices
+                )
+            }
+        } else {
+            replStateStore.releaseReservation(for: run.owner)
+        }
+        _ = BrowserHeadersService.shared.consumeAllPendingNotices(for: run.owner)
+        run.completion(replyResult)
+        process.finishCommit()
+
+        replAdmission.releaseOwnerLock(invocationID: run.id, owner: run.owner)
+        removeReplRunIfFinishedAndDrained(run.id)
+    }
+
+    // MARK: - Helpers
+
+    private func removeReplRunIfFinishedAndDrained(_ invocationID: UUID) {
+        guard let run = activeReplRuns[invocationID],
+              run.finalized,
+              replAdmission.isDrained(invocationID: invocationID) else { return }
+        activeReplRuns.removeValue(forKey: invocationID)
+    }
+
+    private func syncHeaderNotices(for run: ActiveReplRun) {
+        let snapshot = BrowserHeadersService.shared.peekPendingNotices(for: run.owner)
+        if snapshot.aborted {
+            run.headerOverridesAborted = true
+            run.ledger.markHeaderOverridesAborted()
+        }
+        for notice in snapshot.notices where run.seenHeaderWarnings.insert(notice).inserted {
+            run.ledger.recordHeaderWarning(notice)
+            run.ledger.recordNotice(notice)
+        }
+    }
+
+    private func buildSuccessResult(
+        outcome: MCPReplRunOutcome,
+        summary: MCPReplSafetySummary,
+        run: ActiveReplRun
+    ) -> (result: [String: Any], overflowed: Bool) {
+        MCPReplLedger.buildSuccessResult(
+            hasValue: outcome.hasValue,
+            value: outcome.value,
+            logs: outcome.logs.map { $0.toDictionary() },
+            logsTruncated: outcome.logsTruncated,
+            summary: summary,
+            ledgerNotices: run.ledger.notices,
+            imageStore: run.imageStore
+        )
+    }
+
+    private func buildFailureResult(
+        outcome: MCPReplRunOutcome,
+        summary: MCPReplSafetySummary,
+        run: ActiveReplRun
+    ) -> [String: Any] {
+        let mcpCode: MCPError.Code
+        let replErrorCode: String
+        let message: String
+        switch outcome.reason {
+        case .completed:
+            mcpCode = .failed
+            replErrorCode = "failed"
+            message = "browser_repl failed."
+        case .scriptError(let code, let msg):
+            mcpCode = .failed
+            replErrorCode = code
+            message = msg
+        case .timedOut:
+            mcpCode = .timedOut
+            replErrorCode = "timed_out"
+            message = "browser_repl timed out after \(run.timeoutMs) ms. Earlier tool calls may have changed page state; inspect before retrying."
+        case .memoryLimitExceeded(let bytes):
+            mcpCode = .failed
+            replErrorCode = "memory_limit_exceeded"
+            message = "browser_repl exceeded the memory limit (\(bytes / (1024 * 1024)) MiB)."
+        case .peerDisconnected:
+            mcpCode = .failed
+            replErrorCode = "peer_disconnected"
+            message = "Client disconnected while browser_repl was running."
+        case .cancelled(let msg):
+            mcpCode = .failed
+            replErrorCode = "cancelled"
+            message = msg
+        case .protocolError(let msg):
+            mcpCode = .failed
+            replErrorCode = "protocol_error"
+            message = msg
+        case .helperExited(let status):
+            mcpCode = .failed
+            replErrorCode = "helper_exited"
+            message = "browser_repl helper exited unexpectedly (status \(status))."
+        }
+
+        return MCPReplLedger.buildFailureResult(
+            mcpCode: mcpCode,
+            replErrorCode: replErrorCode,
+            message: message,
+            logs: outcome.logs.map { $0.toDictionary() },
+            logsTruncated: outcome.logsTruncated,
+            summary: summary,
+            ledgerNotices: run.ledger.notices
+        )
+    }
+
+    private static func terminationTag(for reason: MCPReplTerminationReason) -> String {
+        switch reason {
+        case .completed: return "completed"
+        case .scriptError(let code, _): return code
+        case .timedOut: return "timed_out"
+        case .memoryLimitExceeded: return "memory_limit"
+        case .peerDisconnected: return "disconnected"
+        case .cancelled: return "cancelled"
+        case .protocolError: return "protocol_error"
+        case .helperExited: return "helper_exited"
+        }
+    }
+
+    private static func replHelperExecutableURL() -> URL? {
+        guard let dir = Bundle.main.executableURL?.deletingLastPathComponent() else { return nil }
+        let url = dir.appendingPathComponent("CraPluginHost")
+        return FileManager.default.isExecutableFile(atPath: url.path) ? url : nil
+    }
+}

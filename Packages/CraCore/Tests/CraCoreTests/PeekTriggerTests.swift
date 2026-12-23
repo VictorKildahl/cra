@@ -15,7 +15,7 @@ struct PeekTriggerTests {
         return PeekTrigger.opens(url, from: page, shiftClick: shift, newTab: newTab, fromPinned: pinned, settings: s)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/12"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/12"))
     func pinnedTabPeeksAtOtherHosts() {
         #expect(Self.opens(Self.other))
         #expect(Self.opens(Self.other, newTab: true))
@@ -26,14 +26,14 @@ struct PeekTriggerTests {
         #expect(Self.opens(Self.same, newTab: true))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/12"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/12"))
     func todayTabsLoadUnlessEveryTabIsOn() {
         #expect(!Self.opens(Self.other, pinned: false))
         #expect(!Self.opens(Self.same, newTab: true, pinned: false))
         #expect(Self.opens(Self.other, pinned: false) { $0.peekInEveryTab = true })
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/12"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/12"))
     func shiftClickPeeksFromAnyTab() {
         #expect(Self.opens(Self.same, shift: true, pinned: false))
         #expect(!Self.opens(Self.same, shift: true) { $0.peekOnShiftClick = false })
@@ -50,7 +50,7 @@ struct PeekTriggerTests {
     /// still loads there, and every click in the top frame still asks. The delegate's
     /// `browser(_:opensPeekForURL:shiftClick:newTab:)` then decides, as for the top frame. A frame's ⇧-click on a data:,
     /// blob: or about: link still loads in the frame: asked, a Peek or a Little Window loaded it in the whole window.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func aShiftClickInAFrameOnWebKitAsksForAPeekAsInTheTopFrame() {
         #expect(PeekTrigger.webKitAsks(Self.other, mainFrame: false, shiftClick: true), "a ⇧-click in a frame loaded there, with no Peek")
         #expect(!PeekTrigger.webKitAsks(Self.other, mainFrame: false, shiftClick: false))
@@ -65,7 +65,7 @@ struct PeekTriggerTests {
     /// A ⇧-click on Safari's engine that no Peek takes (Shift-click Peek off) opens a tab in front from the top frame, as
     /// Chrome's new window, and loads in the frame from a frame below it, as before #1771; any other click loads where it
     /// is (peek-shift-click-frame-webkit-off).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func aShiftClickNoPeekTakesOpensATabInFrontOnlyFromTheTopFrame() {
         for (mainFrame, shiftClick, tab) in [(true, true, true), (false, true, false), (true, false, false), (false, false, false)] {
             #expect(PeekTrigger.webKitOpensTabInFront(mainFrame: mainFrame, shiftClick: shiftClick) == tab,
@@ -76,7 +76,7 @@ struct PeekTriggerTests {
     /// A pinned tab's or favorite's pop-up, a sign-in window window.open made with features (Colab's Mount Drive asks
     /// Google so, GitHub #1371), peeks as the tab's new-tab links do. Not one behind the page (a middle click) or one
     /// the blocked pop-ups button opens (Open All goes to tabs, #357), and not an about:blank a script fills in later.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1371"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1371"))
     func aPinnedTabsPopUpPeeks() {
         func peeks(_ url: String = Self.other, background: Bool = false, reopened: Bool = false, pinned: Bool = true,
                    _ change: (inout AppSettings) -> Void = { _ in }) -> Bool {
@@ -97,7 +97,7 @@ struct PeekTriggerTests {
     }
 
     /// Inside the Peek (GitHub #202).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/202")) func aNewTabLinkInsideThePeekLeavesIt() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/202")) func aNewTabLinkInsideThePeekLeavesIt() {
         #expect(PeekTrigger.leavesPeek(Self.other, shiftClick: false, newTab: true))
         #expect(PeekTrigger.leavesPeek(Self.same, shiftClick: false, newTab: true))
         #expect(PeekTrigger.leavesPeek("HTTPS://example.org/", shiftClick: false, newTab: true))
@@ -114,7 +114,7 @@ struct PeekTriggerTests {
 
     /// A pinned Reddit tab's comment picture (target=_blank to preview.redd.it) peeked the comment again: the Peek
     /// loaded the picture's address afresh, with no referrer, and Reddit sends such a request to the comment.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1545"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1545"))
     func aNewTabLinksPeekHostsTheEnginesPage() {
         #expect(PeekPage.engineMakes(newTab: true, shiftClick: false, webKit: false))
         // The Peek it fills is the one the link always took: popUpPeeks decides as opens does for a new-tab link.
@@ -130,9 +130,19 @@ struct PeekTriggerTests {
         #expect(!PeekPage.engineMakes(newTab: true, shiftClick: false, webKit: true))
     }
 
+    /// A pinned tab's sign-in link opened in a Peek without what the site had kept for the tab, so the sign-in came back
+    /// to the site signed out.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2322"))
+    func aPeekInTheTabsPlaceStartsWithItsSession() {
+        #expect(PeekPage.startsWithTheTabsSession(newTab: false, shiftClick: false, webKit: false), "the link would have loaded in the tab")
+        #expect(!PeekPage.startsWithTheTabsSession(newTab: true, shiftClick: false, webKit: false), "target=_blank: a page of its own")
+        #expect(!PeekPage.startsWithTheTabsSession(newTab: false, shiftClick: true, webKit: false), "Shift-click: a page of its own")
+        #expect(!PeekPage.startsWithTheTabsSession(newTab: false, shiftClick: false, webKit: true), "WebKit's pages can't share theirs")
+    }
+
     /// A ⇧⌘-clicked link on a pinned tab or a favorite opens in a Today tab in front, as in Arc 1.178, to the same host or
     /// another; a Chromium page's link with target=_blank peeked, as its pop-up does (popUpPeeks, #1771).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func aShiftCommandClickAsksForATabNotAPeek() {
         let shift = KeyChord.Modifiers.shift.rawValue, command = KeyChord.Modifiers.command.rawValue
         let option = KeyChord.Modifiers.option.rawValue, capsLock: UInt = 1 << 16

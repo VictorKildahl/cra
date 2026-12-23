@@ -16,6 +16,8 @@ struct ImportedItem {
     var faviconPath: String?
     /// A live folder's source and filter (Arc's GitHub live folder, #215): it keeps refreshing.
     var liveFolder: LiveFolderData?
+    /// An imported folder's custom icon (Arc: `data.list.customInfo.iconType`).
+    var folderIconPick: FolderIconPick? = nil
     /// The live item a tab in a live folder stands for (Arc: `liveItemID.url`).
     var liveItemURL: String?
     /// The source's list a favorite came from, when it isn't its space's (Arc: the Top Apps
@@ -309,9 +311,11 @@ enum ArcImporter {
                                     faviconPath: faviconFile(forItemID: id), liveItemURL: tagged(tab["liveItemID"], "url"))
             }
             if let list = dataDict["list"] as? [String: Any] {
+                let iconType = (list["customInfo"] as? [String: Any])?["iconType"] as? [String: Any]
+                let folderIcon = FolderIconPick.fromArcIconType(iconType, symbolExists: { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil })
                 return ImportedItem(customTitle: custom, pageTitle: custom ?? "Folder", url: nil, isFolder: true,
                                     children: childIDs.compactMap(convert), createdAt: created,
-                                    liveFolder: liveFolder(list["automaticLiveFolderData"]))
+                                    liveFolder: liveFolder(list["automaticLiveFolderData"]), folderIconPick: folderIcon)
             }
             if dataDict["splitView"] != nil || dataDict["tabGroup"] != nil {
                 // A split view comes over as a split of its panes (#979); with one pane left it is that
@@ -737,6 +741,9 @@ extension SidebarStore {
                         folder = createFolder(named: name, in: parent, open: false)
                         result.folders += 1
                     }
+                    if let pick = it.folderIconPick, self.items[folder.id]?.folderIconPick == nil {
+                        self.items[folder.id]?.folderIconPick = pick
+                    }
                     insert(it.children, into: folder.id, skip: existingURLs(under: folder.id), pinned: pinned)
                 } else if let url = it.url, !skip.contains(url) {
                     skip.insert(url)
@@ -917,6 +924,8 @@ extension SidebarStore {
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
+                // Merged into Cra's own history, so that is read first.
+                self.waitForSecondaryLoad()
                 var changed = 0, visited = 0
                 for (source, rows) in rows {
                     let entries = ImportedTypedHistory.merging(rows.typed, into: self.history, profile: source.profile)

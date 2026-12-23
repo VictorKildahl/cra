@@ -16,7 +16,7 @@
     if (!host || (table.p || []).includes(host)) return;
 
     // What the page can't change under us: taken before its first line runs.
-    const { Object: O, Reflect: R, JSON: J, Proxy: P, RegExp: RE, Array: A, String: S } = win;
+    const { Object: O, Reflect: R, JSON: J, Proxy: P, RegExp: RE, Array: A, String: S, DOMParser: DP, XMLSerializer: XS } = win;
     const jsonParse = J.parse.bind(J);
     const jsonStringify = J.stringify.bind(J);
     const defineProperty = O.defineProperty;
@@ -555,6 +555,29 @@
         try { obj = jsonParse(text); } catch (_) { return null; }
         return fn(obj) ? jsonStringify(obj) : null;
     };
+    // xml-prune's edit: the nodes `selector` names (CSS, or `xpath(…)`, whose attribute nodes go from their element) leave
+    // an XML body, only when `check` (CSS) matches in it. Text that isn't XML, or doesn't parse, stays as it was.
+    const xmlText = (selector, check) => text => {
+        if (typeof DP !== 'function' || typeof XS !== 'function' || !/^\s*</.test(text)) return null;
+        let doc;
+        try { doc = new DP().parseFromString(text, 'text/xml'); } catch (_) { return null; }
+        if (!doc || doc.getElementsByTagName('parsererror').length) return null;
+        try {
+            if (check && !doc.querySelector(check)) return null;
+            const xpath = /^xpath\((.+)\)$/s.exec(selector);
+            let nodes;
+            if (xpath) {
+                const found = doc.evaluate(xpath[1], doc, null, 6 /* UNORDERED_NODE_SNAPSHOT_TYPE */, null);
+                nodes = A.from({ length: found.snapshotLength }, (_, i) => found.snapshotItem(i));
+            } else nodes = A.from(doc.querySelectorAll(selector));
+            if (!nodes.length) return null;
+            for (const n of nodes) {
+                if (n.nodeType === 1) n.remove();
+                else if (n.nodeType === 2 && n.ownerElement) n.ownerElement.removeAttribute(n.nodeName);
+            }
+            return new XS().serializeToString(doc);
+        } catch (_) { return null; }
+    };
     const replaceText = (pat, replacement) => {
         const re = pattern(pat);
         return text => { const next = S(text).replace(re, replacement || ''); return next === text ? null : next; };
@@ -696,6 +719,16 @@
             const match = requestMatcher(extras(rest).propsToMatch);
             wrapXHR();
             xhrEdits.push({ match, text: jsonText(obj => prune(obj, prunePaths, needlePaths)) });
+        },
+        // Fetch and text XHR only: XHR with responseType 'document' would need responseXML edited too; add it when a list needs it.
+        'xml-prune': (selector, check, urlPattern) => {
+            if (!selector) return;
+            const url = pattern(urlPattern);
+            const edit = { match: props => url.test(props.url), text: xmlText(S(selector), S(check || '')) };
+            wrapFetch();
+            wrapXHR();
+            fetchEdits.push(edit);
+            xhrEdits.push(edit);
         },
         'json-edit-fetch-response': (query, ...rest) => {
             wrapFetch();

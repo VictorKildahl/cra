@@ -1,0 +1,39 @@
+# promise: #2514
+# GitHub #2514 (gniting): a translation of more than a line sat far down in its popover, under a blank area, with the
+# rest of the text and the Copy button below the popover's edge, where nothing could scroll to them.
+# CRA_TEST_FAKE_TRANSLATE=1 stands in for Apple's models (capitals).
+env CRA_TEST_FAKE_TRANSLATE=1
+arg -AppleLanguages
+arg (en)
+# A scroll bar that is always there, as with a mouse: it takes its width from the text, and covers none of it.
+arg -AppleShowScrollBars
+arg Always
+cra://open?url=${PAGE}/../translate-selection-long.html
+expect-log loaded 127.0.0.1
+wait 1
+
+# 1. A few lines: the popover is as tall as they are, the text starts at its top and Copy is inside.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"getSelection().selectAllChildren(document.getElementById('some'))"}
+cra://debug?nextPageMenuCommand=CRA_TRANSLATE_SELECTION
+expect-log Cra next page menu command CRA_TRANSLATE_SELECTION: set
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":100,"y":55,"button":"right","buttons":2,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":100,"y":55,"button":"right","buttons":0,"clickCount":1}
+until-log cra://debug?selectionTranslate=some selection translate some: open .* translated:LE PETIT CHAT
+wait 1
+cra://debug?selectionTranslate=layout
+expect-log selection translate layout: text \d\d under the top, Copy \d\d over the bottom, showing 0-(\d+) of \1, (\d+) of \2 wide$
+cra://debug?selectionTranslate=close
+expect-log selection translate: closed
+
+# 2. More than the popover's tallest: the same, and the wheel over the text reaches its end.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"getSelection().selectAllChildren(document.getElementById('much'))"}
+cra://debug?nextPageMenuCommand=CRA_TRANSLATE_SELECTION
+expect-log Cra next page menu command CRA_TRANSLATE_SELECTION: set
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":100,"y":125,"button":"right","buttons":2,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":100,"y":125,"button":"right","buttons":0,"clickCount":1}
+until-log cra://debug?selectionTranslate=much selection translate much: open .* translated:LE PETIT CHAT
+wait 1
+cra://debug?selectionTranslate=layout
+expect-log selection translate layout: text \d\d under the top, Copy \d\d over the bottom, showing 0-200 of \d{3,}, (\d+) of \1 wide$
+cra://debug?selectionTranslate=scroll
+until-log cra://debug?selectionTranslate=layout selection translate layout: text \d\d under the top, Copy \d\d over the bottom, showing [1-9]\d+-(\d+) of \1, (\d+) of \2 wide$

@@ -1,0 +1,19 @@
+# promise: #2402
+# An imported extension whose Web Store install once failed stayed the imported copy for good, also when it was only
+# the network that was down: the engine gives one answer for both. That copy is loaded from its folder, and loses its
+# registered scripts at every launch (Tampermonkey's were all off). A new version of Cra asks the store once more.
+# The list here is an older Cra's, without a version; the same Cra's relaunch asks nothing (#491).
+budget rss=700
+seed web-store-refused.json {"Default":["caklagheakgjegjifmfmjligclngmikg"]}
+extension ${FIXTURES}/WebStoreCopy/${WEB_STORE_COPY_ID}
+arg --apps-gallery-download-url=${ORIGIN}/missing/%s.crx
+cra://open?url=${PAGE}?n=store
+expect-log extension ${WEB_STORE_COPY_ID}: installing from the Web Store in Default
+expect-log GET /missing/
+expect-log Web Store install in Default failed
+wait 1
+relaunch
+cra://open?url=${PAGE}?n=relaunched
+expect-log GET /page.html\?n=relaunched
+wait 3
+expect-log extension ${WEB_STORE_COPY_ID}: the Web Store refused it in Default before; it stays the imported copy there

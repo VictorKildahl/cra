@@ -3,7 +3,7 @@ import Testing
 
 struct ExtensionCommandTests {
     /// ⌘T lists the page profile's extensions as Arc's "Extension: <name>", and Return runs that extension (#1580).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1580")) func rowsForTurnedOnExtensions() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1580")) func rowsForTurnedOnExtensions() {
         let items = [ExtensionCommand.Item(extensionID: "eimadpbcbfnmbkopoojfekhnkhdbieeh", name: "Dark Reader", enabled: true),
                      .init(extensionID: "off", name: "Turned Off", enabled: false),
                      .init(extensionID: "eimadpbcbfnmbkopoojfekhnkhdbieeh", name: "Dark Reader", enabled: true),
@@ -13,7 +13,7 @@ struct ExtensionCommandTests {
         #expect(ExtensionCommand.triggers(name: "Dark Reader") == ["dark reader"])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1580")) func commandIDRoundTrips() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1580")) func commandIDRoundTrips() {
         let id = ExtensionCommand.commandID("abc")
         #expect(ExtensionCommand.extensionID(commandID: id) == "abc")
         #expect(ExtensionCommand.extensionID(commandID: "newTab") == nil)
@@ -23,7 +23,7 @@ struct ExtensionCommandTests {
     /// "dark" names Dark Reader as "Dark Websites" names its command: the start of its name, 80, not 68 for a later word
     /// of "Extension: Dark Reader", which left it under the commands named Dark… and the search suggestions, out of the
     /// rows the bar shows; only "dark r" brought it up (#1580, mareszhar).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1580")) func theStartOfItsNameNamesTheRowAsACommandsDoes() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1580")) func theStartOfItsNameNamesTheRowAsACommandsDoes() {
         #expect(ExtensionCommand.score(query: "dark", name: "Dark Reader") == 80)
         #expect(ExtensionCommand.score(query: "dark r", name: "Dark Reader") == 80)
         #expect(ExtensionCommand.score(query: "ext", name: "Dark Reader") == 80, "the start of the title, as before")

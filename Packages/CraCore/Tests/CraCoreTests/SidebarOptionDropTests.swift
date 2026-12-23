@@ -3,7 +3,7 @@ import Testing
 
 /// A tab dragged with ⌥ held is copied where it's let go, as in Arc 1.175 (#1067).
 struct SidebarOptionDropTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1067"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1067"))
     func anOptionDraggedTabIsCopiedIntoASlotOrAFolder() {
         // ⌥ held: macOS leaves the drag copy and takes move away.
         #expect(SidebarOptionDrop.copies(allowsCopy: true, allowsMove: false, draggedIsTab: true, picked: 1, place: .slot))
@@ -14,7 +14,7 @@ struct SidebarOptionDropTests {
         #expect(!SidebarOptionDrop.copies(allowsCopy: false, allowsMove: false, draggedIsTab: true, picked: 1, place: .slot))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1067"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1067"))
     func foldersSplitsPicksAndCombiningMoveAsBefore() {
         #expect(!SidebarOptionDrop.copies(allowsCopy: true, allowsMove: false, draggedIsTab: false, picked: 1, place: .slot))
         #expect(!SidebarOptionDrop.copies(allowsCopy: true, allowsMove: false, draggedIsTab: true, picked: 3, place: .slot))

@@ -96,6 +96,12 @@ public enum PeekLayout {
         .init(alpha: veiled ? pageAlpha : 1, inset: veiled && !edgeToEdge ? pageInset : 0)
     }
 
+    /// Reduce Motion on: the card fades in and out where it is, neither out of its link nor back into it, the page behind
+    /// changes its size at once as it fades, and Expand doesn't bounce. Arc's motion otherwise.
+    public static func stillMoment(card: CGRect, column: CGRect? = nil, shown: Double) -> Moment {
+        Moment(frame: card, sourceOpacity: 1 - shown, buttonsOpacity: shown, column: column)
+    }
+
     /// The spring the page behind moves on: drawing back (`veiled`), or coming back whole.
     public static func backdropSpring(veiled: Bool) -> PeekControlLook.Spring { veiled ? backdropSpring : backdropReturnSpring }
 
@@ -110,16 +116,16 @@ public enum PeekLayout {
     public static func backdropTransform(scale: CGFloat, around center: CGPoint, anchor: CGPoint) -> CGAffineTransform {
         backdropTransform(scale: CGSize(width: scale, height: scale), around: center, anchor: anchor)
     }
-    /// Arc's open, frame by frame at 60 fps, from the start of the link picture's fade: the picture
-    /// fades out on an ease-out over 0.075 s (0.40, 0.21, 0.065 a frame apart). The frame's centre
-    /// and width go from the link's to the card's on an ease-out cubic over 0.205 s from 0.016 s;
-    /// its height lags, on an ease-out cubic over 0.21 s from 0.028 s. The page fades to
-    /// `pageAlpha` on `backdropSpring`. The buttons fade in once the picture is gone.
+    /// Arc's open: the picture of the link fades out on an ease-out over 0.075 s (0.40, 0.21, 0.065 a frame apart, at
+    /// 60 fps). The card goes from the link to its place on Arc's own spring (its binary, #1757), so every Peek ends with
+    /// the same small bounce: 0.44 % of the way past its place at 0.24 s, then back (#2363, and giladgd's recording: 658
+    /// for a 656 pt card). The frame's centre and width lead, its height is `openHeightLag` behind (Arc: 47.9 % when
+    /// the width is at 60.3 %). At `openMotionDuration` less than half a point a side is left of the bounce, and it
+    /// is in its place. The page fades to `pageAlpha` on `backdropSpring`. The buttons fade in once the picture is gone.
     public static let openFadeDuration: Double = 0.075
-    public static let openScaleDelay: Double = 0.016
-    public static let openScaleDuration: Double = 0.205
-    public static let openHeightDelay: Double = 0.028
-    public static let openHeightDuration: Double = 0.21
+    public static let openSpring = backdropReturnSpring
+    public static let openHeightLag: Double = 0.014
+    public static let openMotionDuration: Double = 0.37
     public static let openButtonsDelay: Double = 0.075
     public static let openButtonsDuration: Double = 0.06
     /// Arc's close: the frame goes back to the link in 0.16 s (near linear, width and height
@@ -150,8 +156,9 @@ public enum PeekLayout {
     }
     /// How long the whole open runs.
     public static var openDuration: Double {
-        max(openScaleDelay + openScaleDuration, openHeightDelay + openHeightDuration, openButtonsDelay + openButtonsDuration)
+        max(openMotionDuration, openButtonsDelay + openButtonsDuration)
     }
+    public static func openDuration(reduceMotion: Bool) -> Double { reduceMotion ? Design.Motion.fade : openDuration }
 
     /// A CSS-style cubic Bézier timing curve from (0, 0) to (1, 1).
     public struct Curve: Sendable, Equatable {
@@ -205,9 +212,11 @@ public enum PeekLayout {
     }
 
     /// The open, `t` seconds in, growing from `source` (the link) to `card`.
-    public static func opening(from source: CGRect, to card: CGRect, at t: Double) -> Moment {
-        let p = progress(t, delay: openScaleDelay, duration: openScaleDuration, .easeOutCubic)
-        let q = progress(t, delay: openHeightDelay, duration: openHeightDuration, .easeOutCubic)
+    public static func opening(from source: CGRect, to card: CGRect, at t: Double, reduceMotion: Bool = false) -> Moment {
+        if reduceMotion { return stillMoment(card: card, shown: progress(t, delay: 0, duration: Design.Motion.fade, .easeOut)) }
+        let landed = t >= openMotionDuration
+        let p = landed ? 1 : openSpring.progress(at: t)
+        let q = landed ? 1 : openSpring.progress(at: t - openHeightLag)
         return Moment(frame: frame(from: source, to: card, p: p, q: q),
                       sourceOpacity: 1 - progress(t, delay: 0, duration: openFadeDuration, .easeOut),
                       buttonsOpacity: progress(t, delay: openButtonsDelay, duration: openButtonsDuration, .easeOut))
@@ -328,7 +337,10 @@ public enum PeekLayout {
     /// The page script that finds the link a Peek opens from: the link under `pointer` (fractions
     /// of the view, y down; nil without one), else the focused one (Return on a link). Both are
     /// looked for inside open shadow roots, where sites built from web components keep their links
-    /// (Reddit's posts, GitHub #359). Its answer is the link's rect in fractions of the visual
+    /// (Reddit's posts, GitHub #359), and inside same-origin frames, where the top page sees only
+    /// the frame (#1771); a frame of another origin can't be read, a frame that a CSS transform scales or turns
+    /// can't be placed (`start`), and a click in either grows from the click (`origin`). Its answer is the
+    /// link's rect in fractions of the visual
     /// viewport, or null. It keeps the link for `sourceAgainScript`. Runs in Cra's isolated world,
     /// where the page can't replace the DOM's functions.
     public static func sourceScript(pointer: CGPoint?) -> String {
@@ -336,11 +348,10 @@ public enum PeekLayout {
         return """
         (() => {
           const vv = visualViewport;
-          const up = e => e.parentElement || (e.parentNode && e.parentNode.host) || null;
-          const link = e => { for (; e; e = up(e)) if (e.matches && e.matches('a[href], area[href]')) return e; return null; };
-          const deep = find => { let e = find(document); while (e && e.shadowRoot) { const i = find(e.shadowRoot); if (!i || i === e) break; e = i; } return e; };
+          \(frameStartJS)
+          \(deepJS)
           const px = \(x) * vv.width + vv.offsetLeft, py = \(y) * vv.height + vv.offsetTop;
-          let a = isFinite(px) ? link(deep(r => r.elementFromPoint(px, py))) : null;
+          let a = isFinite(px) ? link(deep((r, x, y) => r.elementFromPoint(px - x, py - y))) : null;
           if (!a) a = link(deep(r => r.activeElement));
           window.__craPeekSource = a || null;
           window.__craPeekHref = a ? a.href : null;
@@ -352,30 +363,32 @@ public enum PeekLayout {
     /// The same link's rect again as the Peek closes (it may have moved), or null when it's gone. A page that
     /// re-renders while the Peek is open (X's timeline, #682) swaps the link's element for a new one; then a link
     /// to the same address at the place the Peek grew from (`near`, fractions of the view, y down) stands in for
-    /// it, else the nearest link to that address on the page.
+    /// it, else the nearest link to that address on the page. Both are looked for in the frames `sourceScript`
+    /// looks in, too (#1771).
     public static func sourceAgainScript(near: CGRect?) -> String {
         let x = near.map { "\(Double($0.midX))" } ?? "NaN", y = near.map { "\(Double($0.midY))" } ?? "NaN"
         return """
         (() => {
           const vv = visualViewport;
+          \(frameStartJS)
           let a = window.__craPeekSource;
           if (!(a && a.isConnected)) {
             a = null;
             const href = window.__craPeekHref;
             if (href) {
-              const up = e => e.parentElement || (e.parentNode && e.parentNode.host) || null;
-              const link = e => { for (; e; e = up(e)) if (e.matches && e.matches('a[href], area[href]')) return e; return null; };
-              const deep = find => { let e = find(document); while (e && e.shadowRoot) { const i = find(e.shadowRoot); if (!i || i === e) break; e = i; } return e; };
+              \(deepJS)
               const px = \(x) * vv.width + vv.offsetLeft, py = \(y) * vv.height + vv.offsetTop;
-              const here = isFinite(px) ? link(deep(r => r.elementFromPoint(px, py))) : null;
+              const here = isFinite(px) ? link(deep((r, x, y) => r.elementFromPoint(px - x, py - y))) : null;
               if (here && here.href === href) a = here;
               else {
                 let best = Infinity;
-                for (const c of document.querySelectorAll('a[href], area[href]')) {
+                const pages = (doc, x, y) => [[doc, x, y], ...[...doc.querySelectorAll('iframe, frame')].flatMap(f => {
+                  const s = f.contentDocument && start(f); return s ? pages(f.contentDocument, x + s[0], y + s[1]) : []; })];
+                for (const [doc, x, y] of pages(document, 0, 0)) for (const c of doc.querySelectorAll('a[href], area[href]')) {
                   if (c.href !== href) continue;
                   const r = c.getBoundingClientRect();
                   if (!r.width || !r.height) continue;
-                  const d = isFinite(px) ? Math.hypot(r.left + r.width / 2 - px, r.top + r.height / 2 - py) : 0;
+                  const d = isFinite(px) ? Math.hypot(x + r.left + r.width / 2 - px, y + r.top + r.height / 2 - py) : 0;
                   if (d < best) { best = d; a = c; }
                 }
               }
@@ -408,7 +421,8 @@ public enum PeekLayout {
     /// How long a close runs. Arc's own close (above) takes 0.16 s into the link or out to the area; a close that carries
     /// on from a swipe eases from where the fingers left the card (`closingToOrigin`, #944). Every close into a link took
     /// that slower path for a while, 0.27 s with a slow start, and a Peek closed visibly later than Arc's (#1757).
-    public static func closeDuration(to target: CloseTarget, swiped: Bool) -> Double {
+    public static func closeDuration(to target: CloseTarget, swiped: Bool, reduceMotion: Bool = false) -> Double {
+        if reduceMotion { return Design.Motion.fade }
         switch target {
         case .link where swiped: return originCloseDuration
         case .link: return closeDuration(scale: closeScaleDuration)
@@ -417,7 +431,12 @@ public enum PeekLayout {
     }
 
     /// The close, `t` seconds in, from `start` (the card, or where a swipe left it) to `target`.
-    public static func closing(from start: Moment, to target: CloseTarget, swiped: Bool, at t: Double) -> Moment {
+    public static func closing(from start: Moment, to target: CloseTarget, swiped: Bool, at t: Double, reduceMotion: Bool = false) -> Moment {
+        if reduceMotion {
+            var moment = stillMoment(card: start.frame, column: start.column, shown: 1 - progress(t, delay: 0, duration: Design.Motion.fade, .easeOut))
+            moment.buttonsOpacity *= start.buttonsOpacity
+            return moment
+        }
         var moment: Moment
         switch target {
         case .link(let rect) where swiped: return closingToOrigin(from: start, to: rect, at: t)
@@ -439,9 +458,34 @@ public enum PeekLayout {
         }
     }
 
+    /// `link(e)`: the link at `e` or around it, across open shadow roots; `deep(find)`: what `find(root, x, y)` gives
+    /// in the top page, then inside each open shadow root and each frame `start` can place that it meets, with x, y where
+    /// that root's page starts in the top page's view (#359, #1771).
+    static let deepJS = """
+        const up = e => e.parentElement || (e.parentNode && e.parentNode.host) || null;
+        const link = e => { for (; e; e = up(e)) if (e.matches && e.matches('a[href], area[href]')) return e; return null; };
+        const deep = find => { let x = 0, y = 0, e = find(document, x, y); for (;;) { let i = null;
+          if (e && e.shadowRoot) i = find(e.shadowRoot, x, y);
+          else if (e && e.contentDocument) { const s = start(e); if (!s) break; x += s[0]; y += s[1]; i = find(e.contentDocument, x, y); }
+          if (!i || i === e) break; e = i; } return e; };
+        """
+
+    /// `start(frame)`: where a frame element's page starts in the view of the page that holds it, past its border and
+    /// padding (#1771). Null when a CSS transform on the frame or a parent scales or turns it (its box is no longer its
+    /// layout size): a point and a rect can't be moved into or out of that frame by adding, so the frame is looked at as
+    /// one element, never a link, and a click there grows from the click (#359).
+    static let frameStartJS = """
+        const start = f => { const b = f.getBoundingClientRect(), s = getComputedStyle(f); \
+        if (Math.abs(b.width - f.offsetWidth) > 1 || Math.abs(b.height - f.offsetHeight) > 1) return null; \
+        return [b.left + f.clientLeft + parseFloat(s.paddingLeft), b.top + f.clientTop + parseFloat(s.paddingTop)]; };
+        """
+
+    /// The link `a`'s rect in fractions of the top page's visual viewport, or null in a frame that `start` can't place; a
+    /// link in a frame is moved by where each frame around it starts (#1771).
     static let sourceRectJS = """
-        (() => { const r = a.getBoundingClientRect(); \
-        return {x: (r.left - vv.offsetLeft) / vv.width, y: (r.top - vv.offsetTop) / vv.height, \
+        (() => { const r = a.getBoundingClientRect(); let x = r.left, y = r.top; \
+        for (let w = a.ownerDocument.defaultView; w && w.frameElement; w = w.parent) { const s = start(w.frameElement); if (!s) return null; x += s[0]; y += s[1]; } \
+        return {x: (x - vv.offsetLeft) / vv.width, y: (y - vv.offsetTop) / vv.height, \
         width: r.width / vv.width, height: r.height / vv.height}; })()
         """
 

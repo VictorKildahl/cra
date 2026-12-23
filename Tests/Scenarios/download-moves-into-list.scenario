@@ -1,0 +1,49 @@
+# promise: #1747
+# Arc's download moves between the Library button and the list over it (GitHub #1747). It lands on the button and takes
+# the glyph down with it. Hovering the button, the download standing there moves into its row; as the list closes, one
+# still running goes back, and a finished one, seen, is off the button. Cra kept drawing it on the button through all of
+# it. A download an address started isn't thrown from the pointer: nothing was clicked. ${TRICKLE} keeps one running.
+home
+budget rss=600 stalls50=5
+env CRA_TEST_REDUCE=off
+cra://open?url=${PAGE}
+wait 2
+cra://open?url=${TRICKLE}/trickle.bin
+until-log cra://debug?downloadState=running download state running: running=true .* bin=shown \(file\)
+expect-log Download [0-9]+ flight: none \(visible=1 onSpace=1 library=1 address=1\)$
+reject-log Download [0-9]+ flight: thrown
+cra://debug?downloadMotion=landed
+expect-log download motion landed: last=landed glyph=down with it button=shown list=closed$
+cra://debug?downloadsHover=1
+wait 1
+cra://debug?downloadMotion=listed
+expect-log download motion listed: .* button=in the list list=open$
+# Its button still takes the pointer while its download is in the list, so the list stays open under it.
+cra://debug?downloadState=listed
+expect-log download state listed: running=true .* bin=shown \(file\), its edge hits the bin
+cra://debug?downloadsHover=0
+wait 1
+cra://debug?downloadMotion=back
+expect-log download motion back: .* button=shown list=closed$
+cra://debug?download=cancel
+wait 1
+# A click in a page throws the glyph; the finished file leaves the button once the list has shown it.
+cra://open?url=file://${FIXTURES}/Pages/downloads.html
+expect-log loaded file:
+wait 1
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":36,"y":56,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":36,"y":56,"button":"left","clickCount":1}
+expect-log Download finished from a data: address
+expect-log Download [0-9]+ flight: thrown$
+wait 1
+cra://debug?downloadMotion=finished
+expect-log download motion finished: last=landed glyph=down with it button=shown list=closed$
+cra://debug?downloadsHover=1
+wait 1
+cra://debug?downloadMotion=seen
+expect-log download motion seen: .* button=in the list list=open$
+cra://debug?downloadsHover=0
+wait 1
+cra://debug?downloadMotion=gone
+expect-log download motion gone: .* button=none list=closed$
+reject-log fault:

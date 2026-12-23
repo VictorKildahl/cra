@@ -115,3 +115,145 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-demand-", dir="/tmp") as folder
     assert received[0] == initialize, received[0]
     listener.close()
 print("MCP bridge on demand (#1570): handshake answered without Cra, with its mcp.json's tools; first tool call reaches Cra after the replayed handshake")
+
+# --repl-only bridge flag: hot connection injection (preserving pre-init ping and disarming after initialize),
+# cold-start on-demand with allowsRepl on/off + replay consistency, and malformed flag exit code 2.
+for bad_args in [
+    ["--mcp"],
+    ["--mcp", "--repl-only"],
+    ["--mcp", ""],
+    ["--mcp", "--repl-only", "--repl-only", "/tmp/x.sock"],
+    ["--mcp", "--unknown", "/tmp/x.sock"],
+    ["--mcp", "/tmp/a.sock", "/tmp/b.sock"],
+]:
+    bad = subprocess.run([sys.argv[1], *bad_args], input=b"", capture_output=True, timeout=5)
+    assert bad.returncode == 2 and not bad.stdout and b"Usage: Cra --mcp [--repl-only] <socket-path>" in bad.stderr, (bad_args, bad)
+
+with tempfile.TemporaryDirectory(prefix="cra-mcp-repl-hot-", dir="/tmp") as folder:
+    path = str(pathlib.Path(folder) / "mcp.sock")
+    for flag_order in (["--mcp", "--repl-only", path], ["--mcp", path, "--repl-only"]):
+        if pathlib.Path(path).exists():
+            pathlib.Path(path).unlink()
+        listener = socket.socket(socket.AF_UNIX)
+        listener.bind(path)
+        listener.listen()
+        seen = []
+
+        def serve_hot():
+            peer, _ = listener.accept()
+            with peer, peer.makefile("rb") as reader:
+                for raw in reader:
+                    req = json.loads(raw)
+                    seen.append(req)
+                    if "id" in req:
+                        peer.sendall(json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": {}}).encode() + b"\n")
+
+        worker = threading.Thread(target=serve_hot, daemon=True)
+        worker.start()
+        pre_ping = {"jsonrpc": "2.0", "id": "p0", "method": "ping"}
+        first_init = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {"experimental": {"cra.payload": {}}},
+            "clientInfo": {"name": "codex", "version": "1.0"},
+        }}
+        dup_init = {"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {"name": "codex", "version": "1.0"},
+        }}
+        wire = b"".join(json.dumps(m).encode() + b"\n" for m in (pre_ping, first_init, dup_init))
+        res = subprocess.run([sys.argv[1], *flag_order], input=wire, capture_output=True, timeout=15)
+        assert res.returncode == 0, res.stderr
+        worker.join(timeout=5)
+        listener.close()
+        assert len(seen) == 3, seen
+        assert seen[0] == pre_ping, seen[0]
+        exp = seen[1]["params"]["capabilities"]["experimental"]
+        assert exp == {"cra.payload": {}, "cra.replOnly": {}}, seen[1]
+        assert seen[2] == dup_init, seen[2]
+
+with tempfile.TemporaryDirectory(prefix="cra-mcp-repl-demand-", dir="/tmp") as folder:
+    def line(message):
+        return json.dumps(message).encode() + b"\n"
+
+    init_plain = {"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
+        "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "claude-code", "version": "2.1.332"}}}
+    initialized = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+    pre_ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+    list_req = {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
+    call_req = {"jsonrpc": "2.0", "id": "c1", "method": "tools/call", "params": {"name": "tabs_list", "arguments": {}}}
+
+    # 1. Cold start with allowsRepl=false (default): no cra.replOnly advertised, full default list, replay strips cra.replOnly.
+    off_dir = pathlib.Path(folder) / "off"
+    off_dir.mkdir()
+    off_sock = str(off_dir / "mcp.sock")
+    off_listener = socket.socket(socket.AF_UNIX)
+    off_listener.bind(off_sock)
+    off_listener.listen()
+    off_received = []
+
+    def serve_off():
+        peer, _ = off_listener.accept()
+        with peer, peer.makefile("rb") as reader:
+            for raw in reader:
+                req = json.loads(raw)
+                off_received.append(req)
+                if "id" in req:
+                    val = {"serverInfo": {"name": "cra"}} if req["method"] == "initialize" else {"tabs": []}
+                    peer.sendall(line({"jsonrpc": "2.0", "id": req["id"], "result": val}))
+
+    off_worker = threading.Thread(target=serve_off, daemon=True)
+    off_worker.start()
+    off_bridge = subprocess.Popen([sys.argv[1], "--mcp-on-demand", "--repl-only", off_sock],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    off_bridge.stdin.write(line(pre_ping) + line(init_plain) + line(initialized) + line(list_req) + line(call_req))
+    off_bridge.stdin.close()
+    off_replies = [json.loads(l) for l in off_bridge.stdout.read().splitlines()]
+    assert off_bridge.wait(timeout=15) == 0, off_bridge.stderr.read()
+    off_worker.join(timeout=5)
+    off_listener.close()
+    assert [r["id"] for r in off_replies] == [1, 0, 2, "c1"], off_replies
+    assert "experimental" not in off_replies[1]["result"]["capabilities"], off_replies[1]
+    assert "browser_repl" not in off_replies[1]["result"]["instructions"], off_replies[1]
+    off_names = [t["name"] for t in off_replies[2]["result"]["tools"]]
+    assert len(off_names) == 37 and "browser_repl" not in off_names, off_names
+    assert off_received[0]["method"] == "initialize"
+    assert "experimental" not in off_received[0]["params"]["capabilities"], off_received[0]
+
+    # 2. Cold start with allowsRepl=true: advertises cra.replOnly, REPL-aware instructions, 1-tool list, replays cra.replOnly.
+    on_dir = pathlib.Path(folder) / "on"
+    on_dir.mkdir()
+    (on_dir / "mcp.json").write_text(json.dumps({"allowsRepl": True}))
+    on_sock = str(on_dir / "mcp.sock")
+    on_listener = socket.socket(socket.AF_UNIX)
+    on_listener.bind(on_sock)
+    on_listener.listen()
+    on_received = []
+
+    def serve_on():
+        peer, _ = on_listener.accept()
+        with peer, peer.makefile("rb") as reader:
+            for raw in reader:
+                req = json.loads(raw)
+                on_received.append(req)
+                if "id" in req:
+                    val = {"serverInfo": {"name": "cra"}} if req["method"] == "initialize" else {"tabs": []}
+                    peer.sendall(line({"jsonrpc": "2.0", "id": req["id"], "result": val}))
+
+    on_worker = threading.Thread(target=serve_on, daemon=True)
+    on_worker.start()
+    on_bridge = subprocess.Popen([sys.argv[1], "--mcp-on-demand", on_sock, "--repl-only"],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    on_bridge.stdin.write(line(pre_ping) + line(init_plain) + line(initialized) + line(list_req) + line(call_req))
+    on_bridge.stdin.close()
+    on_replies = [json.loads(l) for l in on_bridge.stdout.read().splitlines()]
+    assert on_bridge.wait(timeout=15) == 0, on_bridge.stderr.read()
+    on_worker.join(timeout=5)
+    on_listener.close()
+    assert [r["id"] for r in on_replies] == [1, 0, 2, "c1"], on_replies
+    assert on_replies[1]["result"]["capabilities"]["experimental"]["cra.replOnly"] == {}, on_replies[1]
+    assert "browser_repl" in on_replies[1]["result"]["instructions"] and "cra.help([tool])" in on_replies[1]["result"]["instructions"], on_replies[1]
+    assert [t["name"] for t in on_replies[2]["result"]["tools"]] == ["browser_repl"], on_replies[2]
+    assert on_received[0]["method"] == "initialize"
+    assert on_received[0]["params"]["capabilities"]["experimental"]["cra.replOnly"] == {}, on_received[0]
+print("MCP bridge --repl-only: hot injection, cold-start allowsRepl on/off replay, and malformed flag exit 2 passed")

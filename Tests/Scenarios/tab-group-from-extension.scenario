@@ -1,0 +1,83 @@
+# promise: #2096
+# Settings ▸ Tabs ▸ "Open folders on cards": a tab group an extension makes with chrome.tabs.group (Claude in Chrome's,
+# while it works) shows in Today with the extension's name, its color on Dia's 8. The engine tells the app of a group
+# through the bridge's tab group handler; cra://debug?engineGroup= sends the app a group as that handler does, so this
+# runs on an engine without it. Off, nothing shows. On, the group's next change makes Research, orange, in the place of
+# Gamma, the first of its tabs in Today (Overview is pinned and stays), holding Gamma, then Beta, in the engine's order.
+# The extension renames it Done and makes it green; purple picked in Cra stays when the extension recolors it again, as
+# a change in Cra stays in Cra. Gamma ungrouped goes right after the group, and every tab ungrouped removes it, Beta
+# loose in its place. An untitled grey group is Group 1, neutral.
+budget rss=700 stalls50=15
+port 47160
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47160/page.html?n=overview","savedTitle":"Fixture overview"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47160/page.html?n=alpha","savedTitle":"Fixture alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47160/page.html?n=beta","savedTitle":"Fixture beta"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47160/page.html?n=gamma","savedTitle":"Fixture gamma"}}}}]}
+wait 3
+
+# Beta's and Gamma's pages load: a tab that leaves the engine's group with its page open was ungrouped by the extension.
+cra://debug?selectTab=n=gamma
+wait 2
+cra://debug?selectTab=n=beta
+wait 2
+cra://debug?selectTab=n=alpha
+wait 1
+cra://debug?engineGroups=start
+expect-log engine groups start: handler=(yes|no) none$
+
+# Off: no group shows.
+cra://debug?engineGroup=g1&title=Research&color=8&tabs=n=overview,n=gamma,n=beta
+expect-log engine group g1: 3 tabs$
+wait 1
+cra://debug?groupRows=off
+expect-log group rows off: Project d0, Fixture overview d1, Fixture alpha d0, Fixture beta d0, Fixture gamma d0$
+cra://debug?engineGroups=off
+expect-log engine groups off: handler=(yes|no) none$
+
+cra://debug?folderCardsOn=1
+wait 1
+
+# On: the group's next change makes Research, orange, in Gamma's place, holding Gamma, then Beta.
+cra://debug?engineGroup=g1&title=Research&color=8&tabs=n=overview,n=gamma,n=beta
+wait 1
+cra://debug?groupRows=made
+expect-log group rows made: Project d0, Fixture overview d1, Fixture alpha d0, Research d0, Fixture gamma d1, Fixture beta d1$
+cra://debug?engineGroups=made
+expect-log engine groups made: handler=(yes|no) Research color=orange in=today\[1\] tabs=Fixture gamma,Fixture beta$
+
+# The extension renames it and makes it green.
+cra://debug?engineGroup=g1&title=Done&color=4&tabs=n=gamma,n=beta
+wait 1
+cra://debug?engineGroups=renamed
+expect-log engine groups renamed: handler=(yes|no) Done color=green in=today\[1\] tabs=Fixture gamma,Fixture beta$
+
+# Purple picked in Cra stays when the extension makes the group red.
+cra://debug?folderMenu=2&label=purple&run=Color purple
+expect-log folder menu purple ran Color purple:
+wait 1
+cra://debug?engineGroup=g1&title=Done&color=2&tabs=n=gamma,n=beta
+wait 1
+cra://debug?engineGroups=kept
+expect-log engine groups kept: handler=(yes|no) Done color=purple in=today\[1\] tabs=Fixture gamma,Fixture beta$
+
+# The extension ungroups Gamma: it goes right after the group.
+cra://debug?engineGroup=g1&title=Done&color=2&tabs=n=beta
+wait 1
+cra://debug?groupRows=ungrouped
+expect-log group rows ungrouped: Project d0, Fixture overview d1, Fixture alpha d0, Done d0, Fixture beta d1, Fixture gamma d0$
+
+# Every tab ungrouped closes the engine's group: the group goes, and Beta stays loose in its place.
+cra://debug?engineGroup=g1&tabs=
+expect-log engine group g1: 0 tabs$
+wait 1
+cra://debug?groupRows=closed
+expect-log group rows closed: Project d0, Fixture overview d1, Fixture alpha d0, Fixture beta d0, Fixture gamma d0$
+cra://debug?engineGroups=closed
+expect-log engine groups closed: handler=(yes|no) none$
+
+# An untitled grey group is Group 1, neutral.
+cra://debug?engineGroup=g2&color=0&tabs=n=alpha
+wait 1
+cra://debug?engineGroups=untitled
+expect-log engine groups untitled: handler=(yes|no) Group 1 color=neutral in=today\[0\] tabs=Fixture alpha$
+
+cra://debug?checkStore=1

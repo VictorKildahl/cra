@@ -61,6 +61,14 @@ public struct LiveFolderPluginConfiguration: Codable, Equatable {
 }
 
 extension LiveFolderPluginConfiguration {
+    /// The origins a refresh may ask. A folder saves its plugin's origins when it's made; when an update of Cra gives
+    /// one of its own plugins another site (Documents: Notion, #1918), the folders made before get it too. An installed
+    /// plugin keeps what its folder was made with: the user agreed to those sites.
+    public func allowedOrigins(_ manifest: LiveFolderPluginManifest, bundled: Bool) -> [String] {
+        guard bundled else { return sessionOrigins }
+        return sessionOrigins + manifest.sessionOrigins.filter { !sessionOrigins.contains($0) }
+    }
+
     /// Whether a refresh asks the plugin for its sign-in link and labels first. Once they're known a routine poll skips
     /// the call; a forced refresh (the folder's settings or filters just changed) asks again, since the labels depend
     /// on them: a GitLab server's address, a GitHub enterprise's name.

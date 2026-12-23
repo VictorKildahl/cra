@@ -193,7 +193,8 @@ extension AppDelegate {
             return true
         }
         // littleShown=<label>: the newest Little Window's "Open in" space, page profile, its address
-        // pill's padlock and text (#330), and how many browser windows are in front of it on screen (#500).
+        // pill's padlock and text (#330), how many browser windows are in front of it on screen (#500) and how many
+        // windows of other apps are over it.
         // littleCommit=<typed>: the newest Little Window's command bar commits its "Switch to"
         // row for what was typed, as ↩ on it does (#316).
         if let typed = dict["littleCommit"] { littleWindows.last?.debugCommit(typed); return true }
@@ -227,6 +228,23 @@ extension AppDelegate {
             guard let p = littleWindows.last(where: { !$0.isPeek })?.puzzlePointOnScreen, let top = NSScreen.screens.first?.frame.maxY
             else { CraLog.note("little puzzle point: none"); return true }
             CraLog.note("little puzzle point: \(Int(p.x)) \(Int(top - p.y))")
+            return true
+        }
+        // littleNav=<label>: whether the newest Little Window shows its Back arrow, where its address pill starts, whether a
+        // press on Back would move the window, what a press there reaches, and its page's address:
+        // "little nav <label>: back=<0|1> pillX=<x> pressMoves=<0|1> hitBack=bar url=<url>".
+        if let label = dict["littleNav"] {
+            let w = littleWindows.last(where: { !$0.isPeek })
+            // &click=back: a mouse up where Back sits first, through the bar's own mouseUp; the line says whether it
+            // landed (clicked=1) and what the window shows a moment later.
+            if dict["click"] == "back", let w {
+                let clicked = w.debugClickBack()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak w] in
+                    CraLog.note("little nav \(label): clicked=\(clicked ? 1 : 0) \(w.map { "\($0.debugNav) url=\($0.currentURL)" } ?? "closed")")
+                }
+                return true
+            }
+            CraLog.note("little nav \(label): \(w.map { "\($0.debugNav) url=\($0.currentURL)" } ?? "none")")
             return true
         }
         // littleEdge=point (#1698): the middle of the newest Little Window's right edge, 1 pt inside, where a press
@@ -265,6 +283,11 @@ extension AppDelegate {
             debugKeyOnComingForward = true
             debugKeyOnComingForwardWindow = dict["window"].flatMap(Int.init)
                 .flatMap { mainWindows.indices.contains($0) ? mainWindows[$0].window : nil }
+            return true
+        }
+        // linkOnComingForward=1: the next time Cra comes forward counts as for a link clicked in another app (#607).
+        if dict["linkOnComingForward"] != nil {
+            debugLinkOnComingForward = true
             return true
         }
         // littleFocus=<label> (#646, #641): whether Cra is the active app, which Little Window (oldest first) has
@@ -343,6 +366,41 @@ extension AppDelegate {
                 CraLog.note("screen top point: none"); return true
             }
             CraLog.note("screen top point: \(Int(screen.frame.midX)) \(Int(top - screen.frame.maxY))")
+            return true
+        }
+        // contentEmpty=point: the middle of the content area beside the sidebar, where a space with no tab open shows
+        // nothing (#2278): "content empty point: <x> <y>", top-left screen points.
+        if dict["contentEmpty"] == "point" {
+            guard let w = main.window, let shell = main.shell, let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("content empty point: none"); return true
+            }
+            let area = shell.contentContainer.convert(shell.contentContainer.bounds, to: nil)
+            let onScreen = w.convertPoint(toScreen: NSPoint(x: area.midX, y: area.midY))
+            CraLog.note("content empty point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
+            return true
+        }
+        // windowsSideBySide=1: the first two browser windows on the left and right half of the screen, so a click reaches
+        // the one that isn't in use (#2290).
+        if dict["windowsSideBySide"] == "1" {
+            guard mainWindows.count > 1, let visible = main.window?.screen?.visibleFrame else {
+                CraLog.note("windows side by side: needs two"); return true
+            }
+            let half = (visible.width / 2).rounded(.down)
+            for (i, w) in mainWindows.prefix(2).enumerated() {
+                w.window?.setFrame(NSRect(x: visible.minX + CGFloat(i) * half, y: visible.minY, width: half, height: visible.height), display: true)
+            }
+            return true
+        }
+        // elsewherePage=point: the middle of the first page a window shows dimmed because another window has it (#2290):
+        // "elsewhere page point: <x> <y>", top-left screen points.
+        if dict["elsewherePage"] == "point" {
+            guard let (w, card) = mainWindows.lazy.compactMap({ m in m.shell.paneCards.first(where: \.showsElsewhere).flatMap { c in m.window.map { ($0, c) } } }).first,
+                  let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("elsewhere page point: none"); return true
+            }
+            let area = card.webArea.convert(card.webArea.bounds, to: nil)
+            let onScreen = w.convertPoint(toScreen: NSPoint(x: area.midX, y: area.midY))
+            CraLog.note("elsewhere page point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
             return true
         }
         if dict["pageTop"] == "point" {
@@ -576,6 +634,11 @@ extension AppDelegate {
         // littleFindQuery=<text>: that text in its field, as typed (each change searches).
         if let q = dict["littleFindQuery"] { littleWindows.last?.finder.overlay.findQuery = q; return true }
         if let label = dict["littleFind"] { CraLog.note(littleWindows.last?.finder.readout(label) ?? "little find \(label): no window"); return true }
+        // littleFindPlace=<label>: whether that bar's own window is on screen, and who has the keyboard.
+        if let label = dict["littleFindPlace"] {
+            let w = littleWindows.last
+            CraLog.note(w?.finder.placeReadout(label, page: w?.browser?.containerView) ?? "little find place \(label): no window"); return true
+        }
         // Ask on Page in a Peek (#1097), as askOnPage=, askQuery=, ask= and askFindQuote= in a browser window:
         // littleAskOnPage=<label> logs which the panel shows (card, bar or none) and the card's state;
         // littleAskQuery=<text> opens ⌘F, types it and presses Return; littleAsk=<question> asks;
@@ -830,6 +893,9 @@ extension AppDelegate {
                 // over=<n>: other apps' windows still in front of the browser window and over it. A Little
                 // Window opened from another app left the browser window where it was; it rose over them (#607).
                 shown += " over=" + (main.window.map { String(LittleWindowRaise.othersOver($0.windowNumber, in: info)) } ?? "-")
+                // under=<n>: other apps' windows in front of the Little Window and over it. It opens in front of the
+                // app the link came from.
+                shown += " under=" + (w.window.map { String(LittleWindowRaise.othersOver($0.windowNumber, in: info)) } ?? "-")
             }
             CraLog.note("little shown \(label): windows=\(littleWindows.count) space=\(space) profile=\(profile)\(shown)")
             return true
@@ -893,6 +959,12 @@ extension AppDelegate {
             for (i, m) in mainWindows.enumerated() {
                 guard let w = m.window, let close = w.standardWindowButton(.closeButton),
                       let mini = w.standardWindowButton(.miniaturizeButton) else { continue }
+                let positions = [close, mini, w.standardWindowButton(.zoomButton)].compactMap { button -> String? in
+                    guard let button else { return nil }
+                    let rect = button.convert(button.bounds, to: nil)
+                    return String(format: "%.0f,%.1f", rect.minX, w.frame.height - rect.midY)
+                }
+                CraLog.note("window buttons \(label): main\(i) left,centerY=\(positions.joined(separator: " "))")
                 let pitch = Double(mini.frame.minX - close.frame.minX)
                 let current = TrafficLightLayout.isCurrentLook(pitch: pitch, macOSMajor: major)
                 CraLog.note("window buttons \(label): main\(i) pitch=\(String(format: "%.1f", pitch)) macOS=\(major) current=\(current ? "yes" : "no")")
@@ -952,7 +1024,8 @@ extension AppDelegate {
                 CraLog.note("window lights \(label): main\(i) floatLights=\(m.floatingSidebar?.lightsReadout ?? "-") "
                     + "windowLightsFromSidebar=\(m.floatingSidebar?.windowLightsReadout ?? "-") "
                     + "libraryToggle=\((m.shell.sidebarHost as? SidebarView)?.debugLibraryToggle ?? "-")"
-                    + " titlePreview=\((m.shell.sidebarHost as? SidebarView)?.debugSpaceTitlePreview ?? "-")")
+                    + " titlePreview=\((m.shell.sidebarHost as? SidebarView)?.debugSpaceTitlePreview ?? "-")"
+                    + " lightsHover=\((w as? CraWindow)?.lightsHoverReadout ?? "-")")
             }
             // overMain: in front of every browser window on this Space, 0 when it or they are elsewhere (window server
             // order, panels included); shown: Little Windows and Peeks on screen, counted from NSApp.windows, so one

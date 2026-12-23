@@ -80,6 +80,7 @@ cra://debug?settingsPane=ai/max
 wait 1
 cra://debug?settingsLayout=ai/max
 expect-log settings layout ai/max: ok
+cra://debug?mcpShowsWork=behind
 cra://debug?settingsPane=ai/agents
 wait 1
 cra://debug?settingsRows=agents&find=Let agents run JavaScript in pages|Mark in the sidebar

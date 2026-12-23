@@ -12,7 +12,7 @@ import Testing
         (m.frame(at: t).pose.starAngle - G.rest.starAngle) / (G.hovered.starAngle - G.rest.starAngle)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/608")) func restsUntilHovered() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/608")) func restsUntilHovered() {
         let m = G.Motion()
         for t in [0.0, 0.1, 5, 1000] {
             let f = m.frame(at: t)
@@ -22,7 +22,7 @@ import Testing
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/608")) func hoverLiftsAndTurnsTheStarOnArcsSpring() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/608")) func hoverLiftsAndTurnsTheStarOnArcsSpring() {
         var m = G.Motion()
         m.head(to: G.hovered, at: 10)
         #expect(!m.isSettled(at: 10.5))
@@ -46,7 +46,7 @@ import Testing
         #expect(G.hovered.dot.y < G.rest.dot.y)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/608")) func dotAndTriangleAreSwappedPartWay() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/608")) func dotAndTriangleAreSwappedPartWay() {
         var m = G.Motion()
         m.head(to: G.hovered, at: 0)
         let before = m.frame(at: 0.13)
@@ -61,7 +61,7 @@ import Testing
         #expect(back.triangleScale > 1 && back.triangleScale < 1.15)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/608")) func leavingHalfwayTurnsBackWithoutAJump() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/608")) func leavingHalfwayTurnsBackWithoutAJump() {
         var m = G.Motion()
         m.head(to: G.hovered, at: 0)
         let at = m.frame(at: 0.2).pose.components, next = m.frame(at: 0.201).pose.components
@@ -77,7 +77,7 @@ import Testing
         #expect(m.target == G.rest && !m.isSettled(at: 1.1))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/608")) func starSinksIntoTheBoxAtRest() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/608")) func starSinksIntoTheBoxAtRest() {
         // Only the star's top is above the line the shapes are cut off at; hovered, most of it is.
         let rest = G.starPath(center: G.rest.star, angle: G.rest.starAngle).boundingBox
         let hovered = G.starPath(center: G.hovered.star, angle: G.hovered.starAngle).boundingBox
@@ -89,6 +89,46 @@ import Testing
         let box = G.boxPath()
         #expect(!box.contains(CGPoint(x: G.slot.midX, y: G.slot.midY), using: .evenOdd))
         #expect(box.contains(CGPoint(x: 0, y: G.box.maxY - 2), using: .evenOdd))
+    }
+
+    @Test func slotSpansTheMiddleThirdOfTheBox() {
+        #expect(G.slot.midX == G.box.midX)
+        #expect(G.slot.width == G.box.width / 3)
+    }
+
+    @Test func glowFollowsTheLiftThroughAReversal() {
+        var m = G.Motion()
+        #expect(m.frame(at: 0).liftProgress == 0)
+        m.head(to: G.hovered, at: 0)
+        let lift = m.frame(at: 0.1).liftProgress
+        #expect(lift > 0 && lift < 1)
+        m.head(to: G.rest, at: 0.1)
+        #expect(abs(m.frame(at: 0.1).liftProgress - lift) < 1e-9)
+        #expect(m.frame(at: 0.3).liftProgress < lift)
+        #expect(m.frame(at: 1.2).liftProgress == 0)
+        #expect(G.Motion(at: G.hovered).frame(at: 0).liftProgress == 1)
+    }
+
+    @Test func reversingDimsOnlyWhileTheMovesOverlap() {
+        var m = G.Motion()
+        m.head(to: G.hovered, at: 0)
+        #expect(m.frame(at: 0.2).piecesOpacity == 1)
+        m.head(to: G.rest, at: 0.2)
+        #expect(!m.frame(at: 0.21).dotVisible)
+        #expect(m.frame(at: 0.31).dotVisible)
+        #expect(m.frame(at: 0.79).piecesOpacity == 0.5)
+        #expect(m.frame(at: 0.81).piecesOpacity == 1)
+        m.head(to: G.hovered, at: 1.3)
+        #expect(m.frame(at: 1.31).piecesOpacity == 1)
+    }
+
+    @Test func confettiCornersRoundInward() {
+        let star = G.starPath(center: .zero, angle: 0)
+        #expect(!star.contains(CGPoint(x: 0, y: -4.65)))
+        #expect(star.contains(CGPoint(x: 0, y: -4.2)))
+        let triangle = G.trianglePath(center: .zero, angle: 0, scale: 1)
+        #expect(!triangle.contains(CGPoint(x: 2.1, y: 0)))
+        #expect(triangle.contains(CGPoint(x: 1.5, y: 0)))
     }
 }
 

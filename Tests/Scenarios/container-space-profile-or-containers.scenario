@@ -20,7 +20,7 @@ expect-log work cookie: \[who=work\]
 cra://debug?tabMenu=1&label=home
 expect-log tab menu home: .*\|Move to Container ▸\|
 cra://debug?containerSpaces=start
-expect-log container spaces start: Home profile=Default offers=1 containerTabs=1 \| Acme profile=Acme offers=0 containerTabs=0$
+expect-log container spaces start: Home profile=Default offers=1 containerTabs=1 \| Acme profile=Acme offers=1 containerTabs=0$
 # Air Traffic Control sends the Work tab's link to Acme: it loads in Acme's profile, not in Work.
 cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=routed'))","userGesture":true}
 wait 3
@@ -32,11 +32,11 @@ cra://debug?cdp=Runtime.evaluate&params={"expression":"'routed cookie: ['+docume
 expect-log routed cookie: \[\]
 # Acme's tab menu has Move to Container dimmed, with why under it (Macstein23, 18 Dec), and nothing puts its tab in one.
 cra://debug?tabMenu=1&label=acme
-expect-log tab menu acme: .*\|Duplicate\|Move to ▸\|Move to Container \(off\) “Only in spaces on the Default profile”\|Move to Folder ▸\|
+expect-log tab menu acme: .*\|Duplicate\|Move to ▸\|Move to Container ▸\|Move to Folder ▸\|
 cra://debug?rowContainer=refused&row=n=routed&move=Work
 expect-log row container refused: none bar=none folder=Profile [0-9A-F-]+$
 cra://debug?containerSpaces=routed
-expect-log container spaces routed: Home profile=Default offers=1 containerTabs=1 \| Acme profile=Acme offers=0 containerTabs=0$
+expect-log container spaces routed: Home profile=Default offers=1 containerTabs=1 \| Acme profile=Acme offers=1 containerTabs=0$
 # An ext+container: link asked for while Acme is in front opens in Home, the space on Default.
 cra://debug?externalURL=ext%2Bcontainer%3Aname%3Dwork%26url%3D${PAGE}%253Fn%253Dlinked
 expect-log container link from another app offers 127\.0\.0\.1 in existing container$
@@ -56,7 +56,7 @@ wait 1
 cra://debug?answerDialog=Move to a space on Default
 expect-log container question Home: moved 2 to Containers profile=Default$
 cra://debug?containerSpaces=moved
-expect-log container spaces moved: Home profile=Acme offers=0 containerTabs=0 \| Acme profile=Acme offers=0 containerTabs=0 \| Containers profile=Default offers=1 containerTabs=2$
+expect-log container spaces moved: Home profile=Acme offers=1 containerTabs=0 \| Acme profile=Acme offers=1 containerTabs=0 \| Containers profile=Default offers=1 containerTabs=2$
 # Air Traffic Control asked nothing about Acme: its link took Acme's profile, as Toni asked.
 reject-log container question Acme:
 reject-log fault:

@@ -1,0 +1,9 @@
+#2393  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::aDownloadTurnedDownTranslatesNothing  d37d986acf4e
+#2393  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::aFreshDownloadIsWaitedFor  c33c834703d6
+#2393  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::aMissingLanguageIsDownloadedBeforeTheWordsGo  1748351ebb41
+#2393  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::installedLanguagesAreTriedBeforeTheSystemAsks  22366fbac6ac
+#2393  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::languagesOnTheMacTranslateWithoutAPopUp  5ba5cecd718d
+#2393  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::macOS15AsksOnlyForAMissingLanguage  c4a8d70b438e
+#2393  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::onlyTheFirstRunAnswers  ec7fe0dca81a
+#2393  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::theEndIsReportedOnce  94d5f3644ea6
+#2393  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::theWordsGoThroughTheSessionThatWasChosen  3c49f63dd7bd

@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import CraCore
 import Testing
 
@@ -14,6 +15,54 @@ struct SpaceStyleControlsTests {
         // Both ends are steps.
         #expect(SpaceStyleControls.ticks(from: 0.03, to: 0, step: 0.1))
         #expect(SpaceStyleControls.ticks(from: 0.97, to: 1, step: 0.2))
+    }
+
+    /// A drag lands on a step and goes on past it: Arc plays one haptic there, Cra played two, one arriving and one
+    /// leaving (giladgd's Arc 1.178.2 recording, 20 Dec 2026).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2206")) func aStepTicksOnceWhenADragStopsOnItAndGoesOn() {
+        #expect(SpaceStyleControls.ticks(from: 0.19, to: 0.2, step: 0.2))
+        #expect(!SpaceStyleControls.ticks(from: 0.2, to: 0.21, step: 0.2))
+        #expect(SpaceStyleControls.ticks(from: 0.21, to: 0.2, step: 0.2))
+        #expect(!SpaceStyleControls.ticks(from: 0.2, to: 0.19, step: 0.2))
+        // Leaving an end doesn't tick either; reaching it does (above).
+        #expect(!SpaceStyleControls.ticks(from: 0, to: 0.03, step: 0.1))
+        #expect(!SpaceStyleControls.ticks(from: 1, to: 0.97, step: 0.2))
+        // A step further on still ticks after leaving one.
+        #expect(SpaceStyleControls.ticks(from: 0.2, to: 0.45, step: 0.2))
+    }
+
+    /// A click on the dial's centre, from giladgd's Arc 1.178.2 recording (20 Dec 2026): with grain it goes on to the
+    /// next texture, after the last one it turns the grain off, and from off it turns it on at 80 % with the first.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2206")) func aClickOnTheDialCyclesTexturesThenOffThenEightyPercent() {
+        var noise = 0.0, texture = ThemeOverlay.tweed
+        var seen: [String] = []
+        for _ in 0..<5 {
+            (noise, texture) = SpaceStyleControls.dialClick(noise: noise, texture: texture)
+            seen.append(String(format: "%.2f %@", noise, texture.rawValue))
+        }
+        #expect(seen == ["0.80 grain", "0.80 sand", "0.80 denim", "0.80 tweed", "0.00 tweed"])
+        // A grain set by turning keeps its strength while the textures change.
+        #expect(SpaceStyleControls.dialClick(noise: 0.35, texture: .grain) == (0.35, .sand))
+        // Arc's fourth texture, the soft blotches, is on its dial too (the same recording): after denim, before none.
+        #expect(SpaceStyleControls.dialClick(noise: 0.35, texture: .denim) == (0.35, .tweed))
+        #expect(SpaceStyleControls.dialClick(noise: 0.35, texture: .tweed) == (0, .tweed))
+    }
+
+    /// Arc's dial turns in 20 fixed steps, one per dot: let go between two dots, the knob sits on the nearer one (Arc
+    /// 1.178.2, 21 Dec 2026: released at 50° and at 62°, the knob stood on the 54° dot both times). Cra's turned
+    /// smoothly, and ticked every fifth of a turn instead of at each step (#2206).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2206")) func theDialTurnsInTwentyStepsAndTicksAtEach() {
+        #expect(SpaceStyleControls.dialSteps == 20)
+        #expect(SpaceStyleControls.dialValue(turn: 50.0 / 360) == 0.15)
+        #expect(SpaceStyleControls.dialValue(turn: 62.0 / 360) == 0.15)
+        #expect(SpaceStyleControls.dialValue(turn: 0.012) == 0)
+        #expect(SpaceStyleControls.dialValue(turn: 0.8) == 0.8)
+        // Just short of twelve o'clock from the left is the last step: all of it.
+        #expect(SpaceStyleControls.dialValue(turn: 0.99) == 1)
+        // Every step is a tick, once.
+        #expect(SpaceStyleControls.grainStep == 0.05)
+        #expect(SpaceStyleControls.ticks(from: 0.1, to: 0.15, step: SpaceStyleControls.grainStep))
+        #expect(!SpaceStyleControls.ticks(from: 0.15, to: 0.15, step: SpaceStyleControls.grainStep))
     }
 
     @Test func nothingTicksWithoutAMoveOrAStep() {
@@ -51,7 +100,7 @@ struct SpaceStyleControlsTests {
     /// With no colour on the pad, Arc's colourless theme (#300), Arc disables the slider and the dial under Light,
     /// Dark and Auto, and the window keeps one fixed tint: Cra let both move and so gave the colourless theme a
     /// see-through or grainy look Arc's never has (#1214).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1214"), arguments: ["auto", "light", "dark"])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1214"), arguments: ["auto", "light", "dark"])
     func noColourDisablesTheSliderAndTheDial(appearance: String) {
         #expect(!SpaceStyleControls.enabled(key: []))
         #expect(SpaceStyleControls.enabled(key: ["#E63333"]))
@@ -70,7 +119,7 @@ struct SpaceStyleControlsTests {
 /// The theme editor's hover, as Arc 1.175 has it (a 2x recording of Arc's editor, 5 Dec 2026, GitHub #1220).
 struct SpaceStyleHoverTests {
     /// The report: in Arc the pointer on one colour dot grows all of them; Cra grew only the dot under it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1220"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1220"))
     func thePointerOnOneDotGrowsEveryDot() {
         for knob in 0..<3 {
             #expect(SpaceStyleControls.knobScale(knob, hovered: 1, dragging: nil) == 1.1)
@@ -83,7 +132,7 @@ struct SpaceStyleHoverTests {
 
     /// The report: Arc's sun and moon move under the pointer. The chosen one's tile comes up behind the one under the
     /// pointer and its glyph grows a little; its ink stays as it was (Cra brightened it instead).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1220"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1220"))
     func theSunAndMoonGetATileAndGrowUnderThePointer() {
         #expect(SpaceStyleControls.toggleTileShown(chosen: false, hovered: true))
         #expect(!SpaceStyleControls.toggleTileShown(chosen: false, hovered: false))
@@ -96,7 +145,7 @@ struct SpaceStyleHoverTests {
     /// With no colour Arc's slider and dial look empty, not set: one light tone for the whole wave, every dot of the
     /// dial alike and an empty ring, on the light card 15 % black with an 8 % track (manonstreet's Arc 1.175
     /// screenshot). Cra 0.1.68 kept the wave dark up to the intensity and the dial's grain disc and lit dot.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1214"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1214"))
     func noColourControlsLookEmptyAsArcs() {
         let light = SpaceStyleControls.disabledLook(lightCard: true)
         #expect(light == .init(track: 0.08, wave: 0.15, dots: 0.15, ring: 0.15))
@@ -113,7 +162,7 @@ struct SpaceStyleHoverTests {
     /// Arc's dial at no grain is an empty ring in the unlit dots' tone, every dot unlit (#1293's Arc 1.175 captures: ring
     /// and dots both 82 on the dark card's 42, white at 19 %); the grain disc only comes with some grain. Cra drew the disc
     /// at 15 % grain even at none, so an imported space with no grain looked grainy in the editor (ikoshura, macOS 27).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1304"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1304"))
     func noGrainLeavesTheDialEmptyAsArcs() {
         #expect(SpaceStyleControls.dialCentre(noise: 0) == .emptyRing)
         #expect(SpaceStyleControls.dialCentre(noise: -0.1) == .emptyRing)

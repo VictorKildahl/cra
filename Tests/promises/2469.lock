@@ -1,0 +1,3 @@
+#2469  Packages/CraCore/Tests/CraCoreTests/L10nTests.swift::languageNamesAreInCrasLanguage  13c97ce178a1
+#2469  Packages/CraCore/Tests/CraCoreTests/L10nTests.swift::oneBlockedPopupIsTranslatedToo  da28c6bd927e
+#2469  Packages/CraCore/Tests/CraCoreTests/L10nTests.swift::theKeycapsHaveNamesOfTheirOwn  95705b291c6c
