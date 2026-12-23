@@ -301,7 +301,8 @@ public enum SelectionGlide {
 
 /// Where Selected tab glow fades out at the list's edges (GitHub #2102). The list draws only inside its scroll view,
 /// which starts right under the space's name: the glow above the first tab (out to `SelectedTabLook.reach`, ~60 pt)
-/// was cut there in a hard straight line. Where the glow would cross the list's top or bottom edge it now fades, from
+/// was cut there in a hard straight line. Under the name it goes on above the list
+/// (`spill`), behind the name. At an edge with no such room, the bottom one or a list with no name over it, it fades from
 /// full at the row's edge to nothing at the list's edge. All in one vertical axis, top down, in the row's coordinates.
 public struct SelectedTabGlowFade: Equatable, Sendable {
     /// A fade: clear at `clear`, full at `full`.
@@ -317,13 +318,24 @@ public struct SelectedTabGlowFade: Equatable, Sendable {
     public init(top: Span? = nil, bottom: Span? = nil) { self.top = top; self.bottom = bottom }
 
     /// The fades for a fill from `fillTop` to `fillBottom` whose glow reaches `reach` past it, in a list that shows
-    /// from `visibleTop` to `visibleBottom`. A row partly under an edge is cut by it as the row is, so it fades nothing
-    /// on that side.
+    /// from `visibleTop` to `visibleBottom`, with `room` over it. A row partly under an edge is cut by it as the row is,
+    /// so it fades nothing on that side.
     public static func fade(fillTop: Double, fillBottom: Double, visibleTop: Double, visibleBottom: Double,
-                            reach: Double) -> SelectedTabGlowFade {
+                            reach: Double, room: Double = 0) -> SelectedTabGlowFade {
         var f = SelectedTabGlowFade()
-        if visibleTop < fillTop, fillTop - reach < visibleTop { f.top = Span(clear: visibleTop, full: fillTop) }
+        if room < enoughRoom, visibleTop < fillTop, fillTop - reach < visibleTop { f.top = Span(clear: visibleTop, full: fillTop) }
         if visibleBottom > fillBottom, fillBottom + reach > visibleBottom { f.bottom = Span(clear: visibleBottom, full: fillBottom) }
         return f
+    }
+
+    /// The least room over the list for the glow to go on into: this far out it is under half a level of 255 on every
+    /// space (the name of a Blank Window, the lowest, leaves 28.5 pt), so nothing shows where the room ends.
+    public static let enoughRoom: Double = 28
+
+    /// How strongly the glow goes on above the list's top edge, 0 to 1, with `room` points over the list that hold only
+    /// the space's name. All of it while the whole row shows, and less as the row scrolls away under the edge.
+    public static func spill(fillTop: Double, fillBottom: Double, visibleTop: Double, room: Double) -> Double {
+        guard room >= enoughRoom, fillBottom > fillTop else { return 0 }
+        return min(1, max(0, (fillBottom - visibleTop) / (fillBottom - fillTop)))
     }
 }

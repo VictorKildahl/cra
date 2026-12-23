@@ -1482,6 +1482,7 @@ class SidebarRowView: NSView {
                     shadow.isHidden = true
                 }
                 shadowMask?.mask = nil
+                list?.hideGlowSpill(for: self)
                 glowFadeSpans = SelectedTabGlowFade()
                 glowFadeState = nil
                 fillLayer.cornerRadius = SidebarFolderCards.cornerRadius(level: level, roundness: CraMetrics.roundness)
@@ -1586,7 +1587,8 @@ class SidebarRowView: NSView {
 
     /// The fill, its hairline and its glow (both its sublayers) slide in from `from`, in this row's coordinates, to where
     /// they rest. The row goes under the rows it passes, so their titles stay over the fill.
-    func glide(from: CGRect) {
+    @discardableResult
+    func glide(from: CGRect) -> CAAnimation {
         let o = SelectionGlide.offset(from: from, to: fillLayer.frame)
         var t = CATransform3DMakeTranslation(o.dx, o.dy, 0)
         t = CATransform3DScale(t, o.sx, o.sy, 1)
@@ -1604,6 +1606,7 @@ class SidebarRowView: NSView {
         }
         fillLayer.add(slide, forKey: Self.glideKey)
         CATransaction.commit()
+        return slide
     }
 
     /// A glide stops where it is: the row lost the selection, or the next glide starts from here.
@@ -1663,6 +1666,7 @@ class SidebarRowView: NSView {
             shadow.isHidden = true
         }
         shadowMask?.mask = nil
+        list?.hideGlowSpill(for: self)
         if !keepHairline { hairlineLayer?.isHidden = true }
         CATransaction.commit()
         glowFadeSpans = SelectedTabGlowFade()
@@ -1715,6 +1719,7 @@ class SidebarRowView: NSView {
         shadow.shadowColor = NSColor.black.cgColor
         shadow.shadowRadius = SidebarRowShadow.layerRadius
         mask.mask = nil
+        list?.hideGlowSpill(for: self)
         CATransaction.commit()
         glowFadeSpans = SelectedTabGlowFade()
         glowFadeState = nil
@@ -1778,8 +1783,11 @@ class SidebarRowView: NSView {
         if let look, let clip = enclosingScrollView?.contentView {
             let visible = convert(clip.bounds, from: clip)
             let top = fillFrame.minY
+            let room = list?.glowRoom ?? 0
+            let spill = SelectedTabGlowFade.spill(fillTop: 0, fillBottom: l.bounds.height, visibleTop: visible.minY - top, room: room)
+            list?.placeGlowSpill(for: self, fill: fillFrame, corner: fillLayer.cornerRadius, look: look, strength: spill)
             spans = SelectedTabGlowFade.fade(fillTop: 0, fillBottom: l.bounds.height,
-                                             visibleTop: visible.minY - top, visibleBottom: visible.maxY - top, reach: look.reach)
+                                             visibleTop: visible.minY - top, visibleBottom: visible.maxY - top, reach: look.reach, room: room)
         }
         let state = GlowFadeState(spans: spans, area: area)
         let needsMask = spans.top != nil || spans.bottom != nil
@@ -1823,12 +1831,13 @@ class SidebarRowView: NSView {
     }
 
     /// cra://debug?rowGlowFade (#2102): where the open row's glow fades, "top=<clear>-><full> bottom=…", each "none"
-    /// when the glow has room there, in points from the fill's top.
+    /// when the glow has room there, in points from the fill's top. "top=over <strength>": it goes on above the list.
     var debugGlowFade: String {
         func text(_ s: SelectedTabGlowFade.Span?) -> String {
             s.map { String(format: "%.0f->%.0f", $0.clear, $0.full) } ?? "none"
         }
-        return "top=\(text(glowFadeSpans.top)) bottom=\(text(glowFadeSpans.bottom))"
+        let over = list?.debugGlowSpill(for: self).map { String(format: "over %.2f", $0) }
+        return "top=\(over ?? text(glowFadeSpans.top)) bottom=\(text(glowFadeSpans.bottom))"
     }
 
     override func layout() {

@@ -1,7 +1,7 @@
 # promise: #2102
 # Selected tab glow on Full over a dark space, the first tab right under the space's name: its glow (out to ~60 pt)
-# was cut in a hard straight line where the list starts, under the name. It now fades out there, from full at the
-# row's edge to nothing at the list's edge (SelectedTabGlowFade); a tab with room all round fades nothing.
+# was cut in a hard straight line where the list starts, under the name, and in 1.0.4 it ended there within 6 pt. It
+# goes on above the list, behind the name, as strong as in it (GlowSpillView); a tab with room all round needs neither.
 budget rss=900 stalls50=40
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "selectedTabGlow": "full"}
 seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#1F3B2C", "#1F3B2C"], "intensity": 0.5, "noise": 0, "appearance": "dark", "accent": "#1F3B2C", "solid": true, "key": ["#1F3B2C"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-12-04T09:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["B0000000-0000-0000-0000-000000000001"], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101", "B0000000-0000-0000-0000-000000000102", "B0000000-0000-0000-0000-000000000103", "B0000000-0000-0000-0000-000000000104"], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=pinned", "savedURL": "http://127.0.0.1/page.html?n=pinned", "savedTitle": "Pinned"}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=one", "savedURL": "http://127.0.0.1/page.html?n=one", "savedTitle": "One"}}}}, {"id": "B0000000-0000-0000-0000-000000000102", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=two", "savedURL": "http://127.0.0.1/page.html?n=two", "savedTitle": "Two"}}}}, {"id": "B0000000-0000-0000-0000-000000000103", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=three", "savedURL": "http://127.0.0.1/page.html?n=three", "savedTitle": "Three"}}}}, {"id": "B0000000-0000-0000-0000-000000000104", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-04T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=four", "savedURL": "http://127.0.0.1/page.html?n=four", "savedTitle": "Four"}}}}]}
@@ -14,8 +14,13 @@ wait 1
 cra://debug?rowShadow=B0000000-0000-0000-0000-000000000001&label=first
 expect-log row shadow first: opacity=0\.15 radius=15\.0 drop=0\.5$
 cra://debug?rowGlowFade=B0000000-0000-0000-0000-000000000001&label=first
-expect-log row glow fade first: top=-?[0-9]+->-?[0-9]+ bottom=none$
+expect-log row glow fade first: top=over 1\.00 bottom=none$
 cra://debug?clickRow=B0000000-0000-0000-0000-000000000104
 wait 1
 cra://debug?rowGlowFade=B0000000-0000-0000-0000-000000000104&label=room
 expect-log row glow fade room: top=none bottom=none$
+# Back on the first tab, gliding from the fourth, it is there again.
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000001
+wait 1
+cra://debug?rowGlowFade=B0000000-0000-0000-0000-000000000001&label=back
+expect-log row glow fade back: top=over 1\.00 bottom=none$

@@ -103,6 +103,8 @@ final class SpaceListView: NSView, NSDraggingSource {
     private(set) var palette: SpacePalette
     private let scrollView = SidebarListScrollView()
     private let document = SpaceListDocument()
+    /// Selected tab glow above the list, behind the space's name (#2102), made when a tab first glows there.
+    private var glowSpill: GlowSpillView?
     private(set) var rows: [Row] = []
     /// Rows before the divider (pinned and its placeholder).
     private var pinnedCount = 0
@@ -395,6 +397,46 @@ final class SpaceListView: NSView, NSDraggingSource {
         relayoutIfResized()
         updateHairlines(animated: false)
         updateJumpPill(animated: false)
+        // The room over the list follows the name's: it may have come or gone.
+        for v in views.values { v.listScrolled() }
+    }
+
+    // MARK: Selected tab glow above the list (#2102)
+
+    /// The points over the list that hold only the space's name, for the glow to go on into: none with the name hidden,
+    /// or in a list that isn't the sidebar's column.
+    var glowRoom: Double {
+        guard let header, !header.isHidden, header.superview === superview else { return 0 }
+        return Double(frame.minY)
+    }
+
+    /// `fill` is the open row's, in the row's coordinates.
+    func placeGlowSpill(for row: SidebarRowView, fill: CGRect, corner: CGFloat, look: SelectedTabLook, strength: Double) {
+        guard strength > 0, !row.isLeaving else {
+            glowSpill?.hide(for: row)
+            return
+        }
+        let spill = glowSpill ?? GlowSpillView()
+        if glowSpill == nil {
+            glowSpill = spill
+            addSubview(spill, positioned: .below, relativeTo: scrollView)
+        }
+        spill.show(row, fill: convert(fill, from: row), corner: corner, look: look, strength: strength, width: bounds.width)
+    }
+
+    func hideGlowSpill(for row: SidebarRowView) { glowSpill?.hide(for: row) }
+
+    func debugGlowSpill(for row: SidebarRowView) -> Double? { glowSpill?.debugStrength(for: row) }
+
+    /// The rows are in their new places: the glow above the list goes to the open row's, with the row when it slides
+    /// there, and goes out with a row that left.
+    private func settleGlowSpill(motion: SidebarRowMotion?) {
+        if let row = glowSpill?.row as? SidebarRowView, row.isLeaving || row.superview == nil { hideGlowSpill(for: row) }
+        let owner = glowSpill?.row, from = glowSpill?.shownPosition
+        for v in views.values { v.listScrolled() }
+        if let motion, let from, let owner, glowSpill?.row === owner {
+            glowSpill?.slide(from: from, duration: motion.duration, timing: motion.timing)
+        }
     }
 
     /// A legacy scroller ("Show scroll bars: Always") takes its width from the clip view; the clip
@@ -1099,6 +1141,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let layoutMotion = !fresh.isEmpty || !gone.isEmpty || moved ? motion : nil
         for row in rows[near] { views[row.key]?.applyDecor(row.decor, animated: synced) }
         placeViews(motion: layoutMotion, fresh: fresh, gone: gone, landed: landed)
+        settleGlowSpill(motion: layoutMotion)
         updateFolderCards(motion: layoutMotion, recolor: recolor, landed: landed)
         materializedAt = scrollView.contentView.bounds.minY
         updateDropChrome()
@@ -2502,6 +2545,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let old = lastActive.flatMap { views[$0] }
         let oldShown = old.map { $0.convert($0.shownFillRect, to: document) }
         old?.stopGlide()
+        glowSpill?.stopGlide()
         guard let active, let new = views[active] as? TabRowView else { return }
         new.stopGlide()
         let moment = SelectionGlide.Moment(
@@ -2513,7 +2557,8 @@ final class SpaceListView: NSView, NSDraggingSource {
             debugLastGlide = "jump"
             return
         }
-        new.glide(from: new.convert(from, from: document))
+        let slide = new.glide(from: new.convert(from, from: document))
+        if glowSpill?.row === new { glowSpill?.glide(slide) }
         let c = SelectionGlide.controlPoints
         debugLastGlide = String(format: "glide %.0f/%.2f,%.2f,%.2f,%.2f dy=%.0f", SelectionGlide.duration * 1000,
                                 c.x1, c.y1, c.x2, c.y2, from.midY - moment.to.midY)
