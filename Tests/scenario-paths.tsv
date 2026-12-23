@@ -24,3 +24,4 @@
 ^Sources/Cra/UI/NotifyMe(Popover|Debug)\.swift	page-watch,notify-me-error-line
 ^(Sources/Cra/Services/(UBlockOriginInstall|ExtensionStore)|Packages/CraCore/Sources/CraCore/(ExtensionSource|SharedExtensions))\.swift	ublock-origin-shared,ublock-origin-shared-refused,extension-shared-managed
 ^(Sources/Cra/UI/Sidebar/SidebarMorePanel|Packages/CraCore/Sources/CraCore/SidebarHeaderLayout)\.swift	sidebar-more-developer-rows,floating-sidebar-more-keeps
+^Packages/CraCore/Sources/CraCore/CommandBarTones\.swift	command-bar-liquid-glass,command-bar-glass-black-space

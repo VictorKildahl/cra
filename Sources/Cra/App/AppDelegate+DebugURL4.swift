@@ -325,6 +325,11 @@ extension AppDelegate {
             CraLog.note("command bar glass \(label): open=\(main.commandBar.isOpen ? 1 : 0) \(main.commandHost.debugGlass) panel=\(main.commandHost.debugPanel)")
             return true
         }
+        // commandBarRowFill=<label>: "command bar row <label>: selected=#RRGGBB at 0.86", the selected row's fill (#2433).
+        if let label = dict["commandBarRowFill"] {
+            CraLog.note("command bar row \(label): selected=\(main.commandHost.debugRowFill)")
+            return true
+        }
         if let label = dict["commandBarLook"] {
             let dark = main.commandPanel.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             // pixel=: the middle of the bar's own window as the window server has it ("RRGGBBAA"), what a person sees; drawn
