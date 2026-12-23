@@ -1,3 +1,4 @@
+import CoreGraphics
 import CraCore
 import Testing
 
@@ -50,6 +51,30 @@ struct SidebarHeaderLayoutTests {
         #expect(SidebarHeaderLayout.navButtons(width: 164).map(\.x) == [76, 104, 132])
         // The regular layout keeps Arc's 6 pt.
         #expect(SidebarHeaderLayout.navButtons(width: 328).map(\.x) == [222, 256, 290])
+    }
+
+    @Test func moreMenuFitsEachTitleWithItsShortcut() {
+        #expect(SidebarMoreMenu.width(for: [(90, 24)]) == 200)
+        let width = SidebarMoreMenu.width(for: [(225.2, 23.4), (100, 55)])
+        let keysStart = (width - SidebarMoreMenu.shortcutTrailing - 23.4).rounded()
+        #expect(keysStart >= SidebarMoreMenu.titleX + 225.2 + SidebarMoreMenu.inset)
+        #expect(width == SidebarMoreMenu.width(for: [(225.2, 23.4)]))
+        #expect(SidebarMoreMenu.width(for: [(225.2, 0)]) == 297)
+        #expect(SidebarMoreMenu.width(for: [(100, 55)]) > 200)
+    }
+
+    @Test func moreMenuKeepsItsArrowUnderTheButtonAtEitherEdge() {
+        let screen = CGRect(x: -1440, y: 0, width: 1440, height: 880)
+        let size = CGSize(width: 353, height: 102)
+        for window in [screen, screen.insetBy(dx: 160, dy: 0)] {
+            for midX in [window.minX + 134, window.midX, window.maxX - 134] {
+                let button = CGRect(x: midX - 14, y: 740, width: 28, height: 28)
+                let menu = SidebarMoreMenu.placement(button: button, size: size, window: window, screen: screen)
+                #expect(window.contains(CGRect(origin: menu.origin, size: size)))
+                #expect(menu.origin.x + menu.arrowX == button.midX)
+                #expect(menu.origin.y + size.height == button.minY - 10)
+            }
+        }
     }
 
     /// The ••• popover's tones from Arc's "Lab" theme (shadedDark 0.437, 0.336, −0.080):
