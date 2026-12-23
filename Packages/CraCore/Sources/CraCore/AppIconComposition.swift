@@ -8,26 +8,34 @@ import Foundation
 public enum AppIconComposition {
     public struct Part: Identifiable, Equatable, Sendable {
         public let id: String
-        public let name: String
+        private let englishName: String
+
+        /// In Cra's language; the tables below hold the English.
+        public var name: String { L10n.lookup(englishName) }
+
+        init(id: String, name: String) {
+            self.id = id
+            englishName = name
+        }
     }
 
     public static let marks: [Part] = [
-        Part(id: "segments", name: "Segments"),
-        Part(id: "original", name: "Original"),
-        Part(id: "mono", name: "Mono"),
-        Part(id: "violet", name: "Violet"),
+        Part(id: "segments", name: L10n.key("Segments")),
+        Part(id: "original", name: L10n.key("Original")),
+        Part(id: "mono", name: L10n.key("Mono")),
+        Part(id: "violet", name: L10n.key("Violet")),
     ]
 
     public static let backgrounds: [Part] = [
-        Part(id: autoBackground, name: "Auto"),
-        Part(id: "sand", name: "Sand"),
-        Part(id: "silver", name: "Silver"),
-        Part(id: "midnight", name: "Midnight"),
-        Part(id: "blue", name: "Blue"),
-        Part(id: "violet", name: "Violet"),
-        Part(id: "forest", name: "Forest"),
-        Part(id: "amber", name: "Amber"),
-        Part(id: "coral", name: "Coral"),
+        Part(id: autoBackground, name: L10n.key("Auto")),
+        Part(id: "sand", name: L10n.key("Sand")),
+        Part(id: "silver", name: L10n.key("Silver")),
+        Part(id: "midnight", name: L10n.key("Midnight")),
+        Part(id: "blue", name: L10n.key("Blue")),
+        Part(id: "violet", name: L10n.key("Violet")),
+        Part(id: "forest", name: L10n.key("Forest")),
+        Part(id: "amber", name: L10n.key("Amber")),
+        Part(id: "coral", name: L10n.key("Coral")),
     ]
 
     /// The background that follows the Mac's appearance: sand while macOS is in Light and midnight in Dark. An icon on
@@ -149,6 +157,6 @@ public enum AppIconComposition {
               let mark = marks.first(where: { $0.id == pair.mark }),
               let background = backgrounds.first(where: { $0.id == pair.background }) else { return nil }
         if shipped[id] != nil { return id == "midnight" ? background.name : mark.name }
-        return "\(mark.name) on \(background.name)"
+        return L10n.tr("\(mark.name) on \(background.name)")
     }
 }

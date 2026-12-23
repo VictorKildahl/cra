@@ -200,7 +200,7 @@ struct SiteSettingsView: View {
         NavigationStack {
             List {
                 let rows = SiteOptionRows(model: model, global: model.host == nil)
-                Section(L10n.tr("\(model.host ?? L10n.tr("all sites")) settings").uppercased()) { rows.blockers }.settingsRow()
+                Section(MobileSettings.siteHeader(host: model.host)) { rows.blockers }.settingsRow()
                 Section { rows.behaviour }.settingsRow()
                 Section {
                     NavigationLink { AppSettingsList(model: model).toolbarRole(.editor) } label: {

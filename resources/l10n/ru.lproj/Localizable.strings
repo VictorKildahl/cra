@@ -2587,6 +2587,13 @@
 "Colorful" = "Разноцветный";
 "Canary" = "Канареечный";
 "Early Birds" = "Ранние пташки";
+"Segments" = "Сегменты";
+"Silver" = "Серебро";
+"Blue" = "Синий";
+"Forest" = "Лес";
+"Amber" = "Янтарь";
+"Coral" = "Коралл";
+"%@ on %@" = "%1$@ на фоне «%2$@»";
 "Get what you want *twice* as fast." = "Находите нужное *вдвое* быстрее.";
 "Meet your new favorite browser" = "Знакомьтесь с новым браузером";
 "Protect your privacy" = "Защитите свои данные";
