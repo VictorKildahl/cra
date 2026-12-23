@@ -2716,6 +2716,11 @@ Arc's popup this time, so geometry is not measured.
     popover (75 to 125, 90 to 137), where Cra's is an opaque #6A6A6F on dark.
   - An extension's tip has its square bottom left corner 5.5 pt inside the tile's top right one; Pin's and Unpin's has its
     square top left corner 1.5 pt right of and 2 pt below the badge's middle.
+  - A boost's name has the row to its end (cut at "Increase width of comm…", so 174 to 177 pt). With the pointer on the
+    row it is 146 to 148 pt ("Increase width of c…", "Show pending requi…"): the letters past that go at once, the "…"
+    slides left over about 0.1 s while the chevron fades in, and going back it slides right and the letters follow it
+    (CraCore `SiteRowTitle`).
+  - An extension's tile and "+" don't brighten. Cra's tiles, action buttons, footer and chevron do, over the same 0.1 s.
   - By the reporter: plain http from this Mac (localhost) reads "Secure".
 - [O] The toolbar's sliders button is "Site Control Center" (32×28 at the bar's right end, after the pinned extension
   icons at a 36 pt pitch; `SiteControlCenterView` in ARC_SiteControlCenter). It opens an `AXPopover` 262 wide whose

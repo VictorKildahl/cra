@@ -869,8 +869,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     let notifyMePopover = NotifyMePopover()
 
-    /// The space the Site Control Center was opened in.
-    var siteControlCenterSpaceID: UUID?
+    /// The space and tab the Site Control Center was opened on.
+    var siteControlCenterOrigin: SiteControlCenterOrigin?
 
     /// The card with Zap's shelf under it.
     weak var zapCard: PaneCardView?
