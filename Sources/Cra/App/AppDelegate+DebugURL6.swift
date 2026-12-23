@@ -489,20 +489,28 @@ extension AppDelegate {
             }
             return true
         }
-        // pageColours=<label>&seconds=<s>[&target=little]: the colours on screen at the centre of the current page,
-        // or of the next Little Window or Peek to open, every frame for that long, as runs: a page opening on a
+        // pageColours=<label>&seconds=<s>[&target=little|next]: the colours on screen at the centre of the current page,
+        // of the next Little Window or Peek to open, or of the next page to be the one in front, every frame for that
+        // long, as runs: a page opening on a
         // dark site shows Arc's canvas until it draws, never Chromium's white (X, 22 Nov). &at=<x>,<y>: that point,
         // in points from the page's top left, instead of its centre (#2332: the dark menu down a light page).
+        // &until=<canvas>,<page>: it ends once the page has gone from the one colour and settled on the other, `seconds`
+        // at the most: a fixed time ended before the page drew on a busy Mac.
         if let label = dict["pageColours"] {
             let seconds = dict["seconds"].flatMap(Double.init) ?? 3
             let at = dict["at"].map { $0.split(separator: ",").compactMap { Double($0) } }
                 .flatMap { $0.count == 2 ? NSPoint(x: $0[0], y: $0[1]) : nil }
             let before = littleWindows.count
             let little = dict["target"] == "little"
-            WindowColourProbe.record(seconds: seconds, at: at, view: { [weak self] in
+            // Asked before the tab opens: asked after, a busy Mac heard it once the page had drawn (page-pre-frame-canvas).
+            var other = dict["target"] == "next" ? main.currentBrowser?.containerView : nil
+            WindowColourProbe.record(seconds: seconds, at: at, until: dict["until"], view: { [weak self] in
                 guard let self else { return nil }
                 if little { return self.littleWindows.count > before ? self.littleWindows.last?.browser?.containerView : nil }
-                return self.main.currentBrowser?.containerView
+                let shown = self.main.currentBrowser?.containerView
+                guard shown != nil, shown !== other else { return nil }
+                other = nil
+                return shown
             }) { CraLog.note("Cra page colours \(label): \($0)") }
             return true
         }
