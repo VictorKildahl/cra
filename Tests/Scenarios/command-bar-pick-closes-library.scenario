@@ -1,12 +1,16 @@
-# A pick in ⌘T with the Library open over the sidebar: a pick that shows a tab, a space or a page in a new tab closes the
-# Library. The tab was in front, but the Library stayed over the tab list, so its row was out of sight and only the back
-# arrow showed it. A command leaves the Library alone, and so does an address typed in ⌘L, which loads in the tab already
-# in front. LibraryCommandBarPick (CraCore) decides.
+# A pick in ⌘T with the Library open over the sidebar: with another tab or space in front after it, the Library closes. The
+# tab was in front, but the Library stayed over the tab list, so its row was out of sight and only the back arrow showed it.
+# So does a command that shows a tab (Restore Last Closed Tab), a folder in another space, ⌘Return on a page that is open
+# already with "Reuse existing tabs" on, and Instant Links, whose row is at the top of Today at once. A command that shows no
+# tab leaves the Library alone, and so does an address typed in ⌘L, which loads in the tab already in front.
+# LibraryCommandBarPick (CraCore) decides.
 port 47267
-budget rss=1100 stalls50=40
+budget rss=1400 stalls50=50
 pace 0.5
-seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
-seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+env CRA_TIDY_FAKE_MODEL=1
+env CRA_INSTANT_LINKS_SEARCH=http://127.0.0.1:47267/instant-links.html?q={searchTerms}
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "reuseExistingTabs": true, "instantLinks": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Plans","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}}]}
 seed archive.json [{"archivedAt":"2026-12-03T08:00:00Z","reason":"auto","sourceSpaceID":"A0000000-0000-0000-0000-000000000002","wasPinned":false,"item":{"id":"E0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-12-01T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47267/page.html?n=reports","savedURL":"http://127.0.0.1:47267/page.html?n=reports","savedTitle":"Northwind Reports"}}}}},{"archivedAt":"2026-12-02T08:00:00Z","reason":"auto","sourceSpaceID":"A0000000-0000-0000-0000-000000000002","wasPinned":false,"item":{"id":"E0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-12-01T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47267/page.html?n=minutes","savedURL":"http://127.0.0.1:47267/page.html?n=minutes","savedTitle":"Contoso Minutes"}}}}}]
 
 cra://debug?windowSize=1280x800
@@ -73,5 +77,46 @@ cra://debug?libraryShown=edited
 expect-log library shown edited: downloads$
 cra://debug?selectedTab=edited
 expect-log selected tab edited: \S+n=edited$
+
+# "Pin to Home / Plans": the window goes to Home with the tab.
+cra://commandbar?query=plans
+until-log cra://debug?commandBarRows=pin Cra command bar rows pin: open=1 mode=newTab .*other:Pin to Home / Plans
+cra://debug?commandBarPick=Pin%20to%20Home%20/%20Plans
+until-log cra://debug?libraryShown=pin library shown pin: closed$
+until-log cra://debug?themeShown=pin Cra theme shown pin: space=Home .* library=-
+
+# Restore Last Closed Tab: a command, and the tab it brings back is in front.
+cra://open?url=${PAGE}?n=closed&space=A0000000-0000-0000-0000-000000000002
+expect-log n=closed HTTP
+cra://action/closeTab
+until-log cra://debug?selectedTab=gone selected tab gone: \S+n=(first|second|reports|typed)$
+cra://action/showArchive
+until-log cra://debug?libraryShown=open6 library shown open6: archive$
+cra://commandbar?query=restore%20last
+until-log cra://debug?commandBarRows=restore Cra command bar rows restore: open=1 mode=newTab .*other:Restore Last Closed Tab
+cra://debug?commandBarPick=Restore%20Last%20Closed%20Tab
+until-log cra://debug?libraryShown=restore library shown restore: closed$
+until-log cra://debug?selectedTab=restore selected tab restore: \S+n=closed$
+
+# ⌘Return on a page that is open already selects its tab, and the bar stays.
+cra://action/showArchive
+until-log cra://debug?libraryShown=open7 library shown open7: archive$
+cra://commandbar?query=${PAGE}?n=first
+until-log cra://debug?commandBarRows=reuse Cra command bar rows reuse: open=1 mode=newTab .*tab:\S*n=first
+cra://debug?key=%0D,36,1048576
+until-log cra://debug?libraryShown=reuse library shown reuse: closed$
+until-log cra://debug?selectedTab=reuse selected tab reuse: \S+n=first$
+cra://debug?commandBarRows=kept
+expect-log Cra command bar rows kept: open=1 mode=newTab
+cra://dismiss
+
+# Instant Links (⇧Return on a search): the Library closes for its row, before a result is there.
+cra://action/showArchive
+until-log cra://debug?libraryShown=open8 library shown open8: archive$
+cra://commandbar?query=top%202%20pizza%20places
+until-log cra://debug?commandBarRows=instant Cra command bar rows instant: open=1 mode=newTab
+cra://debug?key=%0D,36,131072
+until-log cra://debug?libraryShown=instant library shown instant: closed$
+until-log cra://debug?selectedTab=instant selected tab instant: \S+result=1$
 cra://debug?checkStore=1
 reject-log fault:
