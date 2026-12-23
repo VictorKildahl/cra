@@ -852,6 +852,46 @@ struct TabGroupEditsTests {
         #expect(TabGroupEdits.offers(action: "newTabInGroup", cards: false))
     }
 
+    /// File ▸ Close Group closes the innermost group around the open tab, a split's group for a pane, a Tidy Tabs or ⌘-click
+    /// group too, where the group's own menu says Close. None where it would delete what is pinned (a pinned group, one
+    /// inside it, a live folder), none for a loose tab, and none with cards off.
+    @Test func closeGroupClosesTheOpenTabsInnermostGroup() {
+        var pinned = SidebarItem.container(.pinned(spaceID: space)), today = SidebarItem.container(.today(spaceID: space))
+        var favorites = SidebarItem.container(.favorites(spaceID: space))
+        var trip = SidebarItem.folder("Trip", parent: today.id), museums = SidebarItem.folder("Museums", parent: trip.id)
+        var split = SidebarItem.split(parent: museums.id), looseSplit = SidebarItem.split(parent: today.id)
+        var tidy = SidebarItem.tabGroup("Reading", parent: today.id)
+        var work = SidebarItem.folder("Work", parent: pinned.id), inner = SidebarItem.folder("Inner", parent: work.id)
+        var live = SidebarItem.folder("Pull Requests", parent: pinned.id), kept = SidebarItem.folder("Kept", parent: favorites.id)
+        live.liveFolder = LiveFolderData()
+        func tab(_ name: String, in parent: UUID) -> SidebarItem { .tab("https://\(name).example", parent: parent) }
+        let hotel = tab("hotel", in: trip.id), pane = tab("pane", in: split.id), loosePane = tab("lp", in: looseSplit.id)
+        let read = tab("read", in: tidy.id), loose = tab("loose", in: today.id), w = tab("w", in: work.id), i = tab("i", in: inner.id)
+        let pr = tab("pr", in: live.id), pin = tab("pin", in: pinned.id), k = tab("k", in: kept.id)
+        split.children = [pane.id]
+        museums.children = [split.id]
+        trip.children = [hotel.id, museums.id]
+        looseSplit.children = [loosePane.id]
+        tidy.children = [read.id]
+        today.children = [tidy.id, trip.id, looseSplit.id, loose.id]
+        inner.children = [i.id]
+        work.children = [w.id, inner.id]
+        live.children = [pr.id]
+        pinned.children = [work.id, live.id, pin.id]
+        kept.children = [k.id]
+        favorites.children = [kept.id]
+        let all = lookup([favorites, pinned, today, trip, museums, split, looseSplit, tidy, work, inner, live, kept,
+                          hotel, pane, loosePane, read, loose, w, i, pr, pin, k])
+        func closes(_ tab: SidebarItem, cards: Bool = true) -> UUID? { TabGroupEdits.groupToClose(with: tab.id, cards: cards, item: all) }
+        #expect(closes(hotel) == trip.id)
+        #expect(closes(pane) == museums.id, "the innermost group, and not Trip around it")
+        #expect(closes(read) == tidy.id)
+        for tab in [w, i, pr, pin, k] { #expect(closes(tab) == nil, "nothing above the line goes") }
+        for tab in [loose, loosePane, trip] { #expect(closes(tab) == nil) }
+        for tab in [hotel, pane, read, w] { #expect(closes(tab, cards: false) == nil) }
+        #expect(TabGroupEdits.offers(action: "closeGroup", cards: true) && !TabGroupEdits.offers(action: "closeGroup", cards: false))
+    }
+
     /// The button on a Tidy Tabs group's header that makes a folder in Pinned from it says Create Group on cards, where
     /// that folder is drawn as a group, and Arc's Create Folder with cards off.
     @Test func theCreateFolderButtonSaysGroupOnCards() {

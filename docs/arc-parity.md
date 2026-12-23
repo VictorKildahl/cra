@@ -412,7 +412,11 @@ and Archive Tabs in the menu of picked tabs do the same, and a tab's ✕ leaves 
 scenario tab-group-command-w). After a group's ✕, Close or ⌘W on its last tab, one ⇧⌘T or ⌘Z brings the whole group back
 in its place with its tabs and the groups inside it, as after a ⌘-click group's ✕; after Delete on a pinned group, ⇧⌘T
 brings back the folder first and then one tab per press, as after Delete Folder (`TabGroupEdits.closesWhole`, StoreTests
-`closeAndCommandWOnCardsReopenTheGroupWhole`, scenarios tab-group-new-group and tab-group-command-w). Tabs picked with
+`closeAndCommandWOnCardsReopenTheGroupWhole`, scenarios tab-group-new-group and tab-group-command-w). File ▸ Close
+Group, which neither Arc nor Dia has, does what Close in the menu of the open tab's group does: the innermost group
+around the tab, or around its split, goes with every tab in it. The command bar has it too. It has no key until one is
+set. It is dimmed for a tab in no group, in a pinned group, whose menu says Delete, or in a live folder, and with cards
+off it isn't there (`TabGroupEdits.groupToClose`, scenario tab-group-close-command). Tabs picked with
 ⌘/⇧-click get New Group with N Tabs in place of Arc's New Folder with N Items: a group in the first pick's place in
 Today, or in Pinned when every pick is pinned (`TabGroupEdits.newGroup(with:)`, scenario tab-group-picked-group). The
 New Group with Tab shortcut and command bar action group every picked row in sidebar order too, clearing the picks so
