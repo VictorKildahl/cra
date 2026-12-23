@@ -2924,8 +2924,15 @@ strings "Opens the tab switcher, where you can cycle through recent tabs like Co
   `TabSwitcherKeys.closes`, `TabSwitcherKeys.selection(afterClosing:count:)`, `MainWindowController.closeSwitcherCard`;
   a split's card closes all its panes (assumed from the switcher listing sidebar items); scenarios
   `tab-switcher-close-tab` and `tab-switcher-close-split`.
+- **The slide after ⌘W** ([O recording] an Arc user's, 2x, posted on #2473 on 24 Dec 2026; five cards, the second closed,
+  no sixth tab). In the first frame the panel has its new size (still centred), the closed card is gone and the highlight
+  stays in its place, empty. What is on the cards after it (thumbnail, icon, title) then slides one place left, over the
+  highlight and cut off at the panel's edge; the card before it only moves with the panel. Left to go, in places: 0.64
+  after 25 ms, 0.24 (58), 0.08 (100), 0.01 (133), 0 (208). `cubic-bezier(0.22, 1, 0.36, 1)` over 0.22 s is within 0.012 of
+  it. Not seen: a sixth tab filling the row (Cra slides it in with the others) and the last card closing (nothing slides).
+  Cra: `SwitcherCloseSlide`; scenario `tab-switcher-close-slides`.
 - **Pointer:** moving over a card selects it (no separate hover style). It stays selected after the pointer leaves.
-- **No animation:** the panel appears, moves its selection and closes from one frame to the next.
+- **No other animation:** the panel appears, moves its selection and closes from one frame to the next.
 - **Geometry (pt):** centred on the whole window (sidebar included), integral origin. Panel 941×190 for five cards:
   16.5 left/right, 16 top/bottom, cards 180×158 on a 182 pitch. Thumbnail 158×105 at (11.5, 12), corners about 6.5
   (continuous), soft shadow below. Title row under it: favicon 16×16 at (13.5, 130.5), title 8 pt after it, SF 14

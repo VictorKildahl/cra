@@ -521,6 +521,11 @@ extension AppDelegate {
         // switcherPoint=<n>: the pointer moves over that card, the first being 0 (#2320).
         if let n = dict["switcherPoint"].flatMap(Int.init) { main.tabSwitcher.point(at: n); return true }
         if dict["switcher"] == "state" { main.debugTabSwitcherState(); return true }
+        // switcher=slide: how the cards slid after the last one closed (#2473), "tab switcher slide: 01111 moving=01111".
+        if dict["switcher"] == "slide" {
+            CraLog.note("tab switcher slide: \((main.tabSwitcherPanelIfLoaded?.contentView as? TabSwitcherView)?.lastSlide ?? "none")")
+            return true
+        }
         // window=<n> (oldest first, #1910): that browser window's switcher instead of the front one's.
         if let mode = dict["switcher"] {
             let target = dict["window"] != nil ? debugWindow(dict) : main!
