@@ -158,6 +158,8 @@ final class TabRuntime {
     /// Loads of an extension's page Chromium blocked because the extension wasn't up yet
     /// (ExtensionPageRetry); back to 0 once a page loads.
     var extensionPageRetries = 0
+    /// Times the engine gave up holding this page's first load for the ad filter (HeldPageRetry); back to 0 likewise.
+    var heldPageRetries = 0
     /// Which ask of the page for its next Widevine request is the live one (BrowserManager.watchProtectedVideo).
     var protectedVideoWatch: UInt = 0
     /// Which ask of the page for its next Widevine failure is the live one (BrowserManager.watchWidevineFailure).
@@ -165,7 +167,7 @@ final class TabRuntime {
     /// The page is on its way to WebKit for a protected video (its sign-in is being copied).
     var movingToWebKit = false
     /// The next of those loads (LiveScheduler runs work only while its handle is kept).
-    var extensionPageRetry: ScheduledWork?
+    var pageRetry: ScheduledWork?
     /// Chromium's translate state for the page (#310).
     var chromiumTranslation: PageTranslation?
     /// A translation Cra made on the Mac (#1201), while the page shows it.
@@ -2810,7 +2812,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         log(id, "loaded \(site(url, id, browser)) (HTTP \(statusCode))")
         probeReader(id, browser)
         runtimes[id]?.historyTitle.finished(at: clock.now, visit: url)
-        if statusCode != 0 { runtimes[id]?.extensionPageRetries = 0 }
+        if statusCode != 0 {
+            runtimes[id]?.extensionPageRetries = 0
+            runtimes[id]?.heldPageRetries = 0
+        }
         if let rt = runtimes[id] {
             rt.videoDocumentReady = true
             watchVideoPlayback(rt)
@@ -2858,6 +2863,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// loads again once it is up (ExtensionPageRetry).
     func browser(_ browser: CraBrowser, didFailLoadingURL url: String, errorCode: Int) {
         guard let id = tabID(of: browser), let rt = runtimes[id] else { return }
+        if let wait = HeldPageRetry.delay(url: url, errorCode: errorCode, navigatingURL: browser.navigatingURL, attempt: rt.heldPageRetries) {
+            rt.heldPageRetries += 1
+            log(id, "\(site(url, id, browser)) still waits for the ad filter: asked for again")
+            loadAgain(url, in: id, browser, after: wait)
+            return
+        }
         rt.errorPageTitle.failed()
         // The row shows the error page's title from now on, also when the error page sets none.
         store.updateTab(id, title: ErrorPageTitle.title(failedURL: url), errorPage: true)
@@ -2871,7 +2882,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }) else { return }
         rt.extensionPageRetries += 1
         log(id, "loads \(site(url, id, browser)) again in \(wait) s: the extension wasn't loaded yet")
-        rt.extensionPageRetry = clock.after(wait) { [weak self, weak browser] in
+        loadAgain(url, in: id, browser, after: wait)
+    }
+
+    private func loadAgain(_ url: String, in id: UUID, _ browser: CraBrowser, after wait: TimeInterval) {
+        runtimes[id]?.pageRetry = clock.after(wait) { [weak self, weak browser] in
             // Still this tab's page, and nobody has gone elsewhere meanwhile.
             guard let self, let browser, self.runtimes[id]?.browser === browser, browser.currentURL == url else { return }
             browser.loadURL(url)

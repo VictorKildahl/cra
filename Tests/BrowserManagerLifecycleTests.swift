@@ -602,6 +602,7 @@ enum BrowserManagerLifecycleTests {
         await toolbarLiveAppearanceCase()
         syncedDocumentKeepsLivePagesCase()
         extensionPageRetryCase()
+        heldPageRetryCase()
         await sleepCase("malformed or missing replies cannot authorize sleeping", reply: nil) { _, _ in }
         await pageProbeCase()
         await pageEngineCase()
@@ -6435,6 +6436,39 @@ enum BrowserManagerLifecycleTests {
         manager.browser(other.browser, didFailLoadingURL: url, errorCode: -20)
         clock.advance(by: 60)
         expect(other.browser.loads.isEmpty, "an extension that is off in the tab's profile is not retried")
+        manager.closeAll()
+    }
+
+    /// The engine held a new profile's first page for the ad filter and gave up after 20 s, so the page was never asked
+    /// for: Cra asks again and the row keeps its title. A site that a filter blocks keeps its error.
+    @MainActor
+    private static func heldPageRetryCase() {
+        let clock = ManualScheduler()
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let url = "https://held.example.test/"
+        let id = store.createTab(url: url).id
+        store.updateTab(id, title: "Held")
+        let rt = manager.ensureRuntime(for: id)!
+        for n in 1...HeldPageRetry.attempts {
+            manager.browser(rt.browser, didFailLoadingURL: url, errorCode: -20)
+            clock.advance(by: 1)
+            expect(rt.browser.loads.count == n, "a page the engine never sent is asked for again")
+        }
+        expect(store.item(id)?.tab?.savedTitle == "Held", "and its row shows no error meanwhile")
+        manager.browser(rt.browser, didFailLoadingURL: url, errorCode: -20)
+        clock.advance(by: 60)
+        expect(rt.browser.loads.count == HeldPageRetry.attempts, "after the last attempt the error is shown")
+        manager.browser(rt.browser, didFinishLoadingURL: url, title: "Held", statusCode: 200)
+        manager.browser(rt.browser, didFailLoadingURL: url, errorCode: -20)
+        clock.advance(by: 1)
+        expect(rt.browser.loads.count == HeldPageRetry.attempts + 1, "a page that loaded starts counting again")
+
+        let blocked = manager.ensureRuntime(for: store.createTab(url: url).id)!
+        blocked.browser.navigatingURL = url
+        manager.browser(blocked.browser, didFailLoadingURL: url, errorCode: -20)
+        clock.advance(by: 60)
+        expect(blocked.browser.loads.isEmpty, "a site a filter blocks is not asked for again")
         manager.closeAll()
     }
 
