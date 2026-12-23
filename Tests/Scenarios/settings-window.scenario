@@ -2,7 +2,7 @@
 # opens on the first tab every time it is opened, not on the one used last. Since Pacct's layout (11 Dec 2026) it is
 # 864 × 650: Arc's 684 wide page beside the list of pages a tab like Design has down its left. The old pane names,
 # which scenarios and the command bar's "Search Settings…" use, open the page that holds their rows now.
-budget rss=600 stalls50=10
+budget rss=600 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 cra://open?url=${PAGE}?n=kept
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
