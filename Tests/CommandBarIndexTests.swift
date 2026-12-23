@@ -28,6 +28,7 @@ enum CommandBarIndexTests {
         scopeHintReflectsSpaceTriggerSetting()
         crasOwnEnginesTakeTab()
         customSearchEnginesTakeTab()
+        changedSiteShortcutTakesTab()
         dynamicAliasKeepsItsArgumentSeparator()
         oneWordHostFollowsTheProfilesHistory()
         print("Command bar index: \(checks) checks passed")
@@ -403,6 +404,25 @@ enum CommandBarIndexTests {
         engine.resetIndex()
         check(store.settings.customSearchEngines.isEmpty, "the remove button takes it out of the list")
         check(engine.suggestions(for: "ex", mode: .newTab, currentTabID: nil).scope == nil, "a removed engine's keyword offers nothing")
+    }
+
+    /// Settings ▸ Profiles ▸ Site shortcuts (Discussion #2190): the bar offers Amazon on its changed address, and on
+    /// its own again after Reset.
+    @MainActor
+    private static func changedSiteShortcutTakesTab() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        func search() -> String? {
+            guard case .site(let site) = engine.suggestions(for: "amazon", mode: .newTab, currentTabID: nil).scope else { return nil }
+            return site.searchURL("lamp")
+        }
+        check(search() == "https://www.amazon.com/s?k=lamp", "Amazon searches amazon.com")
+        store.settings.setSiteSearchAddress("https://www.amazon.de/s?k=%s", forHost: "amazon.com")
+        check(search() == "https://www.amazon.de/s?k=lamp", "changed, it searches amazon.de")
+        store.settings.siteSearchAddresses["amazon.com"] = nil
+        check(search() == "https://www.amazon.com/s?k=lamp", "reset, it searches amazon.com again")
+        withExtendedLifetime(bindings) {}
     }
 
     // promise: #2344
