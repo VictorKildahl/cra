@@ -49,20 +49,28 @@ public enum SuggestionDeletion {
     /// and goes. The picks learned for the page (a query that opened it) go, so it isn't boosted if visited again.
     public static func deleting(_ url: String, profile: UUID?, history: [String: HistoryEntry],
                                 ranking: RankingData) -> (history: [String: HistoryEntry], ranking: RankingData) {
+        deleting([url], profile: profile, history: history, ranking: ranking)
+    }
+
+    /// Several pages at once (DeletedHistoryPages), with one copy of the history and one look through the picks.
+    public static func deleting(_ urls: Set<String>, profile: UUID?, history: [String: HistoryEntry],
+                                ranking: RankingData) -> (history: [String: HistoryEntry], ranking: RankingData) {
         var h = history
-        if var e = h[url], let profiles = e.profiles {
-            let left = profiles.filter { $0 != CommandBarProfileScope.key(profile) }
-            if left.isEmpty {
-                h[url] = nil
+        for url in urls {
+            if var e = h[url], let profiles = e.profiles {
+                let left = profiles.filter { $0 != CommandBarProfileScope.key(profile) }
+                if left.isEmpty {
+                    h[url] = nil
+                } else {
+                    e.profiles = left
+                    h[url] = e
+                }
             } else {
-                e.profiles = left
-                h[url] = e
+                h[url] = nil
             }
-        } else {
-            h[url] = nil
         }
         var r = ranking
-        r.queriesToSelected = r.queriesToSelected.filter { $0.value != url }
+        r.queriesToSelected = r.queriesToSelected.filter { !urls.contains($0.value) }
         return (h, r)
     }
 
