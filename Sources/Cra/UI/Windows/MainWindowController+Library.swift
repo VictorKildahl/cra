@@ -798,7 +798,10 @@ extension MainWindowController {
         }
         setLibraryReveal(r)
         shell.layoutSubtreeIfNeeded()
-        CraLog.note("library " + ((shell.sidebarHost as? SidebarView)?.debugLibraryReveal() ?? "no sidebar"))
+        let edge = shell.frames(sidebarVisible: shell.sidebarVisible, floating: shell.floatingSidebar, fullscreen: shell.contentFullscreen,
+                                width: shell.sidebarWidth).content.minX
+        CraLog.note("library " + ((shell.sidebarHost as? SidebarView)?.debugLibraryReveal() ?? "no sidebar")
+            + String(format: " page edge=%.2f", Double(edge)))
     }
 
     /// Shows reveal `r`, and like Arc the sidebar widens with it, from its own width to the

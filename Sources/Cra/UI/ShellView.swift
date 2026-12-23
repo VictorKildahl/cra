@@ -211,7 +211,8 @@ final class ShellView: NSView {
     /// keeps its width from (nil inside when the Library brought out a hidden sidebar). The page
     /// moves with the Library's edge and past the window's instead of narrowing (LibraryWidth.page, #340).
     var pageBesideLibrary: () -> PageBesideLibrary? = { nil }
-    struct PageBesideLibrary { var tabSidebar: CGFloat? }
+    /// `swiping`: a swipe, or its settle, is moving the Library's edge.
+    struct PageBesideLibrary { var tabSidebar: CGFloat?; var swiping: Bool }
     /// The Library can dock temporarily after coming out over a page with the tab sidebar hidden.
     var libraryOpenedFromHidden: () -> Bool = { false }
     /// The Library on its way in from a hidden sidebar (LibrarySwipe, "From a hidden sidebar"): the
@@ -1607,16 +1608,17 @@ final class ShellView: NSView {
         let inset = CGFloat(PageMargin.inset(margin: pageMargin, fillsWindow: fill))
         let radius = cardRadius(sidebarVisible: sidebarVisible)
         if sidebarVisible {
-            // A restored width can leave the whole page between pixels. Match a drag of the sidebar's edge.
-            let width = width.rounded()
+            // A restored width can leave the whole page between pixels (SidebarWidth.edge).
+            let kept = pageBesideLibrary(), swiping = kept?.swiping == true
+            let width = CGFloat(SidebarWidth.edge(Double(width), swiping: swiping))
             var pageWidth = b.width - width - inset
-            if let kept = pageBesideLibrary() {
+            if let kept {
                 pageWidth = CGFloat(LibraryWidth.page(window: Double(b.width), library: Double(width),
-                                                      tabSidebar: kept.tabSidebar.map { Double($0.rounded()) }, inset: Double(inset)))
+                                                      tabSidebar: kept.tabSidebar.map { SidebarWidth.edge(Double($0), swiping: swiping) }, inset: Double(inset)))
             }
             // Brought out of a hidden sidebar, the Library's page never comes nearer the window's edge
             // than where it rests with the sidebar hidden: a swipe out of it ends there.
-            let hiddenRest = pageBesideLibrary().map { $0.tabSidebar == nil } ?? false
+            let hiddenRest = kept.map { $0.tabSidebar == nil } ?? false
             let content = NSRect(x: hiddenRest ? max(width, inset) : width, y: inset, width: max(0, pageWidth), height: max(0, b.height - 2 * inset))
             return Frames(sidebar: NSRect(x: 0, y: 0, width: width, height: b.height),
                           handle: NSRect(x: width - 4, y: 0, width: 8, height: b.height),

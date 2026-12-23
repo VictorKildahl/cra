@@ -533,13 +533,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // Only an embedded page is cut off by the window; one in its own window would show past it.
         shell.pageBesideLibrary = { [weak self] in
             guard let self, EmbeddedPages.isEnabled, sidebarUI.libraryPage != nil || sidebarUI.libraryReveal != nil else { return nil }
-            let width = CGFloat(store.prefs.sidebarWidth)
+            let width = CGFloat(store.prefs.sidebarWidth), swiping = sidebarUI.libraryReveal != nil
             if let pin = libraryPinStart {
                 let progress = 1 - pin.remaining(at: sidebarUI.libraryReveal ?? pin.reveal)
                 let inset = shell.cardInset
-                return .init(tabSidebar: inset + (width - inset) * progress)
+                return .init(tabSidebar: inset + (width - inset) * progress, swiping: swiping)
             }
-            return .init(tabSidebar: sidebarUI.libraryOpenedFromHidden ? nil : width)
+            return .init(tabSidebar: sidebarUI.libraryOpenedFromHidden ? nil : width, swiping: swiping)
         }
         shell.onAnimatePaneFrames = { [weak self] frames, d, timing in self?.animatePageWindows(to: frames, duration: d, timing: timing) }
         // A Peek keeps to the page area while the sidebar slides in or out under it (#402).

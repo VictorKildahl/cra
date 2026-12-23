@@ -16,6 +16,12 @@ until-log cra://debug?embedDump=1 CraPageContainerView .*918\.0, 728\.0
 cra://action/openLibrary
 until-log cra://debug?pageInsets=1 page area at 282,32 918x728
 
+# A swipe into the Library moves the page's edge with the fingers, not in whole points; let go, it is back on one.
+cra://debug?libraryReveal=0.3
+expect-log library reveal 0\.30: .* page edge=322\.23$
+cra://debug?libraryReveal=lift
+until-log cra://debug?pageInsets=1 page area at 282,32 918x728
+
 cra://debug?sidebarSide=right
 until-log cra://debug?windowState=right window state right: main0 .* card=0,0,282,0 .* sidebar=right edge=right w=282
 until-log cra://debug?pageInsets=1 page area at 0,32 918x728
