@@ -398,6 +398,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 guard let self else { return }
                 // Saved page histories of tabs that are gone (PageHistory, #273).
                 PageHistoryStore.shared.prune(keeping: self.store.pageHistoriesKept)
+                // Icon files nothing shows any more, once the launch has settled.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+                    guard let refs = self?.store.faviconReferences() else { return }
+                    DispatchQueue.global(qos: .utility).async {
+                        FaviconCache.pruneDisk(keepingKeys: SidebarStore.faviconKeys(refs))
+                    }
+                }
                 self.store.attributeHistoryProfiles()
                 self.composition.sync.start()
             }
@@ -1169,6 +1176,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidResignActive(_ notification: Notification) {
         composition.sync.appBecame(active: false)
+        store.flushSavesAsync()
+        PageHistoryStore.shared.flushAllAsync()
     }
 
     /// ⌘⇥ back to Cra in full screen on another Space (a second display's, #1280) with a video in Picture in Picture:
@@ -1422,6 +1431,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         MCPServer.shared.stop()
         MCPServer.shared.flushSaves()
         store.saveAll()
+        PageHistoryStore.shared.flushAll()
         PageWatchService.shared.flush()
     }
 
@@ -1430,6 +1440,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         isRelaunching = true
         for w in mainWindows { w.saveFrameNow() }
         store.saveAll()
+        PageHistoryStore.shared.flushAll()
         PageWatchService.shared.flush()
     }
 

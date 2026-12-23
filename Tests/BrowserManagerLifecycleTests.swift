@@ -537,6 +537,7 @@ enum BrowserManagerLifecycleTests {
         pageHistoryForgetCase()
         await pageHistoryPrunePreservesLaunchAutoArchivedCase()
         await pageHistoryClosedCase()
+        pageHistoryStoreDebouncesAndFlushesCase()
         reclaimMemoryNowCancelsDelayedReclaimCase()
         await discardReclaimsMemoryAndKeepsSparesCase()
         await discardedPageLoadCase()
@@ -567,6 +568,7 @@ enum BrowserManagerLifecycleTests {
         nowPlayingSkipsUncontrollableSoundCase()
         nowPlayingFollowsMediaSessionCase()
         await nowPlayingIslandReadsMediaCase()
+        await nowPlayingIslandPausesWhileHiddenOrOccludedCase()
         await leaveVideoTabPictureInPictureCase()
         await returnTakesBackUnheardPictureInPictureCase()
         lostPictureInPictureWindowCase()
@@ -3524,6 +3526,54 @@ enum BrowserManagerLifecycleTests {
     }
 
     @MainActor
+    private static func pageHistoryStoreDebouncesAndFlushesCase() {
+        let id = UUID()
+        let file = AppPaths.file("\(PageHistoryStore.folder)/\(id.uuidString).json")
+        var writes = 0
+        Perf.attach { fact in
+            if case .count(.fileSaved, let key, _, _) = fact, key == "\(id.uuidString).json" { writes += 1 }
+        }
+        defer {
+            Perf.attach(nil)
+            try? FileManager.default.removeItem(at: file)
+            try? FileManager.default.removeItem(at: file.appendingPathExtension("bak"))
+        }
+
+        let pages = PageHistoryStore()
+        let first = PageHistory(engine: .chromium, url: "https://example.test/page-a", state: Data("a1".utf8), savedAt: Date())
+        pages.save(first, for: id)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        waitForPersistenceWrites()
+        expect(writes == 1, "a new page address writes after the short delay (\(writes) writes)")
+        expect(PageHistoryStore().load(id)?.url == "https://example.test/page-a", "the new page is on disk")
+
+        // Same page saved again (scroll position): waits out the 20 s window instead of writing immediately.
+        let scrolled = PageHistory(engine: .chromium, url: "https://example.test/page-a", state: Data("a2".utf8), savedAt: Date())
+        pages.save(scrolled, for: id)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        waitForPersistenceWrites()
+        expect(writes == 1, "a same-page update waits for the 20 s window (\(writes) writes)")
+        pages.flushAllAsync()
+        waitForPersistenceWrites()
+        expect(writes == 2 && PageHistoryStore().load(id)?.state == Data("a2".utf8), "flushAllAsync writes waiting same-page state")
+
+        // A same-page update waiting out its 20 s window is superseded by a new address after the short delay.
+        let scrolledAgain = PageHistory(engine: .chromium, url: "https://example.test/page-a", state: Data("a3".utf8), savedAt: Date())
+        let navigated = PageHistory(engine: .chromium, url: "https://example.test/page-b", state: Data("b1".utf8), savedAt: Date())
+        pages.save(scrolledAgain, for: id)
+        pages.save(navigated, for: id)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        waitForPersistenceWrites()
+        expect(writes == 3 && PageHistoryStore().load(id)?.url == "https://example.test/page-b",
+               "saving a new address supersedes a waiting same-page delay and writes after the short delay (\(writes))")
+
+        let sameB = PageHistory(engine: .chromium, url: "https://example.test/page-b", state: Data("b2".utf8), savedAt: Date())
+        pages.save(sameB, for: id)
+        pages.flushAll()
+        expect(writes == 4 && PageHistoryStore().load(id)?.state == Data("b2".utf8), "flushAll writes pending same-page state synchronously")
+    }
+
+    @MainActor
     private static func pageHistoryPrunePreservesLaunchAutoArchivedCase() async {
         let pages = PageHistoryStore()
         let now = Date()
@@ -4313,6 +4363,65 @@ enum BrowserManagerLifecycleTests {
         clock.advance(by: 4)
         manager.performNowPlaying(a, .refreshMedia)
         expect(ra.browser.lastIsolatedParams == before, "back on Arc's cards, nothing is read")
+        manager.closeAll()
+    }
+
+    @MainActor
+    private static func nowPlayingIslandPausesWhileHiddenOrOccludedCase() async {
+        let store = SidebarStore()
+        let clock = ManualScheduler()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let np = NowPlaying()
+        manager.nowPlaying = np
+        let a = store.createTab(url: "https://example.test/music").id
+        let b = store.createTab(url: "https://example.test/other").id
+        let ra = manager.ensureRuntime(for: a)!
+        _ = manager.ensureRuntime(for: b)
+        ra.browser.isAudible = true
+        manager.browser(ra.browser, didChangeAudible: true)
+        manager.show(b, focus: false)
+        store.settings.nowPlayingStyle = .island
+        manager.performNowPlaying(a, .refreshMedia)
+        while ra.browser.hasPending("\(PageScript.world):Runtime.evaluate") {
+            ra.browser.reply(to: "\(PageScript.world):Runtime.evaluate", with: nil)
+        }
+        await drainMainQueue()
+
+        // App hidden pauses the 2 s media poll.
+        NotificationCenter.default.post(name: NSApplication.didHideNotification, object: NSApp)
+        clock.advance(by: 6)
+        expect(!ra.browser.hasPending("\(PageScript.world):Runtime.evaluate"), "island media poll pauses while app is hidden")
+
+        // Unhiding refreshes immediately and resumes the 2 s timer.
+        NotificationCenter.default.post(name: NSApplication.willUnhideNotification, object: NSApp)
+        expect(ra.browser.hasPending("\(PageScript.world):Runtime.evaluate"), "unhiding refreshes island media immediately")
+        while ra.browser.hasPending("\(PageScript.world):Runtime.evaluate") {
+            ra.browser.reply(to: "\(PageScript.world):Runtime.evaluate", with: nil)
+        }
+        await drainMainQueue()
+        clock.advance(by: 2)
+        expect(ra.browser.hasPending("\(PageScript.world):Runtime.evaluate"), "2 s island poll runs again after unhide")
+        while ra.browser.hasPending("\(PageScript.world):Runtime.evaluate") {
+            ra.browser.reply(to: "\(PageScript.world):Runtime.evaluate", with: nil)
+        }
+        await drainMainQueue()
+
+        // Window occlusion also pauses the 2 s poll and resumes on visibility.
+        manager.windowOcclusionChanged(occluded: true)
+        clock.advance(by: 6)
+        expect(!ra.browser.hasPending("\(PageScript.world):Runtime.evaluate"), "island media poll pauses while window is occluded")
+        manager.windowOcclusionChanged(occluded: false)
+        expect(ra.browser.hasPending("\(PageScript.world):Runtime.evaluate"), "becoming visible refreshes island media immediately")
+        while ra.browser.hasPending("\(PageScript.world):Runtime.evaluate") {
+            ra.browser.reply(to: "\(PageScript.world):Runtime.evaluate", with: nil)
+        }
+        await drainMainQueue()
+        clock.advance(by: 2)
+        expect(ra.browser.hasPending("\(PageScript.world):Runtime.evaluate"), "2 s island poll runs again after window becomes visible")
+        while ra.browser.hasPending("\(PageScript.world):Runtime.evaluate") {
+            ra.browser.reply(to: "\(PageScript.world):Runtime.evaluate", with: nil)
+        }
+        await drainMainQueue()
         manager.closeAll()
     }
 

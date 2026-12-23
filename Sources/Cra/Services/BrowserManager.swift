@@ -425,6 +425,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private var appHideObservers: [NSObjectProtocol?] = []
     /// Cra is hidden (⌘H) and the shown pages' views with it (AppHiddenPages, #1912).
     private(set) var pagesHiddenWithApp = false
+    private var windowOccluded = false
+
+    private var mediaPollPaused: Bool {
+        pagesHiddenWithApp || NSApp?.isHidden == true || windowOccluded
+    }
 
     /// Hides the shown pages' views as Cra hides, as a background tab's are, so they stop drawing and their documents are
     /// hidden; shows them again as Cra unhides (AppHiddenPages, #1912).
@@ -437,7 +442,23 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             let hide = AppHiddenPages.viewHidden(appHidden: hidden, inOwnSpace: videoSpaces.contains(id))
             if v.isHidden != hide { v.isHidden = hide; changed += 1 }
         }
+        syncMediaPollVisibility()
         CraLog.note("pages \(hidden ? "hidden with Cra" : "shown as Cra unhides"): \(changed) of \(visibleTabIDs.count) shown")
+    }
+
+    func windowOcclusionChanged(occluded: Bool) {
+        guard occluded != windowOccluded else { return }
+        windowOccluded = occluded
+        syncMediaPollVisibility()
+    }
+
+    private func syncMediaPollVisibility() {
+        if mediaPollPaused {
+            mediaPoll?.cancel()
+            mediaPoll = nil
+        } else if readsMedia, let np = nowPlaying, !np.shown.isEmpty {
+            for e in np.shown { refreshMediaInfo(e.id) }
+        }
     }
     /// A tab's video went into Picture in Picture; the object is its CraBrowser. Every window's BrowserManager hears it.
     static let videoEnteredPictureInPicture = Notification.Name("CraVideoEnteredPictureInPicture")
@@ -2530,11 +2551,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// the rate changes. In between the island moves the time on itself (NowPlayingClock). Nothing is read while
     /// Arc's cards are chosen or no card shows.
     private func scheduleMediaPoll() {
-        guard mediaPoll == nil, readsMedia, nowPlaying?.shown.isEmpty == false else { return }
+        guard mediaPoll == nil, readsMedia, !mediaPollPaused, nowPlaying?.shown.isEmpty == false else { return }
         mediaPoll = clock.after(2) { [weak self] in
             guard let self else { return }
             self.mediaPoll = nil
-            guard self.readsMedia, let np = self.nowPlaying else { return }
+            guard self.readsMedia, !self.mediaPollPaused, let np = self.nowPlaying else { return }
             for e in np.shown { self.refreshMediaInfo(e.id) }
         }
     }

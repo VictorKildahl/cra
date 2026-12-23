@@ -632,7 +632,12 @@ final class NowPlayingBarsView: NSView {
     var color = NSColor.white { didSet { refreshColor() } }
     var playing = false { didSet { if playing != oldValue { refreshMotion() } } }
     private var bars: [CALayer] = []
+    private var visibilityObservers: [NSObjectProtocol] = []
+    private var appHidden = NSApp?.isHidden == true
+    private var windowOccluded = false
     private static let heights: [[CGFloat]] = [[0.35, 1, 0.55, 0.85, 0.4], [0.8, 0.45, 1, 0.3, 0.7], [0.5, 0.9, 0.35, 0.65, 1], [0.95, 0.4, 0.75, 0.5, 0.6]]
+
+    var isAnimatingBars: Bool { bars.contains { $0.animation(forKey: "level") != nil } }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -650,6 +655,10 @@ final class NowPlayingBarsView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    deinit {
+        for observer in visibilityObservers { NotificationCenter.default.removeObserver(observer) }
+    }
+
     private func refreshColor() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -664,12 +673,40 @@ final class NowPlayingBarsView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        for observer in visibilityObservers { NotificationCenter.default.removeObserver(observer) }
+        visibilityObservers = []
+        appHidden = NSApp?.isHidden == true
+        windowOccluded = window.map { !$0.occlusionState.contains(.visible) } ?? false
+        if let window {
+            let center = NotificationCenter.default
+            visibilityObservers = [
+                center.addObserver(forName: NSApplication.didHideNotification, object: NSApp, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.appHidden = true
+                        self?.refreshMotion()
+                    }
+                },
+                center.addObserver(forName: NSApplication.willUnhideNotification, object: NSApp, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.appHidden = false
+                        self?.refreshMotion()
+                    }
+                },
+                center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] note in
+                    MainActor.assumeIsolated {
+                        guard let self, let w = note.object as? NSWindow else { return }
+                        self.windowOccluded = !w.occlusionState.contains(.visible)
+                        self.refreshMotion()
+                    }
+                },
+            ]
+        }
         refreshMotion()
     }
 
     private func refreshMotion() {
         let h = bounds.height
-        let still = !playing || window == nil || ReduceMotion.isOn
+        let still = !playing || window == nil || ReduceMotion.isOn || appHidden || windowOccluded
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for (i, b) in bars.enumerated() {

@@ -358,6 +358,7 @@ extension MainWindowController {
 
     func windowDidChangeOcclusionState(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
+        if let window { browsers.windowOcclusionChanged(occluded: !window.occlusionState.contains(.visible)) }
         // Seen again, or gone from the Space in front (moved in Mission Control): the drawn shadow follows (#1693).
         drawnShadow?.place()
         leaveIfCovered()
@@ -396,7 +397,12 @@ extension MainWindowController {
     private func startCoverageRecheck() {
         coverageRecheckWork?.cancel()
         coverageRecheck = WindowCoverage.Recheck()
-        guard !browsers.windowCovered, browsers.hasAutoPiPCandidate else { coverageRecheckWork = nil; return }
+        guard !Self.screenIsLocked, !browsers.windowCovered, browsers.hasAutoPiPCandidate else { coverageRecheckWork = nil; return }
+        if NSApp.isHidden {
+            coverageRecheckWork = nil
+            CraLog.note("window coverage look 1: Cra hidden, not on screen")
+            return
+        }
         scheduleCoverageRecheck()
     }
 
@@ -408,8 +414,13 @@ extension MainWindowController {
     }
 
     private func coverageRecheckTick() {
-        guard !isTornDown, let window, !window.isKeyWindow, !browsers.windowCovered, browsers.hasAutoPiPCandidate else {
+        guard !isTornDown, let window, !window.isKeyWindow, !Self.screenIsLocked, !browsers.windowCovered, browsers.hasAutoPiPCandidate else {
             coverageRecheckWork = nil
+            return
+        }
+        if NSApp.isHidden {
+            coverageRecheckWork = nil
+            CraLog.note("window coverage look \(coverageRecheck.attempt): Cra hidden, not on screen")
             return
         }
         let snapshot = Self.coverageSnapshot(of: window)

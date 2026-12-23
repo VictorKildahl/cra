@@ -29,6 +29,7 @@ enum PerfTests {
         ("pausingStopsSamplingAndWatchdogUntilResumed", { pausingStopsSamplingAndWatchdogUntilResumed() }),
         ("unchangedBlackBoxSkipsWritesUntilStateChanges", { unchangedBlackBoxSkipsWritesUntilStateChanges() }),
         ("rotateKeepsCurrentSessionHangFiles", { rotateKeepsCurrentSessionHangFiles() }),
+        ("idleWatchdogParksWhenRunLoopSleeps", { idleWatchdogParksWhenRunLoopSleeps() }),
     ]
 
     /// No arguments: every test, one after another. `--list`: their names. A name: that test only.
@@ -574,6 +575,37 @@ enum PerfTests {
         try? Data("{}".utf8).write(to: currentFirst)
         firstLaunch.rotate(keepingHangsOf: nil, currentSession: "first001")
         expect(fm.fileExists(atPath: currentFirst.path), "current session hang survives rotation with no previous session")
+    }
+
+    @MainActor static func idleWatchdogParksWhenRunLoopSleeps() {
+        var looks = 0
+        var hangs = 0
+        var keepWatching = false
+        let observer = MainLoopObserver(
+            stallMs: 60_000, slowMs: 60_000, hangMs: 300,
+            onStall: { _, _, _ in }, onSlow: { _, _, _ in },
+            onHang: { _, _, _ in hangs += 1 },
+            onWatch: { looks += 1 },
+            keepWatching: { keepWatching }
+        )
+        observer.start()
+        spin(0.05)
+        let beforeIdle = looks
+        RunLoop.main.run(until: Date().addingTimeInterval(1.4))
+        let idleLooks = looks - beforeIdle
+        expect(idleLooks <= 1, "watchdog parks while main run loop sleeps (\(idleLooks) looks in 1.4 s)")
+
+        DispatchQueue.main.async { usleep(700_000) }
+        spin(0.9)
+        expect(hangs >= 1, "parked watchdog wakes on pass entry and catches hangs (\(hangs))")
+
+        keepWatching = true
+        let beforeKept = looks
+        DispatchQueue.main.async {}
+        spin(0.7)
+        expect(looks > beforeKept, "keepWatching keeps watchdog awake when slow sample is finishing (\(looks - beforeKept))")
+        keepWatching = false
+        observer.stop()
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

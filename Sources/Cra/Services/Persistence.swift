@@ -125,6 +125,8 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
     private var pending: Pending?
     /// When `pending` runs (`saveWithin` keeps it). Read and set under `lock`.
     private var pendingDue: DispatchTime?
+    /// Delay of the waiting `pending` save so only a longer delay keeps an earlier deadline. Read and set under `lock`.
+    private var pendingDelay: TimeInterval?
     /// What this store last wrote and the file it left, so the same bytes are not written again. On `persistenceQueue`.
     private(set) var written: WrittenFile?
     private let encoder: JSONEncoder
@@ -151,6 +153,7 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
         let old = pending
         pending = nil
         pendingDue = nil
+        pendingDelay = nil
         lock.unlock()
         old?.work.cancel()
     }
@@ -188,10 +191,16 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
         let left = due.map { max(0, Double(Int64(bitPattern: $0.uptimeNanoseconds &- DispatchTime.now().uptimeNanoseconds)) / 1e9) }
         // A waiting lazy save builds its snapshot when it fires, this change included.
         if waits, let left, left <= window { return }
-        schedule(on: .main, delay: min(window, left ?? window)) { .lazy(work: $0, make: make) }
+        schedule(on: .main, delay: min(window, left ?? window), keepEarlierDue: true) { .lazy(work: $0, make: make) }
     }
 
-    private func schedule(on queue: DispatchQueue, delay: TimeInterval, snapshot: (DispatchWorkItem) -> Pending) {
+    /// Eager variant of `saveWithin(_:make:)`: updates the pending payload without pushing back an earlier deadline.
+    func saveWithin(_ window: TimeInterval, _ value: T) {
+        schedule(on: persistenceQueue, delay: window, keepEarlierDue: true) { .eager(work: $0, value: value) }
+    }
+
+    private func schedule(on queue: DispatchQueue, delay: TimeInterval, keepEarlierDue: Bool = false,
+                          snapshot: (DispatchWorkItem) -> Pending) {
         // Only pending owns the snapshot. A cancelled timer can stay queued until its deadline.
         weak var scheduled: DispatchWorkItem?
         let item = DispatchWorkItem { [weak self] in
@@ -203,6 +212,7 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
             }
             self.pending = nil
             self.pendingDue = nil
+            self.pendingDelay = nil
             self.lock.unlock()
             switch current {
             case .eager(_, let value):
@@ -213,11 +223,23 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
             }
         }
         scheduled = item
-        let due = DispatchTime.now() + delay
+        let requested = DispatchTime.now() + delay
         lock.lock()
         let old = pending
+        let due: DispatchTime
+        let effectiveDelay: TimeInterval
+        // Keep the earlier deadline only when asking for a longer delay (or joining a window) so short bursts still coalesce.
+        if let oldDue = pendingDue, let oldDelay = pendingDelay,
+           (delay > oldDelay || keepEarlierDue) && oldDue < requested {
+            due = oldDue
+            effectiveDelay = min(oldDelay, delay)
+        } else {
+            due = requested
+            effectiveDelay = delay
+        }
         pending = snapshot(item)
         pendingDue = due
+        pendingDelay = effectiveDelay
         lock.unlock()
         old?.work.cancel()
         queue.asyncAfter(deadline: due, execute: item)
@@ -250,6 +272,7 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
         }
         pending = nil
         pendingDue = nil
+        pendingDelay = nil
         lock.unlock()
         current.work.cancel()
         let value: T
@@ -260,6 +283,28 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
             value = snapshot
         }
         persistenceQueue.sync { _ = write(value) }
+    }
+
+    /// Schedules any pending debounced write immediately on `persistenceQueue` without blocking the caller.
+    func flushAsync() {
+        lock.lock()
+        guard let current = pending else {
+            lock.unlock()
+            return
+        }
+        pending = nil
+        pendingDue = nil
+        pendingDelay = nil
+        lock.unlock()
+        current.work.cancel()
+        let value: T
+        switch current {
+        case .eager(_, let v): value = v
+        case .lazy(_, let make):
+            guard let snapshot = make() else { return }
+            value = snapshot
+        }
+        persistenceQueue.async { [weak self] in _ = self?.write(value) }
     }
 
     /// Whether a save waits out its delay.
@@ -276,6 +321,7 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
         let current = pending
         pending = nil
         pendingDue = nil
+        pendingDelay = nil
         lock.unlock()
         current?.work.cancel()
         let value: T?

@@ -289,6 +289,11 @@ enum StoreTests {
             { dynamicQuickActionsSurviveRelaunch() },
             { try quickActionFilesStayReadableByOlderCra() },
             { tabCountAndHasTabsMatchStore() },
+            { jsonStoreShortBurstCollapsesAndLongDelayKeepsEarlierDeadline() },
+            { launchWithUnchangedSettingsAndWindowsSkipsWrites() },
+            { selectTabDelaysSidebarAndCommandBarButKeepsWindowsShort() },
+            { referencedFaviconKeysIncludesHistoryAndPinnedSavedURLOnPrune() },
+            { iconsInUseWaitForHistoryAndTheArchive() },
             { deferredSecondaryLoadMergesPreHydrationMutations() },
             { deferredSecondaryLoadPreservesPreHydrationClearsAndMutations() },
             { safeStoragePrepareDefersKeychainLookup() },
@@ -12301,6 +12306,195 @@ enum StoreTests {
             $0.hasPrefix(".\(name).tmp-") || $0.hasPrefix(".\(name).bak.tmp-")
         } ?? []
         expect(leftovers.isEmpty, "temp files are cleaned up after aborted replace (\(leftovers))")
+    }
+
+    private static func jsonStoreShortBurstCollapsesAndLongDelayKeepsEarlierDeadline() {
+        let name = "burst-deadline-\(UUID().uuidString).json"
+        let store = JSONStore<[Int]>(name)
+        defer { store.remove(); waitForPersistenceWrites() }
+
+        Perf.attach(nil)
+        var writes = 0
+        Perf.attach { fact in
+            if case .count(.fileSaved, let key, _, _) = fact, key == name { writes += 1 }
+        }
+        defer { Perf.attach(nil) }
+
+        // A burst of short saves restarts the short delay and collapses into a single disk write.
+        for i in 1...6 {
+            store.save([i], delay: 0.14)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.035))
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+        waitForPersistenceWrites()
+        expect(writes == 1 && store.load(or: { [] }) == [6],
+               "a burst of short saves collapses into one write (\(writes) writes, \(store.load(or: { [] })))")
+
+        // A longer delay requested while a short save is waiting keeps the earlier short deadline.
+        store.save([10], delay: 0.08)
+        store.save([11], delay: 10.0)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+        waitForPersistenceWrites()
+        expect(writes == 2 && store.load(or: { [] }) == [11],
+               "a longer delay keeps the earlier short deadline with the newer value (\(writes) writes)")
+
+        // Eager saveWithin keeps its window deadline and never pushes a waiting long save forward.
+        let beforeWindow = writes
+        store.saveWithin(0.2, [20])
+        let end = Date().addingTimeInterval(0.32)
+        var n = 20
+        while Date() < end {
+            n += 1
+            store.saveWithin(0.2, [n])
+            RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+        }
+        waitForPersistenceWrites()
+        expect(writes > beforeWindow && writes <= beforeWindow + 2,
+               "eager saveWithin fires within its window without deferring forever (\(writes - beforeWindow) writes)")
+
+        // flushAsync persists waiting eager and lazy saves off the caller's thread.
+        store.save([99], delay: 60)
+        store.flushAsync()
+        waitForPersistenceWrites()
+        expect(store.load(or: { [] }) == [99], "flushAsync persists a waiting eager save")
+
+        store.save(delay: 60) { [100] }
+        store.flushAsync()
+        waitForPersistenceWrites()
+        expect(store.load(or: { [] }) == [100], "flushAsync persists a waiting lazy save")
+    }
+
+    @MainActor
+    private static func launchWithUnchangedSettingsAndWindowsSkipsWrites() {
+        let initial = AppComposition(clock: ManualScheduler()).store
+        initial.saveAll()
+        waitForPersistenceWrites()
+
+        Perf.attach(nil)
+        var savedFiles: [String] = []
+        Perf.attach { fact in
+            if case .count(.fileSaved, let key, _, _) = fact { savedFiles.append(key) }
+        }
+        defer { Perf.attach(nil) }
+
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        reloaded.flushSaves()
+        waitForPersistenceWrites()
+        expect(!savedFiles.contains("settings.json") && !savedFiles.contains("windows.json"),
+               "unchanged settings.json and windows.json are not rewritten on launch (\(savedFiles))")
+    }
+
+    @MainActor
+    private static func selectTabDelaysSidebarAndCommandBarButKeepsWindowsShort() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        let space = store.orderedSpaces[0].id
+        let t1 = store.createTab(url: "https://alpha.example/one", in: space, select: false)
+        let t2 = store.createTab(url: "https://beta.example/two", in: space, select: true)
+        store.saveAll()
+        waitForPersistenceWrites()
+
+        Perf.attach(nil)
+        var savedFiles: [String] = []
+        Perf.attach { fact in
+            if case .count(.fileSaved, let key, _, _) = fact { savedFiles.append(key) }
+        }
+        defer { Perf.attach(nil) }
+
+        clock.advance(by: 5)
+        store.selectTab(t1.id)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        waitForPersistenceWrites()
+        expect(savedFiles.contains("windows.json"), "windows.json keeps the short 0.4 s debounce (\(savedFiles))")
+        expect(!savedFiles.contains("sidebar.json") && !savedFiles.contains("commandbar.json"),
+               "selectTab delays sidebar.json and commandbar.json metadata writes (\(savedFiles))")
+
+        // Also exercise ArchiveFile.flushAsync via flushSavesAsync.
+        store.archiveTab(t2.id, reason: .manual)
+        store.flushSavesAsync()
+        waitForPersistenceWrites()
+        expect(savedFiles.contains("sidebar.json") && savedFiles.contains("commandbar.json"),
+               "flushSavesAsync writes delayed sidebar.json and commandbar.json (\(savedFiles))")
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        expect(reloaded.selectedTabID(window: nil) == t1.id, "reloaded store preserves active tab selection")
+    }
+
+    /// History and the archive are read behind the first window: until then their sites' icons look unused, and a
+    /// clean-up would take them (PR #2410).
+    @MainActor
+    private static func iconsInUseWaitForHistoryAndTheArchive() {
+        let clock = ManualScheduler()
+        let seed = SidebarStore(clock: clock)
+        let tab = seed.createTab(url: "https://icon-archived.example/a", title: "Archived", in: seed.focusedSpaceID, select: false)
+        seed.archiveTab(tab.id, reason: .manual)
+        seed.recordVisit(url: "https://icon-visited.example/b", title: "Visited", profile: nil)
+        seed.saveAll()
+        waitForPersistenceWrites()
+
+        let gate = DispatchSemaphore(value: 0)
+        let store = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { gate.wait() })
+        expect(store.faviconReferences() == nil, "no list of icons in use while history and the archive load")
+        for _ in 0..<4 { gate.signal() }
+        store.waitForSecondaryLoad()
+        let keys = store.faviconReferences().map(SidebarStore.faviconKeys) ?? []
+        expect(keys.contains("icon-archived.example") && keys.contains("icon-visited.example"), "then with theirs in it")
+    }
+
+    @MainActor
+    private static func referencedFaviconKeysIncludesHistoryAndPinnedSavedURLOnPrune() {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("cra-store-prune-\(UUID().uuidString)", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.orderedSpaces[0]
+        let pinned = store.createTab(url: "https://pinned-home.example/app", title: "Home", in: space.id, pinned: true, select: false)
+        store.updateTab(pinned.id, url: "https://navigated-away.example/article", title: "Away")
+        let open = store.createTab(url: "https://open-tab.example/page", title: "Open", in: space.id, select: false)
+        let folder = store.createFolder(named: "Docs", in: space.pinnedContainerID)
+        store.setGroupIcon("custom-folder-icon", for: folder.id)
+        let toArchive = store.createTab(url: "https://archived-site.example/doc", title: "Archived", in: space.id, select: false)
+        store.archiveTab(toArchive.id, reason: .manual)
+        store.recordVisit(url: "https://docs.daily.example/spreadsheets/d/1", title: "Sheet", profile: nil)
+        store.recordVisit(url: "https://portal.daily.example:8443/app/home", title: "Portal", profile: nil)
+        _ = open
+
+        guard let refs = store.faviconReferences() else { return expect(false, "nothing is left to load") }
+        let keys = SidebarStore.faviconKeys(refs)
+        expect(keys.contains("pinned-home.example/app") && keys.contains("pinned-home.example"),
+               "pinned tab navigated away still protects its savedURL favicon keys")
+        expect(keys.contains("navigated-away.example"), "pinned tab current URL key is included")
+        expect(keys.contains("open-tab.example") && keys.contains("archived-site.example") && keys.contains("custom-folder-icon"),
+               "open, archived, and custom folder icon keys are included")
+        expect(keys.contains("docs.daily.example/spreadsheets") && keys.contains("docs.daily.example")
+               && keys.contains("portal.daily.example:8443") && keys.contains("portal.daily.example"),
+               "history section, port, and host keys are included")
+
+        let now = Date()
+        let img = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { r in NSColor.systemBlue.setFill(); r.fill(); return true }
+        let pngData = ZenImporter.faviconPNG(img) ?? Data()
+        func writeAged(_ key: String) -> URL {
+            let url = dir.appendingPathComponent(FaviconCache.fileName(key))
+            try? pngData.write(to: url)
+            try? fm.setAttributes([.modificationDate: now.addingTimeInterval(-90 * 24 * 3600)], ofItemAtPath: url.path)
+            return url
+        }
+
+        let pinnedSavedSection = writeAged("pinned-home.example/app")
+        let pinnedSavedHost = writeAged("pinned-home.example")
+        let historySection = writeAged("docs.daily.example/spreadsheets")
+        let historyHost = writeAged("docs.daily.example")
+        let orphan = writeAged("never-referenced.example")
+
+        FaviconCache.pruneDisk(keepingKeys: keys, maxUnreferenced: 0, maxAge: 30 * 24 * 3600, now: now, folder: dir)
+        FaviconCache.waitForWrites()
+
+        expect(fm.fileExists(atPath: pinnedSavedSection.path) && fm.fileExists(atPath: pinnedSavedHost.path),
+               "pinned tab navigated away keeps its savedURL favicon on disk after prune")
+        expect(fm.fileExists(atPath: historySection.path) && fm.fileExists(atPath: historyHost.path),
+               "history favicons survive disk prune")
+        expect(!fm.fileExists(atPath: orphan.path), "unreferenced old favicon is pruned")
     }
 
     @MainActor
