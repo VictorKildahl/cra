@@ -29,6 +29,8 @@ extension SettingsIndex {
         SettingsEntry(tab: .general, section: "Browsing", title: "Default browser", detail: "", marked: true),
         SettingsEntry(tab: .general, section: "Browsing", title: "Search engine", detail: "", marked: true),
         SettingsEntry(tab: .general, section: "Browsing", title: "Web engine", detail: "", marked: true),
+        SettingsEntry(tab: .general, section: "Browsing", title: "Language", detail: "Websites keep their own language.", marked: true),
+        SettingsEntry(tab: .general, section: "Browsing", title: "Restart Cra", detail: "", marked: false),
         SettingsEntry(tab: .general, section: "", title: "When Cra opens", detail: "", marked: true),
         SettingsEntry(tab: .general, section: "When Cra opens", title: "Open Cra at login", detail: "Cra opens by itself when you log in to your Mac.", marked: true),
         SettingsEntry(tab: .general, section: "When Cra opens", title: "Restore windows from the last session", detail: "Reopen every window you had open when you quit.", marked: true),
