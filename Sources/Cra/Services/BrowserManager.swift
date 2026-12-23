@@ -71,6 +71,9 @@ final class TabRuntime {
     /// The main-frame navigation (CraBrowser.navigationStarts) whose toolbar reading was started last: a load that ends on
     /// it was a frame's (an ad, a widget), and isn't read or captured again. Cleared when that reading is dropped.
     var readNavigation: Int?
+    /// The main-frame navigation whose first load end was told and saved: later load ends on it are a frame's. Apart from
+    /// `readNavigation`, which a page behind doesn't get until it is on screen. Cleared as a main document starts.
+    var finishedNavigation: Int?
     /// The main-frame navigation whose reading stored `themeColor`: until a reading of the page the tab is on comes back,
     /// that color can be a site the tab has left (GroupAutoColor.swatch). 0 before the first, as navigationStarts is,
     /// while the color is the one the tab saved with its page.
@@ -2685,8 +2688,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // A frame's load (an ad, a widget) ends loading too, every second or two on some sites, and each capture copies
         // the whole page off the GPU: only a new main-frame page is captured again.
         let newPage = runtimes[id].map { $0.readNavigation != browser.navigationStarts } ?? false
-        if !loading, wasShowingLoad || newPage { scheduleHistorySave(id) }
+        let mainLoad = runtimes[id].map { $0.finishedNavigation != browser.navigationStarts } ?? false
+        let navChanged = runtimes[id].map { $0.lastCanGoBack != canGoBack || $0.lastCanGoForward != canGoForward } ?? true
+        if !loading, wasShowingLoad || mainLoad || navChanged { scheduleHistorySave(id) }
         let readyToCapture = !loading && browser.hasCommittedLoad
+        if readyToCapture { runtimes[id]?.finishedNavigation = browser.navigationStarts }
         // Two seconds on, the page (a video player especially) has settled before it is captured. A tab without a preview
         // may leave the screen before then, so it is captured as soon as its content has painted too.
         if readyToCapture, newPage, visibleTabIDs.contains(id), let rt = runtimes[id] {
@@ -2697,14 +2703,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if !loading, let rt = runtimes[id], rt.probeWork != nil { scheduleProbe(id, rt, after: 3) }
         if !loading, id == visibleTabID { Perf.phase("firstPageLoaded") }
         let showingLoadChanged = wasShowingLoad != browser.showsPageLoading
-        let navChanged = runtimes[id].map { $0.lastCanGoBack != canGoBack || $0.lastCanGoForward != canGoForward } ?? true
         var askOnPageReads = false
         if let rt = runtimes[id] {
             rt.lastCanGoBack = canGoBack
             rt.lastCanGoForward = canGoForward
             if !loading { (askOnPageReads, rt.askOnPageAwaitsLoad) = (rt.askOnPageAwaitsLoad, false) }
         }
-        if showingLoadChanged || navChanged || newPage || askOnPageReads {
+        if showingLoadChanged || navChanged || mainLoad || askOnPageReads {
             delegate?.browserManagerDidUpdate(id)
         }
     }
@@ -2747,6 +2752,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if statusOwner == id { clearLinkStatus() }
             browser.endCaptureFreeze()
             browser.mainDocumentStarted()
+            // loadURL counts the navigation before Chromium ends the load it replaces: that end wasn't this page's.
+            runtimes[id]?.finishedNavigation = nil
             runtimes[id]?.titleSinceDocumentStarted = false
             runtimes[id]?.historyTitle.leaves()
             runtimes[id]?.errorPageTitle.leaves()
