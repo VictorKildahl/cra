@@ -26,6 +26,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var openCommandPanel: NSWindow? { commandBar.isOpen ? _commandPanel : nil }
     var commandHost: CommandBarView! { ensureCommandBarPanel(); return _commandHost }
     let tabSwitcher = TabSwitcher()
+    /// The tabs ⌘W in the switcher is closing, whose pages may still be on their way out: off its cards at once (#2473).
+    var closingFromSwitcher: Set<UUID> = []
     private var _tabSwitcherPanel: TabSwitcherPanel?
     var tabSwitcherPanelIfLoaded: TabSwitcherPanel? { _tabSwitcherPanel }
     var tabSwitcherPanel: TabSwitcherPanel {
@@ -117,6 +119,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var shownFloatingSidebarOutline: Bool?
     var lastSidebarWidth: CGFloat = 0
     var commandBarOpenedAt = Date.distantPast
+    /// What the window shows under the open command bar, as last looked at (closeCommandBarOverAnotherTab).
+    var shownUnderCommandBar: CommandBarClosing.Shown?
     /// The extension whose popup was open as the command bar came up over it, taking its focus (#1654).
     var popupUnderCommandBar: String?
     /// The sidebar address the open bar hangs from (#663), nil while it is the centred bar.
@@ -443,6 +447,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             return TabSwitcherKeys.direction(of: press, shortcuts: { app.bindings.action($0)?.shortcuts ?? [] },
                                              typable: KeyboardLayoutCharacters.types)
         }
+        tabSwitcher.closes = { [weak app] event, hold in
+            guard let app, let press = Shortcut.press(event) else { return false }
+            return TabSwitcherKeys.closes(press, hold: hold.rawValue, chords: app.bindings.action("closeTab")?.shortcuts ?? [],
+                                          typable: KeyboardLayoutCharacters.types)
+        }
+        tabSwitcher.onClose = { [weak self] in self?.closeSwitcherCard($0) }
 
         wireActions()
         // Arc's drag of the sidebar's edge (#287, SidebarResize): the edge stays under the pointer,
@@ -452,6 +462,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return }
             sidebarResize = SidebarResize(startWidth: Double(shell.sidebarWidth))
             hiddenByResize = false
+            // Responsive tab titles hold in this window until the drag ends, then each of its rows changes once
+            // (ResponsiveTitleBoard).
+            ResponsiveTitles.shared.resizeBegan(window)
         }
         shell.resizeHandle.onResize = { [weak self] translation, speed in
             guard let self, var resize = sidebarResize else { return }
@@ -494,13 +507,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             hiddenByResize = false
             store.prefs.sidebarWidth = Double(shell.sidebarWidth)
             lastSidebarWidth = shell.sidebarWidth
+            ResponsiveTitles.shared.resizeEnded(window)
         }
         // Arc: a double click on the edge gives the sidebar its default width, 228 pt (#819).
         shell.resizeHandle.onDoubleClick = { [weak self] in
             guard let self, sidebarResize == nil else { return }
             let width = CGFloat(SidebarResize.doubleClickWidth)
+            ResponsiveTitles.shared.resizeBegan(window)
             shell.sidebarWidth = width
             shell.layoutSubtreeIfNeeded()
+            ResponsiveTitles.shared.resizeEnded(window)
             store.prefs.sidebarWidth = Double(width)
             lastSidebarWidth = width
             CraLog.note("sidebar edge double click: \(Int(width)) pt")
@@ -533,13 +549,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // Only an embedded page is cut off by the window; one in its own window would show past it.
         shell.pageBesideLibrary = { [weak self] in
             guard let self, EmbeddedPages.isEnabled, sidebarUI.libraryPage != nil || sidebarUI.libraryReveal != nil else { return nil }
-            let width = CGFloat(store.prefs.sidebarWidth)
+            let width = CGFloat(store.prefs.sidebarWidth), swiping = sidebarUI.libraryReveal != nil
             if let pin = libraryPinStart {
                 let progress = 1 - pin.remaining(at: sidebarUI.libraryReveal ?? pin.reveal)
                 let inset = shell.cardInset
-                return .init(tabSidebar: inset + (width - inset) * progress)
+                return .init(tabSidebar: inset + (width - inset) * progress, swiping: swiping)
             }
-            return .init(tabSidebar: sidebarUI.libraryOpenedFromHidden ? nil : width)
+            return .init(tabSidebar: sidebarUI.libraryOpenedFromHidden ? nil : width, swiping: swiping)
         }
         shell.onAnimatePaneFrames = { [weak self] frames, d, timing in self?.animatePageWindows(to: frames, duration: d, timing: timing) }
         // A Peek keeps to the page area while the sidebar slides in or out under it (#402).

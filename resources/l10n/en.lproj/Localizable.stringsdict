@@ -101,6 +101,54 @@
 			<string>%lld items</string>
 		</dict>
 	</dict>
+	<key>%lld long passes in menus, drags, alerts or start-up</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld long pass in menus, drags, alerts or start-up</string>
+			<key>other</key>
+			<string>%lld long passes in menus, drags, alerts or start-up</string>
+		</dict>
+	</dict>
+	<key>%lld pages stopped (“Aw, Snap!”)</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld page stopped (“Aw, Snap!”)</string>
+			<key>other</key>
+			<string>%lld pages stopped (“Aw, Snap!”)</string>
+		</dict>
+	</dict>
+	<key>%lld pages stopped responding</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld page stopped responding</string>
+			<key>other</key>
+			<string>%lld pages stopped responding</string>
+		</dict>
+	</dict>
 	<key>%lld passwords</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -115,6 +163,22 @@
 			<string>%lld password</string>
 			<key>other</key>
 			<string>%lld passwords</string>
+		</dict>
+	</dict>
+	<key>%lld pauses of a quarter second or more since launch.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld pause of a quarter second or more since launch.</string>
+			<key>other</key>
+			<string>%lld pauses of a quarter second or more since launch.</string>
 		</dict>
 	</dict>
 	<key>%lld records</key>
@@ -197,6 +261,38 @@
 			<string>%lld tabs</string>
 		</dict>
 	</dict>
+	<key>%lld tabs haven’t been touched in a while</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld tab hasn’t been touched in a while</string>
+			<key>other</key>
+			<string>%lld tabs haven’t been touched in a while</string>
+		</dict>
+	</dict>
+	<key>Cra froze %lld times for a second or more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Cra froze %lld time for a second or more</string>
+			<key>other</key>
+			<string>Cra froze %lld times for a second or more</string>
+		</dict>
+	</dict>
 	<key>Cra just blocked %lld trackers</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -211,6 +307,22 @@
 			<string>Cra just blocked %lld tracker</string>
 			<key>other</key>
 			<string>Cra just blocked %lld trackers</string>
+		</dict>
+	</dict>
+	<key>Cra put %lld tabs to sleep that used too much memory</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Cra put %lld tab to sleep that used too much memory</string>
+			<key>other</key>
+			<string>Cra put %lld tabs to sleep that used too much memory</string>
 		</dict>
 	</dict>
 	<key>Cra scrubbed %lld trackers</key>
@@ -307,6 +419,22 @@
 			<string>Send the crash report to help fix it? It shows what Cra was doing when it crashed. It never holds the sites you visit, and nothing that identifies you or this Mac.</string>
 			<key>other</key>
 			<string>Send the %lld crash reports to help fix it? It shows what Cra was doing when it crashed. It never holds the sites you visit, and nothing that identifies you or this Mac.</string>
+		</dict>
+	</dict>
+	<key>Tab sleeping has %lld tabs asleep.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Tab sleeping has %lld tab asleep.</string>
+			<key>other</key>
+			<string>Tab sleeping has %lld tabs asleep.</string>
 		</dict>
 	</dict>
 	<key>YEARS</key>

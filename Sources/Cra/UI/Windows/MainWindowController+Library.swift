@@ -183,7 +183,8 @@ extension MainWindowController {
     /// "Click beside the Library closes it" on, a left press on the page beside the open Library leaves it the way its
     /// back arrow does, and that press, its drags and its release go no further (LibraryClickBeside): Chromium acts on
     /// the press itself, so a link under the pointer would open. The page gets the keys as the Library leaves.
-    func keepsClickBesideLibrary(_ event: NSEvent) -> Bool {
+    /// `commandBarWasOpen`: the bar was open when the press came in. It may have closed on it already.
+    func keepsClickBesideLibrary(_ event: NSEvent, commandBarWasOpen: Bool) -> Bool {
         switch event.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             let button: LibraryClickBeside.Button = event.type == .leftMouseDown ? .left : event.type == .rightMouseDown ? .right : .other
@@ -192,9 +193,9 @@ extension MainWindowController {
                 && LibraryClickBeside.leaves(setting: true, libraryOpen: true,
                                                    button: button, control: event.modifierFlags.contains(.control),
                                                    place: libraryClickPlace(event), sheetOrMenuOpen: sheetOrMenuTakes(event),
-                                                   // Still open here: the bar closes as this press makes the window key
-                                                   // (commandBarLostTheKeys), after the window asks.
-                                                   commandBarOpen: commandBar.isOpen,
+                                                   // A bar in a window of its own closes as this press makes the window key
+                                                   // (commandBarLostTheKeys), after the window asks: still open here.
+                                                   commandBarOpen: commandBarWasOpen || commandBar.isOpen,
                                                    broughtCraForward: PageFirstClickPatch.broughtCraForward(event))
             if leaves {
                 CraLog.note("library click beside: leaves it, the page gets no press")
@@ -798,7 +799,10 @@ extension MainWindowController {
         }
         setLibraryReveal(r)
         shell.layoutSubtreeIfNeeded()
-        CraLog.note("library " + ((shell.sidebarHost as? SidebarView)?.debugLibraryReveal() ?? "no sidebar"))
+        let edge = shell.frames(sidebarVisible: shell.sidebarVisible, floating: shell.floatingSidebar, fullscreen: shell.contentFullscreen,
+                                width: shell.sidebarWidth).content.minX
+        CraLog.note("library " + ((shell.sidebarHost as? SidebarView)?.debugLibraryReveal() ?? "no sidebar")
+            + String(format: " page edge=%.2f", Double(edge)))
     }
 
     /// Shows reveal `r`, and like Arc the sidebar widens with it, from its own width to the

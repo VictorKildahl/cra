@@ -537,6 +537,7 @@ enum BrowserManagerLifecycleTests {
         pageHistoryForgetCase()
         await pageHistoryPrunePreservesLaunchAutoArchivedCase()
         await pageHistoryClosedCase()
+        pageHistoryStoreDebouncesAndFlushesCase()
         reclaimMemoryNowCancelsDelayedReclaimCase()
         await discardReclaimsMemoryAndKeepsSparesCase()
         await discardedPageLoadCase()
@@ -567,6 +568,7 @@ enum BrowserManagerLifecycleTests {
         nowPlayingSkipsUncontrollableSoundCase()
         nowPlayingFollowsMediaSessionCase()
         await nowPlayingIslandReadsMediaCase()
+        await nowPlayingIslandPausesWhileHiddenOrOccludedCase()
         await leaveVideoTabPictureInPictureCase()
         await returnTakesBackUnheardPictureInPictureCase()
         lostPictureInPictureWindowCase()
@@ -602,6 +604,7 @@ enum BrowserManagerLifecycleTests {
         await toolbarLiveAppearanceCase()
         syncedDocumentKeepsLivePagesCase()
         extensionPageRetryCase()
+        heldPageRetryCase()
         await sleepCase("malformed or missing replies cannot authorize sleeping", reply: nil) { _, _ in }
         await pageProbeCase()
         await pageEngineCase()
@@ -3523,6 +3526,54 @@ enum BrowserManagerLifecycleTests {
     }
 
     @MainActor
+    private static func pageHistoryStoreDebouncesAndFlushesCase() {
+        let id = UUID()
+        let file = AppPaths.file("\(PageHistoryStore.folder)/\(id.uuidString).json")
+        var writes = 0
+        Perf.attach { fact in
+            if case .count(.fileSaved, let key, _, _) = fact, key == "\(id.uuidString).json" { writes += 1 }
+        }
+        defer {
+            Perf.attach(nil)
+            try? FileManager.default.removeItem(at: file)
+            try? FileManager.default.removeItem(at: file.appendingPathExtension("bak"))
+        }
+
+        let pages = PageHistoryStore()
+        let first = PageHistory(engine: .chromium, url: "https://example.test/page-a", state: Data("a1".utf8), savedAt: Date())
+        pages.save(first, for: id)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        waitForPersistenceWrites()
+        expect(writes == 1, "a new page address writes after the short delay (\(writes) writes)")
+        expect(PageHistoryStore().load(id)?.url == "https://example.test/page-a", "the new page is on disk")
+
+        // Same page saved again (scroll position): waits out the 20 s window instead of writing immediately.
+        let scrolled = PageHistory(engine: .chromium, url: "https://example.test/page-a", state: Data("a2".utf8), savedAt: Date())
+        pages.save(scrolled, for: id)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        waitForPersistenceWrites()
+        expect(writes == 1, "a same-page update waits for the 20 s window (\(writes) writes)")
+        pages.flushAllAsync()
+        waitForPersistenceWrites()
+        expect(writes == 2 && PageHistoryStore().load(id)?.state == Data("a2".utf8), "flushAllAsync writes waiting same-page state")
+
+        // A same-page update waiting out its 20 s window is superseded by a new address after the short delay.
+        let scrolledAgain = PageHistory(engine: .chromium, url: "https://example.test/page-a", state: Data("a3".utf8), savedAt: Date())
+        let navigated = PageHistory(engine: .chromium, url: "https://example.test/page-b", state: Data("b1".utf8), savedAt: Date())
+        pages.save(scrolledAgain, for: id)
+        pages.save(navigated, for: id)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        waitForPersistenceWrites()
+        expect(writes == 3 && PageHistoryStore().load(id)?.url == "https://example.test/page-b",
+               "saving a new address supersedes a waiting same-page delay and writes after the short delay (\(writes))")
+
+        let sameB = PageHistory(engine: .chromium, url: "https://example.test/page-b", state: Data("b2".utf8), savedAt: Date())
+        pages.save(sameB, for: id)
+        pages.flushAll()
+        expect(writes == 4 && PageHistoryStore().load(id)?.state == Data("b2".utf8), "flushAll writes pending same-page state synchronously")
+    }
+
+    @MainActor
     private static func pageHistoryPrunePreservesLaunchAutoArchivedCase() async {
         let pages = PageHistoryStore()
         let now = Date()
@@ -4315,6 +4366,65 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    @MainActor
+    private static func nowPlayingIslandPausesWhileHiddenOrOccludedCase() async {
+        let store = SidebarStore()
+        let clock = ManualScheduler()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let np = NowPlaying()
+        manager.nowPlaying = np
+        let a = store.createTab(url: "https://example.test/music").id
+        let b = store.createTab(url: "https://example.test/other").id
+        let ra = manager.ensureRuntime(for: a)!
+        _ = manager.ensureRuntime(for: b)
+        ra.browser.isAudible = true
+        manager.browser(ra.browser, didChangeAudible: true)
+        manager.show(b, focus: false)
+        store.settings.nowPlayingStyle = .island
+        manager.performNowPlaying(a, .refreshMedia)
+        while ra.browser.hasPending("\(PageScript.world):Runtime.evaluate") {
+            ra.browser.reply(to: "\(PageScript.world):Runtime.evaluate", with: nil)
+        }
+        await drainMainQueue()
+
+        // App hidden pauses the 2 s media poll.
+        NotificationCenter.default.post(name: NSApplication.didHideNotification, object: NSApp)
+        clock.advance(by: 6)
+        expect(!ra.browser.hasPending("\(PageScript.world):Runtime.evaluate"), "island media poll pauses while app is hidden")
+
+        // Unhiding refreshes immediately and resumes the 2 s timer.
+        NotificationCenter.default.post(name: NSApplication.willUnhideNotification, object: NSApp)
+        expect(ra.browser.hasPending("\(PageScript.world):Runtime.evaluate"), "unhiding refreshes island media immediately")
+        while ra.browser.hasPending("\(PageScript.world):Runtime.evaluate") {
+            ra.browser.reply(to: "\(PageScript.world):Runtime.evaluate", with: nil)
+        }
+        await drainMainQueue()
+        clock.advance(by: 2)
+        expect(ra.browser.hasPending("\(PageScript.world):Runtime.evaluate"), "2 s island poll runs again after unhide")
+        while ra.browser.hasPending("\(PageScript.world):Runtime.evaluate") {
+            ra.browser.reply(to: "\(PageScript.world):Runtime.evaluate", with: nil)
+        }
+        await drainMainQueue()
+
+        // Window occlusion also pauses the 2 s poll and resumes on visibility.
+        manager.windowOcclusionChanged(occluded: true)
+        clock.advance(by: 6)
+        expect(!ra.browser.hasPending("\(PageScript.world):Runtime.evaluate"), "island media poll pauses while window is occluded")
+        manager.windowOcclusionChanged(occluded: false)
+        expect(ra.browser.hasPending("\(PageScript.world):Runtime.evaluate"), "becoming visible refreshes island media immediately")
+        while ra.browser.hasPending("\(PageScript.world):Runtime.evaluate") {
+            ra.browser.reply(to: "\(PageScript.world):Runtime.evaluate", with: nil)
+        }
+        await drainMainQueue()
+        clock.advance(by: 2)
+        expect(ra.browser.hasPending("\(PageScript.world):Runtime.evaluate"), "2 s island poll runs again after window becomes visible")
+        while ra.browser.hasPending("\(PageScript.world):Runtime.evaluate") {
+            ra.browser.reply(to: "\(PageScript.world):Runtime.evaluate", with: nil)
+        }
+        await drainMainQueue()
+        manager.closeAll()
+    }
+
     // promise: #1007
     @MainActor
     private static func visibleVideoPlaybackCase() async {
@@ -4631,7 +4741,7 @@ enum BrowserManagerLifecycleTests {
     /// A service in WebKit whose player made its video with `disablePictureInPicture`, as Netflix's
     /// does: the sidebar player's Picture in Picture button found no video and did nothing, and a
     /// WebKit page has no engine request to fall back on (#585). The user's ask takes the video, and
-    /// so does leaving its tab; a Chromium page (where Chromium refuses such a video) leaves it alone.
+    /// so does leaving its tab. A Chromium page's opted-out video is taken the same way, as in Arc (#2320).
     // promise: #585
     @MainActor
     private static func webKitPictureInPictureCase() async {
@@ -4665,7 +4775,8 @@ enum BrowserManagerLifecycleTests {
         expect(webKit.pictureInPictureRequests == 2, "and so does one that turns the page's request down")
 
         manager.performNowPlaying(plain, .pictureInPicture)
-        expect(runLook(chromium.lastParams, videos: film) == "none", "a Chromium page's opted-out video isn't asked: Chromium would refuse")
+        expect(runLook(chromium.lastParams, videos: film) == "video", "the player's button finds a Chromium page's video whose player opted out")
+        expect(runLook(chromium.lastParams, videos: "[]") == "none", "and none on a page without a video")
         chromium.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"none"}}"#)
         await drainMainQueue()
         expect(chromium.pictureInPictureRequests == 1, "a Chromium page with no video of its own still gets the request in its frames")
@@ -4682,7 +4793,7 @@ enum BrowserManagerLifecycleTests {
         await drainMainQueue()
         manager.show(plain, focus: false)
         manager.show(service, focus: false)
-        expect(runLook(chromium.lastParams, videos: film) == "none", "leaving a Chromium tab leaves its opted-out video where it is")
+        expect(runLook(chromium.lastParams, videos: film) == "video", "leaving a Chromium tab finds its video whose player opted out")
         chromium.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"none"}}"#)
         await drainMainQueue()
         store.settings.autoPictureInPicture = false
@@ -6435,6 +6546,39 @@ enum BrowserManagerLifecycleTests {
         manager.browser(other.browser, didFailLoadingURL: url, errorCode: -20)
         clock.advance(by: 60)
         expect(other.browser.loads.isEmpty, "an extension that is off in the tab's profile is not retried")
+        manager.closeAll()
+    }
+
+    /// The engine held a new profile's first page for the ad filter and gave up after 20 s, so the page was never asked
+    /// for: Cra asks again and the row keeps its title. A site that a filter blocks keeps its error.
+    @MainActor
+    private static func heldPageRetryCase() {
+        let clock = ManualScheduler()
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let url = "https://held.example.test/"
+        let id = store.createTab(url: url).id
+        store.updateTab(id, title: "Held")
+        let rt = manager.ensureRuntime(for: id)!
+        for n in 1...HeldPageRetry.attempts {
+            manager.browser(rt.browser, didFailLoadingURL: url, errorCode: -20)
+            clock.advance(by: 1)
+            expect(rt.browser.loads.count == n, "a page the engine never sent is asked for again")
+        }
+        expect(store.item(id)?.tab?.savedTitle == "Held", "and its row shows no error meanwhile")
+        manager.browser(rt.browser, didFailLoadingURL: url, errorCode: -20)
+        clock.advance(by: 60)
+        expect(rt.browser.loads.count == HeldPageRetry.attempts, "after the last attempt the error is shown")
+        manager.browser(rt.browser, didFinishLoadingURL: url, title: "Held", statusCode: 200)
+        manager.browser(rt.browser, didFailLoadingURL: url, errorCode: -20)
+        clock.advance(by: 1)
+        expect(rt.browser.loads.count == HeldPageRetry.attempts + 1, "a page that loaded starts counting again")
+
+        let blocked = manager.ensureRuntime(for: store.createTab(url: url).id)!
+        blocked.browser.navigatingURL = url
+        manager.browser(blocked.browser, didFailLoadingURL: url, errorCode: -20)
+        clock.advance(by: 60)
+        expect(blocked.browser.loads.isEmpty, "a site a filter blocks is not asked for again")
         manager.closeAll()
     }
 

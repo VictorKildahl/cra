@@ -17,28 +17,32 @@ import AppKit
 ///
 /// Cards are white at 82 % over light spaces (a faint white over dark ones); the heart, icons and
 /// sparkles take the space's colour. The heart and arrow are Cra's own drawing.
+/// After them, the card for old tabs (OldTabsCard), after Dia's: the Today tabs of the Space this sidebar shows that
+/// nobody looked at for a day, with Clean Up Once, Clean Up Daily, Not Now and an ✕.
 @MainActor
 final class UpdateBannerView: NSView {
     private enum Kind: Equatable {
         case ready(title: String, subtitle: String)
         case updated(rows: [UpdatedCardRow])
         case sharing
+        case oldTabs(OldTabsCard.Card)
     }
 
-    /// What the banner says, or nil when there is nothing to say.
-    static var isShown: Bool { kind != nil }
-
-    /// Room the sidebar gives the banner (8 pt above the card).
-    static var preferredHeight: CGFloat {
-        switch kind {
-        case .ready?: return 8 + ReadyCard.height
-        case .updated(let rows)?: return 8 + UpdatedCard.height(rows: rows.count)
-        case .sharing?: return 8 + SharingCard.height
-        case nil: return 0
-        }
+    /// The sidebar the banner sits in: the card for old tabs counts the Space its window shows, with its icons.
+    struct Sidebar {
+        let store: SidebarStore
+        let ui: SidebarUIState
+        let favicons: FaviconCache
     }
 
-    private static var kind: Kind? {
+    /// Room the sidebar gives the banner at `width` (8 pt above the card).
+    func preferredHeight(width: CGFloat) -> CGFloat {
+        guard let card else { return 0 }
+        return 8 + card.height(width: max(0, width - 16))
+    }
+
+    /// The update banners first, then the sharing card, then the card for old tabs, one at a time.
+    private var kind: Kind? {
         let u = SoftwareUpdater.shared
         if let n = u.notice { return .ready(title: n.title, subtitle: n.subtitle) }
         if u.updatedTo != nil { return .updated(rows: u.updatedRows) }
@@ -46,17 +50,22 @@ final class UpdateBannerView: NSView {
            SharingPrompt.shows(app.store.settings, mayReport: SharingService.shared.mayReport, onboarding: app.isOnboarding) {
             return .sharing
         }
+        if let sidebar, let card = sidebar.store.oldTabsCard(window: sidebar.ui.windowID) { return .oldTabs(card) }
         return nil
     }
 
     var colors = SidebarColors() { didSet { if colors != oldValue { refresh() } } }
     /// The space's colour (its accent), for the heart, icons and sparkles.
     var themeColor: String? { didSet { if themeColor != oldValue { refresh() } } }
+    /// Told when the card comes, goes or changes, so the sidebar makes room for it.
+    var onChange: () -> Void = {}
+    private let sidebar: Sidebar?
     private var shown: Kind?
     private var card: BannerCard?
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init(sidebar: Sidebar? = nil) {
+        self.sidebar = sidebar
+        super.init(frame: .zero)
         wantsLayer = true
         observe()
     }
@@ -66,22 +75,37 @@ final class UpdateBannerView: NSView {
     override var isFlipped: Bool { true }
 
     private func observe() {
-        let kind = withObservationTracking { Self.kind } onChange: { [weak self] in
+        // The card for old tabs' icons are read with it, so an icon that comes later (a page's favicon, a site's icon, a
+        // picked icon) shows on the card as it does on the tab's row.
+        let (kind, icons) = withObservationTracking { () -> (Kind?, [OldTabsCardView.Icon]) in
+            let kind = self.kind
+            guard case .oldTabs(let old)? = kind else { return (kind, []) }
+            return (kind, self.oldTabIcons(old))
+        } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
-        guard kind != shown else { return }
+        guard kind != shown else {
+            (card as? OldTabsCardView)?.show(icons)
+            return
+        }
         let wasShown = shown != nil
         shown = kind
         card?.removeFromSuperview()
         card = nil
+        defer { onChange() }
         guard let kind else { return }
         let c: BannerCard
         switch kind {
         case let .ready(title, subtitle): c = ReadyCard(title: title, subtitle: subtitle)
         case .updated(let rows): c = UpdatedCard(rows: rows)
         case .sharing: c = SharingCard()
+        case .oldTabs(let old): c = oldTabsCard(old, icons: icons)
         }
-        c.onClose = kind == .sharing ? { SharingCard.answer(share: false) } : { SoftwareUpdater.shared.dismissBanner() }
+        switch kind {
+        case .sharing: c.onClose = { SharingCard.answer(share: false) }
+        case .oldTabs(let old): c.onClose = { [weak self] in self?.answer(.notNow, old) }
+        case .ready, .updated: c.onClose = { SoftwareUpdater.shared.dismissBanner() }
+        }
         addSubview(c)
         card = c
         refresh()
@@ -97,6 +121,81 @@ final class UpdateBannerView: NSView {
     var debugMotion: String {
         let moves = Set(cameInWith + (card?.layer?.movingKeyPaths ?? [])).sorted()
         return moves.isEmpty ? "none" : moves.joined(separator: ",")
+    }
+
+    private func oldTabsCard(_ old: OldTabsCard.Card, icons: [OldTabsCardView.Icon]) -> OldTabsCardView {
+        let v = OldTabsCardView(card: old, icons: icons)
+        v.onAnswer = { [weak self] in self?.answer($0, old) }
+        // The Space's name stays out of cra.log, which people attach to a report (#2362): the number of tabs is enough.
+        CraLog.note("old tabs card: asks, \(old.tabs.count) tabs")
+        return v
+    }
+
+    /// The card for old tabs' icons, the first 30, more than any sidebar is wide enough for (the card shows as many as fit
+    /// and "+N"), each taken as a tab's row in this sidebar takes it (SpaceListView): the cache's picture for the tab's
+    /// key, an easel's glyph, and for a tab with no icon of its own the site's icon asked for. Read while observed, so a
+    /// picture that comes later is shown.
+    private func oldTabIcons(_ old: OldTabsCard.Card) -> [OldTabsCardView.Icon] {
+        guard let sidebar else { return [] }
+        let incognito = sidebar.store.isIncognito(space: old.spaceID)
+        return old.tabs.prefix(OldTabsCardView.iconLimit).map { id in
+            guard let tab = sidebar.store.item(id)?.tab else { return OldTabsCardView.Icon(picture: nil, glyphDark: nil) }
+            if Easel.id(fromURL: tab.url) != nil, tab.customIconKey == nil {
+                return OldTabsCardView.Icon(picture: SpaceListView.easelGlyph, glyphDark: nil)
+            }
+            if !sidebar.favicons.hasOwnImage(forKey: tab.iconKey) {
+                SiteIconLoader.shared.want(.init(url: tab.url, iconKey: tab.iconKey, visible: true, incognito: incognito),
+                                           into: sidebar.favicons)
+            }
+            let picture = sidebar.favicons.image(forKey: tab.iconKey)
+            return OldTabsCardView.Icon(picture: picture, glyphDark: picture == nil ? nil : sidebar.favicons.glyphIsDark(forKey: tab.iconKey))
+        }
+    }
+
+    /// For cra://debug?oldTabsCardIcons: the icons the card for old tabs shows, each held against what a tab's row in a
+    /// Space of this look draws for that tab now (SidebarFaviconView): the cache's picture for its key, or Arc's grey
+    /// square when there is none (#2206), and a one-colour glyph flipped to suit the Space. "dark, 10 shown, 10 as their
+    /// rows, 1 light": the Space is dark, 10 icons show, all 10 drawn as their rows draw them, one of them a glyph turned
+    /// light. "none" when no such card shows.
+    var debugOldTabsCardIcons: String {
+        guard case .oldTabs(let old)? = shown, let v = card as? OldTabsCardView, let sidebar else { return "none" }
+        let views = v.shownIcons
+        var same = 0, light = 0
+        for (id, f) in zip(old.tabs, views) {
+            let tab = sidebar.store.item(id)?.tab
+            let easel = tab.map { Easel.id(fromURL: $0.url) != nil && $0.customIconKey == nil } ?? false
+            let want = easel ? SpaceListView.easelGlyph : sidebar.favicons.image(forKey: tab?.iconKey)
+            let flip = !easel && want != nil && sidebar.favicons.glyphIsDark(forKey: tab?.iconKey) == colors.isDark
+            // A flipped icon is drawn as a template in the row's one-colour tint; any other picture as it is, untinted; no
+            // picture as the grey square, not a globe.
+            let drawnFlip = f.drawnPicture != nil && f.image?.isTemplate == true && f.contentTintColor != nil
+            if f.drawnPicture === want, want == nil ? f.showsBlankSquare : drawnFlip == flip { same += 1 }
+            if drawnFlip, colors.isDark { light += 1 }
+        }
+        return "\(colors.isDark ? "dark" : "light"), \(views.count) shown, \(same) as their rows, \(light) light"
+    }
+
+    /// A button of the card for old tabs, or its ✕ (Not Now).
+    private func answer(_ answer: OldTabsCard.Answer, _ old: OldTabsCard.Card) {
+        guard let store = sidebar?.store else { return }
+        let archived = store.answerOldTabsCard(answer, space: old.spaceID)
+        CraLog.note("old tabs card: \(answer.rawValue), \(archived) tabs archived")
+    }
+
+    /// For cra://debug?oldTabsCard: the card for old tabs this banner shows, as "12 tabs, dontAskAgain=no, icons=10+2,
+    /// text=whole", or "none" (also when another card stands in its place).
+    var debugOldTabsCard: String {
+        guard case .oldTabs(let old)? = shown, let v = card as? OldTabsCardView else { return "none" }
+        return "\(old.tabs.count) tabs, dontAskAgain=\(old.offersDontAskAgain ? "yes" : "no"), \(v.debugIcons), \(v.debugText)"
+    }
+
+    /// For cra://debug?oldTabsCardPress: presses a button of the card for old tabs as a click does ("close" is its ✕).
+    /// False when no such card or button shows.
+    func debugPressOldTabsCard(_ button: String) -> Bool {
+        guard let v = card as? OldTabsCardView else { return false }
+        if button == "close" { v.onClose(); return true }
+        guard let answer = OldTabsCard.Answer(rawValue: button) else { return false }
+        return v.press(answer)
     }
 
     private func refresh() {
@@ -118,8 +217,8 @@ final class UpdateBannerView: NSView {
     override func layout() {
         super.layout()
         guard let card else { return }
-        let h = (card as? UpdatedCard)?.height ?? (card is SharingCard ? SharingCard.height : ReadyCard.height)
-        card.frame = NSRect(x: 8, y: 8, width: max(0, bounds.width - 16), height: h)
+        let w = max(0, bounds.width - 16)
+        card.frame = NSRect(x: 8, y: 8, width: w, height: card.height(width: w))
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -141,10 +240,19 @@ struct BannerPalette {
     let hoverIcon: NSColor
     let heart: NSColor
     let tile: NSColor
+    /// The card for old tabs' buttons: a plain one on a faint fill of the text's colour, and the main one in a pale tint of
+    /// the space on a dark space (the approved mockup) or in the text's dark tint on a light one, with the other as its text.
+    let buttonFill: NSColor
+    let buttonHoverFill: NSColor
+    let mainFill: NSColor
+    let mainText: NSColor
     let dark: Bool
+    /// The sidebar's colours, for the card for old tabs' site icons, drawn as the tab rows draw them.
+    let colors: SidebarColors
 
     init(colors: SidebarColors, themeColor: String?) {
         dark = colors.isDark
+        self.colors = colors
         let c = HexColor.components(themeColor ?? "") ?? (0.55, 0.45, 0.75)
         let (h, s, measured) = SpaceTheme.hsb(c.r, c.g, c.b)
         func hsb(_ s: Double, _ v: Double, _ a: CGFloat = 1) -> NSColor {
@@ -184,6 +292,11 @@ struct BannerPalette {
         hoverIcon = dark ? hsb(s * 0.4, 1) : hsb(s * 1.28, v * 0.78)
         heart = dark ? hsb(s * 0.5, 0.95, 0.45) : hsb(s * 0.735, v, 0.6)
         tile = dark ? NSColor.white.withAlphaComponent(0.03) : NSColor.black.withAlphaComponent(0.015)
+        // The card for old tabs' own fills, from its mockup: Arc has no such card, so they are not a Design token.
+        buttonFill = (dark ? white : ink).withAlphaComponent(OldTabsCard.plainButtonFill(dark: dark, hovering: false))
+        buttonHoverFill = (dark ? white : ink).withAlphaComponent(OldTabsCard.plainButtonFill(dark: dark, hovering: true))
+        mainFill = dark ? hsb(s * 0.3, 0.93) : ink
+        mainText = dark ? ink : white
     }
 }
 
@@ -213,6 +326,9 @@ class BannerCard: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
+
+    /// The card's height at `width`.
+    func height(width: CGFloat) -> CGFloat { 0 }
 
     func apply(_ p: BannerPalette) {
         palette = p
@@ -294,6 +410,8 @@ final class ReadyCard: BannerCard {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    override func height(width: CGFloat) -> CGFloat { Self.height }
 
     override func apply(_ p: BannerPalette) {
         super.apply(p)
@@ -500,6 +618,8 @@ final class UpdatedCard: BannerCard {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    override func height(width: CGFloat) -> CGFloat { height }
+
     override func apply(_ p: BannerPalette) {
         super.apply(p)
         title.textColor = p.title
@@ -597,6 +717,8 @@ final class SharingCard: BannerCard {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    override func height(width: CGFloat) -> CGFloat { Self.height }
+
     override func apply(_ p: BannerPalette) {
         super.apply(p)
         title.textColor = p.title
@@ -617,6 +739,304 @@ final class SharingCard: BannerCard {
     }
 
     override func mouseUp(with event: NSEvent) { _ = handleClose(event) }
+}
+
+// MARK: - Old tabs
+
+/// The card for old tabs (OldTabsCard), after Dia's: "24 tabs haven't been touched in a while", the icons of their sites
+/// with "+N" for the rest, a line on what Clean Up does, Clean Up Once beside Clean Up Daily (the main one), and Not Now
+/// under them, with Don't Ask Again beside it on a card that came back. A row whose text does not fit side by side stands
+/// one above the other instead, and the card's height counts that (#2362). The ✕ is Not Now. No Esc or Return: the keys
+/// stay with the page. Measured from the approved mockup: 10 pt in, a 13 pt semibold title, 16 pt icons 5 pt
+/// apart, an 11 pt line, 28 pt buttons 6 pt apart, and the links 11.5 pt under them. The icons are drawn as the tab rows
+/// draw them, and follow the favicon cache: the same picture as the tab's row, a one-colour glyph turned light on a dark
+/// Space, Arc's grey square while there is none (#2206).
+@MainActor
+final class OldTabsCardView: BannerCard {
+    var onAnswer: (OldTabsCard.Answer) -> Void = { _ in }
+    private let card: OldTabsCard.Card
+    private let title = NSTextField.sidebarLabel(size: 13, weight: .semibold)
+    private let message = NSTextField.sidebarLabel(size: 11)
+    /// The icons as the tab rows draw them (SidebarFaviconView), one per entry of `looks`.
+    private let icons: [SidebarFaviconView]
+    private var looks: [Icon]
+    private let more = NSTextField.sidebarLabel(size: 11, weight: .semibold)
+    private let once = BannerButton(title: L10n.tr("Clean Up Once"), style: .plain)
+    private let daily = BannerButton(title: L10n.tr("Clean Up Daily"), style: .main)
+    private let notNow = BannerButton(title: L10n.tr("Not Now"), style: .link)
+    private let dontAsk: BannerButton?
+    private var iconsShown = 0
+
+    private static let pad: CGFloat = 10, iconSide: CGFloat = 16, iconGap: CGFloat = 5
+    private static let buttonHeight: CGFloat = 28, buttonGap: CGFloat = 6, linkHeight: CGFloat = 16
+    /// Between two links side by side, and between two stacked under each other.
+    private static let linkGapAcross: CGFloat = 8, linkGap: CGFloat = 2
+    /// The most icons the card takes, more than any sidebar is wide enough for.
+    static let iconLimit = 30
+
+    /// A tab's icon: the cache's picture for its key, nil for the grey square, and whether that picture is a one-colour glyph
+    /// that is dark (true), light (false) or neither (nil), which flips it on a Space of its own tone, as on a tab's row.
+    struct Icon: Equatable {
+        let picture: NSImage?
+        let glyphDark: Bool?
+    }
+
+    init(card: OldTabsCard.Card, icons looks: [Icon]) {
+        self.card = card
+        self.looks = looks
+        icons = looks.map { _ in
+            let v = SidebarFaviconView(size: Self.iconSide)
+            v.blank = .square
+            return v
+        }
+        dontAsk = card.offersDontAskAgain ? BannerButton(title: L10n.tr("Don’t Ask Again"), style: .link) : nil
+        super.init(frame: .zero)
+        title.stringValue = card.title
+        message.stringValue = OldTabsCard.Card.message
+        // At the narrowest sidebar, 164 pt, the title needs three lines and the line under the icons four (#2362).
+        for (label, lines) in [(title, 3), (message, 4)] {
+            label.usesSingleLineMode = false
+            label.maximumNumberOfLines = lines
+            label.lineBreakMode = .byWordWrapping
+            label.cell?.wraps = true
+        }
+        once.action = { [weak self] in self?.onAnswer(.cleanUpOnce) }
+        daily.action = { [weak self] in self?.onAnswer(.cleanUpDaily) }
+        notNow.action = { [weak self] in self?.onAnswer(.notNow) }
+        dontAsk?.action = { [weak self] in self?.onAnswer(.dontAskAgain) }
+        for v in [title, message, more, once, daily, notNow] as [NSView] + icons + (dontAsk.map { [$0] } ?? []) { addSubview(v) }
+        addSubview(close, positioned: .above, relativeTo: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// A button as its click presses it; false when the card has no such button (Don't Ask Again on a first card).
+    func press(_ answer: OldTabsCard.Answer) -> Bool {
+        switch answer {
+        case .notNow: notNow.action()
+        case .cleanUpOnce: once.action()
+        case .cleanUpDaily: daily.action()
+        case .dontAskAgain:
+            guard let dontAsk else { return false }
+            dontAsk.action()
+        }
+        return true
+    }
+
+    /// "icons=10+14": the icons shown and the "+N" after them.
+    var debugIcons: String { "icons=\(iconsShown)+\(card.tabs.count - iconsShown)" }
+
+    /// The icon views that show, in the card's order (UpdateBannerView.debugOldTabsCardIcons).
+    var shownIcons: [SidebarFaviconView] { Array(icons.prefix(iconsShown)) }
+
+    /// The tabs' icons again, when one came or changed after the card was made.
+    func show(_ new: [Icon]) {
+        guard new.count == icons.count, new != looks else { return }
+        looks = new
+        if let palette { drawIcons(palette) }
+    }
+
+    /// Each icon as a tab's row draws it on this Space (SpaceListView's tab rows): a one-colour glyph of the Space's own
+    /// tone flipped to the row's light or dark tint, Arc's grey square while there is no picture.
+    private func drawIcons(_ p: BannerPalette) {
+        for (v, look) in zip(icons, looks) {
+            v.show(look.picture, flip: look.glyphDark == p.colors.isDark, colors: p.colors)
+        }
+    }
+
+    override func height(width: CGFloat) -> CGFloat { place(width: width, setting: false) }
+
+    override func apply(_ p: BannerPalette) {
+        super.apply(p)
+        title.textColor = p.title
+        message.textColor = p.secondary
+        more.textColor = p.secondary
+        drawIcons(p)
+        for b in [once, daily, notNow] + (dontAsk.map { [$0] } ?? []) { b.apply(p) }
+    }
+
+    override func layout() {
+        super.layout()
+        place(width: bounds.width, setting: true)
+    }
+
+    /// The frames top down at `width`, set when `setting`; returns the card's height.
+    @discardableResult
+    private func place(width w: CGFloat, setting: Bool) -> CGFloat {
+        let pad = Self.pad, inset = SidebarText.inset
+        // The title leaves room for the ✕ at its right.
+        let tw = max(0, w - 2 * pad - 14)
+        let th = Self.textHeight(title, width: tw)
+        var y: CGFloat = 11
+        if setting {
+            title.frame = NSRect(x: pad - inset, y: y, width: tw + 2 * inset, height: th)
+            close.frame = NSRect(x: w - 21, y: 5, width: 14, height: 14)
+        }
+        y += th + 9
+        if setting { placeIcons(y: y, width: max(0, w - 2 * pad)) }
+        y += Self.iconSide + 8
+        let mw = max(0, w - 2 * pad)
+        let mh = Self.textHeight(message, width: mw)
+        if setting { message.frame = NSRect(x: pad - inset, y: y, width: mw + 2 * inset, height: mh) }
+        y += mh + 10
+        // Clean Up Once beside Clean Up Daily while both titles fit half the row, otherwise one above the other, each as
+        // wide as the row; the links the same way (OldTabsCard.stacks). A translation is longer than the English, and at
+        // 164 pt nothing fits beside anything.
+        let row = max(0, w - 2 * pad), stacked = stacking(width: w)
+        if setting {
+            if stacked.buttons {
+                for (i, b) in [once, daily].enumerated() {
+                    b.frame = NSRect(x: pad, y: y + CGFloat(i) * (Self.buttonHeight + Self.buttonGap), width: row, height: Self.buttonHeight)
+                }
+            } else {
+                let bw = max(0, (row - Self.buttonGap) / 2)
+                once.frame = NSRect(x: pad, y: y, width: bw, height: Self.buttonHeight)
+                daily.frame = NSRect(x: w - pad - bw, y: y, width: bw, height: Self.buttonHeight)
+            }
+        }
+        y += Self.buttonHeight * (stacked.buttons ? 2 : 1) + (stacked.buttons ? Self.buttonGap : 0) + 7
+        let links = [notNow] + (dontAsk.map { [$0] } ?? [])
+        if setting {
+            // Not Now centred under the buttons, with Don't Ask Again beside it on a card that came back, or under it.
+            if stacked.links {
+                for (i, l) in links.enumerated() {
+                    l.frame = NSRect(x: (w - l.fittingWidth) / 2, y: y + CGFloat(i) * (Self.linkHeight + Self.linkGap),
+                                     width: l.fittingWidth, height: Self.linkHeight)
+                }
+            } else {
+                var x = (w - links.map(\.fittingWidth).reduce(0, +) - Self.linkGapAcross * CGFloat(links.count - 1)) / 2
+                for l in links {
+                    l.frame = NSRect(x: x, y: y, width: l.fittingWidth, height: Self.linkHeight)
+                    x += l.fittingWidth + Self.linkGapAcross
+                }
+            }
+        }
+        let rows = stacked.links ? CGFloat(links.count) : 1
+        return y + rows * Self.linkHeight + (rows - 1) * Self.linkGap + 10
+    }
+
+    /// Whether the buttons, and the links, stand one above the other on a card `width` wide (OldTabsCard.stacks): what
+    /// each of them asks for is its own text, so a longer translation stacks where the English fits.
+    private func stacking(width w: CGFloat) -> (buttons: Bool, links: Bool) {
+        let links = [notNow] + (dontAsk.map { [$0] } ?? [])
+        return (OldTabsCard.stacks(needs: [once, daily].map { Double($0.fittingWidth) }, width: Double(max(0, w - 2 * Self.pad)),
+                                   gap: Double(Self.buttonGap), even: true),
+                OldTabsCard.stacks(needs: links.map { Double($0.fittingWidth) }, width: Double(w),
+                                   gap: Double(Self.linkGapAcross), even: false))
+    }
+
+    /// As many icons as fit beside "+N" (OldTabsCard.iconsShown), 3 pt before the label.
+    private func placeIcons(y: CGFloat, width: CGFloat) {
+        let step = Self.iconSide + Self.iconGap
+        more.stringValue = "+\(card.tabs.count)"
+        let moreWidth = 3 + ceil(more.attributedStringValue.size().width)
+        iconsShown = min(icons.count, OldTabsCard.iconsShown(of: card.tabs.count, width: Double(width), step: Double(step),
+                                                             gap: Double(Self.iconGap), moreWidth: Double(moreWidth)))
+        for (i, v) in icons.enumerated() {
+            v.isHidden = i >= iconsShown
+            v.frame = NSRect(x: Self.pad + CGFloat(i) * step, y: y, width: Self.iconSide, height: Self.iconSide)
+        }
+        let rest = card.tabs.count - iconsShown
+        more.isHidden = rest == 0
+        more.stringValue = "+\(rest)"
+        let mh = more.intrinsicContentSize.height
+        more.frame = NSRect(x: Self.pad + CGFloat(iconsShown) * step + 3 - SidebarText.inset, y: y + (Self.iconSide - mh) / 2,
+                            width: ceil(more.attributedStringValue.size().width) + 2 * SidebarText.inset, height: mh)
+    }
+
+    /// A wrapping label's height for text `width` wide (its frame is SidebarText.inset wider on each side), at most its
+    /// line limit: what its cell asks for to draw every line. The text's own height is 2 pt short of that, and a field one
+    /// point short draws only its first line, with an ellipsis (the window batch of 2026-12-20).
+    private static func textHeight(_ label: NSTextField, width: CGFloat) -> CGFloat {
+        guard let cell = label.cell else { return 0 }
+        return ceil(cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: max(1, width + 2 * SidebarText.inset), height: 10_000)).height)
+    }
+
+    /// "text=whole" when the title and the line under the icons each have the height their cell needs to draw every line,
+    /// "text=cut" when one would lose a line; then what the row of buttons and the row of links do at this width,
+    /// "buttons=stacked, links=side", so a scenario can read the narrow sidebar's layout (#2362).
+    var debugText: String {
+        let whole = [title, message].allSatisfy { label in
+            label.frame.height >= ceil(label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: label.frame.width, height: 10_000)).height ?? 0)
+        }
+        let stacked = stacking(width: bounds.width)
+        return "text=\(whole ? "whole" : "cut"), buttons=\(stacked.buttons ? "stacked" : "side"), links=\(stacked.links ? "stacked" : "side")"
+    }
+
+    override func mouseUp(with event: NSEvent) { _ = handleClose(event) }
+}
+
+/// A button of a banner card: a plain one on a faint fill, the main one filled, or a text link.
+@MainActor
+final class BannerButton: NSView {
+    enum Style { case plain, main, link }
+    var action: () -> Void = {}
+    private let style: Style
+    private let label: NSTextField
+    private var palette: BannerPalette?
+    private var hovering = false { didSet { if hovering != oldValue, let palette { apply(palette) } } }
+
+    init(title: String, style: Style) {
+        self.style = style
+        label = NSTextField.sidebarLabel(size: style == .link ? 11.5 : 12.5, weight: style == .link ? .medium : .semibold)
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = OldTabsCard.buttonCorner
+        layer?.cornerCurve = .continuous
+        label.stringValue = title
+        label.alignment = .center
+        addSubview(label)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(title)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+
+    /// The width the whole title takes: its text, the inset the field keeps and the room either side — 4 pt for a link,
+    /// as before, and 6 for a button, so a title that fills its half of a row to the point stacks instead of touching
+    /// the button's edges (#2362). The card asks for it before it lays the row out (OldTabsCardView.stacking).
+    var fittingWidth: CGFloat { ceil(label.attributedStringValue.size().width) + 2 * (SidebarText.inset + (style == .link ? 4 : 6)) }
+
+    func apply(_ p: BannerPalette) {
+        palette = p
+        switch style {
+        case .plain:
+            layer?.backgroundColor = (hovering ? p.buttonHoverFill : p.buttonFill).cgColor
+            label.textColor = p.title
+        case .main:
+            layer?.backgroundColor = p.mainFill.withAlphaComponent(hovering ? 0.88 : 1).cgColor
+            label.textColor = p.mainText
+        case .link:
+            label.textColor = hovering ? p.title : p.secondary
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        let lh = label.intrinsicContentSize.height
+        label.frame = NSRect(x: 0, y: (bounds.height - lh) / 2, width: bounds.width, height: lh)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+    }
+
+    /// The label is part of the button: the click is the button's.
+    override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { action() }
+    }
+    override func accessibilityPerformPress() -> Bool { action(); return true }
 }
 
 /// A row: an icon on a faint tile and a label with an arrow; the whole row is the link.

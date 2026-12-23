@@ -284,6 +284,28 @@ extension ChromiumSearchEngine {
     }
 }
 
+/// A space whose typed searches go somewhere else than its profile's search engine, by names: the line Settings ▸
+/// Profiles shows under Search engine.
+public struct SpaceSearchElsewhere: Identifiable, Equatable, Sendable {
+    /// The space.
+    public let id: UUID
+    public let space: String
+    public let engine: String
+
+    /// Those of `spaces` (a profile's) with an engine of their own that isn't the profile's (`fallback`). A space's engine
+    /// comes before the profile's, and Settings said nothing of it: a pick there, or removing the engine on Chromium's
+    /// page, changed nothing in that space (GitHub #2481). A space whose engine is gone searches the profile's, and isn't
+    /// listed; nor is one that has the profile's engine as its own, until the profile takes another.
+    public static func list(_ spaces: [Space], default fallback: ChromiumSearchEngine,
+                            among engines: [ChromiumSearchEngine]) -> [SpaceSearchElsewhere] {
+        spaces.compactMap { space in
+            let engine = ChromiumSearchEngine.forSpace(keyword: space.searchEngine, default: fallback, among: engines)
+            guard engine.keyword.lowercased() != fallback.keyword.lowercased() else { return nil }
+            return SpaceSearchElsewhere(id: space.id, space: space.title, engine: engine.name)
+        }
+    }
+}
+
 /// What Tab scopes the command bar to on a site (Arc's Site Search): one of Arc's sites, or one
 /// of Chromium's keywords.
 public struct SiteSearch: Equatable, Sendable {
@@ -312,11 +334,11 @@ public struct SiteSearch: Equatable, Sendable {
     }
 
     /// The hint at the field's end while Tab offers it: "Search YouTube", or Arc's "Ask ChatGPT" (#828).
-    public var hint: String { self == ChatGPTCommandBar.site ? ChatGPTCommandBar.ask : "Search \(name)" }
+    public var hint: String { self == ChatGPTCommandBar.site ? ChatGPTCommandBar.ask : L10n.tr("Search \(name)") }
     /// The scoped field's placeholder: "Search…", or ChatGPT's "Send a Message…".
     public var placeholder: String { self == ChatGPTCommandBar.site ? ChatGPTCommandBar.placeholder : L10n.tr("Search…") }
     /// The scoped row's caption: "Search YouTube"; ChatGPT's row has none.
-    public var rowCaption: String? { self == ChatGPTCommandBar.site ? nil : "Search \(name)" }
+    public var rowCaption: String? { self == ChatGPTCommandBar.site ? nil : L10n.tr("Search \(name)") }
 
     /// Built-in sites can search on another host (Maps on www.google.com). A Chromium keyword
     /// like "li" isn't necessarily a hostname, so take the origin of its expanded search URL.
@@ -328,11 +350,9 @@ public struct SiteSearch: Equatable, Sendable {
         return URL(string: "/", relativeTo: page)?.absoluteString
     }
 
+    /// Arc's own sites are Chromium keywords there, so the words are escaped as Chromium does it: a "+" stays a plus ("c++").
     public func searchURL(_ query: String) -> String {
-        if url.contains("{") { return ChromiumSearchEngine.expand(url, query: query) }
-        let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)?
-            .replacingOccurrences(of: "&", with: "%26") ?? query
-        return url.replacingOccurrences(of: "%s", with: q)
+        ChromiumSearchEngine.expand(url.replacingOccurrences(of: "%s", with: "{searchTerms}"), query: query)
     }
 
     /// "twit" offers X (twitter.com) though it completes to twitch.tv; the completed host

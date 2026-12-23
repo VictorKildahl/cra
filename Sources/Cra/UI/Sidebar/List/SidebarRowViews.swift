@@ -18,7 +18,7 @@ struct SidebarColors: Equatable {
     var pillFill = NSColor.clear
     var pillHoverFill = NSColor.clear
     var countBadgeFill = NSColor.clear
-    /// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow: the open row's fill, hairline and glow; nil for Arc's row.
+    /// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow: the hairline and glow around the palette fill, nil for Off.
     var selectedTab: SelectedTabLook?
 
     init() {}
@@ -26,7 +26,6 @@ struct SidebarColors: Equatable {
     init(_ p: SpacePalette, glow: SelectedTabGlow) {
         self.init(p)
         selectedTab = SelectedTabLook.look(glow, dark: p.isDark)
-        if let selectedTab { selectedFill = NSColor(selectedTab.fill) }
     }
 
     init(_ p: SpacePalette) {
@@ -1521,7 +1520,9 @@ class SidebarRowView: NSView {
     var debugDrawnLook: String {
         let drawn = fillLayer.backgroundColor
         func same(_ c: NSColor) -> Bool { drawn.map { CFEqual($0, c.cgColor) } ?? (c.alphaComponent == 0) }
-        let f = boxed ? "box" : same(colors.selectedFill) ? "selected" : same(colors.pickedFill) ? "picked"
+        // Check the drawn fill against the palette so a glow override cannot pass as the normal selection.
+        let selected = list.map { same(NSColor($0.palette.selectedFill)) } ?? false
+        let f = boxed ? "box" : selected ? "selected" : same(colors.pickedFill) ? "picked"
             : same(colors.hoverFill) ? "hover" : same(.clear) ? "clear" : "other"
         let lifted = shadowLayer.map { !$0.isHidden && $0.shadowOpacity > 0 } ?? false
         return "fill=\(f) lifted=\(lifted ? 1 : 0) panel=\(floatingSidebarPanel != nil ? "floating" : "docked")"
@@ -2116,6 +2117,12 @@ struct TabRowModel: Equatable {
     var fade: Double = 1
     /// The tab's container colour ("#RRGGBB", TabContainer, #1535): a bar at the row's leading edge. nil for none.
     var containerColor: String? = nil
+    /// Responsive tab titles (ResponsiveTitle.rewrites): the row may show the model's shorter title. With Settings ▸ Max ▸
+    /// Responsive tab titles off it shows its page title and asks nothing.
+    var responsiveTitle: Bool = false
+    /// The page the tab shows now, its address: responsive tab titles drop a short title when the row goes to another
+    /// page, so a click on a link never leaves the title of the page before on the row (ResponsiveTitleBoard).
+    var page: String = ""
 }
 
 final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
@@ -2209,6 +2216,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         refreshIcon()
         slash.color = (colors.isDark ? NSColor.white : .black).withAlphaComponent(0.3)
         titleLabel.stringValue = m.title
+        refreshResponsiveTitle()
         titleLabel.textColor = colors.textPrimary.multipliedAlpha(m.fade)
         refreshSubtitle()
         setAccessibilityLabel(m.title)
@@ -2921,10 +2929,57 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             let fh = f.intrinsicContentSize.height
             f.frame = NSRect(x: x - SidebarText.inset, y: (h - fh) / 2, width: max(0, bounds.width - 6 - x + SidebarText.inset), height: fh)
         }
+        responsiveTitleX = x
+        refreshResponsiveTitle()  // Responsive tab titles: the title's width is known only now.
         layoutFocusRing()
         sharedRing?.frame = fillRect
         containerBar?.frame = containerBarRect
         refreshRegion()
+    }
+
+    // Responsive tab titles: where the name starts, from the last layout.
+    private var responsiveTitleX: CGFloat = 0
+
+    /// Responsive tab titles: the controls the row shows at rest, which the title's width leaves room for. On hover the
+    /// close button takes the slot the unread dot or the agent face sits in, and "Share this tab instead" comes with
+    /// it, so the resting set is the one the title is written for (TabRowTrailing.restingControls).
+    private var restingTrailingControls: [TabRowTrailing.Control] {
+        guard let m = model, !m.editing else { return [] }
+        return TabRowTrailing.restingControls(agentFace: m.agent ? agentFace.frame.width : nil,
+                                              peekBadge: m.peekIcon != nil ? peekBadge.frame.width : nil,
+                                              unreadDot: m.unread && !m.selected ? unreadDot.frame.width : nil,
+                                              slot: Self.closeSize)
+    }
+
+    /// Responsive tab titles: the model's shorter title when the page's title does not fit the row
+    /// (ResponsiveTitles). With the switch off or no model, a tab with a name of its own, and a row in rename keep their
+    /// title (TabRowModel.responsiveTitle). The width is the resting one, from the row's own bounds and the controls it
+    /// shows at rest: a hover never swaps the title, and a row under the pointer follows a resize.
+    private func refreshResponsiveTitle() {
+        guard let m = model, let font = titleLabel.font else { return }
+        let width = TabRowTrailing.layout(rowWidth: bounds.width, textX: responsiveTitleX,
+                                          controls: restingTrailingControls).textWidth
+        guard m.responsiveTitle, width > 0 else {
+            ResponsiveTitles.shared.forget(self)
+            if titleLabel.stringValue != m.title { titleLabel.stringValue = m.title }
+            return
+        }
+        let text = ResponsiveTitles.shared.title(for: m.title, page: m.page, width: width, font: font,
+                                                 row: self) { [weak self] text in
+            guard let self, titleLabel.stringValue != text else { return }
+            titleLabel.stringValue = text
+        }
+        if titleLabel.stringValue != text { titleLabel.stringValue = text }
+    }
+
+    /// `cra://debug?responsiveTitleRow=<label>&row=<part of its address>`: the row's responsive title, whether the
+    /// pointer is on it, how many trailing controls its resting width leaves room for, and the width ResponsiveTitles
+    /// last measured it for. A row under the pointer takes that width from its own bounds, so a drag of the sidebar's
+    /// edge changes it; it used to keep the width it had when the pointer came onto it.
+    var responsiveTitleReadout: String {
+        let width = ResponsiveTitles.shared.measuredWidth(of: self)
+        return "hovered=\(isHovered ? 1 : 0) controls=\(restingTrailingControls.count) "
+            + "width=\(width.map { String(Int($0.rounded())) } ?? "-") shown='\(titleLabel.stringValue)'"
     }
 
     // MARK: Rename

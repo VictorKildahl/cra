@@ -187,8 +187,8 @@ final class PermissionPopover: NSObject, NSPopoverDelegate {
     static var panelsShown: Int { NSApp.windows.filter { $0 is PermissionCardPanel && $0.isVisible && $0.alphaValue > 0 }.count }
 
     /// `cra://debug?permissionCard[=<button>]`: the card up (its question, size and where it sits
-    /// on its page), after pressing the named button when one is given.
-    static func debug(press button: String?) -> String {
+    /// on its page), after pressing the named button when one is given, by a click on the card's when `click`.
+    static func debug(press button: String?, click: Bool = false) -> String {
         guard let up = showing.first else { return "permission card: none" }
         if let popover = up.popover, let prompt = up.prompt {
             // Where it hangs: its arrow's side and how far its middle is from the site controls' middle.
@@ -208,6 +208,11 @@ final class PermissionPopover: NSObject, NSPopoverDelegate {
         let at = "\(Int(cardOnScreen.minX - pageOnScreen.minX)),\(Int(pageOnScreen.maxY - cardOnScreen.maxY))"
         let line = "permission card: \(up.title) (\(Int(card.frame.width))x\(Int(card.frame.height)) at \(at) on the page; key window \(NSApp.keyWindow === panel ? "the card" : "unchanged"))"
         guard let button else { return line }
+        if click {
+            guard let b = card.buttons.first(where: { $0.title == button }) else { return line + "; no button \(button)" }
+            TestGesture.click(at: b.convert(NSPoint(x: b.bounds.midX, y: b.bounds.midY), to: nil), in: panel)
+            return line + "; clicked \(button)"
+        }
         guard let i = up.actions.buttons.firstIndex(where: { $0.title == button }) else { return line + "; no button \(button)" }
         up.finish(i)
         return line + "; pressed \(button)"

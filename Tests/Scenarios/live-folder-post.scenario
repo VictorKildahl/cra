@@ -1,0 +1,13 @@
+# promise: #1918
+# A live folder's session request can be a POST with a JSON body: Notion lists the pages you opened lately only to
+# one, so the Documents folder couldn't show them while the engine sent every request as a GET. The fixture server says
+# what reached it (the method, the body's length, its content type), and /echo answers with the body: 46 characters is
+# its title and the 16 posted, so the é came through whole.
+budget rss=600
+cra://debug?pluginFetch=${ORIGIN}/echo&json={"spaceId":"é1"}
+expect-log POST /echo 17 bytes application/json
+expect-log plugin post status=200 body=46 chars
+# A request without a body is still a GET.
+cra://debug?pluginFetch=${ORIGIN}/page.html?after=post
+expect-log GET /page.html\?after=post
+expect-log plugin fetch status=200

@@ -13,6 +13,7 @@ public enum SettingsGate: CaseIterable, Sendable {
     case peekInEveryTab
     case playerTint, playerArtwork
     case agentScripts, agentRepl, agentHistory, agentApproves, agentLinger, agentGlow, agentShowsWork, agentPill, agentCard, agentMark
+    case blockLists, yourLists
 
     /// What a gate reads: the settings, and the one switch that lives outside them (Settings ▸ AI ▸ Agents).
     public struct State: Equatable {
@@ -47,6 +48,8 @@ public enum SettingsGate: CaseIterable, Sendable {
         case .agentPill: "Show the pill only on pages the agent works in"
         case .agentCard: "Agent card in the sidebar"
         case .agentMark: "Mark in the sidebar"
+        case .blockLists: "Block lists"
+        case .yourLists: "Your lists"
         }
     }
 
@@ -62,6 +65,8 @@ public enum SettingsGate: CaseIterable, Sendable {
         case .playerTint, .playerArtwork: "Sidebar player"
         case .agentScripts, .agentRepl, .agentHistory, .agentApproves, .agentLinger, .agentGlow, .agentShowsWork, .agentPill, .agentCard, .agentMark:
             "What agents may do"
+        case .blockLists: "Ad blocker"
+        case .yourLists: "Manage lists"
         }
     }
 
@@ -87,6 +92,8 @@ public enum SettingsGate: CaseIterable, Sendable {
         case .playerTint, .playerArtwork: return s.sidebarPlayer
         case .agentScripts, .agentRepl, .agentHistory, .agentApproves, .agentLinger, .agentGlow, .agentShowsWork, .agentPill, .agentCard, .agentMark:
             return state.localAgents
+        case .blockLists: return s.adBlocker == .cra
+        case .yourLists: return !s.customFilterAddresses.isEmpty
         }
     }
 
@@ -96,12 +103,17 @@ public enum SettingsGate: CaseIterable, Sendable {
     }
 
     /// Where a picked search result goes and what it lights: its own page and row while the row shows, the row it
-    /// hangs on, on that row's page, while it is hidden.
-    public static func target(for entry: SettingsEntry, in state: State) -> (place: SettingsPlace, highlight: String?) {
-        guard let target = entry.target, let gate = gate(titled: target), !gate.isOpen(state) else {
-            return (entry.place, entry.target)
+    /// hangs on, on that row's page, while it is hidden. A row on a sheet opens the sheet, unless the row that opens it
+    /// is hidden itself.
+    public static func target(for entry: SettingsEntry, in state: State)
+        -> (place: SettingsPlace, highlight: String?, sheet: SettingsSheet?) {
+        if entry.sheet == .blockLists, !SettingsGate.blockLists.isOpen(state) {
+            return (entry.place, SettingsGate.blockLists.parent, nil)
         }
-        return (gate.parentPlace ?? entry.place, gate.parent)
+        guard let target = entry.target, let gate = gate(titled: target), !gate.isOpen(state) else {
+            return (entry.place, entry.target, entry.sheet)
+        }
+        return (gate.parentPlace ?? entry.place, gate.parent, entry.sheet)
     }
 }
 
@@ -119,9 +131,9 @@ public enum SpaceHeaderChoice: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .always: "Always"
-        case .withTwoOrMoreSpaces: "With two or more spaces"
-        case .never: "Never"
+        case .always: L10n.tr("Always")
+        case .withTwoOrMoreSpaces: L10n.tr("With two or more spaces")
+        case .never: L10n.tr("Never")
         }
     }
 
@@ -152,9 +164,9 @@ public struct UnloadedTabFadeChoice: Equatable, Sendable {
         /// The menu's item.
         public var title: String {
             switch self {
-            case .favorites: "Favorites"
-            case .pinned: "Pinned tabs"
-            case .today: "Today tabs"
+            case .favorites: L10n.tr("Favorites")
+            case .pinned: L10n.tr("Pinned tabs")
+            case .today: L10n.tr("Today tabs")
             }
         }
     }
@@ -174,12 +186,12 @@ public struct UnloadedTabFadeChoice: Equatable, Sendable {
     /// The menu's button: what fades, or Off.
     public var title: String {
         switch kinds.count {
-        case 0: return "Off"
+        case 0: return L10n.tr("Off")
         case 1: return kinds.first!.title
         case 2:
-            let names = Kind.allCases.filter(kinds.contains).map { $0 == .favorites ? "Favorites" : $0 == .pinned ? "Pinned" : "Today" }
-            return "\(names[0]) and \(names[1])"
-        default: return "Favorites, Pinned and Today"
+            let names = Kind.allCases.filter(kinds.contains).map { $0 == .favorites ? L10n.tr("Favorites") : $0 == .pinned ? L10n.tr("Pinned") : L10n.tr("Today") }
+            return L10n.tr("\(names[0]) and \(names[1])")
+        default: return L10n.tr("Favorites, Pinned and Today")
         }
     }
 
@@ -224,6 +236,6 @@ public enum PageEdges {
 
     /// What the slider's value reads.
     public static func label(_ settings: AppSettings) -> String {
-        settings.edgeToEdgeContent ? "Edge to edge" : "\(Int(PageMargin.clamped(settings.pageMargin))) pt"
+        settings.edgeToEdgeContent ? L10n.tr("Edge to edge") : "\(Int(PageMargin.clamped(settings.pageMargin))) pt"
     }
 }

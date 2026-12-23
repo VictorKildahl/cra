@@ -96,7 +96,8 @@ session permissions and the provider API are documented in [Live folder plugins]
   refresh. A PR closed on GitHub was observed with a **Closed** subtitle and remained for at least a
   couple of minutes; its exact retention is still unknown. Cra keeps its existing closed-request delay.
 - Fetch: `+[CraEngineRuntime fetchPluginURL:headers:profilePath:completion:]`, a browser-side `SimpleURLLoader` on
-  the space's profile (`engine/chromium/cra/fetch.mm`), so it carries that profile's cookies. The GitHub
+  the space's profile (`engine/chromium/cra/fetch.mm`), so it carries that profile's cookies.
+  `postPluginURL:json:headers:profilePath:completion:` is the same request as a POST of JSON, for Notion's list. The GitHub
   plugin runs one search per enabled filter: `/pulls?q=…` with the JSON headers first,
   `/search?type=pullrequests` when that gives nothing it can read. The reader accepts GitHub's JSON
   routes, embedded React data and the classic list.

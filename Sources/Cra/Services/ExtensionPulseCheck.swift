@@ -1,19 +1,69 @@
 import CraEngine
 import Foundation
 
-/// Asks every running extension background for `1`, for the log when a page won't load and for Export Diagnostics (#1766).
+/// Asks every running extension background for `1`, for the log when a page won't load and for Export Diagnostics, and
+/// restarts one that holds the page and has stopped answering (#1766).
 @MainActor
 enum ExtensionPulseCheck {
     private static var turns = ExtensionPulse.Turns()
+    private static var restarts = ExtensionPulse.Restarts()
 
-    /// A page on screen is still loading long after it was opened: the log names the extensions that don't answer.
-    static func noteForStalledPage() {
+    /// `browser`'s page is on screen and still loading long after it was opened: the log names the extensions that don't
+    /// answer. One that still doesn't a while later, and can hold this page, is restarted if the page still waits.
+    static func checkForStalledPage(_ browser: CraBrowser) {
         guard turns.begin(at: Date()) else { return }
         run { results in
             let silent = results.filter { $0.answer == .none }
             for r in silent { CraLog.note(line(r)) }
-            turns.end(foundOne: !silent.isEmpty, at: Date())
+            guard silent.contains(where: { canHoldPages($0.target) }) else {
+                turns.end(foundOne: !silent.isEmpty, at: Date())
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + ExtensionPulse.Restarts.patience) { [weak browser] in
+                guard let browser, browser.isLoading else { turns.end(foundOne: true, at: Date()); return }
+                run { again in
+                    context(of: browser) { context in
+                        turns.end(foundOne: true, at: Date())
+                        guard browser.isLoading, !browser.isClosed else { return }
+                        restart(first: silent.map(\.target), second: again.filter { $0.answer == .none }.map(\.target), for: browser, context: context)
+                    }
+                }
+            }
         }
+    }
+
+    /// Off and on again in one go, as the switch in chrome://extensions does: nothing in between sees it turned off, so
+    /// an extension shared between profiles stays on in all of them.
+    private static func restart(first: [ExtensionPulse.Target], second: [ExtensionPulse.Target], for browser: CraBrowser, context: String?) {
+        let path = browser.profilePath
+        let profile = path.map { ($0 as NSString).lastPathComponent } ?? "Default"
+        let holders = Set(second.filter(canHoldPages).map(\.extensionID))
+        for id in restarts.pick(first: first, second: second, holders: holders, context: context, profile: profile, at: Date()) {
+            let done = CraEngineRuntime.setExtensionEnabled(id, enabled: false, profilePath: path)
+                && CraEngineRuntime.setExtensionEnabled(id, enabled: true, profilePath: path)
+            CraLog.note("extension \(entry(id).map { $0.name + " " } ?? "")[\(id)] \(done ? "restarted" : "couldn't be restarted") in \(profile): a page waited and it didn't answer")
+        }
+    }
+
+    /// The DevTools name of the page's profile; nil for an incognito page, whose context isn't its extensions'.
+    private static func context(of browser: CraBrowser, _ done: @escaping (String?) -> Void) {
+        guard !browser.isIncognito else { done(nil); return }
+        browser.sendDevToolsMethod("Target.getTargetInfo", params: "{}") { result, _ in
+            DispatchQueue.main.async {
+                let info = result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+                done((info?["targetInfo"] as? [String: Any])?["browserContextId"] as? String)
+            }
+        }
+    }
+
+    private static func canHoldPages(_ target: ExtensionPulse.Target) -> Bool {
+        guard let folder = entry(target.extensionID)?.url,
+              let data = try? Data(contentsOf: folder.appendingPathComponent("manifest.json")) else { return false }
+        return ExtensionPulse.canHoldPages(manifest: try? JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    private static func entry(_ id: String) -> ExtensionStore.Entry? {
+        ExtensionStore.shared.entries.first { $0.extensionID == id }
     }
 
     /// Every background's answer.
@@ -24,8 +74,7 @@ enum ExtensionPulseCheck {
     private typealias Result = (target: ExtensionPulse.Target, answer: ExtensionPulse.Answer)
 
     private static func line(_ r: Result) -> String {
-        let name = ExtensionStore.shared.entries.first { $0.extensionID == r.target.extensionID }?.name
-        return ExtensionPulse.line(r.target, name: name, answer: r.answer)
+        ExtensionPulse.line(r.target, name: entry(r.target.extensionID)?.name, answer: r.answer)
     }
 
     private static func run(_ done: @escaping ([Result]) -> Void) {

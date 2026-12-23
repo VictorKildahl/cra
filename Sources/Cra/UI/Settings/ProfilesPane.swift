@@ -15,6 +15,8 @@ struct ProfilesPane: View {
     @State private var selected: UUID?
     /// Bumped when the spell check switch writes Chromium's pref, so the row reads it again (#715).
     @State private var spellCheckChanges = 0
+    /// Bumped when the search engine menu writes Chromium's pref, so the lines under it are read again (#2481).
+    @State private var enginePicks = 0
 
     var body: some View {
         @Bindable var store = store
@@ -110,9 +112,16 @@ struct ProfilesPane: View {
         let archive = Binding<AutoArchiveChoice>(
             get: { store.settings.autoArchive(profileID: profileID) },
             set: { store.settings.setAutoArchive($0, profileID: profileID, otherProfiles: store.profiles.map(\.id)) })
+        let ask = Binding<CleanUpTabsAsk>(
+            get: { store.settings.askToCleanUpTabs(profileID: profileID) },
+            set: { store.settings.setAskToCleanUpTabs($0, profileID: profileID) })
         VStack(alignment: .leading, spacing: 0) {
             SettingsCard {
-                SettingsCardRow { Text(L10n.tr("Search engine")).font(.system(size: 13)) } trailing: { SearchEnginePicker(store: store, profileID: profileID) }
+                SettingsCardRow { Text(L10n.tr("Search engine")).font(.system(size: 13)) } trailing: {
+                    SearchEnginePicker(store: store, profileID: profileID) { enginePicks += 1 }
+                }
+                // Not in Arc: the profile's spaces that search an engine of their own (#2481).
+                SpaceEngineRows(store: store, profileID: profileID, picks: enginePicks)
                 // Not in Arc's card: the engines added here, for every profile (CustomSearchEngine).
                 CustomSearchEngineRows(store: store, profileID: profileID)
                 SettingsCardDivider()
@@ -133,6 +142,28 @@ struct ProfilesPane: View {
                         Text(L10n.tr("Never")).tag(AutoArchiveChoice.never)
                     }
                     .labelsHidden().fixedSize()
+                }
+                // Not in Arc: how often the sidebar's card for old tabs asks (OldTabsCard), after Dia's. Only where the
+                // archive waits 7 days or longer, or never: at 12 or 24 hours it takes those tabs itself, and the card
+                // never shows.
+                if OldTabsCard.applies(to: archive.wrappedValue) {
+                    SettingsCardDivider()
+                    SettingsCardRow {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.tr("Ask to clean up tabs")).font(.system(size: Design.TypeSize.body))
+                            Text(L10n.tr("A card in the sidebar, when 10 tabs of a Space are a day old"))
+                                .font(.system(size: Design.TypeSize.caption)).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } trailing: {
+                        Picker(L10n.tr("Ask to clean up tabs"), selection: ask) {
+                            Text(CleanUpTabsAsk.onceADay.label).tag(CleanUpTabsAsk.onceADay)
+                            Text(CleanUpTabsAsk.onceAWeek.label).tag(CleanUpTabsAsk.onceAWeek)
+                            Divider()
+                            Text(CleanUpTabsAsk.never.label).tag(CleanUpTabsAsk.never)
+                        }
+                        .labelsHidden().fixedSize()
+                    }
                 }
                 SettingsCardDivider()
                 // Arc's "New documents": the app the command bar's "New …" command opens (#375).
@@ -169,7 +200,7 @@ struct ProfilesPane: View {
     /// Arc's five rows, in its order, with the Chromium page each opens and the colour of its tile.
     static let dataPages: [(title: String, symbol: String, color: Color, url: String)] = [
         (L10n.tr("Privacy and Security"), "lock.fill", Color(.sRGB, red: 0.20, green: 0.45, blue: 0.95), "chrome://settings/privacy"),
-        ("Passwords", "key.fill", Color(.sRGB, red: 0.30, green: 0.72, blue: 0.35), "chrome://password-manager/passwords"),
+        (L10n.tr("Passwords"), "key.fill", Color(.sRGB, red: 0.30, green: 0.72, blue: 0.35), "chrome://password-manager/passwords"),
         (L10n.tr("Credit Cards"), "creditcard.and.123", Color(.sRGB, red: 0.90, green: 0.75, blue: 0.20), "chrome://settings/payments"),
         (L10n.tr("Notifications"), "bell.fill", Color(.sRGB, red: 0.92, green: 0.55, blue: 0.25), "chrome://settings/content/notifications"),
         (L10n.tr("Clear Browsing Data"), "trash.fill", Color(.sRGB, red: 0.90, green: 0.28, blue: 0.30), BrowsingDataClear.pageURL),

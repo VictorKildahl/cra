@@ -1,0 +1,43 @@
+# promise: #2494
+# Not Now on a Peek's permission card takes the card down and leaves the Peek usable (Google Calendar's notifications,
+# Gmail's email links). In 1.0.3 a page that asked again got a second card on top of the first, and one that dropped its
+# request, or whose Peek went, left a card with nobody behind its buttons. Each card here is clicked through the event
+# queue, as the pointer would, with the Peek open: one card at a time, none after the last answer, and the page hears no.
+budget rss=1000 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+
+cra://open?url=${ORIGIN}/features.html?n=hub
+expect-log GET /features.html\?n=hub
+wait 1
+cra://action/pinTab
+wait 0.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${ORIGIN}/features.html?n=peek'))","userGesture":true}
+expect-log GET /features.html\?n=peek
+wait 2
+
+# Notifications, as Google Calendar asks.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"settle('notify',Notification.requestPermission().then(r=>{if(r!='granted')throw{name:r}}))","userGesture":true}
+expect-log permission card: http://127\.0\.0\.1:[0-9]+/? wants to show notifications$
+cra://debug?permissionCard=Not%20Now&click=1
+expect-log permission card: .*notifications \(232x[0-9]+ at 12,12 on the page; key window unchanged\); clicked Not Now
+until-log cra://debug?permissionCard=1&label=notify permission card panels notify: 0$
+until-log cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'peek:'+location.search+','+state.notify"} Cra cdp Runtime.evaluate .*"value":"peek:\?n=peek,denied"
+
+# A kind of link, as Gmail asks for email links.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"protocolHandler()","userGesture":true}
+expect-log permission card: http://127\.0\.0\.1:[0-9]+/? wants to open a kind of link, like email or calendar links$
+cra://debug?permissionCard=Not%20Now&click=1
+expect-log permission card: .*calendar links \(232x[0-9]+ at 12,12 on the page; key window unchanged\); clicked Not Now
+until-log cra://debug?permissionCard=1&label=links permission card panels links: 0$
+
+# Two things at once: one card, then the other's, and none after both.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"geolocation()+settle('screens',window.getScreenDetails())","userGesture":true}
+until-log cra://debug?permissionCard=1&label=first permission card panels first: 1$
+cra://debug?permissionCard=Not%20Now&click=1
+wait 1
+until-log cra://debug?permissionCard=1&label=second permission card panels second: 1$
+cra://debug?permissionCard=Not%20Now&click=1
+until-log cra://debug?permissionCard=1&label=both permission card panels both: 0$
+until-log cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'both:'+state.geolocation+','+state.screens"} Cra cdp Runtime.evaluate .*"value":"both:denied1,NotAllowedError"
+reject-log fault:

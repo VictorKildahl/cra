@@ -226,6 +226,7 @@ open class CraBrowser {
     }
     /// Main-frame navigations started: each setLoading(true) is one; a frame's load (setFrameLoading) isn't.
     public var navigationStarts = 0
+    public var navigatingURL: String?
     public func setLoading(_ loading: Bool) {
         if loading { navigationStarts += 1 }
         isLoading = loading

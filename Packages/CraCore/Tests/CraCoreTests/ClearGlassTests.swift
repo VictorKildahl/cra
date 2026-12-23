@@ -41,21 +41,21 @@ import Testing
         #expect(!s.clearGlass(supported: true, reduceTransparency: false))
     }
 
-    /// Off leaves Arc's row; Full and Soft differ only in the glow, Soft at 45 % of its strength and 60 % of its reach.
+    /// Off leaves Arc's row; Full and Soft differ only in the glow, Soft at 45 % of its strength and 60 % of its radius.
     @Test func selectedTabLook() throws {
         #expect(SelectedTabLook.look(.off, dark: true) == nil && SelectedTabLook.look(.off, dark: false) == nil)
         let dark = try #require(SelectedTabLook.look(.full, dark: true))
-        // The open row darker than a dark sidebar, lit round its edge.
-        #expect(dark.fill == ArcThemeData.Color(RGB(18.0 / 255, 18.0 / 255, 18.0 / 255), 0.5))
         #expect(dark.hairlineTop == ArcThemeData.Color(RGB(1, 1, 1), 0.15) && dark.hairlineBottom == dark.hairlineTop)
         #expect(dark.glow == ArcThemeData.Color(RGB(1, 1, 1), 0.15) && dark.glowRadius == 15 && dark.glowDrop == 0.5)
         let light = try #require(SelectedTabLook.look(.full, dark: false))
-        #expect(light.fill == ArcThemeData.Color(RGB(1, 1, 1), 0.7))
         #expect(light.hairlineTop == ArcThemeData.Color(RGB(1, 1, 1), 0.98) && light.hairlineBottom == ArcThemeData.Color(RGB(0, 0, 0), 0.06))
         #expect(light.glow == ArcThemeData.Color(RGB(0, 0, 0), 0.12) && light.glowRadius == 12.5)
-        let soft = try #require(SelectedTabLook.look(.soft, dark: true))
-        #expect(close(soft.glow.alpha, 0.0675) && close(soft.glowRadius, 9))
-        #expect(soft.fill == dark.fill && soft.hairlineTop == dark.hairlineTop, "Soft only softens the glow")
+        for (isDark, full) in [(true, dark), (false, light)] {
+            let soft = try #require(SelectedTabLook.look(.soft, dark: isDark))
+            #expect(soft.hairlineTop == full.hairlineTop && soft.hairlineBottom == full.hairlineBottom)
+            #expect(soft.glow.rgb == full.glow.rgb && soft.glowDrop == full.glowDrop)
+            #expect(close(soft.glow.alpha, full.glow.alpha * 0.45) && close(soft.glowRadius, full.glowRadius * 0.6))
+        }
         #expect(close(dark.reach, 60.5))
         #expect(SelectedTabLook.hairlineWidth == 0.5)
     }

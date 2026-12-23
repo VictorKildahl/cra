@@ -5,6 +5,20 @@ import Testing
 /// Chromium's search engines in the command bar: its default searches what is typed, and its
 /// keywords take Tab next to Arc's sites (reported on X, 2 Nov 2026).
 struct SiteSearchTests {
+    /// Arc's own sites search for exactly what is typed, as its Chromium keywords did: "c++" went out as "c++", which a
+    /// site reads as "c" and two spaces, and a "?" in the words ended them on Maps and Spotify, whose words are in the path.
+    @Test func arcsSitesKeepThePlusAndTheQuestionMark() throws {
+        for site in SiteSearch.all + [ChatGPTCommandBar.site] {
+            let address = site.searchURL("c++ who? a&b #1")
+            #expect(address.contains("c%2B%2B%20who%3F%20a%26b%20%231") || address.contains("c++%20who%3F%20a&b%20%231"), "\(site.name): \(address)")
+        }
+        func url(_ host: String, _ words: String) throws -> String { try #require(SiteSearch.all.first { $0.host == host }).searchURL(words) }
+        #expect(try url("youtube.com", "c++") == "https://www.youtube.com/results?search_query=c%2B%2B")
+        #expect(try url("spotify.com", "who?") == "https://open.spotify.com/search/who%3F")
+        #expect(try url("mail.google.com", "a+b") == "https://mail.google.com/mail/u/0/#search/a%2Bb")
+        #expect(try url("github.com", "swift testing") == "https://github.com/search?q=swift%20testing")
+    }
+
     @Test func suggestionTemplateKeepsEscapesInSearchTerms() {
         let engine = ChromiumSearchEngine(name: "Shop", keyword: "shop", url: "https://example.org/?q={searchTerms}",
                                           suggestURL: "https://example.org/suggest?type[]=item&q={searchTerms}")

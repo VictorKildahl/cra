@@ -158,6 +158,8 @@ final class TabRuntime {
     /// Loads of an extension's page Chromium blocked because the extension wasn't up yet
     /// (ExtensionPageRetry); back to 0 once a page loads.
     var extensionPageRetries = 0
+    /// Times the engine gave up holding this page's first load for the ad filter (HeldPageRetry); back to 0 likewise.
+    var heldPageRetries = 0
     /// Which ask of the page for its next Widevine request is the live one (BrowserManager.watchProtectedVideo).
     var protectedVideoWatch: UInt = 0
     /// Which ask of the page for its next Widevine failure is the live one (BrowserManager.watchWidevineFailure).
@@ -165,7 +167,7 @@ final class TabRuntime {
     /// The page is on its way to WebKit for a protected video (its sign-in is being copied).
     var movingToWebKit = false
     /// The next of those loads (LiveScheduler runs work only while its handle is kept).
-    var extensionPageRetry: ScheduledWork?
+    var pageRetry: ScheduledWork?
     /// Chromium's translate state for the page (#310).
     var chromiumTranslation: PageTranslation?
     /// A translation Cra made on the Mac (#1201), while the page shows it.
@@ -423,6 +425,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private var appHideObservers: [NSObjectProtocol?] = []
     /// Cra is hidden (⌘H) and the shown pages' views with it (AppHiddenPages, #1912).
     private(set) var pagesHiddenWithApp = false
+    private var windowOccluded = false
+
+    private var mediaPollPaused: Bool {
+        pagesHiddenWithApp || NSApp?.isHidden == true || windowOccluded
+    }
 
     /// Hides the shown pages' views as Cra hides, as a background tab's are, so they stop drawing and their documents are
     /// hidden; shows them again as Cra unhides (AppHiddenPages, #1912).
@@ -435,7 +442,23 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             let hide = AppHiddenPages.viewHidden(appHidden: hidden, inOwnSpace: videoSpaces.contains(id))
             if v.isHidden != hide { v.isHidden = hide; changed += 1 }
         }
+        syncMediaPollVisibility()
         CraLog.note("pages \(hidden ? "hidden with Cra" : "shown as Cra unhides"): \(changed) of \(visibleTabIDs.count) shown")
+    }
+
+    func windowOcclusionChanged(occluded: Bool) {
+        guard occluded != windowOccluded else { return }
+        windowOccluded = occluded
+        syncMediaPollVisibility()
+    }
+
+    private func syncMediaPollVisibility() {
+        if mediaPollPaused {
+            mediaPoll?.cancel()
+            mediaPoll = nil
+        } else if readsMedia, let np = nowPlaying, !np.shown.isEmpty {
+            for e in np.shown { refreshMediaInfo(e.id) }
+        }
     }
     /// A tab's video went into Picture in Picture; the object is its CraBrowser. Every window's BrowserManager hears it.
     static let videoEnteredPictureInPicture = Notification.Name("CraVideoEnteredPictureInPicture")
@@ -475,11 +498,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     /// The user closes tab `id`: its page's beforeunload runs first, as Chrome's and Arc's ⌘W (PageCloseAsk). `done`
     /// says how it went; on `.closed` the page is already gone (Leave, or nothing to ask), on `.forced` it still has
-    /// to be released. A tab without a page here, or one already being asked, isn't asked again.
-    func askBeforeClosing(_ id: UUID, done: @escaping (PageCloseAsk.Outcome) -> Void) -> CloseQuestionStart {
+    /// to be released. A tab without a page here, or one already being asked, isn't asked again. `asked`: its "Leave
+    /// site?" is up.
+    func askBeforeClosing(_ id: UUID, asked: @escaping () -> Void = {}, done: @escaping (PageCloseAsk.Outcome) -> Void) -> CloseQuestionStart {
         guard let rt = runtimes[id] else { return .noPage }
         guard rt.closeQuestion == nil else { return .alreadyAsking }
-        let ask = PageCloseAsk(browser: rt.browser) { [weak self, weak rt] outcome in
+        let ask = PageCloseAsk(browser: rt.browser, asked: asked) { [weak self, weak rt] outcome in
             rt?.closeQuestion = nil
             self?.log(id, "close asked: \(outcome.rawValue)")
             done(outcome)
@@ -909,7 +933,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             PageProbe.run(rt.browser) { [weak self] probe in
                 guard let self, self.runtimes[id] === rt else { return }
                 self.log(id, "page \(self.site(rt.browser.currentURL, id, rt.browser))\(rt.browser.isLoading ? " still loading" : ""): \(probe) \(PageProbe.viewState(rt))")
-                if rt.browser.isLoading { ExtensionPulseCheck.noteForStalledPage() }
+                if rt.browser.isLoading { ExtensionPulseCheck.checkForStalledPage(rt.browser) }
             }
         }
         rt.probeWork = work
@@ -2527,11 +2551,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// the rate changes. In between the island moves the time on itself (NowPlayingClock). Nothing is read while
     /// Arc's cards are chosen or no card shows.
     private func scheduleMediaPoll() {
-        guard mediaPoll == nil, readsMedia, nowPlaying?.shown.isEmpty == false else { return }
+        guard mediaPoll == nil, readsMedia, !mediaPollPaused, nowPlaying?.shown.isEmpty == false else { return }
         mediaPoll = clock.after(2) { [weak self] in
             guard let self else { return }
             self.mediaPoll = nil
-            guard self.readsMedia, let np = self.nowPlaying else { return }
+            guard self.readsMedia, !self.mediaPollPaused, let np = self.nowPlaying else { return }
             for e in np.shown { self.refreshMediaInfo(e.id) }
         }
     }
@@ -2809,7 +2833,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         log(id, "loaded \(site(url, id, browser)) (HTTP \(statusCode))")
         probeReader(id, browser)
         runtimes[id]?.historyTitle.finished(at: clock.now, visit: url)
-        if statusCode != 0 { runtimes[id]?.extensionPageRetries = 0 }
+        if statusCode != 0 {
+            runtimes[id]?.extensionPageRetries = 0
+            runtimes[id]?.heldPageRetries = 0
+        }
         if let rt = runtimes[id] {
             rt.videoDocumentReady = true
             watchVideoPlayback(rt)
@@ -2857,6 +2884,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// loads again once it is up (ExtensionPageRetry).
     func browser(_ browser: CraBrowser, didFailLoadingURL url: String, errorCode: Int) {
         guard let id = tabID(of: browser), let rt = runtimes[id] else { return }
+        if let wait = HeldPageRetry.delay(url: url, errorCode: errorCode, navigatingURL: browser.navigatingURL, attempt: rt.heldPageRetries) {
+            rt.heldPageRetries += 1
+            log(id, "\(site(url, id, browser)) still waits for the ad filter: asked for again")
+            loadAgain(url, in: id, browser, after: wait)
+            return
+        }
         rt.errorPageTitle.failed()
         // The row shows the error page's title from now on, also when the error page sets none.
         store.updateTab(id, title: ErrorPageTitle.title(failedURL: url), errorPage: true)
@@ -2870,7 +2903,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }) else { return }
         rt.extensionPageRetries += 1
         log(id, "loads \(site(url, id, browser)) again in \(wait) s: the extension wasn't loaded yet")
-        rt.extensionPageRetry = clock.after(wait) { [weak self, weak browser] in
+        loadAgain(url, in: id, browser, after: wait)
+    }
+
+    private func loadAgain(_ url: String, in id: UUID, _ browser: CraBrowser, after wait: TimeInterval) {
+        runtimes[id]?.pageRetry = clock.after(wait) { [weak self, weak browser] in
             // Still this tab's page, and nobody has gone elsewhere meanwhile.
             guard let self, let browser, self.runtimes[id]?.browser === browser, browser.currentURL == url else { return }
             browser.loadURL(url)

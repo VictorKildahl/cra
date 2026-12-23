@@ -26,9 +26,9 @@ namespace {
 constexpr net::NetworkTrafficAnnotationTag kTraffic = net::DefineNetworkTrafficAnnotation("cra_fetch", R"(
     semantics {
       sender: "Cra"
-      description: "A page Cra reads for the user with their own session, as a tab of theirs would: a live folder's list (GitHub pull requests and issues)."
+      description: "A page Cra reads for the user with their own session, as a tab of theirs would: a live folder's list (GitHub pull requests and issues, Notion pages)."
       trigger: "A live folder the user made refreshes."
-      data: "The user's cookies for the site."
+      data: "The user's cookies for the site, and for a POST what the list asks for (a Notion workspace's id)."
       destination: WEBSITE
     }
     policy {
@@ -46,12 +46,12 @@ std::set<std::unique_ptr<network::SimpleURLLoader>>& InFlight() {
 
 }  // namespace
 
-void Fetch(Profile* profile, const GURL& url, NSDictionary<NSString*, NSString*>* headers, bool restricted,
-           FetchDone done) {
+void Fetch(Profile* profile, const GURL& url, NSDictionary<NSString*, NSString*>* headers, NSString* json,
+           bool restricted, FetchDone done) {
   FetchDone answer = [done copy];
   auto request = std::make_unique<network::ResourceRequest>();
   request->url = url;
-  request->method = "GET";
+  request->method = json ? "POST" : "GET";
   // Sent like the site's own page: its stored cookies, the site as its own first party.
   request->site_for_cookies = net::SiteForCookies::FromUrl(url);
   request->request_initiator = url::Origin::Create(url);
@@ -68,6 +68,9 @@ void Fetch(Profile* profile, const GURL& url, NSDictionary<NSString*, NSString*>
   // A 4xx or 5xx is an answer, with its status and body: a live folder's plug-in reads
   // GitHub's 401, 403 and 429 to ask for a sign-in or wait. Without this the loader drops them as failures.
   loader->SetAllowHttpErrorResults(true);
+  if (json) {
+    loader->AttachStringForUpload(base::SysNSStringToUTF8(json), "application/json");
+  }
   if (restricted) {
     loader->SetTimeoutDuration(base::Seconds(20));
   }

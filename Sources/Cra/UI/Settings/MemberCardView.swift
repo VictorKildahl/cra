@@ -609,7 +609,7 @@ struct ShareCraSheet: View {
                 copied = true
                 Task { try? await Task.sleep(for: .seconds(2)); copied = false }
             } label: {
-                Text(copied ? "COPIED!" : "COPY LINK")
+                Text(copied ? L10n.tr("COPIED!") : L10n.tr("COPY LINK"))
                     .font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
                     .frame(maxWidth: .infinity).frame(height: 30)
                     .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Self.green))

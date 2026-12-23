@@ -101,7 +101,7 @@ extension LiveFolderManager {
                 struct Output: Decodable { var checks: PullRequestChecks? }
                 let input = Input(url: item.url, revision: item.revision, settings: configuration.settings, state: configuration.state)
                 let data = try await LiveFolderPluginStore.shared.invoke(entry.package, method: "checks", input: JSONEncoder().encode(input),
-                    origins: configuration.sessionOrigins.map { try LiveFolderSessionOrigin($0) }, profile: profile,
+                    origins: LiveFolderPluginStore.shared.origins(configuration, entry.package), profile: profile,
                     isCurrent: { store.liveRequestContext(folder.id) == context })
                 checks = try JSONDecoder().decode(Output.self, from: data).checks
             } catch { checks = nil }
@@ -318,7 +318,7 @@ extension LiveFolderManager {
                         input["groups"] = groups
                         let data = try await LiveFolderPluginStore.shared.invoke(entry.package, method: "refresh",
                             input: JSONSerialization.data(withJSONObject: input),
-                            origins: configuration.sessionOrigins.map { try LiveFolderSessionOrigin($0) }, profile: profile,
+                            origins: LiveFolderPluginStore.shared.origins(configuration, entry.package), profile: profile,
                             isCurrent: { store.liveRequestContext(id) == context })
                         let decoder = JSONDecoder()
                         decoder.dateDecodingStrategy = .secondsSince1970
@@ -420,11 +420,9 @@ extension LiveFolderManager {
         var grouped: [PageChangeKey: (entry: LiveFolderPluginStore.Entry, config: LiveFolderPluginConfiguration, targets: [(UUID, SidebarStore.LiveRequestContext)])] = [:]
         for folder in store.liveFolders {
             guard let live = folder.liveFolder, let configuration = live.plugin,
-                  configuration.sessionOrigins.contains(where: { origin in
-                      guard let origin = try? LiveFolderSessionOrigin(origin) else { return false }
-                      return page.map(origin.permits) == true || before.map(origin.permits) == true
-                  }),
                   let entry = LiveFolderPluginStore.shared.entries[configuration.id],
+                  let origins = try? LiveFolderPluginStore.shared.origins(configuration, entry.package),
+                  origins.contains(where: { page.map($0.permits) == true || before.map($0.permits) == true }),
                   let context = store.liveRequestContext(folder.id),
                   store.profilePath(item: tab) == store.profilePath(item: folder.id) else { continue }
             let key = PageChangeKey(pluginID: configuration.id, settings: configuration.settings, state: configuration.state)

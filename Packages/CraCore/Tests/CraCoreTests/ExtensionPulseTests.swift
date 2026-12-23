@@ -11,7 +11,7 @@ struct ExtensionPulseTests {
     func onlyExtensionsBackgroundsAreAsked() {
         let infos: [[String: Any]] = [
             ["targetId": "A", "type": "page", "url": "https://example.com/"],
-            ["targetId": "B", "type": "background_page", "url": "chrome-extension://\(Self.ubo)/background.html"],
+            ["targetId": "B", "type": "background_page", "url": "chrome-extension://\(Self.ubo)/background.html", "browserContextId": "work"],
             ["targetId": "C", "type": "service_worker", "url": "chrome-extension://aeblfdkhhhdcdjpifhhbdiojplfjncoa/background.js"],
             // A site's own worker, an extension's popup and a target without an address are none.
             ["targetId": "D", "type": "service_worker", "url": "https://example.com/sw.js"],
@@ -20,7 +20,7 @@ struct ExtensionPulseTests {
             ["type": "background_page", "url": "chrome-extension://\(Self.ubo)/background.html"],
         ]
         #expect(ExtensionPulse.targets(in: infos) == [
-            .init(targetID: "B", extensionID: Self.ubo, kind: .backgroundPage),
+            .init(targetID: "B", extensionID: Self.ubo, kind: .backgroundPage, contextID: "work"),
             .init(targetID: "C", extensionID: "aeblfdkhhhdcdjpifhhbdiojplfjncoa", kind: .serviceWorker),
         ])
     }
@@ -65,5 +65,40 @@ struct ExtensionPulseTests {
             "process 8: 1 % of a core, 1 s in all, 100 MB",
         ])
         #expect(PerfProcessReading.lines(before: before, after: after, seconds: 0).isEmpty)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1766"))
+    func onlyAnExtensionThatAnswersForRequestsCanHoldAPage() {
+        #expect(ExtensionPulse.canHoldPages(manifest: ["manifest_version": 2, "permissions": ["webRequest", "webRequestBlocking"]]))
+        #expect(ExtensionPulse.canHoldPages(manifest: ["manifest_version": 2, "permissions": [["usbDevices": []], "webRequestBlocking"]]))
+        #expect(!ExtensionPulse.canHoldPages(manifest: ["manifest_version": 2, "permissions": ["webRequest", "tabs"]]), "it only watches")
+        #expect(!ExtensionPulse.canHoldPages(manifest: ["manifest_version": 3, "permissions": ["webRequestBlocking"]]))
+        #expect(!ExtensionPulse.canHoldPages(manifest: nil))
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1766"))
+    func aHungExtensionThatHoldsThePageIsRestartedOnce() {
+        let now = Date(timeIntervalSince1970: 1_798_000_000)
+        let hung = ExtensionPulse.Target(targetID: "B", extensionID: Self.ubo, kind: .backgroundPage, contextID: "work")
+        func pick(_ restarts: inout ExtensionPulse.Restarts, first: [ExtensionPulse.Target], second: [ExtensionPulse.Target],
+                  holders: Set<String> = [Self.ubo], context: String? = "work", profile: String = "Default", after: TimeInterval = 0) -> [String] {
+            restarts.pick(first: first, second: second, holders: holders, context: context, profile: profile, at: now.addingTimeInterval(after))
+        }
+        var restarts = ExtensionPulse.Restarts()
+        #expect(pick(&restarts, first: [hung], second: []) == [], "it was busy and came back")
+        #expect(pick(&restarts, first: [], second: [hung]) == [], "busy only since a moment ago")
+        #expect(pick(&restarts, first: [hung], second: [hung], holders: []) == [], "it can't hold a page")
+        #expect(pick(&restarts, first: [hung], second: [hung], context: "home") == [], "another profile's copy")
+        var worker = hung
+        worker.kind = .serviceWorker
+        #expect(pick(&restarts, first: [worker], second: [worker]) == [])
+
+        #expect(pick(&restarts, first: [hung], second: [hung]) == [Self.ubo])
+        #expect(pick(&restarts, first: [hung], second: [hung], after: 599) == [], "it hung again")
+        #expect(pick(&restarts, first: [hung], second: [hung], profile: "Profile 1", after: 599) == [Self.ubo], "each profile has its own copy")
+        #expect(pick(&restarts, first: [hung], second: [hung], after: 600) == [Self.ubo])
+
+        var incognito = ExtensionPulse.Restarts()
+        #expect(pick(&incognito, first: [hung], second: [hung], context: nil) == [Self.ubo])
     }
 }

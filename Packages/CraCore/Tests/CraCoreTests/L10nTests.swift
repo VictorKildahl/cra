@@ -271,6 +271,24 @@ struct L10nTests {
         #expect(pseudo.lookup("Sync with iCloud") == once)
     }
 
+    /// The menus in Settings kept their choices in English in every language ("Always", "6 hours (default)", PR #2445).
+    @Test func theChoicesInSettingsMenusAreTranslated() {
+        L10n.using(L10nCatalog(language: L10nCatalog.pseudoLanguage, strings: [:])) {
+            var titles = AutoArchiveThreshold.allCases.map(\.label) + TabSleepThreshold.allCases.map(\.label)
+            titles += TabSleepMemoryLevel.allCases.map(\.label) + LittleWindowArchive.allCases.map(\.label)
+            titles += MCPAgentPresence.Linger.allCases.map(\.title) + SpaceHeaderChoice.allCases.map(\.title)
+            titles += UnloadedTabFadeChoice.Kind.allCases.map(\.title)
+            for kinds: Set<UnloadedTabFadeChoice.Kind> in [[], [.pinned], [.favorites, .today], [.favorites, .pinned, .today]] {
+                titles.append(UnloadedTabFadeChoice(kinds).title)
+            }
+            titles += Boost.TextCase.allCases.map(\.title) + BoostPicker.Action.allCases.map(\.title)
+            var edges = AppSettings()
+            edges.edgeToEdgeContent = true
+            titles.append(PageEdges.label(edges))
+            #expect(L10nPseudo.untranslated(titles) == [])
+        }
+    }
+
     @Test func pseudoFindsTheTitlesThatNeverWentThroughL10n() {
         let titles = [L10nPseudo.transform("New Tab"), "Close Tab", "—", "⌘1", "", L10nPseudo.transform("Archive")]
         #expect(L10nPseudo.untranslated(titles) == ["Close Tab"])

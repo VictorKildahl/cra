@@ -115,6 +115,17 @@ struct RecentTabOrderSplitTests {
         #expect(RecentTabOrder.cards(entries, current: a).map(\.id) == RecentTabOrder.ordered(entries, current: a))
     }
 
+    /// ⌘W in the open switcher takes the card off at once, the tab on screen's too, though its page is still closing:
+    /// letting go of ⌃ then never goes back to it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2473")) func aTabTheSwitcherIsClosingIsOffTheListAtOnce() {
+        for selected in [false, true] {
+            for pinned in [false, true] {
+                #expect(RecentTabOrder.listsPane(selected: selected, pinned: pinned, loaded: true, closedWithCmdW: false))
+                #expect(!RecentTabOrder.listsPane(selected: selected, pinned: pinned, loaded: true, closedWithCmdW: false, closing: true))
+            }
+        }
+    }
+
     /// ⌃Tab lists open tabs only. A pinned tab or Favorite counts while its page is loaded, but a Favorite closed with ⌘W
     /// leaves the switcher although its page keeps running (#740), until it's picked again: Arc 1.174.2 listed it before
     /// ⌘W and not after (measured 26 Nov 2026, offline copy). isabhiii on #784.

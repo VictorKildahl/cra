@@ -1,0 +1,38 @@
+# ⌘L on a page, then an archived tab's row: the page loads in the tab or split pane whose address is edited, as a visited
+# page's row does, and the row says no "Restore" (chanew on Discord, 23 Dec 2026). Cra restored it instead: a tab of its
+# own in the Space it was closed in, away from the split. LittleBarRows (CraCore) decides. ⌘T's row still restores it.
+port 47231
+budget rss=1100 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+seed archive.json [{"archivedAt":"2026-12-03T08:00:00Z","reason":"auto","sourceSpaceID":"A0000000-0000-0000-0000-000000000002","wasPinned":false,"item":{"id":"E0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-12-01T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47231/page.html?n=reports","savedURL":"http://127.0.0.1:47231/page.html?n=reports","savedTitle":"Northwind Reports"}}}}},{"archivedAt":"2026-12-02T08:00:00Z","reason":"auto","sourceSpaceID":"A0000000-0000-0000-0000-000000000002","wasPinned":false,"item":{"id":"E0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-12-01T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47231/page.html?n=minutes","savedURL":"http://127.0.0.1:47231/page.html?n=minutes","savedTitle":"Contoso Minutes"}}}}}]
+
+cra://debug?windowSize=1400x900
+cra://open?url=${PAGE}?n=left&space=A0000000-0000-0000-0000-000000000001
+expect-log n=left HTTP
+cra://action/addSplitView
+wait 1
+cra://navigate?url=${PAGE}?n=right
+expect-log n=right HTTP
+until-log cra://debug?split=before split before: panes=\S*n=left \| \S*n=right selected=\S*n=right
+
+# Both tabs were archived in Work; the window is in Home.
+cra://commandbar?mode=edit
+wait 1
+cra://commandbar?query=northwind
+until-log cra://debug?commandBarRows=edit Cra command bar rows edit: open=1 mode=editURL .*history:\S*n=reports
+cra://debug?commandBarPick=n=reports
+expect-log n=reports HTTP
+until-log cra://debug?split=after split after: panes=\S*n=left \| \S*n=reports selected=\S*n=reports
+
+# ⌘T's row restores the tab on its own, in Work.
+cra://commandbar
+wait 1
+cra://commandbar?query=contoso
+until-log cra://debug?commandBarRows=new Cra command bar rows new: open=1 mode=newTab .*archived:\S*n=minutes
+cra://debug?commandBarPick=n=minutes
+expect-log n=minutes HTTP
+until-log cra://debug?split=restored split restored: panes=none selected=\S*n=minutes
+cra://debug?checkStore=1
+reject-log fault:

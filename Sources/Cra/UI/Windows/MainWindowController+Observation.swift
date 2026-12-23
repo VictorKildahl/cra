@@ -32,6 +32,7 @@ extension MainWindowController {
             Task { @MainActor in
                 self?.refresh()
                 self?.observeStore()
+                self?.closeCommandBarOverAnotherTab()
             }
         }
     }
@@ -443,6 +444,49 @@ extension MainWindowController {
             if type == .leftMouseDown { handle.mouseDown(with: e) } else { handle.mouseUp(with: e) }
         }
         CraLog.note("sidebar edge after: \(Int(shell.sidebarWidth)) pt, saved \(Int(store.prefs.sidebarWidth)) pt")
+    }
+
+    /// `cra://debug?sidebarEdge=drag&to=<pt>[&seconds=<s>]`: a press on the sidebar's edge, dragged in steps of 1/60 s
+    /// until the sidebar is `to` points wide, and let go, as AppKit sends them to the edge (no pointer); "sidebar edge
+    /// drag: <from> → <width> pt" after the release.
+    func testSidebarEdgeDrag(to width: CGFloat, seconds: TimeInterval) {
+        let handle = shell.resizeHandle
+        guard let window, handle.window === window else { CraLog.note("sidebar edge drag: no handle"); return }
+        let from = shell.sidebarWidth
+        let start = handle.convert(NSPoint(x: handle.bounds.midX, y: handle.bounds.midY), to: nil)
+        let dx = handle.side.place(dx: width - from)
+        func send(_ type: NSEvent.EventType, _ x: CGFloat) {
+            guard let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: start.x + x, y: start.y), modifierFlags: [],
+                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                             context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) else { return }
+            switch type {
+            case .leftMouseDown: handle.mouseDown(with: e)
+            case .leftMouseUp: handle.mouseUp(with: e)
+            default: handle.mouseDragged(with: e)
+            }
+        }
+        send(.leftMouseDown, 0)
+        let steps = max(1, Int(seconds * 60))
+        for i in 1...steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds * Double(i) / Double(steps)) {
+                send(.leftMouseDragged, dx * CGFloat(i) / CGFloat(steps))
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds + 0.05) { [weak self] in
+            send(.leftMouseUp, dx)
+            CraLog.note("sidebar edge drag: \(Int(from)) → \(Int(self?.shell.sidebarWidth ?? 0)) pt")
+        }
+    }
+
+    /// `cra://debug?sidebarEdge=point`: "sidebar edge point: <x> <y>", the middle of the sidebar's edge on the screen
+    /// from its top left, where a real drag of the edge starts.
+    func testSidebarEdgePoint() {
+        let handle = shell.resizeHandle
+        guard let window, handle.window === window, !handle.isHidden, let top = NSScreen.screens.first?.frame.maxY else {
+            CraLog.note("sidebar edge point: none"); return
+        }
+        let p = window.convertPoint(toScreen: handle.convert(NSPoint(x: handle.bounds.midX, y: handle.bounds.midY), to: nil))
+        CraLog.note("sidebar edge point: \(Int(p.x.rounded())) \(Int((top - p.y).rounded()))")
     }
 
     /// `cra://debug?edgeDrag`: the focused space's list held at the sidebar's edge for `hold`

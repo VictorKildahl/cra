@@ -1,0 +1,89 @@
+# Another tab in front closes the open command bar, however it got there, as a shortcut already did (#1428). The bar waits
+# while another app is in front (#551), and a link opened from there put its page under the old ⌘T bar, or under the panel
+# of the sidebar's address. A space switch shows another tab as well, and the bar stays open to follow it (#721).
+budget rss=1000 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "reuseExistingTabs": true, "openExternalLinksInLittleWindow": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"\ud83c\udfe0","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"\ud83d\udcbc","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://action/space2
+wait 1
+cra://open?url=${PAGE}?n=work-one
+wait 2
+cra://open?url=${PAGE}?n=work-two
+wait 2
+cra://action/space1
+wait 1
+cra://open?url=${PAGE}?n=one
+wait 2
+cra://open?url=${PAGE}?n=two
+wait 2
+
+# The ⌘T bar. A tab loading behind the page leaves it open.
+cra://commandbar?query=half typed
+until-log cra://debug?commandBarRows=opened Cra command bar rows opened: open=1 mode=newTab
+cra://open?url=${PAGE}?n=behind&background=1
+wait 2   # nothing may change
+cra://debug?commandBarRows=behind
+expect-log Cra command bar rows behind: open=1 mode=newTab
+# A link as another app hands it over, with links from other apps set to open in a Space.
+cra://debug?externalURL=${PAGE}?n=link
+until-log cra://debug?commandBarRows=link Cra command bar rows link: open=0
+cra://debug?selectedTab=link
+expect-log selected tab link: .*n=link
+cra://commandbar?query=half typed
+until-log cra://debug?commandBarRows=again Cra command bar rows again: open=1 mode=newTab
+cra://debug?selectTab=n=one
+until-log cra://debug?commandBarRows=switched Cra command bar rows switched: open=0
+expect-log command bar: the window shows another tab, the bar closes$
+
+# The panel under the sidebar's address.
+cra://debug?urlFieldEdit=click
+expect-log url field click: not editing, command bar open, panel compact
+cra://debug?selectTab=n=two
+until-log cra://debug?urlFieldEdit=state url field state: not editing, command bar closed
+
+# Another space: both stay open, by a command and by a swipe. Another tab in the space they followed to closes them.
+cra://commandbar
+until-log cra://debug?commandBarRows=home Cra command bar rows home: open=1 mode=newTab
+cra://action/space2
+wait 1.5   # nothing may change
+cra://debug?commandBarRows=work
+expect-log Cra command bar rows work: open=1 mode=newTab
+cra://debug?swipe=30,25
+wait 2   # nothing may change
+cra://debug?commandBarRows=swiped
+expect-log Cra command bar rows swiped: open=1 mode=newTab
+cra://debug?browserWindows=swiped
+expect-log Cra browser windows swiped: kind=normal space=Home listed=1
+cra://action/space2
+wait 1.5   # nothing may change
+cra://debug?selectTab=n=work-one
+until-log cra://debug?commandBarRows=work-tab Cra command bar rows work-tab: open=0
+cra://debug?urlFieldEdit=click
+wait 0.5
+cra://action/space1
+wait 1.5   # nothing may change
+cra://debug?commandBarRows=panel-home
+expect-log Cra command bar rows panel-home: open=1 mode=editURL
+cra://debug?selectTab=n=one
+until-log cra://debug?commandBarRows=panel-tab Cra command bar rows panel-tab: open=0
+
+# ⌘Return on a page that is open already selects its tab, and the bar stays for the next one, as before.
+cra://commandbar?query=${PAGE}?n=two
+wait 1
+cra://debug?key=%0D,36,1048576
+wait 1.5   # nothing may change
+cra://debug?commandBarRows=reused
+expect-log Cra command bar rows reused: open=1 mode=newTab
+cra://debug?selectedTab=reused
+expect-log selected tab reused: .*n=two
+cra://dismiss
+
+# Add Split View with the bar open: its new pane is another tab, and the bar open over it is its own.
+cra://commandbar
+wait 1
+cra://action/addSplitView
+wait 1.5   # nothing may change
+cra://debug?commandBarRows=pane
+expect-log Cra command bar rows pane: open=1 mode=newTab
+cra://dismiss
+reject-log fault:

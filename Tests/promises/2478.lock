@@ -1,0 +1,6 @@
+#2478  Packages/CraCore/Tests/CraCoreTests/SiteSearchHistoryTests.swift::everySiteOfArcsReadsItsOwnSearches  1f4750ccfbc0
+#2478  Packages/CraCore/Tests/CraCoreTests/SiteSearchHistoryTests.swift::listsWhatIsTypedFirstThenTheNewest  ae933d7c4fb0
+#2478  Packages/CraCore/Tests/CraCoreTests/SiteSearchHistoryTests.swift::offUnlessSwitchedOn  038920b09b68
+#2478  Packages/CraCore/Tests/CraCoreTests/SiteSearchHistoryTests.swift::readsTheWordsBackFromTheSitesOwnSearchAddress  b120c06efaf8
+#2478  Packages/CraCore/Tests/CraCoreTests/SiteSearchHistoryTests.swift::sitesWhoseSearchesCantBeToldApartHaveNone  5e8c0c7092cc
+#2478  Tests/Scenarios/command-bar-site-search-history.scenario  19fa42c64642

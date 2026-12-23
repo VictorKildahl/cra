@@ -11,10 +11,9 @@ expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 3
 
 # A Peek: window.open from a click (the cdp script counts as one) peeks with peekInEveryTab.
-cra://debug?pageColours=peek&target=little&seconds=4
+cra://debug?pageColours=peek&target=little&until=000000,0D1117&seconds=25
 cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${ORIGIN}/dark-late-paint.html?n=peek'))","userGesture":true}
 expect-log peek: from
-wait 5
 # The page under it fades first (#10151D to #171717, through at most about #2D3038 since the opening of #2342 and #2363),
 # then Arc's canvas, then the Peek's page. The pre-frame is white: anything lighter than #404040 is it.
 expect-log Cra page colours peek: (.* )?000000x[0-9]+ (.* )?(0[0-9A-F]|1[0-9A-F]){3}x[0-9]+$

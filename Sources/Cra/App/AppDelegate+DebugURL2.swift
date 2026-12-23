@@ -233,6 +233,11 @@ extension AppDelegate {
             CraLog.note("library archive \(label): \(urls.isEmpty ? "empty" : urls.joined(separator: " | "))")
             return true
         }
+        // archiveMenuClear=1 (#2320): Clear Archive in the menu of the Library rail's Archived Tabs button, picked.
+        if dict["archiveMenuClear"] != nil {
+            (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugPageMenu(.archive)?.performActionForItem(at: 0)
+            return true
+        }
         // mediaFiles=<label>: "media files <label>: a.png | b.mp4", what Library ▸ Media shows, newest first.
         if let label = dict["mediaFiles"] {
             let files = (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugMediaFiles ?? []
@@ -1008,6 +1013,8 @@ extension AppDelegate {
         // hover-only controls, #243) until the pointer moves or the sidebar changes. The URL pill
         // and favorite tiles take it too (#293), and the space dock's cells (#252). hoverOff leaves the view.
         // within=<View[,n]> limits the search to that view's subtree. hoverFade=<label> reports the actual layer animations.
+        // rest=1 on a sidebar row: the pointer rests there, so the row keeps the hover through the rebuilds of a drag of
+        // the sidebar's edge, as a pointer held still over it does.
         if let spec = dict["hover"] {
             let view: NSView?
             if let parent = dict["within"] {
@@ -1017,7 +1024,7 @@ extension AppDelegate {
             }
             let on = dict["hoverOff"] != "1"
             switch view {
-            case let row as SidebarRowView: row.list?.debugHover(row)
+            case let row as SidebarRowView: row.list?.debugHover(row, restForCard: dict["rest"] == "1")
             case let pill as SidebarURLPill: pill.debugHover(on)
             case let tile as FavoriteTileView: tile.debugHover(on)
             case let cell as SpaceCellView: (cell.superview?.superview as? SpaceDockView)?.debugHover(on ? cell : nil)

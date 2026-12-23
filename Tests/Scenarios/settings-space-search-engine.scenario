@@ -1,0 +1,33 @@
+# promise: #2481
+# A space's own search engine (#306) comes before its profile's, and Settings didn't say so: with Work on Startpage,
+# Bing picked as the default on Chromium's search settings page changed nothing there, not after a relaunch either
+# (GitHub #2481). Settings ▸ Profiles now has a line under Search engine for each space that searches another engine,
+# "Work searches with Startpage", and its Reset gives the space the profile's engine. Home, with none, has no line.
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Work","emoji":"🏠","favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"searchEngine":"startpage.com"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Home","emoji":"🏠","favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+pace 0.5
+cra://open?url=chrome%3A%2F%2Fsettings%2FsearchEngines
+expect-log loaded settings \(HTTP 200\)
+wait 2
+cra://debug?cdp=Runtime.evaluate&params=%7B%22expression%22%3A%20%22import%28%27chrome%3A%2F%2Fresources%2Fjs%2Fcr.js%27%29.then%28cr%3D%3Ecr.sendWithPromise%28%27getSearchEnginesList%27%29%29.then%28l%3D%3E%7Bconst%20b%3D%5B...l.defaults%2C...l.actives%2C...l.others%5D.find%28e%3D%3Ee.keyword%3D%3D%3D%27bing.com%27%29%3Bchrome.send%28%27setDefaultSearchEngine%27%2C%5Bb.id%2C2%2Cnull%5D%29%3Breturn%20%27picked%20%27%2Bb.name%3B%7D%29%22%2C%20%22returnByValue%22%3A%20true%2C%20%22awaitPromise%22%3A%20true%7D
+expect-log Cra cdp Runtime.evaluate.*picked Microsoft Bing
+wait 1
+relaunch
+wait 3
+# The pick is the profile's, and Work searches Startpage all the same.
+cra://debug?suggest=cra%20own
+expect-log Cra suggest cra own .*search=https://www\.startpage\.com/sp/search\?query=cra%20own
+cra://debug?settingsPane=profiles
+wait 2
+cra://debug?settingsRows=named&find=Work%20searches%20with%20Startpage%7CHome%20searches%20with%20Startpage
+expect-log settings rows named: Work searches with Startpage=shown, Home searches with Startpage=hidden$
+# Reset: the line goes, and Work searches Bing.
+cra://debug?resetSpaceEngine=Work
+expect-log space engine reset: Work$
+wait 1
+cra://debug?settingsRows=reset&find=Work%20searches%20with%20Startpage%7CHome%20searches%20with%20Startpage
+expect-log settings rows reset: Work searches with Startpage=hidden, Home searches with Startpage=hidden$
+cra://debug?suggest=cra%20profile
+expect-log Cra suggest cra profile .*search=https://www\.bing\.com/search\?q=cra%20profile
+reject-log fault:
