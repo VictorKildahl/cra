@@ -197,6 +197,22 @@
 			<string>%lld tabs</string>
 		</dict>
 	</dict>
+	<key>%lld tabs haven’t been touched in a while</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld tab hasn’t been touched in a while</string>
+			<key>other</key>
+			<string>%lld tabs haven’t been touched in a while</string>
+		</dict>
+	</dict>
 	<key>Cra just blocked %lld trackers</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

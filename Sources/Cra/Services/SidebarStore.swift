@@ -269,6 +269,11 @@ final class SidebarStore {
 
     /// Run after a profile is named or renamed: the app tells Chromium (ChromiumProfileNames).
     @ObservationIgnored var onProfileNamesChanged: () -> Void = {}
+
+    /// When the archive pass last ran (runAutoArchive): the card for old tabs counts by it, so a tab that turns a day old
+    /// brings the card at the next pass, with no clock of its own. Observed: the sidebars look again after each pass.
+    private(set) var archivePassAt: Date?
+
     /// In-flight background load of archive, history, commandbar and quick actions when deferred at launch.
     @ObservationIgnored private var secondaryLoad: SecondaryLoad?
     /// The sidebar's tabs as sidebar.json had them, before auto-archive ran at launch.
@@ -4440,7 +4445,37 @@ extension SidebarStore {
             if !isIncognito(space: space.id) { count += due.filter { items[$0]?.isEmptyTab == false }.count }
             archiveTodayTabs(due, today: space.todayContainerID, reason: .auto)
         }
+        archivePassAt = clock.now
         return count
+    }
+
+    /// The sidebar's card for old tabs (OldTabsCard) in the Space a window shows: only a Space of the sidebar's list, as the
+    /// archive pass takes, never an incognito or Blank Window's.
+    func oldTabsCard(window: UUID?) -> OldTabsCard.Card? {
+        let space = focusedSpace(window: window)
+        return spaceOrder.contains(space.id) ? oldTabsCard(space) : nil
+    }
+
+    private func oldTabsCard(_ space: Space) -> OldTabsCard.Card? {
+        OldTabsCard.card(spaceID: space.id,
+                         today: tabs(under: space.todayContainerID).map { AutoArchive.Tab(id: $0.id, lastActive: $0.tab?.timeLastActiveAt ?? $0.createdAt) },
+                         isEmpty: { items[$0]?.isEmptyTab == true },
+                         selected: Set(prefs.windows.compactMap { $0.selectedTabPerSpace[space.id] }),
+                         archive: settings.autoArchive(profileID: space.profileID), ask: settings.askToCleanUpTabs(profileID: space.profileID),
+                         answered: settings.oldTabsCardAnswers[space.id.uuidString], now: archivePassAt ?? clock.now)
+    }
+
+    /// The card's answer in Space `sid`. Clean Up Once and Clean Up Daily archive its due set, the old empty tabs with the
+    /// tabs it counts, into the Archive, as one Clear does, so ⌘Z brings them all back; the answer goes into the settings
+    /// (AppSettings.answerOldTabsCard). Returns how many tabs it archived.
+    @discardableResult
+    func answerOldTabsCard(_ answer: OldTabsCard.Answer, space sid: UUID) -> Int {
+        guard let space = spaces[sid] else { return 0 }
+        let tabs = answer.archives ? oldTabsCard(space)?.due ?? [] : []
+        if !tabs.isEmpty { archiveTodayTabs(tabs, today: space.todayContainerID, reason: .clear, clearBatchID: UUID()) }
+        settings.answerOldTabsCard(answer, spaceID: sid, profileID: space.profileID, otherProfiles: profiles.map(\.id),
+                                   spaces: Set(spaceOrder), now: clock.now)
+        return tabs.count
     }
 
     /// Archives `ids`, tabs of the Today list `today`, as archiveTabs does: the automatic archive, Clear, and Archive Tabs

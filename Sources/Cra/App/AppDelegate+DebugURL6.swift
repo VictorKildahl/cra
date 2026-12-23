@@ -8,6 +8,54 @@ import SwiftUI
 extension AppDelegate {
     /// True when one of its commands took the URL, false to go on to the next part.
     func debugURL6(_ u: URL, _ dict: [String: String]) -> Bool {
+        // sidebarWidth=<points>[&window=<n>]: that window's sidebar as wide as a drag of its edge leaves it, inside Arc's
+        // range (SidebarWidth): "sidebar width: 164 pt". The card for old tabs stacks its buttons on a narrow one (#2362).
+        if let points = dict["sidebarWidth"].flatMap(Double.init) {
+            let w = debugWindow(dict)
+            let width = CGFloat(SidebarWidth.clamped(points))
+            w.shell.sidebarWidth = width
+            w.shell.layoutSubtreeIfNeeded()
+            store.prefs.sidebarWidth = Double(width)
+            CraLog.note("sidebar width: \(Int(width)) pt")
+            return true
+        }
+        // oldTabsCard=<label>[&window=<n>]: the sidebar's card for old tabs in that window (OldTabsCard), and the settings
+        // of its Space's profile: "old tabs card <label>: 12 tabs, dontAskAgain=no, icons=10+2, text=whole, buttons=side,
+        // links=side in Home; ask onceAWeek, archive never", or "none in Home; …" (also while an update or sharing card
+        // stands in its place).
+        if let label = dict["oldTabsCard"] {
+            let w = debugWindow(dict)
+            let space = store.focusedSpace(window: w.windowID)
+            let archive = switch store.settings.autoArchive(profileID: space.profileID) {
+            case .never: "never"
+            case .after(let t): t.rawValue
+            }
+            CraLog.note("old tabs card \(label): \((w.shell.sidebarHost as? SidebarView)?.debugOldTabsCard ?? "no sidebar") in \(space.title); "
+                + "ask \(store.settings.askToCleanUpTabs(profileID: space.profileID).rawValue), archive \(archive)")
+            return true
+        }
+        // oldTabsCardIcons=<label>[&window=<n>]: the icons that card shows, each held against what the tab's row draws now:
+        // "old tabs card icons <label>: dark, 10 shown, 10 as their rows, 1 light" (one a glyph turned light), or "none".
+        if let label = dict["oldTabsCardIcons"] {
+            let sidebar = debugWindow(dict).shell.sidebarHost as? SidebarView
+            CraLog.note("old tabs card icons \(label): \(sidebar?.debugOldTabsCardIcons ?? "no sidebar")")
+            return true
+        }
+        // oldTabsCardPress=notNow|cleanUpOnce|cleanUpDaily|dontAskAgain|close[&window=<n>]: that button of the card for old
+        // tabs, pressed as its click does ("close" is the ✕), which logs "old tabs card: <answer>, <n> tabs archived";
+        // "old tabs card press <button>: no such button" when the card shows none.
+        if let button = dict["oldTabsCardPress"] {
+            if (debugWindow(dict).shell.sidebarHost as? SidebarView)?.debugPressOldTabsCard(button) != true {
+                CraLog.note("old tabs card press \(button): no such button")
+            }
+            return true
+        }
+        // askToCleanUpTabs=onceADay|onceAWeek|never: the Default profile's Settings ▸ Profiles ▸ Ask to clean up tabs, as its
+        // row sets it.
+        if let v = dict["askToCleanUpTabs"], let ask = CleanUpTabsAsk(rawValue: v) {
+            store.settings.setAskToCleanUpTabs(ask, profileID: nil)
+            return true
+        }
         // l10nMenus=<label>: the menu bar's titles, two levels down, that aren't in the pseudo-language
         // (CRA_PSEUDO_L10N=1, scenario l10n-pseudo, #240), and how many items do nothing (dead: an item made for an
         // action id Cra doesn't have). AppKit's own (Services, the window list) are left out.
