@@ -282,8 +282,9 @@ class LeftInEnglish(unittest.TestCase):
         for path in ("Sidebar/List/SidebarMenus.swift", "Windows/AppDialog.swift", "../Services/EaselShare.swift"):
             self.assertNotRegex((app / path).read_text(encoding="utf-8"), r'kind: (String = )?"')
 
+    # promise: #2486
     def test_text_the_turkish_catalog_could_not_reach_is_translated(self):
-        """Found looking through Cra in Turkish: English that stayed on screen with every text translated (#240)."""
+        """Found looking through Cra in Turkish: English that stayed on screen with every text translated (#2486)."""
         # A Settings row translates the text it is given, but one with a value in it is no key by then.
         opening = re.compile(r'(?:SettingsFootnote\(|\bdetail:)\s*(?=")')
         for path in sorted((ROOT / "Sources/Cra/UI/Settings").glob("*.swift")):
@@ -299,6 +300,13 @@ class LeftInEnglish(unittest.TestCase):
         self.assertNotIn("title: TabGroupEdits.commandName(", menus)
         tabs = (ROOT / "Packages/CraCore/Sources/CraCore/TabsMenu.swift").read_text(encoding="utf-8")
         self.assertNotIn("title = TabGroupEdits.commandName(", tabs)
+        # What Cra says after adding itself to an agent, and the Reader's toast.
+        installer = (ROOT / "Sources/Cra/Services/MCPAgentInstaller.swift").read_text(encoding="utf-8")
+        self.assertNotRegex(installer, r'say\("|message \+ " [A-Z]|: " Cra asks')
+        agents = (ROOT / "Packages/CraCore/Sources/CraCore/MCPAgentSetup.swift").read_text(encoding="utf-8")
+        self.assertNotIn('afterAdding: "', agents)
+        reader = (ROOT / "Sources/Cra/UI/Windows/MainWindowController+Reader.swift").read_text(encoding="utf-8")
+        self.assertNotIn('showToast("', reader)
 
 
 

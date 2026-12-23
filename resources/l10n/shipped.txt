@@ -4,3 +4,4 @@
 # CONTRIBUTING.md ("Translating Cra") says how.
 zh-Hans mac
 zh-Hant mac
+tr mac

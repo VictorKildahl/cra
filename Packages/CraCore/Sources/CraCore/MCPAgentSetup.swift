@@ -40,6 +40,7 @@ public struct MCPAgentApp: Sendable, Equatable, Identifiable {
     /// Paths in the home folder that show it's installed when no app is (a CLI's own folder).
     public let markers: [String]
     /// What happens next, said once Cra is added.
+    /// Its English key; `L10n.lookup` shows it.
     public let afterAdding: String
 }
 
@@ -79,39 +80,39 @@ public enum MCPAgentSetup {
     public static let agents: [MCPAgentApp] = [
         MCPAgentApp(id: "claude-code", name: "Claude Code", detail: "Desktop or Terminal", popular: true,
                     files: [claudeCode], apps: ["Claude"], bundleIDs: ["com.anthropic.claudefordesktop"],
-                    markers: [".claude.json", ".claude"], afterAdding: "New Claude Code sessions can use Cra."),
+                    markers: [".claude.json", ".claude"], afterAdding: L10n.key("New Claude Code sessions can use Cra.")),
         MCPAgentApp(id: "claude-cowork", name: "Claude Cowork", detail: "Claude app", popular: true,
                     files: [MCPConfigFile("Library/Application Support/Claude/claude_desktop_config.json", .json(key: "mcpServers", stdioType: false))],
                     apps: ["Claude"], bundleIDs: ["com.anthropic.claudefordesktop"],
-                    markers: ["Library/Application Support/Claude"], afterAdding: "Quit and reopen Claude to use Cra in its chats and Cowork."),
+                    markers: ["Library/Application Support/Claude"], afterAdding: L10n.key("Quit and reopen Claude to use Cra in its chats and Cowork.")),
         MCPAgentApp(id: "codex", name: "Codex", detail: "Desktop or Terminal", popular: true,
                     files: [codex], apps: ["Codex"], bundleIDs: ["com.openai.codex"],
-                    markers: [".codex"], afterAdding: "New Codex sessions can use Cra."),
+                    markers: [".codex"], afterAdding: L10n.key("New Codex sessions can use Cra.")),
         MCPAgentApp(id: "cursor", name: "Cursor", detail: "", popular: true,
                     files: [MCPConfigFile(".cursor/mcp.json", .json(key: "mcpServers", stdioType: false))],
                     apps: ["Cursor"], bundleIDs: ["com.todesktop.230313mzl4w4u92"],
-                    markers: [".cursor"], afterAdding: "Cursor lists Cra in Settings ▸ MCP; new chats can use it."),
+                    markers: [".cursor"], afterAdding: L10n.key("Cursor lists Cra in Settings ▸ MCP; new chats can use it.")),
         MCPAgentApp(id: "t3-code", name: "T3 Code", detail: "", popular: true,
                     files: [codex, claudeCode], apps: ["T3 Code", "T3 Code (Alpha)", "T3 Code (Beta)", "T3 Code (Nightly)"], bundleIDs: [],
-                    markers: [], afterAdding: "New T3 Code threads can use Cra."),
+                    markers: [], afterAdding: L10n.key("New T3 Code threads can use Cra.")),
         MCPAgentApp(id: "conductor", name: "Conductor", detail: "", popular: true,
                     files: [claudeCode, codex], apps: ["Conductor"], bundleIDs: ["com.conductor.app"],
-                    markers: [], afterAdding: "New Conductor workspaces can use Cra."),
+                    markers: [], afterAdding: L10n.key("New Conductor workspaces can use Cra.")),
         MCPAgentApp(id: "vscode", name: "VS Code", detail: "", popular: false,
                     files: [MCPConfigFile("Library/Application Support/Code/User/mcp.json", .json(key: "servers", stdioType: true))],
                     apps: ["Visual Studio Code"], bundleIDs: ["com.microsoft.VSCode"],
-                    markers: ["Library/Application Support/Code"], afterAdding: "VS Code lists Cra under MCP Servers; start it from there."),
+                    markers: ["Library/Application Support/Code"], afterAdding: L10n.key("VS Code lists Cra under MCP Servers; start it from there.")),
         MCPAgentApp(id: "windsurf", name: "Windsurf", detail: "", popular: false,
                     files: [MCPConfigFile(".codeium/windsurf/mcp_config.json", .json(key: "mcpServers", stdioType: false))],
                     apps: ["Windsurf"], bundleIDs: ["com.exafunction.windsurf"],
-                    markers: [".codeium/windsurf"], afterAdding: "Refresh Windsurf's MCP servers to use Cra."),
+                    markers: [".codeium/windsurf"], afterAdding: L10n.key("Refresh Windsurf's MCP servers to use Cra.")),
         MCPAgentApp(id: "gemini-cli", name: "Gemini CLI", detail: "", popular: false,
                     files: [MCPConfigFile(".gemini/settings.json", .json(key: "mcpServers", stdioType: false))],
-                    apps: [], bundleIDs: [], markers: [".gemini"], afterAdding: "New Gemini CLI sessions can use Cra."),
+                    apps: [], bundleIDs: [], markers: [".gemini"], afterAdding: L10n.key("New Gemini CLI sessions can use Cra.")),
         MCPAgentApp(id: "lm-studio", name: "LM Studio", detail: "", popular: false,
                     files: [MCPConfigFile(".lmstudio/mcp.json", .json(key: "mcpServers", stdioType: false))],
                     apps: ["LM Studio"], bundleIDs: ["ai.elementlabs.lmstudio"],
-                    markers: [".lmstudio"], afterAdding: "LM Studio's chats can use Cra once it's turned on in Program ▸ Integrations."),
+                    markers: [".lmstudio"], afterAdding: L10n.key("LM Studio's chats can use Cra once it's turned on in Program ▸ Integrations.")),
     ]
 
     /// The files to write for an agent: those whose folder exists (T3 Code writes Codex's only
