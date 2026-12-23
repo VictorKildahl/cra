@@ -398,7 +398,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 guard let self else { return }
                 // Saved page histories of tabs that are gone (PageHistory, #273).
                 PageHistoryStore.shared.prune(keeping: self.store.pageHistoriesKept)
-                // Icon files nothing shows any more. After history and the archive are read: their sites' icons stay.
+                // Icon files nothing shows any more, once the launch has settled.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
                     guard let refs = self?.store.faviconReferences() else { return }
                     DispatchQueue.global(qos: .utility).async {

@@ -293,6 +293,7 @@ enum StoreTests {
             { launchWithUnchangedSettingsAndWindowsSkipsWrites() },
             { selectTabDelaysSidebarAndCommandBarButKeepsWindowsShort() },
             { referencedFaviconKeysIncludesHistoryAndPinnedSavedURLOnPrune() },
+            { iconsInUseWaitForHistoryAndTheArchive() },
             { deferredSecondaryLoadMergesPreHydrationMutations() },
             { deferredSecondaryLoadPreservesPreHydrationClearsAndMutations() },
             { safeStoragePrepareDefersKeychainLookup() },
@@ -12418,6 +12419,27 @@ enum StoreTests {
         expect(reloaded.selectedTabID(window: nil) == t1.id, "reloaded store preserves active tab selection")
     }
 
+    /// History and the archive are read behind the first window: until then their sites' icons look unused, and a
+    /// clean-up would take them (PR #2410).
+    @MainActor
+    private static func iconsInUseWaitForHistoryAndTheArchive() {
+        let clock = ManualScheduler()
+        let seed = SidebarStore(clock: clock)
+        let tab = seed.createTab(url: "https://icon-archived.example/a", title: "Archived", in: seed.focusedSpaceID, select: false)
+        seed.archiveTab(tab.id, reason: .manual)
+        seed.recordVisit(url: "https://icon-visited.example/b", title: "Visited", profile: nil)
+        seed.saveAll()
+        waitForPersistenceWrites()
+
+        let gate = DispatchSemaphore(value: 0)
+        let store = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { gate.wait() })
+        expect(store.faviconReferences() == nil, "no list of icons in use while history and the archive load")
+        for _ in 0..<4 { gate.signal() }
+        store.waitForSecondaryLoad()
+        let keys = store.faviconReferences().map(SidebarStore.faviconKeys) ?? []
+        expect(keys.contains("icon-archived.example") && keys.contains("icon-visited.example"), "then with theirs in it")
+    }
+
     @MainActor
     private static func referencedFaviconKeysIncludesHistoryAndPinnedSavedURLOnPrune() {
         let fm = FileManager.default
@@ -12438,7 +12460,8 @@ enum StoreTests {
         store.recordVisit(url: "https://portal.daily.example:8443/app/home", title: "Portal", profile: nil)
         _ = open
 
-        let keys = SidebarStore.faviconKeys(store.faviconReferences())
+        guard let refs = store.faviconReferences() else { return expect(false, "nothing is left to load") }
+        let keys = SidebarStore.faviconKeys(refs)
         expect(keys.contains("pinned-home.example/app") && keys.contains("pinned-home.example"),
                "pinned tab navigated away still protects its savedURL favicon keys")
         expect(keys.contains("navigated-away.example"), "pinned tab current URL key is included")

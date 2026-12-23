@@ -748,8 +748,9 @@ extension SidebarStore {
     }
 
     /// The icon keys and addresses of everything that may show a site's icon again: tabs, their pinned pages, folders and
-    /// groups, the archive and history. Read once history and the archive are in (whenSecondaryLoaded).
-    func faviconReferences() -> FaviconReferences {
+    /// groups, the archive and history. nil until history and the archive are read: their icons would look unused.
+    func faviconReferences() -> FaviconReferences? {
+        guard isSecondaryLoaded else { return nil }
         var refs = FaviconReferences()
         func collect(_ item: SidebarItem) {
             if let tab = item.tab {
