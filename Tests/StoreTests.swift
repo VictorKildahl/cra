@@ -272,6 +272,8 @@ enum StoreTests {
             { recentTabsInAllSpacesGoBack() },
             { recentCardsKeepSplitsWhole() },
             { try repairImportedCookiesMarkerSkipsSubsequentScans() },
+            { try importedSignInBoxPasswordsKeepTheirKind() },
+            { passwordFilesNameSignInBoxes() },
             { trimHistoryBatchesDownToTarget() },
             { supersededSavesReleaseTheirSnapshots() },
             { lazyJSONStoreEvaluatesOnlyWhenTimerFires() },
@@ -11958,6 +11960,91 @@ enum StoreTests {
         let blank = store.addBlankWindow(frame: nil).focusedSpaceID!
         store.rerouteTab(redirected.id, toSpace: blank, window: nil)
         expect(store.spaceID(ofItem: redirected.id) == personal, "rerouteTab never targets a standalone space")
+    }
+
+    // promise: #2492
+    /// Chromium only offers a saved password for the kind of sign-in it was saved with, so the import brings that over,
+    /// passwords staged before it did (no scheme in the file) get it from their realm, and ones already imported as a
+    /// form's are repaired once. A form's password, and one Cra saved itself, stay as they are.
+    private static func importedSignInBoxPasswordsKeepTheirKind() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("cra-login-kind-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        let key = ChromiumCrypto.key(fromSecret: "mock_password")
+        let secret = ChromiumCrypto.encrypt(Data("secret".utf8), key: key).map { String(format: "%02x", $0) }.joined()
+        let schema = """
+            CREATE TABLE logins (origin_url VARCHAR NOT NULL, action_url VARCHAR, username_element VARCHAR, username_value VARCHAR,
+              password_element VARCHAR, password_value BLOB, submit_element VARCHAR, signon_realm VARCHAR NOT NULL,
+              date_created INTEGER NOT NULL, blacklisted_by_user INTEGER NOT NULL, scheme INTEGER NOT NULL,
+              UNIQUE (origin_url, username_element, username_value, password_element, signon_realm));
+            """
+        func row(_ realm: String, _ user: String, _ scheme: Int) -> String {
+            "INSERT INTO logins VALUES ('https://router.example/', '', '', '\(user)', '', X'\(secret)', '', '\(realm)', 1, 0, \(scheme));"
+        }
+        func schemes(_ dir: URL) -> [String: Int64] {
+            var db: OpaquePointer?
+            sqlite3_open_v2(dir.appendingPathComponent("Login Data").path, &db, SQLITE_OPEN_READONLY, nil)
+            defer { sqlite3_close(db) }
+            return Dictionary(uniqueKeysWithValues: SQLite.rows(db, "SELECT username_value, scheme FROM logins").compactMap { r in
+                (r["username_value"] as? String).flatMap { u in (r["scheme"] as? Int64).map { (u, $0) } }
+            })
+        }
+        func folder(_ name: String, _ rows: String) throws -> URL {
+            let dir = root.appendingPathComponent(name, isDirectory: true)
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            writeSQLite(dir.appendingPathComponent("Login Data"), schema + rows)
+            return dir
+        }
+
+        // Read from the other browser, then written into Cra's profile.
+        let source = try folder("source", row("https://router.example/Admin", "basic", 1) + row("https://router.example/Files", "digest", 2)
+                                + row("https://router.example/", "form", 0))
+        let snapshot = SQLiteSnapshot(copying: source.appendingPathComponent("Login Data"))
+        var logins = snapshot.map { ChromiumImporter.readLogins($0, key: key) } ?? []
+        expect(logins.count == 3, "the three passwords are read")
+        // Staged by a Cra from before #2492: the file has no scheme.
+        let staged = try JSONDecoder().decode(ImportedLogin.self, from: Data("""
+            {"originURL":"https://router.example/","actionURL":"","usernameElement":"","username":"staged","passwordElement":"",
+             "password":"","signonRealm":"https://router.example/Admin","created":1}
+            """.utf8))
+        logins.append(staged)
+        let target = try folder("target", "")
+        expect(CredentialImport.insertLogins(logins.map { ($0, Data("v10".utf8)) }, into: target.appendingPathComponent("Login Data")), "the import is written")
+        expect(schemes(target) == ["basic": 1, "digest": 2, "form": 0, "staged": 1], "each password is saved for its own kind of sign-in: \(schemes(target))")
+
+        // Imported by an earlier Cra: every one a form's.
+        let old = try folder("old", row("https://router.example/Admin", "basic", 0) + row("https://router.example/", "form", 0)
+                             + row("https://router.example/Files", "own", 2))
+        CredentialImport.repairImportedLogins(profileDir: old)
+        expect(schemes(old) == ["basic": 1, "form": 0, "own": 2], "the sign-in box's password is repaired, the others stay: \(schemes(old))")
+        let marker = old.appendingPathComponent(CredentialImport.loginsRepairedMarker)
+        expect(fm.fileExists(atPath: marker.path), "and the next launch doesn't look again")
+        // The repair can only guess Basic; importing again puts a Digest one right and changes nothing else.
+        let guessed = try folder("guessed", row("https://router.example/Files", "digest", 1) + row("https://router.example/", "form", 0))
+        expect(CredentialImport.insertLogins(logins.filter { $0.username != "staged" && $0.username != "basic" }.map { ($0, Data("v10".utf8)) },
+                                             into: guessed.appendingPathComponent("Login Data")), "imported again")
+        expect(schemes(guessed) == ["digest": 2, "form": 0], "importing again corrects the kind: \(schemes(guessed))")
+        // A profile without passwords yet gets no marker and no database.
+        let empty = root.appendingPathComponent("empty", isDirectory: true)
+        try fm.createDirectory(at: empty, withIntermediateDirectories: true)
+        CredentialImport.repairImportedLogins(profileDir: empty)
+        let made = try fm.contentsOfDirectory(atPath: empty.path)
+        expect(made.isEmpty, "nothing is made in a profile without passwords")
+    }
+
+    // promise: #2492
+    /// Firefox's exported passwords name the sign-in box a password belongs to in httpRealm; Safari's have no such column.
+    private static func passwordFilesNameSignInBoxes() {
+        let logins = PasswordCSV.logins(in: """
+            "url","username","password","httpRealm","formActionOrigin","guid"
+            "https://router.example:8443","ada","secret","Admin area","","{1}"
+            "https://example.com","ada","secret","","https://example.com","{2}"
+            "https://short.example","ada","secret"
+            """)
+        expect(logins.map(\.signonRealm) == ["https://router.example:8443/Admin area", "https://example.com/", "https://short.example/"],
+               "the realm Chromium looks a sign-in box's password up by: \(logins.map(\.signonRealm))")
+        expect(logins.map(\.originURL) == ["https://router.example:8443/", "https://example.com/", "https://short.example/"], "the site stays the origin")
+        expect(logins.map { SavedLoginScheme.forImport(source: $0.scheme, realm: $0.signonRealm) } == [1, 0, 0], "only the first is a sign-in box's")
     }
 
     private static func repairImportedCookiesMarkerSkipsSubsequentScans() throws {
