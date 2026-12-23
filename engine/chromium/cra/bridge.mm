@@ -5805,17 +5805,25 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
          headers:(NSDictionary<NSString*, NSString*>*)headers
      profilePath:(NSString*)profilePath
       completion:(void (^)(NSInteger, NSString*, NSString*, NSString*))completion {
-  [self fetchURL:url headers:headers profilePath:profilePath restricted:NO completion:completion];
+  [self fetchURL:url headers:headers json:nil profilePath:profilePath restricted:NO completion:completion];
 }
 + (void)fetchPluginURL:(NSString*)url
                headers:(NSDictionary<NSString*, NSString*>*)headers
            profilePath:(NSString*)profilePath
             completion:(void (^)(NSInteger, NSString*, NSString*, NSString*))completion {
-  [self fetchURL:url headers:headers profilePath:profilePath restricted:YES completion:completion];
+  [self fetchURL:url headers:headers json:nil profilePath:profilePath restricted:YES completion:completion];
+}
++ (void)postPluginURL:(NSString*)url
+                 json:(NSString*)json
+              headers:(NSDictionary<NSString*, NSString*>*)headers
+          profilePath:(NSString*)profilePath
+           completion:(void (^)(NSInteger, NSString*, NSString*, NSString*))completion {
+  [self fetchURL:url headers:headers json:json profilePath:profilePath restricted:YES completion:completion];
 }
 // The profile loads first if it hasn't, as a page's does.
 + (void)fetchURL:(NSString*)url
          headers:(NSDictionary<NSString*, NSString*>*)headers
+            json:(NSString*)json
      profilePath:(NSString*)profilePath
       restricted:(BOOL)restricted
       completion:(void (^)(NSInteger, NSString*, NSString*, NSString*))completion {
@@ -5826,10 +5834,11 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
   }
   void (^done)(NSInteger, NSString*, NSString*, NSString*) = [completion copy];
   NSDictionary* sent = [headers copy];
+  NSString* body = [json copy];
   base::FilePath dir = ProfileDir(profilePath);
   ProfileManager* profiles = g_browser_process->profile_manager();
   if (Profile* profile = profiles->GetProfileByPath(dir)) {
-    cra::Fetch(profile, target, sent, restricted, done);
+    cra::Fetch(profile, target, sent, body, restricted, done);
     return;
   }
   LoadingProfiles().insert(dir);
@@ -5839,7 +5848,7 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                                    done(0, url, @"", @"");
                                    return;
                                  }
-                                 cra::Fetch(loaded, target, sent, restricted, done);
+                                 cra::Fetch(loaded, target, sent, body, restricted, done);
                                }));
 }
 + (void)searchHistory:(NSString*)text

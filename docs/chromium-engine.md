@@ -672,8 +672,11 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     opens at launch can't take one (crash-launch-pipe-race). Scenario `launch-opens-files`.
   - Translate "…" on selected text (#2131, notdanna), its popover placed right in another site's frame too. Scenario
     `translate-selection`. An agent's clean session gets an empty off-the-record profile (#2273, Zingzy).
-- 23 Dec 2026: **engine-159.0.8154.113-16**: one crash fix.
+- 23 Dec 2026: **engine-159.0.8154.113-16**: one crash fix, and a live folder can post.
   - `cra-crash-dump-rosetta.patch`: "Exit page" in "Page Unresponsive" quit the Intel Cra on an Apple silicon Mac.
     Chrome writes a crash report of the page first, and Crashpad expected the main program last in macOS's list of what
     a process has loaded; under Rosetta it is third (crash-hung-page-dump-rosetta). Scenario `hung-page-dump`, which
     fails without the patch on the Intel app only.
+  - `+postPluginURL:json:headers:profilePath:completion:` sends a live folder's session request as a POST of JSON
+    (`fetch.mm`), which is the only way Notion lists the pages you opened lately (#1918). `fetchPluginURL` still sends
+    the same GET. Scenario `live-folder-post`.

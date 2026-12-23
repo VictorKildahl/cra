@@ -630,9 +630,16 @@ extension AppDelegate {
             return true
         }
         // pluginFetch=<url>: the session fetch a live folder's plug-in makes; logs what the plug-in would see.
+        // json=<body> posts that instead of a GET, as the Documents folder asks Notion (#1918).
         if let url = dict["pluginFetch"] {
-            CraEngineRuntime.fetchPluginURL(url, headers: nil, profilePath: nil) { status, finalURL, _, body in
-                CraLog.note("plugin fetch status=\(status) body=\(body.isEmpty ? "empty" : "\(body.count) chars") url=\(finalURL)")
+            let kind = dict["json"] == nil ? "fetch" : "post"
+            let seen: (Int, String, String, String) -> Void = { status, finalURL, _, body in
+                CraLog.note("plugin \(kind) status=\(status) body=\(body.isEmpty ? "empty" : "\(body.count) chars") url=\(finalURL)")
+            }
+            if let json = dict["json"] {
+                CraEngineRuntime.postPluginURL(url, json: json, headers: nil, profilePath: nil, completion: seen)
+            } else {
+                CraEngineRuntime.fetchPluginURL(url, headers: nil, profilePath: nil, completion: seen)
             }
             return true
         }

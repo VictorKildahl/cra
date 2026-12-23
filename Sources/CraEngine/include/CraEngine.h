@@ -814,6 +814,11 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 + (void)fetchPluginURL:(NSString *)url headers:(nullable NSDictionary<NSString *, NSString *> *)headers
           profilePath:(nullable NSString *)profilePath
            completion:(void (^)(NSInteger status, NSString *finalURL, NSString *mimeType, NSString *body))completion;
+/// fetchPluginURL as a POST of `json` (application/json), for a service whose lists only answer one (Notion, #1918).
++ (void)postPluginURL:(NSString *)url json:(NSString *)json
+             headers:(nullable NSDictionary<NSString *, NSString *> *)headers
+         profilePath:(nullable NSString *)profilePath
+          completion:(void (^)(NSInteger status, NSString *finalURL, NSString *mimeType, NSString *body))completion;
 /// Same, inside an attached target's session (Target.attachToTarget with flatten).
 + (void)sendBrowserDevToolsMethod:(NSString *)method params:(NSString *)params sessionID:(nullable NSString *)sessionID
                        completion:(void (^)(NSString * _Nullable result, NSString * _Nullable error))completion;
