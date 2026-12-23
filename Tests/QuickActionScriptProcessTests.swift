@@ -1,6 +1,10 @@
 import Foundation
 
 enum QuickActionScriptProcessTests {
+    /// How long a call that answers may take. Only a hung one gets there: with every suite running at once, the helper
+    /// alone can take over 2 seconds to start.
+    private static let answers: TimeInterval = 30
+
     static func run(executable: URL) throws {
         let github = #"""
             if (args.length !== 1) { return null; }
@@ -11,8 +15,8 @@ enum QuickActionScriptProcessTests {
         precondition(actions.save(alias: "gh", action: .javaScript(github)) == nil)
         let url = "https://github.com/team/app/issues"
         let invocation = actions.invocation(for: "gh 123", currentURL: url)!
-        precondition(invocation.resolve(executable: executable, timeout: 2) == "https://github.com/team/app/pull/123")
-        precondition(actions.invocation(for: "gh 123", currentURL: nil)?.resolve(executable: executable, timeout: 2) == nil)
+        precondition(invocation.resolve(executable: executable, timeout: answers) == "https://github.com/team/app/pull/123")
+        precondition(actions.invocation(for: "gh 123", currentURL: nil)?.resolve(executable: executable, timeout: answers) == nil)
         precondition(actions.invocation(for: "work", currentURL: url) == nil)
         precondition(actions.invocation(for: "npm zod", currentURL: url) == nil)
 
@@ -31,11 +35,11 @@ enum QuickActionScriptProcessTests {
         ] {
             precondition(actions.save(alias: "test", action: .javaScript(script), replacing: "test") == nil)
             let failed = actions.invocation(for: "test original query", currentURL: url)!
-            precondition(failed.resolve(executable: executable, timeout: 2) == nil, "Did not fall back after: \(script)")
+            precondition(failed.resolve(executable: executable, timeout: answers) == nil, "Did not fall back after: \(script)")
         }
         precondition(actions.save(alias: "loop", action: .javaScript("while (true) {}")) == nil)
         precondition(actions.invocation(for: "loop", currentURL: nil)?.resolve(executable: executable, timeout: 0.2) == nil)
-        precondition(invocation.resolve(executable: executable, timeout: 2) == "https://github.com/team/app/pull/123",
+        precondition(invocation.resolve(executable: executable, timeout: answers) == "https://github.com/team/app/pull/123",
                      "A previous timeout must not affect later invocations")
 
         let inspect = #"""
@@ -44,7 +48,7 @@ enum QuickActionScriptProcessTests {
             """#
         precondition(actions.save(alias: "inspect", action: .javaScript(inspect)) == nil)
         let unusual = actions.invocation(for: "inspect a\"b é", currentURL: nil)!
-        precondition(unusual.resolve(executable: executable, timeout: 2) == "https://example.test/a%22b%20%C3%A9")
+        precondition(unusual.resolve(executable: executable, timeout: answers) == "https://example.test/a%22b%20%C3%A9")
         print("Dynamic Quick Action dispatch, snippet body, context, fallback and timeout checks passed")
     }
 }
