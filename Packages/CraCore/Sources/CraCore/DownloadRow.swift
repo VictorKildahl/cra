@@ -35,7 +35,7 @@ public enum DownloadRow {
         case .failed: return L10n.tr("Failed to Download")
         case .cancelled: return host.flatMap(site(ofHost:)).map { L10n.tr("Cancelled · from \($0)") } ?? L10n.tr("Cancelled")
         // At least a second: a row read just as it finished said "in 0 seconds".
-        case let .finished(at): return age.localizedString(fromTimeInterval: -max(1, now.timeIntervalSince(at)))
+        case let .finished(at): return age(max(1, now.timeIntervalSince(at)))
         }
     }
 
@@ -123,10 +123,11 @@ public enum DownloadRow {
         return (r == r.rounded() ? "\(Int(r))" : String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), r)) + " " + units[i]
     }
 
-    private static let age: RelativeDateTimeFormatter = {
+    /// "3 minutes ago", in Cra's language.
+    private static func age(_ seconds: TimeInterval) -> String {
         let f = RelativeDateTimeFormatter()
-        f.locale = Locale(identifier: "en_US")
+        f.locale = Locale(identifier: L10n.language)
         f.unitsStyle = .full
-        return f
-    }()
+        return f.localizedString(fromTimeInterval: -seconds)
+    }
 }

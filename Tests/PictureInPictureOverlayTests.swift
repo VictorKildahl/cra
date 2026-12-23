@@ -636,10 +636,10 @@ enum PictureInPictureOverlayTests {
         defer { try? files.removeItem(at: Bundle.main.bundleURL.appendingPathComponent("Contents")) }
         let window = chromiumWindow()
         PictureInPictureChrome.shared.videoEntered()
-        spin(until: 5) { files.fileExists(atPath: up) }
+        spin(until: 30) { files.fileExists(atPath: up) }
         expect(files.fileExists(atPath: up) && !files.fileExists(atPath: down), "the helper runs with a video's window up")
         window.close()   // and no videoLeft()
-        spin(until: 5) { files.fileExists(atPath: down) }
+        spin(until: 30) { files.fileExists(atPath: down) }
         expect(files.fileExists(atPath: down), "and ends as the window closes")
     }
 

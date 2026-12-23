@@ -180,4 +180,38 @@ import Testing
             #expect(SettingsGate.gate(titled: row.title) != nil, "\(row.title) should have a matching SettingsGate")
         }
     }
+
+    /// Chinese puts no spaces between words, so a word in the middle of a title starts nothing.
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/240"))
+    func aChineseWordIsFoundAnywhereInTheText() {
+        let entries = [
+            SettingsEntry(tab: .general, section: "", title: "Open links in a new window", detail: "", marked: true),
+            SettingsEntry(tab: .general, section: "", title: "Open in Cra", detail: "", marked: true),
+            SettingsEntry(tab: .general, section: "", title: "Dark Mode", detail: "", marked: true),
+        ]
+        let hans = L10nCatalog(language: "zh-Hans", strings: [
+            "Open links in a new window": "在新窗口中打开链接", "Open in Cra": "在Cra中打开", "Dark Mode": "深色模式"])
+        let find = { (query: String) in L10n.using(hans) { SettingsSearch.results(for: query, in: entries).map(\.title) } }
+        #expect(find("窗口") == ["Open links in a new window"])
+        #expect(find("打开") == ["Open links in a new window", "Open in Cra"])
+        #expect(find("模式") == ["Dark Mode"])
+        // Words of both scripts next to each other are words of their own, and all of them have to be there.
+        #expect(find("cra") == ["Open in Cra"])
+        #expect(find("cra中") == ["Open in Cra"])
+        #expect(find("窗口模式").isEmpty)
+        // English still matches only from a word's start.
+        #expect(find("ark").isEmpty)
+        #expect(find("dark") == ["Dark Mode"])
+    }
+
+    /// Thai and Japanese put no spaces between words either.
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/240"))
+    func soIsAWordInJapaneseAndThai() {
+        let entries = [SettingsEntry(tab: .general, section: "", title: "Open in a new window", detail: "", marked: true)]
+        for (language, title, word) in [("ja", "新しいウインドウで開く", "ウインドウ"), ("th", "เปิดในหน้าต่างใหม่", "หน้าต่าง")] {
+            L10n.using(L10nCatalog(language: language, strings: ["Open in a new window": title])) {
+                #expect(SettingsSearch.results(for: word, in: entries).count == 1, "\(language)")
+            }
+        }
+    }
 }

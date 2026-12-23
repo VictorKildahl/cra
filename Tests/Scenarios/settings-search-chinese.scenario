@@ -1,0 +1,13 @@
+# Settings search with Cra in Chinese (Discussion #240): Chinese puts no spaces between words, and a search matched only
+# from the start of one, so 窗口 (window) found none of the settings with that word in their title. The words are the
+# shipped translation's. SettingsSearchTests has the rule.
+budget rss=600
+arg -AppleLanguages
+arg (zh-Hans-CN)
+cra://debug?settingsSearch=窗口
+expect-log settings search: "窗口" found ([5-9]|[1-9][0-9])\b
+# English words still find it, and one that no setting has finds nothing.
+cra://debug?settingsSearch=window
+expect-log settings search: "window" found [1-9][0-9]*\b
+cra://debug?settingsSearch=龘龘
+expect-log settings search: "龘龘" found 0$
