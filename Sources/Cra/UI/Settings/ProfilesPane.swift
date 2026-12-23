@@ -194,7 +194,7 @@ struct ProfilesPane: View {
     /// Arc's five rows, in its order, with the Chromium page each opens and the colour of its tile.
     static let dataPages: [(title: String, symbol: String, color: Color, url: String)] = [
         (L10n.tr("Privacy and Security"), "lock.fill", Color(.sRGB, red: 0.20, green: 0.45, blue: 0.95), "chrome://settings/privacy"),
-        ("Passwords", "key.fill", Color(.sRGB, red: 0.30, green: 0.72, blue: 0.35), "chrome://password-manager/passwords"),
+        (L10n.tr("Passwords"), "key.fill", Color(.sRGB, red: 0.30, green: 0.72, blue: 0.35), "chrome://password-manager/passwords"),
         (L10n.tr("Credit Cards"), "creditcard.and.123", Color(.sRGB, red: 0.90, green: 0.75, blue: 0.20), "chrome://settings/payments"),
         (L10n.tr("Notifications"), "bell.fill", Color(.sRGB, red: 0.92, green: 0.55, blue: 0.25), "chrome://settings/content/notifications"),
         (L10n.tr("Clear Browsing Data"), "trash.fill", Color(.sRGB, red: 0.90, green: 0.28, blue: 0.30), BrowsingDataClear.pageURL),

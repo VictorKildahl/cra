@@ -367,7 +367,7 @@
 "Share Easel…" = "Tuvali Paylaş…";
 "Video" = "Video";
 "Your Media in the Library" = "Kütüphane’deki Medyanız";
-"Quickly grab screenshots, images, and videos from your computer by showing them in the Cra Library!" = "Bilgisayarınızdaki ekran görüntülerini, resimleri ve videoları Cra Kütüphanesi’nde görerek hızlıca alın!";
+"Quickly grab screenshots, images, and videos from your computer by showing them in the Cra Library!" = "Bilgisayarınızdaki ekran görüntülerini, resimleri ve videoları Cra Kütüphanesi’nde görerek hızlıca kullanın!";
 "Show Media" = "Medyayı Göster";
 "Media never leaves your computer and is not viewable by anyone but you." = "Medya bilgisayarınızda kalır ve sizden başka kimse göremez.";
 "Exit the Library (Esc)" = "Kütüphane’den Çık (Esc)";
@@ -829,7 +829,7 @@
 "⌥⇧-click opens tab in group" = "⌥⇧ ile tıklama sekmeyi grupta açar";
 "Keep links in pinned folders" = "Bağlantıları sabitlenmiş klasörlerde tut";
 "Show Previews" = "Önizlemeleri Göster";
-"Save a click! Hover your mouse over a Folder, Pinned, or Favorited tab to quickly preview what you need from that site!" = "Bir tık kazanın! O siteden ihtiyacınız olanı hızlıca önizlemek için fareyle bir klasörün, sabitlenmiş veya favori sekmenin üzerine gelin!";
+"Save a click! Hover your mouse over a Folder, Pinned, or Favorited tab to quickly preview what you need from that site!" = "Tıklamadan önizleyin! İhtiyacınız olanı hemen görmek için fareyle bir klasörün, sabitlenmiş sekmenin veya favorinin üzerine gelin.";
 "Prefer the tab" = "Tercih edilen sekme";
 "A link or address already open in this Space switches to its tab." = "Bu alanda zaten açık olan bir bağlantı veya adres, kendi sekmesine geçer.";
 "Right-click selected Today tabs ▸ New Header names a group." = "Seçili günlük sekmelere sağ tıklayıp ▸ Yeni Başlık, bir gruba ad verir.";
@@ -866,7 +866,7 @@
 "Add" = "Ekle";
 "Name" = "Ad";
 "Passwords" = "Parolalar";
-"Open Cra at login" = "Oturum açılınca Cra’yı aç";
+"Open Cra at login" = "Oturum açıldığında Cra’yı aç";
 "Default" = "Varsayılan";
 "Sync with iCloud" = "iCloud ile eşzamanla";
 "Fetch Everything Again reads every record in iCloud again. Use it when another Mac’s changes never arrive." = "Her Şeyi Yeniden Getir, iCloud’daki tüm kayıtları yeniden okur. Başka bir Mac’teki değişiklikler hiç gelmiyorsa kullanın.";
@@ -894,12 +894,12 @@
 "Make Default" = "Varsayılan Yap";
 "What the command bar searches with." = "Komut çubuğunun arama yaptığı motor.";
 "What %@ searches with. Profiles sets the rest." = "%@ profilinin arama yaptığı motor. Diğerleri Profiller’de ayarlanır.";
-"Chromium, with WebKit for protected video like Netflix." = "Chromium; Netflix gibi korumalı videolar için WebKit.";
+"Chromium, with WebKit for protected video like Netflix." = "Normalde Chromium, Netflix gibi DRM korumalı videolar için WebKit.";
 "Safari’s engine. Extensions don’t run there." = "Safari motoru. Uzantılar orada çalışmaz.";
 "Command Bar" = "Komut Çubuğu";
 "Over the page, as in Arc" = "Arc’taki gibi, sayfanın üzerinde";
 "Home Page" = "Ana Sayfa";
-"A New Tab with search, as in Dia" = "Dia’daki gibi arama çubuğu olan bir Yeni Sekme";
+"A New Tab with search, as in Dia" = "Arama çubuğu olan yeni sekme";
 "Web Page" = "Web Sayfası";
 "A page or an extension’s" = "Bir sayfa veya bir uzantının sayfası";
 "Import…" = "İçe Aktar…";
@@ -966,7 +966,7 @@
 "Sync through CloudKit" = "CloudKit üzerinden eşzamanla";
 "Sync folder" = "Eşzamanlama klasörü";
 "Stop Syncing" = "Eşzamanlamayı Durdur";
-"Or sync through a folder in Dropbox, OneDrive or a similar service" = "Veya Dropbox, OneDrive ya da benzer bir hizmetteki klasör üzerinden eşzamanlayın";
+"Or sync through a folder in Dropbox, OneDrive or a similar service" = "Dropbox, OneDrive ya da benzer bir hizmetteki klasör üzerinden eşzamanlayın";
 "Use a Folder…" = "Klasör Kullan…";
 "Also on %@" = "Diğer cihazlar: %@";
 "Details…" = "Ayrıntılar…";
@@ -1179,7 +1179,7 @@
 "OPEN\nSOURCE" = "AÇIK\nKAYNAK";
 "EARLY" = "ERKEN";
 "Share Cra with a Friend" = "Cra’yı Bir Arkadaşınızla Paylaşın";
-"Cra is free and open source, and it grows by word of mouth. Know someone who’d like it? Send them the link." = "Cra ücretsiz ve açık kaynaklıdır, kulaktan kulağa büyür. Sevecek birini tanıyor musunuz? Bağlantıyı gönderin.";
+"Cra is free and open source, and it grows by word of mouth. Know someone who’d like it? Send them the link." = "Cra ücretsiz ve açık kaynaklıdır. Beğeneceğini düşündüğünüz biri varsa Cra’yı onunla da paylaşın.";
 "Share Cra\nwith a friend" = "Cra’yı bir\narkadaşınızla paylaşın";
 "Thanks for sharing Cra!" = "Cra’yı paylaştığınız için teşekkürler!";
 "Checking…" = "Denetleniyor…";
@@ -1342,7 +1342,7 @@
 "DNS4EU (Protective)" = "DNS4EU (Koruyucu)";
 "General" = "Genel";
 "Design" = "Tasarım";
-"Tabs & Links" = "Sekmeler ve Bağlantılar";
+"Tabs & Links" = "Sekme ve Bağlantı";
 "Shortcuts" = "Kısayollar";
 "Privacy" = "Gizlilik";
 "Pages" = "Sayfalar";
@@ -1540,7 +1540,7 @@
 "Needs Full Disk Access" = "Tam Disk Erişimi gerekiyor";
 "%@ of %@ spaces" = "%2$@ alandan %1$@ tanesi";
 "A calmer way\nto browse" = "Gezinmenin\ndaha sakin yolu";
-"Cra is a native macOS browser with a sidebar instead of a tab strip. Spaces, pinned tabs, a command bar that learns, and an archive that tidies up after you." = "Cra, sekme şeridi yerine kenar çubuğu olan, macOS’e özgü bir tarayıcıdır. Alanlar, sabitlenmiş sekmeler, öğrenen bir komut çubuğu ve arkanızı toplayan bir arşiv.";
+"Cra is a native macOS browser with a sidebar instead of a tab strip. Spaces, pinned tabs, a command bar that learns, and an archive that tidies up after you." = "Cra, sekme şeridi yerine kenar çubuğu kullanan, macOS’e özgü bir tarayıcıdır. Alanlar, sabitlenmiş sekmeler, öğrenen bir komut çubuğu ve arkanızı toplayan bir arşiv.";
 "Get Started" = "Başlayın";
 "Privacy in Cra,\nyou're in control" = "Cra’da gizlilik,\ndenetim sizde";
 "Cra works fully signed out. Your spaces, tabs and archive are plain files on your Mac." = "Cra, oturum açmadan tam olarak çalışır. Alanlarınız, sekmeleriniz ve arşiviniz Mac’inizde düz dosyalardır.";
@@ -1762,7 +1762,7 @@
 "Search Engine" = "Arama Motoru";
 "Profiles make your Spaces truly separate with their own logins, cookies and site data. Spaces with the same Profile share them." = "Profiller; kendi oturum bilgileri, çerezleri ve site verileriyle alanlarınızı gerçekten ayırır. Aynı profildeki alanlar bunları paylaşır.";
 "Searches from the command bar in this space go here. Default follows Settings." = "Bu alanda komut çubuğundan yapılan aramalar buraya gider. Varsayılan, Ayarlar’a uyar.";
-"Space name..." = "Alan adı...";
+"Space name..." = "Alan’ın Adı...";
 "About Profiles" = "Profiller hakkında";
 "About the search engine" = "Arama motoru hakkında";
 "Create Space" = "Alan Oluştur";
@@ -2563,3 +2563,6 @@
 "Disable window dragging from empty sidebar space" = "Kenar çubuğunun boş yerinden pencere sürüklemeyi kapat";
 "Show launch animation" = "Açılış animasyonunu göster";
 "The top of the sidebar and the toolbar still move the window." = "Kenar çubuğunun üst kısmı ve araç çubuğu pencereyi yine taşır.";
+"Click the address to edit it in place. %@ still opens the command bar." = "Adresi yerinde düzenlemek için tıklayın. %@ yine komut çubuğunu açar.";
+"Click the toolbar’s address or press %@ to edit it in place, with suggestions below." = "Adresi altındaki önerilerle birlikte yerinde düzenlemek için araç çubuğundaki adrese tıklayın veya %@ tuşlarına basın.";
+"%@ switches it too." = "%@ ile de değiştirebilirsiniz.";

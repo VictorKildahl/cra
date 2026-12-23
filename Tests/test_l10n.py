@@ -282,6 +282,25 @@ class LeftInEnglish(unittest.TestCase):
         for path in ("Sidebar/List/SidebarMenus.swift", "Windows/AppDialog.swift", "../Services/EaselShare.swift"):
             self.assertNotRegex((app / path).read_text(encoding="utf-8"), r'kind: (String = )?"')
 
+    def test_text_the_turkish_catalog_could_not_reach_is_translated(self):
+        """Found looking through Cra in Turkish: English that stayed on screen with every text translated (#240)."""
+        # A Settings row translates the text it is given, but one with a value in it is no key by then.
+        opening = re.compile(r'(?:SettingsFootnote\(|\bdetail:)\s*(?=")')
+        for path in sorted((ROOT / "Sources/Cra/UI/Settings").glob("*.swift")):
+            code = l10n.strip_comments(path.read_text(encoding="utf-8"))
+            for m in opening.finditer(code):
+                literal = code[m.end():l10n.scan_literal(code, m.end())]
+                self.assertEqual(l10n.interpolations(literal), [], f"{path.name}: {literal} needs L10n.tr")
+        settings = (ROOT / "Sources/Cra/UI/Settings/ProfilesPane.swift").read_text(encoding="utf-8")
+        self.assertIn('(L10n.tr("Passwords"), "key.fill"', settings)
+        # A command's name is its English key: New Group and Manage Spaces… in a space's menu.
+        menus = (ROOT / "Sources/Cra/UI/Sidebar/List/SpaceColumnView.swift").read_text(encoding="utf-8")
+        self.assertNotRegex(menus, r"title \?\? KeyBindingRegistry")
+        self.assertNotIn("title: TabGroupEdits.commandName(", menus)
+        tabs = (ROOT / "Packages/CraCore/Sources/CraCore/TabsMenu.swift").read_text(encoding="utf-8")
+        self.assertNotIn("title = TabGroupEdits.commandName(", tabs)
+
+
 
 if __name__ == "__main__":
     unittest.main()

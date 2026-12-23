@@ -19,14 +19,14 @@ struct DesignAddressBarPage: View {
                 // GitHub #344, not in Arc: Arc's address opens its address panel on a click (#663).
                 // It applies to the toolbar's address as well (Discord #help, 25 Nov).
                 SettingsSwitchRow("Edit the address in place",
-                                  detail: "Click the address to edit it in place. \(KeyBindingRegistry.shared.action("editURL")?.primary?.display ?? "⌘L") still opens the command bar.",
+                                  detail: L10n.tr("Click the address to edit it in place. \(KeyBindingRegistry.shared.action("editURL")?.primary?.display ?? "⌘L") still opens the command bar."),
                                   isOn: $store.settings.editAddressInPlace) { SettingsArt.editAddressInPlace }
                 // Not in Arc (Zen's and Chrome's address bar; asked on X, Victor 5 Dec 2026): Arc opens the centred bar
                 // from the toolbar's address on ordinary sites (ToolbarAddressPanel). Only with the toolbar on.
                 if SettingsGate.toolbarSuggestions.isOpen(gate) {
                     SettingsCardDivider()
                     SettingsSwitchRow("Show suggestions under the toolbar’s address",
-                                      detail: "Click the toolbar’s address or press \(KeyBindingRegistry.shared.action("editURL")?.primary?.display ?? "⌘L") to edit it in place, with suggestions below.",
+                                      detail: L10n.tr("Click the toolbar’s address or press \(KeyBindingRegistry.shared.action("editURL")?.primary?.display ?? "⌘L") to edit it in place, with suggestions below."),
                                       isOn: $store.settings.suggestionsUnderToolbarAddress) { SettingsArt.toolbarSuggestions }
                 }
                 SettingsCardDivider()
