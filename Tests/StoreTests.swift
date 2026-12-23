@@ -148,6 +148,7 @@ enum StoreTests {
             { moveTabToSpace() },
             { moveTabToFolder() },
             { moveFolderToSpace() },
+            { dropOnTheItemsOwnSpace() },
             { folderPeek() },
             { folderPeekAfterClosing() },
             { collapsedPinnedPeek() },
@@ -5022,6 +5023,49 @@ enum StoreTests {
         expect(store.selectedTabID(in: a.id, window: window.id).map { ![t1.id, t2.id, t3.id].contains($0) } ?? true, "source selection does not follow moved tab")
         store.moveTab(folder.id, toSpace: b.id, window: nil)
         expect(store.children(of: b.pinnedContainerID).map(\.id) == [existing.id, folder.id] && store.children(of: folder.id).map(\.id) == [t1.id, nested.id, t3.id], "moving to own space does nothing")
+    }
+
+    /// Items let go on the icon of the space they are in stay where they are: Today tabs went to the top of Today, and
+    /// pinned ones to the end of Pinned, out of their folder or group.
+    @MainActor
+    private static func dropOnTheItemsOwnSpace() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        let home = store.focusedSpace
+        let work = store.createSpace(title: "Work", emoji: "💼", focus: false)
+        let favorite = store.createTab(url: "https://example.com/favorite", select: false)
+        store.addToFavorites(favorite.id, in: home.id, at: 0)
+        store.addToFavorites(store.createTab(url: "https://example.com/favorite2", select: false).id, in: home.id, at: 1)
+        let folder = store.createFolder(named: "F", in: home.pinnedContainerID)
+        let inFolder = store.createTab(url: "https://example.com/in-folder", pinned: true, select: false, parent: folder.id)
+        _ = store.createTab(url: "https://example.com/pinned", pinned: true, select: false)
+        let group = store.createFolder(named: "G", in: home.todayContainerID)
+        let inGroup = store.createTab(url: "https://example.com/in-group", select: false, parent: group.id)
+        let low = store.createTab(url: "https://example.com/low", select: false)
+        _ = store.createTab(url: "https://example.com/top", select: false)
+        store.moveItem(low.id, to: home.todayContainerID, index: nil)
+        store.selectTab(low.id)
+        func places() -> [[UUID]] {
+            [home.favoritesContainerID, home.pinnedContainerID, folder.id, home.todayContainerID, group.id]
+                .map { store.children(of: $0).map(\.id) }
+        }
+        let before = places()
+        for id in [favorite.id, folder.id, inFolder.id, group.id, inGroup.id, low.id] {
+            store.moveTabs([id], toSpace: home.id)
+            expect(places() == before, "an item let go on its own space's icon stays where it is")
+        }
+        expect(store.selectedTabID(in: home.id) == low.id, "and the open tab stays open")
+        // The drag rested on Work's icon first, so the window shows Work: Home is still the tab's own space.
+        store.focusSpace(work.id)
+        store.moveTabs([low.id], toSpace: home.id)
+        expect(places() == before, "also with another space on screen")
+        // Dragged with one from Work, only that one goes to the top of Today.
+        let other = store.createTab(url: "https://example.com/other", in: work.id, select: false)
+        store.moveTabs([low.id, other.id, inFolder.id], toSpace: home.id)
+        expect(store.children(of: home.todayContainerID).map(\.id) == [other.id] + before[3], "a tab from another space leads Today")
+        store.moveItem(other.id, to: work.todayContainerID, index: nil)
+        expect(places() == before, "and the ones already there stay")
+        expect(store.integrityProblems().isEmpty, "the sidebar stays sound")
     }
 
     // promise: #1664
