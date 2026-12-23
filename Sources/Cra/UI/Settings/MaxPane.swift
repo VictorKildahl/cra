@@ -17,7 +17,7 @@ struct MaxPane: View {
     var body: some View {
         @Bindable var store = store
         let available = service.status == .available
-        let features = [store.settings.tidyTabs, store.settings.tidyTabTitles, store.settings.tidyDownloads, store.settings.tidyGroupNames, store.settings.groupEmoji, store.settings.groupAutoColor, store.settings.fiveSecondPreviews, store.settings.askOnPage, store.settings.instantLinks, store.settings.chatGPTInCommandBar, store.settings.notifyMe]
+        let features = [store.settings.tidyTabs, store.settings.tidyTabTitles, store.settings.responsiveTabTitles, store.settings.tidyDownloads, store.settings.tidyGroupNames, store.settings.groupEmoji, store.settings.groupAutoColor, store.settings.fiveSecondPreviews, store.settings.askOnPage, store.settings.instantLinks, store.settings.chatGPTInCommandBar, store.settings.notifyMe]
         SettingsScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 MaxBanner()
@@ -53,6 +53,7 @@ struct MaxPane: View {
                             Button(MaxMasterSwitch.title(features)) {
                                 store.settings.tidyTabs = on
                                 store.settings.tidyTabTitles = on
+                                store.settings.responsiveTabTitles = on
                                 store.settings.tidyDownloads = on
                                 store.settings.tidyGroupNames = on
                                 store.settings.groupEmoji = on
@@ -94,6 +95,14 @@ struct MaxPane: View {
                                   detail: "Have your tabs automatically renamed with tidier, shorter titles when you Pin them.",
                                   isOn: $store.settings.tidyTabTitles, enabled: available) {
                     TidyTabTitlesPicture()
+                }
+                // Cra's own, after Dia's demo, beside Tidy Tab Titles: a title too long for its row gets a shorter one from
+                // the model (ResponsiveTitle). Greyed like the other Max switches while Apple Intelligence can't run.
+                SettingsCardDivider()
+                SettingsSwitchRow("Responsive tab titles",
+                                  detail: "Tab titles too long for the sidebar get a shorter version that fits its width.",
+                                  isOn: $store.settings.responsiveTabTitles, enabled: available) {
+                    ResponsiveTabTitlesPicture()
                 }
                 SettingsCardDivider()
                 SettingsSwitchRow("Tidy Downloads",

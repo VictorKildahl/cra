@@ -1155,6 +1155,28 @@ extension AppDelegate {
         }
         // sidebarEdge=doubleClick: a double click on the sidebar's edge (#819).
         if dict["sidebarEdge"] == "doubleClick" { main.testSidebarEdgeDoubleClick(); return true }
+        // sidebarEdge=drag&to=<pt>[&seconds=<s>]: the edge dragged until the sidebar is that wide; sidebarEdge=point: where
+        // the edge is on the screen, for a real drag.
+        if dict["sidebarEdge"] == "drag", let to = dict["to"].flatMap(Double.init) {
+            main.testSidebarEdgeDrag(to: CGFloat(to), seconds: dict["seconds"].flatMap(Double.init) ?? 1)
+            return true
+        }
+        if dict["sidebarEdge"] == "point" { main.testSidebarEdgePoint(); return true }
+        // responsiveTitles=<label>: "responsive titles <label>: changes=<n> most=<n> releases=<n> duringResize=<n>
+        // waiting=<n> resizing=0|1 shortest=<words>|-", what the rows' responsive titles did since responsiveTitles=mark,
+        // which logs the same and starts the count again (ResponsiveTitles.debugReadout).
+        if let label = dict["responsiveTitles"] {
+            CraLog.note(ResponsiveTitles.shared.debugReadout(label))
+            if label == "mark" { ResponsiveTitles.shared.debugMark() }
+            return true
+        }
+        // responsiveTitleRow=<label>&row=<part of the tab's address>|hovered: "responsive title row <label>: hovered=0|1
+        // controls=<n> width=<pt> shown='<what the row shows>'", one row's responsive title (TabRowView). A row under
+        // the pointer takes its width from its own bounds, so a drag of the edge changes it too.
+        if let label = dict["responsiveTitleRow"], let part = dict["row"] {
+            CraLog.note(main.responsiveTitleRowReadout(label, row: part))
+            return true
+        }
         // edgeDrag=next|previous[&hold=<seconds>]: a row's drag held just past the sidebar's right or
         // left edge, which pages to the space on that side every SidebarEdgeDrag.delay (#499).
         if let edge = dict["edgeDrag"] {
