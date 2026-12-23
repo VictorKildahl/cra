@@ -2779,8 +2779,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     static var boostFor: ((_ url: String, _ engineTints: Bool) -> (css: String, js: String, tint: String?)?)?
 
     /// Every page on `host` gets its boost again (the editor's changes, live).
-    func reapplyBoosts(host: String) {
-        for rt in runtimes.values { rt.style.reapplyBoost(to: rt.browser, host: host) }
+    func reapplyBoosts(host: String, scripts: Bool = true) {
+        for rt in runtimes.values { rt.style.reapplyBoost(to: rt.browser, host: host, scripts: scripts) }
     }
 
     func browser(_ browser: CraBrowser, didChangeProgress progress: Double) {

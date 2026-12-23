@@ -2,6 +2,7 @@
 #2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::aNewBoostOffersOnlyShuffleUntilItsFirstEdit  e50acb5f3c2d
 #2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::renamingOrSwitchingOffIsNotAnEditToReset  f33dca6e693c
 #2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::resetTurnsOffOnlyResetOnASavedBoost  3361c088d49b
+#2320  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::aSwitchedOffBoostShowsItsLookButRunsNoScriptWhileItIsEdited  9e1b4dc77264
 #2320  Packages/CraCore/Tests/CraCoreTests/CommandBarPlacementTests.swift::aSmallWindowKeepsTheBarInItsMiddle  53f414044b0d
 #2320  Packages/CraCore/Tests/CraCoreTests/CommandBarPlacementTests.swift::inASplitTheAddressBarIsOverItsPane  497da6dbe7c6
 #2320  Packages/CraCore/Tests/CraCoreTests/CommandBarPlacementTests.swift::overAStackedPaneTheWholeListStaysInTheWindow  34c145b62312
@@ -32,6 +33,7 @@
 #2320  Packages/CraCore/Tests/CraCoreTests/SpaceDockTests.swift::aDraggedTabOpensASpaceInArcsWait  367bef96446c
 #2320  Tests/Scenarios/archive-filter-one-reason.scenario  96b4256dc944
 #2320  Tests/Scenarios/boost-menu-actions.scenario  cd19ce5393a3
+#2320  Tests/Scenarios/boost-preview-off.scenario  cf77fb375e2a
 #2320  Tests/Scenarios/download-lands-sidebar-hidden.scenario  fc1538ed50c1
 #2320  Tests/Scenarios/library-archive-preview.scenario  f7cffbc30854
 #2320  Tests/Scenarios/library-download-picture-previews.scenario  4ba50fe0b7c5

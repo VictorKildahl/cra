@@ -861,6 +861,9 @@ the app's `SpaceCreationView`. Positions are from the sidebar card's top-left, i
 - The panel moves when dragged by any part that isn't a control (the header around the title, the background
   below Zap and Code); a drag on a control works the control. Closed and opened again, it is back 10 pt in and
   215 pt down: Arc doesn't keep where it was put. Scenario `boost-editor` (`cra://debug?boostDrag=x,y`).
+- The editor open on a Boost that is off shows its look at once (giladgd's recording of Arc on #2320: a saved 110 %
+  came up as the editor opened). In Cra the Boost stays off, its JavaScript doesn't run, and the page goes back when the
+  editor closes (not measured in Arc). Scenario `boost-preview-off`.
 - New Boost on a site that has a Boost opens that Boost again; it never makes a second (#1041). Cra differs on purpose
   (Victor, 17 Dec 2026, #1857): New Boost adds another, a site may keep several, and one is on at a time.
 

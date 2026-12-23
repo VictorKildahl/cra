@@ -870,7 +870,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// The lists, Dark websites' sites or a boost changed: the page as they now stand.
     func refreshElementHiding() { if let browser { pageStyle.applyElementHiding(to: browser, settings: pageStyleSettings) } }
     func refreshKeptLight() { if let browser { pageStyle.applyKeptLight(to: browser, settings: pageStyleSettings) } }
-    func reapplyBoost(host: String) { if let browser { pageStyle.reapplyBoost(to: browser, host: host) } }
+    func reapplyBoost(host: String, scripts: Bool) {
+        if let browser { pageStyle.reapplyBoost(to: browser, host: host, scripts: scripts) }
+    }
 
     // MARK: Boosts
 

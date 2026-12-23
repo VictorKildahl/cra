@@ -145,8 +145,8 @@ final class PageStyle {
     /// The page's boost: its stylesheet adopted like the theme data, its script run in the page.
     /// An emptied boost clears what an earlier one adopted. On Cra's Chromium engine its colours go to the engine,
     /// which draws every colour but the page's images through them, as in Arc (#602); WebKit pages keep the
-    /// stylesheet's filter.
-    func applyBoost(to browser: CraBrowser, clearing: Bool = true) {
+    /// stylesheet's filter. `scripts`: false when only the look changed, so a script that is on doesn't run once more.
+    func applyBoost(to browser: CraBrowser, clearing: Bool = true, scripts: Bool = true) {
         let engineTints = Boost.engineDrawsTint(webKitPage: browser is WebKitBrowser)
         let boost = BrowserManager.boostFor?(browser.currentURL, engineTints)
         // A new document has nothing adopted: no call unless there is a boost to put on it.
@@ -162,13 +162,13 @@ final class PageStyle {
         if engineTints { browser.setBoostTint(boost?.tint) }
         // Only on the site it is for, by the page's own address: at a redirect's commit Cra can still hold the linking
         // site's (#1740).
-        if let js = boost?.js, !js.isEmpty { browser.executeJavaScript(Boost.script(js, forPageAt: browser.currentURL)) }
+        if scripts, let js = boost?.js, !js.isEmpty { browser.executeJavaScript(Boost.script(js, forPageAt: browser.currentURL)) }
     }
 
     /// The page gets its boost again when it is on `host` (the editor's changes, live).
-    func reapplyBoost(to browser: CraBrowser, host: String) {
+    func reapplyBoost(to browser: CraBrowser, host: String, scripts: Bool = true) {
         guard let site = URL(string: browser.currentURL)?.host.map(Boost.siteHost), site == host || site.hasSuffix("." + host) else { return }
-        applyBoost(to: browser)
+        applyBoost(to: browser, scripts: scripts)
     }
 
     /// A CSS filter on `html` also needs the page's background inside the filtered subtree, but only

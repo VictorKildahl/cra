@@ -64,6 +64,7 @@ final class BoostEditorController {
         model = m
         self.tools = tools
         self.owner = owner
+        BoostStore.shared.editorOpened(boost.id)
         growIn(p, host)
     }
 
@@ -299,7 +300,7 @@ final class BoostEditorController {
 @MainActor
 @Observable
 final class BoostEditorModel {
-    var boost: Boost { didSet { if boost != oldValue { BoostStore.shared.update(boost) } } }
+    var boost: Boost { didSet { if boost != oldValue { BoostStore.shared.edit(boost) } } }
     var history = BoostHistory()
     var showingCode = false
     var codeIsJS = false

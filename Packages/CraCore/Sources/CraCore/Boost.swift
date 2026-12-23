@@ -195,6 +195,27 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         onSite(of: url, from: boosts).filter(\.enabled)
     }
 
+    /// The Boosts whose look a page shows: those that are on, or while the editor is open on one that is off
+    /// (`previewing`), the ones that would be on with it switched on, as Arc shows it (#2320, item 30).
+    public static func showing(on url: String, from boosts: [Boost], previewing: UUID?) -> [Boost] {
+        guard let previewing, onSite(of: url, from: boosts).contains(where: { $0.id == previewing && !$0.enabled }) else {
+            return applying(to: url, from: boosts)
+        }
+        return applying(to: url, from: turningOn(previewing, in: boosts, keeping: Set(BuiltInBoosts.all.map(\.id))))
+    }
+
+    /// What a page gets from the Boosts on its site, nil for nothing: the look (`showing`) as a stylesheet and the
+    /// engine's tint, and the JavaScript of the Boosts that are on. A Boost that is only previewed runs none of its own.
+    public static func onPage(at url: String, from boosts: [Boost], previewing: UUID?,
+                              engineTints: Bool) -> (css: String, js: String, tint: String?)? {
+        let shown = showing(on: url, from: boosts, previewing: previewing), on = applying(to: url, from: boosts)
+        guard !shown.isEmpty || !on.isEmpty else { return nil }
+        // One tint, as the stylesheet's filters were: the last boost's wins.
+        return (shown.map { $0.stylesheet(engineTints: engineTints) }.joined(separator: "\n"),
+                on.map(\.js).filter { !$0.isEmpty }.joined(separator: ";\n"),
+                shown.compactMap(\.tint?.engineString).last)
+    }
+
     /// A boost's JavaScript as Cra hands it to a page it takes to be at `url` (GitHub #1740): it runs only when the
     /// page's own address is on that site. Chromium can report a page reached through a redirect committing before
     /// its address (#869), while Cra still holds the address the link had, on the linking site; that site's script

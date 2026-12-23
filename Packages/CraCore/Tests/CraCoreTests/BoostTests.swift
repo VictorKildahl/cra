@@ -56,6 +56,35 @@ struct BoostTests {
         #expect(Boost.droppingUntouched(fresh.id, restoring: [mine.id], in: styled) == styled, "changed: it stays, the only one on")
     }
 
+    /// The editor open on a Boost that is off shows its look, as Arc does, in place of the site's own Boost that is on
+    /// (one at a time, #1857). Its JavaScript doesn't run, and what is on keeps its own.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func aSwitchedOffBoostShowsItsLookButRunsNoScriptWhileItIsEdited() throws {
+        var off = Boost(host: "example.com"); off.enabled = false
+        off.css = "body { color: red }"; off.js = "offRan()"; off.hue = 0.7; off.strength = 0.6
+        var on = Boost(host: "example.com", name: "My Boost 2")
+        on.css = "body { color: blue }"; on.js = "onRan()"
+        var builtIn = BuiltInBoosts.webStore; builtIn.host = "example.com"
+        let page = "https://www.example.com/a", all = [off, on, builtIn]
+        func shown(_ url: String, _ id: UUID?) -> [UUID] { Boost.showing(on: url, from: all, previewing: id).map(\.id) }
+        #expect(shown(page, nil) == [on.id, builtIn.id])
+        #expect(shown(page, off.id) == [off.id, builtIn.id], "in place of the one that is on; a built-in stays")
+        #expect(shown(page, on.id) == [on.id, builtIn.id], "one that is on looks the same with the editor open")
+        #expect(shown("https://other.org/", off.id).isEmpty, "only on its own site")
+        #expect(shown(page, UUID()) == [on.id, builtIn.id], "a Boost deleted from the editor shows nothing")
+
+        let edited = try #require(Boost.onPage(at: page, from: [off, on], previewing: off.id, engineTints: true))
+        #expect(edited.css.contains("color: red") && !edited.css.contains("color: blue"))
+        #expect(edited.js == "onRan()", "the script of the one that is on, not the previewed one's")
+        #expect(edited.tint != nil && edited.tint == off.tint?.engineString)
+        let after = try #require(Boost.onPage(at: page, from: [off, on], previewing: nil, engineTints: true))
+        #expect(after.css.contains("color: blue") && !after.css.contains("color: red") && after.tint == nil && after.js == "onRan()")
+
+        let alone = try #require(Boost.onPage(at: page, from: [off], previewing: off.id, engineTints: true))
+        #expect(alone.css.contains("color: red") && alone.js.isEmpty)
+        #expect(Boost.onPage(at: page, from: [off], previewing: nil, engineTints: true) == nil, "off and not open: nothing")
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/478"))
     func theSiteControlCenterListsTheSitesBoostsOnOrOff() {
         let b = Boost(host: "example.com")
