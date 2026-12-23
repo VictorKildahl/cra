@@ -5420,17 +5420,15 @@ final class ArchiveFile: @unchecked Sendable {
     private var make: (() -> (archive: [ArchivedItem], added: Int?)?)?
 
     /// The archive, and how many of its first entries are in the small file.
-    func load() -> (archive: [ArchivedItem], recentCount: Int) {
+    func load(read: (URL) throws -> Data = { try Data(contentsOf: $0) }) -> (archive: [ArchivedItem], recentCount: Int) {
         let stamp = FileStamp(whole.url)
-        let checksum = (try? Data(contentsOf: whole.url)).map { WrittenFile.checksum(SHA256.hash(data: $0)) }
-        let entries = whole.load(or: { [] })
-        // A damaged file was set aside by the load.
-        let unreadable = checksum != nil && !FileManager.default.fileExists(atPath: whole.url.path)
+        let loaded = whole.loadWithData(or: { [] }, read: read)
+        let checksum = loaded.data.map { WrittenFile.checksum(SHA256.hash(data: $0)) }
         let saved = FileManager.default.fileExists(atPath: recent.url.path)
             ? recent.load(or: { ArchiveRecent(base: "", entries: []) }) : nil
-        if !unreadable, let checksum, let stamp { base = (checksum, stamp) }
-        let joined = ArchiveRecent.joined(saved, whole: entries, wholeChecksum: checksum, wholeUnreadable: unreadable)
-        guard unreadable, joined.recentCount > 0 else { return joined }
+        if !loaded.corrupt, let checksum, let stamp { base = (checksum, stamp) }
+        let joined = ArchiveRecent.joined(saved, whole: loaded.value, wholeChecksum: checksum, wholeUnreadable: loaded.corrupt)
+        guard loaded.corrupt, joined.recentCount > 0 else { return joined }
         // They have no archive.json to belong to any more, so the next launch would leave them out.
         persistenceQueue.sync { write(joined.archive, added: nil) }
         return (joined.archive, 0)
