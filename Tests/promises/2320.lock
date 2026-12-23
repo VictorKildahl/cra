@@ -44,6 +44,9 @@
 #2320  Packages/CraCore/Tests/CraCoreTests/SpaceDeletionTests.swift::aSpaceNotInTheListHasNothingToUndo  004174b1309b
 #2320  Packages/CraCore/Tests/CraCoreTests/SpaceDeletionTests.swift::undoPutsTheSpaceBackInItsPlace  205d9094619d
 #2320  Packages/CraCore/Tests/CraCoreTests/SpaceDockTests.swift::aDraggedTabOpensASpaceInArcsWait  367bef96446c
+#2320  Packages/CraCore/Tests/CraCoreTests/SplitGridLayoutTests.swift::aDividersDoubleClickEvensOnlyItsTwoColumnsOrRows  12b530912b3f
+#2320  Packages/CraCore/Tests/CraCoreTests/SplitPaneLayoutTests.swift::aDividersDoubleClickEvensOnlyItsTwoPanes  7ff307aa064f
+#2320  Packages/CraCore/Tests/CraCoreTests/SplitStackLayoutTests.swift::aDividersDoubleClickEvensOnlyItsTwoSides  589757880cc0
 #2320  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::theKeysGoOnFromTheirOwnCardAfterThePointer  2988368edc71
 #2320  Tests/BrowserManagerLifecycleTests.swift::boostSizeCase  c436440ea511
 #2320  Tests/DialogTests.swift::checkArchiveClearing  86d03afd13d6
@@ -69,6 +72,7 @@
 #2320  Tests/Scenarios/space-emoji-skin-tones.scenario  00166051308a
 #2320  Tests/Scenarios/space-icon-picker-stays-open.scenario  f2e483526a86
 #2320  Tests/Scenarios/split-address-bar-over-pane.scenario  4bcf033996e5
+#2320  Tests/Scenarios/split-divider-double-click.scenario  f5f913fa7496
 #2320  Tests/Scenarios/tab-move-other-profile-asks.scenario  6dd573a1510a
 #2320  Tests/Scenarios/tab-switcher-pointer-keeps-keys.scenario  1d0577662a50
 #2320  Tests/Scenarios/theme-editor-swatch-fade.scenario  2b8fab5dfb8b

@@ -51,6 +51,25 @@ struct SplitStackLayoutTests {
         #expect(frames(squeezed, [a, c, b])[1] == "0,580,595x220")
     }
 
+    /// A double-click on a divider between lines evens those two lines, one in a stack the two panes beside it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func aDividersDoubleClickEvensOnlyItsTwoSides() {
+        let e = UUID()
+        let stacks = SplitStacks(lines: [[a], [b, c, d], [e]], lineFactors: [0.25, 0.45, 0.3], paneFactors: [b: 0.3, c: 0.4, d: 0.3])
+        let layout = SplitStackLayout(ids: [a, b, c, d, e], stacks: stacks, orientation: .horizontal, containerSize: CGSize(width: 1200, height: 1020))
+        func shares(_ v: [Double?]) -> [Double] { v.map { (($0 ?? -1) * 1000).rounded() / 1000 } }
+
+        let lines = layout.dragging(.init(axis: .horizontal, index: 0), by: nil)
+        #expect(lines.lines == stacks.lines)
+        #expect(shares(lines.lineFactors) == [0.35, 0.35, 0.3])
+        #expect(lines.paneFactors == stacks.paneFactors)
+
+        let inner = layout.dragging(.init(axis: .vertical, index: 0, line: 1), by: nil)
+        #expect(shares([b, c, d].map { inner.paneFactors[$0] }) == [0.35, 0.35, 0.3])
+        #expect(inner.lineFactors == stacks.lineFactors)
+        #expect(layout.dragging(.init(axis: .vertical, index: 0, line: 7), by: nil) == layout.stacks, "no such line")
+    }
+
     /// A tab dropped on a pane's edge shares that pane's place: half each, the rest of the line keeps its sizes.
     @Test func stackingSplitsThePanesShare() {
         let flat = SplitStacks.lines(of: [a, b], widthFactors: [a: 0.7, b: 0.3])
