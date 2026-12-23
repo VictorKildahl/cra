@@ -502,6 +502,9 @@ a Previews card keeps that card, and the row keeps Arc's close button and shows 
 - The address bar in a split (#2320, item 13): over the focused pane's middle, 80 pt inside the window's edge when the
   pane is nearer (giladgd's pictures of Arc, Dec 2026; `CommandBarPlacement.topLeft`, scenario
   split-address-bar-over-pane). A new tab's bar stays in the window's middle.
+- ⌘L, then an archived tab's row: the page loads in the tab or split pane whose address is edited, as a visited page's
+  does, and stays in the archive (`LittleBarRows`, scenario command-bar-edit-archived). ⌘T's row restores the tab to the
+  Space it was closed in. Arc's own archive rows are not measured.
 
 - Command bar tone in dark mode (#502, Jelena Jansson's research, 18 Nov 2026): Arc's bar is see-through,
   (26,26,26) over a black page, ≈ 30 over a mid-dark photo, 45–48 over a white page. Cra's stayed at 45–50
