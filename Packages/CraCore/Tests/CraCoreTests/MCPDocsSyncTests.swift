@@ -248,6 +248,7 @@ struct MCPDocsSyncTests {
             ("-h", ["-h"]),
             ("--help", ["--help"]),
             ("cra tools", ["tools"]),
+            ("--schema", ["tools", "--schema"]),
             ("cra schema <tool>", ["schema", "page_read"]),
             ("cra skill", ["skill"]),
             ("cra doctor --mcp", ["doctor", "--mcp"]),

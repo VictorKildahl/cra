@@ -804,6 +804,8 @@ Cra doesn't have to be open either: like the bridge, `cra` opens it hidden and i
 (a kept session counts as an agent until its time is over: 30 seconds, or what `--keep` asked for).
 
     cra tools                                  # every tool this Cra offers
+    cra tools --schema                         # live enabled tools with full JSON schemas and annotations
+    cra --json tools --schema                  # same, wrapped in {"ok": true, "result": [...]}
     cra help page_read                         # one tool's arguments
     cra schema page_read                       # its full JSON schema: each argument's description, choices, limits
     cra doctor --mcp                           # passive local MCP preflight (never opens Cra)
@@ -835,7 +837,7 @@ A second copy (a worktree build, an older Cra) never takes a working `cra` over,
 **Arguments and answers.** Arguments are `name=value`, read by the tool's types (numbers, `true`/`false`, arrays as
 JSON or a comma-separated list), or one JSON object. A mistyped tool or argument names the closest one. The answer is
 printed on stdout. `page_screenshot` — and `browser_repl` runs that return screenshot handles — write each returned image to a private file in the temporary folder and print its path.
-`--json` prints one object instead, `{"ok": true, "result", "images"}` (with `images` listing the extracted image file paths when present) or `{"ok": false, "code", "error"}`. An
+`--json` prints one object instead, `{"ok": true, "result", "images"}` (with `images` listing the extracted image file paths when present) or `{"ok": false, "code", "error"}`. `cra tools` and `cra --json tools` stay compact by default (name and description only); add `--schema` to print the running Cra's full enabled tool objects (`inputSchema`, `annotations`, and any other live fields), whereas `cra schema <tool>` prints one tool's compiled-in schema offline. An
 argument given twice is a mistake, not the last one winning. `-` reads the arguments as one JSON object on stdin, for
 long text and JSON a shell would mangle; arguments over 1 MiB are refused before anything is sent (Cra reads at most
 1 MiB a message; on a live MCP connection, an oversized message is skipped up to its newline and answered with a
