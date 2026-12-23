@@ -148,7 +148,7 @@ class Fixture(BaseHTTPRequestHandler):
                 else: self.wfile.write(delayed_body or b'Cra authenticated sample\n')
             except (BrokenPipeError, ConnectionResetError): pass
             return
-        page = {'/comment-upload': 'comment-upload.html', '/clearing-upload': 'clearing-upload.html', '/shadow-upload': 'shadow-upload.html', '/upload-frame': 'upload-frame.html', '/upload-components.js': 'upload-components.js', '/drag-target-ref': 'drag-target-ref.html', '/drag-target-frame': 'drag-target-frame.html'}.get(self.path.split('?', 1)[0], 'transfers.html')
+        page = {'/comment-upload': 'comment-upload.html', '/clearing-upload': 'clearing-upload.html', '/shadow-upload': 'shadow-upload.html', '/closed-shadow': 'closed-shadow.html', '/upload-frame': 'upload-frame.html', '/upload-components.js': 'upload-components.js', '/drag-target-ref': 'drag-target-ref.html', '/drag-target-frame': 'drag-target-frame.html'}.get(self.path.split('?', 1)[0], 'transfers.html')
         self.send_response(200)
         self.send_header('Content-Type', 'text/javascript' if page.endswith('.js') else 'text/html; charset=utf-8')
         if self.path == '/normal': self.send_header('Set-Cookie', 'mcp_fixture=session; Path=/; HttpOnly; SameSite=Strict')
@@ -583,6 +583,60 @@ try:
           and fg>150 and fg-max(fr,fb)>100,
           detail={'meta':frame_meta,'dims':(fw,fh),'rect':frame_btn_rect,'rgb':(fr,fg,fb)})
     value(client.tool('tab_close',{'tabId':shadow}))
+    closed_shadow=value(client.tool('tab_open',{'url':url+'/closed-shadow','windowless':True}))['tabId'];ready(client,closed_shadow)
+    closed_elements=value(client.tool('page_snapshot',{'tabId':closed_shadow}))['elements']
+    def closed_ref(name):
+        found=[r['ref'] for r in closed_elements if r.get('name')==name and r.get('ref')]
+        assert len(found)==1,(name,[r for r in closed_elements if r.get('name')==name])
+        return found[0]
+    single_click=value(client.tool('page_click',{'tabId':closed_shadow,'ref':closed_ref('Closed Action')}))
+    check('closed shadow root ref click delivers trusted click',
+          single_click['status']=='completed' and single_click['trustedEvents'].get('click',0)>0
+          and js(client,closed_shadow,'window.closedShadowState.clicks.single')==1)
+    value(client.tool('page_hover',{'tabId':closed_shadow,'ref':closed_ref('Closed Hover')}))
+    check('closed shadow root ref hover delivers trusted pointer move',
+          js(client,closed_shadow,'window.closedShadowState.hovers.single')>0)
+    value(client.tool('page_fill',{'tabId':closed_shadow,'ref':closed_ref('Closed Field'),'text':'hello closed'}))
+    check('closed shadow root ref fill clears and replaces value',
+          js(client,closed_shadow,'window.closedShadowState.values().single')=='hello closed')
+    value(client.tool('page_type',{'tabId':closed_shadow,'ref':closed_ref('Closed Field'),'text':' world'}))
+    check('closed shadow root ref type appends while already focused',
+          js(client,closed_shadow,'window.closedShadowState.values().single')=='hello closed world')
+    value(client.tool('page_click',{'tabId':closed_shadow,'ref':closed_ref('Nested Closed Action')}))
+    check('nested closed shadow root ref click delivers trusted click',
+          js(client,closed_shadow,'window.closedShadowState.clicks.nested')==1)
+    value(client.tool('page_fill',{'tabId':closed_shadow,'ref':closed_ref('Nested Closed Field'),'text':'deep value'}))
+    check('nested closed shadow root ref fill updates value',
+          js(client,closed_shadow,'window.closedShadowState.values().nested')=='deep value')
+    value(client.tool('page_click',{'tabId':closed_shadow,'ref':closed_ref('Slotted Closed Action')}))
+    check('closed shadow root button with slotted element receives click',
+          js(client,closed_shadow,'window.closedShadowState.clicks.slotElement')==1)
+    value(client.tool('page_click',{'tabId':closed_shadow,'ref':closed_ref('Text Slotted Action')}))
+    check('closed shadow root button with slotted text receives click',
+          js(client,closed_shadow,'window.closedShadowState.clicks.slotText')==1)
+    outer_covered=client.tool('page_click',{'tabId':closed_shadow,'ref':closed_ref('Externally Covered Action')})
+    fail('closed shadow root button covered by external modal is refused',outer_covered)
+    outer_text=outer_covered['result']['content'][0]['text']
+    check('external modal occlusion reports covered and sends no click',
+          'Target is covered by another element.' in outer_text
+          and outer_covered['result'].get('structuredContent',{}).get('input',{}).get('reason')=='covered'
+          and js(client,closed_shadow,'window.closedShadowState.clicks.coveredOuter')==0,
+          detail=outer_covered)
+    inner_covered=client.tool('page_click',{'tabId':closed_shadow,'ref':closed_ref('Internally Covered Action')})
+    fail('closed shadow root button covered by internal overlay is refused',inner_covered)
+    inner_text=inner_covered['result']['content'][0]['text']
+    check('internal shadow overlay occlusion reports covered and sends no click',
+          'Target is covered by another element.' in inner_text
+          and inner_covered['result'].get('structuredContent',{}).get('input',{}).get('reason')=='covered'
+          and js(client,closed_shadow,'window.closedShadowState.clicks.coveredInner')==0,
+          detail=inner_covered)
+    stolen=client.tool('page_type',{'tabId':closed_shadow,'ref':closed_ref('Closed Steal Source'),'text':'ab'})
+    fail('typing stops when focus moves to a sibling inside the same closed shadow root',stolen)
+    check('intra-closed-shadow focus move aborts before typing into sibling',
+          'Focus moved while typing' in stolen['result']['content'][0]['text']
+          and js(client,closed_shadow,'window.closedShadowState.values().stealTarget')=='',
+          detail=stolen)
+    value(client.tool('tab_close',{'tabId':closed_shadow}))
     clearing=value(client.tool('tab_open',{'url':url+'/clearing-upload','windowless':True}))['tabId'];ready(client,clearing)
     result=value(client.tool('page_upload',{'tabId':clearing,'selector':'#clearing-upload','paths':[str(f) for f in files]}))
     check('upload into an input the page clears after reading it reports success',result['status']=='completed'

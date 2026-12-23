@@ -3,6 +3,6 @@
 # on that platform; after that, new text shows in English until it is translated, and the language stays.
 # CONTRIBUTING.md ("Translating Cra") says how.
 zh-Hans
-zh-Hant mac
+zh-Hant
 tr
 ru

@@ -328,4 +328,84 @@ struct MCPAgentSetupTests {
         #expect(devEntry["command"] as? String == dev.command)
         #expect(devEntry["args"] as? [String] == dev.args)
     }
+
+    @Test func replOnlyFlagIsRecognizedAsCurrentAndPreservedOnUpdateInJSONAndTOML() throws {
+        let socket = cra.args[1]
+        for flagArgs in [["--mcp", "--repl-only", socket], ["--mcp", socket, "--repl-only"]] {
+            let jsonFile = try JSONSerialization.data(withJSONObject: [
+                "mcpServers": ["cra": ["type": "stdio", "command": cra.command, "args": flagArgs]]
+            ])
+            #expect(MCPAgentSetup.state(of: cra, in: jsonFile, format: claude) == .current)
+
+            let tomlFile = Data("""
+            [mcp_servers.cra]
+            command = "\(cra.command)"
+            args = [
+              "\(flagArgs[0])",
+              "\(flagArgs[1])",
+              "\(flagArgs[2])",
+            ]
+            """.utf8)
+            #expect(MCPAgentSetup.state(of: cra, in: tomlFile, format: .codexTOML) == .current)
+        }
+
+        let outdatedJSONBefore = Data("""
+        {"mcpServers": {"cra": {"command": "/Old/Cra.app/Contents/MacOS/Cra",
+          "args": ["--mcp", "--repl-only", "/old.sock"], "env": {"A": "1"}}}}
+        """.utf8)
+        let outdatedJSONAfter = Data("""
+        {"mcpServers": {"cra": {"command": "\(cra.command)",
+          "args": ["--mcp", "/old.sock", "--repl-only"]}}}
+        """.utf8)
+        for outdated in [outdatedJSONBefore, outdatedJSONAfter] {
+            #expect(MCPAgentSetup.state(of: cra, in: outdated, format: cursor) == .outdated)
+            let updated = try MCPAgentSetup.adding(cra, to: outdated, format: cursor)
+            #expect(MCPAgentSetup.state(of: cra, in: updated, format: cursor) == .current)
+            let server = try #require((try json(updated)["mcpServers"] as? [String: Any])?["cra"] as? [String: Any])
+            #expect(server["args"] as? [String] == ["--mcp", "--repl-only", socket])
+        }
+
+        let outdatedTOML = Data("""
+        [mcp_servers.cra]
+        command = '/Old/Cra.app/Contents/MacOS/Cra'
+        args = [
+          "--mcp",
+          '/old.sock',
+          "--repl-only",
+        ]
+        startup_timeout_sec = 20
+        """.utf8)
+        #expect(MCPAgentSetup.state(of: cra, in: outdatedTOML, format: .codexTOML) == .outdated)
+        let updatedTOML = try MCPAgentSetup.adding(cra, to: outdatedTOML, format: .codexTOML)
+        #expect(MCPAgentSetup.state(of: cra, in: updatedTOML, format: .codexTOML) == .current)
+        #expect(String(decoding: updatedTOML, as: UTF8.self) == """
+        [mcp_servers.cra]
+        command = "\(cra.command)"
+        args = ["--mcp", "--repl-only", "\(socket)"]
+        startup_timeout_sec = 20
+
+        """)
+
+        let malformedJSON = Data("""
+        {"mcpServers": {"cra": {"command": "\(cra.command)", "args": ["--mcp", "--repl-only", "--unknown", "\(socket)"]}}}
+        """.utf8)
+        #expect(MCPAgentSetup.state(of: cra, in: malformedJSON, format: cursor) == .outdated)
+        let repairedJSON = try MCPAgentSetup.adding(cra, to: malformedJSON, format: cursor)
+        let repairedServer = try #require((try json(repairedJSON)["mcpServers"] as? [String: Any])?["cra"] as? [String: Any])
+        #expect(repairedServer["args"] as? [String] == cra.args)
+
+        let duplicateFlagTOML = Data("""
+        [mcp_servers.cra]
+        command = "\(cra.command)"
+        args = ["--mcp", "--repl-only", "--repl-only", "\(socket)"]
+        """.utf8)
+        #expect(MCPAgentSetup.state(of: cra, in: duplicateFlagTOML, format: .codexTOML) == .outdated)
+
+        let replEntry = MCPServerEntry(name: "cra", command: cra.command, args: ["--mcp", "--repl-only", socket])
+        let plainFile = try MCPAgentSetup.adding(cra, to: nil, format: cursor)
+        #expect(MCPAgentSetup.state(of: replEntry, in: plainFile, format: cursor) == .outdated)
+        let upgraded = try MCPAgentSetup.adding(replEntry, to: plainFile, format: cursor)
+        let upgradedServer = try #require((try json(upgraded)["mcpServers"] as? [String: Any])?["cra"] as? [String: Any])
+        #expect(upgradedServer["args"] as? [String] == ["--mcp", "--repl-only", socket])
+    }
 }

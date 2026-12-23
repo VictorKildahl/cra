@@ -443,8 +443,13 @@ final class MCPInput {
     /// Typing stops when focus leaves the element it started in (a page moved it, or a dialog).
     private var focusAtStart: String?
     private func inspectFocusStays() async throws {
-        let world = try await context()
-        let response = try await call("Runtime.evaluate", ["expression": Self.focusProbe, "returnByValue": true, "contextId": world])
+        let response: [String: Any]
+        if object != nil {
+            response = try await function("function(){return this.focusToken()}")
+        } else {
+            let world = try await context()
+            response = try await call("Runtime.evaluate", ["expression": Self.focusProbe, "returnByValue": true, "contextId": world])
+        }
         let now = (response["result"] as? [String: Any])?["value"] as? String ?? ""
         if let focusAtStart, focusAtStart != now { throw Failure(message: "Focus moved while typing; stopped so nothing lands in another field.") }
         focusAtStart = now
@@ -555,8 +560,8 @@ final class MCPInput {
         let script = """
         (function(target) {
           const selector = \(literal)[0];
-          let active = document.activeElement;
-          while (active && active.shadowRoot && active.shadowRoot.activeElement) active = active.shadowRoot.activeElement;
+          \(MCPTargetVisibility.shadowTreeScript)
+          const active = deepActive();
           const matches = target ? [target] : selector ? document.querySelectorAll(selector) : [active || document.body];
           if (matches.length !== 1) {
             // Return a primitive by value. Only a successful lookup needs a remote object.
@@ -576,16 +581,19 @@ final class MCPInput {
           const types = ['mousemove','mousedown','mouseup','click','dblclick','auxclick','contextmenu','keydown','keyup','beforeinput','input','wheel','change','dragstart','dragover','drop','pointerdown','pointermove','pointerup'];
           // An event that isn't composed (change) stops at the shadow root it started in, so the
           // target's root is watched too; an event both see counts once.
-          const seen = new WeakSet(), roots = new Set();
+          const seen = new WeakSet(), roots = new Set(), knownRoots = new Map();
           const observe = event => {
             if (!event.isTrusted || seen.has(event)) return;
-            seen.add(event);
             const path = event.composedPath();
             const target = path.includes(state.node) || (state.proxy && path.includes(state.proxy));
             if (event.type === 'keyup' && state.downKeys.has(event.key)) {
+              seen.add(event);
               state.counts.keyup = (state.counts.keyup || 0) + 1; state.downKeys.delete(event.key); return;
             }
             if (!target) return;
+            // Mark seen only once matched: window capture runs before a closed shadow root's listener
+            // and redacts composedPath(), so marking earlier would drop the root's own callback.
+            seen.add(event);
             if (event.type === 'keydown') state.downKeys.add(event.key);
             state.counts[event.type] = (state.counts[event.type] || 0) + 1;
             if (event.type === 'change' && state.node instanceof HTMLInputElement && state.node.type === 'file') {
@@ -594,12 +602,21 @@ final class MCPInput {
           };
           for (const type of types) window.addEventListener(type, observe, true);
           state.watch = el => {
+            for (const [host, sr] of shadowRoots(el)) knownRoots.set(host, sr);
             const root = el.getRootNode();
             if (!(root instanceof ShadowRoot) || roots.has(root)) return;
             roots.add(root);
             for (const type of types) root.addEventListener(type, observe, true);
           };
           state.watch(node);
+          state.focusToken = () => {
+            const map = new Map(knownRoots);
+            for (const [host, sr] of shadowRoots(state.node)) map.set(host, sr);
+            const a = deepActive(map);
+            if (!a) return '';
+            if (!a.__craFocusToken) Object.defineProperty(a, '__craFocusToken', {value: Math.random().toString(36).slice(2)});
+            return a.__craFocusToken;
+          };
           state.stop = () => { for (const type of types) { window.removeEventListener(type, observe, true); for (const root of roots) root.removeEventListener(type, observe, true); } };
           // A page that swaps a field for a new one on focus (Wikipedia's search box): follow focus
           // only to an editable field of the same kind that shares an id, name, placeholder,
@@ -607,8 +624,7 @@ final class MCPInput {
           state.retarget = () => {
             const old = state.node;
             if (old.isConnected) return false;
-            let a = document.activeElement;
-            while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+            const a = deepActive(knownRoots);
             const editable = a && (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement || a.isContentEditable);
             const same = editable && a.tagName === old.tagName && (a.type || '') === (old.type || '')
               && ['id', 'name', 'placeholder', 'aria-label', 'title'].some(k => old.getAttribute(k) && old.getAttribute(k) === a.getAttribute(k));
@@ -757,17 +773,8 @@ final class MCPInput {
           };
           \(MCPTargetVisibility.script)
           \(MCPTargetVisibility.labelProxyScript)
-          const hitPoint = (n, allowLabels = false) => {
-            const rects = Array.from(n.getClientRects()).map(r => ({left:Math.max(0,r.left),top:Math.max(0,r.top),right:Math.min(innerWidth,r.right),bottom:Math.min(innerHeight,r.bottom)}));
-            const r = rects.filter(r => r.right > r.left && r.bottom > r.top).sort((a,b) => (b.right-b.left)*(b.bottom-b.top)-(a.right-a.left)*(a.bottom-a.top))[0];
-            if (!r) return null;
-            const x = (r.left+r.right)/2, y = (r.top+r.bottom)/2;
-            let top = document.elementFromPoint(x,y);
-            while (top && top.shadowRoot) { const inner = top.shadowRoot.elementFromPoint(x,y); if (!inner || inner === top) break; top = inner; }
-            const labels = allowLabels && n.labels ? Array.from(n.labels) : [];
-            for (let p = top; p; p = p.parentNode || p.host) if (p === n || labels.includes(p)) return {x, y, covered: false};
-            return {x, y, covered: true};
-          };
+          \(MCPTargetVisibility.shadowTreeScript)
+          \(MCPTargetVisibility.hitPointScript)
     """
 
     private func inspect(editing: Bool = false, focused: Bool = false, hit: Bool = false) async throws -> [String: Any] {
@@ -775,10 +782,9 @@ final class MCPInput {
         function(editing, focused, hit) {
           const refuse = (reason, message) => ({reason, message: 'Error: ' + message});
           const n = this.node;
-          let active = document.activeElement;
-          while (active && active.shadowRoot && active.shadowRoot.activeElement) active = active.shadowRoot.activeElement;
           if (!n.isConnected || n.ownerDocument !== document) return refuse('detached', 'Target was detached or replaced. Resolve it again.');
           \(Self.pointerChecks)
+          const active = deepActive(shadowRoots(n));
           if (disabled(n)) return refuse('disabled', 'Target is disabled or inert.');
           let boxNode = n;
           let point = visible(n) ? hitPoint(n, !editing) : null;
@@ -808,8 +814,9 @@ final class MCPInput {
           const inViewport = (br.width > 0 || br.height > 0) && inX && inY;
           let start = n.selectionStart, end = n.selectionEnd;
           if (plain) {
-            const selection = getSelection();
-            if (selection.rangeCount && n.contains(selection.anchorNode) && n.contains(selection.focusNode)) {
+            const root = n.getRootNode();
+            const selection = root instanceof ShadowRoot && typeof root.getSelection === 'function' ? root.getSelection() : getSelection();
+            if (selection && selection.rangeCount && n.contains(selection.anchorNode) && n.contains(selection.focusNode)) {
               const a = document.createRange(), b = document.createRange();
               a.selectNodeContents(n); a.setEnd(selection.anchorNode, selection.anchorOffset);
               b.selectNodeContents(n); b.setEnd(selection.focusNode, selection.focusOffset);

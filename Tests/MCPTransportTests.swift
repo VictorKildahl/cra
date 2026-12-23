@@ -4,13 +4,28 @@ import Darwin
 @main
 enum MCPTransportTests {
     static func main() throws {
-        if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--mcp" {
-            MCPConnection.bridge(path: CommandLine.arguments[2])
+        switch MCPCommandLine.bridgeLaunch(arguments: CommandLine.arguments) {
+        case .connect(let path, let replOnly):
+            MCPConnection.bridge(path: path, replOnly: replOnly)
+        case .usage(let message):
+            _ = MCPConnection.write(Data((message + "\n").utf8), to: STDERR_FILENO)
+            exit(MCPCommandLine.Exit.usage.rawValue)
+        case .notBridge:
+            break
         }
         // A bridge that answers the handshake itself and reaches the socket on the first tool call (MCPOnDemand, #1570),
         // as one that would open Cra does (mcp_bridge_test.py); this test binary is in no app, so it can't open one.
-        if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--mcp-on-demand" {
-            MCPConnection.bridge(path: CommandLine.arguments[2], start: { _ in nil }, connect: MCPConnection.connectSocket)
+        if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "--mcp-on-demand" {
+            let synthetic = [CommandLine.arguments[0], "--mcp"] + CommandLine.arguments.dropFirst(2)
+            switch MCPCommandLine.bridgeLaunch(arguments: synthetic) {
+            case .connect(let path, let replOnly):
+                MCPConnection.bridge(path: path, replOnly: replOnly, start: { _ in nil }, connect: MCPConnection.connectSocket)
+            case .usage(let message):
+                _ = MCPConnection.write(Data((message + "\n").utf8), to: STDERR_FILENO)
+                exit(MCPCommandLine.Exit.usage.rawValue)
+            case .notBridge:
+                break
+            }
         }
         // `Cra --cli`, on a socket of the test's own (mcp_cli_test.py). The installed `cra` script puts --cli first.
         let words = CommandLine.arguments.dropFirst().drop { $0 == "--cli" }

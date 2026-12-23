@@ -81,7 +81,13 @@ files as JSON rows in a JavaScript string, `window['_DRIVE_ivd']`; the plugin re
 file's own `docs.google.com` address). A redirect to Google's sign-in, or a sign-in page, asks to sign in; a
 Drive page without the list is "unexpected", as when Google changes the page.
 
-Notion pages aren't listed yet. Notion's web API answers POST requests only, and `cra.session.fetch` is GET-only.
+**Notion**, in the same menu, adds the Notion pages you opened lately to the same list. It is off until you switch it on,
+and Cra asks Notion nothing before that. It uses the Profile's session too, with the two calls Notion's own app makes:
+`getSpaces` for your workspaces, then `getRecentPageVisits` with each one's `spaceId` (at most 10), which answers `pages`
+of `{id, name, visitedAt}`. Measured 23 Dec 2026 on an account with one workspace: Notion answers them to a POST of JSON
+only (404 to a GET) and with 401 when signed out. A row opens `https://app.notion.com/p/<id>`; Notion then puts the title
+in the address, so the row's tab is matched by the id. Signed out of one service, the other's rows stay, with a row to
+sign in. Any other failure leaves the folder as it was.
 
 ## Saved folders
 
@@ -116,7 +122,8 @@ images rendered as templates in the existing folder and tab colors.
 `sessionOrigins` grants exact HTTP(S) origins: scheme, host and port. Subdomains are separate origins.
 For a configurable instance, declare `sessionSetting` with the key used by `describe().setup`;
 the address entered when creating the folder grants its origin. The setup currently supports one
-server-address field. `legacySource` and `legacyCommand` are reserved for bundled migrations.
+server-address field. `legacySource` and `legacyCommand` are reserved for bundled migrations, `sessionPosts` for
+bundled plugins. A site added to a bundled plugin's `sessionOrigins` is granted to the folders made before it too.
 
 ## JavaScript API
 
@@ -185,10 +192,14 @@ if (response.status === 401) throw new Error("notSignedIn");
 const items = JSON.parse(response.body);
 ```
 
-The result is `{status, url, body}`. Requests are GET-only and run through Chromium with the folder’s
+The result is `{status, url, body}`. Requests are GETs and run through Chromium with the folder’s
 space profile. Plugins cannot select another profile or read cookies. Cookie, authorization, host,
 origin and referer request headers cannot be supplied by plugins. Redirects stop in Chromium and
 are checked before the next request; a redirect outside the grant is treated as requiring sign-in.
+
+A plugin that ships with Cra can also POST JSON, with `{json: "<text>"}` in the options, to the exact addresses its
+manifest lists in `sessionPosts` (Documents: Notion's two calls). A POST can change things on a site you're signed in to,
+so an installed plugin that lists any is refused. A POST never follows a redirect, and its body is at most 64 KiB.
 
 Each invocation has a 30-second deadline and a limit of 200 requests. Invocations run on a dispatch
 queue of their own, never on Swift’s cooperative thread pool. Responses are limited to

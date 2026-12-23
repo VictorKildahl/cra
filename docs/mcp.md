@@ -759,7 +759,34 @@ turning **Let agents run JavaScript in pages** off, or when the client's MCP ses
 - **Sandboxed helper & resource bounds**: `CraPluginHost --mcp-repl` enters macOS `sandbox_init("(version 1)(deny default)")`, removes `WebAssembly`, and watches its parent PID via `kqueue`. The Seatbelt sandbox isolates the helper process itself; permitted subcalls still execute inside Cra with your signed-in session (up to 200 combined tool and `cra.sleep` calls per invocation). Each run is bounded to `args` <= 64 KiB (plain JSON object, depth <= 32), `timeoutMs` 1,000–120,000 ms (default 30,000 ms), 4 concurrent subcalls per run (16 global), 1 active run per session, 4 global helpers, and a 128 MiB sampled memory footprint. A single tool result over 1 MiB, or several waiting at once beyond 2 MiB, fails that call with `result_too_large` (the call itself ran); a script that receives more than 8 MiB in all ends with `ipc_limit_exceeded`, so save large screenshots with `saveToFile: true`.
 - **In-memory `state` & CLI session sharing**: `state` is a mutable plain-JSON object (<= 256 KiB, depth <= 32) persisted in memory per MCP session (never written to disk; up to 32 live sessions). Pass `reset=true` to clear `state` before running; failed, timed-out, cancelled, or permission-revoked runs do not commit updated `state`. `cra` CLI invocations share `state` across commands in the same named kept session (`--session NAME`, `--keep S`) until the session closes, expires, or is stopped.
 - **Safety notices**: every executed script reply (including errors and oversized-output fallbacks; pre-execution admission rejections return standard MCP errors) includes `structuredContent.repl` with a bounded safety summary (`sideEffects`: `none`, `dispatched`, or `unknown`; `unknownOutcomes`, `blockers`, `headerWarnings`, and `headerOverridesAborted`) and appends a plain-text safety notice whenever warnings or uncertain outcomes occurred. Parameter-level mutations (`page_network`/`page_console` with `clear: true`, `page_screenshot` with `saveToFile: true`) are tracked as mutating side effects. If the user clicks **Abort** on the `browser_headers` banner mid-script, subsequent `browser_headers` `set` calls inside that invocation are refused.
-- **Opt-in compact discovery (`cra.replOnly`)**: clients may pass `capabilities.experimental["cra.replOnly"] = {}` in `initialize` (matching `cra.payload` and `cra.disabledTools`). While `browser_repl` is enabled at initialization, Cra echoes `cra.replOnly: {}` and `tools/list` returns only `browser_repl`; when `browser_repl` is disabled (initially or toggled off later), `tools/list` returns the normal enabled tool list (never empty). Compact discovery affects `tools/list` only — direct `tools/call` for other enabled tools (including `tab_handoff` and `page_upload`, which are excluded from inside `browser_repl`) still works.
+- **Opt-in compact discovery (`cra.replOnly` and `--repl-only`)**: clients may pass `capabilities.experimental["cra.replOnly"] = {}` in `initialize` (matching `cra.payload` and `cra.disabledTools`), or launch the stdio bridge with `--repl-only` (`Cra --mcp --repl-only <socket>` or `Cra --mcp <socket> --repl-only`), which injects `cra.replOnly: {}` into the client's `initialize` request for MCP hosts that do not expose custom experimental capabilities. While **Settings ▸ AI ▸ Agents ▸ Let agents automate multiple browser actions** (`allowsRepl`) is on at initialization, Cra echoes `cra.replOnly: {}`, returns REPL-focused `initialize.instructions`, and `tools/list` returns only `browser_repl`. When `allowsRepl` is off (the default) — or toggled off later — Cra safely falls back to the normal enabled `tools/list` and default instructions (and on-demand cold start strips `cra.replOnly` before replaying `initialize` to Cra so the mode never switches silently mid-session). Settings ▸ AI ▸ Agents recognizes `--repl-only` entries as **Added** and preserves the flag when updating Cra's path or socket. Compact discovery affects `tools/list` and `initialize.instructions` only — direct `tools/call` for other enabled tools (including `tab_handoff` and `page_upload`, which are excluded from inside `browser_repl`) still works:
+
+  **Claude Code**:
+
+  ```sh
+  claude mcp add cra -- "/Applications/Cra.app/Contents/MacOS/Cra" --mcp --repl-only "$HOME/Library/Application Support/Cra/mcp.sock"
+  ```
+
+  **Codex** (`~/.codex/config.toml`):
+
+  ```toml
+  [mcp_servers.cra]
+  command = "/Applications/Cra.app/Contents/MacOS/Cra"
+  args = ["--mcp", "--repl-only", "/Users/<you>/Library/Application Support/Cra/mcp.sock"]
+  ```
+
+  **Cursor** (`~/.cursor/mcp.json`):
+
+  ```json
+  {
+    "mcpServers": {
+      "cra": {
+        "command": "/Applications/Cra.app/Contents/MacOS/Cra",
+        "args": ["--mcp", "--repl-only", "/Users/<you>/Library/Application Support/Cra/mcp.sock"]
+      }
+    }
+  }
+  ```
 - **Timeout & retry boundaries**: `browser_repl` has a per-request timeout of `timeoutMs` + 10 s (11–130 s, default 40 s for a 30,000 ms script). `notifications/cancelled`, disconnect, **Take Over**, or narrowing permissions terminates the helper and cancels in-flight subcalls. So does turning off **Approve local agents without asking**. Once the client has closed its side of the connection, as when its program crashed, input tools and `page_wait` in a running script are refused, as they are outside one. Because earlier subcalls may have mutated pages before a timeout or failure, inspect `structuredContent.repl` and page state before retrying.
 
 ```sh

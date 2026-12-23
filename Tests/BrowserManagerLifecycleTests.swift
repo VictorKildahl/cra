@@ -605,6 +605,7 @@ enum BrowserManagerLifecycleTests {
         syncedDocumentKeepsLivePagesCase()
         extensionPageRetryCase()
         heldPageRetryCase()
+        heldPageFocusCase()
         await sleepCase("malformed or missing replies cannot authorize sleeping", reply: nil) { _, _ in }
         await pageProbeCase()
         await pageEngineCase()
@@ -6549,6 +6550,35 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    /// A tab focused while the engine held its first page for the ad filter is focused again as that page commits, once;
+    /// not when something else has the keys by then, nor for a page that was already loading (#574).
+    @MainActor
+    private static func heldPageFocusCase() {
+        func focuses(loading: Bool, keysElsewhere: Bool) -> [Int] {
+            let store = SidebarStore()
+            let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: ManualScheduler())
+            let observer = Observer()
+            observer.keysElsewhere = keysElsewhere
+            manager.delegate = observer
+            defer { manager.closeAll() }
+            let id = store.createTab(url: "https://held.example.test/").id
+            let page = manager.ensureRuntime(for: id)!.browser
+            page.isLoading = loading
+            page.hasCommittedLoad = false
+            manager.show(id, focus: true)
+            var seen = [page.focusRequests]
+            for _ in 1...2 {
+                page.hasCommittedLoad = true
+                manager.browser(page, didChangeCommittedLoad: true)
+                seen.append(page.focusRequests)
+            }
+            return seen
+        }
+        expect(focuses(loading: false, keysElsewhere: false) == [1, 2, 2], "a page focused while held is focused again as it comes, once (#574)")
+        expect(focuses(loading: false, keysElsewhere: true) == [1, 1, 1], "a command bar opened meanwhile keeps the keys")
+        expect(focuses(loading: true, keysElsewhere: false) == [1, 1, 1], "a page already loading keeps its focus itself")
+    }
+
     /// The engine held a new profile's first page for the ad filter and gave up after 20 s, so the page was never asked
     /// for: Cra asks again and the row keeps its title. A site that a filter blocks keeps its error.
     @MainActor
@@ -7288,6 +7318,8 @@ private final class Observer: BrowserManagerDelegate {
     func browserManagerHandleKey(_ event: NSEvent) -> Bool { handledKeys.append(event); return false }
     func browserManagerHandleUnhandledKey(_ event: NSEvent) -> Bool { handledKeys.append(event); return false }
     func browserManagerFocusedBrowser(_ tabID: UUID) {}
+    var keysElsewhere = false
+    func browserManagerKeysAreElsewhere(than tabID: UUID) -> Bool { keysElsewhere }
     func browserManagerPageClosedTab(_ tabID: UUID) { closedTabs.append(tabID) }
     var translationToasts: [String] = []
     func browserManagerTranslationToast(_ tabID: UUID, text: String) { translationToasts.append(text) }

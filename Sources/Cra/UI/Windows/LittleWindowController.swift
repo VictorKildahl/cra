@@ -734,6 +734,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             window.makeKey()
             if let render = EmbeddedPages.renderView(in: b.containerView) { window.makeFirstResponder(render) }
         }
+        if !(b is WebKitBrowser) { heldFocus.focused(loading: b.isLoading, committed: b.hasCommittedLoad) }
         b.setFocused(true)
         browsersBehind.putBack(clickedIfKey: true)
         // Focusing the page moves Chrome's hidden window over to this one (FollowWindow in the
@@ -853,6 +854,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// What Cra puts on the page, as on a tab's (Arc styles and blocks Little Arc's page as a tab's); it goes with
     /// the page into a tab.
     let pageStyle = PageStyle()
+    /// Focus the page was given while the engine held its first load for the ad filter (HeldPageFocus).
+    var heldFocus = HeldPageFocus()
+
 
     /// What the page's settings say, for its PageStyle: a Peek's page takes the theme of the space its tab is in
     /// (the window's if the tab is gone), a Little Window's the space "Open in" names.

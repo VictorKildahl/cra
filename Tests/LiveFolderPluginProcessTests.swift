@@ -26,6 +26,7 @@ struct LiveFolderPluginProcessTests {
             do { _ = try invoke(script); fatalError("Invalid plugin succeeded") }
             catch is LiveFolderPluginError {}
         }
+        try posts(executable: executable)
         let start = Date()
         do { _ = try invoke("while(true) {}", timeout: 0.2); fatalError("Infinite loop succeeded") }
         catch is LiveFolderPluginError {}
@@ -96,6 +97,32 @@ struct LiveFolderPluginProcessTests {
         try LiveFolderProviderTests.run(executable: executable)
         try sandboxed(executable: executable)
         print("Plugin transport, permissions, timeout, bundled provider checks passed")
+    }
+
+    /// A POST goes only to an address the manifest named, as JSON and nothing else (#1918).
+    // promise: #1918
+    private static func posts(executable: URL) throws {
+        let origin = try LiveFolderSessionOrigin("https://example.test")
+        func post(_ url: String, _ options: String) throws -> String? {
+            var sent: String?
+            _ = try LiveFolderPluginProcess.invoke(executable: executable, script: "return {run() { return cra.session.fetch('\(url)', \(options)); }};",
+                method: "run", input: Data("{}".utf8), origins: [origin], posts: ["https://example.test/api/list"]) { request in
+                    sent = request.json
+                    return LiveFolderPluginResponse(status: 200, url: request.url, body: "ok")
+                }
+            return sent
+        }
+        let sent = try post("https://example.test/api/list", "{json: '{\"a\":1}'}")
+        precondition(sent == #"{"a":1}"#)
+        let get = try post("https://example.test/other", "{}")
+        precondition(get == nil)
+        for (url, options) in [("https://example.test/api/delete", "{json: '{}'}"), ("https://example.test/api/list?all=1", "{json: '{}'}"),
+                               ("https://example.test/api/list", "{json: 'a=1'}"),
+                               ("https://example.test/api/list", "{json: '{}', headers: {'Content-Type': 'text/plain'}}"),
+                               ("https://example.test/api/list", "{json: JSON.stringify(['x'.repeat(70000)])}")] {
+            do { _ = try post(url, options); fatalError("A POST without permission went out: \(url) \(options.prefix(40))") }
+            catch is LiveFolderPluginError {}
+        }
     }
 
     private static func jira(executable: URL) throws {

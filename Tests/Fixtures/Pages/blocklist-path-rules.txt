@@ -1,0 +1,5 @@
+! Title: Path rules fixture (#2490)
+! Facebook-style: rules that start with the page's path.
+social.example##:matches-path(/path-rules) div[role="main"] a:has-text(Sponsored):upward(.card)
+social.example##:matches-path(/marketplace) div[role="main"] .story
+social.example##.card:has(:matches-path(/path-rules) span:has-text(/^Ad$/))
