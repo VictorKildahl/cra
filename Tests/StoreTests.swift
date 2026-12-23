@@ -12396,7 +12396,8 @@ enum StoreTests {
     }
 
     /// A tab browsed on and then a tab switch wrote and uploaded the whole bundle 3 s later, about once a minute in use.
-    /// Pages settle first; anything the user did still goes up after 3 s (#598), the pages with it.
+    /// Pages settle first; anything the user did still goes up after 3 s (#598), the pages with it. The check after 3 s
+    /// compares values: the sidebar is encoded only for a write.
     @MainActor
     private static func syncLetsBrowsingSettle() {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-settle-\(UUID().uuidString)", isDirectory: true)
@@ -12409,15 +12410,23 @@ enum StoreTests {
         let sync = SettingsSyncService(store: a, clock: clock, device: "Studio", deviceID: "studio")
         expect(sync.enable(folder: folder) == .synced, "sync is on, with this Mac's bundle written")
         sync.appBecame(active: false)  // the 30-second look out of the way
-        let writes = sync.bundleWrites
+        let writes = sync.bundleWrites, encodes = sync.localEncodes
+
+        clock.advance(by: 5)
+        a.selectTab(first)
+        a.selectTab(second)
+        clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        expect(sync.localEncodes == encodes, "a tab switch encodes nothing (\(sync.localEncodes - encodes))")
 
         a.updateTab(second, url: "https://example.com/two/next", title: "Next")
         a.selectTab(first)
         clock.advance(by: SettingsSync.writeSoonDelay + 1)
         expect(sync.bundleWrites == writes, "a page browsed on doesn't write the bundle at the next tab switch")
+        expect(sync.localEncodes == encodes, "nor encodes it (\(sync.localEncodes - encodes))")
         a.updateTab(second, url: "https://example.com/two/last", title: "Last")
         clock.advance(by: SettingsSync.pagesSettleDelay)
         expect(sync.bundleWrites == writes + 1, "it goes up once the pages have settled, in one write (\(sync.bundleWrites - writes))")
+        expect(sync.localEncodes == encodes + 1, "encoded once, for the write (\(sync.localEncodes - encodes))")
         let sidebar = folder.appendingPathComponent(SettingsSync.folderName).appendingPathComponent(SettingsSync.sidebarName)
         expect(String(decoding: (try? Data(contentsOf: sidebar)) ?? Data(), as: UTF8.self).contains("two\\/last"), "with the last page in it")
 
