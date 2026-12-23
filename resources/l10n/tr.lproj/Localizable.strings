@@ -3062,3 +3062,8 @@
 "Tiny Speaker.\nUnreal Battery." = "Minik Hoparlör.\nİnanılmaz Pil.";
 "AD" = "REKLAM";
 "Snack o'clock!\nTry the new crunch." = "Atıştırma vakti!\nYeni çıtırı deneyin.";
+
+/* Sabitlenmiş sekmeleri günlük sekme olarak açma */
+"Open All in New Tabs" = "Tümünü Yeni Sekmelerde Aç";
+"Open pinned tabs in Today" = "Sabitlenmiş sekmeleri günlük sekme olarak aç";
+"Clicking a pinned tab opens its saved page in a new Today tab. The pin stays unchanged." = "Sabitlenmiş bir sekmeye tıklayınca kayıtlı sayfası yeni bir günlük sekmede açılır. Sabitlenmiş sekme değişmez.";

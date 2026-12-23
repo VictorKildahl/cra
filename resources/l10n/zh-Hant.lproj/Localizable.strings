@@ -3112,3 +3112,6 @@
 "Show launch animation" = "顯示啟動動畫";
 "When" = "觸發時機";
 "The top of the sidebar and the toolbar still move the window." = "仍可從側邊欄頂端與工具列拖移視窗。";
+"Open All in New Tabs" = "全部在新分頁中開啟";
+"Open pinned tabs in Today" = "在「今天」中開啟釘選分頁";
+"Clicking a pinned tab opens its saved page in a new Today tab. The pin stays unchanged." = "點按釘選分頁時，會在新的「今天」分頁中開啟其儲存的網頁。釘選分頁維持不變。";
