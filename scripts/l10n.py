@@ -259,10 +259,14 @@ def keys():
     return found
 
 
-# MARK: iPhone text that skips L10n
+# MARK: Text that skips L10n
 
-# Every literal in these that reads like words goes through L10n, or is listed with its reason in ENGLISH_LIST.
-PLAIN_SOURCES = ["Packages/CraCore/Sources/CraCore/Mobile", "iOS/Cra", "iOS/CraShare", "iOS/CraWidgets"]
+# Every literal in these folders and files that reads like words goes through L10n, or is listed with its reason in
+# ENGLISH_LIST: the whole iPhone app, and the parts of the Mac app done so far (#2486).
+PLAIN_SOURCES = ["Packages/CraCore/Sources/CraCore/Mobile", "iOS/Cra", "iOS/CraShare", "iOS/CraWidgets",
+                 "Packages/CraCore/Sources/CraCore/Perf/PerfInsights.swift",
+                 "Packages/CraCore/Sources/CraCore/Perf/PerfPageText.swift",
+                 "Sources/Cra/Perf/PerformancePane.swift"]
 ENGLISH_LIST = os.path.join(ROOT, "Tests", "l10n-english.tsv")
 # What stands right before a literal nobody reads: names of pictures and files, launch options, logs, what a model is told.
 UNREAD = re.compile(
@@ -373,25 +377,31 @@ def english_list():
     return out, errors
 
 
+def plain_files():
+    """The Swift files PLAIN_SOURCES names, in its order. A file that is gone fails when it's read."""
+    for source in PLAIN_SOURCES:
+        base = os.path.join(ROOT, source)
+        if source.endswith(".swift"):
+            yield base
+            continue
+        for dp, dns, fns in os.walk(base):
+            dns.sort()
+            yield from (os.path.join(dp, fn) for fn in sorted(fns) if fn.endswith(".swift"))
+
+
 def plain():
-    """The errors for iPhone text that skips L10n, and for lines of the list nothing needs any more."""
+    """The errors for text in PLAIN_SOURCES that skips L10n, and for lines of the list nothing needs any more."""
     allowed, errors = english_list()
     used = set()
-    for folder in PLAIN_SOURCES:
-        for dp, dns, fns in os.walk(os.path.join(ROOT, folder)):
-            dns.sort()
-            for fn in sorted(fns):
-                if not fn.endswith(".swift"):
-                    continue
-                path = os.path.join(dp, fn)
-                rel = os.path.relpath(path, ROOT)
-                for line, text in plain_in(read_text(path)):
-                    shown = escape_strings(text)
-                    if (rel, shown) in allowed:
-                        used.add((rel, shown))
-                    else:
-                        errors.append(f"{rel}:{line}: \"{shown}\" skips L10n: write L10n.tr(…), or list it in "
-                                      "Tests/l10n-english.tsv with why nobody reads it")
+    for path in plain_files():
+        rel = os.path.relpath(path, ROOT)
+        for line, text in plain_in(read_text(path)):
+            shown = escape_strings(text)
+            if (rel, shown) in allowed:
+                used.add((rel, shown))
+            else:
+                errors.append(f"{rel}:{line}: \"{shown}\" skips L10n: write L10n.tr(…), or list it in "
+                              "Tests/l10n-english.tsv with why nobody reads it")
     for rel, shown in allowed:
         if (rel, shown) not in used:
             errors.append(f"Tests/l10n-english.tsv: {rel} no longer has \"{shown}\"")
@@ -742,7 +752,7 @@ def main(argv):
         check()
     elif cmd == "plain":
         problems = plain()
-        print("\n".join(problems) or "l10n: every iPhone text goes through L10n")
+        print("\n".join(problems) or "l10n: every checked text goes through L10n")
         sys.exit(1 if problems else 0)
     elif cmd == "status":
         status(argv[2] if len(argv) > 2 else None)

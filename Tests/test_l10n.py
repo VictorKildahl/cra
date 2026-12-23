@@ -97,7 +97,8 @@ class NotText(unittest.TestCase):
 
 
 class PlainText(unittest.TestCase):
-    """iPhone text that skips L10n fails the check, so a new screen can't ship words no translator sees."""
+    """Text that skips L10n on the iPhone, or in the Mac files checked so far (#2486), fails the check, so a new
+    screen can't ship words no translator sees."""
 
     def plain(self, swift):
         return [text for _, text in l10n.plain_in(swift)]
@@ -123,7 +124,7 @@ class PlainText(unittest.TestCase):
                       '// a comment with "Some Words"', 'let id = "menu-row-displayOptions"', 'URL(string: "https://example.com/Some")'):
             self.assertEqual(self.plain(swift), [], swift)
 
-    def test_every_iphone_text_goes_through_l10n_or_is_listed(self):
+    def test_every_checked_text_goes_through_l10n_or_is_listed(self):
         self.assertEqual(l10n.plain(), [])
 
     def test_a_listed_text_that_is_gone_fails(self):

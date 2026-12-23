@@ -12,12 +12,21 @@ struct PerformancePane: View {
     @State private var report: PerfReport?
     @State private var copied = false
 
-    enum Section: String, CaseIterable { case overview = "Overview", events = "Events", export = "Export" }
+    enum Section: CaseIterable {
+        case overview, events, export
+        var title: String {
+            switch self {
+            case .overview: return L10n.tr("Overview")
+            case .events: return L10n.tr("Events")
+            case .export: return L10n.tr("Export")
+            }
+        }
+    }
 
     var body: some View {
         @Bindable var store = store
         SettingsCardPane {
-            Picker("", selection: $section) { ForEach(Section.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+            Picker("", selection: $section) { ForEach(Section.allCases, id: \.self) { Text($0.title).tag($0) } }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, 16)
@@ -43,17 +52,18 @@ struct PerformancePane: View {
 
     @ViewBuilder private func overview(_ recording: Binding<Bool>) -> some View {
         SettingsFeatureCard {
-            SettingsToggleRow("Record performance",
-                              detail: "Cra measures itself on this Mac: freezes, CPU and memory per process, tab timings.",
+            SettingsToggleRow(L10n.key("Record performance"),
+                              detail: L10n.key("Cra measures itself on this Mac: freezes, CPU and memory per process, tab timings."),
                               isOn: recording)
         }
-        SettingsFootnote("Nothing leaves the Mac unless you export it with Help ▸ Export Diagnostics.")
+        SettingsFootnote(L10n.key("Nothing leaves the Mac unless you export it with Help ▸ Export Diagnostics."))
 
         if let r = report {
-            if !r.insights.isEmpty {
-                SettingsHeader("Findings").padding(.top, 20)
+            let insights = PerfInsights.shown(r)
+            if !insights.isEmpty {
+                SettingsHeader(L10n.key("Findings")).padding(.top, 20)
                 SettingsCard {
-                    ForEach(Array(r.insights.enumerated()), id: \.element.id) { i, insight in
+                    ForEach(Array(insights.enumerated()), id: \.element.id) { i, insight in
                         if i > 0 { SettingsCardDivider() }
                         SettingsCardRow {
                             HStack(alignment: .top, spacing: 8) {
@@ -70,33 +80,33 @@ struct PerformancePane: View {
                 }
             }
             let m = r.mainThread
-            card("Main thread", [
-                ("Stalls of ¼ s or more", "\(m.freezes)"),
-                ("Freezes of 1 s or more", "\(m.longFreezes)"),
-                ("Longest freeze", m.longestFreezeMs > 0 ? PerfInsights.duration(m.longestFreezeMs) : "–"),
-                ("In menus, drags, alerts, start-up", "\(m.outsideFreezes)"),
-                ("Longest pass", m.longestPassMs > 0 ? PerfInsights.duration(m.longestPassMs) + (m.longestPassMode.map { " (\($0))" } ?? "") : "–"),
-                ("Typical pass (99 %)", PerfInsights.duration(m.passes.percentile(0.99))),
+            card(L10n.key("Main thread"), [
+                (L10n.tr("Stalls of ¼ s or more"), "\(m.freezes)"),
+                (L10n.tr("Freezes of 1 s or more"), "\(m.longFreezes)"),
+                (L10n.tr("Longest freeze"), m.longestFreezeMs > 0 ? PerfInsights.duration(m.longestFreezeMs) : "–"),
+                (L10n.tr("In menus, drags, alerts, start-up"), "\(m.outsideFreezes)"),
+                (L10n.tr("Longest pass"), m.longestPassMs > 0 ? PerfPageText.pass(m.longestPassMs, mode: m.longestPassMode) : "–"),
+                (L10n.tr("Typical pass (99 %)"), PerfInsights.duration(m.passes.percentile(0.99))),
             ])
-            card("Processes", r.processes.filter { $0.count > 0 }.map { g in
-                (g.kind.label + (g.count > 1 ? " ×\(g.count)" : ""),
-                 g.available ? "\(String(format: "%.1f", g.cpuPct)) % CPU · \(PerfInsights.bytes(g.footprintBytes))" : "not available")
+            card(L10n.key("Processes"), r.processes.filter { $0.count > 0 }.map { g in
+                (PerfPageText.name(g.kind) + (g.count > 1 ? " ×\(g.count)" : ""),
+                 g.available ? L10n.tr("\(String(format: "%.1f", g.cpuPct)) % CPU · \(PerfInsights.bytes(g.footprintBytes))") : L10n.tr("not available"))
             })
             if let s = r.system {
-                card("Mac", [
-                    ("CPU, all cores", s.cpuPct.map { "\(Int($0.rounded())) %" } ?? "–"),
-                    ("Memory pressure", s.memoryPressure.rawValue.capitalized),
-                    ("Temperature", s.thermalState.capitalized),
-                    ("Low Power Mode", s.lowPowerMode ? "On" : "Off"),
-                    ("Free disk", s.freeDiskBytes.map(PerfInsights.bytes) ?? "–"),
+                card(L10n.key("Mac"), [
+                    (L10n.tr("CPU, all cores"), s.cpuPct.map { "\(Int($0.rounded())) %" } ?? "–"),
+                    (L10n.tr("Memory pressure"), PerfPageText.name(s.memoryPressure)),
+                    (L10n.tr("Temperature"), PerfPageText.temperature(s.thermalState)),
+                    (L10n.tr("Low Power Mode"), s.lowPowerMode ? L10n.tr("On") : L10n.tr("Off")),
+                    (L10n.tr("Free disk"), s.freeDiskBytes.map(PerfInsights.bytes) ?? "–"),
                 ])
             }
-            card("Tabs", tabRows(r))
+            card(L10n.key("Tabs"), tabRows(r))
             Text(L10n.tr("Session \(r.session.id), launch \(r.session.launch), up \(Int(r.session.uptimeSeconds / 60)) min · recording costs \(String(format: "%.3f", r.selfCost.cpuPct)) % of a core"))
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .padding(.leading, 8).padding(.top, 12)
         } else if !recording.wrappedValue {
-            SettingsFootnote("Recording is off: no samples, no timers, nothing written. Files already recorded stay until you clear them.")
+            SettingsFootnote(L10n.key("Recording is off: no samples, no timers, nothing written. Files already recorded stay until you clear them."))
                 .padding(.top, 12)
         } else {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.top, 24)
@@ -105,14 +115,15 @@ struct PerformancePane: View {
 
     private func tabRows(_ r: PerfReport) -> [(String, String)] {
         var rows: [(String, String)] = []
-        if let t = r.tabs.latest { rows.append(("Tabs", "\(t.tabs) · \(t.live) loaded · \(t.slept) asleep")) }
-        for (title, metric) in [("Tab switch", PerfMetric.tabSwitch), ("New page", .pageCreate), ("Page load", .pageLoad), ("Waking a slept tab", .tabWake)] {
+        if let t = r.tabs.latest { rows.append((L10n.tr("Tabs"), L10n.tr("\(t.tabs) · \(t.live) loaded · \(t.slept) asleep"))) }
+        for (title, metric) in [(L10n.tr("Tab switch"), PerfMetric.tabSwitch), (L10n.tr("New page"), .pageCreate),
+                                (L10n.tr("Page load"), .pageLoad), (L10n.tr("Waking a slept tab"), .tabWake)] {
             guard let h = r.timings[metric.rawValue], h.count > 0 else { continue }
-            rows.append((title, "\(PerfInsights.duration(h.percentile(0.5))) typical · \(PerfInsights.duration(h.percentile(0.95))) slow"))
+            rows.append((title, L10n.tr("\(PerfInsights.duration(h.percentile(0.5))) typical · \(PerfInsights.duration(h.percentile(0.95))) slow")))
         }
-        if r.tabs.longTasks > 0 { rows.append(("Busy page (long tasks)", "\(r.tabs.longTasks) · \(PerfInsights.duration(r.tabs.longTaskMs))")) }
-        if r.tabs.longFrames > 0 { rows.append(("Late frames", "\(r.tabs.longFrames) · longest \(PerfInsights.duration(r.tabs.longestFrameMs))")) }
-        if r.tabs.videoFrames > 0 { rows.append(("Video frames dropped", "\(r.tabs.droppedVideoFrames) of \(r.tabs.videoFrames)")) }
+        if r.tabs.longTasks > 0 { rows.append((L10n.tr("Busy page (long tasks)"), "\(r.tabs.longTasks) · \(PerfInsights.duration(r.tabs.longTaskMs))")) }
+        if r.tabs.longFrames > 0 { rows.append((L10n.tr("Late frames"), L10n.tr("\(r.tabs.longFrames) · longest \(PerfInsights.duration(r.tabs.longestFrameMs))"))) }
+        if r.tabs.videoFrames > 0 { rows.append((L10n.tr("Video frames dropped"), L10n.tr("\(r.tabs.droppedVideoFrames) of \(r.tabs.videoFrames)"))) }
         return rows
     }
 
@@ -137,7 +148,8 @@ struct PerformancePane: View {
     @ViewBuilder private var events: some View {
         let list = report.map(Self.timeline) ?? []
         if list.isEmpty {
-            SettingsFootnote(report == nil ? "Recording is off." : "Nothing has happened this session: no stalls, crashed pages or failed loads.")
+            SettingsFootnote(report == nil ? L10n.key("Recording is off.")
+                : L10n.key("Nothing has happened this session: no stalls, crashed pages or failed loads."))
         } else {
             SettingsCard {
                 ForEach(Array(list.prefix(100).enumerated()), id: \.offset) { i, e in
@@ -165,13 +177,10 @@ struct PerformancePane: View {
         f.dateFormat = "HH:mm:ss"
         func time(_ at: Double) -> String { f.string(from: r.session.startedAt.addingTimeInterval(at)) }
         var rows = r.mainThread.recent.map { s in
-            Row(at: s.at, time: time(s.at),
-                title: "\(s.freeze ? (s.kind == .stall ? "Stall" : "Freeze") : "Busy \(s.mode) loop") \(PerfInsights.duration(s.ms))",
-                detail: ([s.site].compactMap { $0 } + (s.marks.isEmpty ? [] : ["after " + s.marks.joined(separator: " → ")])).joined(separator: " · "))
+            Row(at: s.at, time: time(s.at), title: PerfPageText.title(s), detail: PerfPageText.detail(s))
         }
         rows += r.events.filter { $0.kind != "freeze" && $0.kind != "hang" }.map { e in
-            Row(at: e.at, time: time(e.at), title: e.kind == "renderer" ? "Page process \(e.detail)" : "Load failed (\(e.detail))",
-                detail: e.site ?? "")
+            Row(at: e.at, time: time(e.at), title: PerfPageText.title(e), detail: e.site ?? "")
         }
         return rows.sorted { $0.at > $1.at }
     }
@@ -186,10 +195,10 @@ struct PerformancePane: View {
                 Toggle(L10n.tr("Hide site names"), isOn: hideSites).settingsSwitch().labelsHidden()
             }
         }
-        SettingsFootnote("Sites in the exported files become site-1, site-2… in every file, logs included. Without it they keep their host name (never the full address), as Cra's logs always have.")
+        SettingsFootnote(L10n.key("Sites in the exported files become site-1, site-2… in every file, logs included. Without it they keep their host name (never the full address), as Cra's logs always have."))
         HStack(spacing: 8) {
             Button(L10n.tr("Export Diagnostics…")) { actions.exportDiagnostics() }
-            Button(copied ? "Copied" : "Copy Summary") {
+            Button(copied ? L10n.tr("Copied") : L10n.tr("Copy Summary")) {
                 guard let r = report else { return }
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(PerfSummary.text(r), forType: .string)
@@ -200,7 +209,7 @@ struct PerformancePane: View {
             Button(L10n.tr("Clear…")) { confirmClear() }
         }
         .padding(.top, 16)
-        SettingsFootnote("Copy Summary never names a site. The recording lives in \(AppPaths.file("Perf").path.replacingOccurrences(of: NSHomeDirectory(), with: "~")) and stays under 2 MB.")
+        SettingsFootnote(L10n.tr("Copy Summary never names a site. The recording lives in \(AppPaths.file("Perf").path.replacingOccurrences(of: NSHomeDirectory(), with: "~")) and stays under 2 MB."))
             .padding(.top, 4)
     }
 
@@ -211,17 +220,5 @@ struct PerformancePane: View {
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         PerfRecorder.clear()
         report = nil
-    }
-}
-
-private extension PerfProcessKind {
-    var label: String {
-        switch self {
-        case .browser: return "Cra"
-        case .renderer: return "Pages"
-        case .gpu: return "GPU"
-        case .utility: return "Network, storage, audio"
-        case .other: return "Other"
-        }
     }
 }
