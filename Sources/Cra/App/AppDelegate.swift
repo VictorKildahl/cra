@@ -1006,6 +1006,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             DarkWebsitesSetting.apply(store: store)
             // …and loses Chrome's "Sync history" card, which opens a Google 404 page in Cra (#1344).
             ChromeSyncPromoSetting.apply(store: store)
+            // …and has Arc's site searches in its keywords, once (#2563).
+            SiteSearchSeeding.apply(store: store)
             // …and the sidebar in every profile's Chrome bookmarks.
             self?.bookmarksEngineReady = true
             self?.bookmarksMirror?.engineReady()

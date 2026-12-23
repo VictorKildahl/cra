@@ -30,6 +30,7 @@
 #include "cra/permission_prompt.h"
 #include "cra/profile_prefs.h"
 #include "cra/sidebar_bookmarks.h"
+#include "cra/site_search.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -5909,6 +5910,14 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                          ? nullptr
                          : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
   return cra::DeleteHistoryURL(profile, url);
+}
++ (void)seedSiteSearches:(NSArray<NSDictionary<NSString*, NSString*>*>*)steps
+                profilePath:(NSString*)profilePath
+                 completion:(void (^)(BOOL))completion {
+  Profile* profile = (!g_ready || g_quitting)
+                         ? nullptr
+                         : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
+  cra::SeedSiteSearches(profile, steps ?: @[], completion);
 }
 + (NSInteger)loadStateOfProfile:(NSString*)profilePath {
   if (!g_ready || g_quitting) {

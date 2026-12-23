@@ -326,11 +326,24 @@ public struct SiteSearch: Equatable, Sendable {
 
     public init(_ engine: ChromiumSearchEngine) {
         // Arc keys the colour on the engine's URL, not its keyword (`autoActivatedEngineURLToPrimaryColor`,
-        // Arc 1.173), so YouTube's red stays when its keyword becomes "yt". Match the search URL's
-        // host, including site subdomains such as www.youtube.com and da.wikipedia.org.
+        // Arc 1.173), so YouTube's red stays when its keyword becomes "yt". Match one of Arc's own addresses, as
+        // seeded into the profile (#2563), then the search URL's host, including site subdomains such as
+        // www.youtube.com and da.wikipedia.org: Google Maps searches on www.google.com, which its host would miss.
         let target = URL(string: engine.searchURL(""))?.host(percentEncoded: false)?.lowercased()
-        let arc = target.flatMap { host in Self.all.first { host == $0.host || host.hasSuffix("." + $0.host) } }
+        let arc = Self.arcSite(searching: engine.url, keyword: engine.keyword)
+            ?? target.flatMap { host in Self.all.first { host == $0.host || host.hasSuffix("." + $0.host) } }
         self.init(name: engine.name, host: engine.keyword, url: engine.url, color: arc?.color)
+    }
+
+    /// The address with Chromium's placeholder, as Arc's site is written into a profile's keywords (SiteSearchSeed).
+    var template: String { url.replacingOccurrences(of: "%s", with: "{searchTerms}") }
+
+    /// The one of Arc's sites that searches exactly `url`, `%s` or Chromium's `{searchTerms}`: the one under `keyword` where
+    /// two do (x.com and twitter.com both search x.com).
+    static func arcSite(searching url: String, keyword: String) -> SiteSearch? {
+        let wanted = url.replacingOccurrences(of: "%s", with: "{searchTerms}")
+        let sites = all.filter { $0.template == wanted }
+        return sites.first { $0.host == keyword.lowercased() } ?? sites.first
     }
 
     /// The hint at the field's end while Tab offers it: "Search YouTube", or Arc's "Ask ChatGPT" (#828).
@@ -340,10 +353,11 @@ public struct SiteSearch: Equatable, Sendable {
     /// The scoped row's caption: "Search YouTube"; ChatGPT's row has none.
     public var rowCaption: String? { self == ChatGPTCommandBar.site ? nil : L10n.tr("Search \(name)") }
 
-    /// Built-in sites can search on another host (Maps on www.google.com). A Chromium keyword
-    /// like "li" isn't necessarily a hostname, so take the origin of its expanded search URL.
+    /// Built-in sites can search on another host (Maps on www.google.com), also once seeded into the profile as rows
+    /// (#2563). A Chromium keyword like "li" isn't necessarily a hostname, so take the origin of its expanded search URL.
     public var homeURL: String? {
         if Self.all.contains(self) { return "https://\(host)/" }
+        if let site = Self.arcSite(searching: url, keyword: host) { return "https://\(site.host)/" }
         guard let page = URL(string: searchURL("")), let scheme = page.scheme?.lowercased(),
               scheme == "https" || scheme == "http", page.host?.isEmpty == false,
               page.user == nil, page.password == nil else { return nil }
@@ -352,13 +366,14 @@ public struct SiteSearch: Equatable, Sendable {
 
     /// Arc's own sites are Chromium keywords there, so the words are escaped as Chromium does it: a "+" stays a plus ("c++").
     public func searchURL(_ query: String) -> String {
-        ChromiumSearchEngine.expand(url.replacingOccurrences(of: "%s", with: "{searchTerms}"), query: query)
+        ChromiumSearchEngine.expand(template, query: query)
     }
 
     /// "twit" offers X (twitter.com) though it completes to twitch.tv; the completed host
     /// wins when it is a site search itself. Chromium's keywords come in around Arc's sites: one
     /// typed out in full wins ("goo" for a Google edited to that), one started only after Arc's
-    /// sites have had their turn, and from two letters on.
+    /// sites have had their turn, and from two letters on. `sites` is Arc's list until the profile holds
+    /// them as rows, then those rows (SiteSearchSeed.sites, #2563).
     public static func match(_ q: String, completion: String?, keywords: [ChromiumSearchEngine] = [], sites: [SiteSearch] = all) -> SiteSearch? {
         var t = q.lowercased()
         if t.hasPrefix("www.") { t.removeFirst(4) }
