@@ -12,6 +12,7 @@ final class BoostPageTools {
     private let shelf: (BoostEditorModel?) -> Bool
     private let toggleDevTools: () -> Void
     private let devToolsOpen: () -> Bool
+    private let toast: (String) -> Void
     /// For scenarios: the shelf's height and the page's under the bar.
     let shelfMetrics: () -> (bar: CGFloat, page: CGFloat)
 
@@ -23,12 +24,13 @@ final class BoostPageTools {
     private var pickAnswer: BoostPicker.Action?
 
     init(page: @escaping () -> CraBrowser?, shelf: @escaping (BoostEditorModel?) -> Bool,
-         toggleDevTools: @escaping () -> Void, devToolsOpen: @escaping () -> Bool,
+         toggleDevTools: @escaping () -> Void, devToolsOpen: @escaping () -> Bool, toast: @escaping (String) -> Void,
          shelfMetrics: @escaping () -> (bar: CGFloat, page: CGFloat)) {
         self.page = page
         self.shelf = shelf
         self.toggleDevTools = toggleDevTools
         self.devToolsOpen = devToolsOpen
+        self.toast = toast
         self.shelfMetrics = shelfMetrics
     }
 
@@ -38,7 +40,8 @@ final class BoostPageTools {
               pick: { [weak self] on in self?.setPicking(on) },
               toggleDevTools: toggleDevTools,
               devToolsOpen: devToolsOpen,
-              reload: { [weak self] in self?.page()?.reload() })
+              reload: { [weak self] in self?.page()?.reload() },
+              toast: toast)
     }
 
     // MARK: Picker

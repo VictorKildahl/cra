@@ -500,6 +500,7 @@ enum BrowserManagerLifecycleTests {
         keptLightSkippedWhenEngineHandlesAdaptiveDarkCase()
         boostAfterLateAddressCase()
         boostAfterRedirectCase()
+        await boostSizeCase()
         await sleepCase("an unchanged idle page sleeps", shouldSleep: true) { _, _ in }
         await sleepCase("loading started while the probe was pending stays awake") { _, rt in rt.browser.setLoading(true) }
         await sleepCase("a completed same-URL reload invalidates the old probe") { _, rt in
@@ -2961,6 +2962,41 @@ enum BrowserManagerLifecycleTests {
         expect(browser.scripts.map(boostBody).filter { $0 == "window.boosted = 1" }.count == 1, "and doesn't run the boost's script again")
         expect(browser.lastIsolatedParams.contains("__craArcTheme") && !browser.lastIsolatedParams.contains("--arc-palette-title"),
                "the tab's space gives no theme data here, so what the Little Window's gave is taken back")
+    }
+
+    // promise: #2320
+    /// A Boost's Size zooms the page's site, once the page has said which site it is on: at a redirect's commit Cra can
+    /// still hold the boosted site's address, and the zoom would go to the site it led to. Taken away, it is 100 % again.
+    @MainActor
+    private static func boostSizeCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        var size: Double? = 1.5
+        BrowserManager.boostSizeFor = { url in url.contains("sized.test") ? size : nil }
+        defer { BrowserManager.boostSizeFor = nil; manager.closeAll() }
+        let browser = manager.ensureRuntime(for: store.createTab(url: "https://sized.test/a").id)!.browser
+        browser.navigate(to: "https://sized.test/a")
+        @MainActor func answer(_ host: String) async -> Bool {
+            guard let i = browser.replies.lastIndex(where: { $0.params.contains("location.hostname") }) else { return false }
+            browser.replies.remove(at: i).completion(#"{"result":{"type":"string","value":"\#(host)"}}"#, nil)
+            await drainMainQueue()
+            return true
+        }
+        manager.browser(browser, didChangeCommittedLoad: true)
+        let asked = await answer("elsewhere.test")
+        expect(asked && browser.zoomLevels.isEmpty, "a page that is on another site by now isn't zoomed")
+        manager.reapplyBoosts(host: "sized.test")
+        // Another click on Size while the page is asked: the newest size is the one it gets.
+        size = 1.25
+        _ = await answer("sized.test")
+        expect(browser.zoomLevels == [PageZoomSteps.level(factor: 1.25)], "the site is zoomed to the Boost's Size: \(browser.zoomLevels)")
+        manager.reapplyBoosts(host: "sized.test")
+        let again = await answer("sized.test")
+        expect(!again, "a site that has its size isn't asked again")
+        size = nil
+        manager.reapplyBoosts(host: "sized.test")
+        _ = await answer("sized.test")
+        expect(browser.zoomLevels.count == 2 && browser.zoomLevels.last == 0, "the size taken away, the site is at 100 % again")
     }
 
     /// #869: a page opened from a link (a pop-up with no address yet, or Google's `/url?q=` hop)

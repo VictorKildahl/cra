@@ -827,10 +827,11 @@ the app's `SpaceCreationView`. Positions are from the sidebar card's top-left, i
 
 - The command bar's "New Boost" opens the editor for the open site: a 183 × 588 pt floating panel 10 pt in
   from the window's right edge and 215 pt down (AX `boostsEditor`). Header 40 pt: Done (grey ✕), "My Boost ⌄"
-  (Rename this Boost…, Shuffle, Reset all Edits, Delete this Boost, All Boosts…), Undo. A 147 pt colour wheel in a
+  (Rename this Boost…, Shuffle (every visual setting, Zaps and code stay; the zoom toast names a new size, #2320), Reset all Edits, Delete this Boost, All Boosts…), Undo. A 147 pt colour wheel in a
   brushed grey frame with two handles; Invert lightness, Advanced color controls (a popover: Contrast, Brightness,
   Original Saturation sliders) and Reset to original colors, 42 × 38 each; a white card of 20 "Aa" fonts (5 × 4,
-  26 pt cells); Size and Case (69 × 38); Zap ⚡ and Code {} (147 × 38). Code widens the panel to 480 pt: Back, a
+  26 pt cells); Size and Case (69 × 38; Size is the site's own zoom, 100 → 110 → 125 → 150 → 90 %, with the zoom toast,
+  and ⌘+ goes on from it: #2320, giladgd's pictures of Arc); Zap ⚡ and Code {} (147 × 38). Code widens the panel to 480 pt: Back, a
   CSS / JS switch, a dark editor (479 pt; in 1.172.1 an arc:// page that only says "Internal debugging pages are
   currently disabled"), and a 69 pt strip with 38 pt tools 15 pt in. From Arc's binary: the eyedropper is "Show /
   Hide Selector Picker" (ARC_BoostsEditor.bundle's SelectorPicker.js ranks selectors for the element under the pointer;
@@ -880,6 +881,9 @@ the app's `SpaceCreationView`. Positions are from the sidebar card's top-left, i
 - The panel moves when dragged by any part that isn't a control (the header around the title, the background
   below Zap and Code); a drag on a control works the control. Closed and opened again, it is back 10 pt in and
   215 pt down: Arc doesn't keep where it was put. Scenario `boost-editor` (`cra://debug?boostDrag=x,y`).
+- The editor open on a Boost that is off shows its look at once (giladgd's recording of Arc on #2320: a saved 110 %
+  came up as the editor opened). In Cra the Boost stays off, its JavaScript doesn't run, and the page goes back when the
+  editor closes (not measured in Arc). Scenario `boost-preview-off`.
 - New Boost on a site that has a Boost opens that Boost again; it never makes a second (#1041). Cra differs on purpose
   (Victor, 17 Dec 2026, #1857): New Boost adds another, a site may keep several, and one is on at a time.
 

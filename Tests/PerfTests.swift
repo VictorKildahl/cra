@@ -225,7 +225,9 @@ enum PerfTests {
         expect(hang.map { $0.endedMs ?? 0 >= 1000 } == true, "and how long it was in the end (\(hang?.endedMs ?? -1))")
         expect(hang?.stack.contains { $0.contains("busyMainThreadForPerfTest") } == true,
                "with the main thread's stack from sample (\(hang?.stackNote ?? "")): \(hang?.stack.prefix(6) ?? [])")
-        expect(hang?.stack.contains { $0.contains("/Users") || $0.contains("0x") } == false, "no paths or addresses")
+        // A frame without a name keeps its offset in its image, `Cra+0x41c` (#2426): that is no address.
+        let leaks = hang?.stack.filter { $0.contains("/Users") || $0.replacingOccurrences(of: "+0x", with: "+").contains("0x") }
+        expect(leaks == [], "no paths or addresses: \(leaks ?? [])")
         let r = report()
         expect(r?.mainThread.hangs == 1 && r?.events.first?.kind == "hang", "counted as a hang")
         PerfRecorder.quit()
