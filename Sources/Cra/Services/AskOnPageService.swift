@@ -462,20 +462,30 @@ enum AskOnPageLocalModel {
                     update(.init(excerpts: snapshot.content.excerpts, answer: snapshot.content.answer, keyAnswer: snapshot.content.keyAnswer))
                 }
                 return try completeDraft(from: last)
-            } catch let error as LanguageModelSession.GenerationError {
-                // Which one it was: every kind but three reads "Sorry, I encountered an error" (#584).
-                CraLog.note("Ask on Page: the model failed: \(error)")
-                switch error {
-                case .exceededContextWindowSize: throw AskOnPageService.Failure.contextOverflow
-                case .refusal, .guardrailViolation: throw AskOnPageService.Failure.refused
-                case .assetsUnavailable: throw AskOnPageService.Failure.unavailable
-                default: throw AskOnPageService.Failure.generationFailed
-                }
+            } catch {
+                throw failure(for: error)
             }
         }
         #endif
         throw AskOnPageService.Failure.unavailable
     }
+
+    #if canImport(FoundationModels)
+    /// The model's error as the turn's failure, which picks the retry; any other error as it is.
+    @available(macOS 26.0, *)
+    static func failure(for error: any Error) -> any Error {
+        guard let failure = LanguageModelFailure(error) else { return error }
+        // Which one it was: every kind but these reads "Sorry, I encountered an error" (#584). The kind only: macOS 27's
+        // errors can carry the request, which holds page text.
+        CraLog.note("Ask on Page: the model failed (\(failure.rawValue))")
+        switch failure {
+        case .contextWindow: return AskOnPageService.Failure.contextOverflow
+        case .refusal, .guardrail: return AskOnPageService.Failure.refused
+        case .unavailable: return AskOnPageService.Failure.unavailable
+        default: return AskOnPageService.Failure.generationFailed
+        }
+    }
+    #endif
 }
 
 #if canImport(FoundationModels)
