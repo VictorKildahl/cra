@@ -16,9 +16,9 @@ public enum LittleWindowArchive: String, Codable, CaseIterable, Sendable {
 
     public var label: String {
         switch self {
-        case .oneHour: "1 hour"
-        case .sixHours: "6 hours (default)"
-        case .twelveHours: "12 hours"
+        case .oneHour: L10n.tr("1 hour")
+        case .sixHours: L10n.tr("6 hours (default)")
+        case .twelveHours: L10n.tr("12 hours")
         }
     }
 

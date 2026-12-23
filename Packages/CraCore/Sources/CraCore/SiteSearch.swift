@@ -334,11 +334,11 @@ public struct SiteSearch: Equatable, Sendable {
     }
 
     /// The hint at the field's end while Tab offers it: "Search YouTube", or Arc's "Ask ChatGPT" (#828).
-    public var hint: String { self == ChatGPTCommandBar.site ? ChatGPTCommandBar.ask : "Search \(name)" }
+    public var hint: String { self == ChatGPTCommandBar.site ? ChatGPTCommandBar.ask : L10n.tr("Search \(name)") }
     /// The scoped field's placeholder: "Search…", or ChatGPT's "Send a Message…".
     public var placeholder: String { self == ChatGPTCommandBar.site ? ChatGPTCommandBar.placeholder : L10n.tr("Search…") }
     /// The scoped row's caption: "Search YouTube"; ChatGPT's row has none.
-    public var rowCaption: String? { self == ChatGPTCommandBar.site ? nil : "Search \(name)" }
+    public var rowCaption: String? { self == ChatGPTCommandBar.site ? nil : L10n.tr("Search \(name)") }
 
     /// Built-in sites can search on another host (Maps on www.google.com). A Chromium keyword
     /// like "li" isn't necessarily a hostname, so take the origin of its expanded search URL.

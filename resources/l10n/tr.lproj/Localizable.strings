@@ -1101,6 +1101,7 @@
 "Share “%@” with every profile?" = "“%@” tüm profillerle paylaşılsın mı?";
 "Cra installs it from the Chrome Web Store in each of your profiles, and in profiles you make later. Each profile keeps its own settings for it.\n\nChrome’s extension manager then shows it as managed by Cra: choose its profiles or remove it here, in Settings." = "Cra, uzantıyı Chrome Web Mağazası’ndan tüm profillerinize ve sonradan oluşturacağınız profillere yükler. Her profil uzantı için kendi ayarlarını korur.\n\nBundan sonra Chrome’un uzantı yöneticisi onu Cra tarafından yönetiliyor olarak gösterir: profillerini burada, Ayarlar’da seçin veya uzantıyı buradan kaldırın.";
 "Use %@’s “%@” in %@?" = "“%2$@” için %3$@, %1$@ profilinin ayarlarını kullansın mı?";
+"Use %@’s “%@” in %@ and %@?" = "“%2$@” için %3$@ ve %4$@, %1$@ profilinin ayarlarını kullansın mı?";
 "%@ has “%@” already, with its own settings and sign-in. While it’s shared, it uses %@’s instead. Websites’ cookies and logins stay each profile’s own." = "%@ profilinde “%@” kendi ayarları ve oturumuyla zaten var. Paylaşıldığı sürece bunların yerine %@ profilininkileri kullanır. Web sitelerinin çerezleri ve oturum bilgileri her profilin kendisinde kalır.";
 "%@ have “%@” already, with their own settings and sign-in. While it’s shared, they use %@’s instead. Websites’ cookies and logins stay each profile’s own." = "%@ profillerinde “%@” kendi ayarları ve oturumlarıyla zaten var. Paylaşıldığı sürece bunların yerine %@ profilininkileri kullanırlar. Web sitelerinin çerezleri ve oturum bilgileri her profilin kendisinde kalır.";
 "%@ has “%@” already, with its own settings and sign-in. While it’s shared, it uses %@’s instead." = "%@ profilinde “%@” kendi ayarları ve oturumuyla zaten var. Paylaşıldığı sürece bunların yerine %@ profilininkileri kullanır.";
@@ -2587,3 +2588,38 @@
 "LM Studio's chats can use Cra once it's turned on in Program ▸ Integrations." = "Program ▸ Integrations altında açıldıktan sonra LM Studio sohbetleri Cra’yı kullanabilir.";
 "Space deleted! Use" = "Alan silindi! Geri almak için";
 "to undo." = "tuşlarına basın.";
+
+/* Settings menus and messages that stayed in English */
+"12 hours" = "12 saat";
+"24 hours" = "24 saat";
+"7 days" = "7 gün";
+"30 days" = "30 gün";
+"90 days" = "90 gün";
+"180 days" = "180 gün";
+"15 minutes" = "15 dakika";
+"30 minutes" = "30 dakika";
+"2 hours" = "2 saat";
+"4 hours" = "4 saat";
+"8 hours" = "8 saat";
+"6 hours (default)" = "6 saat (varsayılan)";
+"Critically low" = "Kritik düzeyde az";
+"Running low" = "Azalıyor";
+"%@ seconds" = "%@ saniye";
+"As Is" = "Olduğu Gibi";
+"UPPERCASE" = "BÜYÜK HARF";
+"lowercase" = "küçük harf";
+"Title Case" = "Her Sözcük Büyük Harfle";
+"Copy selector for this" = "Bunun seçicisini kopyala";
+"Copy selector for related" = "Benzerlerinin seçicisini kopyala";
+"This .crx is in an older format (version %@) that Chrome no longer installs. Get a current build of the extension." = "Bu .crx, Chrome’un artık yüklemediği eski bir biçimde (sürüm %@). Uzantının güncel bir sürümünü edinin.";
+"That file isn't a Chrome extension package (.crx)." = "Bu dosya bir Chrome uzantı paketi (.crx) değil.";
+"iCloud couldn't be reached. The next round tries again." = "iCloud’a ulaşılamadı. Bir sonraki eşzamanlamada yeniden denenecek.";
+"Put %%s where the search words go, as in https://example.com/search?q=%%s" = "Arama sözcüklerinin geleceği yere %%s yazın, örneğin https://example.com/search?q=%%s";
+"Type a web address that starts with https:// or http://" = "https:// veya http:// ile başlayan bir web adresi yazın";
+"With two or more spaces" = "İki veya daha fazla alan varken";
+"Pinned tabs" = "Sabitlenmiş sekmeler";
+"Today tabs" = "Bugün sekmeleri";
+"Favorites, Pinned and Today" = "Favoriler, Sabitlenmiş ve Bugün";
+"Edge to edge" = "Kenardan kenara";
+"Added" = "Eklendi";
+"Can’t edit" = "Düzenlenemiyor";

@@ -19,8 +19,8 @@ public enum CrxPackage {
         switch check {
         case .crx3: return nil
         case .olderFormat(let v):
-            return "This .crx is in an older format (version \(v)) that Chrome no longer installs. Get a current build of the extension."
-        case .notAPackage: return "That file isn't a Chrome extension package (.crx)."
+            return L10n.tr("This .crx is in an older format (version \(v)) that Chrome no longer installs. Get a current build of the extension.")
+        case .notAPackage: return L10n.tr("That file isn't a Chrome extension package (.crx).")
         }
     }
 }

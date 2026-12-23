@@ -184,7 +184,7 @@ struct SystemEnvironmentPage: View {
                                   detail: "When memory runs short, the longest-hidden tabs are freed.",
                                   isOn: $store.settings.tabSleepForMemory) {
                     SettingsInlinePicker(label: "When", selection: $store.settings.tabSleepMemoryLevel, enabled: store.settings.tabSleepForMemory) {
-                        ForEach(TabSleepMemoryLevel.allCases) { Text(L10n.lookup($0.label)).tag($0) }
+                        ForEach(TabSleepMemoryLevel.allCases) { Text($0.label).tag($0) }
                     }
                 }
                 SettingsCardDivider()

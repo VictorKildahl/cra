@@ -131,9 +131,9 @@ public enum SpaceHeaderChoice: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .always: "Always"
-        case .withTwoOrMoreSpaces: "With two or more spaces"
-        case .never: "Never"
+        case .always: L10n.tr("Always")
+        case .withTwoOrMoreSpaces: L10n.tr("With two or more spaces")
+        case .never: L10n.tr("Never")
         }
     }
 
@@ -164,9 +164,9 @@ public struct UnloadedTabFadeChoice: Equatable, Sendable {
         /// The menu's item.
         public var title: String {
             switch self {
-            case .favorites: "Favorites"
-            case .pinned: "Pinned tabs"
-            case .today: "Today tabs"
+            case .favorites: L10n.tr("Favorites")
+            case .pinned: L10n.tr("Pinned tabs")
+            case .today: L10n.tr("Today tabs")
             }
         }
     }
@@ -186,12 +186,12 @@ public struct UnloadedTabFadeChoice: Equatable, Sendable {
     /// The menu's button: what fades, or Off.
     public var title: String {
         switch kinds.count {
-        case 0: return "Off"
+        case 0: return L10n.tr("Off")
         case 1: return kinds.first!.title
         case 2:
-            let names = Kind.allCases.filter(kinds.contains).map { $0 == .favorites ? "Favorites" : $0 == .pinned ? "Pinned" : "Today" }
-            return "\(names[0]) and \(names[1])"
-        default: return "Favorites, Pinned and Today"
+            let names = Kind.allCases.filter(kinds.contains).map { $0 == .favorites ? L10n.tr("Favorites") : $0 == .pinned ? L10n.tr("Pinned") : L10n.tr("Today") }
+            return L10n.tr("\(names[0]) and \(names[1])")
+        default: return L10n.tr("Favorites, Pinned and Today")
         }
     }
 
@@ -236,6 +236,6 @@ public enum PageEdges {
 
     /// What the slider's value reads.
     public static func label(_ settings: AppSettings) -> String {
-        settings.edgeToEdgeContent ? "Edge to edge" : "\(Int(PageMargin.clamped(settings.pageMargin))) pt"
+        settings.edgeToEdgeContent ? L10n.tr("Edge to edge") : "\(Int(PageMargin.clamped(settings.pageMargin))) pt"
     }
 }

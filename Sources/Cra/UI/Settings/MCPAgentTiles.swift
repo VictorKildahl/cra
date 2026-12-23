@@ -77,10 +77,10 @@ struct MCPAgentIcon: View {
 /// What a tile's state says in a word: Added, Update, Add, Not on this Mac.
 private func tileWord(_ state: MCPEntryState, installed: Bool) -> (String, Color) {
     switch state {
-    case .current: return ("Added", .green)
-    case .outdated: return ("Update", .accentColor)
-    case .unreadable: return ("Can’t edit", .red)
-    case .absent: return (installed ? "Add" : "Not on this Mac", .secondary)
+    case .current: return (L10n.tr("Added"), .green)
+    case .outdated: return (L10n.tr("Update"), .accentColor)
+    case .unreadable: return (L10n.tr("Can’t edit"), .red)
+    case .absent: return (installed ? L10n.tr("Add") : L10n.tr("Not on this Mac"), .secondary)
     }
 }
 
