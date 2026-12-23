@@ -345,12 +345,16 @@ extension MainWindowController {
         tabSwitcher.isDark = dark
         tabSwitcher.highlight = theme.switcherHighlight(dark: dark)
         tabSwitcher.palette = theme.palette
-        let items = tabSwitcherItems(allSpaces: allSpaces, labelsSpaces: TabSwitcherScope.labelsSpaces(action: action))
+        let make: () -> [TabSwitcher.Item] = { [weak self] in
+            self?.tabSwitcherItems(allSpaces: allSpaces, labelsSpaces: TabSwitcherScope.labelsSpaces(action: action)) ?? []
+        }
+        closingFromSwitcher = []
+        let items = make()
         // The cards, for a scenario: a tab by its title, a split as its panes' titles (#554).
         let cards = items.map { $0.panes.isEmpty ? $0.title : "split(" + $0.panes.map(\.title).joined(separator: " | ") + ")" }
         CraLog.note("tab switcher: \(items.count) cards: \(cards.joined(separator: ", "))")
         CraLog.note("tab switcher previews: \(items.filter { $0.snapshot != nil }.count)/\(items.count)")
-        tabSwitcher.debugOpen(items, held: held)
+        tabSwitcher.debugOpen(items, held: held, items: make)
     }
 
     /// `cra://debug?switcher=state`: the open switcher's selected card (#696).

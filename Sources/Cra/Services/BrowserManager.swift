@@ -475,11 +475,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     /// The user closes tab `id`: its page's beforeunload runs first, as Chrome's and Arc's ⌘W (PageCloseAsk). `done`
     /// says how it went; on `.closed` the page is already gone (Leave, or nothing to ask), on `.forced` it still has
-    /// to be released. A tab without a page here, or one already being asked, isn't asked again.
-    func askBeforeClosing(_ id: UUID, done: @escaping (PageCloseAsk.Outcome) -> Void) -> CloseQuestionStart {
+    /// to be released. A tab without a page here, or one already being asked, isn't asked again. `asked`: its "Leave
+    /// site?" is up.
+    func askBeforeClosing(_ id: UUID, asked: @escaping () -> Void = {}, done: @escaping (PageCloseAsk.Outcome) -> Void) -> CloseQuestionStart {
         guard let rt = runtimes[id] else { return .noPage }
         guard rt.closeQuestion == nil else { return .alreadyAsking }
-        let ask = PageCloseAsk(browser: rt.browser) { [weak self, weak rt] outcome in
+        let ask = PageCloseAsk(browser: rt.browser, asked: asked) { [weak self, weak rt] outcome in
             rt?.closeQuestion = nil
             self?.log(id, "close asked: \(outcome.rawValue)")
             done(outcome)

@@ -341,16 +341,16 @@ extension MainWindowController {
     /// Asks `pages` one after another whether they may go (BrowserManager.askBeforeClosing, #944); `close` runs once
     /// every one has let its page go. Cancel on one stops there: its tab stays and is shown. False when there was no
     /// page to ask: the caller closes at once. True also when the first page is already being asked (a second ⌘W
-    /// before "Leave site?" is up): the first question's answer closes it.
+    /// before "Leave site?" is up): the first question's answer closes it. `asked`: a page's question is up.
     @discardableResult
-    private func askPagesBeforeClosing(_ pages: [UUID], then close: @escaping (MainWindowController) -> Void) -> Bool {
+    private func askPagesBeforeClosing(_ pages: [UUID], asked: @escaping () -> Void = {}, then close: @escaping (MainWindowController) -> Void) -> Bool {
         guard let page = pages.first else { return false }
         let rest = Array(pages.dropFirst())
         guard let manager = app.mainWindows.first(where: { $0.browsers.runtime(for: page) != nil })?.browsers else {
-            return askPagesBeforeClosing(rest, then: close)
+            return askPagesBeforeClosing(rest, asked: asked, then: close)
         }
         let browser = manager.runtime(for: page)?.browser
-        let start = manager.askBeforeClosing(page) { [weak self, weak app, weak manager, weak browser] outcome in
+        let start = manager.askBeforeClosing(page, asked: asked) { [weak self, weak app, weak manager, weak browser] outcome in
             // The requesting window can close or hand the page to another window while the sheet is up.
             var target = self
             if let owner = app?.mainWindows.first(where: { $0.browsers === browser?.delegate }),
@@ -364,13 +364,15 @@ extension MainWindowController {
                 target.store.closeCanceled(page)
                 if target.store.item(page) != nil { target.store.selectTab(page, window: target.windowID) }
             case .closed, .forced:
-                if !target.askPagesBeforeClosing(rest, then: close) { close(target) }
+                if !target.askPagesBeforeClosing(rest, asked: asked, then: close) { close(target) }
             }
         }
         switch start {
         case .asking: return true
-        case .alreadyAsking: return true
-        case .noPage: return askPagesBeforeClosing(rest, then: close)
+        case .alreadyAsking:
+            asked()
+            return true
+        case .noPage: return askPagesBeforeClosing(rest, asked: asked, then: close)
         }
     }
 
@@ -383,7 +385,8 @@ extension MainWindowController {
         return Array(recent.filter { card in
             card.panes.contains {
                 RecentTabOrder.listsPane(selected: $0 == selectedTabID, pinned: store.isPinned($0), loaded: app.runtime(for: $0) != nil,
-                                         closedWithCmdW: store.favoritesClosedWithCmdW.contains($0))
+                                         closedWithCmdW: store.favoritesClosedWithCmdW.contains($0),
+                                         closing: closingFromSwitcher.contains($0))
             }
         }.prefix(limit))
     }
@@ -764,9 +767,10 @@ extension MainWindowController {
             tabSwitcher.isDark = dark
             tabSwitcher.highlight = theme.switcherHighlight(dark: dark)
             tabSwitcher.palette = theme.palette
+            closingFromSwitcher = []
         }
-        tabSwitcher.cycle(delta, current: selectedTabID, event: event) {
-            tabSwitcherItems(allSpaces: allSpaces, labelsSpaces: labelsSpaces ?? allSpaces)
+        tabSwitcher.cycle(delta, current: selectedTabID, event: event) { [weak self] in
+            self?.tabSwitcherItems(allSpaces: allSpaces, labelsSpaces: labelsSpaces ?? allSpaces) ?? []
         }
         // The pages on screen are the freshest thumbnails there are: retake them for their card
         // (every pane of a split on screen).
@@ -796,6 +800,33 @@ extension MainWindowController {
             }
             return item
         }
+    }
+
+    /// ⌘W in the switcher (#2473, Arc's too): the card's tab closes as ⌘W on the tab itself closes it, a pinned tab back to
+    /// its page and a Favorite only deselected. A split is one card, so all its panes close. Its card is gone at once
+    /// (`closingFromSwitcher`), so letting go of ⌃ before the page is gone never goes back to it. A page that asks
+    /// "Leave site?" closes the switcher, which would be in front of the question.
+    func closeSwitcherCard(_ card: TabSwitcher.Item) {
+        let panes = card.panes.isEmpty ? [card.id] : card.panes.map(\.id)
+        closingFromSwitcher.formUnion(panes)
+        // One pane of a pinned split closes them all (closeTab). The pane picking the card goes to is last, so closing a
+        // split on screen doesn't hop through its panes.
+        let tabs = store.isPinned(card.id) ? [card.id] : panes.filter { $0 != card.id } + [card.id]
+        let audible = tabs.filter(isAudible)
+        var pages: [UUID] = []
+        for page in tabs.flatMap({ pagesClosing($0, fromItsMenu: false) }) where !pages.contains(page) { pages.append(page) }
+        CraLog.note("tab switcher: closing a card of \(panes.count) tab\(panes.count == 1 ? "" : "s")")
+        let close: (MainWindowController) -> Void = { [weak self] window in
+            // One ⇧⌘T brings all a split's tabs back.
+            if tabs.count > 1 { window.store.keepClosedPicks(tabs, front: window.selectedTabID.flatMap { tabs.contains($0) ? $0 : nil }) }
+            for id in tabs { window.closeTab(id, commandW: true, audibleWhenAsked: audible.contains(id)) }
+            self?.closingFromSwitcher.subtract(panes)
+        }
+        let asked: () -> Void = { [weak self] in
+            self?.closingFromSwitcher.subtract(panes)
+            self?.tabSwitcher.cancel()
+        }
+        if !askPagesBeforeClosing(pages, asked: asked, then: close) { close(self) }
     }
 
     /// Centred on the whole window, like Arc (sidebar included).

@@ -2888,6 +2888,13 @@ strings "Opens the tab switcher, where you can cycle through recent tabs like Co
 - **Keys:** ⌃Tab opens on card 1 and moves on; ⇧Tab, ← and → move too. All of them wrap at both ends. Releasing ⌃
   switches, Esc cancels (the tab stays). A tap (⌃ up 0.13 s after Tab) switches with no panel; the panel appeared
   0.18–0.26 s after the key, so there is a short show delay.
+- **⌘W** closes the highlighted card's tab, the cards after it move up and the next recent tab fills the row (issue
+  #2473, an Arc user's account; Arc's binary has `updateModalItemSwitcher(confirmedItemIDsToClose:)`, so the switcher's
+  cards are updated for items it closes). Not measured live, Arc was switched off by then. The same user says Favorites
+  didn't close there, a bug in Arc; in Cra they leave the switcher, deselected, as ⌘W on them does. Cra:
+  `TabSwitcherKeys.closes`, `TabSwitcherKeys.selection(afterClosing:count:)`, `MainWindowController.closeSwitcherCard`;
+  a split's card closes all its panes (assumed from the switcher listing sidebar items); scenarios
+  `tab-switcher-close-tab` and `tab-switcher-close-split`.
 - **Pointer:** moving over a card selects it (no separate hover style). It stays selected after the pointer leaves.
 - **No animation:** the panel appears, moves its selection and closes from one frame to the next.
 - **Geometry (pt):** centred on the whole window (sidebar included), integral origin. Panel 941×190 for five cards:

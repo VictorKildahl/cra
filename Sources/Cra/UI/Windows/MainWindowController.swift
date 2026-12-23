@@ -26,6 +26,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var openCommandPanel: NSWindow? { commandBar.isOpen ? _commandPanel : nil }
     var commandHost: CommandBarView! { ensureCommandBarPanel(); return _commandHost }
     let tabSwitcher = TabSwitcher()
+    /// The tabs ⌘W in the switcher is closing, whose pages may still be on their way out: off its cards at once (#2473).
+    var closingFromSwitcher: Set<UUID> = []
     private var _tabSwitcherPanel: TabSwitcherPanel?
     var tabSwitcherPanelIfLoaded: TabSwitcherPanel? { _tabSwitcherPanel }
     var tabSwitcherPanel: TabSwitcherPanel {
@@ -443,6 +445,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             return TabSwitcherKeys.direction(of: press, shortcuts: { app.bindings.action($0)?.shortcuts ?? [] },
                                              typable: KeyboardLayoutCharacters.types)
         }
+        tabSwitcher.closes = { [weak app] event, hold in
+            guard let app, let press = Shortcut.press(event) else { return false }
+            return TabSwitcherKeys.closes(press, hold: hold.rawValue, chords: app.bindings.action("closeTab")?.shortcuts ?? [],
+                                          typable: KeyboardLayoutCharacters.types)
+        }
+        tabSwitcher.onClose = { [weak self] in self?.closeSwitcherCard($0) }
 
         wireActions()
         // Arc's drag of the sidebar's edge (#287, SidebarResize): the edge stays under the pointer,
