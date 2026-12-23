@@ -158,6 +158,12 @@ public struct NowPlayingClock: Equatable, Sendable {
         guard let d = duration, d.isFinite, d > 0 else { return nil }
         return min(1, max(0, position(at: now) / d))
     }
+
+    /// Whether its times move on after `now`: it plays, forwards, and hasn't reached a finite end.
+    public func advances(at now: TimeInterval) -> Bool {
+        guard let d = duration, d.isFinite else { return false }
+        return playing && rate > 0 && position(at: now) < d
+    }
 }
 
 /// A card's model as the island tells two of them apart (NowPlayingIsland.change). The app's model also holds the
@@ -307,6 +313,12 @@ public enum NowPlayingIsland {
         guard d.isFinite else { return .live }
         let p = clock.position(at: now)
         return .times(elapsed: timeLabel(p), remaining: "-" + timeLabel(max(0, d - p)), fraction: clock.fraction(at: now) ?? 0)
+    }
+
+    /// How often the cards' progress rows move on by themselves, nil for not at all: only while the stack is open and in
+    /// sight and one of its times runs. `clocks`: the cards', nil for one with no times to show (a call, an agent's).
+    public static func tickInterval(open: Bool, visible: Bool, clocks: [NowPlayingClock?], at now: TimeInterval) -> TimeInterval? {
+        open && visible && clocks.contains { $0?.advances(at: now) == true } ? 0.25 : nil
     }
 
     /// What a card's next model changes on it.

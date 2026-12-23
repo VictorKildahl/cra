@@ -217,6 +217,37 @@ struct ToolbarAutoHideTests {
         #expect(tracker.pollInterval(receivesPointer: true) == idle)
     }
 
+    /// Before, a bar that was out looked at the pointer 20 times a second for as long as it stayed: 200 looks in 10 s.
+    @Test func aBarThatStaysOutIsPolledSlowly() throws {
+        /// The timer's looks in 10 s with nothing changing under it.
+        func looks(_ tracker: ToolbarAutoHideTracker) throws -> Int {
+            Int((10 / (try #require(tracker.pollInterval(receivesPointer: true)))).rounded())
+        }
+        var tracker = ToolbarAutoHideTracker()
+        tracker.bringOut()
+        tracker.sample(.bar, at: 1)
+        #expect(try looks(tracker) == 40)
+        // A button pressed on it (a menu, a drag), or something hanging from it: the end comes with no event.
+        tracker.sample(.bar, held: true, at: 2)
+        #expect(try looks(tracker) == 200)
+        tracker.sample(.bar, at: 3)
+        #expect(try looks(tracker) == 40)
+        // The keyboard focus keeps it out, wherever the pointer is.
+        tracker.focus(true, at: 4)
+        tracker.sample(.away, at: 5)
+        #expect(try looks(tracker) == 40)
+        // The window under it lost the keys: nothing but the timer sees to the dismissal.
+        tracker.focus(false, at: 6)
+        tracker.sample(.strip, at: 7)
+        #expect(tracker.pollInterval(receivesPointer: false) == 0.05)
+        // The move off it is the first sample away: the fast beat from there, and gone when it was before.
+        tracker.sample(.away, at: 8)
+        #expect(try looks(tracker) == 200)
+        tracker.sample(.away, at: 8 + ToolbarAutoHide.hideDelay)
+        #expect(!tracker.shown)
+        #expect(try looks(tracker) == 40)
+    }
+
     @Test func comesOutOnceThePointerHasRestedInTheStrip() {
         var tracker = ToolbarAutoHideTracker()
         let look = tracker.sample(.strip, at: 10)

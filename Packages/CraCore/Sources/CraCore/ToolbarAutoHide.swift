@@ -147,10 +147,13 @@ public struct ToolbarAutoHideTracker: Equatable, Sendable {
     public init() {}
 
     /// The browser window gets moves as events, but a window can move under a still pointer.
-    /// Keep the fast beat for the strip's wait and for dismissal, even as another window takes over.
+    /// Keep the fast beat for the strip's wait and for dismissal, even as another window takes over. A bar held out by a
+    /// button or a popover is one to dismiss: nothing says when that ends. With the pointer or the focus on it the bar
+    /// stays, and the slow beat is enough.
     public func pollInterval(receivesPointer: Bool) -> TimeInterval? {
         guard receivesPointer || (shown && !focused) else { return nil }
-        return shown || stripSince != nil ? 1.0 / 20 : 1.0 / 4
+        let waits = shown ? !focused && (last == .away || held || !receivesPointer) : stripSince != nil
+        return waits ? 1.0 / 20 : 1.0 / 4
     }
 
     /// One pointer sample. `held` keeps a toolbar that is out where it is: a mouse button is down

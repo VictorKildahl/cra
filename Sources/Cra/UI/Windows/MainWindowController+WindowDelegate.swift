@@ -94,6 +94,7 @@ extension MainWindowController {
     func windowDidDeminiaturize(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
         refreshShadow()
+        agentGlow?.look()
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
@@ -361,6 +362,7 @@ extension MainWindowController {
         if let window { browsers.windowOcclusionChanged(occluded: !window.occlusionState.contains(.visible)) }
         // Seen again, or gone from the Space in front (moved in Mission Control): the drawn shadow follows (#1693).
         drawnShadow?.place()
+        agentGlow?.look()
         leaveIfCovered()
         startCoverageRecheck()
         comeHomeIfBackInSight()

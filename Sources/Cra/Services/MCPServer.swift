@@ -241,7 +241,10 @@ extension MCPServer {
     /// default; AgentGlow).
     var pageGlow: Bool {
         get { settings.pageGlow }
-        set { settings.pageGlow = newValue }
+        set {
+            settings.pageGlow = newValue
+            for window in app?.mainWindows ?? [] { window.agentGlow?.look() }
+        }
     }
 
     /// Pages agents open come to the front as sidebar tabs (Settings ▸ AI ▸ Agents ▸ Show what agents do, #1557; off by
@@ -2306,7 +2309,10 @@ extension MCPServer {
             }
         }
         let ids = workingState.faceTabs(windowless: Set(agentTabs.keys))
-        if window.sidebarUI.agentTabIDs != ids { window.sidebarUI.agentTabIDs = ids }
+        if window.sidebarUI.agentTabIDs != ids {
+            window.sidebarUI.agentTabIDs = ids
+            window.agentGlow?.look()
+        }
         syncMarks(into: window, windowless: Set(agentTabs.keys), cardsList: Array(workingState.cards.values), names: workingState.namesByTab)
     }
 
@@ -2333,7 +2339,12 @@ extension MCPServer {
         }
         let ids = workingState.faceTabs(windowless: Set(agentTabs.keys))
         var changed = false
-        for window in app?.mainWindows ?? [] where window.sidebarUI.agentTabIDs != ids { window.sidebarUI.agentTabIDs = ids; changed = true }
+        for window in app?.mainWindows ?? [] where window.sidebarUI.agentTabIDs != ids {
+            window.sidebarUI.agentTabIDs = ids
+            // Once this call is over: an agent that stops takes its pill down right after, and the glow goes with that.
+            DispatchQueue.main.async { [weak window] in window?.agentGlow?.look() }
+            changed = true
+        }
         if changed { CraLog.note("mcp faces: \(ids.count) tab\(ids.count == 1 ? "" : "s")") }
         showCards()
         if !removed.isEmpty {

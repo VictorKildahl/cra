@@ -1433,13 +1433,14 @@ final class ShellView: NSView {
             // the window, where another app can get the move.
             let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
                                                 .leftMouseUp, .rightMouseUp, .otherMouseUp]
-            let localMoves = moves.union([.mouseEntered, .mouseExited])
+            // A press too: a menu or a drag begun on the bar can end with the pointer away and no event to say so.
+            let localMoves = moves.union([.mouseEntered, .mouseExited, .leftMouseDown, .rightMouseDown, .otherMouseDown])
             if let local = NSEvent.addLocalMonitorForEvents(matching: localMoves, handler: { [weak self] event in
-                MainActor.assumeIsolated { self?.toolbarPointerMoved() }
+                MainActor.assumeIsolated { self?.sampleToolbarPointer() }
                 return event
             }) { toolbarMoves.append(local) }
             if let global = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in
-                MainActor.assumeIsolated { self?.toolbarPointerMoved() }
+                MainActor.assumeIsolated { self?.sampleToolbarPointer() }
             }) { toolbarMoves.append(global) }
         }
         let interval = watch ? toolbarTracker.pollInterval(receivesPointer: receivesPointer) : nil
@@ -1451,11 +1452,6 @@ final class ShellView: NSView {
             MainActor.assumeIsolated { self?.sampleToolbarPointer() }
         }
         toolbarPoll?.tolerance = interval >= 0.2 ? interval / 4 : 0.015
-    }
-
-    private func toolbarPointerMoved() {
-        // While out the fast timer already checks the bar, its followers and its popovers.
-        if !toolbarTracker.shown { sampleToolbarPointer() }
     }
 
     /// One look at the pointer.
