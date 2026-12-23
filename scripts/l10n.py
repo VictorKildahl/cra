@@ -3,7 +3,8 @@
 
 English is the key. Code writes `L10n.tr("Close Tab")`, `L10n.tr("Switch to \\(name)")` (key "Switch to %@"),
 `L10n.key("New Tab…")` for a name a table holds, and `L10n.plural("%lld tabs", n)` for counted text; Settings rows
-and the Settings kit's headers are read the way scripts/settings-index.py reads them. Each language is a folder
+and the Settings kit's headers are read the way scripts/settings-index.py reads them, and the bundled live folder
+plugins' commands from their manifests. Each language is a folder
 resources/l10n/<code>.lproj with Localizable.strings (and Localizable.stringsdict for counted text).
 
     scripts/l10n.py check            the files read, every translation fits its key, counted text is safe, no key is
@@ -17,7 +18,9 @@ resources/l10n/<code>.lproj with Localizable.strings (and Localizable.stringsdic
 A language ships (resources/l10n/shipped.txt) once it translates 90 % of Cra's text on that platform; after that a new
 string shows in English until it is translated, and the language stays.
 """
+import glob
 import importlib.util
+import json
 import os
 import plistlib
 import re
@@ -257,6 +260,12 @@ def keys():
                     if "\\(" in literal:
                         continue  # a value spliced in: the row can't find it; tr() at the call site if it matters
                     add(key_of(literal), "text", "mac", f"{rel}:{src.count(chr(10), 0, m.start()) + 1}")
+    # A bundled live folder plugin's command: its manifest holds the English, looked up where the command shows.
+    for path in sorted(glob.glob(os.path.join(ROOT, "resources", "live-folder-plugins", "*", "manifest.json"))):
+        command = json.loads(read_text(path)).get("command") or {}
+        for field in ("title", "description"):
+            if command.get(field):
+                add(command[field], "text", "mac", os.path.relpath(path, ROOT))
     return found
 
 

@@ -99,21 +99,6 @@ extension LiveFolderPluginStore {
         entry.package.manifest.legacyCommand ?? "liveFolderPlugin:" + entry.package.manifest.id
     }
 
-    private static let bundledCommandStrings: [String] = [
-        L10n.key("New Azure DevOps Live Folder"),
-        L10n.key("Add a folder that fills itself with your Azure DevOps pull requests."),
-        L10n.key("New Documents Live Folder"),
-        L10n.key("Add a folder that fills itself with the Google Docs, Sheets and Slides you opened lately."),
-        L10n.key("New GitHub Live Folder"),
-        L10n.key("Add a folder that fills itself with your open pull requests and review requests."),
-        L10n.key("New GitLab Live Folder"),
-        L10n.key("Add a folder that fills itself with your merge requests."),
-        L10n.key("New Jira Live Folder"),
-        L10n.key("Add a folder that fills itself with your Jira issues."),
-        L10n.key("New RSS Live Folder"),
-        L10n.key("Subscribe to an RSS or Atom feed as a live folder in your sidebar."),
-    ]
-
     private static var executable: URL {
         Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("CraPluginHost")
     }
@@ -179,7 +164,6 @@ extension LiveFolderPluginStore {
             } catch { errors.append("\(package.manifest.id): \(error.localizedDescription)") }
         }
         entries = loadedEntries
-        _ = Self.bundledCommandStrings
         KeyBindingRegistry.shared.setPluginActions(loadedEntries.values.sorted { $0.package.manifest.name < $1.package.manifest.name }.map { entry in
             let manifest = entry.package.manifest
             return KeyAction(id: Self.commandID(entry), name: manifest.command?.title ?? L10n.tr("Add \(manifest.name) Live Folder"),

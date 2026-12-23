@@ -275,6 +275,12 @@ class Check(unittest.TestCase):
 class LeftInEnglish(unittest.TestCase):
     """Texts yyamandevrim found in Settings that no language could translate (PR #2444)."""
 
+    def test_a_bundled_live_folder_plugins_command_is_translated(self):
+        # Settings ▸ Shortcuts and the command bar show these from resources/live-folder-plugins/*/manifest.json.
+        keys = l10n.keys()
+        self.assertIn("New GitHub Live Folder", keys)
+        self.assertIn("Subscribe to an RSS or Atom feed as a live folder in your sidebar.", keys)
+
     def test_the_app_icons_detail_line_is_translated(self):
         self.assertIn("%@ mark on %@", l10n.keys())
         source = (ROOT / "Sources/Cra/UI/Settings/AppIconPicker.swift").read_text(encoding="utf-8")
