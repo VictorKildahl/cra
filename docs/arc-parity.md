@@ -224,6 +224,11 @@ existing tabs" on, and the pinned tab stays as it was. A click with ⌘, ⇧, �
 click. A pinned folder's menu starts with Open All in New Tabs, with the switch on or off: its saved pages, nested folders'
 too, open in Today in the folder's order with the first one in front (`PinnedTabOpening`, scenario pinned-in-today).
 
+Cra's own, not in Arc (Victor's yes, 23 Dec 2026, Discussion #2485): the Picture in Picture window shows the subtitles the
+site's player shows, above the scrubber while the controls are up. The site's own subtitle switch turns them on and off. They
+come from a standard text track, or from the player's own text on YouTube and Prime Video (`PictureInPictureCaptions`,
+scenario pip-subtitles). Safari's Engine uses the system's window, unchanged.
+
 Max ▸ Responsive tab titles (Cra's own, after Dia's demo of Responsive Tab Titles, Josh Miller, 10 Nov 2025), off by
 default, beside Tidy Tab Titles and dimmed while Apple Intelligence can't run: a tab title too long for its sidebar row
 shows a shorter title of two words or more that the Mac's Apple Intelligence model writes for about that width. A drag

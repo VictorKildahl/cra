@@ -419,5 +419,5 @@ enum PageScript {
         document.addEventListener('visibilitychange', syncPerf);
       } catch {}
     })();
-    """
+    """ + "\n" + PictureInPictureCaptionScript.source(channel: channel)
 }
