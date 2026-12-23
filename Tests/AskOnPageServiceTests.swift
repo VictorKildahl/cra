@@ -41,6 +41,7 @@ enum AskOnPageServiceTests {
         await invalidationAndTimeout()
         await synchronousConfigurationInvalidation()
         await failuresAndOverflow()
+        await aLargerContextReadsMoreOfThePage()
         await aRefusedAnswerIsAskedAgainInPlainText()
         await aStreamedAnswerReachesTheCardTenTimesASecond()
         await anEchoedRequestIsAskedAgain()
@@ -328,6 +329,29 @@ enum AskOnPageServiceTests {
         service.clear()
     }
 
+    private static func aLargerContextReadsMoreOfThePage() async {
+        let longPage = AskOnPagePrompt.Page(url: page.url, title: page.title, text: String(repeating: page.text + "\n", count: 300))
+        for (size, first, retry) in [(4096, 3072, 2048), (8192, 7168, 4778)] {
+            let browser = BrowserManager(), provider = Provider()
+            let service = AskOnPageService(browsers: browser, enabled: { true }, available: { true }, clock: ManualScheduler(),
+                countTokens: count, contextSize: size, generate: provider.stream)
+            service.ask("What time?", language: "English"); browser.reply(longPage)
+            await provider.started(1)
+            provider.complete(throwing: .contextOverflow)
+            await provider.started(2)
+            // The page is cut at a paragraph, so a request ends less than one paragraph under its limit.
+            let paragraph = page.text.utf8.count / 4 + 2
+            for (request, limit) in zip(provider.requests, [first, retry]) {
+                expect(request.inputTokens <= limit && request.inputTokens > limit - paragraph,
+                       "a \(size)-token model is sent up to \(limit) tokens, not \(request.inputTokens)")
+            }
+            provider.complete(quoted)
+            await settled(service)
+            expect(service.messages.count == 1, "the smaller retry answers the question")
+            service.clear()
+        }
+    }
+
     private static func schemaAndCompleteness() async throws {
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
@@ -365,7 +389,8 @@ enum AskOnPageServiceTests {
         for (name, text, question, language) in cases {
             let page = AskOnPagePrompt.Page(url: "https://example.test/synthetic-extended", title: name, text: text)
             guard let fitted = try await AskOnPagePrompt.fit(page: page, question: question, history: .init(), language: language,
-                currentDate: "13 November 2026", countTokens: AskOnPageLocalModel.tokenCount,
+                currentDate: "13 November 2026", inputLimit: AskOnPagePrompt.inputLimit(contextSize: AskOnPageLocalModel.contextSize),
+                countTokens: AskOnPageLocalModel.tokenCount,
                 estimatedTokenCount: AskOnPageLocalModel.estimatesTokens) else { fatalError("Synthetic extended request did not fit") }
             let draft = try await AskOnPageLocalModel.stream(fitted) { _ in }
             let answer = AskOnPage.completeAnswer(draft, source: fitted.source)
