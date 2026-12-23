@@ -98,6 +98,24 @@ public enum SpaceColorPresets {
         return 1 - (1 + w * t) * exp(-w * t)
     }
 
+    /// How the row ends beside the arrows: Arc fades the swatches sliding in and out there, Cra cut them off (#2320).
+    public struct EdgeFade: Equatable, Sendable {
+        /// How far past the row's end a swatch still shows, in points.
+        public let outside: Double
+        /// From nothing to all of it, in points.
+        public let width: Double
+    }
+    /// giladgd's Arc recording on #2320 (item 23), the opacity of nine swatches crossing an end, pixel by pixel: the
+    /// same straight fade at both ends, from 0 at 6 pt outside the row to 1 at 2 pt inside it.
+    public static let edgeFade = EdgeFade(outside: 6, width: 8)
+    public static var rowWidth: Double { pagePitch - swatchGap }
+
+    /// How much of a swatch shows `x` points from the row's start, 0…1.
+    public static func edgeOpacity(_ x: Double) -> Double {
+        let fromEnd = min(x, rowWidth - x) + edgeFade.outside
+        return min(max(fromEnd / edgeFade.width, 0), 1)
+    }
+
     /// A new space's theme: one of Arc's bright colours, one colour on Auto.
     public static func newSpaceTheme(index: Int = Int.random(in: 0..<9)) -> SpaceTheme {
         SpaceThemeVariants.theme(key: [brand[index % brand.count]], intensity: 0.8, noise: 0, appearance: "auto")

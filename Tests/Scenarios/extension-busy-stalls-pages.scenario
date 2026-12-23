@@ -1,0 +1,21 @@
+# promise: #1766
+# An extension with a blocking webRequest listener whose background page stops answering holds every page of its
+# profile: nothing loads until it answers again. The log and Export Diagnostics name that extension, and its process.
+budget rss=1100 stalls50=40
+cra://debug?installExtension=${FIXTURES}/BusyExtension
+relaunch
+cra://open?url=${ORIGIN}/extension-context.html?n=first
+wait 3
+cra://debug?exportDiagnostics=${DATA}/healthy.zip
+expect-log diagnostics: extension Cra Busy Extension Fixture .*background page: answered in [0-9]+ ms
+expect-log diagnostics exported
+reject-log no answer in 3 s \(busy or hung\)
+cra://open?url=${ORIGIN}/extension-context.html?n=cra-held
+wait 1
+cra://debug?exportDiagnostics=${DATA}/busy.zip
+expect-log diagnostics: extension Cra Busy Extension Fixture .*background page: no answer in 3 s
+expect-log diagnostics: process [0-9]+: (9[0-9]|10[0-9]) % of a core
+expect-log [0-9] extension Cra Busy Extension Fixture .*background page: no answer in 3 s
+wait 20
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'later '+new URL(location).searchParams.get('n')+' '+document.readyState","returnByValue":true}
+expect-log "value":"later cra-held complete"

@@ -909,6 +909,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             PageProbe.run(rt.browser) { [weak self] probe in
                 guard let self, self.runtimes[id] === rt else { return }
                 self.log(id, "page \(self.site(rt.browser.currentURL, id, rt.browser))\(rt.browser.isLoading ? " still loading" : ""): \(probe) \(PageProbe.viewState(rt))")
+                if rt.browser.isLoading { ExtensionPulseCheck.noteForStalledPage() }
             }
         }
         rt.probeWork = work
