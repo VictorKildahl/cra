@@ -879,6 +879,17 @@ extension AppDelegate {
             CraLog.note("peek buttons \(label): " + (peek?.controls?.debugControls.map(\.rawValue).joined(separator: ",") ?? "no Peek"))
             return true
         }
+        // peekClick=<label>&button=left|right (#2320): a click on the page behind the front window's Peek, then its readout.
+        if let label = dict["peekClick"] {
+            let peek = littleWindows.first { $0.isPeek && !$0.isParked && $0.peekParent === main }
+            let type: NSEvent.EventType = dict["button"] == "right" ? .rightMouseDown : .leftMouseDown
+            if let dim = peek?.dim, let event = NSEvent.mouseEvent(with: type, location: NSPoint(x: 5, y: 5), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                                   windowNumber: dim.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                dim.click(event)
+            }
+            CraLog.note("peek click \(label): \(peek?.peekCloseReadout() ?? "no Peek")")
+            return true
+        }
         if let label = dict["peekClose"] {
             guard let peek = littleWindows.first(where: { $0.isPeek && !$0.isParked && $0.peekParent === main }) else {
                 CraLog.note("peek close \(label): no Peek"); return true
