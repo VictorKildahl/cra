@@ -306,6 +306,7 @@ enum StoreTests {
             { safeStoragePrepareDefersKeychainLookup() },
             { launchAutoArchiveTabsKeptForPageHistoryPrune() },
             { anImportWaitsForTheFilesBehindTheWindow() },
+            { repairOfALongList() },
         ]
         var k = 1, n = 1
         if let i = arguments.firstIndex(of: "--rest") {
@@ -2912,6 +2913,59 @@ enum StoreTests {
         let second = store.createSpace(title: "Second", emoji: "2", focus: false)
         store.prefs.windows[0].selectedTabPerSpace[second.id] = b.id
         expect(store.integrityProblems().contains { $0.contains("lives elsewhere") }, "a window selecting another space's tab is reported")
+    }
+
+    /// Every kind of damage repair mends, in one flat list of 5,000 tabs; the orphans join Today's list in one write.
+    @MainActor
+    private static func repairOfALongList() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.space(store.spaceOrder[0])!
+        let pinned = space.pinnedContainerID, today = space.todayContainerID
+        let pinnedBefore = store.item(pinned)!.children, todayBefore = store.item(today)!.children
+        func tab(_ name: String, _ parent: UUID?) -> SidebarItem { .tab("https://example.com/\(name)", parent: parent) }
+
+        let tabs = (0..<5000).map { tab("\($0)", pinned) }
+        let empty = SidebarItem.split(parent: pinned)
+        var single = SidebarItem.split(parent: pinned), pair = SidebarItem.split(parent: pinned), stray = SidebarItem.split(parent: UUID())
+        let lone = tab("lone", single.id), left = tab("left", pair.id), right = tab("right", pair.id)
+        single.children = [lone.id]
+        pair.children = [left.id, right.id]
+        // Unlisted by its parent, under a parent that is gone, under nothing, listed by a list it doesn't point at, and
+        // the pane of a split whose own parent is gone (listed until the split collapses).
+        let misfiled = tab("misfiled", today), pane = tab("pane", stray.id)
+        let orphans = [tab("unlisted", pinned), tab("lost", UUID()), tab("nowhere", nil), misfiled, pane]
+        stray.children = [pane.id]
+        for it in tabs + [empty, single, pair, stray, lone, left, right] + orphans { store.items[it.id] = it }
+        var damaged = tabs.map(\.id), mended = damaged
+        damaged.insert(contentsOf: [UUID(), empty.id, single.id, misfiled.id, pair.id], at: 2500)
+        damaged += [tabs[0].id, UUID()]
+        mended.insert(contentsOf: [lone.id, pair.id], at: 2500)
+        mended.append(tabs[0].id)
+        store.items[pinned]?.children += damaged
+        store.repair()
+
+        expect(store.item(pinned)?.children == pinnedBefore + mended,
+               "the long list keeps its order and its duplicate, without what is missing or lives elsewhere")
+        expect((tabs + [lone, pair]).allSatisfy { store.item($0.id)?.parentID == pinned }, "what it lists stays under it")
+        expect(store.item(pair.id)?.children == [left.id, right.id], "a split with two panes stays")
+        expect([empty, single, stray].allSatisfy { store.item($0.id) == nil }, "a split with fewer goes")
+        let rescued = store.item(today)!.children
+        expect(Array(rescued.prefix(todayBefore.count)) == todayBefore && rescued.count == todayBefore.count + orphans.count
+               && Set(rescued.dropFirst(todayBefore.count)) == Set(orphans.map(\.id)), "each orphan joins Today once, after its tabs")
+        expect(orphans.allSatisfy { store.item($0.id)?.parentID == today }, "and points at it")
+        expect(store.integrityProblems() == ["\(pinned.uuidString.prefix(8)) lists a child twice"], "only the duplicate is left to report")
+
+        for i in 0..<500 {
+            let lost = tab("lost/\(i)", UUID())
+            store.items[lost.id] = lost
+        }
+        var changes = store.items.changeCount
+        store.repair()
+        expect(store.items.changeCount - changes == 501, "500 orphans are 500 tabs changed and one write of Today's list")
+        expect(store.item(today)?.children.count == rescued.count + 500, "with all of them in it")
+        changes = store.items.changeCount
+        store.repair()
+        expect(store.items.changeCount == changes, "a list already repaired isn't written")
     }
 
     /// A pull request that left the results stays for the grace period, then goes, all on the clock.
