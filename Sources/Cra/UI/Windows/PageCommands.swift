@@ -222,11 +222,7 @@ enum PageCommands {
         }
     }
 
-    static func captureFileName() -> String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        return "Cra Capture \(f.string(from: Date())).png"
-    }
+    static func captureFileName() -> String { LibraryCaptures.fileName() }
 }
 
 /// Save Page As's Format pop-up (Chrome's "Web Page, Single File" and "Web Page, HTML Only");

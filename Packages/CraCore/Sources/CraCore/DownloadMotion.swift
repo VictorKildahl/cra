@@ -39,10 +39,13 @@ public struct DownloadFlightPath: Sendable {
     /// When it is at its highest, and when it reaches the button.
     public let apexTime: CGFloat, landing: CGFloat
     private let vx: CGFloat, vy: CGFloat
+    private let landed: CGFloat
 
-    public init(start: CGPoint, end: CGPoint) {
+    /// `landed` is the glyph's diameter on the button.
+    public init(start: CGPoint, end: CGPoint, landed: CGFloat = 10) {
         self.start = start
         self.end = end
+        self.landed = landed
         let apexY = min(start.y, end.y) - Self.apexHeight
         apexTime = sqrt(2 * (start.y - apexY) / Self.gravity)
         landing = apexTime + sqrt(2 * (end.y - apexY) / Self.gravity)
@@ -54,15 +57,56 @@ public struct DownloadFlightPath: Sendable {
         CGPoint(x: start.x + vx * t, y: start.y + vy * t + Self.gravity * t * t / 2)
     }
 
-    /// 32 pt thrown, 48 at the apex, 10 on the button, and still shrinking below it.
+    /// 32 pt thrown, 48 at the apex, `landed` on the button, and still shrinking below it.
     public func diameter(at t: CGFloat) -> CGFloat {
-        t < apexTime ? 32 + 16 * t / apexTime : max(4, 48 - 38 * (t - apexTime) / (landing - apexTime))
+        t < apexTime ? 32 + 16 * t / apexTime : max(4, 48 - (48 - landed) * (t - apexTime) / (landing - apexTime))
     }
 
     /// When all of it is below `bottom`, the window's edge; never before it passes the button.
     public func gone(below bottom: CGFloat) -> CGFloat {
         let apexY = min(start.y, end.y) - Self.apexHeight
         return max(landing, apexTime + sqrt(2 * max(0, bottom + diameter(at: landing) / 2 - apexY) / Self.gravity))
+    }
+}
+
+/// The Library button that comes in over the page's bottom corner for a download to land on while the sidebar, with its
+/// own, is hidden (#2320, item 16). Sizes are scaled from giladgd's picture of Arc there (Dec 2026); its recording has no
+/// Arc in it, so how long the button stays and how it moves are Cra's own.
+public enum DownloadLandingButton {
+    public static let size: CGFloat = 46
+    public static let corner: CGFloat = 11
+    /// From the page's side and bottom.
+    public static let inset: CGFloat = 20
+    public static let fill = RGB(0x0B / 255.0, 0x06 / 255.0, 0x50 / 255.0)
+    /// The thrown glyph, which stops on the button's top corner.
+    public static let badge: CGFloat = 21
+    static let badgeInset = CGSize(width: 5, height: 4)
+
+    public static let slide = 0.25
+    /// After the glyph has landed.
+    public static let stays = 2.0
+
+    public enum Target: Equatable, Sendable {
+        /// The sidebar's Library button, on screen.
+        case sidebar
+        /// The button over the page.
+        case page
+        /// Neither: a page in full screen keeps the whole screen.
+        case none
+    }
+
+    public static func target(sidebarOnScreen: Bool, pageFullScreen: Bool) -> Target {
+        sidebarOnScreen ? .sidebar : pageFullScreen ? .none : .page
+    }
+
+    /// The button on `page`, in coordinates that run up from the bottom left, on the side the sidebar comes from.
+    public static func frame(onPage page: CGRect, sidebarOnRight: Bool) -> CGRect {
+        CGRect(x: sidebarOnRight ? page.maxX - inset - size : page.minX + inset, y: page.minY + inset, width: size, height: size)
+    }
+
+    /// The badge's centre on the button's top corner, the one further into the page.
+    public static func badgeCentre(on button: CGRect, sidebarOnRight: Bool) -> CGPoint {
+        CGPoint(x: sidebarOnRight ? button.minX + badgeInset.width : button.maxX - badgeInset.width, y: button.maxY - badgeInset.height)
     }
 }
 

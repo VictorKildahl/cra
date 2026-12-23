@@ -49,6 +49,4 @@ expect-log Cra cdp Runtime.evaluate .*"value":"ad1:false p1:true p2:true sponsor
 # The list gone: nothing hidden, nothing pruned.
 cra://debug?blockLists=none
 expect-log block lists: [0-9]+ domains, 0 added lists
-wait 1
-cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>['ad1','sponsored-wrap'].map(id=>id+':'+v(document.getElementById(id))).join(' '))(e=>getComputedStyle(e).display!=='none')"}
-expect-log Cra cdp Runtime.evaluate .*"value":"ad1:true sponsored-wrap:true"
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>['ad1','sponsored-wrap'].map(id=>id+':'+v(document.getElementById(id))).join(','))(e=>getComputedStyle(e).display!=='none')"} Cra cdp Runtime.evaluate .*"value":"ad1:true,sponsored-wrap:true"

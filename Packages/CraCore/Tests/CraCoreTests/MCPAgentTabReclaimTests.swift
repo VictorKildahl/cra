@@ -22,6 +22,13 @@ struct MCPAgentTabReclaimTests {
         )
     }
 
+    @Test func onlyAReclaimedTabTakesTheWindowPill() {
+        #expect(!MCPAgentTabReclaim.closeTakesWindowPill(reason: nil))
+        for reason: MCPError.Reason in [.reclaimedIdle, .reclaimedMemoryPressure, .reclaimedRunaway] {
+            #expect(MCPAgentTabReclaim.closeTakesWindowPill(reason: reason))
+        }
+    }
+
     @Test func protectionClassifiesHardAndSoftFlags() {
         #expect(!MCPAgentTabReclaim.Protection([]).isHardProtected)
         #expect(!MCPAgentTabReclaim.Protection.observing.isHardProtected)

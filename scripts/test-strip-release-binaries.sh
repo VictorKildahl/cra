@@ -3,6 +3,7 @@
 #   1. Extracts matching .dSYM bundles, verifies UUIDs and atos symbolication after removing .o files,
 #      strips executables fully and strips the dylib with -x (keeping exported symbols).
 #   2. Fails without stripping any binary when dsymutil fails, omits the DWARF payload, produces a wrong UUID, or finds no debug info.
+#   3. build.sh strips every binary of ours it ships, and release.sh wants a dSYM for each.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -146,5 +147,14 @@ fi
 for name in Cra CraPluginHost CraDockTile; do
   cmp -s "$T/fail-empty/orig/$name" "$T/fail-empty/bin/$name" || fail "$name was modified when its dSYM was empty"
 done
+
+# 3. Every binary of ours in the bundle (the ones build.sh checks the SDK of) is stripped, and a release wants its dSYM.
+names_after() { sed -n "/^ *$1/,/[^\\\\]\$/p" "$2" | grep -oE 'MacOS/(\$EXE|Cra[A-Za-z]+)' | sed -e 's|MacOS/||' -e 's|\$EXE|Cra|' | sort -u; }
+OURS="$(names_after 'scripts\/check-sdk-version.sh' scripts/build.sh)"
+STRIPPED="$(names_after 'scripts\/strip-release-binaries.sh' scripts/build.sh)"
+WANTED="$(sed -n 's/^ *for dsym_bin in \(.*\); do$/\1/p' scripts/release.sh | tr ' ' '\n' | sort -u)"
+grep -qx CraDockTile <<< "$OURS" || fail "could not read build.sh's own binaries: $OURS"
+[ "$OURS" = "$STRIPPED" ] || fail "build.sh ships" $OURS "but strips" $STRIPPED
+[ "$OURS" = "$WANTED" ] || fail "build.sh ships" $OURS "but release.sh wants the dSYMs of" $WANTED
 
 echo "Strip release binaries: dSYMs verified (UUID + atos), execs stripped, dylib exports kept, failures leave binaries untouched"

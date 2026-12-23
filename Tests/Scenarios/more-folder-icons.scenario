@@ -22,7 +22,7 @@ expect-log folder glyphs off: Music=inside:folder:star, Food=folder$
 cra://debug?folderMenu=1&label=off&run=Change%20Icon%E2%80%A6
 wait 1
 cra://debug?symbolPicker=off
-expect-log symbol picker off: scope=suggested search= count=141 first=folder:star space=none$
+expect-log symbol picker off: scope=suggested search= count=140 first=folder:star space=none$
 cra://debug?key=%1B,53,0
 wait 1
 cra://debug?folderIconSuggestions=off
@@ -41,7 +41,7 @@ wait 1.5
 cra://debug?iconPicker=music
 expect-log icon picker music: shown search=$
 cra://debug?symbolPicker=music
-expect-log symbol picker music: scope=suggested search= count=141 first=folder:star intelligence=music[a-z0-9.]*,[a-z0-9.]+,[a-z0-9.]+ space=none$
+expect-log symbol picker music: scope=suggested search= count=140 first=folder:star intelligence=music[a-z0-9.]*,[a-z0-9.]+,[a-z0-9.]+ space=none$
 cra://debug?folderIconSuggestions=music
 expect-log folder icon suggestions music: Music keywords=music candidates=[1-9][0-9]* symbols=music[a-z0-9.]*,[a-z0-9.]+,[a-z0-9.]+$
 

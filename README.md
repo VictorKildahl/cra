@@ -134,6 +134,12 @@ you'll use most:
 | <kbd>⌃</kbd> <kbd>D</kbd> | Developer Mode |
 | <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>I</kbd> | DevTools |
 
+To jump to a specific pin or favorite from any space, go to **Settings ▸ Shortcuts ▸
+Pinned Tabs & Favorites**, click the tab's keys and press a combination
+with ⌘ or ⌃. Text fields keep ⌃ and ⌃⇧ for editing. To jump while typing, use ⌃⌥ or a
+shortcut with ⌘. The shortcut follows the tab when you rename it or move it to another space.
+Unpinning the tab pauses its shortcut. You can remove it under **Unavailable Tabs**.
+
 Pages get the first chance at shortcuts Cra doesn't reserve, like in Chrome, so ⌘F in
 Google Docs works. The [full list](https://crabrowser.app/shortcuts) is on the site.
 

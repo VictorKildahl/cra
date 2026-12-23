@@ -1424,8 +1424,10 @@ final class SidebarTopBarView: NSView {
     }
 
     // A double click on the empty strip does the title bar's double-click action; a drag moves
-    // the window (from the floating sidebar too, without tearing its panel off).
+    // the window (from the floating sidebar too, without tearing its panel off), an inactive
+    // window's too, as a title bar's press does.
     override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     private var press = WindowDragGesture(source: "sidebar top")
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2, convert(event.locationInWindow, from: nil).y < CraMetrics.titleAreaHeight {
@@ -3297,7 +3299,8 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         targeted = true
         if !selected {
             let id = spaceID
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            // Arc's wait, not half a second (SpaceDock.dragSwitchDelay, #2320 item 24).
+            DispatchQueue.main.asyncAfter(deadline: .now() + SpaceDock.dragSwitchDelay) { [weak self] in
                 guard let self, self.targeted else { return }
                 self.store.focusSpace(id, window: self.ui.windowID)
             }
@@ -3313,8 +3316,11 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         targeted = false
         guard let id = draggedID(sender) else { return false }
         // A picked tab takes the other picks along, as a drop in the list does.
-        store.moveTabs(ui.group(for: id, in: store), toSpace: spaceID)
-        if store.focusedSpaceID(window: ui.windowID) != spaceID { ui.clearPicks() }
+        let ids = ui.group(for: id, in: store)
+        ProfileMoveDialog.ask(ids, toSpace: spaceID, in: store, over: window) { [store, ui, spaceID] in
+            store.moveTabs(ids, toSpace: spaceID)
+            if store.focusedSpaceID(window: ui.windowID) != spaceID { ui.clearPicks() }
+        }
         return true
     }
 

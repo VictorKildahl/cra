@@ -677,6 +677,9 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 + (void)endAgentCleanSession:(NSString *)sessionKey;
 /// How many clean MCP sessions still have an off-the-record profile (tests: none stays after its connection, #2273).
 + (NSInteger)agentCleanProfileCount;
+/// YES: Chromium's DevTools pipe is put straight over /dev/null on descriptors 3 and 4, so Cra keeps holding them until
+/// then and no other thread's file gets one (crash-launch-pipe-race). An engine without this method needs them closed.
++ (BOOL)takesHeldPipeDescriptors;
 /// YES when another Cra is running and was told about this launch (exit quietly): after -runMessageLoop returns.
 + (BOOL)anotherInstanceWasNotified;
 /// Called in the running instance when another launch is handed over.

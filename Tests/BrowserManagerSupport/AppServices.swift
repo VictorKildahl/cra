@@ -227,6 +227,8 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
     }
     /// The error page's title a tab's row shows while it shows one (SidebarItem.errorPageTitle), never saved.
     var errorPageTitles: [UUID: String] = [:]
+    func setMuted(_ id: UUID, _ muted: Bool) { items[id]?.tab?.muted = muted }
+
     func updateTab(_ id: UUID, url: String? = nil, title: String? = nil, errorPage: Bool = false) {
         if let url { items[id]?.tab?.url = url }
         guard let title else { return }

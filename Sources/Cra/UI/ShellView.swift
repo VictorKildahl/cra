@@ -219,8 +219,10 @@ final class ShellView: NSView {
     var libraryRevealFromHidden: (reveal: CGFloat, library: CGFloat)? { didSet { needsLayout = true } }
     /// Off while the Library has the sidebar: its width is not the user's to drag.
     var sidebarResizable = true { didSet { needsLayout = true } }
-    var sidebarVisible = true { didSet { needsLayout = true } }
-    var floatingSidebar = false { didSet { needsLayout = true } }
+    var sidebarVisible = true { didSet { needsLayout = true; if sidebarVisible, !oldValue { onSidebarShown?() } } }
+    var floatingSidebar = false { didSet { needsLayout = true; if floatingSidebar, !oldValue { onSidebarShown?() } } }
+    /// A hidden sidebar came in, docked or floating.
+    var onSidebarShown: (() -> Void)?
     var contentFullscreen = false { didSet { needsLayout = true } }
     /// The tab whose page is in full screen: in a split it takes the whole content area and the other panes are out of
     /// sight until it leaves (SplitPaneLayout.fullscreenPane, #1111).
@@ -362,9 +364,9 @@ final class ShellView: NSView {
         vibrantLight = palette.vibrant && !palette.isDark
         solidBackdrop = palette.solid
         solidLightMaterial = palette.lightMaterial
-        solidDarkGradient = palette.darkGradient
+        solidDarkGradient = palette.dockedDarkGradient
         glass = palette.glass
-        solidOneColour = palette.oneColour
+        solidOneColour = palette.dockedOneColour
         macOSDark = palette.macOSDark
         spaceWindowBackground = palette.vibrant ? nil : NSColor(palette.gradientColors.first ?? .gray)
         if redraw {
@@ -372,46 +374,11 @@ final class ShellView: NSView {
         }
     }
 
-    /// Core Animation's gaussian blur (the filter NSVisualEffectView uses), built
-    /// through its private class; nil when the runtime does not provide it.
-    static func makeBackdropBlur(radius: Double) -> NSObject? {
-        guard let cls = NSClassFromString("CAFilter") as? NSObject.Type else { return nil }
-        let sel = NSSelectorFromString("filterWithType:")
-        guard cls.responds(to: sel), let filter = cls.perform(sel, with: "gaussianBlur")?.takeUnretainedValue() as? NSObject else { return nil }
-        filter.setValue(radius, forKey: "inputRadius")
-        filter.setValue(true, forKey: "inputNormalizeEdges")
-        return filter
-    }
-
-    /// The hudWindow material's capture, as AppKit builds it (probe dump, 5 Nov 2026): an eighth-scale
-    /// capture under SDR normalize, a 30 pt blur and saturate 1.6. Cra's own full-scale 40 pt blur was
-    /// blurrier and greyer than Arc's over a colourful backdrop, and 64 times the pixels for the window
-    /// server to rebuild whenever the capture comes back (the dropout out of Stage Manager, GitHub #156).
-    /// Over the plain white and black backdrops the dim and lift were fitted on, it draws the same.
-    static let backdropScale = 0.125
-    static func makeBackdropFilters() -> [NSObject] {
-        guard let blur = makeBackdropBlur(radius: 30) else { return [] }
-        let tint = makeTintFilters()
-        return tint.count == 2 ? [tint[0], blur, tint[1]] : [blur]
-    }
-
     /// The blurred capture of what is behind the window, as the sidebar's backdrop draws it; nil without
     /// CABackdropLayer or CAFilter (or with CRA_FLAGS asking for the material). The now-playing cards under the
     /// translucent sidebar make their own (NowPlayingFillView).
     static func makeBehindWindowCapture() -> CALayer? {
-        guard FeatureFlags.current.backdrop == .layer,
-              let cls = NSClassFromString("CABackdropLayer") as? CALayer.Type,
-              case let filters = makeBackdropFilters(), !filters.isEmpty else { return nil }
-        let b = cls.init()
-        b.filters = filters
-        b.setValue(backdropScale, forKey: "scale")
-        b.setValue(true, forKey: "windowServerAware")
-        b.setValue("NSCGSWindowBehindWindowCaptureBackdropGroup", forKey: "groupName")
-        // While the window server rebuilds the capture (activation, a Space switch) the
-        // layer showed the stale, unblurred backdrop: the window behind, sharp (GitHub
-        // #83). NSVisualEffectView's own layer allows a substitute colour for that time.
-        if b.responds(to: NSSelectorFromString("setAllowsSubstituteColor:")) { b.setValue(true, forKey: "allowsSubstituteColor") }
-        return b
+        FeatureFlags.current.backdrop == .layer ? BehindWindowCapture.makeLayer() : nil
     }
 
     /// The desktop's tint (CAChameleonLayer) with the material's colour filters, the full-screen sidebar's backdrop
@@ -419,19 +386,8 @@ final class ShellView: NSView {
     static func makeDesktopTint() -> CALayer? {
         guard let tintClass = NSClassFromString("CAChameleonLayer") as? CALayer.Type else { return nil }
         let t = tintClass.init()
-        t.filters = makeTintFilters()
+        t.filters = BehindWindowCapture.makeTintFilters()
         return t
-    }
-
-    /// The hudWindow material's filters on its desktop tint: SDR normalize, saturate 1.6.
-    static func makeTintFilters() -> [NSObject] {
-        guard let cls = NSClassFromString("CAFilter") as? NSObject.Type else { return [] }
-        let sel = NSSelectorFromString("filterWithType:")
-        guard cls.responds(to: sel) else { return [] }
-        let make = { (type: String) in cls.perform(sel, with: type)?.takeUnretainedValue() as? NSObject }
-        guard let normalize = make("sdrNormalize"), let saturate = make("colorSaturate") else { return [] }
-        saturate.setValue(1.6, forKey: "inputAmount")
-        return [normalize, saturate]
     }
 
     /// Which blur path this run takes, once: scenarios run both (CRA_FLAGS) and the
@@ -467,8 +423,8 @@ final class ShellView: NSView {
             reduceTransparency: reduceTransparency, tintAvailable: desktopTintLayer != nil,
             vibrant: .init(dim: t.blurDim, liftTop: t.liftActive, liftBottom: t.liftActiveBottom,
                            dimInactive: t.blurDimInactive, liftInactive: t.liftInactive),
-            lightMaterial: light, darkGradient: palette?.darkGradient ?? solidDarkGradient,
-            oneColour: palette?.oneColour ?? solidOneColour, macOSDark: palette?.macOSDark ?? macOSDark)
+            lightMaterial: light, darkGradient: palette?.dockedDarkGradient ?? solidDarkGradient,
+            oneColour: palette?.dockedOneColour ?? solidOneColour, macOSDark: palette?.macOSDark ?? macOSDark)
     }
 
     private var swipedBackdrop: SidebarBackdrop?

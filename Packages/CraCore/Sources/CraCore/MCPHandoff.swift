@@ -437,13 +437,13 @@ public enum MCPHandoffBanner {
         case .waiting:
             buttonVisible = true
             buttonProminent = true
-            buttonTitle = "Return to Agent"
-            buttonToolTip = "Return this tab to the waiting agent now."
+            buttonTitle = L10n.tr("Return to Agent")
+            buttonToolTip = L10n.tr("Return this tab to the waiting agent now.")
         case .connectedNotWaiting:
             buttonVisible = true
             buttonProminent = false
-            buttonTitle = "Return (Not Waiting)"
-            buttonToolTip = "No agent is actively waiting on tab_handoff(wait). Click only to mark the tab returned for an agent polling status."
+            buttonTitle = L10n.tr("Return (Not Waiting)")
+            buttonToolTip = L10n.tr("No agent is actively waiting on tab_handoff(wait). Click only to mark the tab returned for an agent polling status.")
         case .disconnected:
             buttonVisible = false
             buttonProminent = false

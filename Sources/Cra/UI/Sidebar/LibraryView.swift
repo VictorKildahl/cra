@@ -89,6 +89,7 @@ final class LibraryView: NSView {
     /// Scenarios: the Media grid's files, a tile's menu and its preview (LibraryListView).
     var debugMediaFiles: [MediaLibrary.File] { list.debugMediaFiles }
     func debugMediaMenu(_ name: String) -> NSMenu? { list.debugMediaMenu(name) }
+    func debugDownloadClick(_ name: String) -> Bool { list.debugDownloadClick(name) }
     func debugMediaPreview(_ name: String) -> Bool { list.debugMediaPreview(name) }
 
     /// Scenarios (#2320): see LibraryListView.debugFilterChip.
@@ -1138,12 +1139,14 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         case .download(let e):
             let v = tableView.makeView(withIdentifier: .init("item"), owner: nil) as? LibraryItemCell ?? LibraryItemCell()
             v.identifier = .init("item")
+            v.previewDownload = { [weak self] in self?.previewDownload($0, from: $1) ?? false }
             v.showDownload(e, colors: colors)
             return v
         case .archived(let e):
             let v = tableView.makeView(withIdentifier: .init("item"), owner: nil) as? LibraryItemCell ?? LibraryItemCell()
             v.identifier = .init("item")
             v.showArchived(e, icon: favicons.image(forKey: e.item.tab?.faviconKey), colors: colors,
+                           preview: { [actions] in actions.previewArchived(e) },
                            restore: { [actions] in actions.restoreArchived(e.id) },
                            remove: { [store] in store.removeFromArchive(e.id) })
             return v
@@ -1151,6 +1154,34 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { false }
+
+    /// A click on a download: a picture grows out of its row into Media's preview, as in Arc (#2320).
+    private func previewDownload(_ entry: DownloadHistory.Entry, from tile: NSRect?) -> Bool {
+        guard let window, FileManager.default.fileExists(atPath: entry.path) else { return false }
+        let pictures = DownloadPreview.pictures(in: downloads)
+        guard let index = pictures.firstIndex(where: { $0.path == entry.path }) else { return false }
+        MediaPreviewController.shared.show(pictures, at: index, from: tile, over: window, hide: { [weak self] file in
+            if let row = self?.downloads.first(where: { $0.path == file.path }) { DownloadHistory.shared.hide(row) }
+        }) { [weak self] in
+            self?.downloadCell(entry.path)?.tileOnScreen
+        }
+        return true
+    }
+
+    private var downloads: [DownloadHistory.Listed] { rows.compactMap { if case .download(let d) = $0 { return d } else { return nil } } }
+
+    private func downloadCell(_ path: String) -> LibraryItemCell? {
+        rows.firstIndex { if case .download(.finished(let e)) = $0 { return e.path == path } else { return false } }
+            .flatMap { table.view(atColumn: 0, row: $0, makeIfNecessary: false) as? LibraryItemCell }
+    }
+
+    /// Scenarios (#2320): the download of that name clicked, an app it would open in named in cra.log instead.
+    func debugDownloadClick(_ name: String) -> Bool {
+        LibraryItemCell.openInApp = { CraLog.note("library download opens \($0.lastPathComponent) in its app") }
+        guard let row = downloads.first(where: { $0.name == name }), let cell = downloadCell(row.path) else { return false }
+        cell.click()
+        return true
+    }
 
     /// Library ▸ Easels ▸ Delete: asked first (its drawing and pictures go), its tabs close.
     private func deleteEasel(_ e: EaselEntry) {
@@ -1270,6 +1301,8 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
     private var download: DownloadHistory.Entry?
     private var isDownloadRow = false
     private var restore: (() -> Void)?
+    /// A click on an archived tab's row, clear of its buttons: its page in a Peek, as in Arc (#2320).
+    private var preview: (() -> Void)?
     /// An archived tab's hover buttons (Arc 1.172.1): the bin removes it from the archive, the
     /// curved arrow brings it back.
     private var remove: (() -> Void)?
@@ -1330,12 +1363,14 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
 
     override var isFlipped: Bool { true }
 
-    func showArchived(_ e: ArchivedItem, icon image: NSImage?, colors: SidebarColors, restore: @escaping () -> Void, remove: @escaping () -> Void) {
+    func showArchived(_ e: ArchivedItem, icon image: NSImage?, colors: SidebarColors, preview: @escaping () -> Void,
+                      restore: @escaping () -> Void, remove: @escaping () -> Void) {
         self.colors = colors
         download = nil
         listed = nil
         isDownloadRow = false
         progressBadge.isHidden = true
+        self.preview = preview
         self.restore = restore
         self.remove = remove
         let ink: NSColor = colors.isDark ? .white : .black
@@ -1358,6 +1393,7 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
         self.colors = colors
         isDownloadRow = true
         self.listed = listed
+        preview = nil
         restore = nil
         remove = nil
         let ink: NSColor = colors.isDark ? .white : .black
@@ -1485,8 +1521,21 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
             if let menu = downloadMenu() { NSMenu.popUpContextMenu(menu, with: event, for: self) }
             return
         }
-        if let download { NSWorkspace.shared.open(URL(fileURLWithPath: download.path)) } else if !isDownloadRow { restore?() }
+        if !restoreButton.isHidden, restoreButton.frame.contains(p) { restore?(); return }
+        click()
     }
+
+    /// A finished picture in the Library's preview; false leaves the file to its app.
+    var previewDownload: ((DownloadHistory.Entry, NSRect?) -> Bool)?
+    /// Scenarios put a note in its place, so no app opens over the user's.
+    static var openInApp: (URL) -> Void = { NSWorkspace.shared.open($0) }
+
+    func click() {
+        guard let download else { preview?(); return }
+        if previewDownload?(download, tileOnScreen) != true { Self.openInApp(URL(fileURLWithPath: download.path)) }
+    }
+
+    var tileOnScreen: NSRect? { window?.convertToScreen(tile.convert(tile.bounds, to: nil)) }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
         context == .outsideApplication ? [.copy, .generic] : .copy

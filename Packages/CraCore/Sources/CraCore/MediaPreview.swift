@@ -58,3 +58,17 @@ public enum MediaPreview {
         return f.localizedString(for: min(date, now), relativeTo: now)
     }
 }
+
+/// What a click on a finished file in Library ▸ Downloads does. A picture opens in the Library's own preview, as in Arc
+/// (giladgd's picture on #2320, Dec 2026); a text file there went to its app. A video wasn't shown, so it does too.
+public enum DownloadPreview {
+    public static func previews(_ path: String) -> Bool { MediaLibrary.isMedia(path) && !MediaLibrary.isVideo(path) }
+
+    /// The pictures ‹ and › step through: the finished ones in the list, in its order.
+    public static func pictures(in rows: [DownloadList.Listed]) -> [MediaLibrary.File] {
+        rows.compactMap { row in
+            guard case .finished(let e) = row, previews(e.path) else { return nil }
+            return MediaLibrary.File(path: e.path, date: e.date)
+        }
+    }
+}

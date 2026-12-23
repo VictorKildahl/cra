@@ -110,8 +110,11 @@ are a good place to start.
 ## Sending a change
 
 1. Fork, branch from `main`, keep the change to one thing.
-2. Match the code around you: naming, comments and structure. Doc comments say *why*,
-   not what.
+2. Match the code around you: naming and structure. Make the code explain itself first.
+   Comment only what it can't say, keep it short, and link to the issue (#123) for the
+   backstory. Older comments are often longer; don't copy that. Doc comments say *why*, not
+   what. A value taken from Arc always says which Arc version it came from, and how it was
+   measured if that isn't obvious.
 3. Run it, `scripts/test.sh` and `scripts/coverage.py`. CI builds and signs Cra and runs those
    tests, but none of that sees the screen: say in the PR how you tested it, and add a
    screenshot or a short clip for anything visible. A fix for a bug that a test could

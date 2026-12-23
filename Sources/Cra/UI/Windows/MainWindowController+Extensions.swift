@@ -295,7 +295,10 @@ extension MainWindowController {
         guard let window, commandPanel.isVisible else { return "closed" }
         let p = commandPanel.frame, w = window.frame
         func f(_ v: CGFloat) -> String { String(format: "%.1f", Double(v)) }
-        return "top \(f(w.maxY - p.maxY)) below the window's top, \(f(p.maxY - w.midY)) above its middle, height \(f(p.height))"
+        let pane = focusedPaneFrameOnScreen ?? w
+        return "top \(f(w.maxY - p.maxY)) below the window's top, \(f(p.maxY - w.midY)) above its middle, height \(f(p.height)); "
+            + "\(f(p.maxY - pane.midY)) above the pane's middle, \(f(p.midX - pane.midX)) right of the pane's middle, "
+            + "\(f(p.midX - w.midX)) right of the window's middle, \(f(w.maxX - p.maxX)) inside the window's right edge"
     }
     /// cra://debug?commandBarShown (#805): which of the open bar's rows are in view.
     var debugCommandBarShown: String { commandHost?.debugShown ?? "none" }
@@ -449,17 +452,14 @@ extension MainWindowController {
         showToolbarExtensionsMenu(from: button, inToolbar: false)
     }
 
-    /// Arc's Extensions popover from the developer bar's puzzle piece (#944): the page's profile and its extensions.
-    func showDeveloperExtensions(from anchor: NSRect?) {
-        guard let window, let content = window.contentView, let anchor else { return }
+    /// Arc's Extensions popover from the developer bar's puzzle piece (#944): the current profile’s extensions and management actions.
+    func showDeveloperExtensions(from anchor: DeveloperExtensionsAnchor) {
+        guard let window else { return }
         ExtensionStore.shared.reload()
-        let rect = content.convert(window.convertFromScreen(anchor), from: nil)
-        let profileID = selectedTabID.flatMap { id in
-            store.profileList(ofItem: id)?.profileID ?? store.spaceID(ofItem: id).flatMap { store.spaces[$0]?.profileID }
-        } ?? store.spaces[focusedSpaceID]?.profileID
-        developerExtensions.show(relativeTo: rect, of: content, profile: profileDirectoryName, profileName: store.profileName(profileID),
+        developerExtensions.show(anchor: anchor, in: window, profile: profileDirectoryName,
                                  incognito: pageIsIncognito, tab: selectedTabID, dark: SystemAppearance.shared.isDark,
-                                 run: { [weak self] id in self?.runExtensionAction(id) })
+                                 run: { [weak self] id in self?.runExtensionAction(id) },
+                                 open: { [weak self] in self?.openTab($0) })
     }
 
     func showToolbarExtensionsMenu(from anchor: NSRect? = nil, inToolbar: Bool = false) {
@@ -658,6 +658,7 @@ extension MainWindowController {
         CraLog.note("floating sidebar \(step) sheet: \(floatingSidebar?.sheetCoverReadout ?? "no controller")")
     }
 
+    var debugSiteControlsWindow: NSWindow? { siteControlCenter.debugWindow }
     func debugSiteControlsRead(label: String = "1") { siteControlCenter.debugRead(label: label) }
     func debugSiteControlsPress(_ label: String, accessory: Bool) { siteControlCenter.debugPress(label, accessory: accessory) }
 

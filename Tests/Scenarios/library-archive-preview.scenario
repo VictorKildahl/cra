@@ -1,0 +1,56 @@
+# promise: #2320
+# Library ▸ Archived Tabs: a click on a tab's row previews its page in a Peek over the Library, as in Arc, and only the
+# arrow restores it (#2320, item 03). Before, a click on the title restored the tab at once. Closing the preview leaves the
+# archive as it was; Expand opens the page as a tab in the space the window shows, and the archive keeps the row.
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://debug?windowSize=1100x580
+cra://open?url=${PAGE}?n=front
+expect-log n=front HTTP
+cra://open?url=${PAGE}?n=archived
+expect-log n=archived HTTP
+wait 1
+cra://action/closeTab
+until-log cra://debug?selectedTab=closed selected tab closed: \S+n=front$
+cra://action/showArchive
+until-log cra://debug?libraryArchive=open library archive open: \S+n=archived$
+
+# The row, clear of its two buttons: a Peek of the page, the Library behind it, the tab still archived.
+cra://debug?hoverPointer=200,114
+cra://debug?clickAt=200,114
+until-log cra://debug?peekHistory=clicked peek history clicked: back=0 forward=0 url=\S+n=archived$
+cra://debug?peekButtons=clicked
+expect-log peek buttons clicked: close,expand$
+cra://debug?libraryShown=clicked
+expect-log library shown clicked: archive$
+cra://debug?libraryArchive=clicked
+expect-log library archive clicked: \S+n=archived$
+cra://debug?selectedTab=clicked
+expect-log selected tab clicked: \S+n=front$
+
+# Closed: the Library and its archive as they were.
+cra://debug?peekClose=preview&attempt=closeButton
+until-log cra://debug?peekHistory=closed peek history closed: none$
+cra://debug?libraryShown=after
+expect-log library shown after: archive$
+cra://debug?libraryArchive=after
+expect-log library archive after: \S+n=archived$
+
+# ⌘O on the preview: a tab in the space on screen, the Library gone, and the archive still has its row.
+cra://debug?clickAt=200,114
+until-log cra://debug?peekHistory=again peek history again: back=0 forward=0 url=\S+n=archived$
+wait 1
+cra://debug?peekExpand=plain
+until-log cra://debug?selectedTab=expanded selected tab expanded: \S+n=archived$
+cra://debug?libraryShown=expanded
+expect-log library shown expanded: closed$
+
+# The arrow still restores.
+cra://action/showArchive
+until-log cra://debug?libraryArchive=back library archive back: \S+n=archived$
+cra://debug?libraryRestore=n=archived
+until-log cra://debug?libraryArchive=restored library archive restored: empty$
+cra://debug?checkStore=1
+reject-log fault:

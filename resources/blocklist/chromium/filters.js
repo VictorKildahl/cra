@@ -92,11 +92,13 @@ function replacement(old, next) {
 async function applySnapshot(snapshot) {
     const { revision, rules = [], siteExceptions = [] } = snapshot;
     const storage = chrome.storage.session;
-    if ((await storage.get('appliedFilterRevision')).appliedFilterRevision === revision) return;
+    const localStorage = chrome.storage && chrome.storage.local;
+    if ((await storage.get('appliedFilterRevision')).appliedFilterRevision === revision) return false;
     const dnr = chrome.declarativeNetRequest;
-    const [dynamic, session, registered] = await Promise.all([
+    const [dynamic, session, registered, localState] = await Promise.all([
         dnr.getDynamicRules(), dnr.getSessionRules(),
         chrome.scripting.getRegisteredContentScripts({ ids: [loaderID] }),
+        localStorage ? localStorage.get(['appliedDynamicRevision', 'appliedDynamicCount']).catch(() => ({})) : Promise.resolve({}),
     ]);
     // Keep runtime browser_headers session rules (id >= HEADER_RULE_ID_START) untouched.
     const existingExceptions = session.filter(rule => rule.id < HEADER_RULE_ID_START);
@@ -104,9 +106,24 @@ async function applySnapshot(snapshot) {
     const needSentinel = sentinelNeeded || hasHeaderRules;
     const nextDynamic = rules.length || !needSentinel ? rules : [SESSION_SENTINEL_RULE];
     const loader = loaderSettings(snapshot);
+    const dynamicUnchanged = Boolean(
+        localStorage &&
+        localState &&
+        localState.appliedDynamicRevision === revision &&
+        localState.appliedDynamicCount === nextDynamic.length &&
+        dynamic.length === nextDynamic.length &&
+        (nextDynamic.length === 0 || (
+            dynamic[0] && nextDynamic[0] && dynamic[0].id === nextDynamic[0].id &&
+            dynamic[dynamic.length - 1] && nextDynamic[nextDynamic.length - 1] &&
+            dynamic[dynamic.length - 1].id === nextDynamic[nextDynamic.length - 1].id
+        ))
+    );
     // Invalidate before changing anything. After an interrupted service worker
     // the next connection reconciles all three parts against Chromium itself.
     await storage.remove('appliedFilterRevision');
+    if (!dynamicUnchanged && localStorage) {
+        try { await localStorage.remove(['appliedDynamicRevision', 'appliedDynamicCount']); } catch (_) {}
+    }
     await setLoader(registered[0], loader);
     let changedSession = false;
     try {
@@ -114,8 +131,11 @@ async function applySnapshot(snapshot) {
             await dnr.updateSessionRules(replacement(existingExceptions, siteExceptions));
             changedSession = true;
         }
-        // Chromium applies each DNR update atomically. Commit persistent rules last.
-        await dnr.updateDynamicRules(replacement(dynamic, nextDynamic));
+        // Chromium applies each DNR update atomically. Commit persistent rules last,
+        // skipping full teardown/re-index when the exact same dynamic rules survived restart.
+        if (!dynamicUnchanged) {
+            await dnr.updateDynamicRules(replacement(dynamic, nextDynamic));
+        }
     } catch (error) {
         try {
             if (changedSession) await dnr.updateSessionRules(replacement(siteExceptions, existingExceptions));
@@ -124,9 +144,14 @@ async function applySnapshot(snapshot) {
         }
         throw error;
     }
+    if (!dynamicUnchanged && localStorage) {
+        try { await localStorage.set({ appliedDynamicRevision: revision, appliedDynamicCount: nextDynamic.length }); }
+        catch (error) { console.warn('Cra filter dynamic revision cache:', error.message); }
+    }
     // A cache write failure only means the next connection will reconcile again.
     try { await storage.set({ appliedFilterRevision: revision }); }
     catch (error) { console.warn('Cra filter revision cache:', error.message); }
+    return dynamicUnchanged;
 }
 
 // An agent's header rule reaches only the tabs it names (PR #1721): one without tab IDs would change
@@ -172,9 +197,16 @@ async function applyHeaderRules(headerRules, keepSentinel = false) {
     sentinelNeeded = Boolean(keepSentinel || hasHeaderRules);
     const hasSentinel = dynamic.some(rule => rule.id === SESSION_SENTINEL_ID);
     const hasBlockRules = dynamic.some(rule => rule.id !== SESSION_SENTINEL_ID);
+    const localStorage = chrome.storage && chrome.storage.local;
     if (sentinelNeeded && !hasBlockRules && !hasSentinel) {
+        if (localStorage) {
+            try { await localStorage.remove(['appliedDynamicRevision', 'appliedDynamicCount']); } catch (_) {}
+        }
         await dnr.updateDynamicRules({ removeRuleIds: [], addRules: [SESSION_SENTINEL_RULE] });
     } else if (!sentinelNeeded && hasSentinel) {
+        if (localStorage) {
+            try { await localStorage.remove(['appliedDynamicRevision', 'appliedDynamicCount']); } catch (_) {}
+        }
         await dnr.updateDynamicRules({ removeRuleIds: [SESSION_SENTINEL_ID], addRules: [] });
     }
 }
@@ -273,8 +305,10 @@ function connect() {
                 enqueue(id, async current => {
                     const snapshot = JSON.parse(json);
                     if (snapshot.revision !== id) throw new Error('Unexpected filter revision');
-                    await applySnapshot(snapshot);
-                    if (current()) connection.postMessage({ applied: id });
+                    const dynamicReused = await applySnapshot(snapshot);
+                    if (current()) {
+                        connection.postMessage(dynamicReused ? { applied: id, dynamicReused: true } : { applied: id });
+                    }
                 });
             } else if (message.error) {
                 parts = undefined;

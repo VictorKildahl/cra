@@ -46,6 +46,38 @@ class Views(unittest.TestCase):
         self.assertEqual(l10n.views_in_text('Text(L10n.tr("Press the \\(L10nSlots.at(0)) icon"), slots: [Text(Image(nsImage: icon))])'), [])
 
 
+class WordsInValues(unittest.TestCase):
+    def test_an_english_word_chosen_inside_a_value_is_found(self):
+        """#2405: "with \\(n) \\(n == 1 ? "item" : "items")" shows "items" in every language."""
+        self.assertEqual(l10n.words_in_values('L10n.tr("with \\(n) \\(n == 1 ? "item" : "items").")'), [1])
+        self.assertEqual(l10n.words_in_values('\nL10n.tr("Cra scrubbed \\(n) tracker\\(n == 1 ? "" : "s")")'), [2])
+        self.assertEqual(l10n.words_in_values(
+            'L10n.tr("In use: \\(Self.rules(rules)) from \\(lists == 1 ? "1 list" : "\\(number(lists)) lists").")'), [1])
+        self.assertEqual(l10n.words_in_values('L10n.tr("from \\(lists == 1 ? one : "\\(number(lists)) lists").")'), [1])
+        self.assertEqual(l10n.words_in_values('n == 1 ? L10n.tr("1 item") : L10n.tr("\\(n) items")'), [])
+        self.assertEqual(l10n.words_in_values('L10n.tr("\\(n) \\(L10n.plural("rules", one: "rule", n))")'), [])
+        self.assertEqual(l10n.words_in_values('L10n.tr("\\(on ? names.joined(separator: " and ") : none)")'), [])
+        self.assertEqual(l10n.words_in_values('L10n.tr("Mode: \\(mode == "automatic" ? auto : other)")'), [])
+        self.assertEqual(l10n.words_in_values('L10n.tr("Delete your \\(item.title ?? L10n.tr("Pull Requests")) Live Folder?")'), [])
+
+    def test_counts_go_through_plural_not_a_key_for_one_and_a_key_for_the_rest(self):
+        """Russian has other words for 2 tabs and 5 tabs, which "1 tab" and "%@ tabs" can't give it (#2406)."""
+        found = l10n.keys()
+        for old in ("1 rule", "%@ rules", "1 list", "%@ lists", "%@ of 1 tab", "%@ of %@ tabs", "%@ of 1 favorite", "%@ of %@ favorites",
+                    "New Group with %@ Items", "New Group with %@ Tabs", "New Folder with %@ Items", "Share %@ Items…"):
+            self.assertNotIn(old, found)
+        for counted in ("rules", "tabs", "favorites", "%lld lists", "New Group with %lld Items", "New Group with %lld Tabs",
+                        "New Folder with %lld Items", "Share %lld Items…"):
+            self.assertEqual(found[counted].kind, "plural", counted)
+
+    def test_no_text_in_cras_code_picks_english_words_inside_a_value(self):
+        found = []
+        for folder, _ in l10n.SOURCES:
+            for path in sorted((ROOT / folder).rglob("*.swift")):
+                found += [f"{path.relative_to(ROOT)}:{line}" for line in l10n.words_in_values(path.read_text(encoding="utf-8"))]
+        self.assertEqual(found, [])
+
+
 class NotText(unittest.TestCase):
     """Translators found these in PR #2390: a translation of something Cra compares, not shows, broke what read it."""
 
@@ -219,6 +251,36 @@ class Check(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("fr has no resources/l10n/fr.lproj", out)
         self.assertIn("not android", out)
+
+
+class LeftInEnglish(unittest.TestCase):
+    """Texts yyamandevrim found in Settings that no language could translate (PR #2444)."""
+
+    def test_the_app_icons_detail_line_is_translated(self):
+        self.assertIn("%@ mark on %@", l10n.keys())
+        source = (ROOT / "Sources/Cra/UI/Settings/AppIconPicker.swift").read_text(encoding="utf-8")
+        self.assertIn('L10n.tr("Ready-made")', source)
+
+    def test_profile_names_are_joined_in_one_place_with_a_translated_and(self):
+        for path in sorted((ROOT / "Sources/Cra/UI/Settings").glob("*.swift")):
+            self.assertNotIn('+ " and " +', path.read_text(encoding="utf-8"), path.name)
+        self.assertIn("%@ and %@", l10n.keys())
+
+    def test_text_the_russian_catalog_could_not_reach_is_translated(self):
+        """Found reading the complete Russian catalog (PR #2445): English words put into translated sentences."""
+        core, app = ROOT / "Packages/CraCore/Sources/CraCore", ROOT / "Sources/Cra/UI"
+        keys = l10n.keys()
+        wanted = ("%@ from %@", "Return to Agent", "Return (Not Waiting)", "Return this tab to the waiting agent now.",
+                  "Move to Folder", "Move to Group", "New Folder", "New Group", "Split View", "Easel")
+        self.assertEqual([k for k in wanted if k not in keys], [])
+        # A name in a sentence of its own fits no language that declines it: "Move to %@" with "Folder" in it.
+        self.assertFalse("Move to %@" in keys)
+        self.assertNotIn('"1 Tab"', (core / "MediaPause.swift").read_text(encoding="utf-8"))
+        self.assertNotIn('" from "', (core / "DownloadRow.swift").read_text(encoding="utf-8"))
+        self.assertNotIn('buttonTitle = "', (core / "MCPHandoff.swift").read_text(encoding="utf-8"))
+        # What is shared goes into the question in Cra's language.
+        for path in ("Sidebar/List/SidebarMenus.swift", "Windows/AppDialog.swift", "../Services/EaselShare.swift"):
+            self.assertNotRegex((app / path).read_text(encoding="utf-8"), r'kind: (String = )?"')
 
 
 if __name__ == "__main__":

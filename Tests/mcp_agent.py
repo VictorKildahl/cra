@@ -1306,7 +1306,12 @@ try:
 
     # With page_evaluate on: a Fetch POST body is redacted (also over 16 KB, via Network.getRequestPostData) and a binary
     # response body is skipped.
-    small_bodies = value(client.tool("page_network", tabId=net_tab, id=small_req["id"], body=True))
+    # A request's state leaves pending when its response starts, its body only once Chromium has the last byte: until then
+    # page_network skips the body as in_progress (slow CI runners showed an empty responseBody here).
+    def finished_bodies(req):
+        return eventually(lambda: (lambda b: b if b.get("responseBodySkipped") != "in_progress" else None)(
+            value(client.tool("page_network", tabId=net_tab, id=req["id"], body=True))))
+    small_bodies = finished_bodies(small_req)
     small_req_body = small_bodies.get("requestBody", "")
     small_resp_body = small_bodies.get("responseBody", "")
     check("page_network(id:, body=true) redacts Fetch bodies when page_evaluate is on",
@@ -1317,16 +1322,17 @@ try:
           and all(s not in small_resp_body for s in ("resp_pw_secret", "resp_access_tok")),
           small_bodies)
 
-    large_bodies = value(client.tool("page_network", tabId=net_tab, id=large_req["id"], body=True))
+    large_bodies = finished_bodies(large_req)
     large_req_body = large_bodies.get("requestBody", "")
     large_resp_body = large_bodies.get("responseBody", "")
     check("page_network fetches >16KB POST via Network.getRequestPostData, redacts, and truncates to 16KB",
           large_bodies.get("requestBodyTruncated") is True and len(large_req_body.encode("utf-8")) <= 16384
           and "statusCode" in large_req_body and "large_pw_secret" not in large_req_body
           and "received" in large_resp_body and "resp_large_tok_secret" not in large_resp_body,
-          {"req_len": len(large_req_body), "resp": large_resp_body, "trunc": large_bodies.get("requestBodyTruncated")})
+          {"req_len": len(large_req_body), "resp": large_resp_body, "trunc": large_bodies.get("requestBodyTruncated"),
+           "respSkipped": large_bodies.get("responseBodySkipped")})
 
-    bin_bodies = value(client.tool("page_network", tabId=net_tab, id=bin_req["id"], body=True))
+    bin_bodies = finished_bodies(bin_req)
     check("page_network skips binary response body without emitting base64",
           "responseBody" not in bin_bodies and bin_bodies.get("responseBodySkipped") == "binary",
           bin_bodies)
@@ -1717,6 +1723,8 @@ try:
         resumed_list = value(client.tool("browser_headers", action="list"))
         check("resuming header overrides re-enables all stored rules immediately",
               resumed_echo is not None and resumed_list.get("paused") is None, (resumed_echo, resumed_list))
+        check("a request between Resume and Chromium having the rules back isn't reported as a conflict",
+              not resumed_list.get("conflicts"), resumed_list)
         value(client.tool("browser_headers", action="clear", id="e2e-while-paused"))
 
         value(other_client.tool("tab_close", tabId=other_tab))
@@ -2182,7 +2190,9 @@ try:
         clock = line.split(" ")[1]
         h, m, s = clock.split(":")
         return int(h) * 3600 + int(m) * 60 + float(s)
-    shows = [stamp(l) for l in log.splitlines() if "mcp pill shows:" in l]
+    # From cra.log, stamped as the words change: browser.log's lines (stderr) get their time when they are written, up
+    # to 0.2 s later on a busy Mac.
+    shows = [stamp(l) for l in (profile / "cra.log").read_text(errors="replace").splitlines() if "mcp pill shows:" in l]
     steps = [l for l in log.splitlines() if "mcp pill: " in l]
     check("the pill's words change at most once per 0.7 s", len(shows) >= 2 and all(b - a >= 0.68 for a, b in zip(shows, shows[1:])), shows[:20])
     check("quick steps fold into fewer changes of the pill", len(shows) < len(steps), [len(shows), len(steps)])

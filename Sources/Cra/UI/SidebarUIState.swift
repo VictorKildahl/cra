@@ -410,6 +410,8 @@ final class SidebarActions {
     /// The Library's gift button: Share Cra with a Friend, as a sheet on this window.
     var shareCra: () -> Void = {}
     var restoreArchived: (UUID) -> Void = { _ in }
+    /// A click on a tab's row in Library ▸ Archived Tabs.
+    var previewArchived: (ArchivedItem) -> Void = { _ in }
     var resetPinnedTab: (UUID) -> Void = { _ in }
     /// Close the Peeks a tab opened (a favorite going back to its pinned page, #1460).
     var dropPeeks: (UUID) -> Void = { _ in }
@@ -451,7 +453,7 @@ final class SidebarActions {
     /// Toolbar Extensions button: the extensions menu, under the pointer.
     var showExtensionsMenu: () -> Void = {}
     /// The developer bar's puzzle piece: Arc's Extensions popover under it, for the pane (#944).
-    var showDeveloperExtensions: (UUID?, NSRect?) -> Void = { _, _ in }
+    var showDeveloperExtensions: (UUID?, DeveloperExtensionsAnchor) -> Void = { _, _ in }
     /// Arc's translate popover for a tab (#310), hung under its button (screen rect).
     var showTranslate: (UUID, NSRect?) -> Void = { _, _ in }
     /// The blocked pop-ups menu for a tab, hung from the button's frame on screen (#357).

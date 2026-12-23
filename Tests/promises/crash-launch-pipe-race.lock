@@ -1,0 +1,2 @@
+crash-launch-pipe-race Packages/CraCore/Tests/CraCoreTests/DevToolsPipeDescriptorsTests.swift::anEngineThatTakesTheHoldsNeverFindsThemFree  725322fc810f
+crash-launch-pipe-race Tests/Scenarios/launch-opens-files.scenario  1c4a52771d02

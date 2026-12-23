@@ -81,7 +81,7 @@ public enum DownloadRow {
     public static func libraryDetail(kind: DownloadMenu.Kind?, whereFroms: [String]) -> String {
         let name = kind?.name ?? L10n.tr("Download")
         guard let site = whereFroms.lazy.compactMap({ URL(string: $0)?.host }).compactMap(site(ofHost:)).first else { return name }
-        return name + " from " + site
+        return L10n.tr("\(name) from \(site)")
     }
 
     /// The site a host belongs to: its last two labels, or three under a country's "co.", "com." and the

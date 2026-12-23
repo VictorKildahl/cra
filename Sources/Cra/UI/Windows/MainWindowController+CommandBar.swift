@@ -168,8 +168,24 @@ extension MainWindowController {
         let wf = window.frame
         // The field stays put and rows hang below it, its top where Arc's is (CraCore CommandBarPlacement, #2006),
         // so a shorter list while typing doesn't move what you type into.
-        let top = CGFloat(CommandBarPlacement.top(windowMinY: Double(wf.minY), windowHeight: Double(wf.height)))
-        commandPanel.setFrame(NSRect(x: wf.midX - w / 2, y: top - h, width: w, height: h), display: true)
+        var place = CGPoint(x: wf.midX - w / 2, y: CGFloat(CommandBarPlacement.top(windowMinY: Double(wf.minY), windowHeight: Double(wf.height))))
+        if let pane = commandBarPaneOnScreen {
+            place = CommandBarPlacement.topLeft(pane: pane, window: wf, width: Double(w), height: Double(CommandBarView.height(forRows: 5)))
+        }
+        commandPanel.setFrame(NSRect(x: place.x, y: place.y - h, width: w, height: h), display: true)
+    }
+
+    /// The split pane whose address the bar edits, or the empty one it fills (#2320); nil for a new tab's bar and
+    /// without a split.
+    private var commandBarPaneOnScreen: CGRect? {
+        guard commandBar.mode == .editURL || commandBarEmptyPane != nil,
+              selectedTabID.flatMap({ store.splitContaining($0) }) != nil else { return nil }
+        return focusedPaneFrameOnScreen
+    }
+
+    var focusedPaneFrameOnScreen: CGRect? {
+        guard let window, let card = shell.focusedCard else { return nil }
+        return window.convertToScreen(shell.contentContainer.convert(card.frame, to: nil))
     }
 
     /// The bar's panel off screen, back at its own level.
@@ -232,12 +248,22 @@ extension MainWindowController {
 
     /// Cra is in front again: the bar that waited takes the keys back. A click that brought Cra back
     /// closes it, as any click outside the bar does; the clicked window takes the keys before the
-    /// panel could lose them, so it never hears of that click otherwise.
+    /// panel could lose them, so it never hears of that click otherwise. On another desktop than the one in front it
+    /// waits while a Cra window is here (#1930), until its own window takes the keys (windowDidBecomeKey).
     func commandBarCraCameBack() {
+        commandBarWaitsOnItsDesktop = false
         guard commandBar.isOpen, let panel = commandPanelIfLoaded else { return }
-        if CommandBarClosing.keysOnCraBack(barInPage: commandBarOnHome && homePage.searching) == .pageField {
+        switch CommandBarClosing.keysOnCraBack(barInPage: commandBarOnHome && homePage.searching,
+                                               barsWindowShowsOrHasKeys: isOnShowingDesktop || window?.isKeyWindow == true,
+                                               otherWindowShows: NSApp.windowOnShowingDesktop(besides: window) != nil) {
+        case .pageField:
             if let field = homePage.search?.field, field.currentEditor() == nil { window?.makeFirstResponder(field) }
             return
+        case .waits:
+            CraLog.note("command bar: waits on its own desktop")
+            commandBarWaitsOnItsDesktop = true
+            return
+        case .panel: break
         }
         panel.level = .floating
         if let e = NSApp.currentEvent, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(e.type), !panel.owns(e) {
@@ -366,7 +392,7 @@ extension MainWindowController {
         case .switchSpace(let id):
             store.focusSpace(id, window: windowID)
         case .moveToSpace(let id):
-            if let t = selectedTabID { store.moveTabAndFollow(t, toSpace: id, window: windowID) }
+            moveOpenTab(toSpace: id)
         case .revealFolder(let id):
             guard store.spaceID(ofItem: id) == focusedSpaceID else { return }
             store.revealInSidebar(id, window: windowID)
@@ -378,9 +404,21 @@ extension MainWindowController {
             DispatchQueue.main.async { SpaceListView.jumpToFolder(id, for: ui, space: space) }
         case .moveToFolder(let id):
             // Arc's toast says which folder took it, as ⌘D's says which space (#1503).
-            if let t = selectedTabID, store.moveTabToFolder(t, folder: id, window: windowID) {
+            guard let t = selectedTabID, let space = store.spaceID(ofItem: id) else { return }
+            ProfileMoveDialog.ask([store.splitContaining(t)?.id ?? t], toSpace: space, in: store, over: window) { [weak self] in
+                guard let self, store.moveTabToFolder(t, folder: id, window: windowID) else { return }
                 showToast(PinTabToast.text(folderTitle: store.item(id)?.title ?? ""))
             }
+        }
+    }
+
+    /// The open tab, with its split, moves to that space and the window goes along: the command bar's "Move to Today in
+    /// <space>" and the Move Tab to Space shortcuts.
+    func moveOpenTab(toSpace sid: UUID) {
+        guard let t = selectedTabID else { return }
+        ProfileMoveDialog.ask([store.splitContaining(t)?.id ?? t], toSpace: sid, in: store, over: window) { [weak self] in
+            guard let self else { return }
+            store.moveTabAndFollow(t, toSpace: sid, window: windowID)
         }
     }
 
