@@ -637,6 +637,7 @@ enum BrowserManagerLifecycleTests {
         await islandHidesOutsideDocumentTimeCase()
         frameLoadKeepsReadingCase()
         await subframeDuringToolbarReadCase()
+        hiddenFrameLoadsCase()
         await frameLoadReadsAskOnPageAgainCase()
         captureAfterAGonePageCase()
         failedReadingReadsAgainCase()
@@ -6144,6 +6145,67 @@ enum BrowserManagerLifecycleTests {
         rt.browser.setFrameLoading(false)
         expect(observer.updatedTabs.isEmpty, "subframe loads after main document finish do not spam browserManagerDidUpdate")
         manager.closeAll()
+    }
+
+    /// A page behind isn't read for the toolbar until it is on screen, so its frames' loads (a refreshing ad) each
+    /// updated the window and read its history again, for as long as it stayed behind.
+    @MainActor
+    private static func hiddenFrameLoadsCase() {
+        let store = SidebarStore(), clock = ManualScheduler(), observer = Observer()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        manager.delegate = observer
+        defer { manager.closeAll() }
+        let id = store.createTab(url: "https://example.test/behind", select: false).id
+        let rt = manager.ensureRuntime(for: id)!, browser = rt.browser
+        func count(_ method: String) -> Int { browser.replies.filter { $0.method == method }.count }
+        func loadFrame() {
+            browser.setFrameLoading(true)
+            browser.setFrameLoading(false)
+            clock.advance(by: 1)
+        }
+
+        browser.setLoading(true)
+        browser.setLoading(false)
+        clock.advance(by: 1)
+        expect(observer.updatedTabs.contains(id) && count("Cra.getHistory") == 1, "a page loaded behind is told and saved")
+
+        observer.updatedTabs = []
+        for _ in 0..<10 { loadFrame() }
+        expect(observer.updatedTabs.isEmpty, "its frames' loads update nothing (\(observer.updatedTabs.count) updates)")
+        expect(count("Cra.getHistory") == 1, "nor read its history again (\(count("Cra.getHistory") - 1) more)")
+
+        browser.setLoading(true)
+        browser.setLoading(false)
+        clock.advance(by: 1)
+        expect(observer.updatedTabs.contains(id) && count("Cra.getHistory") == 2, "its next page is told and saved")
+
+        // loadURL: the navigation counts, the load it replaces ends, then the new document starts.
+        browser.navigationStarts += 1
+        browser.setFrameLoading(false)
+        clock.advance(by: 1)
+        manager.browser(browser, didChangeCommittedLoad: false)
+        browser.setFrameLoading(true)
+        observer.updatedTabs = []
+        let saved = count("Cra.getHistory")
+        browser.setFrameLoading(false)
+        clock.advance(by: 1)
+        expect(observer.updatedTabs == [id] && count("Cra.getHistory") == saved + 1,
+               "the end of the load it replaced doesn't stand for the new page's")
+
+        observer.updatedTabs = []
+        manager.browser(browser, didChangeLoading: false, canGoBack: true, canGoForward: false)
+        clock.advance(by: 1)
+        expect(observer.updatedTabs == [id] && count("Cra.getHistory") == saved + 2, "a frame's new history entry is told and saved")
+        manager.browser(browser, didChangeLoading: false, canGoBack: false, canGoForward: false)
+
+        loadFrame()
+        expect(count("Page.captureScreenshot") == 0, "a page behind isn't read for the toolbar")
+        manager.show(id, focus: false)
+        rt.snapshotWork?.cancel()
+        expect(count("Page.captureScreenshot") == 1, "coming on screen reads it")
+        loadFrame()
+        browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
+        expect(count("Page.captureScreenshot") == 0, "once, whatever its frames load")
     }
 
     /// A frame's load drops what Ask on Page read of the page; its end tells the window, which reads the page again.
