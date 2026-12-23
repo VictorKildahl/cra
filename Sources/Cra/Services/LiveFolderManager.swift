@@ -28,6 +28,9 @@ final class LiveFolderManager {
 
     @ObservationIgnored private var timer: ScheduledWork?
 
+    /// In the background, where `timer` rests: the one wake-up for the next gone item to leave its folder (#697).
+    @ObservationIgnored private var expiry: (at: Date, work: ScheduledWork)?
+
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     @ObservationIgnored var isAppActive: @MainActor () -> Bool = { NSApp?.isActive ?? false }
@@ -164,10 +167,14 @@ extension LiveFolderManager {
         observers.removeAll()
         timer?.cancel()
         timer = nil
+        expiry?.work.cancel()
+        expiry = nil
     }
 
     func updateTimer(active: Bool? = nil) {
-        let shouldRun = (active ?? isAppActive()) && store?.liveFolders.isEmpty == false
+        let active = active ?? isAppActive()
+        let shouldRun = active && store?.liveFolders.isEmpty == false
+        updateExpiry(active: active)
         if shouldRun {
             guard timer == nil, let store else { return }
             timer = store.clock.every(15) { [weak self] in
@@ -179,6 +186,23 @@ extension LiveFolderManager {
             timer?.cancel()
             timer = nil
         }
+    }
+
+    private func updateExpiry(active: Bool) {
+        guard !active, let store, let goneAt = store.firstGoneLiveItem else {
+            expiry?.work.cancel()
+            expiry = nil
+            return
+        }
+        let due = max(goneAt.addingTimeInterval(Self.retention), store.clock.now.addingTimeInterval(15))
+        if let expiry, expiry.at.isAtOrBefore(due) { return }
+        expiry?.work.cancel()
+        expiry = (due, store.clock.after(due.timeIntervalSince(store.clock.now)) { [weak self] in
+            guard let self else { return }
+            self.expiry = nil
+            self.store?.expireLiveItems(olderThan: Self.retention)
+            self.updateTimer()
+        })
     }
 
     /// Dia waits for an active window (LiveDataRefreshSkipReason.waitingForActiveWindow): nothing

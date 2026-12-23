@@ -2927,12 +2927,20 @@ enum StoreTests {
         store.applyLiveResults([one], to: folder.id, ssoOrganizations: [])
         let gone = store.children(of: folder.id).first { $0.tab?.liveItemURL == two.url }
         expect(gone?.tab?.liveGoneAt == clock.now, "a pull request that left the results is marked gone now")
+        expect(store.firstGoneLiveItem == clock.now, "and the background wake-up can be set for it")
+        if let gone {
+            let selected = store.prefs.windows[0].selectedTabPerSpace
+            store.prefs.windows[0].selectedTabPerSpace[store.focusedSpaceID] = gone.id
+            expect(store.firstGoneLiveItem == nil, "one open in a window isn't waited for")
+            store.prefs.windows[0].selectedTabPerSpace = selected
+        }
         clock.advance(by: 3599)
         store.expireLiveItems(olderThan: 3600)
         expect(store.children(of: folder.id).count == 2, "it stays through the grace period")
         clock.advance(by: 1)
         store.expireLiveItems(olderThan: 3600)
         expect(store.children(of: folder.id).map(\.tab?.liveItemURL) == [one.url], "and goes when it ends")
+        expect(store.firstGoneLiveItem == nil, "nothing is waited for once it's gone")
         expect(store.integrityProblems().isEmpty, "live folder changes keep the sidebar sound")
     }
 
