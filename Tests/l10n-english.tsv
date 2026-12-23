@@ -2,6 +2,7 @@
 # scripts/l10n.py check fails on any other text in its PLAIN_SOURCES (the iPhone app, the Mac's Performance page) that
 # skips L10n, on text the rest of the Mac app puts on screen that does (SHOWN), and on a line here nothing needs.
 # "NOT COVERED" is text a person does read, in a place that can't load Cra's tables yet.
+Packages/CraCore/Sources/CraCore/AppMenu.swift	Services	AppKit's Services submenu name (#2205)
 Packages/CraCore/Sources/CraCore/Mobile/MobileBrowseForMe.swift	%@ for beginners	a made-up answer for tests
 Packages/CraCore/Sources/CraCore/Mobile/MobileBrowseForMe.swift	About %@	a made-up answer for tests
 Packages/CraCore/Sources/CraCore/Mobile/MobileBrowseForMe.swift	Answer in %@.\n\n%@\n\nWEB PAGES:\n	what the model is told

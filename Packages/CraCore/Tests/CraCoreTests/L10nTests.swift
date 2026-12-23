@@ -513,4 +513,30 @@ struct L10nTests {
             #expect(BlockedPopups.heading(count: 1) == "Bu Sayfada 1 Açılır Pencere Engellendi")
         }
     }
+
+    @Test func craCoreConstantsAndPageWatchSummariesLocalize() {
+        #expect(ChatGPTCommandBar.actionName == "New ChatGPT Message")
+        #expect(TabsMenu.openInName == "Open Little Window or Peek in…")
+        #expect(ShareCra.menuTitle == "Share Cra")
+        #expect(PageWatchAnswer.changedSummary == "The page changed.")
+        #expect(PageWatchAnswer.matchedSummary == "The page changed in the way you asked about.")
+
+        L10n.using(L10nCatalog(language: L10nCatalog.pseudoLanguage, strings: [:])) {
+            let texts = [
+                L10n.lookup(ChatGPTCommandBar.actionName),
+                L10n.lookup(TabsMenu.openInName),
+                ShareCra.message,
+                L10n.lookup(ShareCra.menuTitle),
+                PageWatchAnswer.changedSummary,
+                PageWatchAnswer.matchedSummary,
+                PageWatchAnswer(matches: false, summary: "").cleaned().summary,
+                PageWatchAnswer(matches: true, summary: "").cleaned().summary,
+                InstantLinks.settingsDetail,
+            ]
+            #expect(L10nPseudo.untranslated(texts) == [])
+        }
+
+        #expect(PageWatchAnswer.changedSummary == "The page changed.")
+        #expect(PageWatchAnswer.matchedSummary == "The page changed in the way you asked about.")
+    }
 }

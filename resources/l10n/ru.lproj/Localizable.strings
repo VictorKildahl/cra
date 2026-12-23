@@ -470,7 +470,7 @@
 "Learn the Essential Shortcuts" = "Основные сочетания клавиш";
 "Customized Shortcuts" = "Изменённые сочетания";
 "Default Shortcuts" = "Стандартные сочетания";
-"Type a feature name or shortcut (like “Command E”)" = "Действие или сочетание клавиш (⌘E)";
+"Type a feature name or shortcut (like “⌘E”)" = "Действие или сочетание клавиш (⌘E)";
 "Custom Shortcuts" = "Свои сочетания клавиш";
 "Change shortcuts for your favorite actions, and even choose whether Cra or a website takes priority." = "Настройте сочетания клавиш для частых действий и выберите, кто обрабатывает их первым — Cra или сайт.";
 "Reset Shortcut to Default" = "Вернуть стандартное сочетание";
@@ -2467,7 +2467,7 @@
 "Ask a question…" = "Задать вопрос…";
 "Find or ask…" = "Найти или спросить…";
 "Instant Links" = "Мгновенные ссылки";
-"Press Shift + Enter for any web search to instantly open the top result. You can also search multiple queries!" = "Чтобы открыть первый результат поиска, нажмите Shift + Enter. Можно искать сразу по нескольким запросам.";
+"Press ⇧↩ for any web search to instantly open the top result. You can also search multiple queries!" = "Чтобы открыть первый результат поиска, нажмите ⇧↩. Можно искать сразу по нескольким запросам.";
 "Searching the web for you…" = "Идёт поиск в интернете…";
 "Oops, something went wrong." = "Что-то пошло не так.";
 "Turn Off Max" = "Выключить Max";
@@ -2481,7 +2481,7 @@
 "Add color to new tab groups" = "Подбирать цвет новых групп";
 "5-Second Previews" = "Предпросмотр за 5 секунд";
 "Let Cra do more for you with Max, so you can do less. Power up your browsing with Apple Intelligence on this Mac and spend time on the things that matter — on or off screen." = "С помощью Apple Intelligence на этом Mac Max берёт на себя часть повседневных задач и освобождает вам время для важных дел.";
-"Press Command + F on any page to ask a question and let Max answer it for you in seconds." = "Нажмите Command + F на любой странице и задайте вопрос. Max ответит за несколько секунд.";
+"Press ⌘F on any page to ask a question and let Max answer it for you in seconds." = "Нажмите ⌘F на любой странице и задайте вопрос. Max ответит за несколько секунд.";
 "Have your tabs automatically renamed with tidier, shorter titles when you Pin them." = "При закреплении вкладок Cra даёт им короткие и понятные названия.";
 "Keep your many files more organized with smartly renamed downloads — and make them a little easier to find later." = "Cra подбирает понятные имена для скачанных файлов, чтобы их было проще найти.";
 "Folders from ⌘-clicked links are named after their tabs." = "Cra называет папки со ссылками, открытыми с ⌘, по содержимому вкладок.";

@@ -978,7 +978,7 @@
 "Learn the Essential Shortcuts" = "學習基本快捷鍵";
 "Customized Shortcuts" = "自訂快捷鍵";
 "Default Shortcuts" = "預設快捷鍵";
-"Type a feature name or shortcut (like “Command E”)" = "輸入功能名稱或快捷鍵（例如「Command E」）";
+"Type a feature name or shortcut (like “⌘E”)" = "輸入功能名稱或快捷鍵（例如「⌘E」）";
 "Custom Shortcuts" = "自訂快捷鍵";
 "Change shortcuts for your favorite actions, and even choose whether Cra or a website takes priority." = "更改常用動作的快捷鍵，也可選擇由 Cra 或網站優先處理。";
 "%@ is already in use by “%@”" = "「%2$@」已在使用 %1$@";
@@ -1845,7 +1845,7 @@
 "Cra's own address" = "Cra 內建網址";
 "Only works in the browser it came from" = "僅在原本的瀏覽器中有效";
 "Instant Links" = "即時連結";
-"Press Shift + Enter for any web search to instantly open the top result. You can also search multiple queries!" = "在任何網路搜尋中按下 Shift + Enter，即可立即開啟最相關的結果，也支援同時搜尋多個查詢！";
+"Press ⇧↩ for any web search to instantly open the top result. You can also search multiple queries!" = "在任何網路搜尋中按下 ⇧↩，即可立即開啟最相關的結果，也支援同時搜尋多個查詢！";
 "Searching the web for you…" = "正在為你搜尋網路…";
 "Oops, something went wrong." = "糟糕，發生問題了。";
 "Media" = "媒體";
@@ -2421,7 +2421,7 @@
 "Add color to new tab groups" = "為新分頁群組加上顏色";
 "5-Second Previews" = "5 秒預覽";
 "Let Cra do more for you with Max, so you can do less. Power up your browsing with Apple Intelligence on this Mac and spend time on the things that matter — on or off screen." = "讓 Max 幫 Cra 分擔更多繁瑣事，讓你省下心力。藉由這部 Mac 上的 Apple Intelligence 強化瀏覽體驗，把時間留給真正重要的事物（無論是否在螢幕前）。";
-"Press Command + F on any page to ask a question and let Max answer it for you in seconds." = "在任何網頁上按下 Command + F 即可提問，讓 Max 在幾秒內為你解答。";
+"Press ⌘F on any page to ask a question and let Max answer it for you in seconds." = "在任何網頁上按下 ⌘F 即可提問，讓 Max 在幾秒內為你解答。";
 "Have your tabs automatically renamed with tidier, shorter titles when you Pin them." = "釘選分頁時，自動將標題重新命名為更簡短整齊的名稱。";
 "Keep your many files more organized with smartly renamed downloads — and make them a little easier to find later." = "自動以智慧方式重新命名下載檔案，讓檔案井然有序，日後更容易找到。";
 "Folders from ⌘-clicked links are named after their tabs." = "按住 ⌘ 點按連結建立的檔案夾，會依其分頁內容自動命名。";
