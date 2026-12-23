@@ -92,4 +92,55 @@ struct MCPOnDemandTests {
         let allAllowed = Data(#"{"allowsScripts":true,"allowsHistory":true,"allowsRepl":true}"#.utf8)
         #expect(MCPOnDemand.disabledTools(settings: allAllowed).isEmpty)
     }
+
+    @Test func replOnlyCompactHandshakeAnsweredWithoutCra() throws {
+        let initCompact: [String: Any] = ["jsonrpc": "2.0", "id": 0, "method": "initialize", "params": [
+            "protocolVersion": "2025-11-25",
+            "capabilities": ["experimental": ["cra.replOnly": [:] as [String: Any]]],
+            "clientInfo": ["name": "claude-code", "version": "2.1.332"],
+        ]]
+
+        // When allowsRepl is enabled (browser_repl not disabled), cold-start answers compact handshake without Cra.
+        let enabledBridge = MCPOnDemand(disabledTools: ["history_search"])
+        let hello = try reply(enabledBridge.receive(line(initCompact)))
+        let exp = try #require(((hello["result"] as? [String: Any])?["capabilities"] as? [String: Any])?["experimental"] as? [String: Any])
+        let replOnly = try #require(exp["cra.replOnly"] as? [String: Any])
+        #expect(replOnly.isEmpty)
+        #expect(enabledBridge.receive(line(initialized)) == .answered(nil))
+        let compactList = try reply(enabledBridge.receive(line(["jsonrpc": "2.0", "id": 2, "method": "tools/list"])))
+        let compactNames = ((compactList["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        #expect(compactNames == ["browser_repl"])
+        let call = line(["jsonrpc": "2.0", "id": "r1", "method": "tools/call", "params": ["name": "browser_repl", "arguments": ["code": "return 1;"]]])
+        #expect(enabledBridge.receive(call) == .needsCra(replay: [line(initCompact), line(initialized)], replayAnswers: ["0"]))
+
+        // When allowsRepl is off (default), cold-start does NOT advertise cra.replOnly, omits browser_repl from
+        // tools/list, and strips cra.replOnly from the replayed initialize so enabling allowsRepl before first
+        // tools/call cannot silently activate compact mode in Cra without client negotiation.
+        let disabledBridge = MCPOnDemand(disabledTools: MCPOnDemand.disabledTools(settings: nil))
+        let disabledHello = try reply(disabledBridge.receive(line(initCompact)))
+        #expect(((disabledHello["result"] as? [String: Any])?["capabilities"] as? [String: Any])?["experimental"] == nil)
+        #expect(disabledBridge.receive(line(initialized)) == .answered(nil))
+        let defaultList = try reply(disabledBridge.receive(line(["jsonrpc": "2.0", "id": 3, "method": "tools/list"])))
+        let defaultNames = ((defaultList["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        #expect(defaultNames.count == 37)
+        #expect(!defaultNames.contains("browser_repl"))
+
+        guard case .needsCra(let replayedLines, let replayIDs) = disabledBridge.receive(call) else {
+            Issue.record("expected .needsCra for first tools/call")
+            return
+        }
+        #expect(replayIDs == ["0"])
+        // Simulate Cra waking up later with allowsRepl now ON: replaying into a live MCPSession must NOT enter compact mode.
+        let liveSession = MCPSession()
+        liveSession.disabledTools = { [] }
+        for replayed in replayedLines {
+            liveSession.receive(replayed, perform: { _, _, _ in }, completion: { _ in })
+        }
+        var liveListReply: Data?
+        liveSession.receive(line(["jsonrpc": "2.0", "id": 4, "method": "tools/list"]), perform: { _, _, _ in }, completion: { liveListReply = $0 })
+        let liveListObj = try #require(liveListReply.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        let liveNames = ((liveListObj["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        #expect(liveNames.count == MCPProtocol.tools.count)
+        #expect(liveNames.contains("browser_repl") && liveNames.contains("tabs_list"))
+    }
 }

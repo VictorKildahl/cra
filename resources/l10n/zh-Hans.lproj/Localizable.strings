@@ -2841,9 +2841,10 @@
 "In Cra on your Mac, open Settings and, on its first tab (the one with your name), turn on %@. Your Spaces come over through iCloud. Sign in to iCloud on this iPhone too." = "在 Mac 上打开 Cra 的“设置”，在第一个标签页（显示你名字的那一页）中开启“%@”。你的空间会通过 iCloud 同步过来。请在这台 iPhone 上也登录 iCloud。";
 "After 12 hours" = "12 小时后";
 "After 1 day" = "1 天后";
-"After 3 days" = "3 天后";
 "After 7 days" = "7 天后";
 "After 30 days" = "30 天后";
+"After 90 days" = "90 天后";
+"After 180 days" = "180 天后";
 "An agent is working in %@ in %@" = "智能体正在“%2$@”中的 %1$@里操作";
 "An agent is working in %@" = "智能体正在 %@里操作";
 "%@ is working in %@ in %@" = "%1$@ 正在“%3$@”中的 %2$@里操作";

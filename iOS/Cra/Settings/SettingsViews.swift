@@ -346,7 +346,7 @@ struct AppSettingsList: View {
                         .accessibilityIdentifier("setting-duo-layout")
                 }
                 ValueRow(label: SettingLabel(title: L10n.tr("Archive Inactive Tabs"), symbol: "archivebox.fill", color: .purple),
-                         selection: model.binding(\.archiveAfter), options: MobileArchiveAfter.allCases, title: \.settingValue)
+                         selection: model.binding(\.archiveAfter), options: AutoArchiveChoice.all, title: \.settingValue)
                     .accessibilityIdentifier("setting-archive-after")
                 ValueRow(label: SettingLabel(title: L10n.tr("Open App Links in..."), symbol: "arrow.up.forward.square", color: .blue),
                          selection: model.binding(\.openAppLinksIn), options: MobileAppLinks.allCases, title: \.label)

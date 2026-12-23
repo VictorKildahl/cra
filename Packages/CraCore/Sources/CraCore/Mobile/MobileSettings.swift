@@ -125,7 +125,7 @@ extension MobileAppLinks {
 /// older build loads and a missing file is the defaults.
 public struct MobileSettings: Codable, Equatable {
     public var searchEngine: MobileSearchEngine = .google
-    public var archiveAfter: MobileArchiveAfter = .oneDay
+    public var archiveAfter: AutoArchiveChoice = .mobileDefault
     /// Arc Search comes up ready to type.
     public var opensKeyboardOnLaunch = true
     /// App Settings ▸ Open To (Reddit, u/VonkOne 14 Dec 2026, not in Arc Search): the search sheet, or the Mac's Spaces.
@@ -202,7 +202,7 @@ public struct MobileSettings: Codable, Equatable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         searchEngine = (try? c.decodeIfPresent(MobileSearchEngine.self, forKey: .searchEngine)) ?? .google
-        archiveAfter = (try? c.decodeIfPresent(MobileArchiveAfter.self, forKey: .archiveAfter)) ?? .oneDay
+        archiveAfter = (try? c.decodeIfPresent(String.self, forKey: .archiveAfter)).map(AutoArchiveChoice.init(mobileStored:)) ?? .mobileDefault
         opensKeyboardOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .opensKeyboardOnLaunch) ?? true
         opensTo = (try? c.decodeIfPresent(MobileOpenTo.self, forKey: .opensTo)) ?? .search
         sendsTabsToMac = (try? c.decodeIfPresent(Bool.self, forKey: .sendsTabsToMac)) ?? false

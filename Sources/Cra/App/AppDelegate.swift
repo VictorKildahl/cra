@@ -3650,6 +3650,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "quickActions":
             showSettingsWindow()
             settingsController?.showQuickActions()
+        case "editAdBlockFilters": editAdBlockFilters()
         // Arc's Share Arc opens "Share Arc with a friend" on the browser window; Cra's opens Share Cra with a Friend on a
         // normal one (a Little Window or an incognito window has no Library or Settings to share from).
         case "shareCra":
@@ -3744,6 +3745,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func showSettingsWindow(on place: SettingsPlace) {
         showSettingsWindow()
         settingsController?.show(place)
+    }
+
+    /// Edit Ad Block Filters…: the filters of the ad blocker in use, ready to type in (AdBlockFilters).
+    private func editAdBlockFilters() {
+        switch AdBlockFilters.destination(for: store.settings.adBlocker, copies: UBlockOriginInstall.shared.copies) {
+        case .myFilters:
+            showSettingsWindow()
+            settingsController?.editFilters()
+        case .page(let url):
+            openInNormalWindow(url)
+        case .adBlockerSetting:
+            CraLog.note("ad block filters: uBlock Origin isn't installed")
+            showSettingsWindow()
+            settingsController?.showAdBlocker()
+        }
     }
 
     /// Settings ▸ Shortcuts with `action` chosen (Use Both's "Edit the shortcut", #374).

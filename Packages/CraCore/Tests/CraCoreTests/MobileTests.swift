@@ -734,12 +734,20 @@ struct MobileTabsTests {
         let old = Self.tab("old", hoursAgo: 50), older = Self.tab("older", hoursAgo: 80), fresh = Self.tab("fresh", hoursAgo: 2)
         let secret = Self.tab("secret", hoursAgo: 60, incognito: true), onScreen = Self.tab("on-screen", hoursAgo: 90)
         [older, old, fresh, secret, onScreen].forEach { document.open($0) }
-        #expect(document.archiveStale(after: .oneDay, now: Self.start) == 3)
+        #expect(document.archiveStale(after: .after(.twentyFourHours), now: Self.start) == 3)
         #expect(document.tabs.map(\.title) == ["fresh", "on-screen"])
         #expect(document.archived.map(\.title) == ["old", "older"])
-        #expect(document.archiveStale(after: .thirtyDays, now: Self.start) == 0)
-        #expect(MobileArchiveAfter.allCases.map(\.settingValue)
-            == ["After 12 hours", "After 1 day", "After 3 days", "After 7 days", "After 30 days"])
+        #expect(document.archiveStale(after: .after(.thirtyDays), now: Self.start) == 0)
+    }
+
+    /// Never, as on the Mac (asked for on Discord, 23 Dec 2026): a tab stays open however long nobody looks at it.
+    @Test func neverLeavesEveryTabOpen() {
+        var document = MobileTabsDocument()
+        let old = Self.tab("old", hoursAgo: 24 * 400), secret = Self.tab("secret", hoursAgo: 24 * 400, incognito: true)
+        [old, secret, Self.tab("on-screen", hoursAgo: 0)].forEach { document.open($0) }
+        #expect(document.archiveStale(after: .never, now: Self.start) == 0)
+        #expect(document.tabs.map(\.title) == ["old", "secret", "on-screen"] && document.archived.isEmpty)
+        #expect(document.archiveStale(after: .after(.oneHundredEightyDays), now: Self.start) == 2)
     }
 
     /// A flick up on the tab button goes to the tab in front in the button, to the page's left in
@@ -794,7 +802,7 @@ struct MobileTabsTests {
         var document = MobileTabsDocument()
         let old = Self.tab("old", hoursAgo: 50), current = Self.tab("current", hoursAgo: 0)
         [old, current].forEach { document.open($0) }
-        document.archiveStale(after: .twelveHours, now: Self.start)
+        document.archiveStale(after: .after(.twelveHours), now: Self.start)
         document.restore(old.id, now: Self.start)
         #expect(document.archived.isEmpty)
         #expect(document.selectedTab?.title == "old")
@@ -940,12 +948,39 @@ struct MobileSettingsTests {
     @Test func aMissingOrOlderFileIsTheDefaults() throws {
         let loaded = try JSONDecoder().decode(MobileSettings.self, from: Data(#"{"searchEngine":"duckduckgo","archiveAfter":"someday"}"#.utf8))
         #expect(loaded.searchEngine == .duckduckgo)
-        #expect(loaded.archiveAfter == .oneDay)
+        #expect(loaded.archiveAfter == .after(.oneHundredEightyDays), "a time from a newer Cra archives later, never sooner")
         #expect(loaded.opensKeyboardOnLaunch && loaded.siteDefaults == MobileSiteOptions())
         #expect(loaded.siteDefaults.blockAds && loaded.siteDefaults.blockTrackers && loaded.siteDefaults.blockCookieBanners)
         #expect(loaded.siteDefaults.swipeToNavigate == .fromAnywhere && loaded.openAppLinksIn == .nativeApp)
         let saved = try JSONEncoder().encode(loaded)
         #expect(try JSONDecoder().decode(MobileSettings.self, from: saved) == loaded)
+    }
+
+    /// Archive Inactive Tabs has the Mac's times and Never, and each survives a relaunch.
+    @Test func theArchiveTimesAreTheMacs() throws {
+        #expect(AutoArchiveChoice.all == AutoArchiveThreshold.allCases.map { .after($0) } + [.never])
+        #expect(AutoArchiveChoice.all.map(\.settingValue)
+            == ["After 12 hours", "After 1 day", "After 7 days", "After 30 days", "After 90 days", "After 180 days", "Never"])
+        for choice in AutoArchiveChoice.all {
+            var settings = MobileSettings()
+            settings.archiveAfter = choice
+            #expect(try JSONDecoder().decode(MobileSettings.self, from: JSONEncoder().encode(settings)).archiveAfter == choice)
+        }
+    }
+
+    /// iPhone 0.1.8 and older wrote a day as "oneDay" and had 3 days, which the Mac doesn't: 7 days, never sooner.
+    @Test(arguments: [("oneDay", AutoArchiveChoice.after(.twentyFourHours)), ("threeDays", .after(.sevenDays)),
+                      ("twelveHours", .after(.twelveHours)), ("sevenDays", .after(.sevenDays)), ("thirtyDays", .after(.thirtyDays))])
+    func anOlderBuildsArchiveTimeIsKept(stored: String, choice: AutoArchiveChoice) throws {
+        let loaded = try JSONDecoder().decode(MobileSettings.self, from: Data(#"{"archiveAfter":"\#(stored)"}"#.utf8))
+        #expect(loaded.archiveAfter == choice)
+    }
+
+    @Test func noArchiveTimeIsADay() throws {
+        #expect(MobileSettings().archiveAfter == .after(.twentyFourHours))
+        for json in ["{}", #"{"archiveAfter":3}"#, #"{"archiveAfter":null}"#] {
+            #expect(try JSONDecoder().decode(MobileSettings.self, from: Data(json.utf8)).archiveAfter == .after(.twentyFourHours))
+        }
     }
 
     /// "Browse for Me" as the search engine: older files load without it, the engine stays for

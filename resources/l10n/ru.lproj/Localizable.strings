@@ -2700,9 +2700,10 @@
 "Incognito tab" = "Вкладка инкогнито";
 "After 12 hours" = "Через 12 часов";
 "After 1 day" = "Через 1 день";
-"After 3 days" = "Через 3 дня";
 "After 7 days" = "Через 7 дней";
 "After 30 days" = "Через 30 дней";
+"After 90 days" = "Через 90 дней";
+"After 180 days" = "Через 180 дней";
 "No Downloads" = "Нет скачанных файлов";
 "Archive Inactive Tabs" = "Архивировать неактивные вкладки";
 "Manually closed and auto-archived tabs will appear here. You can adjust the auto-archive frequency in Settings." = "Здесь появятся вкладки, которые вы закрыли вручную или которые Cra автоматически перенёс в архив. Срок автоматической архивации можно изменить в настройках.";
