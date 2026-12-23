@@ -1,0 +1,35 @@
+# promise: #2154
+# Capture ▸ Edit as Arc's (giladgd's recording in #2154): the card starts where the capture shows and springs to the
+# middle of the page, text typed on it is 24 pt on a black band that hugs it and wraps in the box, and a click beside the
+# card takes it back into the capture, whose menu is still up. The card was in the middle at once, and the text was the
+# easel's own, black or white by the appearance and lost on a page of its colour.
+requires real-mac the capture overlay never opens on GitHub's virtual Mac, as in easel (7 Dec 2026)
+env CRA_TEST_REDUCE=off
+budget rss=900 stalls50=30
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=capture-editor
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?captureMenu=-
+expect-log capture menu: typed= .*rows=
+wait 0.5
+cra://debug?captureMenu=-&run=Edit
+wait 1.5
+cra://debug?captureEditor=open
+expect-log capture editor open: from=[0-9]+,[0-9]+ [0-9]+x[0-9]+ card=[0-9]+,[0-9]+ [0-9]+x[0-9]+ gliding=0 text=none$
+cra://debug?captureEditor=type:Hi
+wait 0.5
+cra://debug?captureEditor=short
+expect-log capture editor short: .* text=[0-9]+,[0-9]+ (2[5-9]|3[0-4])[0-9]x(28|29|30) size=24 band=1[0-9][0-9],0 [345][0-9]x(28|29|30)$
+cra://debug?captureEditor=type:This is some text here that wraps
+wait 0.5
+cra://debug?captureEditor=long
+expect-log capture editor long: .* text=[0-9]+,[0-9]+ (2[5-9]|3[0-4])[0-9]x(5[6-9]|60) size=24 band=[0-9]+,0 2[0-9][0-9]x(5[6-9]|60)$
+cra://debug?captureEditor=done
+expect-log capture editor done: .* gliding=1
+wait 1
+cra://debug?captureEditor=after
+expect-log capture editor after: closed$
+cra://debug?captureState=after
+expect-log capture state after: open=1 away=0$
+reject-log fault:

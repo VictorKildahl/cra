@@ -126,6 +126,8 @@ build() {
   cp "$bin/libCraDockTile.dylib" "$dock/Contents/MacOS/CraDockTile" || return 1
   sed -e "s/__VERSION__/0.0.0-dev/" -e "s/__BUILD__/0/" resources/DockTile-Info.plist > "$dock/Contents/Info.plist"
   codesign --force --sign - "$dock" || return 1
+  scripts/pinch-helper.sh "$bin/CraPinchHelper" "$APP" 0.0.0-dev 0 || return 1
+  codesign --force --sign - "$APP/Contents/Helpers/CraPinchHelper.app" || return 1
   [ -f resources/Cra.sdef ] && cp resources/Cra.sdef "$APP/Contents/Resources/Cra.sdef"
   # The composed icons' bundles in app-icons, and the pictures of those without a committed one, are built by
   # scripts/compile-layered-app-icons.sh, not kept in resources (#1399): the copy from resources leaves them be, and

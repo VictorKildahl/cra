@@ -4,7 +4,12 @@ import CoreGraphics
 /// "Tap *Browse for Me* / for a faster answer" above the field, and a thin purple-to-pink line
 /// that leaves the text, runs right and turns down onto the first question's Browse for Me chip.
 public enum MobileCoachMark {
-    public static let title = (before: L10n.tr("Tap "), emphasis: L10n.tr("Browse for Me"), after: L10n.tr("for a faster answer"))
+    /// The first line is one sentence with Browse for Me in its slot, so a translation can put it anywhere (#2389);
+    /// `after` is the second line.
+    public static var title: (before: String, emphasis: String, trail: String, after: String) {
+        let line = L10nSlots.around(L10n.tr("Tap \(L10nSlots.at(0))"))
+        return (line.before, L10n.tr("Browse for Me"), line.after, L10n.tr("for a faster answer"))
+    }
 
     /// Shown while the starter questions are and Browse for Me can be picked.
     public static func shows(startersShown: Bool, offersBrowseForMe: Bool) -> Bool {
@@ -16,6 +21,19 @@ public enum MobileCoachMark {
     public static let lineSpacing: CGFloat = 24
     public static let textAboveField: CGFloat = 95
     public static let lineStartGap: CGFloat = 18
+    static let lineHeight = lineSpacing + 3
+
+    /// The two lines of text over a field whose top edge is at `fieldTop`.
+    public static func textFrame(fieldTop: CGFloat, width: CGFloat) -> CGRect {
+        let bottom = fieldTop - textAboveField + lineSpacing / 2 + 3
+        return CGRect(x: 20, y: bottom - 2 * lineHeight, width: width - 40, height: 2 * lineHeight)
+    }
+
+    /// An iPhone on its side or a short iPad window puts the field so near the top that the first line was cut off.
+    public static func fits(fieldTop: CGFloat, safeTop: CGFloat) -> Bool {
+        textFrame(fieldTop: fieldTop, width: 0).minY >= safeTop
+    }
+
     /// The line's level stretch is this far under its start, it turns over 26 pt, and its point
     /// stops 6 pt above the chip.
     public static let bendDrop: CGFloat = 47

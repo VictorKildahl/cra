@@ -4,20 +4,27 @@ import Foundation
 /// of the Mac's folders, newest first, in a two-column grid, searched by file name. Arc reads the
 /// folders itself (no Spotlight) and shows nothing until "Show Media" is pressed, since reading
 /// Desktop and Documents asks macOS for access. The right-click menu on the Library button picks
-/// the folders ("Show media": Documents, Desktop, Screenshots, Arc Captures, Downloads; Cra saves
-/// captures where you choose, so it has no captures folder).
+/// the folders ("Show media": Documents, Desktop, Screenshots, Arc Captures, Downloads). Captures are
+/// what the capture menu's Save to Library keeps, in a folder of Cra's own (#2154).
 public enum MediaLibrary {
     public enum Folder: String, Codable, CaseIterable, Sendable {
-        case documents, desktop, screenshots, downloads
+        case documents, desktop, screenshots, captures, downloads
 
         public var title: String {
             switch self {
             case .documents: L10n.tr("Documents")
             case .desktop: L10n.tr("Desktop")
             case .screenshots: L10n.tr("Screenshots")
+            case .captures: L10n.tr("Cra Captures")
             case .downloads: L10n.tr("Downloads")
             }
         }
+    }
+
+    /// The folders Media shows once a capture is saved to the Library: Cra Captures with them, since a capture just saved
+    /// there has to be there. A list saved before Cra had that folder doesn't name it.
+    public static func showingCaptures(_ folders: [Folder]) -> [Folder] {
+        folders.contains(.captures) ? folders : folders + [.captures]
     }
 
     public struct File: Equatable, Sendable {

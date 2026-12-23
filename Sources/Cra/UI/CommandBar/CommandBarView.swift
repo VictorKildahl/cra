@@ -181,13 +181,13 @@ final class CommandBarView: NSView {
         keycap.wantsLayer = true
         keycap.layer?.cornerRadius = CommandBarScopeHint.keycapCornerRadius
         keycap.layer?.cornerCurve = .continuous
-        keycapLabel.stringValue = L10n.tr("Tab")
+        keycapLabel.stringValue = CommandBarScopeHint.tabKey
         keycap.addSubview(keycapLabel)
         orLabel.stringValue = CommandBarScopeHint.connector
         spaceKeycap.wantsLayer = true
         spaceKeycap.layer?.cornerRadius = CommandBarScopeHint.keycapCornerRadius
         spaceKeycap.layer?.cornerCurve = .continuous
-        spaceKeycapLabel.stringValue = L10n.tr("Space")
+        spaceKeycapLabel.stringValue = CommandBarScopeHint.spaceKey
         spaceKeycap.addSubview(spaceKeycapLabel)
         list.wantsLayer = true
         list.layer?.masksToBounds = true
@@ -234,7 +234,7 @@ final class CommandBarView: NSView {
     }
     /// Liquid Glass command bar (#2011): "glass=1 material=hidden" while the glass is in the material's place.
     var debugGlass: String {
-        "glass=\(glass.background?.superview === self ? 1 : 0) material=\(material.isHidden ? "hidden" : "shown")"
+        "glass=\(glass.background?.superview === self ? 1 : 0) style=\(glass.styleReadout) material=\(material.isHidden ? "hidden" : "shown")"
     }
     /// cra://debug?overlayGround (#2286), its command= part: "within" while the material blurs the page under the bar, "behind" while it
     /// blurs what is behind the bar's window.
@@ -350,7 +350,8 @@ final class CommandBarView: NSView {
         let panel = glassy ? CommandBarTones.glassPanel(dark: dark) : CommandBarTones.panel(dark: dark)
         tint.layer?.backgroundColor = Self.ink(panel.rgb, panel.alpha).cgColor
         if glassy {
-            glass.show(in: self, opacity: 1, dark: dark, cornerRadius: compact ? CGFloat(SidebarAddressPanel.cornerRadius) : 12)
+            glass.show(in: self, opacity: 1, dark: dark, cornerRadius: compact ? CGFloat(SidebarAddressPanel.cornerRadius) : 12,
+                       regular: CommandBarTones.glass == .regular)
             glass.fit(to: bounds)
         } else {
             glass.remove()
@@ -526,6 +527,7 @@ final class CommandBarView: NSView {
                 space = s.spaceID.flatMap(c.store.space)
             default: space = nil
             }
+            r.onGlass = glassy
             r.show(s, icon: icon, selected: i == c.selectedIndex, highlight: highlight,
                    space: space,
                    dark: dark, compact: compact, deletable: c.canDelete(row: i))
@@ -962,7 +964,9 @@ final class CommandBarRowView: NSView {
     private let pill = NSView()
     private let spaceIcon = NSImageView()
     private let pillName = NSTextField.sidebarLabel(size: 14, weight: .semibold)
-    private var shown: (Suggestion, NSImage?, Bool, NSColor, Space?, Bool, Bool, Bool)?
+    /// The bar wears Liquid Glass: the quieter words are a step stronger (CommandBarTones.secondaryText, #2433).
+    var onGlass = false
+    private var shown: (Suggestion, NSImage?, Bool, NSColor, Space?, Bool, Bool, Bool, Bool)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -1031,13 +1035,14 @@ final class CommandBarRowView: NSView {
     func show(_ s: Suggestion, icon image: NSImage?, selected: Bool, highlight: NSColor, space: Space?, dark: Bool, compact: Bool = false,
               deletable: Bool = false) {
         if let o = shown, o.0 == s, o.1 === image, o.2 == selected, o.3 == highlight, o.4 == space, o.5 == dark, o.6 == compact,
-           o.7 == deletable { return }
-        shown = (s, image, selected, highlight, space, dark, compact, deletable)
+           o.7 == deletable, o.8 == onGlass { return }
+        shown = (s, image, selected, highlight, space, dark, compact, deletable, onGlass)
         layer?.backgroundColor = (selected ? highlight : .clear).cgColor
         // Selection changes all foregrounds too, including when reusable rows keep their content.
         // Arc 1.172.1 live (dark): titles (214,214,214), "Switch to Tab" and URLs (117,117,117), white when selected.
         let ink: NSColor = selected ? .white : (dark ? NSColor(white: 0.84, alpha: 1) : NSColor.black.withAlphaComponent(0.85))
-        let secondaryInk = selected ? NSColor.white.withAlphaComponent(0.85) : (dark ? NSColor(white: 0.46, alpha: 1) : NSColor.black.withAlphaComponent(0.40))
+        let secondary = CommandBarTones.secondaryText(dark: dark, glass: onGlass)
+        let secondaryInk = selected ? NSColor.white.withAlphaComponent(0.85) : CommandBarView.ink(secondary.rgb, secondary.alpha)
         if let image {
             icon.isHidden = false
             emoji.isHidden = true
@@ -1337,10 +1342,8 @@ final class SearchSuggestionsBannerView: NSView {
         title.stringValue = L10n.tr("We talk to your search engine to help us suggest results.")
         title.textColor = NSColor(white: 237 / 255, alpha: 1)
         let ink = NSColor(white: 126 / 255, alpha: 1), font = NSFont.systemFont(ofSize: 12)
-        let text = NSMutableAttributedString(string: Self.lead, attributes: [.font: font, .foregroundColor: ink])
-        text.append(NSAttributedString(string: "here", attributes: [.font: font, .foregroundColor: ink, .underlineStyle: NSUnderlineStyle.single.rawValue]))
-        text.append(NSAttributedString(string: ".", attributes: [.font: font, .foregroundColor: ink]))
-        subtitle.attributedStringValue = text
+        let here = NSAttributedString(string: Self.here, attributes: [.font: font, .foregroundColor: ink, .underlineStyle: NSUnderlineStyle.single.rawValue])
+        subtitle.attributedStringValue = NSAttributedString(l10n: Self.sentence, attributes: [.font: font, .foregroundColor: ink], slots: [here])
         link.onClick = { [weak self] in self?.onLearnMore() }
         settings.onClick = { [weak self] in self?.onSettings() }
         dismiss.onClick = { [weak self] in self?.onDismiss() }
@@ -1358,7 +1361,11 @@ final class SearchSuggestionsBannerView: NSView {
         for b in [settings, dismiss] { b.set(fill: CommandBarView.ink(tones.noticeButtonFill), outline: CommandBarView.ink(tones.noticeButtonOutline)) }
     }
 
-    private static let lead = L10n.tr("Learn more about your data on Cra ")
+    /// One sentence with "here" in its slot, so a translation puts the link where its grammar wants it (#2389).
+    private static let sentence = L10n.tr("Learn more about your data on Cra \(L10nSlots.at(0)).")
+    private static let here = L10n.tr("here")
+    /// The words before the link, which place its click target.
+    private static var lead: String { L10nSlots.around(sentence).before }
 
     func debugPress(_ name: String) -> Bool {
         switch name {
@@ -1385,7 +1392,7 @@ final class SearchSuggestionsBannerView: NSView {
         // The click target over "here".
         let font = NSFont.systemFont(ofSize: 12)
         let lead = ceil((Self.lead as NSString).size(withAttributes: [.font: font]).width)
-        let here = ceil(("here" as NSString).size(withAttributes: [.font: font]).width)
+        let here = ceil((Self.here as NSString).size(withAttributes: [.font: font]).width)
         link.frame = NSRect(x: x + SidebarText.inset + lead - 1, y: subtitle.frame.minY, width: here + 2, height: sh)
     }
 }

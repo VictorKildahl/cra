@@ -80,15 +80,11 @@ public enum SafariEngineRow: Equatable, Sendable {
     public func help(site: String) -> String {
         switch self {
         case .off:
-            L10n.tr("\(site) opens in Safari’s engine from now on. Chrome extensions don’t run there, and a Boost’s colours tint ")
-                + "pictures too. \(site)’s own cookies come along, so you stay signed in; sites it signs in through, "
-                + "like Google or Apple, ask once more there."
+            L10n.tr("\(site) opens in Safari’s engine from now on. Chrome extensions don’t run there, and a Boost’s colours tint pictures too. \(site)’s own cookies come along, so you stay signed in; sites it signs in through, like Google or Apple, ask once more there.")
         case .on:
-            L10n.tr("\(site) opens in Chromium again, with your extensions. What you signed into in Safari’s engine stays there: ")
-                + L10n.tr("Chromium has the sign-ins it had before.")
+            L10n.tr("\(site) opens in Chromium again, with your extensions. What you signed into in Safari’s engine stays there: Chromium has the sign-ins it had before.")
         case .videosOff:
-            L10n.tr("This site’s protected videos open in Safari’s engine from now on, for better quality. Extensions don’t run ")
-                + "on those pages; the rest of the site stays in Chromium."
+            L10n.tr("This site’s protected videos open in Safari’s engine from now on, for better quality. Extensions don’t run on those pages; the rest of the site stays in Chromium.")
         case .protectedVideos:
             L10n.tr("This site’s protected videos open in Chromium again, and a video open in Safari’s engine moves back.")
         case .thisVideo:

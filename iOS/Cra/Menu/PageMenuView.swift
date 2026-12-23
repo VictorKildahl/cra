@@ -564,7 +564,7 @@ final class PageMenuRow: UIControl {
         UIView.animate(withDuration: 0.25) {
             self.chevron.transform = open ? CGAffineTransform(rotationAngle: .pi / 2) : .identity
         }
-        accessibilityValue = open ? L10n.tr("Open") : nil
+        accessibilityValue = open ? MobileSpaces.openState(true) : nil
     }
 
     func setZoomLabel(_ text: String?) {

@@ -1,3 +1,4 @@
 #2275  Packages/CraCore/Tests/CraCoreTests/WindowCornersTests.swift::theFloatingSidebarsCornerByARounderWindowCornerRoundsMore  33085e783738
 #2275  Tests/FloatingSidebarTests.swift::followsARounderWindowCorner  097686e8b1e0
-#2275  Tests/Scenarios/floating-sidebar-window-corners.scenario  7896b2400bd6
+#2275  Tests/Scenarios/extension-side-panel-corners-and-gap.scenario  55db3cb0b063
+#2275  Tests/Scenarios/floating-sidebar-window-corners.scenario  ddd417cdbf51

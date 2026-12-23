@@ -1,0 +1,37 @@
+# promise: #2275
+# An extension's side panel follows the page beside it (cryptoAlgorithm, #2275). Its gap to the page is a split's: Settings
+# ▸ Design ▸ Pages ▸ Page edges thins it from Arc's 10 pt to 6 (it stayed 10 at any margin). Its corner in a window corner
+# that macOS 27 rounds more (a PROLED MacBook Pro's bottom corners) rounds with it, the card clipped to it and its shadow
+# round it, with the header in the card and above it. cra://debug?windowCorners stands those corners in on any macOS.
+budget rss=700 stalls50=5
+cra://debug?installExtension=${FIXTURES}/SidePanelExtension
+relaunch
+cra://debug?windowSize=1400x880
+cra://open?url=${PAGE}?n=panel
+wait 3
+cra://debug?extensionAction=${SIDE_PANEL_EXTENSION_ID}
+expect-log side panel shows ${SIDE_PANEL_EXTENSION_ID} in Default
+wait 2
+cra://debug?sidePanelLook=arc
+expect-log side panel look arc: setting=0 .* round=6 gap=10$
+cra://debug?windowCorners=16,16,40,40
+wait 1
+cra://debug?sidePanelLook=corner
+expect-log side panel look corner: .* round=6 gap=10 corners=6,6,6,30 masked=1 shadow=1$
+cra://debug?sidePanelHeaderAboveOn=1
+wait 1
+cra://debug?sidePanelLook=above
+expect-log side panel look above: setting=1 .* round=6 gap=10 corners=6,6,6,30 masked=1 shadow=1$
+cra://debug?sidePanelHeaderAboveOn=0
+cra://debug?windowCorners=off
+cra://debug?pageMarginSetting=7
+wait 1
+cra://debug?sidePanelLook=seven
+expect-log side panel look seven: setting=0 .* round=[0-9]+ gap=7$
+cra://debug?pageMarginSetting=2
+wait 1
+cra://debug?sidePanelLook=two
+expect-log side panel look two: setting=0 .* round=[0-9]+ gap=6$
+cra://debug?removeExtension=${SIDE_PANEL_EXTENSION_ID}
+wait 1
+reject-log fault:

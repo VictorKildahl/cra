@@ -1,3 +1,5 @@
 #2363  Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::theBounceIsTheSameHoweverFarTheLinkIs  036483248670
 #2363  Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::theOpeningEndsWithArcsSmallBounce  dc65e0869b81
+#2363  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::aSpaceMadeInTheEditorKeepsArcsLighterGreyOnMacOSDark  f68d3f982f1c
 #2363  Tests/Scenarios/peek-opens-with-bounce.scenario  a5ce23c8ddd7
+#2363  Tests/Scenarios/theme-inactive-ground.scenario  b14378059b59

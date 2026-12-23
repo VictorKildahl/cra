@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>stream fixture</title>
+<body>
+<div id="player">player</div>
+<script>
+// As Prime Video's player: the ad rides in the stream's own manifest, as a Period of its own (xml-prune).
+const look = text => {
+    const doc = new DOMParser().parseFromString(text, 'text/xml');
+    const periods = [...doc.getElementsByTagName('Period')];
+    return periods.map(p => p.id).join('+') + '/' + (doc.documentElement.hasAttribute('mediaPresentationDuration') ? 'duration' : 'noduration')
+        + '/' + (periods.some(p => p.hasAttribute('start')) ? 'start' : 'nostart');
+};
+window.fetched = window.xhred = window.plain = 'waiting';
+fetch('/stream-ad.mpd?n=fetch').then(r => r.text()).then(t => { window.fetched = look(t); });
+const x = new XMLHttpRequest();
+x.open('GET', '/stream-ad.mpd?n=xhr');
+x.onload = () => { window.xhred = look(x.responseText); };
+x.send();
+fetch('/stream-plain.mpd?n=plain').then(r => r.text()).then(t => { window.plain = look(t); });
+</script>

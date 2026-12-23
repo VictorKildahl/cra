@@ -148,6 +148,12 @@ public enum DownloadList {
             case .live(let l): return l.started
             }
         }
+        public var path: String {
+            switch self {
+            case .finished(let e): return e.path
+            case .live(let l): return l.path
+            }
+        }
         public var name: String {
             switch self {
             case .finished(let e): return e.name

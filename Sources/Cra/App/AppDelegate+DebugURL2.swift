@@ -43,6 +43,8 @@ extension AppDelegate {
         }
         // boostClose=1: the editor closed, as its close button does (#1857).
         if dict["boostClose"] != nil { BoostEditorController.shared.close(); CraLog.note("boost editor closed"); return true }
+        // boostSizeClick=<label>[&shuffle=1]: a click on the editor's Size, or its menu's Shuffle (#2320).
+        if let label = dict["boostSizeClick"] { BoostEditorController.shared.debugSizeClick(label, shuffle: dict["shuffle"] == "1"); return true }
         // boostFonts=1: how far each font cell's "Aa" sits from the cell's middle (#478).
         if dict["boostFonts"] != nil { BoostFontCell.debugMeasure(); return true }
         // portraitCapture=<label>: "portrait capture <label>: shown=… background=… watermark=… image=WxH", Capture in
@@ -63,6 +65,9 @@ extension AppDelegate {
         // captureState=<label> (#2154): "capture state <label>: open=<0|1> away=<0|1>", whether the capture is still up after a
         // menu row, and whether a row's sheet or window holds its keys.
         if let label = dict["captureState"] { CraLog.note("capture state \(label): \(main.debugCaptureState)"); return true }
+        // captureEditor=<label>|type:<text>|done (#2154): the capture's editor (CaptureEditorView.debug), "capture editor <label>: closed"
+        // when it isn't open.
+        if let what = dict["captureEditor"] { CraLog.note("capture editor \(what): \(main.debugCaptureEditor(what))"); return true }
         // captureOverlays=<label>: "capture overlays <label>: shown=<n> slowest=<ms> ms", the capture overlays built so far and
         // the longest one took on the main thread (its page's pixels and grey copy are made off it, CapturePixels).
         if let label = dict["captureOverlays"] {
@@ -222,6 +227,12 @@ extension AppDelegate {
             CraLog.note("library restore \(text): " + ((main.shell.sidebarHost as? SidebarView)?.debugLibraryRestore(text) ?? "no sidebar"))
             return true
         }
+        // libraryArchive=<label>: "library archive <label>: <url> | <url>", the archived tabs' pages, newest first, or "empty".
+        if let label = dict["libraryArchive"] {
+            let urls = store.archive.compactMap { $0.item.tab?.url }
+            CraLog.note("library archive \(label): \(urls.isEmpty ? "empty" : urls.joined(separator: " | "))")
+            return true
+        }
         // mediaFiles=<label>: "media files <label>: a.png | b.mp4", what Library ▸ Media shows, newest first.
         if let label = dict["mediaFiles"] {
             let files = (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugMediaFiles ?? []
@@ -232,6 +243,19 @@ extension AppDelegate {
         if let name = dict["mediaPreview"] {
             let shown = (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugMediaPreview(name) ?? false
             CraLog.note("media preview \(name): \(shown ? "open" : "no such tile")")
+            return true
+        }
+        // libraryDownloadClick=<name> (#2320): that row of Library ▸ Downloads clicked. mediaPreviewShows=<label>[&do=next|hide]:
+        // the picture the open preview shows and its place, after › or its menu's Hide from Cra.
+        if let name = dict["libraryDownloadClick"] {
+            let hit = (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugDownloadClick(name) ?? false
+            CraLog.note("library download click \(name): \(hit ? "clicked" : "no such row")")
+            return true
+        }
+        if let label = dict["mediaPreviewShows"] {
+            if dict["do"] == "next" { MediaPreviewController.shared.debugStep(1) }
+            if dict["do"] == "hide" { MediaPreviewController.shared.debugHide() }
+            CraLog.note("media preview shows \(label): \(MediaPreviewController.shared.readout)")
             return true
         }
         // libraryCopy=<name>&from=media|list: the Copy item of that file's menu, on its Media tile or its row in the
@@ -429,11 +453,12 @@ extension AppDelegate {
         }
         // mcpPill=close|takeover: a click on the × of the pill over the focused tab, or ⌘. there.
         if let part = dict["mcpPill"] { main.pressAgentPill(part); return true }
-        // mcpShowsWork=on|off: Settings ▸ AI ▸ Agents ▸ Show what agents do (#1557). mcpOpen=<url>[&windowless=1][&select=1]:
+        // mcpShowsWork=on|behind|off: Settings ▸ AI ▸ Agents ▸ Show what agents do (#1557). mcpOpen=<url>[&windowless=1][&select=1]:
         // tab_open from a test agent, its reply logged (MCPServer.debugOpenTab).
         if let v = dict["mcpShowsWork"] {
-            MCPServer.shared.showsWork = v == "on"
-            CraLog.note("mcp shows work: \(MCPServer.shared.showsWork ? "on" : "off")"); return true
+            MCPServer.shared.showsWork = v != "off"
+            MCPServer.shared.showsWorkBehind = v == "behind"
+            CraLog.note("mcp shows work: \(v)"); return true
         }
         if let url = dict["mcpOpen"] {
             MCPServer.shared.debugOpenTab(url: url, windowless: dict["windowless"] == "1", select: dict["select"] == "1"); return true
@@ -937,12 +962,20 @@ extension AppDelegate {
         // before and after pictures (snapshot= draws layers alone and leaves out text, icons and glass). A process may
         // read its own windows without Screen Recording access.
         // target=import: the import window instead (#1917); target=settings: the Settings window; target=find: the find
-        // bar's own panel (#1812).
+        // bar's own panel (#1812); target=sitecontrols: the Site Control Center (#1815); target=capture: Capture over the page (#2154);
+        // target=dialog: the dialog sheet that is open; target=little: the newest Little Window; target=landing: the
+        // Library button a download lands on over the page; target=preview: the Library's picture preview (#2320).
         if let out = dict["windowPicture"] {
             let w = switch dict["target"] {
             case "import": main.debugImportWindow
             case "settings": settingsWindow
+            case "dialog": AppDialog.presented?.window
             case "find": main.debugFindPanel
+            case "sitecontrols": main.debugSiteControlsWindow
+            case "capture": main.captureOverlay?.sheetHost
+            case "little": littleWindows.last?.window
+            case "preview": MediaPreviewController.shared.window
+            case "landing": main.downloadLanding?.panel
             default: main.window
             }
             CraLog.note("window picture: \(WindowPicture.write(w, to: out))")
@@ -975,6 +1008,8 @@ extension AppDelegate {
         // hover-only controls, #243) until the pointer moves or the sidebar changes. The URL pill
         // and favorite tiles take it too (#293), and the space dock's cells (#252). hoverOff leaves the view.
         // within=<View[,n]> limits the search to that view's subtree. hoverFade=<label> reports the actual layer animations.
+        // rest=1 on a sidebar row: the pointer rests there, so the row keeps the hover through the rebuilds of a drag of
+        // the sidebar's edge, as a pointer held still over it does.
         if let spec = dict["hover"] {
             let view: NSView?
             if let parent = dict["within"] {
@@ -984,10 +1019,10 @@ extension AppDelegate {
             }
             let on = dict["hoverOff"] != "1"
             switch view {
-            case let row as SidebarRowView: row.list?.debugHover(row)
+            case let row as SidebarRowView: row.list?.debugHover(row, restForCard: dict["rest"] == "1")
             case let pill as SidebarURLPill: pill.debugHover(on)
             case let tile as FavoriteTileView: tile.debugHover(on)
-            case let cell as SpaceCellView: (cell.superview as? SpaceDockView)?.debugHover(on ? cell : nil)
+            case let cell as SpaceCellView: (cell.superview?.superview as? SpaceDockView)?.debugHover(on ? cell : nil)
             case let button as SidebarGlyphButton: button.pointerHoverChecked(on)
             case let library as LibraryButtonView: library.pointerHoverChecked(on)
             case let header as SpaceHeaderView: header.debugHover()

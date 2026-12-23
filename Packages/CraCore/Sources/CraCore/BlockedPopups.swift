@@ -105,7 +105,7 @@ public struct BlockedPopups: Equatable, Sendable {
 
     /// The menu's heading.
     public static func heading(count: Int) -> String {
-        count == 1 ? "1 Pop-up Blocked on This Page" : L10n.tr("\(count) Pop-ups Blocked on This Page")
+        count == 1 ? L10n.tr("1 Pop-up Blocked on This Page") : L10n.tr("\(count) Pop-ups Blocked on This Page")
     }
 
     public static func openAllTitle(count: Int) -> String { L10n.tr("Open All \(count) Pop-ups") }

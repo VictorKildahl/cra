@@ -1,0 +1,64 @@
+# promise: #2375
+# The puzzle piece's menu under a real mouse. The first click in it already acts. A pin
+# put on the bar pushes the puzzle left while the menu is up: the menu follows, its arrow at the puzzle, and a click on the
+# puzzle closes it. Escape closes it after a click in it, when the menu has the keyboard. Add Extension… opens the Chrome Web
+# Store's extensions and Manage Extensions… the extensions page, each in a tab of its own. In a split pane it hangs from that
+# pane's puzzle (#2387).
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=1200 stalls50=40   # turning developer mode on stalls (a reload)
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://debug?installExtension=${FIXTURES}/Extension
+relaunch
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=devext
+wait 3
+cra://action/toggleDeveloperMode
+until-log cra://debug?devExtensions=bar dev extensions bar: symbol=puzzlepiece popover=closed barPins=none$
+cra://debug?activate=1
+wait 1
+
+# The first click in the menu pins, and the menu moves with the puzzle.
+click toolbar-button extensions
+until-log cra://debug?devExtensions=opened dev extensions opened: symbol=puzzlepiece popover=rows=[^;]*\(unpinned\) .*barPins=none$
+until-log cra://debug?devExtensions=under dev extensions under arrow: off=0 keys=
+click dev-extensions pin:${EXTENSION_ID}
+until-log cra://debug?devExtensions=pinned dev extensions pinned: symbol=puzzlepiece popover=rows=[^;]*\(pinned\) .*barPins=${EXTENSION_ID}$
+until-log cra://debug?devExtensions=followed dev extensions followed arrow: off=0 keys=
+
+# The puzzle, where it is now, closes the menu.
+click toolbar-button extensions
+until-log cra://debug?devExtensions=toggled dev extensions toggled: symbol=puzzlepiece popover=closed barPins=${EXTENSION_ID}$
+
+# Escape after a click in the menu.
+click toolbar-button extensions
+until-log cra://debug?devExtensions=again dev extensions again: symbol=puzzlepiece popover=rows=
+click dev-extensions pin:${EXTENSION_ID}
+until-log cra://debug?devExtensions=unpinned dev extensions unpinned: symbol=puzzlepiece popover=rows=[^;]*\(unpinned\) .*barPins=none$
+until-log cra://debug?devExtensions=typing dev extensions typing arrow: off=0 keys=menu$
+cra://debug?key=esc,53,0&target=key
+until-log cra://debug?devExtensions=escaped dev extensions escaped: symbol=puzzlepiece popover=closed barPins=none$
+
+# The two actions.
+click toolbar-button extensions
+until-log cra://debug?devExtensions=foradd dev extensions foradd: symbol=puzzlepiece popover=rows=
+click dev-extensions add
+until-log cra://debug?back=added back added: selected=https://chromewebstore\.google\.com/category/extensions
+cra://action/closeTab
+until-log cra://debug?back=home back home: selected=\S+n=devext
+click toolbar-button extensions
+until-log cra://debug?devExtensions=formanage dev extensions formanage: symbol=puzzlepiece popover=rows=
+click dev-extensions manage
+until-log cra://debug?back=managed back managed: selected=\S+://extensions
+cra://action/closeTab
+until-log cra://debug?back=home2 back home2: selected=\S+n=devext
+
+# In a split pane, whose page is on the same site and so has the developer bar too.
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=two
+expect-log GET /page.html\?n=two
+until-log cra://debug?devExtensions=pane dev extensions pane: symbol=puzzlepiece popover=closed
+click toolbar-button extensions
+until-log cra://debug?devExtensions=split dev extensions split: symbol=puzzlepiece popover=rows=
+until-log cra://debug?devExtensions=splitunder dev extensions splitunder arrow: off=0 keys=
+cra://dismiss

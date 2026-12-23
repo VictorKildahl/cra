@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   # GitHub starts a schedule hours late (02:17 ran at 07:49-08:47 UTC on 17-22 Dec 2026, into the working day), so it is
-  # set for the evening, to run at night. The account has 5 macOS runners for everything: a Nightly's 5 jobs at the start, then eight hour-long scenario jobs, left
+  # set for the evening, to run at night. The account has 5 macOS runners for everything: a Nightly's 5 jobs at the start, then its hour-long scenario jobs (eight then, twelve now), left
   # CI's jobs queued for 25 min and more. A scheduled run that starts between 06:00 and 22:00 UTC takes fewer at a time
   # (two scenario jobs, one sanitizer) and finishes later; at night and by hand it takes them all.
   slots:
@@ -36,11 +36,11 @@ jobs:
           if [ "${{ github.event_name }}" = schedule ] && [ "$h" -ge 6 ] && [ "$h" -lt 22 ]; then
             echo "scenarios=2" >> "$GITHUB_OUTPUT"; echo "sanitizers=1" >> "$GITHUB_OUTPUT"
           else
-            echo "scenarios=8" >> "$GITHUB_OUTPUT"; echo "sanitizers=3" >> "$GITHUB_OUTPUT"
+            echo "scenarios=12" >> "$GITHUB_OUTPUT"; echo "sanitizers=3" >> "$GITHUB_OUTPUT"
           fi
           cat "$GITHUB_OUTPUT"
 
-  # One release build for all eight scenario jobs: each built its own (14 min of its 75) and
+  # One release build for all the scenario jobs: each built its own (14 min of its 75) and
   # ran out of time halfway through its list (6 Dec).
   build:
     name: Build (release, ad-hoc signed)
@@ -62,7 +62,13 @@ jobs:
 
       # A tar keeps the bundle's symlinks and modes, which an artifact's zip drops.
       - name: Pack
-        run: tar -cf build/Cra.tar -C build Cra.app
+        run: |
+          tar -cf build/Cra.tar -C build Cra.app
+          for dsym_bin in Cra CraPluginHost CraDockTile; do
+            [ -s "build/dSYMs/$dsym_bin.dSYM/Contents/Resources/DWARF/$dsym_bin" ] ||
+              { echo "Missing build/dSYMs/$dsym_bin.dSYM" >&2; exit 1; }
+          done
+          ditto -c -k --keepParent build/dSYMs build/Cra-dSYMs.zip
 
       - uses: actions/upload-artifact@v7
         with:
@@ -71,19 +77,28 @@ jobs:
           retention-days: 1
           compression-level: 1
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cra-release-dsyms
+          path: build/Cra-dSYMs.zip
+          retention-days: 7
+
   scenarios:
-    name: Scenarios (backdrop=${{ matrix.backdrop }}, ${{ matrix.shard }}/4)
+    name: Scenarios (backdrop=${{ matrix.backdrop }}, ${{ matrix.shard }}/6)
     needs: [build, slots]
     runs-on: xcode-27
     timeout-minutes: 75
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.slots.outputs.scenarios) }}
-      # Four jobs per backdrop share the list (CRA_SCENARIO_SHARD): one ran out of its hour after 118 of 321.
+      # Six jobs per backdrop share the list (CRA_SCENARIO_SHARD): one ran out of its hour after 118 of 321, and with four,
+      # five of the eight ran out of their 75 minutes at 92-98 % of theirs (19 Dec 2026, 1,451 scenarios; 1,660 three days
+      # later). The Mac time is the same in all, plus a job's two minutes of setup. More scenarios than these can run in
+      # time: raise the count here, in the name, in CRA_SCENARIO_SHARD and in the summary (Tests/test_ci_workflow.py).
       matrix:
         backdrop: [layer, material]
         # A run by hand for a few scenarios needs one job per backdrop, and nothing else holding the runners.
-        shard: ${{ fromJSON(github.event.inputs.scenarios != '' && '[1]' || '[1, 2, 3, 4]') }}
+        shard: ${{ fromJSON(github.event.inputs.scenarios != '' && '[1]' || '[1, 2, 3, 4, 5, 6]') }}
     steps:
       - uses: actions/checkout@v7
 
@@ -114,13 +129,13 @@ jobs:
           # Budgets and snapshots were set on a Mac; on this VM they go in the summary, and only
           # what the app does fails the job (scripts/scenario.sh).
           CRA_BUDGETS: report
-          CRA_SCENARIO_SHARD: ${{ matrix.shard }}/4
+          CRA_SCENARIO_SHARD: ${{ matrix.shard }}/6
           # The scenarios that don't take the screen run three at a time (scripts/scenario.sh all);
           # one at a time, a job got through 108 of its ~228 in the hour.
           CRA_LANES: "3"
         run: |
           {
-            echo "## Scenarios, backdrop=${{ matrix.backdrop }}, shard ${{ matrix.shard }}/4"
+            echo "## Scenarios, backdrop=${{ matrix.backdrop }}, shard ${{ matrix.shard }}/6"
             echo
             echo "| Scenario | Result | Longest stall / over 50 ms | Memory | Problems |"
             echo "|---|---|---|---|---|"

@@ -63,6 +63,12 @@ struct PerfProcessSampler {
         }
     }
 
+    /// The renderers that hold extensions only (Export Diagnostics, #1766).
+    static func extensionProcesses() -> [PerfProcessReading] {
+        var sampler = PerfProcessSampler()
+        return sampler.read().filter { $0.kind == .renderer && argument("--extension-process", of: $0.pid) != nil }
+    }
+
     /// Chromium's audio service, the utility process that plays and records sound (#286).
     static func audioServicePID() -> pid_t? {
         children(of: getpid()).first { argument("--utility-sub-type=", of: $0) == "audio.mojom.AudioService" }

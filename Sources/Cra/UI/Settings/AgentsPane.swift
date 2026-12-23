@@ -95,6 +95,18 @@ struct AgentsPane: View {
         }
     }
 
+    private var replArt: some View {
+        ArtCanvas(tint: .sky) {
+            ArtWindow(tint: .sky, width: 74, height: 48, rows: 4, selected: 1).at(7, 4)
+            ArtCard(width: 30, height: 20, corner: 3.5) {
+                ArtSymbol(name: "terminal", size: 10, color: ArtTint.sky.ink, weight: .bold)
+                    .frame(width: 30, height: 20)
+            }
+            .at(40, 16)
+            ArtAgentFace(size: 9).at(64, 31)
+        }
+    }
+
     private func agentPill<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 4) { content() }
             .font(.system(size: 11, weight: .medium))
@@ -127,6 +139,12 @@ struct AgentsPane: View {
                               detail: "Scripts can read pages, passwords, network bodies, headers and mocks.",
                               isOn: Binding(get: { server.allowsScripts }, set: { server.allowsScripts = $0 }), enabled: on) {
                 AgentsArt.scripts
+            }
+            SettingsCardDivider()
+            SettingsSwitchRow("Let agents automate multiple browser actions",
+                              detail: "One script can open tabs, fill in forms and save files.",
+                              isOn: Binding(get: { server.allowsRepl }, set: { server.allowsRepl = $0 }), enabled: on) {
+                replArt
             }
             SettingsCardDivider()
             SettingsSwitchRow("Let agents read your history",
@@ -163,6 +181,13 @@ struct AgentsPane: View {
                               detail: "Pages an agent opens show as tabs, so you can watch it work.",
                               isOn: Binding(get: { server.showsWork }, set: { server.showsWork = $0 }), enabled: on) {
                 AgentsArt.showsWork
+            } below: {
+                if server.showsWork {
+                    SettingsInlinePicker(label: "Open them", selection: Binding(get: { server.showsWorkBehind }, set: { server.showsWorkBehind = $0 })) {
+                        Text(L10n.tr("In front")).tag(false)
+                        Text(L10n.tr("In the background")).tag(true)
+                    }
+                }
             }
             // Discussion #1123's marks (Toni Biočić), each its own setting, off until turned on: with them off, as before.
             SettingsCardDivider()

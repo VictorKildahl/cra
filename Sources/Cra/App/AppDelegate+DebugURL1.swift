@@ -890,6 +890,12 @@ extension AppDelegate {
             CraLog.note("dock menu \(label): \(items.joined(separator: ", ")) from \(owner)")
             return true
         }
+        // launchShimmerEnabled=1|0: Settings ▸ System ▸ Environment ▸ "Show launch animation" switched (#2347).
+        if let v = dict["launchShimmerEnabled"] { store.settings.showLaunchAnimation = v == "1"; return true }
+        if let label = dict["launchShimmerState"] {
+            CraLog.note("launch shimmer setting \(label): \(store.settings.showLaunchAnimation ? "on" : "off")")
+            return true
+        }
         // launchShimmer=replay: the shimmer a launch plays up each browser window (#2207), again over the first one, for a
         // recording of it on a window already on screen.
         if dict["launchShimmer"] == "replay" {
@@ -917,6 +923,26 @@ extension AppDelegate {
                 ? (CraEngineRuntime.holdsSecureInput ? "1" : "0") : "?"
             CraLog.note("secure input \(label): system=\(IsSecureEventInputEnabled() ? 1 : 0) held=\(held) "
                 + "active=\(NSApp.isActive ? 1 : 0)")
+            return true
+        }
+        // pageInputContext=<label>: whether macOS's text input reaches the focused view, which a keyboard layout's dead keys
+        // (' then Space) compose through, and whether the Mac types with a plain layout or an input method (#2310). Says
+        // whether a composition is pending, never its text.
+        if let label = dict["pageInputContext"] {
+            let view = debugWindow(dict).window?.firstResponder as? NSView
+            let source = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
+            let type = TISGetInputSourceProperty(source, kTISPropertyInputSourceType)
+                .map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String }
+            let pending = (view as? NSTextInputClient)?.hasMarkedText() == true
+            CraLog.note("page input context \(label): context=\(view?.inputContext == nil ? 0 : 1) "
+                + "layout=\(type == kTISTypeKeyboardLayout as String ? 1 : 0) pending=\(pending ? 1 : 0) "
+                + "secure=\(IsSecureEventInputEnabled() ? 1 : 0)")
+            return true
+        }
+        // agentCleanProfiles=<label>: how many clean MCP sessions (tab_open clean=true) still hold a profile (#2273).
+        if let label = dict["agentCleanProfiles"] {
+            let known = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.agentCleanProfileCount))
+            CraLog.note("agent clean profiles \(label): \(known ? CraEngineRuntime.agentCleanProfileCount() : -1)")
             return true
         }
         // keys=<label>: which window has the keyboard and what in it takes typed keys (#424).
@@ -1163,6 +1189,17 @@ extension AppDelegate {
         // spaceDockDrag=<cell>,<dx> | release: a held, dragged space in the dock, then layout passes (#1764).
         if let arg = dict["spaceDockDrag"] {
             CraLog.note("space dock drag: \(SpaceDockView.debugDrag(ui: main.sidebarUI, arg) ?? "none")")
+            return true
+        }
+        // spaceDockFit=<label>: "space dock fit <label>: <n> spaces, library itself|a space, plus itself|a space, row between
+        // them|over them, open <n> in view|cut off": what a press on the middle of each button lands on, and where the row of spaces ends (#2429).
+        if let label = dict["spaceDockFit"] {
+            CraLog.note("space dock fit \(label): \(SpaceDockView.debugFit(ui: main.sidebarUI) ?? "none")")
+            return true
+        }
+        // spaceDockWheel=<dx>: "space dock wheel <dx>: scrolls the row from <pt> to <pt>|switches space" (#2429).
+        if let dx = dict["spaceDockWheel"].flatMap({ Int32($0) }) {
+            CraLog.note("space dock wheel \(dx): \(SpaceDockView.debugWheel(ui: main.sidebarUI, dx: dx) ?? "none")")
             return true
         }
         if let label = dict["spaceDock"] {

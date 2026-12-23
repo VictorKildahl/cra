@@ -213,10 +213,10 @@ public enum LiveFolderRefreshInterval {
     public static func title(for seconds: TimeInterval) -> String {
         let totalMinutes = max(1, Int((seconds / 60).rounded()))
         if totalMinutes < 60 {
-            return totalMinutes == 1 ? "1 minute" : L10n.tr("\(totalMinutes) minutes")
+            return totalMinutes == 1 ? L10n.tr("1 minute") : L10n.tr("\(totalMinutes) minutes")
         }
         let hours = totalMinutes / 60
-        return hours == 1 ? "1 hour" : L10n.tr("\(hours) hours")
+        return hours == 1 ? L10n.tr("1 hour") : L10n.tr("\(hours) hours")
     }
 }
 

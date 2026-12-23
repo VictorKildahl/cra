@@ -1,0 +1,5 @@
+#1766  Packages/CraCore/Tests/CraCoreTests/ExtensionPulseTests.swift::anExtensionProcessesShareOfACoreIsMeasuredWhileTheyAreAsked  580acabb50b8
+#1766  Packages/CraCore/Tests/CraCoreTests/ExtensionPulseTests.swift::onlyACheckThatFoundOneHoldsTheNextBack  c778214e102a
+#1766  Packages/CraCore/Tests/CraCoreTests/ExtensionPulseTests.swift::onlyExtensionsBackgroundsAreAsked  243032bd4d98
+#1766  Packages/CraCore/Tests/CraCoreTests/ExtensionPulseTests.swift::theLineSaysWhichExtensionDidNotAnswer  b0bd5a068bad
+#1766  Tests/Scenarios/extension-busy-stalls-pages.scenario  67e7c033ffa0

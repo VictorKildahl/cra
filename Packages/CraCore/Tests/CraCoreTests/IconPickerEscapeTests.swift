@@ -48,4 +48,14 @@ struct IconPickerEscapeTests {
         #expect(outcome(isRepeat: true) == nil)
         #expect(outcome(isRepeat: true, searchText: "cat") == nil)
     }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func withSkinTonesOpenEscClosesOnlyThem() {
+        func escape(_ search: String, isRepeat: Bool = false) -> IconPickerEscape.Outcome? {
+            IconPickerEscape.outcome(keyCode: 53, modifiers: 0, isRepeat: isRepeat, searchText: search, hasMarkedText: false, showsTones: true)
+        }
+        #expect(escape("") == .closeTones)
+        #expect(escape("thumbs") == .closeTones)
+        #expect(escape("", isRepeat: true) == nil)
+    }
 }

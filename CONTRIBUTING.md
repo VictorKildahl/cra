@@ -13,10 +13,11 @@ you can send. Code is welcome too, within the few rules below.
 - **New ideas go to Discussions.** A feature Arc never had goes in
   [Ideas](https://github.com/crabrowser/cra/discussions/categories/ideas), where others
   can upvote it. Issues are for bugs and for Arc features Cra is missing; an idea opened as
-  an issue is labelled `not now` and closed, and may be moved there. An idea is closed
-  when it ships, when it's declined, or when it's still under 5 upvotes after 60 days
-  (`scripts/ideas-housekeeping.py`, weekly); one labelled `planned` stays open. What makes
-  a good one is under [Features Arc never had](#features-arc-never-had).
+  an issue is labelled `not now` and closed, and may be moved there. An idea that shipped
+  is labelled `shipped` and closed once it's 14 days old, and so is one still under 4 upvotes
+  by then (`scripts/ideas-housekeeping.py`, weekly). One with more upvotes stays until it
+  ships or is declined, and one labelled `planned` until it ships. What makes a good one is
+  under [Features Arc never had](#features-arc-never-had).
 - **No cloud AI.** Arc Max-style cloud features (anything that needs an
   API key or sends pages away) are out of scope. The exception is features powered by the device's
   own on-device Apple Intelligence model, which never send anything off it. On the Mac: Ask on
@@ -109,8 +110,11 @@ are a good place to start.
 ## Sending a change
 
 1. Fork, branch from `main`, keep the change to one thing.
-2. Match the code around you: naming, comments and structure. Doc comments say *why*,
-   not what.
+2. Match the code around you: naming and structure. Make the code explain itself first.
+   Comment only what it can't say, keep it short, and link to the issue (#123) for the
+   backstory. Older comments are often longer; don't copy that. Doc comments say *why*, not
+   what. A value taken from Arc always says which Arc version it came from, and how it was
+   measured if that isn't obvious.
 3. Run it, `scripts/test.sh` and `scripts/coverage.py`. CI builds and signs Cra and runs those
    tests, but none of that sees the screen: say in the PR how you tested it, and add a
    screenshot or a short clip for anything visible. A fix for a bug that a test could

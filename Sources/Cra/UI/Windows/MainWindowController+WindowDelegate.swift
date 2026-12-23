@@ -115,6 +115,8 @@ extension MainWindowController {
         reclaimPages()
         // Cra's first window: its home page's search opens once the window is in use.
         startHomeSearch()
+        // Back on its desktop, a bar that waited there takes the keys (#1930), once AppKit is done handing them out.
+        if commandBarWaitsOnItsDesktop { DispatchQueue.main.async { [weak self] in self?.commandBarCraCameBack() } }
     }
 
     func windowDidBecomeMain(_ notification: Notification) {
@@ -148,7 +150,7 @@ extension MainWindowController {
             leaveIfCovered()
             startCoverageRecheck()
         }
-        guard (notification.object as? NSWindow) === commandPanel, commandBar.isOpen else { return }
+        guard let panel = commandPanelIfLoaded, (notification.object as? NSWindow) === panel, commandBar.isOpen else { return }
         // A page made behind the bar takes the keys while it opens: it takes them back. A click took them
         // (#807): that closes it, however soon after ⌘T.
         let click = NSApp.currentEvent.map { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0.type) && !commandPanel.owns($0) } ?? false
@@ -752,6 +754,8 @@ extension MainWindowController {
         // A page being made goes with its window: the space it was opened on gets its theme back, and a space
         // whose Create Space was pressed is made.
         leaveSpaceCreation()
+        // The Boost editor beside it closes too, or its site's pages in other windows keep showing a Boost that is off.
+        if let window { BoostEditorController.shared.windowClosing(window) }
         // The drawn shadow goes with the window, not after it.
         drawnShadow?.hide()
         askOnPage.reset()
@@ -988,6 +992,7 @@ extension MainWindowController {
         windowAgentPill.dismiss()
         downloadWatchdog.tearDown()
         DownloadHistory.shared.cancelBin(window: windowID)
+        downloadLanding?.close()
         coverageRecheckWork?.cancel()
         coverageRecheckWork = nil
         endOffScreenWait()

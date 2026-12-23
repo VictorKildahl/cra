@@ -339,12 +339,10 @@ struct DesignPagesPage: View {
     }
 
     private var keptLightDetail: String {
-        let lead = L10n.tr("These sites stay light.")
-        switch store.settings.lightWebsiteList.count {
-        case 0: return lead
-        case 1: return lead + " 1 site listed."
-        case let n: return lead + " \(n) sites listed."
-        }
+        let n = store.settings.lightWebsiteList.count
+        guard n > 0 else { return L10n.tr("These sites stay light.") }
+        let listed = L10n.plural("%lld sites listed.", one: "%lld site listed.", n)
+        return L10n.tr("These sites stay light. \(listed)")
     }
 }
 

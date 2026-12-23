@@ -277,7 +277,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// The Peek closed, and its page is asked whether it may go ("Leave site?", #944): Cancel brings it back.
     var closeQuestion: PageCloseAsk?
     /// What ⇧⌘T offered before this close, given back when Cancel keeps the Peek.
-    var closedPeekBefore: (url: String, tabID: UUID?, at: Date)?
+    var closedPeekBefore: ReopenClosedTab.ClosedPeek?
     /// The Peek closed because its link only downloaded (#1756): ⇧⌘T doesn't bring it back, which would download again.
     var closedForDownload = false
     /// The page as the close began (Chromium's screenshot), for the card growing back after Cancel.
@@ -287,6 +287,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     var commandBarOpenedAt = Date.distantPast
     /// The window that took the keys from the bar and closed it (#429); nil when the bar closed itself.
     var commandBarLostKeysTo: CommandBarClosing.KeyHolder?
+    /// MainWindowController's: the open bar waits on another desktop until this window has the keys (#1930).
+    var commandBarWaitsOnItsDesktop = false
     var commandObserving = false
     var popup: LittlePopupPanel?
     /// Arc's extensions menu under the puzzle piece (#1157).
@@ -343,6 +345,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     var cardFading = false
     /// The size the window takes when the card opens a page: the one the user left it at, or the default.
     private let openSize: NSSize
+    /// The size Cra last gave the window, or the last one remembered, and the displays then (LittleWindowPlacement.remembers).
+    var placedSize: NSSize?
+    var placedDisplays: [NSRect] = []
+    var sizeSettles: DispatchWorkItem?
     /// The page's DevTools, docked in the page area as the browser window docks them in a pane
     /// (#348). ⌥⌘I opens and closes them (DevToolsToggle).
     var devTools = DevToolsToggle()
@@ -368,8 +374,11 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// `opener` is the page a link or popup came from; `fromTab` the tab a Peek came from, or a container's tab whose
     /// ⌥⌘-clicked link the window opens (#1751): it takes that tab's profile and container.
     /// `space` is the space a cra://open asked for (#168).
+    /// `session` is the page whose sessionStorage a Peek's page starts with a copy of (PeekPage.startsWithTheTabsSession).
+    /// `history` is the back and forward list a Peek had when it closed (⇧⌘T, #2320).
     init(app: AppDelegate, url: String?, peekOver parent: MainWindowController? = nil, opener: CraBrowser? = nil, fromTab: UUID? = nil,
-         space: UUID? = nil, adopting adoptedBrowser: CraBrowser? = nil, handoff: AgentHandoffSession? = nil) {
+         space: UUID? = nil, adopting adoptedBrowser: CraBrowser? = nil, handoff: AgentHandoffSession? = nil, session: CraBrowser? = nil,
+         history: PageHistory? = nil) {
         self.app = app
         self.handoff = handoff
         self.isHandoff = handoff != nil
@@ -408,7 +417,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         window.minSize = LittleMetrics.minSize
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
-        window.title = "Little Window"
+        window.title = L10n.tr("Little Window")
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = LittlePalette.barNS
         window.contentView = shell
@@ -577,7 +586,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                 : app.store.container(state.containerID).map(app.store.containerPath) ?? app.store.profilePath(profile: state.profileID)
             if isPeek { shell.layoutSubtreeIfNeeded() }
             let b = PageEngines.makeBrowser(frame: shell.page.bounds, url: url.map { $0.isEmpty ? "about:blank" : $0 }, delegate: self,
-                                            incognito: isIncognito, profilePath: profilePath, opener: opener)
+                                            incognito: isIncognito, profilePath: profilePath, opener: opener, history: history,
+                                            duplicating: session?.currentURL == url ? nil : session)
             attach(b)
             openedURL = url
             state.url = (url == "about:blank" ? "" : url) ?? ""
@@ -802,6 +812,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             .map { LittleWindowPlacement.Other(isPeek: $0.isPeek, isShown: $0.window?.isVisible == true) }
         window.setFrame(LittleWindowPlacement.frame(size: window.frame.size, screen: placementScreen.visibleFrame,
                                                     cascade: LittleWindowPlacement.cascade(others)), display: false)
+        notePlacedSize()
     }
 
     /// The screen a new Little Window opens on: the one under the pointer (in a test instance, its display).
@@ -859,7 +870,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// The lists, Dark websites' sites or a boost changed: the page as they now stand.
     func refreshElementHiding() { if let browser { pageStyle.applyElementHiding(to: browser, settings: pageStyleSettings) } }
     func refreshKeptLight() { if let browser { pageStyle.applyKeptLight(to: browser, settings: pageStyleSettings) } }
-    func reapplyBoost(host: String) { if let browser { pageStyle.reapplyBoost(to: browser, host: host) } }
+    func reapplyBoost(host: String, scripts: Bool) {
+        if let browser { pageStyle.reapplyBoost(to: browser, host: host, scripts: scripts) }
+    }
 
     // MARK: Boosts
 
@@ -886,6 +899,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             },
             toggleDevTools: { [weak self] in self?.runDevTools(.toggle) },
             devToolsOpen: { [weak self] in self?.devTools.state == .open },
+            toast: { [weak self] in self?.showToast($0) },
             shelfMetrics: { [weak self] in (self?.shell.bottomBarHeight ?? 0, self?.shell.page.frame.height ?? 0) })
     }
 
@@ -921,6 +935,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         window.minSize = LittleMetrics.minSize
         let screen = window.screen ?? placementScreen
         window.setFrame(LittleCard.expanded(from: window.frame, to: openSize, in: screen.visibleFrame), display: true)
+        notePlacedSize()
         for w in pageWindows {
             w.ignoresMouseEvents = false
             w.contentView?.isHidden = false
@@ -1096,6 +1111,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key, persist: false) }
             movedToTab = true
             movePage(b, to: tab.id, in: parent)
+            if fromLibrary { parent.leaveLibrary() }
             parent.showWindow(nil)
             parent.window?.makeKeyAndOrderFront(nil)
             return
@@ -1124,6 +1140,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         }
         shell.handoffBanner = nil
         movePage(b, to: tab.id, in: target)
+        // Expanded from the Library, the page goes to the space on screen, which the Library covered (#2320).
+        if fromLibrary { target.leaveLibrary() }
         target.showWindow(nil)
         if !HitchMonitor.background {
             target.window?.makeKeyAndOrderFront(nil)
@@ -1366,6 +1384,11 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     func browser(_ browser: CraBrowser, requestsCaptureOfImageAt point: NSPoint) {
         guard browser === self.browser else { return }
         captureImage(at: point)
+    }
+
+    func browser(_ browser: CraBrowser, requestsTranslationOfText text: String, at rect: NSRect) {
+        guard browser === self.browser else { return }
+        SelectionTranslator.shared.present(text: text, atPageRect: rect, in: browser.containerView)
     }
 
     /// A click the engine may make a Little Window or a split view of (Chromium's split view click and ⌘-click, every link

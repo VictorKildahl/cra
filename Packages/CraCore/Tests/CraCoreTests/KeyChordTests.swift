@@ -164,6 +164,19 @@ struct KeyChordTests {
     }
 
     /// Arc's Shortcuts list shows Developer Tools F12 and Reveal Current Tab ⌃⎵.
+    @Test func menuEquivalentsUseTheSameKeysAndModifiersAsRecordings() {
+        let shifted = Self.command | Self.shift
+        let plus = KeyChord(key: "=", modifiers: shifted)
+        #expect(plus.matchesMenuEquivalent("+", modifiers: shifted))
+        #expect(!plus.matchesMenuEquivalent("=", modifiers: Self.command))
+        #expect(!plus.matchesMenuEquivalent("", modifiers: shifted))
+        #expect(KeyChord(key: "s", modifiers: shifted).matchesMenuEquivalent("S", modifiers: Self.command))
+        let arrow = KeyChord(key: KeyChord.left, modifiers: Self.command)
+        let keypadAndFunction: UInt = (1 << 21) | (1 << 23)
+        #expect(arrow.matchesMenuEquivalent(KeyChord.left, modifiers: Self.command | keypadAndFunction))
+        #expect(!arrow.matchesMenuEquivalent(KeyChord.left, modifiers: shifted | keypadAndFunction))
+    }
+
     @Test func showsFunctionKeysAndSpace() {
         #expect(KeyChord(key: KeyChord.f12, modifiers: 0).display == "F12")
         #expect(KeyChord(key: KeyChord.space, modifiers: KeyChord.Modifiers.control.rawValue).display == "⌃⎵")
@@ -182,5 +195,29 @@ struct KeyChordTests {
         let ctrl = KeyChord.Modifiers.control.rawValue
         #expect(KeyChord(key: digit, modifiers: ctrl).match(KeyChord.Press(characters: chars, keyCode: code, modifiers: ctrl),
                                                             typable: { _ in true }) == nil, "without ⇧ in the chord, the character counts")
+    }
+
+    /// `KeyChord.matches` returns every entry sharing a shortcut in list order (by character or by
+    /// place on non-Latin layouts), without mixing a lower-priority place match into character matches (#2368).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2368"))
+    func matchesReturnsEverySharedShortcutInWinningTier() {
+        let shared: [(id: String, chords: [KeyChord])] = [
+            ("findNext", [KeyChord(key: "g", modifiers: Self.command)]),
+            ("newGroupWithTab", [KeyChord(key: "g", modifiers: Self.command)]),
+        ]
+        let us = Set("1234567890-=qwertyuiop[]asdfghjkl;'\\`zxcvbnm,./!@#$%^&*()_+{}:\"|~<>?".map(String.init))
+        let cmdG = KeyChord.Press(characters: "g", keyCode: 5, modifiers: Self.command)
+        #expect(KeyChord.matches(in: shared, chords: \.chords, press: cmdG, typable: { us.contains($0) }).map(\.id)
+            == ["findNext", "newGroupWithTab"])
+
+        // Hebrew layout: the QWERTY G key (keyCode 5) types "ע", so both commands match by place.
+        let hebrewCmdG = KeyChord.Press(characters: "ע", keyCode: 5, modifiers: Self.command)
+        #expect(KeyChord.matches(in: shared, chords: \.chords, press: hebrewCmdG, typable: { Self.hebrew.contains($0) }).map(\.id)
+            == ["findNext", "newGroupWithTab"])
+
+        // Turkish Q: ⌘- (keyCode 24, ANSI "=") matches zoomOut by character and must not include zoomIn's place match.
+        let turkishMinus = KeyChord.Press(characters: "-", keyCode: 24, modifiers: Self.command)
+        #expect(KeyChord.matches(in: Self.zoom, chords: \.chords, press: turkishMinus, typable: { Self.turkishQ.contains($0) }).map(\.id)
+            == ["zoomOut"])
     }
 }

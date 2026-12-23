@@ -1,0 +1,50 @@
+# Responsive tab titles, with Settings ▸ Max ▸ Responsive tab titles on in the seed (off by default; responsive-titles-off
+# has it off): a drag of the sidebar's edge changes no title while it runs, and after it ends each row changes
+# once at most, to the title for the final width, all of them together; at launch the rows that get a shorter title
+# change together too, and no shorter title is one word. The fake model (CRA_TIDY_FAKE_MODEL=1) answers each question
+# 0.25 s after it is asked, about the Mac's model's median (265 ms), with the title's first words that fit, so the
+# narrowest width gets one-word answers, which leave their rows on the page title. ResponsiveTitleBoard (CraCore)
+# decides; cra://debug?responsiveTitles reads what the rows did since its last mark, and sidebarEdge=drag sends the
+# edge a press, a drag in steps of 1/60 s and a release, as AppKit sends them.
+budget rss=700 stalls50=15
+env CRA_TIDY_FAKE_MODEL=1
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "responsiveTabTitles": true}
+seed windows.json {"sidebarWidth": 260}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-19T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000006","E0000000-0000-0000-0000-000000000007","E0000000-0000-0000-0000-000000000008","E0000000-0000-0000-0000-000000000009"],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/1","savedTitle":"Foundation Models | Apple Developer Documentation"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/2","savedTitle":"Arc (web browser) - Wikipedia"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/3","savedTitle":"Coroutines and tasks — Python 3.15.3 documentation"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/4","savedTitle":"Swarmholler: Search Anna's Archive and other book and paper catalogs offline"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/5","savedTitle":"Redis Confirms GitHub Breach: Hijacked Accounts Hit Signing Key"}}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/6","savedTitle":"New versions of CockroachDB are going to be closed source"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/7","savedTitle":"Run Gemma 4 faster on desktop with new LiteRT accelerators"}}}},{"id":"E0000000-0000-0000-0000-000000000008","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/8","savedTitle":"Academic Conferences Are Overloaded. Peer Review Is Broken"}}}},{"id":"E0000000-0000-0000-0000-000000000009","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-19T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/9","savedTitle":"Hacker News"}}}}]}
+cra://debug?windowSize=1280x800
+wait 1
+
+# Launch: the rows that get a shorter title change once, in one go.
+until-log cra://debug?responsiveTitles=launch responsive titles launch: changes=[1-9][0-9]* most=1 releases=1 duringResize=0 waiting=0 resizing=0 shortest=[2-9]
+cra://debug?responsiveTitles=mark
+
+# 260 → 164 pt in 2 s: halfway through, nothing has changed and the drag holds the titles; after it, each row once.
+cra://debug?sidebarEdge=drag&to=164&seconds=2
+wait 0.8
+cra://debug?responsiveTitles=narrowing
+expect-log responsive titles narrowing: changes=0 most=0 releases=0 duringResize=0 waiting=[0-9]+ resizing=1
+expect-log sidebar edge drag: 260 → 164 pt
+until-log cra://debug?responsiveTitles=narrow responsive titles narrow: changes=[1-9][0-9]* most=1 releases=1 duringResize=0 waiting=0 resizing=0
+cra://debug?responsiveTitles=mark
+
+# 164 → 400 pt: the same.
+cra://debug?sidebarEdge=drag&to=400&seconds=2
+expect-log sidebar edge drag: 164 → 400 pt
+until-log cra://debug?responsiveTitles=wide responsive titles wide: changes=[1-9][0-9]* most=1 releases=1 duringResize=0 waiting=0 resizing=0
+cra://debug?responsiveTitles=mark
+
+# 400 → 260 pt: the answers for 260 pt came at launch, so every row changes as the drag ends, once.
+cra://debug?sidebarEdge=drag&to=260&seconds=2
+expect-log sidebar edge drag: 400 → 260 pt
+until-log cra://debug?responsiveTitles=back responsive titles back: changes=[1-9][0-9]* most=1 releases=1 duringResize=0 waiting=0 resizing=0 shortest=[2-9]
+reject-log responsive titles .*shortest=1
+
+# A row under the pointer follows a resize: it took its width from the width it had when the pointer came onto it, so a
+# drag left its title written for the width before (Tofu-Water-Drinker, review of #2354). hover with rest=1 puts the
+# pointer on the fourth row and keeps it there through the rebuilds of the drag, and responsiveTitleRow says what the
+# model was asked for: hovered=1 so the row is still the one under the pointer, controls=0 because a read tab shows no
+# dot, badge or face at rest, and a width under the 164 pt sidebar. The width written for 260 pt is over 164.
+cra://debug?hover=TabRowView,3&rest=1
+until-log cra://debug?responsiveTitleRow=hovered&row=hovered responsive title row hovered: hovered=1 controls=0 width=[0-9]+ shown=
+cra://debug?sidebarEdge=drag&to=164&seconds=2
+until-log cra://debug?responsiveTitleRow=narrow&row=hovered responsive title row narrow: hovered=1 controls=0 width=([0-9]{1,2}|1[0-5][0-9]|16[0-3]) shown=

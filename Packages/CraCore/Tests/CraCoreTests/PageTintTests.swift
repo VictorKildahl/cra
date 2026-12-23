@@ -147,4 +147,26 @@ struct PageTintTests {
         #expect(PageTint.colors(enabled: true, fronts: [moon: (reported: "none", remembered: "#zzz")]).isEmpty, "malformed counts as unknown")
         #expect(PageTint.colors(enabled: false, fronts: fronts).isEmpty, "switched off, every Space shows its own theme")
     }
+
+    /// The second case of #1850: selecting an unvisited Favorite in the same Space has no reported or remembered
+    /// colour yet, so the Space keeps its previous page colour until the new page reports one instead of flashing
+    /// its own theme while it loads. An empty Space or blank tab (omitted from `fronts`) returns to its theme.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1850")) func keepsPreviousColourWhileAnUnvisitedPageLoads() {
+        let space = UUID(), fresh = UUID()
+        let held = [space: "#FFFFFF"]
+        #expect(PageTint.colors(enabled: true, fronts: [space: (reported: nil, remembered: nil)], keeping: held) == [space: "#FFFFFF"],
+                "a loading page with no colour yet keeps the Space's previous page colour")
+        #expect(PageTint.colors(enabled: true, fronts: [space: (reported: "#0D1117", remembered: nil)], keeping: held) == [space: "#0D1117"],
+                "once the new page reports a colour it replaces the held one")
+        #expect(PageTint.colors(enabled: true, fronts: [space: (reported: nil, remembered: "#0D1117")], keeping: held) == [space: "#0D1117"],
+                "a remembered colour replaces the held one at once")
+        #expect(PageTint.colors(enabled: true, fronts: [:], keeping: held).isEmpty,
+                "an empty Space or blank tab drops the held colour and shows the Space's theme")
+        #expect(PageTint.colors(enabled: true, fronts: [fresh: (reported: nil, remembered: nil)], keeping: held).isEmpty,
+                "a Space with no previous page colour keeps its own theme while its first page loads")
+        #expect(PageTint.colors(enabled: true, fronts: [space: (reported: nil, remembered: nil)], keeping: [space: "none"]).isEmpty,
+                "a malformed previous colour is ignored")
+        #expect(PageTint.colors(enabled: false, fronts: [space: (reported: nil, remembered: nil)], keeping: held).isEmpty,
+                "switched off, the held colour is dropped too")
+    }
 }

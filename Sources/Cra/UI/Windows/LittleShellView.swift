@@ -352,10 +352,10 @@ struct BrowserWindowsBehind {
         }
     }
 
-    /// Every window of Cra's behind another app's as Cra comes forward for Picture in Picture's window, Settings and
-    /// Little Windows too (#1411), in the order they go back (PictureInPictureFront.putBehind). `displays`: the active
-    /// displays' bounds, so a window AeroSpace parked off them stays where it is.
-    init(forPictureInPicture windows: [NSWindow], stack: [StackedWindow], displays: [CGRect]) {
+    /// Every window of Cra's behind another app's as Cra comes forward for Picture in Picture's window or a link (#607),
+    /// Settings and Little Windows too (#1411), in the order they go back (PictureInPictureFront.putBehind).
+    /// `displays`: the active displays' bounds, so a window AeroSpace parked off them stays where it is.
+    init(comingForward windows: [NSWindow], stack: [StackedWindow], displays: [CGRect]) {
         let facts = windows.map {
             PictureInPictureFront.OwnWindow(number: $0.windowNumber, shown: $0.isVisible && $0.alphaValue > 0,
                                             attached: $0.parent != nil || $0.sheetParent != nil,
@@ -369,7 +369,8 @@ struct BrowserWindowsBehind {
     /// Their classes, back to front, for cra.log.
     var names: String { pairs.map { String(describing: type(of: $0.window)) }.joined(separator: ",") }
 
-    /// Back behind the window that was in front of each, as Cra comes forward for Picture in Picture's window (#741):
+    /// Back behind the window that was in front of each, as Cra comes forward for Picture in Picture's window (#741) or
+    /// a link (#607):
     /// AppKit raises Cra's windows as the activation lands, and called as it lands (NSApplication.didBecomeActive) this
     /// puts them back in the same turn, before the window server shows them in front. They stay on screen the whole time
     /// (#1882): taken out of sight instead, a window the other app only partly covered went away for a moment.

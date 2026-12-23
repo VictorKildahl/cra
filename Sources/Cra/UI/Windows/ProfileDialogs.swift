@@ -168,7 +168,7 @@ struct ChangeProfileDialog: View {
     private var picker: some View {
         VStack(alignment: .leading, spacing: 0) {
             SpaceProfileIcon(space: space).padding(.top, 38)
-            (Text(L10n.tr("Change ")) + Text(L10n.tr("\(space.title)’s")).bold() + Text(L10n.tr(" Profile")))
+            Text(L10n.tr("Change \(L10nSlots.at(0)) Profile"), slots: [Text(L10n.tr("\(space.title)’s")).bold()])
                 .font(.system(size: 17.5))
                 .foregroundStyle(.white)
                 .padding(.top, 17)
@@ -180,7 +180,7 @@ struct ChangeProfileDialog: View {
                 .frame(width: 375.5, alignment: .leading)
                 .padding(.top, 12)
             HStack(spacing: 6) {
-                (Text(L10n.tr("\(space.title)’s")).bold() + Text(L10n.tr(" Profile")))
+                Text(L10n.tr("\(L10nSlots.at(0)) Profile"), slots: [Text(L10n.tr("\(space.title)’s")).bold()])
                     .font(.system(size: 14))
                     .foregroundStyle(Color(hex: "#DBDCDF"))
                 // An NSMenu under the pill, like Arc's (Default, the other profiles, New Profile).

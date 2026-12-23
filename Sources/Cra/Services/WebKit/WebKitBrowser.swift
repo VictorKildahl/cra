@@ -1722,7 +1722,8 @@ final class CraWebView: WKWebView {
         }
         if let offered, offered === event {
             self.offered = nil
-            if NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return true }
+            if KeyBindingRegistry.shared.resolvedAction(for: event)?.bypassesMenuBar != true,
+               NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return true }
             return owner.delegate?.browser(owner, handleUnhandledKeyEvent: event) ?? false
         }
         if owner.delegate?.browser(owner, handleKeyEvent: event) == true { return true }

@@ -1,0 +1,24 @@
+# promise: crash-shared-worker-attach
+# A developer's tool that attached to a page's shared worker, and attached to its targets again after that worker had
+# ended, quit Cra: Chromium still listed the ended worker, for the tool's first session, and read the process it no longer
+# has. Now the tool is refused that worker, as Chromium refuses any target it can't attach to, and gets every other one.
+budget rss=900
+cra://open?url=${PAGE}?n=worker
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.w=new SharedWorker('/shared-worker.js');'worker made'"}
+expect-log worker made
+
+cra://open?url=chrome://inspect/#remote-debugging
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'off:'+document.getElementById('remote-debugging-enabled').disabled"} "value":"off:false"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('remote-debugging-enabled').click()"}
+debug-tool tool worker
+until-log cra://debug?answerDialog=Allow remote debugging answered: allowed=1 refused=0
+expect-log debug tool tool: worker attached ok
+
+cra://action/previousTab
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.w.port.postMessage('close');'worker told to close'"}
+expect-log worker told to close
+expect-log debug tool tool: worker ended
+expect-log debug tool tool: worker again: Not allowed
+expect-log debug tool tool: every target: ok

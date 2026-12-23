@@ -473,19 +473,19 @@ public enum TabGroupEdits {
     /// The submenu of a tab's menu that lists the folders of its space (discussion #987; Arc's tab menu has none): Move to
     /// Folder, and on cards Move to Group, as cards draw each folder it lists as a group (`containerName`).
     public static func moveToRow(cards: Bool) -> String {
-        L10n.tr("Move to \(containerName(cards: cards))")
+        cards ? L10n.tr("Move to Group") : L10n.tr("Move to Folder")
     }
 
     /// The last row of that submenu, which makes a folder at the top of Pinned with the tab in it, its name ready to
     /// type: New Folder, and on cards New Group, as New Group in a folder's menu says (`containerName`).
     public static func moveToNewRow(cards: Bool) -> String {
-        L10n.tr("New \(containerName(cards: cards))")
+        cards ? L10n.tr("New Group") : L10n.tr("New Folder")
     }
 
     /// The name a new folder gets when none is given, before it is typed over (SidebarStore.createFolder(with:), the
     /// agent's folder_create): Arc's New Folder, and on cards New Group (`containerName`).
     public static func newName(cards: Bool) -> String {
-        L10n.tr("New \(containerName(cards: cards))")
+        cards ? L10n.tr("New Group") : L10n.tr("New Folder")
     }
 
     /// Where Arc's New Folder puts its empty folder in a space's Pinned that holds `count` rows (the menu bar's Tabs, the

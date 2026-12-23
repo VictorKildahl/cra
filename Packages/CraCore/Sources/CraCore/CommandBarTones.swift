@@ -30,6 +30,19 @@ public struct CommandBarTones: Equatable, Sendable {
         dark ? ArcThemeData.Color(RGB(26 / 255, 26 / 255, 26 / 255), 0.45) : ArcThemeData.Color(.white, 0.5)
     }
 
+    /// Which of macOS' two Liquid Glasses the bar wears.
+    public enum Glass: Sendable { case clear, regular }
+    /// Regular: it blurs and evens out the page, as Apple means it for glass behind text. Clear, the bar's first glass
+    /// and the sidebar controls', let a white page through: the dark bar came to a mid grey its rows vanished in (#2433).
+    public static let glass = Glass.regular
+
+    /// A row's words after its title, and at its end ("Switch to Tab", URLs), unselected. Arc's 117 grey (dark) and
+    /// black at 40 % (light); on glass, which takes on more of the page than Arc's panel, a step stronger (#2433).
+    public static func secondaryText(dark: Bool, glass: Bool) -> ArcThemeData.Color {
+        let white = glass ? 0.62 : 0.46
+        return dark ? ArcThemeData.Color(RGB(white, white, white), 1) : ArcThemeData.Color(.black, glass ? 0.5 : 0.4)
+    }
+
     public init(selection: ArcThemeData.Color, badge: RGB, fieldSelection: RGB? = nil) {
         (self.selection, self.badge) = (selection, badge)
         self.fieldSelection = fieldSelection ?? selection.rgb

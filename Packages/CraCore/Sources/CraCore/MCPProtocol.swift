@@ -85,7 +85,7 @@ public enum MCPProtocol {
     public static let tools: [[String: Any]] = [
         tool("tabs_list", "List tabs in sidebar order plus this connection's windowless pages. active: user's screen tab; selected: each window's shown tab; split tabs: splitId, splitPaneIndex, splitPaneCount; live children: openerTabId; dialog: JS alert/confirm/prompt (answer via page_dialog); blocker: non-JS prompt/external app (read-only).", [:], []),
         tool("tabs_search", "Search open tabs (all query words in title/URL); exact case-insensitive filters. Sidebar order; limit default 50, max 200.", ["query": "string", "space": "string", "folder": "string", "section": "string", "limit": "integer"], ["query"]),
-        tool("tab_open", "Open an HTTP(S) tab, signed in, in the background (current or named space). splitWith adds a split pane (inherits space; needs select=true if target visible; incompatible with windowless). select focuses tab/pane; activate brings Cra forward. windowless=true opens a hidden page (max 8/conn, 24 total, closes on disconnect, no extensions, default 1280x800; page_viewport edits later). clean=true uses an empty profile (no cookies, storage, extensions, space or handoffCapable). handoffCapable=true (windowless, no clean) enables tab_handoff. captureNetwork=true logs requests from initial load. Show what agents do forces a selected sidebar tab (unless clean=true), ignoring width, height, deviceScaleFactor, mobile, colorScheme, handoffCapable, and returns shownToUser. Returns tabId (plus splitId, paneTabIds if split).", ["url": "string", "space": "string", "splitWith": "string", "windowless": "boolean", "handoffCapable": "boolean", "select": "boolean", "activate": "boolean", "width": "integer", "height": "integer", "deviceScaleFactor": "number", "mobile": "boolean", "colorScheme": "string", "clean": "boolean", "captureNetwork": "boolean"], ["url"]),
+        tool("tab_open", "Open an HTTP(S) tab, signed in, in the background (current or named space). splitWith adds a split pane (inherits space; needs select=true if target visible; incompatible with windowless). select focuses tab/pane; activate brings Cra forward. windowless=true opens a hidden page (max 8/conn, 24 total, closes on disconnect, no extensions, default 1280x800; page_viewport edits later). clean=true uses an empty profile (no cookies, storage, extensions, space or handoffCapable). handoffCapable=true (windowless, no clean) enables tab_handoff. captureNetwork=true logs requests from initial load. Show what agents do forces a sidebar tab, selected or behind as the user set (unless clean=true), ignoring width, height, deviceScaleFactor, mobile, colorScheme, handoffCapable, and returns shownToUser. Returns tabId (plus splitId, paneTabIds if split).", ["url": "string", "space": "string", "splitWith": "string", "windowless": "boolean", "handoffCapable": "boolean", "select": "boolean", "activate": "boolean", "width": "integer", "height": "integer", "deviceScaleFactor": "number", "mobile": "boolean", "colorScheme": "string", "clean": "boolean", "captureNetwork": "boolean"], ["url"]),
         tool("page_viewport", "Set layout emulation on a connection-owned windowless tab (persists across navigations; omitted args keep values). Sidebar tabs keep window size/appearance. Returns viewport and emulation state.", ["tabId": "string", "width": "integer", "height": "integer", "deviceScaleFactor": "number", "mobile": "boolean", "colorScheme": "string", "reset": "boolean"], ["tabId"]),
         tool("tab_show", "Select a tab (waking if sleeping). activate=true brings Cra forward. Unneeded for other tools.", ["tabId": "string", "activate": "boolean"], ["tabId"]),
         tool("tab_close", "Close a today tab, connection-opened split pane, or windowless tab. Pinned/favorite and non-owned splits stay.", ["tabId": "string"], ["tabId"]),
@@ -123,7 +123,8 @@ public enum MCPProtocol {
         tool("page_styles", "Inspect computed styles and matched CSS rules without running JS (untrusted). Exactly one of ref (open shadow roots/same-site iframes ok) or selector. Omitted properties returns key layout/visual and matched-rule properties.", ["tabId": "string", "ref": "string", "selector": "string", "properties": "array", "box": "boolean", "includeInherited": "boolean", "includeUserAgent": "boolean", "offset": "integer", "limit": "integer"], ["tabId"]),
         tool("page_mock", "Mock HTTP(S) requests on loopback tabs (localhost, 127.0.0.1, ::1; requires JS setting). set installs/replaces, list inspects, clear removes one/all. error is mutually exclusive with status, body, contentType, headers. Rules clear on cross-origin navigation.", ["tabId": "string", "action": "string", "url": "string", "method": "string", "status": "integer", "body": "string", "contentType": "string", "headers": "object", "error": "string"], ["tabId", "action"]),
         tool("tab_handoff", "Hand off a handoffCapable background tab to the user in a non-focus-stealing Little Window (start), poll status (status), wait for user return (wait, optional handoffId; timedOut=true on timeout without disconnecting), consume return once (resume, optional handoffId), or cancel and destroy (cancel). Persistent MCP only; refuses CLI.", ["tabId": "string", "action": "string", "reason": "string", "handoffId": "string", "timeoutMs": "integer"], ["tabId", "action"]),
-        tool("browser_headers", "Inject/override/remove HTTP headers via DNR session rules (requires JS setting). Scoped via condition.tabIds strictly to this session's attached tabs; in-memory, clears on disconnect, Take Over, Abort, or quit. Blocked security/credential/transport headers: Host, Cookie, Authorization, Origin, Referer, Sec-*, Set-Cookie, Content-Security-Policy, Access-Control-Allow-*, Access-Control-Expose-Headers, X-Frame-Options, X-Content-Type-Options, Permissions-Policy, Strict-Transport-Security, Cross-Origin-*, Clear-Site-Data, Location, Refresh, etc. Reports wire mismatches and Abort proactively.", ["action": "string", "id": "string", "domains": "array", "urlFilter": "string", "requestHeaders": "object", "responseHeaders": "object"], ["action"])
+        tool("browser_headers", "Inject/override/remove HTTP headers via DNR session rules (requires JS setting). Scoped via condition.tabIds strictly to this session's attached tabs; in-memory, clears on disconnect, Take Over, Abort, or quit. Blocked security/credential/transport headers: Host, Cookie, Authorization, Origin, Referer, Sec-*, Set-Cookie, Content-Security-Policy, Access-Control-Allow-*, Access-Control-Expose-Headers, X-Frame-Options, X-Content-Type-Options, Permissions-Policy, Strict-Transport-Security, Cross-Origin-*, Clear-Site-Data, Location, Refresh, etc. Reports wire mismatches and Abort proactively.", ["action": "string", "id": "string", "domains": "array", "urlFilter": "string", "requestHeaders": "object", "responseHeaders": "object"], ["action"]),
+        tool("browser_repl", "Run async JS via cra.<tool>(), cra.sleep, cra.help(), args & state (sandboxed; REPL setting).", ["code": "string", "args": "object", "reset": "boolean", "timeoutMs": "integer"], ["code"])
     ]
     private static let target = ["tabId": "string", "selector": "string", "ref": "string"]
     private static let point = target.merging(["x": "number", "y": "number"]) { _, v in v }
@@ -275,12 +276,18 @@ public enum MCPProtocol {
         fields["colorScheme"]?["enum"] = MCPViewport.colorSchemes
         fields["colorScheme"]?["description"] = "Emulated color scheme (windowless)."
         fields["clean"]?["description"] = "Empty isolated profile (windowless)."
-        fields["reset"]?["description"] = "Reset to 1280x800 and browser color scheme."
+        if name != "browser_repl" {
+            fields["reset"]?["description"] = "Reset to 1280x800 and browser color scheme."
+        }
         fields["clickCount"]?["minimum"] = 1; fields["clickCount"]?["maximum"] = 3
         if name == "tab_handoff" {
             fields["timeoutMs"]?["minimum"] = MCPHandoffValidation.minWaitTimeoutMs
             fields["timeoutMs"]?["maximum"] = MCPHandoffValidation.maxWaitTimeoutMs
             fields["timeoutMs"]?["description"] = "Wait ms for action=wait (\(MCPHandoffValidation.minWaitTimeoutMs)-\(MCPHandoffValidation.maxWaitTimeoutMs), default \(MCPHandoffValidation.defaultWaitTimeoutMs))."
+        } else if name == "browser_repl" {
+            fields["code"]?["maxLength"] = MCPReplLimits.maxCodeBytes
+            fields["timeoutMs"]?["minimum"] = MCPReplLimits.minTimeoutMs
+            fields["timeoutMs"]?["maximum"] = MCPReplLimits.maxTimeoutMs
         } else {
             fields["timeoutMs"]?["minimum"] = 0; fields["timeoutMs"]?["maximum"] = waitTimeoutLimitMs
         }
@@ -362,6 +369,16 @@ public enum MCPProtocol {
             } else if type == "object" && (key == "requestHeaders" || key == "responseHeaders") {
                 guard let dict = value as? [String: Any], dict.values.allSatisfy({ $0 is String || $0 is NSNull }) else {
                     return "\(key) must be an object mapping header names to strings or null."
+                }
+            } else if type == "object" && key == "args" {
+                guard value is [String: Any] else { return "args must be a JSON object." }
+                if let issue = MCPReplJSON.validateBusinessJSON(
+                    value,
+                    maxDepth: MCPReplLimits.maxPayloadDepth,
+                    maxBytes: MCPReplLimits.maxArgsBytes,
+                    requireObject: true
+                ) {
+                    return "args: \(issue)"
                 }
             } else if type == "boolean" {
                 guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return "\(key) must be true or false." }
@@ -446,6 +463,15 @@ public enum MCPProtocol {
         if name == "page_styles", let issue = MCPStyles.problem(arguments: arguments) { return issue }
         if name == "page_mock", let issue = MCPMock.problem(arguments: arguments) { return issue }
         if name == "browser_headers", let issue = BrowserHeaders.problem(arguments: arguments) { return issue }
+        if name == "browser_repl" {
+            guard let code = arguments["code"] as? String else { return "code must be a string." }
+            if code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return "code must not be empty."
+            }
+            if code.utf8.count > MCPReplLimits.maxCodeBytes {
+                return "code must be at most \(MCPReplLimits.maxCodeBytes) UTF-8 bytes."
+            }
+        }
         if inputTools.contains(name), !(name == "page_drag" && arguments["path"] != nil) {
             let count = (arguments["selector"] == nil ? 0 : 1) + (arguments["ref"] == nil ? 0 : 1) + (arguments["x"] == nil ? 0 : 1)
             if count > 1 { return "Give one target: ref, selector or x/y." }
@@ -546,6 +572,9 @@ public enum MCPProtocol {
         if name == "page_wait" { return waitResponseTimeout }
         if name == "tab_handoff", arguments["action"] as? String == "wait" {
             return MCPHandoffValidation.waitResponseTimeout(arguments: arguments)
+        }
+        if name == "browser_repl" {
+            return MCPReplLimits.responseTimeout(arguments: arguments)
         }
         return name == "page_batch" ? 600 : inputTools.contains(name) || name == "page_pdf" ? 120 : 20
     }

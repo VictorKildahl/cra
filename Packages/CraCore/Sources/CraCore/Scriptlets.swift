@@ -41,7 +41,7 @@ public enum Scriptlets {
         "addEventListener-defuser", "no-window-open-if", "noeval-if", "no-fetch-if", "no-xhr-if",
         "remove-attr", "remove-class", "set-attr",
         "replace-node-text", "trusted-replace-node-text", "remove-node-text",
-        "set-cookie", "set-local-storage-item", "set-session-storage-item", "nowebrtc",
+        "set-cookie", "set-local-storage-item", "set-session-storage-item", "nowebrtc", "xml-prune",
     ]
 
     /// The arguments a scriptlet can't do without (what to set, prune or look for): a call with fewer does nothing,
@@ -54,7 +54,7 @@ public enum Scriptlets {
         "trusted-edit-inbound-object": 3, "edit-outbound-object": 2, "trusted-edit-outbound-object": 2,
         "trusted-replace-fetch-response": 1, "trusted-replace-xhr-response": 1, "remove-attr": 1, "remove-class": 1,
         "set-attr": 2, "replace-node-text": 2, "trusted-replace-node-text": 2, "remove-node-text": 2, "set-cookie": 2,
-        "set-local-storage-item": 2, "set-session-storage-item": 2,
+        "set-local-storage-item": 2, "set-session-storage-item": 2, "xml-prune": 1,
     ]
 
     /// Lists whose `trusted-` scriptlets run: uBlock Origin's own (as uBlock Origin trusts only its own), and the
