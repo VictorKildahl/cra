@@ -1007,6 +1007,8 @@ extension AppDelegate {
         if let v = dict["loadPinnedTabsOnLaunch"] { store.settings.loadPinnedTabsOnLaunch = v == "on"; return true }
         // resetPinnedTabsOnLaunch=on|off: Settings ▸ General ▸ "Reset pinned tabs when Cra opens" switched.
         if let v = dict["resetPinnedTabsOnLaunch"] { store.settings.resetPinnedTabsOnLaunch = v == "on"; return true }
+        // openPinnedTabsInToday=on|off: Settings ▸ Tabs & Links ▸ Behavior's saved-page click switched (#2420).
+        if let v = dict["openPinnedTabsInToday"] { store.settings.openPinnedTabsInToday = v == "on"; return true }
         // suggestionsUnderToolbarAddress=on|off: Settings ▸ General ▸ "Show suggestions under the toolbar’s address" switched.
         if let v = dict["suggestionsUnderToolbarAddress"] { store.settings.suggestionsUnderToolbarAddress = v == "on"; return true }
         // showReaderButton=on|off: Settings ▸ General ▸ "Show the Reader button" switched (#1253).

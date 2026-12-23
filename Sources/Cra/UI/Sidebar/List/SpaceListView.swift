@@ -857,7 +857,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                     containerColor: store.container(ofItem: item.id)?.color.hex,
                     responsiveTitle: ResponsiveTitle.rewrites(switchOn: responsiveSwitch, modelAvailable: responsiveModel,
                                                               customTitle: item.title != nil, editing: renaming == item.id),
-                    page: tab.url))
+                    page: tab.url, opensInToday: store.pinnedTodayURL(item.id) != nil))
             case .split:
                 let children = store.children(of: item.id).filter(\.isTab)
                 let cells = children.map { c -> SplitRowModel.Cell in
@@ -2749,6 +2749,13 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     func clickTab(_ id: UUID, event: NSEvent) {
         let flags = event.modifierFlags
+        let modified = !flags.intersection([.command, .shift, .control, .option]).isEmpty
+        if store.openPinnedTabInToday(id, modified: modified, window: ui.windowID) {
+            ui.clearPicks()
+            ui.keyboardFocusID = nil
+            return
+        }
+
         let open = store.selectedTabID(window: ui.windowID)
         // What the tab menu's Open in Split View needs (SidebarMenus.tab): a tab with a page open in this space.
         let canSplit = open.map { store.item($0)?.isEmptyTab == false && store.spaceID(ofItem: id) == store.focusedSpaceID(window: ui.windowID) } ?? false

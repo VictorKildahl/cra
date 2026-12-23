@@ -1,0 +1,8 @@
+#2420  Packages/CraCore/Tests/CraCoreTests/PinnedTabOpeningTests.swift::folderTabsKeepNestedOrderAndDuplicateSavedURLs  8fc9d92e8a2c
+#2420  Packages/CraCore/Tests/CraCoreTests/PinnedTabOpeningTests.swift::malformedAncestryAndCyclesDoNotLoop  fdc8a36c302c
+#2420  Packages/CraCore/Tests/CraCoreTests/PinnedTabOpeningTests.swift::onlyPlainClicksOnPinnedTabsOpenTheSavedPage  a1bd00c44698
+#2420  Packages/CraCore/Tests/CraCoreTests/PinnedTabOpeningTests.swift::settingDefaultsOffAndRoundTrips  5e9e646ce6dd
+#2420  Tests/Scenarios/pinned-in-today.scenario  03a1531db37f
+#2420  Tests/StoreTests.swift::pinnedClicksOpenFreshTodayTabs  dd27a88acd77
+#2420  Tests/StoreTests.swift::pinnedCopiesKeepTheWindowAndContainer  ebeb3d72ae24
+#2420  Tests/StoreTests.swift::pinnedFoldersOpenSavedPagesInOrder  7c2822ed831e
