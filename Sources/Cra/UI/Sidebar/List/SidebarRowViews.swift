@@ -2123,6 +2123,7 @@ struct TabRowModel: Equatable {
     /// The page the tab shows now, its address: responsive tab titles drop a short title when the row goes to another
     /// page, so a click on a link never leaves the title of the page before on the row (ResponsiveTitleBoard).
     var page: String = ""
+    var opensInToday: Bool = false
 }
 
 final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
@@ -2492,7 +2493,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
 
     override func hoverMoved(to point: NSPoint) { setOverIcon(canReset && iconRegion.contains(point)) }
 
-    private var canReset: Bool { model.map { $0.navigatedAway && !$0.editing } ?? false }
+    private var canReset: Bool { model.map { $0.navigatedAway && !$0.editing && !$0.opensInToday } ?? false }
     /// Arc's icon region (TabCellView.BackgroundRegion.icon): the 36 pt square at the fill's left.
     private var iconRegion: NSRect {
         NSRect(x: fillLeading, y: 0, width: Self.iconRegionWidth, height: bounds.height)
@@ -3045,7 +3046,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// Arc switches tabs on the press (SidebarRowPress.selectsOnPress): a plain single press on the
     /// row, not on a pinned tab's icon away from home (that one goes back or separates on release).
     override func pressDown(_ event: NSEvent, at point: NSPoint) -> Bool {
-        guard let m = model, let list, !m.editing,
+        guard let m = model, let list, !m.editing, !m.opensInToday,
               SidebarRowPress.selectsOnPress(pressRow, clickCount: event.clickCount,
                                              modified: !event.modifierFlags.intersection([.command, .shift, .control, .option]).isEmpty,
                                              inPicks: list.closeGroup(for: m.id).count > 1,
@@ -3061,10 +3062,19 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         guard let m = model, let list else { return }
         // A click on the row (not the field) ends a rename, so it can never get stuck.
         if m.editing { commitRename() }
+
+        // A saved-page click must not reset the pin's page or turn a second click into Rename.
+        if m.opensInToday, event.modifierFlags.intersection([.command, .shift, .control, .option]).isEmpty {
+            list.ui.iconWentBack = nil
+            list.clickTab(m.id, event: event)
+            return
+        }
+
         // Arc: the favicon of a pinned tab away from its page takes it back there and opens it;
         // with ⌘ the page moves out to a new Today tab first (GitHub #139). A double-click there
         // goes back once and doesn't rename the tab now at home (#345).
-        let action = PinnedIconClick.action(clickCount: event.clickCount, onIcon: iconRegion.contains(point), navigatedAway: canReset,
+        let action = PinnedIconClick.action(clickCount: event.clickCount, onIcon: iconRegion.contains(point),
+                                            navigatedAway: m.navigatedAway && !m.editing,
                                             command: event.modifierFlags.contains(.command), previousWentBack: list.ui.iconWentBack == m.id)
         list.ui.iconWentBack = action.wentBack ? m.id : nil
         switch action {

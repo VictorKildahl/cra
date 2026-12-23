@@ -78,6 +78,11 @@ public enum L10n {
         text.lowercased(with: Locale(identifier: language))
     }
 
+    /// `text` in capitals by the rules of Cra's language: Turkish's "i" is "İ" and its "ı" is "I".
+    public static func uppercased(_ text: String, language: String = L10n.language) -> String {
+        text.uppercased(with: Locale(identifier: language))
+    }
+
     /// A language's name in Cra's language, as the system has it: "de" is "German", and "Almanca" in Turkish (#2469).
     /// Nil for a code the system doesn't know.
     public static func languageName(_ code: String) -> String? {

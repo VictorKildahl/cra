@@ -544,6 +544,9 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### Extensions and developer mode
 
+- **#2499:** with Dashlane installed and the Mac busy (a large build running), quit and reopen Cra, then click
+  Dashlane's icon: its popup shows in about a second. `ps -Ao pri,command | grep -- --extension-process` shows its
+  processes near 47, not 4.
 - **#203:** import a store extension from Arc, open a page, then reload the extension in
   `chrome://extensions`: it stays on and shows as from the Web Store. "Add to Chrome" puts
   nothing in `~/Downloads` and shows no save panel.

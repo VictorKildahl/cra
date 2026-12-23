@@ -149,7 +149,9 @@ open class CraBrowser {
     public func setBoostTint(_ tint: String?) { boostTint = tint }
     public private(set) var backgroundProbes = 0
     public func probeBackgroundColor() { backgroundProbes += 1 }
-    public func setFocused(_ focused: Bool) {}
+    /// Times the page was given the focus.
+    public private(set) var focusRequests = 0
+    public func setFocused(_ focused: Bool) { if focused { focusRequests += 1 } }
     public func findText(_ text: String, forward: Bool, matchCase: Bool, findNext: Bool, generation: UUID, quote: Bool) {}
     public func stopFinding(_ clearSelection: Bool) {}
     public private(set) var pictureInPictureRequests = 0

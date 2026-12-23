@@ -150,6 +150,17 @@ struct L10nTests {
         #expect(L10n.lowercased("Every Hour", language: "en") == "every hour")
     }
 
+    /// The header of the iPhone's Site Settings read "TÜM SITELERIN AYARLARI" in Turkish.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2500"))
+    func theSiteSettingsHeaderIsInTheCapitalsOfCrasLanguage() {
+        #expect(MobileSettings.siteHeader(host: nil) == "ALL SITES SETTINGS")
+        #expect(MobileSettings.siteHeader(host: "wikipedia.org") == "WIKIPEDIA.ORG SETTINGS")
+        L10n.using(L10nCatalog(language: "tr", strings: ["%@ settings": "%@ site ayarları", "all sites": "tüm sitelerin"])) {
+            #expect(MobileSettings.siteHeader(host: nil) == "TÜM SİTELERİN SİTE AYARLARI")
+            #expect(MobileSettings.siteHeader(host: "wikipedia.org") == "WIKIPEDIA.ORG SİTE AYARLARI", "an address isn't Turkish")
+        }
+    }
+
     @Test func englishIsTheKeyFilledIn() {
         let e = L10nCatalog.english
         let n = 2

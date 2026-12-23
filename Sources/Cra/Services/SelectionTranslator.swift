@@ -59,8 +59,10 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
         p.delegate = self
         let controller = NSViewController()
         controller.view = content
-        controller.preferredContentSize = content.frame.size
         p.contentViewController = controller
+        // Not the controller's preferredContentSize: with one, a later contentSize grows the popover but not its content,
+        // which stays at the bottom with its end out of sight (#2514).
+        p.contentSize = content.frame.size
 
         let shown: Bool
         if let showPopoverHandler {
@@ -165,6 +167,12 @@ final class SelectionTranslator: NSObject, NSPopoverDelegate {
         return "open side=\(state.anchor.side.rawValue) x=\(Int(r.midX.rounded())) y=\(Int(r.midY.rounded())) \(statusText)"
     }
 
+    /// Where the popover's text and its Copy button are in the popover's window (`cra://debug?selectionTranslate=layout`).
+    var debugLayout: String { contentView?.debugLayout ?? "closed" }
+
+    /// Turns the wheel over the translated text, on the view that is really under it there.
+    func debugScrollText(by dy: Int32) { contentView?.debugScroll(by: dy) }
+
     func popoverDidClose(_ notification: Notification) {
         cancelTranslation?()
         cancelTranslation = nil
@@ -261,6 +269,7 @@ final class SelectionTranslatePopoverView: NSView {
         textLabel.stringValue = text
         copyButton.isEnabled = true
         relayout()
+        scrollView.flashScrollers()
     }
 
     func showNote(_ note: String) {
@@ -270,16 +279,40 @@ final class SelectionTranslatePopoverView: NSView {
         relayout()
     }
 
+    var debugLayout: String {
+        guard let window else { return "no window" }
+        let text = scrollView.convert(scrollView.bounds, to: nil), copy = copyButton.convert(copyButton.bounds, to: nil)
+        let shown = scrollView.contentView.bounds
+        return "text \(Int(window.frame.height - text.maxY)) under the top, Copy \(Int(copy.minY)) over the bottom, "
+            + "showing \(Int(shown.minY))-\(Int(shown.maxY)) of \(Int(textLabel.frame.height)), "
+            + "\(Int(shown.width)) of \(Int(textLabel.frame.width)) wide"
+    }
+
+    func debugScroll(by dy: Int32) {
+        guard let window, let root = window.contentView?.superview ?? window.contentView,
+              let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: dy, wheel2: 0, wheel3: 0),
+              let event = NSEvent(cgEvent: cg) else { return }
+        let middle = scrollView.convert(NSPoint(x: scrollView.bounds.midX, y: scrollView.bounds.midY), to: nil)
+        root.hitTest(root.superview?.convert(middle, from: nil) ?? middle)?.scrollWheel(with: event)
+    }
+
     @objc private func copyPressed() {
         onCopy()
     }
 
     private func relayout() {
         let contentWidth = Self.width - 2 * Self.inset
-        let fitted = textLabel.sizeThatFits(NSSize(width: contentWidth, height: .greatestFiniteMagnitude))
-        let textHeight = max(20, ceil(fitted.height))
+        func height(at width: CGFloat) -> CGFloat {
+            max(20, ceil(textLabel.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height))
+        }
+        var textWidth = contentWidth, textHeight = height(at: contentWidth)
+        // A scroll bar that is always there (a mouse, or the Mac's setting) takes its width from the text's.
+        if textHeight > Self.maxTextHeight, scrollView.scrollerStyle == .legacy {
+            textWidth -= NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+            textHeight = height(at: textWidth)
+        }
         let visibleTextHeight = min(textHeight, Self.maxTextHeight)
-        textLabel.frame = NSRect(x: 0, y: 0, width: contentWidth, height: textHeight)
+        textLabel.frame = NSRect(x: 0, y: 0, width: textWidth, height: textHeight)
         scrollView.frame = NSRect(x: Self.inset, y: Self.inset, width: contentWidth, height: visibleTextHeight)
 
         copyButton.sizeToFit()

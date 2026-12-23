@@ -41,8 +41,12 @@ struct MCPReplHostTests {
         try testOversizedSubcallRejectsImmediatelyWithIPCError()
         try testFreezeContractStateConstCallRawValidationAndCumulativeReceiveCap()
         try testErrorDiagnosticsHintsAndAccurateLineNumbers()
+        try testConcurrentLargeScreenshotsAndEnvelopeLimit()
+        try testReturnedImageCapAndDeduplication()
+        try testStaleStateHandlesAndFabricatedHandlesRejected()
+        try testUnreferencedSaveToFileAndErrorDiscard()
 
-        print("MCP REPL host tests passed (26 suites)")
+        print("MCP REPL host tests passed (31 suites)")
     }
 
     // MARK: - Helper runner
@@ -1218,6 +1222,452 @@ struct MCPReplHostTests {
             precondition(msg.contains("const broken = ;"), "Expected syntax snippet in: \(msg)")
         } else {
             fatalError("Expected syntax_error, got \(synRes.outcome.reason)")
+        }
+    }
+
+    // MARK: - Image handle host-integration helpers
+
+    private static func makeScreenshotMCPResult(
+        mimeType: String = "image/png",
+        base64Data: String,
+        metadataJSON: String? = nil
+    ) -> [String: Any] {
+        var content: [[String: Any]] = []
+        if let metadataJSON {
+            content.append(["type": "text", "text": metadataJSON])
+        }
+        content.append(["type": "image", "mimeType": mimeType, "data": base64Data])
+        return [
+            "content": content,
+            "isError": false,
+        ]
+    }
+
+    private static func bridgedSubcallResponse(
+        from mcpResult: [String: Any],
+        imageStore: inout MCPReplImageStore
+    ) -> MCPReplSubcallResponse {
+        switch MCPReplImageStore.subcallOutcome(from: mcpResult, imageStore: &imageStore) {
+        case .success(let result):
+            return .success(result)
+        case .failure(let code, let message, let setting, let result):
+            return .failure(code: code, message: message, setting: setting, result: result)
+        }
+    }
+
+    private static func parseSuccessBodyAndImages(
+        from mcpResult: [String: Any]
+    ) throws -> (body: [String: Any], images: [[String: Any]]) {
+        precondition(mcpResult["isError"] as? Bool == false, "Expected non-error MCP result")
+        let content = mcpResult["content"] as? [[String: Any]] ?? []
+        precondition(!content.isEmpty, "Expected content items")
+        precondition(content[0]["type"] as? String == "text", "First content block must be text JSON")
+        let text = content[0]["text"] as? String ?? ""
+        let body = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
+        precondition(body != nil, "Primary text block must be a JSON object")
+        let images = content.filter { ($0["type"] as? String) == "image" }
+        return (body!, images)
+    }
+
+    // MARK: - 27. 4 concurrent 900 KB screenshots via Promise.all & envelope limit omission
+
+    private static func testConcurrentLargeScreenshotsAndEnvelopeLimit() throws {
+        let storeLock = NSLock()
+        var imageStore = MCPReplImageStore()
+        var ledger = MCPReplLedger()
+        let payloadByTab: [String: String] = [
+            "t1": String(repeating: "A", count: 900_000),
+            "t2": String(repeating: "B", count: 900_000),
+            "t3": String(repeating: "C", count: 900_000),
+            "t4": String(repeating: "D", count: 900_000),
+        ]
+
+        let res = try runScript(
+            code: """
+            const shots = await Promise.all([
+                cra.page_screenshot({ tabId: "t1" }),
+                cra.page_screenshot({ tabId: "t2" }),
+                cra.page_screenshot({ tabId: "t3" }),
+                cra.page_screenshot({ tabId: "t4" }),
+            ]);
+            for (const shot of shots) {
+                if (typeof shot.imageId !== "string" || !shot.imageId.startsWith("img_")) {
+                    throw new Error("missing imageId");
+                }
+                if (shot.mimeType !== "image/png") {
+                    throw new Error("unexpected mimeType: " + shot.mimeType);
+                }
+                if (shot.base64Bytes !== 900000) {
+                    throw new Error("unexpected base64Bytes: " + shot.base64Bytes);
+                }
+                if ("data" in shot) {
+                    throw new Error("raw base64 data must never cross REPL IPC");
+                }
+            }
+            return shots;
+            """,
+            timeoutMs: 15_000
+        ) { req, done in
+            precondition(req.tool == "page_screenshot")
+            let tabId = req.arguments["tabId"] as? String ?? ""
+            guard let b64 = payloadByTab[tabId] else {
+                done(.failure(code: "failed", message: "Unexpected tabId \(tabId)"))
+                return
+            }
+            DispatchQueue.global().async {
+                let mcpResult = makeScreenshotMCPResult(
+                    mimeType: "image/png",
+                    base64Data: b64,
+                    metadataJSON: "{\"tabId\":\"\(tabId)\"}"
+                )
+                storeLock.lock()
+                ledger.recordCallStart(id: req.id, tool: req.tool, arguments: req.arguments)
+                ledger.recordCallResult(id: req.id, tool: req.tool, arguments: req.arguments, result: mcpResult, runIsAlive: true)
+                let response = bridgedSubcallResponse(from: mcpResult, imageStore: &imageStore)
+                storeLock.unlock()
+                done(response)
+            }
+        }
+
+        precondition(res.outcome.reason == .completed, "Concurrent 900 KB screenshots failed: \(res.outcome.reason)")
+        storeLock.lock()
+        let finalStore = imageStore
+        let summary = ledger.safetySummary()
+        let notices = ledger.notices
+        storeLock.unlock()
+
+        precondition(finalStore.count == 4, "Expected 4 stored screenshots, got \(finalStore.count)")
+        precondition(finalStore.totalBase64Bytes == 3_600_000)
+
+        let returnedShots = res.outcome.value as? [[String: Any]] ?? []
+        precondition(returnedShots.count == 4)
+        let returnedIDs = returnedShots.compactMap { $0["imageId"] as? String }
+        precondition(returnedIDs.count == 4)
+
+        let (mcpResult, overflowed) = MCPReplLedger.buildSuccessResult(
+            hasValue: res.outcome.hasValue,
+            value: res.outcome.value,
+            logs: res.outcome.logs.map { $0.toDictionary() },
+            logsTruncated: res.outcome.logsTruncated,
+            summary: summary,
+            ledgerNotices: notices,
+            imageStore: finalStore
+        )
+        precondition(!overflowed, "Envelope-limited image attachment must not overflow the REPL result")
+        precondition(MCPReplJSON.fitsEnvelopeLimits(result: mcpResult), "Result must fit within 1 MiB MCP envelope")
+
+        let (body, images) = try parseSuccessBodyAndImages(from: mcpResult)
+        precondition(images.count == 1, "Only one 900 KB screenshot fits in the 1 MiB envelope, got \(images.count)")
+        precondition(images[0]["mimeType"] as? String == "image/png")
+        precondition(images[0]["data"] as? String == payloadByTab["t1"], "First returned handle must be attached")
+
+        let omitted = body["omittedImages"] as? [[String: Any]] ?? []
+        precondition(omitted.count == 3, "Expected 3 envelope-omitted images, got \(omitted.count)")
+        for (idx, item) in omitted.enumerated() {
+            precondition(item["imageId"] as? String == returnedIDs[idx + 1])
+            precondition(item["reason"] as? String == "envelope_limit")
+        }
+    }
+
+    // MARK: - 28. Returning 5 handles caps at 4 in array order + deduplicates repeats
+
+    private static func testReturnedImageCapAndDeduplication() throws {
+        // 1. 5 distinct handles returned -> first 4 attached in array order, 5th omitted with limit_exceeded.
+        let storeLock = NSLock()
+        var imageStore = MCPReplImageStore()
+        var ledger = MCPReplLedger()
+        let payloads = (0..<5).map { Data("shot-payload-\($0)".utf8).base64EncodedString() }
+
+        let fiveRes = try runScript(
+            code: """
+            const shots = [];
+            for (let i = 0; i < 5; i++) {
+                shots.push(await cra.page_screenshot({ tabId: "tab-" + i }));
+            }
+            return shots;
+            """
+        ) { req, done in
+            let tab = req.arguments["tabId"] as? String ?? ""
+            let idx = Int(tab.replacingOccurrences(of: "tab-", with: "")) ?? 0
+            let mcpResult = makeScreenshotMCPResult(mimeType: "image/png", base64Data: payloads[idx])
+            storeLock.lock()
+            ledger.recordCallStart(id: req.id, tool: req.tool, arguments: req.arguments)
+            ledger.recordCallResult(id: req.id, tool: req.tool, arguments: req.arguments, result: mcpResult, runIsAlive: true)
+            let response = bridgedSubcallResponse(from: mcpResult, imageStore: &imageStore)
+            storeLock.unlock()
+            done(response)
+        }
+        precondition(fiveRes.outcome.reason == .completed, "Expected completed, got \(fiveRes.outcome.reason)")
+
+        let shots = fiveRes.outcome.value as? [[String: Any]] ?? []
+        precondition(shots.count == 5)
+        let fifthID = shots[4]["imageId"] as? String ?? ""
+
+        let (fiveMCP, fiveOverflowed) = MCPReplLedger.buildSuccessResult(
+            hasValue: fiveRes.outcome.hasValue,
+            value: fiveRes.outcome.value,
+            logs: [],
+            logsTruncated: false,
+            summary: ledger.safetySummary(),
+            ledgerNotices: ledger.notices,
+            imageStore: imageStore
+        )
+        precondition(!fiveOverflowed)
+        let (fiveBody, fiveImages) = try parseSuccessBodyAndImages(from: fiveMCP)
+        precondition(fiveImages.count == 4, "Expected 4 attached images, got \(fiveImages.count)")
+        for i in 0..<4 {
+            precondition(fiveImages[i]["data"] as? String == payloads[i], "Image \(i) out of order")
+        }
+        let fiveOmitted = fiveBody["omittedImages"] as? [[String: Any]] ?? []
+        precondition(fiveOmitted.count == 1, "Expected 1 omitted image, got \(fiveOmitted.count)")
+        precondition(fiveOmitted[0]["imageId"] as? String == fifthID)
+        precondition(fiveOmitted[0]["reason"] as? String == "limit_exceeded")
+
+        // 2. Duplicate handles ([s0, s0, s1]) are deduplicated and preserve first-seen order.
+        var dedupStore = MCPReplImageStore()
+        var dedupLedger = MCPReplLedger()
+        let dedupPayloads = [
+            Data("dup-zero".utf8).base64EncodedString(),
+            Data("dup-one".utf8).base64EncodedString(),
+        ]
+        let dedupRes = try runScript(
+            code: """
+            const s0 = await cra.page_screenshot({ tabId: "d0" });
+            const s1 = await cra.page_screenshot({ tabId: "d1" });
+            return [s0, s0, s1];
+            """
+        ) { req, done in
+            let tab = req.arguments["tabId"] as? String ?? ""
+            let idx = tab == "d0" ? 0 : 1
+            let mcpResult = makeScreenshotMCPResult(mimeType: "image/png", base64Data: dedupPayloads[idx])
+            dedupLedger.recordCallStart(id: req.id, tool: req.tool, arguments: req.arguments)
+            dedupLedger.recordCallResult(id: req.id, tool: req.tool, arguments: req.arguments, result: mcpResult, runIsAlive: true)
+            done(bridgedSubcallResponse(from: mcpResult, imageStore: &dedupStore))
+        }
+        precondition(dedupRes.outcome.reason == .completed)
+        let (dedupMCP, dedupOverflowed) = MCPReplLedger.buildSuccessResult(
+            hasValue: dedupRes.outcome.hasValue,
+            value: dedupRes.outcome.value,
+            logs: [],
+            logsTruncated: false,
+            summary: dedupLedger.safetySummary(),
+            ledgerNotices: dedupLedger.notices,
+            imageStore: dedupStore
+        )
+        precondition(!dedupOverflowed)
+        let (dedupBody, dedupImages) = try parseSuccessBodyAndImages(from: dedupMCP)
+        precondition(dedupImages.count == 2, "Expected 2 deduplicated images, got \(dedupImages.count)")
+        precondition(dedupImages[0]["data"] as? String == dedupPayloads[0])
+        precondition(dedupImages[1]["data"] as? String == dedupPayloads[1])
+        precondition(dedupBody["omittedImages"] == nil, "Deduplication must not report omittedImages")
+    }
+
+    // MARK: - 29. Stale handles in state & fabricated handles rejected with unknown_handle
+
+    private static func testStaleStateHandlesAndFabricatedHandlesRejected() throws {
+        let run1Payload = Data("run1-secret-image".utf8).base64EncodedString()
+        let run2FreshPayload = Data("run2-fresh-image".utf8).base64EncodedString()
+
+        // Run 1: capture screenshot and persist handle into `state`.
+        var store1 = MCPReplImageStore()
+        var ledger1 = MCPReplLedger()
+        let run1 = try runScript(
+            code: """
+            const shot = await cra.page_screenshot({ tabId: "t1" });
+            state.staleShot = shot;
+            return shot;
+            """
+        ) { req, done in
+            let mcpResult = makeScreenshotMCPResult(mimeType: "image/png", base64Data: run1Payload)
+            ledger1.recordCallStart(id: req.id, tool: req.tool, arguments: req.arguments)
+            ledger1.recordCallResult(id: req.id, tool: req.tool, arguments: req.arguments, result: mcpResult, runIsAlive: true)
+            done(bridgedSubcallResponse(from: mcpResult, imageStore: &store1))
+        }
+        precondition(run1.outcome.reason == .completed)
+        let run1Val = run1.outcome.value as? [String: Any]
+        let staleID = run1Val?["imageId"] as? String ?? ""
+        precondition(staleID.hasPrefix("img_"))
+        let savedState = try JSONSerialization.jsonObject(with: run1.outcome.stateData!) as! [String: Any]
+        store1.clear()
+        precondition(store1.isEmpty)
+
+        // Run 2a: returning stale state handle + fabricated handle alone -> 0 images, both unknown_handle.
+        let store2a = MCPReplImageStore()
+        let ledger2a = MCPReplLedger()
+        let run2a = try runScript(
+            code: """
+            return [state.staleShot, { imageId: "img_fake_1", mimeType: "image/png" }];
+            """,
+            state: savedState
+        )
+        precondition(run2a.outcome.reason == .completed)
+        let (mcp2a, overflow2a) = MCPReplLedger.buildSuccessResult(
+            hasValue: run2a.outcome.hasValue,
+            value: run2a.outcome.value,
+            logs: [],
+            logsTruncated: false,
+            summary: ledger2a.safetySummary(),
+            ledgerNotices: ledger2a.notices,
+            imageStore: store2a
+        )
+        precondition(!overflow2a)
+        let (body2a, images2a) = try parseSuccessBodyAndImages(from: mcp2a)
+        precondition(images2a.isEmpty, "Stale/fake handles alone must attach 0 images")
+        let omitted2a = body2a["omittedImages"] as? [[String: Any]] ?? []
+        precondition(omitted2a.count == 2)
+        precondition(omitted2a[0]["imageId"] as? String == staleID)
+        precondition(omitted2a[0]["reason"] as? String == "unknown_handle")
+        precondition(omitted2a[1]["imageId"] as? String == "img_fake_1")
+        precondition(omitted2a[1]["reason"] as? String == "unknown_handle")
+
+        // Run 2b: stale + fabricated mixed with a fresh Run 2 screenshot -> attaches ONLY fresh screenshot.
+        var store2b = MCPReplImageStore()
+        var ledger2b = MCPReplLedger()
+        let run2b = try runScript(
+            code: """
+            const fresh = await cra.page_screenshot({ tabId: "t2" });
+            return [state.staleShot, { imageId: "img_fake_1", mimeType: "image/png" }, fresh];
+            """,
+            state: savedState
+        ) { req, done in
+            let mcpResult = makeScreenshotMCPResult(mimeType: "image/png", base64Data: run2FreshPayload)
+            ledger2b.recordCallStart(id: req.id, tool: req.tool, arguments: req.arguments)
+            ledger2b.recordCallResult(id: req.id, tool: req.tool, arguments: req.arguments, result: mcpResult, runIsAlive: true)
+            done(bridgedSubcallResponse(from: mcpResult, imageStore: &store2b))
+        }
+        precondition(run2b.outcome.reason == .completed)
+        let (mcp2b, overflow2b) = MCPReplLedger.buildSuccessResult(
+            hasValue: run2b.outcome.hasValue,
+            value: run2b.outcome.value,
+            logs: [],
+            logsTruncated: false,
+            summary: ledger2b.safetySummary(),
+            ledgerNotices: ledger2b.notices,
+            imageStore: store2b
+        )
+        precondition(!overflow2b)
+        let (body2b, images2b) = try parseSuccessBodyAndImages(from: mcp2b)
+        precondition(images2b.count == 1, "Only fresh Run 2 screenshot must be attached, got \(images2b.count)")
+        precondition(images2b[0]["data"] as? String == run2FreshPayload)
+        let omitted2b = body2b["omittedImages"] as? [[String: Any]] ?? []
+        precondition(omitted2b.count == 2)
+        precondition(omitted2b[0]["imageId"] as? String == staleID)
+        precondition(omitted2b[0]["reason"] as? String == "unknown_handle")
+        precondition(omitted2b[1]["imageId"] as? String == "img_fake_1")
+        precondition(omitted2b[1]["reason"] as? String == "unknown_handle")
+    }
+
+    // MARK: - 30. Unreferenced screenshots, saveToFile pass-through, and throw cleanup
+
+    private static func testUnreferencedSaveToFileAndErrorDiscard() throws {
+        // 1. Unreferenced screenshots taken in script but not returned -> 0 images, no omittedImages.
+        var unrefStore = MCPReplImageStore()
+        var unrefLedger = MCPReplLedger()
+        let unrefRes = try runScript(
+            code: """
+            const shot = await cra.page_screenshot({ tabId: "t1" });
+            return { capturedBytes: shot.base64Bytes, attached: false };
+            """
+        ) { req, done in
+            let mcpResult = makeScreenshotMCPResult(
+                mimeType: "image/png",
+                base64Data: Data("unreferenced-shot".utf8).base64EncodedString()
+            )
+            unrefLedger.recordCallStart(id: req.id, tool: req.tool, arguments: req.arguments)
+            unrefLedger.recordCallResult(id: req.id, tool: req.tool, arguments: req.arguments, result: mcpResult, runIsAlive: true)
+            done(bridgedSubcallResponse(from: mcpResult, imageStore: &unrefStore))
+        }
+        precondition(unrefRes.outcome.reason == .completed)
+        precondition(unrefStore.count == 1)
+        let (unrefMCP, unrefOverflow) = MCPReplLedger.buildSuccessResult(
+            hasValue: unrefRes.outcome.hasValue,
+            value: unrefRes.outcome.value,
+            logs: [],
+            logsTruncated: false,
+            summary: unrefLedger.safetySummary(),
+            ledgerNotices: unrefLedger.notices,
+            imageStore: unrefStore
+        )
+        precondition(!unrefOverflow)
+        let (unrefBody, unrefImages) = try parseSuccessBodyAndImages(from: unrefMCP)
+        precondition(unrefImages.isEmpty, "Unreferenced screenshots must not be attached")
+        precondition(unrefBody["omittedImages"] == nil, "Unreferenced screenshots must not emit omittedImages")
+
+        // 2. saveToFile: true text results pass through untouched without consuming imageStore.
+        var fileStore = MCPReplImageStore()
+        var fileLedger = MCPReplLedger()
+        let fileRes = try runScript(
+            code: """
+            const saved = await cra.page_screenshot({ tabId: "t1", saveToFile: true });
+            if ("imageId" in saved) throw new Error("saveToFile result must not become an image handle");
+            return saved;
+            """
+        ) { req, done in
+            precondition(req.arguments["saveToFile"] as? Bool == true)
+            let mcpResult: [String: Any] = [
+                "content": [["type": "text", "text": "{\"path\":\"/tmp/example.png\",\"bytes\":4096}"]],
+                "isError": false,
+            ]
+            fileLedger.recordCallStart(id: req.id, tool: req.tool, arguments: req.arguments)
+            fileLedger.recordCallResult(id: req.id, tool: req.tool, arguments: req.arguments, result: mcpResult, runIsAlive: true)
+            done(bridgedSubcallResponse(from: mcpResult, imageStore: &fileStore))
+        }
+        precondition(fileRes.outcome.reason == .completed)
+        precondition(fileStore.isEmpty && fileStore.totalBase64Bytes == 0, "saveToFile must not consume imageStore")
+        let (fileMCP, fileOverflow) = MCPReplLedger.buildSuccessResult(
+            hasValue: fileRes.outcome.hasValue,
+            value: fileRes.outcome.value,
+            logs: [],
+            logsTruncated: false,
+            summary: fileLedger.safetySummary(),
+            ledgerNotices: fileLedger.notices,
+            imageStore: fileStore
+        )
+        precondition(!fileOverflow)
+        let (fileBody, fileImages) = try parseSuccessBodyAndImages(from: fileMCP)
+        precondition(fileImages.isEmpty)
+        precondition(fileBody["omittedImages"] == nil)
+        let fileVal = fileBody["value"] as? [String: Any]
+        precondition(fileVal?["path"] as? String == "/tmp/example.png")
+        precondition((fileVal?["bytes"] as? NSNumber)?.intValue == 4096)
+
+        // 3. Script throw discards captured images and clears imageStore.
+        var errStore = MCPReplImageStore()
+        var errLedger = MCPReplLedger()
+        let errRes = try runScript(
+            code: """
+            const shot = await cra.page_screenshot({ tabId: "t1" });
+            if (!shot.imageId) throw new Error("expected handle");
+            throw new Error("boom after capture");
+            """
+        ) { req, done in
+            let mcpResult = makeScreenshotMCPResult(
+                mimeType: "image/png",
+                base64Data: Data("discarded-on-throw".utf8).base64EncodedString()
+            )
+            errLedger.recordCallStart(id: req.id, tool: req.tool, arguments: req.arguments)
+            errLedger.recordCallResult(id: req.id, tool: req.tool, arguments: req.arguments, result: mcpResult, runIsAlive: true)
+            done(bridgedSubcallResponse(from: mcpResult, imageStore: &errStore))
+        }
+        if case .scriptError(let code, let msg) = errRes.outcome.reason {
+            precondition(code == "runtime_error" && msg.contains("boom after capture"))
+            precondition(errStore.count == 1, "Image should have been stored before script threw")
+            errStore.clear()
+            precondition(errStore.isEmpty && errStore.totalBase64Bytes == 0)
+            let failResult = MCPReplLedger.buildFailureResult(
+                mcpCode: .failed,
+                replErrorCode: code,
+                message: msg,
+                logs: errRes.outcome.logs.map { $0.toDictionary() },
+                logsTruncated: errRes.outcome.logsTruncated,
+                summary: errLedger.safetySummary(),
+                ledgerNotices: errLedger.notices
+            )
+            precondition(failResult["isError"] as? Bool == true)
+            let failContent = failResult["content"] as? [[String: Any]] ?? []
+            precondition(failContent.allSatisfy { ($0["type"] as? String) != "image" })
+        } else {
+            fatalError("Expected runtime_error, got \(errRes.outcome.reason)")
         }
     }
 }

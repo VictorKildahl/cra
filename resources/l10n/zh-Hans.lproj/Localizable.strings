@@ -2820,6 +2820,15 @@
 "Colorful" = "缤纷";
 "Canary" = "金丝雀";
 "Early Birds" = "早鸟";
+"Arcade" = "街机";
+"Landscape" = "风景";
+"Segments" = "分段";
+"Silver" = "银色";
+"Blue" = "蓝色";
+"Forest" = "森林";
+"Amber" = "琥珀";
+"Coral" = "珊瑚";
+"%@ on %@" = "%1$@（%2$@背景）";
 "things to do in paris" = "巴黎有什么好玩的";
 "vegetarian dinner ideas" = "素食晚餐吃什么";
 "who are the beatles" = "披头士乐队是谁";

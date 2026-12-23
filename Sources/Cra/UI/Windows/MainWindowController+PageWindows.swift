@@ -1279,6 +1279,11 @@ extension MainWindowController {
         if escapeLeavesWindowFullscreen(event, origin: .pageLeftIt, from: "the page left it") { return true }
         return app.handleUnhandledKey(event)
     }
+    func browserManagerKeysAreElsewhere(than tabID: UUID) -> Bool {
+        let keys = sidePanelFocusContext
+        return commandBar.isOpen || keys.otherWindowIsKey || keys.ownFieldHasKeys || keys.findBarHasKeys || keys.peekHasKeys
+    }
+
     /// A page took the keyboard focus. Split view: clicking into another pane focuses it (Arc: focusedContentID follows
     /// the click); its toolbar gets the options button and shortcuts act on it. Not while the ⌘T bar is open (#923):
     /// see PageFocusSelection. A hidden page asking for focus: the Picture in Picture window's "back to tab" button.

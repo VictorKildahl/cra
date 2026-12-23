@@ -40,6 +40,9 @@ enum StoreTests {
         // Every n-th test from the k-th with --rest k/n: scripts/test-store.sh runs the rest as n processes at once,
         // beside the parts in `apart` (each test sets up its own store and clock; one process ran them all in ~10 s).
         let rest: [@MainActor () throws -> Void] = [
+            { pinnedClicksOpenFreshTodayTabs() },
+            { pinnedFoldersOpenSavedPagesInOrder() },
+            { pinnedCopiesKeepTheWindowAndContainer() },
             { reuseTabsWithinTheirSpaceAndContainer() },
             { try arcImport() },
             { try arcImportBringsArcsSwitches() },
@@ -269,6 +272,8 @@ enum StoreTests {
             { recentTabsInAllSpacesGoBack() },
             { recentCardsKeepSplitsWhole() },
             { try repairImportedCookiesMarkerSkipsSubsequentScans() },
+            { try importedSignInBoxPasswordsKeepTheirKind() },
+            { passwordFilesNameSignInBoxes() },
             { trimHistoryBatchesDownToTarget() },
             { supersededSavesReleaseTheirSnapshots() },
             { lazyJSONStoreEvaluatesOnlyWhenTimerFires() },
@@ -352,6 +357,104 @@ enum StoreTests {
         arcLinkRoutes(store: composition.store)
         arcProfiles(plan: plan, store: composition.store)
         arcSiteProfiles(plan: plan, store: composition.store)
+    }
+
+    // promise: #2420
+    @MainActor
+    private static func pinnedClicksOpenFreshTodayTabs() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.createSpace(title: "Pinned copies", emoji: "", focus: true)
+        let folder = store.createFolder(named: "Work", in: space.pinnedContainerID)
+        let pin = store.createTab(url: "https://example.com/saved", title: "Saved", in: space.id, parent: folder.id)
+        store.updateTab(pin.id, url: "https://example.com/away")
+        let before = store.item(pin.id)
+        let existing = store.createTab(url: "https://example.com/saved", in: space.id)
+        store.settings.openPinnedTabsInToday = false
+        expect(!store.openPinnedTabInToday(pin.id, window: nil), "with the switch off a pin keeps its normal click")
+        store.settings.openPinnedTabsInToday = true
+        store.settings.reuseExistingTabs = true
+        store.settings.linksStayInPinnedFolders = true
+        expect(!store.openPinnedTabInToday(pin.id, modified: true, window: nil), "modified clicks keep their normal behavior")
+        expect(store.selectedTabID == existing.id, "ignored clicks leave the selection alone")
+
+        expect(store.openPinnedTabInToday(pin.id, window: nil), "a plain click opens the saved page")
+        let first = store.selectedTabID
+        expect(store.openPinnedTabInToday(pin.id, window: nil), "a second click opens another copy")
+        let second = store.selectedTabID
+        expect(first != nil && second != nil && first != second && first != existing.id, "clicks select distinct fresh tabs")
+        expect(store.children(of: space.todayContainerID).count == 3, "the existing Today tab is not reused")
+        expect(second.flatMap { store.item($0)?.tab?.url } == "https://example.com/saved", "the copy opens the saved URL, not the current page")
+        expect(second.flatMap { store.item($0)?.parentID } == space.todayContainerID, "copies bypass pinned-folder placement")
+        expect(store.item(pin.id) == before && store.integrityProblems().isEmpty, "the pin and sidebar stay intact")
+    }
+
+    // promise: #2420
+    @MainActor
+    private static func pinnedFoldersOpenSavedPagesInOrder() {
+        for atTop in [false, true] {
+            let store = AppComposition(clock: ManualScheduler()).store
+            let space = store.createSpace(title: "Folder copies", emoji: "", focus: true)
+            let folder = store.createFolder(named: "Work", in: space.pinnedContainerID)
+            let first = store.createTab(url: "https://example.com/first", in: space.id, parent: folder.id, index: 0)
+            let nested = store.createFolder(named: "Nested", in: folder.id)
+            let second = store.createTab(url: "https://example.com/second", in: space.id, parent: nested.id)
+            let duplicate = store.createTab(url: "https://example.com/first", in: space.id, parent: folder.id, index: 2)
+            store.updateTab(first.id, url: "https://example.com/away")
+            let ids = [folder.id, nested.id, first.id, second.id, duplicate.id]
+            let before = ids.compactMap { store.item($0) }
+            let existing = store.createTab(url: "https://example.com/existing", in: space.id)
+            store.settings.newTabsAtTop = atTop
+            store.settings.reuseExistingTabs = true
+            store.settings.openPinnedTabsInToday = false
+            store.openPinnedFolderInToday(folder.id, window: nil)
+
+            let today = store.children(of: space.todayContainerID)
+            let copies = today.filter { $0.id != existing.id }
+            expect(copies.compactMap { $0.tab?.url } == ["https://example.com/first", "https://example.com/second", "https://example.com/first"],
+                   "folder copies keep depth-first order and duplicate URLs with new-tabs-at-top \(atTop)")
+            expect((atTop ? today.last?.id : today.first?.id) == existing.id, "the whole batch goes where new tabs belong")
+            expect(store.selectedTabID == copies.first?.id, "the first copied page is selected")
+            expect(ids.compactMap { store.item($0) } == before, "opening a folder changes none of its items")
+
+            let empty = store.createFolder(named: "Empty", in: space.pinnedContainerID)
+            let outside = store.createFolder(named: "Today", in: space.todayContainerID)
+            store.openPinnedFolderInToday(empty.id, window: nil)
+            store.openPinnedFolderInToday(outside.id, window: nil)
+            expect(store.tabs(under: space.todayContainerID).count == 4, "empty and non-pinned folders open nothing")
+            expect(store.integrityProblems().isEmpty, "batch opening preserves sidebar integrity")
+        }
+    }
+
+    // promise: #2420
+    @MainActor
+    private static func pinnedCopiesKeepTheWindowAndContainer() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.createSpace(title: "Window copies", emoji: "", focus: true)
+        store.settings.tabContainersEnabled = true
+        store.settings.openPinnedTabsInToday = true
+        let container = store.tabContainers.first!.id
+        let folder = store.createFolder(named: "Work", in: space.pinnedContainerID)
+        let pin = store.createTab(url: "https://example.com/work", in: space.id, parent: folder.id, index: 0, container: container)
+        let plain = store.createTab(url: "https://example.com/plain", in: space.id, parent: folder.id, index: 1)
+        let first = store.addWindow(spaceID: space.id, frame: nil)
+        let other = store.addWindow(spaceID: space.id, frame: nil)
+        store.selectTab(pin.id, window: first.id)
+        store.selectTab(plain.id, window: other.id)
+
+        expect(store.openPinnedTabInToday(pin.id, window: first.id), "the click opens in its source window")
+        let copy = store.selectedTabID(window: first.id).flatMap { store.item($0) }
+        expect(copy?.id != pin.id && copy?.tab?.containerID == container, "the fresh copy keeps the pin's container")
+        expect(store.selectedTabID(window: other.id) == plain.id, "opening a copy does not change another window's selection")
+
+        store.openPinnedFolderInToday(folder.id, window: first.id)
+        let copies = store.children(of: space.todayContainerID).filter { $0.id != copy?.id }
+        expect(copies.compactMap { $0.tab?.url } == ["https://example.com/work", "https://example.com/plain"],
+               "a folder batch keeps its saved order")
+        expect(copies.first?.tab?.containerID == container && copies.last?.tab?.containerID == nil,
+               "each folder copy keeps its own sign-in context")
+        expect(store.selectedTabID(window: first.id) == copies.first?.id && store.selectedTabID(window: other.id) == plain.id,
+               "only the source window selects the batch's first tab")
+        expect(store.integrityProblems().isEmpty, "window-scoped copies keep the sidebar sound")
     }
 
     // promise: #1726
@@ -2826,12 +2929,20 @@ enum StoreTests {
         store.applyLiveResults([one], to: folder.id, ssoOrganizations: [])
         let gone = store.children(of: folder.id).first { $0.tab?.liveItemURL == two.url }
         expect(gone?.tab?.liveGoneAt == clock.now, "a pull request that left the results is marked gone now")
+        expect(store.firstGoneLiveItem == clock.now, "and the background wake-up can be set for it")
+        if let gone {
+            let selected = store.prefs.windows[0].selectedTabPerSpace
+            store.prefs.windows[0].selectedTabPerSpace[store.focusedSpaceID] = gone.id
+            expect(store.firstGoneLiveItem == nil, "one open in a window isn't waited for")
+            store.prefs.windows[0].selectedTabPerSpace = selected
+        }
         clock.advance(by: 3599)
         store.expireLiveItems(olderThan: 3600)
         expect(store.children(of: folder.id).count == 2, "it stays through the grace period")
         clock.advance(by: 1)
         store.expireLiveItems(olderThan: 3600)
         expect(store.children(of: folder.id).map(\.tab?.liveItemURL) == [one.url], "and goes when it ends")
+        expect(store.firstGoneLiveItem == nil, "nothing is waited for once it's gone")
         expect(store.integrityProblems().isEmpty, "live folder changes keep the sidebar sound")
     }
 
@@ -11851,6 +11962,91 @@ enum StoreTests {
         let blank = store.addBlankWindow(frame: nil).focusedSpaceID!
         store.rerouteTab(redirected.id, toSpace: blank, window: nil)
         expect(store.spaceID(ofItem: redirected.id) == personal, "rerouteTab never targets a standalone space")
+    }
+
+    // promise: #2492
+    /// Chromium only offers a saved password for the kind of sign-in it was saved with, so the import brings that over,
+    /// passwords staged before it did (no scheme in the file) get it from their realm, and ones already imported as a
+    /// form's are repaired once. A form's password, and one Cra saved itself, stay as they are.
+    private static func importedSignInBoxPasswordsKeepTheirKind() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("cra-login-kind-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        let key = ChromiumCrypto.key(fromSecret: "mock_password")
+        let secret = ChromiumCrypto.encrypt(Data("secret".utf8), key: key).map { String(format: "%02x", $0) }.joined()
+        let schema = """
+            CREATE TABLE logins (origin_url VARCHAR NOT NULL, action_url VARCHAR, username_element VARCHAR, username_value VARCHAR,
+              password_element VARCHAR, password_value BLOB, submit_element VARCHAR, signon_realm VARCHAR NOT NULL,
+              date_created INTEGER NOT NULL, blacklisted_by_user INTEGER NOT NULL, scheme INTEGER NOT NULL,
+              UNIQUE (origin_url, username_element, username_value, password_element, signon_realm));
+            """
+        func row(_ realm: String, _ user: String, _ scheme: Int) -> String {
+            "INSERT INTO logins VALUES ('https://router.example/', '', '', '\(user)', '', X'\(secret)', '', '\(realm)', 1, 0, \(scheme));"
+        }
+        func schemes(_ dir: URL) -> [String: Int64] {
+            var db: OpaquePointer?
+            sqlite3_open_v2(dir.appendingPathComponent("Login Data").path, &db, SQLITE_OPEN_READONLY, nil)
+            defer { sqlite3_close(db) }
+            return Dictionary(uniqueKeysWithValues: SQLite.rows(db, "SELECT username_value, scheme FROM logins").compactMap { r in
+                (r["username_value"] as? String).flatMap { u in (r["scheme"] as? Int64).map { (u, $0) } }
+            })
+        }
+        func folder(_ name: String, _ rows: String) throws -> URL {
+            let dir = root.appendingPathComponent(name, isDirectory: true)
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            writeSQLite(dir.appendingPathComponent("Login Data"), schema + rows)
+            return dir
+        }
+
+        // Read from the other browser, then written into Cra's profile.
+        let source = try folder("source", row("https://router.example/Admin", "basic", 1) + row("https://router.example/Files", "digest", 2)
+                                + row("https://router.example/", "form", 0))
+        let snapshot = SQLiteSnapshot(copying: source.appendingPathComponent("Login Data"))
+        var logins = snapshot.map { ChromiumImporter.readLogins($0, key: key) } ?? []
+        expect(logins.count == 3, "the three passwords are read")
+        // Staged by a Cra from before #2492: the file has no scheme.
+        let staged = try JSONDecoder().decode(ImportedLogin.self, from: Data("""
+            {"originURL":"https://router.example/","actionURL":"","usernameElement":"","username":"staged","passwordElement":"",
+             "password":"","signonRealm":"https://router.example/Admin","created":1}
+            """.utf8))
+        logins.append(staged)
+        let target = try folder("target", "")
+        expect(CredentialImport.insertLogins(logins.map { ($0, Data("v10".utf8)) }, into: target.appendingPathComponent("Login Data")), "the import is written")
+        expect(schemes(target) == ["basic": 1, "digest": 2, "form": 0, "staged": 1], "each password is saved for its own kind of sign-in: \(schemes(target))")
+
+        // Imported by an earlier Cra: every one a form's.
+        let old = try folder("old", row("https://router.example/Admin", "basic", 0) + row("https://router.example/", "form", 0)
+                             + row("https://router.example/Files", "own", 2))
+        CredentialImport.repairImportedLogins(profileDir: old)
+        expect(schemes(old) == ["basic": 1, "form": 0, "own": 2], "the sign-in box's password is repaired, the others stay: \(schemes(old))")
+        let marker = old.appendingPathComponent(CredentialImport.loginsRepairedMarker)
+        expect(fm.fileExists(atPath: marker.path), "and the next launch doesn't look again")
+        // The repair can only guess Basic; importing again puts a Digest one right and changes nothing else.
+        let guessed = try folder("guessed", row("https://router.example/Files", "digest", 1) + row("https://router.example/", "form", 0))
+        expect(CredentialImport.insertLogins(logins.filter { $0.username != "staged" && $0.username != "basic" }.map { ($0, Data("v10".utf8)) },
+                                             into: guessed.appendingPathComponent("Login Data")), "imported again")
+        expect(schemes(guessed) == ["digest": 2, "form": 0], "importing again corrects the kind: \(schemes(guessed))")
+        // A profile without passwords yet gets no marker and no database.
+        let empty = root.appendingPathComponent("empty", isDirectory: true)
+        try fm.createDirectory(at: empty, withIntermediateDirectories: true)
+        CredentialImport.repairImportedLogins(profileDir: empty)
+        let made = try fm.contentsOfDirectory(atPath: empty.path)
+        expect(made.isEmpty, "nothing is made in a profile without passwords")
+    }
+
+    // promise: #2492
+    /// Firefox's exported passwords name the sign-in box a password belongs to in httpRealm; Safari's have no such column.
+    private static func passwordFilesNameSignInBoxes() {
+        let logins = PasswordCSV.logins(in: """
+            "url","username","password","httpRealm","formActionOrigin","guid"
+            "https://router.example:8443","ada","secret","Admin area","","{1}"
+            "https://example.com","ada","secret","","https://example.com","{2}"
+            "https://short.example","ada","secret"
+            """)
+        expect(logins.map(\.signonRealm) == ["https://router.example:8443/Admin area", "https://example.com/", "https://short.example/"],
+               "the realm Chromium looks a sign-in box's password up by: \(logins.map(\.signonRealm))")
+        expect(logins.map(\.originURL) == ["https://router.example:8443/", "https://example.com/", "https://short.example/"], "the site stays the origin")
+        expect(logins.map { SavedLoginScheme.forImport(source: $0.scheme, realm: $0.signonRealm) } == [1, 0, 0], "only the first is a sign-in box's")
     }
 
     private static func repairImportedCookiesMarkerSkipsSubsequentScans() throws {

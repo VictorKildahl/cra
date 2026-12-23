@@ -1,0 +1,32 @@
+# promise: #2507
+# The red button closes the window wherever on it the click lands. Cra's title row is taller than AppKit's title bar, and
+# the sidebar slid out puts the window's buttons 5 pt lower still, so part of each hung below the bar, where AppKit gave
+# the click to the window's content: 4 of 14 pt on macOS 26, more than half on macOS 15 (its bar is 28 pt, not 32), where
+# the button did nothing. Three windows, each closed by a click on its button's lowest points.
+budget rss=1200 stalls50=60
+pace 0.4
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/newWindow
+wait 1
+cra://open?url=${PAGE}?n=second
+wait 1
+cra://action/newWindow
+wait 1
+cra://open?url=${PAGE}?n=third
+wait 1
+
+# The sidebar slid out, its buttons in its top row.
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+until-log cra://debug?windowState=out window lights out: main2 floatLights=1\.0\+,1\.0\+,1\.0\+@20,24
+until-log cra://debug?windowsHeld=three windows held three: 3 in memory, 3 open$
+cra://debug?clickAt=25,34
+until-log cra://debug?windowsHeld=two windows held two: 2 in memory, 2 open$
+
+# Docked, in the window left in front.
+cra://debug?clickAt=20,30
+until-log cra://debug?windowsHeld=one windows held one: 1 in memory, 1 open$
+reject-log fault:

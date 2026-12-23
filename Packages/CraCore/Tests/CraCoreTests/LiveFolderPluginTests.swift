@@ -193,6 +193,39 @@ struct LiveFolderPluginTests {
         #expect(throws: LiveFolderPluginError.self) { try manifest(apiVersion: 2).validate() }
     }
 
+    private func postingManifest(_ posts: [String]?, id: String = "cra.documents") throws -> LiveFolderPluginManifest {
+        var object: [String: Any] = ["id": id, "name": "Documents", "version": "1.0.0", "apiVersion": 1, "entry": "main.js",
+                                     "sessionOrigins": ["https://drive.google.com", "https://app.notion.com"]]
+        object["sessionPosts"] = posts
+        return try JSONDecoder().decode(LiveFolderPluginManifest.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+
+    /// A POST can change things on a site the user is signed in to, so a plugin names each address it posts to, on its
+    /// own sites, and only one that ships with Cra may name any.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1918"))
+    func onlyABundledPluginMayPostAndOnlyToAddressesItNames() throws {
+        let posting = try postingManifest(["https://app.notion.com/api/v3/getSpaces"])
+        try posting.validate()
+        #expect(posting.needsBundledPackage)
+        #expect(try !postingManifest(nil).needsBundledPackage)
+        for address in ["https://evil.example/api", "https://notion.com/api/v3/getSpaces", "https://app.notion.com/api?x=1",
+                        "https://app.notion.com/api#x", "http://app.notion.com/api", "getSpaces", ""] {
+            #expect(throws: LiveFolderPluginError.self, "\(address)") { try postingManifest([address]).validate() }
+        }
+    }
+
+    /// A Documents folder made before Notion was added saved Google's address only. It gets Notion's with the update; an
+    /// installed plugin's folder keeps the sites the user agreed to.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1918"))
+    func aBundledPluginsOlderFoldersGetItsNewSites() throws {
+        let manifest = try postingManifest(nil)
+        let old = LiveFolderPluginConfiguration(id: "cra.documents", settings: [:], filters: ["docs"], sessionOrigins: ["https://drive.google.com"])
+        #expect(old.allowedOrigins(manifest, bundled: true) == ["https://drive.google.com", "https://app.notion.com"])
+        #expect(old.allowedOrigins(manifest, bundled: false) == ["https://drive.google.com"])
+        let server = LiveFolderPluginConfiguration(id: "cra.jira", settings: [:], filters: [], sessionOrigins: ["https://jira.example.test"])
+        #expect(server.allowedOrigins(manifest, bundled: true).first == "https://jira.example.test")
+    }
+
     /// A routine poll skips the plugin's sign-in call once its link and labels are known (PR #2027); a forced refresh,
     /// after the folder's settings or filters changed, asks again, since the labels follow them (a GitLab server).
     @Test func signInIsReadOnceAndAgainWhenSettingsChange() {

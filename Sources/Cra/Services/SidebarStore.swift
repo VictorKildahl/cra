@@ -1313,6 +1313,37 @@ extension SidebarStore {
         return false
     }
 
+    func pinnedTodayURL(_ id: UUID, modified: Bool = false) -> String? {
+        PinnedTabOpening.todayURL(for: id, enabled: settings.openPinnedTabsInToday, modified: modified) { self.items[$0] }
+    }
+
+    @discardableResult
+    func openPinnedTabInToday(_ id: UUID, modified: Bool = false, window: UUID?) -> Bool {
+        guard let url = pinnedTodayURL(id, modified: modified), let item = items[id], let tab = item.tab,
+              let sid = spaceID(ofItem: id, window: window), let space = spaces[sid] else { return false }
+
+        // Creation bypasses URL reuse and pinned-folder link placement, preserving the pin's sign-in context.
+        createTab(url: url, title: item.title ?? tab.homeTitle ?? tab.savedTitle, in: sid,
+                  parent: space.todayContainerID, window: window, container: tab.containerID)
+        return true
+    }
+
+    func openPinnedFolderInToday(_ id: UUID, window: UUID?) {
+        let tabs = PinnedTabOpening.folderTabs(id) { self.items[$0] }
+        guard !tabs.isEmpty, let sid = spaceID(ofItem: id, window: window), let space = spaces[sid] else { return }
+        let start = settings.newTabsAtTop ? 0 : (items[space.todayContainerID]?.children.count ?? 0)
+
+        // Explicit slots preserve the folder's order even when new tabs normally go at the top.
+        asOneChange {
+            for (offset, item) in tabs.enumerated() {
+                guard let tab = item.tab else { continue }
+                createTab(url: tab.savedURL, title: item.title ?? tab.homeTitle ?? tab.savedTitle, in: sid,
+                          select: offset == 0, parent: space.todayContainerID, index: start + offset,
+                          window: window, container: tab.containerID)
+            }
+        }
+    }
+
     func selectedTabID(in spaceID: UUID, window: UUID? = nil) -> UUID? {
         guard let id = self.window(window).selectedTabPerSpace[spaceID], items[id]?.isTab == true else { return nil }
         return id
@@ -3662,18 +3693,26 @@ extension SidebarStore {
     /// Live tabs whose pull request left the results longer than `age` ago go; one open in a
     /// window stays until it isn't.
     func expireLiveItems(olderThan age: TimeInterval) {
-        let open = Set(prefs.windows.flatMap { $0.selectedTabPerSpace.values })
-        var changed = false
-        for folder in liveFolders {
-            for c in tabs(under: folder.id) where !open.contains(c.id) {
-                guard let tab = c.tab, let item = tab.liveItemURL, LiveItemPage.shows(tab.url, item: item),
-                      let goneAt = tab.liveGoneAt, clock.now.timeIntervalSince(goneAt) >= age else { continue }
-                detach(c.id)
-                items[c.id] = nil
-                changed = true
-            }
+        let expired = goneLiveItems.filter { clock.now.timeIntervalSince($0.goneAt) >= age }
+        for item in expired where items[item.id] != nil {
+            detach(item.id)
+            items[item.id] = nil
         }
-        if changed { touch() }
+        if !expired.isEmpty { touch() }
+    }
+
+    /// When the first of the live tabs waiting to go left the results; nil when none waits.
+    var firstGoneLiveItem: Date? { goneLiveItems.map(\.goneAt).min() }
+
+    private var goneLiveItems: [(id: UUID, goneAt: Date)] {
+        let folders = liveFolders
+        guard !folders.isEmpty else { return [] }
+        let open = Set(prefs.windows.flatMap { $0.selectedTabPerSpace.values })
+        return folders.flatMap { tabs(under: $0.id) }.compactMap { c in
+            guard !open.contains(c.id), let tab = c.tab, let goneAt = tab.liveGoneAt, let item = tab.liveItemURL,
+                  LiveItemPage.shows(tab.url, item: item) else { return nil }
+            return (c.id, goneAt)
+        }
     }
 
     func applyLiveFailure(_ error: LiveFolderError, to folderID: UUID, context: LiveRequestContext? = nil) {

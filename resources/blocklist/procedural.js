@@ -61,12 +61,14 @@
         }
     }
 
-    // `div.a:has-text(Ad):upward(2) > span` → {base: 'div.a', ops: [['has-text', pattern], ['upward', {n: 2, ...}], ['css', '> span']]}.
+    // `div.a:has-text(Ad):upward(2) > span` → {base: 'div.a', paths: [], ops: [['has-text', pattern], ['upward', {n: 2, ...}], ['css', '> span']]}.
+    // Leading path conditions go in `paths`, answered before anything is queried, and a selector right after them is
+    // the base: `:matches-path(/search) div a` asks the document for `div a` once, not every element for it (#2490).
     function compile(text) {
         let s = text.trim();
         if (s.startsWith('#?#')) s = s.slice(3);
-        const ops = [];
-        let base = '';
+        const ops = [], paths = [];
+        let base = '', implied = false;
         let i = 0, plain = '';
         const flushPlain = () => {
             if (!plain.trim()) { plain = ''; return; }
@@ -94,7 +96,7 @@
                     const open = i + m[0].length - 1;
                     const arg = argAt(s, open);
                     flushPlain();
-                    if (!ops.length && base === '') base = '*';
+                    if (!ops.length && base === '') { base = '*'; implied = true; }
                     ops.push(compileOp(m[1], arg));
                     i = open + arg.length + 2;
                     continue;
@@ -104,7 +106,9 @@
             i++;
         }
         flushPlain();
-        return { base: base || '*', ops };
+        while (ops.length && ops[0][0] === 'matches-path') paths.push(ops.shift()[1]);
+        if (implied && paths.length && ops.length && ops[0][0] === 'css' && !/^[>+~]/.test(ops[0][1])) base = ops.shift()[1];
+        return { base: base || '*', paths, ops };
     }
     // The text between the parenthesis at `open` and its match.
     function argAt(s, open) {
@@ -136,6 +140,8 @@
         try { return el.matches(css); } catch (_) { return false; }
     }
 
+    function onPath(pattern) { return pattern.test(win.location.pathname + win.location.search); }
+
     function applyOps(ops, nodes, base) {
         let action = null;
         for (const [op, arg] of ops) {
@@ -150,6 +156,7 @@
                     break;
                 case 'not': case 'if-not': {
                     const { inner, direct } = arg;
+                    if (!inner.paths.every(onPath)) break;
                     if (direct) {
                         const matched = inner.base === '*' ? nodes : nodes.filter(n => matchesSafe(n, inner.base));
                         if (matched.length) {
@@ -198,7 +205,7 @@
                     break;
                 }
                 case 'matches-path':
-                    if (!arg.test(win.location.pathname + win.location.search)) nodes = [];
+                    if (!onPath(arg)) nodes = [];
                     break;
                 case 'watch-attr': break;
                 default:
@@ -210,6 +217,7 @@
 
     // The elements a compiled selector selects, and the action its last operator asks for.
     function run(c, root) {
+        if (!c.paths.every(onPath)) return { nodes: [], action: null };
         return applyOps(c.ops, query(root || doc, c.base), c.base);
     }
     // Whether `inner` selects anything under `node` (`> x` its children, `x` its descendants).

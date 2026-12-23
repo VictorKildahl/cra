@@ -160,6 +160,8 @@ final class TabRuntime {
     var extensionPageRetries = 0
     /// Times the engine gave up holding this page's first load for the ad filter (HeldPageRetry); back to 0 likewise.
     var heldPageRetries = 0
+    /// Focus the page was given while the engine held that load (HeldPageFocus).
+    var heldFocus = HeldPageFocus()
     /// Which ask of the page for its next Widevine request is the live one (BrowserManager.watchProtectedVideo).
     var protectedVideoWatch: UInt = 0
     /// Which ask of the page for its next Widevine failure is the live one (BrowserManager.watchWidevineFailure).
@@ -244,6 +246,9 @@ protocol BrowserManagerDelegate: AnyObject {
     func browserManagerHandleKey(_ event: NSEvent) -> Bool
     func browserManagerHandleUnhandledKey(_ event: NSEvent) -> Bool
     func browserManagerFocusedBrowser(_ tabID: UUID)
+    /// Whether something other than the tab's page has the keys (HeldPageFocus): the command bar, a text field of Cra's,
+    /// the find bar, a Peek or another window.
+    func browserManagerKeysAreElsewhere(than tabID: UUID) -> Bool
     /// The page closed itself (window.close()).
     func browserManagerPageClosedTab(_ tabID: UUID)
     /// An extension asked for this tab to be in front (chrome.tabs.update with active: true),
@@ -888,7 +893,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 Perf.phase("firstPageShown")
             }
         }
-        if focus, let f = visibleTabID, let rt = runtimes[f] { rt.browser.setFocused(true) }
+        if focus, let f = visibleTabID, let rt = runtimes[f] {
+            if !(rt.browser is WebKitBrowser) { rt.heldFocus.focused(loading: rt.browser.isLoading, committed: rt.browser.hasCommittedLoad) }
+            rt.browser.setFocused(true)
+        }
         for id in shown where !wasVisible.contains(id) {
             if let rt = runtimes[id] {
                 // A loading or uncommitted page (such as an initial download or 204) must not be captured (#136, #1554).
@@ -2762,6 +2770,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 reportVideoChange(since: wasPlayingVideo)
             }
             (runtimes[id]?.style ?? PageStyle()).committed(browser, settings: styleSettings(id))
+            if let runtime = runtimes[id], runtime.heldFocus.waits,
+               runtime.heldFocus.committed(stillFocused: id == visibleTabID, keysElsewhere: delegate?.browserManagerKeysAreElsewhere(than: id) ?? true) {
+                log(id, "focused again: its first page had waited for the ad filter")
+                browser.setFocused(true)
+            }
         } else {
             runtimes[id]?.style.loadStarted()
         }

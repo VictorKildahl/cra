@@ -281,8 +281,9 @@ final class SuggestionEngine {
     }
 
     /// The bar scoped to a site (after Tab): the typed text searched there, and with "Past searches in site search" on
-    /// (#2478) the searches made there before that it starts, from the bar's profile's history.
-    func suggestions(for rawQuery: String, in site: SiteSearch, spaceShown: UUID? = nil) -> SuggestionResult {
+    /// (#2478) the searches made there before that it starts, from the bar's profile's history. While the field may
+    /// complete (`completing`), those that begin with it are above it and the newest completes it, as in Arc.
+    func suggestions(for rawQuery: String, in site: SiteSearch, completing: Bool, spaceShown: UUID? = nil) -> SuggestionResult {
         barProfile = profile(spaceShown: spaceShown)
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
         var result = SuggestionResult(query: query)
@@ -292,10 +293,17 @@ final class SuggestionEngine {
         guard listsPastSearches, let history = SiteSearchHistory(site) else { return result }
         let pages = searchIndex.history.rows.map { (url: $0.0.url, lastVisit: $0.0.lastVisit) }
             + chromium.rows(for: query, profile: barProfile).map { (url: $0.entry.url, lastVisit: $0.entry.lastVisit) }
-        result.items += history.past(query, pages: pages, limit: CommandBarRowWindow.rows(store.settings) - 1).map {
-            Suggestion(id: "past:\($0)", kind: .search, title: $0, subtitle: "", url: site.searchURL($0), faviconKey: nil,
-                       symbol: "clock", trailing: nil, score: 0)
+        let past = history.rows(typed: rawQuery, completing: completing, pages: pages, limit: CommandBarRowWindow.rows(store.settings) - 1)
+        func row(_ words: String) -> Suggestion {
+            Suggestion(id: "past:\(words)", kind: .search, title: words, subtitle: "", url: site.searchURL(words), faviconKey: nil,
+                       symbol: "magnifyingglass", trailing: nil, score: 0)
         }
+        if let first = past.above.first {
+            result.items.insert(contentsOf: past.above.map(row), at: 0)
+            result.inlineCompletion = first
+            result.completionRowID = result.items[0].id
+        }
+        result.items += past.below.map(row)
         return result
     }
 

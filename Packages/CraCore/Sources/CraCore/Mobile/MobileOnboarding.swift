@@ -10,6 +10,8 @@ public enum MobileAppIcon: String, CaseIterable, Identifiable {
     case flutedGlass = "fluted-glass"
     case schoolbook, colorful, canary
     case earlyBirds = "early-birds"
+    // Cra's own scenes (#2511).
+    case arcade, landscape
 
     public var id: String { rawValue }
 
@@ -29,6 +31,8 @@ public enum MobileAppIcon: String, CaseIterable, Identifiable {
         case .colorful: return L10n.key("Colorful")
         case .canary: return L10n.key("Canary")
         case .earlyBirds: return L10n.key("Early Birds")
+        case .arcade: return L10n.key("Arcade")
+        case .landscape: return L10n.key("Landscape")
         }
     }
 

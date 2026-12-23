@@ -149,8 +149,13 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   in the site's colour (hard-coded, e.g. YouTube #FF0000, GitHub #743FC7; glow in the same colour) before the
   field, placeholder "Search…", rows reduced to the typed search tinted with that colour. Backspace on the empty
   field drops the pill and puts back what was typed; Escape returns to how the bar opened. Cra: SiteSearch.all.
-  Past searches on the site were not listed (one typed row, here and in ChatGPT's scope on 1.174); Cra can list them,
-  off by default (#2478, `SiteSearchHistory`).
+  With no matching past search only the typed row was listed (here and in ChatGPT's scope on 1.174). A reporter's recording of
+  1.167.1 (23 Dec, #2478) shows what happens with one: `s` in GitHub's scope completes to `swi` in the field ("wi" selected),
+  the past search is the first row and selected, the typed `s` the second, both with a magnifier. A second
+  recording (23 Dec, `swi` searched more than once and `swift` last) shows several: every past search that begins with what is
+  typed is above the typed row (`s`: swi, swift, s; `sw`: swift, swi, sw), and one made exactly as typed stays first and
+  completes nothing (`swi`: swi, swift). Cra does the same (`SiteSearchHistory`), always the newest first ([U] what puts `swi`
+  before `swift` for `s` but after it for `sw`). With nothing typed Arc listed one visited page of the site's; Cra lists none.
 - [O capture] Site Search with "Space or Tab" enabled (19 Dec 2026, reporter's Arc capture in #2048): when
   `Space or Tab` is picked in `chrome://settings/searchEngines`, Arc draws `Search <name> [Tab] or [Space]`,
   with "or" in the hint's grey and equal gaps around "or" matching the hint-to-Tab gap. Cra: CommandBarScopeHint.
@@ -2125,6 +2130,9 @@ browsers on this Mac read read-only. Dia's onboarding itself was not re-run past
   the profile's `Cookies` / `Login Data` before CEF starts (both are locked while Chromium runs) and
   only when no other instance is up, then deletes the file. Verified end-to-end against this Mac's Dia
   profile (1 login + 3052 cookies decrypted, staged, applied on relaunch, idempotent on re-run).
+  A login's `scheme` says which kind of sign-in it's for (0 a page's form, 1 Basic, 2 Digest), and Chromium only offers one
+  of the same kind; the import keeps it, and a Firefox export's `httpRealm` gives it (#2492). Until 23 Dec every one was
+  saved as 0; `repairImportedLogins` sets the ones with a sign-in box's realm (`https://host/<realm>`) to 1, once a profile.
 - [O] Cra's own Safe Storage (reported by Rainatsu, 27 Oct 2026). Until then Cra ran Chromium with
   `--use-mock-keychain`, so its profile's v10 values used the public secret "mock_password", and imports
   moved Keychain-protected data under it. Now Chromium reads "Cra Safe Storage" (account "Chromium"):

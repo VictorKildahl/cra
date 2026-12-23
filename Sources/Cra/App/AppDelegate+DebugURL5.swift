@@ -1414,6 +1414,11 @@ extension AppDelegate {
             case "close":
                 SelectionTranslator.shared.dismiss()
                 CraLog.note("selection translate: closed")
+            case "layout":
+                CraLog.note("selection translate layout: \(SelectionTranslator.shared.debugLayout)")
+            case "scroll":
+                SelectionTranslator.shared.debugScrollText(by: -10_000)
+                CraLog.note("selection translate scroll: \(SelectionTranslator.shared.debugLayout)")
             default:
                 CraLog.note("selection translate \(step): \(SelectionTranslator.shared.debugReadout)")
             }

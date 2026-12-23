@@ -1,0 +1,4 @@
+#2507  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::aPressBelowTheBarGoesToTheLightItIsOn  42277567226d
+#2507  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::aPressOnNoLightStaysWhereItIs  f33f44296ae6
+#2507  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::theMiddleNeedsItOnlyBeforeMacOS26  70bda06b531c
+#2507  Tests/Scenarios/red-button-floating-sidebar.scenario  ee5343401ad0

@@ -224,7 +224,6 @@ public enum TidyTabs {
         var used = Set<Int>()
         var joins: [UUID: [Int]] = [:]
         var newGroups: [Proposal] = []
-        let existing = existingGroups.map { key($0.name) }
         for p in proposals {
             let trimmed = p.name.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
             let name = clip(trimmed, maximumNameLength)
@@ -235,8 +234,7 @@ public enum TidyTabs {
                 ids.append(id)
             }
             guard !ids.isEmpty else { continue }
-            // A name cut to fit is not the model's word for it, so only an exact name joins then.
-            if let e = existing.firstIndex(of: key(name)) ?? (name == trimmed ? looseMatch(name, existingGroups) : nil) {
+            if let e = match(name, existingGroups, whole: name == trimmed) {
                 joins[existingGroups[e].id, default: []].append(contentsOf: ids)
             } else if let n = newGroups.firstIndex(where: { key($0.name) == key(name) }) {
                 newGroups[n].tabs.append(contentsOf: ids)
@@ -248,6 +246,12 @@ public enum TidyTabs {
         newGroups.sort { ($0.tabs.first ?? 0) < ($1.tabs.first ?? 0) }
         if namesEachTab(newGroups) { newGroups.removeAll { $0.tabs.count < 2 } }
         return Plan(newGroups: newGroups, joins: joins.mapValues { $0.sorted() })
+    }
+
+    /// The group Today has for `name`: the one called that (any case), or its `looseMatch`. A name cut to fit
+    /// (`whole` false) is not the model's word for it, so only an exact name joins then.
+    static func match(_ name: String, _ groups: [ExistingGroup], whole: Bool = true) -> Int? {
+        groups.firstIndex { key($0.name) == key(name) } ?? (whole ? looseMatch(name, groups) : nil)
     }
 
     /// The one group Today has whose name holds every word of `name`, or whose every word `name` holds

@@ -71,6 +71,43 @@ public final class MCPOnDemand {
         return (try? JSONSerialization.data(withJSONObject: req, options: [.sortedKeys])) ?? line
     }
 
+    /// Injects `params.capabilities.experimental["cra.replOnly"] = {}` into a well-formed JSON-RPC `initialize`
+    /// request for `Cra --mcp --repl-only`, preserving sibling experimental keys. Non-`initialize` traffic and
+    /// malformed `initialize` requests pass through unchanged so `MCPSession` still returns `-32602`; non-object
+    /// `experimental`, existing `cra.replOnly`, and rewrites exceeding `MCPProtocol.messageLimit` are left intact.
+    /// Returns `handledInitialize == true` only for well-formed `initialize` requests that advance `MCPSession`
+    /// past `.fresh`, so callers can disable inspection after the handshake.
+    public nonisolated static func injectReplOnlyCapability(into line: Data) -> (line: Data, handledInitialize: Bool) {
+        guard var request = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+              request["jsonrpc"] as? String == "2.0",
+              request["method"] as? String == "initialize",
+              let id = request["id"], MCPProtocol.isValidRequestID(id),
+              var params = request["params"] as? [String: Any],
+              params["protocolVersion"] is String,
+              var capabilities = params["capabilities"] as? [String: Any],
+              let client = params["clientInfo"] as? [String: Any],
+              client["name"] is String, client["version"] is String else {
+            return (line, false)
+        }
+        var experimental: [String: Any]
+        if let existing = capabilities["experimental"] {
+            guard let object = existing as? [String: Any] else { return (line, true) }
+            if object["cra.replOnly"] != nil { return (line, true) }
+            experimental = object
+        } else {
+            experimental = [:]
+        }
+        experimental["cra.replOnly"] = [:] as [String: Any]
+        capabilities["experimental"] = experimental
+        params["capabilities"] = capabilities
+        request["params"] = params
+        guard let rewritten = try? JSONSerialization.data(withJSONObject: request, options: [.sortedKeys]),
+              rewritten.count <= MCPProtocol.messageLimit else {
+            return (line, true)
+        }
+        return (rewritten, true)
+    }
+
     /// The id a line from Cra answers, in the form replayAnswers holds; nil for a line that answers no request.
     public nonisolated static func answerID(_ line: Data) -> String? {
         guard let reply = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any], reply["method"] == nil,

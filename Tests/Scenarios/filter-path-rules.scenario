@@ -1,0 +1,14 @@
+# promise: #2490
+# Rules that start with the page's path (`:matches-path(/search/) div …`, as uBlock's lists have for Facebook) hide
+# what they name on that path and nothing on another, also inside :has() for a direct child. What a pass asks the
+# page is counted in Tests/ProceduralTests.js.
+port 47490
+arg --host-resolver-rules=MAP social.example 127.0.0.1
+pace 0.5
+budget rss=900 stalls50=30
+
+cra://debug?blockLists=http://127.0.0.1:47490/blocklist-path-rules.txt
+expect-log block lists: [0-9]+ domains, 1 added list.*, 3 procedural
+cra://open?url=http://social.example:47490/path-rules.html
+expect-log loaded social\.example \(HTTP 200\)
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>['sponsored','labelled','story','outside'].map(id=>id+':'+v(document.getElementById(id))).join(','))(e=>getComputedStyle(e).display!=='none')"} Cra cdp Runtime.evaluate .*"value":"sponsored:false,labelled:false,story:true,outside:true"
