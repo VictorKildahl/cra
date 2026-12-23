@@ -22,7 +22,9 @@ expect-log "value":"deleted in the list"
 until-log cra://debug?historyHas=?n=zqgone history has \?n=zqgone: 0$
 until-log cra://debug?chromiumHistory=zqgone chromium history zqgone: none$
 
-cra://debug?cdp=Runtime.evaluate&params={"expression":"import('chrome://history/history.js').then(async m=>{const p=m.historyClustersBrowserProxyFactory.getInstance();const found=new Promise(r=>p.callbackRouter.onClustersQueryResult.addListener(r));p.handler.startQueryClusters('zqgroup',null,true);const v=(await found).clusters.flatMap(c=>c.visits).filter(v=>v.rawVisitData.url.includes('zqgroup'));await p.handler.removeVisits(v);return 'deleted in a group: '+v.length})","awaitPromise":true}
+# Asked as the page asks, with recluster false: true leaves out every visit Chromium has already stored in a group, and
+# in Cra it stores one as the page is visited.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"import('chrome://history/history.js').then(async m=>{const p=m.historyClustersBrowserProxyFactory.getInstance();const found=new Promise(r=>p.callbackRouter.onClustersQueryResult.addListener(r));p.handler.startQueryClusters('zqgroup',null,false);const v=(await found).clusters.flatMap(c=>c.visits).filter(v=>v.rawVisitData.url.includes('zqgroup'));await p.handler.removeVisits(v);return 'deleted in a group: '+v.length})","awaitPromise":true}
 expect-log deleted in a group: 1
 until-log cra://debug?historyHas=?n=zqgroup history has \?n=zqgroup: 0$
 
