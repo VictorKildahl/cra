@@ -218,6 +218,12 @@ wins over "Group links you ⌘-click". A loose pinned tab, a favorite and a live
 (`LinkTabPlacement.inPinnedFolder`). New Tab in Group (⌥⌘T) is offered with "Open folders on cards" off as well, so a
 new tab opens in the open tab's folder, a pinned one included, from the keyboard.
 
+Cra's own, not in Arc (Victor's yes, 22 Dec 2026, #2420): Settings ▸ Tabs & Links ▸ Behavior ▸ "Open pinned tabs in Today",
+off by default. A plain click on a pinned tab opens its saved page in a new, selected Today tab, every time, also with "Reuse
+existing tabs" on, and the pinned tab stays as it was. A click with ⌘, ⇧, ⌃ or ⌥, a favorite and a pinned split keep Arc's
+click. A pinned folder's menu starts with Open All in New Tabs, with the switch on or off: its saved pages, nested folders'
+too, open in Today in the folder's order with the first one in front (`PinnedTabOpening`, scenario pinned-in-today).
+
 Max ▸ Responsive tab titles (Cra's own, after Dia's demo of Responsive Tab Titles, Josh Miller, 10 Nov 2025), off by
 default, beside Tidy Tab Titles and dimmed while Apple Intelligence can't run: a tab title too long for its sidebar row
 shows a shorter title of two words or more that the Mac's Apple Intelligence model writes for about that width. A drag

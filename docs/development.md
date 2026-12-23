@@ -34,16 +34,6 @@ through Chromium's commits) or stable is newer; a release needs every fix.
 Cra ran on CEF until 0.1.43; CEF builds, the CEF helper and the CEF scripts were removed in #1793. The bridge's
 module and header keep the name `CraEngine`.
 
-## Opening pinned pages in Today
-
-**Settings → Tabs & Links → Behavior → Open pinned tabs in Today**, off by default, makes
-each plain click open the pin's saved URL in a fresh, selected Today tab. Existing tabs are
-not reused and the pin stays unchanged. Favorites and modified clicks keep their normal behavior.
-
-A pinned folder's **Open All in New Tabs** context-menu action works with either setting.
-It opens the saved pages in folder order, including nested folders, selects the first copy,
-and leaves the original items unchanged.
-
 ## Layout
 
 - `Sources/Cra` — the app: `App` (delegate, key bindings), `Services` (sidebar store,
