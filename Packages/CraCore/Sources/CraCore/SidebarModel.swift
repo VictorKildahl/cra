@@ -121,11 +121,14 @@ public struct TabData: Codable, Equatable {
     /// The line under the tab's title in the sidebar. Arc 1.171 (TabCellState.subtitle) has only
     /// two: the host and port of a site in developer mode (GitHub #88), else a live folder pull
     /// request's author. A pinned tab that left its page shows Arc's slash, never its host (#139).
+    /// A plugin's live tab (a Jira issue's status, a feed item's author) shows its line while the
+    /// tab is on its item, whatever the host; a GitHub author also shows on the rest of github.com.
     public func sidebarSubtitle(developerMode: Bool) -> String? {
         if developerMode, let u = URL(string: url), let host = u.host?.replacingOccurrences(of: "www.", with: "") {
             return u.port.map { "\(host):\($0)" } ?? host
         }
-        if let liveSubtitle, URL(string: url)?.host == "github.com" { return liveSubtitle }
+        let onLiveItem = liveItemURL.map { LiveItemPage.shows(url, item: $0) } ?? false
+        if let liveSubtitle, onLiveItem || URL(string: url)?.host == "github.com" { return liveSubtitle }
         return nil
     }
 }
@@ -530,6 +533,8 @@ public enum ArchiveReason: String, Codable {
 
 public struct ArchivedItem: Codable, Identifiable, Equatable {
     public var id: UUID { item.id }
+    /// The page a click on its row in the Library previews, as in Arc (#2320). nil: no page to show, so the click restores it.
+    public var previewURL: String? { item.tab.flatMap { $0.url.isEmpty || $0.url == "about:blank" ? nil : $0.url } }
     public var archivedAt: Date
     public var reason: ArchiveReason
     public var sourceSpaceID: UUID?
@@ -970,6 +975,9 @@ public struct AppSettings: Codable, Equatable {
     public var websiteAppearance: WebsiteAppearance = .automatic
     /// Arc's Settings ▸ Advanced "Play Arc sound effects" (the capture shutter), on by default.
     public var soundEffects: Bool = true
+    /// Settings ▸ System ▸ Environment "Show launch animation" (#2347): the light band that rises up the window as Cra
+    /// starts. On by default, as in #2207; off, the shimmer never plays, even after an update. Reduce Motion also stops it.
+    public var showLaunchAnimation: Bool = true
     /// Arc's Library ▸ Media: off until "Show Media" is pressed (reading Desktop and Documents
     /// asks macOS for access), then the folders the Library button's "Show media" menu ticks.
     public var mediaLibraryEnabled: Bool = false
@@ -1005,6 +1013,9 @@ public struct AppSettings: Codable, Equatable {
     public var allowAppleEventsJavaScript: Bool = false
     /// Arc's Settings ▸ Advanced "Allow window dragging from the top of webpages" (PageTopDrag), on by default.
     public var pageTopWindowDrag: Bool = true
+    /// GitHub #2437, not in Arc: turning this on stops dragging the sidebar's empty space from moving the window.
+    /// Off by default, since Arc moves the window there. The sidebar's top strip and the toolbar still move it.
+    public var disableSidebarEmptyWindowDrag: Bool = false
     /// Arc's Settings ▸ Advanced "Enable Boosts on websites you visit", on by default.
     public var boostsEnabled: Bool = true
     /// Arc's Settings ▸ General ▸ Previews: hovering a Gmail favorite shows its unread mail.
@@ -1254,6 +1265,11 @@ public struct AppSettings: Codable, Equatable {
     /// Arc Max's Tidy Tab Titles (renamePinnedTabsEnabled): a tab you pin gets a shorter name from the
     /// Mac's Apple Intelligence model. Off by default: it renames, where Tidy waits for a click.
     public var tidyTabTitles: Bool = false
+    /// Settings ▸ Max ▸ "Responsive tab titles", Cra's own, not in Arc (after Dia's demo): a tab title that doesn't fit its
+    /// sidebar row shows a shorter one that the Mac's Apple Intelligence model writes for the row's width
+    /// (`ResponsiveTitle`). Off by default, as Max's other features that change the sidebar are; with it off, no title
+    /// changes and the model is never asked.
+    public var responsiveTabTitles: Bool = false
     /// Arc Max's Tidy Downloads (renameDownloadsEnabled): a finished download gets a readable name from
     /// the Mac's Apple Intelligence model. Off by default, like Arc Max.
     public var tidyDownloads: Bool = false
@@ -1297,6 +1313,11 @@ public struct AppSettings: Codable, Equatable {
     /// here archives as Default does (`autoArchive(profileID:)`). Strings, so a name from a newer Cra
     /// can't fail the file.
     public var profileAutoArchive: [String: String] = [:]
+    /// Each profile's "Ask to clean up tabs" (CleanUpTabsAsk), by DownloadLocation.key(profileID:): a profile that isn't
+    /// here asks never. Strings, so a name from a newer Cra can't fail the file.
+    public var askToCleanUpTabs: [String: String] = [:]
+    /// The sidebar's card for old tabs (OldTabsCard), by Space id: when it was last answered there, and whether Not Now was.
+    public var oldTabsCardAnswers: [String: OldTabsCard.Answered] = [:]
     /// Settings ▸ Privacy ▸ "Send anonymous data to Cra" (Discussion #1282): off, Cra itself sends
     /// nothing, whatever the two settings below say: no daily check-in, no usage stats, no crash
     /// report (AppSettings.sendsCheckIn, sendsUsageStats, crashReportsInEffect). On by default.
@@ -1378,6 +1399,12 @@ public struct AppSettings: Codable, Equatable {
     /// Whether leaving a video tab on this page's site opens Picture in Picture.
     public func allowsAutoPictureInPicture(url: String) -> Bool {
         AppSettings.siteKey(for: url).flatMap { autoPictureInPictureSites[$0] } ?? autoPictureInPicture
+    }
+    /// Whether the Site Control Center has the switch on this page: Arc's is only on https pages (#2320). A site with a
+    /// choice of its own has it on http too, since the switch is what takes that choice back.
+    public func showsAutoPictureInPicture(url: String) -> Bool {
+        guard let k = AppSettings.siteKey(for: url) else { return false }
+        return URL(string: url)?.scheme?.lowercased() == "https" || autoPictureInPictureSites[k] != nil
     }
     /// The Site Control Center's switch: flips this site only. A site switched back to the setting
     /// for every site follows that setting again.
@@ -1637,6 +1664,7 @@ extension AppSettings {
         fingerprintingProtection = try c.decodeIfPresent(Bool.self, forKey: .fingerprintingProtection) ?? false
         websiteAppearance = (try? c.decodeIfPresent(WebsiteAppearance.self, forKey: .websiteAppearance)) ?? .automatic
         soundEffects = try c.decodeIfPresent(Bool.self, forKey: .soundEffects) ?? true
+        showLaunchAnimation = try c.decodeIfPresent(Bool.self, forKey: .showLaunchAnimation) ?? true
         mediaLibraryEnabled = try c.decodeIfPresent(Bool.self, forKey: .mediaLibraryEnabled) ?? false
         tabContainersEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .tabContainersEnabled)) ?? true
         mediaFolders = (try? c.decodeIfPresent([MediaLibrary.Folder].self, forKey: .mediaFolders)) ?? MediaLibrary.Folder.allCases
@@ -1652,6 +1680,7 @@ extension AppSettings {
         blockCookieBanners = try c.decodeIfPresent(Bool.self, forKey: .blockCookieBanners) ?? false
         allowAppleEventsJavaScript = try c.decodeIfPresent(Bool.self, forKey: .allowAppleEventsJavaScript) ?? false
         pageTopWindowDrag = try c.decodeIfPresent(Bool.self, forKey: .pageTopWindowDrag) ?? true
+        disableSidebarEmptyWindowDrag = try c.decodeIfPresent(Bool.self, forKey: .disableSidebarEmptyWindowDrag) ?? false
         boostsEnabled = try c.decodeIfPresent(Bool.self, forKey: .boostsEnabled) ?? true
         favoritePreviews = try c.decodeIfPresent(Bool.self, forKey: .favoritePreviews) ?? true
         recentPagesPreviews = try c.decodeIfPresent(Bool.self, forKey: .recentPagesPreviews) ?? true
@@ -1728,6 +1757,7 @@ extension AppSettings {
         perfHidesSiteNames = try c.decodeIfPresent(Bool.self, forKey: .perfHidesSiteNames) ?? false
         tidyTabs = try c.decodeIfPresent(Bool.self, forKey: .tidyTabs) ?? true
         tidyTabTitles = try c.decodeIfPresent(Bool.self, forKey: .tidyTabTitles) ?? false
+        responsiveTabTitles = try c.decodeIfPresent(Bool.self, forKey: .responsiveTabTitles) ?? false
         tidyDownloads = try c.decodeIfPresent(Bool.self, forKey: .tidyDownloads) ?? false
         tidyGroupNames = try c.decodeIfPresent(Bool.self, forKey: .tidyGroupNames) ?? false
         groupAutoColor = try c.decodeIfPresent(Bool.self, forKey: .groupAutoColor) ?? false
@@ -1740,6 +1770,8 @@ extension AppSettings {
         downloadLocations = (try? c.decodeIfPresent([String: DownloadLocation].self, forKey: .downloadLocations)) ?? [:]
         newDocumentApps = NewDocumentApp.decodeMap(try? c.decodeIfPresent([String: String].self, forKey: .newDocumentApps))
         profileAutoArchive = (try? c.decodeIfPresent([String: String].self, forKey: .profileAutoArchive)) ?? [:]
+        askToCleanUpTabs = (try? c.decodeIfPresent([String: String].self, forKey: .askToCleanUpTabs)) ?? [:]
+        oldTabsCardAnswers = (try? c.decodeIfPresent([String: OldTabsCard.Answered].self, forKey: .oldTabsCardAnswers)) ?? [:]
         sendAnonymousData = try c.decodeIfPresent(Bool.self, forKey: .sendAnonymousData) ?? true
         shareUsageStats = try c.decodeIfPresent(Bool.self, forKey: .shareUsageStats) ?? false
         crashReports = (try? c.decodeIfPresent(CrashReportChoice.self, forKey: .crashReports)) ?? .ask

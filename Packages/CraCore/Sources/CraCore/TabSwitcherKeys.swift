@@ -35,6 +35,21 @@ public enum TabSwitcherKeys {
                                  typable: (String) -> Bool) -> Int? {
         KeyChord.first(in: shortcuts, chords: { chords($0.action) }, press: press, typable: typable)?.delta
     }
+
+    /// Whether a press is Close Tab (`chords`, ⌘W unless changed) while the switcher is open: it closes the highlighted
+    /// card's tab, as in Arc (#2473). `hold`: the modifiers that keep the switcher open. They are down whatever is
+    /// pressed, so they count on neither side: ⌘W with ⌃ held comes as ⌃⌘W, and with ⌘ holding the switcher as ⌘W.
+    public static func closes(_ press: KeyChord.Press, hold: UInt, chords: [KeyChord], typable: (String) -> Bool) -> Bool {
+        var bare = press
+        bare.modifiers &= ~hold
+        return chords.contains { KeyChord(key: $0.key, modifiers: $0.modifiers & ~hold).match(bare, typable: typable) != nil }
+    }
+
+    /// The card highlighted once card `index` has closed and `count` cards are left: the one that slides into its place,
+    /// or the new last one when it was the last. Nil with none left: the switcher closes (#2473).
+    public static func selection(afterClosing index: Int, count: Int) -> Int? {
+        count > 0 ? min(max(index, 0), count - 1) : nil
+    }
 }
 
 /// When the switcher's panel shows after ⌃Tab.

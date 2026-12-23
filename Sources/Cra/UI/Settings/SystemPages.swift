@@ -96,6 +96,11 @@ struct SystemAboutPage: View {
                                   detail: "A drag near the top of a page moves the window, as in Arc.",
                                   isOn: $store.settings.pageTopWindowDrag)
                 SettingsCardDivider()
+                // GitHub #2437, not in Arc (off by default): stop dragging empty sidebar space from moving the window.
+                SettingsToggleRow("Disable window dragging from empty sidebar space",
+                                  detail: "The top of the sidebar and the toolbar still move the window.",
+                                  isOn: $store.settings.disableSidebarEmptyWindowDrag)
+                SettingsCardDivider()
                 // Arc's General ▸ "Warn before quitting". Off while Keep Cra in the menu bar is on: say so rather than
                 // leave a greyed switch to puzzle over.
                 SettingsToggleRow("Warn before quitting",
@@ -135,6 +140,10 @@ struct SystemEnvironmentPage: View {
             // Arc's Advanced, its first card.
             SettingsCard {
                 SettingsTileRow("Play Cra sound effects", symbol: "speaker.wave.2.fill", tile: .blue, isOn: $store.settings.soundEffects)
+                SettingsCardDivider()
+                // #2347: the launch shimmer is a light band over the whole window; a switch for people sensitive to it,
+                // separate from Reduce Motion so the other animations stay.
+                SettingsTileRow("Show launch animation", symbol: "sparkles", tile: .blue, isOn: $store.settings.showLaunchAnimation)
                 SettingsCardDivider()
                 SettingsTileRow("Haptic feedback when reordering tabs", symbol: "hand.tap.fill", tile: .blue, isOn: $store.settings.hapticFeedbackOnReorder)
                 SettingsCardDivider()
@@ -204,26 +213,31 @@ struct SystemEnvironmentPage: View {
     }
 
     private var keepActiveDetail: String {
-        let lead = L10n.tr("These sites never go to sleep.")
-        switch store.settings.keepActiveSites.count {
-        case 0: return lead
-        case 1: return lead + " 1 site listed."
-        case let n: return lead + " \(n) sites listed."
-        }
+        let n = store.settings.keepActiveSites.count
+        guard n > 0 else { return L10n.tr("These sites never go to sleep.") }
+        let listed = L10n.plural("%lld sites listed.", one: "%lld site listed.", n)
+        return L10n.tr("These sites never go to sleep. \(listed)")
     }
 
     /// Says which tabs stay in memory, before the user finds out.
     private var tabSleepNote: String {
         let s = store.settings
-        var note = L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory.")
-        if s.tabSleepTimerEnabled, TabSleepPolicy.timer(s.tabSleepAfter).keepsRecentTabs {
-            note += s.tabSleepForMemory ? L10n.tr(" So do the 10 tabs you used last, unless the Mac is short of memory.") : L10n.tr(" So do the 10 tabs you used last.")
-        }
+        let recent = s.tabSleepTimerEnabled && TabSleepPolicy.timer(s.tabSleepAfter).keepsRecentTabs
         // #458: Chrome's urgent discarding takes kept sites after every other tab; say so where it applies.
-        if !s.keepActiveSites.isEmpty, s.tabSleepForMemory {
-            note += L10n.tr(" Sites you keep active are the last to go when the Mac is short of memory.")
+        let kept = !s.keepActiveSites.isEmpty && s.tabSleepForMemory
+        // One whole note for each case, so a translation reads as one text (#2389).
+        switch (recent, s.tabSleepForMemory, kept) {
+        case (true, true, true):
+            return L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory. So do the 10 tabs you used last, unless the Mac is short of memory. Sites you keep active are the last to go when the Mac is short of memory.")
+        case (true, true, false):
+            return L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory. So do the 10 tabs you used last, unless the Mac is short of memory.")
+        case (true, false, _):
+            return L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory. So do the 10 tabs you used last.")
+        case (false, _, true):
+            return L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory. Sites you keep active are the last to go when the Mac is short of memory.")
+        case (false, _, false):
+            return L10n.tr("Tabs playing sound, recording or holding text you typed stay in memory.")
         }
-        return note
     }
 }
 

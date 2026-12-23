@@ -17,9 +17,14 @@ public struct DialogAction: Equatable, Sendable {
 public struct DialogActions: Equatable, Sendable {
     public let buttons: [DialogAction]
 
-    public init(_ buttons: [DialogAction]) {
+    /// Return presses nothing: the default action takes a click. For a question that comes up on its own while the user
+    /// may be typing, and whose yes gives a lot away (a tool asking to debug Cra, #2427).
+    public let needsClick: Bool
+
+    public init(_ buttons: [DialogAction], needsClick: Bool = false) {
         precondition(!buttons.isEmpty, "A dialog needs at least one button")
         self.buttons = buttons
+        self.needsClick = needsClick
     }
 
     public var defaultIndex: Int? {
@@ -42,7 +47,7 @@ public struct DialogActions: Equatable, Sendable {
     public var trailingOrder: [Int] { displayOrder.filter { buttons[$0].role != .secondary } }
 
     public func key(at index: Int) -> String {
-        if index == defaultIndex { return "↩" }
+        if index == defaultIndex { return needsClick ? "" : "↩" }
         return index == cancelIndex ? "ESC" : ""
     }
 
@@ -60,7 +65,7 @@ public struct DialogActions: Equatable, Sendable {
     public func keyOutcome(keyCode: UInt16, modifiers: UInt, hasMarkedText: Bool) -> KeyOutcome? {
         guard !hasMarkedText, KeyChord.Modifiers(rawValue: modifiers).isDisjoint(with: [.shift, .control, .option, .command]) else { return nil }
         switch keyCode {
-        case 36, 76: return defaultIndex.map(KeyOutcome.press) ?? .swallow
+        case 36, 76: return needsClick ? .swallow : defaultIndex.map(KeyOutcome.press) ?? .swallow
         case 53: return cancelIndex.map(KeyOutcome.press) ?? .swallow
         default: return nil
         }

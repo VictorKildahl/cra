@@ -27,6 +27,8 @@ enum SiteIconLoaderTests {
         ("cache-bytes", byteBudgetAndPressureTrimBoundMemory),
         ("cache-downsample", downsamplingCapsRegularAndPreservesCustomIcons),
         ("prune-disk", pruneDiskRemovesStaleUnreferencedIconsAndKeepsReferenced),
+        ("cache-targeted-notify", targetedFaviconNotificationsMatchPinnedFolderAndPeekRows),
+        ("cache-pixel-analysis", glyphToneMainColorAndSelectionColorsMatchExpectedPixels),
     ]
 
     static func main() async {
@@ -259,6 +261,50 @@ enum SiteIconLoaderTests {
         FaviconCache.waitForWrites()
     }
 
+    /// Creates a 32x32 PNG with an inset opaque square on a transparent background (so monochrome glyphs stay below the 85% opaque cap).
+    private static func insetGlyphImage(r: UInt8, g: UInt8, b: UInt8, inset: Int = 8) -> NSImage {
+        let side = 32
+        var bytes = [UInt8](repeating: 0, count: side * side * 4)
+        for y in inset..<(side - inset) {
+            for x in inset..<(side - inset) {
+                let i = (y * side + x) * 4
+                bytes[i] = r; bytes[i + 1] = g; bytes[i + 2] = b; bytes[i + 3] = 255
+            }
+        }
+        let ctx = CGContext(data: &bytes, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                            space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)!
+        let rep = NSBitmapImageRep(cgImage: ctx.makeImage()!)
+        let img = NSImage(size: rep.size)
+        img.addRepresentation(rep)
+        return img
+    }
+
+    @MainActor private static func glyphToneMainColorAndSelectionColorsMatchExpectedPixels() async {
+        let cache = FaviconCache()
+        cache.store(insetGlyphImage(r: 20, g: 20, b: 20), forKey: "dark-glyph.example", persist: false)
+        cache.store(insetGlyphImage(r: 235, g: 235, b: 235), forKey: "light-glyph.example", persist: false)
+        cache.store(insetGlyphImage(r: 20, g: 20, b: 20, inset: 0), forKey: "solid-dark.example", persist: false)
+        cache.store(insetGlyphImage(r: 255, g: 128, b: 0), forKey: "orange.example", persist: false)
+        cache.store(insetGlyphImage(r: 0, g: 96, b: 255), forKey: "blue.example", persist: false)
+
+        expect(cache.glyphIsDark(forKey: "dark-glyph.example") == true, "dark monochrome glyph reports dark")
+        expect(cache.mainColor(forKey: "dark-glyph.example") == nil, "neutral dark glyph has no mainColor")
+
+        expect(cache.glyphIsDark(forKey: "light-glyph.example") == false, "light monochrome glyph reports light")
+        expect(cache.mainColor(forKey: "light-glyph.example") == nil, "neutral light glyph has no mainColor")
+
+        expect(cache.glyphIsDark(forKey: "solid-dark.example") == nil, "fully opaque dark square is not treated as a transparent glyph")
+
+        expect(cache.glyphIsDark(forKey: "orange.example") == nil, "vivid orange icon is not a monochrome glyph")
+        expect(cache.mainColor(forKey: "orange.example") == "#FF8000", "orange mainColor matches expected hex (got \(cache.mainColor(forKey: "orange.example") ?? "nil"))")
+        let orangeSelection = cache.selectionColors(forKey: "orange.example") ?? []
+        expect(!orangeSelection.isEmpty, "orange selectionColors returns palette")
+
+        expect(cache.glyphIsDark(forKey: "blue.example") == nil, "vivid blue icon is not a monochrome glyph")
+        expect(cache.mainColor(forKey: "blue.example") == "#0060FF", "blue mainColor matches expected hex (got \(cache.mainColor(forKey: "blue.example") ?? "nil"))")
+    }
+
     @MainActor private static func byteBudgetAndPressureTrimBoundMemory() async {
         // Each 64x64 RGBA icon costs ~16 KB; a 40 KB budget should hold at most 2 icons.
         let oneIconBytes = 64 * 64 * 4
@@ -349,6 +395,7 @@ enum SiteIconLoaderTests {
         let keepHistorySection = writeIcon("docs.daily.example/spreadsheets", ageDays: 90)
         let keepHistoryHost = writeIcon("docs.daily.example", ageDays: 90)
         let expiredOrphan = writeIcon("expired-orphan.example", ageDays: 45)
+        let lostCustom = writeIcon("custom-3f2a", ageDays: 90)
         let recent0 = writeIcon("recent-0.example", ageDays: 4)
         let recent1 = writeIcon("recent-1.example", ageDays: 3)
         let recent2 = writeIcon("recent-2.example", ageDays: 2)
@@ -370,12 +417,92 @@ enum SiteIconLoaderTests {
         expect(fm.fileExists(atPath: keepCustom.path), "referenced custom icon survives pruning")
         expect(fm.fileExists(atPath: keepHistorySection.path) && fm.fileExists(atPath: keepHistoryHost.path),
                "history-referenced favicons survive pruning")
+        expect(fm.fileExists(atPath: lostCustom.path), "a picture someone chose stays, also when nothing shows it")
         expect(fm.fileExists(atPath: nonPNG.path), "non-png files are left untouched")
         expect(!fm.fileExists(atPath: expiredOrphan.path), "unreferenced icon older than maxAge is pruned")
         expect(!fm.fileExists(atPath: recent0.path) && !fm.fileExists(atPath: recent1.path),
                "oldest unreferenced icons above maxUnreferenced cap are pruned")
         expect(fm.fileExists(atPath: recent2.path) && fm.fileExists(atPath: recent3.path),
                "newest unreferenced icons within maxUnreferenced cap survive")
+    }
+
+    @MainActor private static func targetedFaviconNotificationsMatchPinnedFolderAndPeekRows() async {
+        let cache = FaviconCache()
+        var received: [Set<String>?] = []
+        let token = NotificationCenter.default.addObserver(forName: FaviconCache.keysDidChange, object: cache, queue: nil) { note in
+            received.append(note.userInfo?[FaviconCache.changedKeysUserInfoKey] as? Set<String>)
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        let pinnedContainerID = UUID()
+        let pinnedID = UUID()
+        let folderID = UUID()
+        let folderTabID = UUID()
+        let pinnedContainer = SidebarItem(id: pinnedContainerID, parentID: nil, title: nil,
+                                          children: [pinnedID, folderID], isUnread: false,
+                                          createdAt: Date(), data: .container(.pinned(spaceID: UUID())))
+        var pinnedTab = TabData(url: "https://github.com/org/repo", title: "Repo")
+        pinnedTab.faviconKey = "github.com/org#tab-1"
+        pinnedTab.savedURL = "https://linear.app/team"
+        let pinnedItem = SidebarItem(id: pinnedID, parentID: pinnedContainerID, title: nil, children: [], isUnread: false, createdAt: Date(), data: .tab(pinnedTab))
+        var folderTabData = TabData(url: "https://docs.google.com/spreadsheets/d/1", title: "Sheet")
+        folderTabData.faviconKey = "docs.google.com/spreadsheets#tab-2"
+        let folderTab = SidebarItem(id: folderTabID, parentID: folderID, title: nil, children: [], isUnread: false, createdAt: Date(), data: .tab(folderTabData))
+        let folderItem = SidebarItem(id: folderID, parentID: pinnedContainerID, title: "Work", children: [folderTabID], isUnread: false, createdAt: Date(), data: .folder)
+        let byID: [UUID: SidebarItem] = [pinnedContainerID: pinnedContainer, pinnedID: pinnedItem, folderID: folderItem, folderTabID: folderTab]
+        let lookup: (UUID) -> SidebarItem? = { byID[$0] }
+        let children: (UUID) -> [SidebarItem] = { id in (byID[id]?.children ?? []).compactMap { byID[$0] } }
+        let peekBadgeKey = "news.ycombinator.com/item"
+
+        let blueImg = png(blue, side: 16).flatMap(NSImage.init(data:))!
+        let orangeImg = png(orange, side: 16).flatMap(NSImage.init(data:))!
+
+        // Pinned tab's navigated-away home icon update matches only the pinned tab.
+        cache.store(blueImg, forKey: "linear.app")
+        expect(received.count == 1, "store posts one keysDidChange notification")
+        let linearKeys = received.last.flatMap { $0 } ?? []
+        expect(SidebarFaviconMatch.rowMatches(item: pinnedItem, pinned: true, peekBadgeIconKey: peekBadgeKey,
+                                              folderCards: true, siteIconsOnFolders: true, changed: linearKeys,
+                                              lookup: lookup, children: children),
+               "pinned tab refreshes when its savedURL home icon updates")
+        expect(!SidebarFaviconMatch.rowMatches(item: folderTab, pinned: true, peekBadgeIconKey: nil,
+                                               folderCards: true, siteIconsOnFolders: true, changed: linearKeys,
+                                               lookup: lookup, children: children),
+               "unrelated folder tab does not refresh on pinned tab update")
+
+        // Tab inside a folder refreshes both the child tab row and its folder row (with site icons on folders).
+        cache.store(blueImg, forKey: "docs.google.com/spreadsheets")
+        let docsKeys = received.last.flatMap { $0 } ?? []
+        expect(SidebarFaviconMatch.rowMatches(item: folderTab, pinned: true, peekBadgeIconKey: nil,
+                                              folderCards: true, siteIconsOnFolders: true, changed: docsKeys,
+                                              lookup: lookup, children: children),
+               "tab inside folder refreshes on section icon update")
+        expect(SidebarFaviconMatch.rowMatches(item: folderItem, pinned: true, peekBadgeIconKey: nil,
+                                              folderCards: true, siteIconsOnFolders: true, changed: docsKeys,
+                                              lookup: lookup, children: children),
+               "folder row refreshes when its first child tab icon updates")
+
+        // Peek badge icon update refreshes the host tab row.
+        cache.store(orangeImg, forKey: "news.ycombinator.com")
+        let peekKeys = received.last.flatMap { $0 } ?? []
+        expect(SidebarFaviconMatch.rowMatches(item: pinnedItem, pinned: true, peekBadgeIconKey: peekBadgeKey,
+                                              folderCards: true, siteIconsOnFolders: true, changed: peekKeys,
+                                              lookup: lookup, children: children),
+               "tab carrying a Peek badge refreshes when the Peek icon updates")
+
+        // Identical pixels post no notification; custom icon removal and reset notify with [key] and nil.
+        let countBeforeRepeat = received.count
+        cache.store(orangeImg, forKey: "news.ycombinator.com")
+        expect(received.count == countBeforeRepeat, "identical pixels post no keysDidChange notification")
+
+        let customKey = "custom-folder-notify"
+        cache.store(blueImg, forKey: customKey)
+        cache.removeCustomIcon(customKey)
+        expect(received.last == Set([customKey]), "removeCustomIcon posts keysDidChange with removed key")
+
+        cache.reset()
+        expect(received.count == countBeforeRepeat + 3 && received.last == .some(nil), "reset posts nil keysDidChange for full refresh")
+        FaviconCache.waitForWrites()
     }
 
     /// A site's bytes are never decoded at the size they claim: a few KB claiming 20000 px took a GB and seconds.

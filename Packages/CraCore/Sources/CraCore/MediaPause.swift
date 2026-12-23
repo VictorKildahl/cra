@@ -132,7 +132,7 @@ public enum MediaPause {
         /// Cra's toast after the command bar's Pause All Media. When a page kept playing, the
         /// toast's Show button goes to it.
         public var toast: String {
-            func tabs(_ n: Int) -> String { n == 1 ? "1 Tab" : L10n.tr("\(n) Tabs") }
+            func tabs(_ n: Int) -> String { L10n.plural("%lld Tabs", one: "%lld Tab", n) }
             switch (paused.count, keptPlaying.count) {
             case (0, 0): return L10n.tr("Nothing Is Playing")
             case (let p, 0): return L10n.tr("Paused \(tabs(p))")

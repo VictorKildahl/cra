@@ -18,6 +18,4 @@ wait 1.5
 cra://debug?peekShown=open
 expect-log Cra peek shown open: veiled=1 alpha=0\.30 inset=9\.0,9\.0 holes=0
 cra://action/closeTab
-wait 1.5
-cra://debug?peekShown=closed
-expect-log Cra peek shown closed: veiled=0 alpha=1\.00 inset=0\.0,0\.0
+until-log cra://debug?peekShown=closed Cra peek shown closed: veiled=0 alpha=1\.00 inset=0\.0,0\.0

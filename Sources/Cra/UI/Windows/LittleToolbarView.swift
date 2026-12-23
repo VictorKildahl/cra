@@ -183,12 +183,12 @@ final class LittleToolbarView: NSView {
         profileChip.isHidden = profile == nil
         profileChip.name = profile ?? ""
         profileChip.hovered = hover == .profile
-        let openTitle = SpaceMenuTitle.named(space.title, prefix: L10n.tr("Open in "))
-        let text = NSMutableAttributedString(string: L10n.tr("Open in "), attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium),
-                                                                             .foregroundColor: NSColor(tones.label)])
-        text.append(NSAttributedString(string: openTitle.displayedName, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .bold),
-                                                                         .foregroundColor: NSColor(tones.spaceName)]))
-        openLabel.attributedStringValue = text
+        let sentence = L10n.tr("Open in \(L10nSlots.at(0))")
+        let openTitle = SpaceMenuTitle.named(space.title, in: sentence)
+        let name = NSAttributedString(string: openTitle.displayedName, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .bold),
+                                                                                    .foregroundColor: NSColor(tones.spaceName)])
+        openLabel.attributedStringValue = NSAttributedString(l10n: sentence, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium),
+                                                                                          .foregroundColor: NSColor(tones.label)], slots: [name])
         openButton.toolTip = L10n.tr("Open this page in \(space.title) as a tab (⌘O)")
         openPart.layer?.backgroundColor = hover == .open ? NSColor(tones.buttonHover).cgColor : nil
         chevronPart.layer?.backgroundColor = hover == .chevron ? NSColor(tones.buttonHover).cgColor : nil

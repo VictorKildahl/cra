@@ -115,7 +115,12 @@ extension MainWindowController {
         // A Peek (and its dimming) stays above everything else in the window but the hidden sidebar
         // slid out at the edge: that one is the sidebar, whose rows stay in reach of a Peek (#242, #295).
         // The command bar ⌘T opened from a Peek stays above the Peek (#379).
-        let bar: [NSWindow] = commandBar.isOpen && commandPanel.parent === window && !commandPanel.hosted ? [commandPanel] : []
+        let bar: [NSWindow]
+        if commandBar.isOpen, let panel = commandPanelIfLoaded, panel.parent === window, !panel.hosted {
+            bar = [panel]
+        } else {
+            bar = []
+        }
         // During a Space or Library handoff a new page can be ordered front before the editor
         // has finished shrinking. Keep the editor over that page, including its noninteractive tail.
         let editors = window.childWindows?.compactMap { $0 as? StyleEditorPanel }.filter(\.isVisible) ?? []
@@ -887,6 +892,20 @@ extension MainWindowController {
         return "row title \(label): '\(m.title)' away=\(m.navigatedAway ? 1 : 0)"
     }
 
+    /// `cra://debug?responsiveTitleRow=<label>&row=<text in its tab's address>|hovered`: "responsive title row <label>:
+    /// hovered=0|1 controls=<n> width=<pt> shown='…'", one tab row's responsive title (TabRowView), or "no row at
+    /// <text>". `row=hovered` is the row the pointer is on, whichever it is. The width is the resting one the model was
+    /// asked for, which follows the row's bounds under the pointer as well.
+    func responsiveTitleRowReadout(_ label: String, row part: String) -> String {
+        window?.contentView?.layoutSubtreeIfNeeded()
+        let rows = (window?.contentView.map { Self.views(TabRowView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }
+        let found = part == "hovered"
+            ? rows.first { $0.isHovered }
+            : rows.first { $0.model.map { store.item($0.id)?.tab?.url.contains(part) == true } ?? false }
+        guard let row = found else { return "responsive title row \(label): no row at \(part)" }
+        return "responsive title row \(label): \(row.responsiveTitleReadout)"
+    }
+
     /// `cra://debug?fadedRows=<label>`: each shown tab row by its tab's address, with 1 where its icon and title are drawn
     /// faded ("Fade pinned tabs that aren’t loaded", "Fade Today tabs that aren’t loaded", UnloadedTabFade), sorted.
     func fadedRowsReadout(_ label: String) -> String {
@@ -1320,7 +1339,9 @@ extension MainWindowController {
         // Incognito windows peek too, on their off-the-record profile (Arc, #907).
         guard PeekTrigger.opens(url, from: pageURL, shiftClick: shiftClick, newTab: newTab,
                                                fromPinned: store.isPinned(tabID), settings: store.settings) else { return false }
-        app.openPeek(url: url, over: self, fromTab: tabID)
+        let page = browsers.runtimes[tabID]?.browser
+        let session = PeekPage.startsWithTheTabsSession(newTab: newTab, shiftClick: shiftClick, webKit: page is WebKitBrowser) ? page : nil
+        app.openPeek(url: url, over: self, fromTab: tabID, session: session)
         return true
     }
 

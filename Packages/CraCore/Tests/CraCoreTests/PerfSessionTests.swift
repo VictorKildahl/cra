@@ -174,6 +174,19 @@ struct PerfSampleStackTests {
         #expect(!lines.joined().contains("0x"))
     }
 
+    /// A release's symbols are in its dSYMs (#2426), and `sample` prints "???" for its frames. The offset in the image
+    /// finds the function there; where the image was loaded stays out.
+    @Test func aFrameWithoutANameKeepsItsOffset() {
+        let lines = PerfSampleStack.mainThread(from: """
+        Call graph:
+            87 Thread_18463683   DispatchQueue_1: com.apple.main-thread  (serial)
+            + 87 start  (in dyld) + 6992  [0x18c3854e4]
+            +   87 ???  (in Cra)  load address 0x102664000 + 0x41c  [0x10266441c]
+            +     87 ???  (in Cra Framework)  load address 0x110000000 + 0x43c,0x450  [0x11000043c,0x110000450]
+        """)
+        #expect(lines == ["87 start [dyld]", " 87 Cra+0x41c [Cra]", "  87 Cra Framework+0x43c [Cra Framework]"])
+    }
+
     @Test func noMainThreadNoLines() {
         #expect(PerfSampleStack.mainThread(from: "sample: failed to examine process").isEmpty)
         #expect(PerfSampleStack.mainThread(from: Self.sample, limit: 2).count == 2)

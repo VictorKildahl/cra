@@ -106,6 +106,7 @@ source_set("core") {
     "//chrome/browser/web_applications/mojom:mojom_web_apps_enum",
     "//components/webapps/browser",
     "//components/webapps/common",
+    "//components/viz/common",
     "//skia",
     "//ui/gfx/codec",
   ]

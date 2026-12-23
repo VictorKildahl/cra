@@ -683,7 +683,9 @@ final class PaneToolbarView: NSView {
                 // Arc's developer bar has its puzzle piece here, for the Extensions popover; the Site Control Center
                 // hangs from the address glyph instead (#944).
                 return glyph("extensions", DeveloperExtensionsList.symbol, help: L10n.tr("Extensions"), width: rightBox, iconSize: developerIcon) { bar in
-                    bar.actions.showDeveloperExtensions(bar.paneTabID, bar.buttonFrameOnScreen("extensions"))
+                    bar.actions.showDeveloperExtensions(bar.paneTabID, DeveloperExtensionsAnchor(button: bar.buttons["extensions"]) { [weak bar] in
+                        bar?.buttonFrameOnScreen("extensions")
+                    })
                 }
             case .extensions:
                 // Arc's squircle site controls glyph, the one the sidebar's address field draws (CraCore SiteControlsGlyph, #1742).
@@ -957,14 +959,14 @@ final class PaneToolbarView: NSView {
         splitMenu(for: id).popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
     }
 
-    /// A drag on the bar in a split of two or more: the pane follows the pointer, trading places with the pane it
-    /// crosses. True when it took the drag (the window must not move).
+    /// A drag on the bar in a split of two or more lifts the pane out, to land where it is let go (PaneMoveDrag). True when it took the drag (the window must not move).
     fileprivate func dragPane(_ event: NSEvent) -> Bool {
         guard let id = paneTabID, (store.splitContaining(id)?.children.count ?? 0) >= 2 else { return false }
         return paneMove.drag(event, began: { [weak self] in
             self?.actions.focusPane(id)
             NSCursor.closedHand.push()
             CraLog.note("pane drag from toolbar")
+            self?.actions.beginPaneMove()
         }, move: { [weak self] point in self?.actions.movePane(id, point) })
     }
 
@@ -972,6 +974,7 @@ final class PaneToolbarView: NSView {
     fileprivate func endPaneMove() -> Bool {
         guard paneMove.finish() else { return false }
         NSCursor.pop()
+        actions.endPaneMove()
         return true
     }
 
@@ -1968,6 +1971,8 @@ struct PaneMoveGesture {
             guard hypot(p.x - start.x, p.y - start.y) > SplitPaneSwap.dragThreshold else { return true }
             moving = true
             began()
+            // Where the bar was pressed comes first: a quick drag's first step can already be over another pane.
+            move(start)
         }
         move(p)
         return true

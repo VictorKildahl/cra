@@ -86,9 +86,8 @@ struct SpaceStyleEditor: View {
                     }
                 }
                 .offset(x: SpaceColorPresets.pageOffset(swatchPage))
-                // One page wide; the mask reaches a little past it so a hovered swatch's 1.08 scale isn't cut.
-                .frame(width: SpaceColorPresets.pagePitch - SpaceColorPresets.swatchGap, alignment: .leading)
-                .mask(Rectangle().padding(-3))
+                .frame(width: SpaceColorPresets.rowWidth, alignment: .leading)
+                .modifier(SwatchRowEnds())
                 pageArrow("chevron.right", to: swatchPage + 1, label: L10n.tr("Move to next preset page."))
             }
             .padding(.top, 16.75)
@@ -152,6 +151,8 @@ struct SpaceStyleEditor: View {
                 turn(to: swatchPage + Int(d))
                 CraLog.note("theme editor page: \(swatchPage)")
             }
+            // …or says how much of a swatch shows at each end of the row, at -8, -2, 0, 4 and 130 pt from it (#2320).
+            if note.userInfo?["rowEnds"] != nil { CraLog.note("theme editor row ends: \(SwatchRowEnds.debugRead())") }
             // …or presses swatch <page><index> (swatch:13 is page 2's fourth), + or −, and reads the pad (#632).
             var pressed = false
             if let v = note.userInfo?["swatch"] as? Double, v >= 0, v < 100,
@@ -800,6 +801,37 @@ struct ColorPillButtonStyle: ButtonStyle {
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: configuration.isPressed)
             .onHover { isHovered = $0 }
+    }
+}
+
+/// One page of swatches wide: those sliding in or out fade beside the arrows, as Arc's do (#2320). It reaches a little
+/// past the row, so a hovered swatch's 1.08 scale isn't cut.
+private struct SwatchRowEnds: ViewModifier {
+    func body(content: Content) -> some View {
+        let fade = SpaceColorPresets.edgeFade
+        content.mask {
+            HStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: fade.width)
+                Rectangle()
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: fade.width)
+            }
+            .padding(.horizontal, -fade.outside)
+            .padding(.vertical, -3)
+        }
+    }
+
+    /// A white strip through the same mask, drawn as the row is: its opacity at a few points from each end.
+    @MainActor static func debugRead() -> String {
+        let width = SpaceColorPresets.rowWidth, margin = 10.0
+        let strip = Color.white.frame(width: width + 2 * margin, height: 24).padding(.horizontal, -margin)
+            .frame(width: width).modifier(SwatchRowEnds()).padding(.horizontal, margin)
+        guard let image = ImageRenderer(content: strip).cgImage else { return "not drawn" }
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        func shown(_ x: Double) -> String {
+            String(format: "%.2f", bitmap.colorAt(x: Int(x + margin), y: bitmap.pixelsHigh / 2)?.alphaComponent ?? -1)
+        }
+        let at = [-8.0, -2, 0, 4, 130]
+        return "left=\(at.map { shown($0) }.joined(separator: ",")) right=\(at.map { shown(width - 1 - $0) }.joined(separator: ","))"
     }
 }
 

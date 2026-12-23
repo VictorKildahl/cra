@@ -1,0 +1,21 @@
+# promise: #2154
+# Arc's capture menu starts with Save to Library: clicked, the capture is in Library ▸ Media, the row reads "Saved to
+# Library" and the menu stays up. Media had only Downloads ticked here, and shows Cra Captures from the first one on.
+requires real-mac the capture overlay never opens on GitHub's virtual Mac, as in easel (7 Dec 2026)
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"mediaLibraryEnabled":true,"mediaFolders":["downloads"]}
+pace 0.5
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=capture-library
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?captureMenu=-&run=Save to Library
+expect-log capture menu: typed= .*rows=Save to Library\|Copy
+wait 1
+until-log cra://debug?captureMenu=- capture menu: typed= .*rows=Saved to Library\|Copy
+cra://debug?captureState=saved
+expect-log capture state saved: open=1 away=0$
+cra://action/capturePage
+wait 0.5
+cra://action/viewMedia
+until-log cra://debug?mediaFiles=saved media files saved: Cra Capture [^|]*\.png$

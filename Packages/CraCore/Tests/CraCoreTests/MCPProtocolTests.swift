@@ -295,7 +295,7 @@ struct MCPProtocolTests {
         #expect((networkTool["description"] as? String)?.contains("tab_open") == true && (networkTool["description"] as? String)?.contains("page_navigate") == true)
         #expect(MCPProtocol.validate(name: "tab_show", arguments: ["tabId": "id", "activate": true]))
         #expect(MCPProtocol.readTools.contains("page_console") && MCPProtocol.readTools.contains("page_styles") && MCPProtocol.readTools.contains("tabs_search") && !MCPProtocol.readTools.contains("page_dialog") && !MCPProtocol.readTools.contains("page_mock"))
-        #expect(MCPProtocol.tools.count == 41)
+        #expect(MCPProtocol.tools.count == 42)
         let searchTool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "tabs_search" })
         let annotations = try #require(searchTool["annotations"] as? [String: Bool])
         #expect(annotations["readOnlyHint"] == true && annotations["destructiveHint"] == false)
@@ -675,6 +675,8 @@ struct MCPProtocolTests {
                 return ["tabId": "id", "action": action]
             case "browser_headers":
                 return ["action": "set", "domains": ["example.com"], "requestHeaders": ["X-Test": "1"]]
+            case "browser_repl":
+                return ["code": "return 1;"]
             default:
                 return ["tabId": "id"]
             }
@@ -831,15 +833,20 @@ struct MCPProtocolTests {
         // Match MCPSession.swift wire serialization (compact JSON, sorted keys).
         let fullResponse = MCPProtocol.result(id: 1, value: ["tools": MCPProtocol.tools])
         let fullData = try JSONSerialization.data(withJSONObject: fullResponse, options: [.sortedKeys])
-        let disabled = MCPSettings(allowsScripts: false, allowsHistory: false).disabledTools
+        let disabled = MCPSettings(allowsScripts: false, allowsHistory: false, allowsRepl: false).disabledTools
         let defaultTools = MCPProtocol.tools.filter { !disabled.contains($0["name"] as? String ?? "") }
         let defaultResponse = MCPProtocol.result(id: 1, value: ["tools": defaultTools])
         let defaultData = try JSONSerialization.data(withJSONObject: defaultResponse, options: [.sortedKeys])
 
-        #expect(MCPProtocol.tools.count == 41)
+        #expect(MCPProtocol.tools.count == 42)
         #expect(defaultTools.count == 37)
         #expect(fullData.count <= 34_000, "tools/list full wire size \(fullData.count) B exceeds 34,000 B budget")
         #expect(defaultData.count <= 30_000, "tools/list default wire size \(defaultData.count) B exceeds 30,000 B budget")
+
+        let compactTools = MCPProtocol.tools.filter { $0["name"] as? String == "browser_repl" }
+        let compactData = try JSONSerialization.data(withJSONObject: MCPProtocol.result(id: 1, value: ["tools": compactTools]), options: [.sortedKeys])
+        #expect(compactTools.count == 1)
+        #expect(compactData.count <= 1_000, "compact tools/list wire size \(compactData.count) B unexpectedly large")
 
         for tool in MCPProtocol.tools {
             let name = try #require(tool["name"] as? String)
@@ -927,7 +934,12 @@ struct MCPProtocolTests {
             (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "page_batch", "arguments": ["tabId": "t", "steps": []]]], 600),
             (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "page_screenshot", "arguments": ["tabId": "t"]]], 20),
             (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "page_screenshot", "arguments": ["tabId": "t", "fullPage": true]]], 120),
-            (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "tab_handoff", "arguments": ["tabId": "t", "action": "wait", "timeoutMs": 5000]]], 10)
+            (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "tab_handoff", "arguments": ["tabId": "t", "action": "wait", "timeoutMs": 5000]]], 10),
+            (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "browser_repl", "arguments": ["code": "return 1;"]]], 40),
+            (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "browser_repl", "arguments": ["code": "return 1;", "timeoutMs": 1_000]]], 11),
+            (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "browser_repl", "arguments": ["code": "return 1;", "timeoutMs": 120_000]]], 130),
+            (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "browser_repl", "arguments": ["code": "return 1;", "timeoutMs": 500]]], 11),
+            (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "browser_repl", "arguments": ["code": "return 1;", "timeoutMs": 999_999]]], 130),
         ]
         for (obj, expected) in payloads {
             let data = try JSONSerialization.data(withJSONObject: obj)
@@ -1014,5 +1026,62 @@ struct MCPProtocolTests {
                 Issue.record("expected overload reject with null id")
             }
         }
+    }
+
+    @Test func browserReplArgumentsSchemaAndResponseTimeout() throws {
+        #expect(!MCPProtocol.readTools.contains("browser_repl"))
+        let tool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "browser_repl" })
+        let annotations = try #require(tool["annotations"] as? [String: Bool])
+        #expect(annotations["readOnlyHint"] == false && annotations["destructiveHint"] == true)
+        let schema = try #require(tool["inputSchema"] as? [String: Any])
+        #expect(schema["required"] as? [String] == ["code"])
+        let props = try #require(schema["properties"] as? [String: [String: Any]])
+        #expect(Set(props.keys) == ["code", "args", "reset", "timeoutMs"])
+        #expect(props["code"]?["maxLength"] as? Int == MCPReplLimits.maxCodeBytes)
+        #expect(props["timeoutMs"]?["minimum"] as? Int == MCPReplLimits.minTimeoutMs)
+        #expect(props["timeoutMs"]?["maximum"] as? Int == MCPReplLimits.maxTimeoutMs)
+
+        // Valid invocations.
+        #expect(MCPProtocol.validate(name: "browser_repl", arguments: ["code": "return 1;"]))
+        #expect(MCPProtocol.validate(name: "browser_repl", arguments: [
+            "code": "return args.n;",
+            "args": ["n": 42, "nested": ["ok": true]],
+            "reset": true,
+            "timeoutMs": 1_000,
+        ]))
+        #expect(MCPProtocol.validate(name: "browser_repl", arguments: [
+            "code": String(repeating: "a", count: MCPReplLimits.maxCodeBytes),
+            "reset": false,
+            "timeoutMs": 120_000,
+        ]))
+
+        // code validation
+        #expect(MCPProtocol.problem(name: "browser_repl", arguments: [:]) == "browser_repl needs code.")
+        #expect(MCPProtocol.problem(name: "browser_repl", arguments: ["code": 123]) == "code must be a string.")
+        #expect(MCPProtocol.problem(name: "browser_repl", arguments: ["code": "   \n\t  "]) == "code must not be empty.")
+        #expect(MCPProtocol.problem(name: "browser_repl", arguments: ["code": String(repeating: "a", count: MCPReplLimits.maxCodeBytes + 1)]) == "code must be at most \(MCPReplLimits.maxCodeBytes) UTF-8 bytes.")
+        #expect(MCPProtocol.problem(name: "browser_repl", arguments: ["code": String(repeating: "é", count: MCPReplLimits.maxCodeBytes / 2 + 1)]) == "code must be at most \(MCPReplLimits.maxCodeBytes) UTF-8 bytes.")
+
+        // args validation (must be JSON object, depth <= 32, <= 65,536 bytes, finite plain JSON)
+        #expect(MCPProtocol.problem(name: "browser_repl", arguments: ["code": "1", "args": [1, 2]]) == "args must be a JSON object.")
+        #expect(MCPProtocol.problem(name: "browser_repl", arguments: ["code": "1", "args": "str"]) == "args must be a JSON object.")
+        var depth32: Any = "leaf"
+        for _ in 0..<32 { depth32 = ["k": depth32] }
+        let depth33: [String: Any] = ["k": depth32]
+        #expect(MCPProtocol.validate(name: "browser_repl", arguments: ["code": "1", "args": depth32]))
+        #expect(MCPProtocol.problem(name: "browser_repl", arguments: ["code": "1", "args": depth33])?.contains("depth") == true)
+        #expect(MCPProtocol.problem(name: "browser_repl", arguments: ["code": "1", "args": ["bad": Double.nan]])?.contains("plain JSON") == true)
+        #expect(MCPProtocol.problem(name: "browser_repl", arguments: ["code": "1", "args": ["big": String(repeating: "x", count: MCPReplLimits.maxArgsBytes)]])?.contains("size limit") == true)
+
+        // reset validation
+        #expect(MCPProtocol.problem(name: "browser_repl", arguments: ["code": "1", "reset": 1]) == "reset must be true or false.")
+        #expect(MCPProtocol.problem(name: "browser_repl", arguments: ["code": "1", "reset": "true"]) == "reset must be true or false.")
+
+        // timeoutMs validation
+        #expect(MCPProtocol.problem(name: "browser_repl", arguments: ["code": "1", "timeoutMs": 999]) == "timeoutMs must be at least 1000.")
+        #expect(MCPProtocol.problem(name: "browser_repl", arguments: ["code": "1", "timeoutMs": 120_001]) == "timeoutMs must be at most 120000.")
+        #expect(MCPProtocol.problem(name: "browser_repl", arguments: ["code": "1", "timeoutMs": 1500.5]) == "timeoutMs must be a whole number.")
+        #expect(MCPProtocol.problem(name: "browser_repl", arguments: ["code": "1", "timeoutMs": true]) == "timeoutMs must be a whole number.")
+        #expect(MCPProtocol.problem(name: "browser_repl", arguments: ["code": "1", "extra": true]) == "browser_repl has no argument extra.")
     }
 }

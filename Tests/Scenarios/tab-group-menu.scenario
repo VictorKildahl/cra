@@ -62,13 +62,17 @@ wait 2
 cra://debug?todayOrder=keyed
 expect-log today order keyed: .* \| Trip\{\S+n=alpha , \S+n=beta&utm_source=menu , \S+n=added , \S+n=keyed\} \| Group 1
 
-# With cards off ⌥⌘T opens no bar: there is no group to open one for.
+# With cards off ⌥⌘T opens ⌘T's bar for the open tab's folder: the address typed there opens at Trip's end too.
 cra://debug?folderCardsOn=0
 wait 1
 cra://debug?key=t,17,1572864
 wait 1
 cra://debug?commandBarRows=off
-expect-log command bar rows off: open=0
+expect-log command bar rows off: open=1 mode=newTab
+cra://commandbar?query=${PAGE}?n=cardsoff
+cra://debug?commandBarReturn=cardsoff
+expect-log n=cardsoff HTTP
+until-log cra://debug?todayOrder=off today order off: .* \| Trip\{\S+n=alpha , \S+n=beta&utm_source=menu , \S+n=added , \S+n=keyed , \S+n=cardsoff\} \| Group 1
 cra://debug?folderCardsOn=1
 wait 1
 
@@ -76,7 +80,7 @@ wait 1
 cra://debug?folderMenu=2&label=separate&run=Separate Tabs
 wait 1
 cra://debug?todayOrder=separated
-expect-log today order separated: Reading\{\S+n=wiki , \S+n=news\} \| Videos\{\S+n=video\} \| \S+n=alpha \| \S+n=beta&utm_source=menu \| \S+n=added \| \S+n=keyed \| Group 1\{\S+n=gamma , \S+n=delta\} \| \S+n=loose$
+expect-log today order separated: Reading\{\S+n=wiki , \S+n=news\} \| Videos\{\S+n=video\} \| \S+n=alpha \| \S+n=beta&utm_source=menu \| \S+n=added \| \S+n=keyed \| \S+n=cardsoff \| Group 1\{\S+n=gamma , \S+n=delta\} \| \S+n=loose$
 cra://debug?groupMenu=2&label=videos&run=Separate Tabs
 wait 1
 cra://debug?todayOrder=videos

@@ -1,7 +1,28 @@
 import CraCore
+import Foundation
 import Testing
 
 struct CommandBarClosingTests {
+    /// A link opened from another app shows its tab with no click in Cra and no shortcut, so the bar waiting there stayed
+    /// open over the new page. The first tab of an empty window and the open tab closing under the bar change the page as well.
+    @Test func anotherTabInTheSameSpaceClosesTheBar() {
+        let space = UUID(), a = UUID(), b = UUID()
+        #expect(CommandBarClosing.closesBar(shownBefore: .init(space: space, tab: a), now: .init(space: space, tab: b)))
+        #expect(CommandBarClosing.closesBar(shownBefore: .init(space: space, tab: nil), now: .init(space: space, tab: b)))
+        #expect(CommandBarClosing.closesBar(shownBefore: .init(space: space, tab: a), now: .init(space: space, tab: nil)))
+    }
+
+    /// The same tab (a background load, another window's change) and another space, whatever tab is open there, keep it.
+    @Test func theSameTabOrAnotherSpaceKeepsTheBar() {
+        let home = UUID(), work = UUID(), a = UUID(), b = UUID()
+        #expect(!CommandBarClosing.closesBar(shownBefore: .init(space: home, tab: a), now: .init(space: home, tab: a)))
+        #expect(!CommandBarClosing.closesBar(shownBefore: .init(space: home, tab: nil), now: .init(space: home, tab: nil)))
+        #expect(!CommandBarClosing.closesBar(shownBefore: .init(space: home, tab: a), now: .init(space: work, tab: b)))
+        #expect(!CommandBarClosing.closesBar(shownBefore: .init(space: home, tab: a), now: .init(space: work, tab: nil)))
+        // A favorite the profile's spaces share.
+        #expect(!CommandBarClosing.closesBar(shownBefore: .init(space: home, tab: a), now: .init(space: work, tab: a)))
+    }
+
     /// GitHub #429: ⌘L in window 1, then a click in window 2. The bar lost the keys to window 2 and
     /// closed, and closing gave them back to window 1 in the middle of window 2 taking them: typing and
     /// paste went to window 1's page until Cra was left and reopened. Arc leaves them with window 2.
@@ -44,6 +65,20 @@ struct CommandBarClosingTests {
     @Test func comingBackGivesTheHomePagesSearchItsFieldNotAPanel() {
         #expect(CommandBarClosing.keysOnCraBack(barInPage: true) == .pageField)
         #expect(CommandBarClosing.keysOnCraBack(barInPage: false) == .panel)
+    }
+
+    /// Cra came forward for a link with a bar open in its window on another desktop: the bar's panel took the keys from
+    /// the window on the desktop in front, and macOS went to the bar's desktop, where the link then opened.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1930"))
+    func aBarOnAnotherDesktopWaitsWhileACraWindowShowsHere() {
+        #expect(CommandBarClosing.keysOnCraBack(barInPage: false, barsWindowShowsOrHasKeys: false, otherWindowShows: true) == .waits)
+        // Its own desktop is in front, or its window took the keys (macOS goes there): the bar has them again (#551).
+        #expect(CommandBarClosing.keysOnCraBack(barInPage: false, barsWindowShowsOrHasKeys: true, otherWindowShows: true) == .panel)
+        #expect(CommandBarClosing.keysOnCraBack(barInPage: false, barsWindowShowsOrHasKeys: true, otherWindowShows: false) == .panel)
+        // No Cra window on this desktop: macOS goes to the bar's window anyway.
+        #expect(CommandBarClosing.keysOnCraBack(barInPage: false, barsWindowShowsOrHasKeys: false, otherWindowShows: false) == .panel)
+        // The home page's field takes no window's keys, so it never moves the desktop.
+        #expect(CommandBarClosing.keysOnCraBack(barInPage: true, barsWindowShowsOrHasKeys: false, otherWindowShows: true) == .pageField)
     }
 
     /// A click on the bar's window or another Cra window still closes it.

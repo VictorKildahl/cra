@@ -3,6 +3,7 @@ import AppKit
 /// The empty pane Arc opens where a dragged tab would land (`SplitViewController`'s `.dropRegion`
 /// pane): a card with nothing in it, the window's backdrop showing through. With Links ▸ "Stack panes in a split"
 /// on it also says where the page goes ("Add Bottom Split"), as the split Joyce sent does; Arc's says nothing.
+/// A pane dragged by its bar leaves the same card, with the same words (PaneMoveDrag).
 final class SplitDropRegionView: NSView {
     var isDark = false { didSet { if isDark != oldValue { refresh() } } }
     var label: String? {
@@ -32,6 +33,12 @@ final class SplitDropRegionView: NSView {
         pill.addSubview(text)
         addSubview(pill)
         refresh()
+    }
+
+    /// The place a pane dragged by its bar leaves, with that pane's corner.
+    func cover(_ frame: NSRect, corner: CGFloat) {
+        cornerRadius = corner
+        if self.frame != frame { self.frame = frame }
     }
 
     override func setFrameSize(_ newSize: NSSize) { super.setFrameSize(newSize); needsLayout = true }

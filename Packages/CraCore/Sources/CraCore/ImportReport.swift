@@ -10,8 +10,10 @@ public enum ImportKind: Hashable, Sendable, CaseIterable {
     /// "42 of 42 tabs", "12 of 12 favorites"; the archive tile counts tabs too, as it does before
     /// the import, and "1500 of 1501 archived" doesn't fit the tile.
     func summary(copied: Int, total: Int) -> String {
-        let noun = self == .favorites ? "favorite" : "tab"
-        return total == 0 ? L10n.tr("No \(noun)s") : L10n.tr("\(copied) of \(total) \(noun)\(total == 1 ? "" : "s")")
+        if total == 0 { return self == .favorites ? L10n.tr("No favorites") : L10n.tr("No tabs") }
+        // Only the word is counted text: the numbers stay as they are ("1500 of 1501"), without the separator plural adds.
+        let word = self == .favorites ? L10n.plural("favorites", one: "favorite", total) : L10n.plural("tabs", one: "tab", total)
+        return L10n.tr("\(copied) of \(total) \(word)")
     }
 }
 

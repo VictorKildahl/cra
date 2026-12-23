@@ -113,7 +113,7 @@ final class DownloadManager: NSObject, WKDownloadDelegate {
     /// `-CraFakeWallet YES` (LaunchOptions.fakesWallet): the passes a test's file holds, offered in a plain alert.
     private static func fakeWalletSheet(passes: Int) -> UIViewController {
         let alert = UIAlertController(title: passes == 1 ? "Add 1 Pass" : "Add \(passes) Passes", message: nil, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: L10n.tr("Cancel"), style: .cancel))
         return alert
     }
 

@@ -643,3 +643,32 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     Scenario `web-app-pip-focuses-window`.
   - `CraEngine setPageEndedHandler:` tells the app which page's process ended, how, and with what code, and when that
     page has a process again (#2360). An app that asks for it checks `respondsToSelector:` first.
+- 22 Dec 2026: **engine-159.0.8154.113-13**: an extension Cra loads from its folder is loaded again at a launch, not
+  installed again (#2402).
+  - `extension-loaded-again.patch`: Chromium installs a `--load-extension` extension at every launch. That cleared its
+    registered scripts, alarms, listeners and block lists, and sent `runtime.onInstalled` each time instead of
+    `onStartup`: Tampermonkey's scripts were off and Chrono opened its welcome page. In the same version, from the
+    same folder, it is now only loaded. A new version, a reload and a first load are still an install.
+  - Its install checks end after Chromium has told the other extensions that the browser started, so
+    `ProcessManager::CraOnExtensionLoadedAgain` tells it then. Scenario `extension-state-kept`.
+- 22 Dec 2026: **engine-159.0.8154.113-14**: dead keys in password fields, a page's picture without a screenshot,
+  remote debugging, Translate on selected text.
+  - `cra-password-dead-keys.patch`: with a plain keyboard layout a password field takes dead keys (#2310). macOS still
+    can't read its text, input methods stay off, and Show Password doesn't bring macOS' text changes in. Scenario
+    `password-dead-keys`.
+  - `-[CraBrowser copyPictureInRect:pixels:completion:]` copies part of the frame on screen at the size asked for;
+    the toolbar's colour and the switcher's thumbnail took two full-size screenshots a load (#2230). Scenario
+    `page-picture-copy`.
+  - `copy-session-storage.patch`: a sign-in link's Peek starts with the tab's session storage (#2322). Scenario
+    `peek-tab-session`.
+  - `cra-remote-debugging.patch`: "Allow remote debugging" at chrome://inspect works beside Cra's own debugging pipe, and
+    Cra asks before each connection (#2427). Scenario `remote-debugging-asks`.
+- 22 Dec 2026: **engine-159.0.8154.113-15**: three crash fixes.
+  - `cra-launch-without-descriptors.patch`: with no file descriptor left, starting a page's process quit the whole
+    browser. Now that page fails to start and the others stay (crash-no-descriptors-left). Scenario `no-descriptors-left`.
+  - `cra-shared-worker-attach-ended.patch`: a debugging tool that attached again to a shared worker that had ended quit
+    Cra. It is refused now (crash-shared-worker-attach). Scenario `debug-ended-shared-worker`.
+  - The debugging pipe goes straight over the /dev/null Cra holds on descriptors 3 and 4, so a file another thread
+    opens at launch can't take one (crash-launch-pipe-race). Scenario `launch-opens-files`.
+  - Translate "…" on selected text (#2131, notdanna), its popover placed right in another site's frame too. Scenario
+    `translate-selection`. An agent's clean session gets an empty off-the-record profile (#2273, Zingzy).

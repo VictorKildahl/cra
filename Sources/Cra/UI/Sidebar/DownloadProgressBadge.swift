@@ -110,14 +110,15 @@ final class DownloadProgressBadgeView: NSView {
             CATransaction.begin()
             CATransaction.setAnimationDuration(reduce ? 0 : 0.2)
             if shown == nil {
-                // In: the whole badge scales up from 0.6 as it fades in, ring and arrow showing.
+                // In: whole at once, as the bin it stands on falls and fades in with it (DownloadLanding, #1747).
+                CATransaction.setDisableActions(true)
                 ring.opacity = 1
                 track.opacity = 1
                 arrow.opacity = 1
                 check.opacity = 0
                 check.transform = CATransform3DIdentity
-                if !reduce { pop(layer, from: 0.6) }
                 layer.opacity = 1
+                CATransaction.setDisableActions(false)
             }
             ring.strokeEnd = progress
             CATransaction.commit()

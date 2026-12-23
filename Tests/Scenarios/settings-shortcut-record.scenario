@@ -1,0 +1,39 @@
+# promise: #2156
+# Settings ▸ Shortcuts records a shortcut as Arc does: a click on a row's key chip starts it, the big keys follow the
+# modifiers held, and the keys pressed are the action's at once, on its chip in Customized Shortcuts too. Both actions with the same keys are marked. Cra's had a
+# Change Shortcut button, and named the other action only once the row was chosen. No default shortcut is shared. The pane
+# is Arc's 684 pt wide in the middle of the window, and its face comes alive the first two times it shows, not the third.
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=record
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?settingsPane=shortcuts
+wait 1
+cra://debug?shortcutsPane=open
+expect-log shortcuts pane open: width=684 face=1 recording=- drawn= marked=-$
+cra://debug?recordShortcut=captureFullPage
+wait 0.3
+cra://debug?shortcutsPane=started
+expect-log shortcuts pane started: width=684 face=1 recording=captureFullPage drawn= lit marked=-$
+cra://debug?recordKeys=cs
+until-log cra://debug?shortcutKeyCaps=held shortcut key caps held: ⌃ ⇧ width=134$
+# ⌃⇧=, Add Split View's.
+cra://debug?recordKeys=cs&key=%3D&code=24
+until-log cra://debug?shortcutsPane=recorded shortcuts pane recorded: width=684 face=1 recording=- drawn=⌃⇧=! marked=.*captureFullPage:⌃⇧=:Add Split View
+expect-log shortcuts pane recorded: .*addSplitView:⌃⇧=:Capture Full Page
+cra://debug?shortcutKeyCaps=recorded
+expect-log shortcut key caps recorded: ⌃ ⇧ = width=204$
+# Esc leaves the shortcut as it was.
+cra://debug?recordShortcut=captureFullPage
+wait 0.3
+cra://debug?recordKeys=-&key=%1B&code=53
+until-log cra://debug?shortcutsPane=cancelled shortcuts pane cancelled: .*recording=- drawn=⌃⇧=! marked=.*captureFullPage:⌃⇧=
+cra://debug?settingsPane=general
+wait 0.5
+cra://debug?settingsPane=shortcuts
+wait 0.5
+cra://debug?settingsPane=general
+wait 0.5
+cra://debug?settingsPane=shortcuts
+wait 0.5
+cra://debug?shortcutsPane=third
+expect-log shortcuts pane third: width=684 face=2 recording=- 

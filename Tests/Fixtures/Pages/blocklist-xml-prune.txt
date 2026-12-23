@@ -1,0 +1,3 @@
+! Title: xml-prune fixture
+! Prime Video's rule from uBlock filters, on a stand-in host: the ad Period leaves the manifest, with the timings it set.
+stream.example##+js(xml-prune, xpath(//*[name()="Period"][.//*[@value="Ad"]] | /*[name()="MPD"]/@mediaPresentationDuration | //*[name()="Period"]/@start), [value="Ad"], .mpd)

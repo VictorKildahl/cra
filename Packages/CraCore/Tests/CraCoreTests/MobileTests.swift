@@ -484,6 +484,15 @@ struct MobileSuggestionsTests {
         #expect(MobileSuggestions.rows(typed: "manga", completions: [], sites: many, limit: 10).count == 3)
     }
 
+    /// #2389: the space's name sits where a translation puts it ("Work alanında Bugün"), not after an English prefix.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2389"))
+    func aSuggestionsPlaceTakesItsSpaceWhereverATranslationPutsIt() {
+        let turkish = L10nFormat.fill("%@ alanında Bugün", [L10nSlots.at(0)]) ?? ""
+        let place = MobileSuggestions.Place(turkish, space: "Work")
+        #expect(place.prefix == "" && place.space == "Work" && place.suffix == " alanında Bugün")
+        #expect(place.text == "Work alanında Bugün")
+    }
+
     @Test func emptyFieldHasNoRows() {
         #expect(MobileSuggestions.rows(typed: "  ", completions: ["a"]).isEmpty)
     }
@@ -3436,6 +3445,16 @@ struct MobileCoachMarkTests {
         #expect(MobileCoachMark.shows(startersShown: true, offersBrowseForMe: true))
         #expect(!MobileCoachMark.shows(startersShown: false, offersBrowseForMe: true))
         #expect(!MobileCoachMark.shows(startersShown: true, offersBrowseForMe: false))
+    }
+
+    @Test func itStaysAwayWhereItsTextWouldRunOffTheTop() {
+        let text = MobileCoachMark.textFrame(fieldTop: 400, width: 440)
+        #expect(text == CGRect(x: 20, y: 266, width: 400, height: 54))
+        #expect(MobileCoachMark.fits(fieldTop: 400, safeTop: 62))
+        #expect(MobileCoachMark.fits(fieldTop: 196, safeTop: 62))
+        #expect(!MobileCoachMark.fits(fieldTop: 195, safeTop: 62))
+        // An iPad mini window 706 pt tall, with the keyboard up.
+        #expect(!MobileCoachMark.fits(fieldTop: 85, safeTop: 32))
     }
 
     @Test func theLineDropsRunsAcrossAndStopsAboveTheChip() {

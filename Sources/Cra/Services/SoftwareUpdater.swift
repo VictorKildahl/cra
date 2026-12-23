@@ -104,6 +104,7 @@ final class SoftwareUpdater: NSObject {
 
     /// "Downloads in progress" is up for Install and Relaunch.
     @ObservationIgnored private var askingAboutDownloads = false
+    @ObservationIgnored private var launchFlagsPrepared = false
 }
 
 extension SoftwareUpdater {
@@ -210,9 +211,9 @@ extension SoftwareUpdater {
     /// Shortens every wait of the automatic restart to this many seconds, for testing.
     private var quickRestart: TimeInterval? { ProcessInfo.processInfo.environment["CRA_UPDATE_IDLE_SECONDS"].flatMap(TimeInterval.init) }
 
-    func start(app: AppDelegate) {
-        self.app = app
-        watchInstalledBundle(clock: app.composition.clock)
+    func prepareLaunchFlags() {
+        guard !launchFlagsPrepared else { return }
+        launchFlagsPrepared = true
         let d = UserDefaults.standard
         launchedByAutoUpdate = d.bool(forKey: Keys.autoRelaunch)
             || ProcessInfo.processInfo.environment["CRA_TEST_AUTO_UPDATE_LAUNCH"] == "1"
@@ -223,6 +224,12 @@ extension SoftwareUpdater {
                 updatedTo = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
             }
         }
+    }
+
+    func start(app: AppDelegate) {
+        self.app = app
+        prepareLaunchFlags()
+        watchInstalledBundle(clock: app.composition.clock)
         // Dev builds carry no feed (scripts/build.sh drops SUFeedURL outside releases), so they
         // never replace themselves with a release.
         guard !ProcessInfo.processInfo.arguments.contains("--disable-software-updater"),

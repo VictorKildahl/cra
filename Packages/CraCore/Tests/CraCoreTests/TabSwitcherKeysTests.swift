@@ -4,6 +4,39 @@ import Testing
 
 /// What a key does while the tab switcher is open with ⌃ held (Arc's ModalItemSwitcher).
 struct TabSwitcherKeysTests {
+    /// ⌘W in the open switcher closes the highlighted card's tab, as in Arc. What holds the switcher open is down too,
+    /// so ⌘W comes as ⌃⌘W from ⌃Tab, ⌃⌥⌘W from ⌃⌥Tab, and ⌘W when Next Recent Tab is on ⌘.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2473"))
+    func closeTabClosesTheCardWhateverHoldsTheSwitcherOpen() {
+        typealias M = KeyChord.Modifiers
+        let commandW = [KeyChord(key: "w", modifiers: M.command.rawValue)]
+        func closes(_ key: String, _ code: UInt16, _ held: M, hold: M, _ chords: [KeyChord]) -> Bool {
+            TabSwitcherKeys.closes(KeyChord.Press(characters: key, keyCode: code, modifiers: held.rawValue), hold: hold.rawValue,
+                                   chords: chords, typable: { _ in true })
+        }
+        #expect(closes("w", 13, [.control, .command], hold: .control, commandW))
+        #expect(closes("w", 13, [.control, .option, .command], hold: [.control, .option], commandW))
+        #expect(closes("w", 13, .command, hold: .command, commandW))
+        // Not W alone, not ⇧⌘W (Close Window), not another key.
+        #expect(!closes("w", 13, .control, hold: .control, commandW))
+        #expect(!closes("w", 13, [.control, .command, .shift], hold: .control, commandW))
+        #expect(!closes("q", 12, [.control, .command], hold: .control, commandW))
+        // The user's own Close Tab key, not ⌘W, once it's changed; none without one.
+        let own = [KeyChord(key: KeyChord.delete, modifiers: M([.command, .shift]).rawValue)]
+        #expect(closes("\u{7F}", 51, [.control, .command, .shift], hold: .control, own))
+        #expect(!closes("w", 13, [.control, .command], hold: .control, own))
+        #expect(!closes("w", 13, [.control, .command], hold: .control, []))
+    }
+
+    /// The cards after the closed one move up into its place; the last one's place goes to the one before it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2473"))
+    func theNextCardTakesTheClosedOnesPlace() {
+        #expect(TabSwitcherKeys.selection(afterClosing: 1, count: 5) == 1)
+        #expect(TabSwitcherKeys.selection(afterClosing: 0, count: 2) == 0)
+        #expect(TabSwitcherKeys.selection(afterClosing: 2, count: 2) == 1)
+        #expect(TabSwitcherKeys.selection(afterClosing: 0, count: 0) == nil)
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/696"))
     func graveGoesBackLikeTheAppSwitcher() {
         // ⌃` steps back, as ` does in macOS's ⌘Tab switcher and in Arc; ⌃⇧` forward again.

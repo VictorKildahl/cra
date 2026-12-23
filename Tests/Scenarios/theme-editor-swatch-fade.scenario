@@ -1,0 +1,13 @@
+# promise: #2320
+# The theme editor's swatches fade in and out beside the paging arrows as the row slides, as Arc's do (item 23): nothing
+# 6 pt outside the row, all of it 2 pt inside. Cra cut them off with a hard edge. Read from the mask the row is drawn
+# through, at -8, -2, 0, 4 and 130 pt from each end; the numbers are CraCore's SpaceColorPresetsTests.
+budget rss=800 stalls50=20
+cra://debug?windowSize=1280x800
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?themeEditor=1
+wait 2
+cra://debug?themeEditor=rowEnds:1
+expect-log theme editor row ends: left=0\.00,0\.5\d,0\.8\d,1\.00,1\.00 right=0\.00,0\.5\d,0\.8\d,1\.00,1\.00$

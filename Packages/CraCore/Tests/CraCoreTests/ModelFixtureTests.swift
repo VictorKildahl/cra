@@ -574,6 +574,14 @@ struct ModelFixtureTests {
         #expect(boosts.first { $0.id == BuiltInBoosts.webStore.id }?.enabled == false)
     }
 
+    /// boost-zooms.json (#2320): the zoom a Boost's Size gave each site, by profile.
+    @Test func boostZoomsLoadAsRecorded() throws {
+        let (loaded, recorded) = try Self.load("boost-zooms.json", as: BoostZooms.self)
+        #expect(loaded == recorded)
+        #expect(try Self.roundTrips(loaded))
+        #expect(!loaded.needsChange(to: 1.5, host: "example.com", profile: "Default"))
+    }
+
     /// shared-extensions.json (discussion #595): the shared extensions, the profiles each was taken out of, and the
     /// uninstalls a profile still owes.
     @Test(.bug("https://github.com/crabrowser/cra/issues/595"))

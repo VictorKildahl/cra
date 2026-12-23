@@ -40,7 +40,9 @@
 #                               "ws closed", or a request the fixture server answered ("GET /page.html?n=1 HTTP/1.1")
 #   expect-file <file> <regex>  a line in a file written to the scenario's data folder
 #   until-log <cra://…>… <regex>  sends those commands (no spaces in them) every half second until a line logged since
-#                               matches, as for expect-log, for 30 s: a readout of work that takes longer on a slow Mac
+#                               matches, as for expect-log, for 30 s, and says how long that took. The way to read a state
+#                               back: a fixed wait before a readout is too short on a busy Mac and too long on any other
+#                               (Discussion #1641). Only for a command that reads: one that clicks would click again
 #   reject-log <regex>          no such line logged so far
 #   expect-exit <regex>         Cra quits by itself within 20 s, having logged such a line (the last line: nothing can
 #                               follow it), as it does once the last app it stayed for closes (#2334)
@@ -100,6 +102,8 @@
 #                               about what the pointer outside it does (#531)
 #   click screen-top move       the pointer only moves to the middle of the top edge of the key window's screen, where
 #                               macOS slides a full-screen window's title bar down (#1651)
+#   click dev-extensions <row>  click a row of the developer bar's Extensions menu: add, manage, an extension's id, or
+#                               pin:<id> (#2375)
 #   click toolbar-button <key>  click the focused toolbar button, or append move to hover it (#1295)
 #   click content-empty         a real click the same way on the middle of the content area beside the sidebar, which
 #                               shows nothing when the space has no tab open (#2278)
@@ -141,6 +145,10 @@
 #                               that is starting (crash-app-replaced-at-launch), and puts the file back 3 s later; fails
 #                               unless that Cra ends without a signal and a new one from the same bundle reads commands.
 #                               The scenario runs its own copy of the app, as replace-app does
+#   debug-tool <label> [hold|worker]  a developer's tool connects to Chromium's remote debugging server, as Playwright does, and
+#                               logs "debug tool <label>: connected Chrome/…", "refused 403" or "no server"; with hold it
+#                               stays until Cra ends the connection (scripts/scenario-debug-tool.py) (#2427); with worker
+#                               it attaches to the page's shared worker, and again once that worker has ended
 #   replace-app [chrome]        Cra.app replaced while Cra runs, as `brew upgrade --greedy` does: a scenario with this
 #                               line runs its own copy of the app (an APFS clone in its output folder), which goes,
 #                               and a copy of it one version on takes its place; with `chrome`, that copy's engine
@@ -151,6 +159,9 @@
 #                               (no bundle identifier). The scenario runs its own copy of the app, as replace-app does
 #   ends-a-page                the scenario ends a page's process itself (Task Manager's End task, #855): a renderer
 #                               the recorder saw "killed" then counts as no crash
+#   launch-fails                a page's process can't start on purpose (no descriptor left for it): one the recorder saw
+#                               "launch failed" then counts as no crash
+#   expect-faults <regex>       Cra's own "fault:" lines matching this are caused on purpose and don't fail the scenario
 #   requires screen            takes over the screen (CRA_SCENARIO_SCREEN=1); cra://debug?activate=1 there also brings the
 #                               copy forward from outside (scripts/front-app/front.m), which Cra can't do over the app in use
 #   requires real-mac <why>    can't pass on GitHub's virtual Mac (its GPU, display or timing): skipped where
@@ -158,6 +169,7 @@
 #   requires layer-backdrop <why>  reads what only the CABackdropLayer path draws: skipped with CRA_FLAGS=backdrop=material
 #   requires macos <major> <why>  checks what only that macOS and later do: skipped on an older one (#1318)
 #   requires alone <why>       runs by itself after the others in `all`, never beside them (runs_in_lane)
+#   site-icon <file>           the server's /favicon.ico is that picture of Tests/Fixtures/Pages (else it has none)
 #   port <n>                   serve ${PAGE} on a fixed port (snapshots show the address)
 # The fixture server answers an address with ?delay=<s> (or &delay=<s>) that many seconds late, and /auth with an
 # HTTP sign-in (401 Basic) until the browser sends a user name and password, and /redirect?to=<path> with a 302 there,
@@ -453,7 +465,8 @@ budget_problem() {
 FIXED_PORT=$(sed -n 's/^port \([0-9]*\).*/\1/p' "$FILE" | head -1)
 # Not `python3 -m http.server`: it looks up 127.0.0.1's name before it says its port, and on a CI
 # runner that lookup outlasted the wait for every scenario after the first (nightly, 3–6 Nov).
-python3 -I -u - "$FIXTURES/Pages" "${FIXED_PORT:-0}" "$OUT/posts" >"$OUT/server.log" 2>&1 <<'PYTHON' &
+SITE_ICON=$(sed -n 's/^site-icon \([^ ]*\).*/\1/p' "$FILE" | head -1)
+python3 -I -u - "$FIXTURES/Pages" "${FIXED_PORT:-0}" "$OUT/posts" "$SITE_ICON" >"$OUT/server.log" 2>&1 <<'PYTHON' &
 import functools, http.server, os, socketserver, sys
 class Server(http.server.ThreadingHTTPServer):
     def server_bind(self):
@@ -470,6 +483,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         import base64, html, re, time, urllib.parse
         self.no_store = "nostore=1" in self.path
+        if self.path == "/favicon.ico" and sys.argv[4]:
+            self.path = "/" + sys.argv[4]
         # /auth: a page behind a user name and password (HTTP Basic), as a router or an intranet asks for one:
         # 401 until the browser sends credentials, then a page titled with the user it signed in as.
         if self.path.startswith("/auth"):
@@ -689,13 +704,15 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The fault lines a scenario causes on purpose (expect-faults); without one, a pattern no line matches.
+EXPECTED_FAULTS=$(sed -n 's/^expect-faults //p' "$FILE" | head -1); EXPECTED_FAULTS="${EXPECTED_FAULTS:-^$}"
 # Faults since the last count; a relaunch that rotated cra.log starts the count over.
 count_faults() {
   [ -f "$LOG" ] || return
   local lines; lines=$(wc -l < "$LOG" | tr -d ' ')
   [ "$lines" -lt "$LOG_OFFSET" ] && LOG_OFFSET=0
-  FAULTS=$((FAULTS + $(tail -n +$((LOG_OFFSET + 1)) "$LOG" | grep -c ' fault: ')))
-  tail -n +$((LOG_OFFSET + 1)) "$LOG" | grep ' fault: ' >> "$OUT/faults.txt"
+  local found; found=$(tail -n +$((LOG_OFFSET + 1)) "$LOG" | grep ' fault: ' | grep -Ev "$EXPECTED_FAULTS")
+  [ -n "$found" ] && { FAULTS=$((FAULTS + $(wc -l <<<"$found"))); echo "$found" >> "$OUT/faults.txt"; }
   LOG_OFFSET=$lines
 }
 send() { printf '%s\n' "$1" >> "$CMD"; }
@@ -759,6 +776,8 @@ BASELINE=""
 
 # shellcheck source=scenario-line.sh
 source "$ROOT/scripts/scenario-line.sh"
+# shellcheck source=until-log.sh
+source "$ROOT/scripts/until-log.sh"
 # shellcheck source=scenario-stalls.sh
 source "$ROOT/scripts/scenario-stalls.sh"
 echo "$NAME (pid $PID, logs in ${OUT#"$ROOT"/})"
@@ -820,25 +839,20 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       PIDS+=("$PID"); echo "  relaunched: pid $PID"
       ready "$PID" || problem "the relaunched Cra did not read commands in 30 s"
       sleep 2 ;;
+    debug-tool)
+      python3 -I -u "$ROOT/scripts/scenario-debug-tool.py" "$DATA" "$2" "${3:-}" >>"$OUT/tool.log" 2>&1 &
+      disown $! ;;
     expect-log)
       shift; re="$*"; found=""
       # chromium.log has the engine's own LOG lines (bridge hooks and patches; the app's go to stdout.log).
-      for _ in $(seq 1 150); do grep -Eq "$re" "$DATA"/cra*.log "$DATA/chromium.log" "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" 2>/dev/null && { found=1; break; }; sleep 0.2; done
+      for _ in $(seq 1 150); do grep -Eq "$re" "$DATA"/cra*.log "$DATA/chromium.log" "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" "$OUT/tool.log" 2>/dev/null && { found=1; break; }; sleep 0.2; done
       [ -n "$found" ] || problem "no log line matching: $re" ;;
     until-log)
       shift; cmds=()
       while [[ "${1:-}" == cra://* ]]; do cmds+=("$1"); shift; done
-      re="$*"; found=""
-      # Only what is logged from here on: an earlier readout with the same label must not answer for this one.
-      files=("$DATA"/cra*.log "$DATA/chromium.log" "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log"); sizes=()
-      for f in "${files[@]}"; do sizes+=("$(stat -f %z "$f" 2>/dev/null || echo 0)"); done
-      for _ in $(seq 1 60); do
-        for c in "${cmds[@]}"; do send "$c"; done; sleep 0.5
-        for k in "${!files[@]}"; do
-          tail -c +$((sizes[k] + 1)) "${files[k]}" 2>/dev/null | grep -Eq "$re" && { found=1; break 2; }
-        done
-      done
-      [ -n "$found" ] || problem "no log line matching: $re (after ${cmds[*]} every half second for 30 s)" ;;
+      re="$*"
+      until_log "$re" 30 "$(printf '%s\n' "$DATA"/cra*.log "$DATA/chromium.log" "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" "$OUT/tool.log")" "${cmds[@]}" \
+        || problem "no log line matching: $re (after ${cmds[*]} every half second for 30 s)" ;;
     expect-exit)
       shift; re="$*"
       [ -n "$re" ] || { problem "expect-exit: give the line Cra logs as it decides to quit"; break; }
@@ -852,7 +866,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       [ -z "$(find "$DATA" -name '*.dmp' -print -quit 2>/dev/null)" ] || grep -q "Teardown watchdog expired" "$OUT/stdout.log" || problem "Cra crashed instead of quitting (a minidump in its data folder)" ;;
     reject-log)
       shift; re="$*"
-      ! grep -Eq "$re" "$DATA"/cra*.log "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" 2>/dev/null || problem "a log line matching: $re" ;;
+      ! grep -Eq "$re" "$DATA"/cra*.log "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" "$OUT/tool.log" 2>/dev/null || problem "a log line matching: $re" ;;
     expect-file)
       file="$2"; shift 2; re="$*"; found=""
       for _ in $(seq 1 150); do
@@ -974,6 +988,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         member-card) ask="memberCardPoint=${3:-}"; mark="member card point:" ;;
         bar-delete) ask="commandBarDelete=${3:-}"; mark="command bar delete point:" ;;
         toolbar-button) ask="toolbarButton=${3:-}"; mark="toolbar button point:" ;;
+        dev-extensions) ask="devExtensionsPoint=${3:-}"; mark="dev extensions point:" ;;
         *) problem "click: unknown target ${2:-}"; continue ;;
       esac
       count=1; [ "${3:-}" = "double" ] && count=2
@@ -1156,7 +1171,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       fi
       rm -rf "$APP" && mv "$next" "$APP"
       echo "  Cra.app replaced by $version${2:+ on another Chrome}" ;;
-    fresh|requires|port|seed|env|arg|extension|profile|home|home-file|data-symlink|crash-report|hold-fds|ends-a-page|info-plist-unreadable) ;;
+    fresh|requires|port|site-icon|seed|env|arg|extension|profile|home|home-file|data-symlink|crash-report|hold-fds|ends-a-page|launch-fails|expect-faults|info-plist-unreadable) ;;
     *) problem "unknown scenario line: $line" ;;
   esac
 done < "$FILE"
@@ -1197,6 +1212,8 @@ if alive; then check_recorded_stalls "$OUT/perf.json"; fi
 if [ -s "$OUT/perf.json" ]; then
   other_chrome=$(grep -c '^replace-app chrome' "$FILE")
   ends_a_page=$(grep -c '^ends-a-page' "$FILE")
+  # A new page that couldn't start because the scenario left Cra no descriptor (launch-fails) didn't crash either.
+  grep -q '^launch-fails' "$FILE" && other_chrome=1
   if ! verdict=$(python3 -I - "$OUT/perf.json" "$PERFCPU" "$other_chrome" "$ends_a_page" <<'PY'
 import json, sys
 r = json.load(open(sys.argv[1]))

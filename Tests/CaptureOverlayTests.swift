@@ -25,8 +25,10 @@ enum CaptureOverlayTests {
         checkOptionPicksDeeper()
         checkFieldKeepsEditingKeys()
         checkCopySaveAndMessageKeepTheCapture()
+        checkSaveToLibrary()
         checkArcsColours()
         checkEditRow()
+        checkEditOpensFromTheCapture()
         checkEditAgain()
         checkPixelsAreReadyToDraw()
         print("Capture overlay: \(checks) checks, \(failures) failed")
@@ -206,6 +208,26 @@ enum CaptureOverlayTests {
         expect(second.discarded, "ending the capture discards the closed editor")
     }
 
+    /// Edit's card comes out of the capture (#2154): the editor is told where the capture shows, each time it opens.
+    // promise: #2154
+    @MainActor
+    private static func checkEditOpensFromTheCapture() {
+        let fixture = Fixture()
+        let make = CaptureEditors.make
+        CaptureEditors.make = { StandInEditor(frame: $0, image: $1) }
+        defer { fixture.close(); CaptureEditors.make = make }
+        pressCapture(fixture)
+        fixture.answerScreenshots()
+        guard let overlay = fixture.main.captureOverlay else { fatalError("no capture overlay") }
+        overlay.lift(CGRect(x: 20, y: 20, width: 160, height: 120))
+        _ = overlay.debugMenu(typed: "", run: "Edit")
+        spin { overlay.editor != nil }
+        let from = (overlay.editor as? StandInEditor)?.openedFrom
+        expect(from?.size == CGSize(width: 160, height: 120) && from?.origin != CGPoint(x: 20, y: 20),
+               "the editor opens from where the capture shows, which a lifted picture has left: \(String(describing: from))")
+        overlay.close()
+    }
+
     /// Arc's Edit row (#851): the capture opens in the image editor over the page, Escape and ⌘ keys stay in it
     /// rather than ending the capture, and once it closes the menu's rows take the edited capture. The editor here
     /// is a stand-in that paints the capture blue; the real one's drawing is checked in the easel canvas harness.
@@ -295,6 +317,54 @@ enum CaptureOverlayTests {
         expect(view.performKeyEquivalent(with: key("c", code: 8, modifiers: .command, in: panel)), "Command-C still copies the capture")
         expect(fixture.main.captureActions == [.copy] && fixture.main.captureOverlay?.isOpen == true && panel.isVisible,
                "Command-C copies the capture and keeps it up, as the menu's Copy does (#2154)")
+    }
+
+    // promise: #2154
+    /// Arc's Save to Library: the capture's PNG is in Library ▸ Media's captures folder, the row says so and the menu stays
+    /// up; clicked again it's taken out. What is drawn on it after goes into the file there, and two captures of the same
+    /// second are two files.
+    @MainActor
+    private static func checkSaveToLibrary() {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        try? FileManager.default.removeItem(at: LibraryCaptures.folder)
+        func files() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: LibraryCaptures.folder.path)) ?? []).sorted() }
+        pressCapture(fixture)
+        fixture.answerScreenshots()
+        let panel = fixture.peekPanel()
+        drag(from: NSPoint(x: 30, y: 30), to: NSPoint(x: 190, y: 150), in: panel)
+        guard let overlay = fixture.main.captureOverlay else { return expect(false, "a capture overlay") }
+        expect(overlay.debugMenu(typed: "", run: nil).contains("rows=Save to Library|Copy|"), "Save to Library is the first row")
+        _ = overlay.debugMenu(typed: "", run: "Save to Library")
+        spin { overlay.libraryFile != nil }
+        guard let file = overlay.libraryFile, let png = try? Data(contentsOf: file) else { return expect(false, "the capture is in the Library") }
+        expect(files() == [file.lastPathComponent] && file.pathExtension == "png" && NSBitmapImageRep(data: png) != nil, "one picture: \(files())")
+        expect(overlay.isOpen && panel.isVisible && fixture.main.libraryChanges == 1, "the capture and its menu stay up, and Media hears of it")
+        expect(overlay.debugMenu(typed: "", run: nil).contains("rows=Saved to Library|Copy|"), "the row says it's there")
+        overlay.onEdited?(Data("drawn on".utf8))
+        expect((try? Data(contentsOf: file)) == Data("drawn on".utf8), "the drawing goes into the file there")
+        _ = overlay.debugMenu(typed: "", run: "Saved to Library")
+        spin { overlay.libraryFile == nil }
+        expect(files().isEmpty && overlay.isOpen && fixture.main.libraryChanges == 2, "clicked again it's out of the Library: \(files())")
+        expect(overlay.debugMenu(typed: "", run: nil).contains("rows=Save to Library|Copy|"), "and the row says that")
+        let now = Date()
+        let two = [LibraryCaptures.save(png, at: now), LibraryCaptures.save(png, at: now)].compactMap { $0 }
+        expect(two.count == 2 && files().count == 2, "two captures in one second are two files: \(files())")
+    }
+
+    @MainActor
+    private static func drag(from start: NSPoint, to end: NSPoint, in panel: NSWindow) {
+        let view = panel.contentView!
+        for (type, point) in [(NSEvent.EventType.leftMouseDown, start), (.leftMouseDragged, end), (.leftMouseUp, end)] {
+            let event = NSEvent.mouseEvent(with: type, location: view.convert(point, to: nil), modifierFlags: [],
+                                          timestamp: 1, windowNumber: panel.windowNumber, context: nil,
+                                          eventNumber: 0, clickCount: 1, pressure: 0)!
+            switch type {
+            case .leftMouseDown: view.mouseDown(with: event)
+            case .leftMouseDragged: view.mouseDragged(with: event)
+            default: view.mouseUp(with: event)
+            }
+        }
     }
 
     // promise: #2154
@@ -791,6 +861,9 @@ private final class StandInEditor: NSView, CaptureEditing {
     required init?(coder: NSCoder) { fatalError() }
 
     func focus() {}
+    private(set) var openedFrom: NSRect?
+    func open(from capture: NSRect) { openedFrom = capture }
+    func debug(_ command: String) -> String { "" }
     private(set) var discarded = false
     func discard() { discarded = true; removeFromSuperview() }
 

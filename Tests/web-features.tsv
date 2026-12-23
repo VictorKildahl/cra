@@ -138,7 +138,7 @@ feature	location permission	scenarios page-permission-prompts	navigator.geolocat
 feature	camera and microphone permission	scenarios permission-doubled-request,permission-element-system-denied	getUserMedia, <permission> element
 feature	MIDI permission	scenarios permission-card	navigator.requestMIDIAccess
 feature	window management permission	scenarios page-permission-prompts	window.getScreenDetails
-feature	permission waits for its tab	scenarios permission-waits-for-its-tab,peek-permission-card	a background tab's request
+feature	permission waits for its tab	scenarios permission-waits-for-its-tab,peek-permission-card,tab-permission-space-switch	a background tab's request
 feature	HTTP sign-in	scenarios page-dialog-sign-in,page-dialog-sign-in-tab-closed	a page behind HTTP Basic, Digest or NTLM
 feature	password save	scenarios page-save-password	"Save password?" after a sign-in form
 feature	select menu	scenarios page-pickers	<select>

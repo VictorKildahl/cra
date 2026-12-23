@@ -2448,6 +2448,12 @@ final class FloatingSidebarInWindowHost: NSView {
         let hit = super.hitTest(point)
         return hit === self || hit === subviews.first ? nil : hit
     }
+
+    /// A scroll the sidebar didn't use stops here, as it stopped at the panel. The lists send a sideways gesture on up
+    /// (SidebarListScrollView) for the space swipe, which the window's monitor reads before any view does, and AppKit hands
+    /// what reaches the window's content to the view under it: the page, whose history swipe went back or forward with
+    /// the space switch, and whose content scrolled under the sidebar (#2277).
+    override func scrollWheel(with event: NSEvent) {}
 }
 
 extension NSView {

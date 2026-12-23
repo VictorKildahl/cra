@@ -398,7 +398,7 @@ extension LittleWindowController {
     /// The window closes with the bar still open, which skips windowShouldClose when its page closed itself: by
     /// window.close(), or asked by a closing Peek (askPageBeforeClosing). A Peek's bar is drawn in the browser window, and
     /// stayed there over every tab (#2372). It goes now, not after hideCommandPanel's wait, so the keys are back in the
-    /// card before the card gives them up.
+    /// card before the card gives them up. The browser window opening its own bar over a Peek takes it away too (#2435).
     func commandBarGoesWithWindow() {
         guard commandBar.isOpen else { return }
         commandBarLostKeysTo = .otherWindow
@@ -423,7 +423,14 @@ extension LittleWindowController {
     /// Cra is in front again: the bar that waited takes the keys back. A click that brought Cra back
     /// closes it, as any click outside the bar does (MainWindowController.commandBarCraCameBack).
     func commandBarCraCameBack() {
-        guard commandBar.isOpen, !isCard, window?.isVisible == true, let panel = commandPanel else { return }
+        commandBarWaitsOnItsDesktop = false
+        guard commandBar.isOpen, !isCard, let window, window.isVisible, let panel = commandPanel else { return }
+        let shows = window.isOnActiveSpace && !debugOnOtherDesktop
+        if CommandBarClosing.keysOnCraBack(barInPage: false, barsWindowShowsOrHasKeys: shows || window.isKeyWindow,
+                                           otherWindowShows: NSApp.windowOnShowingDesktop(besides: window) != nil) == .waits {
+            commandBarWaitsOnItsDesktop = true
+            return
+        }
         panel.level = .floating
         if let e = NSApp.currentEvent, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(e.type), e.window !== panel {
             commandBarLostTheKeys()

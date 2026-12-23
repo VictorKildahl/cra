@@ -14,8 +14,8 @@ trap 'rm -rf "$T"' EXIT
 PB=/usr/libexec/PlistBuddy
 
 mkdir -p "$T/scripts" "$T/resources" "$T/bin"
-cp scripts/dev.sh scripts/helper-entitlements.sh "$T/scripts/"
-for f in Info.plist DockTile-Info.plist Cra.entitlements CraHelperJIT.entitlements CraHelperPlugin.entitlements; do
+cp scripts/dev.sh scripts/helper-entitlements.sh scripts/pinch-helper.sh "$T/scripts/"
+for f in Info.plist DockTile-Info.plist PinchHelper-Info.plist Cra.entitlements CraHelperJIT.entitlements CraHelperPlugin.entitlements; do
   cp "resources/$f" "$T/resources/$f"
 done
 mkdir -p "$T/resources/l10n/ru.lproj" && echo '"Close Tab" = "Закрыть вкладку";' > "$T/resources/l10n/ru.lproj/Localizable.strings"
@@ -41,7 +41,7 @@ versioned() {  # versioned <framework dir> <version> <name>
   ln -s Versions/Current/Resources "$fw/Resources"
 }
 
-marked "$T/bin/Cra" built-cra-main; exe "$T/bin/CraPluginHost"; dylib "$T/bin/libCraDockTile.dylib"
+marked "$T/bin/Cra" built-cra-main; exe "$T/bin/CraPluginHost"; exe "$T/bin/CraPinchHelper"; dylib "$T/bin/libCraDockTile.dylib"
 
 SP="$T/vendor/sparkle/Sparkle.framework"
 versioned "$SP" B Sparkle
@@ -75,6 +75,7 @@ $PB -c 'Print :CFBundleURLTypes' "$APP/Contents/Info.plist" >/dev/null 2>&1 && f
 $PB -c 'Print :SUFeedURL' "$APP/Contents/Info.plist" >/dev/null 2>&1 && fail "CraDev has an update feed"
 carries "$APP/Contents/MacOS/CraDev" built-cra-main || fail "MacOS/CraDev isn't the built Cra"
 [ -f "$APP/Contents/MacOS/CraPluginHost" ] || fail "no CraPluginHost"
+[ -x "$APP/Contents/Helpers/CraPinchHelper.app/Contents/MacOS/CraPinchHelper" ] || fail "no CraPinchHelper"
 [ -f "$APP/Contents/PlugIns/CraDockTile.docktileplugin/Contents/MacOS/CraDockTile" ] || fail "no Dock tile plug-in"
 [ -f "$APP/Contents/Frameworks/Cra Framework.framework/Cra Framework" ] || fail "no engine framework"
 ls "$APP/Contents/Frameworks" | grep -q 'Helper' && fail "the engine build made helper apps of its own: $(ls "$APP/Contents/Frameworks")"

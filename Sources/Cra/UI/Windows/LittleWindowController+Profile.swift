@@ -286,6 +286,14 @@ extension LittleWindowController {
         case "zoomIn": if let label = browser?.zoomStep(in: true) { showToast(label) }
         case "zoomOut": if let label = browser?.zoomStep(in: false) { showToast(label) }
         case "resetZoom": if let label = browser?.resetZoomShowing() { showToast(label) }
+        // ⌘Y: an empty Little Window grows into History, as in Arc (#2320). A Peek's is the browser window's.
+        case HistoryPage.action:
+            guard !isPeek else { return false }
+            switch HistoryPage.inLittleWindow(showing: currentURL) {
+            case .opens: navigate(HistoryPage.url)
+            case .stays: break
+            case .browserWindow: return false
+            }
         case "copyURL": copyURL()
         case "copyURLMarkdown":
             copy("[\(browser?.currentTitle ?? state.title)](\(currentURL))")
@@ -436,7 +444,12 @@ extension LittleWindowController {
         if isPeek, !closingPeek {
             if hasPage, !promoted, !closedForDownload, let parent = peekParent {
                 closedPeekBefore = parent.closedPeek
-                parent.closedPeek = (currentURL, peekSourceTab, store.clock.now)
+                let now = store.clock.now
+                parent.closedPeek = .init(url: currentURL, tabID: peekSourceTab, closedAt: now)
+                // Its back and forward list, for ⇧⌘T (#2320). An Incognito page's is never kept.
+                if let browser, browser.isCreated, !isIncognito {
+                    PageEngines.readHistory(of: browser, at: { now }) { [weak parent] in parent?.closedPeek?.take($0, ofCloseAt: now) }
+                }
             }
             // Out of sight (its window closing, ⌘Q to the menu bar): nothing to animate.
             if isParked {

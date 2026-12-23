@@ -1,6 +1,6 @@
 # A folder's Change Icon… searches every SF Symbol, as a space's Icon tab does (Cra's own; asked for on PR #1185 so a
 # folder can wear its space's icon). Arc's folder picker has only its 24 glyphs: they open the grid, then the space
-# picker's 117 SF Symbols (its 120 less the three a space draws as Arc's artwork). An SF Symbol is saved under
+# picker's 116 SF Symbols (its 120 less the four a space draws as Arc's artwork). An SF Symbol is saved under
 # `folderSystemSymbol`, beside Arc's `folderSymbol`, and the folder's front draws it.
 # cra://debug?symbolPicker= logs the grid's scope, search text, count and first cell; folderIcon= the folder's pick.
 budget rss=800 stalls50=20
@@ -16,11 +16,11 @@ expect-log folder icon start: none not drawn$
 cra://debug?folderMenu=1&label=reading&run=Change%20Icon%E2%80%A6
 wait 1
 cra://debug?symbolPicker=opens
-expect-log symbol picker opens: scope=suggested search= count=141 first=folder:star space=none$
+expect-log symbol picker opens: scope=suggested search= count=140 first=folder:star space=none$
 cra://debug?key=%0D,36,0&target=iconPicker
 wait 0.5
 cra://debug?symbolPicker=empty-return
-expect-log symbol picker empty-return: scope=suggested search= count=141 first=folder:star space=none$
+expect-log symbol picker empty-return: scope=suggested search= count=140 first=folder:star space=none$
 
 # "home" is a keyword of house: typing searches every SF Symbol, and Return picks the first match and closes it.
 cra://debug?key=h,4,0&target=iconPicker
@@ -69,7 +69,7 @@ expect-log folder icon arc: folder:code drawn$
 cra://debug?folderMenu=2&label=code&run=Change%20Icon%E2%80%A6
 wait 1
 cra://debug?symbolPicker=arc
-expect-log symbol picker arc: scope=suggested search= count=141 first=folder:star space=none$
+expect-log symbol picker arc: scope=suggested search= count=140 first=folder:star space=none$
 cra://debug?key=%1B,53,0
 wait 1
 cra://debug?iconPicker=arc-closed

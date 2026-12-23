@@ -146,7 +146,7 @@ final class TabHoverCardController {
     private func show(_ row: TabRowView) {
         next = nil
         close(animated: false)
-        guard let list = row.list, let window = row.window, window.isVisible, let m = row.model,
+        guard let list = row.list, let window = row.window, window.isVisible, window.takesHoverPanels, let m = row.model,
               let tab = list.tabHoverCardTab(row) else { return dismiss() }
         let side = window.sidebarSide
         let id = m.id, slots = TabHoverCard.buttons(for: tab), page = list.store.item(id)?.tab

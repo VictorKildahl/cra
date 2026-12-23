@@ -20,8 +20,8 @@ final class SpaceColumnView: NSView {
     }
 
     @discardableResult
-    func setPagerVisible(_ visible: Bool) -> Bool {
-        list.setPagerVisible(visible)
+    func setPagerVisible(_ visible: Bool, catchUpNow: Bool = true) -> Bool {
+        list.setPagerVisible(visible, catchUpNow: catchUpNow)
     }
 
     /// True once this column is laid out at a non-zero size and its list is synced and current.
@@ -32,7 +32,8 @@ final class SpaceColumnView: NSView {
     /// How far SpacePagerView holds the favorites left of their place (see holdFavorites).
     private var favoritesShift: CGFloat = 0
 
-    init(spaceID: UUID, store: SidebarStore, ui: SidebarUIState, actions: SidebarActions, favicons: FaviconCache) {
+    init(spaceID: UUID, store: SidebarStore, ui: SidebarUIState, actions: SidebarActions, favicons: FaviconCache,
+         frame: NSRect = .zero, pagerVisible: Bool = true) {
         self.spaceID = spaceID
         self.store = store
         self.ui = ui
@@ -40,8 +41,10 @@ final class SpaceColumnView: NSView {
         self.favicons = favicons
         favorites = FavoritesGridView(spaceID: spaceID, store: store, ui: ui, actions: actions, favicons: favicons)
         header = SpaceHeaderView(spaceID: spaceID, store: store, ui: ui, actions: actions)
-        list = SpaceListView(spaceID: spaceID, store: store, ui: ui, actions: actions, favicons: favicons)
-        super.init(frame: .zero)
+        // Defer first list sync until layout gives the column non-zero bounds so rows materialize once.
+        list = SpaceListView(spaceID: spaceID, store: store, ui: ui, actions: actions, favicons: favicons,
+                             pagerVisible: pagerVisible, deferInitialSync: true)
+        super.init(frame: frame)
         wantsLayer = true
         favorites.onHeightChange = { [weak self] animated in self?.relayout(animated: animated) }
         header.onHiddenChange = { [weak self] in self?.relayout(animated: true) }
@@ -68,8 +71,16 @@ final class SpaceColumnView: NSView {
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     private var press = WindowDragGesture(source: "sidebar column")
-    override func mouseDown(with event: NSEvent) { press.begin(event) }
-    override func mouseDragged(with event: NSEvent) { press.drag(event) }
+    private var allowsWindowDrag: Bool {
+        SidebarWindowDrag.movesWindow(in: .emptySpace,
+                                      disableEmptySpaceDrag: store.settings.disableSidebarEmptyWindowDrag)
+    }
+    override func mouseDown(with event: NSEvent) {
+        if allowsWindowDrag { press.begin(event) } else { _ = press.finish() }
+    }
+    override func mouseDragged(with event: NSEvent) {
+        if allowsWindowDrag { press.drag(event) } else { _ = press.finish() }
+    }
     override func mouseUp(with event: NSEvent) { _ = press.finish() }
 
     private func relayout(animated: Bool) {
@@ -712,7 +723,7 @@ enum SpaceMenu {
             SidebarMenus.addLiveFolderPlugins(to: MenuItems.submenu(m, L10n.tr("Live Folders")), space: id, store: store, window: anchor.sheetWindow)
         case .export:
             let into = TabGroupEdits.containerName(cards: store.settings.folderCards)
-            let title = SpaceMenuTitle.named(space.title, prefix: L10n.tr("Export “"), suffix: L10n.tr("” into \(into)"))
+            let title = SpaceMenuTitle.named(space.title, in: L10n.tr("Export “\(L10nSlots.at(0))” into \(into)"))
             let export = MenuItems.submenu(m, title)
             for s in store.orderedSpaces {
                 MenuItems.add(export, space: s, enabled: s.id != id) {
@@ -1632,7 +1643,9 @@ final class FavoritesGridView: NSView {
         if order.contains(d.id) {
             store.moveItem(d.id, to: container, index: index)
         } else {
-            store.addToFavorites(d.id, in: spaceID, at: index)
+            ProfileMoveDialog.ask([d.id], toSpace: spaceID, in: store, over: window) { [store, spaceID] in
+                store.addToFavorites(d.id, in: spaceID, at: index)
+            }
         }
         if store.settings.hapticFeedbackOnReorder {
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .drawCompleted)

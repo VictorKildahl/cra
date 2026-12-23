@@ -28,3 +28,22 @@ public enum ExtensionPageRetry {
         return min(0.25 * pow(2, Double(attempt)), 4)
     }
 }
+
+/// A new profile's first page waits in the engine until the ad filter has its rules, so nothing is requested
+/// unfiltered (bridge.mm, profileIsStartingFilters). The engine gives up after 20 s with ERR_BLOCKED_BY_CLIENT, which
+/// a slow Mac reaches at launch: the tab showed an error for a page that was never asked for. Cra asks again, and the
+/// engine holds the page as before, so it still can't load ahead of the filter.
+public enum HeldPageRetry {
+    /// With the first try, 80 s of waiting.
+    public static let attempts = 3
+    public static let wait: TimeInterval = 0.25
+
+    /// How long to wait before asking for `url` again after it failed with `errorCode`, or nil to show the error.
+    /// `navigatingURL` is the last address the page's main frame set off for: a site that a filter blocks did set off,
+    /// and its error is the answer.
+    public static func delay(url: String, errorCode: Int, navigatingURL: String?, attempt: Int) -> TimeInterval? {
+        guard errorCode == ExtensionPageRetry.blockedByClient, attempt >= 0, attempt < attempts, navigatingURL != url,
+              let scheme = URLComponents(string: url)?.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
+        return wait
+    }
+}

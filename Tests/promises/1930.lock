@@ -1,5 +1,8 @@
+#1930  Packages/CraCore/Tests/CraCoreTests/CommandBarClosingTests.swift::aBarOnAnotherDesktopWaitsWhileACraWindowShowsHere  e271d686e819
 #1930  Packages/CraCore/Tests/CraCoreTests/LinkWindowTests.swift::aWindowOnTheShowingDesktopTakesTheLink  898ec524e9ca
 #1930  Packages/CraCore/Tests/CraCoreTests/LinkWindowTests.swift::noShowingWindowKeepsTheOneInUse  f1a5ffec92c9
 #1930  Packages/CraCore/Tests/CraCoreTests/LinkWindowTests.swift::theFrontmostShowingWindowWins  8a590fa8300a
 #1930  Packages/CraCore/Tests/CraCoreTests/LinkWindowTests.swift::theWindowInUseKeepsItWhenItIsShowing  3b51751a49ff
+#1930  Tests/Scenarios/command-bar-waits-on-its-desktop.scenario  c99cbb9bb005
 #1930  Tests/Scenarios/external-link-stays-on-desktop.scenario  9cec91bf8c73
+#1930  Tests/Scenarios/hover-panels-stay-off-other-desktop.scenario  6cc91d937b57

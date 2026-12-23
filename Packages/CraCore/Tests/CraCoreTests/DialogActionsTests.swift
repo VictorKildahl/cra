@@ -36,6 +36,16 @@ struct DialogActionsTests {
         #expect(actions.displayOrder == [0])
     }
 
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2427")) func aQuestionThatNeedsAClickIgnoresReturnAndStillTakesEscape() {
+        let actions = DialogActions([DialogAction("Allow"), DialogAction("Don\u{2019}t Allow", role: .cancel)], needsClick: true)
+        #expect(actions.keyOutcome(keyCode: 36, modifiers: 0, hasMarkedText: false) == .swallow)
+        #expect(actions.keyOutcome(keyCode: 76, modifiers: 0, hasMarkedText: false) == .swallow)
+        #expect(actions.keyOutcome(keyCode: 53, modifiers: 0, hasMarkedText: false) == .press(1))
+        #expect(actions.key(at: 0).isEmpty)
+        #expect(actions.isEnabled(at: 0, input: nil, requiresInput: false))
+        #expect(actions.trailingOrder == [1, 0])
+    }
+
     @Test func cancellationIsExplicitRatherThanGuessedFromTheTitle() {
         let actions = DialogActions([DialogAction("Allow"), DialogAction("Block", role: .cancel)])
         #expect(actions.cancelIndex == 1)

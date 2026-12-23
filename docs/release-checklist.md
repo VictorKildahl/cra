@@ -45,6 +45,9 @@ built release app with a test profile. Note anything that fails in the release's
   `window-frame-adjust` scenario only checks that answer is in place; a test copy never crosses a display. After the drag, open a
   `<select>` on a page: its menu opens on the control, not a display's width away (21 Nov 2026). The
   `window-frame-after-move` scenario sends the window the server's report of such a move, not a real drag.
+- **Reload arrow on a 1x display:** run `CRA_TEST_SCREEN=<the 1x display's name> scripts/scenario.sh
+  sidebar-reload-drift` (it turns on Liquid Glass sidebar controls itself): the arrow stays centred in its button after a load and a reload (#1805). On a 2x
+  display the scenario passes without the fix too, and the nightly runs are at 2x.
 
 - **Library ▸ Spaces theme editor:** open and close the editor with a card’s brush on both sides
   of the screen. Check that the panel grows and shrinks from the edge facing the brush.
@@ -52,6 +55,8 @@ built release app with a test profile. Note anything that fails in the release's
 - **#155:** a space on Auto, with one colour or two, changes look when macOS switches between
   light and dark. A space on Light or Dark doesn't.
 - **#37:** over scrolling text, the sidebar stays blurred in every frame, with no hover.
+- **#2459:** with a translucent theme and Reduce transparency off, hovering a tab's × lights up only its square, no
+  taller patch. By eye: it never shows in a screenshot or recording.
 - **#83, #132:** activating the window shows a flat fill for a moment, never a sharp unblurred
   frame. In full screen a solid space sits on the wallpaper tint, not near-black.
 - **#156:** with Reduce transparency on, the sidebar is one flat colour across activations and
@@ -342,6 +347,13 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### Peek, Little Window, Picture in Picture, split view, Capture
 
+- **#2400:** with Cra in full screen, a video in Picture in Picture on a desktop and another app in front, pinch and swipe
+  over the window before any click: a pinch does nothing, and the app keeps the keyboard (type while you swipe). Click the
+  window once, then pinch, slowly and fast: it resizes each time and the desktop stays. A second later Space and the arrow
+  keys still control the video. Click in the other app and type: the text goes there, and a pinch does nothing again.
+  Click the window, pinch and at once swipe to Cra's Space: you stay there. Close the video's tab while it is in Picture
+  in Picture: no `CraPinchHelper` is left in Activity Monitor. (`PictureInPicturePinchHelperTests` checks which touches
+  count and whose turn it is; only a trackpad sends the pinch.)
 - **#741:** with a video in Picture in Picture and another app in front, pinch over the window: nothing happens, as in
   Arc (macOS gives a pinch only to the app in front). Click the window once: Cra comes forward (its menu bar), no
   browser window shows even for a moment, and a pinch now resizes it, again and again. The other app's windows stay

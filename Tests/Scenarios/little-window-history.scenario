@@ -1,0 +1,40 @@
+# promise: #2320
+# ⌘Y in an empty Little Window opens History in it, as in Arc (#2320, item 09): the card grows down and to the left, its
+# top-right corner where it was, and a second ⌘Y leaves it as it is. Before, History opened in a tab of the browser window.
+# On a page of its own, ⌘Y is still the browser window's (HistoryPage.inLittleWindow, CraCore).
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://open?url=${PAGE}?n=front
+expect-log n=front HTTP
+cra://action/newLittleWindow
+until-log cra://debug?littleShown=card little shown card: windows=1 .* card=1 size=490x329 corner=20,20
+
+# The key itself, pressed while the card's field has the keyboard.
+cra://debug?key=y,16,1048576&target=little
+until-log cra://debug?littleNav=history little nav history: .* url=chrome://history/?$
+until-log cra://debug?littleShown=history little shown history: windows=1 .* card=0 size=1[0-9]{3}x[0-9]{3} corner=20,20 strip=1 lights=1
+cra://debug?browserWindows=history
+expect-log Cra browser windows history: kind=normal .*open=\S*n=front
+
+# Again: the same window at the same size, on the same page.
+cra://action/viewArchive
+wait 1
+cra://debug?littleShown=again
+expect-log little shown again: windows=1 .* card=0 size=1[0-9]{3}x[0-9]{3} corner=20,20 strip=1 lights=1
+cra://debug?littleNav=again
+expect-log little nav again: back=0 .* url=chrome://history/?$
+cra://debug?browserWindows=again
+expect-log Cra browser windows again: kind=normal .*open=\S*n=front
+
+# A Little Window with a page of its own keeps it: History opens in the browser window.
+cra://action/newLittleWindow
+until-log cra://debug?littleShown=second little shown second: windows=2 .* card=1
+cra://debug?littleCard=go:${PAGE}?n=small
+until-log cra://debug?littleNav=page little nav page: .* url=\S+n=small$
+cra://action/viewArchive
+until-log cra://debug?browserWindows=page Cra browser windows page: kind=normal .*open=chrome://history
+cra://debug?littleNav=kept
+expect-log little nav kept: .* url=\S+n=small$
+reject-log fault:

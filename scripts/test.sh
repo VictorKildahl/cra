@@ -41,14 +41,19 @@ suite "Translation checker (#240)" python3 Tests/test_l10n.py
 suite "Web features check" python3 Tests/test_web_features.py
 suite "Harness list" python3 Tests/test_harnesses.py
 suite "CI workflow" python3 Tests/test_ci_workflow.py
+suite "Draft housekeeping" python3 Tests/test_draft_housekeeping.py
+suite "Ideas housekeeping" python3 Tests/test_ideas_housekeeping.py
 suite "Test runner (scripts/suites.py)" python3 Tests/test_suites.py
 suite "Perf harness sample check" python3 Tests/test_perf_harness.py
 suite "Virtual display wrapper" python3 Tests/test_virtual_display.py
+suite "Exception diagnostics harness name" python3 Tests/test_exception_diagnostics_harness.py
 suite "Discord release post" python3 Tests/test_discord_release.py
 suite "Discord iPhone release post" python3 Tests/test_discord_release_ios.py
 suite "Taking an issue (/take, /drop)" python3 Tests/test_issue_take.py
+suite "iPhone UI test result (scripts/ios.sh test)" python3 Tests/test_ios_test_result.py
 suite "Notarize dist (#720)" scripts/test-notarize-dist.sh
 suite "Load paths (#720)" scripts/test-load-paths.sh
+suite "Strip release binaries and dSYMs" scripts/test-strip-release-binaries.sh
 suite "Mach-O files (one file call)" scripts/test-macho-files.sh
 suite "Install app (CRA_INSTALL_DIR)" scripts/test-install-app.sh
 suite "Linked SDK (#876)" scripts/test-sdk-version.sh
@@ -60,6 +65,7 @@ suite "Scenario files" scripts/test-scenario-files.sh
 suite "Scenario helpers, built once" scripts/test-scenario-helper.sh
 suite "Scenario runs stop when the Mac starts no Cra" scripts/test-scenario-wedge.sh
 suite "Scenario lines" scripts/test-scenario-line.sh
+suite "Scenario until-log (Discussion #1641)" scripts/test-until-log.sh
 suite "Scenario stalls" scripts/test-scenario-stalls.sh
 if [ "${1:-}" != core ]; then
   suite "Browser manager" Tests/test-browser-manager.sh
@@ -138,6 +144,7 @@ if [ "${1:-}" != core ]; then
   suite "Emoji label" scripts/test-emoji-label.sh
   suite "Sidebar names on whole pixels (#2374)" scripts/test-sidebar-label.sh
   suite "Resize handle cursor (#994)" scripts/test-resize-handle-cursor.sh
+  suite "Sidebar blur layer (#2459)" scripts/test-behind-window-capture.sh
   suite "Theme noise" scripts/test-theme-noise.sh
   suite "Chromium window corners" scripts/test-chromium-window-corners.sh
   suite "Tooltip cover (#770)" scripts/test-tooltip-cover.sh
@@ -151,6 +158,7 @@ if [ "${1:-}" != core ]; then
   suite "MCP peer" scripts/test-mcp-peer.sh
   suite "MCP bridge in an agent's sandbox (crash-mcp-bridge-sandboxed-launch)" scripts/test-mcp-bridge-launch.sh
   suite "MCP agent row" scripts/test-mcp-agent-row.sh
+  suite "MCP REPL host" scripts/test-mcp-repl-host.sh
   suite "Agent cursor leaves with its tab (#2213)" scripts/test-agent-cursor.sh
   suite "Release download" python3 Tests/test_release_download.py
   suite "Sponsors" python3 Tests/test_sponsors.py
