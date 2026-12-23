@@ -38,7 +38,9 @@
 #2320  Packages/CraCore/Tests/CraCoreTests/SidebarModelTests.swift::automaticPictureInPictureRowIsForSecurePages  e57fef6cba4a
 #2320  Packages/CraCore/Tests/CraCoreTests/SidebarSpringTests.swift::aDropElsewhereClosesTheFolderAndItsSubfolders  dfdc24b54457
 #2320  Packages/CraCore/Tests/CraCoreTests/SidebarSpringTests.swift::aFileOrALinkOpensATabAndADraggedTabDoesNot  6d899347df32
+#2320  Packages/CraCore/Tests/CraCoreTests/SidebarSpringTests.swift::aFolderThatClosesAgainKeepsTheTabsItKeptInSight  c1a203edc656
 #2320  Packages/CraCore/Tests/CraCoreTests/SidebarSpringTests.swift::aRestOnAClosedFolderOpensIt  964343f4a69c
+#2320  Packages/CraCore/Tests/CraCoreTests/SidebarSpringTests.swift::aWindowThatIsGoneClosesNoFolderInAnother  5ce644ab3837
 #2320  Packages/CraCore/Tests/CraCoreTests/SidebarSpringTests.swift::theFoldersAroundTheDropStayOpen  52819e10b673
 #2320  Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::swatchesFadeAtTheRowsEnds  ddc93fa0cca0
 #2320  Packages/CraCore/Tests/CraCoreTests/SpaceDeletionTests.swift::aSpaceNotInTheListHasNothingToUndo  004174b1309b

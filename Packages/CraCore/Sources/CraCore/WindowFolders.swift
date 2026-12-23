@@ -102,6 +102,18 @@ extension WindowPrefs {
         if windows[i].folders != before { lastFolders = windows[i].folders }
     }
 
+    /// Closes again, in window `id`, a folder a drag opened there (SidebarSpring): the tabs it kept in sight before are in
+    /// sight again, those still inside it (`tabsInside`, in sidebar order), and so is the window's open tab. When the
+    /// window went away during the drag nothing closes: the other windows' folders are not the drag's.
+    public mutating func closeAgain(_ opened: SidebarSpring.Opened, in id: UUID, tabGroup: Bool, openTab: UUID?, tabsInside: [UUID]) {
+        guard windows.contains(where: { $0.id == id }) else { return }
+        let inSight = tabsInside.filter { $0 == openTab || opened.inSight.contains($0) }
+        changeFolders(in: id) {
+            $0.setExpanded(opened.folder, false, tabGroup: tabGroup)
+            $0.peekedFolders[opened.folder] = inSight.isEmpty ? nil : inSight
+        }
+    }
+
     /// Changes every window's folders: a folder gone, or one copied (each copy open where its original is).
     public mutating func changeFoldersEverywhere(_ change: (inout FolderState) -> Void) {
         for i in windows.indices { change(&windows[i].folders) }

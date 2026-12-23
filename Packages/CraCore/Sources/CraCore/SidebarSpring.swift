@@ -29,11 +29,22 @@ public struct SidebarSpring: Equatable, Sendable {
     /// How much of the row's light shows in each quarter of the blink.
     public static let blinkLevels: [Double] = [0, 1, 0, 1]
 
+    /// A folder the drag opened, and the tabs it kept in sight while it was closed (FolderPeek).
+    public struct Opened: Equatable, Sendable {
+        public let folder: UUID
+        public let inSight: [UUID]
+
+        public init(folder: UUID, inSight: [UUID]) {
+            self.folder = folder
+            self.inSight = inSight
+        }
+    }
+
     /// The row the drag rests on, when a rest opens it.
     public private(set) var row: UUID?
     private var blinkBegan: TimeInterval?
     /// The folders this drag opened, in the order they opened.
-    public private(set) var opened: [UUID] = []
+    public private(set) var opened: [Opened] = []
     /// The folders around the place where the drag was let go.
     private var landed: Set<UUID> = []
 
@@ -59,9 +70,9 @@ public struct SidebarSpring: Equatable, Sendable {
         blinkBegan.map { max(0, Self.blink - (now - $0)) } ?? 0
     }
 
-    /// The drag opened `folder`.
-    public mutating func didOpen(_ folder: UUID) {
-        if !opened.contains(folder) { opened.append(folder) }
+    /// The drag opened `folder`, which kept `inSight` in sight until then.
+    public mutating func didOpen(_ folder: UUID, inSight: [UUID]) {
+        if !opened.contains(where: { $0.folder == folder }) { opened.append(Opened(folder: folder, inSight: inSight)) }
     }
 
     /// The drag was let go inside `folders`, which stay open.
@@ -69,8 +80,8 @@ public struct SidebarSpring: Equatable, Sendable {
 
     /// The drag is over. The folders to close again, a subfolder before the folder around it: all it opened but the ones
     /// it was let go in.
-    public mutating func ended() -> [UUID] {
-        let closing = opened.reversed().filter { !landed.contains($0) }
+    public mutating func ended() -> [Opened] {
+        let closing = opened.reversed().filter { !landed.contains($0.folder) }
         self = SidebarSpring()
         return closing
     }

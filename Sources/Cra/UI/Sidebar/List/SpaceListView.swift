@@ -2190,7 +2190,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             _ = i == 0 ? l.document.draggingEntered(info) : l.document.draggingUpdated(info)
             let opens = l.document.springLoadingUpdated(info) != .disabled
             if opens { l.document.springLoadingActivated(true, draggingInfo: info) }
-            opened = ui.spring.opened
+            opened = ui.spring.opened.map(\.folder)
             l.sync()
             steps.append("\(opens ? "opens" : "stays") \(l.store.item(step.row)?.displayTitle ?? "?")")
         }
@@ -3443,12 +3443,14 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     private func springOpen(_ row: UUID) {
-        guard ui.spring.row == row, let item = store.item(row) else { return }
+        guard ui.spring.row == row, let item = store.item(row),
+              store.prefs.windows.contains(where: { $0.id == ui.windowID }) else { return }
         _ = ui.spring.over(nil)
         ui.springLit = nil
         if item.isFolder {
+            let inSight = store.peekedTabs(in: row, window: ui.windowID).map(\.id)
             store.setExpanded(row, true, window: ui.windowID)
-            ui.spring.didOpen(row)
+            ui.spring.didOpen(row, inSight: inSight)
         } else if let tab = item.isSplit ? store.focusedPane(of: item) : row {
             store.selectTab(tab, window: ui.windowID)
         }
@@ -3473,7 +3475,7 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     /// The drag is over, wherever it was let go: what it opened closes again, but the folders it was let go in.
     func springEnded() {
-        for folder in ui.spring.ended() where store.item(folder) != nil { store.setExpanded(folder, false, window: ui.windowID) }
+        for opened in ui.spring.ended() { store.closeAgain(opened, window: ui.windowID) }
         if ui.springLit != nil { ui.springLit = nil }
     }
 

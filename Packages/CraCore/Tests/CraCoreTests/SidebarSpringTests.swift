@@ -61,9 +61,9 @@ struct SidebarSpringTests {
     static func closes(_ opened: [UUID], landed: [UUID]) -> [UUID] {
         var spring = SidebarSpring()
         _ = spring.over(opened.first)
-        for folder in opened { spring.didOpen(folder) }
+        for folder in opened { spring.didOpen(folder, inSight: []) }
         spring.dropped(in: landed)
-        let closing = spring.ended()
+        let closing = spring.ended().map(\.folder)
         // The next drag starts with nothing open and nothing under it.
         #expect(spring == SidebarSpring())
         return closing
@@ -82,5 +82,36 @@ struct SidebarSpringTests {
         let other = UUID(), folder = UUID(), subfolder = UUID()
         #expect(Self.closes([other, folder, subfolder], landed: [folder]) == [subfolder, other])
         #expect(Self.closes([other, folder, subfolder], landed: [folder, subfolder]) == [other])
+    }
+
+    /// A closed folder that keeps an earlier tab in sight opens under a drag and closes again.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func aFolderThatClosesAgainKeepsTheTabsItKeptInSight() {
+        let window = UUID(), folder = UUID(), open = UUID(), earlier = UUID(), moved = UUID(), hidden = UUID()
+        var prefs = WindowPrefs(windows: [WindowSession(id: window, folders: FolderState(expandedFolders: [folder]))])
+        var spring = SidebarSpring()
+        spring.didOpen(folder, inSight: [moved, earlier])
+        // Opened a second time under the same drag, it had no tab in sight.
+        spring.didOpen(folder, inSight: [])
+        let closing = spring.ended()
+        #expect(closing == [SidebarSpring.Opened(folder: folder, inSight: [moved, earlier])])
+        // `moved` was dragged out of it, and `open` is the tab the drag opened in it.
+        for opened in closing { prefs.closeAgain(opened, in: window, tabGroup: false, openTab: open, tabsInside: [hidden, earlier, open]) }
+        #expect(prefs.folders(in: window) == FolderState(peekedFolders: [folder: [earlier, open]]))
+        prefs.closeAgain(.init(folder: folder, inSight: []), in: window, tabGroup: false, openTab: nil, tabsInside: [hidden])
+        #expect(prefs.folders(in: window) == FolderState())
+    }
+
+    /// The window of the drag goes away before the drag ends; the same folder is open in another window.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func aWindowThatIsGoneClosesNoFolderInAnother() {
+        let folder = UUID(), group = UUID()
+        let open = FolderState(expandedFolders: [folder])
+        var prefs = WindowPrefs(windows: [WindowSession(id: UUID(), folders: open)])
+        prefs.lastFolders = open
+        let before = prefs
+        prefs.closeAgain(.init(folder: folder, inSight: []), in: UUID(), tabGroup: false, openTab: nil, tabsInside: [])
+        prefs.closeAgain(.init(folder: group, inSight: []), in: UUID(), tabGroup: true, openTab: nil, tabsInside: [])
+        #expect(prefs == before)
     }
 }
