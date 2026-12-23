@@ -1120,7 +1120,7 @@
 "Learn the Essential Shortcuts" = "掌握常用快捷键";
 "Customized Shortcuts" = "已修改的快捷键";
 "Default Shortcuts" = "默认快捷键";
-"Type a feature name or shortcut (like “Command E”)" = "输入功能名称或快捷键（如“Command E”）";
+"Type a feature name or shortcut (like “Command E”)" = "输入功能名称或快捷键（如“⌘E”）";
 "Custom Shortcuts" = "自定义快捷键";
 "Change shortcuts for your favorite actions, and even choose whether Cra or a website takes priority." = "为常用操作更改快捷键，还可以选择由 Cra 还是网站优先响应。";
 "Reset Shortcut to Default" = "恢复默认快捷键";
@@ -1945,7 +1945,7 @@
 "Cra's own address" = "Cra 内部地址";
 "Only works in the browser it came from" = "仅限原浏览器使用";
 "Instant Links" = "即时链接";
-"Press Shift + Enter for any web search to instantly open the top result. You can also search multiple queries!" = "搜索时按 Shift + Enter 即可直接打开首条结果。也可以一次搜索多个问题！";
+"Press Shift + Enter for any web search to instantly open the top result. You can also search multiple queries!" = "搜索时按 ⇧↩ 即可直接打开首条结果。也可以一次搜索多个问题！";
 "Searching the web for you…" = "正在为你搜索网页…";
 "Oops, something went wrong." = "出了点问题。";
 "Media" = "媒体";
@@ -2532,7 +2532,7 @@
 "Add color to new tab groups" = "为新标签页组添加颜色";
 "5-Second Previews" = "5 秒预览";
 "Let Cra do more for you with Max, so you can do less. Power up your browsing with Apple Intelligence on this Mac and spend time on the things that matter — on or off screen." = "让 Max 借助此 Mac 上的 Apple 智能为你打理浏览琐事，把时间留给屏幕内外真正重要的事。";
-"Press Command + F on any page to ask a question and let Max answer it for you in seconds." = "在任意网页按 Command + F 提问，Max 会在几秒内给出回答。";
+"Press Command + F on any page to ask a question and let Max answer it for you in seconds." = "在任意网页按 ⌘F 提问，Max 会在几秒内给出回答。";
 "Have your tabs automatically renamed with tidier, shorter titles when you Pin them." = "固定标签页时，自动将标题改得更简短清晰。";
 "Keep your many files more organized with smartly renamed downloads — and make them a little easier to find later." = "智能重命名下载文件，方便整理和日后查找。";
 "Folders from ⌘-clicked links are named after their tabs." = "按住 ⌘ 点按链接创建的文件夹会根据其中的标签页命名。";
