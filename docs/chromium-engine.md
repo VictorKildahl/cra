@@ -619,3 +619,56 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     chrome.tabGroups.update, chrome.tabs.ungroup) and tells the app each changed group once the change is done, with
     its title, colour and pages (`+[CraEngineRuntime setExtensionTabGroupHandler:]`). BUILD.gn depends on
     `//chrome/browser/ui/tabs:tab_group`. Scenario `tab-group-from-extension`.
+- 21 Dec 2026: **engine-159.0.8154.113-10**: Dark websites darkens a light page over a dark body again (#2326).
+  - #2109's check (engine -8) took a dark body for a dark page, so a light app covering one stayed white; Gmail has
+    themes that paint the body rgb(17,17,17). `cra-dark-site-own-theme.patch` still takes a dark body at once (no
+    flash on YouTube's dark theme), then hit-tests five points of the window, at most every 250 ms and only on such
+    pages, and leaves force dark off only when most of what shows there is dark. Scenario `dark-websites-light-app`.
+  - Built before #2321's bridge change (Save Image As… asks where to save) landed: that needs -11.
+- 21 Dec 2026: **engine-159.0.8154.113-11**: no blank frame between two pages of a site (#2332).
+  - `cra-page-picture.patch`: the page a link leaves stays on screen until the next page's own compositor has drawn.
+    Chromium shows it by hosting the old compositor's CAContext in the new page's view, and `cra-page-compositor.patch`
+    had the old compositor draw an empty one-pixel frame as it was hidden, so about one link in five showed the
+    page's bare background for a frame. The old compositor now stops as it is and is emptied a second later, one of a
+    closed page lives that second too, and a page back from the back/forward cache borrows the picture as well.
+  - The bridge turns off Core Animation's own cross-fade of the page area as Chromium adds and removes page views: it
+    ran for a quarter of a second whenever a page left the back/forward cache.
+  - Scenario `same-site-link-no-flash`; `cross-site-link-no-white` no longer allows the bare colour for a frame.
+  - The first engine with #2321's bridge change (Save Image As… asks where to save, scenario `save-image-as-asks`) and
+    with `cra-extension-tab-group-maker.patch` (which extension made a tab group, #2096).
+- 22 Dec 2026: **engine-159.0.8154.113-12**: a web app's window comes forward when its page asks (#1914).
+  - `page-activate.patch` answered for every window, web apps' own too, so a web app's `window.focus()` (from its
+    picture in picture window) changed the menu bar but left its window behind Cra's. The page activation hook now
+    says whether the page is Cra's; for a page in a web app's own window Chrome brings the window forward itself.
+    Scenario `web-app-pip-focuses-window`.
+  - `CraEngine setPageEndedHandler:` tells the app which page's process ended, how, and with what code, and when that
+    page has a process again (#2360). An app that asks for it checks `respondsToSelector:` first.
+- 22 Dec 2026: **engine-159.0.8154.113-13**: an extension Cra loads from its folder is loaded again at a launch, not
+  installed again (#2402).
+  - `extension-loaded-again.patch`: Chromium installs a `--load-extension` extension at every launch. That cleared its
+    registered scripts, alarms, listeners and block lists, and sent `runtime.onInstalled` each time instead of
+    `onStartup`: Tampermonkey's scripts were off and Chrono opened its welcome page. In the same version, from the
+    same folder, it is now only loaded. A new version, a reload and a first load are still an install.
+  - Its install checks end after Chromium has told the other extensions that the browser started, so
+    `ProcessManager::CraOnExtensionLoadedAgain` tells it then. Scenario `extension-state-kept`.
+- 22 Dec 2026: **engine-159.0.8154.113-14**: dead keys in password fields, a page's picture without a screenshot,
+  remote debugging, Translate on selected text.
+  - `cra-password-dead-keys.patch`: with a plain keyboard layout a password field takes dead keys (#2310). macOS still
+    can't read its text, input methods stay off, and Show Password doesn't bring macOS' text changes in. Scenario
+    `password-dead-keys`.
+  - `-[CraBrowser copyPictureInRect:pixels:completion:]` copies part of the frame on screen at the size asked for;
+    the toolbar's colour and the switcher's thumbnail took two full-size screenshots a load (#2230). Scenario
+    `page-picture-copy`.
+  - `copy-session-storage.patch`: a sign-in link's Peek starts with the tab's session storage (#2322). Scenario
+    `peek-tab-session`.
+  - `cra-remote-debugging.patch`: "Allow remote debugging" at chrome://inspect works beside Cra's own debugging pipe, and
+    Cra asks before each connection (#2427). Scenario `remote-debugging-asks`.
+- 22 Dec 2026: **engine-159.0.8154.113-15**: three crash fixes.
+  - `cra-launch-without-descriptors.patch`: with no file descriptor left, starting a page's process quit the whole
+    browser. Now that page fails to start and the others stay (crash-no-descriptors-left). Scenario `no-descriptors-left`.
+  - `cra-shared-worker-attach-ended.patch`: a debugging tool that attached again to a shared worker that had ended quit
+    Cra. It is refused now (crash-shared-worker-attach). Scenario `debug-ended-shared-worker`.
+  - The debugging pipe goes straight over the /dev/null Cra holds on descriptors 3 and 4, so a file another thread
+    opens at launch can't take one (crash-launch-pipe-race). Scenario `launch-opens-files`.
+  - Translate "…" on selected text (#2131, notdanna), its popover placed right in another site's frame too. Scenario
+    `translate-selection`. An agent's clean session gets an empty off-the-record profile (#2273, Zingzy).

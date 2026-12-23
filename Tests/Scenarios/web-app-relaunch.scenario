@@ -1,0 +1,20 @@
+# promise: #2334
+# A restart of Cra (into an update, or for a setting) with an installed site's app open is a real quit, not one that
+# leaves Cra running for the app: the old Cra goes, and the new one comes up in the Dock with its browser window.
+requires screen
+home
+budget perfcpu=0.2   # the relaunched Cra's recorder, as in web-app-launch-no-browser-window
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${ORIGIN}/webapp/index.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?installApp=
+expect-log installed apps: Fixture App \(Default, launcher in Cra Apps\)
+cra://debug?openApp=Fixture%20App
+expect-log app launchers: an app opened, 1 running
+wait 3
+relaunch cra://debug?relaunch=1
+reject-log keeps Cra running for
+wait 2
+cra://debug?appsAlone=restarted
+expect-log apps alone restarted: launchers=0 staying=0 away=0 heldBack=0 dock=regular browser shown=1 of 1

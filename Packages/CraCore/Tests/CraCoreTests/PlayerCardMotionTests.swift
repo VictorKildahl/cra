@@ -29,4 +29,33 @@ struct PlayerCardMotionTests {
         #expect(PlayerCardMotion.titleDrop(openHeight: 66, restingHeight: 33, progress: 1) == 0)
         #expect(PlayerCardMotion.titleDrop(openHeight: 30, restingHeight: 33, progress: 0) == 0)
     }
+
+    /// Arc's title lags the card as it opens: each frame of giladgd's Arc recording, seconds in and how lit the title was.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1818"))
+    func theTitleFadesInBehindTheCard() {
+        for (t, arc) in [(0.025, 0.12), (0.060, 0.38), (0.100, 0.72), (0.134, 0.88), (0.170, 0.96)] {
+            let lit = PlayerCardMotion.titleOpacity(at: t, opening: true)
+            #expect(abs(lit - arc) < 0.04, "at \(t) s: \(lit) against Arc's \(arc)")
+            #expect(lit < PlayerCardMotion.progress(at: t), "the title is ahead of the card at \(t) s")
+        }
+        #expect(PlayerCardMotion.titleOpacity(at: 0, opening: true) == 0)
+        #expect(PlayerCardMotion.titleOpacity(at: PlayerCardMotion.duration, opening: true) == 1)
+        // The card's own motion is Arc's and stays so.
+        #expect(PlayerCardMotion.titleFadeIn.duration == PlayerCardMotion.duration)
+    }
+
+    /// Arc's title fades out in about 70 ms as the card folds, well before the card is down. Cra's was gone in the first
+    /// frame, while Picture in Picture and ✕ beside it rode down with the card.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1818"))
+    func theTitleFadesOutQuicklyAsTheCardFolds() {
+        for (t, arc) in [(0.015, 0.60), (0.033, 0.33), (0.055, 0.13), (0.070, 0.0)] {
+            let lit = PlayerCardMotion.titleOpacity(at: t, opening: false)
+            #expect(abs(lit - arc) < 0.04, "at \(t) s: \(lit) against Arc's \(arc)")
+        }
+        #expect(PlayerCardMotion.titleOpacity(at: 0, opening: false) == 1)
+        #expect(PlayerCardMotion.titleOpacity(at: 0.005, opening: false) > 0.8, "still lit as the fold begins")
+        #expect(PlayerCardMotion.titleFadeOut.duration < PlayerCardMotion.duration / 2)
+        let steps = stride(from: 0.0, through: 0.1, by: 0.005).map { PlayerCardMotion.titleOpacity(at: $0, opening: false) }
+        #expect(zip(steps, steps.dropFirst()).allSatisfy { $0 >= $1 })
+    }
 }

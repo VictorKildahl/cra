@@ -1898,6 +1898,24 @@ final class BrowseQueryEditTests: BrowserTestCase {
 }
 
 final class StarterQuestionsTests: BrowserTestCase {
+    /// On its side an iPhone has no room for the coach mark over the field: half of its text ran off the top.
+    func testTheCoachMarkStaysAwayInLandscape() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "an iPad has the room in landscape")
+        // A failed check skips `defer`, which left the simulator on its side for the next test.
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .portrait
+        launch(["-CraFakeModel", "YES"])
+        let coachMark = app.staticTexts["coach-mark"]
+        XCTAssertTrue(coachMark.waitForExistence(timeout: 10), "upright it shows")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(app.textFields["search-field"].waitForExistence(timeout: 5))
+        sleep(2)
+        keep("coach-mark-landscape")
+        XCTAssertFalse(coachMark.exists, "on its side it would be cut off: \(coachMark.exists ? coachMark.frame : .zero)")
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(coachMark.waitForExistence(timeout: 5), "and it is back upright")
+    }
+
     /// Someone new sees Arc Search's sample questions under the empty field until a first search.
     func testStarterQuestionsShowUntilTheFirstSearch() {
         launch(["-CraFakeModel", "YES"])
@@ -3548,11 +3566,13 @@ final class WidgetGuideTests: BrowserTestCase {
         keep("widget-guide-1")
         app.buttons["widget-guide-next"].tap()
         sleep(2)
-        XCTAssertTrue(title.label.hasPrefix("Start by holding"))
+        // The whole sentence: a prefix let the italic word's debug dump through (Discussion #240).
+        XCTAssertEqual(title.label, "Start by holding anywhere on your home screen")
         keep("widget-guide-2")
         app.buttons["widget-guide-next"].tap()
         sleep(3)
-        XCTAssertTrue(title.label.contains("Add Widget"))
+        XCTAssertTrue(title.label.hasPrefix("Tap ") && title.label.hasSuffix(" Edit and select Add Widget"), title.label)
+        XCTAssertFalse(title.label.contains("("), "the hand is drawn, not described: \(title.label)")
         keep("widget-guide-3")
         app.buttons["widget-guide-next"].tap()
         XCTAssertFalse(title.waitForExistence(timeout: 2), "Done! closes the guide")

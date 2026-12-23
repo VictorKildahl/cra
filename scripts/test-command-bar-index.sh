@@ -40,7 +40,7 @@ xcrun swiftc -swift-version 5 -emit-module -emit-library -module-name CraEngine 
   -emit-module-path "$TEST_DIR/CraEngine.swiftmodule"
 source scripts/harness-cracore.sh
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
-  -I "$TEST_DIR" -L "$TEST_DIR" -lCraEngine -Xlinker -rpath -Xlinker "$TEST_DIR" \
+  -I "$TEST_DIR" -L "$TEST_DIR" -lCraEngine \
   "${CRACORE[@]}" Sources/Cra/Perf/Perf.swift \
   Sources/Cra/Services/Import/*.swift \
   Sources/Cra/Services/SidebarStore.swift Sources/Cra/Services/SidebarIntegrity.swift Sources/Cra/Services/Persistence.swift \

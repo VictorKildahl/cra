@@ -30,7 +30,7 @@ final class ShinyToast {
         /// Arc's Share glyph on "Copied Current URL" (Arc 1.171, browser windows and Little Arc):
         /// the macOS share menu for the address, from the button.
         static func share(_ url: String) -> Action {
-            Action(title: "Share", symbol: "square.and.arrow.up", run: {}, anchored: { view, rect in
+            Action(title: L10n.tr("Share"), symbol: "square.and.arrow.up", run: {}, anchored: { view, rect in
                 guard let u = SerializedURL.parse(url) else { return }
                 NSSharingServicePicker(items: [u]).show(relativeTo: rect, of: view, preferredEdge: .minY)
             })
@@ -488,7 +488,7 @@ final class ShinyToast {
             // Only the glyph at rest; the round fill shows under the pointer (moved(to:)).
             closeButton.backgroundColor = NSColor.clear.cgColor
             let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold).applying(.init(paletteColors: [colors.text]))
-            closeGlyph.contents = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close")?.withSymbolConfiguration(config)
+            closeGlyph.contents = NSImage(systemSymbolName: "xmark", accessibilityDescription: L10n.tr("Close"))?.withSymbolConfiguration(config)
             closeGlyph.contentsScale = scale
             closeGlyph.frame = CGRect(x: 0, y: 0, width: s, height: s)
             buttonTint = colors.text
@@ -659,6 +659,14 @@ final class ShinyToast {
 
     private func springIn() {
         guard isShown else { return }
+        if ReduceMotion.isOn {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = Design.Motion.fade
+            pill.add(fade, forKey: "appear")
+            return setOpacity(1)
+        }
         let spring = CASpringAnimation(keyPath: "transform.scale")
         spring.fromValue = 0.4
         spring.toValue = 1
@@ -676,6 +684,7 @@ final class ShinyToast {
     }
 
     private func pulse() {
+        guard !ReduceMotion.isOn else { return }
         let bump = CAKeyframeAnimation(keyPath: "transform.scale")
         bump.values = [1, 1.044, 1]
         bump.keyTimes = [0, 0.2, 1]
@@ -734,8 +743,10 @@ final class ShinyToast {
             fade = plain
         }
         let group = CAAnimationGroup()
-        group.animations = [shrink, fade]
-        group.duration = duration
+        // Reduce Motion on: it fades where it is, long enough to be seen without the shrink.
+        let still = ReduceMotion.isOn
+        group.animations = still ? [fade] : [shrink, fade]
+        group.duration = still ? max(duration, Design.Motion.fade) : duration
         pill.add(group, forKey: "fade")
         setOpacity(0)
         CATransaction.commit()

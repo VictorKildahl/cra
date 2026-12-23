@@ -35,6 +35,18 @@ struct ConnectionSecurityTests {
         #expect(!ConnectionSecurity.isSecure(url: "file:///tmp/a.html", status: status(false)))
     }
 
+    /// A server on this Mac reads "Secure" over plain http, as in Arc; the same page from another machine doesn't, and a
+    /// certificate error on localhost still counts.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1815")) func plainHTTPFromThisMacIsSecure() {
+        for url in ["http://localhost:3000/", "http://127.0.0.1:8080/a", "http://[::1]/", "http://app.localhost/"] {
+            #expect(ConnectionSecurity.isSecure(url: url, status: status(false)), "\(url)")
+            #expect(ConnectionSecurity.isSecure(url: url, status: nil), "\(url)")
+        }
+        #expect(!ConnectionSecurity.isSecure(url: "http://192.168.1.10/", status: status(false)))
+        #expect(!ConnectionSecurity.isSecure(url: "http://localhost.example.com/", status: status(false)))
+        #expect(!ConnectionSecurity.isSecure(url: "https://localhost:8443/", status: status(cert: 1 << 2)))
+    }
+
     /// Before a page commits (or for a sleeping tab) the scheme is all there is.
     @Test(.bug("https://github.com/crabrowser/cra/issues/90")) func withoutAStatusTheSchemeDecides() {
         #expect(ConnectionSecurity.isSecure(url: "https://example.com/", status: nil))

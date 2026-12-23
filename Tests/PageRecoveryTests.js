@@ -499,12 +499,32 @@ test('PageScript isolatedWorld typed WeakRef tracking + BrowserManager sleepProb
         Set,
         top: null,
         addEventListener(name, fn) { listeners.set(name, fn); },
+        removeEventListener(name, fn) { if (listeners.get(name) === fn) listeners.delete(name); },
         dispatchEvent() {},
     };
     sandbox.window = sandbox;
     sandbox.top = sandbox;
     const ctx = vm.createContext(sandbox);
     vm.runInContext(isolatedSnippet, ctx);
+
+    // 'input' stays unregistered until a trusted user interaction arms it.
+    assert.equal(listeners.has('input'), false);
+    assert.equal(listeners.has('keydown'), true);
+    assert.equal(listeners.has('pointerdown'), true);
+    assert.equal(listeners.has('beforeinput'), true);
+
+    // Untrusted synthetic events do not arm 'input'.
+    listeners.get('keydown')({ isTrusted: false });
+    listeners.get('pointerdown')({ isTrusted: false });
+    listeners.get('beforeinput')({ isTrusted: false });
+    assert.equal(listeners.has('input'), false);
+
+    // First trusted user interaction arms 'input' and removes arming listeners.
+    listeners.get('keydown')({ isTrusted: true });
+    assert.equal(listeners.has('input'), true);
+    assert.equal(listeners.has('keydown'), false);
+    assert.equal(listeners.has('pointerdown'), false);
+    assert.equal(listeners.has('beforeinput'), false);
 
     const fireInput = (el, isTrusted = true) => {
         listeners.get('input')({ isTrusted, composedPath: () => [el] });

@@ -22,6 +22,21 @@ public struct KeyChord: Codable, Hashable {
 
     public var keys: Modifiers { Modifiers(rawValue: modifiers) }
 
+    private func matchesModifiers(_ held: Modifiers) -> Bool {
+        let four: Modifiers = [.shift, .control, .option, .command]
+        return held.intersection(four) == keys.intersection(four)
+    }
+
+    /// Menu items can spell Shift with a capital letter and use the shifted character
+    /// where a recording stores the base key. Ignore flags like the keypad bit on arrows.
+    public func matchesMenuEquivalent(_ equivalent: String, modifiers: UInt) -> Bool {
+        let lower = equivalent.lowercased()
+        guard !lower.isEmpty, (Self.unshift[lower] ?? lower) == key else { return false }
+        var held = Modifiers(rawValue: modifiers)
+        if equivalent != lower { held.insert(.shift) }
+        return matchesModifiers(held)
+    }
+
     /// Return or the keypad's Enter (key codes 36, 76) with ⌘ and no other modifier: the command
     /// bar opens the row in a background tab (Arc, GitHub #85). A text field has no key binding
     /// for it and reports noop:, so the bar reads the event with this.
@@ -88,8 +103,7 @@ public struct KeyChord: Codable, Hashable {
     /// without ⌥, on its own or with Shift). Nil when it doesn't match. Caps Lock and the
     /// function-key bit don't count.
     public func match(_ press: Press, typable: (String) -> Bool) -> Match? {
-        let four: Modifiers = [.shift, .control, .option, .command]
-        guard Modifiers(rawValue: press.modifiers).intersection(four) == keys.intersection(four),
+        guard matchesModifiers(Modifiers(rawValue: press.modifiers)),
               !press.characters.isEmpty else { return nil }
         if press.key == key { return .character }
         // Turkish Q types "-" on the ANSI "=" key, and "=" itself as ⇧0: matching "=" by place
@@ -117,6 +131,23 @@ public struct KeyChord: Codable, Hashable {
             if byPlace == nil, !matches.isEmpty { byPlace = entry }
         }
         return byPlace
+    }
+
+    /// Every entry matching `press` in the winning tier: all character matches when any entry
+    /// matches by character, else all place matches, in list order (`first` returns its first).
+    public static func matches<T>(in entries: [T], chords: (T) -> [KeyChord], press: Press,
+                                  typable: (String) -> Bool) -> [T] {
+        var byCharacter: [T] = []
+        var byPlace: [T] = []
+        for entry in entries {
+            let hits = chords(entry).compactMap { $0.match(press, typable: typable) }
+            if hits.contains(.character) {
+                byCharacter.append(entry)
+            } else if !hits.isEmpty {
+                byPlace.append(entry)
+            }
+        }
+        return byCharacter.isEmpty ? byPlace : byCharacter
     }
 
     public static let tab = "\t"
@@ -163,13 +194,16 @@ public struct KeyChord: Codable, Hashable {
     /// How menus and the command bar show it: ⌃⌥⇧⌘ in Apple's order, then the key.
     public var display: String { caps.joined() }
 
+    /// The modifiers' glyphs in Apple's order: ⌃⌥⇧⌘.
+    public static func modifierCaps(_ modifiers: UInt) -> [String] {
+        let held = Modifiers(rawValue: modifiers)
+        let all: [(Modifiers, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
+        return all.filter { held.contains($0.0) }.map(\.1)
+    }
+
     /// One glyph per key, as a tooltip's key caps show them: ⌃3 is ["⌃", "3"].
     public var caps: [String] {
-        var s: [String] = []
-        if keys.contains(.control) { s.append("⌃") }
-        if keys.contains(.option) { s.append("⌥") }
-        if keys.contains(.shift) { s.append("⇧") }
-        if keys.contains(.command) { s.append("⌘") }
+        var s = Self.modifierCaps(modifiers)
         switch key {
         case Self.tab: s.append("⇥")
         case Self.left: s.append("←")

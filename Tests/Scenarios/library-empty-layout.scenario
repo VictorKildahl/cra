@@ -5,6 +5,8 @@ cra://open?url=${PAGE}?n=library-empty-layout
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 cra://action/viewDownloads
 expect-log library covers the tab list
+# Once the Library has slid all the way out: under load the picture was a few pixels narrow.
+wait 1.5
 snapshot LibraryEmptyView library-empty-downloads-short
 cra://debug?windowSize=1100x850
 snapshot LibraryEmptyView library-empty-downloads-tall

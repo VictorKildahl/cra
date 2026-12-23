@@ -125,6 +125,11 @@ link, once, for a version newer than every one the channel announced. TestFlight
 nothing. Try the words with `scripts/discord-release.py ios --dry-run`, or
 `gh workflow run discord-release-ios.yml -f dry_run=true`.
 
+Each post tags one role on its last line, the ones people pick for release alerts when they join:
+#announcements tags Release Alerts ("All releases"), 💻・macos tags macOS and 📱・ios tags iOS. The
+role ids are in `scripts/discord-release.py`. Members can't mention those roles, so the tag pings
+only while the Cra bot has "Mention @everyone, @here and All Roles" in the three channels.
+
 ### Sponsors in the release notes
 
 Before writing the notes, run `scripts/sponsors.py`. It reads the GitHub Sponsors tiers and
@@ -182,6 +187,7 @@ jobs on the same Apple silicon runner (Intel is cross-compiled) and a third job 
 |---|---|
 | `Cra.dmg` | `Cra-Intel.dmg` |
 | `Cra.zip` | `Cra-Intel.zip` |
+| `Cra-dSYMs.zip` | `Cra-Intel-dSYMs.zip` |
 | `appcast.xml` | `appcast-intel.xml` |
 
 plus one `SHA256SUMS.txt` for all four archives. The names carry no version so

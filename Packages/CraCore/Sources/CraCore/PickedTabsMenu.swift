@@ -100,16 +100,22 @@ public enum PickedTabsMenu {
     public static func title(_ id: String, for picks: Picks) -> String {
         let n = picks.count
         return switch id {
-        case "copyLinks": "Copy Links"
-        case "share": "Share \(n) Items…"
-        case "changeIcon": "Change Icon…"
-        case "mute": picks.allMuted ? "Unmute" : "Mute"
-        case "openInSplitView": "Open in Split View"
-        case "duplicate": "Duplicate"
-        case "moveTo": "Move to"
-        case "newFolder": picks.cards ? "New Group with \(n) \(picks.anyEasel || picks.anyFolder ? "Items" : "Tabs")" : "New Folder with \(n) Items"
-        case "archive": picks.anyFolder ? "Delete" : picks.anyEasel ? "Archive Items" : "Archive Tabs"
-        case "archiveBelow": "Archive Tabs Below"
+        case "copyLinks": L10n.tr("Copy Links")
+        case "share": L10n.plural("Share %lld Items…", one: "Share %lld Item…", n)
+        case "changeIcon": L10n.tr("Change Icon…")
+        case "mute": picks.allMuted ? L10n.tr("Unmute") : L10n.tr("Mute")
+        case "openInSplitView": L10n.tr("Open in Split View")
+        case "duplicate": L10n.tr("Duplicate")
+        case "moveTo": L10n.tr("Move to")
+        case "newFolder":
+            if picks.cards {
+                picks.anyEasel || picks.anyFolder ? L10n.plural("New Group with %lld Items", one: "New Group with %lld Item", n)
+                    : L10n.plural("New Group with %lld Tabs", one: "New Group with %lld Tab", n)
+            } else {
+                L10n.plural("New Folder with %lld Items", one: "New Folder with %lld Item", n)
+            }
+        case "archive": picks.anyFolder ? L10n.tr("Delete") : picks.anyEasel ? L10n.tr("Archive Items") : L10n.tr("Archive Tabs")
+        case "archiveBelow": L10n.tr("Archive Tabs Below")
         default: id
         }
     }

@@ -1,0 +1,36 @@
+# promise: #2180
+# A manual header uses the same Today group as Tidy Tabs without asking Apple Intelligence.
+# Cancelling creates nothing; removing the header keeps its tabs, including the selected page.
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"autoArchiveEnabled":false,"tidyTabs":false,"folderCards":false,"manualTabHeaders":true}
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=two
+cra://open?url=${PAGE}?n=three
+wait 2
+cra://debug?folderCardsOn=1
+cra://debug?pickedMenu=2&label=cards
+expect-log picked menu cards: .*New Group with 2 Tabs\|──\|Archive Tabs
+cra://debug?folderCardsOn=0
+cra://debug?pickedMenu=3&label=three
+expect-log picked menu three: .*New Folder with 3 Items\|New Header with 3 Items\|──\|Archive Tabs
+cra://debug?pickedMenu=2&label=cancel&run=New Header with 2 Items
+expect-log picked menu cancel: .*New Folder with 2 Items\|New Header with 2 Items\|──\|Archive Tabs
+cra://debug?dialogField=header
+expect-log dialog field header: New Tab Header input=
+cra://debug?answerDialog=Cancel
+cra://debug?groupMenu=1&label=cancelled
+expect-log group menu cancelled: no row 1$
+cra://debug?pickedMenu=2&label=create&run=New Header with 2 Items
+cra://debug?answerDialog=Create&input=Reading
+wait 1
+cra://debug?groupRows=created
+expect-log group rows created: .*Reading d0 glyph=none, Fixture three d0, Fixture two d0, Fixture one d0$
+cra://debug?groupMenu=1&label=remove&run=Remove header
+wait 1
+cra://debug?groupMenu=1&label=removed
+expect-log group menu removed: no row 1$
+cra://debug?groupRows=loose
+expect-log group rows loose: .*Fixture three d0, Fixture two d0, Fixture one d0$
+cra://debug?browserWindows=kept
+expect-log browser windows kept: kind=normal .*tabs=\[\S*n=three \S*n=two \S*n=one\]

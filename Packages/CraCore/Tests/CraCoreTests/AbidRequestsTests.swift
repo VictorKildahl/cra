@@ -103,11 +103,12 @@ struct SpaceThemeHexTests {
 struct ProfileSyncNoteTests {
     @Test(.bug("https://github.com/crabrowser/cra/issues/1453"))
     func saysWhatSyncCarries() {
-        let off = ProfileSyncNote.runs(syncOn: false)
-        #expect(off.lead + off.bold + off.tail == "Profiles are not synced between computers.", "Arc's line while Sync is off")
+        let off = ProfileSyncNote.text(syncOn: false)
+        #expect(ProfileSyncNote.plain(syncOn: false) == "Profiles are *not synced* between computers.", "Arc's line while Sync is off")
         #expect(off.bold == "not synced")
-        let on = ProfileSyncNote.runs(syncOn: true)
-        #expect(!(on.lead + on.bold + on.tail).contains("not synced"))
-        #expect(on.bold == "sync" && on.tail.contains("logins") && on.tail.contains("history"))
+        let on = ProfileSyncNote.text(syncOn: true)
+        let onPlain = ProfileSyncNote.plain(syncOn: true)
+        #expect(!onPlain.contains("not synced"))
+        #expect(on.bold == "sync" && onPlain.contains("logins") && onPlain.contains("history"))
     }
 }

@@ -1,0 +1,25 @@
+# promise: #2434
+# An extension picked from the menu bar's Extensions menu opens its popup at the window's top left, by the menu, as Arc
+# 1.178 does (measured live, 22 Dec 2026) and as its shortcut does (#1703). It opened under the toolbar's right end, across
+# the window from the menu. Picked again, it closes.
+requires alone popups need their pages loaded in time (the 30 s watch), as extension-popup-toggle
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "searchSuggestions": false}
+cra://debug?installExtension=${FIXTURES}/CommandsExtension
+relaunch
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=menu
+wait 3
+cra://debug?extensionsMenuPick=${COMMANDS_EXTENSION_ID}
+expect-log extensions menu pick [a-p]{8}: picked
+expect-log "GET /page\.html\?n=commands-popup-opened HTTP
+wait 2
+cra://debug?extensionPopup=menu
+expect-log extension popup menu: shown
+expect-log extension popup menu corner: edge=topLeft x=40 y=10
+cra://debug?extensionsMenuPick=${COMMANDS_EXTENSION_ID}
+wait 1
+cra://debug?extensionPopup=menu-closed
+expect-log extension popup menu-closed: closed
+reject-log fault:

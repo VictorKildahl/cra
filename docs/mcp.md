@@ -152,8 +152,12 @@ tab, and goes at once on Take Over. It is drawn above the page, so pages can't s
 Settings ▸ AI ▸ Agents ▸ **Show what agents do** (off until you turn it on, `showsWork` in
 `mcp.json`) opens pages an agent creates with `tab_open` as selected sidebar tabs in front of you,
 overriding `windowless=true` and `select=false` (except `windowless=true` with `clean=true`, which
-has no sidebar profile and stays windowless). When the setting changes how a page opens, the
-`tab_open` reply includes `shownToUser` explaining why.
+has no sidebar profile and stays windowless). With **Open them ▸ In the background** under it
+(`showsWorkBehind`), they are tabs behind the one you are on instead: `select=true` and
+`activate=true` don't move you, `splitWith` a tab on screen is refused, and a tab opened by a page an
+agent works in out of your sight (a `target=_blank` link, `window.open`) opens behind too. `tab_show`
+still shows a tab. When the setting changes how a page opens, the `tab_open` reply includes
+`shownToUser` explaining why.
 
 ## How an agent works in Cra
 
@@ -169,7 +173,7 @@ or minimised windows and with Cra in the background:
   refused. `select=true` focuses the new pane. Use the pane `tabId` with page tools. Pass
   `captureNetwork=true` to start `page_network` capture before the initial load (unavailable on
   sites that open in Safari's engine). With **Show what agents do** on, `tab_open` opens as a
-  selected sidebar tab instead (except `windowless=true` with `clean=true`) and returns
+  sidebar tab instead, selected or behind as set there (except `windowless=true` with `clean=true`) and returns
   `shownToUser`.
 - The first time a client works in a page, Cra turns on DevTools focus emulation for it, so the
   page runs as a focused, visible page: input lands, animations run, and screenshots work.
@@ -244,6 +248,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `page_mock` | Mock or fail matching HTTP(S) requests on a loopback tab without hitting the network, only with **Let agents run JavaScript in pages** on (off by default) |
 | `tab_handoff` | Hand a `handoffCapable` windowless page to the user in a non-focus-stealing Little Window (`start`), poll read-only state (`status`), wait up to `timeoutMs` (`wait`, 1,000–120,000 ms, default 30,000 ms), consume explicit user return once (`resume`), or cancel and destroy it (`cancel`); requires a persistent MCP connection |
 | `browser_headers` | Inject, override, or remove HTTP request and/or response headers on the calling session's attached tabs via in-memory session rules (clears on session end, Take Over, or Abort), only with **Let agents run JavaScript in pages** on (off by default) |
+| `browser_repl` | Run bounded async JavaScript in a sandboxed `CraPluginHost` helper to orchestrate allowed Cra tools via `cra.<tool>(args)`, `cra.sleep`, `cra.help([tool])`, `args`, and per-session in-memory `state`, only with **Let agents automate multiple browser actions** on (off by default) |
 
 Arguments are checked before anything happens, and a refused call says why (`page_click needs
 a target: ref, selector or x/y.`).
@@ -451,7 +456,7 @@ optional `setting` names the `mcp.json` switch (`allowsScripts` or `allowsHistor
 tool on; optional `reason` names `handed_off` or `handoff_terminal` for handoff refusals, or
 `reclaimed_idle`, `reclaimed_memory_pressure`, or `reclaimed_runaway` when a windowless tab was
 reclaimed: after 30 minutes idle, after 5 minutes idle under macOS memory pressure when Settings'
-"Force tabs out of memory when the Mac is short of memory" is enabled, or when its renderer process
+"Free memory when the Mac runs short" is set to "Running low", or when its renderer process
 exclusively crossed the 8 GB runaway limit (tabs with active tool calls, `page_batch`, handoffs, or
 in-flight transfers are protected). Error
 payloads never echo page text, selectors, URLs, or secrets. Clients offering
@@ -530,13 +535,17 @@ tabs, windowless `page_download` transfers and `changes=false` do not set it. `c
   not already running, while omitting it or passing `false` preserves the current capture state.
   When capture was already started via `tab_open` or `page_navigate`, the first `page_network`
   list omits the "Capture started" note. The list includes only requests matching all supplied
-  filters: `writesOnly`, `failedOnly` and `resourceTypes` (case-insensitive CDP `ResourceType`).
+  filters: `writesOnly`, `failedOnly`, `resourceTypes` (case-insensitive CDP `ResourceType`) and
+  `urlFilter` (case-insensitive substring match against the redacted request URL, up to 512 bytes,
+  with no wildcards or regex — unlike `browser_headers`'s DNR filter). `urlFilter` runs across the
+  whole 1,000-entry buffer before taking the last 100 matches, and matches the entry's current
+  redacted URL rather than redirect hops or stripped secrets.
   `failedOnly` matches network failures and final HTTP 4xx/5xx responses. For example, `302 → 404`
   matches and `302 → 200` does not. Pending, canceled and redirect-only requests are excluded by
   this filter. Filtering preserves the log for later `id` lookups. With `clear=true`, the response
   still contains only matching requests, but Cra then clears the entire log, including requests
-  that did not match. Pass `id` alone (not with `writesOnly`, `failedOnly`, `clear` or
-  `resourceTypes`) for redacted headers (sensitive and non-allowlisted
+  that did not match. Pass `id` alone (not with `writesOnly`, `failedOnly`, `clear`,
+  `resourceTypes` or `urlFilter`) for redacted headers (sensitive and non-allowlisted
   headers keep their lowercase name with value `…`; URL-bearing headers and credentials are
   scrubbed), redirect chain, timing (`durationMs`, `ttfbMs`), and redacted initiator; opt in with
   `body=true` for bounded (16 KB), credential-redacted UTF-8 text request/response bodies, only
@@ -605,9 +614,11 @@ made for the connection: none of your cookies, storage, history, saved passwords
 a site's first-time visitor sees it. The connection's clean pages share that profile, so a sign-in
 in one carries to the next, and no other connection or tab ever uses it. It counts as open to
 agents whichever profiles **Profiles agents can access** keeps, since it holds nothing of yours.
-Chromium keeps a loaded profile's files open until it quits, so the folders (`Agent Clean <id>`
-in the data folder's `Chromium` folder) are removed at the next launch, before Chromium starts
-(`MCPCleanProfile`, `ProfileCleanup`).
+The profile is off the record and goes when the connection ends. It is made on one empty profile of
+Cra's own, never on yours: an off-the-record profile reads the saved passwords, site settings and
+incognito extensions of the profile it is made on. Chromium keeps that empty profile's folder
+(`Agent Clean 00000000-…` in the data folder's `Chromium` folder) open until it quits, so it is
+removed at the next launch, before Chromium starts (`MCPCleanProfile`, `ProfileCleanup`).
 
 ### Human handoff
 
@@ -739,6 +750,22 @@ turning **Let agents run JavaScript in pages** off, or when the client's MCP ses
 - **User visibility and control**: while rules are active or paused, Cra displays a top banner scoped to each affected split pane or Little Window (leaving unrelated windows, sibling panes, Peeks, popups, and handoff windows untouched), showing the agent, active headers, **Abort** (immediately clears all overrides and notifies the agent on its next tool call), **Pause** / **Resume** (immediately strips Chromium DNR rules while keeping stored rules intact, switches the banner and collapsed 4 pt strip to neutral grey, persists across reloads and navigations, and proactively notifies the agent on its next tool call via `pausedByUser` / `resumedByUser`), and **Dismiss** (collapses into a zero-occlusion 4 pt top hairline strip above the page that re-expands on click).
 - **Conflict detection & side-scoped inspection**: on each session's attached tabs, Cra monitors wire-level `Network.requestWillBeSentExtraInfo` (requests) and post-DNR `Network.responseReceived` (responses) headers; if an override is blocked or overwritten (for example by an installed extension or proxy), the mismatch is surfaced on the banner and reported only to the session whose tab saw it. In `page_network`, unredaction is strictly scoped to the side (request vs response) and non-credential header name that session set.
 
+### Scripted orchestration (`browser_repl`)
+
+`browser_repl` runs an async JavaScript body (`code`, 1–65,536 UTF-8 bytes) inside an isolated, sandboxed `CraPluginHost --mcp-repl` JavaScriptCore helper process so an agent can chain multiple Cra tool calls, loops, retries, filtering and cross-tab logic in a single MCP round trip:
+
+- **Gate & composite permissions**: requires **Settings ▸ AI ▸ Agents ▸ Let agents automate multiple browser actions** (`allowsRepl` in `mcp.json`, off by default; hidden from `tools/list` and refused while off). For automated tests, `-mcpAllowsRepl YES` enables it for that run without persisting `allowsRepl: true` to `mcp.json`, and turning the switch off in Settings revokes it immediately. Every inner tool call still enforces Cra's live Settings gates (`allowsScripts` for `page_evaluate`, `page_mock`, `browser_headers`, and `page_network` with `body=true`; `allowsHistory` for `history_search`), **Profiles agents can access**, per-tab leases, and active dialog or handoff locks — turning REPL on never bypasses those switches. Your agent program sees one tool, though: if it asks you per tool, or you blocked single Cra tools there, allowing `browser_repl` allows all the tools below.
+- **Curated allowlist & exclusions**: exposes 38 browser tools on a frozen `cra` object (`cra.<tool>(args)` and `cra.callRaw(tool, args)`) — including tabs, sidebar folders, page reads/input/network/styles, exports (`page_screenshot`, `page_pdf`, `page_download`/`download_*`), and gated tools when enabled — plus `cra.sleep(ms)` and `cra.help([tool])` (`cra.help()` returns a compact catalog; `cra.help("tool_name")` returns that tool's metadata object including its full `inputSchema`). Excludes recursive `browser_repl`, `page_batch`, `tab_handoff`, and `page_upload` (preventing silent local-file upload past per-tool client prompts). Any unknown or newly added tool is denied by default.
+- **Sandboxed helper & resource bounds**: `CraPluginHost --mcp-repl` enters macOS `sandbox_init("(version 1)(deny default)")`, removes `WebAssembly`, and watches its parent PID via `kqueue`. The Seatbelt sandbox isolates the helper process itself; permitted subcalls still execute inside Cra with your signed-in session (up to 200 combined tool and `cra.sleep` calls per invocation). Each run is bounded to `args` <= 64 KiB (plain JSON object, depth <= 32), `timeoutMs` 1,000–120,000 ms (default 30,000 ms), 4 concurrent subcalls per run (16 global), 1 active run per session, 4 global helpers, and a 128 MiB sampled memory footprint. A single tool result over 1 MiB, or several waiting at once beyond 2 MiB, fails that call with `result_too_large` (the call itself ran); a script that receives more than 8 MiB in all ends with `ipc_limit_exceeded`, so save large screenshots with `saveToFile: true`.
+- **In-memory `state` & CLI session sharing**: `state` is a mutable plain-JSON object (<= 256 KiB, depth <= 32) persisted in memory per MCP session (never written to disk; up to 32 live sessions). Pass `reset=true` to clear `state` before running; failed, timed-out, cancelled, or permission-revoked runs do not commit updated `state`. `cra` CLI invocations share `state` across commands in the same named kept session (`--session NAME`, `--keep S`) until the session closes, expires, or is stopped.
+- **Safety notices**: every executed script reply (including errors and oversized-output fallbacks; pre-execution admission rejections return standard MCP errors) includes `structuredContent.repl` with a bounded safety summary (`sideEffects`: `none`, `dispatched`, or `unknown`; `unknownOutcomes`, `blockers`, `headerWarnings`, and `headerOverridesAborted`) and appends a plain-text safety notice whenever warnings or uncertain outcomes occurred. Parameter-level mutations (`page_network`/`page_console` with `clear: true`, `page_screenshot` with `saveToFile: true`) are tracked as mutating side effects. If the user clicks **Abort** on the `browser_headers` banner mid-script, subsequent `browser_headers` `set` calls inside that invocation are refused.
+- **Opt-in compact discovery (`cra.replOnly`)**: clients may pass `capabilities.experimental["cra.replOnly"] = {}` in `initialize` (matching `cra.payload` and `cra.disabledTools`). While `browser_repl` is enabled at initialization, Cra echoes `cra.replOnly: {}` and `tools/list` returns only `browser_repl`; when `browser_repl` is disabled (initially or toggled off later), `tools/list` returns the normal enabled tool list (never empty). Compact discovery affects `tools/list` only — direct `tools/call` for other enabled tools (including `tab_handoff` and `page_upload`, which are excluded from inside `browser_repl`) still works.
+- **Timeout & retry boundaries**: `browser_repl` has a per-request timeout of `timeoutMs` + 10 s (11–130 s, default 40 s for a 30,000 ms script). `notifications/cancelled`, disconnect, **Take Over**, or narrowing permissions terminates the helper and cancels in-flight subcalls. So does turning off **Approve local agents without asking**. Once the client has closed its side of the connection, as when its program crashed, input tools and `page_wait` in a running script are refused, as they are outside one. Because earlier subcalls may have mutated pages before a timeout or failure, inspect `structuredContent.repl` and page state before retrying.
+
+```sh
+printf '%s' '{"code": "return await cra.tabs_list();"}' | cra browser_repl -
+```
+
 ## From a shell (`cra`)
 
 For an agent that runs commands but may not add MCP servers (some companies allow CLIs only), the same tools
@@ -857,7 +884,9 @@ password, and JavaScript on the page can then read it; request/response bodies a
 header overrides carry similar access. That is why **Settings ▸ AI ▸ Agents ▸ Let agents run
 JavaScript in pages** (off by default) gates `page_evaluate`, `page_mock`, `browser_headers` (all
 hidden from `tools/list` and refused while off) and `page_network` with `body=true` (refused while
-off).
+off). **Settings ▸ AI ▸ Agents ▸ Let agents automate multiple browser actions** (`allowsRepl`, off by
+default) separately gates `browser_repl` (hidden from `tools/list` and refused while off); inner
+REPL calls still enforce `allowsScripts`, `allowsHistory`, and **Profiles agents can access**.
 
 The approval prompt keeps out programs you didn't mean to connect. It isn't a wall against
 software already running as you: a program like that can start an allowed agent itself, or edit
@@ -869,7 +898,8 @@ the connection stays open), string arguments 100 KB, text results 200,000 UTF-8 
 calls may run up to 600 seconds; input calls, PDFs (`page_pdf`) and non-default screenshots
 (full-page, element, PNG or `nativeResolution=true`) up to 120 seconds; `page_wait` up to 45 seconds
 (covering a wait timeout up to 30,000 ms plus waking a sleeping tab); `tab_handoff` `wait` up to `timeoutMs` + 5 s
-(6–125 s, default 35 s for a 30,000 ms wait); everything else 20. If a single request times out,
+(6–125 s, default 35 s for a 30,000 ms wait); `browser_repl` up to `timeoutMs` + 10 s (11–130 s,
+default 40 s for a 30,000 ms script); everything else 20. If a single request times out,
 Cra cancels the operation, answers with a `-32002` error, and keeps the connection open. Each
 connection may hold up to 32 requests in flight at once; excess requests receive a `-32003` error
 while the connection stays open and `notifications/cancelled` still passes through. A per-tab
@@ -901,6 +931,7 @@ python3 Tests/mcp_profiles.py --app build/Cra.app      # Profiles agents can acc
 python3 Tests/mcp_cli.py --app build/Cra.app           # cra: approval past the shell, kept sessions, --session, the agent on the pill, exit statuses
 python3 Tests/mcp_windowless.py --app build/Cra.app    # windowless sizes and colour scheme (page_viewport), clean profiles, a Cra the bridge opens and that quits
 python3 Tests/mcp_handoff.py --app build/Cra.app       # same-document tab_handoff, Little Window adoption, Return/Promote/Cancel/Take Over/disconnect cleanup
+python3 Tests/mcp_repl.py --all --app build/Cra.app    # browser_repl sandbox, state, permissions, compact mode & A/B benchmarks (omit --all for regressions only)
 ```
 
 `mcp_extended.py --with-pip` also checks Document Picture in Picture, which floats a window over

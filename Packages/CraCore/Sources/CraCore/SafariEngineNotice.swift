@@ -16,7 +16,7 @@ public struct SafariEngineNotice: Equatable, Sendable {
     public static let delay: TimeInterval = 0.6
 
     /// The notice's words, and the compass's tooltip: "Apple TV plays with Safari's engine".
-    public static func text(service: String) -> String { "\(service) plays with Safari's engine" }
+    public static func text(service: String) -> String { L10n.tr("\(service) plays with Safari's engine") }
 
     /// Whether the address field shows the compass for a page Safari's engine plays (`service`, nil for Chromium's
     /// page). With Safari's engine as the web engine every page is its, by the user's own choice, and nothing marks it.

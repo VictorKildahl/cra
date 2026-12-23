@@ -1,0 +1,48 @@
+# promise: #2320
+# Delete Space on an empty space can be undone (#2320, item 19, giladgd's recording of Arc): a notice says
+# "Space deleted! Use ⌘Z to undo.", and ⌘Z puts the space back in its place with its icon, and shows it. Cra left it deleted.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002","A0000000-0000-0000-0000-000000000003","A0000000-0000-0000-0000-000000000004"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Empty","emoji":"\ud83c\udf31","theme":{"colors":["#2E8B57","#2E8B57"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#2E8B57","solid":true,"key":["#2E8B57"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Folder","emoji":"\ud83d\udcc1","theme":{"colors":["#3B6FD4","#3B6FD4"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#3B6FD4","solid":true,"key":["#3B6FD4"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000003","title":"Work","emoji":"\ud83d\udcbc","theme":{"colors":["#B5562E","#B5562E"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#B5562E","solid":true,"key":["#B5562E"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000031","pinnedContainerID":"C0000000-0000-0000-0000-000000000032","todayContainerID":"C0000000-0000-0000-0000-000000000033","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000004","title":"Extra","emoji":"\ud83c\udf0a","theme":{"colors":["#2E8B57","#2E8B57"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#2E8B57","solid":true,"key":["#2E8B57"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000041","pinnedContainerID":"C0000000-0000-0000-0000-000000000042","todayContainerID":"C0000000-0000-0000-0000-000000000043","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":["F0000000-0000-0000-0000-000000001944"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"F0000000-0000-0000-0000-000000001944","title":"Later","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"parentID":"C0000000-0000-0000-0000-000000000022"},{"id":"C0000000-0000-0000-0000-000000000031","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"C0000000-0000-0000-0000-000000000032","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"C0000000-0000-0000-0000-000000000033","children":["B0000000-0000-0000-0000-000000001944"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"B0000000-0000-0000-0000-000000001944","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"${PAGE}?n=work","savedURL":"${PAGE}?n=work","title":"Work page"}}},"parentID":"C0000000-0000-0000-0000-000000000033"},{"id":"C0000000-0000-0000-0000-000000000041","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000004"}}}}},{"id":"C0000000-0000-0000-0000-000000000042","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000004"}}}}},{"id":"C0000000-0000-0000-0000-000000000043","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000004"}}}}}]}
+until-log cra://debug?currentSpace=start current space start: Empty profile=
+cra://action/deleteSpace
+wait 1
+cra://debug?spaceList=gone
+expect-log space list gone: Folder,Work,Extra$
+cra://debug?toastShown=deleted
+expect-log toast shown deleted: yes 'Space deleted! Use \[⌘Z\] to undo\.'
+cra://debug?key=z,6,1048576&target=key&source=keyboard
+wait 1
+cra://debug?spaceList=back
+expect-log space list back: Empty,Folder,Work,Extra$
+cra://debug?currentSpace=back
+expect-log current space back: Empty profile=
+# Two in a row come back newest first, each to its own place.
+cra://action/deleteSpace
+wait 1
+cra://debug?focusSpace=Extra
+wait 1
+cra://action/deleteSpace
+wait 1
+cra://debug?spaceList=both-gone
+expect-log space list both-gone: Folder,Work$
+cra://debug?key=z,6,1048576&target=key&source=keyboard
+wait 1
+cra://debug?spaceList=extra-back
+expect-log space list extra-back: Folder,Work,Extra$
+cra://debug?key=z,6,1048576&target=key&source=keyboard
+wait 1
+cra://debug?spaceList=both-back
+expect-log space list both-back: Empty,Folder,Work,Extra$
+# From the Library's Spaces page, as in the recording: its search field, hidden there, had the keyboard and took ⌘Z.
+cra://action/manageSpaces
+until-log cra://debug?libraryShown=spaces library shown spaces: spaces
+cra://action/deleteSpace
+wait 1
+cra://debug?spaceList=library-gone
+expect-log space list library-gone: Folder,Work,Extra$
+cra://debug?key=z,6,1048576&target=key&source=keyboard
+wait 1
+cra://debug?spaceList=library-back
+expect-log space list library-back: Empty,Folder,Work,Extra$
+reject-log fault:

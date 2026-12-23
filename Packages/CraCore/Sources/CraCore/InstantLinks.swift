@@ -42,11 +42,11 @@ public enum InstantLinks {
     // MARK: Arc's text
 
     /// Settings ▸ Max, as Arc words it.
-    public static let settingsTitle = "Instant Links"
-    public static let settingsDetail = "Press Shift + Enter for any web search to instantly open the top result. You can also search multiple queries!"
+    public static let settingsTitle = L10n.tr("Instant Links")
+    public static let settingsDetail = L10n.tr("Press Shift + Enter for any web search to instantly open the top result. You can also search multiple queries!")
     /// The sidebar row while it works, and when it fails.
-    public static let searchingTitle = "Searching the web for you…"
-    public static let errorTitle = "Oops, something went wrong."
+    public static let searchingTitle = L10n.tr("Searching the web for you…")
+    public static let errorTitle = L10n.tr("Oops, something went wrong.")
 
     /// The model's instructions. The examples are what keep a 3B model to one search per thing and its
     /// counts honest; the app pairs them with a guided-generation schema (title, format, up to four

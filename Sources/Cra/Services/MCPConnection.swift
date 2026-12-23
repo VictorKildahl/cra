@@ -32,6 +32,22 @@ enum MCPConnection {
         return count > 0 || count < 0 && [EAGAIN, EWOULDBLOCK, EINTR].contains(errno)
     }
 
+    /// Whether the peer can still receive our reply even after closing its write side (`SHUT_WR`).
+    /// Used by `browser_repl` so piped `Cra --mcp` sessions drain cleanly while dead peers cancel promptly.
+    static func peerCanReceive(_ fd: Int32) -> Bool {
+        guard fd >= 0 else { return false }
+        var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+        while true {
+            let rc = Darwin.poll(&pfd, 1, 0)
+            if rc < 0 {
+                if errno == EINTR { continue }
+                return false
+            }
+            if rc == 0 { return true }
+            return (pfd.revents & Int16(POLLHUP | POLLERR | POLLNVAL)) == 0
+        }
+    }
+
     static func write(_ data: Data, to fd: Int32) -> Bool {
         data.withUnsafeBytes { bytes in
             var offset = 0

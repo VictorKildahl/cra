@@ -51,12 +51,15 @@ enum FloatingSidebarTests {
         mixedGroundFinishesAndCancels()
         hiddenSidebarForgetsTheSwipe()
         tintHandoffAndColourProbe()
+        colourProbeAtAPoint()
         fullScreenTitleBarBacking()
         scenarioPointerStandsForAnActiveUser()
+        coveredWindowStopsPolling()
         ReduceTransparency.shared.force(nil)
         // CRA_FLAGS=sidebar=window (scripts/test-floating-sidebar.sh's second run): the sidebar drawn in the browser window.
         if FloatingSidebarController.inWindow {
             drawnInTheWindow()
+            followsARounderWindowCorner()
             lightsStandInOnTheRight()
             lightsSlideWithTheSidebar(.left)
             lightsSlideWithTheSidebar(.right)
@@ -89,7 +92,9 @@ enum FloatingSidebarTests {
         sidebar.hide(animated: true)
         expect(!sidebar.isShown && shell.sidebarDetached, "animated hide remains in flight before completion")
         sidebar.show()
-        drainAnimations()
+        // The panel keeps its room for the reveal's swing until the slide's completion, which a busy machine delivers after
+        // the layers have stopped (CI, 21 Dec 2026): the widths below are read without that room.
+        drainAnimations(until: { abs(panel.frame.width - (shell.sidebarWidth + FloatingSidebarGeometry.margin)) < 0.5 })
         expect(sidebar.isShown && shell.sidebarDetached && panel.parent === window && panel.isVisible,
                "an old hide completion must not remove a newly revealed panel")
         expect(shell.sidebarHost.window === panel, "the revealed sidebar retains its native panel owner")
@@ -336,6 +341,60 @@ enum FloatingSidebarTests {
         let arc = out(margin: PageMargin.arc)
         expect(abs(arc.left - 5) < 0.5 && abs(arc.top - 5) < 0.5 && arc.corner == 12, "at Arc's 10 pt it rests Arc's 5 pt in with Arc's 12 pt corners (\(arc))")
         sidebar.hide(animated: false)
+    }
+
+    // promise: #2275
+    /// On macOS 27 a window by a rounded screen corner rounds that corner more, and the sidebar resting in it rounds with
+    /// it (the shell's sidebarRadii, CraCore FloatingSidebarGeometry.corners): its corner there, the outline round it in
+    /// one arc, and its backdrops (blur, ground), which its per-corner mask doesn't clip, each masked themselves. A window
+    /// with one radius again leaves nothing cut corner by corner.
+    @MainActor
+    private static func followsARounderWindowCorner() {
+        let window = LightsWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 700),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let shell = ShellView(frame: NSRect(origin: .zero, size: window.frame.size))
+        window.contentView = shell
+        let sidebar = FloatingSidebarController(shell: shell, window: window, palette: { SpacePalette() }, makeBackground: { NSView() })
+        sidebar.pressedMouseButtons = { 0 }
+        sidebar.sidebarHidden = { true }
+        defer { sidebar.hide(animated: false); window.close() }
+        sidebar.show()
+        drainAnimations()
+        guard let panel = sidebar.panelWindow, let slider = shell_slider(panel) else {
+            expect(false, "the sidebar comes out in the window")
+            return
+        }
+        expect(!sidebar.cornersReadout.contains("corners="), "one radius: nothing per corner (\(sidebar.cornersReadout))")
+        // Arc's outline on, as a dark space has it, so the rounder corner gets its arc.
+        slider.layer?.borderWidth = 1
+        slider.layer?.borderColor = NSColor(white: 1, alpha: 0.3).cgColor
+        shell.standInRadii = WindowCorners(topLeft: 12, topRight: 12, bottomLeft: 36, bottomRight: 12)
+        shell.onWindowCornersChange?()
+        window.contentView?.layoutSubtreeIfNeeded()
+        expect(sidebar.cornersReadout.hasSuffix(" corners=12,12,36,12 arcs=1 backdrops=rounded"),
+               "its bottom-left corner rounds with the window's, its outline runs round it, its backdrops are masked too (\(sidebar.cornersReadout))")
+        expect(slider.layer?.cornerRadius == 12 && LayerCorners.hasMask(slider.layer!), "12 pt everywhere else, the rounder one by its mask")
+
+        // The blur's mask image: clear in a rounded corner's tip, solid in the middle, at any size it stretches to.
+        let mask = FloatingSidebarController.cornersMaskImage(WindowCorners(topLeft: 12, topRight: 12, bottomLeft: 36, bottomRight: 12), curve: .continuous)
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 200, pixelsHigh: 400, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        mask.draw(in: NSRect(x: 0, y: 0, width: 200, height: 400))
+        NSGraphicsContext.restoreGraphicsState()
+        func alpha(_ x: Int, _ y: Int) -> CGFloat { rep.colorAt(x: x, y: y)?.alphaComponent ?? 0 }
+        // Bitmap rows run top down: the bottom-left tip is at row 399.
+        expect(alpha(100, 200) > 0.9 && alpha(3, 396) < 0.1 && alpha(3, 3) > 0.3 && alpha(4, 392) < 0.5,
+               "the mask is solid but in the rounder bottom-left corner, cut 36 pt round (\(alpha(100, 200)) \(alpha(3, 396)) \(alpha(3, 3)) \(alpha(4, 392)))")
+
+        shell.standInRadii = nil
+        shell.onWindowCornersChange?()
+        window.contentView?.layoutSubtreeIfNeeded()
+        expect(!sidebar.cornersReadout.contains("corners=") && !LayerCorners.hasMask(slider.layer!),
+               "back to one radius, nothing is cut corner by corner (\(sidebar.cornersReadout))")
+        slider.layer?.borderWidth = 0
     }
 
     /// GitHub #464: with the sidebar on the right, its panel stands on the window's right edge, the
@@ -1168,6 +1227,35 @@ enum FloatingSidebarTests {
         var floatingLightsShift: CGSize?
     }
 
+    /// The views and layers under `view` that blur what is behind the window: in a sidebar drawn in the browser window
+    /// that is the desktop, and the sidebar takes the wallpaper's colour (#2276).
+    @MainActor
+    private static func desktopBlurs(in view: NSView) -> [String] {
+        var found: [String] = []
+        func layers(_ layer: CALayer, of owner: NSView) {
+            if NSStringFromClass(type(of: layer)) == "CABackdropLayer", (layer.value(forKey: "windowServerAware") as? Bool) == true {
+                found.append("a capture in \(type(of: owner))")
+            }
+            for l in layer.sublayers ?? [] where !(l.delegate is NSView) { layers(l, of: owner) }
+        }
+        func views(_ v: NSView) {
+            // A material's own layers are AppKit's: its blending mode says what it blurs.
+            if let material = v as? NSVisualEffectView {
+                if material.blendingMode == .behindWindow { found.append("\(type(of: material))") }
+            } else if let layer = v.layer { layers(layer, of: v) }
+            for s in v.subviews { views(s) }
+        }
+        views(view)
+        return found
+    }
+
+    // promise: #2276
+    @MainActor
+    private static func nothingInItBlursTheDesktop(_ host: NSView) {
+        let found = desktopBlurs(in: host)
+        expect(found.isEmpty, "nothing in it blurs what is behind the browser window, the desktop (#2276): \(found)")
+    }
+
     /// With CRA_FLAGS=sidebar=window (#1927) the sidebar's panels are never ordered in: each one's content is a view above
     /// the page in the browser window, following the panel's frame, so no window of the sidebar's can join a Space. The
     /// window's own lights stand in for the panel's copies in its top row, except in full screen.
@@ -1201,6 +1289,7 @@ enum FloatingSidebarTests {
                "the sidebar's content is drawn in the browser window")
         expect(shell.sidebarHost.floatingSidebarPanel === panel && shell.sidebarHost.sheetWindow === panel,
                "a view in it still knows its floating panel, so its sheets are asked from the sidebar (#1519)")
+        nothingInItBlursTheDesktop(host)
         let expected = shell.convert(window.convertFromScreen(panel.frame), from: nil)
         expect(abs(host.frame.minX - expected.minX) < 0.5 && abs(host.frame.width - expected.width) < 0.5
                && abs(host.frame.height - expected.height) < 0.5, "the host lies where its panel's frame is")
@@ -1321,7 +1410,26 @@ enum FloatingSidebarTests {
         window.close()
     }
 
+    @MainActor private static func coveredWindowStopsPolling() {
+        let window = ButtonWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+        let shell = ShellView(frame: .zero)
+        let sidebar = FloatingSidebarController(shell: shell, window: window, palette: { SpacePalette() }, makeBackground: { NSView() })
+        sidebar.sidebarHidden = { true }
+        sidebar.install()
+        let center = NotificationCenter.default
+        center.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        expect(sidebar.isPolling, "a visible window checks for a resting pointer")
+        window.covered = true
+        center.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        expect(!sidebar.isPolling, "a covered window stops polling")
+        window.covered = false
+        center.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        expect(sidebar.isPolling, "uncovering the window restarts polling without a mouse move")
+    }
+
     private final class ButtonWindow: NSWindow {
+        var covered = false
+        override var occlusionState: NSWindow.OcclusionState { covered ? [] : [.visible] }
         var pressed: NSWindow.ButtonType?
         override func performClose(_ sender: Any?) { pressed = .closeButton }
         override func performMiniaturize(_ sender: Any?) { pressed = .miniaturizeButton }
@@ -1622,8 +1730,9 @@ enum FloatingSidebarTests {
 
     /// Lets the slide and spring play out: 0.6 s, then on a loaded machine (CI's runner, where Core Animation ran late and a
     /// check read the panel mid-slide, 7 Dec 2026) as long as any window's layers still animate, up to 5 s more, and a turn
-    /// of the run loop for the completion that follows.
-    private static func drainAnimations() {
+    /// of the run loop for the completion that follows. `until` is for a check that reads what a completion leaves behind:
+    /// it can come after the layers stop, so the wait goes on until that holds, within the same 5 s.
+    private static func drainAnimations(until done: () -> Bool = { true }) {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
         func animating(_ layer: CALayer?) -> Bool {
             guard let layer else { return false }
@@ -1636,6 +1745,7 @@ enum FloatingSidebarTests {
             waited = true
         }
         if waited { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        while !done(), Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
     }
 
     // promise: #1461
@@ -2189,6 +2299,38 @@ extension FloatingSidebarTests {
         probe.orderOut(nil)
     }
 
+    // promise: #2332
+    @MainActor
+    private static func colourProbeAtAPoint() {
+        let probe = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 40, height: 40), styleMask: .borderless,
+                             backing: .buffered, defer: false)
+        probe.isReleasedWhenClosed = false
+        probe.backgroundColor = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
+        probe.orderFrontRegardless()
+        // A page's menu is sampled where it is, that many points from the view's top left, not at the centre.
+        final class Flipped: NSView { override var isFlipped: Bool { true } }
+        let size = NSRect(x: 0, y: 0, width: 40, height: 40), menu = NSPoint(x: 6, y: 4)
+        expect(WindowColourProbe.point(menu, in: NSView(frame: size)) == NSPoint(x: 6, y: 36)
+               && WindowColourProbe.point(menu, in: Flipped(frame: size)) == menu,
+               "a point from the top left is the same place in a flipped view and one that isn't")
+        let patch = NSView(frame: NSRect(x: 0, y: 28, width: 14, height: 12))
+        patch.wantsLayer = true
+        patch.layer?.backgroundColor = NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1).cgColor
+        probe.contentView!.addSubview(patch)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+        var runs: [String: String] = [:]
+        WindowColourProbe.record(seconds: 0.1, at: menu, view: { probe.contentView }) { runs["menu"] = $0 }
+        WindowColourProbe.record(seconds: 0.1, view: { probe.contentView }) { runs["centre"] = $0 }
+        let sampled = Date(timeIntervalSinceNow: 3)
+        while runs.count < 2, Date() < sampled { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.025)) }
+        // "none" where the window server gives no picture, as on a Mac without a session.
+        expect(runs["menu"] == "none" || runs["menu"]?.range(of: "^[0-4][0-9A-F][0-4][0-9A-F][EF][0-9A-F]x", options: .regularExpression) != nil,
+               "a sample at a point reads the blue patch there (got \(runs["menu"] ?? "nil"))")
+        expect(runs["centre"] == "none" || runs["centre"]?.range(of: "^[EF][0-9A-F][0-4][0-9A-F][0-4][0-9A-F]x", options: .regularExpression) != nil,
+               "without a point it reads the red centre (got \(runs["centre"] ?? "nil"))")
+        probe.orderOut(nil)
+    }
+
     // promise: #1651
     @MainActor
     private static func fullScreenTitleBarBacking() {
@@ -2308,6 +2450,12 @@ final class ShellView: NSView {
         addSubview(resizeHandle)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    /// As ShellView's (#2275): the window's corners one by one, here always one radius, as on every macOS up to 26.
+    var onWindowCornersChange: (() -> Void)?
+    /// What a test stands in for macOS 27's: the sidebar's corners one by one (nil for one radius).
+    var standInRadii: WindowCorners?
+    func sidebarRadii(for rect: NSRect, uniform: CGFloat) -> WindowCorners? { standInRadii }
 
     /// As ShellView's: how far right of their left-hand spot the window's lights sit for a sidebar docked on the right.
     var trafficLightsOffset: CGFloat { sidebarSide == .right ? bounds.width - sidebarWidth : 0 }

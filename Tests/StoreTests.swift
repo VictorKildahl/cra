@@ -106,6 +106,7 @@ enum StoreTests {
             { autoArchiveCounts() },
             { longAutoArchive() },
             { profileAutoArchive() },
+            { oldTabsCard() },
             { tabSleepCadence() },
             { tabRestTimes() },
             { integrity() },
@@ -156,9 +157,13 @@ enum StoreTests {
             { closedFolderLoadedTabsOnClose() },
             { favoritesEmptyState() },
             { sharedFavorites() },
+            { movingToAnotherProfileIsAskedAbout() },
+            { restoredTabGoesToTheSpaceItsRouteNames() },
             { sharedFavoritesKeepACopysIcon() },
             { selectSharedFavoriteInSpace() },
             { removedFavoriteComesBackOnUndo() },
+            { deletedEmptySpaceComesBackOnUndo() },
+            { undoneSpaceForgetsARemovedContainer() },
             { profileTabsSpaceBySpace() },
             { newDocumentApps() },
             { themePreview() },
@@ -217,6 +222,7 @@ enum StoreTests {
             { reopenAndUndoBringBackAClosedGroup() },
             { reopenAndUndoBringBackACommandClickGroupThatWentWithItsTab() },
             { duplicateFavoritesAndSplits() },
+            { duplicateRenamedTabKeepsCustomName() },
             { tabContainersFollowTheirTabs() },
             { tabContainersShareTheirLoginsAcrossSpaces() },
             { aSpaceUsesAProfileOrContainers() },
@@ -266,6 +272,14 @@ enum StoreTests {
             { trimHistoryBatchesDownToTarget() },
             { supersededSavesReleaseTheirSnapshots() },
             { lazyJSONStoreEvaluatesOnlyWhenTimerFires() },
+            { savesWithinAWindowJoinTheFirst() },
+            { unchangedSavesLeaveTheFileAlone() },
+            { browsingWritesHistoryOncePerWindow() },
+            { closedTabsDoNotRewriteTheArchive() },
+            { theArchiveLoadedBehindTheWindowKeepsBothFiles() },
+            { whatLeavesTheArchiveStaysOut() },
+            { aDamagedArchiveKeepsWhatWasClosedLast() },
+            { syncLetsBrowsingSettle() },
             { saveAllWritesAllSixStoresUnconditionally() },
             { jsonStoreCompactOutputAndReplaceEISDIR() },
             { jsonStoreReplaceStoppedAfterBackupKeepsOldFile() },
@@ -274,7 +288,19 @@ enum StoreTests {
             { newWindowsTakeTheLastSidebarChoice() },
             { rerouteTabKeepsOriginSelection() },
             { quickActionsSurviveRelaunch() },
+            { dynamicQuickActionsSurviveRelaunch() },
+            { try quickActionFilesStayReadableByOlderCra() },
             { tabCountAndHasTabsMatchStore() },
+            { jsonStoreShortBurstCollapsesAndLongDelayKeepsEarlierDeadline() },
+            { launchWithUnchangedSettingsAndWindowsSkipsWrites() },
+            { selectTabDelaysSidebarAndCommandBarButKeepsWindowsShort() },
+            { referencedFaviconKeysIncludesHistoryAndPinnedSavedURLOnPrune() },
+            { iconsInUseWaitForHistoryAndTheArchive() },
+            { deferredSecondaryLoadMergesPreHydrationMutations() },
+            { deferredSecondaryLoadPreservesPreHydrationClearsAndMutations() },
+            { safeStoragePrepareDefersKeychainLookup() },
+            { launchAutoArchiveTabsKeptForPageHistoryPrune() },
+            { anImportWaitsForTheFilesBehindTheWindow() },
         ]
         var k = 1, n = 1
         if let i = arguments.firstIndex(of: "--rest") {
@@ -2660,6 +2686,72 @@ enum StoreTests {
         expect(!archived(homework.id), "School's Never keeps its tab")
     }
 
+    /// The sidebar's card for old tabs, after Dia's, in a Space whose profile never archives: it comes with the archive
+    /// pass once 10 Today tabs are a day old, Not Now hides it for the profile's week, and Clean Up archives exactly the
+    /// tabs it counted, as one Clear that ⌘Z brings back. The old empty tabs do not count, and Clean Up archives them with
+    /// the rest, as the pass does. Clean Up Daily sets the profile's Archive tabs after to 24 hours.
+    /// OldTabsCardTests (CraCore) has the rule; this is the store that feeds it and acts on it.
+    @MainActor
+    private static func oldTabsCard() {
+        let clock = ManualScheduler()
+        let composition = AppComposition(clock: clock)
+        let store = composition.store
+        let profile = store.createProfile(name: "Old Tabs")
+        store.settings.setAutoArchive(.never, profileID: profile.id, otherProfiles: store.profiles.map(\.id))
+        // A new profile asks Never, so nobody sees the card until they turn the row on (CleanUpTabsAsk.standard).
+        expect(store.settings.askToCleanUpTabs(profileID: profile.id) == .never, "a new profile asks never")
+        store.settings.setAskToCleanUpTabs(.onceAWeek, profileID: profile.id)
+        var space = store.createSpace(title: "Old Tabs", emoji: "", focus: false)
+        space.profileID = profile.id
+        store.updateSpace(space)
+        store.focusSpace(space.id)
+        let old = (1...10).map { store.createTab(url: "https://example.com/old-\($0)", in: space.id, select: false).id }
+        let empty = (1...2).map { _ in store.createTab(url: "", in: space.id, select: false).id }
+        let shown = store.createTab(url: "https://example.com/shown-old", in: space.id, select: true).id
+        let week = 7 * 86400 + 2 * AppComposition.autoArchiveInterval
+        composition.startPeriodicWork {}
+        expect(store.oldTabsCard(window: nil) == nil, "new tabs bring no card")
+        clock.advance(by: 86400 + AppComposition.autoArchiveInterval + 1)
+        guard let card = store.oldTabsCard(window: nil) else { return expect(false, "the pass after a day brings the card") }
+        // New tabs go to the top of Today (newTabsAtTop), so the sidebar lists the old tabs last made first.
+        let listed = (store.item(space.todayContainerID)?.children ?? []).filter { $0 != shown && !empty.contains($0) }
+        expect(card.tabs == listed && Set(listed) == Set(old) && card.spaceID == space.id,
+               "it counts the 10 old tabs in the sidebar's order, not the empty ones or the one the window shows")
+        expect(card.title == "10 tabs haven’t been touched in a while", "the title leaves the empty tabs out: \(card.title)")
+        expect(Set(card.due) == Set(old + empty), "Clean Up's due set holds the old empty tabs too")
+        expect(!card.offersDontAskAgain, "a first card has no Don't Ask Again")
+
+        expect(store.answerOldTabsCard(.notNow, space: space.id) == 0, "Not Now archives nothing")
+        expect(store.oldTabsCard(window: nil) == nil && old.allSatisfy { store.item($0) != nil }, "Not Now hides it, the tabs stay")
+        clock.advance(by: 6 * 86400)
+        expect(store.oldTabsCard(window: nil) == nil, "hidden for the profile's week")
+        clock.advance(by: week - 6 * 86400)
+        expect(store.oldTabsCard(window: nil)?.offersDontAskAgain == true, "after the week it comes back with Don't Ask Again")
+        store.answerOldTabsCard(.dontAskAgain, space: space.id)
+        expect(store.settings.askToCleanUpTabs(profileID: profile.id) == .never && store.oldTabsCard(window: nil) == nil,
+               "Don't Ask Again sets the profile's row to Never")
+        store.settings.setAskToCleanUpTabs(.onceAWeek, profileID: profile.id)
+        expect(store.oldTabsCard(window: nil) != nil, "the row back at Once a week shows it again")
+
+        expect(store.answerOldTabsCard(.cleanUpOnce, space: space.id) == 12,
+               "Clean Up Once archives the 10 tabs it counted and the 2 old empty tabs")
+        expect(old.allSatisfy { id in store.item(id) == nil && store.archive.contains { $0.id == id && $0.reason == .clear } },
+               "into the Archive, as a Clear")
+        expect(empty.allSatisfy { id in store.item(id) == nil && !store.archive.contains { $0.id == id } },
+               "the old empty tabs go with them and leave no Archive entry, as with the pass")
+        expect(store.item(shown) != nil, "the tab the window shows stays")
+        expect(store.settings.autoArchive(profileID: profile.id) == .never, "Clean Up Once changes no setting")
+        store.reopenLastClosed(undo: true)
+        expect(old.allSatisfy { store.item($0) != nil }, "⌘Z brings all of them back")
+        expect(store.oldTabsCard(window: nil) == nil, "Clean Up Once waits the week too")
+
+        clock.advance(by: week)
+        expect(store.answerOldTabsCard(.cleanUpDaily, space: space.id) == 10, "Clean Up Daily archives them too")
+        expect(store.settings.autoArchive(profileID: profile.id) == .after(.twentyFourHours),
+               "and sets the profile's Archive tabs after to 24 hours")
+        expect(store.oldTabsCard(window: nil) == nil, "at 24 hours the card no longer shows")
+    }
+
     // promise: #136
     /// Tab sleeping asks the windows once a minute; like Arc, it has no switch.
     @MainActor
@@ -3265,6 +3357,60 @@ enum StoreTests {
         reloaded.removeQuickAction("doc")
         reloaded.flushSaves()
         expect(AppComposition(clock: ManualScheduler()).store.quickActions.destinations.isEmpty, "a removed alias stays gone")
+    }
+
+    // promise: #2181
+    @MainActor
+    private static func dynamicQuickActionsSurviveRelaunch() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        expect(store.quickActions.entries.isEmpty, "no presets")
+        expect(store.saveQuickAction(alias: "work", url: "https://example.test/team") == nil, "a static destination")
+        let script = "return currentURL;"
+        expect(store.saveQuickAction(alias: "gh", action: .javaScript(script)) == nil, "a script body")
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        expect(reloaded.quickActions.url(for: "work") == "https://example.test/team", "the static URL is unchanged")
+        expect(reloaded.quickActions.entries["gh"] == .javaScript(script), "the script body survives relaunch")
+        expect(reloaded.saveQuickAction(alias: "gh", url: "https://github.com", replacing: "gh") == nil, "change destination type")
+        expect(AppComposition(clock: ManualScheduler()).store.quickActions.url(for: "gh") == "https://github.com", "changing type is persisted")
+        reloaded.removeQuickAction("gh")
+        reloaded.removeQuickAction("work")
+        expect(AppComposition(clock: ManualScheduler()).store.quickActions.entries.isEmpty, "removal is persisted")
+    }
+
+    // promise: #2181
+    @MainActor
+    private static func quickActionFilesStayReadableByOlderCra() throws {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let urls = ["work": "https://example.test/team"]
+        let script = "return currentURL;"
+        expect(store.saveQuickAction(alias: "work", url: urls["work"]!) == nil, "add a URL")
+        expect(store.saveQuickAction(alias: "gh", action: .javaScript(script)) == nil, "add a script")
+
+        func read(_ name: String) throws -> [String: String] {
+            let data = try Data(contentsOf: AppPaths.supportDir.appendingPathComponent(name))
+            return try JSONDecoder().decode([String: String].self, from: data)
+        }
+        let savedURLs = try read("quick-actions.json")
+        let savedScripts = try read("quick-action-scripts.json")
+        expect(savedURLs == urls, "an older Cra reads every URL even with scripts present")
+        expect(savedScripts == ["gh": script], "scripts have their own string dictionary")
+
+        expect(store.saveQuickAction(alias: "gh", url: "https://github.com", replacing: "gh") == nil, "script becomes URL")
+        let scriptsAfterReplacement = try read("quick-action-scripts.json")
+        expect(scriptsAfterReplacement.isEmpty, "changing type removes the old script")
+        expect(store.saveQuickAction(alias: "work", action: .javaScript(script), replacing: "work") == nil, "URL becomes script")
+        let urlsAfterReplacement = try read("quick-actions.json")
+        expect(urlsAfterReplacement == ["gh": "https://github.com"], "changing type removes the old URL")
+        expect(store.saveQuickAction(alias: "gh", action: .javaScript(script), replacing: "work") != nil, "types share one namespace")
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        expect(reloaded.quickActions.entries["work"] == .javaScript(script), "both files load together")
+        expect(reloaded.quickActions.url(for: "gh") == "https://github.com", "the other type survives relaunch")
+        reloaded.removeQuickAction("work")
+        reloaded.removeQuickAction("gh")
+        let removedURLs = try read("quick-actions.json")
+        let removedScripts = try read("quick-action-scripts.json")
+        expect(removedURLs.isEmpty, "URL removal is persisted")
+        expect(removedScripts.isEmpty, "script removal is persisted")
     }
 
     // promise: #729
@@ -4337,6 +4483,91 @@ enum StoreTests {
         }
         store.setFavoritesShared(false)
         store.deleteSpace(sid)
+    }
+
+    // promise: #2320
+    /// ⌘Z after Delete Space on an empty space (#2320, item 19): the same space is back in its place and shown, unless
+    /// something closed or removed since comes back first.
+    @MainActor
+    private static func deletedEmptySpaceComesBackOnUndo() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        let home = store.focusedSpaceID, w = store.window(nil).id
+        for s in store.orderedSpaces where s.id != home { store.deleteSpace(s.id) }
+        let client = store.createProfile(name: "Undo Client")
+        let studio = store.createSpace(title: "Studio", emoji: "⭐️", focus: false).id
+        let last = store.createSpace(title: "Last", emoji: "🌊", focus: false).id
+        store.setProfile(client.id, forSpace: studio)
+        let before = store.space(studio), order = store.spaceOrder
+        expect(!store.undoDeleteSpace(in: w), "nothing to undo yet")
+
+        store.focusSpace(studio)
+        expect(store.deleteEmptySpace(studio) && store.space(studio) == nil && store.focusedSpaceID == home, "the space goes")
+        expect(store.undoDeleteSpace(in: w) && store.space(studio) == before && store.spaceOrder == order
+               && store.focusedSpaceID == studio && store.integrityProblems().isEmpty,
+               "⌘Z: the same space, in its place, in front, the sidebar sound")
+        let tab = store.createTab(url: "https://example.com/undo-space", in: studio, select: false)
+        expect(store.spaceID(ofItem: tab.id) == studio, "it takes tabs again")
+        store.archiveTab(tab.id, reason: .manual)
+        expect(!store.undoDeleteSpace(in: w), "once")
+
+        // A stack, newest first; a tab closed or a favorite removed since comes back before the space.
+        clock.advance(by: 1)
+        expect(store.deleteEmptySpace(studio), "gone again")
+        clock.advance(by: 1)
+        expect(store.deleteEmptySpace(last) && store.spaceOrder == [home], "and the one after it")
+        clock.advance(by: 1)
+        let closed = store.createTab(url: "https://example.com/undo-space-closed", in: home, select: false)
+        store.archiveTab(closed.id, reason: .manual)
+        expect(!store.undoDeleteSpace(in: w), "a tab closed since comes first")
+        expect(store.reopenLastClosed(in: w) == .archived(closed.id), "⌘Z's reopen takes it")
+        clock.advance(by: 1)
+        store.addToFavorites(closed.id, in: home)
+        store.removeFavorite(closed.id)
+        expect(!store.undoDeleteSpace(in: w) && store.undoRemoveFavorite(in: w), "so does a favorite removed since")
+        expect(store.undoDeleteSpace(in: w) && store.spaceOrder.count == 2 && store.space(last) != nil, "then the last space")
+        expect(store.undoDeleteSpace(in: w) && store.spaceOrder == order, "then the one before, each in its place")
+
+        // Favorites shared when it went and not when it's back: it has a list of its own.
+        store.setFavoritesShared(true)
+        expect(store.deleteEmptySpace(last), "an empty space with shared favorites goes")
+        store.setFavoritesShared(false)
+        expect(store.undoDeleteSpace(in: w) && store.item(store.space(last)!.favoritesContainerID) != nil
+               && store.space(last)!.favoritesContainerID != store.space(home)!.favoritesContainerID
+               && store.integrityProblems().isEmpty, "its own favorites, the sidebar sound")
+
+        // Its profile deleted since: it's back on Default.
+        expect(store.deleteEmptySpace(studio), "gone")
+        store.deleteProfile(client.id)
+        expect(store.undoDeleteSpace(in: w) && store.space(studio)?.profileID == nil && store.integrityProblems().isEmpty,
+               "back on Default when its profile is gone")
+
+        store.deleteSpace(studio)
+        expect(!store.undoDeleteSpace(in: w), "only Delete Space on an empty space is undone")
+        store.deleteSpace(last)
+        expect(!store.deleteEmptySpace(home), "the only space stays")
+    }
+
+    // promise: #2320
+    /// ⌘Z brings an empty space back after the container its new tabs opened in was removed: it has none now.
+    @MainActor
+    private static func undoneSpaceForgetsARemovedContainer() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let w = store.window(nil).id
+        let kept = store.addContainer(name: "Kept", color: .orange), gone = store.addContainer(name: "Gone", color: .orange)
+        let a = store.createSpace(title: "A", emoji: "⭐️", focus: false).id
+        let b = store.createSpace(title: "B", emoji: "🌊", focus: false).id
+        store.setDefaultContainer(kept.id, forSpace: a)
+        store.setDefaultContainer(gone.id, forSpace: b)
+        expect(store.space(b)?.defaultContainerID == gone.id, "the space opens its tabs in the container")
+        expect(store.deleteEmptySpace(a) && store.deleteEmptySpace(b), "both empty spaces go")
+        store.removeContainer(gone.id)
+        expect(store.undoDeleteSpace(in: w) && store.space(b) != nil && store.space(b)?.defaultContainerID == nil,
+               "back without the container removed since")
+        expect(store.undoDeleteSpace(in: w) && store.space(a)?.defaultContainerID == kept.id, "and one still there is kept")
+        store.deleteSpace(a)
+        store.deleteSpace(b)
+        store.removeContainer(kept.id)
     }
 
     // promise: #1830
@@ -7723,6 +7954,75 @@ enum StoreTests {
         guard store.isFavorite(pinnedSplit.id), let favoriteTwin = store.duplicateSplit(pinnedSplit.id) else { return expect(false, "a favorite split duplicates") }
         expect(store.children(of: space.todayContainerID).first?.id == favoriteTwin.id && !store.isFavorite(favoriteTwin.id),
                "a favorite split's copy is a Today split, as a favorite tab's is")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #2376
+    /// Duplicating a renamed tab preserves its custom name across Today, pinned, folder, favorite,
+    /// split-pane, and foreground copies, while leaving unrenamed tabs on their page title (#2376).
+    @MainActor
+    private static func duplicateRenamedTabKeepsCustomName() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "Renamed Duplicates", emoji: "🏷️").id
+        guard let space = store.space(sid) else { return expect(false, "the space is made") }
+
+        let regular = store.createTab(url: "https://example.com/regular", title: "Regular Page", in: sid)
+        store.rename(regular.id, to: "Custom Regular")
+        guard let bgCopy = store.duplicateTab(regular.id) else { return expect(false, "a renamed Today tab duplicates") }
+        expect(bgCopy.title == "Custom Regular" && bgCopy.displayTitle == "Custom Regular",
+               "a background duplicate keeps the tab's custom name (#2376)")
+        expect(bgCopy.tab?.savedTitle == "Regular Page", "the duplicate still carries the underlying page title")
+        expect(store.selectedTabID == regular.id && !bgCopy.isUnread && bgCopy.tab?.timeLastActiveAt == nil,
+               "the background duplicate stays unselected and read")
+
+        guard let fgCopy = store.duplicateTab(regular.id, select: true) else { return expect(false, "a renamed tab duplicates in front") }
+        expect(fgCopy.title == "Custom Regular" && fgCopy.displayTitle == "Custom Regular"
+               && store.item(fgCopy.id)?.title == "Custom Regular" && store.selectedTabID == fgCopy.id,
+               "a foreground duplicate returns and stores the custom name (#2376)")
+
+        // Later page title updates on the duplicate keep the custom name, and clearing it affects only the duplicate.
+        store.updateTab(bgCopy.id, title: "Updated Page")
+        expect(store.item(bgCopy.id)?.title == "Custom Regular"
+               && store.item(bgCopy.id)?.displayTitle == "Custom Regular"
+               && store.item(bgCopy.id)?.tab?.savedTitle == "Updated Page",
+               "a page title update on the duplicate does not overwrite its custom name")
+        store.rename(bgCopy.id, to: nil)
+        expect(store.item(bgCopy.id)?.title == nil && store.item(bgCopy.id)?.displayTitle == "Updated Page"
+               && store.item(regular.id)?.title == "Custom Regular",
+               "clearing the duplicate's custom name leaves the original tab's custom name untouched")
+
+        let pinned = store.createTab(url: "https://example.com/pinned", title: "Pinned Page", in: sid, pinned: true, select: false)
+        store.rename(pinned.id, to: "Custom Pinned")
+        guard let pinnedCopy = store.duplicateTab(pinned.id) else { return expect(false, "a renamed pinned tab duplicates") }
+        expect(pinnedCopy.title == "Custom Pinned" && pinnedCopy.displayTitle == "Custom Pinned" && store.isPinned(pinnedCopy.id),
+               "a renamed pinned tab's duplicate keeps its custom name (#2376)")
+
+        let folder = store.createFolder(named: "Work", in: space.pinnedContainerID)
+        let folderTab = store.createTab(url: "https://example.com/folder", title: "Folder Page", in: sid, select: false, parent: folder.id)
+        store.rename(folderTab.id, to: "Custom Folder Tab")
+        guard let folderCopy = store.duplicateTab(folderTab.id) else { return expect(false, "a renamed folder tab duplicates") }
+        expect(folderCopy.title == "Custom Folder Tab" && folderCopy.parentID == folder.id,
+               "a renamed tab in a folder duplicates with its custom name (#2376)")
+
+        let favorite = store.createTab(url: "https://example.com/fav", title: "Fav Page", in: sid, select: false)
+        store.addToFavorites(favorite.id, in: sid)
+        store.rename(favorite.id, to: "Custom Favorite")
+        guard let favCopy = store.duplicateTab(favorite.id) else { return expect(false, "a renamed favorite duplicates") }
+        expect(favCopy.title == "Custom Favorite" && favCopy.displayTitle == "Custom Favorite" && !store.isFavorite(favCopy.id),
+               "a renamed favorite's Today duplicate keeps its custom name (#2376)")
+
+        let left = store.createTab(url: "https://example.com/left", title: "Left Page", in: sid)
+        let right = store.createTab(url: "https://example.com/right", title: "Right Page", in: sid)
+        guard store.createSplit(with: [left.id, right.id]) != nil else { return expect(false, "the split is made") }
+        store.rename(left.id, to: "Custom Pane")
+        guard let paneCopy = store.duplicateTab(left.id) else { return expect(false, "a renamed split pane duplicates") }
+        expect(paneCopy.title == "Custom Pane" && paneCopy.displayTitle == "Custom Pane",
+               "a renamed split pane's duplicate keeps its custom name (#2376)")
+
+        let plain = store.createTab(url: "https://example.com/plain", title: "Plain Page", in: sid, select: false)
+        guard let plainCopy = store.duplicateTab(plain.id) else { return expect(false, "an unrenamed tab duplicates") }
+        expect(plainCopy.title == nil && plainCopy.displayTitle == "Plain Page",
+               "an unrenamed tab's duplicate keeps nil custom title")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
@@ -11691,6 +11991,247 @@ enum StoreTests {
         expect(store.load(or: { Snapshot() }).version == 2, "a discarded owner leaves the last good file alone")
     }
 
+    /// `saveWithin`: changes that keep coming join the wait the first one started, and never put the write off.
+    private static func savesWithinAWindowJoinTheFirst() {
+        let store = JSONStore<[Int]>("within-\(UUID().uuidString).json")
+        defer { store.remove(); waitForPersistenceWrites() }
+        var value = 0, made = 0
+        func change(_ window: TimeInterval) {
+            value += 1
+            store.saveWithin(window) { made += 1; return [value] }
+        }
+        change(0.2)
+        let end = Date().addingTimeInterval(0.35)
+        // A plain save would start its delay over at each of these and still be waiting.
+        while Date() < end { change(0.2); RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        waitForPersistenceWrites()
+        expect(made >= 1, "changes that keep coming don't put the write off")
+        expect(made <= 3, "and share one write per window (\(made) for \(value) changes)")
+        store.flush()
+        expect(store.load(or: { [] }) == [value], "the last change reaches the disk")
+
+        // What was due sooner keeps its time, with the newer value.
+        store.save([-1], delay: 0.05)
+        store.saveWithin(60) { [-2] }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        waitForPersistenceWrites()
+        expect(store.load(or: { [] }) == [-2], "a save already due soon isn't put off to the window's end")
+    }
+
+    /// The same bytes again are no write: no new file, no .bak swap. A file changed by anyone else is written over.
+    private static func unchangedSavesLeaveTheFileAlone() {
+        let store = JSONStore<[String]>("same-\(UUID().uuidString).json")
+        defer { store.remove(); waitForPersistenceWrites() }
+        func inode() -> UInt64 { var s = stat(); return lstat(store.url.path, &s) == 0 ? s.st_ino : 0 }
+        let bak = store.url.appendingPathExtension("bak")
+        expect(store.saveNow(["a"]) && store.saveNow(["b"]), "two versions saved")
+        let kept = inode(), before = try? Data(contentsOf: bak)
+        expect(store.saveNow(["b"]), "an unchanged save says it is saved")
+        expect(inode() == kept, "and leaves the file as it is")
+        expect((try? Data(contentsOf: bak)) == before, "the .bak still holds the version before it")
+
+        try? Data("[\"else\"]".utf8).write(to: store.url, options: .atomic)
+        expect(store.saveNow(["b"]) && store.load(or: { [] }) == ["b"], "a file someone else changed is written again")
+        try? FileManager.default.removeItem(at: store.url)
+        expect(store.saveNow(["b"]) && store.load(or: { [] }) == ["b"], "so is one that is gone")
+    }
+
+    /// Each page visited rewrote history.json, 1.5 MB with its 5,000 pages, once browsing paused for 5 s. It is written
+    /// once per window now, and quitting still writes everything.
+    @MainActor
+    private static func browsingWritesHistoryOncePerWindow() {
+        expect(SidebarStore.historySaveWindow == 30 && SidebarStore.rankingSaveWindow == 10, "the windows")
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.saveAll()
+        for i in 0..<20 { store.recordVisit(url: "https://window.example/\(i)", title: "Page \(i)", profile: nil) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        waitForPersistenceWrites()
+        func saved() -> Int {
+            JSONStore<[HistoryEntry]>("history.json").load(or: { [] }).filter { $0.url.hasPrefix("https://window.example/") }.count
+        }
+        expect(saved() == 0, "visited pages wait for the window's end")
+        store.saveAll()
+        expect(saved() == 20, "quitting writes every page visited (\(saved()))")
+    }
+
+    private static let archiveNames = ["archive.json", "archive.json.bak", "archive.json.corrupt", "archive-recent.json", "archive-recent.json.bak"]
+
+    @MainActor
+    private static func withoutArchiveFiles(_ body: @MainActor () -> Void) {
+        func clear() {
+            waitForPersistenceWrites()
+            for name in archiveNames { try? FileManager.default.removeItem(at: AppPaths.file(name)) }
+        }
+        clear()
+        defer { clear() }
+        body()
+    }
+
+    /// The names of the archive's files on disk, and what a launch now would find in them.
+    @MainActor
+    private static func savedArchive() -> (names: Set<String>, urls: [String]) {
+        waitForPersistenceWrites()
+        let names = Set(archiveNames.filter { FileManager.default.fileExists(atPath: AppPaths.file($0).path) && !$0.hasSuffix(".bak") })
+        return (names, ArchiveFile().load().archive.compactMap(\.item.tab?.url))
+    }
+
+    /// Every tab closed rewrote the whole archive, megabytes once it holds thousands. The entries put in front go to
+    /// archive-recent.json, and every launch sees both as one archive.
+    @MainActor
+    private static func closedTabsDoNotRewriteTheArchive() {
+        withoutArchiveFiles {
+            let store = AppComposition(clock: ManualScheduler()).store
+            @MainActor func close(_ name: String, in store: SidebarStore) {
+                store.archiveTab(store.createTab(url: "https://closed.example/\(name)", select: false).id, reason: .manual)
+                store.flushSaves()
+            }
+            close("1", in: store)
+            expect(savedArchive().names == ["archive.json"], "the first archive is written whole")
+            let whole = try? Data(contentsOf: AppPaths.file("archive.json"))
+            for name in ["2", "3"] { close(name, in: store) }
+            let urls = ["3", "2", "1"].map { "https://closed.example/\($0)" }
+            expect(savedArchive().names == ["archive.json", "archive-recent.json"], "a closed tab goes beside it (\(savedArchive().names))")
+            expect((try? Data(contentsOf: AppPaths.file("archive.json"))) == whole, "archive.json isn't written again")
+            expect(savedArchive().urls == urls, "each tab is there once, newest first (\(savedArchive().urls))")
+
+            // Cra ended without quitting, and is launched again.
+            let next = AppComposition(clock: ManualScheduler()).store
+            expect(next.archive.compactMap(\.item.tab?.url) == urls, "a launch after a crash has them all")
+            close("4", in: next)
+            expect((try? Data(contentsOf: AppPaths.file("archive.json"))) == whole, "still not written again")
+            expect(savedArchive().urls == ["https://closed.example/4"] + urls, "with the one closed since (\(savedArchive().urls))")
+            next.saveAll()
+            expect(savedArchive().names == ["archive.json"], "quitting folds the small file in")
+            expect(savedArchive().urls == ["https://closed.example/4"] + urls, "with nothing lost or doubled (\(savedArchive().urls))")
+
+            for n in 0...ArchiveRecent.foldsPast { next.archiveTab(next.createTab(url: "https://closed.example/many-\(n)", select: false).id, reason: .manual) }
+            next.flushSaves()
+            expect(savedArchive().names == ["archive.json"], "many at once are written whole")
+            close("last", in: next)
+            expect(savedArchive().names.contains("archive-recent.json") && savedArchive().urls.count == ArchiveRecent.foldsPast + 6
+                   && Set(savedArchive().urls).count == savedArchive().urls.count, "and the count starts over (\(savedArchive().urls.count))")
+        }
+    }
+
+    /// The archive loads behind the first window (#2408), from both of its files: with nothing closed meanwhile the next
+    /// closed tab still goes beside archive.json, and one closed while it loads is kept with everything on disk.
+    @MainActor
+    private static func theArchiveLoadedBehindTheWindowKeepsBothFiles() {
+        withoutArchiveFiles {
+            @MainActor func close(_ name: String, in store: SidebarStore) {
+                store.archiveTab(store.createTab(url: "https://behind.example/\(name)", select: false).id, reason: .manual)
+            }
+            func urls(_ names: [String]) -> [String] { names.map { "https://behind.example/\($0)" } }
+            let store = AppComposition(clock: ManualScheduler()).store
+            for name in ["1", "2"] { close(name, in: store); store.flushSaves() }
+            expect(savedArchive().names == ["archive.json", "archive-recent.json"], "one tab in each file")
+            let whole = try? Data(contentsOf: AppPaths.file("archive.json"))
+
+            let quiet = SidebarStore(clock: ManualScheduler(), deferSecondaryLoad: true)
+            quiet.waitForSecondaryLoad()
+            expect(quiet.archive.compactMap(\.item.tab?.url) == urls(["2", "1"]), "both files are read")
+            close("3", in: quiet)
+            quiet.flushSaves()
+            expect((try? Data(contentsOf: AppPaths.file("archive.json"))) == whole, "a tab closed after it doesn't rewrite the archive")
+            expect(savedArchive().urls == urls(["3", "2", "1"]), "and is saved (\(savedArchive().urls))")
+
+            let gate = DispatchSemaphore(value: 0)
+            let busy = SidebarStore(clock: ManualScheduler(), deferSecondaryLoad: true, secondaryLoadBarrier: { gate.wait() })
+            close("4", in: busy)
+            expect(busy.archive.count == 1 && savedArchive().urls.count == 3, "closed while it loads, nothing on disk is touched")
+            for _ in 0..<4 { gate.signal() }
+            busy.flushSaves()
+            expect(Set(savedArchive().urls) == Set(urls(["4", "3", "2", "1"])) && savedArchive().urls.count == 4,
+                   "it is saved with everything that was there (\(savedArchive().urls))")
+            close("5", in: busy)
+            busy.flushSaves()
+            let relaunched = SidebarStore(clock: ManualScheduler(), deferSecondaryLoad: true)
+            relaunched.waitForSecondaryLoad()
+            expect(Set(relaunched.archive.compactMap(\.item.tab?.url)) == Set(urls(["5", "4", "3", "2", "1"])) && relaunched.archive.count == 5,
+                   "and the next launch has them all (\(relaunched.archive.compactMap(\.item.tab?.url)))")
+        }
+    }
+
+    /// A restored, removed or cleared entry is gone from both files, also when Cra ends before the small one is deleted.
+    @MainActor
+    private static func whatLeavesTheArchiveStaysOut() {
+        withoutArchiveFiles {
+            let store = AppComposition(clock: ManualScheduler()).store
+            @MainActor func close(_ name: String) {
+                store.archiveTab(store.createTab(url: "https://leaves.example/\(name)", select: false).id, reason: .manual)
+                store.flushSaves()
+            }
+            @MainActor func id(_ name: String) -> UUID? { store.archive.first { $0.item.tab?.url == "https://leaves.example/\(name)" }?.id }
+            for name in ["1", "2", "3", "4"] { close(name) }
+            let small = try? Data(contentsOf: AppPaths.file("archive-recent.json"))
+            if let gone = id("4") { store.removeFromArchive(gone) }
+            store.flushSaves()
+            expect(savedArchive().names == ["archive.json"], "a removed entry writes the whole archive (\(savedArchive().names))")
+            expect(savedArchive().urls == ["3", "2", "1"].map { "https://leaves.example/\($0)" }, "without it")
+            try? small?.write(to: AppPaths.file("archive-recent.json"))
+            expect(savedArchive().urls.count == 3, "a small file left behind belongs to another archive.json (\(savedArchive().urls))")
+
+            close("5")
+            if let back = id("3") { store.restoreArchived(back) }
+            store.flushSaves()
+            expect(savedArchive().urls == ["5", "2", "1"].map { "https://leaves.example/\($0)" }, "a restored tab leaves it (\(savedArchive().urls))")
+            close("6")
+            store.clearHistory(.allTime)
+            let left = archiveNames.filter { !$0.hasSuffix(".bak") }
+                .compactMap { try? String(contentsOf: AppPaths.file($0), encoding: .utf8) }.joined()
+            expect(!left.contains("leaves.example") && savedArchive().urls.isEmpty, "cleared history leaves nothing in either file")
+            expect(!FileManager.default.fileExists(atPath: AppPaths.file("archive-recent.json.bak").path), "nor in the small one's backup")
+        }
+    }
+
+    @MainActor
+    private static func aDamagedArchiveKeepsWhatWasClosedLast() {
+        withoutArchiveFiles {
+            let store = AppComposition(clock: ManualScheduler()).store
+            for name in ["1", "2"] {
+                store.archiveTab(store.createTab(url: "https://damaged.example/\(name)", select: false).id, reason: .manual)
+                store.flushSaves()
+            }
+            waitForPersistenceWrites()
+            try? Data("not an archive".utf8).write(to: AppPaths.file("archive.json"))
+            expect(savedArchive().urls == ["https://damaged.example/2"], "what the small file holds is kept (\(savedArchive().urls))")
+            expect(savedArchive().urls == ["https://damaged.example/2"], "at the launch after that too (\(savedArchive().urls))")
+        }
+    }
+
+    /// A tab browsed on and then a tab switch wrote and uploaded the whole bundle 3 s later, about once a minute in use.
+    /// Pages settle first; anything the user did still goes up after 3 s (#598), the pages with it.
+    @MainActor
+    private static func syncLetsBrowsingSettle() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-settle-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let clock = ManualScheduler()
+        let a = SidebarStore(clock: clock)
+        let first = a.createTab(url: "https://example.com/one").id
+        let second = a.createTab(url: "https://example.com/two").id
+        let sync = SettingsSyncService(store: a, clock: clock, device: "Studio", deviceID: "studio")
+        expect(sync.enable(folder: folder) == .synced, "sync is on, with this Mac's bundle written")
+        sync.appBecame(active: false)  // the 30-second look out of the way
+        let writes = sync.bundleWrites
+
+        a.updateTab(second, url: "https://example.com/two/next", title: "Next")
+        a.selectTab(first)
+        clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        expect(sync.bundleWrites == writes, "a page browsed on doesn't write the bundle at the next tab switch")
+        a.updateTab(second, url: "https://example.com/two/last", title: "Last")
+        clock.advance(by: SettingsSync.pagesSettleDelay)
+        expect(sync.bundleWrites == writes + 1, "it goes up once the pages have settled, in one write (\(sync.bundleWrites - writes))")
+        let sidebar = folder.appendingPathComponent(SettingsSync.folderName).appendingPathComponent(SettingsSync.sidebarName)
+        expect(String(decoding: (try? Data(contentsOf: sidebar)) ?? Data(), as: UTF8.self).contains("two\\/last"), "with the last page in it")
+
+        a.updateTab(second, url: "https://example.com/two/more", title: "More")
+        a.rename(first, to: "Named here")
+        clock.advance(by: SettingsSync.writeSoonDelay)
+        expect(sync.bundleWrites == writes + 2, "what the user did goes up after 3 s, the pages with it")
+        sync.disable()
+    }
+
     private static func lazyJSONStoreEvaluatesOnlyWhenTimerFires() {
         let name = "lazy-test-\(UUID().uuidString).json"
         let store = JSONStore<[String]>(name)
@@ -11852,6 +12393,467 @@ enum StoreTests {
             $0.hasPrefix(".\(name).tmp-") || $0.hasPrefix(".\(name).bak.tmp-")
         } ?? []
         expect(leftovers.isEmpty, "temp files are cleaned up after aborted replace (\(leftovers))")
+    }
+
+    private static func jsonStoreShortBurstCollapsesAndLongDelayKeepsEarlierDeadline() {
+        let name = "burst-deadline-\(UUID().uuidString).json"
+        let store = JSONStore<[Int]>(name)
+        defer { store.remove(); waitForPersistenceWrites() }
+
+        Perf.attach(nil)
+        var writes = 0
+        Perf.attach { fact in
+            if case .count(.fileSaved, let key, _, _) = fact, key == name { writes += 1 }
+        }
+        defer { Perf.attach(nil) }
+
+        // Waits for the writes instead of a fixed time: GitHub's Macs can stand still for a few tenths of a second.
+        func spin(untilWrites count: Int) {
+            let end = Date().addingTimeInterval(8)
+            while writes < count, Date() < end {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+                waitForPersistenceWrites()
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            waitForPersistenceWrites()
+        }
+
+        // A burst of short saves, longer than the delay, restarts the delay each time and collapses into a single disk write.
+        for i in 1...12 {
+            store.save([i], delay: 1)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        }
+        spin(untilWrites: 1)
+        expect(writes == 1 && store.load(or: { [] }) == [12],
+               "a burst of short saves collapses into one write (\(writes) writes, \(store.load(or: { [] })))")
+
+        // A longer delay requested while a short save is waiting keeps the earlier short deadline.
+        store.save([10], delay: 0.5)
+        store.save([11], delay: 60)
+        spin(untilWrites: 2)
+        expect(writes == 2 && store.load(or: { [] }) == [11],
+               "a longer delay keeps the earlier short deadline with the newer value (\(writes) writes)")
+
+        // Eager saveWithin keeps its window deadline and never pushes a waiting long save forward.
+        let beforeWindow = writes
+        store.saveWithin(0.2, [20])
+        let end = Date().addingTimeInterval(0.32)
+        var n = 20
+        while Date() < end {
+            n += 1
+            store.saveWithin(0.2, [n])
+            RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+        }
+        waitForPersistenceWrites()
+        expect(writes > beforeWindow && writes <= beforeWindow + 2,
+               "eager saveWithin fires within its window without deferring forever (\(writes - beforeWindow) writes)")
+
+        // flushAsync persists waiting eager and lazy saves off the caller's thread.
+        store.save([99], delay: 60)
+        store.flushAsync()
+        waitForPersistenceWrites()
+        expect(store.load(or: { [] }) == [99], "flushAsync persists a waiting eager save")
+
+        store.save(delay: 60) { [100] }
+        store.flushAsync()
+        waitForPersistenceWrites()
+        expect(store.load(or: { [] }) == [100], "flushAsync persists a waiting lazy save")
+    }
+
+    @MainActor
+    private static func launchWithUnchangedSettingsAndWindowsSkipsWrites() {
+        let initial = AppComposition(clock: ManualScheduler()).store
+        initial.saveAll()
+        waitForPersistenceWrites()
+
+        Perf.attach(nil)
+        var savedFiles: [String] = []
+        Perf.attach { fact in
+            if case .count(.fileSaved, let key, _, _) = fact { savedFiles.append(key) }
+        }
+        defer { Perf.attach(nil) }
+
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        reloaded.flushSaves()
+        waitForPersistenceWrites()
+        expect(!savedFiles.contains("settings.json") && !savedFiles.contains("windows.json"),
+               "unchanged settings.json and windows.json are not rewritten on launch (\(savedFiles))")
+    }
+
+    @MainActor
+    private static func selectTabDelaysSidebarAndCommandBarButKeepsWindowsShort() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        let space = store.orderedSpaces[0].id
+        let t1 = store.createTab(url: "https://alpha.example/one", in: space, select: false)
+        let t2 = store.createTab(url: "https://beta.example/two", in: space, select: true)
+        store.saveAll()
+        waitForPersistenceWrites()
+
+        Perf.attach(nil)
+        var savedFiles: [String] = []
+        Perf.attach { fact in
+            if case .count(.fileSaved, let key, _, _) = fact { savedFiles.append(key) }
+        }
+        defer { Perf.attach(nil) }
+
+        clock.advance(by: 5)
+        store.selectTab(t1.id)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        waitForPersistenceWrites()
+        expect(savedFiles.contains("windows.json"), "windows.json keeps the short 0.4 s debounce (\(savedFiles))")
+        expect(!savedFiles.contains("sidebar.json") && !savedFiles.contains("commandbar.json"),
+               "selectTab delays sidebar.json and commandbar.json metadata writes (\(savedFiles))")
+
+        // Also exercise ArchiveFile.flushAsync via flushSavesAsync.
+        store.archiveTab(t2.id, reason: .manual)
+        store.flushSavesAsync()
+        waitForPersistenceWrites()
+        expect(savedFiles.contains("sidebar.json") && savedFiles.contains("commandbar.json"),
+               "flushSavesAsync writes delayed sidebar.json and commandbar.json (\(savedFiles))")
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        expect(reloaded.selectedTabID(window: nil) == t1.id, "reloaded store preserves active tab selection")
+    }
+
+    /// History and the archive are read behind the first window: until then their sites' icons look unused, and a
+    /// clean-up would take them (PR #2410).
+    @MainActor
+    private static func iconsInUseWaitForHistoryAndTheArchive() {
+        let clock = ManualScheduler()
+        let seed = SidebarStore(clock: clock)
+        let tab = seed.createTab(url: "https://icon-archived.example/a", title: "Archived", in: seed.focusedSpaceID, select: false)
+        seed.archiveTab(tab.id, reason: .manual)
+        seed.recordVisit(url: "https://icon-visited.example/b", title: "Visited", profile: nil)
+        seed.saveAll()
+        waitForPersistenceWrites()
+
+        let gate = DispatchSemaphore(value: 0)
+        let store = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { gate.wait() })
+        expect(store.faviconReferences() == nil, "no list of icons in use while history and the archive load")
+        for _ in 0..<4 { gate.signal() }
+        store.waitForSecondaryLoad()
+        let keys = store.faviconReferences().map(SidebarStore.faviconKeys) ?? []
+        expect(keys.contains("icon-archived.example") && keys.contains("icon-visited.example"), "then with theirs in it")
+    }
+
+    @MainActor
+    private static func referencedFaviconKeysIncludesHistoryAndPinnedSavedURLOnPrune() {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("cra-store-prune-\(UUID().uuidString)", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.orderedSpaces[0]
+        let pinned = store.createTab(url: "https://pinned-home.example/app", title: "Home", in: space.id, pinned: true, select: false)
+        store.updateTab(pinned.id, url: "https://navigated-away.example/article", title: "Away")
+        let open = store.createTab(url: "https://open-tab.example/page", title: "Open", in: space.id, select: false)
+        let folder = store.createFolder(named: "Docs", in: space.pinnedContainerID)
+        store.setGroupIcon("custom-folder-icon", for: folder.id)
+        let toArchive = store.createTab(url: "https://archived-site.example/doc", title: "Archived", in: space.id, select: false)
+        store.archiveTab(toArchive.id, reason: .manual)
+        store.recordVisit(url: "https://docs.daily.example/spreadsheets/d/1", title: "Sheet", profile: nil)
+        store.recordVisit(url: "https://portal.daily.example:8443/app/home", title: "Portal", profile: nil)
+        _ = open
+
+        guard let refs = store.faviconReferences() else { return expect(false, "nothing is left to load") }
+        let keys = SidebarStore.faviconKeys(refs)
+        expect(keys.contains("pinned-home.example/app") && keys.contains("pinned-home.example"),
+               "pinned tab navigated away still protects its savedURL favicon keys")
+        expect(keys.contains("navigated-away.example"), "pinned tab current URL key is included")
+        expect(keys.contains("open-tab.example") && keys.contains("archived-site.example") && keys.contains("custom-folder-icon"),
+               "open, archived, and custom folder icon keys are included")
+        expect(keys.contains("docs.daily.example/spreadsheets") && keys.contains("docs.daily.example")
+               && keys.contains("portal.daily.example:8443") && keys.contains("portal.daily.example"),
+               "history section, port, and host keys are included")
+
+        let now = Date()
+        let img = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { r in NSColor.systemBlue.setFill(); r.fill(); return true }
+        let pngData = ZenImporter.faviconPNG(img) ?? Data()
+        func writeAged(_ key: String) -> URL {
+            let url = dir.appendingPathComponent(FaviconCache.fileName(key))
+            try? pngData.write(to: url)
+            try? fm.setAttributes([.modificationDate: now.addingTimeInterval(-90 * 24 * 3600)], ofItemAtPath: url.path)
+            return url
+        }
+
+        let pinnedSavedSection = writeAged("pinned-home.example/app")
+        let pinnedSavedHost = writeAged("pinned-home.example")
+        let historySection = writeAged("docs.daily.example/spreadsheets")
+        let historyHost = writeAged("docs.daily.example")
+        let orphan = writeAged("never-referenced.example")
+
+        FaviconCache.pruneDisk(keepingKeys: keys, maxUnreferenced: 0, maxAge: 30 * 24 * 3600, now: now, folder: dir)
+        FaviconCache.waitForWrites()
+
+        expect(fm.fileExists(atPath: pinnedSavedSection.path) && fm.fileExists(atPath: pinnedSavedHost.path),
+               "pinned tab navigated away keeps its savedURL favicon on disk after prune")
+        expect(fm.fileExists(atPath: historySection.path) && fm.fileExists(atPath: historyHost.path),
+               "history favicons survive disk prune")
+        expect(!fm.fileExists(atPath: orphan.path), "unreferenced old favicon is pruned")
+    }
+
+    @MainActor
+    private static func deferredSecondaryLoadMergesPreHydrationMutations() {
+        let clock = ManualScheduler()
+        let seed = SidebarStore(clock: clock)
+        let space = seed.focusedSpaceID
+        let t1 = seed.createTab(url: "https://archived.example/one", title: "Archived One", in: space, select: false)
+        let t2 = seed.createTab(url: "https://archived.example/two", title: "Archived Two", in: space, select: false)
+        let liveTab = seed.createTab(url: "https://live.example/tab", title: "Live Tab", in: space, select: true)
+        seed.archiveTab(t1.id, reason: .manual)
+        clock.advance(by: 5)
+        seed.archiveTab(t2.id, reason: .manual)
+        seed.recordVisit(url: "https://old.example/1", title: "Old One", profile: nil)
+        seed.recordVisit(url: "https://old.example/1", title: "Old One", profile: nil)
+        seed.recordVisit(url: "https://old.example/2", title: "Old Two", profile: nil)
+        seed.recordQuerySelection(query: "old", url: "https://old.example/1")
+        seed.recordCommandUse("newTab")
+        seed.recordCommandUse("newTab")
+        seed.recordCommandUse("newTab")
+        expect(seed.saveQuickAction(alias: "docs", url: "https://docs.example") == nil, "quick action seeds cleanly")
+        seed.saveAll()
+        waitForPersistenceWrites()
+
+        let gate = DispatchSemaphore(value: 0)
+        clock.advance(by: 10)
+        let reloaded = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { gate.wait() })
+        expect(!reloaded.isSecondaryLoaded, "deferred store returns before secondary files finish decoding")
+        expect(reloaded.item(liveTab.id) != nil, "sidebar.json is already loaded synchronously")
+        expect(reloaded.archive.isEmpty && reloaded.history.isEmpty, "secondary stores start empty before hydration")
+
+        var waiterFired = false
+        reloaded.whenSecondaryLoaded { waiterFired = true }
+        expect(!waiterFired, "whenSecondaryLoaded waits until hydration completes")
+
+        // Mutate archive, history and ranking before disk hydration finishes.
+        reloaded.archiveTab(liveTab.id, reason: .manual)
+        reloaded.removeFromArchive(t2.id)
+        reloaded.recordVisit(url: "https://old.example/1", title: "Old One Updated", profile: nil)
+        reloaded.recordVisit(url: "https://fresh.example/new", title: "Fresh", profile: nil)
+        reloaded.deleteHistoryPage("https://old.example/2", profile: nil)
+        reloaded.recordQuerySelection(query: "new", url: "https://fresh.example/new")
+        reloaded.recordCommandUse("newTab")
+
+        for _ in 0..<4 { gate.signal() }
+        reloaded.waitForSecondaryLoad()
+
+        expect(reloaded.isSecondaryLoaded && waiterFired, "hydration finishes and notifies waiters")
+        let archiveIDs = Set(reloaded.archive.map(\.id))
+        expect(archiveIDs == [liveTab.id, t1.id], "pre-hydration archive add and remove merge with disk (\(archiveIDs))")
+        expect(reloaded.history["https://old.example/1"]?.visitCount == 3, "existing history visit counts merge")
+        expect(reloaded.history["https://old.example/1"]?.title == "Old One Updated", "newer pre-hydration title wins")
+        expect(reloaded.history["https://fresh.example/new"]?.visitCount == 1, "new pre-hydration visit survives hydration")
+        expect(reloaded.history["https://old.example/2"] == nil, "pre-hydration history deletion removes disk entry")
+        expect(reloaded.ranking.queriesToSelected["old"] == "https://old.example/1", "disk query ranking survives")
+        expect(reloaded.ranking.queriesToSelected["new"] == "https://fresh.example/new", "pre-hydration query ranking survives")
+        expect(reloaded.ranking.commandUsage["newTab"] == 4, "command usage counts merge cleanly")
+        expect(reloaded.quickActions.url(for: "docs") == "https://docs.example", "quick actions hydrate cleanly")
+
+        reloaded.flushSaves()
+        waitForPersistenceWrites()
+        let verified = SidebarStore(clock: clock)
+        expect(Set(verified.archive.map(\.id)) == [liveTab.id, t1.id], "merged archive persists without truncating disk")
+        expect(verified.history["https://old.example/1"]?.visitCount == 3, "merged history persists cleanly")
+        expect(verified.history["https://old.example/2"] == nil, "deleted history stays deleted on disk")
+        expect(verified.ranking.commandUsage["newTab"] == 4, "merged ranking persists cleanly")
+    }
+
+    @MainActor
+    private static func deferredSecondaryLoadPreservesPreHydrationClearsAndMutations() {
+        let clock = ManualScheduler()
+        func seedDisk() -> (t1: UUID, t2: UUID) {
+            let seed = SidebarStore(clock: clock)
+            let space = seed.focusedSpaceID
+            let t1 = seed.createTab(url: "https://clear.example/1", title: "Clear One", in: space, select: false)
+            let t2 = seed.createTab(url: "https://clear.example/2", title: "Clear Two", in: space, select: false)
+            seed.archiveTab(t1.id, reason: .manual)
+            clock.advance(by: 5)
+            seed.archiveTab(t2.id, reason: .manual)
+            seed.recordVisit(url: "https://clear-hist.example/1", title: "Hist One", profile: nil)
+            seed.recordVisit(url: "https://clear-hist.example/2", title: "Hist Two", profile: nil)
+            seed.recordQuerySelection(query: "clr", url: "https://clear-hist.example/1")
+            seed.recordCommandUse("closeTab")
+            seed.removeQuickAction("gh")
+            expect(seed.saveQuickAction(alias: "gh", url: "https://github.com") == nil, "quick action seeded")
+            seed.saveAll()
+            waitForPersistenceWrites()
+            return (t1.id, t2.id)
+        }
+
+        // 1. clearArchive before deferred hydration finishes stays cleared after hydration completes.
+        _ = seedDisk()
+        let clearArchiveGate = DispatchSemaphore(value: 0)
+        let storeA = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { clearArchiveGate.wait() })
+        expect(!storeA.isSecondaryLoaded, "storeA starts unhydrated")
+        storeA.clearArchive()
+        for _ in 0..<4 { clearArchiveGate.signal() }
+        storeA.waitForSecondaryLoad()
+        expect(storeA.archive.isEmpty, "clearArchive before hydration stays cleared after hydration")
+        storeA.flushSaves()
+        waitForPersistenceWrites()
+        let reloadA = SidebarStore(clock: clock)
+        expect(reloadA.archive.isEmpty, "clearArchive before hydration persists empty archive")
+
+        // 2. clearHistory(.allTime) before deferred hydration finishes clears archive, history and ranking.
+        _ = seedDisk()
+        let clearHistoryGate = DispatchSemaphore(value: 0)
+        let storeB = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { clearHistoryGate.wait() })
+        storeB.clearHistory(.allTime)
+        for _ in 0..<4 { clearHistoryGate.signal() }
+        storeB.waitForSecondaryLoad()
+        expect(storeB.archive.isEmpty, "clearHistory before hydration clears archive")
+        expect(storeB.history.isEmpty, "clearHistory before hydration clears history")
+        expect(storeB.ranking.queriesToSelected.isEmpty, "clearHistory before hydration clears query ranking")
+        let reloadB = SidebarStore(clock: clock)
+        expect(reloadB.archive.isEmpty && reloadB.history.isEmpty && reloadB.ranking.queriesToSelected.isEmpty,
+               "clearHistory before hydration persists cleared files")
+
+        // 3. Pre-hydration adoptHistory, takeSyncedArchive, reopenLastArchived, quickActions and saveAll.
+        _ = seedDisk()
+        let syncGate = DispatchSemaphore(value: 0)
+        let storeC = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { syncGate.wait() })
+        let syncedItem = ArchivedItem(archivedAt: clock.now, reason: .manual, sourceSpaceID: storeC.focusedSpaceID,
+                                      wasPinned: false, item: SidebarItem.tab("https://synced.example/", title: "Synced", parent: nil))
+        storeC.takeSyncedArchive([syncedItem])
+        for _ in 0..<4 { syncGate.signal() }
+        storeC.adoptHistory([HistoryEntry(url: "https://adopted.example/", title: "Adopted", lastVisit: clock.now, visitCount: 2)])
+        storeC.waitForSecondaryLoad()
+        expect(storeC.archive.map(\.id) == [syncedItem.id], "pre-hydration takeSyncedArchive wins over disk archive")
+        expect(storeC.history["https://adopted.example/"]?.visitCount == 2, "pre-hydration adoptHistory survives hydration")
+        expect(storeC.history["https://clear-hist.example/1"] != nil, "disk history merges alongside adopted history")
+
+        let seeded2 = seedDisk()
+        let opsGate = DispatchSemaphore(value: 0)
+        let storeD = SidebarStore(clock: clock, deferSecondaryLoad: true, secondaryLoadBarrier: { opsGate.wait() })
+        for _ in 0..<4 { opsGate.signal() }
+        let reopened = storeD.reopenLastArchived()
+        expect(reopened?.id == seeded2.t2, "reopenLastArchived waits for hydration and restores latest archived tab")
+        expect(storeD.saveQuickAction(alias: "docs2", url: "https://docs2.example") == nil, "saveQuickAction works after hydration")
+        storeD.removeQuickAction("docs2")
+        expect(storeD.quickActions.url(for: "docs2") == nil, "removeQuickAction removes entry")
+        expect(storeD.quickActions.url(for: "gh") == "https://github.com", "disk quick action survives")
+    }
+
+    @MainActor
+    private static func safeStoragePrepareDefersKeychainLookup() {
+        let fm = FileManager.default
+        let cacheDir = AppPaths.chromiumCache
+        let marker = cacheDir.appendingPathComponent(SafeStorage.service)
+        try? fm.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+        try? fm.removeItem(at: marker)
+        defer {
+            try? fm.removeItem(at: marker)
+            SafeStorage.prepare(profileIsFree: false)
+        }
+
+        // Without marker: uses mock keychain and provides mock key.
+        SafeStorage.prepare(profileIsFree: false)
+        expect(!SafeStorage.usesKeychain, "without marker, SafeStorage uses mock keychain")
+        expect(SafeStorage.key == ChromiumCrypto.key(fromSecret: "mock_password"), "mock keychain returns mock key")
+
+        // With marker: sets usesKeychain without reading Keychain during prepare.
+        expect(fm.createFile(atPath: marker.path, contents: Data()), "marker file created")
+        SafeStorage.prepare(profileIsFree: false)
+        expect(SafeStorage.usesKeychain, "with marker, SafeStorage marks usesKeychain synchronously")
+    }
+
+    @MainActor
+    private static func launchAutoArchiveTabsKeptForPageHistoryPrune() {
+        let clock = ManualScheduler()
+        let seed = SidebarStore(clock: clock)
+        let tabs = (0..<(PageHistory.reopenable + 5)).map {
+            seed.createTab(url: "https://launch-prune.example/\($0)", title: "Tab \($0)", in: seed.focusedSpaceID, select: false).id
+        }
+        seed.saveAll()
+        waitForPersistenceWrites()
+
+        clock.advance(by: 13 * 3600)
+        let store = SidebarStore(clock: clock, deferSecondaryLoad: true)
+        let archived = store.runAutoArchive()
+        store.waitForSecondaryLoad()
+        expect(archived == tabs.count && Set(store.allTabs().map(\.id)).isDisjoint(with: tabs), "all auto-archived at launch (\(archived))")
+        expect(Set(tabs).isSubset(of: store.pageHistoriesKept), "each keeps its Back list, past the \(PageHistory.reopenable) latest closed")
+        let opened = store.createTab(url: "https://launch-prune.example/new", select: false).id
+        expect(store.pageHistoriesKept.contains(opened) && !store.pageHistoriesKept.contains(UUID()), "so does a tab opened since")
+    }
+
+    /// An import that comes while history.json and commandbar.json still load behind the window (#2408) finds them read.
+    @MainActor
+    private static func anImportWaitsForTheFilesBehindTheWindow() {
+        let clock = ManualScheduler()
+        let seed = SidebarStore(clock: clock)
+        for _ in 0..<3 { seed.recordVisit(url: "https://import-behind.example/", title: "Mine", profile: nil) }
+        seed.recordQuerySelection(query: "imp", url: "https://import-behind.example/")
+        seed.saveAll()
+        waitForPersistenceWrites()
+
+        let store = SidebarStore(clock: clock, deferSecondaryLoad: true)
+        expect(!store.isSecondaryLoaded, "still loading")
+        store.adoptHistory([HistoryEntry(url: "https://import-behind.example/", title: "Mine", lastVisit: clock.now, visitCount: 5)])
+        store.waitForSecondaryLoad()
+        expect(store.history["https://import-behind.example/"]?.visitCount == 5, "an imported entry takes the place of the one on disk")
+
+        let other = SidebarStore(clock: clock, deferSecondaryLoad: true)
+        let picks = other.adoptCommandBarPicks([.init(query: "imp", url: "https://elsewhere.example/", selectedAt: nil, kind: .page)])
+        other.waitForSecondaryLoad()
+        expect(picks == 0 && other.ranking.queriesToSelected["imp"] == "https://import-behind.example/", "Cra's own pick stays")
+    }
+
+    /// What a move to a space on another profile would ask about (#2320, item 02): each page that would load anew, a
+    /// folder's too, and nothing for one that is there already or keeps its container.
+    // promise: #2320
+    @MainActor
+    private static func movingToAnotherProfileIsAskedAbout() {
+        let store = SidebarStore(clock: ManualScheduler())
+        let home = store.focusedSpace.id
+        let same = store.createSpace(title: "Same", emoji: "").id
+        let other = store.createSpace(title: "Other", emoji: "").id
+        store.setProfile(store.createProfile(name: "Other account").id, forSpace: other)
+        let tab = store.createTab(url: "https://move.example/a", in: home, select: false).id
+        let second = store.createTab(url: "https://move.example/b", in: home, select: false).id
+        expect(store.profileMove([tab], toSpace: same) == nil, "a space on the same profile isn't asked about")
+        expect(store.profileMove([tab], toSpace: other) == ProfileMove(space: "Other", several: false), "one on another profile is")
+        expect(store.profileMove([tab, second], toSpace: other)?.several == true, "picked tabs are asked about together")
+        store.focusSpace(home)
+        let folder = store.createFolder(with: [tab, second]).id
+        expect(store.profileMove([folder], toSpace: other)?.several == true, "so is a folder with its tabs")
+        store.moveTab(second, toSpace: other)
+        expect(store.profileMove([second], toSpace: other) == nil, "a tab that is there already isn't")
+        expect(store.profileMove([second], toSpace: home) == ProfileMove(space: store.space(home)!.title, several: false), "the way back is")
+        let empty = store.createFolder(with: []).id
+        expect(store.profileMove([empty], toSpace: other) == nil, "an empty folder has no page to lose")
+    }
+
+    /// The Library's Restore with a space Air Traffic Control names (#2320): the tab is in Today there, a pinned one too. A
+    /// space that is gone, or the one it was closed in, puts it back as before.
+    // promise: #2320
+    @MainActor
+    private static func restoredTabGoesToTheSpaceItsRouteNames() {
+        let store = SidebarStore(clock: ManualScheduler())
+        let home = store.focusedSpace.id
+        let work = store.createSpace(title: "Work", emoji: "").id
+        store.focusSpace(home)
+        func closed(_ name: String, pinned: Bool = false) -> UUID {
+            let id = store.createTab(url: "https://route.example/\(name)", in: home, select: false).id
+            if pinned { store.pinTab(id) }
+            store.archiveTab(id, reason: .manual)
+            return id
+        }
+        func at(_ id: UUID) -> String {
+            "\(store.spaceID(ofItem: id) == work ? "work" : "home") \(store.isPinned(id) ? "pinned" : "today")"
+        }
+        let today = closed("today"), pinned = closed("pinned", pinned: true), again = closed("again", pinned: true), gone = closed("gone")
+        store.restoreArchived(today, select: false, into: work)
+        store.restoreArchived(pinned, select: false, into: work)
+        store.restoreArchived(again, select: false, into: home)
+        store.restoreArchived(gone, select: false, into: UUID())
+        expect(at(today) == "work today", "the route's space takes the tab, not the one it was closed in")
+        expect(at(pinned) == "work today", "a pinned tab comes to Today there: it was never pinned in that space")
+        expect(at(again) == "home pinned", "a route to the space it was closed in puts it back pinned")
+        expect(at(gone) == "home today", "a route to a space that is gone counts for nothing")
+        expect(store.archive.allSatisfy { ![today, pinned, again, gone].contains($0.id) }, "none stays archived")
+        expect(store.focusedSpaceID == home, "the window stays in its space")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

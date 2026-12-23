@@ -1,3 +1,9 @@
 #1826  Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::theCardGoesNinePointsInOnEverySide  f53563a4ca49
 #1826  Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::theWholeCardDrawsBackAndTurnsSeeThrough  627cb5c8f691
+#1826  Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::aLongSwipeKeepsFollowingWithGrowingResistance  8e528c6297e0
+#1826  Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::crossingTheCloseLineMovingRightTapsTheTrackpad  075a50edf974
+#1826  Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::fingersRightShrinkTheCardAndSlideItRight  bfc70e66ea67
+#1826  Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::letGoFarEnoughRightItCloses  19451d6d2d46
+#1826  Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::swingingBackPastTheStartGrowsTheCard  18d619968b3d
 #1826  Tests/Scenarios/peek-card-draws-back.scenario  b9c7963887e7
+#1826  Tests/Scenarios/peek-swipe-dismiss.scenario  a4cafe6e93b8

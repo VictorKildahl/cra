@@ -12,10 +12,10 @@ final class HeaderOverrideBannerView: NSView {
 
     private let iconView = NSImageView()
     private let label = NSTextField(labelWithString: "")
-    private let abortButton = NSButton(title: "Abort", target: nil, action: nil)
+    private let abortButton = NSButton(title: L10n.tr("Abort"), target: nil, action: nil)
     private let buttonDivider = NSView()
-    private let pauseButton = NSButton(title: "Pause", target: nil, action: nil)
-    private let dismissButton = NSButton(title: "Dismiss", target: nil, action: nil)
+    private let pauseButton = NSButton(title: L10n.tr("Pause"), target: nil, action: nil)
+    private let dismissButton = NSButton(title: L10n.tr("Dismiss"), target: nil, action: nil)
     private let bottomHairline = NSView()
 
     private var summary: BrowserHeaders.BannerSummary?
@@ -53,17 +53,17 @@ final class HeaderOverrideBannerView: NSView {
             addSubview(btn)
         }
         abortButton.hasDestructiveAction = true
-        abortButton.toolTip = "Clear header overrides for this session immediately"
+        abortButton.toolTip = L10n.tr("Clear header overrides for this session immediately")
 
         // Measure both Pause and Resume once so toggling never causes horizontal shift.
-        pauseButton.title = "Pause"
+        pauseButton.title = L10n.tr("Pause")
         pauseButton.sizeToFit()
         let pauseW = ceil(pauseButton.frame.width)
-        pauseButton.title = "Resume"
+        pauseButton.title = L10n.tr("Resume")
         pauseButton.sizeToFit()
         let resumeW = ceil(pauseButton.frame.width)
         fixedPauseTextWidth = max(66, max(pauseW, resumeW))
-        pauseButton.title = "Pause"
+        pauseButton.title = L10n.tr("Pause")
 
         buttonDivider.wantsLayer = true
         addSubview(buttonDivider)
@@ -117,32 +117,32 @@ final class HeaderOverrideBannerView: NSView {
         }
 
         // Pause / Resume button
-        pauseButton.toolTip = isPaused ? "Resume header overrides" : "Pause header overrides (keep rules)"
+        pauseButton.toolTip = isPaused ? L10n.tr("Resume header overrides") : L10n.tr("Pause header overrides (keep rules)")
         if tier == .compactAll {
             pauseButton.title = ""
             pauseButton.image = NSImage(
                 systemSymbolName: isPaused ? "play.fill" : "pause.fill",
-                accessibilityDescription: isPaused ? "Resume" : "Pause"
+                accessibilityDescription: isPaused ? L10n.tr("Resume") : L10n.tr("Pause")
             )
             pauseButton.imagePosition = .imageOnly
         } else {
             pauseButton.image = nil
             pauseButton.imagePosition = .noImage
-            pauseButton.title = isPaused ? "Resume" : "Pause"
+            pauseButton.title = isPaused ? L10n.tr("Resume") : L10n.tr("Pause")
         }
 
         // Dismiss button
-        dismissButton.toolTip = "Collapse banner to slim strip"
+        dismissButton.toolTip = L10n.tr("Collapse banner to slim strip")
         if tier == .full {
             dismissButton.isBordered = true
             dismissButton.bezelStyle = .rounded
             dismissButton.image = nil
             dismissButton.imagePosition = .noImage
-            dismissButton.title = "Dismiss"
+            dismissButton.title = L10n.tr("Dismiss")
         } else {
             dismissButton.isBordered = false
             dismissButton.title = ""
-            dismissButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Dismiss")
+            dismissButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: L10n.tr("Dismiss"))
             dismissButton.imagePosition = .imageOnly
         }
     }
@@ -210,7 +210,7 @@ final class HeaderOverrideBannerView: NSView {
             ? NSColor(srgbRed: 1.00, green: 0.48, blue: 0.44, alpha: 1.0)
             : NSColor(srgbRed: 0.76, green: 0.14, blue: 0.10, alpha: 1.0)
         abortButton.attributedTitle = NSAttributedString(
-            string: "Abort",
+            string: L10n.tr("Abort"),
             attributes: [
                 .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
                 .foregroundColor: destructiveRed,

@@ -1,0 +1,105 @@
+# promise: #2473
+# ⌘W in the open tab switcher (⌃Tab) closes the highlighted card's tab, as in Arc: the cards after it move up and the
+# next recent tab fills the row. ⌃ is held, so the key comes as ⌃⌘W. The switcher stays open for the next one, and
+# letting go of ⌃ goes to the card highlighted then. A Favorite leaves the switcher too, which Arc's didn't. A page that
+# asks "Leave site?" closes the switcher, so its question is in front. Before, the switcher swallowed ⌘W.
+budget rss=1100 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=1
+wait 1
+cra://open?url=${PAGE}?n=2
+wait 1
+cra://open?url=${PAGE}?n=3
+wait 1
+cra://open?url=${PAGE}?n=4
+wait 1
+cra://open?url=${PAGE}?n=5
+wait 1
+cra://open?url=${PAGE}?n=6
+wait 1
+cra://open?url=${PAGE}?n=7
+wait 2
+
+# ⌃Tab itself, ⌃ held on: the second card's tab closes, the third takes its place, and the sixth tab fills the row.
+cra://debug?switcherKeysHeld=control
+cra://debug?key=%09,48,262144
+wait 1
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=1/5 Fixture 6
+cra://debug?key=w,13,1310720&page=1&app=1
+until-log cra://debug?switcher=state tab switcher state: open=1 card=1/5 Fixture 5
+# W with ⌃ alone isn't Close Tab.
+cra://debug?key=w,13,262144&page=1&app=1
+wait 0.5
+# The last card closes: the last tab takes its place, and once no tab is left to fill the row it goes to the one before.
+cra://debug?key=%EF%9C%82,123,262144&page=1&app=1
+cra://debug?key=%EF%9C%82,123,262144&page=1&app=1
+wait 0.5
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=4/5 Fixture 2
+cra://debug?key=w,13,1310720&page=1&app=1
+until-log cra://debug?switcher=state tab switcher state: open=1 card=4/5 Fixture 1
+cra://debug?key=w,13,1310720&page=1&app=1
+until-log cra://debug?switcher=state tab switcher state: open=1 card=3/4 Fixture 3
+# Letting go of ⌃ goes to the card highlighted now.
+cra://debug?modifierFlags=0
+until-log cra://debug?selectedTab=after selected tab after: .*n=3
+cra://debug?switcher=1
+expect-log tab switcher: 4 cards: Fixture 3, Fixture 7, Fixture 5, Fixture 4
+cra://dismiss
+wait 1
+
+# The tab on screen (card 0) closes as well, and letting go at once goes on to the next card.
+cra://debug?switcher=held
+wait 0.5
+cra://debug?key=%EF%9C%82,123,262144&page=1&app=1
+wait 0.5
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=0/4 Fixture 3
+cra://debug?key=w,13,1310720&page=1&app=1
+cra://debug?modifierFlags=0
+until-log cra://debug?selectedTab=current selected tab current: .*n=7
+
+# A Favorite: off the switcher, deselected, its page kept, as ⌘W on it does.
+cra://open?url=${PAGE}?n=fav
+wait 2
+cra://action/favoriteTab
+wait 1
+cra://debug?selectTab=n=7
+wait 1
+cra://debug?switcher=held
+wait 0.5
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=1/4 Fixture fav
+cra://debug?key=w,13,1310720&page=1&app=1
+until-log cra://debug?switcher=state tab switcher state: open=1 card=1/3 Fixture 5
+expect-log close tab: favorite deselected, its page kept
+
+# A page with unsaved work: the switcher goes and "Leave site?" is asked. Cancel keeps the tab and shows it.
+cra://debug?key=%1B,53,262144&page=1&app=1
+wait 0.5
+cra://debug?selectTab=n=4
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"onbeforeunload = e => { e.preventDefault(); e.returnValue = '' }; 'armed'"}
+expect-log "value":"armed"
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":400,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":400,"button":"left","clickCount":1}
+wait 0.5
+cra://debug?selectTab=n=7
+wait 1
+cra://debug?switcher=held
+wait 0.5
+cra://debug?key=w,13,1310720&page=1&app=1
+until-log cra://debug?pageDialogs=ask page dialogs ask: n=1$
+cra://debug?switcher=state
+expect-log tab switcher state: open=0
+cra://debug?pageDialogs=stay&press=Cancel
+expect-log close tab: the page asked, Cancel keeps the tab
+until-log cra://debug?selectedTab=stayed selected tab stayed: .*n=4
+cra://debug?switcher=1
+expect-log tab switcher: 3 cards: Fixture 4, Fixture 7, Fixture 5
+cra://dismiss
+# Its question would come up again as the scenario quits.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"onbeforeunload = null; 'disarmed'"}
+expect-log "value":"disarmed"
+reject-log fault:

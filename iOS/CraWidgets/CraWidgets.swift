@@ -3,9 +3,8 @@ import SwiftUI
 import WidgetKit
 
 // No `import CraCore` here (#2063). Linking CraCore made this extension's binary 20 MB, nearly all of it CraCore's
-// code and metadata, for one enum, and on an iPhone (build 4258) every Cra widget then stayed a grey placeholder: a
-// widget extension has a small memory budget, and iOS shows the placeholder when the real view can't be drawn. The
-// target compiles CraCore's Mobile/MobileWidgetLook.swift itself (Foundation only, its tests stay in CraCore).
+// code and metadata, for one enum, and a widget extension has a small memory budget (about 30 MB). The target compiles
+// CraCore's Mobile/MobileWidgetLook.swift itself (Foundation only, its tests stay in CraCore).
 // scripts/lint.py widget-without-cracore keeps it that way.
 
 /// Cra's widgets, after Arc Search's: a small one that opens the app ready to search, a medium
@@ -83,6 +82,9 @@ struct SearchWidgetView: View {
     }
 
     /// Cra's mark as the family shows it (MobileWidgetLook, #1949): its outline on the Lock Screen, which iOS tints.
+    /// The picture is 40 points, near the largest it is drawn (34). WidgetKit counts the file's pixels, whatever the
+    /// frame: the 512-pixel mark was too large for the round widget, and that failure ended the whole reload, so the
+    /// other sizes stayed grey placeholders with it (#2063). MobileWidgetLookTests keeps it small.
     static func mark(_ family: MobileWidgetLook.Family) -> some View {
         let outline = MobileWidgetLook.glyph(family) == .mark(outline: true)
         return Image("WidgetMark").renderingMode(outline ? .template : .original).resizable().scaledToFit()

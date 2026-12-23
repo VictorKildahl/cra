@@ -1,0 +1,2 @@
+#2376  Tests/Scenarios/duplicate-renamed-tab.scenario  54113e2e679f
+#2376  Tests/StoreTests.swift::duplicateRenamedTabKeepsCustomName  62e1a70f2444

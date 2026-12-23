@@ -1,0 +1,45 @@
+# promise: #2334
+# ⌘Q with an installed site's app open puts the browser away and Cra stays for the app. A page holding a draft asks
+# "Leave site?" first, as it does when Cra quits (#944): Cancel keeps the browser as it was, Leave lets it go.
+requires screen
+home
+budget perfcpu=0.2
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "warnBeforeQuitting": false, "warnBeforeQuittingDefaultMigrated": true}
+cra://open?url=${ORIGIN}/webapp/index.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?installApp=
+expect-log installed apps: Fixture App \(Default, launcher in Cra Apps\)
+cra://debug?openApp=Fixture%20App
+expect-log app launchers: an app opened, 1 running
+wait 3
+cra://open?url=${ORIGIN}/dialogs.html?n=draft
+expect-log GET /dialogs.html\?n=draft
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"guard()","userGesture":true}
+expect-log "value":"guarded"
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":700,"y":650,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":700,"y":650,"button":"left","clickCount":1}
+wait 1
+cra://debug?quit=menu
+wait 3
+cra://debug?pageDialogs=quitting
+expect-log page dialog quitting: alert .*text=Leave site\?.*buttons=Cancel\|Leave
+cra://debug?pageDialogs=stay&press=Cancel
+expect-log apps: a page asked, Cancel keeps the browser
+wait 1
+cra://debug?appsAlone=kept
+expect-log apps alone kept: launchers=1 staying=0 away=0 heldBack=0 dock=regular browser shown=1 of 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'draft '+window.marker"}
+expect-log "value":"draft kept"
+cra://debug?quit=menu
+wait 3
+cra://debug?pageDialogs=again
+expect-log page dialog again: alert .*text=Leave site\?.*buttons=Cancel\|Leave
+cra://debug?pageDialogs=leave&press=Leave
+expect-log apps: quit \(appMenu\) keeps Cra running for 1 open app
+wait 1
+cra://debug?appsAlone=stayed
+expect-log apps alone stayed: launchers=1 staying=1 away=1 heldBack=0 dock=accessory browser shown=0 of 1
+cra://debug?clickInApp=%23close
+expect-exit apps: the last app closed, Cra was running only for the apps and quits

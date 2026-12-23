@@ -13,6 +13,15 @@ struct FolderPreviewPresenceTests {
         #expect(!FolderPreviewPresence.hasPanelToTakeAway(open: false, visible: false, attached: false), "already gone")
     }
 
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2431"))
+    func aNameBeingTypedKeepsTheKeys() {
+        #expect(!FolderPreviewPresence.opensOnHover(naming: true, sidebarMoving: false, libraryShown: false),
+                "the preview's search field would take the keys from the name")
+        #expect(FolderPreviewPresence.opensOnHover(naming: false, sidebarMoving: false, libraryShown: false), "resting on a folder")
+        #expect(!FolderPreviewPresence.opensOnHover(naming: false, sidebarMoving: true, libraryShown: false), "a swipe between spaces")
+        #expect(!FolderPreviewPresence.opensOnHover(naming: false, sidebarMoving: false, libraryShown: true), "the Library over the tabs")
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/1527"))
     func offScreenItGoesWithoutAFade() {
         #expect(FolderPreviewPresence.goesAtOnce(visible: false))

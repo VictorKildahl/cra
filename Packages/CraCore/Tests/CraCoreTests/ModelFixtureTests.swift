@@ -48,6 +48,16 @@ struct ModelFixtureTests {
         try decoder.decode(T.self, from: encoder.encode(value)) == value
     }
 
+    /// Both files keep string values; an older Cra reads the URL file unchanged and ignores the scripts file.
+    @Test(arguments: ["quick-actions-legacy.json", "quick-actions.json", "quick-action-scripts.json"])
+    func quickActionsLoadAsRecorded(name: String) throws {
+        let (loaded, recorded) = try Self.load(name, as: [String: String].self)
+        #expect(loaded == recorded)
+        #expect(try Self.roundTrips(loaded))
+        let actions = name == "quick-action-scripts.json" ? QuickActions(scripts: loaded) : QuickActions(loaded)
+        #expect((name == "quick-action-scripts.json" ? actions.scripts : actions.destinations) == recorded)
+    }
+
     @Test(arguments: ["sidebar.json", "sidebar-legacy.json", "sidebar-stacked-icon.json", "sidebar-auto-theme.json",
                      "sidebar-plugin-folder.json", "sidebar-image-icon.json", "sidebar-folder-system-symbol.json",
                      "sidebar-folder-emoji.json"])
@@ -562,6 +572,14 @@ struct ModelFixtureTests {
         #expect(BuiltInBoosts.off(in: boosts) == recordedOff)
         #expect(try Self.roundTrips(BuiltInBoosts.saved(boosts)))
         #expect(boosts.first { $0.id == BuiltInBoosts.webStore.id }?.enabled == false)
+    }
+
+    /// boost-zooms.json (#2320): the zoom a Boost's Size gave each site, by profile.
+    @Test func boostZoomsLoadAsRecorded() throws {
+        let (loaded, recorded) = try Self.load("boost-zooms.json", as: BoostZooms.self)
+        #expect(loaded == recorded)
+        #expect(try Self.roundTrips(loaded))
+        #expect(!loaded.needsChange(to: 1.5, host: "example.com", profile: "Default"))
     }
 
     /// shared-extensions.json (discussion #595): the shared extensions, the profiles each was taken out of, and the

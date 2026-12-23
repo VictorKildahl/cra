@@ -200,6 +200,23 @@ struct ReopenClosedTabTests {
         #expect(ReopenClosedTab.next(closedPinned: [], closedPeek: loose, archived: [], isInCurrentSpace: { _ in true }) == nil)
     }
 
+    /// A closed Peek keeps its back and forward list for ⇧⌘T, as in Arc. The page answers with it a moment after the close:
+    /// too late for a Peek closed since, and no answer leaves what's there.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320")) func aClosedPeekKeepsItsHistory() {
+        let closed = Date(timeIntervalSince1970: 300), later = Date(timeIntervalSince1970: 400)
+        let list = PageHistory(engine: .chromium, url: "https://example.com/second", state: Data([1]), index: 1, savedAt: closed)
+        var peek = ReopenClosedTab.ClosedPeek(url: "https://example.com/second", tabID: nil, closedAt: closed)
+        #expect(peek.history == nil)
+        peek.take(list, ofCloseAt: closed)
+        #expect(peek.history == list)
+        peek.take(nil, ofCloseAt: closed)
+        #expect(peek.history == list, "a page with no answer takes nothing away")
+
+        var next = ReopenClosedTab.ClosedPeek(url: "https://example.com/other", tabID: nil, closedAt: later)
+        next.take(list, ofCloseAt: closed)
+        #expect(next.history == nil, "the list is the Peek's that closed before")
+    }
+
     /// Nothing closed in this Space: ⇧⌘T does nothing rather than leave the Space.
     @Test(.bug("https://github.com/crabrowser/cra/issues/601")) func onlyThisSpaceWithNothingClosedHereStays() {
         let there = UUID()

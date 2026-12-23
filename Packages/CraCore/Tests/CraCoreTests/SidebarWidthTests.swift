@@ -20,4 +20,13 @@ struct SidebarWidthTests {
         #expect(SidebarWidth.clamped(501) == 500)
         #expect(SidebarWidth.clamped(328) == 328)
     }
+
+    /// A restored width with a fraction put the whole page between two pixels on a 1x display (#2476): at rest the edge
+    /// is on a whole point, and only a swipe moving it has it anywhere between.
+    @Test func thePageStartsOnAWholePointAtRest() {
+        #expect(SidebarWidth.edge(281.609375, swiping: false) == 282)
+        #expect(SidebarWidth.edge(281.4, swiping: false) == 281)
+        #expect(SidebarWidth.edge(282, swiping: false) == 282)
+        #expect(SidebarWidth.edge(322.2265625, swiping: true) == 322.2265625)
+    }
 }

@@ -15,9 +15,9 @@ public enum PageWatchPolicy {
 
         public var message: String {
             switch self {
-            case .notAWebPage: "Only web pages can be watched."
-            case .incognito: "Pages in an Incognito window can't be watched."
-            case .localNetwork: "Pages on this Mac or your local network can't be watched."
+            case .notAWebPage: L10n.tr("Only web pages can be watched.")
+            case .incognito: L10n.tr("Pages in an Incognito window can't be watched.")
+            case .localNetwork: L10n.tr("Pages on this Mac or your local network can't be watched.")
             }
         }
     }

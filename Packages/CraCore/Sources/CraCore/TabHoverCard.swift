@@ -88,14 +88,14 @@ public enum TabHoverCard {
     public static func buttons(for tab: Tab) -> [Slot] {
         var slots: [Slot] = []
         if !tab.blank {
-            slots.append(tab.pinned ? Slot(kind: .pin, enabled: true, symbol: "pin.slash", help: "Unpin Tab")
-                                    : Slot(kind: .pin, enabled: true, symbol: "pin", help: "Pin Tab"))
-            slots.append(Slot(kind: .favorite, enabled: true, symbol: "star", help: "Add to Favorites"))
+            slots.append(tab.pinned ? Slot(kind: .pin, enabled: true, symbol: "pin.slash", help: L10n.tr("Unpin Tab"))
+                                    : Slot(kind: .pin, enabled: true, symbol: "pin", help: L10n.tr("Pin Tab")))
+            slots.append(Slot(kind: .favorite, enabled: true, symbol: "star", help: L10n.tr("Add to Favorites")))
         }
         slots.append(Slot(kind: .split, enabled: tab.open || tab.canSplit, symbol: "rectangle.split.2x1",
-                          help: tab.open ? "Add Split View" : "Open in Split View"))
+                          help: tab.open ? L10n.tr("Add Split View") : L10n.tr("Open in Split View")))
         if tab.askOnPage, tab.appleIntelligence {
-            slots.append(Slot(kind: .ask, enabled: true, symbol: "bubble.left", help: "Ask on Page"))
+            slots.append(Slot(kind: .ask, enabled: true, symbol: "bubble.left", help: L10n.tr("Ask on Page")))
         }
         return slots
     }

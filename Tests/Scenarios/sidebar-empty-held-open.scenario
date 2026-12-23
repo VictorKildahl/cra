@@ -1,7 +1,9 @@
 # promise: #483
-# A window with no tab holds its hidden sidebar open, as Arc does: closing the last tab, the sidebar
-# button, switching to a space with no tab and a relaunch all bring it out at once, floating over the
-# window, and the button still docks it.
+# promise: #2297
+# A window with no tab holds its hidden sidebar open, as Arc does: closing the last tab, switching to a
+# space with no tab and a relaunch all bring it out at once, floating over the window, and the button
+# still docks it. Toggle Sidebar (⌘S, the button) always hides it: hidden that way in the empty window it
+# goes in, as over a page (#2297).
 # A tab ends the hold; the pointer then sends it in as before, which the floating-sidebar harness covers
 # (a scenario has no pointer). Out, the sidebar reads edge=floating and floating=left <x>.
 budget rss=700 stalls50=10
@@ -30,17 +32,19 @@ cra://debug?windowState=empty
 expect-log window state empty: main0 .* lightsHidden=1 .* sidebar=left edge=floating .* floating=left \d+
 
 # The sidebar button docks it in place: docked, the panel gone, the window's own buttons back.
-# Detaching again in the empty window holds it out at once.
+# Hiding it again in the empty window hides it: nothing comes back out (#2297).
 cra://action/toggleSidebar
 wait 1
 cra://debug?windowState=docked
 expect-log window state docked: main0 .* lightsHidden=0 .* sidebar=left edge=left .* floating=none
 cra://action/toggleSidebar
 wait 1
+cra://debug?sidebarShown=detached
+expect-log sidebar shown detached: visible=0 .* presentation=hidden
 cra://debug?windowState=detached
-expect-log window state detached: main0 .* sidebar=left edge=floating .* floating=left \d+
+expect-log window state detached: main0 .* lightsHidden=1 .* floating=none
 
-# Presses faster than the slide (85 ms) settle in one place: three end docked, a fourth holds it out.
+# Presses faster than the slide (260 ms) settle in one place: three end docked, a fourth hides it.
 pace 0.03
 cra://action/toggleSidebar
 cra://action/toggleSidebar
@@ -51,8 +55,8 @@ cra://debug?windowState=rapid
 expect-log window state rapid: main0 .* lightsHidden=0 .* sidebar=left edge=left .* floating=none
 cra://action/toggleSidebar
 wait 1
-cra://debug?windowState=rapid-held
-expect-log window state rapid-held: main0 .* lightsHidden=1 .* sidebar=left edge=floating .* floating=left \d+
+cra://debug?windowState=rapid-hidden
+expect-log window state rapid-hidden: main0 .* lightsHidden=1 .* floating=none
 
 # A tab ends the hold.
 cra://open?url=${PAGE}?n=tab

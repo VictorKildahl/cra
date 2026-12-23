@@ -12,17 +12,17 @@ public enum ChatGPTCommandBar {
     /// query) and its colour, #75A99C (drawn #64AB9C on the dark bar).
     public static let site = SiteSearch(name: "ChatGPT", host: "chatgpt.com", url: "https://chatgpt.com/?q=%s", color: "#75A99C")
     /// The hint at the field's end and the row's caption.
-    public static let ask = "Ask ChatGPT"
+    public static let ask = L10n.tr("Ask ChatGPT")
     /// The scoped field's placeholder.
-    public static let placeholder = "Send a Message…"
+    public static let placeholder = L10n.tr("Send a Message…")
     public static let actionID = "newChatGPTMessage"
     public static let actionName = "New ChatGPT Message"
 
-    public static let settingsTitle = "ChatGPT in the Command Bar"
+    public static let settingsTitle = L10n.tr("ChatGPT in the Command Bar")
     /// Arc's two texts: with a shortcut set for the action it names it, without one it says to type ChatGPT and Tab.
     public static func settingsDetail(shortcut: String?) -> String {
-        if let shortcut, !shortcut.isEmpty { return "Add ChatGPT to your Search suggestions, or press \(shortcut) to ask any question instantly." }
-        return "Add ChatGPT to your Search suggestions, or start typing ChatGPT, hit Tab, to ask any question instantly."
+        if let shortcut, !shortcut.isEmpty { return L10n.tr("Add ChatGPT to your Search suggestions, or press \(shortcut) to ask any question instantly.") }
+        return L10n.tr("Add ChatGPT to your Search suggestions, or start typing ChatGPT, hit Tab, to ask any question instantly.")
     }
 
     /// The site searches Tab can offer: Arc's list, and ChatGPT while the switch is on.

@@ -22,9 +22,7 @@ enum DownloadRowMenu {
                     switch (action, row) {
                     case (.open, _): NSWorkspace.shared.open(url)
                     case (.copy, _):
-                        // The file itself, as Finder's Copy puts it: it pastes into Finder, Mail or a chat.
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.writeObjects([url as NSURL])
+                        FileCopy.put(url, on: AppDelegate.pasteboard)
                     case (.showInFinder, _): NSWorkspace.shared.activateFileViewerSelecting([url])
                     case (.pause, .live(let l)): history.control(l.id, .pause)
                     case (.resume, .live(let l)): history.control(l.id, .resume)

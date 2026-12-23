@@ -3,11 +3,11 @@ import Foundation
 /// Arc's Shortcuts field takes an action's name or its keys typed as words: "command e" finds the action on ⌘E.
 /// Words for the modifiers are command, shift, option (or alt) and control (or ctrl) and their glyphs, one key
 /// after them (a letter, or tab, left, space and the other names a chord holds). The modifiers must be exactly the
-/// chord's: ⇧⌘E isn't "command e".
+/// chord's: ⇧⌘E isn't "command e". In another language (#240) the name is matched in it and in English.
 public enum ShortcutSearch {
     public static func matches(_ query: String, name: String, shortcuts: [KeyChord]) -> Bool {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if q.isEmpty || name.lowercased().contains(q) { return true }
+        if q.isEmpty || L10n.searchNames(name).contains(where: { $0.lowercased().contains(q) }) { return true }
         guard let typed = chord(q) else { return false }
         return shortcuts.contains { $0.keys == typed.keys && $0.key == typed.key }
     }

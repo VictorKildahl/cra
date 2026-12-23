@@ -150,7 +150,8 @@ enum PageScript {
       // a frame or host removed from one changes only it. Don't hold detached roots alive until the next frame plays.
       let framed = [];
       const framedRoots = (root, out) => {
-        for (const element of root.querySelectorAll('*')) {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+        for (let element = walker.nextNode(); element; element = walker.nextNode()) {
           const shadow = element.shadowRoot;
           if (!shadow) continue;
           const before = out.length;
@@ -161,6 +162,10 @@ enum PageScript {
       };
       const findFramed = () => { framed = frames.size ? framedRoots(document, []) : []; };
       const syncRemovalObserver = () => {
+        if (document.hidden) {
+          if (removalObserver) { removalObserver.disconnect(); removalObserver = undefined; }
+          return;
+        }
         const targets = [];
         if (players.size > 0 || frames.size > 0) {
           if (!roots.has(document)) targets.push(document);
@@ -220,14 +225,18 @@ enum PageScript {
         else { topWindow.postMessage({channel, playing}, '*'); tellParent(); }
       };
       const onPage = v => v.isConnected && v.ownerDocument === document;
+      const observeRoot = root => {
+        if (document.hidden) return;
+        if (removalObserver) { removalObserver.disconnect(); removalObserver = undefined; }
+        mutations.observe(root, {childList: true, subtree: true});
+      };
       const read = v => {
         if (onPage(v) && v.videoWidth && !v.paused && !v.ended && v.readyState >= 2) {
           players.add(v);
           const root = v.getRootNode();
           if (roots.has(root)) return;
           roots.add(root);
-          if (removalObserver) { removalObserver.disconnect(); removalObserver = undefined; }
-          mutations.observe(root, {childList: true, subtree: true});
+          observeRoot(root);
         } else players.delete(v);
       };
       const update = e => {
@@ -250,7 +259,9 @@ enum PageScript {
       };
       const scan = node => {
         if (node instanceof Element) visit(node);
-        if (node.childElementCount) for (const element of node.querySelectorAll('*')) visit(element);
+        if (!node.childElementCount) return;
+        const walker = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT);
+        for (let element = walker.nextNode(); element; element = walker.nextNode()) visit(element);
       };
       const inspectRoot = root => {
         capture(root);
@@ -285,6 +296,20 @@ enum PageScript {
       }
       // Declarative shadow roots (<template shadowrootmode>) the parser has yet to reach never pass through attachShadow.
       if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => { inspectRoot(document); report(); }, {once: true});
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          mutations.disconnect();
+          if (removalObserver) { removalObserver.disconnect(); removalObserver = undefined; }
+          return;
+        }
+        for (const p of players) if (!onPage(p)) players.delete(p);
+        const resumed = new Set();
+        for (const p of players) {
+          const root = p.getRootNode();
+          if (!resumed.has(root)) { resumed.add(root); observeRoot(root); }
+        }
+        report();
+      });
       addEventListener('pagehide', () => { players.clear(); report(); });
       addEventListener('pageshow', e => { if (e.persisted) { inspectRoot(document); report(); } });
       if (!topFrame) {
@@ -339,7 +364,7 @@ enum PageScript {
       const typedByEl = new WeakMap();
       const cra = window.__cra = { typed: new Set(), volume: 1, handlers: [] };
       addEventListener('play', e => { if (cra.volume < 1 && e.target instanceof HTMLMediaElement) e.target.volume = cra.volume; }, true);
-      addEventListener('input', e => {
+      const onInput = e => {
         const t = e.isTrusted && e.composedPath()[0];
         if (!(t instanceof Element)) return;
         const existing = typedByEl.get(t);
@@ -354,7 +379,17 @@ enum PageScript {
         if (cra.typed.size > 16) {
           for (const item of cra.typed) if (!item.ref.deref()) cra.typed.delete(item);
         }
-      }, true);
+      };
+      // Arm 'input' only after real user input so synthetic checkbox clicks don't cross into the isolated world.
+      let inputArmed = false;
+      const armEvents = ['keydown', 'pointerdown', 'beforeinput'];
+      const armInput = e => {
+        if (inputArmed || !e.isTrusted) return;
+        inputArmed = true;
+        for (const name of armEvents) removeEventListener(name, armInput, true);
+        addEventListener('input', onInput, true);
+      };
+      for (const name of armEvents) addEventListener(name, armInput, true);
       addEventListener('\(channel)r', e => { cra.handlers = String(e.detail || '').split(',').filter(Boolean); });
       \(WidevineSignal.isolatedWorld(channel: channel))
       cra.send = action => dispatchEvent(new CustomEvent('\(channel)', { detail: action }));
@@ -369,13 +404,20 @@ enum PageScript {
       cra.seekOutside = (i, by, to) => cra.send('seek:' + i + ':' + by + ':' + to);
       if (window.top === window) try {
         const lt = cra.lt = { n: 0, t: 0, d: [] };
-        new PerformanceObserver(list => {
+        const ltObs = new PerformanceObserver(list => {
           for (const e of list.getEntries()) { lt.n++; lt.t += e.duration; if (lt.d.length < 100) lt.d.push(Math.round(e.duration)); }
-        }).observe({ type: 'longtask' });
+        });
         const lf = cra.lf = { n: 0, max: 0 };
-        new PerformanceObserver(list => {
+        const lfObs = new PerformanceObserver(list => {
           for (const e of list.getEntries()) { lf.n++; if (e.duration > lf.max) lf.max = Math.round(e.duration); }
-        }).observe({ type: 'long-animation-frame' });
+        });
+        const syncPerf = () => {
+          if (document.hidden) { ltObs.disconnect(); lfObs.disconnect(); return; }
+          try { ltObs.observe({ type: 'longtask' }); } catch {}
+          try { lfObs.observe({ type: 'long-animation-frame' }); } catch {}
+        };
+        syncPerf();
+        document.addEventListener('visibilitychange', syncPerf);
       } catch {}
     })();
     """

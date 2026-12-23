@@ -45,11 +45,20 @@ public enum ReopenClosedTab {
         public var url: String
         public var tabID: UUID?
         public var closedAt: Date
+        /// Its page's back and forward list, which it comes back with, as in Arc (#2320). In memory only.
+        public private(set) var history: PageHistory?
 
         public init(url: String, tabID: UUID?, closedAt: Date) {
             self.url = url
             self.tabID = tabID
             self.closedAt = closedAt
+        }
+
+        /// The page answers with its list a moment after the Peek starts to close. It's taken only while this is still the
+        /// close it was asked for: another Peek may have closed since, or ⇧⌘T brought this one back.
+        public mutating func take(_ history: PageHistory?, ofCloseAt date: Date) {
+            guard closedAt == date, let history else { return }
+            self.history = history
         }
     }
 

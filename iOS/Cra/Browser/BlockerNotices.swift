@@ -42,7 +42,7 @@ final class BlockTipView: UIView {
         close.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .medium)), for: .normal)
         close.tintColor = UIColor(white: 1, alpha: 0.6)
         close.accessibilityIdentifier = "block-tip-close"
-        close.accessibilityLabel = "Close"
+        close.accessibilityLabel = L10n.tr("Close")
         card.addSubview(close)
     }
 
@@ -120,7 +120,7 @@ final class FixQuestionPill: UIView {
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.75
         addSubview(label)
-        for (button, symbol, id, name) in [(yes, "hand.thumbsup.fill", "fix-yes", "Yes"), (no, "hand.thumbsdown.fill", "fix-no", "No")] {
+        for (button, symbol, id, name) in [(yes, "hand.thumbsup.fill", "fix-yes", L10n.tr("Yes")), (no, "hand.thumbsdown.fill", "fix-no", L10n.tr("No"))] {
             button.setImage(UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)), for: .normal)
             button.tintColor = .white
             button.backgroundColor = UIColor(white: 1, alpha: 0.16)

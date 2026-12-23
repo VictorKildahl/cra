@@ -1,0 +1,26 @@
+# A split's panes slide to their new places when they are rearranged, over the 0.2 s the room under a dragged tab
+# takes (split-drop-room-slides), instead of trading places in one frame: a pane dragged by its bar onto another, and
+# Swap Panes in a pane's menu. The panes here are 220 | the rest, so each also changes its size on the way.
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://debug?reduceMotion=off
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=left
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+wait 2
+cra://action/expandSplitPane
+wait 1
+
+# Dragged across: one slide, drawn between places, and at its end every card and page is in its place.
+cra://debug?paneDrag=across&pane=n=left&to=n=right
+expect-log pane drag across: n=right,n=left focused=n=left widths=220\|\d{3}$
+expect-log pane slide across: slides=1 cut=0 steps=([3-9]|\d\d) settled=1$
+
+# Dragged across and straight back, the second slide starting while the first still runs: nothing is left halfway.
+cra://debug?paneDrag=back&pane=n=left&to=n=right&back=1
+expect-log pane drag back: n=right,n=left focused=n=left widths=220\|\d{3}$
+expect-log pane slide back: slides=2 cut=1 steps=([3-9]|\d\d) settled=1$

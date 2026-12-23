@@ -71,8 +71,10 @@ public struct PageHistory: Codable, Equatable, Sendable {
     /// TabRestoreService keeps 25). `archive` is newest first.
     public static let reopenable = 25
 
-    public static func kept(sidebarTabs: Set<UUID>, archive: [UUID]) -> Set<UUID> {
-        sidebarTabs.union(archive.prefix(reopenable))
+    /// `launchTabs` are the tabs the sidebar had as Cra opened. Auto-archive may have closed some since, and they take
+    /// none of the places of the tabs closed before (#2408).
+    public static func kept(sidebarTabs: Set<UUID>, launchTabs: Set<UUID> = [], archive: [UUID]) -> Set<UUID> {
+        sidebarTabs.union(launchTabs).union(archive.lazy.filter { !launchTabs.contains($0) }.prefix(reopenable))
     }
 }
 

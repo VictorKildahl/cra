@@ -34,6 +34,9 @@ NSArray<NSDictionary<NSString*, id>*>* InstalledWebApps(Profile* profile);
 // Removes the app and its launcher from `profile`. `done` says whether it went.
 void UninstallWebApp(Profile* profile, NSString* app_id, void (^done)(BOOL removed));
 
+// Whether `contents` is a page in an installed app's own window (not a Cra tab, not a pop-up).
+bool IsWebAppPage(content::WebContents* contents);
+
 // Opens the app in its window (its launcher starts with it). NO when `profile` has no such app.
 bool LaunchWebApp(Profile* profile, NSString* app_id);
 

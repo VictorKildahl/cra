@@ -1,0 +1,25 @@
+# promise: #2402
+# An extension Cra loads from its folder (--load-extension, as an import from Arc leaves Tampermonkey) keeps what it
+# registered across a restart. Chromium counted it as installed again at every launch: it cleared the extension's
+# registered scripts, alarms, listeners and block lists and sent runtime.onInstalled instead of onStartup, so Tampermonkey's scripts were all
+# off and its sync imported them again, and Chrono opened its welcome page. The one here registers a content script
+# and an alarm and turns on a block list only the first time it is installed. A page says whether the registered script ran, how often the
+# extension was installed, whether the alarm is there and, after a restart, how often onStartup came (once).
+budget rss=800
+extension ${FIXTURES}/KeptStateExtension
+cra://open?url=${PAGE}?n=first
+wait 3
+cra://open?url=${PAGE}?n=registered
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"awaitPromise":true,"expression":"(async()=>{const d=document.documentElement.dataset;for(let i=0;!d.state;i++){if(i>150)break;await new Promise(r=>setTimeout(r,100))}return 'first+script='+(d.registered||'no')+' '+d.state})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"first\+script=yes installs=1 alarm=yes lists=yes
+relaunch
+cra://open?url=${PAGE}?n=relaunched
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"awaitPromise":true,"expression":"(async()=>{const d=document.documentElement.dataset;for(let i=0;!d.state;i++){if(i>150)break;await new Promise(r=>setTimeout(r,100))}return 'relaunched+script='+(d.registered||'no')+' '+d.state})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"relaunched\+script=yes installs=1 alarm=yes lists=yes startups=1"
+relaunch
+cra://open?url=${PAGE}?n=third
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"awaitPromise":true,"expression":"(async()=>{const d=document.documentElement.dataset;for(let i=0;!d.state;i++){if(i>150)break;await new Promise(r=>setTimeout(r,100))}return 'third+script='+(d.registered||'no')+' '+d.state})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"third\+script=yes installs=1 alarm=yes lists=yes startups=1"

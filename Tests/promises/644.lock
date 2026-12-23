@@ -1,4 +1,4 @@
 #644   Packages/CraCore/Tests/CraCoreTests/FileMenuTests.swift::closeTabClosesWhatIsInFront  d4c48a307105
 #644   Packages/CraCore/Tests/CraCoreTests/ModelFixtureTests.swift::newWindowsTakeTheLastSidebarChoice  0e56b30dc90f
-#644   Tests/Scenarios/new-window-sidebar.scenario  76fa0c958937
+#644   Tests/Scenarios/new-window-sidebar.scenario  decf21834a4b
 #644   Tests/StoreTests.swift::newWindowsTakeTheLastSidebarChoice  850dee2335df

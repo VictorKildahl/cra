@@ -104,6 +104,7 @@ final class SoftwareUpdater: NSObject {
 
     /// "Downloads in progress" is up for Install and Relaunch.
     @ObservationIgnored private var askingAboutDownloads = false
+    @ObservationIgnored private var launchFlagsPrepared = false
 }
 
 extension SoftwareUpdater {
@@ -166,9 +167,9 @@ extension SoftwareUpdater {
 
     /// Settings ▸ Advanced, next to Check for Updates: when Sparkle last looked.
     var lastCheckSummary: String {
-        guard isAvailable else { return "Development builds don’t update." }
-        guard let date = updater?.lastUpdateCheckDate else { return "Not checked yet." }
-        return "Last checked " + RelativeDateTimeFormatter().localizedString(for: date, relativeTo: Date()) + "."
+        guard isAvailable else { return L10n.tr("Development builds don’t update.") }
+        guard let date = updater?.lastUpdateCheckDate else { return L10n.tr("Not checked yet.") }
+        return L10n.tr("Last checked \(RelativeDateTimeFormatter().localizedString(for: date, relativeTo: Date())).")
     }
 
     /// What's new on the "Cra updated!" card, tagged so the site can count visits from it.
@@ -210,9 +211,9 @@ extension SoftwareUpdater {
     /// Shortens every wait of the automatic restart to this many seconds, for testing.
     private var quickRestart: TimeInterval? { ProcessInfo.processInfo.environment["CRA_UPDATE_IDLE_SECONDS"].flatMap(TimeInterval.init) }
 
-    func start(app: AppDelegate) {
-        self.app = app
-        watchInstalledBundle(clock: app.composition.clock)
+    func prepareLaunchFlags() {
+        guard !launchFlagsPrepared else { return }
+        launchFlagsPrepared = true
         let d = UserDefaults.standard
         launchedByAutoUpdate = d.bool(forKey: Keys.autoRelaunch)
             || ProcessInfo.processInfo.environment["CRA_TEST_AUTO_UPDATE_LAUNCH"] == "1"
@@ -223,6 +224,12 @@ extension SoftwareUpdater {
                 updatedTo = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
             }
         }
+    }
+
+    func start(app: AppDelegate) {
+        self.app = app
+        prepareLaunchFlags()
+        watchInstalledBundle(clock: app.composition.clock)
         // Dev builds carry no feed (scripts/build.sh drops SUFeedURL outside releases), so they
         // never replace themselves with a release.
         guard !ProcessInfo.processInfo.arguments.contains("--disable-software-updater"),
@@ -492,7 +499,7 @@ extension SoftwareUpdater {
             let started = Date()
             let poll = Timer(timeInterval: 0.25, repeats: true) { timer in
                 MainActor.assumeIsolated {
-                    guard let dialog = AppDialog.presented, dialog.title == "Downloads in progress", let panel = dialog.window else {
+                    guard let dialog = AppDialog.presented, dialog.title == L10n.tr("Downloads in progress"), let panel = dialog.window else {
                         if Date().timeIntervalSince(started) > 5 { timer.invalidate(); CraLog.note("\(label): no question") }
                         return
                     }

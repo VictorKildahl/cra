@@ -21,4 +21,10 @@ struct SiteSettingsPageTests {
         #expect(SiteSettingsPage.opensInPeek(fromPeek: false))
         #expect(!SiteSettingsPage.opensInPeek(fromPeek: true))
     }
+
+    /// Chromium has no settings off the record: from an incognito window they open in the normal one, never in a Peek.
+    @Test(.bug(id: "crash-site-settings-incognito"))
+    func theSitesSettingsNeverOpenInIncognito() throws {
+        #expect(!IncognitoPages.allows(try #require(SiteSettingsPage.url(for: "https://github.com/crabrowser/cra"))))
+    }
 }

@@ -35,10 +35,10 @@ public struct CustomSearchEngine: Codable, Equatable, Identifiable, Sendable {
             switch self {
             case .noQuery: return "Put %s where the search words go, as in https://example.com/search?q=%s"
             case .notAnAddress: return "Type a web address that starts with https:// or http://"
-            case .alreadyAdded(let name): return "“\(name)” has this address already."
-            case .noName: return "Type a name."
-            case .badKeyword: return "Type a keyword with no spaces and no slashes."
-            case .keywordTaken(let name): return "“\(name)” uses this keyword already."
+            case .alreadyAdded(let name): return L10n.tr("“\(name)” has this address already.")
+            case .noName: return L10n.tr("Type a name.")
+            case .badKeyword: return L10n.tr("Type a keyword with no spaces and no slashes.")
+            case .keywordTaken(let name): return L10n.tr("“\(name)” uses this keyword already.")
             }
         }
     }

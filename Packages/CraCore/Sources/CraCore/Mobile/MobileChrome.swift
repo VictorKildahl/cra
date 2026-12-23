@@ -53,6 +53,11 @@ public enum MobileSearchSheet {
     public static let incognitoLabelledWidth: CGFloat = 130
     /// The gap between the incognito word and the mask.
     public static let incognitoLabelGap: CGFloat = 6.7
+    /// The word's width beside the mask: its own, or what `incognitoLabelledWidth` leaves for a longer translation,
+    /// which is drawn smaller instead of losing its first letters (#240).
+    public static func incognitoWordWidth(_ natural: CGFloat, maskWidth: CGFloat) -> CGFloat {
+        min(natural, incognitoLabelledWidth - maskWidth - incognitoLabelGap)
+    }
 
     public static func openFieldFrame(width: CGFloat, sideInsets: (left: CGFloat, right: CGFloat)) -> CGRect {
         CGRect(x: sideInsets.left + fieldSideInset, y: topInset,

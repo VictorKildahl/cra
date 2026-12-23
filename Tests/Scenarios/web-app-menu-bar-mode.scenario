@@ -1,0 +1,26 @@
+# promise: #2334
+# "Keep Cra in the menu bar" (#231) with an installed site's app open: ⌘Q puts Cra in the menu bar as always, and it stays
+# there after the app closes.
+requires screen
+home
+budget perfcpu=0.2
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "keepInMenuBar": true}
+cra://open?url=${ORIGIN}/webapp/index.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?installApp=
+expect-log installed apps: Fixture App \(Default, launcher in Cra Apps\)
+cra://debug?openApp=Fixture%20App
+expect-log app launchers: an app opened, 1 running
+wait 3
+cra://debug?quit=menu
+expect-log menu bar: quit keeps Cra in the menu bar
+wait 1
+cra://debug?appsAlone=away
+expect-log apps alone away: launchers=1 staying=0 away=1 heldBack=0 dock=accessory browser shown=0 of 1
+cra://debug?clickInApp=%23close
+expect-log app launchers: an app closed, 0 running
+wait 4
+cra://debug?appsAlone=closed
+expect-log apps alone closed: launchers=0 staying=0 away=1 heldBack=0 dock=accessory browser shown=0 of 1
+reject-log Cra was running only for the apps

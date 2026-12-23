@@ -24,13 +24,13 @@ struct AgentsPane: View {
                     .offset(x: 2, y: 1)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(on ? "Agents can use Cra" : "Agents can’t use Cra yet").font(.system(size: 17, weight: .semibold))
-                if server.status.hasPrefix("Could not start") {
-                    // The server's own words when it couldn't listen, as the switch row used to show them.
-                    Text(server.status).font(.system(size: 12)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                Text(on ? L10n.tr("Agents can use Cra") : L10n.tr("Agents can’t use Cra yet")).font(.system(size: 17, weight: .semibold))
+                if let failure = server.listening.failure {
+                    // Why the server couldn't listen, as the switch row used to show it.
+                    Text(failure).font(.system(size: 12)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text(on ? ((allowed.isEmpty && !server.approvesAgents) ? "Pick your agent below, then ask it to do something in Cra." : "Last tool: \(server.lastTool.isEmpty ? "none yet" : server.lastTool)")
-                            : "Pick your agent below and Cra turns this on.")
+                    Text(on ? ((allowed.isEmpty && !server.approvesAgents) ? L10n.tr("Pick your agent below, then ask it to do something in Cra.") : server.lastTool.isEmpty ? L10n.tr("Last tool: none yet") : L10n.tr("Last tool: \(server.lastTool)"))
+                            : L10n.tr("Pick your agent below and Cra turns this on."))
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                 }
                 AgentProfilesLine(model: AgentProfilesModel(store: store, server: server)).padding(.top, 3)
@@ -43,15 +43,15 @@ struct AgentsPane: View {
                             agentPill { ArtAgentFace(size: 10, rim: nil); Text(name) }
                         }
                         if card.more > 0 {
-                            agentPill { Text("+\(card.more) more").foregroundStyle(.secondary) }
-                                .help("Every agent you answered is listed under Agents that asked.")
+                            agentPill { Text(L10n.tr("+\(card.more) more")).foregroundStyle(.secondary) }
+                                .help(L10n.tr("Every agent you answered is listed under Agents that asked."))
                         }
                     }
                     .padding(.top, 3)
                 }
             }
             Spacer(minLength: 8)
-            Toggle("Allow local agents to control Cra", isOn: Binding(get: { server.enabled }, set: { server.setEnabled($0) }))
+            Toggle(L10n.tr("Allow local agents to control Cra"), isOn: Binding(get: { server.enabled }, set: { server.setEnabled($0) }))
                 .toggleStyle(.switch).labelsHidden().padding(.trailing, 6)
         }
         .padding(16)
@@ -64,7 +64,7 @@ struct AgentsPane: View {
     private var guide: some View {
         HStack {
             Spacer()
-            Button("How agents use Cra") { actions.openURL(AgentsPane.guide) }
+            Button(L10n.tr("How agents use Cra")) { actions.openURL(AgentsPane.guide) }
                 .buttonStyle(.link)
                 .font(.system(size: 11))
         }
@@ -92,6 +92,18 @@ struct AgentsPane: View {
                 .padding(.horizontal, SettingsMetrics.paneInset)
                 .padding(.bottom, SettingsMetrics.paneBottom)
             }
+        }
+    }
+
+    private var replArt: some View {
+        ArtCanvas(tint: .sky) {
+            ArtWindow(tint: .sky, width: 74, height: 48, rows: 4, selected: 1).at(7, 4)
+            ArtCard(width: 30, height: 20, corner: 3.5) {
+                ArtSymbol(name: "terminal", size: 10, color: ArtTint.sky.ink, weight: .bold)
+                    .frame(width: 30, height: 20)
+            }
+            .at(40, 16)
+            ArtAgentFace(size: 9).at(64, 31)
         }
     }
 
@@ -129,6 +141,12 @@ struct AgentsPane: View {
                 AgentsArt.scripts
             }
             SettingsCardDivider()
+            SettingsSwitchRow("Let agents automate multiple browser actions",
+                              detail: "One script can open tabs, fill in forms and save files.",
+                              isOn: Binding(get: { server.allowsRepl }, set: { server.allowsRepl = $0 }), enabled: on) {
+                replArt
+            }
+            SettingsCardDivider()
             SettingsSwitchRow("Let agents read your history",
                               detail: "Agents can search your history, not only open tabs.",
                               isOn: Binding(get: { server.allowsHistory }, set: { server.allowsHistory = $0 }), enabled: on) {
@@ -145,7 +163,7 @@ struct AgentsPane: View {
             SettingsFeatureRow("Keep an agent on screen for",
                                detail: "How long the agent’s cursor and face stay after its last step.",
                                picture: { AgentsArt.linger }) {
-                Picker("Keep an agent on screen for", selection: Binding(get: { server.linger }, set: { server.linger = $0 })) {
+                Picker(L10n.tr("Keep an agent on screen for"), selection: Binding(get: { server.linger }, set: { server.linger = $0 })) {
                     ForEach(MCPAgentPresence.Linger.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .labelsHidden().fixedSize().disabled(!on)
@@ -163,6 +181,13 @@ struct AgentsPane: View {
                               detail: "Pages an agent opens show as tabs, so you can watch it work.",
                               isOn: Binding(get: { server.showsWork }, set: { server.showsWork = $0 }), enabled: on) {
                 AgentsArt.showsWork
+            } below: {
+                if server.showsWork {
+                    SettingsInlinePicker(label: "Open them", selection: Binding(get: { server.showsWorkBehind }, set: { server.showsWorkBehind = $0 })) {
+                        Text(L10n.tr("In front")).tag(false)
+                        Text(L10n.tr("In the background")).tag(true)
+                    }
+                }
             }
             // Discussion #1123's marks (Toni Biočić), each its own setting, off until turned on: with them off, as before.
             SettingsCardDivider()
@@ -181,7 +206,7 @@ struct AgentsPane: View {
             SettingsFeatureRow("Mark in the sidebar",
                                detail: "How the sidebar marks the tabs an agent works in, besides its face.",
                                picture: { AgentsArt.sidebarMark }) {
-                Picker("Mark in the sidebar", selection: Binding(get: { server.sidebarMark }, set: { server.sidebarMark = $0 })) {
+                Picker(L10n.tr("Mark in the sidebar"), selection: Binding(get: { server.sidebarMark }, set: { server.sidebarMark = $0 })) {
                     ForEach(MCPAgentPresence.SidebarMark.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .labelsHidden().fixedSize().disabled(!on)
@@ -200,8 +225,8 @@ struct AgentsPane: View {
                 }
             }
             SettingsFootnote(server.approvesAgents
-                             ? "Forgetting an agent clears its saved answer."
-                             : "An agent you forget asks again the next time it wants to use Cra.")
+                             ? L10n.tr("Forgetting an agent clears its saved answer.")
+                             : L10n.tr("An agent you forget asks again the next time it wants to use Cra."))
         }
     }
 

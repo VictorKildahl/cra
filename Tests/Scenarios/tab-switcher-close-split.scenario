@@ -1,0 +1,33 @@
+# promise: #2473
+# A split is one card in the tab switcher (#554), so ⌘W on its card closes all its panes, and one ⇧⌘T
+# brings both tabs back (as tabs of their own, as any split's panes come back).
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=solo
+wait 1
+cra://open?url=${PAGE}?n=left
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+wait 2
+cra://open?url=${PAGE}?n=front
+wait 2
+cra://debug?switcher=held
+expect-log tab switcher: 3 cards: Fixture front, split\(Fixture left \| Fixture right\), Fixture solo$
+cra://debug?key=w,13,1310720&page=1&app=1
+expect-log tab switcher: closing a card of 2 tabs
+until-log cra://debug?switcher=state tab switcher state: open=1 card=1/2 Fixture solo
+cra://debug?key=%1B,53,262144&page=1&app=1
+wait 0.5
+cra://debug?switcher=1
+expect-log tab switcher: 2 cards: Fixture front, Fixture solo$
+cra://dismiss
+cra://action/reopenClosedTab
+wait 2
+cra://debug?switcher=1
+expect-log tab switcher: 4 cards: .*Fixture left
+expect-log tab switcher: 4 cards: .*Fixture right
+cra://dismiss
+reject-log fault:

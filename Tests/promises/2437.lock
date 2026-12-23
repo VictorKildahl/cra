@@ -1,0 +1,3 @@
+#2437  Packages/CraCore/Tests/CraCoreTests/SidebarWindowDragTests.swift::disablingOnlyStopsEmptySpaceDrags  7385eb5e4dc8
+#2437  Packages/CraCore/Tests/CraCoreTests/SidebarWindowDragTests.swift::settingStartsOffAndSurvivesASave  57041c9bca44
+#2437  Tests/Scenarios/sidebar-empty-window-drag-disabled.scenario  d81ef2239a0b

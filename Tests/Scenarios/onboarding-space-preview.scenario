@@ -1,0 +1,21 @@
+# The space step's preview shows all of the space: it stopped at 8 favorites, 9 pinned items and 4 Today tabs, didn't
+# scroll, and its folders didn't open (@MadLadLol on X, 21 Dec 2026). The fixture has 10, 15 and 8, which are taller than
+# the preview; its folder holds 3 more.
+fresh
+env CRA_ARC_DIR=${FIXTURES}/ArcLongSpace
+budget rss=600 stalls50=12
+wait 3
+until-log cra://debug?importPreview=pick import preview pick: step=source favorites=10
+cra://debug?importPreview=show
+wait 1
+cra://debug?importPreview=read
+expect-log import preview read: step=spaces favorites=10 rows=23 tall=1[0-9][0-9][0-9] room=416 at=0$
+cra://debug?importPreview=folder
+wait 1
+cra://debug?importPreview=read
+expect-log import preview read: step=spaces favorites=10 rows=26 tall=1[0-9][0-9][0-9] room=416 at=0$
+cra://debug?importPreview=bottom
+wait 1
+cra://debug?importPreview=read
+expect-log import preview read: step=spaces favorites=10 rows=26 tall=1[0-9][0-9][0-9] room=416 at=[1-9][0-9]+$
+reject-log fault:

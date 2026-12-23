@@ -38,3 +38,24 @@ struct ExtensionPageRetryTests {
         #expect(ExtensionPageRetry.extensionID(of: "https://example.com/") == nil)
     }
 }
+
+/// A new profile's first page, held by the engine until the ad filter was up, that the engine gave up on.
+struct HeldPageRetryTests {
+    let page = "https://example.com/"
+
+    @Test func pageThatNeverSetOffIsAskedForAgain() {
+        let waits = (0...HeldPageRetry.attempts).map { HeldPageRetry.delay(url: page, errorCode: -20, navigatingURL: nil, attempt: $0) }
+        #expect(waits == [0.25, 0.25, 0.25, nil])
+        #expect(HeldPageRetry.delay(url: "http://127.0.0.1:8000/a", errorCode: -20, navigatingURL: "about:blank", attempt: 0) == 0.25)
+    }
+
+    /// A filter that blocks the site itself: the page did set off, and the error stays.
+    @Test func blockedSiteKeepsItsError() {
+        #expect(HeldPageRetry.delay(url: page, errorCode: -20, navigatingURL: page, attempt: 0) == nil)
+    }
+
+    @Test(arguments: [("https://example.com/", -105), ("chrome-extension://abcdefghijklmnopabcdefghijklmnop/a.html", -20), ("chrome://settings", -20)])
+    func otherFailuresAreLeft(url: String, code: Int) {
+        #expect(HeldPageRetry.delay(url: url, errorCode: code, navigatingURL: nil, attempt: 0) == nil)
+    }
+}

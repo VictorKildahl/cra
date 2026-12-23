@@ -1,0 +1,47 @@
+# promise: #273
+# A mouse's back button over a page goes back in that page's own history and no further: on a tab a link opened, with
+# nothing behind it, the tab stays, though the toolbar's Back is on and would close it to the tab it came from
+# (back-to-referrer). Arc 1.178.2 does the same for both kinds of mouse, tried live on 22 Dec 2026: one that sends
+# button 3, and Logi Options+'s own Back, which posts a swipe event. Both go through the app's event queue here, each
+# with a page behind first, so a tab that stays isn't an event that never arrived.
+budget rss=900 stalls50=40
+pace 0.5
+
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=source
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=link',a.target='_blank',document.body.append(a),a.click(),'clicked'))(document.createElement('a'))","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"clicked"
+wait 1.5
+
+# Button 3: back from the page the tab went on to, then nothing.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=next'","userGesture":true}
+expect-log GET /page.html\?n=next HTTP
+wait 1
+cra://debug?back=button-start
+expect-log back button-start: selected=\S+n=next back=1 today=2$
+cra://debug?clickAt=760,400&sideButton=back
+wait 1.5
+cra://debug?back=button-history
+expect-log back button-history: selected=\S+n=link back=1 today=2$
+cra://debug?clickAt=760,400&sideButton=back
+wait 1.5
+cra://debug?back=button-link
+expect-log back button-link: selected=\S+n=link back=1 today=2$
+
+# Logi Options+'s Back: the same.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=again'","userGesture":true}
+expect-log GET /page.html\?n=again HTTP
+wait 1
+cra://debug?back=swipe-start
+expect-log back swipe-start: selected=\S+n=again back=1 today=2$
+cra://debug?clickAt=760,400&sideButton=back&swipe=1
+expect-log mouse swipe back: history
+wait 1.5
+cra://debug?back=swipe-history
+expect-log back swipe-history: selected=\S+n=link back=1 today=2$
+cra://debug?clickAt=760,400&sideButton=back&swipe=1
+wait 1.5
+cra://debug?back=swipe-link
+expect-log back swipe-link: selected=\S+n=link back=1 today=2$

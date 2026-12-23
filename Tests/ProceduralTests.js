@@ -175,10 +175,15 @@ function createEnv(buildTree, { pathname = '/feed', search = '?tab=home' } = {})
         replaceSync(css) { this.css = css; }
     }
 
+    const docListeners = new Map();
     const doc = {
         documentElement: html,
         body,
+        hidden: false,
         adoptedStyleSheets: [],
+        addEventListener(name, fn) { docListeners.set(name, fn); },
+        removeEventListener(name, fn) { if (docListeners.get(name) === fn) docListeners.delete(name); },
+        dispatchVisibility() { const fn = docListeners.get('visibilitychange'); if (fn) fn(); },
         createDocumentFragment() {
             return {
                 querySelector(sel) {
@@ -399,4 +404,34 @@ test('repeated passes over 400 elements stay fast with pre-compiled operators', 
     const elapsedMs = performance.now() - t0;
     assert.equal(env.win.__craProcedural.count, 80);
     assert.ok(elapsedMs < 2000, `50 passes took ${elapsedMs.toFixed(1)} ms`);
+});
+
+test('visibilitychange pauses observer and timers while hidden and catches up on return', () => {
+    const env = createEnv((body, el) => {
+        body.append(el('div', { class: 'ad' }, 'Sponsored'));
+    });
+
+    assert.equal(env.runSelectors(['div.ad:has-text(Sponsored)']), 1);
+    assert.equal(env.stats.observers[0].disconnected, false);
+
+    // Queue a timer, then hide the document: timer is cancelled and observer disconnected.
+    env.stats.observers[0].trigger();
+    assert.equal(env.stats.timers.size, 1);
+    env.win.document.hidden = true;
+    env.win.document.dispatchVisibility();
+    assert.equal(env.stats.observers[0].disconnected, true);
+    assert.equal(env.stats.timers.size, 0);
+
+    // New ad inserted while hidden is not processed until the tab becomes visible.
+    const lateAd = new FakeElement('div', { class: 'ad' }, 'Sponsored');
+    env.body.append(lateAd);
+    env.stats.observers[0].trigger();
+    assert.equal(env.stats.timers.size, 0);
+    assert.equal(env.isHidden(lateAd), false);
+
+    // Returning to visible hides the ad immediately and reconnects the observer.
+    env.win.document.hidden = false;
+    env.win.document.dispatchVisibility();
+    assert.equal(env.isHidden(lateAd), true);
+    assert.equal(env.stats.observers[0].disconnected, false);
 });

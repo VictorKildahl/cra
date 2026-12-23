@@ -1,4 +1,5 @@
 import SwiftUI
+import CraCore
 
 /// The how-to sheet's pictures. Arc Search shows shrunken screenshots of iOS 17's share sheet; Cra
 /// draws the same screens with its own name. Each is laid out in the screenshot's own 411 × 606
@@ -98,7 +99,7 @@ struct ShareSheetPicture: View {
             Text("crabrowser.app").font(.system(size: 14)).foregroundStyle(Picture.secondary)
                 .offset(x: 96, y: 222)
             HStack(spacing: 4) {
-                Text("Options").font(.system(size: 16))
+                Text(L10n.tr("Options")).font(.system(size: 16))
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Picture.secondary)
             }
             .foregroundStyle(Picture.label)
@@ -114,10 +115,10 @@ struct ShareSheetPicture: View {
             apps
             Picture.arrow(from: CGPoint(x: 62, y: 360), to: CGPoint(x: 300, y: 360))
             // Actions.
-            row("Copy", symbol: "doc.on.doc", top: 444, corners: (true, true))
-            row("Add to Reading List", symbol: "eyeglasses", top: 509, corners: (true, false))
+            row(L10n.tr("Copy"), symbol: "doc.on.doc", top: 444, corners: (true, true))
+            row(L10n.tr("Add to Reading List"), symbol: "eyeglasses", top: 509, corners: (true, false))
             Rectangle().fill(Color(white: 0.85)).frame(width: 377 - 21, height: 1).offset(x: 37, y: 563)
-            row("Add Bookmark", symbol: "book", top: 564, corners: (false, false))
+            row(L10n.tr("Add Bookmark"), symbol: "book", top: 564, corners: (false, false))
         }
     }
 
@@ -132,7 +133,7 @@ struct ShareSheetPicture: View {
                 Text("N").font(.system(size: 40, weight: .black)).foregroundStyle(Color(red: 0.96, green: 0.27, blue: 0.33))
             }
             .offset(x: 46, y: 326)
-            label("News", centre: 77)
+            label(L10n.tr("News"), centre: 77)
             AppIcon {
                 VStack(alignment: .leading, spacing: 9) {
                     ForEach([Color.blue, .red, .orange], id: \.self) { color in
@@ -144,7 +145,7 @@ struct ShareSheetPicture: View {
                 }
             }
             .offset(x: 140, y: 326)
-            label("Reminders", centre: 171)
+            label(L10n.tr("Reminders"), centre: 171)
             AppIcon(fill: Color(red: 1, green: 0.84, blue: 0.2)) {
                 VStack(spacing: 0) {
                     Color(red: 1, green: 0.84, blue: 0.2).frame(height: 16)
@@ -158,14 +159,14 @@ struct ShareSheetPicture: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .offset(x: 234, y: 326)
-            label("Notes", centre: 265)
+            label(L10n.tr("Notes"), centre: 265)
             AppIcon {
                 HStack(spacing: 6) {
                     ForEach(0..<3, id: \.self) { _ in Circle().fill(Color(white: 0.4)).frame(width: 8, height: 8) }
                 }
             }
             .offset(x: 328, y: 326)
-            label("More", centre: 359)
+            label(L10n.tr("More"), centre: 359)
         }
     }
 
@@ -210,15 +211,15 @@ struct AppsListPicture: View {
                 .fill(Color(white: 0.85)).frame(width: 374, height: 40).offset(x: 18, y: 52)
             UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous)
                 .fill(Picture.groupedBackground).frame(width: 411, height: 606 - 62).offset(y: 62)
-            Text("Apps").font(.system(size: 19, weight: .semibold)).foregroundStyle(Picture.label)
+            Text(L10n.tr("Apps")).font(.system(size: 19, weight: .semibold)).foregroundStyle(Picture.label)
                 .frame(width: 411).offset(y: 79)
-            Text("Done").font(.system(size: 19, weight: .semibold)).foregroundStyle(Picture.systemBlue)
+            Text(L10n.tr("Done")).font(.system(size: 19, weight: .semibold)).foregroundStyle(Picture.systemBlue)
                 .offset(x: 340, y: 79)
             Rectangle().fill(Color(white: 0.85)).frame(width: 411, height: 1).offset(y: 118)
-            Text("Favorites").font(.system(size: 21, weight: .bold)).foregroundStyle(Picture.label).offset(x: 29, y: 145)
-            group(top: 178, rows: [("Messages", .favorite)])
-            Text("Suggestions").font(.system(size: 21, weight: .bold)).foregroundStyle(Picture.label).offset(x: 29, y: 275)
-            group(top: 308, rows: [("News", .suggestion(toggle: false)), ("Reminders", .suggestion(toggle: true)), ("Cra", .suggestion(toggle: true))])
+            Text(L10n.tr("Favorites")).font(.system(size: 21, weight: .bold)).foregroundStyle(Picture.label).offset(x: 29, y: 145)
+            group(top: 178, rows: [(L10n.key("Messages"), .favorite)])
+            Text(L10n.tr("Suggestions")).font(.system(size: 21, weight: .bold)).foregroundStyle(Picture.label).offset(x: 29, y: 275)
+            group(top: 308, rows: [(L10n.key("News"), .suggestion(toggle: false)), (L10n.key("Reminders"), .suggestion(toggle: true)), ("Cra", .suggestion(toggle: true))])
             Picture.arrow(from: CGPoint(x: 56, y: 640), to: CGPoint(x: 56, y: 500))
         }
     }
@@ -238,7 +239,7 @@ struct AppsListPicture: View {
                             .overlay(Image(systemName: "plus").font(.system(size: 15, weight: .bold)).foregroundStyle(.white))
                     }
                     icon(row.0).padding(.leading, 18)
-                    Text(row.0).font(.system(size: 19)).foregroundStyle(Picture.label).padding(.leading, 18)
+                    Text(L10n.lookup(row.0)).font(.system(size: 19)).foregroundStyle(Picture.label).padding(.leading, 18)
                     Spacer()
                     if case .suggestion(true) = row.1 {
                         Capsule().fill(Picture.green).frame(width: 51, height: 31)

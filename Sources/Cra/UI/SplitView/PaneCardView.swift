@@ -16,9 +16,28 @@ final class PaneCardView: NSView {
     /// Chrome's bars over the page, which Cra draws for the Chromium engine (PageInfoBar): above the page, which
     /// gets the rest of the web area.
     let infoBarStrip = InfoBarStrip()
-    /// Per-pane MCP `browser_headers` override banner and collapsed 6 pt strip.
-    let headerBannerView = HeaderOverrideBannerView()
-    let headerStripView = HeaderOverrideStripView()
+    /// Per-pane MCP `browser_headers` override banner and collapsed 6 pt strip, built lazily on first override.
+    private var _headerBannerView: HeaderOverrideBannerView?
+    private var _headerStripView: HeaderOverrideStripView?
+    var headerBannerViewIfLoaded: HeaderOverrideBannerView? { _headerBannerView }
+    var headerStripViewIfLoaded: HeaderOverrideStripView? { _headerStripView }
+    var headerBannerView: HeaderOverrideBannerView {
+        if let v = _headerBannerView { return v }
+        let v = HeaderOverrideBannerView()
+        v.isHidden = true
+        addSubview(v, positioned: .above, relativeTo: infoBarStrip)
+        _headerBannerView = v
+        return v
+    }
+    var headerStripView: HeaderOverrideStripView {
+        if let v = _headerStripView { return v }
+        let v = HeaderOverrideStripView()
+        v.isHidden = true
+        v.fillsEdgeToEdge = true
+        addSubview(v, positioned: .above, relativeTo: _headerBannerView ?? infoBarStrip)
+        _headerStripView = v
+        return v
+    }
     private(set) var headerBannerSummary: BrowserHeaders.BannerSummary?
     private(set) var headerBannerDismissed = false
     /// Hairline under the toolbar when the pane has no page (Arc draws it on the tinted card).
@@ -130,8 +149,10 @@ final class PaneCardView: NSView {
     /// The card's corners one by one where the window's differ (macOS 27, a window by a rounded screen corner, #1819):
     /// the corner there stays concentric with the window's. nil up to macOS 26, where `cornerRadius` is every corner.
     var cornerRadii: WindowCorners? {
-        didSet { if cornerRadii != oldValue { applyCornerRadii() } }
+        didSet { if cornerRadii != oldValue { applyCornerRadii(); syncShadow() } }
     }
+    /// The corners its shadow and glow follow: nil for one radius.
+    private var shadowRadii: WindowCorners? { cornerRadii.flatMap { $0.isUniform ? nil : $0 } }
 
     private func applyCornerRadii() {
         guard let layer, cornerRadii != nil || LayerCorners.hasMask(layer) else { return }
@@ -355,15 +376,8 @@ final class PaneCardView: NSView {
             needsLayout = true
         }
     }
-    /// Over the dimmed snapshot while another window has the page (ElsewhereStandIn): it says where the page is.
-    var elsewhereCard: NSView? {
-        didSet {
-            guard elsewhereCard !== oldValue else { return }
-            oldValue?.removeFromSuperview()
-            if let elsewhereCard { addSubview(elsewhereCard, positioned: .above, relativeTo: webArea) }
-            needsLayout = true
-        }
-    }
+    /// Scenarios (#2290): a card lies over the dimmed page another window has. Arc shows none.
+    var debugCardOverElsewhere: Bool { showsElsewhere && videoAway == nil && subviews.contains { "\(type(of: $0))".contains("StandIn") } }
     /// Arc's ring around the focused split pane (its focusBorderLayer, GitHub #178): 2 pt in the
     /// space's shadedDark, along the card's rounded edge, over the bar and the page. nil = none.
     var focusRing: NSColor? {
@@ -417,13 +431,16 @@ final class PaneCardView: NSView {
     /// What the card draws behind its page, or in place of one: the white veil and its shadow.
     var backgroundReadout: String {
         let veil = layer?.backgroundColor.flatMap { NSColor(cgColor: $0)?.alphaComponent } ?? 0
+        let corners = shadowView.isHidden ? nil : shadowView.cornerRadii
         return String(format: "veil=%.2f shadow=%d", veil, shadowView.isHidden ? 0 : 1)
+            + (corners.map { String(format: " shadowCorners=%.0f,%.0f,%.0f,%.0f", $0.topLeft, $0.topRight, $0.bottomLeft, $0.bottomRight) } ?? "")
     }
 
     private func syncShadow() {
         if let glowView {
             glowView.isHidden = isHidden || superview == nil
             glowView.cornerRadius = cornerRadius
+            glowView.cornerRadii = shadowRadii
             let g = frame.insetBy(dx: -glowView.look.pad, dy: -glowView.look.pad)
             if glowView.frame != g { glowView.frame = g }
         }
@@ -431,6 +448,7 @@ final class PaneCardView: NSView {
         shadowView.isHidden = !on
         guard on else { return }
         shadowView.cornerRadius = cornerRadius
+        shadowView.cornerRadii = shadowRadii
         let f = frame.insetBy(dx: -CardShadowView.pad, dy: -CardShadowView.pad)
         if shadowView.frame != f { shadowView.frame = f }
     }
@@ -443,7 +461,6 @@ final class PaneCardView: NSView {
         (toolbarHost as? PaneToolbarView)?.paneTabID = id == ShellView.noTabID ? nil : id
         frozenWebBounds = nil
         videoAway = nil
-        elsewhereCard = nil
         showsElsewhere = false
         elsewhereSnapshot = nil
         elsewhereViewport = nil
@@ -478,11 +495,6 @@ final class PaneCardView: NSView {
         addSubview(elsewhereView)
         addSubview(webArea)
         addSubview(infoBarStrip)
-        headerBannerView.isHidden = true
-        headerStripView.isHidden = true
-        headerStripView.fillsEdgeToEdge = true
-        addSubview(headerBannerView)
-        addSubview(headerStripView)
         addSubview(toolbarBackground)
         addSubview(hairline)
         addSubview(floatingEdge)
@@ -598,14 +610,14 @@ final class PaneCardView: NSView {
         if hh > 0 && !headerBannerDismissed {
             headerBannerView.frame = NSRect(x: 0, y: bannerTop - hh, width: b.width, height: hh)
             headerBannerView.isHidden = false
-            headerStripView.isHidden = true
+            _headerStripView?.isHidden = true
         } else if hh > 0 && headerBannerDismissed {
             headerStripView.frame = NSRect(x: 0, y: bannerTop - hh, width: b.width, height: hh)
-            headerBannerView.isHidden = true
+            _headerBannerView?.isHidden = true
             headerStripView.isHidden = false
         } else {
-            headerBannerView.isHidden = true
-            headerStripView.isHidden = true
+            _headerBannerView?.isHidden = true
+            _headerStripView?.isHidden = true
         }
         let topInset = th + hh
         webArea.frame = NSRect(x: 0, y: bh, width: b.width, height: max(0, b.height - topInset - bh))
@@ -626,7 +638,6 @@ final class PaneCardView: NSView {
                                                             : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         elsewhereView.frame = fill
         videoAway?.frame = fill
-        elsewhereCard?.frame = fill
         elsewhereView.layer?.cornerRadius = pageBackground.layer?.cornerRadius ?? 0
         elsewhereView.layer?.maskedCorners = pageBackground.layer?.maskedCorners ?? []
         onBackdropCoverChange?()
@@ -710,6 +721,10 @@ final class CardShadowView: NSView {
     static let pad: CGFloat = Look.card.pad
     let look: Look
     var cornerRadius: CGFloat = 0 { didSet { if cornerRadius != oldValue { refresh() } } }
+    /// Its card's corners one by one (macOS 27, #1819), nil where `cornerRadius` is every corner. Without them the shadow
+    /// kept the card's least corner where the card rounds more: a tight dark corner under a round one (#2275).
+    var cornerRadii: WindowCorners? { didSet { if cornerRadii != oldValue { refresh() } } }
+    private var corners: WindowCorners { cornerRadii ?? WindowCorners(uniform: Double(cornerRadius)) }
 
     init(look: Look = .card) {
         self.look = look
@@ -725,21 +740,27 @@ final class CardShadowView: NSView {
 
     private func refresh() {
         let scale = window?.backingScaleFactor ?? 2
-        guard let image = Self.image(look, radius: cornerRadius, scale: scale) else { layer?.contents = nil; return }
+        let radii = corners
+        guard let image = Self.image(look, radii: radii, scale: scale) else { layer?.contents = nil; return }
         layer?.contents = image
         layer?.contentsScale = scale
         // The middle stretches: one point between the corners on each axis.
-        let side = CGFloat(image.width) / scale, mid = look.pad + cornerRadius
+        let side = CGFloat(image.width) / scale, mid = look.pad + Self.most(radii)
         layer?.contentsCenter = CGRect(x: mid / side, y: mid / side, width: 1 / side, height: 1 / side)
     }
 
     private static var cache: [String: CGImage] = [:]
 
-    private static func image(_ look: Look, radius: CGFloat, scale: CGFloat) -> CGImage? {
-        let key = "\(look)/\(radius)@\(scale)"
+    private static func most(_ r: WindowCorners) -> CGFloat {
+        CGFloat(max(r.topLeft, r.topRight, r.bottomLeft, r.bottomRight, 0))
+    }
+
+    private static func image(_ look: Look, radii: WindowCorners, scale: CGFloat) -> CGImage? {
+        let key = "\(look)/\(radii.topLeft),\(radii.topRight),\(radii.bottomLeft),\(radii.bottomRight)@\(scale)"
         let pad = look.pad
         if let hit = cache[key] { return hit }
-        // The card is the middle (2·radius + 1 pt square), the shadow pad around it.
+        // The card is the middle (2·radius + 1 pt square, the roundest corner's), the shadow pad around it.
+        let radius = most(radii)
         let card = 2 * radius + 1, side = card + 2 * pad
         let px = Int(ceil(side * scale))
         guard let ctx = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0,
@@ -747,7 +768,8 @@ final class CardShadowView: NSView {
         else { return nil }
         ctx.scaleBy(x: scale, y: scale)
         let rect = CGRect(x: pad, y: pad, width: card, height: card)
-        let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+        let path = radii.isUniform ? CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+            : LayerCorners.path(rect, radii: radii, flipped: false)
         // The blurred rect: Core Graphics' shadow of a shape drawn far off the canvas, so only its
         // shadow lands.
         let far: CGFloat = 10_000

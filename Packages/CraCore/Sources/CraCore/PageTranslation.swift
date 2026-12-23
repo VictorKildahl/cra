@@ -88,13 +88,13 @@ public struct PageTranslation: Equatable, Sendable {
     /// page can be translated, "Translated" once it is (Arc's narrow-sidebar title is "Translate").
     public func urlLine(narrow: Bool) -> String? {
         guard offersTranslation else { return nil }
-        if translated { return "Translated" }
-        return narrow ? "Translate" : "Translation Available"
+        if translated { return L10n.tr("Translated") }
+        return narrow ? L10n.tr("Translate") : L10n.tr("Translation Available")
     }
 
     /// The popover's raised button: Translate, or Arc's "Use Original" on a translated page (#942's
     /// screenshot of Arc's popover; Cra said "Show Original").
-    public var primaryButton: String { translated ? "Use Original" : "Translate" }
+    public var primaryButton: String { translated ? L10n.tr("Use Original") : L10n.tr("Translate") }
 
     /// The language the popover's Translate button translates to.
     public var translateTarget: String { target.isEmpty ? "en" : target }
@@ -102,21 +102,21 @@ public struct PageTranslation: Equatable, Sendable {
     /// The popover's line (Arc: "Prompt string for a translate offer" / "…for a translated page").
     public var prompt: String {
         translated
-            ? "Translated from \(Self.name(of: source))."
-            : "Translate this page to \(Self.name(of: translateTarget))?"
+            ? L10n.tr("Translated from \(Self.name(of: source)).")
+            : L10n.tr("Translate this page to \(Self.name(of: translateTarget))?")
     }
 
     /// Arc's toast for a step Chromium reached, if it gets one: done or failed.
     public var toast: String? {
         switch step {
-        case .translated: return translated ? "Translated to \(Self.name(of: current))" : nil
-        case .error: return "Translation error (\(Self.errorName(error)))"
+        case .translated: return translated ? L10n.tr("Translated to \(Self.name(of: current))") : nil
+        case .error: return L10n.tr("Translation error (\(Self.errorName(error)))")
         default: return nil
         }
     }
 
     /// Arc's toast after Show Original.
-    public var revertedToast: String { "Translated back to \(Self.name(of: source))" }
+    public var revertedToast: String { L10n.tr("Translated back to \(Self.name(of: source))") }
 
     /// "Choose Another Language": every language Chromium translates to but the one shown now,
     /// by name.
@@ -125,38 +125,35 @@ public struct PageTranslation: Equatable, Sendable {
             .sorted { Self.name(of: $0).localizedStandardCompare(Self.name(of: $1)) == .orderedAscending }
     }
 
-    /// A language's name in Cra's English UI, as Chrome's translate bubble names it.
+    /// A language's name in Cra's language, as Chrome's translate bubble names it.
     public static func name(of code: String) -> String {
         switch code {
-        case "", "und": return "Unknown"
-        case "zh-CN": return "Chinese (Simplified)"
-        case "zh-TW": return "Chinese (Traditional)"
+        case "", "und": return L10n.tr("Unknown")
+        case "zh-CN": return L10n.tr("Chinese (Simplified)")
+        case "zh-TW": return L10n.tr("Chinese (Traditional)")
         // Chromium's codes for languages ICU knows by newer ones.
         case "iw": return name(of: "he")
         case "jw": return name(of: "jv")
         case "tl": return name(of: "fil")
         default: break
         }
-        let english = Locale(identifier: "en_US")
-        return english.localizedString(forIdentifier: code)
-            ?? english.localizedString(forLanguageCode: code)
-            ?? code
+        return L10n.languageName(code) ?? code
     }
 
     /// translate::TranslateErrors in words.
     public static func errorName(_ code: Int) -> String {
         switch code {
-        case 1: return "network"
-        case 2: return "initialization"
-        case 3: return "unknown language"
-        case 4: return "unsupported language"
-        case 5: return "identical languages"
-        case 6: return "translation"
-        case 7: return "timeout"
-        case 8: return "script"
-        case 9: return "bad origin"
-        case 10: return "script load"
-        default: return "unknown"
+        case 1: return L10n.tr("network")
+        case 2: return L10n.tr("initialization")
+        case 3: return L10n.tr("unknown language")
+        case 4: return L10n.tr("unsupported language")
+        case 5: return L10n.tr("identical languages")
+        case 6: return L10n.tr("translation")
+        case 7: return L10n.tr("timeout")
+        case 8: return L10n.tr("script")
+        case 9: return L10n.tr("bad origin")
+        case 10: return L10n.tr("script load")
+        default: return L10n.tr("unknown")
         }
     }
 }

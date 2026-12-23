@@ -1,0 +1,67 @@
+# Settings ▸ Privacy ▸ Ad blocker (not in Arc): with uBlock Origin chosen, Chromium pages get none of Cra's own lists, so
+# they aren't filtered twice; pages on Safari's engine, where uBlock Origin can't run, keep them. The site menu's Ad
+# Blocking row, which pauses Cra's lists, is only where they run. Back on Cra, its lists block again with no restart. Installing uBlock Origin itself
+# needs its GitHub releases (UBlockOriginInstall); this checks Cra's side, offline. My filters stand for the lists.
+# No & in a script: it ends the cra:// query.
+budget rss=800 stalls50=30
+port 47134
+arg --host-resolver-rules=MAP ads.blocked.example 127.0.0.1
+pace 0.5
+
+cra://open?url=${PAGE}?n=ad-blocker
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?personalFilters=ads.blocked.example
+expect-log block lists: .*rules in use from 3,
+# Chromium takes the new rules a moment later, several seconds on a slow Mac: asked until they apply.
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('http://ads.blocked.example:'+location.port+'/page.html?probe=warm',{mode:'no-cors'}).then(()=>'warm:sent',e=>'warm:'+e.name)","awaitPromise":true} "value":"warm:TypeError"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('http://ads.blocked.example:'+location.port+'/page.html?probe=cra',{mode:'no-cors'}).then(()=>'cra:sent',e=>'cra:'+e.name)","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"cra:TypeError"
+reject-log GET /page\.html\?probe=cra
+
+# uBlock Origin chosen: Cra's own blocking is off, and the same request reaches the server.
+cra://debug?adBlocker=uBlockOrigin
+expect-log ad blocker: uBlockOrigin
+cra://debug?uBlockOrigin=chosen
+expect-log ublock origin chosen: installed=- .*adBlocker=uBlockOrigin craBlocking=0 safariEngine=1
+expect-log block lists: 0 domains, .*; for Safari's engine only
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('http://ads.blocked.example:'+location.port+'/page.html?probe=off',{mode:'no-cors'}).then(()=>'off:sent',e=>'off:'+e.name)","awaitPromise":true} "value":"off:sent"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('http://ads.blocked.example:'+location.port+'/page.html?probe=ubo',{mode:'no-cors'}).then(()=>'ubo:sent',e=>'ubo:'+e.name)","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"ubo:sent"
+expect-log GET /page\.html\?probe=ubo
+
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=chromium
+expect-log site controls settings: .*Developer Mode
+reject-log site controls settings: .*Ad Blocking
+cra://debug?siteControls=1
+wait 1
+
+# Still uBlock Origin: a page on Safari's engine blocks with Cra's lists, and has the Ad Blocking row.
+cra://debug?blockLists=${ORIGIN}/webkit-page-rules.txt
+expect-log block lists: 0 domains, 1 added list.*; for Safari's engine only
+cra://open?url=${WEBKIT}/page.html?n=webkit
+expect-log opens a page for localhost
+expect-log webkit content rules: [1-9][0-9]* lists? in use
+expect-log loaded localhost \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('${ORIGIN}/icon-blue.png?wk=fetch',{mode:'no-cors'}).then(()=>'webkit:sent',e=>'webkit:'+e.name)","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"webkit:TypeError"
+reject-log GET /icon-blue\.png\?wk=fetch[ ]
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=webkit
+expect-log site controls settings: .*Ad Blocking, On
+cra://debug?siteControls=1
+wait 1
+cra://debug?blockLists=none
+cra://open?url=${PAGE}?n=back
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+
+# Back on Cra: its lists and My filters block again.
+cra://debug?adBlocker=cra
+expect-log ad blocker: cra
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('http://ads.blocked.example:'+location.port+'/page.html?probe=on',{mode:'no-cors'}).then(()=>'on:sent',e=>'on:'+e.name)","awaitPromise":true} "value":"on:TypeError"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('http://ads.blocked.example:'+location.port+'/page.html?probe=back',{mode:'no-cors'}).then(()=>'back:sent',e=>'back:'+e.name)","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"back:TypeError"
+reject-log GET /page\.html\?probe=back

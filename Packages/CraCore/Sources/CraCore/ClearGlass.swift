@@ -7,9 +7,9 @@ public enum SelectedTabGlow: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .off: "Off"
-        case .soft: "Soft"
-        case .full: "Full"
+        case .off: L10n.tr("Off")
+        case .soft: L10n.tr("Soft")
+        case .full: L10n.tr("Full")
         }
     }
 
@@ -59,8 +59,9 @@ public enum GlassStyle: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .tinted: "Tinted"
-        case .clear: "Clear"
+        case .tinted: L10n.tr("Tinted")
+        // Not the translation of Clear the button.
+        case .clear: L10n.lookup(L10n.key("Clear glass"), english: "Clear")
         }
     }
 }
@@ -72,9 +73,9 @@ public enum GlassControlsChoice: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .off: "Off"
-        case .tinted: "Tinted"
-        case .clear: "Clear"
+        case .off: L10n.tr("Off")
+        case .tinted: GlassStyle.tinted.title
+        case .clear: GlassStyle.clear.title
         }
     }
 

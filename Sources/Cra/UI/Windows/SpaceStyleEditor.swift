@@ -60,7 +60,7 @@ struct SpaceStyleEditor: View {
                 .overlay(alignment: .bottomLeading) { HexField(pad: $pad).padding(.leading, 16).padding(.bottom, 20) }
                 .padding(.top, 9)
             HStack(spacing: 0) {
-                pageArrow("chevron.left", to: swatchPage - 1, label: "Move to previous preset page.")
+                pageArrow("chevron.left", to: swatchPage - 1, label: L10n.tr("Move to previous preset page."))
                 // Every page side by side, the row moved to the one shown: Arc slides it there (#2206).
                 HStack(spacing: SpaceColorPresets.swatchGap) {
                     ForEach(SpaceColorPresets.pages.indices, id: \.self) { p in
@@ -78,7 +78,7 @@ struct SpaceStyleEditor: View {
                             }
                             .buttonStyle(ColorPillButtonStyle())
                             // Arc: "Set space color to Catalog color: … ColorPickerBrandN".
-                            .accessibilityLabel("Set space color to \(page.name(i))")
+                            .accessibilityLabel(L10n.tr("Set space color to \(page.name(i))"))
                             // Only the page shown takes a click or is read out.
                             .allowsHitTesting(p == swatchPage)
                             .accessibilityHidden(p != swatchPage)
@@ -86,10 +86,9 @@ struct SpaceStyleEditor: View {
                     }
                 }
                 .offset(x: SpaceColorPresets.pageOffset(swatchPage))
-                // One page wide; the mask reaches a little past it so a hovered swatch's 1.08 scale isn't cut.
-                .frame(width: SpaceColorPresets.pagePitch - SpaceColorPresets.swatchGap, alignment: .leading)
-                .mask(Rectangle().padding(-3))
-                pageArrow("chevron.right", to: swatchPage + 1, label: "Move to next preset page.")
+                .frame(width: SpaceColorPresets.rowWidth, alignment: .leading)
+                .modifier(SwatchRowEnds())
+                pageArrow("chevron.right", to: swatchPage + 1, label: L10n.tr("Move to next preset page."))
             }
             .padding(.top, 16.75)
             // With no colour on the pad Arc disables both, and the colourless theme keeps one tint (#1214).
@@ -152,6 +151,8 @@ struct SpaceStyleEditor: View {
                 turn(to: swatchPage + Int(d))
                 CraLog.note("theme editor page: \(swatchPage)")
             }
+            // …or says how much of a swatch shows at each end of the row, at -8, -2, 0, 4 and 130 pt from it (#2320).
+            if note.userInfo?["rowEnds"] != nil { CraLog.note("theme editor row ends: \(SwatchRowEnds.debugRead())") }
             // …or presses swatch <page><index> (swatch:13 is page 2's fourth), + or −, and reads the pad (#632).
             var pressed = false
             if let v = note.userInfo?["swatch"] as? Double, v >= 0, v < 100,
@@ -258,7 +259,7 @@ private struct HexField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField("Hex", text: $text, prompt: Text("#Hex").foregroundStyle(ink.opacity(0.3)))
+        TextField(L10n.tr("Hex"), text: $text, prompt: Text(L10n.tr("#Hex")).foregroundStyle(ink.opacity(0.3)))
             .textFieldStyle(.plain)
             .font(.system(size: 12, weight: .medium, design: .monospaced))
             .foregroundStyle(ink.opacity(focused ? 0.85 : 0.55))
@@ -267,8 +268,8 @@ private struct HexField: View {
             .frame(width: 66, height: 24)
             .padding(.horizontal, 7)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ink.opacity(focused ? 0.12 : 0.06)))
-            .help("Type a hex code and press Return. Two or three codes make a gradient.")
-            .accessibilityLabel("Hex color")
+            .help(L10n.tr("Type a hex code and press Return. Two or three codes make a gradient."))
+            .accessibilityLabel(L10n.tr("Hex color"))
             .onAppear { show(pad.key) }
             .onChange(of: pad.key) { _, key in if !focused { show(key) } }
             .onChange(of: focused) { _, now in if !now { show(pad.key) } }
@@ -336,7 +337,7 @@ private struct ColorPad: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 if pad.key.isEmpty {
-                    Text("Tap to pick a color for this space")
+                    Text(L10n.tr("Tap to pick a color for this space"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(ink.opacity(0.85))
                         .allowsHitTesting(false)
@@ -375,10 +376,10 @@ private struct ColorPad: View {
                     Spacer()
                     HStack(spacing: 16) {
                         // − takes the last colour too: an empty pad is Arc's colourless theme (#300).
-                        padButton("minus", label: "Remove a color", enabled: SpaceColorWheel.canRemove(pad.key.count)) {
+                        padButton("minus", label: L10n.tr("Remove a color"), enabled: SpaceColorWheel.canRemove(pad.key.count)) {
                             pad.key = SpaceColorWheel.removing(from: pad.key, wheel: pad.wheel, held: pad.held)
                         }
-                        padButton("plus", label: "Add a color", enabled: SpaceColorWheel.canAdd(pad.key)) { addColor() }
+                        padButton("plus", label: L10n.tr("Add a color"), enabled: SpaceColorWheel.canAdd(pad.key)) { addColor() }
                     }
                     .padding(.bottom, 20)
                 }
@@ -800,6 +801,37 @@ struct ColorPillButtonStyle: ButtonStyle {
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: configuration.isPressed)
             .onHover { isHovered = $0 }
+    }
+}
+
+/// One page of swatches wide: those sliding in or out fade beside the arrows, as Arc's do (#2320). It reaches a little
+/// past the row, so a hovered swatch's 1.08 scale isn't cut.
+private struct SwatchRowEnds: ViewModifier {
+    func body(content: Content) -> some View {
+        let fade = SpaceColorPresets.edgeFade
+        content.mask {
+            HStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: fade.width)
+                Rectangle()
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: fade.width)
+            }
+            .padding(.horizontal, -fade.outside)
+            .padding(.vertical, -3)
+        }
+    }
+
+    /// A white strip through the same mask, drawn as the row is: its opacity at a few points from each end.
+    @MainActor static func debugRead() -> String {
+        let width = SpaceColorPresets.rowWidth, margin = 10.0
+        let strip = Color.white.frame(width: width + 2 * margin, height: 24).padding(.horizontal, -margin)
+            .frame(width: width).modifier(SwatchRowEnds()).padding(.horizontal, margin)
+        guard let image = ImageRenderer(content: strip).cgImage else { return "not drawn" }
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        func shown(_ x: Double) -> String {
+            String(format: "%.2f", bitmap.colorAt(x: Int(x + margin), y: bitmap.pixelsHigh / 2)?.alphaComponent ?? -1)
+        }
+        let at = [-8.0, -2, 0, 4, 130]
+        return "left=\(at.map { shown($0) }.joined(separator: ",")) right=\(at.map { shown(width - 1 - $0) }.joined(separator: ","))"
     }
 }
 

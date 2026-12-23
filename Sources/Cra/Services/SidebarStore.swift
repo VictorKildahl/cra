@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 
@@ -45,6 +46,8 @@ final class SidebarStore {
     private(set) var archive: [ArchivedItem] = [] {
         didSet {
             archiveChanged = true; archiveVersion &+= 1
+            // The whole file, unless `archiveInFront` says it was only that.
+            archiveGrowth = ArchiveGrowth()
             // An entry that leaves the archive (overflow, Remove, Clear, browsing data, auto-archive passes) takes its
             // "closed while unselected" mark with it (#1133).
             if !closedWhileUnselected.isEmpty { closedWhileUnselected.formIntersection(archive.lazy.map(\.id)) }
@@ -53,19 +56,24 @@ final class SidebarStore {
 
     @ObservationIgnored private(set) var archiveVersion = 0
     @ObservationIgnored private(set) var historyVersion = 0
+    @ObservationIgnored private var typedHostsKept: (version: Int, profile: UUID?, hosts: Set<String>)?
     /// archive.json is by far the largest file; it is written only when the archive changed.
     @ObservationIgnored private var archiveChanged = false
+    /// What the archive's next save writes: the entries put in front of it, or the whole file (ArchiveRecent).
+    @ObservationIgnored private var archiveGrowth = ArchiveGrowth()
     @ObservationIgnored private var lastSavedPrefs: WindowPrefs?
+    @ObservationIgnored private var isLoadingInitialState = false
 
     var prefs = WindowPrefs() {
         didSet {
-            savePrefsIfChanged()
+            if !isLoadingInitialState { savePrefsIfChanged() }
             notifyItemReaders(of: oldValue)
         }
     }
 
     var settings = AppSettings() {
         didSet {
+            guard !isLoadingInitialState else { return }
             // Deliver the disable edge inline, including master-switch/replacement and same-turn off/on.
             if oldValue.askOnPage && !settings.askOnPage {
                 NotificationCenter.default.post(name: AskOnPage.disabledNotification, object: self)
@@ -167,7 +175,7 @@ final class SidebarStore {
     // MARK: Persistence
 
     private let sidebarFile = JSONStore<SidebarDocument>("sidebar.json", prettyPrinted: false)
-    private let archiveFile = JSONStore<[ArchivedItem]>("archive.json", prettyPrinted: false)
+    private let archiveFile = ArchiveFile()
     private let prefsStore = JSONStore<WindowPrefs>("windows.json", prettyPrinted: false)
     private let settingsStore = JSONStore<AppSettings>("settings.json")
     private let historyFile = JSONStore<[HistoryEntry]>("history.json", prettyPrinted: false)
@@ -180,10 +188,10 @@ final class SidebarStore {
     @ObservationIgnored let sessionStart: Date
     @ObservationIgnored private var shownInWindow: [UUID: [UUID: Date]] = [:]  // tab → window → last shown (#1910)
 
-    init(clock: Scheduler? = nil) {
+    init(clock: Scheduler? = nil, deferSecondaryLoad: Bool = false, secondaryLoadBarrier: (@Sendable () -> Void)? = nil) {
         self.clock = clock ?? LiveScheduler.shared
         sessionStart = self.clock.now
-        loadInitialState()
+        loadInitialState(deferSecondaryLoad: deferSecondaryLoad, secondaryLoadBarrier: secondaryLoadBarrier)
     }
 
     /// Whether asOneChange is running, and whether a touch() came while it ran.
@@ -249,6 +257,9 @@ final class SidebarStore {
 
     @ObservationIgnored private var lastRemovedFavorite: RemovedFavorite?
 
+    /// The empty spaces Delete Space took, newest last, for ⌘Z (undoDeleteSpace). In memory only.
+    @ObservationIgnored private var deletedSpaces: [SpaceDeletion.Deleted] = []
+
     // MARK: Tab groups (Tidy Tabs)
 
     /// Spaces whose Today tabs the model is sorting: the divider draws its squiggle meanwhile.
@@ -263,43 +274,113 @@ final class SidebarStore {
 
     /// Run after a profile is named or renamed: the app tells Chromium (ChromiumProfileNames).
     @ObservationIgnored var onProfileNamesChanged: () -> Void = {}
+
+    /// When the archive pass last ran (runAutoArchive): the card for old tabs counts by it, so a tab that turns a day old
+    /// brings the card at the next pass, with no clock of its own. Observed: the sidebars look again after each pass.
+    private(set) var archivePassAt: Date?
+
+    /// In-flight background load of archive, history, commandbar and quick actions when deferred at launch.
+    @ObservationIgnored private var secondaryLoad: SecondaryLoad?
+    /// The sidebar's tabs as sidebar.json had them, before auto-archive ran at launch.
+    @ObservationIgnored private var tabsAtLaunch: Set<UUID> = []
+    /// The tabs whose Back lists stay on disk at launch: the latest closed (PageHistory.kept), and every tab this launch
+    /// began with, since auto-archive can close more at launch than those.
+    var pageHistoriesKept: Set<UUID> {
+        PageHistory.kept(sidebarTabs: Set(allTabs().map(\.id)), launchTabs: tabsAtLaunch, archive: archive.map(\.id))
+    }
+}
+
+private final class SecondaryLoad: @unchecked Sendable {
+    let group = DispatchGroup()
+    private let lock = NSLock()
+    private var archive: (archive: [ArchivedItem], recentCount: Int) = ([], 0)
+    private var history: [HistoryEntry] = []
+    private var ranking = RankingData()
+    private var quickActions = QuickActions()
+
+    var archiveCleared = false
+    var archiveReplaced = false
+    var archiveRemovedIDs: Set<UUID> = []
+    var archiveClearedRanges: [BrowsingDataClear.Range] = []
+    var archiveNeedsSave = false
+    var archiveSaveNow = false
+    var historyClearedRanges: [BrowsingDataClear.Range] = []
+    var historyDeleted: [(url: String, profile: UUID?)] = []
+    var historyNeedsSave = false
+    var historySaveNow = false
+    var rankingNeedsSave = false
+    var rankingSaveNow = false
+    var waiters: [@MainActor () -> Void] = []
+
+    func setArchive(_ value: (archive: [ArchivedItem], recentCount: Int)) { lock.lock(); archive = value; lock.unlock() }
+    func setHistory(_ value: [HistoryEntry]) { lock.lock(); history = value; lock.unlock() }
+    func setRanking(_ value: RankingData) { lock.lock(); ranking = value; lock.unlock() }
+    func setQuickActions(_ value: QuickActions) { lock.lock(); quickActions = value; lock.unlock() }
+
+    func snapshot() -> ((archive: [ArchivedItem], recentCount: Int), [HistoryEntry], RankingData, QuickActions) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (archive, history, ranking, quickActions)
+    }
 }
 
 extension SidebarStore {
-    private func loadInitialState() {
-        // Decode archive.json, history.json, commandbar.json and quick-actions.json concurrently while the main thread
+    var isSecondaryLoaded: Bool { secondaryLoad == nil }
+
+    func whenSecondaryLoaded(_ body: @escaping @MainActor () -> Void) {
+        if let pending = secondaryLoad {
+            pending.waiters.append(body)
+        } else {
+            body()
+        }
+    }
+
+    func waitForSecondaryLoad() {
+        guard let pending = secondaryLoad else { return }
+        pending.group.wait()
+        finishSecondaryLoadIfNeeded()
+    }
+
+    private func loadInitialState(deferSecondaryLoad: Bool, secondaryLoadBarrier: (@Sendable () -> Void)?) {
+        isLoadingInitialState = true
+        defer { isLoadingInitialState = false }
+        // Decode archive.json, history.json, commandbar.json and the Quick Actions files concurrently while the main thread
         // decodes sidebar.json, windows.json, settings.json and runs startup repair.
-        let group = DispatchGroup()
+        let pending = SecondaryLoad()
+        secondaryLoad = pending
         let loadQueue = DispatchQueue.global(qos: .userInitiated)
         let archiveStore = archiveFile
         let historyStore = historyFile
         let rankingStore = rankingFile
         let quickActionsStore = Self.quickActionsFile
-        var loadedArchive: [ArchivedItem] = []
-        var loadedHistory: [HistoryEntry] = []
-        var loadedRanking = RankingData()
-        var loadedQuickActions: [String: String] = [:]
+        let quickActionScriptsStore = Self.quickActionScriptsFile
 
-        group.enter()
+        pending.group.enter()
         loadQueue.async {
-            loadedArchive = archiveStore.load(or: { [] })
-            group.leave()
+            secondaryLoadBarrier?()
+            pending.setArchive(archiveStore.load())
+            pending.group.leave()
         }
-        group.enter()
+        pending.group.enter()
         loadQueue.async {
-            loadedHistory = historyStore.load(or: { [] })
-            group.leave()
+            secondaryLoadBarrier?()
+            pending.setHistory(historyStore.load(or: { [] }))
+            pending.group.leave()
         }
-        group.enter()
+        pending.group.enter()
         loadQueue.async { [sessionStart] in
-            loadedRanking = rankingStore.load(or: { RankingData() })
+            secondaryLoadBarrier?()
+            var loadedRanking = rankingStore.load(or: { RankingData() })
             CommandBarRanking.pruneExpiredSwitches(in: &loadedRanking, now: sessionStart)
-            group.leave()
+            pending.setRanking(loadedRanking)
+            pending.group.leave()
         }
-        group.enter()
+        pending.group.enter()
         loadQueue.async {
-            loadedQuickActions = quickActionsStore.load(or: { [:] })
-            group.leave()
+            secondaryLoadBarrier?()
+            pending.setQuickActions(QuickActions(quickActionsStore.load(or: { [:] }),
+                                                 scripts: quickActionScriptsStore.load(or: { [:] })))
+            pending.group.leave()
         }
 
         let doc = sidebarFile.load(or: SidebarDocument.fresh)
@@ -318,8 +399,10 @@ extension SidebarStore {
         profileFavorites = doc.profileFavorites ?? []
         spaceOrder = BlankWindow.spaceOrder(saved: doc.spaceOrder, spaces: doc.spaces)
         for it in doc.items { items[it.id] = it }
-        prefs = prefsStore.load(or: { WindowPrefs() })
-        var loaded = settingsStore.load(or: { AppSettings() })
+        let loadedPrefs = prefsStore.load(or: { WindowPrefs() })
+        prefs = loadedPrefs
+        let rawSettings = settingsStore.load(or: { AppSettings() })
+        var loaded = rawSettings
         loaded.migrateToolbarDefault(arcShowsToolbar: ArcImporter.showsToolbar)
         settings = loaded
         // Settings ▸ General ▸ "Reset pinned tabs when Cra opens" (PinnedLaunchReset): back on their pinned pages before
@@ -341,13 +424,128 @@ extension SidebarStore {
         splitSharedFavorites(doc.favoritesContainerID)
         // Lists as the setting has them, also in a file an older Cra or a hand edit wrote.
         settings.sharedFavorites ? shareFavorites() : unshareFavorites()
+        tabsAtLaunch = Set(allTabs().map(\.id))
 
-        group.wait()
-        archive = loadedArchive
-        archiveChanged = false
-        for h in loadedHistory { history[h.url] = h }
-        ranking = loadedRanking
-        quickActions = QuickActions(loadedQuickActions)
+        if settings != rawSettings { scheduleSettingsSave() }
+        if !loadedPrefs.windows.isEmpty && prefs.withoutIncognito != loadedPrefs.withoutIncognito {
+            schedulePrefsSave()
+        }
+
+        if deferSecondaryLoad {
+            pending.group.notify(queue: .main) { [weak self] in
+                MainActor.assumeIsolated { self?.finishSecondaryLoadIfNeeded() }
+            }
+        } else {
+            waitForSecondaryLoad()
+        }
+    }
+
+    private func finishSecondaryLoadIfNeeded() {
+        guard let pending = secondaryLoad else { return }
+        secondaryLoad = nil
+        let (diskArchive, diskHistory, diskRanking, diskQuickActions) = pending.snapshot()
+
+        let hadArchiveMutations = !archive.isEmpty || pending.archiveCleared || pending.archiveReplaced
+            || !pending.archiveRemovedIDs.isEmpty || !pending.archiveClearedRanges.isEmpty
+        if !pending.archiveReplaced {
+            var baseArchive = pending.archiveCleared ? [] : diskArchive.archive
+            for range in pending.archiveClearedRanges {
+                baseArchive = BrowsingDataClear.keptArchive(baseArchive, clearing: range)
+            }
+            if !pending.archiveRemovedIDs.isEmpty {
+                baseArchive.removeAll { pending.archiveRemovedIDs.contains($0.id) }
+            }
+            if archive.isEmpty {
+                archive = baseArchive
+            } else {
+                let liveIDs = Set(archive.map(\.id))
+                baseArchive.removeAll { liveIDs.contains($0.id) }
+                var merged = archive + baseArchive
+                merged.sort { $0.archivedAt > $1.archivedAt }
+                let overflow = ArchiveLimit.overflow(merged.count)
+                if overflow > 0 { merged.removeLast(overflow) }
+                archive = merged
+            }
+        }
+        if !hadArchiveMutations {
+            // As it is on disk: the next closed tab goes to the small file. Anything that changed while it loaded writes
+            // archive.json whole (ArchiveGrowth).
+            archiveChanged = false
+            archiveGrowth = ArchiveGrowth(added: diskArchive.recentCount)
+        }
+        if pending.archiveSaveNow {
+            archiveChanged = false
+            archiveFile.saveNow(archive)
+            archiveGrowth = ArchiveGrowth(added: 0)
+        } else if pending.archiveNeedsSave {
+            archiveChanged = false
+            scheduleArchiveSave()
+        }
+
+        var baseHistory: [String: HistoryEntry] = [:]
+        baseHistory.reserveCapacity(diskHistory.count)
+        for h in diskHistory { baseHistory[h.url] = h }
+        var baseRanking = diskRanking
+        for range in pending.historyClearedRanges {
+            (baseHistory, baseRanking) = BrowsingDataClear.clearing(range, history: baseHistory, ranking: baseRanking)
+        }
+        for del in pending.historyDeleted {
+            (baseHistory, baseRanking) = SuggestionDeletion.deleting(del.url, profile: del.profile, history: baseHistory, ranking: baseRanking)
+        }
+        if !history.isEmpty {
+            for (url, live) in history {
+                if var existing = baseHistory[url] {
+                    existing.visitCount += live.visitCount
+                    let typed = (existing.typedCount ?? 0) + (live.typedCount ?? 0)
+                    if typed > 0 { existing.typedCount = typed }
+                    if live.lastVisit > existing.lastVisit { existing.lastVisit = live.lastVisit }
+                    if !live.title.isEmpty { existing.title = live.title }
+                    if let liveProfiles = live.profiles {
+                        var mergedProfiles = existing.profiles ?? []
+                        for p in liveProfiles where !mergedProfiles.contains(p) { mergedProfiles.append(p) }
+                        existing.profiles = mergedProfiles
+                    }
+                    baseHistory[url] = existing
+                } else {
+                    baseHistory[url] = live
+                }
+            }
+        }
+        history = baseHistory
+        if !history.isEmpty { trimHistory() }
+        if pending.historySaveNow {
+            historyFile.saveNow(Array(history.values))
+        } else if pending.historyNeedsSave {
+            scheduleHistorySave()
+        }
+
+        for (tabID, dates) in ranking.recentlySwitchedToTabs {
+            baseRanking.recentlySwitchedToTabs[tabID, default: []].append(contentsOf: dates)
+        }
+        CommandBarRanking.pruneExpiredSwitches(in: &baseRanking, now: clock.now)
+        for (q, url) in ranking.queriesToSelected {
+            baseRanking.queriesToSelected[q] = url
+        }
+        while baseRanking.queriesToSelected.count > ImportedCommandBarPicks.cap, let k = baseRanking.queriesToSelected.keys.first {
+            baseRanking.queriesToSelected[k] = nil
+        }
+        for (cmd, count) in ranking.commandUsage {
+            baseRanking.commandUsage[cmd, default: 0] += count
+        }
+        ranking = baseRanking
+        if pending.rankingSaveNow {
+            rankingFile.saveNow(ranking)
+        } else if pending.rankingNeedsSave {
+            scheduleRankingSave()
+        }
+
+        if quickActions.entries.isEmpty {
+            quickActions = diskQuickActions
+        }
+
+        let waiters = pending.waiters
+        pending.waiters = []
+        for waiter in waiters { waiter() }
     }
 
     func withPinningWindow(_ windowID: UUID, _ change: () -> Void) {
@@ -467,7 +665,17 @@ extension SidebarStore {
     }
 
     private func scheduleArchiveSave() {
-        archiveFile.save(delay: 0.4) { [weak self] in self?.archive }
+        if let pending = secondaryLoad { pending.archiveNeedsSave = true; return }
+        archiveFile.save(delay: 0.4) { [weak self] in self.map { ($0.archive, $0.archiveGrowth.next()) } }
+    }
+
+    /// A closed tab goes first in the archive, and the oldest go past the limit: the one change that doesn't write
+    /// archive.json whole.
+    private func archiveInFront(_ entry: ArchivedItem) {
+        let growth = archiveGrowth.withOneMore()
+        archive.insert(entry, at: 0)
+        if ArchiveLimit.overflow(archive.count) > 0 { archive.removeLast(ArchiveLimit.overflow(archive.count)) }
+        archiveGrowth = growth
     }
 
     private func schedulePrefsSave(delay: TimeInterval = 0.4) {
@@ -483,16 +691,29 @@ extension SidebarStore {
         settingsStore.save(delay: 0.4) { [weak self] in self?.settings }
     }
 
-    private func scheduleHistorySave(delay: TimeInterval = 5) {
-        historyFile.save(delay: delay) { [weak self] in self.map { Array($0.history.values) } }
+    /// Every page visited changes history.json, 1.5 MB with its 5,000 pages, and every tab switch commandbar.json: each is
+    /// written at most once per window, so a day's browsing isn't a full write per page. Quitting writes both
+    /// (`saveAll`), and what the user deletes goes at once (`clearHistory`, `deleteHistoryPage`).
+    static let historySaveWindow: TimeInterval = 30
+    static let rankingSaveWindow: TimeInterval = 10
+    static let sidebarMetadataSaveWindow: TimeInterval = 12
+
+    private func scheduleHistorySave() {
+        if let pending = secondaryLoad { pending.historyNeedsSave = true; return }
+        historyFile.saveWithin(Self.historySaveWindow) { [weak self] in self.map { Array($0.history.values) } }
     }
 
-    private func scheduleRankingSave(delay: TimeInterval = 0.4) {
-        rankingFile.save(delay: delay) { [weak self] in self?.ranking }
+    private func scheduleRankingSave() {
+        if let pending = secondaryLoad { pending.rankingNeedsSave = true; return }
+        rankingFile.saveWithin(Self.rankingSaveWindow) { [weak self] in self?.ranking }
     }
 
-    func save() {
-        scheduleSidebarSave()
+    func save(sidebarWindow: TimeInterval? = nil) {
+        if let sidebarWindow {
+            sidebarFile.saveWithin(sidebarWindow) { [weak self] in self?.document }
+        } else {
+            scheduleSidebarSave()
+        }
         if archiveChanged {
             archiveChanged = false
             scheduleArchiveSave()
@@ -500,11 +721,13 @@ extension SidebarStore {
     }
 
     func saveAll() {
+        waitForSecondaryLoad()
         archiveChanged = false
         let cleanPrefs = prefs.withoutIncognito
         lastSavedPrefs = cleanPrefs
         sidebarFile.saveNow(document)
         archiveFile.saveNow(archive)
+        archiveGrowth = ArchiveGrowth(added: 0)
         prefsStore.saveNow(cleanPrefs)
         settingsStore.saveNow(settings)
         historyFile.saveNow(Array(history.values))
@@ -514,18 +737,65 @@ extension SidebarStore {
     /// Writes every save still waiting out its delay now, as the delay would have: a test that reads the files next,
     /// as a relaunch would, waits for nothing.
     func flushSaves() {
+        waitForSecondaryLoad()
         for file in [sidebarFile.flush, archiveFile.flush, prefsStore.flush, settingsStore.flush, historyFile.flush, rankingFile.flush] {
             file()
         }
     }
 
-    private func touch() {
+    /// Flushes all pending debounced writes off the main thread (used on app resign).
+    func flushSavesAsync() {
+        for file in [sidebarFile.flushAsync, archiveFile.flushAsync, prefsStore.flushAsync, settingsStore.flushAsync, historyFile.flushAsync, rankingFile.flushAsync] {
+            file()
+        }
+    }
+
+    /// The icon keys and addresses of everything that may show a site's icon again: tabs, their pinned pages, folders and
+    /// groups, the archive and history. nil until history and the archive are read: their icons would look unused.
+    func faviconReferences() -> FaviconReferences? {
+        guard isSecondaryLoaded else { return nil }
+        var refs = FaviconReferences()
+        func collect(_ item: SidebarItem) {
+            if let tab = item.tab {
+                refs.keys += [tab.customIconKey, tab.faviconKey].compactMap { $0 }
+                refs.urls.append(tab.url)
+                if tab.savedURL != tab.url { refs.urls.append(tab.savedURL) }
+            }
+            if let key = item.groupIconKey { refs.keys.append(key) }
+        }
+        for item in items.all.values { collect(item) }
+        for archived in archive { collect(archived.item) }
+        refs.urls += history.keys
+        return refs
+    }
+
+    struct FaviconReferences: Sendable {
+        var keys: [String] = []
+        var urls: [String] = []
+    }
+
+    /// Every key `refs`' icons are kept under. Off the main thread: a long history takes a while to go through.
+    nonisolated static func faviconKeys(_ refs: FaviconReferences) -> Set<String> {
+        var keys = Set<String>()
+        func add(_ key: String?) {
+            guard let key, !key.isEmpty, keys.insert(key).inserted else { return }
+            keys.formUnion(FaviconKey.chain(of: key))
+        }
+        refs.keys.forEach(add)
+        for url in refs.urls {
+            add(FaviconKey.sectionKey(for: url))
+            add(FaviconKey.key(for: url))
+        }
+        return keys
+    }
+
+    private func touch(sidebarWindow: TimeInterval? = nil) {
         dissolveLinkGroups()
         pruneEmptyGroups()
         // Inside asOneChange each step still tidies the tree; the change is counted, saved and told once, at its end.
         if holdingChange { changeHeld = true; return }
         revision &+= 1
-        save()
+        save(sidebarWindow: sidebarWindow)
         changedHere()
     }
 
@@ -1089,9 +1359,10 @@ extension SidebarStore {
     }
 
     @discardableResult
-    func createTab(url: String, title: String = "", in spaceID: UUID? = nil, pinned: Bool = false,
-                   select: Bool = true, parent: UUID? = nil, index: Int? = nil, window: UUID? = nil,
-                   referrer: UUID? = nil, container: UUID? = nil, fresh: Bool = false) -> SidebarItem {
+    func createTab(url: String, title: String = "", customTitle: String? = nil, in spaceID: UUID? = nil,
+                   pinned: Bool = false, select: Bool = true, parent: UUID? = nil, index: Int? = nil,
+                   window: UUID? = nil, referrer: UUID? = nil, container: UUID? = nil,
+                   fresh: Bool = false) -> SidebarItem {
         var sid = spaceID ?? focusedSpaceID(window: window), window = window, parent = parent, index = index
         // Chrome's Settings, Extensions, History and password pages never load in incognito: as in
         // Chrome they open in the normal window in use last, which comes to the front (#412).
@@ -1106,6 +1377,7 @@ extension SidebarStore {
         let requestedParent = parent ?? (pinned ? space.pinnedContainerID : space.todayContainerID)
         let parentID = liveFolder(containing: requestedParent) == nil ? requestedParent : space.todayContainerID
         var tab = SidebarItem.tab(url, title: title, parent: parentID)
+        tab.title = customTitle
         tab.data = .tab({
             var t = TabData(url: url, title: title)
             t.activeTabBeforeCreationID = selectedTabID(in: sid, window: window)
@@ -1201,7 +1473,7 @@ extension SidebarStore {
         let focused = focusedSpaceID(window: w)
         guard let id, let it = items[id], it.isTab else {
             updateWindow(w) { $0.selectedTabPerSpace[focused] = nil }
-            touch()
+            touch(sidebarWindow: Self.sidebarMetadataSaveWindow)
             return
         }
         // A shared favorite belongs to every space on its profile; callers that know which space
@@ -1225,7 +1497,7 @@ extension SidebarStore {
             if dates.count > 10 { dates.removeFirst(dates.count - 10) }
             ranking.recentlySwitchedToTabs[id] = dates
             scheduleRankingSave()
-            touch()
+            touch(sidebarWindow: Self.sidebarMetadataSaveWindow)
         } else {
             revision &+= 1
         }
@@ -1419,23 +1691,24 @@ extension SidebarStore {
     }
 
     /// Arc's Duplicate (#600, checked in Arc 1.173.1): a copy of the tab's page right after it, in
-    /// the same list (a pinned tab's copy is pinned), left in the background. A favorite's copy is a
-    /// Today tab where new tabs go, and a split pane's copy goes right below its split, not into it as
-    /// one pane more. Every Duplicate, the menu bar's and the command bar's too, leaves it in the
-    /// background, as Arc's do; `select` opens it (the folder preview's).
+    /// the same list (a pinned tab's copy is pinned), left in the background, keeping any custom name
+    /// (#2376). A favorite's copy is a Today tab where new tabs go, and a split pane's copy goes right
+    /// below its split, not into it as one pane more. Every Duplicate, the menu bar's and the command
+    /// bar's too, leaves it in the background, as Arc's do; `select` opens it (the folder preview's).
     @discardableResult
     func duplicateTab(_ id: UUID, window: UUID? = nil, select: Bool = false) -> SidebarItem? {
         guard let it = items[id], let t = it.tab, var parent = it.parentID else { return nil }
         let space = spaceID(ofItem: id, window: window)
         let copy: SidebarItem
         if isFavorite(id) {
-            copy = createTab(url: t.url, title: t.savedTitle, in: space, select: select, window: window, container: t.containerID)
+            copy = createTab(url: t.url, title: t.savedTitle, customTitle: it.title, in: space, select: select, window: window,
+                             container: t.containerID)
         } else {
             var after = id
             if let split = items[parent], split.isSplit, let outer = split.parentID { (after, parent) = (split.id, outer) }
             let idx = (items[parent]?.children.firstIndex(of: after) ?? 0) + 1
             // A duplicate stays in the tab's container (#1535).
-            copy = createTab(url: t.url, title: t.savedTitle, in: space, pinned: false,
+            copy = createTab(url: t.url, title: t.savedTitle, customTitle: it.title, in: space, pinned: false,
                              select: select, parent: parent, index: idx, window: window, container: t.containerID)
         }
         duplicatePage(id, copy.id)
@@ -1530,9 +1803,8 @@ extension SidebarStore {
     /// its page was on: the command bar suggests it there only (#1019).
     func archiveLittleWindowPage(url: String, title: String, profile: UUID?) {
         let it = SidebarItem.tab(url, title: title, parent: nil)
-        archive.insert(ArchivedItem(archivedAt: clock.now, reason: .manual, sourceSpaceID: nil, wasPinned: false, item: it, fromLittleWindow: true,
-                                    sourceProfile: CommandBarProfileScope.key(profile)), at: 0)
-        if ArchiveLimit.overflow(archive.count) > 0 { archive.removeLast(ArchiveLimit.overflow(archive.count)) }
+        archiveInFront(ArchivedItem(archivedAt: clock.now, reason: .manual, sourceSpaceID: nil, wasPinned: false, item: it, fromLittleWindow: true,
+                                    sourceProfile: CommandBarProfileScope.key(profile)))
         touch()
     }
 
@@ -2182,6 +2454,22 @@ extension SidebarStore {
         return true
     }
 
+    /// A split's panes in another order, places and sizes, as a pane dragged by its bar leaves them (`SplitPaneMove`).
+    /// Only a rearrangement: the panes must be the ones the split has. Its name, icon and focus stay.
+    @discardableResult
+    func rearrangeSplit(_ splitID: UUID, children: [UUID], layout: SplitData) -> Bool {
+        guard var item = items[splitID], var data = item.split, children.count == item.children.count,
+              Set(children) == Set(item.children) else { return false }
+        data.orientation = layout.orientation
+        data.widthFactors = layout.widthFactors
+        data.stacks = layout.stacks
+        item.children = children
+        item.data = .split(data)
+        items[splitID] = item
+        touch()
+        return true
+    }
+
     func setSplitWidthFactors(_ splitID: UUID, _ factors: [UUID: Double]) {
         guard var split = items[splitID], var s = split.split else { return }
         s.widthFactors = factors
@@ -2463,6 +2751,18 @@ extension SidebarStore {
         it.parentID = parent
         items[id] = it
         items[parent]?.children.append(id)
+    }
+
+    /// What to ask before the person moves these items to `sid` (CraCore ProfileMove, #2320): their pages, a folder's and a
+    /// split's too, would load anew in its profile. nil when they stay in theirs, are there already, or can't go there.
+    func profileMove(_ ids: [UUID], toSpace sid: UUID) -> ProfileMove? {
+        guard let space = spaces[sid] else { return nil }
+        var seen = Set<UUID>()
+        let moving = ids.filter { !isInSpace($0, sid) && isIncognito(item: $0) == isIncognito(space: sid) }
+            .flatMap { id in items[id]?.isTab == true ? [id] : tabs(under: id).map(\.id) }
+            .filter { items[$0]?.isEmptyTab == false && seen.insert($0).inserted }
+        return ProfileMove.question(moving: moving.map { .init(profile: profilePath(item: $0), inContainer: container(ofItem: $0) != nil) },
+                                    to: space.title, on: profilePath(space: sid))
     }
 
     /// `following`: the window that goes along to `sid`.
@@ -3463,14 +3763,13 @@ extension SidebarStore {
             closedIncognito.closed(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
                                                 sourceFolderID: folder, sourceIndex: index, clearBatchID: clearBatchID))
         } else if !it.isEmptyTab {
-            archive.insert(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
-                                        sourceFolderID: folder, sourceIndex: index, clearBatchID: clearBatchID), at: 0)
+            archiveInFront(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
+                                        sourceFolderID: folder, sourceIndex: index, clearBatchID: clearBatchID))
             if !settings.reopenClosedTabKeepsSelection || selectedIn.contains(where: { w, space in focusedSpaceID(window: w) == space }) {
                 closedWhileUnselected.remove(id)
             } else {
                 closedWhileUnselected.insert(id)
             }
-            if ArchiveLimit.overflow(archive.count) > 0 { archive.removeLast(ArchiveLimit.overflow(archive.count)) }
         }
         if !selectedIn.isEmpty {
             for (w, sid) in selectedIn {
@@ -3539,6 +3838,7 @@ extension SidebarStore {
 
     /// The Archive with another Mac's merged in, through CloudKit (ArchiveSync, #2166).
     func takeSyncedArchive(_ merged: [ArchivedItem]) {
+        secondaryLoad?.archiveReplaced = true
         if merged != archive { archive = merged }
     }
 
@@ -3549,8 +3849,11 @@ extension SidebarStore {
     /// Folder its folders first and nil, `id` still in the Archive. ⇧⌘T and ⌘Z on a tab of one ⌘W on picked tabs bring back
     /// every pick still in the Archive, each at its place, and open the one that was in front at the ⌘W; the window picks
     /// them again (takeReopenedPicks, ReopenClosedPicks).
+    /// `into` is the space Air Traffic Control names for the page (the Library's Restore, #2320): in Today there, unless it
+    /// was closed in that space, where it goes back as ever.
     @discardableResult
-    func restoreArchived(_ id: UUID, select: Bool = true, inPlace: Bool = false, undo: Bool = false) -> SidebarItem? {
+    func restoreArchived(_ id: UUID, select: Bool = true, inPlace: Bool = false, undo: Bool = false, into routed: UUID? = nil) -> SidebarItem? {
+        if secondaryLoad != nil, !archive.contains(where: { $0.id == id }) { waitForSecondaryLoad() }
         guard let idx = archive.firstIndex(where: { $0.id == id }) else { return nil }
         // The newest first, so that each finds the list as it left it. Any other restore of a pick ends its record, as for
         // a group below. The tab in front was closed while selected, so it opens with "Reopen tabs without switching to
@@ -3561,7 +3864,10 @@ extension SidebarStore {
             reopenedPicks = back.picked
             return items[id]
         }
-        let sid = archive[idx].sourceSpaceID.flatMap { spaces[$0] != nil ? $0 : nil } ?? focusedSpaceID
+        let closedIn = archive[idx].sourceSpaceID
+        let sid = routed.flatMap { spaces[$0] != nil && !isIncognito(space: $0) ? $0 : nil }
+            ?? closedIn.flatMap { spaces[$0] != nil ? $0 : nil } ?? focusedSpaceID
+        if sid == routed, sid != closedIn { archive[idx].wasPinned = false }
         let space = spaces[sid]!
         // Any other restore of one of its tabs ends a closed group's record: the Library and the command bar bring the tab
         // back alone, as before.
@@ -3574,6 +3880,7 @@ extension SidebarStore {
             return items[id]
         }
         let entry = archive.remove(at: idx)
+        secondaryLoad?.archiveRemovedIDs.insert(id)
         closedWhileUnselected.remove(id)
         return putBackClosed(entry, in: sid, select: select, inPlace: inPlace)
     }
@@ -3677,6 +3984,7 @@ extension SidebarStore {
 
     @discardableResult
     func reopenLastArchived() -> SidebarItem? {
+        waitForSecondaryLoad()
         guard let last = archive.first else { return nil }
         return restoreArchived(last.id, inPlace: true)
     }
@@ -3814,6 +4122,7 @@ extension SidebarStore {
             }
             return .archived(entry.id)
         }
+        waitForSecondaryLoad()
         let currentSelected = selectedTabID(window: w)
         // #601, not in Arc: only what was closed in the window's space, which ⇧⌘T then stays in.
         // An archived tab counts by the space it was closed from; a pinned tab or a Peek's tab by
@@ -3891,11 +4200,16 @@ extension SidebarStore {
     func removeFromArchive(_ ids: [UUID]) {
         guard !ids.isEmpty else { return }
         let going = Set(ids)
+        secondaryLoad?.archiveRemovedIDs.formUnion(going)
         archive.removeAll { going.contains($0.id) }
         touch()
     }
 
     func clearArchive() {
+        if let pending = secondaryLoad {
+            pending.archiveCleared = true
+            pending.archiveRemovedIDs.removeAll()
+        }
         archive.removeAll()
         touch()
     }
@@ -3910,6 +4224,33 @@ extension SidebarStore {
     func tidyCandidates(_ sid: UUID) -> [SidebarItem] {
         TidyTabs.requestOrder(looseTabs: looseTodayTabs(sid).map(\.id), tidied: tidiedTabs[sid])
             .compactMap { items[$0] }
+    }
+
+    func tabsForNewHeader(_ picks: [UUID]) -> [UUID]? {
+        guard settings.manualTabHeaders,
+              let sid = picks.first.flatMap({ spaceID(ofItem: $0) }), !isIncognito(space: sid), !isBlank(space: sid),
+              let space = spaces[sid], let today = items[space.todayContainerID] else { return nil }
+        return TidyTabs.headerTabs(picks, today: today, item: { self.items[$0] })
+    }
+
+    @discardableResult
+    func createTabHeader(named name: String, with picks: [UUID]) -> UUID? {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, let tabs = tabsForNewHeader(picks), let first = tabs.first,
+              let sid = spaceID(ofItem: first), let today = spaces[sid]?.todayContainerID,
+              let before = items[today]?.children, let index = before.firstIndex(of: first) else { return nil }
+
+        var group = SidebarItem.tabGroup(title, parent: today)
+        group.createdAt = clock.now
+        items[group.id] = group
+        items[today]?.children.insert(group.id, at: index)
+        moveItems(tabs, to: group.id, index: nil)
+
+        // Use the existing header undo without marking these tabs as processed by Apple Intelligence.
+        lastTidy = (sid, before, tabs)
+        lastMadeGroup = nil
+        touch()
+        return group.id
     }
 
     func tabGroups(in sid: UUID) -> [SidebarItem] {
@@ -4169,7 +4510,37 @@ extension SidebarStore {
             if !isIncognito(space: space.id) { count += due.filter { items[$0]?.isEmptyTab == false }.count }
             archiveTodayTabs(due, today: space.todayContainerID, reason: .auto)
         }
+        archivePassAt = clock.now
         return count
+    }
+
+    /// The sidebar's card for old tabs (OldTabsCard) in the Space a window shows: only a Space of the sidebar's list, as the
+    /// archive pass takes, never an incognito or Blank Window's.
+    func oldTabsCard(window: UUID?) -> OldTabsCard.Card? {
+        let space = focusedSpace(window: window)
+        return spaceOrder.contains(space.id) ? oldTabsCard(space) : nil
+    }
+
+    private func oldTabsCard(_ space: Space) -> OldTabsCard.Card? {
+        OldTabsCard.card(spaceID: space.id,
+                         today: tabs(under: space.todayContainerID).map { AutoArchive.Tab(id: $0.id, lastActive: $0.tab?.timeLastActiveAt ?? $0.createdAt) },
+                         isEmpty: { items[$0]?.isEmptyTab == true },
+                         selected: Set(prefs.windows.compactMap { $0.selectedTabPerSpace[space.id] }),
+                         archive: settings.autoArchive(profileID: space.profileID), ask: settings.askToCleanUpTabs(profileID: space.profileID),
+                         answered: settings.oldTabsCardAnswers[space.id.uuidString], now: archivePassAt ?? clock.now)
+    }
+
+    /// The card's answer in Space `sid`. Clean Up Once and Clean Up Daily archive its due set, the old empty tabs with the
+    /// tabs it counts, into the Archive, as one Clear does, so ⌘Z brings them all back; the answer goes into the settings
+    /// (AppSettings.answerOldTabsCard). Returns how many tabs it archived.
+    @discardableResult
+    func answerOldTabsCard(_ answer: OldTabsCard.Answer, space sid: UUID) -> Int {
+        guard let space = spaces[sid] else { return 0 }
+        let tabs = answer.archives ? oldTabsCard(space)?.due ?? [] : []
+        if !tabs.isEmpty { archiveTodayTabs(tabs, today: space.todayContainerID, reason: .clear, clearBatchID: UUID()) }
+        settings.answerOldTabsCard(answer, spaceID: sid, profileID: space.profileID, otherProfiles: profiles.map(\.id),
+                                   spaces: Set(spaceOrder), now: clock.now)
+        return tabs.count
     }
 
     /// Archives `ids`, tabs of the Today list `today`, as archiveTabs does: the automatic archive, Clear, and Archive Tabs
@@ -4301,6 +4672,61 @@ extension SidebarStore {
         }
         prefs.windows = windows
         touch()
+    }
+
+    /// Delete Space on an empty space, which goes without asking: ⌘Z brings it back (undoDeleteSpace). Whether it went.
+    func deleteEmptySpace(_ id: UUID) -> Bool {
+        guard spaceOrder.count > 1, !isStandalone(space: id), var space = spaces[id] else { return false }
+        // The theme it was saved with, not one being previewed.
+        if let stored = storedThemes[id] { space.theme = stored }
+        let own = [space.favoritesContainerID, space.pinnedContainerID, space.todayContainerID].filter { !isProfileList($0) }
+        guard let deleted = SpaceDeletion.Deleted(space, lists: own.compactMap { items[$0] }, order: spaceOrder, at: clock.now) else {
+            return false
+        }
+        deleteSpace(id)
+        // ⌘Z now brings the space back, not the tidy or the new group before it (Arc's undo stack).
+        lastTidy = nil
+        lastMadeGroup = nil
+        deletedSpaces.append(deleted)
+        return true
+    }
+
+    /// ⌘Z after Delete Space on an empty space (#2320): the space goes back to its place, the same one with its name, icon,
+    /// theme and profile, and window `windowID` shows it. Something closed, or a favorite removed, since comes back first.
+    func undoDeleteSpace(in windowID: UUID? = nil, peek: ReopenClosedTab.ClosedPeek? = nil) -> Bool {
+        // Sync may have brought it back already.
+        deletedSpaces.removeAll { spaces[$0.space.id] != nil }
+        guard let last = deletedSpaces.last else { return false }
+        if let favorite = undoableRemovedFavorite, last.deletedAt < favorite.removedAt { return false }
+        let w = self.window(windowID).id
+        // The space stands where a removed favorite does among what was closed: it comes back when it went last.
+        let decision = ReopenClosedTab.next(
+            closedPinned: closedPinnedTabs, closedPeek: peek,
+            archived: archive.map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
+            isPinnedTabAvailable: { [weak self] id in self?.items[id] != nil && self?.isPinned(id) == true },
+            isTabSelected: { [weak self] id in id == self?.selectedTabID(window: w) },
+            isInCurrentSpace: closedInSpace(focusedSpaceID(window: w)),
+            removedFavorite: ReopenClosedTab.RemovedFavorite(id: last.space.id, removedAt: last.deletedAt))
+        guard decision?.restoration == .favorite(last.space.id) else { return false }
+        deletedSpaces.removeLast()
+        var space = last.space
+        // Its profile may have been deleted since, which a space keeps from happening while it's there.
+        if let p = space.profileID, profile(p) == nil { space.profileID = nil }
+        // So may the container its new tabs open in (removeContainer clears it on the spaces that are there).
+        if let c = space.defaultContainerID, container(c) == nil { space.defaultContainerID = nil }
+        for list in last.lists { items[list.id] = list }
+        // Favorites were shared when it went, and may not be now.
+        if items[space.favoritesContainerID] == nil {
+            let favorites = SidebarItem.container(.favorites(spaceID: space.id))
+            items[favorites.id] = favorites
+            space.favoritesContainerID = favorites.id
+        }
+        spaces[space.id] = space
+        spaceOrder.insert(space.id, at: last.place(in: spaceOrder))
+        if settings.sharedFavorites { shareFavorites() }
+        focusSpace(space.id, window: w)
+        touch()
+        return true
     }
 
     /// Arc's "Export “<space>” into Folder": the space's favorites, pinned and Today items go into
@@ -4555,9 +4981,11 @@ extension SidebarStore {
         for d in drop { history[d.url] = nil }
     }
 
-    /// Entries an import brought from another browser (ImportedTypedHistory, #809), saved at once.
+    /// Entries an import brought from another browser (ImportedTypedHistory, #809), saved at once. They take the place
+    /// of what is there, so what is on disk is read first.
     func adoptHistory(_ entries: [HistoryEntry]) {
         guard !entries.isEmpty else { return }
+        waitForSecondaryLoad()
         for e in entries { history[e.url] = e }
         trimHistory()
         historyFile.saveNow(Array(history.values))
@@ -4619,6 +5047,20 @@ extension SidebarStore {
         scheduleHistorySave()
     }
 
+    /// The one-word hosts entered as addresses in `profile`, so "go/docs" opens there (#2344). Kept while history stays
+    /// the same: the command bar asks on every key.
+    func typedHosts(profile: UUID?) -> Set<String> {
+        if let kept = typedHostsKept, kept.version == historyVersion, kept.profile == profile { return kept.hosts }
+        let hosts = TypedURL.typedHosts(in: history.values, on: profile)
+        typedHostsKept = (historyVersion, profile, hosts)
+        return hosts
+    }
+
+    /// Whether text typed in `profile` opens as an address; the rest is searched.
+    func isAddress(_ typed: String, profile: UUID?) -> Bool {
+        TypedURL.looksLikeURL(typed, typedHosts: typedHosts(profile: profile))
+    }
+
     func recordQuerySelection(query: String, url: String) {
         let q = query.lowercased().trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty, !window().isIncognito, ranking.queriesToSelected[q] != url else { return }
@@ -4633,6 +5075,7 @@ extension SidebarStore {
     /// are. How many came: none when Cra had a pick for every text already, and then nothing is saved.
     func adoptCommandBarPicks(_ picks: [ImportedCommandBarPicks.Pick]) -> Int {
         guard !picks.isEmpty else { return 0 }
+        waitForSecondaryLoad()
         let merged = ImportedCommandBarPicks.merging(picks, into: ranking)
         guard merged != ranking else { return 0 }
         let added = merged.queriesToSelected.count - ranking.queriesToSelected.count
@@ -4647,9 +5090,18 @@ extension SidebarStore {
         (history, ranking) = BrowsingDataClear.clearing(range, history: history, ranking: ranking)
         archive = BrowsingDataClear.keptArchive(archive, clearing: range)
         archiveChanged = false
-        historyFile.saveNow(Array(history.values))
-        rankingFile.saveNow(ranking)
-        archiveFile.saveNow(archive)
+        if let pending = secondaryLoad {
+            pending.historyClearedRanges.append(range)
+            pending.archiveClearedRanges.append(range)
+            pending.historySaveNow = true
+            pending.rankingSaveNow = true
+            pending.archiveSaveNow = true
+        } else {
+            historyFile.saveNow(Array(history.values))
+            rankingFile.saveNow(ranking)
+            archiveFile.saveNow(archive)
+            archiveGrowth = ArchiveGrowth(added: 0)
+        }
         touch()
         CraLog.note("history cleared (\(range == .allTime ? "all time" : "a time range"))")
     }
@@ -4660,8 +5112,14 @@ extension SidebarStore {
     /// history.json (#2223), and the page still leaves the disk within a moment.
     func deleteHistoryPage(_ url: String, profile: UUID?) {
         (history, ranking) = SuggestionDeletion.deleting(url, profile: profile, history: history, ranking: ranking)
-        historyFile.save(Array(history.values), delay: 0)
-        rankingFile.save(ranking, delay: 0)
+        if let pending = secondaryLoad {
+            pending.historyDeleted.append((url, profile))
+            pending.historyNeedsSave = true
+            pending.rankingNeedsSave = true
+        } else {
+            historyFile.save(Array(history.values), delay: 0)
+            rankingFile.save(ranking, delay: 0)
+        }
         touch()
     }
 
@@ -4877,19 +5335,25 @@ extension SidebarStore {
     /// How many tabs closed in incognito windows ⇧⌘T can still bring back.
     var closedIncognitoTabs: Int { closedIncognito.total }
 
-    /// Quick Actions (Discussion #1686) are kept in quick-actions.json, apart from settings.json, which syncs to other Macs:
-    /// aliases belong to this one. Written as each edit is made; they change only by hand, in Settings.
+    /// Quick Actions stay outside settings sync. Separate string dictionaries keep URLs readable by older Cra versions.
     static var quickActionsFile: JSONStore<[String: String]> { JSONStore("quick-actions.json") }
+    static var quickActionScriptsFile: JSONStore<[String: String]> { JSONStore("quick-action-scripts.json") }
 
     /// Saves an alias for `url`, in place of `replacing` when one is being edited; the message to show when it can't.
     func saveQuickAction(alias: String, url: String, replacing old: String? = nil) -> String? {
+        saveQuickAction(alias: alias, action: .url(url), replacing: old)
+    }
+
+    func saveQuickAction(alias: String, action: QuickAction, replacing old: String? = nil) -> String? {
+        waitForSecondaryLoad()
         var actions = quickActions
-        let problem = actions.save(alias: alias, url: url, replacing: old)
+        let problem = actions.save(alias: alias, action: action, replacing: old)
         if problem == nil { setQuickActions(actions) }
         return problem
     }
 
     func removeQuickAction(_ alias: String) {
+        waitForSecondaryLoad()
         var actions = quickActions
         actions.remove(alias)
         setQuickActions(actions)
@@ -4899,5 +5363,86 @@ extension SidebarStore {
         guard actions != quickActions else { return }
         quickActions = actions
         _ = Self.quickActionsFile.saveNow(actions.destinations)
+        _ = Self.quickActionScriptsFile.saveNow(actions.scripts)
+    }
+}
+
+/// archive.json, and the tabs archived since it was last written whole in archive-recent.json (ArchiveRecent). Saves are
+/// asked for on the main thread; what is on disk is read and written on `persistenceQueue`, but for `load` at launch.
+final class ArchiveFile: @unchecked Sendable {
+    private let whole = JSONStore<[ArchivedItem]>("archive.json", prettyPrinted: false)
+    private let recent = JSONStore<ArchiveRecent>("archive-recent.json", prettyPrinted: false)
+    /// archive.json as this store read or wrote it; nil: the next save writes it whole.
+    private var base: (checksum: String, stamp: FileStamp)?
+    /// How many of the entries counted as new `base` already has: they were asked for alone, but it had to be written whole.
+    private var alreadyInBase = 0
+    private var waiting: DispatchWorkItem?
+    private var make: (() -> (archive: [ArchivedItem], added: Int?)?)?
+
+    /// The archive, and how many of its first entries are in the small file.
+    func load() -> (archive: [ArchivedItem], recentCount: Int) {
+        let stamp = FileStamp(whole.url)
+        let checksum = (try? Data(contentsOf: whole.url)).map { WrittenFile.checksum(SHA256.hash(data: $0)) }
+        let entries = whole.load(or: { [] })
+        // A damaged file was set aside by the load.
+        let unreadable = checksum != nil && !FileManager.default.fileExists(atPath: whole.url.path)
+        let saved = FileManager.default.fileExists(atPath: recent.url.path)
+            ? recent.load(or: { ArchiveRecent(base: "", entries: []) }) : nil
+        if !unreadable, let checksum, let stamp { base = (checksum, stamp) }
+        let joined = ArchiveRecent.joined(saved, whole: entries, wholeChecksum: checksum, wholeUnreadable: unreadable)
+        guard unreadable, joined.recentCount > 0 else { return joined }
+        // They have no archive.json to belong to any more, so the next launch would leave them out.
+        persistenceQueue.sync { write(joined.archive, added: nil) }
+        return (joined.archive, 0)
+    }
+
+    /// `make` runs on the main thread after `delay`, a later call starting the wait over: the archive, and how many of
+    /// its first entries are all that is new (nil: write it whole).
+    func save(delay: TimeInterval, make: @escaping () -> (archive: [ArchivedItem], added: Int?)?) {
+        waiting?.cancel()
+        self.make = make
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, let next = self.take() else { return }
+            persistenceQueue.async { self.write(next.archive, added: next.added) }
+        }
+        waiting = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// Writes a save still waiting out its delay before returning.
+    func flush() {
+        guard let next = take() else { return }
+        persistenceQueue.sync { write(next.archive, added: next.added) }
+    }
+
+    /// Schedules any waiting archive save immediately on `persistenceQueue` without blocking the caller.
+    func flushAsync() {
+        guard let next = take() else { return }
+        persistenceQueue.async { [self] in write(next.archive, added: next.added) }
+    }
+
+    /// Writes archive.json whole before returning (quit, cleared history).
+    func saveNow(_ archive: [ArchivedItem]) {
+        _ = take()
+        persistenceQueue.sync { write(archive, added: nil) }
+    }
+
+    private func take() -> (archive: [ArchivedItem], added: Int?)? {
+        waiting?.cancel()
+        waiting = nil
+        defer { make = nil }
+        return make?()
+    }
+
+    private func write(_ archive: [ArchivedItem], added: Int?) {
+        // Only in front of the archive.json that is there: another one, or none, is written whole.
+        if let added, let base, FileStamp(whole.url) == base.stamp,
+           recent.write(ArchiveRecent(base: base.checksum, entries: Array(archive.prefix(added - alreadyInBase)))) { return }
+        base = nil
+        alreadyInBase = added ?? 0
+        guard whole.write(archive), let written = whole.written else { return }
+        base = (WrittenFile.checksum(written.digest), written.stamp)
+        // Its entries are in the whole file now. Left behind by a crash here, its checksum is another file's.
+        for url in [recent.url, recent.url.appendingPathExtension("bak")] { try? FileManager.default.removeItem(at: url) }
     }
 }
