@@ -1,5 +1,8 @@
+#1766  Packages/CraCore/Tests/CraCoreTests/ExtensionPulseTests.swift::aHungExtensionThatHoldsThePageIsRestartedOnce  cf64690c5656
 #1766  Packages/CraCore/Tests/CraCoreTests/ExtensionPulseTests.swift::anExtensionProcessesShareOfACoreIsMeasuredWhileTheyAreAsked  580acabb50b8
 #1766  Packages/CraCore/Tests/CraCoreTests/ExtensionPulseTests.swift::onlyACheckThatFoundOneHoldsTheNextBack  c778214e102a
-#1766  Packages/CraCore/Tests/CraCoreTests/ExtensionPulseTests.swift::onlyExtensionsBackgroundsAreAsked  243032bd4d98
+#1766  Packages/CraCore/Tests/CraCoreTests/ExtensionPulseTests.swift::onlyAnExtensionThatAnswersForRequestsCanHoldAPage  e7eab1cddd2c
+#1766  Packages/CraCore/Tests/CraCoreTests/ExtensionPulseTests.swift::onlyExtensionsBackgroundsAreAsked  744d7b3f40a5
 #1766  Packages/CraCore/Tests/CraCoreTests/ExtensionPulseTests.swift::theLineSaysWhichExtensionDidNotAnswer  b0bd5a068bad
 #1766  Tests/Scenarios/extension-busy-stalls-pages.scenario  67e7c033ffa0
+#1766  Tests/Scenarios/extension-hung-restarted.scenario  beaa75d90325

@@ -117,7 +117,9 @@ frames it got in half a second, `video` for the first video's dropped/total fram
 window hides it, `display=` the refresh rate of the display it is on). A visible page with
 `frameRate=0` was never asked to draw; frames without `painted` never reached the screen. A page still loading
 twelve seconds after it was shown also gets a line for each extension whose background page or service worker doesn't answer
-(`no answer in 3 s`): one with a blocking `webRequest` listener holds every page of its profile. `chromium.log` holds Chromium's warnings,
+(`no answer in 3 s`): one with a blocking `webRequest` listener holds every page of its profile. If it still doesn't
+ten seconds later and the page still waits, Cra turns it off and on again (`restarted in <profile>`), at most once in
+ten minutes. `chromium.log` holds Chromium's warnings,
 failed page loads and crashed renderers. Each launch keeps the last one's as `*.previous.log`.
 Logs name sites by host only. Help ▸ Export Diagnostics… zips both with the GPU report,
 the displays and their refresh rates, whether Stage Manager is on, the on-screen pages' state, settings, extensions (which are off where, whether each one's

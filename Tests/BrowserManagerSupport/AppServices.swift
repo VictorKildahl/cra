@@ -428,5 +428,5 @@ enum WebKitStores {
 /// The extensions a page that won't load may wait for (extension-busy-stalls-pages.scenario runs the real one).
 @MainActor
 enum ExtensionPulseCheck {
-    static func noteForStalledPage() {}
+    static func checkForStalledPage(_ browser: CraBrowser) {}
 }
