@@ -1593,14 +1593,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         // Cra came forward for this link and AppKit made another browser window key on the way (a full-screen one on
         // another display): the window in use is still the one before, and the link opens in its space and profile.
-        if let before = beforeComingForward?.forLink(at: store.clock.now, craActive: NSApp.isActive),
-           mainWindows.contains(where: { $0.windowID == before.window && !$0.isStandalone }) {
+        let before = beforeComingForward?.forLink(at: store.clock.now, craActive: NSApp.isActive)
+        if let before, mainWindows.contains(where: { $0.windowID == before.window && !$0.isStandalone }) {
             store.activeWindowID = before.window
         }
         // Links from other apps never land in an incognito window (Chrome does the same).
         useNormalWindow()
         // #1930: and not in a window on a desktop the user has left while one is on the desktop they're on.
-        useNormalWindowOnShowingDesktop()
+        useNormalWindowOnShowingDesktop(onScreen: before?.stack ?? StackedWindow.onScreen())
         // Arc's Air Traffic Control: the first matching route, else the default
         // ("Links from other apps open in Little Arc").
         switch store.settings.destination(forExternalURL: url) {
@@ -2024,14 +2024,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     /// A link from another app (#1930): the normal window in use, unless it is on a macOS desktop the user has left and
-    /// another is on the one they're on (LinkWindow), so macOS doesn't switch desktops for it.
-    private func useNormalWindowOnShowingDesktop() {
+    /// another is on the one they're on (LinkWindow), so macOS doesn't switch desktops for it. `onScreen`: the window
+    /// server's windows on screen, from before Cra came forward.
+    private func useNormalWindowOnShowingDesktop(onScreen: [StackedWindow]) {
         guard let inUse = main, !inUse.isStandalone else { return }
-        var seen = Set<UUID>()
-        let windows = NSApp.orderedWindows.compactMap { w in mainWindows.first { $0.window === w } }
-            .filter { !$0.isStandalone && seen.insert($0.windowID).inserted }
-            .map { LinkWindow.Candidate(id: $0.windowID, onShowingDesktop: $0.isOnShowingDesktop) }
-        store.activeWindowID = LinkWindow.choose(inUse: inUse.windowID, windows: windows)
+        let normal = mainWindows.filter { !$0.isStandalone }
+        guard normal.count > 1 else { return }
+        let facts = { (c: MainWindowController) in
+            LinkWindow.Window(id: c.windowID, number: c.window?.windowNumber ?? -1, appKitShows: c.isOnShowingDesktop)
+        }
+        let away = Set(normal.filter { $0.debugOffActiveSpace || $0.debugUnlisted }.compactMap { $0.window?.windowNumber })
+        let ordered = NSApp.orderedWindows.compactMap { w in normal.first { $0.window === w } }.map(facts)
+        let windows = LinkWindow.candidates(ordered: ordered, all: normal.map(facts), onScreen: onScreen.filter { !away.contains($0.number) })
+        let chosen = LinkWindow.choose(inUse: inUse.windowID, windows: windows)
+        // Which windows AppKit and the window server each had on screen, for a report of the wrong one (#1930).
+        let read = normal.map(facts).map { w in
+            "\(w.number)\(w.id == inUse.windowID ? " in use" : "")\(w.id == chosen ? " takes it" : "")"
+                + " appkit=\(w.appKitShows ? 1 : 0) ordered=\(ordered.contains(w) ? 1 : 0) listed=\(windows.contains { $0.id == w.id && $0.onShowingDesktop } ? 1 : 0)"
+        }
+        CraLog.note("link from another app: \(read.joined(separator: "; "))")
+        store.activeWindowID = chosen
     }
 
     /// Settings ▸ Containers ▸ Clear Data… (#1535): Chrome's Delete browsing data in a new tab in that container, in a

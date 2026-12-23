@@ -644,6 +644,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Scenarios (cra://debug?mainOtherSpace=1): this window counts as on a Space that isn't in front, as a full-screen
     /// window is from another desktop; a test copy can't switch Spaces (#1459).
     var debugOffActiveSpace = false
+    /// Scenarios (cra://debug?mainOtherSpace=unlisted): the window server's list of windows on screen leaves this one out.
+    var debugUnlisted = false
 
     /// On screen on a desktop (Mission Control Space) some display is showing, not one the user has left (#1930).
     var isOnShowingDesktop: Bool { window.map { $0.isVisible && $0.isOnActiveSpace } == true && !debugOffActiveSpace }
