@@ -3220,7 +3220,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     /// Arc: ⌘Z brings back the tab you closed last (closing registers an undo, GitHub #21), undoes
-    /// the last Tidy, or puts back a favorite taken off with Remove Favorite (#806), unless the keyboard
+    /// the last Tidy, puts back an empty space Delete Space took (#2320), or a favorite taken off with Remove Favorite
+    /// (#806), unless the keyboard
     /// is in something with text to undo: a text field, or an editable element in a page (Chromium's
     /// page view reports its ui::TextInputType, 0 = none). On an Easel, ⌘Z undoes canvas edits instead. On Open folders on
     /// cards, ⌘Z right after New Group with Tab or New Group with N Tabs takes the group back, also from the group's name
@@ -3229,7 +3230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard Shortcut("z", .command).matches(event), !easelHasKey(event), let owner = browser ?? main else { return false }
         if textFieldHasKey(event) { return undoNewGroupFromNameField(event, in: owner) }
         // The last thing to undo may be a new group or a tidy (Arc's "Undo Tidy Tabs"); a tab closed since comes first.
-        if undoNewGroup(in: owner) || store.undoTidy() || undoRemoveFavorite(in: owner) { return true }
+        if undoNewGroup(in: owner) || store.undoTidy() || undoDeleteSpace(in: owner) || undoRemoveFavorite(in: owner) { return true }
         // ⇧⌘T's reopen, counted as its use, but with ⌘Z's own step after Delete Folder (#1207).
         store.recordCommandUse("reopenClosedTab")
         reopenClosedTab(undo: true, in: owner)
@@ -3254,6 +3255,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let group = store.groupToUndo
         return TabGroupEdits.undoesFromNameField(renaming: owner.sidebarUI.renamingID, typed: typed, made: group,
                                                  name: group.flatMap { store.item($0)?.title }) && undoNewGroup(in: owner)
+    }
+
+    /// ⌘Z's Delete Space undo in the front window, unless something closed since comes back first.
+    private func undoDeleteSpace(in owner: MainWindowController) -> Bool {
+        guard keyLittleWindow == nil, !owner.isStandalone else { return false }
+        return store.undoDeleteSpace(in: owner.windowID, peek: owner.closedPeek)
     }
 
     /// ⌘Z's Remove Favorite undo in the front window, unless something closed since comes back first.
@@ -3718,7 +3725,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let count = { (id: UUID) in self.store.item(id)?.children.count ?? 0 }
         guard SpaceDeletion.asksFirst(pinned: count(space.pinnedContainerID), today: count(space.todayContainerID),
                                       favorites: count(space.favoritesContainerID), sharedFavorites: store.settings.sharedFavorites) else {
-            store.deleteSpace(space.id)
+            if store.deleteEmptySpace(space.id) {
+                (window?.windowController as? MainWindowController ?? main)?
+                    .showToast(L10n.tr("Space deleted! Use"), keyCap: ("⌘Z", L10n.tr("to undo.")))
+            }
             return
         }
         let a = AppDialog(title: L10n.tr("Delete your “\(space.title)” Space?"),

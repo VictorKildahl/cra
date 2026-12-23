@@ -35,6 +35,8 @@
 #2320  Packages/CraCore/Tests/CraCoreTests/ReopenClosedTabTests.swift::aClosedPeekKeepsItsHistory  5941cc4fbcbb
 #2320  Packages/CraCore/Tests/CraCoreTests/SidebarModelTests.swift::automaticPictureInPictureRowIsForSecurePages  e57fef6cba4a
 #2320  Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::swatchesFadeAtTheRowsEnds  ddc93fa0cca0
+#2320  Packages/CraCore/Tests/CraCoreTests/SpaceDeletionTests.swift::aSpaceNotInTheListHasNothingToUndo  004174b1309b
+#2320  Packages/CraCore/Tests/CraCoreTests/SpaceDeletionTests.swift::undoPutsTheSpaceBackInItsPlace  205d9094619d
 #2320  Packages/CraCore/Tests/CraCoreTests/SpaceDockTests.swift::aDraggedTabOpensASpaceInArcsWait  367bef96446c
 #2320  Tests/BrowserManagerLifecycleTests.swift::boostSizeCase  c436440ea511
 #2320  Tests/Scenarios/archive-filter-one-reason.scenario  96b4256dc944
@@ -42,6 +44,7 @@
 #2320  Tests/Scenarios/boost-preview-off.scenario  cf77fb375e2a
 #2320  Tests/Scenarios/boost-shuffle-names-size.scenario  4d109b12b98b
 #2320  Tests/Scenarios/boost-size-zooms-site.scenario  e6c244ea6119
+#2320  Tests/Scenarios/delete-space-undo.scenario  dc89e1dd52a6
 #2320  Tests/Scenarios/download-lands-sidebar-hidden.scenario  fc1538ed50c1
 #2320  Tests/Scenarios/library-archive-preview.scenario  f7cffbc30854
 #2320  Tests/Scenarios/library-download-picture-previews.scenario  4ba50fe0b7c5
@@ -54,5 +57,7 @@
 #2320  Tests/Scenarios/split-address-bar-over-pane.scenario  4bcf033996e5
 #2320  Tests/Scenarios/tab-move-other-profile-asks.scenario  6dd573a1510a
 #2320  Tests/Scenarios/theme-editor-swatch-fade.scenario  2b8fab5dfb8b
+#2320  Tests/StoreTests.swift::deletedEmptySpaceComesBackOnUndo  4c151dc2aa72
 #2320  Tests/StoreTests.swift::movingToAnotherProfileIsAskedAbout  55a1569bfe33
 #2320  Tests/StoreTests.swift::restoredTabGoesToTheSpaceItsRouteNames  b52b2ec3521c
+#2320  Tests/StoreTests.swift::undoneSpaceForgetsARemovedContainer  5c8b8b3ce57d
