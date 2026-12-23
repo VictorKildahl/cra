@@ -95,6 +95,20 @@ struct AppIconCompositionTests {
         #expect(AppIconComposition.picking(background: "nope", from: "candy") == nil)
     }
 
+    /// Settings ▸ Icon's names stayed in English in every language.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2504"))
+    func theNamesAreInCrasLanguage() {
+        let turkish = L10nCatalog(language: "tr", strings: [
+            "Original": "Özgün", "Sand": "Kum", "Midnight": "Gece Yarısı", "%@ on %@": "%2$@ üzerinde %1$@",
+        ])
+        L10n.using(turkish) {
+            #expect(AppIconComposition.name(of: "midnight") == "Gece Yarısı")
+            #expect(AppIconComposition.name(of: "original-sand") == "Kum üzerinde Özgün")
+            #expect(AppIconComposition.backgroundTiles(current: "segments").map(\.part.name).contains("Kum"))
+        }
+        #expect(AppIconComposition.name(of: "original-sand") == "Original on Sand")
+    }
+
     /// The icons that shipped keep their names; the rest are named by their mark and background.
     @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func composedIconsHaveNames() {
         #expect(AppIconComposition.name(of: "segments") == "Segments")
