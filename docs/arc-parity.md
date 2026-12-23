@@ -304,6 +304,11 @@ stay as they were
 (`LibraryClickBeside`, scenario library-click-beside). Off, Cra does what Arc 1.176.0 does: that click leaves the Library
 open, and only its back arrow or Esc closes it.
 
+A pick in the command bar with the Library open: a pick that shows a tab, a space or a folder in the sidebar closes the
+Library, which covers the tab list; a command, and an address typed in ⌘L that loads in the tab in front, leave it open
+(`LibraryCommandBarPick`, scenario command-bar-pick-closes-library). What Arc does there has not been looked at; its
+"Tab restored to <space>. Click to view." closes the Library as it shows the tab.
+
 Cra's own, not in Arc (GitHub #971, after Dia, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Open folders on cards", off by
 default, puts an open folder and its rows on a rounded card in Dia 1.58.1's own colours (white 12 % on dark spaces,
 black 7 % on light ones, a 10 % hairline edge, no shadow, 10 pt corners, measured on a running Dia 30 Nov 2026); a folder

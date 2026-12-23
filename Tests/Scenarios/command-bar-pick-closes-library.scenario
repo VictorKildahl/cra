@@ -1,0 +1,77 @@
+# A pick in ⌘T with the Library open over the sidebar: a pick that shows a tab, a space or a page in a new tab closes the
+# Library. The tab was in front, but the Library stayed over the tab list, so its row was out of sight and only the back
+# arrow showed it. A command leaves the Library alone, and so does an address typed in ⌘L, which loads in the tab already
+# in front. LibraryCommandBarPick (CraCore) decides.
+port 47267
+budget rss=1100 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+seed archive.json [{"archivedAt":"2026-12-03T08:00:00Z","reason":"auto","sourceSpaceID":"A0000000-0000-0000-0000-000000000002","wasPinned":false,"item":{"id":"E0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-12-01T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47267/page.html?n=reports","savedURL":"http://127.0.0.1:47267/page.html?n=reports","savedTitle":"Northwind Reports"}}}}},{"archivedAt":"2026-12-02T08:00:00Z","reason":"auto","sourceSpaceID":"A0000000-0000-0000-0000-000000000002","wasPinned":false,"item":{"id":"E0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-12-01T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47267/page.html?n=minutes","savedURL":"http://127.0.0.1:47267/page.html?n=minutes","savedTitle":"Contoso Minutes"}}}}}]
+
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=first&space=A0000000-0000-0000-0000-000000000002
+expect-log n=first HTTP
+cra://open?url=${PAGE}?n=second&space=A0000000-0000-0000-0000-000000000002
+expect-log n=second HTTP
+
+# An archived tab, brought back.
+cra://action/showArchive
+until-log cra://debug?libraryShown=open1 library shown open1: archive$
+cra://commandbar?query=northwind
+until-log cra://debug?commandBarRows=archived Cra command bar rows archived: open=1 mode=newTab .*archived:\S*n=reports
+cra://debug?commandBarPick=n=reports
+until-log cra://debug?libraryShown=archived library shown archived: closed$
+until-log cra://debug?selectedTab=archived selected tab archived: \S+n=reports$
+
+# An open tab.
+cra://action/showArchive
+until-log cra://debug?libraryShown=open2 library shown open2: archive$
+cra://commandbar?query=n=first
+until-log cra://debug?commandBarRows=tab Cra command bar rows tab: open=1 mode=newTab .*tab:\S*n=first
+cra://debug?commandBarPick=n=first
+until-log cra://debug?libraryShown=tab library shown tab: closed$
+until-log cra://debug?selectedTab=tab selected tab tab: \S+n=first$
+
+# A typed address.
+cra://action/showArchive
+until-log cra://debug?libraryShown=open3 library shown open3: archive$
+cra://commandbar?query=${PAGE}?n=typed
+until-log cra://debug?commandBarRows=typed Cra command bar rows typed: open=1 mode=newTab .*n=typed
+cra://debug?commandBarReturn=typed
+expect-log n=typed HTTP
+until-log cra://debug?libraryShown=typed library shown typed: closed$
+
+# A space.
+cra://action/showArchive
+until-log cra://debug?libraryShown=open4 library shown open4: archive$
+cra://commandbar?query=home
+until-log cra://debug?commandBarRows=space Cra command bar rows space: open=1 mode=newTab .*other:Focus on Home
+cra://debug?commandBarPick=Focus%20on%20Home
+until-log cra://debug?libraryShown=space library shown space: closed$
+until-log cra://debug?themeShown=space Cra theme shown space: space=Home .* library=-
+
+# A command: the Library's own goes to its page, and the Library stays open.
+cra://action/showArchive
+until-log cra://debug?libraryShown=open5 library shown open5: archive$
+cra://commandbar?query=downloads
+until-log cra://debug?commandBarRows=command Cra command bar rows command: open=1 mode=newTab .*other:View Downloads
+cra://debug?commandBarPick=View%20Downloads
+until-log cra://debug?libraryShown=command library shown command: downloads$
+
+# ⌘L: the page loads in the tab in front, and the Library stays. Its page has loaded, so the pick is done.
+cra://dismiss
+cra://open?url=${PAGE}?n=front&space=A0000000-0000-0000-0000-000000000002
+expect-log n=front HTTP
+until-log cra://debug?libraryShown=front library shown front: downloads$
+cra://commandbar?mode=edit
+cra://commandbar?query=${PAGE}?n=edited
+until-log cra://debug?commandBarRows=edit Cra command bar rows edit: open=1 mode=editURL .*n=edited
+cra://debug?commandBarReturn=edit
+expect-log n=edited HTTP
+cra://debug?libraryShown=edited
+expect-log library shown edited: downloads$
+cra://debug?selectedTab=edited
+expect-log selected tab edited: \S+n=edited$
+cra://debug?checkStore=1
+reject-log fault:

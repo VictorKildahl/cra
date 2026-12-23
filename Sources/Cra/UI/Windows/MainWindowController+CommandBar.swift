@@ -365,6 +365,7 @@ extension MainWindowController {
                 app.openLittleWindow(url: url, space: space)
                 return
             }
+            closeLibrary(for: .page(editsAddress: mode == .editURL && destination == .selectedTab))
             // Counted in the profile it opens in, not the one it was typed in (#864).
             if entered { store.recordTyped(url: url, profile: store.profileID(space: destination.space(focused: focusedSpaceID))) }
 
@@ -394,6 +395,7 @@ extension MainWindowController {
             open(address ? SuggestionEngine.urlFromInput(typed) : commandBar.engine.searchURL(typed), address: address)
             return
         }
+        if let pick = libraryPick(s.kind) { closeLibrary(for: pick) }
         switch s.kind {
         case .switchToTab(let id):
             store.recordQuerySelection(query: query, url: s.url ?? "")
@@ -426,12 +428,11 @@ extension MainWindowController {
         case .switchSpace(let id):
             store.focusSpace(id, window: windowID)
         case .moveToSpace(let id):
-            moveOpenTab(toSpace: id)
+            moveOpenTab(toSpace: id) { [weak self] in self?.closeLibrary(for: .space) }
         case .revealFolder(let id):
             guard store.spaceID(ofItem: id) == focusedSpaceID else { return }
             store.revealInSidebar(id, window: windowID)
             store.setExpanded(id, true, window: windowID)
-            if sidebarUI.libraryPage != nil { closeLibrary() }
             if !sidebarVisible { toggleSidebar() }
             sidebarUI.keyboardFocusID = id
             let ui = sidebarUI, space = focusedSpaceID
@@ -446,12 +447,31 @@ extension MainWindowController {
         }
     }
 
+    /// What a row's pick is to the Library over the sidebar; nil for the rows whose own code says so later: a page may
+    /// open in another app or in a Little Window, and a move to a space may be cancelled.
+    private func libraryPick(_ kind: SuggestionKind) -> LibraryCommandBarPick.Pick? {
+        switch kind {
+        case .switchToTab, .archived: return .tab
+        case .switchSpace: return .space
+        case .revealFolder: return .folder
+        case .command, .moveToFolder: return .other
+        case .navigate, .search, .history, .topDomain, .moveToSpace: return nil
+        }
+    }
+
+    /// A pick in the bar that shows a tab, a space or a folder in the sidebar closes the Library over it
+    /// (LibraryCommandBarPick, scenario command-bar-pick-closes-library).
+    private func closeLibrary(for pick: LibraryCommandBarPick.Pick) {
+        if LibraryCommandBarPick.closesLibrary(pick) { closeLibrary() }
+    }
+
     /// The open tab, with its split, moves to that space and the window goes along: the command bar's "Move to Today in
-    /// <space>" and the Move Tab to Space shortcuts.
-    func moveOpenTab(toSpace sid: UUID) {
+    /// <space>" and the Move Tab to Space shortcuts. `moving`: runs as it moves, not when the question before it is cancelled.
+    func moveOpenTab(toSpace sid: UUID, moving: @escaping @MainActor () -> Void = {}) {
         guard let t = selectedTabID else { return }
         ProfileMoveDialog.ask([store.splitContaining(t)?.id ?? t], toSpace: sid, in: store, over: window) { [weak self] in
             guard let self else { return }
+            moving()
             store.moveTabAndFollow(t, toSpace: sid, window: windowID)
         }
     }
@@ -585,6 +605,7 @@ extension MainWindowController {
         if case .switchToTab(let id)? = s?.kind {
             guard id != current, store.spaceID(ofItem: id) == store.spaceID(ofItem: current) else { return false }
             if store.paneTabIDs(for: current).contains(id) {
+                closeLibrary(for: .tab)
                 store.selectTab(id, window: windowID)
                 return true
             }
@@ -595,6 +616,7 @@ extension MainWindowController {
         }
         if case .switchToTab(let id)? = s?.kind {
             store.recordQuerySelection(query: commandBar.query, url: s?.url ?? "")
+            closeLibrary(for: .tab)
             let split = store.splitContaining(current).map { sp in store.addToSplit(sp.id, tabID: id, at: nil); return store.item(sp.id) }
                 ?? store.createSplit(with: [current, id], at: current)
             store.selectTab(split.flatMap { store.paneID(for: id, in: $0) } ?? id, window: windowID)
@@ -603,6 +625,7 @@ extension MainWindowController {
         guard let url = pageURL(s, typed: typed) else { return false }
         store.recordQuerySelection(query: commandBar.query, url: url)
         guard store.addEmptyPane(nextTo: current, placement: .end, url: url) != nil else { return false }
+        closeLibrary(for: .page(editsAddress: false))
         refresh()
         return true
     }
