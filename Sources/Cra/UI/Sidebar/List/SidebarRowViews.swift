@@ -485,6 +485,8 @@ final class SidebarGlyphButton: NSView {
     /// Takes the click that reaches it while its window isn't key: a button on a card that never becomes key, as the tab
     /// card's are (TabHoverCardController).
     var takesFirstClick = false
+    /// A middle click presses it as a click does (Reload, whose action tells the two apart: ReloadClick).
+    var takesMiddleClick = false
     private let hold = ButtonHold()
     /// The hover fill, on a layer of its own so a press shrinks it (#1750).
     private var pressFill: SidebarPressFill!
@@ -893,6 +895,15 @@ final class SidebarGlyphButton: NSView {
         if turnsOnPress { glyph.pressTurn(false, spring: Self.refreshPressSpring) }
         if hold.up() { return }
         if enabled, hitArea.contains(convert(event.locationInWindow, from: nil)) { action() }
+    }
+    override func otherMouseDown(with event: NSEvent) {
+        takesMiddleClick && event.isMiddleClick ? mouseDown(with: event) : super.otherMouseDown(with: event)
+    }
+    override func otherMouseDragged(with event: NSEvent) {
+        takesMiddleClick && event.isMiddleClick ? mouseDragged(with: event) : super.otherMouseDragged(with: event)
+    }
+    override func otherMouseUp(with event: NSEvent) {
+        takesMiddleClick && event.isMiddleClick ? mouseUp(with: event) : super.otherMouseUp(with: event)
     }
     override func rightMouseDown(with event: NSEvent) {
         guard enabled, let secondaryAction else { return super.rightMouseDown(with: event) }

@@ -931,9 +931,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         sidebarActions.reload = { [weak self] in
             let peek = self?.sidebarPeek
-            // ⌘-click duplicates the tab instead (#1149); not a Peek's page, which has no tab of its own.
+            // A ⌘-click or a middle click duplicates the tab instead (#1149); not a Peek's page, which has no tab of its own.
             if peek == nil, let self, self.currentBrowser?.showsPageLoading == false,
-               self.duplicateIfCommandClickedReload(self.browsers.visibleTabID) { return }
+               self.duplicateIfReloadClickAsks(self.browsers.visibleTabID) { return }
             guard let b = peek?.browser ?? self?.currentBrowser else { return }
             b.showsPageLoading ? b.stopLoading() : b.reload()
             peek?.focusPage()
@@ -1082,7 +1082,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             case "goBack": self.commandClicked ? self.openHistoryInNewTab(.back, from: id) : self.goBack(id)
             case "goForward": self.commandClicked ? self.openHistoryInNewTab(.forward, from: id) : b.goForward()
             case "reload":
-                if b.showsPageLoading { b.stopLoading() } else if self.duplicateIfCommandClickedReload(id) {} else if self.store.settings.refreshesIgnoringCache(url: b.currentURL) { b.reloadIgnoringCache() } else { b.reload() }
+                if b.showsPageLoading { b.stopLoading() } else if self.duplicateIfReloadClickAsks(id) {} else if self.store.settings.refreshesIgnoringCache(url: b.currentURL) { b.reloadIgnoringCache() } else { b.reload() }
             default: break
             }
         }
