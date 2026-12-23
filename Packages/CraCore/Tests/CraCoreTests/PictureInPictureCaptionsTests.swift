@@ -25,5 +25,10 @@ import Testing
         let shown = PictureInPictureCaptions.bottom(in: size, controlsShown: true)
         #expect(shown > PictureInPictureScrubber.track(in: size).maxY)
         #expect(PictureInPictureCaptions.bottom(in: size, controlsShown: false) <= shown)
+        // In a tall window the lines rest higher than that already: the controls never bring them down.
+        for height in stride(from: 100.0, through: 1400, by: 50) {
+            let size = CGSize(width: height * 16 / 9, height: height)
+            #expect(PictureInPictureCaptions.bottom(in: size, controlsShown: true) >= PictureInPictureCaptions.bottom(in: size, controlsShown: false))
+        }
     }
 }

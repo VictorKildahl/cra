@@ -30,8 +30,10 @@ public enum PictureInPictureCaptions {
     /// The type grows with the window, within what reads.
     public static func fontSize(width: CGFloat) -> CGFloat { min(max((width * 0.042).rounded(), 11), 32) }
 
-    /// How far above the window's bottom edge the lines sit: clear of the scrubber while the controls show.
+    /// How far above the window's bottom edge the lines sit: clear of the scrubber while the controls show. In a tall
+    /// window they rest higher than that already, and stay.
     public static func bottom(in size: CGSize, controlsShown: Bool) -> CGFloat {
-        controlsShown ? PictureInPictureScrubber.track(in: size).maxY + 8 : max(6, (size.height * 0.05).rounded())
+        let rest = max(6, (size.height * 0.05).rounded())
+        return controlsShown ? max(rest, PictureInPictureScrubber.track(in: size).maxY + 8) : rest
     }
 }
