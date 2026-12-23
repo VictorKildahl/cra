@@ -2,10 +2,20 @@ import Foundation
 
 /// Arc's research-assistant contract, fitted to the local model's shared input/output context.
 public enum AskOnPagePrompt {
+    /// The smallest on-device model's context, and what is assumed where the real size isn't known.
     public static let contextTokens = 4096
+    /// The input that fits `contextTokens`; `inputLimit(contextSize:)` has a larger model's.
     public static let maximumInputTokens = 3072
     public static let maximumResponseTokens = 768
     public static let framingReserve = 256
+
+    /// The most input a model with `contextSize` tokens takes, leaving room for the answer; two thirds of it
+    /// after an overflow. A size with no room for any input is not a real one and counts as `contextTokens`.
+    public static func inputLimit(contextSize: Int, afterOverflow: Bool = false) -> Int {
+        let reserved = maximumResponseTokens + framingReserve
+        let limit = contextSize > reserved ? contextSize - reserved : maximumInputTokens
+        return afterOverflow ? max(1, limit / 3 * 2) : limit
+    }
 
     public struct Page: Equatable, Sendable {
         public let url: String
@@ -101,7 +111,7 @@ public enum AskOnPagePrompt {
                            countTokens: TokenCount? = nil, estimatedTokenCount: Bool = false,
                            form asked: AskOnPage.Form? = nil) async throws -> Fitted? {
         guard !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              question.utf8.count <= 8192, inputLimit > 0, inputLimit <= maximumInputTokens else { return nil }
+              question.utf8.count <= 8192, inputLimit > 0 else { return nil }
         // `asked`: a form other than the question's, to ask again after a refusal (#584).
         let form = asked ?? AskOnPage.Form(question: question)
         let instructions = instructions(language: language, form: form)
