@@ -12407,21 +12407,30 @@ enum StoreTests {
         }
         defer { Perf.attach(nil) }
 
-        // A burst of short saves restarts the short delay and collapses into a single disk write.
-        for i in 1...6 {
-            store.save([i], delay: 0.14)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.035))
+        // Waits for the writes instead of a fixed time: GitHub's Macs can stand still for a few tenths of a second.
+        func spin(untilWrites count: Int) {
+            let end = Date().addingTimeInterval(8)
+            while writes < count, Date() < end {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+                waitForPersistenceWrites()
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            waitForPersistenceWrites()
         }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.25))
-        waitForPersistenceWrites()
-        expect(writes == 1 && store.load(or: { [] }) == [6],
+
+        // A burst of short saves, longer than the delay, restarts the delay each time and collapses into a single disk write.
+        for i in 1...12 {
+            store.save([i], delay: 1)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        }
+        spin(untilWrites: 1)
+        expect(writes == 1 && store.load(or: { [] }) == [12],
                "a burst of short saves collapses into one write (\(writes) writes, \(store.load(or: { [] })))")
 
         // A longer delay requested while a short save is waiting keeps the earlier short deadline.
-        store.save([10], delay: 0.08)
-        store.save([11], delay: 10.0)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.25))
-        waitForPersistenceWrites()
+        store.save([10], delay: 0.5)
+        store.save([11], delay: 60)
+        spin(untilWrites: 2)
         expect(writes == 2 && store.load(or: { [] }) == [11],
                "a longer delay keeps the earlier short deadline with the newer value (\(writes) writes)")
 
