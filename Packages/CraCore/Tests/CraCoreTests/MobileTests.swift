@@ -3447,6 +3447,16 @@ struct MobileCoachMarkTests {
         #expect(!MobileCoachMark.shows(startersShown: true, offersBrowseForMe: false))
     }
 
+    @Test func itStaysAwayWhereItsTextWouldRunOffTheTop() {
+        let text = MobileCoachMark.textFrame(fieldTop: 400, width: 440)
+        #expect(text == CGRect(x: 20, y: 266, width: 400, height: 54))
+        #expect(MobileCoachMark.fits(fieldTop: 400, safeTop: 62))
+        #expect(MobileCoachMark.fits(fieldTop: 196, safeTop: 62))
+        #expect(!MobileCoachMark.fits(fieldTop: 195, safeTop: 62))
+        // An iPad mini window 706 pt tall, with the keyboard up.
+        #expect(!MobileCoachMark.fits(fieldTop: 85, safeTop: 32))
+    }
+
     @Test func theLineDropsRunsAcrossAndStopsAboveTheChip() {
         let line = MobileCoachMark.path(from: CGPoint(x: 220, y: 273), toChipTop: CGPoint(x: 369, y: 418))
         #expect(line.firstTurn == CGPoint(x: 220, y: 320))
