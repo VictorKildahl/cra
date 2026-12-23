@@ -1,3 +1,5 @@
+import Foundation
+
 /// Where the keys go when the ⌘T / ⌘L bar closes.
 public enum CommandBarClosing: Equatable, Sendable {
     /// A pick, Escape or a shortcut closed it: the keys were still the bar's.
@@ -20,6 +22,24 @@ public enum CommandBarClosing: Equatable, Sendable {
     /// bar open with what was typed and gives it the keys again when Cra comes back.
     public static func closesBar(lostKeysTo holder: KeyHolder) -> Bool {
         holder != .none
+    }
+
+    /// What a browser window shows under its open bar: its space, and the tab open in that space (nil for none).
+    public struct Shown: Equatable, Sendable {
+        public var space: UUID
+        public var tab: UUID?
+
+        public init(space: UUID, tab: UUID?) {
+            self.space = space
+            self.tab = tab
+        }
+    }
+
+    /// Whether the open bar closes because its window went from showing `before` to `now`: another tab in the same space,
+    /// however it came there (a link from another app, the open tab closing), as after a shortcut (#1428). Another
+    /// space shows another tab too, and the bar stays open to follow it (#721).
+    public static func closesBar(shownBefore before: Shown, now: Shown) -> Bool {
+        now.space == before.space && now.tab != before.tab
     }
 
     /// How long after opening the bar takes the keys back when they go: a page made behind it (⌘Return's
