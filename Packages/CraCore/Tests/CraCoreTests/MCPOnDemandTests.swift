@@ -240,4 +240,51 @@ struct MCPOnDemandTests {
         let limitOut = MCPOnDemand.injectReplOnlyCapability(into: nearLimit)
         #expect(limitOut.handledInitialize && limitOut.line == nearLimit)
     }
+
+    @Test func onDemandInstructionsMatchSessionAcrossAllModesAndReplayConsistently() throws {
+        let initCompact: [String: Any] = ["jsonrpc": "2.0", "id": 0, "method": "initialize", "params": [
+            "protocolVersion": MCPProtocol.version,
+            "capabilities": ["experimental": ["cra.replOnly": [:] as [String: Any]]],
+            "clientInfo": ["name": "claude-code", "version": "2.1.332"],
+        ]]
+        let call = line(["jsonrpc": "2.0", "id": "c1", "method": "tools/call", "params": ["name": "tabs_list", "arguments": [:] as [String: Any]]])
+
+        let offBridge = MCPOnDemand(disabledTools: MCPOnDemand.disabledTools(settings: nil))
+        let offHello = try reply(offBridge.receive(line(initCompact)))
+        #expect((offHello["result"] as? [String: Any])?["instructions"] as? String == MCPSession.instructions(allowsRepl: false, replOnly: false))
+        _ = offBridge.receive(line(initialized))
+        guard case .needsCra(let offReplay, _) = offBridge.receive(call) else {
+            Issue.record("expected .needsCra for offBridge")
+            return
+        }
+        let lateLive = MCPSession()
+        lateLive.disabledTools = { [] }
+        var lateInitReply: Data?
+        for item in offReplay {
+            lateLive.receive(item, perform: { _, _, _ in }, completion: { if lateInitReply == nil { lateInitReply = $0 } })
+        }
+        let lateInitObj = try #require(lateInitReply.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        #expect((lateInitObj["result"] as? [String: Any])?["instructions"] as? String == MCPSession.instructions(allowsRepl: true, replOnly: false))
+
+        let stdBridge = MCPOnDemand(disabledTools: [])
+        let stdHello = try reply(stdBridge.receive(line(initialize)))
+        #expect((stdHello["result"] as? [String: Any])?["instructions"] as? String == MCPSession.instructions(allowsRepl: true, replOnly: false))
+
+        let compactBridge = MCPOnDemand(disabledTools: ["history_search"])
+        let compactHello = try reply(compactBridge.receive(line(initCompact)))
+        #expect((compactHello["result"] as? [String: Any])?["instructions"] as? String == MCPSession.instructions(allowsRepl: true, replOnly: true))
+        _ = compactBridge.receive(line(initialized))
+        guard case .needsCra(let compactReplay, _) = compactBridge.receive(call) else {
+            Issue.record("expected .needsCra for compactBridge")
+            return
+        }
+        let compactLive = MCPSession()
+        compactLive.disabledTools = { ["history_search"] }
+        var compactLiveInit: Data?
+        for item in compactReplay {
+            compactLive.receive(item, perform: { _, _, _ in }, completion: { if compactLiveInit == nil { compactLiveInit = $0 } })
+        }
+        let compactLiveObj = try #require(compactLiveInit.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        #expect((compactLiveObj["result"] as? [String: Any])?["instructions"] as? String == MCPSession.instructions(allowsRepl: true, replOnly: true))
+    }
 }
