@@ -1,0 +1,35 @@
+# A page deleted on chrome://history leaves Cra's own history too. Before, Chromium deleted it and Cra's history.json,
+# which ⌘T and history_search read, still had it. The list's delete goes through the page's own handler, as its menu's
+# Delete from history does; the groups' through theirs. A page visited today and deleted there is gone from both
+# histories, one that wasn't deleted stays, and a relaunch brings nothing back.
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=zqgone
+until-log cra://debug?historyHas=zqgone history has zqgone: 1$
+cra://open?url=${PAGE}?n=zqgroup
+until-log cra://debug?historyHas=zqgroup history has zqgroup: 1$
+cra://open?url=${PAGE}?n=zqkept
+until-log cra://debug?historyHas=zqkept history has zqkept: 1$
+until-log cra://debug?chromiumHistory=zqgone chromium history zqgone: \S*zqgone .*visits=1
+
+cra://open?url=chrome://history
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'history-page-'+document.readyState+'-'+!!document.querySelector('history-app')"} "value":"history-page-complete-true"
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"import('chrome://history/history.js').then(m=>m.BrowserProxyImpl.getInstance().handler.removeVisits([{url:'${PAGE}?n=zqgone',timestamps:[Date.now()]}])).then(()=>'deleted in the list')","awaitPromise":true}
+expect-log "value":"deleted in the list"
+# Its own word for each readout, so a line from before the delete can't answer for it.
+until-log cra://debug?historyHas=?n=zqgone history has \?n=zqgone: 0$
+until-log cra://debug?chromiumHistory=zqgone chromium history zqgone: none$
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"import('chrome://history/history.js').then(async m=>{const p=m.historyClustersBrowserProxyFactory.getInstance();const found=new Promise(r=>p.callbackRouter.onClustersQueryResult.addListener(r));p.handler.startQueryClusters('zqgroup',null,true);const v=(await found).clusters.flatMap(c=>c.visits).filter(v=>v.rawVisitData.url.includes('zqgroup'));await p.handler.removeVisits(v);return 'deleted in a group: '+v.length})","awaitPromise":true}
+expect-log deleted in a group: 1
+until-log cra://debug?historyHas=?n=zqgroup history has \?n=zqgroup: 0$
+
+cra://debug?historyHas=?n=zqkept
+expect-log history has \?n=zqkept: 1$
+relaunch
+until-log cra://debug?historyHas=n=zqkept history has n=zqkept: 1$
+cra://debug?historyHas=n=zqgone
+expect-log history has n=zqgone: 0$
+reject-log fault:

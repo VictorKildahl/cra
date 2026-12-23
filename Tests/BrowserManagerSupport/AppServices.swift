@@ -244,6 +244,7 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
     var retitled: [(url: String, title: String)] = []
     func retitleVisit(url: String, title: String) { retitled.append((url, title)) }
     func clearHistory(_ range: BrowsingDataClear.Range) {}
+    func forgetPagesDeletedInHistory(_ urls: [String], profilePath: String?) {}
     /// The tabs selected, in order (Picture in Picture's Back to Tab selects; Minimize doesn't),
     /// and the space each selection asked for (#843).
     private(set) var selections: [UUID] = []

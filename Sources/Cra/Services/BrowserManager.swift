@@ -1691,6 +1691,44 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         })
     }
 
+    // MARK: Pages deleted in History
+
+    /// chrome://history deletes pages in Chromium's history; the command bar's is Cra's. Hear which ones, in a tab or
+    /// a Little Window, once Chromium has deleted them: the list says it when its removeVisits is done, and the groups
+    /// ("By group") when they tell the page. The page keeps what it deletes until Cra asks again. An extension's
+    /// chrome.history.deleteUrl isn't heard: only the engine could tell.
+    static func watchDeletedPages(_ browser: CraBrowser, store: SidebarStore) {
+        guard browser.currentURL.hasPrefix("chrome://history") else { return }
+        let js = """
+        (async () => {
+          const s = window.__craDeletedPages ??= { urls: [], tell: null, hears: false };
+          if (!s.hears) {
+            s.hears = true;
+            const page = await import('chrome://history/history.js');
+            const deleted = urls => { s.urls.push(...urls); s.tell?.(); };
+            const list = page.BrowserProxyImpl.getInstance().handler, remove = list.removeVisits;
+            list.removeVisits = function (visits) {
+              const done = remove.apply(this, arguments);
+              done.then(() => deleted(visits.map(v => v.url)), () => {});
+              return done;
+            };
+            page.historyClustersBrowserProxyFactory?.getInstance().callbackRouter.onVisitsRemoved.addListener(visits =>
+              deleted(visits.flatMap(v => [v.rawVisitData, ...v.duplicates].map(r => r.url))));
+          }
+          if (!s.urls.length) await new Promise(tell => { s.tell = tell; });
+          return JSON.stringify(s.urls.splice(0));
+        })()
+        """
+        let params: [String: Any] = ["expression": js, "returnByValue": true, "awaitPromise": true]
+        let json = String(data: try! JSONSerialization.data(withJSONObject: params), encoding: .utf8)!
+        browser.sendDevToolsMethod("Runtime.evaluate", params: json, completion: replyOnMain { [weak browser, weak store] result, _ in
+            guard let browser, let store, let answer = stringResult(result),
+                  let urls = try? JSONDecoder().decode([String].self, from: Data(answer.utf8)) else { return }
+            store.forgetPagesDeletedInHistory(urls, profilePath: browser.profilePath)
+            watchDeletedPages(browser, store: store)
+        })
+    }
+
     // MARK: Picture in Picture
 
     /// Arc: "Enable Picture in Picture when you leave a video tab". The request
@@ -2870,6 +2908,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             ExtensionStore.shared.reconcileShared(profile: store.profileDirectoryName(item: id), using: browser)
         }
         if url.hasPrefix("chrome://settings") { watchClearBrowsingData(browser, item: id) }
+        Self.watchDeletedPages(browser, store: store)
         store.recordVisit(url: url, title: title.isEmpty ? (store.item(id)?.tab?.savedTitle ?? "") : title, profile: store.profileID(item: id))
     }
 
