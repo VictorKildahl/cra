@@ -59,3 +59,34 @@ struct HeldPageRetryTests {
         #expect(HeldPageRetry.delay(url: url, errorCode: code, navigatingURL: nil, attempt: 0) == nil)
     }
 }
+
+/// The same page, focused while it was held.
+struct HeldPageFocusTests {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/574"))
+    func aPageFocusedWhileHeldIsFocusedAgainOnce() {
+        var focus = HeldPageFocus()
+        focus.focused(loading: false, committed: false)
+        #expect(focus.waits)
+        let first = focus.committed(stillFocused: true, keysElsewhere: false)
+        let later = focus.committed(stillFocused: true, keysElsewhere: false)
+        #expect(first)
+        #expect(!later, "a later page keeps the focus itself")
+    }
+
+    @Test(arguments: [(true, false), (false, true), (true, true)])
+    func aPageThatSetOffKeepsItsFocus(loading: Bool, committed: Bool) {
+        var focus = HeldPageFocus()
+        focus.focused(loading: loading, committed: committed)
+        let again = focus.committed(stillFocused: true, keysElsewhere: false)
+        #expect(!again)
+    }
+
+    @Test(arguments: [(false, false), (true, true), (false, true)])
+    func keysTakenMeanwhileStay(stillFocused: Bool, keysElsewhere: Bool) {
+        var focus = HeldPageFocus()
+        focus.focused(loading: false, committed: false)
+        let again = focus.committed(stillFocused: stillFocused, keysElsewhere: keysElsewhere)
+        #expect(!again)
+        #expect(!focus.waits)
+    }
+}
