@@ -298,6 +298,14 @@ public struct SharedExtensions: Codable, Equatable, Sendable {
         return line
     }
 
+    /// The question before profiles with their own install of `name` use `home`'s. One profile and several are two
+    /// sentences: Russian says "in the profile" and "in the other profiles" (PR #2445).
+    public static func useTitle(home: String, name: String, profiles: [String]) -> String {
+        guard profiles.count > 1 else { return L10n.tr("Use \(home)’s “\(name)” in \(profiles.first ?? "")?") }
+        let first = profiles.dropLast().joined(separator: L10n.tr(", "))
+        return L10n.tr("Use \(home)’s “\(name)” in \(first) and \(profiles[profiles.count - 1])?")
+    }
+
     /// "A", "A and B", "A, B and C".
     public static func joined(_ names: [String]) -> String {
         guard names.count > 1 else { return names.first ?? "" }
