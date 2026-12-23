@@ -39,6 +39,7 @@
 #2320  Packages/CraCore/Tests/CraCoreTests/SpaceDeletionTests.swift::undoPutsTheSpaceBackInItsPlace  205d9094619d
 #2320  Packages/CraCore/Tests/CraCoreTests/SpaceDockTests.swift::aDraggedTabOpensASpaceInArcsWait  367bef96446c
 #2320  Tests/BrowserManagerLifecycleTests.swift::boostSizeCase  c436440ea511
+#2320  Tests/DialogTests.swift::checkArchiveClearing  86d03afd13d6
 #2320  Tests/Scenarios/archive-filter-one-reason.scenario  96b4256dc944
 #2320  Tests/Scenarios/boost-menu-actions.scenario  cd19ce5393a3
 #2320  Tests/Scenarios/boost-preview-off.scenario  cf77fb375e2a

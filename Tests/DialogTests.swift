@@ -22,6 +22,7 @@ enum DialogTests {
                "secondary buttons brighten on hover")
         if let directory = ProcessInfo.processInfo.environment["CRA_DIALOG_SNAPSHOTS"] { try snapshots(in: directory) }
         checkEaselDeletion()
+        checkArchiveClearing()
         checkKeyBadges()
         checkReturnGlyphAtEveryScale()
         checkLightSheet()
@@ -512,10 +513,22 @@ enum DialogTests {
         expect(answers == [.save, .notNow, .never, .dismissed, .dismissed], "closing the window under the sheet is no answer, once")
     }
 
+    // promise: #2320
+    /// Arc's sheet before Clear Archive: its words over the archive box's tile, Clear Archive red on Return, Cancel on Escape.
+    @MainActor
+    private static func checkArchiveClearing() {
+        let dialog = AppDialog.archiveClearing()
+        expect(dialog.title == "Are you sure you’d like to Clear Archive?" && dialog.message == "This action is permanent."
+               && dialog.icon == .archive, "Clear Archive asks in Arc's words over the archive box")
+        expect(dialog.actions.buttons.map(\.title) == ["Clear Archive", "Cancel"] && dialog.actions.buttons[0].role == .destructive
+               && dialog.actions.key(at: 0) == "↩" && dialog.actions.key(at: 1) == "ESC", "Return clears and Escape keeps the archive")
+    }
+
     @MainActor
     private static func snapshots(in directory: String) throws {
         let examples: [(String, AppDialog)] = [
             ("delete-easel", .easelDeletion()),
+            ("clear-archive", .archiveClearing()),
             ("delete-space", AppDialog(title: "Delete your “Work main” Space?", message: "This will archive all the tabs and folders inside it.",
                                        actions: [DialogAction("Delete", role: .destructive), .cancel])),
             ("rename-profile", AppDialog(title: "Rename your Profile", message: "This won’t affect the names of any of the Spaces associated with this Profile.",
