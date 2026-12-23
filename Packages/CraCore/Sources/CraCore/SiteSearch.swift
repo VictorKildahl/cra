@@ -350,11 +350,9 @@ public struct SiteSearch: Equatable, Sendable {
         return URL(string: "/", relativeTo: page)?.absoluteString
     }
 
+    /// Arc's own sites are Chromium keywords there, so the words are escaped as Chromium does it: a "+" stays a plus ("c++").
     public func searchURL(_ query: String) -> String {
-        if url.contains("{") { return ChromiumSearchEngine.expand(url, query: query) }
-        let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)?
-            .replacingOccurrences(of: "&", with: "%26") ?? query
-        return url.replacingOccurrences(of: "%s", with: q)
+        ChromiumSearchEngine.expand(url.replacingOccurrences(of: "%s", with: "{searchTerms}"), query: query)
     }
 
     /// "twit" offers X (twitter.com) though it completes to twitch.tv; the completed host

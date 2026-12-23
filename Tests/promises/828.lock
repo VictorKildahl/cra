@@ -1,7 +1,7 @@
 #828   Packages/CraCore/Tests/CraCoreTests/ChatGPTCommandBarTests.swift::newMessageOpensTheScopeWhenOn  4eb46b9a04fa
 #828   Packages/CraCore/Tests/CraCoreTests/ChatGPTCommandBarTests.swift::theAskRowIsThirdForWordsTyped  c3005db0e4b4
 #828   Packages/CraCore/Tests/CraCoreTests/ChatGPTCommandBarTests.swift::theSettingsRowTextIsArcs  1f8495cb09dc
-#828   Packages/CraCore/Tests/CraCoreTests/ChatGPTCommandBarTests.swift::typingChatGPTOffersItsScopeOnlyWhenOn  c3fa371b9ffe
+#828   Packages/CraCore/Tests/CraCoreTests/ChatGPTCommandBarTests.swift::typingChatGPTOffersItsScopeOnlyWhenOn  be1df3fed3e3
 #828   Packages/CraCore/Tests/CraCoreTests/SiteSearchTests.swift::anAddedChatSiteSearchTakesTabAndCarriesTheMessage  04b86b3b639b
 #828   Tests/Scenarios/chatgpt-command-bar-off.scenario  f0d4365f92e5
 #828   Tests/Scenarios/chatgpt-command-bar.scenario  144f05616ec7
