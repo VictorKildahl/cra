@@ -42,8 +42,8 @@ public struct SettingsEntry: Hashable, Sendable {
     public var place: SettingsPlace { SettingsPlace(tab, page: page) }
 
     /// "Design ▸ Sidebar ▸ Folders": the tab, its page and the section, each when there is one.
-    public func trail(fullName: String = "") -> String {
-        [tab.title(fullName: fullName), page?.title ?? "", L10n.lookup(section)].filter { !$0.isEmpty }.joined(separator: " ▸ ")
+    public var trail: String {
+        [tab.title, page?.title ?? "", L10n.lookup(section)].filter { !$0.isEmpty }.joined(separator: " ▸ ")
     }
 
     /// The title of the row its pane scrolls to and lights when it is picked: its own, or its section's. Nil when

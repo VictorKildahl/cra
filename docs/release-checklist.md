@@ -29,7 +29,7 @@ built release app with a test profile. Note anything that fails in the release's
   any click, and an empty click in it changes nothing. Hovering grey ones shows the colours and ×, − and the arrows. On
   macOS 26 and later as on 14 and 15. The `window-buttons-colour` scenario and FloatingSidebarTests check what the
   buttons ask their window; this is how they look.
-- **#372:** Settings opens at 684 × 650 pt on the first tab (your first name, "Cra" without one) every time, whatever tab it was closed on, and ⌘W closes it. Go through the
+- **#372:** Settings opens at 684 × 650 pt on the first tab ("User") every time, whatever tab it was closed on, and ⌘W closes it. Go through the
   ten tabs in dark and in light: the window is the system's window colour (not Arc's navy, Victor 12 Nov 2026), the chosen tab's pill
   (white 10 % with a hairline in dark, white with a shadow in light), 36 × 16 pt switches, the cards, Max's banner (Cra's mark and "Max"),
   Links' picture, Shortcuts' key caps and search ("command e"), Icon's preview beside its mark and background rows, over the ready-made row (each tile's blue ring on the one in use, none on a ready-made pick's mark and background), Profiles' list beside its cards. Switching tabs is

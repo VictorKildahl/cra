@@ -1,6 +1,6 @@
 import Foundation
 
-/// The card on Settings' first tab (named after the user, as Arc's), in the place of Arc's membership card (Arc 1.172.2's Account tab: the member's
+/// The card on Settings' first tab (User), in the place of Arc's membership card (Arc 1.172.2's Account tab: the member's
 /// name, a nickname, anniversary stamps and the date they joined). Cra has no account and no server, so all of it
 /// comes from this Mac: the name macOS has for the user, the day Cra's data folder was made, and a nickname picked
 /// from that, the same every time the card is drawn.
@@ -113,10 +113,10 @@ public enum ShareCra {
 }
 
 extension AppSettings {
-    /// The member's name as Cra shows it: the one chosen for the card (Settings ▸ the pencil under it) when there
-    /// is one, else macOS's. The card, the first Settings tab and the Settings window's title all take it, so a
-    /// name chosen to keep the macOS one out of screenshots isn't shown beside the card anyway (Discussion #1585).
-    /// A blank choice is no choice, as `memberName`'s documentation says.
+    /// The member's name as shown on the card: the one chosen for the card (Settings ▸ the pencil under it) when
+    /// there is one, else macOS's. The Settings toolbar and window title stay "User" so screenshots of Settings
+    /// don't expose a personal name outside the card (Discussion #1585). A blank choice is no choice, as
+    /// `memberName`'s documentation says.
     public func memberFullName(macName: String) -> String {
         guard let chosen = memberName, !chosen.allSatisfy(\.isWhitespace) else { return macName }
         return chosen

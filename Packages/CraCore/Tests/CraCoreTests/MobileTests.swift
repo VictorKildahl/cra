@@ -3527,7 +3527,7 @@ struct MobileSyncIntroTests {
         #expect(MobileSyncIntro.haveMacBody(iCloud: false).hasSuffix("Sign in to iCloud on this iPhone too."))
     }
 
-    /// The steps lead where the Mac's switch is: Settings' first tab, the one named after the user,
+    /// The steps lead where the Mac's switch is: Settings' first tab (User),
     /// and the switch by the name the Mac gives it. General has had no Sync since the redesign (#377).
     @Test(.bug("https://github.com/crabrowser/cra/issues/897"))
     func theWayToSyncNamesTheMacsSwitchWhereItIs() {

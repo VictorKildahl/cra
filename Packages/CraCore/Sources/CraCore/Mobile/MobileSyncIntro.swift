@@ -16,10 +16,10 @@ public enum MobileSyncIntro {
     public static let haveMacTitle = L10n.tr("Turn on Sync on your Mac")
     /// iCloud signed in on the phone or not.
     public static func haveMacBody(iCloud: Bool) -> String {
-        // Sync is on Settings' first tab, the one named after the user (General before #377; #897).
+        // Sync is on Settings' first tab (User; General before #377; #897).
         // One sentence for each case, so a translation reads whole (#2389).
-        iCloud ? L10n.tr("In Cra on your Mac, open Settings and, on its first tab (the one with your name), turn on \(SettingsTab.syncSwitch). Your Spaces come over through iCloud.")
-            : L10n.tr("In Cra on your Mac, open Settings and, on its first tab (the one with your name), turn on \(SettingsTab.syncSwitch). Your Spaces come over through iCloud. Sign in to iCloud on this iPhone too.")
+        iCloud ? L10n.tr("In Cra on your Mac, open Settings and, on its first tab (\(SettingsTab.first.title)), turn on \(SettingsTab.syncSwitch). Your Spaces come over through iCloud.")
+            : L10n.tr("In Cra on your Mac, open Settings and, on its first tab (\(SettingsTab.first.title)), turn on \(SettingsTab.syncSwitch). Your Spaces come over through iCloud. Sign in to iCloud on this iPhone too.")
     }
 
     public static let noMacTitle = L10n.tr("Get Cra on your computer first")

@@ -9,8 +9,9 @@ import Foundation
 ///
 /// Until then Settings had Arc's tabs (Arc 1.172.2, measured 11 Nov 2026: Account, General, Profiles, Max, Links,
 /// Shortcuts, Icon, Advanced) with Agents, Privacy and Extensions added. Cra has no account; its first tab (the
-/// member card, sync and Share Cra) takes Account's place and carries the user's first name. Its raw value stays
-/// `sync`, the name `settingsPane=` and scenarios use.
+/// member card, sync and Share Cra) takes Account's place under the static label "User", so Settings screenshots
+/// don't expose the user's real name in the toolbar or window title. Its raw value stays `sync`, the name
+/// `settingsPane=` and scenarios use.
 public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     case sync, general, profiles, design, tabs, ai, shortcuts, system, privacy, extensions
 
@@ -23,15 +24,11 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     /// The tab Settings opens on, as Arc's always opens on its first.
     public static var first: SettingsTab { allCases[0] }
 
-    /// The tab's name with no user name to go on: the first tab is "Cra" then.
-    public var title: String { title(fullName: "") }
-
-    /// The tab's name. The first is the user's first name, as Arc names its Account tab after the member
-    /// (Victor, 12 Nov 2026), from `AppSettings.memberFullName`: the card's chosen name, else macOS's;
-    /// "Cra" when there is none.
-    public func title(fullName: String) -> String {
+    /// The tab's name. The first is "User" rather than the user's real name, so Settings chrome doesn't leak it
+    /// into screenshots and recordings while the member card inside keeps showing the full name.
+    public var title: String {
         switch self {
-        case .sync: return fullName.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "Cra"
+        case .sync: return L10n.tr("User")
         case .general: return L10n.tr("General")
         case .profiles: return L10n.tr("Profiles")
         case .design: return L10n.tr("Design")

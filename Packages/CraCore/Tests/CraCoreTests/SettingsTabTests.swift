@@ -8,7 +8,7 @@ import Testing
 struct SettingsTabTests {
     @Test func pacctsTabsInHisOrder() {
         #expect(SettingsTab.allCases == [.sync, .general, .profiles, .design, .tabs, .ai, .shortcuts, .system, .privacy, .extensions])
-        #expect(SettingsTab.allCases.map(\.title) == ["Cra", "General", "Profiles", "Design", "Tabs & Links", "AI", "Shortcuts", "System", "Privacy", "Extensions"])
+        #expect(SettingsTab.allCases.map(\.title) == ["User", "General", "Profiles", "Design", "Tabs & Links", "AI", "Shortcuts", "System", "Privacy", "Extensions"])
         #expect(SettingsTab.first == .sync, "Cra has no account: the member card and sync take the first place")
     }
 
@@ -61,26 +61,26 @@ struct SettingsTabTests {
         }
     }
 
-    @Test func theFirstTabCarriesTheUsersFirstNameAsArcsDoes() {
-        #expect(SettingsTab.sync.title(fullName: "Victor Kildahl Petersen") == "Victor")
-        #expect(SettingsTab.sync.title(fullName: "  Ada  ") == "Ada")
-        #expect(SettingsTab.sync.title(fullName: "") == "Cra", "macOS has no name: the app's")
-        #expect(SettingsTab.sync.title == "Cra")
-        #expect(SettingsTab.design.title(fullName: "Victor") == "Design", "the other tabs keep their names")
+    @Test func theFirstTabUsesTheGenericUserLabelAndTrail() {
+        #expect(SettingsTab.sync.title == "User")
+        #expect(SettingsTab.design.title == "Design", "the other tabs keep their names")
+        #expect(SettingsEntry(tab: .sync, section: "Sync", title: "Sync with iCloud", detail: "", marked: true).trail == "User ▸ Sync")
     }
 
-    /// Discussion #1585: a name chosen for the member card is the one the first tab and the window's title use
-    /// too, so a screenshot of any Settings page doesn't show the macOS name the card was renamed to hide.
-    /// Japanese names are often one word ("山田太郎"), so the first word of macOS's is the whole name.
+    /// Discussion #1585: a name chosen for the member card stays on the card while the first tab and window title
+    /// use the generic "User" label, so screenshots of Settings don't expose a personal name outside the card.
+    /// Japanese names are often one word ("山田太郎"), so the card still shows macOS's whole name when unset.
     @Test(.bug("https://github.com/crabrowser/cra/issues/1585"))
-    func theFirstTabTakesTheNameChosenForTheCard() {
+    func theFirstTabIsUserWhileTheCardKeepsTheChosenName() {
         var settings = AppSettings()
         #expect(settings.memberFullName(macName: "山田太郎") == "山田太郎", "nothing chosen: macOS's name")
-        #expect(SettingsTab.sync.title(fullName: settings.memberFullName(macName: "山田太郎")) == "山田太郎")
+        #expect(SettingsTab.sync.title == "User")
         settings.memberName = "Taro"
-        #expect(SettingsTab.sync.title(fullName: settings.memberFullName(macName: "山田太郎")) == "Taro")
+        #expect(settings.memberFullName(macName: "山田太郎") == "Taro")
+        #expect(SettingsTab.sync.title == "User")
         settings.memberName = "Taro Yamada"
-        #expect(SettingsTab.sync.title(fullName: settings.memberFullName(macName: "山田太郎")) == "Taro", "the first word, as macOS's")
+        #expect(settings.memberFullName(macName: "山田太郎") == "Taro Yamada")
+        #expect(SettingsTab.sync.title == "User")
         settings.memberName = "  "
         #expect(settings.memberFullName(macName: "山田太郎") == "山田太郎", "a blank choice is no choice, as on the card")
         settings.memberName = ""
