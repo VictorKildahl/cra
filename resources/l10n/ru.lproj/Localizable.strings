@@ -3246,3 +3246,54 @@
 "Open All in New Tabs" = "Открыть все в новых вкладках";
 "Open pinned tabs in Today" = "Открывать закреплённые вкладки в разделе «Сегодня»";
 "Clicking a pinned tab opens its saved page in a new Today tab. The pin stays unchanged." = "При нажатии на закреплённую вкладку её сохранённая страница открывается в новой вкладке раздела «Сегодня». Закреплённая вкладка остаётся без изменений.";
+
+/* Значки расширений и папок */
+"Shield" = "Щит";
+"Lock Shield" = "Щит с замком";
+"Key" = "Ключ";
+"Lock" = "Замок";
+"Person & Key" = "Человек с ключом";
+"Hidden" = "Перечёркнутый глаз";
+"Hand" = "Ладонь";
+"Verified Shield" = "Щит с галочкой";
+"Lightning" = "Молния";
+"Star" = "Звезда";
+"Bookmark" = "Закладка";
+"Document" = "Документ";
+"Paintbrush" = "Кисть";
+"Globe" = "Глобус";
+"Puzzle Piece" = "Деталь пазла";
+
+/* Списки фильтров */
+"%@ of %@ selected" = "Выбрано %@ из %@";
+
+/* Подсказки для подключения агентов по MCP */
+"Cra didn’t find %@ on this Mac." = "Cra не нашёл %@ на этом Mac.";
+"Cra is in %@’s MCP settings." = "Cra уже добавлен в настройки MCP для %@.";
+"%@ has Cra at another location. Click to point it at this Cra." = "В настройках %@ указан другой путь к Cra. Нажмите, чтобы использовать эту копию Cra.";
+"%@’s settings file isn’t one Cra can change safely. Copy the configuration and add it by hand." = "Cra не может безопасно изменить файл настроек %@. Скопируйте конфигурацию и добавьте её вручную.";
+"Add Cra to %@’s MCP settings." = "Добавить Cra в настройки MCP для %@.";
+
+/* Значки папок */
+"Heart" = "Сердце";
+"Triangle" = "Треугольник";
+"Asterisk" = "Звёздочка";
+"Bell" = "Колокольчик";
+"Lightbulb" = "Лампочка";
+"Chat" = "Чат";
+"People" = "Люди";
+"Tools" = "Инструменты";
+"Egg" = "Яйцо";
+"Circle" = "Круг";
+"Moon" = "Луна";
+"Planet" = "Планета";
+"Leaf" = "Лист";
+"Cloud" = "Облако";
+"Paw" = "След лапы";
+"Cutlery" = "Столовые приборы";
+"Airplane" = "Самолёт";
+"Music" = "Музыка";
+"Skull" = "Череп";
+
+/* Поделиться Cra */
+"Here’s a link to download Cra, the browser I was telling you about!" = "Вот где можно скачать Cra — тот самый браузер, о котором мы говорили!";
