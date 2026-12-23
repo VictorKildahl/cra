@@ -231,6 +231,13 @@ public struct MobileSettings: Codable, Equatable {
         dismissedRecentTabs = [:]
     }
 
+    /// Site Settings' first header, "EXAMPLE.COM SETTINGS". The words take the capitals of Cra's language ("SİTE" in
+    /// Turkish), and an address the same ones everywhere: "WIKIPEDIA.ORG", never "WİKİPEDİA.ORG".
+    public static func siteHeader(host: String?) -> String {
+        let words = L10n.uppercased(L10n.tr("\(L10nSlots.at(0)) settings"))
+        return L10nSlots.fill(words, [host.map { $0.uppercased() } ?? L10n.uppercased(L10n.tr("all sites"))])
+    }
+
     /// What applies on `host`: the site's own choices over the global ones.
     public func options(for host: String?) -> MobileSiteOptions {
         guard let host, let site = siteOverrides[Self.siteKey(host)] else { return siteDefaults }
