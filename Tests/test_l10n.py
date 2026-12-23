@@ -4,6 +4,7 @@ translation that can't fill its values or a broken shipped list, never on text t
 import contextlib
 import importlib.util
 import io
+import os
 import re
 import shutil
 import tempfile
@@ -123,6 +124,23 @@ class PlainText(unittest.TestCase):
                       'if LaunchOptions.value("CraTrace") == "YES" {}', 'fatalError("init(coder:) is not used")',
                       '// a comment with "Some Words"', 'let id = "menu-row-displayOptions"', 'URL(string: "https://example.com/Some")'):
             self.assertEqual(self.plain(swift), [], swift)
+
+    # promise: #2486
+    def test_what_the_mac_app_puts_on_screen_is_found_and_its_log_is_not(self):
+        def shown(swift):
+            return [text for _, text in l10n.shown_in(swift)]
+        self.assertEqual(shown('window.title = title.isEmpty ? "Little Window" : title'), ["Little Window"])
+        self.assertEqual(shown('Text(copied ? L10n.tr("Copied") : "Copy Link")'), ["Copy Link"])
+        self.assertEqual(shown('Toggle(home ? "\\(p.name) (its settings)" : p.name, isOn: on)'), ["%@ (its settings)"])
+        self.assertEqual(shown('AppDialog(title: "Clear it?", message: "It is gone for good.")'), ["Clear it?", "It is gone for good."])
+        self.assertEqual(shown('showToast("No article to read"); view.toolTip = "Close Tab"'), ["No article to read", "Close Tab"])
+        for swift in ('CraLog.note("tab sleep discards the page")', 'Text(L10n.tr("Close Tab"))', 'Text("Cra")',
+                      'CraLog.note(f.stringValue == old ? "name unchanged" : "new name here")', 'SettingsHeader("Links")'):
+            self.assertEqual(shown(swift), [], swift)
+        files = [os.path.basename(p) for p in l10n.mac_files()]
+        self.assertIn("MCPAgentInstaller.swift", files)
+        self.assertNotIn("MCPPage.swift", files)
+        self.assertNotIn("PerformancePane.swift", files)
 
     def test_every_checked_text_goes_through_l10n_or_is_listed(self):
         self.assertEqual(l10n.plain(), [])

@@ -200,7 +200,7 @@ struct ExtensionsPane: View {
         return Menu(L10n.tr("Profiles")) {
             ForEach(profiles, id: \.folder) { p in
                 let included = shares.profiles(of: e.extensionID, allProfiles: folders).contains(p.folder)
-                Toggle(p.folder == home ? "\(p.name) (its settings)" : p.name, isOn: Binding(get: { included }, set: { on in
+                Toggle(p.folder == home ? L10n.tr("\(p.name) (its settings)") : p.name, isOn: Binding(get: { included }, set: { on in
                     if on { confirmInclude(e, profile: p) } else { confirmExclude(e, profile: p) }
                 }))
                 .disabled(included && !shares.canExclude(e.extensionID, profile: p.folder, allProfiles: folders))

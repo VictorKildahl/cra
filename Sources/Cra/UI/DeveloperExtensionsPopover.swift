@@ -26,7 +26,7 @@ final class DeveloperExtensionsPopover: NSObject {
         closing?.orderOut(nil)
         closing = nil
         let panel = LittleExtensionsPanel()
-        panel.title = "Extensions"
+        panel.title = L10n.tr("Extensions")
         panel.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let content = DeveloperExtensionsView(profile: profile, incognito: incognito, tab: tab, dark: dark,
                                               run: { [weak self] id in self?.close(); run(id) },
