@@ -25,4 +25,18 @@ struct LittleBarRowsTests {
             }
         }
     }
+
+    /// ⌘L on a page, then an archived tab's row: a split's pane kept its page and the tab came back on its own, in the
+    /// Space it was closed in (Discord, 23 Dec 2026). The row's page loads where the address is edited, as a visited
+    /// page's does.
+    @Test func editingAnAddressLoadsAnArchivedPageInPlace() {
+        #expect(LittleBarRows.action(for: .archivedPage, in: .browser, tabsScope: false, editingAddress: true) == .loadInWindow)
+    }
+
+    /// An open tab's row still switches to it, from ⌘L too, and ⌘T's archived row still restores its tab.
+    @Test func openTabsAndNewTabsArchivedRowsAreAsBefore() {
+        #expect(LittleBarRows.action(for: .openTab, in: .browser, tabsScope: false, editingAddress: true) == .browserWindow)
+        #expect(LittleBarRows.action(for: .openTab, in: .browser, tabsScope: true, editingAddress: true) == .browserWindow)
+        #expect(LittleBarRows.action(for: .archivedPage, in: .browser, tabsScope: false, editingAddress: false) == .browserWindow)
+    }
 }

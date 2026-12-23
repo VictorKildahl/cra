@@ -709,7 +709,7 @@ enum SpaceMenu {
             addEngines(to: m, tab: tab, space: space, store: store, actions: actions)
         case .newFolder where store.settings.folderCards:
             // On Open folders on cards Dia's New Group: an empty Group N at the top of the space's Today.
-            MenuItems.add(m, action: "newFolder", title: TabGroupEdits.commandName("newFolder", name: "New Folder", cards: true),
+            MenuItems.add(m, action: "newFolder", title: L10n.lookup(TabGroupEdits.commandName("newFolder", name: L10n.key("New Folder"), cards: true)),
                           enabled: store.newGroupPlace(inSpace: id) != nil) {
                 open()
                 if let group = store.newGroup(inSpace: id) { ui.renamingID = group }
@@ -828,7 +828,7 @@ enum MenuItems {
     @discardableResult
     static func add(_ menu: NSMenu, action id: String, title: String? = nil, enabled: Bool = true, on: Bool? = nil,
                     _ run: @escaping () -> Void) -> NSMenuItem {
-        let item = add(menu, title ?? KeyBindingRegistry.shared.action(id)?.name ?? id, enabled: enabled, on: on, run)
+        let item = add(menu, title ?? L10n.lookup(KeyBindingRegistry.shared.action(id)?.name ?? id), enabled: enabled, on: on, run)
         item.showShortcut(of: id)
         return item
     }

@@ -719,7 +719,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     private func runAlert(_ message: String, frame: WKFrameInfo, buttons: [String], accessory: NSView? = nil,
                           done: @escaping (NSApplication.ModalResponse) -> Void) {
         let alert = NSAlert()
-        alert.messageText = frame.securityOrigin.host.isEmpty ? "This page says" : "\(frame.securityOrigin.host) says"
+        alert.messageText = frame.securityOrigin.host.isEmpty ? L10n.tr("This page says") : L10n.tr("\(frame.securityOrigin.host) says")
         alert.informativeText = message
         for b in buttons { alert.addButton(withTitle: b) }
         alert.accessoryView = accessory

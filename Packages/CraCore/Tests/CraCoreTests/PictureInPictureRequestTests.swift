@@ -8,14 +8,6 @@ import JavaScriptCore
 /// Cra's own ask for Picture in Picture on a page whose player said no (`disablePictureInPicture`):
 /// Netflix's does, so its video never opened (WebKit pages, GitHub #585).
 @Suite struct PictureInPictureRequestTests {
-    @Test(.bug("https://github.com/crabrowser/cra/issues/585"))
-    func optedOutVideoIsTakenOnWebKitOnly() {
-        // Safari's Enter Picture in Picture takes it too, and WebKit opens it.
-        #expect(PictureInPictureRequest.takesOptedOutVideo(engine: .webKit))
-        // Chromium answers such a request with InvalidStateError, so it isn't made.
-        #expect(!PictureInPictureRequest.takesOptedOutVideo(engine: .chromium))
-    }
-
     @Test func answersAsThePageGaveThem() {
         #expect(PictureInPictureRequest.Answer("ok") == .entered)
         #expect(PictureInPictureRequest.Answer("video") == .video)
@@ -51,16 +43,21 @@ import JavaScriptCore
     /// A page with these videos (JavaScript object literals), and what `script` answers there.
     /// `asked` then holds what each video was asked: "std" (requestPictureInPicture) or "webkit"
     /// (webkitSetPresentationMode).
-    private func run(_ script: String, videos: String, inPictureInPicture: Bool = false) -> (answer: String, asked: String) {
+    private func run(_ script: String, videos: String, inPictureInPicture: Bool = false,
+                     chromium: Bool = false, after: String = "") -> (answer: String, asked: String) {
         let context = JSContext()!
         context.evaluateScript("""
-        var asked = [], answer = 'pending';
+        var asked = [], answer = 'pending', chromium = \(chromium);
         const video = o => Object.assign({
           disablePictureInPicture: false, readyState: 4, paused: false, ended: false, muted: false, volume: 1, videoWidth: 1920,
           width: 1280, height: 720, refuses: null, webkit: true,
           getBoundingClientRect() { return { width: this.width, height: this.height }; },
+          on: {},
+          addEventListener(event, f) { this.on[event] = f; },
+          removeEventListener(event, f) { if (this.on[event] === f) delete this.on[event]; },
           requestPictureInPicture() {
             asked.push('std:' + this.name);
+            if (chromium && this.disablePictureInPicture) return Promise.reject({ name: 'InvalidStateError', message: 'opted out' });
             return this.refuses ? Promise.reject({ name: this.refuses, message: 'no' }) : Promise.resolve({});
           },
           webkitSupportsPresentationMode(mode) { return this.webkit && mode === 'picture-in-picture'; },
@@ -70,6 +67,7 @@ import JavaScriptCore
         var document = { pictureInPictureElement: \(inPictureInPicture ? "videos[0]" : "null"), querySelectorAll: () => videos };
         """)
         context.evaluateScript("Promise.resolve(\(script)).then(v => { answer = v; });")
+        if !after.isEmpty { context.evaluateScript(after) }
         return (context.evaluateScript("answer").toString(), context.evaluateScript("asked.join()").toString())
     }
 
@@ -107,13 +105,33 @@ import JavaScriptCore
                     videos: "[{ name: 'preview', disablePictureInPicture: true, muted: true }]") == ("none", ""))
     }
 
-    @Test func optedOutVideoIsLeftAloneOnAChromiumPage() {
-        // Chromium would refuse it, so it isn't a video to ask.
+    /// #2320 item 31: Arc floats a playing video whose page opted out; Cra did only once the page cleared the flag.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func optedOutVideoIsTakenOnAChromiumPage() {
         for automatic in [false, true] {
-            for request in [false, true] {
-                #expect(run(PictureInPictureRequest.script(engine: .chromium, automatic: automatic, request: request), videos: netflix) == ("none", ""))
-            }
+            let look = PictureInPictureRequest.script(engine: .chromium, automatic: automatic, request: false)
+            #expect(run(look, videos: netflix, chromium: true) == ("video", ""))
+            let ask = PictureInPictureRequest.script(engine: .chromium, automatic: automatic, request: true)
+            // The look leaves the page as it is; the ask takes the flag off, and the video home puts it back.
+            let flag = "asked.push(videos[0].disablePictureInPicture);"
+            #expect(run(look, videos: netflix, chromium: true, after: flag) == ("video", "true"))
+            #expect(run(ask, videos: netflix, chromium: true, after: flag) == ("ok", "std:film,false"))
+            #expect(run(ask, videos: netflix, chromium: true, after: "videos[0].on.leavepictureinpicture();" + flag) == ("ok", "std:film,true"))
         }
+        // Only a video that plays aloud is taken as its tab is left.
+        let leave = PictureInPictureRequest.script(engine: .chromium, automatic: true, request: true)
+        #expect(run(leave, videos: "[{ name: 'film', disablePictureInPicture: true, paused: true }]", chromium: true) == ("none", ""))
+        #expect(run(leave, videos: "[{ name: 'preview', disablePictureInPicture: true, muted: true }]", chromium: true) == ("none", ""))
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func aRefusedChromiumVideoKeepsItsPagesFlag() {
+        let ask = PictureInPictureRequest.script(engine: .chromium, automatic: true, request: true)
+        let state = "asked.push(videos[0].disablePictureInPicture, Object.keys(videos[0].on).length);"
+        #expect(run(ask, videos: "[{ name: 'film', disablePictureInPicture: true, refuses: 'NotAllowedError' }]", chromium: true, after: state)
+                == ("NotAllowedError: no", "std:film,true,0"))
+        // A video its page didn't opt out is asked as before, and never gets the flag.
+        #expect(run(ask, videos: "[{ name: 'film' }]", chromium: true, after: state) == ("ok", "std:film,false,0"))
     }
 
     @Test func picksThePlayingThenTheLargestVideo() {

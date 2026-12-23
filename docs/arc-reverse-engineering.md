@@ -149,6 +149,8 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   in the site's colour (hard-coded, e.g. YouTube #FF0000, GitHub #743FC7; glow in the same colour) before the
   field, placeholder "Search…", rows reduced to the typed search tinted with that colour. Backspace on the empty
   field drops the pill and puts back what was typed; Escape returns to how the bar opened. Cra: SiteSearch.all.
+  Past searches on the site were not listed (one typed row, here and in ChatGPT's scope on 1.174); Cra can list them,
+  off by default (#2478, `SiteSearchHistory`).
 - [O capture] Site Search with "Space or Tab" enabled (19 Dec 2026, reporter's Arc capture in #2048): when
   `Space or Tab` is picked in `chrome://settings/searchEngines`, Arc draws `Search <name> [Tab] or [Space]`,
   with "or" in the hint's grey and equal gaps around "or" matching the hint-to-Tab gap. Cra: CommandBarScopeHint.
@@ -2595,6 +2597,10 @@ the arm64 slice. [O] = observed, [I] = inferred.
   under "Little Window"; the page loads in that space's profile and "Open in" / ⌘O names it. Saved as
   `{"littleWindow": {"space": "<id>"}}` (`{}` without one, as before), which older Cra reads as a plain Little
   Window. An imported `littleArc(space(id))` keeps its space.
+  Past Arc (Discussion #2480): a third match, "Host equals" (`LinkMatchStyle.host`), takes every page of one host.
+  "Contains" x.com also takes 500px.com, and "Is equal to" only the front page. It compares the hosts alone (no case,
+  port or leading `www.`; a subdomain is another host). Saved as `"match": "contains", "host": true`, which older Cra
+  reads as "Contains" instead of failing and losing every route. Scenario external-route-host-equals.
 - [O, Arc 1.173.1, reporter of #421 via AppleScript] A URL typed in ⌘T goes through the routes too: a `meet.google.com`
   or `youtube.com` route to Personal, typed from Homelab, switched the window to Personal with the tab there. A typed
   URL that matches nothing stays in the space in use (the Little Arc default does not apply). Not checked: ⌘L on an
@@ -3342,6 +3348,9 @@ Request from a Cra user (DM, 31 Oct): "the split tabs being pinned, I also need 
   magnifier match Arc's to the pixel at 2x. Left as Cra's choice: typing or arrowing keeps it open after the
   pointer leaves (not observed in Arc); picking a tab in a closed folder leaves the folder closed without
   showing the tab under it (Arc keeps a closed folder's open tab visible; Cra's 29 Oct work on that isn't on main).
+- Cra: a Split View is one row, its panes' favicons 20 pt apart and its two titles sharing the width with a hairline
+  between them ("3 Tabs" for more panes, or the split's own name), `FolderPreviewEntry` (discussion #2488). What Arc
+  does with a split was never measured.
 - [O live, Arc 1.177, 18 Dec 2026] In 2x captures over a neutral #606062 page, the two settled rim pixels
   measured grey levels 61 and 81. The search divider measured 59. Cra drew the same edges at 79 and 102
   and the divider at 70. Dark mode now draws those three details at about 62, 82 and 59 in that setup.
@@ -5192,6 +5201,12 @@ Apple Intelligence is on, so it's free and nothing leaves the Mac).
   per tab, in order, with Arc's example answered that way, put none in a wrong group. Listing Today's existing groups
   in the prompt made the model file nearly every tab into them (35 of 41 tabs went into one they had nothing to do with), so they stay out of it; a name
   the model comes up with that matches one still joins it. One-tab groups stay, as in Arc's Calendar example.
+- Cra, measured again on macOS 27.3 (20 Dec 2026, #2167, five real tab sets of 19–48 tabs, 174 in all, greedy
+  sampling): unlisted, a second tidy named its tabs afresh and only 4 of 22 joined a group the first had made.
+  Listed before the tabs ("Groups I already have: "A", "B". Give a tab one of these names when it fits."), 46 of 46
+  joined, with group quality about the same, and an unrelated "Lisbon Trip" and "Gardening" got 0 of 174 tabs
+  (#443's listing after the tabs also got 0). So from macOS 27 the prompt names up to 12 of Today's groups; on
+  macOS 26 they still stay out of it.
 
 ## Tidy titles and Tidy Tab Titles (Arc 1.171, 4 Nov 2026, Swift metadata + strings, Victor's Arc, 60 fps recordings)
 

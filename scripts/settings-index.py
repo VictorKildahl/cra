@@ -38,14 +38,19 @@ FILES = [
     ("system/about", [("Sources/Cra/UI/Settings/SystemPages.swift", "", "struct SystemAboutPage")]),
     ("system/environment", [("Sources/Cra/UI/Settings/SystemPages.swift", "", "struct SystemEnvironmentPage"), "Sources/Cra/UI/Settings/KeepActiveSitesView.swift"]),
     ("system/reports", ["Sources/Cra/Perf/PerformancePane.swift"]),
-    ("privacy", ["Sources/Cra/UI/Settings/PrivacyPane.swift", "Sources/Cra/UI/Settings/DNSProviderMenu.swift",
-                 "Sources/Cra/UI/Settings/FilterListGroupCard.swift"]),
+    ("privacy", [("Sources/Cra/UI/Settings/PrivacyPane.swift", "", "struct PrivacyPane"),
+                 ("Sources/Cra/UI/Settings/PrivacyPane.swift", "Connection security", "private struct SecureDNSRows"),
+                 ("Sources/Cra/UI/Settings/DNSProviderMenu.swift", "Connection security"),
+                 "Sources/Cra/UI/Settings/BlockListsSheet.swift", "Sources/Cra/UI/Settings/FilterListGroupCard.swift"]),
     ("extensions", ["Sources/Cra/UI/Settings/ExtensionsPane.swift", "Sources/Cra/UI/Settings/PluginsPane.swift"]),
 ]
 
+# The files that are a sheet over their page, by the SettingsSheet that a picked row opens.
+SHEETS = {"Sources/Cra/UI/Settings/BlockListsSheet.swift": "blockLists"}
+
 LIT = r'"((?:[^"\\\n]|\\.)*)"'
-# A literal may be wrapped for translation (L10n.tr("…"), Discussion #240): the index keeps the English.
-TR = r"(?:L10n\.tr\(\s*)?"
+# A literal may be wrapped for translation (L10n.tr("…") or L10n.key("…"), Discussion #240): the index keeps the English.
+TR = r"(?:L10n\.(?:tr|key)\(\s*)?"
 # Rows that carry a title (and often a detail) and mark themselves for a search (SettingsSearchTarget).
 ROW = re.compile(r"\bSettings(?:SwitchRow|ToggleRow|PlainRow|FeatureRow|SwitchLine|TileRow)\(\s*" + TR + LIT)
 HEADER = re.compile(r"\bSettingsHeader\(\s*" + TR + LIT)
@@ -121,7 +126,7 @@ def entries():
                     key = (tab, title, "")
                     if key not in seen:
                         seen.add(key)
-                        out.append((tab, "", title, "", True))
+                        out.append((tab, "", title, "", True, SHEETS.get(path)))
                     continue
                 if kind == "label" and title.lower() in PLAIN:
                     continue
@@ -136,7 +141,7 @@ def entries():
                     continue
                 seen.add(key)
                 # A kit row marks itself; a plain button or switch is found through its section's header.
-                out.append((tab, section, title, detail, kind == "row"))
+                out.append((tab, section, title, detail, kind == "row", SHEETS.get(path)))
     return out
 
 
@@ -152,12 +157,13 @@ def render(rows) -> str:
         "extension SettingsIndex {",
         "    public static let entries: [SettingsEntry] = [",
     ]
-    for place, section, title, detail, marked in rows:
+    for place, section, title, detail, marked, sheet in rows:
         tab, _, page = place.partition("/")
         where = f"tab: .{tab}, page: .{page}" if page else f"tab: .{tab}"
         keywords = f", keywords: {swift(KEYWORDS[title])}" if title in KEYWORDS else ""
+        on = f", sheet: .{sheet}" if sheet else ""
         lines.append(f"        SettingsEntry({where}, section: {swift(section)}, title: {swift(title)}, "
-                     f"detail: {swift(detail)}, marked: {'true' if marked else 'false'}{keywords}),")
+                     f"detail: {swift(detail)}, marked: {'true' if marked else 'false'}{keywords}{on}),")
     lines += ["    ]", "}", ""]
     return "\n".join(lines)
 
@@ -187,7 +193,7 @@ def check_tabs():
 def main():
     check_tabs()
     rows = entries()
-    gone = sorted(set(KEYWORDS) - {title for _, _, title, _, _ in rows})
+    gone = sorted(set(KEYWORDS) - {title for _, _, title, *_ in rows})
     if gone:
         print(f"settings-index: KEYWORDS names rows no pane has: {', '.join(gone)}; use the row's new title, "
               "or take it out")

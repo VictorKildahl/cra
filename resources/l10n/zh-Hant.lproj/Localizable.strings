@@ -773,6 +773,7 @@
 "Share “%@” with every profile?" = "要與所有設定檔共用「%@」嗎？";
 "Cra installs it from the Chrome Web Store in each of your profiles, and in profiles you make later. Each profile keeps its own settings for it.\n\nChrome’s extension manager then shows it as managed by Cra: choose its profiles or remove it here, in Settings." = "Cra 會從 Chrome 線上應用程式商店將它安裝到所有現有與日後建立的設定檔中，且各設定檔會保留各自的設定。\n\n之後 Chrome 延伸功能管理員會顯示此項目由 Cra 管理：請在此設定頁面選擇要共用的設定檔或將其移除。";
 "Use %@’s “%@” in %@?" = "要在 %3$@ 中使用 %1$@ 的「%2$@」嗎？";
+"Use %@’s “%@” in %@ and %@?" = "要在 %3$@ 和 %4$@ 中使用 %1$@ 的「%2$@」嗎？";
 "%@ has “%@” already, with its own settings and sign-in. While it’s shared, it uses %@’s instead. Websites’ cookies and logins stay each profile’s own." = "%1$@ 已安裝「%2$@」並有獨立的設定與登入狀態。共用期間會改用 %3$@ 的設定與登入狀態；網站的 Cookie 與登入資訊仍由各設定檔獨立保留。";
 "%@ have “%@” already, with their own settings and sign-in. While it’s shared, they use %@’s instead. Websites’ cookies and logins stay each profile’s own." = "%1$@ 已安裝「%2$@」並有獨立的設定與登入狀態。共用期間會改用 %3$@ 的設定與登入狀態；網站的 Cookie 與登入資訊仍由各設定檔獨立保留。";
 "%@ has “%@” already, with its own settings and sign-in. While it’s shared, it uses %@’s instead." = "%1$@ 已安裝「%2$@」並有獨立的設定與登入狀態。共用期間會改用 %3$@ 的設定與登入狀態。";
@@ -1727,7 +1728,7 @@
 "Sending to iCloud…" = "正在傳送至 iCloud…";
 "Getting changes from iCloud…" = "正在從 iCloud 取得變更…";
 "%@ %@" = "%@ %@";
-"Focus on" = "專注於";
+"Focus on %@" = "專注於 %@";
 "%@ domains" = "%@ 個網域";
 " Cra can’t use" = " Cra 無法使用";
 "“%@” has this address already." = "「%@」已使用此網址。";
@@ -2712,3 +2713,38 @@
 "trigger.viewSource" = "檢視原始碼 網頁原始碼 原始碼";
 "trigger.zoomIn" = "放大 縮放";
 "trigger.zoomOut" = "縮小 縮放";
+
+/* Settings menus and messages that stayed in English */
+"12 hours" = "12 小時";
+"24 hours" = "24 小時";
+"7 days" = "7 天";
+"30 days" = "30 天";
+"90 days" = "90 天";
+"180 days" = "180 天";
+"15 minutes" = "15 分鐘";
+"30 minutes" = "30 分鐘";
+"2 hours" = "2 小時";
+"4 hours" = "4 小時";
+"8 hours" = "8 小時";
+"6 hours (default)" = "6 小時（預設）";
+"Critically low" = "嚴重不足";
+"Running low" = "不足";
+"%@ seconds" = "%@ 秒";
+"As Is" = "維持原樣";
+"UPPERCASE" = "全部大寫";
+"lowercase" = "全部小寫";
+"Title Case" = "單字首字母大寫";
+"Copy selector for this" = "拷貝此元素的選擇器";
+"Copy selector for related" = "拷貝相關元素的選擇器";
+"This .crx is in an older format (version %@) that Chrome no longer installs. Get a current build of the extension." = "此 .crx 使用舊格式（版本 %@），Chrome 已不再支援安裝。請取得該擴充功能的最新版本。";
+"That file isn't a Chrome extension package (.crx)." = "該檔案不是 Chrome 擴充功能套件 (.crx)。";
+"iCloud couldn't be reached. The next round tries again." = "無法連線至 iCloud。下次同步時會重試。";
+"Put %%s where the search words go, as in https://example.com/search?q=%%s" = "在搜尋字詞的位置填入 %%s，例如 https://example.com/search?q=%%s";
+"Type a web address that starts with https:// or http://" = "請輸入以 https:// 或 http:// 開頭的網址";
+"With two or more spaces" = "有兩個或更多空間時";
+"Pinned tabs" = "已釘選的分頁";
+"Today tabs" = "今天的分頁";
+"Favorites, Pinned and Today" = "最愛、已釘選和今天";
+"Edge to edge" = "無邊距";
+"Added" = "已加入";
+"Can’t edit" = "無法編輯";

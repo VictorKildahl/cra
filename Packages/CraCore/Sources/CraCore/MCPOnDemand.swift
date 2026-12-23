@@ -30,13 +30,45 @@ public final class MCPOnDemand {
         let request = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any]
         let method = request?["method"] as? String
         if method == "tools/call" { return .needsCra(replay: replay, replayAnswers: replayAnswers) }
-        if let method, method == "initialize" || request?["id"] == nil {
-            replay.append(line)
-            if let id = request?["id"], let key = Self.key(id) { replayAnswers.append(key) }
-        }
         var answer: Data?
         session.receive(line, perform: { _, _, _ in }, completion: { answer = $0 })
+        if let method, method == "initialize" || request?["id"] == nil {
+            let replayedLine = method == "initialize"
+                ? Self.replayedInitialize(line, request: request, answer: answer)
+                : line
+            replay.append(replayedLine)
+            if let id = request?["id"], let key = Self.key(id) { replayAnswers.append(key) }
+        }
         return .answered(answer)
+    }
+
+    /// Drops an un-advertised `cra.replOnly` from the replayed `initialize` so enabling `allowsRepl` before the first
+    /// call can't turn on compact mode in Cra without the client ever receiving handshake confirmation.
+    private nonisolated static func replayedInitialize(_ line: Data, request: [String: Any]?, answer: Data?) -> Data {
+        if let answer,
+           let reply = (try? JSONSerialization.jsonObject(with: answer)) as? [String: Any],
+           let result = reply["result"] as? [String: Any],
+           let caps = result["capabilities"] as? [String: Any],
+           let exp = caps["experimental"] as? [String: Any],
+           exp["cra.replOnly"] != nil {
+            return line
+        }
+        guard var req = request,
+              var params = req["params"] as? [String: Any],
+              var caps = params["capabilities"] as? [String: Any],
+              var exp = caps["experimental"] as? [String: Any],
+              exp["cra.replOnly"] != nil else {
+            return line
+        }
+        exp.removeValue(forKey: "cra.replOnly")
+        if exp.isEmpty {
+            caps.removeValue(forKey: "experimental")
+        } else {
+            caps["experimental"] = exp
+        }
+        params["capabilities"] = caps
+        req["params"] = params
+        return (try? JSONSerialization.data(withJSONObject: req, options: [.sortedKeys])) ?? line
     }
 
     /// The id a line from Cra answers, in the form replayAnswers holds; nil for a line that answers no request.

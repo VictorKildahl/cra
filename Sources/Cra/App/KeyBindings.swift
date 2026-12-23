@@ -469,6 +469,10 @@ extension KeyBindingRegistry {
             KeyAction(id: "settings", name: L10n.key("Settings…"), section: .app, shortcuts: [Shortcut(",", cmd)], triggers: ["preferences", "settings"]),
             KeyAction(id: "quickActions", name: L10n.key("Quick Actions…"), section: .none, shortcuts: [],
                       triggers: ["manage quick actions", "aliases", "url aliases"], symbol: "bolt.fill"),
+            // Not in Arc (Duro on Discord, 23 Dec 2026): one's own ad block filters, ready to type in (AdBlockFilters).
+            KeyAction(id: "editAdBlockFilters", name: L10n.key("Edit Ad Block Filters…"), section: .none, shortcuts: [],
+                      triggers: ["adblock", "ad block", "adblocker", "block ads", "block list", "blocklist", "filter list", "my filters",
+                                 "custom filters"], symbol: "hand.raised"),
             // Arc's app menu: Share Arc, its "Share Arc with a friend" sheet (AppMenu, ShareCra).
             KeyAction(id: "shareCra", name: ShareCra.menuTitle, section: .app, shortcuts: [],
                       triggers: ["share cra", "invite", "invite a friend", "gift", "tell a friend", "refer a friend", "share with a friend"],

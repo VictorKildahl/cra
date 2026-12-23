@@ -14,6 +14,8 @@ public enum TidyTabs {
     public static let minimumRun: TimeInterval = 0.9
     static let maximumTitleLength = 80
     static let maximumNameLength = 32
+    /// Today's groups a prompt names when it lists them (`listsExistingGroups`); the rest still join by name.
+    static let maximumListedGroups = 12
     /// Conservative byte estimate on macOS 26.0–26.3; schema/output/framing reserve is separate.
     public static let fallbackPromptBytes = 2304
     public static let maximumPromptBytes = 8192
@@ -123,11 +125,13 @@ public enum TidyTabs {
     /// One fitted attempt owns both the text and its immutable prompt-ID → sidebar-ID mapping.
     public struct Request: Equatable, Sendable {
         public let tabs: [Tab]
-        /// Today's groups when the run started. They stay out of the prompt (listed, the on-device
-        /// model filed almost every tab into them); a name the model gives that matches one joins it.
+        /// Today's groups when the run started. A name the model gives that matches one joins it.
         public let existingGroups: [ExistingGroup]
+        /// Whether the prompt names them, before the tabs (#2167). macOS 26's model filed almost every tab
+        /// into listed groups (#443, 35 of 41); macOS 27's reuses them for tabs that fit and leaves the rest.
+        public let listsExistingGroups: Bool
         public var tabIDs: [UUID] { tabs.map(\.id) }
-        public var prompt: String { TidyTabs.prompt(tabs: tabs) }
+        public var prompt: String { TidyTabs.prompt(tabs: tabs, listing: listsExistingGroups ? existingGroups : []) }
         public var promptBytes: Int { TidyTabs.instructions.utf8.count + prompt.utf8.count }
         /// Room for one assignment per tab; a reserve and cap, not a promised tokenization.
         public var responseTokens: Int { max(TidyTabs.minimumResponseTokens, tabs.count * 32) }
@@ -149,28 +153,49 @@ public enum TidyTabs {
         /// Always retain a prefix of unseen-first priority; sorting before shrinking can starve it.
         public func reduced() -> Request? {
             guard tabs.count > 1 else { return nil }
-            return Request(tabs: Array(tabs.prefix(tabs.count / 2)), existingGroups: existingGroups)
+            return Request(tabs: Array(tabs.prefix(tabs.count / 2)), existingGroups: existingGroups,
+                           listsExistingGroups: listsExistingGroups)
         }
     }
 
-    /// The tabs that fit the prompt's budget, in the order given (unseen first: `requestOrder`).
+    /// The tabs that fit the prompt's budget, in the order given (unseen first: `requestOrder`). Listed
+    /// groups (`listingExistingGroups`) count in the budget.
     public static func request(tabs: [Tab], existingGroups: [ExistingGroup],
-                               maximumBytes: Int = fallbackPromptBytes) -> Request? {
-        var fitted = Request(tabs: [], existingGroups: existingGroups)
+                               maximumBytes: Int = fallbackPromptBytes, listingExistingGroups: Bool = false) -> Request? {
+        var fitted = Request(tabs: [], existingGroups: existingGroups, listsExistingGroups: listingExistingGroups)
         for tab in tabs.prefix(maximumTabs) {
             let host = bounded(tab.host, bytes: 160)
             let title = bounded(tab.title, bytes: 160)
             let safe = Tab(id: tab.id, title: clip(title.isEmpty ? host : title, maximumTitleLength), host: host)
-            let next = Request(tabs: fitted.tabs + [safe], existingGroups: existingGroups)
+            let next = Request(tabs: fitted.tabs + [safe], existingGroups: existingGroups,
+                               listsExistingGroups: listingExistingGroups)
             guard next.promptBytes <= maximumBytes else { break }
             fitted = next
         }
         return fitted.tabs.isEmpty ? nil : fitted
     }
 
-    private static func prompt(tabs: [Tab]) -> String {
-        (["Here are my tabs, in the format 'id: title':"] + tabs.enumerated().map { "\($0.offset): \($0.element.title)" })
+    private static func prompt(tabs: [Tab], listing groups: [ExistingGroup]) -> String {
+        let tabLines = (["Here are my tabs, in the format 'id: title':"] + tabs.enumerated().map { "\($0.offset): \($0.element.title)" })
             .joined(separator: "\n")
+        let names = listedNames(groups)
+        guard !names.isEmpty else { return tabLines }
+        // Quoted, so a comma or quote in a name can't split it (measured this way, #2167).
+        let quoted = names.map { String(reflecting: $0) }.joined(separator: ", ")
+        return "Groups I already have: \(quoted). Give a tab one of these names when it fits.\n\n" + tabLines
+    }
+
+    /// The groups a prompt names: once each (any case), in Today's order, up to `maximumListedGroups`. A name
+    /// the model's answer couldn't repeat in full (over `maximumNameLength`, or 96 bytes) isn't listed.
+    private static func listedNames(_ groups: [ExistingGroup]) -> [String] {
+        var names: [String] = [], seen = Set<String>()
+        for group in groups where names.count < maximumListedGroups {
+            let name = group.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, name.count <= maximumNameLength, name.utf8.count <= 96,
+                  !name.contains(where: \.isNewline), seen.insert(key(name)).inserted else { continue }
+            names.append(name)
+        }
+        return names
     }
 
     /// The model's answer, one group name per tab id, as one-tab proposals: `plan` merges the ones

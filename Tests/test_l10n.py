@@ -4,6 +4,7 @@ translation that can't fill its values or a broken shipped list, never on text t
 import contextlib
 import importlib.util
 import io
+import os
 import re
 import shutil
 import tempfile
@@ -97,7 +98,8 @@ class NotText(unittest.TestCase):
 
 
 class PlainText(unittest.TestCase):
-    """iPhone text that skips L10n fails the check, so a new screen can't ship words no translator sees."""
+    """Text that skips L10n on the iPhone, or in the Mac files checked so far (#2486), fails the check, so a new
+    screen can't ship words no translator sees."""
 
     def plain(self, swift):
         return [text for _, text in l10n.plain_in(swift)]
@@ -123,7 +125,24 @@ class PlainText(unittest.TestCase):
                       '// a comment with "Some Words"', 'let id = "menu-row-displayOptions"', 'URL(string: "https://example.com/Some")'):
             self.assertEqual(self.plain(swift), [], swift)
 
-    def test_every_iphone_text_goes_through_l10n_or_is_listed(self):
+    # promise: #2486
+    def test_what_the_mac_app_puts_on_screen_is_found_and_its_log_is_not(self):
+        def shown(swift):
+            return [text for _, text in l10n.shown_in(swift)]
+        self.assertEqual(shown('window.title = title.isEmpty ? "Little Window" : title'), ["Little Window"])
+        self.assertEqual(shown('Text(copied ? L10n.tr("Copied") : "Copy Link")'), ["Copy Link"])
+        self.assertEqual(shown('Toggle(home ? "\\(p.name) (its settings)" : p.name, isOn: on)'), ["%@ (its settings)"])
+        self.assertEqual(shown('AppDialog(title: "Clear it?", message: "It is gone for good.")'), ["Clear it?", "It is gone for good."])
+        self.assertEqual(shown('showToast("No article to read"); view.toolTip = "Close Tab"'), ["No article to read", "Close Tab"])
+        for swift in ('CraLog.note("tab sleep discards the page")', 'Text(L10n.tr("Close Tab"))', 'Text("Cra")',
+                      'CraLog.note(f.stringValue == old ? "name unchanged" : "new name here")', 'SettingsHeader("Links")'):
+            self.assertEqual(shown(swift), [], swift)
+        files = [os.path.basename(p) for p in l10n.mac_files()]
+        self.assertIn("MCPAgentInstaller.swift", files)
+        self.assertNotIn("MCPPage.swift", files)
+        self.assertNotIn("PerformancePane.swift", files)
+
+    def test_every_checked_text_goes_through_l10n_or_is_listed(self):
         self.assertEqual(l10n.plain(), [])
 
     def test_a_listed_text_that_is_gone_fails(self):
@@ -281,6 +300,33 @@ class LeftInEnglish(unittest.TestCase):
         # What is shared goes into the question in Cra's language.
         for path in ("Sidebar/List/SidebarMenus.swift", "Windows/AppDialog.swift", "../Services/EaselShare.swift"):
             self.assertNotRegex((app / path).read_text(encoding="utf-8"), r'kind: (String = )?"')
+
+    # promise: #2486
+    def test_text_the_turkish_catalog_could_not_reach_is_translated(self):
+        """Found looking through Cra in Turkish: English that stayed on screen with every text translated (#2486)."""
+        # A Settings row translates the text it is given, but one with a value in it is no key by then.
+        opening = re.compile(r'(?:SettingsFootnote\(|\bdetail:)\s*(?=")')
+        for path in sorted((ROOT / "Sources/Cra/UI/Settings").glob("*.swift")):
+            code = l10n.strip_comments(path.read_text(encoding="utf-8"))
+            for m in opening.finditer(code):
+                literal = code[m.end():l10n.scan_literal(code, m.end())]
+                self.assertEqual(l10n.interpolations(literal), [], f"{path.name}: {literal} needs L10n.tr")
+        settings = (ROOT / "Sources/Cra/UI/Settings/ProfilesPane.swift").read_text(encoding="utf-8")
+        self.assertIn('(L10n.tr("Passwords"), "key.fill"', settings)
+        # A command's name is its English key: New Group and Manage Spaces… in a space's menu.
+        menus = (ROOT / "Sources/Cra/UI/Sidebar/List/SpaceColumnView.swift").read_text(encoding="utf-8")
+        self.assertNotRegex(menus, r"title \?\? KeyBindingRegistry")
+        self.assertNotIn("title: TabGroupEdits.commandName(", menus)
+        tabs = (ROOT / "Packages/CraCore/Sources/CraCore/TabsMenu.swift").read_text(encoding="utf-8")
+        self.assertNotIn("title = TabGroupEdits.commandName(", tabs)
+        # What Cra says after adding itself to an agent, and the Reader's toast.
+        installer = (ROOT / "Sources/Cra/Services/MCPAgentInstaller.swift").read_text(encoding="utf-8")
+        self.assertNotRegex(installer, r'say\("|message \+ " [A-Z]|: " Cra asks')
+        agents = (ROOT / "Packages/CraCore/Sources/CraCore/MCPAgentSetup.swift").read_text(encoding="utf-8")
+        self.assertNotIn('afterAdding: "', agents)
+        reader = (ROOT / "Sources/Cra/UI/Windows/MainWindowController+Reader.swift").read_text(encoding="utf-8")
+        self.assertNotIn('showToast("', reader)
+
 
 
 if __name__ == "__main__":

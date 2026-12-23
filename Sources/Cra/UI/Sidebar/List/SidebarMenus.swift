@@ -693,6 +693,16 @@ enum SidebarMenus {
         }
     }
 
+    /// Arc asks first, in these words (#2320): nothing brings a cleared archive back.
+    static func confirmClearArchive(_ store: SidebarStore, in window: NSWindow? = nil) {
+        let alert = AppDialog.archiveClearing()
+        if let window = window ?? AppDialog.parentWindow {
+            alert.present(over: window) { if $0 == .alertFirstButtonReturn { store.clearArchive() } }
+        } else if alert.runModal() == .alertFirstButtonReturn {
+            store.clearArchive()
+        }
+    }
+
     // MARK: Splits
 
     static func addLiveFolderPlugins(to menu: NSMenu, space: UUID, store: SidebarStore, window: NSWindow?) {

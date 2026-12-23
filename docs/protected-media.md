@@ -371,8 +371,10 @@ Tested by `WebKitContentRulesTests` and `webkit-ad-blocking.scenario`.
   Enter Picture in Picture does), so on a WebKit page Cra now takes it like any other video:
   from View ▸ Picture in Picture, from the sidebar player's button, and as its tab is left
   (`PictureInPictureRequest` in CraCore). The Site Control Center's switch still turns leaving
-  the tab off for a site. A Chromium page's opted-out video is left alone, because Chromium
-  refuses the request. An ask that opens nothing says why in `cra.log` ("has no video for
+  the tab off for a site. A Chromium page's opted-out video is taken too, as in Arc (#2320):
+  Chromium refuses the request while the attribute is there, so Cra takes it off for its own ask
+  and puts it back when the video is home (a player in an iframe is still left alone: the engine's
+  request in the frames skips an opted-out video). An ask that opens nothing says why in `cra.log` ("has no video for
   Picture in Picture", "refuses Picture in Picture: …"). A player inside an iframe of a WebKit page isn't reached: WebKit has
   no way to run the ask in every frame.
 - **Chromium's fullscreen handling**: WebKit takes a fullscreen video to its own fullscreen

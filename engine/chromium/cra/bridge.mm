@@ -84,6 +84,7 @@
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
 #include "chrome/browser/media/webrtc/media_stream_capture_indicator.h"
 #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
+#include "chrome/browser/hang_monitor/hang_crash_dump.h"
 #include "chrome/browser/printing/print_view_manager_common.h"
 #include "chrome/browser/devtools/chrome_devtools_manager_delegate.h"
 #include "chrome/browser/devtools/devtools_toggle_action.h"
@@ -3908,6 +3909,17 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
   cra::DisconnectPageHost(_contents.get(), completion);
 }
 
+// What HungRendererDialogView::ForceCrashHungRenderer does before it ends the process.
+- (void)dumpHungPage:(void (^)(BOOL found))completion {
+  content::RenderProcessHost* host = _contents ? _contents->GetPrimaryMainFrame()->GetProcess() : nullptr;
+  if (!host || !host->GetProcess().IsValid()) {
+    completion(NO);
+    return;
+  }
+  CrashDumpHungChildProcess(host->GetProcess().Handle());
+  completion(YES);
+}
+
 // A prerendered page shown in the tab came with its own DevTools host, and Chrome took the page away from the host
 // Cra's session was on (crash-page-enable-no-host): a new session on the page's host, and Cra's scripts on it again.
 - (void)pagePrimaryPageChanged {
@@ -5793,17 +5805,25 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
          headers:(NSDictionary<NSString*, NSString*>*)headers
      profilePath:(NSString*)profilePath
       completion:(void (^)(NSInteger, NSString*, NSString*, NSString*))completion {
-  [self fetchURL:url headers:headers profilePath:profilePath restricted:NO completion:completion];
+  [self fetchURL:url headers:headers json:nil profilePath:profilePath restricted:NO completion:completion];
 }
 + (void)fetchPluginURL:(NSString*)url
                headers:(NSDictionary<NSString*, NSString*>*)headers
            profilePath:(NSString*)profilePath
             completion:(void (^)(NSInteger, NSString*, NSString*, NSString*))completion {
-  [self fetchURL:url headers:headers profilePath:profilePath restricted:YES completion:completion];
+  [self fetchURL:url headers:headers json:nil profilePath:profilePath restricted:YES completion:completion];
+}
++ (void)postPluginURL:(NSString*)url
+                 json:(NSString*)json
+              headers:(NSDictionary<NSString*, NSString*>*)headers
+          profilePath:(NSString*)profilePath
+           completion:(void (^)(NSInteger, NSString*, NSString*, NSString*))completion {
+  [self fetchURL:url headers:headers json:json profilePath:profilePath restricted:YES completion:completion];
 }
 // The profile loads first if it hasn't, as a page's does.
 + (void)fetchURL:(NSString*)url
          headers:(NSDictionary<NSString*, NSString*>*)headers
+            json:(NSString*)json
      profilePath:(NSString*)profilePath
       restricted:(BOOL)restricted
       completion:(void (^)(NSInteger, NSString*, NSString*, NSString*))completion {
@@ -5814,10 +5834,11 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
   }
   void (^done)(NSInteger, NSString*, NSString*, NSString*) = [completion copy];
   NSDictionary* sent = [headers copy];
+  NSString* body = [json copy];
   base::FilePath dir = ProfileDir(profilePath);
   ProfileManager* profiles = g_browser_process->profile_manager();
   if (Profile* profile = profiles->GetProfileByPath(dir)) {
-    cra::Fetch(profile, target, sent, restricted, done);
+    cra::Fetch(profile, target, sent, body, restricted, done);
     return;
   }
   LoadingProfiles().insert(dir);
@@ -5827,7 +5848,7 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                                    done(0, url, @"", @"");
                                    return;
                                  }
-                                 cra::Fetch(loaded, target, sent, restricted, done);
+                                 cra::Fetch(loaded, target, sent, body, restricted, done);
                                }));
 }
 + (void)searchHistory:(NSString*)text

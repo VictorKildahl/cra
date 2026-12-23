@@ -12,7 +12,7 @@ struct ChatGPTCommandBarTests {
         #expect(on == ChatGPTCommandBar.site)
         #expect(on?.hint == "Ask ChatGPT" && on?.placeholder == "Send a Message…" && on?.rowCaption == nil)
         #expect(on?.color == "#75A99C")
-        #expect(on?.searchURL("what is 2 + 2?") == "https://chatgpt.com/?q=what%20is%202%20+%202?")
+        #expect(on?.searchURL("what is 2 + 2?") == "https://chatgpt.com/?q=what%20is%202%20%2B%202%3F")
         #expect(SiteSearch.match("chatg", completion: nil, sites: ChatGPTCommandBar.sites(enabled: false)) == nil)
         // Arc's other sites keep their own hint, placeholder and caption.
         let youtube = SiteSearch.match("youtu", completion: nil, sites: ChatGPTCommandBar.sites(enabled: true))

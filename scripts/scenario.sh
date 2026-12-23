@@ -729,26 +729,17 @@ alive() { kill -0 "$PID" 2>/dev/null; }
 
 # The recorder and hitch log both start over with Cra. Compare each pair while its process is alive.
 check_recorded_stalls() {
-  local report="$1" hitch comparison seen mismatch
+  local report="$1" agreement seen hitch mismatch
   send "cra://debug?perfReport=$report"
   for _ in $(seq 1 100); do [ -s "$report" ] && break; sleep 0.05; done
   if [ ! -s "$report" ]; then problem "no ${report##*/} from the performance recorder"; return 1; fi
-  if ! hitch=$(awk '$2 == "stall" && $3 >= 250 { n++ } END { print n + 0 }' "$HITCH"); then
-    problem "could not read the hitch log for pid $PID"; return 1
+  if ! agreement=$(python3 -I "$ROOT/scripts/stall-agreement.py" "$report" "$HITCH"); then
+    problem "could not compare ${report##*/} with the hitch log for pid $PID"; return 1
   fi
-  if ! comparison=$(python3 -I - "$report" "$hitch" <<'PY'
-import json, sys
-with open(sys.argv[1]) as report:
-    main = json.load(report)["mainThread"]
-seen = main["freezes"] + main["outsideFreezes"]
-hitch = int(sys.argv[2])
-print(seen, int(abs(seen - hitch) > max(2, hitch // 5)))
-PY
-  ); then problem "could not read recorder stalls from ${report##*/}"; return 1; fi
-  read -r seen mismatch <<< "$comparison"
+  read -r seen hitch mismatch <<< "$agreement"
   echo "  stalls ≥250 ms (pid $PID): recorder $seen, HitchMonitor $hitch"
   if [ "$mismatch" = 1 ]; then
-    budget_problem "the recorder counted $seen stalls of 250 ms or more, HitchMonitor $hitch (pid $PID)"
+    budget_problem "the recorder and HitchMonitor disagree about when Cra stalled for 250 ms or more (pid $PID): perf-$PID.json, hitch.log"
   fi
 }
 

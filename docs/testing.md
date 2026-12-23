@@ -79,7 +79,7 @@ no page content), so it checks geometry, ink and fills.
   (`SidebarIntegrity`), main-thread stalls inside the scenario's budget, Cra's memory inside
   its budget, helper processes back to baseline five seconds after tabs close, the performance
   recorder under 0.1 % of a core (`selfCost.cpuPct` in its perf.json, `budget perfcpu=`) with its
-  count of 250 ms stalls within a few of HitchMonitor's, and a quit within 20 seconds that ends
+  stalls of 250 ms at the times HitchMonitor saw them (`scripts/stall-agreement.py`), and a quit within 20 seconds that ends
   without a signal (#227: ReportCrash can take longer to write its report than the run waits).
   The budgets are for a release build (`scripts/build.sh`), which is what the nightly runs: a
   debug build's recorder costs about six times as much (0.16–0.22 % against 0.03–0.04 %, 6 Nov

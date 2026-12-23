@@ -165,6 +165,8 @@ enum StoreTests {
             { sharedFavoritesKeepACopysIcon() },
             { selectSharedFavoriteInSpace() },
             { removedFavoriteComesBackOnUndo() },
+            { deletedEmptySpaceComesBackOnUndo() },
+            { undoneSpaceForgetsARemovedContainer() },
             { profileTabsSpaceBySpace() },
             { newDocumentApps() },
             { themePreview() },
@@ -4582,6 +4584,91 @@ enum StoreTests {
         }
         store.setFavoritesShared(false)
         store.deleteSpace(sid)
+    }
+
+    // promise: #2320
+    /// ⌘Z after Delete Space on an empty space (#2320, item 19): the same space is back in its place and shown, unless
+    /// something closed or removed since comes back first.
+    @MainActor
+    private static func deletedEmptySpaceComesBackOnUndo() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        let home = store.focusedSpaceID, w = store.window(nil).id
+        for s in store.orderedSpaces where s.id != home { store.deleteSpace(s.id) }
+        let client = store.createProfile(name: "Undo Client")
+        let studio = store.createSpace(title: "Studio", emoji: "⭐️", focus: false).id
+        let last = store.createSpace(title: "Last", emoji: "🌊", focus: false).id
+        store.setProfile(client.id, forSpace: studio)
+        let before = store.space(studio), order = store.spaceOrder
+        expect(!store.undoDeleteSpace(in: w), "nothing to undo yet")
+
+        store.focusSpace(studio)
+        expect(store.deleteEmptySpace(studio) && store.space(studio) == nil && store.focusedSpaceID == home, "the space goes")
+        expect(store.undoDeleteSpace(in: w) && store.space(studio) == before && store.spaceOrder == order
+               && store.focusedSpaceID == studio && store.integrityProblems().isEmpty,
+               "⌘Z: the same space, in its place, in front, the sidebar sound")
+        let tab = store.createTab(url: "https://example.com/undo-space", in: studio, select: false)
+        expect(store.spaceID(ofItem: tab.id) == studio, "it takes tabs again")
+        store.archiveTab(tab.id, reason: .manual)
+        expect(!store.undoDeleteSpace(in: w), "once")
+
+        // A stack, newest first; a tab closed or a favorite removed since comes back before the space.
+        clock.advance(by: 1)
+        expect(store.deleteEmptySpace(studio), "gone again")
+        clock.advance(by: 1)
+        expect(store.deleteEmptySpace(last) && store.spaceOrder == [home], "and the one after it")
+        clock.advance(by: 1)
+        let closed = store.createTab(url: "https://example.com/undo-space-closed", in: home, select: false)
+        store.archiveTab(closed.id, reason: .manual)
+        expect(!store.undoDeleteSpace(in: w), "a tab closed since comes first")
+        expect(store.reopenLastClosed(in: w) == .archived(closed.id), "⌘Z's reopen takes it")
+        clock.advance(by: 1)
+        store.addToFavorites(closed.id, in: home)
+        store.removeFavorite(closed.id)
+        expect(!store.undoDeleteSpace(in: w) && store.undoRemoveFavorite(in: w), "so does a favorite removed since")
+        expect(store.undoDeleteSpace(in: w) && store.spaceOrder.count == 2 && store.space(last) != nil, "then the last space")
+        expect(store.undoDeleteSpace(in: w) && store.spaceOrder == order, "then the one before, each in its place")
+
+        // Favorites shared when it went and not when it's back: it has a list of its own.
+        store.setFavoritesShared(true)
+        expect(store.deleteEmptySpace(last), "an empty space with shared favorites goes")
+        store.setFavoritesShared(false)
+        expect(store.undoDeleteSpace(in: w) && store.item(store.space(last)!.favoritesContainerID) != nil
+               && store.space(last)!.favoritesContainerID != store.space(home)!.favoritesContainerID
+               && store.integrityProblems().isEmpty, "its own favorites, the sidebar sound")
+
+        // Its profile deleted since: it's back on Default.
+        expect(store.deleteEmptySpace(studio), "gone")
+        store.deleteProfile(client.id)
+        expect(store.undoDeleteSpace(in: w) && store.space(studio)?.profileID == nil && store.integrityProblems().isEmpty,
+               "back on Default when its profile is gone")
+
+        store.deleteSpace(studio)
+        expect(!store.undoDeleteSpace(in: w), "only Delete Space on an empty space is undone")
+        store.deleteSpace(last)
+        expect(!store.deleteEmptySpace(home), "the only space stays")
+    }
+
+    // promise: #2320
+    /// ⌘Z brings an empty space back after the container its new tabs opened in was removed: it has none now.
+    @MainActor
+    private static func undoneSpaceForgetsARemovedContainer() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let w = store.window(nil).id
+        let kept = store.addContainer(name: "Kept", color: .orange), gone = store.addContainer(name: "Gone", color: .orange)
+        let a = store.createSpace(title: "A", emoji: "⭐️", focus: false).id
+        let b = store.createSpace(title: "B", emoji: "🌊", focus: false).id
+        store.setDefaultContainer(kept.id, forSpace: a)
+        store.setDefaultContainer(gone.id, forSpace: b)
+        expect(store.space(b)?.defaultContainerID == gone.id, "the space opens its tabs in the container")
+        expect(store.deleteEmptySpace(a) && store.deleteEmptySpace(b), "both empty spaces go")
+        store.removeContainer(gone.id)
+        expect(store.undoDeleteSpace(in: w) && store.space(b) != nil && store.space(b)?.defaultContainerID == nil,
+               "back without the container removed since")
+        expect(store.undoDeleteSpace(in: w) && store.space(a)?.defaultContainerID == kept.id, "and one still there is kept")
+        store.deleteSpace(a)
+        store.deleteSpace(b)
+        store.removeContainer(kept.id)
     }
 
     // promise: #1830
@@ -12421,21 +12508,30 @@ enum StoreTests {
         }
         defer { Perf.attach(nil) }
 
-        // A burst of short saves restarts the short delay and collapses into a single disk write.
-        for i in 1...6 {
-            store.save([i], delay: 0.14)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.035))
+        // Waits for the writes instead of a fixed time: GitHub's Macs can stand still for a few tenths of a second.
+        func spin(untilWrites count: Int) {
+            let end = Date().addingTimeInterval(8)
+            while writes < count, Date() < end {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+                waitForPersistenceWrites()
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            waitForPersistenceWrites()
         }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.25))
-        waitForPersistenceWrites()
-        expect(writes == 1 && store.load(or: { [] }) == [6],
+
+        // A burst of short saves, longer than the delay, restarts the delay each time and collapses into a single disk write.
+        for i in 1...12 {
+            store.save([i], delay: 1)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        }
+        spin(untilWrites: 1)
+        expect(writes == 1 && store.load(or: { [] }) == [12],
                "a burst of short saves collapses into one write (\(writes) writes, \(store.load(or: { [] })))")
 
         // A longer delay requested while a short save is waiting keeps the earlier short deadline.
-        store.save([10], delay: 0.08)
-        store.save([11], delay: 10.0)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.25))
-        waitForPersistenceWrites()
+        store.save([10], delay: 0.5)
+        store.save([11], delay: 60)
+        spin(untilWrites: 2)
         expect(writes == 2 && store.load(or: { [] }) == [11],
                "a longer delay keeps the earlier short deadline with the newer value (\(writes) writes)")
 

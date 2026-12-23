@@ -15,6 +15,8 @@ struct ProfilesPane: View {
     @State private var selected: UUID?
     /// Bumped when the spell check switch writes Chromium's pref, so the row reads it again (#715).
     @State private var spellCheckChanges = 0
+    /// Bumped when the search engine menu writes Chromium's pref, so the lines under it are read again (#2481).
+    @State private var enginePicks = 0
 
     var body: some View {
         @Bindable var store = store
@@ -115,7 +117,11 @@ struct ProfilesPane: View {
             set: { store.settings.setAskToCleanUpTabs($0, profileID: profileID) })
         VStack(alignment: .leading, spacing: 0) {
             SettingsCard {
-                SettingsCardRow { Text(L10n.tr("Search engine")).font(.system(size: 13)) } trailing: { SearchEnginePicker(store: store, profileID: profileID) }
+                SettingsCardRow { Text(L10n.tr("Search engine")).font(.system(size: 13)) } trailing: {
+                    SearchEnginePicker(store: store, profileID: profileID) { enginePicks += 1 }
+                }
+                // Not in Arc: the profile's spaces that search an engine of their own (#2481).
+                SpaceEngineRows(store: store, profileID: profileID, picks: enginePicks)
                 // Not in Arc's card: the engines added here, for every profile (CustomSearchEngine).
                 CustomSearchEngineRows(store: store, profileID: profileID)
                 SettingsCardDivider()
@@ -194,7 +200,7 @@ struct ProfilesPane: View {
     /// Arc's five rows, in its order, with the Chromium page each opens and the colour of its tile.
     static let dataPages: [(title: String, symbol: String, color: Color, url: String)] = [
         (L10n.tr("Privacy and Security"), "lock.fill", Color(.sRGB, red: 0.20, green: 0.45, blue: 0.95), "chrome://settings/privacy"),
-        ("Passwords", "key.fill", Color(.sRGB, red: 0.30, green: 0.72, blue: 0.35), "chrome://password-manager/passwords"),
+        (L10n.tr("Passwords"), "key.fill", Color(.sRGB, red: 0.30, green: 0.72, blue: 0.35), "chrome://password-manager/passwords"),
         (L10n.tr("Credit Cards"), "creditcard.and.123", Color(.sRGB, red: 0.90, green: 0.75, blue: 0.20), "chrome://settings/payments"),
         (L10n.tr("Notifications"), "bell.fill", Color(.sRGB, red: 0.92, green: 0.55, blue: 0.25), "chrome://settings/content/notifications"),
         (L10n.tr("Clear Browsing Data"), "trash.fill", Color(.sRGB, red: 0.90, green: 0.28, blue: 0.30), BrowsingDataClear.pageURL),

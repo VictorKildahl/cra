@@ -1,0 +1,17 @@
+diff --git a/third_party/crashpad/crashpad/snapshot/mac/process_reader_mac.cc b/third_party/crashpad/crashpad/snapshot/mac/process_reader_mac.cc
+index c77c0d3..26777e8 100644
+--- a/third_party/crashpad/crashpad/snapshot/mac/process_reader_mac.cc
++++ b/third_party/crashpad/crashpad/snapshot/mac/process_reader_mac.cc
+@@ -524,7 +524,11 @@ void ProcessReaderMac::InitializeModules() {
+       // so swap it into the right position.
+       size_t index = modules_.size() - 1;
+       if (index > 0) {
+-        CHECK_EQ(index, image_info_vector.size() - 1);
++        // Cra (crash-hung-page-dump-rosetta): Chromium checked here that it is
++        // the last image. Under Rosetta three executables come first, Rosetta's
++        // own two and then the main one, before every library, so "Exit page"
++        // on a hung page quit the Intel browser. Rosetta's runtime is then the
++        // report's first module, which only its name shows.
+         if (main_executable_count == 0) {
+           std::rotate(
+               modules_.rbegin(), modules_.rbegin() + 1, modules_.rend());

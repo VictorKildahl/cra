@@ -4741,7 +4741,7 @@ enum BrowserManagerLifecycleTests {
     /// A service in WebKit whose player made its video with `disablePictureInPicture`, as Netflix's
     /// does: the sidebar player's Picture in Picture button found no video and did nothing, and a
     /// WebKit page has no engine request to fall back on (#585). The user's ask takes the video, and
-    /// so does leaving its tab; a Chromium page (where Chromium refuses such a video) leaves it alone.
+    /// so does leaving its tab. A Chromium page's opted-out video is taken the same way, as in Arc (#2320).
     // promise: #585
     @MainActor
     private static func webKitPictureInPictureCase() async {
@@ -4775,7 +4775,8 @@ enum BrowserManagerLifecycleTests {
         expect(webKit.pictureInPictureRequests == 2, "and so does one that turns the page's request down")
 
         manager.performNowPlaying(plain, .pictureInPicture)
-        expect(runLook(chromium.lastParams, videos: film) == "none", "a Chromium page's opted-out video isn't asked: Chromium would refuse")
+        expect(runLook(chromium.lastParams, videos: film) == "video", "the player's button finds a Chromium page's video whose player opted out")
+        expect(runLook(chromium.lastParams, videos: "[]") == "none", "and none on a page without a video")
         chromium.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"none"}}"#)
         await drainMainQueue()
         expect(chromium.pictureInPictureRequests == 1, "a Chromium page with no video of its own still gets the request in its frames")
@@ -4792,7 +4793,7 @@ enum BrowserManagerLifecycleTests {
         await drainMainQueue()
         manager.show(plain, focus: false)
         manager.show(service, focus: false)
-        expect(runLook(chromium.lastParams, videos: film) == "none", "leaving a Chromium tab leaves its opted-out video where it is")
+        expect(runLook(chromium.lastParams, videos: film) == "video", "leaving a Chromium tab finds its video whose player opted out")
         chromium.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"none"}}"#)
         await drainMainQueue()
         store.settings.autoPictureInPicture = false

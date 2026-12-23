@@ -211,7 +211,9 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
             super.sendEvent(event)
             return
         }
-        // A press beside the overlay with the keys takes them first, on a view that asks for none too (#2278).
+        // A press beside the overlay with the keys takes them first, on a view that asks for none too (#2278). That closes
+        // the command bar, so what the press found open is read before: the bar takes it, not the Library (#1136).
+        let barWasOpen = event.type == .leftMouseDown && (windowController as? MainWindowController)?.commandBar.isOpen == true
         inWindowPanels.pressOutside(event)
         // A press the strip takes keeps its drags and its release from the views under it. AppKit sends a release to the
         // view that had the last press AppKit saw: after a click on the window's top edge, its own title bar, which ran a
@@ -255,7 +257,7 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         }
         // A press on the page beside the open Library that leaves it, with its drags and release, before AppKit hands
         // them to the page (Settings ▸ Tabs ▸ "Click beside the Library closes it").
-        if (windowController as? MainWindowController)?.keepsClickBesideLibrary(event) == true { return }
+        if (windowController as? MainWindowController)?.keepsClickBesideLibrary(event, commandBarWasOpen: barWasOpen) == true { return }
         (windowController as? MainWindowController)?.activatePageForContextMenu(event)
         super.sendEvent(event)
     }
