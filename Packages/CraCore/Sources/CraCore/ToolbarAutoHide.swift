@@ -111,6 +111,12 @@ public enum ToolbarAutoHide {
         case elsewhere
     }
 
+    /// Whether a pointer monitor event is continuous motion or a discrete state transition.
+    public enum PointerEvent: Equatable, Sendable {
+        case move
+        case transition
+    }
+
     /// `followers` are what moved under the bar with it and goes back when it goes (the find bar,
     /// `FindBarPlacement`): the pointer on one keeps a bar that is out, so nothing slides away
     /// from under the pointer.
@@ -139,10 +145,14 @@ public struct ToolbarAutoHideTracker: Equatable, Sendable {
     public var hideDelay: TimeInterval = ToolbarAutoHide.hideDelay
     /// One of the bar's buttons has the keyboard focus.
     public private(set) var focused = false
+    /// Minimum gap between continuous pointer-move samples while the bar is out (20 Hz, matching the fast timer).
+    public static let moveSampleInterval: TimeInterval = 1.0 / 20
+
     private var last: ToolbarAutoHide.Pointer = .away
     private var held = false
     private var stripSince: TimeInterval?
     private var awaySince: TimeInterval?
+    private var lastSampleAt: TimeInterval?
 
     public init() {}
 
@@ -156,6 +166,15 @@ public struct ToolbarAutoHideTracker: Equatable, Sendable {
         return waits ? 1.0 / 20 : 1.0 / 4
     }
 
+    /// Delay before sampling a pointer event at `now`, or `nil` to sample at once.
+    /// Hidden bars and discrete transitions always sample immediately; shown bars cap continuous moves to `moveSampleInterval`.
+    public func sampleDelay(for event: ToolbarAutoHide.PointerEvent, at now: TimeInterval) -> TimeInterval? {
+        guard event == .move, shown, let lastSampleAt else { return nil }
+        let elapsed = now - lastSampleAt
+        guard elapsed >= 0, elapsed < Self.moveSampleInterval else { return nil }
+        return Self.moveSampleInterval - elapsed
+    }
+
     /// One pointer sample. `held` keeps a toolbar that is out where it is: a mouse button is down
     /// (a drag that began on the bar, a menu being pulled), or something hangs under the bar.
     /// Returns the time to call `tick(at:)`, when the state may change without the pointer moving.
@@ -163,14 +182,18 @@ public struct ToolbarAutoHideTracker: Equatable, Sendable {
     public mutating func sample(_ pointer: ToolbarAutoHide.Pointer, held: Bool = false, at now: TimeInterval) -> TimeInterval? {
         last = pointer
         self.held = held
-        return step(at: now)
+        let due = step(at: now)
+        lastSampleAt = shown ? now : nil
+        return due
     }
 
     /// The same sample again, later.
     @discardableResult
     public mutating func tick(held: Bool? = nil, at now: TimeInterval) -> TimeInterval? {
         if let held { self.held = held }
-        return step(at: now)
+        let due = step(at: now)
+        if !shown { lastSampleAt = nil }
+        return due
     }
 
     /// A sample as if the pointer just got there: a wait in the strip starts at `now`, not when the
@@ -181,7 +204,9 @@ public struct ToolbarAutoHideTracker: Equatable, Sendable {
         self.held = held
         stripSince = nil
         awaySince = nil
-        return step(at: now)
+        let due = step(at: now)
+        lastSampleAt = shown ? now : nil
+        return due
     }
 
     /// The keyboard focus came to one of the bar's buttons (Tab with Full Keyboard Access on, Shift-Tab
@@ -193,10 +218,15 @@ public struct ToolbarAutoHideTracker: Equatable, Sendable {
     public mutating func focus(_ inBar: Bool, at now: TimeInterval) -> TimeInterval? {
         guard inBar != focused else { return nil }
         focused = inBar
-        guard inBar else { return step(at: now) }
+        guard inBar else {
+            let due = step(at: now)
+            if !shown { lastSampleAt = nil }
+            return due
+        }
         shown = true
         stripSince = nil
         awaySince = nil
+        lastSampleAt = nil
         return nil
     }
 
@@ -206,6 +236,7 @@ public struct ToolbarAutoHideTracker: Equatable, Sendable {
         shown = true
         stripSince = nil
         awaySince = nil
+        lastSampleAt = nil
     }
 
     /// Hidden now: the toolbar stopped floating, or another tab took the card. The focus is forgotten
