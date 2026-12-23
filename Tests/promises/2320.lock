@@ -34,6 +34,7 @@
 #2320  Packages/CraCore/Tests/CraCoreTests/ProfileMoveTests.swift::theWordsAreArcs  9f7ec4196fdc
 #2320  Packages/CraCore/Tests/CraCoreTests/ReopenClosedTabTests.swift::aClosedPeekKeepsItsHistory  5941cc4fbcbb
 #2320  Packages/CraCore/Tests/CraCoreTests/SidebarModelTests.swift::automaticPictureInPictureRowIsForSecurePages  e57fef6cba4a
+#2320  Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::swatchesFadeAtTheRowsEnds  ddc93fa0cca0
 #2320  Packages/CraCore/Tests/CraCoreTests/SpaceDockTests.swift::aDraggedTabOpensASpaceInArcsWait  367bef96446c
 #2320  Tests/BrowserManagerLifecycleTests.swift::boostSizeCase  c436440ea511
 #2320  Tests/Scenarios/archive-filter-one-reason.scenario  96b4256dc944
@@ -52,5 +53,6 @@
 #2320  Tests/Scenarios/space-emoji-skin-tones.scenario  8d945d13c57a
 #2320  Tests/Scenarios/split-address-bar-over-pane.scenario  4bcf033996e5
 #2320  Tests/Scenarios/tab-move-other-profile-asks.scenario  6dd573a1510a
+#2320  Tests/Scenarios/theme-editor-swatch-fade.scenario  2b8fab5dfb8b
 #2320  Tests/StoreTests.swift::movingToAnotherProfileIsAskedAbout  55a1569bfe33
 #2320  Tests/StoreTests.swift::restoredTabGoesToTheSpaceItsRouteNames  b52b2ec3521c

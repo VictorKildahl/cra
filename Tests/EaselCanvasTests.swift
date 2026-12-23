@@ -473,7 +473,10 @@ enum EaselCanvasTests {
             window.makeFirstResponder(title)
             editor = title.currentEditor() as! NSTextView
             editor.selectAll(nil); type(String(repeating: "A long name for a trip ", count: 6))
-            precondition(caret() <= 880 && caret() > 700, "a long name scrolls along: \(caret())")
+            // AppKit draws the caret in the field editor's clip view, which is a few points wider than the title field
+            // (20…880 here), by an amount that depends on the font. So measure that view: 883.5 is in it on macOS 27.3.
+            let scrolled = sheet.convert(editor.visibleRect, from: editor)
+            precondition(caret() <= scrolled.maxX && caret() > 700, "a long name scrolls along: \(caret()) in \(scrolled)")
             editor.selectAll(nil); type("Trip")
             window.makeFirstResponder(sheet)
             // A named title clicked again and cleared, as in an easel opened later.

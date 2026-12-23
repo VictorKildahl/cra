@@ -115,10 +115,13 @@ comes on screen and its page has loaded, what the page holds (`blank`, `visibili
 and body child counts, `painted` for a first contentful paint, `frameRate` for the animation
 frames it got in half a second, `video` for the first video's dropped/total frames) and where Cra put it (view size, `window=covered` when another
 window hides it, `display=` the refresh rate of the display it is on). A visible page with
-`frameRate=0` was never asked to draw; frames without `painted` never reached the screen. `chromium.log` holds Chromium's warnings,
+`frameRate=0` was never asked to draw; frames without `painted` never reached the screen. A page still loading
+twelve seconds after it was shown also gets a line for each extension whose background page or service worker doesn't answer
+(`no answer in 3 s`): one with a blocking `webRequest` listener holds every page of its profile. `chromium.log` holds Chromium's warnings,
 failed page loads and crashed renderers. Each launch keeps the last one's as `*.previous.log`.
 Logs name sites by host only. Help ▸ Export Diagnostics… zips both with the GPU report,
-the displays and their refresh rates, whether Stage Manager is on, the on-screen pages' state, settings, extensions and the last week's crash reports, with
+the displays and their refresh rates, whether Stage Manager is on, the on-screen pages' state, settings, extensions (which are off where, whether each one's
+background answers, and each extension process's CPU) and the last week's crash reports, with
 addresses cut to their host; `cra://debug?exportDiagnostics=<path>` does the same without
 the save panel.
 
