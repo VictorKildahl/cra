@@ -93,6 +93,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .design, page: .appIcon, section: "", title: "Your own", detail: "", marked: true),
         SettingsEntry(tab: .design, page: .appIcon, section: "Your own", title: "Choose Image…", detail: "", marked: false),
         SettingsEntry(tab: .design, page: .commandBar, section: "", title: "Fill the command bar with the site’s color", detail: "Site searches, like YouTube’s, take the site’s color.", marked: true),
+        SettingsEntry(tab: .design, page: .commandBar, section: "", title: "Past searches in site search", detail: "List what you searched for on the site before.", marked: true),
         SettingsEntry(tab: .design, page: .commandBar, section: "", title: "Liquid Glass command bar", detail: "The command bar is drawn in Liquid Glass. macOS 26 or later.", marked: true),
         SettingsEntry(tab: .design, page: .commandBar, section: "", title: "Recent tabs", detail: "Recent tabs listed before you type.", marked: true),
         SettingsEntry(tab: .design, page: .commandBar, section: "", title: "Results", detail: "Results listed as you type.", marked: true),

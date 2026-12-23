@@ -361,6 +361,11 @@ struct DesignCommandBarPage: View {
                                   detail: "Site searches, like YouTube’s, take the site’s color.",
                                   isOn: $store.settings.commandBarSiteColor) { SettingsArt.commandBarSiteColor }
                 SettingsCardDivider()
+                // GitHub #2478, not in Arc: its site search lists only what is typed.
+                SettingsSwitchRow("Past searches in site search",
+                                  detail: "List what you searched for on the site before.",
+                                  isOn: $store.settings.siteSearchHistory) { SettingsArt.siteSearchHistory }
+                SettingsCardDivider()
                 // Discussion #2011, not in Arc (its bar is a frosted panel): macOS 26's Liquid Glass behind the bar.
                 SettingsSwitchRow("Liquid Glass command bar",
                                   detail: "The command bar is drawn in Liquid Glass. macOS 26 or later.",
