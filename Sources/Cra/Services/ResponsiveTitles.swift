@@ -11,7 +11,14 @@ import FoundationModels
 // most ResponsiveTitle.answerLimit of them, and they all go when Settings ▸ Tabs ▸ Text size changes the row's font.
 @MainActor
 final class ResponsiveTitles {
-    static let shared = ResponsiveTitles()
+    private static var instance: ResponsiveTitles?
+    static var sharedIfInitialized: ResponsiveTitles? { instance }
+    static var shared: ResponsiveTitles {
+        if let instance { return instance }
+        let created = ResponsiveTitles()
+        instance = created
+        return created
+    }
 
     private struct Entry {
         weak var row: AnyObject?
@@ -227,5 +234,40 @@ final class ResponsiveTitles {
 
     static func width(of text: String, font: NSFont) -> CGFloat {
         ceil((text as NSString).size(withAttributes: [.font: font]).width)
+    }
+}
+
+/// Per-row responsive title state kept on TabRowView so rows with the feature off skip trailing-control layout and
+/// never initialize ResponsiveTitles.shared on apply, layout, or retire.
+@MainActor
+struct ResponsiveTitleRow {
+    private(set) var active = false
+
+    mutating func refresh(enabled: Bool, title: String, page: String, font: NSFont, row: AnyObject,
+                          width: () -> CGFloat, apply: @escaping (String) -> Void) {
+        guard enabled else {
+            guard active else { return }
+            forget(row)
+            apply(title)
+            return
+        }
+        let available = width()
+        guard available > 0 else {
+            if active {
+                forget(row)
+                apply(title)
+            }
+            return
+        }
+        active = true
+        let text = ResponsiveTitles.shared.title(for: title, page: page, width: available, font: font,
+                                                 row: row, apply: apply)
+        apply(text)
+    }
+
+    mutating func forget(_ row: AnyObject) {
+        guard active else { return }
+        active = false
+        ResponsiveTitles.shared.forget(row)
     }
 }

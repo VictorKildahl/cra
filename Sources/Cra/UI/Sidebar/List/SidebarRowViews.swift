@@ -2949,6 +2949,11 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
 
     // Responsive tab titles: where the name starts, from the last layout.
     private var responsiveTitleX: CGFloat = 0
+    private var responsiveTitle = ResponsiveTitleRow()
+
+    func forgetResponsiveTitleIfUsed() {
+        responsiveTitle.forget(self)
+    }
 
     /// Responsive tab titles: the controls the row shows at rest, which the title's width leaves room for. On hover the
     /// close button takes the slot the unread dot or the agent face sits in, and "Share this tab instead" comes with
@@ -2967,19 +2972,15 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// shows at rest: a hover never swaps the title, and a row under the pointer follows a resize.
     private func refreshResponsiveTitle() {
         guard let m = model, let font = titleLabel.font else { return }
-        let width = TabRowTrailing.layout(rowWidth: bounds.width, textX: responsiveTitleX,
-                                          controls: restingTrailingControls).textWidth
-        guard m.responsiveTitle, width > 0 else {
-            ResponsiveTitles.shared.forget(self)
-            if titleLabel.stringValue != m.title { titleLabel.stringValue = m.title }
-            return
-        }
-        let text = ResponsiveTitles.shared.title(for: m.title, page: m.page, width: width, font: font,
-                                                 row: self) { [weak self] text in
-            guard let self, titleLabel.stringValue != text else { return }
-            titleLabel.stringValue = text
-        }
-        if titleLabel.stringValue != text { titleLabel.stringValue = text }
+        responsiveTitle.refresh(enabled: m.responsiveTitle, title: m.title, page: m.page, font: font, row: self,
+                                width: {
+                                    TabRowTrailing.layout(rowWidth: bounds.width, textX: responsiveTitleX,
+                                                          controls: restingTrailingControls).textWidth
+                                },
+                                apply: { [weak self] text in
+                                    guard let self, titleLabel.stringValue != text else { return }
+                                    titleLabel.stringValue = text
+                                })
     }
 
     /// `cra://debug?responsiveTitleRow=<label>&row=<part of its address>`: the row's responsive title, whether the
@@ -2987,7 +2988,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// last measured it for. A row under the pointer takes that width from its own bounds, so a drag of the sidebar's
     /// edge changes it; it used to keep the width it had when the pointer came onto it.
     var responsiveTitleReadout: String {
-        let width = ResponsiveTitles.shared.measuredWidth(of: self)
+        let width = ResponsiveTitles.sharedIfInitialized?.measuredWidth(of: self)
         return "hovered=\(isHovered ? 1 : 0) controls=\(restingTrailingControls.count) "
             + "width=\(width.map { String(Int($0.rounded())) } ?? "-") shown='\(titleLabel.stringValue)'"
     }
