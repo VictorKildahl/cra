@@ -131,6 +131,7 @@ enum StoreTests {
             { stampsUseTheClock() },
             { visitsRememberTheirProfile() },
             { littleWindowArchiveKeepsItsProfile() },
+            { reopenPassesOverALittleWindow() },
             { aLateTitleRetitlesTheVisit() },
             { historyFromBeforeProfilesTakesThemFromChromium() },
             { persistenceFaults() },
@@ -3389,6 +3390,23 @@ enum StoreTests {
         let incognito = store.addIncognitoWindow(frame: nil)
         expect(incognito.focusedSpaceID.flatMap { store.spaces[$0] }?.createdAt == clock.now, "an incognito space is made at the clock's time")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #2320
+    /// ⇧⌘T after a tab and then a Little Window closed brings back the tab, as in Arc: the Little Window's page stays in
+    /// the archive, and is no hindrance to undoing Delete Space or Remove Favorite either.
+    @MainActor
+    private static func reopenPassesOverALittleWindow() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        let kept = store.createTab(url: "https://example.com/kept"), closed = store.createTab(url: "https://example.com/closed", select: false)
+        store.selectTab(kept.id)
+        store.archiveTabClosedWithCommandW(closed.id)
+        store.archiveLittleWindowPage(url: "https://example.com/little", title: "Little", profile: nil)
+        expect(store.archive.first?.fromLittleWindow == true, "set up: the Little Window closed last")
+        expect(store.reopenLastClosed() == .archived(closed.id) && store.item(closed.id) != nil, "⇧⌘T brings back the tab")
+        expect(store.archive.compactMap { $0.item.tab?.url } == ["https://example.com/little"], "the Little Window's page stays in the archive")
+        expect(store.reopenLastClosed() == nil && store.archive.count == 1, "and ⇧⌘T again brings back nothing")
     }
 
     // promise: #1019
