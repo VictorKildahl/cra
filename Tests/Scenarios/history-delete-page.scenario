@@ -22,10 +22,12 @@ expect-log "value":"deleted in the list"
 until-log cra://debug?historyHas=?n=zqgone history has \?n=zqgone: 0$
 until-log cra://debug?chromiumHistory=zqgone chromium history zqgone: none$
 
-# Asked as the page asks, with recluster false: true leaves out every visit Chromium has already stored in a group, and
-# in Cra it stores one as the page is visited.
-cra://debug?cdp=Runtime.evaluate&params={"expression":"import('chrome://history/history.js').then(async m=>{const p=m.historyClustersBrowserProxyFactory.getInstance();const found=new Promise(r=>p.callbackRouter.onClustersQueryResult.addListener(r));p.handler.startQueryClusters('zqgroup',null,false);const v=(await found).clusters.flatMap(c=>c.visits).filter(v=>v.rawVisitData.url.includes('zqgroup'));await p.handler.removeVisits(v);return 'deleted in a group: '+v.length})","awaitPromise":true}
-expect-log deleted in a group: 1
+# The groups' delete, sent as Delete from history in a group sends it: the visit, with its address and time, to the
+# groups' own handler. The visit comes from the list's query, because a search of the groups doesn't always find a page
+# that was opened a moment ago. The handler answers success for a visit it doesn't have too, so Chromium is asked as well.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"import('chrome://history/history.js').then(async m=>{const found=(await m.BrowserProxyImpl.getInstance().handler.queryHistory('zqgroup',10,null,null,true,true,[])).results.value.filter(e=>e.url.includes('zqgroup'));const visits=found.map(e=>({visitId:0n,normalizedUrl:e.url,urlForDisplay:e.url,pageTitle:e.title,titleMatchPositions:[],urlForDisplayMatchPositions:[],rawVisitData:{url:e.url,visitTime:{internalValue:BigInt(Math.round(e.time*1000))+11644473600000000n}},duplicates:[],relativeDate:'',annotations:[],isKnownToSync:false,debugInfo:{},hasUrlKeyedImage:false}));const done=await m.historyClustersBrowserProxyFactory.getInstance().handler.removeVisits(visits);return 'deleted in a group: '+(done.success?visits.length:'refused')})","awaitPromise":true}
+expect-log "value":"deleted in a group: 1"
+until-log cra://debug?chromiumHistory=zqgroup chromium history zqgroup: none$
 until-log cra://debug?historyHas=?n=zqgroup history has \?n=zqgroup: 0$
 
 cra://debug?historyHas=?n=zqkept
