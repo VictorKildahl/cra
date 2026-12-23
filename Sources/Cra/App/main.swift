@@ -50,8 +50,8 @@ if ProcessInfo.processInfo.environment["CRA_TEST_LAUNCH_FILES"] == "1" {
 if ProcessInfo.processInfo.environment[UpdatePrewarm.environmentKey] == "1" { exit(StagedUpdateFiles.prewarmStatus()) }
 
 switch MCPCommandLine.bridgeLaunch(arguments: CommandLine.arguments) {
-case .connect(let path):
-    MCPConnection.bridge(path: path)
+case .connect(let path, let replOnly):
+    MCPConnection.bridge(path: path, replOnly: replOnly)
 case .usage(let message):
     _ = MCPConnection.write(Data((message + "\n").utf8), to: STDERR_FILENO)
     exit(MCPCommandLine.Exit.usage.rawValue)
