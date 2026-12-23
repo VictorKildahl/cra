@@ -423,6 +423,8 @@ brings back the folder first and then one tab per press, as after Delete Folder 
 Today, or in Pinned when every pick is pinned (`TabGroupEdits.newGroup(with:)`, scenario tab-group-picked-group). The
 New Group with Tab shortcut and command bar action group every picked row in sidebar order too, clearing the picks so
 Escape closes the new group's name field (`TabGroupEdits.targetsForNewGroup`, scenario tab-group-new-group-picks, #2368). New
+Folder's shortcut, the Tabs menu and the command bar take the picks the same way: with cards off in a folder at the end of
+Pinned, as in Arc 1.152.0, and on cards in a group, as New Group with N Tabs (scenario new-folder-picked-tabs, #2516). New
 Folder in the + menu, the Tabs menu, a space's menu and the command bar reads New Group and makes an empty group at the
 top of Today (scenario tab-group-new-group-empty). ⌘Z right after New Group with Tab or New Group with N Tabs removes
 the group and puts each tab back where it was, also from the group's name field until a name is typed

@@ -3291,6 +3291,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return false
     }
 
+    /// The focused space's picked rows in sidebar order, or `open` alone with nothing picked (#2368).
+    private func rowsToGroup(open: UUID?) -> [UUID] {
+        let space = main.focusedSpaceID
+        let picked = main.sidebarUI.multiSelection.filter { store.spaceID(ofItem: $0) == space }
+        let order = store.pickableRows(in: space, window: main.windowID).map(\.id)
+        return TabGroupEdits.targetsForNewGroup(picked: picked, order: order, folders: store.folderChain(of:), open: open)
+    }
+
+    /// A new group on cards holding `rows`. The picks are cleared so Escape reaches its name field.
+    private func groupRows(_ rows: [UUID]) {
+        let group: UUID? = switch rows.count {
+        case 0: nil
+        case 1: store.newGroup(with: rows[0])
+        default: store.newGroup(with: rows)
+        }
+        guard let group else { NSSound.beep(); return }
+        if !main.sidebarUI.multiSelection.isEmpty { main.sidebarUI.clearPicks() }
+        main.sidebarUI.renamingID = group
+    }
+
     func perform(_ id: String) {
         // A Use Both press the page left alone comes back by OnKeyEvent or, redispatched by Chromium,
         // through the menu bar: either way it ends here, so the page didn't keep it (#374).
@@ -3382,13 +3402,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "editURL": main.openCommandBar(.editURL)
         case "newFolder":
             guard !main.isBlank else { break }
+            // Picked tabs go in the new folder, as in Arc 1.152.0 (real clicks, #2516).
+            let picks = rowsToGroup(open: nil)
+            if store.settings.folderCards, !picks.isEmpty { groupRows(picks); break }
             // On Open folders on cards Dia's New Group: an empty Group N at the top of Today, its name ready to type.
             if store.settings.folderCards {
                 if let group = store.newGroup(inSpace: store.focusedSpace.id) { main.sidebarUI.renamingID = group } else { NSSound.beep() }
                 break
             }
-            // Arc's New Folder: an empty folder at the end of Pinned, its name ready to type (#1649).
-            if let f = store.newFolder(inSpace: store.focusedSpace.id) { main.sidebarUI.renamingID = f.id }
+            // Arc's New Folder: at the end of Pinned, its name ready to type (#1649).
+            guard let f = store.newFolder(inSpace: store.focusedSpace.id) else { break }
+            if !picks.isEmpty {
+                store.withPinningWindow(main.windowID) { store.moveItems(picks, to: f.id, index: nil) }
+                main.sidebarUI.clearPicks()
+            }
+            main.sidebarUI.renamingID = f.id
         case "newSpace": main.beginSpaceCreation()
         case "newProfile": if !main.isIncognito, let w = main.window { main.showNewProfileDialog(over: w) }
         case "share": main.shareSelectedPage()
@@ -3595,22 +3623,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // New Group with Tab on Open folders on cards: with rows picked in the sidebar, group every pick in sidebar
         // order (as ⌘W, ⇧⌘C and ⌘D act on the picks) and clear the picks so Escape reaches the group's name field;
         // otherwise group the open tab alone (#2368).
-        case "newGroupWithTab":
-            let space = main.focusedSpaceID
-            let picked = main.sidebarUI.multiSelection.filter { store.spaceID(ofItem: $0) == space }
-            let order = store.pickableRows(in: space, window: main.windowID).map(\.id)
-            let targets = TabGroupEdits.targetsForNewGroup(picked: picked, order: order, folders: store.folderChain(of:), open: current)
-            let group: UUID? = switch targets.count {
-            case 0: nil
-            case 1: store.newGroup(with: targets[0])
-            default: store.newGroup(with: targets)
-            }
-            if let group {
-                if !main.sidebarUI.multiSelection.isEmpty { main.sidebarUI.clearPicks() }
-                main.sidebarUI.renamingID = group
-            } else {
-                NSSound.beep()
-            }
+        case "newGroupWithTab": groupRows(rowsToGroup(open: current))
         // Dia's New Tab in Group (⌥⌘T): ⌘T's bar for the open tab's group, as the group's menu opens it; the address typed
         // there opens at the group's end.
         case "newTabInGroup":
