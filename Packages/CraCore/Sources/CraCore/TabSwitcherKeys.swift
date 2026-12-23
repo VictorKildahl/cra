@@ -52,6 +52,28 @@ public enum TabSwitcherKeys {
     }
 }
 
+/// The switcher's highlighted card, moved by the keys and by the pointer. As in Arc (#2320), pointing at a card highlights
+/// it without the keys losing their place: the next ⌃Tab goes on from the card the keys were on.
+public struct SwitcherHighlight: Equatable, Sendable {
+    /// The card highlighted now, which letting go of ⌃ opens.
+    public private(set) var card: Int
+    /// The card the keys last chose.
+    private var keys: Int
+
+    public init(_ card: Int = 0) {
+        self.card = card
+        keys = card
+    }
+
+    /// A key: `delta` cards on from the last one the keys chose, round the ends.
+    public mutating func step(_ delta: Int, count: Int) {
+        guard count > 0 else { return }
+        self = SwitcherHighlight(((keys + delta) % count + count) % count)
+    }
+
+    public mutating func point(at card: Int) { self.card = card }
+}
+
 /// When the switcher's panel shows after ⌃Tab.
 public enum TabSwitcherReveal {
     /// From the key to the panel being asked for. The first frame reaches the screen a moment later, as Arc 1.178.2's does.

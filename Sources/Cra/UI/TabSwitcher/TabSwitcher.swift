@@ -12,7 +12,13 @@ import SwiftUI
 final class TabSwitcher {
     private(set) var items: [Item] = []
 
-    var selectedIndex = 0
+    /// The highlighted card. Setting it moves the keys' place along.
+    var selectedIndex: Int {
+        get { highlighted.card }
+        set { highlighted = SwitcherHighlight(newValue) }
+    }
+
+    private var highlighted = SwitcherHighlight()
 
     private(set) var isOpen = false
 
@@ -160,9 +166,7 @@ extension TabSwitcher {
     }
 
     func move(_ delta: Int) {
-        guard !items.isEmpty else { return }
-        let n = items.count
-        selectedIndex = ((selectedIndex + delta) % n + n) % n
+        highlighted.step(delta, count: items.count)
     }
 
     /// The pointer moved over a card. A panel that opens under a resting pointer keeps its
@@ -170,7 +174,13 @@ extension TabSwitcher {
     func hover(_ index: Int) {
         guard isOpen, NSEvent.mouseLocation != pointerAtShow else { return }
         pointerAtShow = nil
-        selectedIndex = index
+        point(at: index)
+    }
+
+    /// Highlights a card for the pointer; the keys go on from their own (SwitcherHighlight, #2320).
+    func point(at index: Int) {
+        guard isOpen, items.indices.contains(index) else { return }
+        highlighted.point(at: index)
     }
 
     func click(_ index: Int) {
