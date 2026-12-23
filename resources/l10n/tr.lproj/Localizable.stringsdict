@@ -355,5 +355,53 @@
 			<string>%lld Öğeyle Yeni Klasör</string>
 		</dict>
 	</dict>
+	<key>%lld tabs haven’t been touched in a while</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld sekmeye bir süredir dokunulmadı</string>
+			<key>other</key>
+			<string>%lld sekmeye bir süredir dokunulmadı</string>
+		</dict>
+	</dict>
+	<key>It opens as a new Easel in this space, with %lld items. Changes you make stay on this Mac.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Bu alanda %lld öğeli yeni bir tuval olarak açılır. Yaptığınız değişiklikler bu Mac’te kalır.</string>
+			<key>other</key>
+			<string>Bu alanda %lld öğeli yeni bir tuval olarak açılır. Yaptığınız değişiklikler bu Mac’te kalır.</string>
+		</dict>
+	</dict>
+	<key>Send the %lld crash reports to help fix it? It shows what Cra was doing when it crashed. It never holds the sites you visit, and nothing that identifies you or this Mac.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Sorunun giderilmesine yardımcı olmak için çökme raporu gönderilsin mi? Cra’nın çöktüğü sırada ne yaptığını gösterir. Ziyaret ettiğiniz siteler ve sizi ya da bu Mac’i tanımlayan hiçbir bilgi yer almaz.</string>
+			<key>other</key>
+			<string>Sorunun giderilmesine yardımcı olmak için %lld çökme raporu gönderilsin mi? Cra’nın çöktüğü sırada ne yaptığını gösterir. Ziyaret ettiğiniz siteler ve sizi ya da bu Mac’i tanımlayan hiçbir bilgi yer almaz.</string>
+		</dict>
+	</dict>
 </dict>
 </plist>
