@@ -103,7 +103,12 @@ EOF
   CRACORE=(-j "$jobs" -I "$live" -L "$live" -lCraCore
            -Xlinker -rpath -Xlinker "$live" -Xlinker -rpath -Xlinker @executable_path
            "$root/Sources/Cra/App/CraCoreExports.swift")
-  [ -z "${CRA_TEST_KEEP:-}" ] || cp "$live/libCraCore.dylib" "$CRA_TEST_KEEP/"
+  # Renamed into place too: coverage.py's library build and its on-screen lane finish waiting together and both keep it,
+  # and a cp straight onto that name failed under the other's ("No such file or directory", CI, 23 Dec 2026).
+  if [ -n "${CRA_TEST_KEEP:-}" ]; then
+    cp "$live/libCraCore.dylib" "$CRA_TEST_KEEP/.libCraCore.dylib.$$"
+    mv -f "$CRA_TEST_KEEP/.libCraCore.dylib.$$" "$CRA_TEST_KEEP/libCraCore.dylib"
+  fi
 }
 
 cracore_build
