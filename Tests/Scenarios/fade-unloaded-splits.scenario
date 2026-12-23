@@ -1,0 +1,45 @@
+# promise: #2549
+# GitHub #2549 (c0nfsd): with "Fade tabs that aren’t loaded" ▸ Pinned on, a split in Pinned stayed at full strength next to
+# faded tabs, though none of its pages was loaded. Each pane now fades like a tab of its own (as a split favorite's do),
+# and a renamed split, which shows one name for them all, fades when none of its pages is loaded, as a folder does. The
+# decision is UnloadedTabFade (CraCore, UnloadedTabFadeTests); this is the wiring: the windows' live pages, the split row.
+# In the pinned folder Project: Fixture mock, a split of left and right, and a split named Pair.
+budget rss=1200 stalls50=40
+port 47249
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "fadeUnloadedPinnedTabs": true}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001"]}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "🏠", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["F0000000-0000-0000-0000-000000000001"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["E0000000-0000-0000-0000-000000000007"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "F0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "title": "Project", "children": ["E0000000-0000-0000-0000-000000000002", "D0000000-0000-0000-0000-000000000031", "D0000000-0000-0000-0000-000000000032"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"folder": {}}}, {"id": "E0000000-0000-0000-0000-000000000002", "parentID": "F0000000-0000-0000-0000-000000000001", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1:47249/page.html?n=mock", "savedTitle": "Fixture mock", "timeLastActiveAt": "2026-11-06T08:30:00Z", "savedURL": "http://127.0.0.1:47249/page.html?n=mock"}}}}, {"id": "E0000000-0000-0000-0000-000000000007", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1:47249/page.html?n=loose", "savedTitle": "Fixture loose", "timeLastActiveAt": "2026-11-06T08:00:00Z"}}}}, {"id": "E0000000-0000-0000-0000-000000000021", "parentID": "D0000000-0000-0000-0000-000000000031", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1:47249/page.html?n=left", "savedTitle": "Fixture left", "timeLastActiveAt": "2026-11-06T08:30:00Z", "savedURL": "http://127.0.0.1:47249/page.html?n=left"}}}}, {"id": "E0000000-0000-0000-0000-000000000022", "parentID": "D0000000-0000-0000-0000-000000000031", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1:47249/page.html?n=right", "savedTitle": "Fixture right", "timeLastActiveAt": "2026-11-06T08:30:00Z", "savedURL": "http://127.0.0.1:47249/page.html?n=right"}}}}, {"id": "E0000000-0000-0000-0000-000000000023", "parentID": "D0000000-0000-0000-0000-000000000032", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1:47249/page.html?n=one", "savedTitle": "Fixture one", "timeLastActiveAt": "2026-11-06T08:30:00Z", "savedURL": "http://127.0.0.1:47249/page.html?n=one"}}}}, {"id": "E0000000-0000-0000-0000-000000000024", "parentID": "D0000000-0000-0000-0000-000000000032", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1:47249/page.html?n=two", "savedTitle": "Fixture two", "timeLastActiveAt": "2026-11-06T08:30:00Z", "savedURL": "http://127.0.0.1:47249/page.html?n=two"}}}}, {"id": "D0000000-0000-0000-0000-000000000031", "parentID": "F0000000-0000-0000-0000-000000000001", "children": ["E0000000-0000-0000-0000-000000000021", "E0000000-0000-0000-0000-000000000022"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"split": {"_0": {}}}}, {"id": "D0000000-0000-0000-0000-000000000032", "parentID": "F0000000-0000-0000-0000-000000000001", "children": ["E0000000-0000-0000-0000-000000000023", "E0000000-0000-0000-0000-000000000024"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"split": {"_0": {}}}, "title": "Pair"}]}
+wait 3
+
+# Nothing in Pinned has loaded: every row there fades.
+cra://debug?selectTab=n=loose
+expect-log n=loose HTTP
+wait 1
+cra://debug?fadedSplits=start
+expect-log faded splits start: Fixture left 1, Fixture right 1 \| Pair 1$
+cra://debug?fadedRows=start
+expect-log faded rows start: \S+n=loose 0 \| \S+n=mock 1$
+
+# The split opened: both panes load, and it is drawn whole, also once another tab is in front.
+cra://debug?selectTab=n=left
+expect-log n=left HTTP
+expect-log n=right HTTP
+cra://debug?fadedSplits=open
+expect-log faded splits open: Fixture left 0, Fixture right 0 \| Pair 1$
+cra://debug?selectTab=n=loose
+wait 1
+cra://debug?fadedSplits=behind
+expect-log faded splits behind: Fixture left 0, Fixture right 0 \| Pair 1$
+
+# Put to sleep (one tab-sleeping pass with a one-second threshold): faded again. The switch off: whole, as in Arc.
+wait 2
+cra://debug?sleepTabs=1
+expect-log tab sleep (unloads|discards)
+wait 2
+cra://debug?fadedSplits=slept
+expect-log faded splits slept: Fixture left 1, Fixture right 1 \| Pair 1$
+cra://debug?fadeUnloadedPinnedTabs=off
+wait 1
+cra://debug?fadedSplits=off
+expect-log faded splits off: Fixture left 0, Fixture right 0 \| Pair 0$
