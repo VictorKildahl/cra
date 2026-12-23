@@ -20,6 +20,13 @@ public struct SidebarSwipeEnds: Equatable, Sendable {
     /// A new swipe.
     public init() {}
 
+    /// Whether something is held in a drag: a row of the sidebar's own (`row`), or a tab or a link over its list
+    /// (`overList`). One from another window or app over the favorites, the space's name or the dock is neither, so
+    /// the left button held down (`pressedMouseButtons`, NSEvent's) says so too.
+    public static func dragging(row: Bool, overList: Bool, pressedMouseButtons: Int) -> Bool {
+        row || overList || pressedMouseButtons & 1 != 0
+    }
+
     /// Asked at each of the swipe's events and at its lift. `reveal` is how far in the Library shows, nil when it
     /// doesn't. In the Library (`inLibrary`) the swipe out of it stays.
     public mutating func library(dragging: Bool, reveal: CGFloat?, inLibrary: Bool) -> Library {

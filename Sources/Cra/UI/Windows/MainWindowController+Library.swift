@@ -847,8 +847,11 @@ extension MainWindowController {
         }
     }
 
-    /// A row of this window's sidebar held in a drag, or a tab or a link from elsewhere held over its list.
-    private var dragsOverSidebar: Bool { sidebarUI.draggingID != nil || sidebarUI.listDrop != nil }
+    /// A tab, a folder or a link is held in a drag, from this window or from elsewhere.
+    private var dragsOverSidebar: Bool {
+        SidebarSwipeEnds.dragging(row: sidebarUI.draggingID != nil, overList: sidebarUI.listDrop != nil,
+                                  pressedMouseButtons: NSEvent.pressedMouseButtons)
+    }
 
     /// Asked at each event of a swipe and at its lift: a drag closes the Library and New Space to it
     /// (SidebarSwipeEnds). A Library that is part of the way in slides back out, and the rest of the swipe does nothing.

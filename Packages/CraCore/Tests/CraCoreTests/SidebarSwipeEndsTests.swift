@@ -33,6 +33,17 @@ struct SidebarSwipeEndsTests {
         #expect(ends.library(dragging: false, reveal: nil, inLibrary: false) == .open)
     }
 
+    /// A tab from another window held over the favorites or the dock: only the left button tells. The right button and
+    /// a mouse's back button (bit 3) hold nothing.
+    @Test func theLeftButtonHeldIsADrag() {
+        func dragging(_ buttons: Int) -> Bool { SidebarSwipeEnds.dragging(row: false, overList: false, pressedMouseButtons: buttons) }
+        #expect(dragging(1))
+        #expect(dragging(1 | 1 << 3))
+        #expect(![0, 1 << 1, 1 << 3].contains(where: dragging))
+        #expect(SidebarSwipeEnds.dragging(row: true, overList: false, pressedMouseButtons: 0))
+        #expect(SidebarSwipeEnds.dragging(row: false, overList: true, pressedMouseButtons: 0))
+    }
+
     /// The Library opened by its key under a drag: the swipe back out of it is not taken away.
     @Test func theSwipeOutOfTheLibraryStays() {
         var ends = SidebarSwipeEnds()

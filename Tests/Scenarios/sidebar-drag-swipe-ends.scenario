@@ -20,6 +20,12 @@ cra://debug?libraryReveal=lift
 expect-log library slid out on [1-9][0-9]* frames
 reject-log library slid in
 until-log cra://debug?themeShown=back Cra theme shown back: space=Home .* library=-
+# A mouse's back button over the sidebar goes no further either (mouse-buttons-library: it opens the Library).
+cra://debug?clickAt=120,400&button=back
+expect-log Cra: mouse back at 120,400: switched space
+wait 2   # nothing may change: the Library would have slid in by now
+cra://debug?themeShown=button
+expect-log Cra theme shown button: space=Home .* library=-
 # Left: the next space, with the tab still held.
 cra://debug?swipe=-30,25
 until-log cra://debug?themeShown=next Cra theme shown next: space=Work .* library=-
