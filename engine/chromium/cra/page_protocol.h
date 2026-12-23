@@ -7,6 +7,7 @@
 
 #include <string>
 
+#include "base/files/file_path.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
@@ -30,6 +31,16 @@ void InstallFromWebStore(Profile* profile,
                          const std::string& id,
                          const base::DictValue& manifest,
                          base::OnceCallback<void(std::string error)> done);
+
+// Installs the signed package `file` in `profile`, for an extension the Web Store doesn't have (uBlock Origin's own
+// releases, #2521), without a prompt: the person has it in another profile. Chrome checks the package's signature, that
+// it is `id`'s, and that it asks for no more than `manifest`, the copy they have. Chrome updates it from its own update
+// address, as after Install from .crx File. `done` as above.
+void InstallPackage(Profile* profile,
+                    const base::FilePath& file,
+                    const std::string& id,
+                    const base::DictValue& manifest,
+                    base::OnceCallback<void(std::string error)> done);
 
 // Result JSON (the reply's "result" object) or error JSON (its "error" object), on the main queue.
 using ProtocolReply = void (^)(NSString* result, NSString* error);

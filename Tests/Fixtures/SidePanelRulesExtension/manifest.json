@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Side Panel Rules Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh (#2534): like Claude in Chrome's dictation, a session rule for requests of no tab signs the side panel's own.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArhF9dxSddQeOn6H0UFpTaYSXN+nLP+Lo0Jm70s9aIw6aoBOUpyd1cuwS9C043WBVvD9xGvbCUR40aL87KacgwJF9QQTddsrWpToaQ4OKgb7QdIS+MRbz1G7pS0mvxdtb+uVNn2vkPznfC0wh8abfhpQpd0U6PXRyBbm+jOFBRpvMALHYhd+z8Y+616y+Kti5kpIc5AuFrx9mH6TWpMiu2NsAIJS+087KAa65/ikUidZ4S9G2t4lGjVHQ+cHKH9ByzvUJSjHf8XFrngeCVJwcyfGJVzQm+xH6bxcnXU7w3V4wvLcQjl0CxIIR5F7ULqv81bSAwyQCz7CpCaR+sC/ZywIDAQAB",
+  "permissions": ["sidePanel", "declarativeNetRequestWithHostAccess"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "worker.js" },
+  "action": { "default_title": "Cra Side Panel Rules Fixture" },
+  "side_panel": { "default_path": "panel.html" }
+}

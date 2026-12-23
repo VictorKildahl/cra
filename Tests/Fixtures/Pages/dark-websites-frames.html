@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Frames on a dark page</title>
+<!-- A dark page that doesn't declare it, with see-through frames over it (ChatGPT's character, 1Password's prompt,
+     #2541): left, one of the page's own site; middle, one of another site (another process); right, one that paints a
+     half see-through black. -->
+<style>html{background:#18365c}body{margin:0}
+iframe{position:absolute;top:0;color-scheme:normal;border:0;width:160px;height:100px}</style>
+<iframe id="own" style="left:0"></iframe><iframe id="other" style="left:200px"></iframe><iframe id="veil" style="left:400px"></iframe>
+<script>
+const pill = '/dark-websites-frame.html'
+own.src = pill
+other.src = 'http://localhost:' + location.port + pill
+veil.src = pill + '?veil'
+</script>

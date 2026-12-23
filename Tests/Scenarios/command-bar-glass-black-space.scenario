@@ -1,0 +1,25 @@
+# promise: #2433
+# GitHub #2433 (c0nfsd): with Settings ▸ Design ▸ Liquid Glass command bar on, a black space's selected row was a grey
+# (50) the glass itself takes on over some pages: faint over a dark page, gone over a grey one. On glass the row is now
+# at least a grey that stands out over any page (CommandBarTones.selection); without glass it is Arc's.
+requires macos 26 NSGlassEffectView is available from macOS 26
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "liquidGlassCommandBar": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#000000", "#000000"], "intensity": 0.5, "noise": 0, "appearance": "dark", "accent": "#000000", "solid": true, "key": ["#000000"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"colors": ["#000000", "#000000"], "intensity": 0.5, "noise": 0, "appearance": "dark", "accent": "#000000", "solid": true, "key": ["#000000"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=notes-one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=notes-two
+wait 2
+cra://commandbar?query=notes
+wait 1
+cra://debug?commandBarGlass=on
+expect-log command bar glass on: open=1 glass=1
+cra://debug?commandBarRowFill=glass
+expect-log command bar row glass: selected=#6E6E6E at 0\.86$
+cra://dismiss
+wait 1
+cra://debug?commandBarGlass=set&set=0
+cra://commandbar?query=notes
+wait 1
+cra://debug?commandBarRowFill=plain
+expect-log command bar row plain: selected=#323232 at 0\.86$

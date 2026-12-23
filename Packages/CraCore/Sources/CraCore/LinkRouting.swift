@@ -134,10 +134,17 @@ extension AppSettings {
     /// too, and when the first match is a route to a space the new tab opens there and the window
     /// switches to it. Nil keeps it in the space in use: no match (the default never applies, a
     /// typed URL that matches nothing stays put in Arc), Most Recent Space (the window's own) and
-    /// a Little Window (not seen in Arc for typed URLs).
+    /// a Little Window (`littleWindow(forTypedURL:)`).
     public func space(forTypedURL url: String) -> UUID? {
         guard case .space(let id)? = linkRoutes.first(where: { $0.matches(url) })?.destination else { return nil }
         return id
+    }
+
+    /// The Little Window route a URL typed in the ⌘T bar matches first, which opens it there as in Arc (#2320); nil when it
+    /// matches none, or another route first.
+    public func littleWindow(forTypedURL url: String) -> LinkDestination? {
+        guard let route = linkRoutes.first(where: { $0.matches(url) })?.destination, route.isLittleWindow else { return nil }
+        return route
     }
 
     /// Where Library ▸ Archived Tabs ▸ Restore brings a page back, as in Arc (#2320): the space or the Little Window its

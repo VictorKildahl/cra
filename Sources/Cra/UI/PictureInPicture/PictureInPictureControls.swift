@@ -77,7 +77,10 @@ final class PictureInPictureControlsView: NSView {
 
     var centreHoverCount: Int { centreButtons.filter(\.isHovered).count }
     private var hideTimer: Timer?
-    private var shown = false
+    private var shown = false {
+        didSet { if shown != oldValue { onShownChange?(shown) } }
+    }
+    var onShownChange: ((Bool) -> Void)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)

@@ -43,7 +43,7 @@ public enum InstantLinks {
 
     /// Settings ▸ Max, as Arc words it.
     public static let settingsTitle = L10n.tr("Instant Links")
-    public static let settingsDetail = L10n.tr("Press Shift + Enter for any web search to instantly open the top result. You can also search multiple queries!")
+    public static var settingsDetail: String { L10n.tr("Press ⇧↩ for any web search to instantly open the top result. You can also search multiple queries!") }
     /// The sidebar row while it works, and when it fails.
     public static let searchingTitle = L10n.tr("Searching the web for you…")
     public static let errorTitle = L10n.tr("Oops, something went wrong.")

@@ -232,3 +232,28 @@ struct TabSwitcherRevealTests {
         #expect(TabSwitcherReveal.wait(pressedAt: 101, now: 100) == TabSwitcherReveal.delay)
     }
 }
+
+/// Pointing at a card in the switcher and the keys' own place in it, as in Arc (#2320).
+struct SwitcherHighlightTests {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func theKeysGoOnFromTheirOwnCardAfterThePointer() {
+        var highlight = SwitcherHighlight(1)
+        highlight.point(at: 0)
+        #expect(highlight.card == 0, "letting go now opens the card pointed at")
+        highlight.step(1, count: 5)
+        #expect(highlight.card == 2, "the next Tab goes on from card two, not from the one pointed at")
+        highlight.point(at: 4)
+        highlight.step(-1, count: 5)
+        #expect(highlight.card == 1)
+    }
+
+    @Test func theKeysGoRoundTheEnds() {
+        var highlight = SwitcherHighlight(4)
+        highlight.step(1, count: 5)
+        #expect(highlight.card == 0)
+        highlight.step(-1, count: 5)
+        #expect(highlight.card == 4)
+        highlight.step(1, count: 0)
+        #expect(highlight.card == 4, "no cards, no move")
+    }
+}

@@ -48,6 +48,31 @@ diff --git a/chrome/browser/extensions/api/tabs/tabs_api.cc b/chrome/browser/ext
    if (caller_contents && ExtensionTabUtil::GetTabId(caller_contents) >= 0) {
      return RespondNow(ArgumentList(tabs::Get::Results::Create(
          CreateTabObjectHelper(caller_contents, extension(),
+diff --git a/chrome/browser/extensions/chrome_extensions_browser_client.cc b/chrome/browser/extensions/chrome_extensions_browser_client.cc
+--- a/chrome/browser/extensions/chrome_extensions_browser_client.cc
++++ b/chrome/browser/extensions/chrome_extensions_browser_client.cc
+@@ -144,6 +144,7 @@
+ #include "extensions/browser/screenshot_access.h"
+ #include "extensions/browser/unpacked_installer.h"
+ #include "extensions/browser/url_request_util.h"
++#include "extensions/browser/view_type_utils.h"
+ #include "extensions/common/extension_id.h"
+ #include "extensions/common/extension_urls.h"
+ #include "extensions/common/features/feature_channel.h"
+@@ -741,7 +742,12 @@
+     int* window_id) {
+   sessions::SessionTabHelper* session_tab_helper =
+       sessions::SessionTabHelper::FromWebContents(web_contents);
+-  if (session_tab_helper) {
++  // Cra: a side panel page that Cra hosts in a tab of its own (marked by
++  // Cra.extensionSidePanel) has no tab, as in Chrome's side panel. An
++  // extension's network rule for requests without a tab (TAB_ID_NONE) covers
++  // the panel's own requests only then.
++  if (session_tab_helper &&
++      GetViewType(web_contents) != mojom::ViewType::kExtensionSidePanel) {
+     *tab_id = session_tab_helper->session_id().id();
+     *window_id = session_tab_helper->window_id().id();
+   } else {
 diff --git a/chrome/browser/ui/extensions/extension_side_panel_utils.cc b/chrome/browser/ui/extensions/extension_side_panel_utils.cc
 --- a/chrome/browser/ui/extensions/extension_side_panel_utils.cc
 +++ b/chrome/browser/ui/extensions/extension_side_panel_utils.cc

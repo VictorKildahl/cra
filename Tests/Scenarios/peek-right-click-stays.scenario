@@ -1,0 +1,23 @@
+# promise: #2320
+# A right-click on the page behind a Peek leaves the Peek open, as in Arc; a click there still closes it. The clicks go to
+# the click catcher as the window server hands them over (cra://debug?peekClick).
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?peekClick=right&button=right
+expect-log peek click right: open=1
+# Long enough for a Peek that closes to be gone.
+wait 1
+cra://debug?peekButtons=after-right
+expect-log peek buttons after-right: close
+cra://debug?peeks=after-right
+expect-log Cra peeks after-right: shown \S+n=peek$
+cra://debug?peekClick=left&button=left
+until-log cra://debug?peeks=after-left Cra peeks after-left: none$

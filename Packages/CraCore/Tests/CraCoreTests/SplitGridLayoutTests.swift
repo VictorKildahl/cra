@@ -88,6 +88,18 @@ struct SplitGridLayoutTests {
         #expect(frames(4, factors: rows)[2] == "0,580,714x220")
     }
 
+    /// A double-click on a divider evens the two columns or rows beside it; the third column and the other axis stay.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func aDividersDoubleClickEvensOnlyItsTwoColumnsOrRows() {
+        let size = CGSize(width: 1220, height: 810)
+        let layout = SplitGridLayout(ids: Array(ids.prefix(6)), orientation: .horizontal, containerSize: size,
+                                     factors: .init(columns: [0.2, 0.5, 0.3], rows: [0.6, 0.4]))
+        #expect(frames(6, factors: layout.dragging(.init(axis: .horizontal, index: 0), by: nil), size: size)
+            == ["0,0,420x480", "430,0,420x480", "860,0,360x480", "0,490,420x320", "430,490,420x320", "860,490,360x320"])
+        #expect(frames(6, factors: layout.dragging(.init(axis: .vertical, index: 0), by: nil), size: size)
+            == ["0,0,240x400", "250,0,600x400", "860,0,360x400", "0,410,240x400", "250,410,600x400", "860,410,360x400"])
+    }
+
     /// Sizes that don't fit the grid (panes added, the split flipped) count as equal ones.
     @Test(.bug("https://github.com/crabrowser/cra/discussions/1050"))
     func sizesForAnotherShapeAreEqual() {

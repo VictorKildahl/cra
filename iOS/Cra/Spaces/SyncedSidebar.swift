@@ -136,9 +136,11 @@ enum SyncedSidebar {
 
     /// Whether the Mac's Spaces are on the phone already, without asking iCloud for them.
     static func hasSpaces(_ done: @escaping (Bool) -> Void) {
-        // Signed out of iCloud there is nothing to find, and finding the container can take seconds.
-        if LaunchOptions.value("CraSyncDir") == nil, FileManager.default.ubiquityIdentityToken == nil { return done(false) }
         DispatchQueue.global(qos: .utility).async {
+            // Signed out of iCloud there is nothing to find, and finding the container can take seconds.
+            if LaunchOptions.value("CraSyncDir") == nil, FileManager.default.ubiquityIdentityToken == nil {
+                return DispatchQueue.main.async { done(false) }
+            }
             let found = read()
             DispatchQueue.main.async {
                 let state = remember(found)

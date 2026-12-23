@@ -47,12 +47,12 @@ struct MCPAgentTiles: View {
 
 /// The tooltip of an agent's card: what a click does, or why it can't.
 private func tileHelp(_ agent: MCPAgentApp, _ state: MCPEntryState, installed: Bool) -> String {
-    if !installed { return "Cra didn’t find \(agent.name) on this Mac." }
+    if !installed { return L10n.tr("Cra didn’t find \(agent.name) on this Mac.") }
     switch state {
-    case .current: return "Cra is in \(agent.name)’s MCP settings."
-    case .outdated: return "\(agent.name) has Cra at another location. Click to point it at this Cra."
-    case .unreadable: return "\(agent.name)’s settings file isn’t one Cra can change safely. Copy the configuration and add it by hand."
-    case .absent: return "Add Cra to \(agent.name)’s MCP settings."
+    case .current: return L10n.tr("Cra is in \(agent.name)’s MCP settings.")
+    case .outdated: return L10n.tr("\(agent.name) has Cra at another location. Click to point it at this Cra.")
+    case .unreadable: return L10n.tr("\(agent.name)’s settings file isn’t one Cra can change safely. Copy the configuration and add it by hand.")
+    case .absent: return L10n.tr("Add Cra to \(agent.name)’s MCP settings.")
     }
 }
 

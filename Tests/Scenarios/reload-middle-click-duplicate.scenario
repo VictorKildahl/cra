@@ -1,0 +1,32 @@
+# A middle click on Reload duplicates the tab, as a ⌘-click does (#1149) and as Chrome's does: a copy of the page opens
+# right after the tab and stays in the background, and the tab isn't reloaded. From the sidebar's ↻ and from the
+# toolbar's. With ⇧ the copy comes to the front (CraCore ReloadClickTests).
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1.5
+cra://debug?back=start
+expect-log back start: selected=\S+n=one back=0 today=1$
+
+# The sidebar's ↻.
+cra://debug?clickAt=306,23&button=middle
+wait 2
+expect-log reload: duplicated \S+n=one in the background$
+cra://debug?back=sidebar
+expect-log back sidebar: selected=\S+n=one back=0 today=2$
+cra://debug?todayOrder=sidebar
+expect-log today order sidebar: \S+n=one \| \S+n=one$
+
+# The toolbar's ↻: a second copy.
+cra://action/toggleToolbar
+until-log cra://debug?toolbarButton=reload toolbar button point: [0-9]
+cra://debug?clickAt=423,26&button=middle
+expect-log middle click event: .* hits ToolbarGlyphButton
+wait 2
+cra://debug?back=toolbar
+expect-log back toolbar: selected=\S+n=one back=0 today=3$
+reject-log fault:

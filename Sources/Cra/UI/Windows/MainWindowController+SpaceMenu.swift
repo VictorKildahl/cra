@@ -3,21 +3,23 @@ import SwiftUI
 
 /// What Arc's space menu opens (the header's ••• and its right-click menu).
 extension MainWindowController {
-    /// Change Space Icon…: Arc's picker in a popover pointing up at the header's icon.
+    /// Change Space Icon…: Arc's picker in a popover pointing up at the header's icon. It stays open after a pick, as in Arc
+    /// (#2320), so several can be tried; a click outside or Esc closes it. Return in its symbol search and the user's own
+    /// picture, which Arc doesn't have, close it.
     func showSpaceIconPicker(space: Space, anchor: NSView) {
         let popover = NSPopover()
         popover.behavior = .transient
         let id = space.id, store = self.store
-        let set: (SpaceIcon) -> Void = { [weak popover] icon in
+        let close: () -> Void = { [weak popover] in popover?.performClose(nil) }
+        let set: (SpaceIcon) -> Void = { icon in
             guard var s = store.space(id) else { return }
             s.icon = icon
             store.updateSpace(s)
-            popover?.performClose(nil)
         }
         // A new picture of one colour takes the theme's ink (Space.iconImageTinted); the Image tab's switch changes it.
-        let pickImage: (Data) -> Void = { [weak popover] data in
+        let pickImage: (Data) -> Void = { data in
             SpaceIconImage.setPicture(data, space: id, in: store)
-            popover?.performClose(nil)
+            close()
         }
         let picker = SpaceIconPicker(current: space.emoji, currentSymbol: space.symbol, currentImage: space.iconImage,
                                      onPick: { set(.emoji($0)) }, onPickSymbol: { set(.symbol($0)) },
@@ -27,7 +29,7 @@ extension MainWindowController {
                                          s.iconImageTinted = on ? true : nil
                                          store.updateSpace(s)
                                      },
-                                     onRemove: { set(.none) })
+                                     onRemove: { set(.none); close() }, onReturn: close)
         // A fixed size: NSPopover placed itself for the hosting view's first, larger size and then
         // shrank toward its bottom-left corner, which left it 52 pt low with the arrow off-centre.
         let host = NSHostingController(rootView: picker)

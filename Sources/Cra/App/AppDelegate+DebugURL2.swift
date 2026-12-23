@@ -504,6 +504,7 @@ extension AppDelegate {
         if let watched = dict["mcpWatched"] {
             MainWindowController.agentTabsWatchedUnseen = watched == "on"
             MainWindowController.agentTabsNeverWatched = watched == "never"
+            for window in mainWindows { window.agentGlow?.look() }
             CraLog.note("mcp watched: \(watched)")
             return true
         }

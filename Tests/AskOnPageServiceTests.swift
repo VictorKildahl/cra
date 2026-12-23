@@ -41,10 +41,12 @@ enum AskOnPageServiceTests {
         await invalidationAndTimeout()
         await synchronousConfigurationInvalidation()
         await failuresAndOverflow()
+        await aLargerContextReadsMoreOfThePage()
         await aRefusedAnswerIsAskedAgainInPlainText()
         await aStreamedAnswerReachesTheCardTenTimesASecond()
         await anEchoedRequestIsAskedAgain()
         try await schemaAndCompleteness()
+        modelErrorsPickTheRetry()
         print("Ask on Page service: \(checks) checks passed (controlled provider)")
     }
 
@@ -328,6 +330,29 @@ enum AskOnPageServiceTests {
         service.clear()
     }
 
+    private static func aLargerContextReadsMoreOfThePage() async {
+        let longPage = AskOnPagePrompt.Page(url: page.url, title: page.title, text: String(repeating: page.text + "\n", count: 300))
+        for (size, first, retry) in [(4096, 3072, 2048), (8192, 7168, 4778)] {
+            let browser = BrowserManager(), provider = Provider()
+            let service = AskOnPageService(browsers: browser, enabled: { true }, available: { true }, clock: ManualScheduler(),
+                countTokens: count, contextSize: size, generate: provider.stream)
+            service.ask("What time?", language: "English"); browser.reply(longPage)
+            await provider.started(1)
+            provider.complete(throwing: .contextOverflow)
+            await provider.started(2)
+            // The page is cut at a paragraph, so a request ends less than one paragraph under its limit.
+            let paragraph = page.text.utf8.count / 4 + 2
+            for (request, limit) in zip(provider.requests, [first, retry]) {
+                expect(request.inputTokens <= limit && request.inputTokens > limit - paragraph,
+                       "a \(size)-token model is sent up to \(limit) tokens, not \(request.inputTokens)")
+            }
+            provider.complete(quoted)
+            await settled(service)
+            expect(service.messages.count == 1, "the smaller retry answers the question")
+            service.clear()
+        }
+    }
+
     private static func schemaAndCompleteness() async throws {
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
@@ -353,6 +378,48 @@ enum AskOnPageServiceTests {
         #endif
     }
 
+    /// macOS 27's model throws other types than macOS 26's. Only the old one was read, so on macOS 27 a long page was
+    /// never asked about again in less room, nor a refused question in plain text.
+    private static func modelErrorsPickTheRetry() {
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, *) else { return }
+        typealias Old = LanguageModelSession.GenerationError
+        typealias Case = (error: Error, kind: LanguageModelFailure, failure: AskOnPageService.Failure)
+        var errors: [Case] = [
+            (Old.exceededContextWindowSize(.init(debugDescription: "")), .contextWindow, .contextOverflow),
+            (Old.guardrailViolation(.init(debugDescription: "")), .guardrail, .refused),
+            (Old.refusal(.init(transcriptEntries: []), .init(debugDescription: "")), .refusal, .refused),
+            (Old.assetsUnavailable(.init(debugDescription: "")), .unavailable, .unavailable),
+            (Old.unsupportedLanguageOrLocale(.init(debugDescription: "")), .language, .generationFailed),
+            (Old.rateLimited(.init(debugDescription: "")), .rateLimited, .generationFailed),
+            (Old.concurrentRequests(.init(debugDescription: "")), .busy, .generationFailed),
+            (Old.decodingFailure(.init(debugDescription: "")), .decoding, .generationFailed),
+            (Old.unsupportedGuide(.init(debugDescription: "")), .guide, .generationFailed)]
+        if #available(macOS 27.0, *) {
+            let new: [Case] = [
+                (LanguageModelError.contextSizeExceeded(.init(contextSize: 4_096, tokenCount: 5_000, debugDescription: "")), .contextWindow, .contextOverflow),
+                (LanguageModelError.guardrailViolation(.init(debugDescription: "")), .guardrail, .refused),
+                (LanguageModelError.refusal(.init(explanation: "", debugDescription: "")), .refusal, .refused),
+                (SystemLanguageModel.Error.assetsUnavailable(.init(debugDescription: "")), .unavailable, .unavailable),
+                (LanguageModelError.unsupportedLanguageOrLocale(.init(languageCode: .danish, debugDescription: "")), .language, .generationFailed),
+                (LanguageModelError.rateLimited(.init(resetDate: nil, debugDescription: "")), .rateLimited, .generationFailed),
+                (LanguageModelSession.Error.concurrentRequests, .busy, .generationFailed),
+                (GeneratedContent.ParsingError(rawContent: "page text", debugDescription: ""), .decoding, .generationFailed),
+                (LanguageModelError.unsupportedGenerationGuide(.init(schemaName: nil, debugDescription: "")), .guide, .generationFailed),
+                (LanguageModelError.timeout(.init(debugDescription: "")), .timeout, .generationFailed)]
+            errors += new
+        }
+        for (error, kind, failure) in errors {
+            expect(LanguageModelFailure(error) == kind && AskOnPageLocalModel.failure(for: error) as? AskOnPageService.Failure == failure,
+                   "\(type(of: error)) \(kind.rawValue) becomes \(failure)")
+            expect(CraLog.notes.last == "Ask on Page: the model failed (\(kind.rawValue))", "cra.log names the kind and nothing of the request")
+        }
+        expect(AskOnPageLocalModel.failure(for: CancellationError()) is CancellationError
+               && AskOnPageLocalModel.failure(for: AskOnPageService.Failure.invalidAnswer) as? AskOnPageService.Failure == .invalidAnswer,
+               "a cancellation and Cra's own failures pass through")
+        #endif
+    }
+
     /// Explicit root-only samples extending the existing eight real-model questions; never a CI inference gate.
     private static func extendedRealModel() async throws {
         expect(AskOnPageLocalModel.isAvailable, "real Apple Intelligence must be available for this explicit probe")
@@ -365,7 +432,8 @@ enum AskOnPageServiceTests {
         for (name, text, question, language) in cases {
             let page = AskOnPagePrompt.Page(url: "https://example.test/synthetic-extended", title: name, text: text)
             guard let fitted = try await AskOnPagePrompt.fit(page: page, question: question, history: .init(), language: language,
-                currentDate: "13 November 2026", countTokens: AskOnPageLocalModel.tokenCount,
+                currentDate: "13 November 2026", inputLimit: AskOnPagePrompt.inputLimit(contextSize: AskOnPageLocalModel.contextSize),
+                countTokens: AskOnPageLocalModel.tokenCount,
                 estimatedTokenCount: AskOnPageLocalModel.estimatesTokens) else { fatalError("Synthetic extended request did not fit") }
             let draft = try await AskOnPageLocalModel.stream(fitted) { _ in }
             let answer = AskOnPage.completeAnswer(draft, source: fitted.source)

@@ -25,7 +25,7 @@ PYCODE
 source scripts/harness-cracore.sh
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
   "${CRACORE[@]}" \
-  Sources/Cra/Services/AskOnPageService.swift Sources/Cra/Services/Scheduler.swift \
+  Sources/Cra/Services/AskOnPageService.swift Sources/Cra/Services/LanguageModelFailure.swift Sources/Cra/Services/Scheduler.swift \
   Sources/Cra/UI/AskOnPageCard.swift Sources/Cra/UI/Overlays.swift Sources/Cra/UI/AppKitControls.swift Sources/Cra/UI/Windows/PeekInWindowHost.swift \
   Tests/Support/ManualScheduler.swift Sources/Cra/Services/AskOnPagePageSource.swift Tests/AskOnPageSupport/BrowserServices.swift Tests/AskOnPageSupport/AppServices.swift Tests/AskOnPageSupport/CardServices.swift \
   "$TEST_DIR/SelectionWindow+Production.swift" Tests/AskOnPageSelectionTests.swift Tests/FindBarButtonHarnessTests.swift Tests/FindBarInWindowHarnessTests.swift Tests/LinkPreviewBubbleHarnessTests.swift \
