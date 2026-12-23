@@ -700,7 +700,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         // Settings ▸ Max ▸ Responsive tab titles, while Apple Intelligence can run: read here, so turning either off
         // rebuilds the rows on their page titles.
         let responsiveSwitch = store.settings.responsiveTabTitles
-        let responsiveModel = TidyTabsService.shared.modelAvailable
+        let responsiveModel = responsiveSwitch && TidyTabsService.shared.modelAvailable
         let refreshing = LiveFolderManager.shared.refreshing
         let tidyEffects = TidyTitlesService.shared.effects
         let incognito = store.isIncognito(space: spaceID)
@@ -1277,7 +1277,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         TabHoverCardController.shared.cancel(v)
         // Its responsive title goes with it: the key there is the view's address, so a row made where this one stood
         // would take over its short title (ResponsiveTitles).
-        ResponsiveTitles.shared.forget(v)
+        (v as? TabRowView)?.forgetResponsiveTitleIfUsed()
         v.removeFromSuperview()
     }
 

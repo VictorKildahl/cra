@@ -28,3 +28,4 @@
 ^Sources/Cra/UI/Windows/(AgentGlow|MainWindowController\+AgentPills)\.swift	agent-page-glow,agent-page-glow-per-page
 ^Packages/CraCore/Sources/CraCore/ToolbarAutoHide\.swift	toolbar-auto-hide,toolbar-auto-hide-find-bar
 ^(Sources/Cra/UI/SplitView/|Packages/CraCore/Sources/CraCore/Split(Pane|Grid|Stack)Layout\.swift)	split-grid,split-stacks
+^(Sources/Cra/Services/ResponsiveTitles|Packages/CraCore/Sources/CraCore/ResponsiveTitle[A-Za-z]*)\.swift	responsive-titles-off,responsive-titles-drag
