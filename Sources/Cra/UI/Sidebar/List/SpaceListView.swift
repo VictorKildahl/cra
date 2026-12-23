@@ -2165,12 +2165,16 @@ final class SpaceListView: NSView, NSDraggingSource {
         return drop.target.map(debugPlace) ?? "none"
     }
 
-    /// Scenarios (cra://debug?springRest=<label>&drag=<id>|file=<path>&path=<row id>:<f>,…[&drop=1]): a sidebar row or a
-    /// file from the Finder rests on each row in turn, `f` of the way down it, until the Mac's spring-loading wait is over,
-    /// through the list's own dragging methods as AppKit calls them. It is let go on the last row (`drop`) or outside the
-    /// list. "opens <title>" or "stays <title>" for each row, then the folders the drag opened that are still open. nil
-    /// when the shown list has no such row.
-    static func debugSpringRest(_ itemID: UUID?, file: String?, path: [(row: UUID, f: CGFloat)], drop: Bool, ui: SidebarUIState) -> String? {
+    /// How `debugSpringRest` lets go: outside the list, on the last row, or on it as soon as it blinks.
+    enum SpringRelease { case outside, onLast, whileItBlinks }
+
+    /// Scenarios (cra://debug?springRest=<label>&drag=<id>|file=<path>&path=<row id>:<f>,…[&drop=1|blink]): a sidebar row
+    /// or a file from the Finder rests on each row in turn, `f` of the way down it, through the list's own dragging methods
+    /// in AppKit's order (macOS 27.3): the light when the drag stops, the light again and a stronger one when the Mac's
+    /// spring-loading wait is over, then the opening. For each row "stays <title>", "opens <title>" once its blink is over,
+    /// "opens at once <title>" when it did not blink, or "blinks <title>" when it did not open; then the folders of the path
+    /// that are open a blink after the drag. nil when the shown list has no such row.
+    static func debugSpringRest(_ itemID: UUID?, file: String?, path: [(row: UUID, f: CGFloat)], release: SpringRelease, ui: SidebarUIState) async -> String? {
         guard let l = shownList(ui: ui), let window = l.window else { return nil }
         let pb = NSPasteboard(name: .init("dk.kildahl.cra.test-spring-rest"))
         defer { pb.releaseGlobally() }
@@ -2181,24 +2185,42 @@ final class SpaceListView: NSView, NSDraggingSource {
             pb.writeObjects([URL(fileURLWithPath: file) as NSURL])
         }
         let info = PageFileDrop.Info(pasteboard: pb, location: .zero, window: window, mask: [.move, .copy])
+        let blink = Duration.seconds(SidebarSpring.blink + 0.1)
         // Every drag of the hook has the same sequence number.
         l.linkDrag = nil
-        var steps: [String] = [], opened: [UUID] = []
+        var steps: [String] = []
         for (i, step) in path.enumerated() {
             guard let point = l.debugDragPoint(.item(step.row), f: step.f) else { return nil }
             info.draggingLocation = l.document.convert(point, to: nil)
             _ = i == 0 ? l.document.draggingEntered(info) : l.document.draggingUpdated(info)
-            let opens = l.document.springLoadingUpdated(info) != .disabled
-            if opens { l.document.springLoadingActivated(true, draggingInfo: info) }
-            opened = ui.spring.opened.map(\.folder)
+            var did = "stays"
+            if l.document.springLoadingUpdated(info) != .disabled {
+                for light: NSSpringLoadingHighlight in [.standard, .standard, .emphasized] {
+                    info.springLoadingHighlight = light
+                    l.document.springLoadingHighlightChanged(info)
+                }
+                l.document.springLoadingActivated(true, draggingInfo: info)
+                did = "opens at once"
+                if ui.spring.row == step.row {
+                    if release != .whileItBlinks || i < path.count - 1 { try? await Task.sleep(for: blink) }
+                    did = ui.spring.row == step.row ? "blinks" : "opens"
+                }
+                info.springLoadingHighlight = .none
+            }
             l.sync()
-            steps.append("\(opens ? "opens" : "stays") \(l.store.item(step.row)?.displayTitle ?? "?")")
+            steps.append("\(did) \(l.store.item(step.row)?.displayTitle ?? "?")")
         }
-        if drop { _ = l.document.performDragOperation(info) } else { l.document.springLoadingExited(info); l.document.draggingExited(info) }
+        if release == .outside {
+            l.document.springLoadingExited(info)
+            l.document.draggingExited(info)
+        } else {
+            _ = l.document.performDragOperation(info)
+        }
         l.document.draggingEnded(info)
         ui.draggingID = nil
-        let open = opened.filter { l.store.isExpanded($0, window: ui.windowID) }.compactMap { l.store.item($0)?.displayTitle }
-        return "\(steps.joined(separator: ", ")) open=\(open.isEmpty ? "none" : open.joined(separator: ","))"
+        try? await Task.sleep(for: blink)
+        let open = path.filter { l.store.item($0.row)?.isFolder == true && l.store.isExpanded($0.row, window: ui.windowID) }
+        return "\(steps.joined(separator: ", ")) open=\(open.isEmpty ? "none" : open.compactMap { l.store.item($0.row)?.displayTitle }.joined(separator: ","))"
     }
 
     /// Scenarios (cra://debug?dragItem=<label>): the frame the kept drag's item was last given, "l<left> r<right>
