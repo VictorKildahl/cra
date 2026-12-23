@@ -1,0 +1,22 @@
+# A fractional width restored from windows.json put the whole page between pixels on a 1x display.
+# Use the same width a drag would leave, on either side, without changing the saved preference.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "edgeToEdgeContent": true}
+seed windows.json {"sidebarWidth": 281.609375}
+cra://debug?windowSize=1200x760
+cra://open?url=${PAGE}?n=pixels
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+until-log cra://debug?pageInsets=1 page area at 282,32 918x728
+
+# The Library slides the page across at its original width. Check the exact frame, since pageInsets
+# would also print 918 for a view 918.390625 points wide.
+cra://action/viewDownloads
+until-log cra://debug?pageInsets=1 page area at 417,32 918x728
+until-log cra://debug?embedDump=1 CraPageContainerView .*918\.0, 728\.0
+cra://action/openLibrary
+until-log cra://debug?pageInsets=1 page area at 282,32 918x728
+
+cra://debug?sidebarSide=right
+until-log cra://debug?windowState=right window state right: main0 .* card=0,0,282,0 .* sidebar=right edge=right w=282
+until-log cra://debug?pageInsets=1 page area at 0,32 918x728
+expect-file windows.json "sidebarWidth" *: *281\.609375

@@ -1607,10 +1607,12 @@ final class ShellView: NSView {
         let inset = CGFloat(PageMargin.inset(margin: pageMargin, fillsWindow: fill))
         let radius = cardRadius(sidebarVisible: sidebarVisible)
         if sidebarVisible {
+            // A restored width can leave the whole page between pixels. Match a drag of the sidebar's edge.
+            let width = width.rounded()
             var pageWidth = b.width - width - inset
             if let kept = pageBesideLibrary() {
                 pageWidth = CGFloat(LibraryWidth.page(window: Double(b.width), library: Double(width),
-                                                      tabSidebar: kept.tabSidebar.map(Double.init), inset: Double(inset)))
+                                                      tabSidebar: kept.tabSidebar.map { Double($0.rounded()) }, inset: Double(inset)))
             }
             // Brought out of a hidden sidebar, the Library's page never comes nearer the window's edge
             // than where it rests with the sidebar hidden: a swipe out of it ends there.
