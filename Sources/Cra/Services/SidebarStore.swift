@@ -4650,6 +4650,8 @@ extension SidebarStore {
         var space = last.space
         // Its profile may have been deleted since, which a space keeps from happening while it's there.
         if let p = space.profileID, profile(p) == nil { space.profileID = nil }
+        // So may the container its new tabs open in (removeContainer clears it on the spaces that are there).
+        if let c = space.defaultContainerID, container(c) == nil { space.defaultContainerID = nil }
         for list in last.lists { items[list.id] = list }
         // Favorites were shared when it went, and may not be now.
         if items[space.favoritesContainerID] == nil {

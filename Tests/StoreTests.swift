@@ -163,6 +163,7 @@ enum StoreTests {
             { selectSharedFavoriteInSpace() },
             { removedFavoriteComesBackOnUndo() },
             { deletedEmptySpaceComesBackOnUndo() },
+            { undoneSpaceForgetsARemovedContainer() },
             { profileTabsSpaceBySpace() },
             { newDocumentApps() },
             { themePreview() },
@@ -4540,6 +4541,28 @@ enum StoreTests {
         expect(!store.undoDeleteSpace(in: w), "only Delete Space on an empty space is undone")
         store.deleteSpace(last)
         expect(!store.deleteEmptySpace(home), "the only space stays")
+    }
+
+    // promise: #2320
+    /// ⌘Z brings an empty space back after the container its new tabs opened in was removed: it has none now.
+    @MainActor
+    private static func undoneSpaceForgetsARemovedContainer() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let w = store.window(nil).id
+        let kept = store.addContainer(name: "Kept", color: .orange), gone = store.addContainer(name: "Gone", color: .orange)
+        let a = store.createSpace(title: "A", emoji: "⭐️", focus: false).id
+        let b = store.createSpace(title: "B", emoji: "🌊", focus: false).id
+        store.setDefaultContainer(kept.id, forSpace: a)
+        store.setDefaultContainer(gone.id, forSpace: b)
+        expect(store.space(b)?.defaultContainerID == gone.id, "the space opens its tabs in the container")
+        expect(store.deleteEmptySpace(a) && store.deleteEmptySpace(b), "both empty spaces go")
+        store.removeContainer(gone.id)
+        expect(store.undoDeleteSpace(in: w) && store.space(b) != nil && store.space(b)?.defaultContainerID == nil,
+               "back without the container removed since")
+        expect(store.undoDeleteSpace(in: w) && store.space(a)?.defaultContainerID == kept.id, "and one still there is kept")
+        store.deleteSpace(a)
+        store.deleteSpace(b)
+        store.removeContainer(kept.id)
     }
 
     // promise: #1830

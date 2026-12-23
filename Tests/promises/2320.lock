@@ -60,3 +60,4 @@
 #2320  Tests/StoreTests.swift::deletedEmptySpaceComesBackOnUndo  4c151dc2aa72
 #2320  Tests/StoreTests.swift::movingToAnotherProfileIsAskedAbout  55a1569bfe33
 #2320  Tests/StoreTests.swift::restoredTabGoesToTheSpaceItsRouteNames  b52b2ec3521c
+#2320  Tests/StoreTests.swift::undoneSpaceForgetsARemovedContainer  5c8b8b3ce57d
