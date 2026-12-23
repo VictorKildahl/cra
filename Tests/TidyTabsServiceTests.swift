@@ -22,6 +22,7 @@ import Foundation
         await ownerLifetimes()
         await fittedConvergence()
         manualHeaders()
+        await requestNamesTodaysGroupsFromMacOS27()
         print("Tidy Tabs lifecycle: \(checks) checks passed")
     }
 
@@ -436,6 +437,27 @@ import Foundation
         func every(_ interval: TimeInterval, _ work: @escaping @MainActor () -> Void) -> ScheduledWork { manual.every(interval, work) }
         func advance(by amount: TimeInterval) { manual.advance(by: amount) }
         func fireCancelled() { for (handle, work) in callbacks where handle.isCancelled { work() } }
+    }
+
+    /// #2167: a later tidy is told Today's groups, so it reuses them instead of naming its tabs afresh.
+    /// Only from macOS 27: macOS 26's model filed almost every tab into listed groups (#443).
+    // promise: #2167
+    private static func requestNamesTodaysGroupsFromMacOS27() async {
+        let f = Fixture(count: 8)
+        let ids = f.store.looseTodayTabs(f.sid).map(\.id)
+        f.store.applyTidy(TidyTabs.plan([.init(name: "Lisbon Trip", tabs: [0, 1])], tabCount: 2, existingGroups: []),
+                          tabIDs: Array(ids.prefix(2)), in: f.sid)
+        let task = f.service.tidy(f.sid, store: f.store)
+        await f.generator.waitFor(1)
+        let listed = ProcessInfo.processInfo.isOperatingSystemAtLeast(.init(majorVersion: 27, minorVersion: 0, patchVersion: 0))
+        let request = f.generator.requests.first
+        expect(request?.listsExistingGroups == listed && request?.prompt.contains("\"Lisbon Trip\"") == listed,
+               "the request names Today's groups exactly from macOS 27 on")
+        f.generator.success(1, proposals: [.init(name: "Lisbon Trip", tabs: [0])])
+        await task?.value
+        f.clock.advance(by: TidyTabs.minimumRun)
+        expect(f.store.tabGroups(in: f.sid).filter { $0.title == "Lisbon Trip" }.map(\.children.count) == [3],
+               "an answer naming a listed group adds its tab there instead of making a second group")
     }
 
     /// Deliberately ignores cancellation until a controlled reply is released.

@@ -884,6 +884,14 @@ extension AppDelegate {
             store.setSearchEngine(keyword, forSpace: store.focusedSpaceID)
             return true
         }
+        // resetSpaceEngine=<space>: Reset on that space's line under Default's Search engine in Settings ▸ Profiles
+        // (SpaceEngineRows, #2481), "space engine reset: <space>", or "no line for <space>" when it has none.
+        if let title = dict["resetSpaceEngine"] {
+            let row = SpaceEngineRows.rows(profileID: nil, store: store).first { $0.space == title }
+            if let row { SpaceEngineRows.reset(row, store: store) }
+            CraLog.note("space engine reset: \(row?.space ?? "no line for \(title)")")
+            return true
+        }
         if let spikeURL = dict["chromeSpike"] {
             CraEngineRuntime.spikeChromeWindow(withURL: spikeURL) { [weak self] w in
                 guard let self, let host = self.main.window else { return }

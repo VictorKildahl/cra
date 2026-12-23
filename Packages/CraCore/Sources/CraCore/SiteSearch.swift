@@ -284,6 +284,28 @@ extension ChromiumSearchEngine {
     }
 }
 
+/// A space whose typed searches go somewhere else than its profile's search engine, by names: the line Settings ▸
+/// Profiles shows under Search engine.
+public struct SpaceSearchElsewhere: Identifiable, Equatable, Sendable {
+    /// The space.
+    public let id: UUID
+    public let space: String
+    public let engine: String
+
+    /// Those of `spaces` (a profile's) with an engine of their own that isn't the profile's (`fallback`). A space's engine
+    /// comes before the profile's, and Settings said nothing of it: a pick there, or removing the engine on Chromium's
+    /// page, changed nothing in that space (GitHub #2481). A space whose engine is gone searches the profile's, and isn't
+    /// listed; nor is one that has the profile's engine as its own, until the profile takes another.
+    public static func list(_ spaces: [Space], default fallback: ChromiumSearchEngine,
+                            among engines: [ChromiumSearchEngine]) -> [SpaceSearchElsewhere] {
+        spaces.compactMap { space in
+            let engine = ChromiumSearchEngine.forSpace(keyword: space.searchEngine, default: fallback, among: engines)
+            guard engine.keyword.lowercased() != fallback.keyword.lowercased() else { return nil }
+            return SpaceSearchElsewhere(id: space.id, space: space.title, engine: engine.name)
+        }
+    }
+}
+
 /// What Tab scopes the command bar to on a site (Arc's Site Search): one of Arc's sites, or one
 /// of Chromium's keywords.
 public struct SiteSearch: Equatable, Sendable {

@@ -15,6 +15,8 @@ struct ProfilesPane: View {
     @State private var selected: UUID?
     /// Bumped when the spell check switch writes Chromium's pref, so the row reads it again (#715).
     @State private var spellCheckChanges = 0
+    /// Bumped when the search engine menu writes Chromium's pref, so the lines under it are read again (#2481).
+    @State private var enginePicks = 0
 
     var body: some View {
         @Bindable var store = store
@@ -115,7 +117,11 @@ struct ProfilesPane: View {
             set: { store.settings.setAskToCleanUpTabs($0, profileID: profileID) })
         VStack(alignment: .leading, spacing: 0) {
             SettingsCard {
-                SettingsCardRow { Text(L10n.tr("Search engine")).font(.system(size: 13)) } trailing: { SearchEnginePicker(store: store, profileID: profileID) }
+                SettingsCardRow { Text(L10n.tr("Search engine")).font(.system(size: 13)) } trailing: {
+                    SearchEnginePicker(store: store, profileID: profileID) { enginePicks += 1 }
+                }
+                // Not in Arc: the profile's spaces that search an engine of their own (#2481).
+                SpaceEngineRows(store: store, profileID: profileID, picks: enginePicks)
                 // Not in Arc's card: the engines added here, for every profile (CustomSearchEngine).
                 CustomSearchEngineRows(store: store, profileID: profileID)
                 SettingsCardDivider()
