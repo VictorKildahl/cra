@@ -1,0 +1,8 @@
+{
+  "manifest_version": 2,
+  "name": "Cra Busy Extension Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: a blocking webRequest listener in a background page that stops answering for a while (GitHub #1766).",
+  "permissions": ["webRequest", "webRequestBlocking", "http://127.0.0.1/*"],
+  "background": { "scripts": ["background.js"], "persistent": true }
+}

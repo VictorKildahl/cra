@@ -18,9 +18,25 @@ enum Diagnostics {
             CraEngineRuntime.sendBrowserDevToolsMethod("SystemInfo.getInfo", params: "{}") { gpu, error in
                 // The profile's size is measured off the main thread.
                 PerfRecorder.exportFiles { perf, perfSites in
-                    save(pages: pages, gpu: gpu ?? "{\"error\": \"\(error ?? "no answer")\"}", perf: perf, perfSites: perfSites,
-                         store: store, to: destination)
+                    checkExtensions { extensions in
+                        save(pages: pages, gpu: gpu ?? "{\"error\": \"\(error ?? "no answer")\"}", perf: perf, perfSites: perfSites,
+                             extensions: extensions, store: store, to: destination)
+                    }
                 }
+            }
+        }
+    }
+
+    /// Which extensions' backgrounds answer, and each extension process's CPU over the time it took to ask.
+    private static func checkExtensions(_ done: @escaping ([String]) -> Void) {
+        let before = PerfProcessSampler.extensionProcesses(), start = Perf.now()
+        ExtensionPulseCheck.report { answers in
+            // Healthy backgrounds answer in milliseconds, too short to measure a process over.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                let lines = answers + PerfProcessReading.lines(before: before, after: PerfProcessSampler.extensionProcesses(),
+                                                               seconds: Double(Perf.now() - start) / 1e9)
+                for l in lines { CraLog.note("diagnostics: \(l)") }
+                done(lines)
             }
         }
     }
@@ -55,7 +71,7 @@ enum Diagnostics {
     }
 
     private static func save(pages: String, gpu: String, perf: [(name: String, text: String)], perfSites: Set<String>,
-                             store: SidebarStore, to chosen: URL?) {
+                             extensions: [String], store: SidebarStore, to chosen: URL?) {
         let stamp: String = {
             let f = DateFormatter()
             f.locale = Locale(identifier: "en_US_POSIX")
@@ -78,7 +94,7 @@ enum Diagnostics {
         }
 
         CraLog.flush()
-        write(summary(store: store), "summary.txt")
+        write(summary(store: store, extensions: extensions), "summary.txt")
         write(pages, "pages.txt")
         write(gpu, "gpu.json")
         if perf.contains(where: { $0.name.hasPrefix("perf/") }) { try? fm.createDirectory(at: folder.appendingPathComponent("perf"), withIntermediateDirectories: true) }
@@ -142,7 +158,7 @@ enum Diagnostics {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
-    private static func summary(store: SidebarStore) -> String {
+    private static func summary(store: SidebarStore, extensions: [String]) -> String {
         let info = Bundle.main.infoDictionary
         let os = ProcessInfo.processInfo.operatingSystemVersion
         var size = 0
@@ -190,8 +206,10 @@ enum Diagnostics {
                 .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
             let permissions = ((manifest?["permissions"] as? [Any]) ?? []).compactMap { $0 as? String }
                 .filter { $0.hasPrefix("webRequest") || $0.hasPrefix("declarativeNetRequest") || $0 == "proxy" }
-            lines.append("  \(e.name) \(e.version) [\(e.extensionID)]\(e.managedByChrome ? " web store" : "")\(permissions.isEmpty ? "" : " " + permissions.joined(separator: ","))")
+            let off = ExtensionStore.chromiumProfiles().filter { e.isInstalled(inProfile: $0) && !e.isEnabled(inProfile: $0) }
+            lines.append("  \(e.name) \(e.version) [\(e.extensionID)]\(e.managedByChrome ? " web store" : "")\(permissions.isEmpty ? "" : " " + permissions.joined(separator: ","))\(off.isEmpty ? "" : " off in " + off.joined(separator: ", "))")
         }
+        lines += ["", "Extensions running now:"] + (extensions.isEmpty ? ["  none"] : extensions.map { "  " + $0 })
         // Two extensions that set the proxy collide quietly (GitHub #107): the one in use and the
         // ones it overrides, per profile.
         lines += ["", "Proxy:"]
