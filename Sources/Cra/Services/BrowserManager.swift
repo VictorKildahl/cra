@@ -1278,14 +1278,14 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// microphone off), using a device or allowed to show notifications (#1310) stay awake, and are asked again only after
     /// `refusalBackoff`; those don't count toward the policy's limit. The log says once why a page
     /// stays awake. Pages on a site Settings keeps active are never asked by the clock and come
-    /// last under memory pressure (TabSleepPolicy.candidates, #458).
-    func sleepIdleTabs(_ policy: TabSleepPolicy) {
+    /// last under memory pressure (TabSleepPolicy.candidates, #458). `recent`: `recentlyShown(in:)`; nil counts this window alone.
+    func sleepIdleTabs(_ policy: TabSleepPolicy, recent: Set<UUID>? = nil) {
         let now = clock.now
         let cutoff = now.addingTimeInterval(-policy.hiddenFor)
         var asked = 0, waiting = 0
         var held: [TabSleepPolicy.Hold: Int] = [:]
         let pass = SleepPass(reason: policy.reason, done: sleepPassLogged)
-        for id in policy.candidates(sleepPages, visible: onScreenTabIDs, protectedRecent: protectedRecentTabs, now: now) {
+        for id in policy.candidates(sleepPages, visible: onScreenTabIDs, protectedRecent: protectedRecentTabs, recent: recent, now: now) {
             guard let rt = runtimes[id] else { continue }
             if let hold = sleepHold(rt, before: cutoff) {
                 held[hold, default: 0] += 1
@@ -1455,15 +1455,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     static let refusalBackoff: TimeInterval = 10 * 60
 
     /// Arc's WebContentLifecycleOptimization freezes a page out of sight for `timeToFreezeTab`
-    /// (30 minutes), unless it is one of the 10 tabs used last or has a media player open, by
+    /// (30 minutes), unless it is one of the 10 tabs used last (`recent`) or has a media player open, by
     /// voting for it in Chromium's freezing policy (its freeze token). The policy freezes it only
     /// while nothing it knows forbids that: sound now or lately, capture, a Web Lock or IndexedDB
     /// lock, a device, a WebRTC connection, notification permission. Showing the tab drops the
     /// vote. Needs "Cra.setFreezingVote" (engine/chromium/cra/page_protocol.mm); an engine without it
     /// answers that the method doesn't exist and nothing freezes (GitHub #136).
-    func freezeIdleTabs(hiddenLongerThan seconds: TimeInterval) {
+    func freezeIdleTabs(hiddenLongerThan seconds: TimeInterval, recent: Set<UUID>? = nil) {
         let cutoff = clock.now.addingTimeInterval(-seconds)
-        let recent = recentlyShown
+        let recent = recent ?? recentlyShown
         for (id, rt) in runtimes {
             let b = rt.browser
             // A site the user keeps active keeps running too, as in Chrome, whose freezing reads the
@@ -1507,6 +1507,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Arc never freezes or discards the pages of the 10 tabs used last, however long ago that
     /// was (TabSleepPolicy.protectedRecentTabs, GitHub #136).
     var protectedRecentTabs = TabSleepPolicy.protectedRecentTabs
+
+    /// The tabs used last over all `windows`, counted once before a pass so every window keeps the same ones.
+    static func recentlyShown(in windows: [BrowserManager]) -> Set<UUID> {
+        TabSleepPolicy.recentlyShown(windows.flatMap(\.sleepPages), visible: windows.flatMap(\.onScreenTabIDs),
+                                     count: TabSleepPolicy.protectedRecentTabs)
+    }
 
     private var sleepPages: [TabSleepPolicy.Page] {
         // A discarded page has given its memory back, like a closed one: it holds none of the 10 places.
