@@ -1469,6 +1469,11 @@ File ▸ Open Command Bar on an open tab, its field set over AX, the `commandBar
   command bar, as with nothing picked; the picks stay picked, and Esc closes the bar and the empty pane. Arc has no
   key for the picks: Open in Split View in their menu is the only way to split them. Esc doesn't clear Arc's picks.
   Cra: ⌃⇧= unchanged; the menu row is pinned by Tests/Scenarios/picked-tabs-split.scenario.
+- [O live] Arc 1.152.0, 23 Dec 2026 (issue #2516, offline copy on a fake home, three throwaway Today tabs, New Folder on a shortcut):
+  New Folder first asks for a name in a dialog ("New Folder…", "What are you organizing?", Cancel, Create). With two
+  tabs picked by real clicks, both went in the new folder in sidebar order; with only the open tab it was empty. Each
+  folder went to the end of Pinned. Cra: the same, with the name typed in the row, pinned by
+  Tests/Scenarios/new-folder-picked-tabs.scenario.
 - [O live] Arc 1.175, 5 Dec 2026 (issue #1226, a Blank Window with example.com): View ▸ Add Split View, then one real click
   on the example.com pane closes the command bar and the empty pane together; Esc does the same. Cra closed only the
   bar. Cra: a bar dismissed without a pick closes its empty pane (EmptyPaneBar), pinned by
