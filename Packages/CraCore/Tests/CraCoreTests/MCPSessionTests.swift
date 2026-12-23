@@ -228,4 +228,91 @@ struct MCPSessionTests {
         let errReply = try #require(JSONSerialization.jsonObject(with: errBytes) as? [String: Any])
         #expect((errReply["error"] as? [String: Any])?["code"] as? Int == -32700)
     }
+
+    @Test func replOnlyOptInNonObjectIgnoredDynamicFallbackAndDirectCalls() throws {
+        // 1. Opt-in cra.replOnly: {} when browser_repl is enabled -> advertises cra.replOnly, compact tools/list, direct calls still work.
+        var replDisabled = false
+        let session = MCPSession()
+        session.disabledTools = { replDisabled ? ["browser_repl", "history_search"] : ["history_search"] }
+        let initReply = try request(session, "initialize", params: [
+            "protocolVersion": MCPProtocol.version,
+            "capabilities": ["experimental": ["cra.replOnly": [:] as [String: Any]]],
+            "clientInfo": ["name": "test", "version": "1"],
+        ])
+        let exp = try #require(((initReply["result"] as? [String: Any])?["capabilities"] as? [String: Any])?["experimental"] as? [String: Any])
+        let advertisedReplOnly = try #require(exp["cra.replOnly"] as? [String: Any])
+        #expect(advertisedReplOnly.isEmpty)
+        notify(session, method: "notifications/initialized")
+
+        let compactTools = try #require((try request(session, "tools/list")["result"] as? [String: Any])?["tools"] as? [[String: Any]])
+        #expect(compactTools.compactMap { $0["name"] as? String } == ["browser_repl"])
+
+        // Other enabled tools remain directly callable via tools/call in compact mode.
+        let directCall = try request(session, "tools/call", params: ["name": "tabs_list", "arguments": [:]])
+        #expect((directCall["result"] as? [String: Any])?["isError"] as? Bool == false)
+
+        // Dynamic mid-session disable of browser_repl falls back to full enabled list.
+        replDisabled = true
+        let fallbackTools = try #require((try request(session, "tools/list")["result"] as? [String: Any])?["tools"] as? [[String: Any]])
+        let fallbackNames = fallbackTools.compactMap { $0["name"] as? String }
+        #expect(fallbackNames.count == MCPProtocol.tools.count - 2)
+        #expect(!fallbackNames.contains("browser_repl"))
+        #expect(fallbackNames.contains("tabs_list"))
+
+        // Re-enabling mid-session returns to compact 1-tool list.
+        replDisabled = false
+        let resumedTools = try #require((try request(session, "tools/list")["result"] as? [String: Any])?["tools"] as? [[String: Any]])
+        #expect(resumedTools.compactMap { $0["name"] as? String } == ["browser_repl"])
+
+        // 2. When browser_repl is disabled at initialize, cra.replOnly is NOT advertised and tools/list stays normal
+        // even if browser_repl is later enabled mid-session (never silently switch modes without handshake negotiation).
+        var lateReplDisabled = true
+        let disabledAtStart = MCPSession()
+        disabledAtStart.disabledTools = { lateReplDisabled ? ["browser_repl"] : [] }
+        let startReply = try request(disabledAtStart, "initialize", params: [
+            "protocolVersion": MCPProtocol.version,
+            "capabilities": ["experimental": ["cra.replOnly": [:] as [String: Any]]],
+            "clientInfo": ["name": "test", "version": "1"],
+        ])
+        #expect(((startReply["result"] as? [String: Any])?["capabilities"] as? [String: Any])?["experimental"] == nil)
+        notify(disabledAtStart, method: "notifications/initialized")
+        let startTools = try #require((try request(disabledAtStart, "tools/list")["result"] as? [String: Any])?["tools"] as? [[String: Any]])
+        #expect(startTools.count == MCPProtocol.tools.count - 1)
+        #expect(!startTools.contains { $0["name"] as? String == "browser_repl" })
+
+        lateReplDisabled = false
+        let afterEnableTools = try #require((try request(disabledAtStart, "tools/list")["result"] as? [String: Any])?["tools"] as? [[String: Any]])
+        #expect(afterEnableTools.count == MCPProtocol.tools.count)
+        #expect(afterEnableTools.contains { $0["name"] as? String == "browser_repl" })
+        #expect(afterEnableTools.contains { $0["name"] as? String == "tabs_list" })
+
+        // 3. Non-object capability values are ignored strictly.
+        for badValue: Any in ["repl", 1, true, false, NSNull(), ["repl"]] {
+            let invalidCap = MCPSession()
+            let reply = try request(invalidCap, "initialize", params: [
+                "protocolVersion": MCPProtocol.version,
+                "capabilities": ["experimental": ["cra.replOnly": badValue]],
+                "clientInfo": ["name": "test", "version": "1"],
+            ])
+            #expect(((reply["result"] as? [String: Any])?["capabilities"] as? [String: Any])?["experimental"] == nil)
+            notify(invalidCap, method: "notifications/initialized")
+            let listed = try #require((try request(invalidCap, "tools/list")["result"] as? [String: Any])?["tools"] as? [[String: Any]])
+            #expect(listed.count == MCPProtocol.tools.count)
+        }
+
+        // 4. Composes independently with cra.disabledTools without clobbering either capability.
+        let combined = MCPSession()
+        combined.disabledTools = { ["history_search"] }
+        let combinedReply = try request(combined, "initialize", params: [
+            "protocolVersion": MCPProtocol.version,
+            "capabilities": ["experimental": [
+                "cra.replOnly": [:] as [String: Any],
+                "cra.disabledTools": [:] as [String: Any],
+            ]],
+            "clientInfo": ["name": "test", "version": "1"],
+        ])
+        let combinedExp = try #require(((combinedReply["result"] as? [String: Any])?["capabilities"] as? [String: Any])?["experimental"] as? [String: Any])
+        #expect((combinedExp["cra.replOnly"] as? [String: Any])?.isEmpty == true)
+        #expect(((combinedExp["cra.disabledTools"] as? [String: [[String: String]]])?["tools"])?.map { $0["name"] } == ["history_search"])
+    }
 }
