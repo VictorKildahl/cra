@@ -264,18 +264,19 @@ public enum GroupColor: Hashable, Sendable {
     /// The tones over a dark or a light space.
     public func tones(dark: Bool) -> Tones { dark ? look.dark : look.light }
 
-    /// The WCAG 2 ratio a group's name and chevron reach on the card under them: 4.5 : 1, as the name's 14 pt semibold is
-    /// under WCAG's large text.
-    public static let nameContrast = 4.5
+    /// The WCAG 2 ratio a group's name and chevron reach on the card under them. Dia's 7 dark names all read above 3 : 1
+    /// on each of the 8 dark spaces Dia itself draws, its purple at 3.27 to 4.10 : 1 (Dia 1.62.2), so at this line every
+    /// one stays Dia's there. WCAG's 4.5 : 1 for text of this size would move most of them.
+    public static let nameContrast = 3.0
 
     /// The name and the chevron of a group of this color over a dark or a light space, whose card lies on `grounds`: the
     /// space as drawn under the list, in Display P3 numbers, at its top and its bottom where a gradient makes them
     /// differ. Dia's name (`Tones.title`) as it is where it reads at `nameContrast` on the card over each ground. Else
     /// its OKLCH hue and chroma, lighter over a dark space and darker over a light one, only until it reads on all of
     /// them, the chroma lowered only where Display P3 cannot hold it; white or black where no tone of the hue reads.
-    /// Dia's names are fixed, fitted on Dia's near-black and near-white spaces only (`measuredSpace`), while the card is
-    /// a tint that follows the space: on a teal space, #547C7B, purple's name read at 1.3 : 1 on its card (#1268). Nil
-    /// for neutral and a grey custom color, which keep the row's own name.
+    /// Dia's names are fixed, while the card is a tint that follows the space: on a teal space, #547C7B, lighter than
+    /// any dark one Dia draws, purple's name read at 1.3 : 1 on its card (#1268). Nil for neutral and a grey custom color,
+    /// which keep the row's own name.
     public func title(dark: Bool, over grounds: [RGB]) -> RGB? {
         let t = tones(dark: dark)
         guard let name = t.title else { return nil }

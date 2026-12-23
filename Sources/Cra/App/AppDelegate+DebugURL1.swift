@@ -1302,7 +1302,7 @@ extension AppDelegate {
             CraLog.note("group colors \(label): \(SpaceListView.debugGroupColors(ui: main.sidebarUI) ?? "no list")")
             return true
         }
-        // groupNameContrast=<label>: "group name contrast <label>: Key Project name=#F8F8FF ratio=4.50, …", each carded
+        // groupNameContrast=<label>: "group name contrast <label>: Key Project name=#CBC8FF ratio=3.00, …", each carded
         // folder and Tidy Tabs header's name as drawn and its least WCAG ratio on its card over the space (#1268).
         if let label = dict["groupNameContrast"] {
             CraLog.note("group name contrast \(label): \(SpaceListView.debugGroupNameContrast(ui: main.sidebarUI) ?? "no list")")

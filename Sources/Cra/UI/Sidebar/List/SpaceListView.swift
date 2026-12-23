@@ -1748,7 +1748,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// cra://debug?groupNameContrast=: each folder and Tidy Tabs header with a view and a card in the shown list, top to
     /// bottom, as "<title> name=#RRGGBB ratio=<r>": its name as the label draws it, in Display P3, and the least WCAG
     /// ratio it reaches on its card's fill laid over the space at the list's top and bottom (SidebarColors.grounds),
-    /// which GroupColor.title makes 4.5 : 1 where the space allows (#1268). "ratio=none" with no space to lay it over.
+    /// which GroupColor.title makes 3 : 1 where the space allows (#1268). "ratio=none" with no space to lay it over.
     static func debugGroupNameContrast(ui: SidebarUIState) -> String? {
         guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
         else { return nil }
