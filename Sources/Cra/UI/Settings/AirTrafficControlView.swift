@@ -287,9 +287,12 @@ struct AirTrafficControlView: View {
             .overlay { if visible.isEmpty { empty } }
             .onChange(of: model.editor.draft?.id, initial: true) { _, id in
                 guard let id else { return }
-                focusedRoute = id
-                // The row has to be in the list, open, before it can be scrolled to.
-                DispatchQueue.main.async { withAnimation(motion) { proxy.scrollTo(id) } }
+                // The row has to be in the list, open, before it can be scrolled to or take the keyboard: given the focus
+                // at once, it lost it again in one run of two, as the row left takes its own field and the focus with it.
+                DispatchQueue.main.async {
+                    focusedRoute = id
+                    withAnimation(motion) { proxy.scrollTo(id) }
+                }
             }
             .task(id: scrollDirection) { await scrollWhileHeld(visible, proxy) }
         }

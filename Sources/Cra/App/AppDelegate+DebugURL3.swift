@@ -184,11 +184,8 @@ extension AppDelegate {
                 let parts = step.split(separator: ":").map(String.init)
                 let time = ProcessInfo.processInfo.systemUptime
                 if parts[0] == "click", parts.count == 3, let x = Double(parts[1]), let y = Double(parts[2]) {
-                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                        NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: sheet.frame.height - y), modifierFlags: [], timestamp: time,
-                                           windowNumber: sheet.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
-                                           pressure: type == .leftMouseDown ? 1 : 0).map(NSApp.sendEvent)
-                    }
+                    // Through the queue: a text field waits for the release in its own mouseDown.
+                    TestGesture.click(at: NSPoint(x: x, y: sheet.frame.height - y), in: sheet)
                     return
                 }
                 let (text, code): (String, Int) = switch parts[0] {
@@ -232,7 +229,8 @@ extension AppDelegate {
                 guard let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: 30, y: host.bounds.height - y), modifierFlags: [],
                                                  timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                                  context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) else { return }
-                window.sendEvent(e)
+                // Through the queue, as a click below: a view that waits for the release looks for it there.
+                TestGesture.post(e)
             }
             if held {
                 window.orderBack(nil)
@@ -242,13 +240,21 @@ extension AppDelegate {
                         mouse(.leftMouseDragged, drag[0] + (drag[1] - drag[0]) * Double(i) / 10)
                     }
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                    mouse(.leftMouseUp, drag[1])
-                    DispatchQueue.main.async {
-                        CraLog.note("air traffic control dragged: \(model.debugLine)")
-                        window.close()
+                // Closed once the drag has ended: with the release still in the queue (a slow Mac), AppKit kept waiting for
+                // it, and in that run loop mode Cra reads no more commands.
+                var monitor: Any?
+                monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { event in
+                    guard event.windowNumber == window.windowNumber else { return event }
+                    monitor.map(NSEvent.removeMonitor)
+                    RunLoop.main.perform(inModes: [.default]) {
+                        MainActor.assumeIsolated {
+                            CraLog.note("air traffic control dragged: \(model.debugLine)")
+                            window.close()
+                        }
                     }
+                    return event
                 }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { mouse(.leftMouseUp, drag[1]) }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + (held ? 1.5 : 0.5)) {
                 host.layoutSubtreeIfNeeded()
