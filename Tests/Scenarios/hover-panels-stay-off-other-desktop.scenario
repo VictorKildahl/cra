@@ -1,0 +1,37 @@
+# promise: #1930
+# A Cra window on another macOS desktop still hears the pointer resting where its controls are: its tip opened there two
+# seconds after a link from another app, and macOS went to that desktop. No tip and no tab card opens over a window that
+# isn't on the desktop in front, and neither does Live Calendar's Join card as a meeting begins or an agent's pill at its
+# step. (A test copy can't switch desktops: mainOtherSpace marks the window as on another one.)
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true}
+seed mcp.json {"lingerSeconds": 60}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":["E0000000-0000-0000-0000-000000000011"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000011","parentID":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T09:00:00Z","data":{"tab":{"_0":{"url":"https://calendar.google.com/calendar/u/0/r","savedTitle":"Google Calendar"}}}}]}
+cra://open?url=${PAGE}?n=tip
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?tabHoverCardOn=1
+cra://debug?mainOtherSpace=1
+cra://debug?tooltip=Away
+cra://debug?tooltipShown=away
+expect-log tooltip away: shown=0
+cra://debug?tabHoverCardRow=n=tip
+wait 0.5
+cra://debug?tabHoverCard=away
+expect-log tab hover card away: none$
+cra://debug?calendarMeeting=now
+cra://debug?calendarTick=1
+cra://debug?meetingCard=away
+expect-log meeting card away: shown=0 
+cra://debug?mcpStep=page_click&tab=n=tip
+cra://debug?mcpPillLook=away
+expect-log mcp pill look away: none$
+cra://debug?mainOtherSpace=0
+cra://debug?mcpStep=page_click&tab=n=tip
+expect-log mcp pill shows: Test agent is clicking on 127
+cra://debug?calendarTick=1
+until-log cra://debug?meetingCard=here meeting card here: shown=1 
+cra://debug?tooltip=Here
+cra://debug?tooltipShown=here
+expect-log tooltip here: shown=1
+cra://debug?tabHoverCardRow=n=tip
+until-log cra://debug?tabHoverCard=here tab hover card here: [0-9]+x[0-9]+ 
+reject-log fault:

@@ -51,7 +51,7 @@ enum SidebarMenus {
 
     /// Arc asks before it makes a share link (AppDialog.shareLink): Copy Link to Folder goes on,
     /// Cancel or Escape stops; ticking "Never show me this again." and going on skips it from then on.
-    static func confirmShare(over window: NSWindow?, kind: String = "Folder", _ share: @escaping () -> Void) {
+    static func confirmShare(over window: NSWindow?, kind: String = L10n.tr("Folder"), _ share: @escaping () -> Void) {
         guard !UserDefaults.standard.bool(forKey: skipsShareWarningKey), let window = window ?? AppDialog.parentWindow else { share(); return }
         let dialog = AppDialog.shareLink(kind: kind)
         dialog.present(over: window) { response in
@@ -320,7 +320,9 @@ enum SidebarMenus {
         for s in store.orderedSpaces {
             MenuItems.add(sub, space: s, on: s.id == own) {
                 guard s.id != own else { return }
-                for id in ids { store.moveTab(id, toSpace: s.id, window: ui.windowID) }
+                ProfileMoveDialog.ask(ids, toSpace: s.id, in: store, over: list.window) {
+                    for id in ids { store.moveTab(id, toSpace: s.id, window: ui.windowID) }
+                }
             }
         }
         sub.addItem(.separator())
@@ -407,10 +409,12 @@ enum SidebarMenus {
                     for s in store.orderedSpaces {
                         MenuItems.add(sub, space: s, on: s.id == own) {
                             guard s.id != own else { return }
-                            for id in PickedTabsMenu.moveOrder(ids.map { ($0, store.isPinned($0)) }) {
-                                store.moveTab(id, toSpace: s.id, window: ui.windowID)
+                            ProfileMoveDialog.ask(ids, toSpace: s.id, in: store, over: list.window) {
+                                for id in PickedTabsMenu.moveOrder(ids.map { ($0, store.isPinned($0)) }) {
+                                    store.moveTab(id, toSpace: s.id, window: ui.windowID)
+                                }
+                                ui.clearPicks()
                             }
-                            ui.clearPicks()
                         }
                     }
                     sub.addItem(.separator())
@@ -643,7 +647,10 @@ enum SidebarMenus {
         for space in store.orderedSpaces {
             let current = store.isInSpace(id, space.id)
             MenuItems.add(spaces, space: space, on: current) {
-                if !current { store.moveTab(id, toSpace: space.id, window: ui.windowID) }
+                guard !current else { return }
+                ProfileMoveDialog.ask([id], toSpace: space.id, in: store, over: list.window) {
+                    store.moveTab(id, toSpace: space.id, window: ui.windowID)
+                }
             }
         }
         menu.addItem(.separator())
@@ -756,7 +763,7 @@ enum SidebarMenus {
         let link = FolderShareLink.url(for: FolderShareLink.picked(children.compactMap(store.item)))
         add(menu, L10n.tr("Share Split View…"), enabled: link != nil) {
             guard let link else { return }
-            confirmShare(over: window, kind: "Split View") {
+            confirmShare(over: window, kind: L10n.tr("Split View")) {
                 copy(link)
                 actions.showToast(L10n.tr("Copied Folder URL"))
             }
@@ -797,7 +804,10 @@ enum SidebarMenus {
         for s in store.orderedSpaces {
             let current = store.isInSpace(id, s.id)
             MenuItems.add(spaces, space: s, on: current) {
-                if !current { store.moveTab(id, toSpace: s.id, window: ui.windowID) }
+                guard !current else { return }
+                ProfileMoveDialog.ask([id], toSpace: s.id, in: store, over: nil) {
+                    store.moveTab(id, toSpace: s.id, window: ui.windowID)
+                }
             }
         }
         spaces.addItem(.separator())

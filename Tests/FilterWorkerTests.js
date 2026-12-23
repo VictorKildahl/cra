@@ -452,3 +452,84 @@ test('active browser_headers and tab probes hold port open until cleared', async
     assert.equal(state.disconnects, 1);
     assert.deepEqual(state.alarms, []);
 });
+
+test('skips dynamic DNR re-index after restart when local cache and rule counts match, reconciles when dropped', async () => {
+    const persistent = { dynamic: [], local: {}, scripts: [] };
+    function restartedWorker() {
+        const state = { session: [], sessionCache: {}, replies: [], dynamicUpdates: 0 };
+        let receive;
+        const event = { addListener() {} };
+        const port = {
+            onMessage: { addListener(fn) { receive = fn; } }, onDisconnect: event,
+            postMessage(message) { state.replies.push(structuredClone(message)); },
+        };
+        const runtime = vm.createContext({
+            console: { error() {}, warn() {} }, TextDecoder, atob, chrome: {
+                runtime: { connectNative: () => port, onStartup: event, onInstalled: event },
+                alarms: { onAlarm: event },
+                commands: { onCommand: event },
+                scripting: {
+                    getRegisteredContentScripts: async () => persistent.scripts,
+                    registerContentScripts: async next => { persistent.scripts = structuredClone(next); },
+                    unregisterContentScripts: async () => { persistent.scripts = []; },
+                    updateContentScripts: async ([next]) => { persistent.scripts = [{ ...persistent.scripts[0], ...next }]; },
+                },
+                declarativeNetRequest: {
+                    getDynamicRules: async () => persistent.dynamic,
+                    getSessionRules: async () => state.session,
+                    updateDynamicRules: async next => {
+                        state.dynamicUpdates++;
+                        const remove = new Set(next.removeRuleIds || []);
+                        persistent.dynamic = persistent.dynamic.filter(r => !remove.has(r.id)).concat(structuredClone(next.addRules || []));
+                    },
+                    updateSessionRules: async next => {
+                        const remove = new Set(next.removeRuleIds || []);
+                        state.session = state.session.filter(r => !remove.has(r.id)).concat(structuredClone(next.addRules || []));
+                    },
+                },
+                storage: {
+                    session: {
+                        get: async () => state.sessionCache,
+                        remove: async key => { delete state.sessionCache[key]; },
+                        set: async fields => { Object.assign(state.sessionCache, structuredClone(fields)); },
+                    },
+                    local: {
+                        get: async () => persistent.local,
+                        remove: async keys => { for (const k of Array.isArray(keys) ? keys : [keys]) delete persistent.local[k]; },
+                        set: async fields => { Object.assign(persistent.local, structuredClone(fields)); },
+                    },
+                },
+            },
+        });
+        vm.runInContext(source, runtime);
+        state.apply = async (revision, rules = [loaderRule], siteExceptions = [pause('new.example')]) => {
+            receive({ revision });
+            const payload = Buffer.from(JSON.stringify({ revision, rules, siteExceptions }));
+            receive({ id: revision, chunk: payload.toString('base64') });
+            receive({ id: revision, done: true });
+            await vm.runInContext('updates', runtime);
+            return state.replies.at(-1);
+        };
+        return state;
+    }
+
+    // First launch applies dynamic rules and persists revision metadata in chrome.storage.local.
+    const first = restartedWorker();
+    assert.deepEqual(await first.apply('rev-same'), { applied: 'rev-same' });
+    assert.equal(first.dynamicUpdates, 1);
+    assert.equal(persistent.local.appliedDynamicRevision, 'rev-same');
+
+    // Second launch (session storage cleared, dynamic rules + local storage intact) skips updateDynamicRules
+    // while still restoring session siteExceptions and reporting dynamicReused.
+    const second = restartedWorker();
+    assert.deepEqual(await second.apply('rev-same'), { applied: 'rev-same', dynamicReused: true });
+    assert.equal(second.dynamicUpdates, 0);
+    assert.deepEqual(second.session, [pause('new.example')]);
+
+    // If Chromium dropped dynamic rules across restart, worker detects the mismatch and re-applies.
+    persistent.dynamic = [];
+    const third = restartedWorker();
+    assert.deepEqual(await third.apply('rev-same'), { applied: 'rev-same' });
+    assert.equal(third.dynamicUpdates, 1);
+    assert.deepEqual(persistent.dynamic, [loaderRule]);
+});

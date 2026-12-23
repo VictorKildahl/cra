@@ -12,7 +12,9 @@ import Foundation
 /// So Cra holds both on /dev/null from the first line of main, before AppKit opens a file. One
 /// already open then was left by the process that launched Cra, and Cra takes it over. A file of
 /// macOS's own (under /System or /usr) stays: a framework opened it before main and reads it.
-/// Cra lets go of them just before Chromium starts.
+/// The engine puts the pipe straight over Cra's holds (`handOver`), so they are never free: a thread that opened a file
+/// between Cra letting go and the pipe being made got 3 or 4, Chromium found its end closed and Cra didn't start
+/// (crash-launch-pipe-race). An engine that can't do that gets them freed just before Chromium starts.
 public enum DevToolsPipeDescriptors {
     /// Chrome's read and write ends (kReadFD, kWriteFD in devtools_pipe_handler.cc).
     public static let chromium: [Int32] = [3, 4]
@@ -63,18 +65,27 @@ public enum DevToolsPipeDescriptors {
         return found
     }
 
+    /// Gives the descriptors to Chromium, right before it starts, and returns the ones it can use: still holding
+    /// `reserve`'s /dev/null, for an engine that puts its pipe over them (`engineTakesHolds`), or closed for one that
+    /// needs them free.
+    public static func handOver(_ fds: [Int32] = chromium, engineTakesHolds: Bool) -> [Int32] {
+        guard engineTakesHolds else { return release(fds) }
+        return fds.filter { takeBackIfHeld($0) }
+    }
+
+    /// Whether `fd` still holds `reserve`'s /dev/null, which is then no longer Cra's to close.
+    private static func takeBackIfHeld(_ fd: Int32) -> Bool {
+        guard let mine = held.removeValue(forKey: fd) else { return false }
+        var st = stat()
+        return fstat(fd, &st) == 0 && st.st_dev == mine.dev && st.st_ino == mine.ino
+    }
+
     /// Closes each descriptor that still holds `reserve`'s /dev/null and returns the ones freed.
     @discardableResult
     public static func release(_ fds: [Int32] = chromium) -> [Int32] {
-        var freed: [Int32] = []
-        for fd in fds {
-            guard let mine = held.removeValue(forKey: fd) else { continue }
-            var st = stat()
-            guard fstat(fd, &st) == 0, st.st_dev == mine.dev, st.st_ino == mine.ino else { continue }
-            close(fd)
-            freed.append(fd)
-        }
-        return freed
+        let mine = fds.filter { takeBackIfHeld($0) }
+        for fd in mine { close(fd) }
+        return mine
     }
 
     /// cra.log's line for the start-up: whether Chromium gets the pipe, and any descriptor a

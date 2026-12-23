@@ -1,0 +1,17 @@
+diff --git a/content/browser/devtools/shared_worker_devtools_agent_host.cc b/content/browser/devtools/shared_worker_devtools_agent_host.cc
+index 755ef40..22d23bf 100644
+--- a/content/browser/devtools/shared_worker_devtools_agent_host.cc
++++ b/content/browser/devtools/shared_worker_devtools_agent_host.cc
+@@ -102,6 +102,12 @@ bool SharedWorkerDevToolsAgentHost::Close() {
+ }
+ 
+ bool SharedWorkerDevToolsAgentHost::AttachSession(DevToolsSession* session) {
++  // Cra (crash-shared-worker-attach): a worker that has ended keeps its host for
++  // as long as a session holds it, and that host is still listed. It has no
++  // process to attach to, so a new session is refused.
++  if (!worker_host_) {
++    return false;
++  }
+   session->CreateAndAddHandler<protocol::IOHandler>(GetIOContext());
+   session->CreateAndAddHandler<protocol::InspectorHandler>();
+   session->CreateAndAddHandler<protocol::NetworkHandler>(

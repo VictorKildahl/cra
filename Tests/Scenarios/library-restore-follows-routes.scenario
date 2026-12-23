@@ -1,0 +1,41 @@
+# promise: #2320
+# Library ▸ Archived Tabs ▸ Restore follows Air Traffic Control, as in Arc (#2320, item 05): a rule that names a space
+# brings the tab back there, whichever space it was closed in, and a rule for a Little Window opens it in one. Before, the
+# tab went back to the space it was closed in. A page no rule names still does (library-restore-stays).
+# AppSettings.destination(forRestoredURL:) decides (CraCore).
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "linkRoutes": [{"id": "E0000000-0000-0000-0000-000000000001", "match": "contains", "text": "n=routed", "destination": {"space": {"_0": "A0000000-0000-0000-0000-000000000002"}}}, {"id": "E0000000-0000-0000-0000-000000000002", "match": "contains", "text": "n=small", "destination": {"littleWindow": {}}}]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=home&space=A0000000-0000-0000-0000-000000000001
+expect-log n=home HTTP
+cra://open?url=${PAGE}?n=small&space=A0000000-0000-0000-0000-000000000001
+expect-log n=small HTTP
+wait 1
+cra://action/closeTab
+until-log cra://debug?selectedTab=one selected tab one: \S+n=home$
+cra://open?url=${PAGE}?n=routed&space=A0000000-0000-0000-0000-000000000001
+expect-log n=routed HTTP
+wait 1
+cra://action/closeTab
+until-log cra://debug?selectedTab=two selected tab two: \S+n=home$
+
+# The rule's space: closed in Home, back in Work. The toast says so, and the Library and Home's tab stay.
+cra://action/showArchive
+until-log cra://debug?libraryArchive=open library archive open: \S+n=routed \| \S+n=small$
+cra://debug?libraryRestore=n=routed
+until-log cra://debug?toastShown=routed toast shown routed: yes 'Tab restored to Work\. Click to view\.'$
+cra://debug?libraryShown=routed
+expect-log library shown routed: archive$
+cra://debug?selectedTab=routed
+expect-log selected tab routed: \S+n=home$
+
+# The rule for a Little Window: the page is in one, and the archive no longer has it.
+cra://debug?libraryRestore=n=small
+until-log cra://debug?littleNav=small little nav small: .* url=\S+n=small$
+cra://debug?libraryArchive=small
+expect-log library archive small: empty$
+cra://debug?checkStore=1
+reject-log fault:

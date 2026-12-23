@@ -1,0 +1,28 @@
+# promise: #2320
+# A click on a downloaded picture in Library ▸ Downloads opens it over the dimmed Library, in the preview Media has
+# (giladgd, #2320 item 17); another kind of file still opens in its app. Its Hide from Cra takes the download off the
+# list. Cra opened Preview.
+home
+budget rss=700 stalls50=10
+cra://open?url=file://${FIXTURES}/Pages/downloads.html
+expect-log loaded file:
+wait 1
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":36,"y":88,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":36,"y":88,"button":"left","clickCount":1}
+until-log cra://debug?downloadState=picture download state picture: running=false .* finished=1
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":36,"y":56,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":36,"y":56,"button":"left","clickCount":1}
+until-log cra://debug?downloadState=model download state model: running=false .* finished=2
+cra://action/viewDownloads
+until-log cra://debug?libraryShown=open library shown open: downloads
+cra://debug?libraryDownloadClick=tree_01.3mf
+expect-log library download opens tree_01\.3mf in its app
+cra://debug?mediaPreviewShows=model
+expect-log media preview shows model: none
+cra://debug?libraryDownloadClick=Swatch.png
+until-log cra://debug?mediaPreviewShows=picture media preview shows picture: Swatch\.png 1 of 1$
+cra://debug?mediaPreviewShows=hide&do=hide
+until-log cra://debug?mediaPreviewShows=hidden media preview shows hidden: none
+cra://debug?libraryDownloadClick=Swatch.png
+expect-log library download click Swatch\.png: no such row
+reject-log fault:

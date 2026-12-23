@@ -1,2 +1,6 @@
+#2368  Packages/CraCore/Tests/CraCoreTests/KeyChordTests.swift::matchesReturnsEverySharedShortcutInWinningTier  dc598a151cbd
+#2368  Packages/CraCore/Tests/CraCoreTests/SharedShortcutTests.swift::sharedNewGroupWithTabResolvesByContext  b434ad13fc47
 #2368  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::newGroupWithTabGroupsEveryPickedRow  bc2f96a2882e
+#2368  Tests/KeyBindingsTests.swift::sharedNewGroupWithTabShortcut  8b90fdef5ef4
 #2368  Tests/Scenarios/tab-group-new-group-picks.scenario  af3ccea82442
+#2368  Tests/Scenarios/tab-group-shared-shortcut.scenario  2a047c390e37

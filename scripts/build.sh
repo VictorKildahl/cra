@@ -200,9 +200,13 @@ mkdir -p "$DOCK_TILE/Contents/MacOS"
 cp "$BIN/libCraDockTile.dylib" "$DOCK_TILE/Contents/MacOS/CraDockTile"
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" resources/DockTile-Info.plist > "$DOCK_TILE/Contents/Info.plist"
 
+# The app that takes pinches over Picture in Picture while another app is in front (#2400).
+PINCH_HELPER="$APP/Contents/Helpers/CraPinchHelper.app"
+scripts/pinch-helper.sh "$BIN/CraPinchHelper" "$APP" "$VERSION" "$BUILD_NUMBER"
+
 # Every executable must run on the CPU this build is for (Sparkle was thinned above).
 for exe in "$APP/Contents/MacOS/$EXE" "$APP/Contents/MacOS/CraPluginHost" \
-           "$DOCK_TILE/Contents/MacOS/CraDockTile" \
+           "$DOCK_TILE/Contents/MacOS/CraDockTile" "$PINCH_HELPER/Contents/MacOS/CraPinchHelper" \
            "$APP/Contents/Frameworks/$FW_NAME.framework/$FW_NAME" \
            "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle"; do
   [ -e "$exe" ] || continue
@@ -212,16 +216,17 @@ if [ "$CONFIG" = release ]; then
   scripts/strip-release-binaries.sh "$STAGE/dSYMs" \
     --exec "$APP/Contents/MacOS/$EXE" \
     --exec "$APP/Contents/MacOS/CraPluginHost" \
+    --exec "$PINCH_HELPER/Contents/MacOS/CraPinchHelper" \
     --dylib "$DOCK_TILE/Contents/MacOS/CraDockTile"
 fi
 # Three checks that only read Cra's own binaries, at once; the build fails after all three if any failed.
 CHECK_PIDS=()
 # Cra's own binaries carry the SDK they were built with, so AppKit gives them this macOS's windows (#876).
 scripts/check-sdk-version.sh "$APP/Contents/MacOS/$EXE" "$APP/Contents/MacOS/CraPluginHost" \
-  "$DOCK_TILE/Contents/MacOS/CraDockTile" & CHECK_PIDS+=($!)
+  "$DOCK_TILE/Contents/MacOS/CraDockTile" "$PINCH_HELPER/Contents/MacOS/CraPinchHelper" & CHECK_PIDS+=($!)
 # No call to a symbol a beta of the newest macOS can lack: 0.1.59's Date <= crashed on a macOS 27.2 beta.
 scripts/check-weak-imports.sh "$APP/Contents/MacOS/$EXE" "$APP/Contents/MacOS/CraPluginHost" \
-  "$DOCK_TILE/Contents/MacOS/CraDockTile" & CHECK_PIDS+=($!)
+  "$DOCK_TILE/Contents/MacOS/CraDockTile" "$PINCH_HELPER/Contents/MacOS/CraPinchHelper" & CHECK_PIDS+=($!)
 # Agents run `Cra --mcp` in their own sandbox, where nothing from Cra.app may be mapped (crash-mcp-bridge-sandboxed-launch).
 # A binary that already passed isn't launched again (about 2 s of a build with nothing changed); a release always launches it.
 MCP_STAMP=()
@@ -243,7 +248,7 @@ for pid in "${CHECK_PIDS[@]}"; do wait "$pid" || CHECKS_FAILED=1; done
 # macOS's malware check could fail on a Mac without that Xcode (GitHub #720, 0.1.54 for Intel). It goes before
 # signing; nothing in the bundle may point outside it and the system after that.
 scripts/check-load-paths.sh --strip "$APP/Contents/MacOS/$EXE" "$APP/Contents/MacOS/CraPluginHost" \
-  "$DOCK_TILE/Contents/MacOS/CraDockTile"
+  "$DOCK_TILE/Contents/MacOS/CraDockTile" "$PINCH_HELPER/Contents/MacOS/CraPinchHelper"
 scripts/check-load-paths.sh "$APP"
 
 # Every app in the bundle shows Cra's icon. macOS takes a bundle's icon from its asset catalog (CFBundleIconName)
@@ -311,6 +316,7 @@ if [ "$REUSE_SPARKLE" = 0 ]; then
 fi
 sign_bg "$APP/Contents/MacOS/CraPluginHost"
 sign_bg "$DOCK_TILE"
+sign_bg "$PINCH_HELPER"
 sign_wait
 # Wave 2: enclosing frameworks (after their inner dylibs/helpers are signed).
 [ "$REUSE_FW" = 0 ] && sign_bg "$FW"

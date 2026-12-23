@@ -1,11 +1,12 @@
 import AppKit
 import CraEngine
 
-/// During a custom full-screen entry, deliver typing to the new bar's field editor before AppKit
-/// can discard it on the way to the key window (#1318).
+/// Tells the shown tooltip of each key press before anything takes it (#2154). During a custom full-screen entry, delivers
+/// typing to the new bar's field editor before AppKit can discard it on the way to the key window (#1318).
 @objc(CraBrowserApplication)
 final class CraBrowserApplication: CraApplication {
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown { ArcTooltipController.shared.keyDown(event) }
         // The bar drawn in its browser window (#1927) has the keys there: the event is the browser window's.
         if event.type == .keyDown, isActive,
            let panel = event.overlayOrWindow as? CommandBarPanel, panel.isKeyWindow,
@@ -30,6 +31,18 @@ if CommandLine.arguments.dropFirst().first == ChromiumFilterLists.origin { Chrom
 // Chromium's DevTools pipe (extension buttons' popups) can only use descriptors 3 and 4: hold them before AppKit
 // or anything else opens a file, and let go just before Chromium starts (#752).
 let pipeDescriptorsAtLaunch = DevToolsPipeDescriptors.reserve()
+// Scenario launch-opens-files: a thread that opens and closes files until Chromium is up, as icons read in the
+// background do (crash-launch-pipe-race).
+if ProcessInfo.processInfo.environment["CRA_TEST_LAUNCH_FILES"] == "1" {
+    Thread.detachNewThread {
+        let end = Date().addingTimeInterval(10)
+        while Date() < end {
+            let fds = (0..<4).map { _ in open("/etc/hosts", O_RDONLY) }
+            usleep(200)
+            for fd in fds where fd >= 0 { close(fd) }
+        }
+    }
+}
 
 // A staged update run once before it is installed, so macOS has checked the new bundle by the
 // time the user starts it (UpdatePrewarm). Nothing else of Cra runs; the exit status says whether
@@ -137,8 +150,9 @@ MainActor.assumeIsolated {
     CraLog.note("bundle language: \(Bundle.main.preferredLocalizations.first ?? "-")")
     CraLog.note("cra language: \(L10n.language)\(L10n.catalog.rejected.isEmpty ? "" : ", \(L10n.catalog.rejected.count) translations left out")")
     let useChromeStyle = ProcessInfo.processInfo.environment["CRA_CHROME_STYLE"] == "1"
-    // Freed last, right before the pipe is made (as runMessageLoop starts).
-    let freed = DevToolsPipeDescriptors.release()
+    // Given up last, right before the pipe is made (as runMessageLoop starts).
+    let takesHolds = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.takesHeldPipeDescriptors)) && CraEngineRuntime.takesHeldPipeDescriptors()
+    let freed = DevToolsPipeDescriptors.handOver(engineTakesHolds: takesHolds)
     CraLog.note(DevToolsPipeDescriptors.logLine(found: pipeDescriptorsAtLaunch, freed: freed))
     // Cra.app replaced while this Cra started: the new copy opens instead of Chrome stopping on its files.
     ReplacedAtLaunch.check()

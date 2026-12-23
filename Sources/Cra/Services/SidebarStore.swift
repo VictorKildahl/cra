@@ -2688,6 +2688,18 @@ extension SidebarStore {
         items[parent]?.children.append(id)
     }
 
+    /// What to ask before the person moves these items to `sid` (CraCore ProfileMove, #2320): their pages, a folder's and a
+    /// split's too, would load anew in its profile. nil when they stay in theirs, are there already, or can't go there.
+    func profileMove(_ ids: [UUID], toSpace sid: UUID) -> ProfileMove? {
+        guard let space = spaces[sid] else { return nil }
+        var seen = Set<UUID>()
+        let moving = ids.filter { !isInSpace($0, sid) && isIncognito(item: $0) == isIncognito(space: sid) }
+            .flatMap { id in items[id]?.isTab == true ? [id] : tabs(under: id).map(\.id) }
+            .filter { items[$0]?.isEmptyTab == false && seen.insert($0).inserted }
+        return ProfileMove.question(moving: moving.map { .init(profile: profilePath(item: $0), inContainer: container(ofItem: $0) != nil) },
+                                    to: space.title, on: profilePath(space: sid))
+    }
+
     /// `following`: the window that goes along to `sid`.
     func moveTab(_ id: UUID, toSpace sid: UUID, following: UUID? = nil) {
         moveTabs([id], toSpace: sid, following: following)
@@ -3772,8 +3784,10 @@ extension SidebarStore {
     /// Folder its folders first and nil, `id` still in the Archive. ⇧⌘T and ⌘Z on a tab of one ⌘W on picked tabs bring back
     /// every pick still in the Archive, each at its place, and open the one that was in front at the ⌘W; the window picks
     /// them again (takeReopenedPicks, ReopenClosedPicks).
+    /// `into` is the space Air Traffic Control names for the page (the Library's Restore, #2320): in Today there, unless it
+    /// was closed in that space, where it goes back as ever.
     @discardableResult
-    func restoreArchived(_ id: UUID, select: Bool = true, inPlace: Bool = false, undo: Bool = false) -> SidebarItem? {
+    func restoreArchived(_ id: UUID, select: Bool = true, inPlace: Bool = false, undo: Bool = false, into routed: UUID? = nil) -> SidebarItem? {
         if secondaryLoad != nil, !archive.contains(where: { $0.id == id }) { waitForSecondaryLoad() }
         guard let idx = archive.firstIndex(where: { $0.id == id }) else { return nil }
         // The newest first, so that each finds the list as it left it. Any other restore of a pick ends its record, as for
@@ -3785,7 +3799,10 @@ extension SidebarStore {
             reopenedPicks = back.picked
             return items[id]
         }
-        let sid = archive[idx].sourceSpaceID.flatMap { spaces[$0] != nil ? $0 : nil } ?? focusedSpaceID
+        let closedIn = archive[idx].sourceSpaceID
+        let sid = routed.flatMap { spaces[$0] != nil && !isIncognito(space: $0) ? $0 : nil }
+            ?? closedIn.flatMap { spaces[$0] != nil ? $0 : nil } ?? focusedSpaceID
+        if sid == routed, sid != closedIn { archive[idx].wasPinned = false }
         let space = spaces[sid]!
         // Any other restore of one of its tabs ends a closed group's record: the Library and the command bar bring the tab
         // back alone, as before.

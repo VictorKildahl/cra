@@ -102,6 +102,8 @@
 #                               about what the pointer outside it does (#531)
 #   click screen-top move       the pointer only moves to the middle of the top edge of the key window's screen, where
 #                               macOS slides a full-screen window's title bar down (#1651)
+#   click dev-extensions <row>  click a row of the developer bar's Extensions menu: add, manage, an extension's id, or
+#                               pin:<id> (#2375)
 #   click toolbar-button <key>  click the focused toolbar button, or append move to hover it (#1295)
 #   click content-empty         a real click the same way on the middle of the content area beside the sidebar, which
 #                               shows nothing when the space has no tab open (#2278)
@@ -143,9 +145,10 @@
 #                               that is starting (crash-app-replaced-at-launch), and puts the file back 3 s later; fails
 #                               unless that Cra ends without a signal and a new one from the same bundle reads commands.
 #                               The scenario runs its own copy of the app, as replace-app does
-#   debug-tool <label> [hold]   a developer's tool connects to Chromium's remote debugging server, as Playwright does, and
+#   debug-tool <label> [hold|worker]  a developer's tool connects to Chromium's remote debugging server, as Playwright does, and
 #                               logs "debug tool <label>: connected Chrome/…", "refused 403" or "no server"; with hold it
-#                               stays until Cra ends the connection (scripts/scenario-debug-tool.py) (#2427)
+#                               stays until Cra ends the connection (scripts/scenario-debug-tool.py) (#2427); with worker
+#                               it attaches to the page's shared worker, and again once that worker has ended
 #   replace-app [chrome]        Cra.app replaced while Cra runs, as `brew upgrade --greedy` does: a scenario with this
 #                               line runs its own copy of the app (an APFS clone in its output folder), which goes,
 #                               and a copy of it one version on takes its place; with `chrome`, that copy's engine
@@ -156,6 +159,9 @@
 #                               (no bundle identifier). The scenario runs its own copy of the app, as replace-app does
 #   ends-a-page                the scenario ends a page's process itself (Task Manager's End task, #855): a renderer
 #                               the recorder saw "killed" then counts as no crash
+#   launch-fails                a page's process can't start on purpose (no descriptor left for it): one the recorder saw
+#                               "launch failed" then counts as no crash
+#   expect-faults <regex>       Cra's own "fault:" lines matching this are caused on purpose and don't fail the scenario
 #   requires screen            takes over the screen (CRA_SCENARIO_SCREEN=1); cra://debug?activate=1 there also brings the
 #                               copy forward from outside (scripts/front-app/front.m), which Cra can't do over the app in use
 #   requires real-mac <why>    can't pass on GitHub's virtual Mac (its GPU, display or timing): skipped where
@@ -698,13 +704,15 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The fault lines a scenario causes on purpose (expect-faults); without one, a pattern no line matches.
+EXPECTED_FAULTS=$(sed -n 's/^expect-faults //p' "$FILE" | head -1); EXPECTED_FAULTS="${EXPECTED_FAULTS:-^$}"
 # Faults since the last count; a relaunch that rotated cra.log starts the count over.
 count_faults() {
   [ -f "$LOG" ] || return
   local lines; lines=$(wc -l < "$LOG" | tr -d ' ')
   [ "$lines" -lt "$LOG_OFFSET" ] && LOG_OFFSET=0
-  FAULTS=$((FAULTS + $(tail -n +$((LOG_OFFSET + 1)) "$LOG" | grep -c ' fault: ')))
-  tail -n +$((LOG_OFFSET + 1)) "$LOG" | grep ' fault: ' >> "$OUT/faults.txt"
+  local found; found=$(tail -n +$((LOG_OFFSET + 1)) "$LOG" | grep ' fault: ' | grep -Ev "$EXPECTED_FAULTS")
+  [ -n "$found" ] && { FAULTS=$((FAULTS + $(wc -l <<<"$found"))); echo "$found" >> "$OUT/faults.txt"; }
   LOG_OFFSET=$lines
 }
 send() { printf '%s\n' "$1" >> "$CMD"; }
@@ -980,6 +988,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         member-card) ask="memberCardPoint=${3:-}"; mark="member card point:" ;;
         bar-delete) ask="commandBarDelete=${3:-}"; mark="command bar delete point:" ;;
         toolbar-button) ask="toolbarButton=${3:-}"; mark="toolbar button point:" ;;
+        dev-extensions) ask="devExtensionsPoint=${3:-}"; mark="dev extensions point:" ;;
         *) problem "click: unknown target ${2:-}"; continue ;;
       esac
       count=1; [ "${3:-}" = "double" ] && count=2
@@ -1162,7 +1171,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       fi
       rm -rf "$APP" && mv "$next" "$APP"
       echo "  Cra.app replaced by $version${2:+ on another Chrome}" ;;
-    fresh|requires|port|site-icon|seed|env|arg|extension|profile|home|home-file|data-symlink|crash-report|hold-fds|ends-a-page|info-plist-unreadable) ;;
+    fresh|requires|port|site-icon|seed|env|arg|extension|profile|home|home-file|data-symlink|crash-report|hold-fds|ends-a-page|launch-fails|expect-faults|info-plist-unreadable) ;;
     *) problem "unknown scenario line: $line" ;;
   esac
 done < "$FILE"
@@ -1203,6 +1212,8 @@ if alive; then check_recorded_stalls "$OUT/perf.json"; fi
 if [ -s "$OUT/perf.json" ]; then
   other_chrome=$(grep -c '^replace-app chrome' "$FILE")
   ends_a_page=$(grep -c '^ends-a-page' "$FILE")
+  # A new page that couldn't start because the scenario left Cra no descriptor (launch-fails) didn't crash either.
+  grep -q '^launch-fails' "$FILE" && other_chrome=1
   if ! verdict=$(python3 -I - "$OUT/perf.json" "$PERFCPU" "$other_chrome" "$ends_a_page" <<'PY'
 import json, sys
 r = json.load(open(sys.argv[1]))

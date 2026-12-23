@@ -71,8 +71,16 @@ final class SpaceColumnView: NSView {
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     private var press = WindowDragGesture(source: "sidebar column")
-    override func mouseDown(with event: NSEvent) { press.begin(event) }
-    override func mouseDragged(with event: NSEvent) { press.drag(event) }
+    private var allowsWindowDrag: Bool {
+        SidebarWindowDrag.movesWindow(in: .emptySpace,
+                                      disableEmptySpaceDrag: store.settings.disableSidebarEmptyWindowDrag)
+    }
+    override func mouseDown(with event: NSEvent) {
+        if allowsWindowDrag { press.begin(event) } else { _ = press.finish() }
+    }
+    override func mouseDragged(with event: NSEvent) {
+        if allowsWindowDrag { press.drag(event) } else { _ = press.finish() }
+    }
     override func mouseUp(with event: NSEvent) { _ = press.finish() }
 
     private func relayout(animated: Bool) {
@@ -1635,7 +1643,9 @@ final class FavoritesGridView: NSView {
         if order.contains(d.id) {
             store.moveItem(d.id, to: container, index: index)
         } else {
-            store.addToFavorites(d.id, in: spaceID, at: index)
+            ProfileMoveDialog.ask([d.id], toSpace: spaceID, in: store, over: window) { [store, spaceID] in
+                store.addToFavorites(d.id, in: spaceID, at: index)
+            }
         }
         if store.settings.hapticFeedbackOnReorder {
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .drawCompleted)

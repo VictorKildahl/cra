@@ -54,7 +54,8 @@ public enum ShortcutPriority: String, CaseIterable, Codable, Hashable, Sendable 
     /// Cra's own do what Cra did before the choice existed: the ones it took before the page (Chrome calls
     /// them reserved) prefer Cra, the rest prefer websites, as in Chrome.
     public static func defaultPriority(for action: String) -> ShortcutPriority {
-        arcDefaults[action] ?? (preferCraByDefault.contains(action) ? .preferCra : .preferWebsites)
+        if PinnedTabShortcut.tabID(for: action) != nil { return .preferCra }
+        return arcDefaults[action] ?? (preferCraByDefault.contains(action) ? .preferCra : .preferWebsites)
     }
 
     /// Where Arc 1.178's Settings ▸ Shortcuts has each shortcut that differs from Cra's rule above, read row

@@ -22,6 +22,7 @@ enum PictureInPictureOverlayTests {
         aPinchOnItsOwnResizes()
         aPinchAfterRestingFingersResizes()
         aPinchTheAppIsHandedResizes()
+        aPinchTheHelperPassesOnResizes()
         aBackgroundPinchStaysWithTheVideoThatItStartedOn()
         pinchKeepsThePointUnderThePointer()
         for step in [1.0 / 60, 1.0 / 120] {
@@ -40,6 +41,7 @@ enum PictureInPictureOverlayTests {
         theCursorGoesByWhereThePointerIs()
         anAttachThatThrowsIsTriedAgain()
         anAttachThatKeepsThrowingGivesChromiumItsWindowBack()
+        thePinchHelperEndsWithTheWindow()
         aButtonEventIsQueuedForTheWindow()
         clicksAndKeysCanFollowTheFrontWindow()
         print("Picture in Picture overlay: \(checks) checks passed")
@@ -230,6 +232,35 @@ enum PictureInPictureOverlayTests {
         }
         expect(target.frame == opened, "another window's pinch leaves it: \(target.frame)")
         other.close()
+        close(target, overlay)
+    }
+
+    // promise: #2400
+    /// With another app in front macOS sends the pinch to Cra's helper, which passes it on step by step.
+    @MainActor
+    private static func aPinchTheHelperPassesOnResizes() {
+        let (target, overlay) = pip()
+        let view = overlay.contentView as! PictureInPictureOverlayView
+        let start = target.frame
+        let onVideo = NSPoint(x: start.midX, y: start.midY), elsewhere = NSPoint(x: start.maxX + 30, y: start.midY)
+        // Begun beside the window and moved onto it: not the window's.
+        view.helperMagnified(.began, 0, at: elsewhere)
+        view.helperMagnified(.changed, 0.3, at: onVideo)
+        view.helperMagnified(.ended, 0, at: onVideo)
+        waitForPinch(on: overlay)
+        expect(target.frame == start, "a pinch begun beside the window leaves it: \(target.frame)")
+        // Begun before the helper was in front: its first step here is a change.
+        view.helperMagnified(.changed, 0.1, at: onVideo)
+        view.helperMagnified(.changed, 0.1, at: onVideo)
+        view.helperMagnified(.ended, 0, at: onVideo)
+        waitForPinch(on: overlay)
+        let open = target.frame
+        expect(open.width > start.width, "fingers apart open it: \(start.size) → \(open.size)")
+        view.helperMagnified(.began, 0, at: onVideo)
+        view.helperMagnified(.changed, -0.1, at: onVideo)
+        view.helperMagnified(.ended, 0, at: onVideo)
+        waitForPinch(on: overlay)
+        expect(target.frame.width < open.width, "together close it: \(open.size) → \(target.frame.size)")
         close(target, overlay)
     }
 
@@ -588,6 +619,28 @@ enum PictureInPictureOverlayTests {
         expect(!window.ignoresMouseEvents, "Chromium's window takes the pointer again")
         craAttachThrowsLeft = 0
         window.close()
+    }
+
+    // promise: #2400
+    /// Closing the video's tab closes its window without the video ever saying it left: the pinch helper ends all the
+    /// same. The helper here is a script in its place, which notes its start and the end of its input.
+    @MainActor
+    private static func thePinchHelperEndsWithTheWindow() {
+        let files = FileManager.default
+        let dir = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/CraPinchHelper.app/Contents/MacOS")
+        let up = dir.appendingPathComponent("up").path, down = dir.appendingPathComponent("down").path
+        let script = "#!/bin/sh\n: > '\(up)'\ncat > /dev/null\n: > '\(down)'\n"
+        guard (try? files.createDirectory(at: dir, withIntermediateDirectories: true)) != nil,
+              files.createFile(atPath: dir.appendingPathComponent("CraPinchHelper").path, contents: Data(script.utf8),
+                               attributes: [.posixPermissions: 0o755]) else { return expect(false, "the stand-in helper") }
+        defer { try? files.removeItem(at: Bundle.main.bundleURL.appendingPathComponent("Contents")) }
+        let window = chromiumWindow()
+        PictureInPictureChrome.shared.videoEntered()
+        spin(until: 5) { files.fileExists(atPath: up) }
+        expect(files.fileExists(atPath: up) && !files.fileExists(atPath: down), "the helper runs with a video's window up")
+        window.close()   // and no videoLeft()
+        spin(until: 5) { files.fileExists(atPath: down) }
+        expect(files.fileExists(atPath: down), "and ends as the window closes")
     }
 
     /// A stand-in for Chromium's Picture in Picture window, as chromiumWindow() finds it. Its own class, so the seal's

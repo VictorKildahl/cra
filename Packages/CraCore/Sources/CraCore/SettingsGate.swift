@@ -12,7 +12,7 @@ public enum SettingsGate: CaseIterable, Sendable {
     case sitesKeptLight
     case peekInEveryTab
     case playerTint, playerArtwork
-    case agentScripts, agentHistory, agentApproves, agentLinger, agentGlow, agentShowsWork, agentPill, agentCard, agentMark
+    case agentScripts, agentRepl, agentHistory, agentApproves, agentLinger, agentGlow, agentShowsWork, agentPill, agentCard, agentMark
 
     /// What a gate reads: the settings, and the one switch that lives outside them (Settings ▸ AI ▸ Agents).
     public struct State: Equatable {
@@ -38,6 +38,7 @@ public enum SettingsGate: CaseIterable, Sendable {
         case .playerTint: "Player in the space’s colour"
         case .playerArtwork: "Player with artwork"
         case .agentScripts: "Let agents run JavaScript in pages"
+        case .agentRepl: "Let agents automate multiple browser actions"
         case .agentHistory: "Let agents read your history"
         case .agentApproves: "Approve local agents without asking"
         case .agentLinger: "Keep an agent on screen for"
@@ -59,7 +60,7 @@ public enum SettingsGate: CaseIterable, Sendable {
         case .sitesKeptLight: "Dark websites"
         case .peekInEveryTab: "Open a Peek window when clicking on links to other sites"
         case .playerTint, .playerArtwork: "Sidebar player"
-        case .agentScripts, .agentHistory, .agentApproves, .agentLinger, .agentGlow, .agentShowsWork, .agentPill, .agentCard, .agentMark:
+        case .agentScripts, .agentRepl, .agentHistory, .agentApproves, .agentLinger, .agentGlow, .agentShowsWork, .agentPill, .agentCard, .agentMark:
             "What agents may do"
         }
     }
@@ -84,7 +85,7 @@ public enum SettingsGate: CaseIterable, Sendable {
         case .sitesKeptLight: return s.darkenWebsites
         case .peekInEveryTab: return s.peekLinksToOtherSites
         case .playerTint, .playerArtwork: return s.sidebarPlayer
-        case .agentScripts, .agentHistory, .agentApproves, .agentLinger, .agentGlow, .agentShowsWork, .agentPill, .agentCard, .agentMark:
+        case .agentScripts, .agentRepl, .agentHistory, .agentApproves, .agentLinger, .agentGlow, .agentShowsWork, .agentPill, .agentCard, .agentMark:
             return state.localAgents
         }
     }

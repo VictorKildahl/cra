@@ -21,7 +21,7 @@ echo "arch=$(yn archAny)"
 #   mcp        the real-app MCP suites (Tests/mcp_*.py), for the MCP server, its pages, input, peer check and CLI
 #   scenarios  the scenarios the change adds or edits, then those Tests/scenario-paths.tsv maps to code it changes,
 #              by name, comma-separated, each once; only plain names, since the workflow puts them on a command line
-echo "mcp=$(yn has '^(Sources/Cra/Services/MCP|Packages/CraCore/Sources/CraCore/MCP|Sources/CraCLI/|Tests/mcp_)')"
+echo "mcp=$(yn has '^(Sources/Cra/Services/MCP|Packages/CraCore/Sources/CraCore/MCP|Sources/CraCLI/|Sources/CraPluginHost/|Tests/mcp_)')"
 mapped() {
   local map pattern names
   map="$(dirname "$0")/../Tests/scenario-paths.tsv"

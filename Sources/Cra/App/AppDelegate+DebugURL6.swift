@@ -425,6 +425,12 @@ extension AppDelegate {
             CraLog.note("front window \(label): \(front.map { "main\($0)" } ?? "none") of \(mainWindows.count)")
             return true
         }
+        // freeDescriptors=<n>: Cra can open n more files or pipes and no more, as after a long day of tabs and extensions
+        // (crash-no-descriptors-left); freeDescriptors=all gives it its own limit back.
+        if let free = dict["freeDescriptors"] {
+            CraLog.note("free descriptors \(free): \(DescriptorRoom.leave(Int(free)))")
+            return true
+        }
         if let method = dict["bcdp"] {
             // To cra.log: a scenario reads it after a relaunch too, when stdout isn't kept (#299).
             CraEngineRuntime.sendBrowserDevToolsMethod(method, params: dict["params"] ?? "{}") { result, error in
@@ -1040,6 +1046,9 @@ extension AppDelegate {
             openLink(url, in: .incognito, space: nil, fromIncognito: false)
             return true
         }
+        // profileMoveAsks=again: a move to another profile asks, whatever "Don’t ask again" an earlier run of the test copy
+        // left in its preferences (#2320).
+        if dict["profileMoveAsks"] == "again" { UserDefaults.standard.removeObject(forKey: ProfileMoveDialog.bypassKey); return true }
         // dialogField=<label>: the open dialog's title, its field's text and whether all of it is selected (Rename Space…).
         if let label = dict["dialogField"] {
             guard let dialog = AppDialog.presented, dialog.isShowing else { CraLog.note("dialog field \(label): no dialog"); return true }

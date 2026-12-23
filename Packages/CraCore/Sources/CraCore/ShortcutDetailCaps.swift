@@ -5,8 +5,12 @@ public struct ShortcutDetailCaps: Equatable, Sendable {
     public let glyphs: [String]
     public let dimmed: Bool
 
-    public init(selected: Bool, chord: KeyChord?) {
-        if !selected {
+    /// `held`: the modifiers held while a shortcut is recorded (ShortcutRecording), which the keys then show; none, no key.
+    public init(selected: Bool, chord: KeyChord?, held: [String]? = nil) {
+        if let held {
+            glyphs = held
+            dimmed = false
+        } else if !selected {
             glyphs = ["⌘", "☺"]
             dimmed = false
         } else if let chord {

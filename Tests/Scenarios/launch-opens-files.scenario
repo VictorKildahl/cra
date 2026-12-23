@@ -1,0 +1,24 @@
+# promise: crash-launch-pipe-race
+# Cra starts, with Chromium's DevTools pipe, while another thread keeps opening files. Cra let go of descriptors 3 and 4
+# a moment before the engine made the pipe there, and a file opened in between got one: "Remote debugging pipe file
+# descriptors are not open", then "Cra could not start Chromium", in 3 of 18 launches with icons read in the background.
+# A file open there as the engine looks costs the pipe instead (pipe=none): extension buttons lose Chrome's popup.
+# The thread (CRA_TEST_LAUNCH_FILES) opens four files at a time from Cra's first lines on; launched three times.
+env CRA_TEST_LAUNCH_FILES=1
+cra://open?url=${PAGE}?n=one
+expect-log GET /page\.html\?n=one HTTP
+until-log cra://debug?engineState=one engine state one: pipe=ok
+relaunch
+wait 2
+cra://open?url=${PAGE}?n=two
+expect-log GET /page\.html\?n=two HTTP
+until-log cra://debug?engineState=two engine state two: pipe=ok
+relaunch
+wait 2
+cra://open?url=${PAGE}?n=three
+expect-log GET /page\.html\?n=three HTTP
+until-log cra://debug?engineState=three engine state three: pipe=ok
+expect-log devtools pipe: descriptors 3 and 4 free for Chromium
+reject-log devtools pipe: descriptors 3 and 4 not all free
+reject-log Remote debugging pipe file descriptors are not open
+reject-log fault:

@@ -890,6 +890,12 @@ extension AppDelegate {
             CraLog.note("dock menu \(label): \(items.joined(separator: ", ")) from \(owner)")
             return true
         }
+        // launchShimmerEnabled=1|0: Settings ▸ System ▸ Environment ▸ "Show launch animation" switched (#2347).
+        if let v = dict["launchShimmerEnabled"] { store.settings.showLaunchAnimation = v == "1"; return true }
+        if let label = dict["launchShimmerState"] {
+            CraLog.note("launch shimmer setting \(label): \(store.settings.showLaunchAnimation ? "on" : "off")")
+            return true
+        }
         // launchShimmer=replay: the shimmer a launch plays up each browser window (#2207), again over the first one, for a
         // recording of it on a window already on screen.
         if dict["launchShimmer"] == "replay" {

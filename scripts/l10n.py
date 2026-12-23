@@ -92,6 +92,36 @@ def views_in_text(source):
     return out
 
 
+# A `:` that names an argument (`one: "%lld tab"`), not the second half of a choice.
+ARGUMENT = re.compile(r"[(,]\s*\w+\s*:\s*$")
+
+
+def words_in_values(source):
+    """The line of every L10n text in this Swift that picks between English words inside a value, as in
+    `\\(n == 1 ? "item" : "items")`: every translation has to use the value, so the English word shows in all of them.
+    Each case gets a key of its own, or the count goes through L10n.plural (#2405)."""
+    code, out = strip_comments(source), []
+    for m in CALL.finditer(code):
+        e = scan_literal(code, m.end()) if code.startswith('"', m.end()) else -1
+        if e > 0 and any(picks_words(code[m.end() + a:m.end() + b]) for a, b in interpolations(code[m.end():e])):
+            out.append(source.count("\n", 0, m.start()) + 1)
+    return out
+
+
+def picks_words(value):
+    """Whether a value's code has a choice (`a ? b : c`) with an English text for one of its cases."""
+    for at, literal, _ in literals(value):
+        before = value[:at].rstrip()
+        chosen = (before.endswith("?") and not before.endswith("??")) \
+            or (before.endswith(":") and re.search(r"(?<!\?)\?(?![?.])", before) and not ARGUMENT.search(before))
+        own = literal
+        for a, b in reversed(interpolations(literal)):
+            own = own[:a - 2] + own[b + 1:]
+        if chosen and re.search("[A-Za-z]", own):
+            return True
+    return False
+
+
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "'": "'", "\\": "\\", "0": "\0"}
 
 
@@ -586,8 +616,14 @@ def check():
     for folder, _ in SOURCES:
         for dp, _, fns in os.walk(os.path.join(ROOT, folder)):
             for path in (os.path.join(dp, fn) for fn in sorted(fns) if fn.endswith(".swift")):
-                for line in views_in_text(read_text(path)):
+                text = read_text(path)
+                for line in views_in_text(text):
                     problem = f"{os.path.relpath(path, ROOT)}:{line}: a view in L10n.tr shows its debug dump: use L10nSlots.at(n)"
+                    if problem not in errors:
+                        errors.append(problem)
+                for line in words_in_values(text):
+                    problem = (f"{os.path.relpath(path, ROOT)}:{line}: L10n.tr picks between English words in a value, which "
+                               "every translation shows in English: give each case its own L10n.tr, or count with L10n.plural")
                     if problem not in errors:
                         errors.append(problem)
     errors += plain()

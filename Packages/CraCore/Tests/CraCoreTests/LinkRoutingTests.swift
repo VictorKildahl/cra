@@ -81,6 +81,23 @@ struct LinkRoutingTests {
         #expect(settings.space(forTypedURL: "https://other.test/") == nil, "no match: not the default")
     }
 
+    /// The Library's Restore follows a route that names a place, as in Arc; any other page goes back where it was closed.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func restoredPageFollowsTheRouteThatNamesAPlace() {
+        let work = UUID()
+        var settings = AppSettings()
+        settings.defaultLinkDestination = .space(work)
+        settings.linkRoutes = [
+            LinkRoute(match: .contains, text: "news.example", destination: .mostRecentSpace),
+            LinkRoute(match: .contains, text: "small.example", destination: .littleWindow(space: work)),
+            LinkRoute(match: .contains, text: "example", destination: .space(work)),
+        ]
+        #expect(settings.destination(forRestoredURL: "https://docs.example/a") == .space(work))
+        #expect(settings.destination(forRestoredURL: "https://small.example/") == .littleWindow(space: work))
+        #expect(settings.destination(forRestoredURL: "https://news.example/") == nil, "first match: Most Recent Space")
+        #expect(settings.destination(forRestoredURL: "https://other.test/") == nil, "no match: not the default")
+    }
+
     /// settings.json: a Little Window without a space is saved as before #258, so files don't change
     /// on update, and one with a space still reads as a Little Window in Cra from before #258
     /// instead of failing and taking every route with it.

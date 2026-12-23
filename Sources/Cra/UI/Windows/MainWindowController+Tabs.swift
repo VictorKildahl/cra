@@ -428,9 +428,12 @@ extension MainWindowController {
 
     func separatePinnedTab(_ id: UUID) {
         guard let t = store.item(id)?.tab, store.isPinned(id), t.url != t.savedURL else { return }
-        _ = store.createTab(url: t.url, title: t.savedTitle, in: store.spaceID(ofItem: id), select: false, index: 0)
+        let separated = store.createTab(url: t.url, title: t.savedTitle, in: store.spaceID(ofItem: id),
+                                        select: false, index: 0, container: t.containerID)
+        let handedOver = browsers.separatePage(from: id, to: separated.id, source: app.browserManager(for: id))
         resetPinnedTab(id)
         store.selectTab(id, window: windowID)
+        CraLog.note("pinned tab separated: \(handedOver ? "live page moved" : "fresh page") to a new Today tab at the top, pinned tab back on its pinned page")
     }
 
     /// Arc's ⌘-click on a Favorite (#801, Arc 1.174.2 measured 25 Nov 2026): its page moves to a new Today
@@ -602,8 +605,8 @@ extension MainWindowController {
             revealForLittleWindowEasel(from: peek)
         case .retake?:
             capturePage(in: peek)
-        case .edit?, .copy?, .save?, .message?, nil:
-            // Edit stays in the capture (its editor); Copy, Save… and Send via iMessage… run in captureAction and leave
+        case .edit?, .library?, .copy?, .save?, .message?, nil:
+            // Edit stays in the capture (its editor); Save to Library, Copy, Save… and Send via iMessage… run in captureAction and leave
             // the capture up (#2154). None of them ends the mode.
             break
         }
@@ -611,6 +614,14 @@ extension MainWindowController {
 
     /// The capture menu's Copy: the capture on the clipboard (the test copy's own with CRA_TEST_PASTEBOARD).
     func copyCaptureImage(_ png: Data) { PageCommands.copyCapture(png) }
+
+    /// Save to Library put a capture in Library ▸ Media or took it out (#2154): Media shows that folder, and an open Media
+    /// page reads it again (its first capture makes the folder, which nothing watched yet).
+    func libraryCapturesChanged() {
+        let folders = MediaLibrary.showingCaptures(store.settings.mediaFolders)
+        if folders != store.settings.mediaFolders { store.settings.mediaFolders = folders }
+        MediaScanner.shared.foldersChanged()
+    }
 
     /// Arc's "Send via iMessage…": Messages' compose window with the capture attached, over the capture, which stays up
     /// until that window has gone (`done`, #2154).

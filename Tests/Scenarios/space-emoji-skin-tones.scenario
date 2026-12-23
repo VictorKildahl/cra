@@ -1,0 +1,29 @@
+# promise: #2320
+# A click on an emoji that comes in skin tones opens them in a strip under it, the default first, as in Arc's space icon
+# picker (#2320, item 21). A click on one gives it to the space and closes the picker. Cra picked the yellow one at once.
+# Esc closes only the strip. An emoji with one look is still picked by its click. EmojiCatalogTests has the tones.
+budget rss=800 stalls50=20
+cra://open?url=${PAGE}?n=space-emoji-skin-tones
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?listMenu=tones&run=Change%20Space%20Icon%E2%80%A6
+wait 1
+cra://debug?emojiTones=open&click=%F0%9F%91%8D
+expect-log emoji tones open: 👍,👍🏻,👍🏼,👍🏽,👍🏾,👍🏿 space=[^👍]*$
+
+# Esc takes the strip away and leaves the picker, the space as it was.
+cra://debug?key=%1B,53,0
+wait 0.5
+cra://debug?emojiTones=escaped
+expect-log emoji tones escaped: none space=[^👍]*$
+
+cra://debug?emojiTones=again&click=%F0%9F%91%8D
+expect-log emoji tones again: 👍,👍🏻,👍🏼,👍🏽,👍🏾,👍🏿 space=
+cra://debug?emojiTones=picked&click=%F0%9F%91%8D%F0%9F%8F%BD
+expect-log emoji tones picked: closed space=👍🏽$
+
+# An emoji with one look.
+cra://debug?listMenu=one&run=Change%20Space%20Icon%E2%80%A6
+wait 1
+cra://debug?emojiTones=one&click=%F0%9F%8F%A0
+expect-log emoji tones one: closed space=🏠$

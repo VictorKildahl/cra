@@ -18,6 +18,8 @@ final class MainWindowController: NSWindowController {
     var captureActions: [CaptureOverlay.Action] = []
     var copiedCaptures: [Data] = []
     var awayDone: (() -> Void)?
+    var libraryChanges = 0
+    func libraryCapturesChanged() { libraryChanges += 1 }
     var sheetWindow: NSWindow?
     /// The checks before #2154 read Copy's PNG from onCaptureFinished, when Copy still ended the capture; it hears it here.
     func copyCaptureImage(_ png: Data) {

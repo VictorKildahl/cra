@@ -44,6 +44,34 @@ struct DownloadMotionTests {
         #expect(path.gone(below: 100) == path.landing)
     }
 
+    /// With the sidebar hidden a download lands on a button over the page; a page in full screen is left alone.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func aHiddenSidebarsDownloadLandsOnThePage() {
+        #expect(DownloadLandingButton.target(sidebarOnScreen: true, pageFullScreen: false) == .sidebar)
+        #expect(DownloadLandingButton.target(sidebarOnScreen: false, pageFullScreen: false) == .page)
+        #expect(DownloadLandingButton.target(sidebarOnScreen: false, pageFullScreen: true) == .none)
+    }
+
+    /// Arc's button: 46 pt, 20 in from the page's corner, the badge on its top corner; mirrored for a right-hand sidebar.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func theLandingButtonSitsInThePagesCorner() {
+        let page = CGRect(x: 10, y: 10, width: 1180, height: 780)
+        let left = DownloadLandingButton.frame(onPage: page, sidebarOnRight: false)
+        let right = DownloadLandingButton.frame(onPage: page, sidebarOnRight: true)
+        #expect(left == CGRect(x: 30, y: 30, width: 46, height: 46))
+        #expect(right == CGRect(x: 1124, y: 30, width: 46, height: 46))
+        #expect(DownloadLandingButton.badgeCentre(on: left, sidebarOnRight: false) == CGPoint(x: 71, y: 72))
+        #expect(DownloadLandingButton.badgeCentre(on: right, sidebarOnRight: true) == CGPoint(x: 1129, y: 72))
+    }
+
+    /// The glyph arrives as big as the badge that takes its place.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func theGlyphLandsAtTheBadgesSize() {
+        let path = DownloadFlightPath(start: CGPoint(x: 600, y: 300), end: CGPoint(x: 71, y: 728), landed: DownloadLandingButton.badge)
+        #expect(abs(path.diameter(at: path.landing) - DownloadLandingButton.badge) < 0.01)
+        #expect(abs(path.diameter(at: path.apexTime) - 48) < 0.01)
+    }
+
     /// A pointer beside the button in the bar has half a second to get up to the list; anywhere else it closes at once.
     @Test(.bug("https://github.com/crabrowser/cra/issues/1747"))
     func theBarBesideTheButtonGivesTheListTime() {

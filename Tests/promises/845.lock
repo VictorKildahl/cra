@@ -7,4 +7,4 @@
 #845   Packages/CraCore/Tests/CraCoreTests/ScriptletsTests.swift::tableKeysExceptionsAndExcludedHosts  97c70c40c0d9
 #845   Packages/CraCore/Tests/CraCoreTests/ScriptletsTests.swift::trustedScriptletsRunOnlyFromTrustedLists  e37ce008e1bc
 #845   Packages/CraCore/Tests/CraCoreTests/ScriptletsTests.swift::youTubeRulesParseIntoTheCallsScriptletsJSRuns  58678ec5c747
-#845   Tests/Scenarios/filter-page-scripts.scenario  f05e33d47933
+#845   Tests/Scenarios/filter-page-scripts.scenario  64160bba1c7d

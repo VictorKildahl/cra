@@ -133,6 +133,16 @@ struct SpaceDockTests {
         #expect(SpaceDock.scroll(centring: 80, Array(repeating: 8, count: 80), room: Self.room) == 0)
     }
 
+    /// A dragged tab opens a space after Arc's short rest on its icon, not after Cra's half second (#2320, item 24).
+    /// Arc 1.178, measured 20 Dec 2026 from 60 fps frames against the pointer samples: 0.17 to 0.27 s after the pointer
+    /// reached the icon. Arc shut down on 22 Dec 2026, so nobody can measure it again.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func aDraggedTabOpensASpaceInArcsWait() {
+        #expect(SpaceDock.dragSwitchDelay == 0.2)
+        #expect((0.17...0.27).contains(SpaceDock.dragSwitchDelay), "Arc 1.178, 20 Dec 2026: 0.17 to 0.27 s")
+        #expect(SpaceDock.dragSwitchDelay <= 0.205, "#2320: Arc switched within 205 ms")
+    }
+
     @Test("A swipe scrolls an overflowing row between its ends", .bug("https://github.com/crabrowser/cra/issues/2429"))
     func aSwipeScrollsAnOverflowingRowBetweenItsEnds() {
         let row = SpaceDock.widths(count: 80, open: 41, room: Self.room), end = 79 * 8 + 22 - Self.room

@@ -78,7 +78,7 @@ extension AppDelegate {
             return true
         }
         // commandBarPlace=<label> (#2006): "command bar place <label>: top <d> below the window's top, <d> above its middle,
-        // height <h>", the open bar's panel in its window; "closed" while it isn't open.
+        // height <h>; …", the open bar's panel in its window and on the focused pane; "closed" while it isn't open.
         if let label = dict["commandBarPlace"] {
             CraLog.note("command bar place \(label): \(main.debugCommandBarPlace)")
             return true
@@ -195,6 +195,18 @@ extension AppDelegate {
         // iconPicker=<label>: whether an icon picker is on screen (a space's, a split's, a tab's or a folder's) and
         // what its search field shows, or "closed" (Esc closes it, IconPickerEscape).
         if let label = dict["iconPicker"] { CraLog.note("icon picker \(label): \(IconPickerEscapeView.readout)"); return true }
+        // emojiPicker=<label>: what the Emoji tab's search found (its text, how many, the first), or "closed".
+        if let label = dict["emojiPicker"] { CraLog.note("emoji picker \(label): \(SpaceIconPicker.emojiReadout ?? "closed")"); return true }
+        // emojiTones=<label>[&click=<emoji>]: a click on an emoji of the picker's grid or its open skin tones, then the
+        // tones open (or "none", or "closed" with no picker) and the open space's emoji.
+        if let label = dict["emojiTones"] {
+            if let emoji = dict["click"] { SpaceIconPicker.debugClick?(emoji) }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(700))
+                CraLog.note("emoji tones \(label): \(SpaceIconPicker.tonesReadout) space=\(main.focusedSpace.emoji)")
+            }
+            return true
+        }
         // symbolPicker=<label>: the Icon tab's grid while it is on screen (scope, search text, how many symbols,
         // the first one), or "closed", then the open space's symbol.
         if let label = dict["symbolPicker"] {
@@ -789,6 +801,8 @@ extension AppDelegate {
         if dict["pipLoseWindow"] != nil { for w in mainWindows { w.browsers.debugLosePictureInPictureWindow() }; return true }
         if dict["pipShow"] != nil { PictureInPictureChrome.shared.debugShow(); return true }
         if let what = dict["pipPointer"] { PictureInPictureChrome.shared.debugPointer(what); return true }
+        if let fingers = dict["pipTouch"].flatMap(Int.init) { PictureInPictureChrome.shared.debugTouch(fingers); return true }
+        if let label = dict["pipKeys"] { CraLog.note("pip keys \(label): \(PictureInPictureChrome.shared.keysReadout())"); return true }
         if let how = dict["pipKey"] { PictureInPictureChrome.shared.debugTakeKey(how); return true }
         // pipAttachThrows=<n>: the next n PiP overlays throw while AppKit orders them in (crash-pip-attach-exception).
         if let count = dict["pipAttachThrows"].flatMap(Int.init) { PictureInPictureChrome.shared.debugAttachThrows(count); return true }
@@ -859,6 +873,12 @@ extension AppDelegate {
             CraLog.note("peek controls \(label): " + (peek?.controls?.tonesReadout() ?? "no Peek"))
             return true
         }
+        // peekButtons=<label>: "peek buttons <label>: close,expand", the buttons beside the front window's Peek, top first.
+        if let label = dict["peekButtons"] {
+            let peek = littleWindows.first { $0.isPeek && !$0.isParked && $0.peekParent === main }
+            CraLog.note("peek buttons \(label): " + (peek?.controls?.debugControls.map(\.rawValue).joined(separator: ",") ?? "no Peek"))
+            return true
+        }
         if let label = dict["peekClose"] {
             guard let peek = littleWindows.first(where: { $0.isPeek && !$0.isParked && $0.peekParent === main }) else {
                 CraLog.note("peek close \(label): no Peek"); return true
@@ -890,6 +910,13 @@ extension AppDelegate {
             } else {
                 CraLog.note("peek swipe \(label): \(peek.swipeReadout())")
             }
+            return true
+        }
+        // peekHistory=<label>: "peek history <label>: back=0|1 forward=0|1 url=<url>", the front window's Peek (#2320).
+        if let label = dict["peekHistory"] {
+            let page = littleWindows.first { $0.isPeek && !$0.isParked && $0.peekParent === main }?.browser
+            CraLog.note("peek history \(label): "
+                + (page.map { "back=\($0.canGoBack ? 1 : 0) forward=\($0.canGoForward ? 1 : 0) url=\($0.currentURL)" } ?? "none"))
             return true
         }
         // peekReopen=<label>&x=&y=: ⇧⌘T in the front window with the pointer at x, y (fractions of the window, y

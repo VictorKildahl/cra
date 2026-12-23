@@ -125,6 +125,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var commandBarOverDeveloperBar = false
     /// The empty split pane the open bar is filling (Add Split View): it closes with the bar when nothing is picked (#1226).
     var commandBarEmptyPane: UUID?
+    /// The Library button over the page while a download lands with the sidebar hidden (#2320).
+    var downloadLanding: DownloadLandingPanel?
     /// The home page (CraCore HomePage), made the first time a card shows it.
     lazy var homePage: HomePageView = makeHomePage()
     /// True once `homePage` has been instantiated, so guards avoid triggering the lazy getter.
@@ -151,6 +153,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var commandBarClosingClick = DismissingClick()
     /// The window that took the keys from the bar and closed it (#429); nil when the bar closed itself.
     var commandBarLostKeysTo: CommandBarClosing.KeyHolder?
+    /// Cra came forward on another desktop than the open bar's: it takes the keys once its window has them (#1930).
+    var commandBarWaitsOnItsDesktop = false
     let toast = ShinyToast()
     /// The page whose protected-video prompt this window last showed (its tab and page key), and
     /// whether the toast still shows it (false once another toast took its place or it was answered).
@@ -392,6 +396,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return NSView() }
             return PaneToolbarView(paneTabID: id, store: self.store, ui: self.sidebarUI, actions: self.sidebarActions)
         }
+        shell.onSidebarShown = { [weak self] in self?.downloadLanding?.close() }
         shell.onPaneResizeBegan = { [weak self] in self?.pageWindowsFollowLive = true }
         // The divider's 50/50 snap (#1417) ticks like a tab reorder does, with the same setting.
         shell.onDividerSnap = { [weak self] in
@@ -744,7 +749,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// The Peek closed last over this window and the tab it came from: Arc's ⇧⌘T brings it back
     /// when nothing was archived after it.
-    var closedPeek: (url: String, tabID: UUID?, at: Date)?
+    var closedPeek: ReopenClosedTab.ClosedPeek?
 
     var libraryPinStart: LibrarySwipe.PinStart?
 
@@ -878,7 +883,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.closeGroup = { [weak self] id, closing in self?.closeGroupAsking(id, closing: closing) }
         sidebarActions.moveBlankWindow = { [weak self] space in
             guard let self else { return }
-            self.app.moveBlankWindow(self, toSpace: space)
+            let tabs = self.store.space(self.focusedSpaceID).map { self.store.children(of: $0.todayContainerID).map(\.id) } ?? []
+            ProfileMoveDialog.ask(tabs, toSpace: space, in: self.store, over: self.window) {
+                self.app.moveBlankWindow(self, toSpace: space)
+            }
         }
         sidebarActions.tearOffTab = { [weak self] id, point in
             guard let self else { return }
@@ -928,10 +936,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.newSpaceWith = { [weak self] ids in
             self?.beginSpaceCreation { space in
                 guard let self else { return }
-                for id in PickedTabsMenu.moveOrder(ids.map { ($0, self.store.isPinned($0)) }) {
-                    self.store.moveTab(id, toSpace: space, window: self.windowID)
+                ProfileMoveDialog.ask(ids, toSpace: space, in: self.store, over: self.window) {
+                    for id in PickedTabsMenu.moveOrder(ids.map { ($0, self.store.isPinned($0)) }) {
+                        self.store.moveTab(id, toSpace: space, window: self.windowID)
+                    }
+                    self.sidebarUI.clearPicks()
                 }
-                self.sidebarUI.clearPicks()
             }
         }
         sidebarActions.changeSpaceIcon = { [weak self] s, anchor in self?.showSpaceIconPicker(space: s, anchor: anchor) }
@@ -966,10 +976,27 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.closeLibrary = { [weak self] in self?.leaveLibrary() }
         sidebarActions.openBoost = { [weak self] boost in self?.openBoostInPeek(boost) }
         sidebarActions.shareCra = { [weak self] in self?.showShareCra() }
-        // Library ▸ Archived Tabs' Restore (the row and its menu): Arc 1.176 leaves the Library up, and its toast says
+        // Library ▸ Archived Tabs' row: its page over the Library, the tab still archived, as in Arc (#2320).
+        sidebarActions.previewArchived = { [weak self] archived in
+            guard let self else { return }
+            if let url = archived.previewURL { self.app.openPeek(url: url, over: self, fromLibrary: true) } else { self.sidebarActions.restoreArchived(archived.id) }
+        }
+        // Library ▸ Archived Tabs' Restore (the row's arrow and its menu): Arc 1.176 leaves the Library up, and its toast says
         // where the tab went and shows it when clicked.
         sidebarActions.restoreArchived = { [weak self] id in
-            guard let self, let tab = self.store.restoreArchived(id, select: false) else { return }
+            guard let self else { return }
+            // Air Traffic Control names the place first, as in Arc (#2320).
+            var routed: UUID?
+            if let url = self.store.archive.first(where: { $0.id == id })?.previewURL {
+                switch self.store.settings.destination(forRestoredURL: url) {
+                case .space(let space)?: routed = space
+                case .littleWindow(let space)?:
+                    self.app.openLittleWindow(url: url, space: self.app.openableSpace(space))
+                    return self.store.removeFromArchive(id)
+                case .mostRecentSpace?, nil: break
+                }
+            }
+            guard let tab = self.store.restoreArchived(id, select: false, into: routed) else { return }
             self.toastRestoredTab(tab.id)
         }
         sidebarActions.resetPinnedTab = { [weak self] id in self?.resetPinnedTab(id) }
@@ -1749,6 +1776,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let onSpace = window?.isOnActiveSpace == true && !debugOffActiveSpace
         let shown = host?.isVisible == true && anchor?.isHiddenOrHasHiddenAncestor == false
         let byAddress = browsers.takeDownloadOpenedByAddress()
+        if landDownloadOnPage(download.identifier, onSpace: onSpace, thrown: !byAddress) {
+            DownloadHistory.shared.cancelBin(window: windowID)
+            putAwayBin(download.identifier, after: DownloadTuck.after)
+            return
+        }
         // Never at a window on a Space that isn't in front: the flight's panel brought it into view (#1459).
         if let window, let anchor, let host,
            DownloadBin.flies(windowVisible: window.isVisible, onActiveSpace: onSpace, libraryShown: shown, openedByAddress: byAddress) {
@@ -1762,6 +1794,30 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         DownloadHistory.shared.cancelBin(window: windowID)
         putAwayBin(download.identifier, after: DownloadTuck.after)
+    }
+
+    /// With the sidebar hidden, its Library button comes in over the page's corner for the download to land on, as in Arc
+    /// (#2320). False when the sidebar's own button is on screen.
+    private func landDownloadOnPage(_ id: UInt32, onSpace: Bool, thrown: Bool) -> Bool {
+        let target = DownloadLandingButton.target(sidebarOnScreen: shell.sidebarVisible || shell.floatingSidebar,
+                                                  pageFullScreen: shell.contentFullscreen)
+        guard let window, target != .sidebar else { return false }
+        guard target == .page, window.isVisible, onSpace else {
+            CraLog.note("Download \(id) flight: none (sidebar hidden, page full screen=\(shell.contentFullscreen ? 1 : 0) onSpace=\(onSpace ? 1 : 0))")
+            return true
+        }
+        let landing = downloadLanding ?? DownloadLandingPanel(
+            over: window, page: window.convertToScreen(shell.convert(shell.contentContainer.frame, to: nil)),
+            sidebarOnRight: shell.sidebarSide == .right) { [weak self] in
+                self?.downloadLanding?.close()
+                self?.showLibrary(.downloads)
+            }
+        landing.onClose = { [weak self] in self?.downloadLanding = nil }
+        downloadLanding = landing
+        landing.land(after: thrown ? DownloadFlight.launch(over: window, from: NSEvent.mouseLocation, to: landing.badgeCentre,
+                                                           landed: DownloadLandingButton.badge) : DownloadLandingButton.slide)
+        CraLog.note("Download \(id) flight: \(thrown ? "thrown at" : "lands on") the page's Library button")
+        return true
     }
 
     /// The bin leaves 30 s after its download starts, but not while a download runs: its badge is how a

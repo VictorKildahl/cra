@@ -48,7 +48,7 @@ struct MCPViewportTests {
             #expect(props["colorScheme"]?["enum"] as? [String] == ["light", "dark", "no-preference"])
             #expect((props["colorScheme"]?["description"] as? String)?.isEmpty == false)
         }
-        #expect(MCPProtocol.tools.count == 41)
+        #expect(MCPProtocol.tools.count == 42)
     }
 
     /// page_viewport changes a size or colour scheme or resets both, never both at once, and needs one of them.

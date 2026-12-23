@@ -63,6 +63,9 @@ extension AppDelegate {
         // captureState=<label> (#2154): "capture state <label>: open=<0|1> away=<0|1>", whether the capture is still up after a
         // menu row, and whether a row's sheet or window holds its keys.
         if let label = dict["captureState"] { CraLog.note("capture state \(label): \(main.debugCaptureState)"); return true }
+        // captureEditor=<label>|type:<text>|done (#2154): the capture's editor (CaptureEditorView.debug), "capture editor <label>: closed"
+        // when it isn't open.
+        if let what = dict["captureEditor"] { CraLog.note("capture editor \(what): \(main.debugCaptureEditor(what))"); return true }
         // captureOverlays=<label>: "capture overlays <label>: shown=<n> slowest=<ms> ms", the capture overlays built so far and
         // the longest one took on the main thread (its page's pixels and grey copy are made off it, CapturePixels).
         if let label = dict["captureOverlays"] {
@@ -222,6 +225,12 @@ extension AppDelegate {
             CraLog.note("library restore \(text): " + ((main.shell.sidebarHost as? SidebarView)?.debugLibraryRestore(text) ?? "no sidebar"))
             return true
         }
+        // libraryArchive=<label>: "library archive <label>: <url> | <url>", the archived tabs' pages, newest first, or "empty".
+        if let label = dict["libraryArchive"] {
+            let urls = store.archive.compactMap { $0.item.tab?.url }
+            CraLog.note("library archive \(label): \(urls.isEmpty ? "empty" : urls.joined(separator: " | "))")
+            return true
+        }
         // mediaFiles=<label>: "media files <label>: a.png | b.mp4", what Library ▸ Media shows, newest first.
         if let label = dict["mediaFiles"] {
             let files = (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugMediaFiles ?? []
@@ -232,6 +241,19 @@ extension AppDelegate {
         if let name = dict["mediaPreview"] {
             let shown = (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugMediaPreview(name) ?? false
             CraLog.note("media preview \(name): \(shown ? "open" : "no such tile")")
+            return true
+        }
+        // libraryDownloadClick=<name> (#2320): that row of Library ▸ Downloads clicked. mediaPreviewShows=<label>[&do=next|hide]:
+        // the picture the open preview shows and its place, after › or its menu's Hide from Cra.
+        if let name = dict["libraryDownloadClick"] {
+            let hit = (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugDownloadClick(name) ?? false
+            CraLog.note("library download click \(name): \(hit ? "clicked" : "no such row")")
+            return true
+        }
+        if let label = dict["mediaPreviewShows"] {
+            if dict["do"] == "next" { MediaPreviewController.shared.debugStep(1) }
+            if dict["do"] == "hide" { MediaPreviewController.shared.debugHide() }
+            CraLog.note("media preview shows \(label): \(MediaPreviewController.shared.readout)")
             return true
         }
         // libraryCopy=<name>&from=media|list: the Copy item of that file's menu, on its Media tile or its row in the
@@ -938,12 +960,20 @@ extension AppDelegate {
         // before and after pictures (snapshot= draws layers alone and leaves out text, icons and glass). A process may
         // read its own windows without Screen Recording access.
         // target=import: the import window instead (#1917); target=settings: the Settings window; target=find: the find
-        // bar's own panel (#1812).
+        // bar's own panel (#1812); target=sitecontrols: the Site Control Center (#1815); target=capture: Capture over the page (#2154);
+        // target=dialog: the dialog sheet that is open; target=little: the newest Little Window; target=landing: the
+        // Library button a download lands on over the page; target=preview: the Library's picture preview (#2320).
         if let out = dict["windowPicture"] {
             let w = switch dict["target"] {
             case "import": main.debugImportWindow
             case "settings": settingsWindow
+            case "dialog": AppDialog.presented?.window
             case "find": main.debugFindPanel
+            case "sitecontrols": main.debugSiteControlsWindow
+            case "capture": main.captureOverlay?.sheetHost
+            case "little": littleWindows.last?.window
+            case "preview": MediaPreviewController.shared.window
+            case "landing": main.downloadLanding?.panel
             default: main.window
             }
             CraLog.note("window picture: \(WindowPicture.write(w, to: out))")

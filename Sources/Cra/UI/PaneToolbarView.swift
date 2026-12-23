@@ -683,7 +683,9 @@ final class PaneToolbarView: NSView {
                 // Arc's developer bar has its puzzle piece here, for the Extensions popover; the Site Control Center
                 // hangs from the address glyph instead (#944).
                 return glyph("extensions", DeveloperExtensionsList.symbol, help: L10n.tr("Extensions"), width: rightBox, iconSize: developerIcon) { bar in
-                    bar.actions.showDeveloperExtensions(bar.paneTabID, bar.buttonFrameOnScreen("extensions"))
+                    bar.actions.showDeveloperExtensions(bar.paneTabID, DeveloperExtensionsAnchor(button: bar.buttons["extensions"]) { [weak bar] in
+                        bar?.buttonFrameOnScreen("extensions")
+                    })
                 }
             case .extensions:
                 // Arc's squircle site controls glyph, the one the sidebar's address field draws (CraCore SiteControlsGlyph, #1742).
