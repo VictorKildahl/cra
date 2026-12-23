@@ -62,7 +62,13 @@ cra://debug?windowState=design-again
 expect-log window state design-again: settings visible=1 front=1 tab=design/addressBar size=864x650
 # Its edge can be dragged to make it taller, never shorter than it opens, and never wider or narrower (Discussion #2138);
 # being resizable gives it no zoom button. The height stays across tabs and when it is closed and opened again.
-until-log cra://debug?windowState=limits window state limits: settings .* size=864x650 resizable=1 min=864x650 max=864xany zoom=0
+until-log cra://debug?windowState=limits window state limits: settings .* size=864x650 resizable=1 zoom=0
+cra://debug?settingsHeight=680&settingsWidth=1200
+until-log cra://debug?windowState=wider window state wider: settings .* size=864x680 resizable=1 zoom=0
+cra://debug?settingsHeight=670&settingsWidth=400
+until-log cra://debug?windowState=narrower window state narrower: settings .* size=864x670 resizable=1 zoom=0
+cra://debug?settingsHeight=300
+until-log cra://debug?windowState=shorter window state shorter: settings .* size=864x650 resizable=1 zoom=0
 cra://debug?settingsHeight=690
 until-log cra://debug?windowState=taller window state taller: settings visible=1 front=1 tab=design/addressBar size=864x690
 cra://debug?settingsPane=shortcuts

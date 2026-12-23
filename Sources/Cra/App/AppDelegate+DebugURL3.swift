@@ -1043,11 +1043,9 @@ extension AppDelegate {
             }
             CraLog.note("window state \(label): little shown=\(NSApp.windows.filter { $0 is LittleWindow && $0.isVisible }.count)")
             if let w = settingsWindow {
-                let least = w.contentMinSize, most = w.contentMaxSize
                 CraLog.note("window state \(label): settings visible=\(flag(w.isVisible)) front=\(flag(settingsInFront)) "
                     + "tab=\(settingsController?.debugPane ?? "-") size=\(Int(w.frame.width))x\(Int(w.frame.height)) "
-                    + "resizable=\(flag(w.styleMask.contains(.resizable))) min=\(Int(least.width))x\(Int(least.height)) "
-                    + "max=\(Int(most.width))x\(most.height > 100_000 ? "any" : "\(Int(most.height))") "
+                    + "resizable=\(flag(w.styleMask.contains(.resizable))) "
                     + "zoom=\(flag(w.standardWindowButton(.zoomButton)?.isEnabled == true)) onSpace=\(flag(w.isOnActiveSpace)) "
                     + "auxiliary=\(flag(w.collectionBehavior.contains(.fullScreenAuxiliary))) "
                     + "movesToActiveSpace=\(flag(w.collectionBehavior.contains(.moveToActiveSpace)))")

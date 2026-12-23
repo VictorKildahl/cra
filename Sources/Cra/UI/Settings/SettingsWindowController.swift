@@ -227,7 +227,6 @@ final class SettingsWindowController: NSWindowController {
         // do, instead of macOS swiping back to a Desktop to show it; one shown before follows to the active Space (#431).
         // Resizable windows can be tiled beside a full-screen one; this one stays out of that.
         window.collectionBehavior = [.fullScreenAuxiliary, .fullScreenDisallowsTiling, .moveToActiveSpace]
-        window.standardWindowButton(.zoomButton)?.isEnabled = false
         let root = SettingsRoot(nav: nav, actions: actions) { [weak window, weak store] tab in
             window?.title = tab.title(fullName: store?.memberFullName ?? NSFullUserName())
         }
@@ -236,8 +235,12 @@ final class SettingsWindowController: NSWindowController {
         host.sizingOptions = []
         window.contentViewController = host
         window.setContentSize(SettingsMetrics.windowSize)
-        window.contentMinSize = SettingsMetrics.windowSize
-        window.contentMaxSize = NSSize(width: SettingsMetrics.windowSize.width, height: .greatestFiniteMagnitude)
+        // Only its height grows. On the view, not in contentMinSize and contentMaxSize: AppKit resets both once a
+        // window whose content is a hosting controller's is shown (macOS 27.3).
+        NSLayoutConstraint.activate([
+            host.view.widthAnchor.constraint(equalToConstant: SettingsMetrics.windowSize.width),
+            host.view.heightAnchor.constraint(greaterThanOrEqualToConstant: SettingsMetrics.windowSize.height),
+        ])
         window.centerOnTestScreen()
         // On screen: shown and not entirely covered (the window needn't be key).
         for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification] {
@@ -262,7 +265,12 @@ final class SettingsWindow: NSWindow {
     override var canBecomeKey: Bool { !CraWindow.stayBehindWhileComingForward && super.canBecomeKey }
     override var canBecomeMain: Bool { !CraWindow.stayBehindWhileComingForward && super.canBecomeMain }
 
-    /// It is resizable only to be dragged taller: Window ▸ Zoom and a double-click on the title bar leave it alone.
+    /// It is resizable only to be dragged taller: the green button stays off, each time it is shown, and Window ▸ Zoom
+    /// and a double-click on the title bar leave it alone.
+    override func makeKeyAndOrderFront(_ sender: Any?) {
+        super.makeKeyAndOrderFront(sender)
+        standardWindowButton(.zoomButton)?.isEnabled = false
+    }
     override func zoom(_ sender: Any?) {}
     override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         menuItem.action != #selector(NSWindow.performZoom(_:)) && super.validateMenuItem(menuItem)
