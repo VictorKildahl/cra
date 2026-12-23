@@ -1,5 +1,11 @@
 import Foundation
 
+/// A sheet over a Settings page with rows of its own that a search finds (scripts/settings-index.py's SHEETS).
+public enum SettingsSheet: String, Hashable, Sendable {
+    /// Privacy ▸ Block lists ▸ Advanced….
+    case blockLists
+}
+
 /// One thing Settings names that a search can find (Discussion #1089): a row, a section, or a switch or button
 /// inside one, with the tab and page it is on. `SettingsIndex.entries` lists them, generated from the panes by
 /// scripts/settings-index.py.
@@ -17,9 +23,11 @@ public struct SettingsEntry: Hashable, Sendable {
     /// Words that find it too, though Settings doesn't show them: "Dia" on each row that brings Dia's look or behavior
     /// (scripts/settings-index.py's KEYWORDS).
     public let keywords: String
+    /// The sheet of its page it is on, which picking it opens; nil for what is on the page itself.
+    public let sheet: SettingsSheet?
 
     public init(tab: SettingsTab, page: SettingsPage? = nil, section: String, title: String, detail: String, marked: Bool,
-                keywords: String = "") {
+                keywords: String = "", sheet: SettingsSheet? = nil) {
         self.tab = tab
         self.page = page
         self.section = section
@@ -27,6 +35,7 @@ public struct SettingsEntry: Hashable, Sendable {
         self.detail = detail
         self.marked = marked
         self.keywords = keywords
+        self.sheet = sheet
     }
 
     /// Where picking it goes: its tab, on its page.

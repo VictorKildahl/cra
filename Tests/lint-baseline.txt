@@ -132,6 +132,7 @@ design-raw-font-size	UI/Settings/AgentsPane.swift	5
 design-raw-font-size	UI/Settings/AirTrafficControlView.swift	7
 design-raw-font-size	UI/Settings/AnsweredAgentRow.swift	2
 design-raw-font-size	UI/Settings/AppIconPicker.swift	6
+design-raw-font-size	UI/Settings/BlockListsSheet.swift	1
 design-raw-font-size	UI/Settings/CloudSyncDetailsSheet.swift	3
 design-raw-font-size	UI/Settings/CommandLineRow.swift	1
 design-raw-font-size	UI/Settings/ContainersPage.swift	1
@@ -148,7 +149,7 @@ design-raw-font-size	UI/Settings/MaxPane.swift	35
 design-raw-font-size	UI/Settings/MemberCardView.swift	22
 design-raw-font-size	UI/Settings/NotifyMeWatchList.swift	6
 design-raw-font-size	UI/Settings/PluginsPane.swift	3
-design-raw-font-size	UI/Settings/PrivacyPane.swift	2
+design-raw-font-size	UI/Settings/PrivacyPane.swift	1
 design-raw-font-size	UI/Settings/ProfilesPane.swift	18
 design-raw-font-size	UI/Settings/QuickActionsView.swift	6
 design-raw-font-size	UI/Settings/SearchEnginePicker.swift	1
