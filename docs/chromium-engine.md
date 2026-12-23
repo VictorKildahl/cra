@@ -686,3 +686,7 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     that extension's, and that it asks for no more than the copy the person has. Cra calls it for uBlock Origin only,
     whose releases are its one source since the Web Store took it down. Scenarios `ublock-origin-shared`,
     `ublock-origin-shared-refused`.
+- 23 Dec 2026: **engine-159.0.8154.113-18**: an extension's side panel sends its requests without a tab (#2534).
+  - `extension-side-panels.patch` also covers `ChromeExtensionsBrowserClient::GetTabAndWindowIdForWebContents`, which
+    names the tab of a request. A network rule for requests without a tab (`tabIds: [TAB_ID_NONE]`) skipped the panel,
+    because Cra hosts it in a tab of its own, so Claude's dictation was refused. Scenario `extension-side-panel-rules`.
