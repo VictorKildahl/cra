@@ -1,0 +1,52 @@
+# Edit Ad Block Filters… (Duro on Discord, 23 Dec 2026): adding a filter meant Settings ▸ Privacy ▸ Block lists ▸
+# Advanced…, a scroll to the bottom and Edit…. ⌘T and "adblock" offers it, and it opens the sheet with My filters' editor
+# up, the keys in it and the cursor on a new line. Done keeps what was typed (it was dropped without a word before), and
+# Cancel doesn't. Settings' search opens the sheet too, for a row that is on it: it showed Privacy and lit nothing.
+# With uBlock Origin chosen and not installed, the command shows where to install it.
+# The decisions are AdBlockFiltersTests and SettingsGateTests. No & in a script: it ends the cra:// query.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "personalBlockFilters": "||old.example^"}
+cra://open?url=${PAGE}?n=filters
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://commandbar?query=adblock
+until-log cra://debug?commandBarRows=adblock Cra command bar rows adblock: open=1 .*Edit Ad Block Filters…
+cra://dismiss
+wait 0.5
+cra://commandbar?query=block%20list
+until-log cra://debug?commandBarRows=lists Cra command bar rows lists: open=1 .*Edit Ad Block Filters…
+cra://dismiss
+wait 0.5
+
+cra://action/editAdBlockFilters
+until-log cra://debug?blockFilters=opened block filters opened: pane=privacy sheet=1 editing=1 keys=1 cursor=15/15 visible=1 saved=\|\|old\.example\^$
+cra://debug?blockFilters=typed&type=new.example
+expect-log block filters typed: .* cursor=26/26
+cra://debug?blockFilters=done&press=done
+until-log cra://debug?blockFilters=kept block filters kept: pane=privacy sheet=0 editing=0 .*saved=\|\|old\.example\^⏎new\.example$
+
+# Cancel drops the text and leaves the sheet up.
+cra://action/editAdBlockFilters
+until-log cra://debug?blockFilters=again block filters again: pane=privacy sheet=1 editing=1 keys=1
+cra://debug?blockFilters=more&type=dropped.example
+cra://debug?blockFilters=cancel&press=cancel
+until-log cra://debug?blockFilters=cancelled block filters cancelled: pane=privacy sheet=1 editing=0 .*saved=\|\|old\.example\^⏎new\.example$
+cra://debug?blockFilters=close&press=done
+until-log cra://debug?blockFilters=closed block filters closed: pane=privacy sheet=0
+
+# Settings' search, for a row on the sheet.
+cra://debug?settingsPane=general
+cra://debug?settingsSearch=my filters&pick=1
+expect-log settings search: showed privacy on its blockLists sheet, lit My filters
+until-log cra://debug?blockFilters=searched block filters searched: pane=privacy sheet=1 editing=0
+cra://debug?settingsRows=sheet&find=My filters|AdAway
+expect-log settings rows sheet: My filters=shown, AdAway=shown
+cra://debug?blockFilters=close2&press=done
+until-log cra://debug?blockFilters=closed2 block filters closed2: pane=privacy sheet=0
+
+# uBlock Origin, not installed: Privacy, with the choice lit and no sheet.
+cra://debug?adBlocker=uBlockOrigin
+cra://debug?settingsPane=general
+cra://action/editAdBlockFilters
+expect-log ad block filters: uBlock Origin isn't installed
+until-log cra://debug?blockFilters=ublock block filters ublock: pane=privacy sheet=0 editing=0

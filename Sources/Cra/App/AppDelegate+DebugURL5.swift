@@ -424,6 +424,29 @@ extension AppDelegate {
             store.settings.personalFiltersEnabled = v != "none"
             return true
         }
+        // blockFilters=<label>: the Block lists sheet's My filters, "block filters <label>: pane=privacy sheet=1 editing=1 keys=1
+        // cursor=<at>/<length> visible=1 saved=<filters, ⏎ between lines>" (keys: the editor has them; visible: it is inside the
+        // sheet's scroll view). type=<text> types it there first; press=done|cancel|save is that button.
+        if let label = dict["blockFilters"] {
+            let window = settingsWindow?.attachedSheet
+            let editor = window?.firstResponder as? FilterTextView
+            if let text = dict["type"] { editor?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+            let lists = settingsController?.blockLists
+            switch dict["press"] {
+            case "done": lists?.done(store)
+            case "cancel": lists?.draft = nil
+            case "save": lists?.save(store)
+            default: break
+            }
+            let clip = editor?.enclosingScrollView?.superview?.enclosingScrollView?.contentView
+            let visible = editor.flatMap { e in clip.map { $0.bounds.contains(e.convert(e.visibleRect, to: $0)) && !e.visibleRect.isEmpty } }
+            CraLog.note("block filters \(label): pane=\(debugSettingsPane ?? "-") sheet=\(window == nil ? 0 : 1) "
+                        + "editing=\(lists?.draft == nil ? 0 : 1) keys=\(editor == nil ? 0 : 1) "
+                        + "cursor=\(editor.map { "\($0.selectedRange().location)/\(($0.string as NSString).length)" } ?? "-") "
+                        + "visible=\(visible == true ? 1 : 0) "
+                        + "saved=\((store.settings.personalBlockFilters ?? "-").replacingOccurrences(of: "\n", with: "⏎"))")
+            return true
+        }
         // blockListCounts=<label>: the rule counts the Privacy pane and its Advanced… sheet show, as they read them.
         if let label = dict["blockListCounts"] {
             let lists = BlockLists.shared
