@@ -71,6 +71,23 @@ struct NarrowSidebarTests {
         #expect(FavoritesLayout(count: 8, width: w, size: Self.narrow).slot(at: CGPoint(x: 1, y: 50)) == 0)
     }
 
+    /// Taller favorite tiles, from a Tab height of 44 or a 16 pt text, have their two rows 8 pt apart at 290 pt too.
+    @Test(arguments: [(TabSize(height: 44, narrow: true), 114.0), (TabSize(text: 16, narrow: true), 116.0)])
+    func tallerTilesRowsStayWhereArcsAre(size: TabSize, height: Double) {
+        let on = FavoritesLayout(count: 8, width: 274, size: size)
+        let off = FavoritesLayout(count: 8, width: 274, size: TabSize(height: Double(size.rowHeight), text: Double(size.textSize)))
+        #expect(on.rowSpacing == 8 && on.gridHeight == CGFloat(height) && off.gridHeight == CGFloat(height))
+    }
+
+    /// Ten pinned extensions take two rows of Arc's grid up to a 222 pt sidebar and one narrow row from 223 pt, so
+    /// the favorites sit 36 pt higher.
+    @Test func tenPinnedExtensionsGoFromTwoRowsToOne() {
+        let two = PinnedExtensionGrid(count: 10, width: 206, narrow: true)
+        #expect(two.rows == 2 && two.spacing == 8 && two.iconSize == 18 && two.favoritesOffset == 72)
+        let one = PinnedExtensionGrid(count: 10, width: 207, narrow: true)
+        #expect(one.rows == 1 && one.spacing == 3 && one.iconSize == 16 && one.favoritesOffset == 36)
+    }
+
     /// Pinned extensions that take as few rows in Arc's grid are Arc's: 8 pt apart with 18 pt icons.
     @Test(arguments: [(260, 7), (290, 6), (290, 7), (347, 8), (500, 11)])
     func aWideSidebarsPinnedExtensionsAreArcs(sidebarWidth: Int, count: Int) {
