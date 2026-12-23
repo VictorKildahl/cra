@@ -1,0 +1,52 @@
+# promise: #2565
+# The Site Control Center belongs to the tab it was opened on: ⌃Tab, the next tab and a new tab close it (giladgd,
+# #2565). It stayed open over the new tab with the old tab's site and switches. A tab opening in the background, or the
+# tab's own page changing its title, leaves it open. Nothing goes through the window server.
+budget rss=800 stalls50=30
+pace 0.4
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=second
+wait 1.5
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=opened
+expect-log site controls rows opened: .*Developer Mode
+# The same tab stays selected: it stays open.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.title='renamed'"}
+expect-log "value":"renamed"
+wait 1
+cra://debug?siteControlsRead=renamed
+expect-log site controls rows renamed: .*Developer Mode
+# ⌃Tab to the tab before.
+cra://debug?key=%09,48,262144
+cra://debug?flags=0
+wait 1.5
+cra://debug?split=recent
+expect-log split recent: panes=none selected=\S*n=first
+cra://debug?siteControlsRead=recent
+reject-log site controls rows recent:
+# Opened there, then the next tab in the sidebar.
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=again
+expect-log site controls rows again: .*Developer Mode
+cra://action/nextTab
+wait 1.5
+cra://debug?split=next
+expect-log split next: panes=none selected=\S*n=second
+cra://debug?siteControlsRead=next
+reject-log site controls rows next:
+# A new tab over it.
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=third
+expect-log site controls rows third: .*Developer Mode
+cra://open?url=${PAGE}?n=third
+wait 1.5
+cra://debug?split=opened
+expect-log split opened: panes=none selected=\S*n=third
+cra://debug?siteControlsRead=new
+reject-log site controls rows new:
+expect-log site controls: closed

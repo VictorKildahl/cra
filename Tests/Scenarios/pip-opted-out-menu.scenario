@@ -1,0 +1,17 @@
+# promise: #2320
+# View ▸ Picture in Picture takes a video its page made with disablePictureInPicture (GitHub #2320, item 31), and asked
+# again brings it home with the flag back. The menu asks through the engine, which skipped such a video.
+# No & in a script: it ends the cra:// query.
+requires alone Picture in Picture windows beside another Cra's (pip-auto-every-switch)
+budget rss=900 stalls50=40
+pace 0.5
+
+cra://open?url=${ORIGIN}/video.html?n=film
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>(v.disablePictureInPicture=true,'opted-out:'+v.disablePictureInPicture))(document.getElementById('v'))"}
+expect-log "value":"opted-out:true"
+cra://action/pictureInPicture
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"['menu1',document.pictureInPictureElement?'pip':'page',v.disablePictureInPicture].join()"} "value":"menu1,pip,false"
+cra://action/pictureInPicture
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"['menu2',document.pictureInPictureElement?'pip':'page',v.disablePictureInPicture].join()"} "value":"menu2,page,true"

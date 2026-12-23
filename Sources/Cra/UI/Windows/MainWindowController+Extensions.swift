@@ -542,7 +542,7 @@ extension MainWindowController {
             }
             actions.manageBoosts = { [weak self] in self?.showLibrary(.boosts) }
         }
-        siteControlCenterSpaceID = focusedSpaceID
+        siteControlCenterOrigin = SiteControlCenterOrigin(space: focusedSpaceID, tab: selectedTabID)
         let engine = page.map(PageEngines.engine(of:)) ?? .chromium
         let show = { [weak self] (safariEngine: SafariEngineRow?) in
             guard let self, let window = self.window, window.isVisible else { return }
@@ -574,7 +574,7 @@ extension MainWindowController {
         var actions = SiteControlCenterActions()
         actions.learnAboutProtectedMedia = { [weak self] in self?.openTab(Self.protectedMediaHelp) }
         actions.pressSafariEngine = { [weak self] row in self?.pressSafariEngine(row, for: url) }
-        siteControlCenterSpaceID = focusedSpaceID
+        siteControlCenterOrigin = SiteControlCenterOrigin(space: focusedSpaceID, tab: selectedTabID)
         let theme = store.space(focusedSpaceID)?.theme.resolved(systemDark: SystemAppearance.shared.isDark)
         siteControlCenter.show(relativeTo: content.convert(window.convertFromScreen(anchor), from: nil), of: content, url: url, secure: true,
                                dark: SystemAppearance.shared.isDark, themeColor: theme.flatMap { $0.accent ?? $0.colors.first },
