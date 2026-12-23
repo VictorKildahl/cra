@@ -16,6 +16,12 @@ public struct LiveFolderPluginManifest: Codable, Equatable, Sendable {
     public let sessionSetting: String?
     public let legacyCommand: String?
     public let command: Command?
+    /// The exact addresses the plugin may POST JSON to, signed in as the user (Notion only lists pages that way,
+    /// #1918). A POST can change things on a site, so only Cra's own plugins may have any.
+    public let sessionPosts: [String]?
+
+    /// Whether the manifest asks for something only a plugin that ships with Cra may have.
+    public var needsBundledPackage: Bool { legacySource != nil || legacyCommand != nil || sessionPosts != nil }
 
     public func validate() throws {
         guard !id.isEmpty, !id.hasPrefix("."), !id.hasSuffix("."), !id.contains(".."), id.utf8.allSatisfy({
@@ -30,7 +36,13 @@ public struct LiveFolderPluginManifest: Codable, Equatable, Sendable {
               parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
             throw LiveFolderPluginError.invalidManifest("Entry must be a relative JavaScript file path")
         }
-        for origin in sessionOrigins { _ = try LiveFolderSessionOrigin(origin) }
+        let origins = try sessionOrigins.map { try LiveFolderSessionOrigin($0) }
+        for post in sessionPosts ?? [] {
+            guard let url = URL(string: post), url.query == nil, url.fragment == nil,
+                  origins.contains(where: { $0.permits(url) }) else {
+                throw LiveFolderPluginError.invalidManifest("A POST address must be on one of the plugin's session origins")
+            }
+        }
     }
 }
 

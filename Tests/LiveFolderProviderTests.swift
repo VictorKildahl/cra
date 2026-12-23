@@ -24,25 +24,26 @@ enum LiveFolderProviderTests {
         try rssFeed(rss, executable: executable)
         let documents = try LiveFolderPluginPackage(directory: URL(fileURLWithPath: "resources/live-folder-plugins/documents"))
         try documentsFolder(documents, executable: executable)
+        try documentsNotion(documents, executable: executable)
         print("Bundled providers: GitHub, GitLab, Azure DevOps, RSS and Documents cases passed")
     }
 
     // MARK: Helpers
 
-    private static func invoke(_ package: LiveFolderPluginPackage, _ method: String, input: [String: Any], origins: [String],
+    private static func invoke(_ package: LiveFolderPluginPackage, _ method: String, input: [String: Any], origins: [String], posts: [String] = [],
                                executable: URL, respond: @escaping Respond = { _ in fatalError("Unexpected session request") }) throws -> Data {
         try LiveFolderPluginProcess.invoke(executable: executable, script: package.script, method: method,
-            input: JSONSerialization.data(withJSONObject: input), origins: origins.map { try LiveFolderSessionOrigin($0) },
+            input: JSONSerialization.data(withJSONObject: input), origins: origins.map { try LiveFolderSessionOrigin($0) }, posts: posts,
             fetch: { respond($0) })
     }
 
     /// A refresh's snapshot, or the error code it threw and the state it kept.
-    private static func refresh(_ package: LiveFolderPluginPackage, executable: URL, origins: [String], filters: [String],
+    private static func refresh(_ package: LiveFolderPluginPackage, executable: URL, origins: [String], posts: [String] = [], filters: [String],
                                 settings: [String: String] = [:], state: [String: String] = [:], groups: [String] = [],
                                 respond: @escaping Respond) throws -> Result<LiveFolderPluginSnapshot, Failure> {
         do {
             let data = try invoke(package, "refresh", input: ["settings": settings, "filters": filters, "state": state,
-                                                             "groups": groups], origins: origins, executable: executable, respond: respond)
+                                                             "groups": groups], origins: origins, posts: posts, executable: executable, respond: respond)
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .secondsSince1970
             let snapshot = try decoder.decode(LiveFolderPluginSnapshot.self, from: data)
@@ -582,6 +583,94 @@ enum LiveFolderProviderTests {
         check((signIn["url"] as? String)?.hasPrefix("https://accounts.google.com/ServiceLogin") == true, "signing in opens Google's sign-in")
         let described = json(try invoke(documents, "describe", input: [:], origins: [], executable: executable))
         check(described["folderTitle"] as? String == "Documents", "the folder is called Documents")
+    }
+
+    /// Documents' Notion switch (#1918): the two calls Notion's own app makes, posted as JSON. Shapes measured 23 Dec 2026.
+    // promise: #1918
+    private static func documentsNotion(_ documents: LiveFolderPluginPackage, executable: URL) throws {
+        let origins = documents.manifest.sessionOrigins, posts = documents.manifest.sessionPosts ?? []
+        let drive = "https://drive.google.com/drive/recent", spaces = "https://app.notion.com/api/v3/getSpaces"
+        let recent = "https://app.notion.com/api/v3/getRecentPageVisits"
+        let home = "11111111-2222-4333-8444-555555555555", work = "66666666-7777-4888-9999-aaaaaaaaaaaa"
+        let trip = "0a1b2c3d-0000-4000-8000-000000000001", plan = "0a1b2c3d-0000-4000-8000-000000000002"
+        let blank = "0a1b2c3d-0000-4000-8000-000000000003"
+        let docID = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcd"
+        let page = driveRecentPage([driveRow(docID, "Roadmap", "application/vnd.google-apps.document", opened: 1_797_000_000_000)])
+        func text(_ value: Any) -> String { String(data: try! JSONSerialization.data(withJSONObject: value), encoding: .utf8)! }
+        let account = text(["user": ["__version__": 3, "notion_user": [:], "space": [home: ["value": [:]], work: ["value": [:]]]]])
+        let visits: [String: Any] = [
+            home: ["pages": [["id": trip, "name": "Trip \"plan\" 計畫", "iconEmoji": "🧳", "visitedAt": 1_798_000_000_000],
+                             ["id": blank, "name": " ", "visitedAt": 1_795_000_000_000]], "recordMap": [:]],
+            work: ["pages": [["id": plan, "name": "Q1", "visitedAt": 1_796_000_000_000],
+                             ["id": trip, "name": "Trip again", "visitedAt": 1_794_000_000_000]]]
+        ]
+        var asked: [LiveFolderPluginRequest] = []
+        func answer(_ request: LiveFolderPluginRequest) -> LiveFolderPluginResponse {
+            asked.append(request)
+            if request.url == drive { return LiveFolderPluginResponse(status: 200, url: drive, body: page) }
+            if request.url == spaces { return LiveFolderPluginResponse(status: 200, url: spaces, body: account) }
+            let id = json(Data((request.json ?? "").utf8))["spaceId"] as? String ?? ""
+            return LiveFolderPluginResponse(status: 200, url: recent, body: text(visits[id] ?? [:]))
+        }
+        func refresh(_ filters: [String], respond: @escaping Respond) throws -> Result<LiveFolderPluginSnapshot, Failure> {
+            try Self.refresh(documents, executable: executable, origins: origins, posts: posts, filters: filters, respond: respond)
+        }
+
+        // Off until switched on: a folder as it was before asks Notion nothing.
+        let presentation = try JSONDecoder().decode(LiveFolderPluginPresentation.self,
+                                                    from: invoke(documents, "describe", input: [:], origins: [], executable: executable))
+        check(presentation.filters.first { $0.id == "notion" }?.enabledByDefault == false, "Notion is a switch in the folder's menu, off at first")
+        _ = try refresh(presentation.filters.filter(\.enabledByDefault).map(\.id), respond: answer)
+        check(asked.map(\.url) == [drive], "with Notion off, only Google is asked")
+
+        // On its own: every workspace's pages, newest opened first, each once.
+        asked = []
+        let alone = try refresh(["notion"], respond: answer)
+        guard case .success(let pages) = alone else { fatalError("FAILED: Notion refresh failed: \(alone)") }
+        check(asked.map(\.url).first == spaces && asked.count == 3 && asked.allSatisfy { $0.json != nil }, "Notion is asked with POSTs, Google not at all")
+        check(asked[0].json == "{}" && Set(asked.dropFirst().compactMap { json(Data($0.json!.utf8))["spaceId"] as? String }) == [home, work],
+              "each workspace is asked for its own pages")
+        check(pages.items.map(\.title) == ["Trip \"plan\" 計畫", "Q1", "Untitled"], "pages come newest opened first, a page in two workspaces once")
+        check(pages.items[0].url == "https://app.notion.com/p/0a1b2c3d000040008000000000000001", "a row opens the page by its id")
+        check(pages.items[0].subtitle == "Notion" && pages.items[0].createdAt == Date(timeIntervalSince1970: 1_798_000_000), "a row says Notion and when it was opened")
+
+        // With Google: one list, by when each was opened.
+        let both = try refresh(["docs", "notion"], respond: answer)
+        check((try? both.get().items.map(\.title)) == ["Trip \"plan\" 計畫", "Roadmap", "Q1", "Untitled"], "Google's files and Notion's pages share one list")
+
+        // Signed out of one: the other's rows, a row to sign in, and the missing service's rows kept.
+        func signedOut(of host: String) -> Respond {
+            { request in request.url.contains(host) ? LiveFolderPluginResponse(status: 401, url: request.url, body: "{}") : answer(request) }
+        }
+        let noNotion = try refresh(["docs", "notion"], respond: signedOut(of: "notion"))
+        guard case .success(let files) = noNotion else { fatalError("FAILED: signed out of Notion failed: \(noNotion)") }
+        check(files.items.map(\.title) == ["Roadmap"] && files.actions.map(\.url) == ["https://app.notion.com/login"], "signed out of Notion, Google's files stay and a row signs in")
+        check(files.preservedGroups == ["Notion"] && files.warning == "Sign in to Notion.", "Notion's rows aren't taken away by a sign-out")
+        let noGoogle = try refresh(["docs", "notion"], respond: signedOut(of: "google"))
+        check((try? noGoogle.get().preservedGroups) == ["Google Drive"] && (try? noGoogle.get().items.count) == 3, "and the other way round")
+        check(code(try refresh(["docs", "notion"], respond: signedOut(of: "https"))) == "notSignedIn", "signed out of both asks to sign in")
+        check(code(try refresh(["notion"], respond: signedOut(of: "notion"))) == "notSignedIn", "signed out of the only one asks to sign in")
+
+        // A failure that isn't a sign-out keeps the folder as it is, whichever service it was.
+        for (status, wanted) in [(0, "network"), (429, "rateLimited"), (500, "unexpectedPage")] {
+            check(code(try refresh(["docs", "notion"]) { request in
+                request.url == spaces ? LiveFolderPluginResponse(status: status, url: spaces, body: "") : answer(request)
+            }) == wanted, "Notion answering \(status) is \(wanted)")
+        }
+        // A workspace that refuses doesn't hold back the others; all of them refusing is a failure.
+        let left = try refresh(["notion"]) { request in
+            request.json?.contains(work) == true ? LiveFolderPluginResponse(status: 403, url: recent, body: "{}") : answer(request)
+        }
+        check((try? left.get().items.count) == 2, "a workspace you've left is skipped")
+        check(code(try refresh(["notion"]) { $0.url == recent ? LiveFolderPluginResponse(status: 403, url: recent, body: "{}") : answer($0) }) == "unexpectedPage",
+              "no workspace answering is not an empty folder")
+
+        let signIn = json(try invoke(documents, "signIn", input: ["filters": ["notion"]], origins: [], executable: executable))
+        check(signIn["url"] as? String == "https://app.notion.com/login", "a folder with only Notion signs in to Notion")
+        let google = json(try invoke(documents, "signIn", input: ["filters": ["docs", "notion"]], origins: [], executable: executable))
+        check((google["url"] as? String)?.hasPrefix("https://accounts.google.com/") == true, "with both, Google first")
+        let change = json(try invoke(documents, "pageChanged", input: ["url": "https://app.notion.com/p/x"], origins: [], executable: executable))
+        check(change["checkSignIn"] as? Bool == true, "opening Notion checks a folder that waits for a sign-in")
     }
 
     // MARK: GitLab
