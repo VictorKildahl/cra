@@ -603,15 +603,16 @@ extension SidebarStore {
         // to close, on every Mac (#921). Its pane, if any, takes its place.
         var table = items.all
         for id in ThinSplits.collapse(&table) { items[id] = table[id] }
-        for (id, it) in items.all where it.container == nil {
-            if let p = it.parentID, let parent = items[p], parent.children.contains(id) { continue }
-            // Orphan: put it in the first space's today list rather than losing it.
-            if let space = spaceOrder.first.flatMap({ spaces[$0] }) {
-                var fixed = it
-                fixed.parentID = space.todayContainerID
-                items[id] = fixed
-                items[space.todayContainerID]?.children.append(id)
+        // Orphans: put them in the first space's today list rather than losing them. What a list still holds here points
+        // back at it (the pass above), so listed anywhere is listed by its parent.
+        if let today = spaceOrder.first.flatMap({ spaces[$0] })?.todayContainerID {
+            let listed = Set(items.values.lazy.flatMap(\.children))
+            let orphans = items.values.filter { $0.container == nil && !listed.contains($0.id) }
+            for var it in orphans {
+                it.parentID = today
+                items[it.id] = it
             }
+            items[today]?.children += orphans.map(\.id)
         }
     }
 
