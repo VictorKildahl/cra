@@ -44,17 +44,48 @@ struct SidebarSpringTests {
         #expect(SidebarSpring.blinkLevels.filter { $0 == 0 }.count == 2)
         #expect(SidebarSpring.blinkLevels.last == 1)
         var spring = SidebarSpring()
-        let overNothing = spring.blinks(at: 1)
+        let overNothing = spring.blinks(at: 1, reduceMotion: false)
         _ = spring.over(UUID())
         #expect(spring.opensIn(at: 1) == 0)
-        let first = spring.blinks(at: 1), again = spring.blinks(at: 1.1)
+        let first = spring.blinks(at: 1, reduceMotion: false), again = spring.blinks(at: 1.1, reduceMotion: false)
         #expect([overNothing, first, again] == [false, true, false])
         #expect(abs(spring.opensIn(at: 1.1) - (SidebarSpring.blink - 0.1)) < 1e-9)
         #expect(spring.opensIn(at: 3) == 0)
         // Another row has not blinked yet.
         _ = spring.over(UUID())
-        let another = spring.blinks(at: 3)
+        let another = spring.blinks(at: 3, reduceMotion: false)
         #expect(another)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func withReduceMotionTheRowOpensWithNoBlink() {
+        var spring = SidebarSpring()
+        _ = spring.over(UUID())
+        let blinks = spring.blinks(at: 1, reduceMotion: true)
+        #expect(!blinks)
+        #expect(spring.opensIn(at: 1) == 0)
+    }
+
+    /// The drag leaves a row while it blinks and is back before the blink would be over.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func aRowTheDragComesBackToWaitsAgain() throws {
+        let row = UUID()
+        var spring = SidebarSpring()
+        _ = spring.over(row)
+        _ = spring.blinks(at: 1, reduceMotion: false)
+        let first = try #require(spring.rest)
+        #expect(spring.rowToOpen(after: first) == row)
+        _ = spring.over(nil)
+        #expect(spring.rowToOpen(after: first) == nil)
+        _ = spring.over(row)
+        #expect(spring.rowToOpen(after: first) == nil, "the first blink opens nothing")
+        let second = try #require(spring.rest)
+        #expect(spring.rowToOpen(after: second) == row)
+        // Let go in the middle of the blink, and the next drag on the same row at once.
+        _ = spring.ended()
+        #expect(spring.rowToOpen(after: second) == nil)
+        _ = spring.over(row)
+        #expect(spring.rowToOpen(after: second) == nil)
     }
 
     /// The folders a drag closes again once it opened `opened` and was let go inside `landed`.

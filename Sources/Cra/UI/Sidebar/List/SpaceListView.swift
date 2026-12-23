@@ -3431,19 +3431,19 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
         let waited = info.springLoadingHighlight == .emphasized || ui.springLit == row
         if ui.springLit != row { ui.springLit = row }
-        if waited, ui.spring.blinks(at: ProcessInfo.processInfo.systemUptime) { views[.item(row)]?.blinkFill() }
+        if waited, ui.spring.blinks(at: ProcessInfo.processInfo.systemUptime, reduceMotion: ReduceMotion.isOn) { views[.item(row)]?.blinkFill() }
     }
 
     /// The Mac's wait is over: the row opens once it has blinked, when the drag is still on it.
     func springActivated() {
-        guard let row = ui.spring.row else { return }
+        guard let rest = ui.spring.rest else { return }
         let left = ui.spring.opensIn(at: ProcessInfo.processInfo.systemUptime)
-        guard left > 0 else { return springOpen(row) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + left) { [weak self] in self?.springOpen(row) }
+        guard left > 0 else { return springOpen(after: rest) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + left) { [weak self] in self?.springOpen(after: rest) }
     }
 
-    private func springOpen(_ row: UUID) {
-        guard ui.spring.row == row, let item = store.item(row),
+    private func springOpen(after rest: UUID) {
+        guard let row = ui.spring.rowToOpen(after: rest), let item = store.item(row),
               store.prefs.windows.contains(where: { $0.id == ui.windowID }) else { return }
         _ = ui.spring.over(nil)
         ui.springLit = nil

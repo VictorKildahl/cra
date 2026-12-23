@@ -42,6 +42,8 @@ public struct SidebarSpring: Equatable, Sendable {
 
     /// The row the drag rests on, when a rest opens it.
     public private(set) var row: UUID?
+    /// This rest on `row`. A drag that leaves the row and comes back begins another one.
+    public private(set) var rest: UUID?
     private var blinkBegan: TimeInterval?
     /// The folders this drag opened, in the order they opened.
     public private(set) var opened: [Opened] = []
@@ -54,13 +56,15 @@ public struct SidebarSpring: Equatable, Sendable {
     public mutating func over(_ row: UUID?) -> Bool {
         guard row != self.row else { return false }
         self.row = row
+        rest = row == nil ? nil : UUID()
         blinkBegan = nil
         return true
     }
 
-    /// The wait is over at `now`. True the first time on this row, when its blink begins.
-    public mutating func blinks(at now: TimeInterval) -> Bool {
-        guard row != nil, blinkBegan == nil else { return false }
+    /// The wait is over at `now`. True the first time on this row, when its blink begins. With Reduce Motion the row keeps
+    /// its light and opens without a blink.
+    public mutating func blinks(at now: TimeInterval, reduceMotion: Bool) -> Bool {
+        guard row != nil, blinkBegan == nil, !reduceMotion else { return false }
         blinkBegan = now
         return true
     }
@@ -69,6 +73,10 @@ public struct SidebarSpring: Equatable, Sendable {
     public func opensIn(at now: TimeInterval) -> TimeInterval {
         blinkBegan.map { max(0, Self.blink - (now - $0)) } ?? 0
     }
+
+    /// The row to open once the blink of `rest` is over; nil when that rest ended before, also when the drag is back on the
+    /// same row, which waits and blinks again.
+    public func rowToOpen(after rest: UUID) -> UUID? { rest == self.rest ? row : nil }
 
     /// The drag opened `folder`, which kept `inSight` in sight until then.
     public mutating func didOpen(_ folder: UUID, inSight: [UUID]) {
