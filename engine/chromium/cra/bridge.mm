@@ -84,6 +84,7 @@
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
 #include "chrome/browser/media/webrtc/media_stream_capture_indicator.h"
 #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
+#include "chrome/browser/hang_monitor/hang_crash_dump.h"
 #include "chrome/browser/printing/print_view_manager_common.h"
 #include "chrome/browser/devtools/chrome_devtools_manager_delegate.h"
 #include "chrome/browser/devtools/devtools_toggle_action.h"
@@ -3906,6 +3907,17 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
     return;
   }
   cra::DisconnectPageHost(_contents.get(), completion);
+}
+
+// What HungRendererDialogView::ForceCrashHungRenderer does before it ends the process.
+- (void)dumpHungPage:(void (^)(BOOL found))completion {
+  content::RenderProcessHost* host = _contents ? _contents->GetPrimaryMainFrame()->GetProcess() : nullptr;
+  if (!host || !host->GetProcess().IsValid()) {
+    completion(NO);
+    return;
+  }
+  CrashDumpHungChildProcess(host->GetProcess().Handle());
+  completion(YES);
 }
 
 // A prerendered page shown in the tab came with its own DevTools host, and Chrome took the page away from the host

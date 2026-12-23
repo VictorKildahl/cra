@@ -522,6 +522,16 @@ extension AppDelegate {
             }
             return true
         }
+        // dumpHungPage=1: what "Exit page" in Chrome's "Page Unresponsive" does before it ends the page: a crash report of
+        // the page's process, written by Cra itself (crash-hung-page-dump-rosetta). `dumps`: the reports there are.
+        if dict["dumpHungPage"] != nil {
+            main.currentBrowser?.dumpHungPage { found in
+                let files = FileManager.default.enumerator(at: AppPaths.supportDir, includingPropertiesForKeys: nil)
+                let dumps = files?.compactMap { $0 as? URL }.filter { $0.pathExtension == "dmp" }.count ?? 0
+                CraLog.note("Cra hung page dump: process=\(found ? "found" : "none") dumps=\(dumps)")
+            }
+            return true
+        }
         // systemProfile=load: Chrome's System profile loads, as its profile picker loads it (crash-system-profile-downloads).
         if dict["systemProfile"] == "load" {
             CraEngineRuntime.loadSystemProfile { CraLog.note("Cra system profile loaded: \($0)") }

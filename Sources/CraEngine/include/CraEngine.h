@@ -550,6 +550,9 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// Scenarios: the page's DevTools host loses the page, as when Chrome shows a prerendered page in the tab, and a client
 /// new to it enables the Page domain there; the completion gets the answer.
 - (void)disconnectDevToolsHost:(void (^)(NSString *answer))completion;
+/// Scenarios: Chrome's crash report of a hung page's process, as "Exit page" in its "Page Unresponsive" dialog writes it.
+/// `found`: the page had a process to report on.
+- (void)dumpHungPage:(void (^)(BOOL found))completion;
 /// The page on screen's connection; nil before anything has committed.
 - (nullable CraSSLStatus *)sslStatus;
 - (void)notifyMoveOrResizeStarted;
