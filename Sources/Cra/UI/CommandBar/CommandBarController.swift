@@ -233,10 +233,10 @@ extension CommandBarController {
                 if engine.listsPastSearches {
                     engine.fetchHistory(for: newQuery, spaceShown: spaceShown) { [weak self] in
                         guard let self, self.isOpen, self.query == newQuery, self.scope == scope, !self.arrowed else { return }
-                        self.result = self.listed(self.engine.suggestions(for: newQuery, in: site, spaceShown: spaceShown))
+                        self.result = self.listed(self.engine.suggestions(for: newQuery, in: site, completing: self.allowCompletion, spaceShown: spaceShown))
                     }
                 }
-                result = listed(engine.suggestions(for: newQuery, in: site, spaceShown: spaceShown))
+                result = listed(engine.suggestions(for: newQuery, in: site, completing: allowCompletion, spaceShown: spaceShown))
             case .tabs:
                 result = listed(engine.suggestions(for: newQuery, inTabsOf: focusedSpaceID ?? store.focusedSpaceID, currentTabID: store.selectedTabID))
             case .actions:
