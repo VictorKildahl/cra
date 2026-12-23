@@ -243,6 +243,19 @@ extension AppDelegate {
             CraLog.note("media preview \(name): \(shown ? "open" : "no such tile")")
             return true
         }
+        // libraryDownloadClick=<name> (#2320): that row of Library ▸ Downloads clicked. mediaPreviewShows=<label>[&do=next|hide]:
+        // the picture the open preview shows and its place, after › or its menu's Hide from Cra.
+        if let name = dict["libraryDownloadClick"] {
+            let hit = (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugDownloadClick(name) ?? false
+            CraLog.note("library download click \(name): \(hit ? "clicked" : "no such row")")
+            return true
+        }
+        if let label = dict["mediaPreviewShows"] {
+            if dict["do"] == "next" { MediaPreviewController.shared.debugStep(1) }
+            if dict["do"] == "hide" { MediaPreviewController.shared.debugHide() }
+            CraLog.note("media preview shows \(label): \(MediaPreviewController.shared.readout)")
+            return true
+        }
         // libraryCopy=<name>&from=media|list: the Copy item of that file's menu, on its Media tile or its row in the
         // downloads list (Library ▸ Downloads' rows have the same menu). Only onto a CRA_TEST_PASTEBOARD board.
         if let name = dict["libraryCopy"], ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil {
@@ -948,7 +961,8 @@ extension AppDelegate {
         // read its own windows without Screen Recording access.
         // target=import: the import window instead (#1917); target=settings: the Settings window; target=find: the find
         // bar's own panel (#1812); target=sitecontrols: the Site Control Center (#1815); target=capture: Capture over the page (#2154);
-        // target=dialog: the dialog sheet that is open; target=little: the newest Little Window (#2320).
+        // target=dialog: the dialog sheet that is open; target=little: the newest Little Window; target=landing: the
+        // Library button a download lands on over the page; target=preview: the Library's picture preview (#2320).
         if let out = dict["windowPicture"] {
             let w = switch dict["target"] {
             case "import": main.debugImportWindow
@@ -958,6 +972,8 @@ extension AppDelegate {
             case "sitecontrols": main.debugSiteControlsWindow
             case "capture": main.captureOverlay?.sheetHost
             case "little": littleWindows.last?.window
+            case "preview": MediaPreviewController.shared.window
+            case "landing": main.downloadLanding?.panel
             default: main.window
             }
             CraLog.note("window picture: \(WindowPicture.write(w, to: out))")

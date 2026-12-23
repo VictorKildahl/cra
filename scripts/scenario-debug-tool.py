@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""scenario-debug-tool.py <data folder> <label> [hold]: a developer's tool that debugs Cra (#2427), for scenario.sh.
+"""scenario-debug-tool.py <data folder> <label> [hold|worker]: a developer's tool that debugs Cra (#2427), for scenario.sh.
 
 Finds Chromium's DevToolsActivePort in the data folder, opens its browser WebSocket as Playwright and the Chrome DevTools
 MCP server do, and asks for the browser's version. Prints "debug tool <label>: connected <product>", "refused <status>" or
-"no server"; with `hold` it stays connected until Cra ends the connection, then prints "closed".
+"no server"; with `hold` it stays connected until Cra ends the connection, then prints "closed". With `worker` it attaches
+to the page's shared worker ("worker attached"), waits for the worker to end ("worker ended"), and then attaches to it again
+and to every target, as a tool that starts over does ("worker again: <Chromium's answer>", "every target: <its answer>").
 """
 import base64
 import json
@@ -49,6 +51,46 @@ def read_message(sock):
     return read_exactly(sock, size)
 
 
+def send(sock, message):
+    body = json.dumps(message).encode()
+    size = bytes([0x80 | len(body)]) if len(body) < 126 else bytes([0x80 | 126]) + struct.pack(">H", len(body))
+    mask = os.urandom(4)
+    sock.sendall(b"\x81" + size + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(body)))
+
+
+def follow_worker(sock):
+    count = 100
+
+    def ask(method, **params):
+        nonlocal count
+        count += 1
+        send(sock, {"id": count, "method": method, "params": params})
+        while True:
+            message = json.loads(read_message(sock))
+            if message.get("id") == count:
+                return message
+
+    def answer(message):
+        return message["error"]["message"] if "error" in message else "ok"
+
+    worker = None
+    for _ in range(50):
+        targets = ask("Target.getTargets", filter=[{}])["result"]["targetInfos"]
+        worker = next((t["targetId"] for t in targets if t["type"] == "shared_worker"), None)
+        if worker:
+            break
+        time.sleep(0.2)
+    if not worker:
+        return say("no shared worker")
+    say("worker attached " + answer(ask("Target.attachToTarget", targetId=worker, flatten=True)))
+    while json.loads(read_message(sock)).get("method") != "Inspector.targetCrashed":
+        pass
+    say("worker ended")
+    say("worker again: " + answer(ask("Target.attachToTarget", targetId=worker, flatten=True)))
+    say("every target: " + answer(ask("Target.setAutoAttach", autoAttach=True, waitForDebuggerOnStart=False, flatten=True,
+                                      filter=[{"type": "tab", "exclude": True}, {}])))
+
+
 def main():
     server = port_file(sys.argv[1])
     if not server:
@@ -69,10 +111,10 @@ def main():
         status = head.split()[1].decode()
         if status != "101":
             return say(f"refused {status}")
-        body = json.dumps({"id": 1, "method": "Browser.getVersion"}).encode()
-        mask = os.urandom(4)
-        sock.sendall(bytes([0x81, 0x80 | len(body)]) + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(body)))
+        send(sock, {"id": 1, "method": "Browser.getVersion"})
         say("connected " + json.loads(read_message(sock))["result"]["product"])
+        if "worker" in sys.argv[3:]:
+            follow_worker(sock)
         if "hold" in sys.argv[3:]:
             sock.settimeout(None)
             while sock.recv(65536):

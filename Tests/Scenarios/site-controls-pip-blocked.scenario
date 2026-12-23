@@ -1,0 +1,45 @@
+# promise: #2320
+# The site control center's Automatic Picture-In-Picture row as Arc has it (GitHub #2320, item 32): Allowed or Blocked on
+# an https page, changed in place and remembered, and no row on an http one. A site that has its own choice keeps the row
+# on http too, or nothing could undo it. The https page is a name mapped to the fixture's plain server, so it shows Chrome's
+# error page; the controls go by the tab's address. Nothing goes through the window server.
+budget rss=800 stalls50=30
+port 47162
+arg --host-resolver-rules=MAP film.example 127.0.0.1:47162
+
+cra://open?url=${PAGE}?n=plain
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=http
+expect-log site controls rows http: .*Developer Mode
+reject-log site controls rows http: .*Picture-In-Picture
+cra://debug?siteControls=1
+wait 1
+
+cra://open?url=https://film.example/watch
+wait 3
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=https
+expect-log site controls rows https: .*Automatic Picture-In-Picture, Allowed
+cra://debug?siteControlsPress=Automatic Picture-In-Picture, Allowed
+expect-log site controls pressed Automatic Picture-In-Picture, Allowed
+cra://debug?siteControlsRead=pressed
+expect-log site controls rows pressed: .*Automatic Picture-In-Picture, Blocked
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=again
+expect-log site controls rows again: .*Automatic Picture-In-Picture, Blocked
+cra://debug?siteControls=1
+wait 1
+
+# The same site over http: blocked there as well, so the row stays to undo it.
+cra://open?url=http://film.example/page.html?n=film
+expect-log loaded film\.example \(HTTP 200\)
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=own
+expect-log site controls rows own: .*Automatic Picture-In-Picture, Blocked

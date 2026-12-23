@@ -234,6 +234,14 @@ extension AppDelegate {
             CraLog.note("download motion \(label): \(motion) list=\(main.sidebarUI.downloadsListOpen ? "open" : "closed")")
             return true
         }
+        if let hold = dict["downloadLandingHold"] { DownloadLandingPanel.debugHeld = hold == "1"; return true }
+        // downloadLanding=<label>[&press=1] (#2320): the Library button over the page while the sidebar is hidden, from the
+        // window's left and bottom, then a click on it.
+        if let label = dict["downloadLanding"] {
+            CraLog.note("download landing \(label): \(main.downloadLanding?.readout ?? "none")")
+            if dict["press"] == "1" { main.downloadLanding?.press() }
+            return true
+        }
         // sidebarSlow=<n> (#1747): the sidebar's window plays its animations n times slower (1 is back to normal), so
         // windowPicture= can catch what lies between two states.
         if let times = dict["sidebarSlow"].flatMap(Float.init) {
