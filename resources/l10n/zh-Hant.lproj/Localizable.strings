@@ -2768,6 +2768,7 @@
 "%@: ⌘T opens %@" = "%@：按下 ⌘T 會開啟%@";
 "COPIED!" = "已拷貝！";
 "COPY LINK" = "拷貝連結";
+"Here’s a link to download Cra, the browser I was telling you about!" = "這是我之前跟你提過的 Cra 瀏覽器下載連結！";
 "Set by your organization. %@" = "由你的組織設定。%@";
 "Ask to clean up tabs" = "詢問是否清理分頁";
 "A card in the sidebar, when 10 tabs of a Space are a day old" = "當單一空間有 10 個分頁超過一天未使用時，在側邊欄顯示提示卡片";

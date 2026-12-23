@@ -3052,6 +3052,7 @@
 "%@ switches it too." = "按 %@ 也能切换。";
 "COPIED!" = "已复制！";
 "COPY LINK" = "复制链接";
+"Here’s a link to download Cra, the browser I was telling you about!" = "这是我之前跟你提过的 Cra 浏览器下载链接！";
 "%@ (set up here)" = "%@（在此设置）";
 "Open your own ad block filters, ready to type in." = "打开你自定义的广告拦截过滤规则，可直接输入编辑。";
 "%@ searches with %@" = "%@ 使用 %@ 搜索";
