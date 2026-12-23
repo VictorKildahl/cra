@@ -133,6 +133,8 @@ Cra's own, not in Arc (Discussion #1089): a magnifier at the title bar's right e
 tabs' place; every word typed has to start a word of a row's name, details, section or tab (`SettingsSearch`), and a
 picked result opens its tab scrolled to the row, lit for a moment. The index is generated from the panes
 (`scripts/settings-index.py`; scripts/test.sh fails when it is stale).
+Also Cra's own, where Arc's window is fixed (Discussion #2138): its edge can be dragged to make it taller, never shorter
+than it opens (650 pt), and its width stays. It keeps that height until Cra quits (`SettingsWindowFrame`, scenario `settings-window`).
 
 | Arc tab | Rows Cra lacks |
 |---|---|

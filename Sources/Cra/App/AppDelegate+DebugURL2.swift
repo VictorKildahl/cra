@@ -534,7 +534,7 @@ extension AppDelegate {
             return true
         }
         // settingsHeight=<pt>: the Settings window that tall, its top where it was, so a capture holds a whole page
-        // (it can't be resized by hand); "settings height <pt>" in cra.log.
+        // or a scenario has it as a drag of its bottom edge leaves it; "settings height <pt>", what it got, in cra.log.
         if let h = dict["settingsHeight"].flatMap(Double.init), let w = settingsWindow {
             var frame = w.frame
             frame.origin.y += frame.height - h
