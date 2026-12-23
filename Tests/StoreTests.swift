@@ -285,6 +285,7 @@ enum StoreTests {
             { theArchiveLoadedBehindTheWindowKeepsBothFiles() },
             { whatLeavesTheArchiveStaysOut() },
             { aDamagedArchiveKeepsWhatWasClosedLast() },
+            { archiveLoadReadsWholeFileOnce() },
             { syncLetsBrowsingSettle() },
             { saveAllWritesAllSixStoresUnconditionally() },
             { jsonStoreCompactOutputAndReplaceEISDIR() },
@@ -12464,6 +12465,120 @@ enum StoreTests {
             try? Data("not an archive".utf8).write(to: AppPaths.file("archive.json"))
             expect(savedArchive().urls == ["https://damaged.example/2"], "what the small file holds is kept (\(savedArchive().urls))")
             expect(savedArchive().urls == ["https://damaged.example/2"], "at the launch after that too (\(savedArchive().urls))")
+        }
+    }
+
+    @MainActor
+    private static func archiveLoadReadsWholeFileOnce() {
+        withoutArchiveFiles {
+            let store = AppComposition(clock: ManualScheduler()).store
+            for name in ["1", "2"] {
+                store.archiveTab(store.createTab(url: "https://single-read.example/\(name)", select: false).id, reason: .manual)
+                store.flushSaves()
+            }
+            waitForPersistenceWrites()
+            let wholeURL = AppPaths.file("archive.json")
+            let recentURL = AppPaths.file("archive-recent.json")
+            let corruptURL = wholeURL.appendingPathExtension("corrupt")
+            let originalWhole = try! Data(contentsOf: wholeURL)
+            let originalRecent = try! Data(contentsOf: recentURL)
+
+            // Overwriting archive.json right after the first read exposes any second disk read.
+            var reads = 0
+            let single = ArchiveFile().load { url in
+                reads += 1
+                let data = try Data(contentsOf: url)
+                try Data("[]".utf8).write(to: url, options: .atomic)
+                return data
+            }
+            expect(reads == 1, "ArchiveFile.load reads archive.json once (\(reads))")
+            expect(single.archive.compactMap(\.item.tab?.url) == ["https://single-read.example/2", "https://single-read.example/1"],
+                   "both checksum and decode use the single read (\(single.archive.compactMap(\.item.tab?.url)))")
+            expect(single.recentCount == 1, "matching archive-recent.json joins on that checksum (\(single.recentCount))")
+
+            // Restore archive.json and verify incremental + unchanged whole saves after load.
+            try! originalWhole.write(to: wholeURL, options: .atomic)
+            try! originalRecent.write(to: recentURL, options: .atomic)
+            let file = ArchiveFile()
+            reads = 0
+            let loaded = file.load { url in
+                reads += 1
+                return try Data(contentsOf: url)
+            }
+            expect(reads == 1 && loaded.recentCount == 1, "restored load reads once with matching recent")
+            func inode(_ url: URL) -> UInt64 { var s = stat(); return lstat(url.path, &s) == 0 ? s.st_ino : 0 }
+            let wholeInode = inode(wholeURL)
+            file.save(delay: 60) { (loaded.archive, 1) }
+            file.flush()
+            expect(inode(wholeURL) == wholeInode, "incremental save after load keeps archive.json untouched")
+
+            file.saveNow([])
+            let savedInode = inode(wholeURL)
+            Perf.attach(nil)
+            var savedFiles: [String] = []
+            Perf.attach { fact in
+                if case .count(.fileSaved, let key, _, _) = fact { savedFiles.append(key) }
+            }
+            defer { Perf.attach(nil) }
+            file.saveNow([])
+            expect(inode(wholeURL) == savedInode && savedFiles.isEmpty,
+                   "unchanged saveNow skips rewriting archive.json (\(savedFiles))")
+
+            // Mismatched archive-recent.json base checksum is ignored.
+            try! originalWhole.write(to: wholeURL, options: .atomic)
+            try! originalRecent.write(to: recentURL, options: .atomic)
+            reads = 0
+            let matching = ArchiveFile().load { url in
+                reads += 1
+                return try Data(contentsOf: url)
+            }
+            expect(reads == 1 && matching.recentCount == 1 && matching.archive.count == 2,
+                   "restored archive.json and recent.json match cleanly")
+
+            file.saveNow(loaded.archive)
+            try! originalRecent.write(to: recentURL, options: .atomic)
+            reads = 0
+            let mismatched = ArchiveFile().load { url in
+                reads += 1
+                return try Data(contentsOf: url)
+            }
+            expect(reads == 1 && mismatched.recentCount == 0 && mismatched.archive.count == 2,
+                   "mismatched recent base checksum is ignored (\(mismatched.recentCount), \(mismatched.archive.count))")
+
+            // Missing archive.json returns empty without quarantining.
+            try? FileManager.default.removeItem(at: wholeURL)
+            try? FileManager.default.removeItem(at: corruptURL)
+            reads = 0
+            let missing = ArchiveFile().load { url in
+                reads += 1
+                return try Data(contentsOf: url)
+            }
+            expect(reads == 1 && missing.archive.isEmpty && missing.recentCount == 0,
+                   "missing archive.json returns empty (\(missing.archive.count), \(missing.recentCount))")
+            expect(!FileManager.default.fileExists(atPath: corruptURL.path), "missing file does not create .corrupt")
+
+            // Empty archive.json quarantines to .corrupt and rescues archive-recent.json.
+            try! Data().write(to: wholeURL, options: .atomic)
+            reads = 0
+            let empty = ArchiveFile().load { url in
+                reads += 1
+                return try Data(contentsOf: url)
+            }
+            expect(reads == 1 && empty.archive.compactMap(\.item.tab?.url) == ["https://single-read.example/2"] && empty.recentCount == 0,
+                   "empty archive.json rescues recent entries (\(empty.archive.compactMap(\.item.tab?.url)))")
+            expect(FileManager.default.fileExists(atPath: corruptURL.path) && (try? Data(contentsOf: corruptURL)) == Data(),
+                   "empty archive.json is set aside as .corrupt")
+
+            // Corrupt archive.json when .corrupt already exists still rescues recent entries.
+            try! Data("corrupt again".utf8).write(to: wholeURL, options: .atomic)
+            try! originalRecent.write(to: recentURL, options: .atomic)
+            reads = 0
+            let repeatCorrupt = ArchiveFile().load { url in
+                reads += 1
+                return try Data(contentsOf: url)
+            }
+            expect(reads == 1 && repeatCorrupt.archive.compactMap(\.item.tab?.url) == ["https://single-read.example/2"] && repeatCorrupt.recentCount == 0,
+                   "corrupt archive.json still rescues recent even when .corrupt already exists")
         }
     }
 
