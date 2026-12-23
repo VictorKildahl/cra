@@ -330,6 +330,7 @@ final class ShellView: NSView {
     private var toolbarTracker = ToolbarAutoHideTracker()
     /// Mouse events find the strip. A timer covers missed moves, the strip's wait and dismissal.
     private var toolbarPoll: Timer?
+    private var toolbarMoveCoalesce: Timer?
     private var toolbarMoves: [Any] = []
     private var toolbarActivation: [NSObjectProtocol] = []
     /// The window's first responder, watched while a bar floats: Tab onto one of its buttons brings it out.
@@ -1304,6 +1305,7 @@ final class ShellView: NSView {
 
     deinit {
         toolbarPoll?.invalidate()
+        toolbarMoveCoalesce?.invalidate()
         toolbarMoves.forEach(NSEvent.removeMonitor)
         toolbarActivation.forEach(NotificationCenter.default.removeObserver)
     }
@@ -1427,6 +1429,10 @@ final class ShellView: NSView {
     private func syncToolbarPolling() {
         let watch = toolbarFocusWatch != nil && floatingCard != nil && NSApp.isActive && window?.occlusionState.contains(.visible) == true
         let receivesPointer = watch && toolbarReceivesPointer
+        if !receivesPointer || !toolbarTracker.shown {
+            toolbarMoveCoalesce?.invalidate()
+            toolbarMoveCoalesce = nil
+        }
         if !receivesPointer, !toolbarMoves.isEmpty {
             toolbarMoves.forEach(NSEvent.removeMonitor)
             toolbarMoves.removeAll()
@@ -1438,11 +1444,11 @@ final class ShellView: NSView {
             // A press too: a menu or a drag begun on the bar can end with the pointer away and no event to say so.
             let localMoves = moves.union([.mouseEntered, .mouseExited, .leftMouseDown, .rightMouseDown, .otherMouseDown])
             if let local = NSEvent.addLocalMonitorForEvents(matching: localMoves, handler: { [weak self] event in
-                MainActor.assumeIsolated { self?.sampleToolbarPointer() }
+                MainActor.assumeIsolated { self?.toolbarPointerEvent(event) }
                 return event
             }) { toolbarMoves.append(local) }
-            if let global = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in
-                MainActor.assumeIsolated { self?.sampleToolbarPointer() }
+            if let global = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] event in
+                MainActor.assumeIsolated { self?.toolbarPointerEvent(event) }
             }) { toolbarMoves.append(global) }
         }
         let interval = watch ? toolbarTracker.pollInterval(receivesPointer: receivesPointer) : nil
@@ -1456,8 +1462,30 @@ final class ShellView: NSView {
         toolbarPoll?.tolerance = interval >= 0.2 ? interval / 4 : 0.015
     }
 
+    private func toolbarPointerEvent(_ event: NSEvent) {
+        let kind: ToolbarAutoHide.PointerEvent = switch event.type {
+        case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged: .move
+        default: .transition
+        }
+        if let delay = toolbarTracker.sampleDelay(for: kind, at: toolbarNow()) {
+            if toolbarMoveCoalesce == nil {
+                toolbarMoveCoalesce = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.toolbarMoveCoalesce = nil
+                        self?.sampleToolbarPointer()
+                    }
+                }
+                toolbarMoveCoalesce?.tolerance = min(0.015, delay / 4)
+            }
+            return
+        }
+        sampleToolbarPointer()
+    }
+
     /// One look at the pointer.
     func sampleToolbarPointer() {
+        toolbarMoveCoalesce?.invalidate()
+        toolbarMoveCoalesce = nil
         guard let card = floatingCard else { return }
         let where_: ToolbarAutoHide.Pointer
         if let p = toolbarPointer() {
