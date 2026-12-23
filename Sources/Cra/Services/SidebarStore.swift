@@ -3688,18 +3688,26 @@ extension SidebarStore {
     /// Live tabs whose pull request left the results longer than `age` ago go; one open in a
     /// window stays until it isn't.
     func expireLiveItems(olderThan age: TimeInterval) {
-        let open = Set(prefs.windows.flatMap { $0.selectedTabPerSpace.values })
-        var changed = false
-        for folder in liveFolders {
-            for c in tabs(under: folder.id) where !open.contains(c.id) {
-                guard let tab = c.tab, let item = tab.liveItemURL, LiveItemPage.shows(tab.url, item: item),
-                      let goneAt = tab.liveGoneAt, clock.now.timeIntervalSince(goneAt) >= age else { continue }
-                detach(c.id)
-                items[c.id] = nil
-                changed = true
-            }
+        let expired = goneLiveItems.filter { clock.now.timeIntervalSince($0.goneAt) >= age }
+        for item in expired where items[item.id] != nil {
+            detach(item.id)
+            items[item.id] = nil
         }
-        if changed { touch() }
+        if !expired.isEmpty { touch() }
+    }
+
+    /// When the first of the live tabs waiting to go left the results; nil when none waits.
+    var firstGoneLiveItem: Date? { goneLiveItems.map(\.goneAt).min() }
+
+    private var goneLiveItems: [(id: UUID, goneAt: Date)] {
+        let folders = liveFolders
+        guard !folders.isEmpty else { return [] }
+        let open = Set(prefs.windows.flatMap { $0.selectedTabPerSpace.values })
+        return folders.flatMap { tabs(under: $0.id) }.compactMap { c in
+            guard !open.contains(c.id), let tab = c.tab, let goneAt = tab.liveGoneAt, let item = tab.liveItemURL,
+                  LiveItemPage.shows(tab.url, item: item) else { return nil }
+            return (c.id, goneAt)
+        }
     }
 
     func applyLiveFailure(_ error: LiveFolderError, to folderID: UUID, context: LiveRequestContext? = nil) {

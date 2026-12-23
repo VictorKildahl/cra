@@ -24,6 +24,8 @@ final class SidebarStore {
     var liveFolderChanged: (UUID) -> Void = { _ in }
     var onChange: [@MainActor () -> Void] = []
     var expiredCalls = 0
+    /// When each gone item left its folder's results.
+    var goneAt: [Date] = []
 
     init(clock: Scheduler) {
         self.clock = clock
@@ -43,7 +45,13 @@ final class SidebarStore {
         notifyChanged()
     }
 
-    func expireLiveItems(olderThan: TimeInterval) { expiredCalls += 1 }
+    var firstGoneLiveItem: Date? { goneAt.min() }
+    func expireLiveItems(olderThan age: TimeInterval) {
+        expiredCalls += 1
+        let before = goneAt.count
+        goneAt.removeAll { clock.now.timeIntervalSince($0) >= age }
+        if goneAt.count != before { notifyChanged() }
+    }
     func item(_ id: UUID) -> SidebarItem? { liveFolders.first { $0.id == id } }
     func liveFolder(containing id: UUID) -> SidebarItem? { nil }
     func profilePath(item id: UUID) -> String? { nil }
@@ -172,6 +180,7 @@ enum IdleTimersPrefsTests {
     static func main() async {
         testDarkWebsitesSettingDeduplication()
         await testLiveFolderManagerTimerLifecycle()
+        await testLiveItemsExpireInBackground()
         await testSoftwareUpdaterBundleCheckTimerLifecycle()
         testSoftwareUpdaterPrepareLaunchFlags()
         print("Idle timers and prefs: \(checks) checks passed")
@@ -379,6 +388,67 @@ enum IdleTimersPrefsTests {
         await flushMainQueue()
         expect(clock.pendingCount == 1, "persisted live folder timer starts when app becomes active")
         inactiveLaunch.stop()
+    }
+
+    /// #697: a merged or closed request leaves its folder while Cra is in the background too, with one wake-up
+    /// for the next one due and none when nothing waits.
+    @MainActor
+    private static func testLiveItemsExpireInBackground() async {
+        let clock = ManualScheduler()
+        let store = SidebarStore(clock: clock)
+        store.liveFolders = [makeLiveFolder()]
+        let manager = LiveFolderManager()
+        var active = false
+        manager.isAppActive = { active }
+
+        // Left the results long ago: gone 15 s after launch, not at once.
+        store.goneAt = [clock.now.addingTimeInterval(-86_400)]
+        manager.start(store: store)
+        expect(clock.pendingCount == 1, "a gone item schedules one wake-up in the background")
+        clock.advance(by: 14)
+        expect(store.goneAt.count == 1, "the background pass waits as long as the active one")
+        store.notifyChanged()
+        clock.advance(by: 1)
+        expect(store.goneAt.isEmpty, "a gone item leaves in the background, changes in between or not")
+        expect(clock.pendingCount == 0, "nothing left to wait for: no wake-up in the background")
+
+        // Two on their way out: each goes when its own grace is over.
+        store.goneAt = [clock.now, clock.now.addingTimeInterval(-60)]
+        store.notifyChanged()
+        expect(clock.pendingCount == 1, "two gone items share one wake-up")
+        let calls = store.expiredCalls
+        clock.advance(by: 60)
+        expect(store.goneAt.count == 1 && store.expiredCalls == calls + 1, "the older one leaves in one pass")
+        clock.advance(by: 60)
+        expect(store.goneAt.isEmpty && store.expiredCalls == calls + 2, "the newer one leaves in its own")
+        expect(clock.pendingCount == 0, "no wake-up once both are gone")
+
+        // One that goes earlier than the one already waited for moves the wake-up forward.
+        store.goneAt = [clock.now]
+        store.notifyChanged()
+        store.goneAt.append(clock.now.addingTimeInterval(-90))
+        store.notifyChanged()
+        clock.advance(by: 30)
+        expect(store.goneAt.count == 1, "an earlier item moves the wake-up forward")
+
+        // Undone: the item came back, or its tab was opened in a window.
+        store.goneAt = []
+        store.notifyChanged()
+        expect(clock.pendingCount == 0, "nothing waits any more: the wake-up is cancelled")
+
+        // The active app has its own 15 s timer.
+        store.goneAt = [clock.now]
+        store.notifyChanged()
+        active = true
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        await flushMainQueue()
+        expect(clock.pendingCount == 1, "activating swaps the wake-up for the 15 s timer")
+        active = false
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: nil)
+        await flushMainQueue()
+        expect(clock.pendingCount == 1, "resigning with an item waiting swaps it back")
+        manager.stop()
+        expect(clock.pendingCount == 0, "stop cancels the background wake-up")
     }
 
     @MainActor

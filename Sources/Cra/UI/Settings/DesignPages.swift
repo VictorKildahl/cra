@@ -361,7 +361,7 @@ struct DesignCommandBarPage: View {
                                   detail: "Site searches, like YouTube’s, take the site’s color.",
                                   isOn: $store.settings.commandBarSiteColor) { SettingsArt.commandBarSiteColor }
                 SettingsCardDivider()
-                // GitHub #2478, not in Arc: its site search lists only what is typed.
+                // GitHub #2478: on as in Arc, which has no switch for it.
                 SettingsSwitchRow("Past searches in site search",
                                   detail: "List what you searched for on the site before.",
                                   isOn: $store.settings.siteSearchHistory) { SettingsArt.siteSearchHistory }

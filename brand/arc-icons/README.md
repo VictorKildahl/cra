@@ -8,6 +8,9 @@ from [mat-up/cra-icons](https://github.com/mat-up/cra-icons) at 3cf4b7d, under t
 Original was Provok's too until 29 Nov 2026. It is now Gilad's Icon Composer icon with the white border round the
 C (`resources/AppIcon-Original.icon`, PR #935), rendered by `scripts/render-app-icon-preview.sh`.
 
+Arcade and Landscape are Cra's own scenes, drawn for GitHub #2511 with the C as a white line, not copies of Arc's
+artwork. They are under this repository's licence, like the rest of Cra.
+
 These SVGs are the sources: 1024 × 1024, on Apple's icon grid (the tile is 824 px, centred), with shadows,
 blurs and glows as SVG filters. The app uses 512 px PNGs of them in `resources/app-icons/<id>.png`, listed in
 `AppIconManager.presets` (Settings ▸ Design ▸ App icon). `swift scripts/make-arc-icons.swift [id …]` renders them (WebKit, at

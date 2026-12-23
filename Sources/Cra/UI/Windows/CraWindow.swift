@@ -259,7 +259,24 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         // them to the page (Settings ▸ Tabs ▸ "Click beside the Library closes it").
         if (windowController as? MainWindowController)?.keepsClickBesideLibrary(event, commandBarWasOpen: barWasOpen) == true { return }
         (windowController as? MainWindowController)?.activatePageForContextMenu(event)
-        super.sendEvent(event)
+        super.sendEvent(pressOnLowLight(event) ?? event)
+    }
+
+    /// A press on the part of a traffic light that hangs below AppKit's title bar, moved up to the part AppKit takes
+    /// presses on (TrafficLightLayout.pressHeight, #2507). Only the press: the button follows the pointer from there.
+    private func pressOnLowLight(_ event: NSEvent) -> NSEvent? {
+        guard event.type == .leftMouseDown else { return nil }
+        let shown = nativeSpaceLights.filter { !$0.isHidden && $0.alphaValue > 0 }
+        guard let bar = shown.first?.superview else { return nil }
+        let lights = shown.map { b -> TrafficLightLayout.Light in
+            let f = b.convert(b.bounds, to: nil)
+            return .init(x: f.minX, y: f.minY, width: f.width, height: f.height, alpha: b.alphaValue)
+        }
+        let at = event.locationInWindow
+        guard let y = TrafficLightLayout.pressHeight(x: at.x, y: at.y, lights: lights, barBottom: bar.convert(bar.bounds, to: nil).minY) else { return nil }
+        return NSEvent.mouseEvent(with: event.type, location: NSPoint(x: at.x, y: y), modifierFlags: event.modifierFlags,
+                                  timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil,
+                                  eventNumber: event.eventNumber, clickCount: event.clickCount, pressure: event.pressure)
     }
 
     /// Whether a left press belongs to the strip above the card (with the 4 pt of the toolbar card it reaches into).

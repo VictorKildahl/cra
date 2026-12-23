@@ -2597,6 +2597,7 @@ struct MobileOnboardingTests {
         #expect(MobileAppIcon.allCases.map(\.alternateName) == [
             nil, "AppIcon-Midnight", "AppIcon-Mono", "AppIcon-Violet", "AppIcon-Original", "AppIcon-Candy", "AppIcon-Hologram",
             "AppIcon-Neon", "AppIcon-FlutedGlass", "AppIcon-Schoolbook", "AppIcon-Colorful", "AppIcon-Canary", "AppIcon-EarlyBirds",
+            "AppIcon-Arcade", "AppIcon-Landscape",
         ])
         #expect(MobileAppIcon(alternateName: "AppIcon-Violet") == .violet)
         #expect(MobileAppIcon(alternateName: nil) == .segments)
@@ -2611,11 +2612,11 @@ struct MobileOnboardingTests {
     @Test func iPhoneHasTheMacsIconsWithCrasOwnFirst() {
         #expect(MobileAppIcon.allCases.map(\.rawValue) == [
             "segments", "midnight", "mono", "violet", "original", "candy", "hologram", "neon", "fluted-glass",
-            "schoolbook", "colorful", "canary", "early-birds",
+            "schoolbook", "colorful", "canary", "early-birds", "arcade", "landscape",
         ])
         #expect(MobileAppIcon.allCases.map(\.label) == [
             "Cra", "Midnight", "Mono", "Violet", "Original", "Candy", "Hologram", "Neon", "Fluted Glass", "Schoolbook",
-            "Colorful", "Canary", "Early Birds",
+            "Colorful", "Canary", "Early Birds", "Arcade", "Landscape",
         ])
         #expect(Array(MobileAppIcon.allCases.prefix(4)) == MobileAppIcon.onboardingChoices)
         #expect(MobileAppIcon.earlyBirds.previewName == "AppIcon-EarlyBirds-Preview")

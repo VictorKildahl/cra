@@ -45,8 +45,9 @@ final class NotifyMePopover: NSObject, NSPopoverDelegate {
         v.onResize = { [weak p] size in p?.contentSize = size }
         let host = NSViewController()
         host.view = v
-        host.preferredContentSize = v.frame.size
         p.contentViewController = host
+        // Not preferredContentSize: with one, the error line's room grows the popover but not its content (#2514).
+        p.contentSize = v.frame.size
         popover = p
         content = v
         p.show(relativeTo: rect, of: view, preferredEdge: .minY)
@@ -281,7 +282,14 @@ final class NotifyMePopoverView: NSView, NSTextFieldDelegate {
         show(error: nil)
     }
 
-    private func show(error message: String?) {
+    /// For scenarios: how far the title is under the popover window's top and the buttons are over its bottom.
+    var debugLayout: String {
+        guard let window else { return "no window" }
+        let top = title.convert(title.bounds, to: nil).maxY, bottom = primary.convert(primary.bounds, to: nil).minY
+        return "title \(Int(window.frame.height - top)) under the top, button \(Int(bottom)) over the bottom, height \(Int(bounds.height))"
+    }
+
+    func show(error message: String?) {
         error.stringValue = message ?? ""
         error.isHidden = message == nil
         reflow()

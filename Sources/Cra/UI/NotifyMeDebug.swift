@@ -7,6 +7,7 @@ import AppKit
 ///                    frequency=<title> field=<text>" once it has had time to show (it is open under the site controls' button)
 ///   type:<text>      the popover's field; choose:hourly|daily|weekly its frequency menu; confirm its main button; stop
 ///                    Stop Watching (each logs "page watch popover <label>: ..." as `open` does, after the popover closes or not)
+///   error:<text>     the error line, as a refused confirm shows it; layout logs where the popover's title and button are
 ///   checkNow         Check Now on every watch, in order
 ///   settled          waits for the check under way and what follows it, then state
 ///   state            "page watch <label>: on= offered= checking= popover= error= note= watches= delivered=", then a line per
@@ -35,6 +36,8 @@ extension MainWindowController {
         case "stop":
             view?.stop?.action()
             popoverLine()
+        case "layout":
+            CraLog.note("page watch layout \(label): \(view?.debugLayout ?? "closed")")
         case "checkNow":
             for watch in service.watches.watches { service.checkNow(id: watch.id) }
         case "settled":
@@ -61,6 +64,8 @@ extension MainWindowController {
                 for watch in service.watches.watches where watch.url == url { service.remove(id: watch.id) }
             } else if step.hasPrefix("type:") {
                 view?.type(String(step.dropFirst(5)))
+            } else if step.hasPrefix("error:") {
+                view?.show(error: String(step.dropFirst(6)))
             } else if step.hasPrefix("choose:"), let choice = PageWatchInterval(rawValue: String(step.dropFirst(7))) {
                 view?.choose(choice)
             }

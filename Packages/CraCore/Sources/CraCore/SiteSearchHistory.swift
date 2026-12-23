@@ -1,9 +1,9 @@
 import Foundation
 
-/// The searches made on a site before, listed under the typed row while Tab's site search is on (#2478, not in Arc: its
-/// scoped bar listed the typed search alone, 1.170 and 1.174). Off by default: Settings ▸ Design ▸ Command bar ▸ "Past
-/// searches in site search". They are read back from the addresses in the profile's history with the site's own search
-/// address, so nothing more is kept, and what is deleted from history is gone here too.
+/// The searches made on a site before, while Tab's site search is on (#2478), as in Arc (two recordings of 1.167.1): those
+/// that begin with what is typed are above it, and the first of them completes it. Settings ▸ Design ▸ Command
+/// bar ▸ "Past searches in site search" turns it off. They are read back from the addresses in the profile's history with
+/// the site's own search address, so nothing more is kept, and what is deleted from history is gone here too.
 public struct SiteSearchHistory: Equatable, Sendable {
     /// Where the site's search address holds the words.
     private enum Place: Equatable, Sendable {
@@ -66,8 +66,33 @@ public struct SiteSearchHistory: Equatable, Sendable {
     /// Longer than this is a pasted text or an address of the site's own, not words to search for again.
     static let longest = 120
 
+    /// The past searches round the typed row.
+    public struct Rows: Equatable, Sendable {
+        /// Above what is typed, the first of them completing it; empty leaves what is typed first.
+        public var above: [String]
+        /// Under what is typed.
+        public var below: [String]
+
+        public init(above: [String], below: [String]) {
+            self.above = above
+            self.below = below
+        }
+    }
+
+    /// The past searches for `typed`, the field's text as it is, at most `limit`. Those that begin with it are above it
+    /// when the field may complete (`completing`) and can write the rest of the newest after what is in it. Text searched before as it
+    /// is stays first itself, so Return never makes a longer search of it.
+    public func rows(typed: String, completing: Bool, pages: [(url: String, lastVisit: Date)], limit: Int) -> Rows {
+        let past = past(typed, pages: pages, limit: limit)
+        guard completing, let best = past.first, best.count > typed.count, best.lowercased().hasPrefix(typed.lowercased()),
+              !pages.contains(where: { words(in: $0.url).map(Self.folded) == Self.folded(typed) }) else { return Rows(above: [], below: past) }
+        let wanted = Self.folded(typed.split(whereSeparator: \.isWhitespace).joined(separator: " "))
+        let above = past.prefix { Self.folded($0).hasPrefix(wanted) }
+        return Rows(above: Array(above), below: Array(past.dropFirst(above.count)))
+    }
+
     /// The past searches that `typed` starts, at most `limit`: first those that begin with it, then those where each
-    /// typed word begins a word, the newest first in both. What is typed itself is left out (its row is above), and a
+    /// typed word begins a word, the newest first in both. What is typed itself is left out (it has its own row), and a
     /// search made more than once is listed once, as it was last written.
     public func past(_ typed: String, pages: [(url: String, lastVisit: Date)], limit: Int) -> [String] {
         let wanted = Self.folded(typed.split(whereSeparator: \.isWhitespace).joined(separator: " "))

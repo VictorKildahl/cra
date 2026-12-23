@@ -175,6 +175,28 @@ struct KnownNativeHostsTests {
                 "one linked from Chrome, or the one the person copied into Cra's folder, stays")
     }
 
+    static let dLauncherBridge = "Applications/D.Launcher 2.app/Contents/Applications/dBridge2Nm.app/Contents/MacOS/dBridge2Nm"
+
+    /// D.Launcher 2 installs its host's manifest only for Chrome, Chromium and Firefox, so after an import from Arc, or
+    /// none, the D.Bridge 2 extension found no host and slovensko.sk never got past "starting the signing application".
+    /// Its installer puts the app in the person's own Applications folder; a copy in /Applications counts too.
+    @Test(arguments: ["\(home)/\(dLauncherBridge)", "/\(dLauncherBridge)"])
+    func dLauncherInstalledGetsItsManifestWithoutAnImport(helper: String) throws {
+        let written = KnownNativeHosts.manifests(linked: [], exists: { $0 == helper }, home: Self.home)
+        #expect(written.map(\.file) == ["sk.ditec.dbridge2.nm.json"])
+        let data = try #require(written.first?.data)
+        let manifest = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(manifest["name"] as? String == "sk.ditec.dbridge2.nm")
+        #expect(manifest["description"] as? String == "D.Bridge 2 native messaging host")
+        #expect(manifest["path"] as? String == helper)
+        #expect(manifest["type"] as? String == "stdio")
+        #expect(manifest["allowed_origins"] as? [String] == [
+            "chrome-extension://fngbdhimbgbonhlibfmiemipheabfdmj/", "chrome-extension://japafgjbmccagfkbllkgmnafbcoofccp/",
+        ])
+        #expect(KnownNativeHosts.manifests(linked: ["sk.ditec.dbridge2.nm.json"], exists: { $0 == helper }, home: Self.home).isEmpty,
+                "one linked from Chrome, or the one the person copied into Cra's folder, stays")
+    }
+
     static let home = "/Users/someone"
     static let claudeHost = "/Users/someone/.claude/chrome/chrome-native-host"
 

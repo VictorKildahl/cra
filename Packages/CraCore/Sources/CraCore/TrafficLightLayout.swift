@@ -39,6 +39,21 @@ public enum TrafficLightLayout {
         return same && abs((lights[1].x - lights[0].x) - (lights[2].x - lights[1].x)) < 0.5
     }
 
+    /// How high in the window a press on a traffic light goes to AppKit, when the light hangs below the title bar AppKit
+    /// keeps it in: AppKit gives a press under that bar to the window's content, so the light did nothing there (GitHub
+    /// #2507). Cra's title row is taller than the bar, 32 pt on macOS 26 and 28 pt before: with the sidebar slid out,
+    /// macOS 15's lights had their middle under it. The middle of the light's part in the bar; nil for a press the bar
+    /// takes as it is, one on no light, and a light with nothing in the bar. Points from the window's bottom left.
+    /// - Parameters:
+    ///   - lights: the frames of the lights that show.
+    ///   - barBottom: the title bar's lower edge.
+    public static func pressHeight(x: Double, y: Double, lights: [Light], barBottom: Double) -> Double? {
+        guard y < barBottom,
+              let light = lights.first(where: { x >= $0.x && x < $0.x + $0.width && y >= $0.y && y < $0.y + $0.height }) else { return nil }
+        let top = light.y + light.height
+        return top > barBottom ? (barBottom + top) / 2 : nil
+    }
+
     /// Whether the buttons AppKit drew are that macOS's own. AppKit picks them by the SDK a binary records: 0.1.59
     /// recorded SDK 14.0 (Xcode 27.2's `swift build`) and got macOS 14's flat buttons, 20 pt apart, on macOS 26
     /// (GitHub #876). `pitch` is the gap between the close and minimize buttons' left edges.
