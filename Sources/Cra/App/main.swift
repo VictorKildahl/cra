@@ -212,7 +212,8 @@ MainActor.assumeIsolated {
         HitchMonitor.startIfRequested()
     }
     // Chromium features for this macOS (ChromiumStartFeatures): no occlusion checker on 27 (#848), macOS's share
-    // picker from 15 (#1194), installed sites' notifications under their own icons (#2071).
+    // picker from 15 (#1194), installed sites' notifications under their own icons (#2071),
+    // extensions out of the background (#2499).
     let productVersion: String = {
         var size = 0
         guard sysctlbyname("kern.osproductversion", nil, &size, nil, 0) == 0, size > 0 else { return "" }
