@@ -1727,7 +1727,7 @@
 "Sending to iCloud…" = "正在傳送至 iCloud…";
 "Getting changes from iCloud…" = "正在從 iCloud 取得變更…";
 "%@ %@" = "%@ %@";
-"Focus on" = "專注於";
+"Focus on %@" = "專注於 %@";
 "%@ domains" = "%@ 個網域";
 " Cra can’t use" = " Cra 無法使用";
 "“%@” has this address already." = "「%@」已使用此網址。";

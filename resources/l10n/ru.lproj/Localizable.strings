@@ -444,7 +444,7 @@
 "Add ChatGPT to your Search suggestions, or press %@ to ask any question instantly." = "Добавьте ChatGPT в поисковые подсказки или нажмите %@ и задайте вопрос.";
 "Add ChatGPT to your Search suggestions, or start typing ChatGPT, hit Tab, to ask any question instantly." = "Добавьте ChatGPT в поисковые подсказки или начните вводить ChatGPT, нажмите Tab и задайте вопрос.";
 "%@ %@" = "%@ %@";
-"Focus on" = "Перейти в пространство";
+"Focus on %@" = "Перейти в пространство %@";
 "Extension: %@" = "Расширение: %@";
 "Delete Suggestion (⌥⌘⌫)" = "Удалить подсказку (⌥⌘⌫)";
 "Learn more about your data on Cra %@." = "Подробнее о ваших данных в Cra — %@.";

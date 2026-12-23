@@ -2483,7 +2483,7 @@
 "ChatGPT in the Command Bar" = "Komut Çubuğu’nda ChatGPT";
 "Add ChatGPT to your Search suggestions, or press %@ to ask any question instantly." = "ChatGPT’yi arama önerilerinize ekleyin veya istediğinizi hemen sormak için %@ tuşlarına basın.";
 "Add ChatGPT to your Search suggestions, or start typing ChatGPT, hit Tab, to ask any question instantly." = "ChatGPT’yi arama önerilerinize ekleyin veya istediğinizi hemen sormak için ChatGPT yazmaya başlayıp Tab tuşuna basın.";
-"Focus on" = "Şu alana odaklan";
+"Focus on %@" = "%@ Alanına Odaklan";
 "Tab crashed. Maybe %@ the page?" = "Sekme çöktü. Sayfayı %@mek ister misiniz?";
 "Error code: %@" = "Hata kodu: %@";
 "“%@” has this address already." = "“%@” zaten bu adresi kullanıyor.";

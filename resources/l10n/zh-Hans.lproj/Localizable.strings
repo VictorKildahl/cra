@@ -1769,7 +1769,7 @@
 "Sending to iCloud…" = "正在发送到 iCloud…";
 "Getting changes from iCloud…" = "正在从 iCloud 获取更改…";
 "%@ %@" = "%@ %@";
-"Focus on" = "切换到";
+"Focus on %@" = "切换到 %@";
 "%@ domains" = "%@ 个域名";
 "“%@” has this address already." = "“%@”已使用此地址。";
 "Type a name." = "请输入名称。";
