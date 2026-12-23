@@ -27,15 +27,15 @@ struct MCPCommandLineCompactTests {
     @Test func tabsListFormatsCompactlyGroupedBySpace() {
         let raw = #"""
         [
-          {"id":"T1","title":"Docs","url":"https://example.com/docs","space":"Work","active":true},
-          {"id":"T2","title":"Mail","url":"https://mail.example.com","space":"Work","selected":true,"blocker":{"kind":"permission"}},
-          {"id":"T3","title":"Scratch","url":"https://example.com/tmp","windowless":true}
+          {"id":"T1","title":"Docs","url":"https://example.com/docs","space":"Work","active":true,"owned":false},
+          {"id":"T2","title":"Mail","url":"https://mail.example.com","space":"Work","selected":true,"owned":true,"blocker":{"kind":"permission"}},
+          {"id":"T3","title":"Scratch","url":"https://example.com/tmp","windowless":true,"owned":true}
         ]
         """#
         let formatted = MCPCommandLineCompact.format(tool: "tabs_list", text: raw)
         #expect(formatted.contains("[Work]"))
         #expect(formatted.contains("T1 [active] Docs | https://example.com/docs"))
-        #expect(formatted.contains("T2 [selected,blocker] Mail | https://mail.example.com"))
+        #expect(formatted.contains("T2 [selected,owned,blocker] Mail | https://mail.example.com"))
         #expect(formatted.contains("[Windowless]"))
         #expect(formatted.contains("T3 Scratch | https://example.com/tmp"))
         #expect(formatted.utf8.count < raw.utf8.count)

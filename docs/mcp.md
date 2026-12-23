@@ -185,7 +185,12 @@ or minimised windows and with Cra in the background:
 - A sleeping tab wakes in the background when a tool needs it, and a tab an agent works in
   counts as used, so tab sleeping and freezing wait as they would after you looked at it.
 - `tabs_list` lists your tabs in sidebar order with their space, section (favorites, pinned,
-  today), folder, and split membership (`splitId`, `splitPaneIndex`, `splitPaneCount`). `active`
+  today), folder, and split membership (`splitId`, `splitPaneIndex`, `splitPaneCount`). `owned`
+  marks tabs opened by this session: both windowless pages (which close when the session ends) and
+  sidebar tabs or split panes opened via `tab_open` (which stay open after the session ends, and
+  remain protected from `tab_close` if pinned; a handoff tab promoted to a regular sidebar tab becomes
+  `owned: false`). Pass `ownedOnly=true` to return only this session's `owned: true` tabs (omitting
+  `openerTabId` when the opener is not in the returned list). `active`
   marks the tab on screen in the window you used last; `selected` marks each window's shown tab.
   A link or popup tab can include `openerTabId`, the `id` of the tab it came from. Both
   must appear in this list, in the same profile, with their original page instances still
@@ -217,7 +222,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 
 | Tool | What it does |
 | --- | --- |
-| `tabs_list` | Your tabs in sidebar order, plus this connection's windowless pages |
+| `tabs_list` | Your tabs in sidebar order, plus this connection's windowless pages (`ownedOnly=true` returns only tabs opened by this session) |
 | `tabs_search` | Search open tabs by title and URL; optionally filter by space, folder and section |
 | `tab_open` | Open an HTTP(S) page in the background, optionally beside a tab in Split View (`space`, `splitWith`, `select`, `activate`, `windowless`, `handoffCapable`, `captureNetwork`); a windowless page can be sized (`width`, `height`, `deviceScaleFactor`, `mobile`), set its colour scheme (`colorScheme`), open in an empty profile (`clean`), or opt into `handoffCapable=true` |
 | `page_viewport` | Change a windowless page's size or colour scheme (`colorScheme`), or `reset=true` back to 1280×800 and the browser's appearance |
