@@ -44,6 +44,7 @@ enum PictureInPictureOverlayTests {
         thePinchHelperEndsWithTheWindow()
         aButtonEventIsQueuedForTheWindow()
         clicksAndKeysCanFollowTheFrontWindow()
+        subtitlesFollowTheVideoThatReplacedAnother()
         print("Picture in Picture overlay: \(checks) checks passed")
     }
 
@@ -641,6 +642,31 @@ enum PictureInPictureOverlayTests {
         window.close()   // and no videoLeft()
         spin(until: 5) { files.fileExists(atPath: down) }
         expect(files.fileExists(atPath: down), "and ends as the window closes")
+    }
+
+    /// A video of another tab replaces the one that is out: its subtitles show, also when the first video's leaving is
+    /// heard after the second one's entering, and an answer the first page still owed changes nothing (Discussion #2485).
+    @MainActor
+    private static func subtitlesFollowTheVideoThatReplacedAnother() {
+        let chrome = PictureInPictureChrome.shared
+        var asked: [String: (String?) -> Void] = [:]
+        func enter(_ page: String) {
+            chrome.actions = PictureInPictureActions(backToTab: {}, togglePlayback: {}, skip: { _ in }, close: {},
+                                                     captions: { _, answer in asked[page] = answer })
+            chrome.videoEntered()
+        }
+        enter("first")
+        asked["first"]?(#"["From the first",""]"#)
+        expect(chrome.captions == "From the first", "the video's line shows: \(chrome.captions)")
+        let owed = asked["first"]
+        enter("second")
+        expect(chrome.captions.isEmpty, "the next video starts without the last one's line")
+        chrome.videoLeft()   // the first one's
+        asked["second"]?(#"["From the second",""]"#)
+        expect(chrome.captions == "From the second", "the video that is out keeps its subtitles: \(chrome.captions)")
+        owed?(#"["Late",""]"#)
+        expect(chrome.captions == "From the second", "a late answer of the first page's changes nothing: \(chrome.captions)")
+        chrome.actions = nil
     }
 
     /// A stand-in for Chromium's Picture in Picture window, as chromiumWindow() finds it. Its own class, so the seal's

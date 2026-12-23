@@ -187,11 +187,9 @@ final class PictureInPictureChrome {
         watchCaptions(after: "", watch: captionsWatch)
     }
 
-    /// The video left; Chromium closes its window, the overlay follows it.
-    func videoLeft() {
-        captionsWatch &+= 1
-        prune()
-    }
+    /// The video left; Chromium closes its window, the overlay follows it. The subtitles' question ends by itself, as
+    /// `actions.captions` asks only a page whose video is out: another tab's video may be in already.
+    func videoLeft() { prune() }
 
     private var captionsWatch: UInt = 0
 
@@ -558,10 +556,12 @@ final class PictureInPictureChrome {
         }
     }
 
-    /// `cra://debug?pipShow=1`: the hover controls shown as the pointer shows them, and kept up.
+    /// `cra://debug?pipCaptions=1`: the subtitle lines on the window.
     func captionsReadout() -> String {
         overlays.values.first?.captions.readout ?? "no window"
     }
+
+    /// `cra://debug?pipShow=1`: the hover controls shown as the pointer shows them, and kept up.
     func debugShow() {
         for o in overlays.values { o.controls.debugShow() }
     }
