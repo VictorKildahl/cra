@@ -110,6 +110,7 @@ enum StoreTests {
             { longAutoArchive() },
             { profileAutoArchive() },
             { oldTabsCard() },
+            { oldTabsCardDoesNotObservePrefsWhenOff() },
             { tabSleepCadence() },
             { tabRestTimes() },
             { integrity() },
@@ -2856,6 +2857,79 @@ enum StoreTests {
         expect(store.settings.autoArchive(profileID: profile.id) == .after(.twentyFourHours),
                "and sets the profile's Archive tabs after to 24 hours")
         expect(store.oldTabsCard(window: nil) == nil, "at 24 hours the card no longer shows")
+    }
+
+    /// Calling oldTabsCard(window:) when Ask to clean up tabs is Never (default) or every enabled profile
+    /// auto-archives under 7 days must not read store.prefs, so UpdateBannerView does not re-run on window
+    /// resizes, sidebar drags, or tab switches. When enabled, it tracks prefs and updates the card.
+    @MainActor
+    private static func oldTabsCardDoesNotObservePrefsWhenOff() {
+        final class Flag: @unchecked Sendable { var on = false }
+        let clock = ManualScheduler()
+        let composition = AppComposition(clock: clock)
+        let store = composition.store
+        let space = store.focusedSpace
+        let tab = store.createTab(url: "https://example.com/idle-0", in: space.id, select: false).id
+
+        // Default: askToCleanUpTabs is Never. Mutating prefs must not trigger onChange.
+        let offChanged = Flag()
+        let offCard = withObservationTracking {
+            store.oldTabsCard(window: nil)
+        } onChange: {
+            offChanged.on = true
+        }
+        expect(offCard == nil, "off by default returns no card")
+        store.prefs.sidebarWidth = 280
+        store.updateWindow(nil) { $0.frame = "{{0, 0}, {1200, 800}}" }
+        store.selectTab(tab)
+        expect(!offChanged.on, "ask == .never must not subscribe to store.prefs")
+
+        // Turning ask on while autoArchive is still 12 hours (< 7 days) still cannot show the card.
+        store.settings.setAskToCleanUpTabs(.onceAWeek, profileID: nil)
+        expect(offChanged.on, "changing settings wakes the observer")
+        let shortArchiveChanged = Flag()
+        let shortCard = withObservationTracking {
+            store.oldTabsCard(window: nil)
+        } onChange: {
+            shortArchiveChanged.on = true
+        }
+        expect(shortCard == nil, "archive under 7 days returns no card")
+        store.prefs.sidebarWidth = 260
+        store.selectTab(nil)
+        expect(!shortArchiveChanged.on, "archive < 7 days must not subscribe to store.prefs")
+
+        // With archive == .never and 10 day-old tabs, ask == .never still must not observe store.prefs.
+        store.settings.setAskToCleanUpTabs(.never, profileID: nil)
+        store.settings.setAutoArchive(.never, profileID: nil, otherProfiles: store.profiles.map(\.id))
+        expect(shortArchiveChanged.on, "changing archive wakes the observer")
+        let oldTabs = (1...10).map { store.createTab(url: "https://example.com/idle-\($0)", in: space.id, select: false).id }
+        composition.startPeriodicWork {}
+        clock.advance(by: 86400 + AppComposition.autoArchiveInterval + 1)
+
+        let neverWithOldChanged = Flag()
+        let neverWithOldCard = withObservationTracking {
+            store.oldTabsCard(window: nil)
+        } onChange: {
+            neverWithOldChanged.on = true
+        }
+        expect(neverWithOldCard == nil, "ask == .never returns no card even with 10 day-old tabs")
+        store.prefs.sidebarWidth = 290
+        store.selectTab(tab)
+        expect(!neverWithOldChanged.on, "ask == .never with archive == .never must not subscribe to store.prefs")
+
+        // Turning ask on activates the card and tracks selection changes in store.prefs.
+        store.settings.setAskToCleanUpTabs(.onceAWeek, profileID: nil)
+        expect(neverWithOldChanged.on, "turning ask on wakes the observer")
+        let onChanged = Flag()
+        let activeCard = withObservationTracking {
+            store.oldTabsCard(window: nil)
+        } onChange: {
+            onChanged.on = true
+        }
+        expect(activeCard?.tabs.count == 10, "enabled card counts all 10 idle tabs")
+        store.selectTab(oldTabs[0])
+        expect(onChanged.on, "when enabled, selecting a tab triggers observation")
+        expect(store.oldTabsCard(window: nil) == nil, "selecting one of 10 old tabs drops the card below minimumTabs")
     }
 
     // promise: #136
