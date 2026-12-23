@@ -2048,6 +2048,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             find.detach()
             // Drawn in this window, its field had the keys the page kept beside a panel: they go back, in front or not.
             if hadKeys, drawnHere { takeKeysBack() }
+            // It may have gone from under a pointer that kept the floating toolbar out.
+            shell.sampleToolbarPointer()
         }
         currentBrowser?.setFocused(true)
     }
