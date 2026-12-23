@@ -141,6 +141,29 @@ public enum MCPAgentSetup {
 
     // MARK: Reading and editing a file
 
+    /// Treats a valid user-added `--repl-only` flag (before or after the socket path) as current
+    /// when `command` and socket match `entry`.
+    private static func argsMatch(_ existing: [String]?, expected: [String]) -> Bool {
+        guard let existing else { return false }
+        if existing == expected { return true }
+        guard case .connect(let expectedSocket, let expectedReplOnly) = MCPCommandLine.bridgeLaunch(arguments: ["Cra"] + expected),
+              case .connect(let existingSocket, let existingReplOnly) = MCPCommandLine.bridgeLaunch(arguments: ["Cra"] + existing) else {
+            return false
+        }
+        return existingSocket == expectedSocket && (!expectedReplOnly || existingReplOnly)
+    }
+
+    /// Preserves a valid user-added `--repl-only` flag across updates (for example after moving
+    /// Cra.app or changing data folders) while discarding malformed flags.
+    private static func mergedArgs(for entry: MCPServerEntry, existing: [String]?) -> [String] {
+        guard let existing,
+              case .connect(let expectedSocket, false) = MCPCommandLine.bridgeLaunch(arguments: ["Cra"] + entry.args),
+              case .connect(_, true) = MCPCommandLine.bridgeLaunch(arguments: ["Cra"] + existing) else {
+            return entry.args
+        }
+        return ["--mcp", "--repl-only", expectedSocket]
+    }
+
     public static func state(of entry: MCPServerEntry, in data: Data?, format: MCPConfigFormat) -> MCPEntryState {
         switch format {
         case .json(let key, _):
@@ -149,19 +172,20 @@ public enum MCPAgentSetup {
             guard let servers = servers as? [String: Any] else { return .unreadable }
             guard let server = servers[entry.name] else { return .absent }
             guard let server = server as? [String: Any] else { return .outdated }
-            return server["command"] as? String == entry.command && server["args"] as? [String] == entry.args ? .current : .outdated
+            return server["command"] as? String == entry.command
+                && argsMatch(server["args"] as? [String], expected: entry.args) ? .current : .outdated
         case .codexTOML:
             let lines = tomlLines(data)
             if hasInlineDefinition(entry.name, lines) { return .unreadable }
             guard let block = tomlBlock(entry.name, lines) else { return .absent }
             let body = lines[(block.lowerBound + 1)..<block.upperBound].joined(separator: "\n")
             return tomlValue("command", in: body).flatMap(tomlString) == entry.command
-                && tomlValue("args", in: body).flatMap(tomlStringArray) == entry.args ? .current : .outdated
+                && argsMatch(tomlValue("args", in: body).flatMap(tomlStringArray), expected: entry.args) ? .current : .outdated
         }
     }
 
     /// The file with Cra's entry added or brought up to date. The rest stays as it was, the
-    /// entry's other keys (env, a timeout) included.
+    /// entry's other keys (env, a timeout) and any `--repl-only` flag included.
     public static func adding(_ entry: MCPServerEntry, to data: Data?, format: MCPConfigFormat) throws -> Data {
         switch format {
         case .json(let key, let stdioType):
@@ -172,18 +196,25 @@ public enum MCPAgentSetup {
                 servers = existing
             }
             var server = servers[entry.name] as? [String: Any] ?? [:]
+            let args = mergedArgs(for: entry, existing: server["args"] as? [String])
             if stdioType { server["type"] = "stdio" }
             server["command"] = entry.command
-            server["args"] = entry.args
+            server["args"] = args
             servers[entry.name] = server
             root[key] = servers
             return try jsonData(root)
         case .codexTOML:
             var lines = tomlLines(data)
             if hasInlineDefinition(entry.name, lines) { throw MCPAgentSetupError.definedInline }
+            let block = tomlBlock(entry.name, lines)
+            let existingArgs = block.flatMap { block in
+                tomlValue("args", in: lines[(block.lowerBound + 1)..<block.upperBound].joined(separator: "\n"))
+                    .flatMap(tomlStringArray)
+            }
+            let args = mergedArgs(for: entry, existing: existingArgs)
             let fresh = ["command = \(tomlQuoted(entry.command))",
-                         "args = [\(entry.args.map(tomlQuoted).joined(separator: ", "))]"]
-            if let block = tomlBlock(entry.name, lines) {
+                         "args = [\(args.map(tomlQuoted).joined(separator: ", "))]"]
+            if let block {
                 let kept = tomlKeysKept(Array(lines[(block.lowerBound + 1)..<block.upperBound]), dropping: ["command", "args"])
                 lines.replaceSubrange((block.lowerBound + 1)..<block.upperBound, with: fresh + kept)
             } else {

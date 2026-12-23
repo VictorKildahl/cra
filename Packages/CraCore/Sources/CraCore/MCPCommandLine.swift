@@ -1025,25 +1025,38 @@ public enum MCPCommandLine {
         return words
     }
 
-    // MARK: Bridge launch (`Cra --mcp <socket-path>`)
+    // MARK: Bridge launch (`Cra --mcp [--repl-only] <socket-path>`)
 
     /// How `main.swift` handles `--mcp` launch arguments (`CommandLine.arguments`).
     public enum BridgeLaunch: Equatable, Sendable {
         /// Not a `--mcp` invocation; continue normal startup.
         case notBridge
-        /// Valid `Cra --mcp <socket-path>`; connect the stdio bridge to that socket.
-        case connect(socketPath: String)
-        /// Malformed `--mcp` invocation (missing, empty, or extra arguments); print usage and exit 2.
+        /// Valid `Cra --mcp [--repl-only] <socket-path>`; connect the stdio bridge to that socket.
+        case connect(socketPath: String, replOnly: Bool = false)
+        /// Malformed `--mcp` invocation (missing, empty, duplicate, unknown flag, or extra arguments); print usage and exit 2.
         case usage(String)
     }
 
-    public static let bridgeUsage = "Usage: Cra --mcp <socket-path>"
+    public static let bridgeUsage = "Usage: Cra --mcp [--repl-only] <socket-path>"
 
-    /// Inspects `CommandLine.arguments` for `Cra --mcp`: rejects missing, empty, or extra arguments
-    /// instead of falling through to launch the desktop GUI.
+    /// Inspects `CommandLine.arguments` for `Cra --mcp`: accepts optional `--repl-only` before or after the socket path,
+    /// and rejects missing, empty, duplicate, unknown flag, or extra arguments instead of launching the desktop GUI.
     public static func bridgeLaunch(arguments: [String]) -> BridgeLaunch {
         guard arguments.count >= 2, arguments[1] == "--mcp" else { return .notBridge }
-        guard arguments.count == 3, !arguments[2].isEmpty else { return .usage(bridgeUsage) }
-        return .connect(socketPath: arguments[2])
+        var replOnly = false
+        var socketPath: String?
+        for arg in arguments.dropFirst(2) {
+            if arg == "--repl-only" {
+                guard !replOnly else { return .usage(bridgeUsage) }
+                replOnly = true
+            } else if arg.hasPrefix("-") {
+                return .usage(bridgeUsage)
+            } else {
+                guard socketPath == nil, !arg.isEmpty else { return .usage(bridgeUsage) }
+                socketPath = arg
+            }
+        }
+        guard let socketPath else { return .usage(bridgeUsage) }
+        return .connect(socketPath: socketPath, replOnly: replOnly)
     }
 }
