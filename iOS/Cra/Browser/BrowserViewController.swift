@@ -2259,7 +2259,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             self.dismiss(animated: true)
             self.incognitoSearch = false
             self.open(address)
-            if let tab = self.store.selected { self.spaceTabs.opened(tab.id, from: space) }
+            if let tab = self.store.selected { self.spaceTabs.opened(tab.id, from: space, page: address) }
         }
         model.newTab = { [weak self] space in
             guard let self else { return }
@@ -2881,7 +2881,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     private func send(_ leaving: MobileMacToday.Leaving, origin: UUID?) {
         var request: PhonePins.Request?
         macToday.change {
-            request = $0.leaving(leaving, sendsAll: settings.value.sendsTabsToMac, origin: origin, isMacTab: spaceTabs.isMacTab(leaving.tab),
+            request = $0.leaving(leaving, sendsAll: settings.value.sendsTabsToMac, origin: origin, macPage: spaceTabs.macPage(of: leaving.tab),
                                  macSpaces: SyncedSidebar.macSpaceIDs, search: settings.value.search, now: Date())
         }
         if let request { SyncedSidebar.send(request) }

@@ -81,15 +81,15 @@ struct MobileSpaceTabsTests {
     @Test func aTabFromASpaceRemembersItUntilItCloses() {
         let space = UUID(), row = UUID(), fresh = UUID(), kept = UUID()
         var tabs = MobileSpaceTabs()
-        tabs.opened(row, from: space)
-        tabs.opened(kept, from: space)
-        #expect(tabs.space(of: row) == space && tabs.isMacTab(row))
+        tabs.opened(row, from: space, page: "https://mail.example/")
+        tabs.opened(kept, from: space, page: "https://news.example/")
+        #expect(tabs.space(of: row) == space && tabs.isMacTab(row) && tabs.macPage(of: row) == "https://mail.example/")
         tabs.startNewTab(in: space)
         tabs.searchOpened(fresh, incognito: false)
         tabs.closed(row)
-        #expect(tabs.space(of: row) == nil && !tabs.isMacTab(row))
+        #expect(tabs.space(of: row) == nil && !tabs.isMacTab(row) && tabs.macPage(of: row) == nil)
         tabs.keep(only: [kept])
-        #expect(tabs.origins == [kept: space] && tabs.macTabs == [kept])
+        #expect(tabs.origins == [kept: space] && tabs.macTabs == [kept] && tabs.macPages == [kept: "https://news.example/"])
     }
 
     /// Picking Open To ▸ Spaces turns on Send Tabs to Your Mac; picking Search leaves it as it is. Both are saved, and
@@ -126,19 +126,19 @@ struct MobileSpaceTabsTests {
         let search = MobileSearch(.google)
         var sync = MobileMacToday()
         let a = UUID(), b = UUID(), c = UUID()
-        let sent = sync.leaving(leaving(a, "https://a.example/"), sendsAll: true, origin: nil, isMacTab: false,
+        let sent = sync.leaving(leaving(a, "https://a.example/"), sendsAll: true, origin: nil, macPage: nil,
                                 macSpaces: [work, play], search: search, now: now)
         let first = try #require(sent)
         #expect(first.action == .today && first.tabID == a && first.spaceID == work && first.url == "https://a.example/")
         sync.looked(at: play)
-        let looked = sync.leaving(leaving(b, "https://b.example/"), sendsAll: true, origin: nil, isMacTab: false, macSpaces: [work, play],
+        let looked = sync.leaving(leaving(b, "https://b.example/"), sendsAll: true, origin: nil, macPage: nil, macSpaces: [work, play],
                                   search: search, now: now)
         #expect(looked?.spaceID == play)
-        let own = sync.leaving(leaving(c, "https://c.example/"), sendsAll: true, origin: work, isMacTab: false, macSpaces: [work, play],
+        let own = sync.leaving(leaving(c, "https://c.example/"), sendsAll: true, origin: work, macPage: nil, macSpaces: [work, play],
                                search: search, now: now)
         #expect(own?.spaceID == work)
         sync.looked(at: UUID())
-        let gone = sync.leaving(leaving(UUID(), "https://d.example/"), sendsAll: true, origin: nil, isMacTab: false, macSpaces: [work, play],
+        let gone = sync.leaving(leaving(UUID(), "https://d.example/"), sendsAll: true, origin: nil, macPage: nil, macSpaces: [work, play],
                                 search: search, now: now)
         #expect(gone?.spaceID == work, "a Space the Mac no longer has falls back to its first")
     }
@@ -149,7 +149,7 @@ struct MobileSpaceTabsTests {
         var sync = MobileMacToday()
         let tab = UUID()
         func leave(_ url: String) -> PhonePins.Request? {
-            sync.leaving(leaving(tab, url), sendsAll: true, origin: nil, isMacTab: false, macSpaces: [work], search: search, now: now)
+            sync.leaving(leaving(tab, url), sendsAll: true, origin: nil, macPage: nil, macSpaces: [work], search: search, now: now)
         }
         #expect(leave("https://a.example/")?.action == .today)
         #expect(leave("https://a.example/") == nil)
@@ -168,20 +168,40 @@ struct MobileSpaceTabsTests {
     @Test func whatIsNeverSent() {
         let search = MobileSearch(.google)
         var sync = MobileMacToday()
-        func send(_ url: String, sendsAll: Bool = true, origin: UUID? = nil, isMacTab: Bool = false, incognito: Bool = false,
+        func send(_ url: String, sendsAll: Bool = true, origin: UUID? = nil, macPage: String? = nil, incognito: Bool = false,
                   spaces: [UUID]? = nil) -> PhonePins.Request? {
-            sync.leaving(leaving(UUID(), url, incognito: incognito), sendsAll: sendsAll, origin: origin, isMacTab: isMacTab,
+            sync.leaving(leaving(UUID(), url, incognito: incognito), sendsAll: sendsAll, origin: origin, macPage: macPage,
                          macSpaces: spaces ?? [work], search: search, now: now)
         }
         #expect(send("https://a.example/", sendsAll: false) == nil)
         #expect(send("https://a.example/", sendsAll: false, origin: work)?.spaceID == work, "a New Tab's tab goes anyway")
         #expect(send("https://a.example/", incognito: true) == nil)
-        #expect(send("https://a.example/", origin: work, isMacTab: true) == nil)
+        #expect(send("https://a.example/", origin: work, macPage: "https://a.example/") == nil)
         #expect(send(search.searchURL("crabs")) == nil)
         #expect(send("cra-browse:crabs") == nil)
         #expect(send("data:text/html,hi") == nil)
         #expect(send("https://a.example/", spaces: []) == nil)
         #expect(sync.sent.isEmpty == false && sync.sent.count == 1, "only what was sent is remembered")
+    }
+
+    /// A tab opened from a Space's row stays the Mac's own on its row's site (www. or not, any page of it), so the
+    /// Mac's Today doesn't fill with a copy of a pinned tab. Once it goes on to another site, that page goes to its
+    /// Space's Today like any tab left on the phone, and follows the tab from then on, back on the row's site too.
+    @Test func aRowsTabGoesToTheMacOnceItLeavesItsSite() throws {
+        let search = MobileSearch(.google)
+        var sync = MobileMacToday()
+        let tab = UUID()
+        let row = "https://www.mail.example/inbox"
+        func leave(_ url: String) -> PhonePins.Request? {
+            sync.leaving(leaving(tab, url), sendsAll: false, origin: play, macPage: row, macSpaces: [work, play],
+                         search: search, now: now)
+        }
+        #expect(leave(row) == nil)
+        #expect(leave("https://mail.example/message/42") == nil, "another page of the row's site")
+        let away = try #require(leave("https://news.example/story"))
+        #expect(away.action == .today && away.tabID == tab && away.spaceID == play && away.url == "https://news.example/story")
+        let back = try #require(leave("https://mail.example/inbox"))
+        #expect(back.action == .update && back.fromURL == "https://news.example/story")
     }
 
     /// The Spaces sheet's New Tab row comes after a Space's pinned rows and before Today, in every Space, empty ones
