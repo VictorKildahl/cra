@@ -236,7 +236,9 @@ extension LittleWindowController {
         // The page's Chrome window (Chrome-style hosting), else its view in this window (the Chromium engine).
         let page: NSRect = {
             if let host = browser?.hostWindow { return host.hangs(on: window) ? host.frame : .zero }
-            guard let view = browser?.containerView, window.holds(view), !view.isHiddenOrHasHiddenAncestor else { return .zero }
+            // A parked Peek's page area is hidden (parkPeek), its page still laid out beside the DevTools.
+            guard let view = browser?.containerView, window.holds(view),
+                  !(isParked ? view.isHidden : view.isHiddenOrHasHiddenAncestor) else { return .zero }
             return window.convertToScreen(view.convert(view.bounds, to: nil))
         }()
         var out = "peek=\(isPeek ? 1 : 0) parked=\(isParked ? 1 : 0) open=\(browser?.hasDevTools == true ? 1 : 0)"
