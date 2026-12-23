@@ -43,6 +43,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -51,6 +52,23 @@
 #include "base/command_line.h"
 #include "base/functional/bind.h"
 #include "base/feature_list.h"
+#include "base/memory/memory_pressure_level.h"
+#include "base/memory/weak_ptr.h"
+#include "base/memory_coordinator/memory_limit.h"
+#include "base/memory_coordinator/memory_pressure_source.h"
+#include "base/memory_coordinator/traits.h"
+#include "base/task/thread_pool.h"
+#include "base/timer/timer.h"
+#include "components/viz/client/frame_eviction_manager.h"
+#include "content/public/browser/back_forward_cache.h"
+#include "content/public/browser/browser_memory_coordinator.h"
+#include "content/public/browser/spare_render_process_host_manager.h"
+#include "content/public/browser/visibility.h"
+#include "content/public/common/child_process_id.h"
+#include "content/public/common/memory_coordinator/memory_coordinator_policy.h"
+#include "content/public/common/memory_coordinator/predicate_memory_coordinator_policy.h"
+#include "content/public/common/process_type.h"
+#include "partition_alloc/memory_reclaimer.h"
 #include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/web_preferences/web_preferences.h"
 #include "base/functional/callback_helpers.h"
@@ -1036,6 +1054,13 @@ void MakeHostWindow(NSWindow* window) {
   NeverKeyOrMain(window);
 }
 
+void StopWindowDrawing(NSWindow* window) {
+  views::Widget* widget = window ? views::Widget::GetWidgetForNativeWindow(gfx::NativeWindow(window)) : nullptr;
+  if (ui::Compositor* compositor = widget ? widget->GetCompositor() : nullptr) {
+    compositor->SetVisible(false);
+  }
+}
+
 // Chrome's bubbles over a page (Google's "Continue as" sign-in, Save password, a site's prompt) have the hidden host
 // window as their parent. On the Mac Chrome draws a bubble's buttons disabled while neither the bubble nor its parent
 // is active, and the host never is (NeverKeyOrMain): Google's blue "Continue as" button had grey text (GitHub #1595).
@@ -1202,8 +1227,10 @@ class PageHost : public TabStripModelObserver {
     if (!own_window) {
       // The blank page: the Browser stays open with no page of Cra's in it. Never navigated, so it has no renderer
       // process; about:blank took one of its own for as long as Cra ran.
-      std::unique_ptr<content::WebContents> blank =
-          content::WebContents::Create(content::WebContents::CreateParams(browser->GetProfile()));
+      content::WebContents::CreateParams blank_params(browser->GetProfile());
+      blank_params.initially_hidden = true;
+      blank_params.desired_renderer_state = content::WebContents::CreateParams::kNoRendererProcess;
+      std::unique_ptr<content::WebContents> blank = content::WebContents::Create(blank_params);
       placeholder_ = blank->GetWeakPtr();
       // Not a tab to extensions (chrome.tabs.query, chrome.windows.getAll), as a spare page isn't.
       placeholder_->SetUserData(content::CraSparePageKey(), std::make_unique<base::SupportsUserData::Data>());
@@ -1220,13 +1247,7 @@ class PageHost : public TabStripModelObserver {
   // idle: 95 wakeups a second against CEF's 46-50; 41 without, docs/speed.md). Chrome's macOS widgets set their
   // compositor's visibility only with the NotifyCompositorOf* features, off, so it stays hidden. The bubbles are
   // windows with compositors of their own.
-  void StopDrawing() {
-    NSWindow* hidden = window();
-    views::Widget* widget = hidden ? views::Widget::GetWidgetForNativeWindow(gfx::NativeWindow(hidden)) : nullptr;
-    if (ui::Compositor* compositor = widget ? widget->GetCompositor() : nullptr) {
-      compositor->SetVisible(false);
-    }
-  }
+  void StopDrawing() { StopWindowDrawing(window()); }
 
   BrowserWindowInterface* browser() { return browser_; }
 
@@ -2256,6 +2277,7 @@ class StrayWindows : public BrowserCollectionObserver, public TabStripModelObser
       // frontend takes focus (a click in it), and Cra's window, where the frontend is, lost the keys. Chromium then
       // dropped mouse moves (no splitter cursor, no hover) and the next click only made Cra's window key again.
       MakeHostWindow(window);
+      StopWindowDrawing(window);
       // Out of Mission Control and ⌘`: on screen, though never seen (Mission Control showed one empty window per page
       // that had DevTools, GitHub #778). Only DevTools': a profile's page host is the parent of extension popups,
       // which Cra finds by that chain, and keeps the collection behaviour it had.
@@ -2284,6 +2306,7 @@ class StrayWindows : public BrowserCollectionObserver, public TabStripModelObser
     // Never seen, and never a reason to leave a full-screen Space (GitHub #38).
     window.alphaValue = 0;
     window.ignoresMouseEvents = YES;
+    window.sharingType = NSWindowSharingNone;
     window.collectionBehavior = (window.collectionBehavior & ~NSWindowCollectionBehaviorFullScreenPrimary) |
                                 NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorMoveToActiveSpace;
     // Nor key or main: windows.create shows it with makeKeyAndOrderFront, and one that stays (nothing to adopt)
@@ -2326,12 +2349,16 @@ class StrayWindows : public BrowserCollectionObserver, public TabStripModelObser
       // came (kAlphaInsteadOfCATransaction), over the 1 set on the window here: the window took the keys and was
       // never seen (GitHub #1823). The widget's opacity is the one Chrome puts back.
       if (views::Widget* widget = views::Widget::GetWidgetForNativeWindow(gfx::NativeWindow(window))) {
+        if (ui::Compositor* compositor = widget->GetCompositor()) {
+          compositor->SetVisible(true);
+        }
         widget->SetOpacity(1.f);
       }
       window.alphaValue = 1;
       window.ignoresMouseEvents = NO;
       return;
     }
+    StopWindowDrawing(browser->GetWindow()->GetNativeWindow().GetNativeNSWindow());
     devtools_[browser.get()] = page;
     [page devToolsOpened:browser.get()];
   }
@@ -2367,6 +2394,11 @@ class StrayWindows : public BrowserCollectionObserver, public TabStripModelObser
     // windows.create gave back named no window: windows.get, tabs.query and tabs.create on it all failed, and
     // windows.getAll never listed it.
     if (blank_only && tabs->count() > 0) {
+      NSWindow* window = browser->GetWindow()->GetNativeWindow().GetNativeNSWindow();
+      if (window) {
+        window.sharingType = NSWindowSharingNone;
+        StopWindowDrawing(window);
+      }
       return;
     }
     // A page opened by a page (a ⇧-clicked link, which Chromium puts in a window of its own when Shift-click Peek is
@@ -2468,7 +2500,7 @@ void DestroyAgentCleanOTRProfile(base::WeakPtr<Profile> weak_profile) {
     return;
   }
   if (Profile* profile = weak_profile.get()) {
-    ProfileDestroyer::DestroyOTRProfileWhenAppropriateWithTimeout(profile, base::Seconds(60));
+    ProfileDestroyer::DestroyOTRProfileWhenAppropriateWithTimeout(profile, base::Seconds(5));
   }
 }
 
@@ -2596,6 +2628,41 @@ bool CDPPipeSetUp() {
   return true;
 }
 
+// Targets background non-audible renderer processes through Chromium's MemoryCoordinator without throttling active or
+// audible tabs.
+class CraRendererTrimPolicy : public content::PredicateMemoryCoordinatorPolicy {
+ public:
+  explicit CraRendererTrimPolicy(content::MemoryCoordinatorPolicyManager& manager)
+      : content::PredicateMemoryCoordinatorPolicy(
+            manager,
+            base::BindRepeating(&CraRendererTrimPolicy::Matches, base::Unretained(this))),
+        registration_(manager, *this) {}
+
+  void Trim(std::set<content::ChildProcessId> excluded_renderers) {
+    excluded_renderers_ = std::move(excluded_renderers);
+    SetLimit(base::MemoryLimit::ModeratePressureThreshold(), /*release_memory=*/true);
+    SetLimit(base::MemoryLimit::Default(), /*release_memory=*/false);
+    excluded_renderers_.clear();
+  }
+
+ private:
+  bool Matches(uint32_t consumer_id,
+               std::string_view consumer_name,
+               base::MemoryConsumerTraits traits,
+               content::ProcessType process_type,
+               content::ChildProcessId child_process_id) const {
+    return process_type == content::PROCESS_TYPE_RENDERER && !excluded_renderers_.contains(child_process_id);
+  }
+
+  std::set<content::ChildProcessId> excluded_renderers_;
+  content::MemoryCoordinatorPolicyRegistration registration_;
+};
+
+CraRendererTrimPolicy* g_renderer_trim_policy = nullptr;
+base::OneShotTimer* g_hidden_frame_eviction_timer = nullptr;
+id g_app_hide_observer = nil;
+id g_app_unhide_observer = nil;
+
 }  // namespace
 
 namespace cra {
@@ -2615,8 +2682,101 @@ void DropSparePages() {
   [SparePages() removeAllObjects];
 }
 
+void TrimMemory(bool app_hidden, bool immediate_frame_eviction) {
+  if (g_quitting || !g_browser_process) {
+    return;
+  }
+  // Off the UI thread: PartitionAlloc's MemoryReclaimer walks every partition.
+  base::ThreadPool::PostTask(FROM_HERE, {base::TaskPriority::BEST_EFFORT}, base::BindOnce([] {
+                               ::partition_alloc::MemoryReclaimer::Instance()->ReclaimAll();
+                             }));
+  content::SpareRenderProcessHostManager::Get().CleanupSparesForTesting();
+
+  std::vector<base::WeakPtr<content::WebContents>> pages;
+  pages.reserve(PagesByContents().size());
+  for (const auto& entry : PagesByContents()) {
+    content::WebContents* contents = entry.first;
+    if (contents && !contents->IsBeingDestroyed()) {
+      pages.push_back(contents->GetWeakPtr());
+    }
+  }
+  if (app_hidden || immediate_frame_eviction) {
+    for (const base::WeakPtr<content::WebContents>& weak : pages) {
+      if (content::WebContents* contents = weak.get(); contents && !contents->IsBeingDestroyed()) {
+        contents->GetController().GetBackForwardCache().Flush(
+            content::BackForwardCache::NotRestoredReason::kCacheFlushed);
+      }
+    }
+  }
+
+  if (immediate_frame_eviction) {
+    if (g_hidden_frame_eviction_timer) {
+      g_hidden_frame_eviction_timer->Stop();
+    }
+    if (viz::FrameEvictionManager* eviction = viz::FrameEvictionManager::GetInstance()) {
+      eviction->PurgeAllUnlockedFrames();
+    }
+  } else if (app_hidden) {
+    if (!g_hidden_frame_eviction_timer) {
+      g_hidden_frame_eviction_timer = new base::OneShotTimer();
+    }
+    g_hidden_frame_eviction_timer->Start(FROM_HERE, base::Seconds(15), base::BindOnce([] {
+                                           if (g_quitting || !NSApp.isHidden) {
+                                             return;
+                                           }
+                                           if (viz::FrameEvictionManager* eviction =
+                                                   viz::FrameEvictionManager::GetInstance()) {
+                                             eviction->PurgeAllUnlockedFrames();
+                                           }
+                                         }));
+  }
+
+  if (g_renderer_trim_policy) {
+    std::set<content::ChildProcessId> excluded;
+    for (const base::WeakPtr<content::WebContents>& weak : pages) {
+      content::WebContents* contents = weak.get();
+      if (!contents || contents->IsBeingDestroyed()) {
+        continue;
+      }
+      bool keep_warm =
+          contents->IsCurrentlyAudible() ||
+          (!app_hidden && contents->GetVisibility() == content::Visibility::VISIBLE);
+      if (!keep_warm) {
+        continue;
+      }
+      contents->GetPrimaryMainFrame()->ForEachRenderFrameHost([&](content::RenderFrameHost* frame) {
+        if (frame->IsRenderFrameLive()) {
+          excluded.insert(frame->GetProcess()->GetID());
+        }
+      });
+    }
+    g_renderer_trim_policy->Trim(std::move(excluded));
+  }
+
+  // Forward moderate pressure to GPU and NetworkService via BrowserChildProcessHostImpl, then restore the OS level.
+  if (base::MemoryPressureSource::Exists() && !base::MemoryPressureSource::AreNotificationsSuppressed()) {
+    base::MemoryPressureSuppressionToken suppress;
+    base::MemoryPressureSource::SimulatePressureNotification(base::MEMORY_PRESSURE_LEVEL_MODERATE);
+  }
+}
+
 void StopBridge() {
   g_quitting = true;
+  if (g_hidden_frame_eviction_timer) {
+    g_hidden_frame_eviction_timer->Stop();
+    delete g_hidden_frame_eviction_timer;
+    g_hidden_frame_eviction_timer = nullptr;
+  }
+  if (g_app_hide_observer) {
+    [NSNotificationCenter.defaultCenter removeObserver:g_app_hide_observer];
+    g_app_hide_observer = nil;
+  }
+  if (g_app_unhide_observer) {
+    [NSNotificationCenter.defaultCenter removeObserver:g_app_unhide_observer];
+    g_app_unhide_observer = nil;
+  }
+  delete g_renderer_trim_policy;
+  g_renderer_trim_policy = nullptr;
   DropSparePages();
   DetachHostWindows();
   MediaCaptureDevicesDispatcher::GetInstance()->GetMediaStreamCaptureIndicator()->RemoveObserver(&Captures());
@@ -2963,6 +3123,21 @@ void RunReadyBlocks() {
   Strays().Start();
   StartProfilePrefs();
   StartSidebarBookmarks();
+  g_renderer_trim_policy = new CraRendererTrimPolicy(content::BrowserMemoryCoordinator::Get().policy_manager());
+  g_app_hide_observer = [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidHideNotification
+                                                                        object:NSApp
+                                                                         queue:NSOperationQueue.mainQueue
+                                                                    usingBlock:^(NSNotification*) {
+                                                                      cra::TrimMemory(/*app_hidden=*/true);
+                                                                    }];
+  g_app_unhide_observer = [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationWillUnhideNotification
+                                                                          object:NSApp
+                                                                           queue:NSOperationQueue.mainQueue
+                                                                      usingBlock:^(NSNotification*) {
+                                                                        if (g_hidden_frame_eviction_timer) {
+                                                                          g_hidden_frame_eviction_timer->Stop();
+                                                                        }
+                                                                      }];
   g_keep_alive = new ScopedKeepAlive(KeepAliveOrigin::APP_CONTROLLER, KeepAliveRestartOption::DISABLED);
   g_ready = true;
   NSArray<void (^)(void)>* blocks = g_ready_blocks;
@@ -3275,13 +3450,12 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   } else if (_isIncognito) {
     profile = profile->GetPrimaryOTRProfile(/*create_if_needed=*/true);
   }
-  // Until a page is first shown, Chromium keeps the visibility it was made with, whatever Cra's container
-  // does. A tab opened behind the page in front starts hidden, so its video waits until it is shown (#552);
-  // every other page starts shown. A spare is made shown: the tab that takes it asks (takeSpareWithURL:).
+  // A spare starts hidden without claiming Chromium's spare renderer process (SpareRenderProcessHostManager owns the
+  // single warm OS process); takeSpareWithURL: shows it when taken for a foreground tab.
   content::WebContents::CreateParams params(profile);
-  params.initially_hidden = !_isSpare && [self startsHidden];
+  params.initially_hidden = _isSpare || [self startsHidden];
   if (_isSpare) {
-    // Made now, while nothing waits on it; it goes in a tab strip when a tab takes it (takeSpareWithURL:).
+    params.desired_renderer_state = content::WebContents::CreateParams::kNoRendererProcess;
     _spareProfile = profile;
     _spareContents = content::WebContents::Create(params);
     [self applySpareCanvas];
@@ -4309,10 +4483,8 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
   if (_spareContents && _spareProfile && !g_quitting) {
     Profile* profile = _spareProfile;
     _spareProfile = nullptr;
-    // A background tab's spare is hidden before it loads, as a page made hidden is (#552). Chromium ignores a
-    // hidden container until a page is first shown, so it is told directly; showing the tab shows it.
-    if ([self startsHidden]) {
-      _spareContents->WasHidden();
+    if (![self startsHidden]) {
+      _spareContents->WasShown();
     }
     [self insertContents:std::move(_spareContents) profile:profile];
   }
@@ -4544,6 +4716,11 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
   _devToolsFrontendView = nil;
   [_devToolsHost.parentWindow removeChildWindow:_devToolsHost];
   [_devToolsHost orderOut:nil];
+  if (_devToolsHost) {
+    static_cast<CraDevToolsHostWindow*>(_devToolsHost).page = nil;
+    [_devToolsHost close];
+    _devToolsHost = nil;
+  }
   [_delegate browserDidCloseDevTools:self];
 }
 
@@ -5367,14 +5544,57 @@ class HeldTaskRunner : public base::TaskRunner {
       // the folder is gone, so the helper dies at dlopen, the framework bundle CHECK or ICU: 127 "Cra Helper"
       // crash reports, 20–22 Nov 2026, each leaving a whole-app clone in $TMPDIR/../X. Chrome's own updater keeps
       // old version folders; Sparkle installs after Cra quits, so Cra doesn't need the clone's protection.
-      "MacAppCodeSignClone";
+      "MacAppCodeSignClone,"
+      "SkiaGraphiteUsePersistentCache,"
+      "InvalidateResourcesOnSizeChange,ResourcePoolPreferExactSizeReuse,"
+      "OnDeviceModelEviction,OnDeviceModelUsageTracking,"
+      "FencedFrames,FencedFramesCrossOriginEventReporting,FencedFramesAutomaticBeaconCredentials,"
+      "FencedFramesCrossOriginAutomaticBeaconData,FencedFramesLocalUnpartitionedDataAccess,"
+      "FencedFramesReportEventHeaderChanges,FencedFramesSrcPermissionsPolicy";
   // CraEngineMain adds AperitifHelpers to this one.
-  std::vector<std::string> enabled = {"ForceWebRequestProxyForTest", "WebContentsDiscard", "InfiniteTabsFreezing",
-                                      "VideoPipForceTrustedForMediaPlaybackForTesting", "HideDelegatedFrameHostMac"};
+  std::vector<std::string> enabled = {
+      "ForceWebRequestProxyForTest",
+      "WebContentsDiscard",
+      "InfiniteTabsFreezing",
+      "VideoPipForceTrustedForMediaPlaybackForTesting",
+      "HideDelegatedFrameHostMac",
+      "ANGLEPurgeableBufferPool",
+      "ANGLETrimMemoryOnIdle",
+      "LazyKeyedServiceInstantiation",
+      "LazyParseInlineStyleSheets",
+      "HarfBuzzZeroCopyFontTable",
+      "IndexedDBConnectionDeduplication",
+      "ReduceMojoURLLoaderFactoryCloning:"
+      "UseLazyURLLoaderFactoryForServiceWorkerFallback/true/"
+      "UseLazyURLLoaderFactoryForSubresourceProxying/true",
+      "MojoFixGeometricBufferGrowth2",
+      "ThrottleRepeatedNoDamageFrames",
+      "DeferLayoutDuringBrowserStartup",
+      "DeferredDownloadHistoryLoading",
+      "CacheThemePrefs",
+      "SkipInitialForcedScrollbar",
+      "SpdyHeadersToHttpResponseUseBuilder",
+      "ShareEventArgsOnDispatch",
+      "InhibitMessagePumpWakeupCounter",
+      "DisableComposeboxWarmupRequests",
+      "GpuInitOptimization",
+      "GpuPersistentCacheAsyncInitialize",
+      "SendGPUChannelEarly",
+      "MacAvailableMemoryPressureEvaluator",
+      "MacCompressorMemoryPressureEvaluator",
+      "MacFreeMemoryPressureEvaluator",
+      "FontResourceDecodedMemoryAccounting",
+      "ResourceEncodedMemoryAccounting",
+      "V8Flag_intl_date_time_pattern_generator_cache_eviction",
+      "BackForwardCacheSize:cache_size/2/foreground_cache_size/1",
+      "BackForwardCacheTimeToLiveControl:time_to_live_seconds/120",
+  };
   for (NSString* name in g_start_features) {
     enabled.push_back(UTF8(name));
   }
-  std::erase_if(enabled, [&](const std::string& name) { return std::ranges::contains(givenDisabled, name); });
+  std::erase_if(enabled, [&](const std::string& name) {
+    return std::ranges::contains(givenDisabled, name.substr(0, name.find(':')));
+  });
   enabled.insert(enabled.end(), givenEnabled.begin(), givenEnabled.end());
   for (const std::string& name : givenDisabled) {
     disabled += "," + name;
@@ -6326,6 +6546,9 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
 }
 + (void)setExtensionSettingsChangeHandler:(void (^)(void))handler {
   cra::SetExtensionSettingsHandler(handler);
+}
++ (void)trimMemoryWithAppHidden:(BOOL)appHidden immediate:(BOOL)immediate {
+  cra::TrimMemory(appHidden, immediate);
 }
 
 @end

@@ -20,7 +20,6 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/supports_user_data.h"
 #include "base/task/single_thread_task_runner.h"
-#include "base/task/thread_pool.h"
 #include "base/values.h"
 #include "services/media_session/public/cpp/media_position.h"
 #include "base/functional/callback_helpers.h"
@@ -69,7 +68,6 @@
 #include "content/public/common/content_features.h"
 #include "extensions/browser/view_type_utils.h"
 #include "extensions/common/mojom/view_type.mojom.h"
-#include "partition_alloc/memory_reclaimer.h"
 
 namespace cra {
 namespace {
@@ -694,11 +692,9 @@ void HandleCraMethod(content::WebContents* contents,
       contents->SetUserData(kFreezingVoteKey, std::make_unique<FreezingVoteData>(contents));
     }
   } else if (method == "Cra.reclaimMemory") {
-    // Closing tabs leaves the browser process's allocator holding the pages they freed. Off the UI thread:
-    // it walks every partition.
-    base::ThreadPool::PostTask(FROM_HERE, {base::TaskPriority::BEST_EFFORT}, base::BindOnce([] {
-                                 ::partition_alloc::MemoryReclaimer::Instance()->ReclaimAll();
-                               }));
+    bool app_hidden = params && params->FindBool("appHidden").value_or(false);
+    bool pressure = params && params->FindBool("pressure").value_or(false);
+    cra::TrimMemory(app_hidden, /*immediate_frame_eviction=*/pressure);
   } else if (method == "Cra.getTranslateState" || method == "Cra.translatePage" ||
              method == "Cra.revertTranslation" || method == "Cra.neverTranslateSite") {
     Translate(contents, method, params, result, error);

@@ -939,6 +939,9 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// Called on the main queue after a loaded profile's `extensions.settings` changed: an
 /// extension installed, enabled, disabled or removed.
 + (void)setExtensionSettingsChangeHandler:(nullable void (^)(void))handler;
+/// Reclaims allocator, cache, spare renderer, compositor frame, and GPU/background-renderer memory across processes.
++ (void)trimMemoryWithAppHidden:(BOOL)appHidden immediate:(BOOL)immediate
+    NS_SWIFT_NAME(trimMemory(appHidden:immediate:));
 @end
 
 /// NSApplication subclass Chrome's framework requires (CRA_APPLICATION_SUPERCLASS above). Set as

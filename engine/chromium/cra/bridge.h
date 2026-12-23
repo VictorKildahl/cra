@@ -21,6 +21,10 @@ void RunReadyBlocks();
 // down (lists that must be empty by then).
 void StopBridge();
 
+// Reclaims browser allocator pages, Chromium's spare renderer, BackForwardCache, unlocked compositor frames, and
+// GPU/background-renderer memory across processes.
+void TrimMemory(bool app_hidden, bool immediate_frame_eviction = false);
+
 // Cra.debug* methods (page_protocol.mm) that let a scenario reach what Chrome does to the bridge's hidden pieces.
 // False when `method` is none of them.
 bool HandleDebugMethod(content::WebContents* contents,

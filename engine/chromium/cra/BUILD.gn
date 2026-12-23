@@ -52,6 +52,8 @@ source_set("core") {
     "//chrome/browser/ui/tabs:tab_group",
     "//chrome/browser/ui/tabs:tab_strip",
     "//content/public/browser",
+    "//content/public/common",
+    "//components/viz/client",
     "//extensions/common",
     "//ui/gfx",
     "//chrome/browser/ui/browser_window:create_browser_window",
