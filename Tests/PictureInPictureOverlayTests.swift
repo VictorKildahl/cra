@@ -45,6 +45,8 @@ enum PictureInPictureOverlayTests {
         aButtonEventIsQueuedForTheWindow()
         clicksAndKeysCanFollowTheFrontWindow()
         subtitlesFollowTheVideoThatReplacedAnother()
+        aPageThatDoesNotAnswerIsAskedAgain()
+        subtitlesSitInTheWindowClearOfTheControls()
         print("Picture in Picture overlay: \(checks) checks passed")
     }
 
@@ -667,6 +669,52 @@ enum PictureInPictureOverlayTests {
         owed?(#"["Late",""]"#)
         expect(chrome.captions == "From the second", "a late answer of the first page's changes nothing: \(chrome.captions)")
         chrome.actions = nil
+    }
+
+    /// No answer (the page is between documents) isn't the end: the same question goes out again a second later.
+    @MainActor
+    private static func aPageThatDoesNotAnswerIsAskedAgain() {
+        let chrome = PictureInPictureChrome.shared
+        var asked: [String] = []
+        var answer: (String?) -> Void = { _ in }
+        chrome.actions = PictureInPictureActions(backToTab: {}, togglePlayback: {}, skip: { _ in }, close: {},
+                                                 captions: { last, reply in asked.append(last); answer = reply })
+        chrome.videoEntered()
+        let said = #"["Before",""]"#
+        answer(said)
+        answer(nil)
+        expect(asked == ["", said], "not at once: \(asked)")
+        let end = Date().addingTimeInterval(5)
+        while asked.count < 3, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        expect(asked == ["", said, said], "asked again for what follows the last line: \(asked)")
+        expect(chrome.captions == "Before", "the line stays meanwhile")
+        chrome.actions = nil
+    }
+
+    /// The lines are centred near the bottom, wrap inside the window, go up as the controls show, and take no click.
+    @MainActor
+    private static func subtitlesSitInTheWindowClearOfTheControls() {
+        let (target, overlay) = pip()
+        defer { close(target, overlay) }
+        target.setContentSize(NSSize(width: 480, height: 270))
+        overlay.setFrame(target.frame, display: false)
+        let captions = overlay.captions
+        guard let box = captions.subviews.first else { fatalError("the lines have a box") }
+        expect(captions.readout == "none" && box.isHidden, "no lines, no box")
+        captions.text = "Short"
+        expect(captions.readout == "Short" && !box.isHidden, "a line shows: \(captions.readout)")
+        expect(abs(box.frame.midX - captions.bounds.midX) <= 1, "centred: \(box.frame) in \(captions.bounds)")
+        let short = box.frame
+        captions.text = "A line of someone who talks on and on, much longer than the window is wide, so it has to wrap\nAnd another"
+        expect(captions.readout.hasSuffix(" / And another"), "both lines: \(captions.readout)")
+        expect(box.frame.height > short.height * 2 && box.frame.minY == short.minY, "it grows upwards: \(box.frame)")
+        expect(captions.bounds.contains(box.frame), "inside the window: \(box.frame)")
+        overlay.controls.debugShow()
+        captions.layoutSubtreeIfNeeded()
+        expect(box.frame.minY > short.minY, "the controls lift it: \(box.frame.minY)")
+        expect(captions.hitTest(NSPoint(x: box.frame.midX, y: box.frame.midY)) == nil, "a click goes through to the controls")
+        captions.text = ""
+        expect(captions.readout == "none", "the last line goes")
     }
 
     /// A stand-in for Chromium's Picture in Picture window, as chromiumWindow() finds it. Its own class, so the seal's
