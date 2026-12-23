@@ -439,6 +439,14 @@
       "created_at": "2026-12-23T12:28:54Z",
       "repoId": 1432442426,
       "pullRequestNo": 2502
+    },
+    {
+      "name": "juraj-blahunka",
+      "id": 203421,
+      "comment_id": 7993078578,
+      "created_at": "2026-12-23T12:45:48Z",
+      "repoId": 1432442426,
+      "pullRequestNo": 2509
     }
   ]
 }
