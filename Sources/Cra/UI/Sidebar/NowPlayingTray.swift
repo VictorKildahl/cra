@@ -980,7 +980,9 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
 
     var debugReadout: String {
         let glass = fill.isGlass ? " glass" + (fill.ground == .behindWindow ? "" : "/\(fill.ground.rawValue)") : ""
-        let overlay = fill.overlaySizeReadout.map { " overlay=\($0)" } ?? ""
+        let clipped = fill.frame == bounds && fill.layer?.masksToBounds == true
+            && fill.layer?.cornerRadius == NowPlayingMetrics.corner && fill.layer?.cornerCurve == .continuous
+        let overlay = fill.overlaySizeReadout.map { " overlay=\($0) clip=\(clipped ? "card" : "mismatch")" } ?? ""
         return "arc h=\(Int(frame.height.rounded()))\(glass) cover=\(fill.coverReadout)\(overlay)"
     }
 }
