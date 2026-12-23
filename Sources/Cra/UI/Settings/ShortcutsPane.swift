@@ -427,7 +427,7 @@ struct BigKeyCap: View {
 @MainActor
 enum ShortcutDescriptions {
     static func text(for a: KeyAction) -> String {
-        if let description = LiveFolderPluginStore.shared.entry(forCommand: a.id)?.package.manifest.command?.description { return description }
+        if let description = LiveFolderPluginStore.shared.entry(forCommand: a.id)?.package.manifest.command?.description { return L10n.lookup(description) }
         if let t = table[a.id] { return L10n.lookup(t) }
         if a.id.hasPrefix("item"), let n = a.id.dropFirst(4).first { return L10n.tr("Switch to the \(n). item in the sidebar. A split counts as one.") }
         if a.id.hasPrefix("space"), let n = a.id.dropFirst(5).first { return L10n.tr("Switch to the \(n). space.") }
