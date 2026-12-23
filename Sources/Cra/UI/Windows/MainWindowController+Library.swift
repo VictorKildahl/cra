@@ -583,6 +583,7 @@ extension MainWindowController {
         let shown = liveLibraryReveal
         librarySwipeFrom = nil
         swipeSpent = false
+        swipeEnds = SidebarSwipeEnds()
         if shell.floatingSidebar || hiddenLibrary != nil {
             // Hidden and out over the page: from the first space the Library comes in docked (Arc).
             if hiddenLibrary != nil || LibrarySwipe.startsFromHiddenSidebar(floatingShown: floatingSidebar?.isShown == true,
@@ -846,6 +847,24 @@ extension MainWindowController {
         }
     }
 
+    /// A row of this window's sidebar held in a drag, or a tab or a link from elsewhere held over its list.
+    private var dragsOverSidebar: Bool { sidebarUI.draggingID != nil || sidebarUI.listDrop != nil }
+
+    /// Asked at each event of a swipe and at its lift: a drag closes the Library and New Space to it
+    /// (SidebarSwipeEnds). A Library that is part of the way in slides back out, and the rest of the swipe does nothing.
+    private func closeSwipeEndsInDrag() {
+        guard !swipeSpent else { return }
+        switch swipeEnds.library(dragging: dragsOverSidebar, reveal: liveLibraryReveal, inLibrary: sidebarUI.libraryPage != nil) {
+        case .open: break
+        case .closed: librarySwipeFrom = nil
+        case .goesBack(let reveal):
+            librarySwipeFrom = nil
+            swipeSpent = true
+            settleLibrary(from: reveal, velocity: 0, to: 0)
+        }
+        if swipeEnds.closed { setNewSpacePull(0) }
+    }
+
     /// Past the first space the fingers pull the Library in like the page before it; in the
     /// Library they push it back out. Returns false when the swipe is one between spaces.
     private func trackLibrarySwipe() -> Bool {
@@ -1080,7 +1099,7 @@ extension MainWindowController {
         // Where the Library is headed, if it is sliding.
         let inLibrary = librarySettleSpring.map { $0.target >= 1 } ?? (sidebarUI.libraryPage != nil)
         let index = order.firstIndex(of: focusedSpaceID) ?? 0
-        let libraryAllowed = shell.floatingSidebar ? floatingSidebar?.isShown == true : shell.sidebarVisible
+        let libraryAllowed = !dragsOverSidebar && (shell.floatingSidebar ? floatingSidebar?.isShown == true : shell.sidebarVisible)
         let page = menu
             ? WheelSpaceSwitch.menuTarget(step: step, index: index, count: order.count, inLibrary: inLibrary, libraryAllowed: libraryAllowed)
             : WheelSpaceSwitch.target(step: step, index: index, count: order.count, inLibrary: inLibrary, libraryAllowed: libraryAllowed)
@@ -1202,6 +1221,7 @@ extension MainWindowController {
         swipeTravel += dx
         swipeSamples.append((time, dx))
         swipeSamples.removeAll { time - $0.time > 0.08 }
+        closeSwipeEndsInDrag()
         if swipeSpent || trackLibrarySwipe() {
             setNewSpacePull(0)
             return
@@ -1221,8 +1241,11 @@ extension MainWindowController {
         if last == 0, swipeTravel < 0, NewSpaceSwipe.isOffered(standalone: isStandalone) {
             overscroll = NewSpaceSwipe.overscroll(travel: -swipeTravel, page: width)
             pages = overscroll / width
+        } else if first == 0, swipeTravel > 0, swipeEnds.closed {
+            // The first space gives as much, with the Library closed.
+            pages = -NewSpaceSwipe.overscroll(travel: swipeTravel, page: width) / width
         }
-        setNewSpacePull(overscroll)
+        setNewSpacePull(swipeEnds.closed ? 0 : overscroll)
         sidebarUI.spaceSwipe = pages
         // One tick as the swipe sets off toward a space, while the fingers are surely on the trackpad (#1392), then
         // Arc's performsPageDetentHaptics past half.
@@ -1480,6 +1503,7 @@ extension MainWindowController {
         swipeTracking = false
         // The legacy knob the swipe hid comes back once the pages settle, whoever ended the swipe (#1319).
         showListKnobs(after: ListKnobGate.shownAfterScroll)
+        closeSwipeEndsInDrag()
         if let r = liveLibraryReveal, librarySwipeFrom != nil { return endLibrarySwipe(r) }
         if swipeSpent {
             swipeSpent = false
