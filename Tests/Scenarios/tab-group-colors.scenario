@@ -21,7 +21,7 @@ wait 1
 cra://debug?groupColors=off
 expect-log group colors off: Project card=none name=neutral chevron=none, Design card=none name=neutral chevron=none, Sketches card=none name=neutral chevron=none, Reading card=none name=other chevron=none, Trip card=none name=neutral chevron=none \| tab Overview name=own$
 cra://debug?folderMenu=1&label=off
-expect-log folder menu off: Change Icon…\|Rename…\|New Folder Inside\|Icon Color ▸\|──
+expect-log folder menu off: Open All in New Tabs\|──\|Change Icon…\|Rename…\|New Folder Inside\|Icon Color ▸\|──
 cra://debug?groupMenu=1&label=off-group
 expect-log group menu off-group: Remove header$
 
@@ -38,9 +38,9 @@ expect-log group colors light: Project card=blue name=blue chevron=blue, Design 
 # separator, then the group's rows (scenario tab-group-menu). Project's rings its own blue, with the ×; Design's rings
 # the blue it inherits, with none; Trip's and Reading's ring neutral.
 cra://debug?folderMenu=1&label=project
-expect-log folder menu project: Colors 8\+custom ring=blue x=blue\|──\|Rename…\|Change Icon…
+expect-log folder menu project: Open All in New Tabs\|──\|Colors 8\+custom ring=blue x=blue\|──\|Rename…\|Change Icon…
 cra://debug?folderMenu=2&label=design
-expect-log folder menu design: Colors 8\+custom ring=blue\|──\|Rename…
+expect-log folder menu design: Open All in New Tabs\|──\|Colors 8\+custom ring=blue\|──\|Rename…
 cra://debug?folderMenu=4&label=trip
 expect-log folder menu trip: Colors 8\+custom ring=neutral\|──\|Rename…\|Change Icon…\|──\|Pin\|──\|New Tab in Group\|New Group\|──\|Separate Tabs\|Duplicate\|──\|Copy All Links\|Share Group…[^|]*\|Move to ▸\|──\|Close$
 cra://debug?groupMenu=1&label=reading
@@ -65,7 +65,7 @@ expect-log group colors follow: Project card=purple name=purple chevron=purple, 
 # Red picked on Design, whose swatches ring the purple it inherits, is its own, and Sketches inherits it; amber on Project
 # then leaves both red.
 cra://debug?folderMenu=2&label=design-red&run=Color red
-expect-log folder menu design-red: Colors 8\+custom ring=purple\|──
+expect-log folder menu design-red: Open All in New Tabs\|──\|Colors 8\+custom ring=purple\|──
 wait 1
 cra://debug?folderMenu=1&label=project-amber&run=Color amber
 wait 1
@@ -74,7 +74,7 @@ expect-log group colors own: Project card=amber name=amber chevron=amber, Design
 
 # Red clicked again on Design, its own color with the ×, removes it: Design and Sketches draw Project's amber again.
 cra://debug?folderMenu=2&label=design-again&run=Color red
-expect-log folder menu design-again: Colors 8\+custom ring=red x=red\|──
+expect-log folder menu design-again: Open All in New Tabs\|──\|Colors 8\+custom ring=red x=red\|──
 wait 1
 cra://debug?groupColors=removed
 expect-log group colors removed: Project card=amber name=amber chevron=amber, Design card=amber name=amber chevron=amber, Sketches card=amber name=amber chevron=amber, Reading card=orange name=orange chevron=orange, Trip card=green name=green chevron=green \| tab Overview name=own$
@@ -125,7 +125,7 @@ wait 1
 cra://debug?groupColors=off-again
 expect-log group colors off-again: Project card=none name=neutral chevron=none, Design card=none name=neutral chevron=none, Sketches card=none name=neutral chevron=none, Reading card=none name=other chevron=none, Trip card=none name=neutral chevron=none \| tab Overview name=own$
 cra://debug?folderMenu=1&label=off-again
-expect-log folder menu off-again: Change Icon…\|Rename…\|New Folder Inside\|Icon Color ▸\|──
+expect-log folder menu off-again: Open All in New Tabs\|──\|Change Icon…\|Rename…\|New Folder Inside\|Icon Color ▸\|──
 cra://debug?folderCardsOn=1
 wait 1
 cra://debug?groupColors=back

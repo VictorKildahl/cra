@@ -761,6 +761,8 @@ public struct AppSettings: Codable, Equatable {
     /// folder opens in a new tab (a ⌘-click, a middle click, a target=_blank link) opens in that folder, right below the
     /// tab it came from after the ones it opened before, not in Today (`LinkTabPlacement.inPinnedFolder`).
     public var linksStayInPinnedFolders: Bool = false
+    /// A plain click on a pinned tab opens its saved page in a fresh Today tab instead (#2420).
+    public var openPinnedTabsInToday: Bool = false
     /// Cra's own, not in Arc (GitHub #971, after Dia), off by default: an open folder and its rows sit on a rounded
     /// card, Dia's tab group card (`SidebarFolderCards`).
     public var folderCards: Bool = false
@@ -1581,6 +1583,7 @@ extension AppSettings {
         groupCommandClickedLinks = try c.decodeIfPresent(Bool.self, forKey: .groupCommandClickedLinks) ?? false
         optionShiftClickOpensTabInGroup = try c.decodeIfPresent(Bool.self, forKey: .optionShiftClickOpensTabInGroup) ?? false
         linksStayInPinnedFolders = try c.decodeIfPresent(Bool.self, forKey: .linksStayInPinnedFolders) ?? false
+        openPinnedTabsInToday = try c.decodeIfPresent(Bool.self, forKey: .openPinnedTabsInToday) ?? false
         folderCards = try c.decodeIfPresent(Bool.self, forKey: .folderCards) ?? false
         tabColors = try c.decodeIfPresent(Bool.self, forKey: .tabColors) ?? false
         manualTabHeaders = try c.decodeIfPresent(Bool.self, forKey: .manualTabHeaders) ?? false

@@ -40,6 +40,9 @@ enum StoreTests {
         // Every n-th test from the k-th with --rest k/n: scripts/test-store.sh runs the rest as n processes at once,
         // beside the parts in `apart` (each test sets up its own store and clock; one process ran them all in ~10 s).
         let rest: [@MainActor () throws -> Void] = [
+            { pinnedClicksOpenFreshTodayTabs() },
+            { pinnedFoldersOpenSavedPagesInOrder() },
+            { pinnedCopiesKeepTheWindowAndContainer() },
             { reuseTabsWithinTheirSpaceAndContainer() },
             { try arcImport() },
             { try arcImportBringsArcsSwitches() },
@@ -352,6 +355,104 @@ enum StoreTests {
         arcLinkRoutes(store: composition.store)
         arcProfiles(plan: plan, store: composition.store)
         arcSiteProfiles(plan: plan, store: composition.store)
+    }
+
+    // promise: #2420
+    @MainActor
+    private static func pinnedClicksOpenFreshTodayTabs() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.createSpace(title: "Pinned copies", emoji: "", focus: true)
+        let folder = store.createFolder(named: "Work", in: space.pinnedContainerID)
+        let pin = store.createTab(url: "https://example.com/saved", title: "Saved", in: space.id, parent: folder.id)
+        store.updateTab(pin.id, url: "https://example.com/away")
+        let before = store.item(pin.id)
+        let existing = store.createTab(url: "https://example.com/saved", in: space.id)
+        store.settings.openPinnedTabsInToday = false
+        expect(!store.openPinnedTabInToday(pin.id, window: nil), "with the switch off a pin keeps its normal click")
+        store.settings.openPinnedTabsInToday = true
+        store.settings.reuseExistingTabs = true
+        store.settings.linksStayInPinnedFolders = true
+        expect(!store.openPinnedTabInToday(pin.id, modified: true, window: nil), "modified clicks keep their normal behavior")
+        expect(store.selectedTabID == existing.id, "ignored clicks leave the selection alone")
+
+        expect(store.openPinnedTabInToday(pin.id, window: nil), "a plain click opens the saved page")
+        let first = store.selectedTabID
+        expect(store.openPinnedTabInToday(pin.id, window: nil), "a second click opens another copy")
+        let second = store.selectedTabID
+        expect(first != nil && second != nil && first != second && first != existing.id, "clicks select distinct fresh tabs")
+        expect(store.children(of: space.todayContainerID).count == 3, "the existing Today tab is not reused")
+        expect(second.flatMap { store.item($0)?.tab?.url } == "https://example.com/saved", "the copy opens the saved URL, not the current page")
+        expect(second.flatMap { store.item($0)?.parentID } == space.todayContainerID, "copies bypass pinned-folder placement")
+        expect(store.item(pin.id) == before && store.integrityProblems().isEmpty, "the pin and sidebar stay intact")
+    }
+
+    // promise: #2420
+    @MainActor
+    private static func pinnedFoldersOpenSavedPagesInOrder() {
+        for atTop in [false, true] {
+            let store = AppComposition(clock: ManualScheduler()).store
+            let space = store.createSpace(title: "Folder copies", emoji: "", focus: true)
+            let folder = store.createFolder(named: "Work", in: space.pinnedContainerID)
+            let first = store.createTab(url: "https://example.com/first", in: space.id, parent: folder.id, index: 0)
+            let nested = store.createFolder(named: "Nested", in: folder.id)
+            let second = store.createTab(url: "https://example.com/second", in: space.id, parent: nested.id)
+            let duplicate = store.createTab(url: "https://example.com/first", in: space.id, parent: folder.id, index: 2)
+            store.updateTab(first.id, url: "https://example.com/away")
+            let ids = [folder.id, nested.id, first.id, second.id, duplicate.id]
+            let before = ids.compactMap { store.item($0) }
+            let existing = store.createTab(url: "https://example.com/existing", in: space.id)
+            store.settings.newTabsAtTop = atTop
+            store.settings.reuseExistingTabs = true
+            store.settings.openPinnedTabsInToday = false
+            store.openPinnedFolderInToday(folder.id, window: nil)
+
+            let today = store.children(of: space.todayContainerID)
+            let copies = today.filter { $0.id != existing.id }
+            expect(copies.compactMap { $0.tab?.url } == ["https://example.com/first", "https://example.com/second", "https://example.com/first"],
+                   "folder copies keep depth-first order and duplicate URLs with new-tabs-at-top \(atTop)")
+            expect((atTop ? today.last?.id : today.first?.id) == existing.id, "the whole batch goes where new tabs belong")
+            expect(store.selectedTabID == copies.first?.id, "the first copied page is selected")
+            expect(ids.compactMap { store.item($0) } == before, "opening a folder changes none of its items")
+
+            let empty = store.createFolder(named: "Empty", in: space.pinnedContainerID)
+            let outside = store.createFolder(named: "Today", in: space.todayContainerID)
+            store.openPinnedFolderInToday(empty.id, window: nil)
+            store.openPinnedFolderInToday(outside.id, window: nil)
+            expect(store.tabs(under: space.todayContainerID).count == 4, "empty and non-pinned folders open nothing")
+            expect(store.integrityProblems().isEmpty, "batch opening preserves sidebar integrity")
+        }
+    }
+
+    // promise: #2420
+    @MainActor
+    private static func pinnedCopiesKeepTheWindowAndContainer() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.createSpace(title: "Window copies", emoji: "", focus: true)
+        store.settings.tabContainersEnabled = true
+        store.settings.openPinnedTabsInToday = true
+        let container = store.tabContainers.first!.id
+        let folder = store.createFolder(named: "Work", in: space.pinnedContainerID)
+        let pin = store.createTab(url: "https://example.com/work", in: space.id, parent: folder.id, index: 0, container: container)
+        let plain = store.createTab(url: "https://example.com/plain", in: space.id, parent: folder.id, index: 1)
+        let first = store.addWindow(spaceID: space.id, frame: nil)
+        let other = store.addWindow(spaceID: space.id, frame: nil)
+        store.selectTab(pin.id, window: first.id)
+        store.selectTab(plain.id, window: other.id)
+
+        expect(store.openPinnedTabInToday(pin.id, window: first.id), "the click opens in its source window")
+        let copy = store.selectedTabID(window: first.id).flatMap { store.item($0) }
+        expect(copy?.id != pin.id && copy?.tab?.containerID == container, "the fresh copy keeps the pin's container")
+        expect(store.selectedTabID(window: other.id) == plain.id, "opening a copy does not change another window's selection")
+
+        store.openPinnedFolderInToday(folder.id, window: first.id)
+        let copies = store.children(of: space.todayContainerID).filter { $0.id != copy?.id }
+        expect(copies.compactMap { $0.tab?.url } == ["https://example.com/work", "https://example.com/plain"],
+               "a folder batch keeps its saved order")
+        expect(copies.first?.tab?.containerID == container && copies.last?.tab?.containerID == nil,
+               "each folder copy keeps its own sign-in context")
+        expect(store.selectedTabID(window: first.id) == copies.first?.id && store.selectedTabID(window: other.id) == plain.id,
+               "only the source window selects the batch's first tab")
+        expect(store.integrityProblems().isEmpty, "window-scoped copies keep the sidebar sound")
     }
 
     // promise: #1726
