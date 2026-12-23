@@ -1249,7 +1249,8 @@ extension MCPServer {
         }
         guard let app else { reject(.pageUnavailable, "Browser is unavailable"); return }
         if name == "tabs_list" {
-            completion((try? MCPCDP.content(sidebarTabs(owner: owner, app: app, includeOpeners: true))) ?? MCPError.content("Could not list tabs", code: .failed))
+            let ownedOnly = arguments["ownedOnly"] as? Bool == true
+            completion((try? MCPCDP.content(sidebarTabs(owner: owner, app: app, includeOpeners: true, ownedOnly: ownedOnly))) ?? MCPError.content("Could not list tabs", code: .failed))
             return
         }
         if name == "tabs_search" { searchTabs(arguments, owner: owner, app: app, completion: completion); return }
@@ -2060,7 +2061,7 @@ extension MCPServer {
         completion(try! MCPCDP.content(["status": name == "tab_close" ? "closed" : "shown"]))
     }
 
-    private func sidebarTabs(owner: UUID, app: AppDelegate, includeOpeners: Bool = false) -> [[String: Any]] {
+    private func sidebarTabs(owner: UUID, app: AppDelegate, includeOpeners: Bool = false, ownedOnly: Bool = false) -> [[String: Any]] {
         // Sidebar order: spaces left to right, then favorites, pinned and today, folders inline.
         // `active` is the tab on screen in the window the user last used.
         let activeWindow = app.store.activeWindowID
@@ -2072,10 +2073,13 @@ extension MCPServer {
             guard let space = app.store.space(sid), profileAccess.allows(app.store.profileID(space: sid)) else { continue }
             let selected = Set(app.mainWindows.filter { !$0.isIncognito }.compactMap { app.store.selectedTabID(in: sid, window: $0.windowID) })
             for (section, container) in [("favorites", space.favoritesContainerID), ("pinned", space.pinnedContainerID), ("today", space.todayContainerID)] {
-                for item in app.store.tabs(under: container) where allows(tab: item.id, store: app.store) && seen.insert(item.id).inserted {
+                for item in app.store.tabs(under: container) where allows(tab: item.id, store: app.store) {
+                    let isOwned = ownedTabs[owner]?.contains(item.id) == true
+                    if ownedOnly && !isOwned { continue }
+                    guard seen.insert(item.id).inserted else { continue }
                     var row: [String: Any] = ["id": item.id.uuidString, "title": item.displayTitle, "url": item.tab?.url ?? "",
                                               "space": space.title, "section": section,
-                                              "owned": ownedTabs[owner]?.contains(item.id) == true,
+                                              "owned": isOwned,
                                               "loaded": app.runtime(for: item.id).map { !$0.discarded } ?? false]
                     var folders: [String] = []
                     var parent = item.parentID
