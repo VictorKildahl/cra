@@ -424,8 +424,8 @@ built release app with a test profile. Note anything that fails in the release's
   player makes its video with `disablePictureInPicture`; the `webkit-pip-opted-out` scenario covers such
   a video on a fixture, this checks the real player and its FairPlay video.
 - **#357:** play an embedded YouTube video aloud on a blog (the player in an iframe), switch tabs:
-  it goes into Picture in Picture. A background test copy can't hand the iframe its key press,
-  before or after #357; the pip-leave-tab scenario covers a player in the page itself.
+  it goes into Picture in Picture. The `pip-opted-out-frame` scenario covers a player in another site's
+  frame on a fixture, pip-leave-tab one in the page itself; this checks YouTube's real embed.
 - **#357:** on crabrowser.app/folder with a 4-tab folder, Open All opens one tab and the toolbar's
   crossed-out windows button (or "Pop-ups Blocked" under the sidebar's address) shows; its menu
   opens the rest, and Always Allow Pop-ups from crabrowser.app lets the next Open All open all.

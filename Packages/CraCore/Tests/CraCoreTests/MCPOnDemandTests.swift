@@ -49,6 +49,93 @@ struct MCPOnDemandTests {
         #expect(MCPOnDemand.answerID(line(["jsonrpc": "2.0", "method": "notifications/progress", "id": 0])) == nil)
     }
 
+    /// Cra restarted into an update: the lines that went to the old Cra are replayed to the new one, once each, and
+    /// nothing that was about the old one's calls (Claude's desktop app never starts an ended bridge again).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2567")) func aConnectedSessionIsReplayedToTheNextCra() throws {
+        let bridge = MCPOnDemand(disabledTools: [])
+        let call = line(["jsonrpc": "2.0", "id": "c", "method": "tools/call", "params": ["name": "tabs_list", "arguments": [:] as [String: Any]]])
+        bridge.passed(line(initialize))
+        bridge.passed(line(initialized))
+        bridge.passed(call)
+        bridge.passed(line(["jsonrpc": "2.0", "method": "notifications/cancelled", "params": ["requestId": "c"]]))
+        bridge.passed(line(initialized))
+        let replayed = MCPOnDemand.Step.needsCra(replay: [line(initialize), line(initialized)], replayAnswers: ["0"])
+        #expect(try reply(bridge.receive(line(["jsonrpc": "2.0", "id": 4, "method": "tools/list"])))["result"] != nil)
+        #expect(bridge.receive(line(["jsonrpc": "2.0", "method": "notifications/cancelled", "params": ["requestId": "c"]])) == .answered(nil))
+        #expect(bridge.receive(call) == replayed)
+        #expect(bridge.receive(call) == replayed, "a second restart")
+    }
+
+    /// The new Cra is offered what the old one granted: compact mode only when the old Cra's own answer had it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2567")) func theReplayFollowsCrasOwnAnswer() throws {
+        let compact: [String: Any] = ["jsonrpc": "2.0", "id": 0, "method": "initialize", "params": [
+            "protocolVersion": "2025-11-25", "capabilities": ["experimental": ["cra.replOnly": [:] as [String: Any]]],
+            "clientInfo": ["name": "claude-code", "version": "2.1.332"]]]
+        let call = line(["jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": ["name": "tabs_list"]])
+        func replayedInitialize(granted: Bool) throws -> String {
+            let bridge = MCPOnDemand(disabledTools: [])
+            bridge.passed(line(compact))
+            let capabilities: [String: Any] = granted ? ["experimental": ["cra.replOnly": [:] as [String: Any]]] : [:]
+            bridge.craAnswered(initialize: line(["jsonrpc": "2.0", "id": 0, "result": ["protocolVersion": "2025-11-25", "capabilities": capabilities]]))
+            guard case .needsCra(let replay, _) = bridge.receive(call) else { Issue.record("expected needsCra"); return "" }
+            return String(decoding: try #require(replay.first), as: UTF8.self)
+        }
+        #expect(try replayedInitialize(granted: true).contains("cra.replOnly"))
+        #expect(try !replayedInitialize(granted: false).contains("cra.replOnly"))
+    }
+
+    /// tools/list after a restart follows the settings as they are then, not as they were when the bridge started.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2567")) func turnedOffToolsAreReadForEachAnswer() throws {
+        var off: Set<String> = ["history_search"]
+        let bridge = MCPOnDemand(disabledTools: { off })
+        _ = bridge.receive(line(initialize))
+        _ = bridge.receive(line(initialized))
+        func names() throws -> [String] {
+            let list = try reply(bridge.receive(line(["jsonrpc": "2.0", "id": 2, "method": "tools/list"])))
+            return ((list["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        }
+        let before = try names()
+        #expect(before.contains("tab_open") && !before.contains("history_search"))
+        off = []
+        #expect(try names().contains("history_search"))
+    }
+
+    /// What Cra left unanswered when it closed gets an answer under its own id: a call says it may have run.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2567")) func requestsCraLeftAreAnswered() throws {
+        let first = line(["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "tab_close"]])
+        let second = line(["jsonrpc": "2.0", "id": "two", "method": "tools/call", "params": ["name": "page_click"]])
+        let list = line(["jsonrpc": "2.0", "id": 3, "method": "tools/list"])
+        var unanswered = MCPUnanswered()
+        for sent in [first, line(initialized), second, list] { unanswered.sent(sent) }
+        unanswered.answered("1")
+        let (tookList, tookFirst) = (unanswered.takeBack(list), unanswered.takeBack(first))
+        #expect(tookList)
+        #expect(!tookFirst, "answered already")
+        let (left, after) = (unanswered.takeAll(), unanswered.takeAll())
+        #expect(left == [second])
+        #expect(after.isEmpty)
+
+        let closed = try #require(MCPOnDemand.closedReply(to: second).flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        #expect(closed["id"] as? String == "two")
+        let result = try #require(closed["result"] as? [String: Any])
+        #expect(result["isError"] as? Bool == true)
+        #expect(((result["content"] as? [[String: Any]])?.first?["text"] as? String)?.contains("may or may not have happened") == true)
+        let other = try #require(MCPOnDemand.closedReply(to: list).flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        #expect(other["id"] as? Int == 3)
+        #expect((other["error"] as? [String: Any])?["code"] as? Int == -32000)
+    }
+
+    /// An answer's id is found the same way whether or not the rest is read (a screenshot's answer is up to 1 MB).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2567")) func answerIDsAreFoundWithoutReadingTheRest() {
+        let big = String(repeating: "A", count: 1_000_000)
+        #expect(MCPOnDemand.answerID(Data(#"{"id":12,"jsonrpc":"2.0","result":{"data":"\#(big)"}}"#.utf8)) == "12")
+        #expect(MCPOnDemand.answerID(Data(#"{"id":"a-1","jsonrpc":"2.0","result":{}}"#.utf8)) == MCPOnDemand.requestID(line(["jsonrpc": "2.0", "id": "a-1", "method": "ping"])))
+        #expect(MCPOnDemand.answerID(Data(#"{"id":"a\"1","jsonrpc":"2.0","result":{}}"#.utf8)) == MCPOnDemand.requestID(line(["jsonrpc": "2.0", "id": "a\"1", "method": "ping"])))
+        #expect(MCPOnDemand.requestID(line(initialized)) == nil)
+        #expect(MCPOnDemand.isInitialize(line(initialize)))
+        #expect(!MCPOnDemand.isInitialize(line(initialized)))
+    }
+
     /// A call Cra can't take fails with the reason, under the call's id, and the session goes on.
     @Test(.bug("https://github.com/crabrowser/cra/issues/1570")) func unreachableCallFails() throws {
         let call = line(["jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": ["name": "tabs_list"]])

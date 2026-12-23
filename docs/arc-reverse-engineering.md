@@ -2348,6 +2348,10 @@ from the binary (static strings, metadata and its key table; nothing run), marke
   under it, the next stands 20 pt apart with no rule. The chosen row is tinted with the accent at 9 %, 17.5 % when its keys conflict. Both actions
   with the same keys get a red mark left of the chip, and the chip a tooltip: `^2 is already in use by “Add Split View”`. The content is 560 pt
   wide in the middle of the 684 pt window.
+- [O] **The recording chip's ring** (giladgd's later recordings on #2156, frame by frame, 23 Dec 2026): the chip's colours change over about
+  0.15 s. Half a second later a ring of about 1 pt in the accent colour leaves its edge, 1 pt out at half strength after 0.1 s, 2 to 3 pt out
+  after 0.3 s, gone by 0.7 s about 4 pt out; the next comes 1.2 s after the one before. In Arc the pointer entering or leaving the chip starts the
+  half second again, a side effect Cra leaves out (`ShortcutChipRipple`).
 - [O] **The big key's face** (same recordings; [binary] `ARCUI/SmileyView.swift`, `_AnimatedSmileyView`): it plays on the first two visits to the tab
   after Settings opens, not later. 0.92 s in it blinks and tilts 5° one way, at 1.87 s it blinks and tilts 5.4° the other way, at 2.86 s it winks
   the right eye with a 10.7° tilt, and it is still again by 4 s. At rest the eyes are 4 × 12.5 pt at ±5.25 and the mouth is 24 pt wide.
@@ -2716,6 +2720,11 @@ Arc's popup this time, so geometry is not measured.
     popover (75 to 125, 90 to 137), where Cra's is an opaque #6A6A6F on dark.
   - An extension's tip has its square bottom left corner 5.5 pt inside the tile's top right one; Pin's and Unpin's has its
     square top left corner 1.5 pt right of and 2 pt below the badge's middle.
+  - A boost's name has the row to its end (cut at "Increase width of comm…", so 174 to 177 pt). With the pointer on the
+    row it is 146 to 148 pt ("Increase width of c…", "Show pending requi…"): the letters past that go at once, the "…"
+    slides left over about 0.1 s while the chevron fades in, and going back it slides right and the letters follow it
+    (CraCore `SiteRowTitle`).
+  - An extension's tile and "+" don't brighten. Cra's tiles, action buttons, footer and chevron do, over the same 0.1 s.
   - By the reporter: plain http from this Mac (localhost) reads "Secure".
 - [O] The toolbar's sliders button is "Site Control Center" (32×28 at the bar's right end, after the pinned extension
   icons at a 36 pt pitch; `SiteControlCenterView` in ARC_SiteControlCenter). It opens an `AXPopover` 262 wide whose
@@ -5109,6 +5118,10 @@ its button (and the user's clipboard put back).
   lines differ rounded too. A new box is as wide as its placeholder on that band (283 pt) and longer text wraps there;
   the Aa pill changes the look and the size. Picked, a text has no colours to choose, and the outline under the pointer follows
   the band. Cra: `Easel.CaptureText`.
+- [O, giladgd's second recording on #2154, Dec 2026] A shape or a drawn line on the capture that isn't picked gets a blue edge about 1 pt
+  wide along both sides of its own lines while the pointer is over it, not a box round it; circles and rectangles are filled. Cra:
+  `Easel.hoveredShape`, in the image editor only (an easel's shapes show the hand alone, #2247).
+- [O, same recording] A tooltip's key cap takes 0.10 s down as its key is pressed and 0.11 s up again. Cra: `TooltipKeys.sink`.
 - [O, same recording] Save to Library's circle fills with a check and the row reads "Saved to Library"; the menu stays.
   [?] What a second click does; Cra's takes the capture out of the Library again.
 - [?] A scripted HID click on an element did not capture (no menu after 0.6 s), so the click result, Copy's toast text
