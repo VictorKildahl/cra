@@ -526,6 +526,11 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         center.addObserver(self, selector: #selector(faviconsChanged), name: FaviconStore.didChange, object: nil)
         center.addObserver(self, selector: #selector(syncedSidebarChanged), name: SyncedSidebar.changed, object: nil)
 
+        BrowseForMe.model.changed = { [weak self] in
+            guard let self, self.isSearching else { return }
+            self.sheet.offersBrowseForMe = BrowseForMe.isOffered
+            self.placeCoachMark()
+        }
         ContentBlocker.shared.prepare()
         BlockLists.shared.set(addresses: settings.value.customBlocklists)
         DownloadManager.shared.load(from: LaunchOptions.dataDirectory)
@@ -542,7 +547,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
            presentedViewController == nil {
             // First launch: onboarding first; the search sheet comes up when it is done.
             didShowOnboarding = true
-            return showOnboarding()
+            // Its steps depend on Apple Intelligence; a phone that doesn't say soon gets the ones without (#2479).
+            return BrowseForMe.model.whenKnown(within: 0.5) { [weak self] in self?.showOnboarding() }
         }
         if !didOfferSearchOnLaunch {
             didOfferSearchOnLaunch = true
@@ -1271,6 +1277,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     @objc func appDidBecomeActive() {
         liftPrivacyCover()
+        BrowseForMe.model.refresh()
         takeSharedLinks()
         BlockLists.shared.refreshDue()
     }
@@ -2215,6 +2222,16 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         guard isViewLoaded, view.window != nil, let action = LaunchAction.pending else { return }
         LaunchAction.pending = nil
         didOfferSearchOnLaunch = true
+        switch action {
+        case .search, .browseForMe:
+            // Where the question goes depends on Apple Intelligence, which a launch may not have heard about yet (#2479).
+            BrowseForMe.model.whenKnown(within: 1) { [weak self] in self?.perform(action) }
+        default:
+            perform(action)
+        }
+    }
+
+    private func perform(_ action: LaunchAction) {
         switch action {
         case .search(let query):
             if let query, !query.trimmingCharacters(in: .whitespaces).isEmpty {
