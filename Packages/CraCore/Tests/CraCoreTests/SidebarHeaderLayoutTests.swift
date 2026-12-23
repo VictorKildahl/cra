@@ -54,10 +54,11 @@ struct SidebarHeaderLayoutTests {
     }
 
     @Test func moreMenuFitsEachTitleWithItsShortcut() {
-        #expect(SidebarMoreMenu.width(for: [(90, 24)]) == 200)
+        // Arc's own titles as AppKit measures them: Toggle Sidebar ⌘ S and Force Reload ⇧ ⌘ R stay in Arc's 200 pt.
+        #expect(SidebarMoreMenu.width(for: [(94.56, 23.66), (82.14, 40.13)]) == 200)
         let width = SidebarMoreMenu.width(for: [(225.2, 23.4), (100, 55)])
         let keysStart = (width - SidebarMoreMenu.shortcutTrailing - 23.4).rounded()
-        #expect(keysStart >= SidebarMoreMenu.titleX + 225.2 + SidebarMoreMenu.inset)
+        #expect(keysStart >= SidebarMoreMenu.titleX + 225.2 + SidebarMoreMenu.shortcutGap)
         #expect(width == SidebarMoreMenu.width(for: [(225.2, 23.4)]))
         #expect(SidebarMoreMenu.width(for: [(225.2, 0)]) == 297)
         #expect(SidebarMoreMenu.width(for: [(100, 55)]) > 200)

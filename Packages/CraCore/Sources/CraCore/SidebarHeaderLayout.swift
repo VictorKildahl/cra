@@ -127,10 +127,13 @@ public enum SidebarMoreMenu {
     public static let titleX: Double = 50.5
     public static let shortcutTrailing: Double = 21
 
+    /// The least room between a title and its shortcut. Arc's longest row, Force Reload ⇧ ⌘ R, has just this much at 200 pt.
+    public static let shortcutGap: Double = 5
+
     /// Keep the 200 pt panel unless a translated title and its own shortcut need more room.
     public static func width(for rows: [(title: Double, shortcut: Double)]) -> Double {
         rows.reduce(width) { widest, row in
-            let keys = row.shortcut > 0 ? inset + ceil(row.shortcut) : 0
+            let keys = row.shortcut > 0 ? shortcutGap + ceil(row.shortcut) : 0
             return max(widest, ceil(titleX + row.title) + keys + shortcutTrailing)
         }
     }
