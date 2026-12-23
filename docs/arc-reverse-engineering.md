@@ -3348,6 +3348,9 @@ Request from a Cra user (DM, 31 Oct): "the split tabs being pinned, I also need 
   magnifier match Arc's to the pixel at 2x. Left as Cra's choice: typing or arrowing keeps it open after the
   pointer leaves (not observed in Arc); picking a tab in a closed folder leaves the folder closed without
   showing the tab under it (Arc keeps a closed folder's open tab visible; Cra's 29 Oct work on that isn't on main).
+- Cra: a Split View is one row, its panes' favicons 20 pt apart and its two titles sharing the width with a hairline
+  between them ("3 Tabs" for more panes, or the split's own name), `FolderPreviewEntry` (discussion #2488). What Arc
+  does with a split was never measured.
 - [O live, Arc 1.177, 18 Dec 2026] In 2x captures over a neutral #606062 page, the two settled rim pixels
   measured grey levels 61 and 81. The search divider measured 59. Cra drew the same edges at 79 and 102
   and the divider at 70. Dark mode now draws those three details at about 62, 82 and 59 in that setup.

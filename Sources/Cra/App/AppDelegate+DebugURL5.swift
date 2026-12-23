@@ -872,6 +872,12 @@ extension AppDelegate {
             return true
         }
         if let n = dict["folderPreviewClick"].flatMap(Int.init) { FolderPreviewController.shared.preview?.debugClick(row: n); return true }
+        // folderPreviewMenu=<n>&label=<label>[&press=<title>]: "Cra folderPreview <label>: menu=<title>, …", the nth row's (#2488).
+        if let n = dict["folderPreviewMenu"].flatMap(Int.init) {
+            let menu = FolderPreviewController.shared.preview?.debugMenu(row: n, press: dict["press"]) ?? "closed"
+            NSLog("Cra folderPreview %@: menu=%@", dict["label"] ?? "", menu)
+            return true
+        }
         // folderPreviewSelected=<label>: "Cra folderPreview <label>: selected=<n>", the row ↑↓ and ↩ act on (#1879).
         if let label = dict["folderPreviewSelected"] {
             guard let preview = FolderPreviewController.shared.preview else { NSLog("Cra folderPreview %@: closed", label); return true }
