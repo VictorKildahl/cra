@@ -17,10 +17,10 @@ enum DownloadFlight {
     private static let maxDiameter: CGFloat = 48
     private static var flights: [NSPanel] = []
 
-    /// Flies the glyph from `from` through `to` (screen points) over `window`. With `landed` it stops on `to` at that
-    /// diameter instead, and returns after how long.
+    /// Returns the flight duration so a button can take over as the glyph arrives.
     @discardableResult
-    static func launch(over window: NSWindow, from: NSPoint, to: NSPoint, landed: CGFloat? = nil) -> TimeInterval {
+    static func launch(over window: NSWindow, from: NSPoint, to: NSPoint,
+                       destination: DownloadFlightPath.Destination = .library) -> TimeInterval {
         let frame = window.frame
         let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -35,9 +35,8 @@ enum DownloadFlight {
 
         // Top-left coordinates inside the panel, like Arc's window-sized view.
         func local(_ p: NSPoint) -> CGPoint { CGPoint(x: p.x - frame.minX, y: frame.maxY - p.y) }
-        let path = landed.map { DownloadFlightPath(start: local(from), end: local(to), landed: $0) }
-            ?? DownloadFlightPath(start: local(from), end: local(to))
-        let total = landed == nil ? path.gone(below: frame.height) : path.landing
+        let path = DownloadFlightPath(start: local(from), end: local(to), destination: destination)
+        let total = path.gone(below: frame.height)
 
         let icon = CALayer()
         icon.bounds = CGRect(x: 0, y: 0, width: maxDiameter, height: maxDiameter)
@@ -62,7 +61,7 @@ enum DownloadFlight {
             var t = CATransform3DMakeScale(d / maxDiameter, d / maxDiameter, 1)
             t = CATransform3DRotate(t, angle, 0, 0, 1)
             transforms.append(NSValue(caTransform3D: t))
-            opacities.append(NSNumber(value: Double(min(1, at / path.apexTime))))
+            opacities.append(NSNumber(value: Double(path.opacity(at: at))))
             times.append(NSNumber(value: Double(p)))
         }
         func track(_ key: String, _ values: [Any]) -> CAKeyframeAnimation {
@@ -90,6 +89,27 @@ enum DownloadFlight {
         icon.add(group, forKey: "flight")
         CATransaction.commit()
         return total
+    }
+
+    /// Only delay a newly inserted button. Further downloads land on the existing progress ring.
+    static func land(on layer: CALayer, after duration: TimeInterval) {
+        let arrival = layer.convertTime(CACurrentMediaTime(), from: nil) + duration
+        if layer.animation(forKey: "downloadReveal") != nil {
+            layer.removeAnimation(forKey: "downloadReveal")
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = DownloadFlightPath.handoff
+            fade.beginTime = arrival - fade.duration
+            fade.fillMode = .backwards
+            layer.add(fade, forKey: "downloadArrival")
+        }
+        let pulse = CAKeyframeAnimation(keyPath: "transform")
+        pulse.values = [1, 1.15, 1].map { NSValue(caTransform3D: layer.scaledAboutCentre($0)) }
+        pulse.beginTime = arrival - 0.06
+        pulse.duration = DownloadTuck.bounceDuration
+        pulse.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut)]
+        layer.add(pulse, forKey: "downloadLanding")
     }
 
     /// The glyph at its largest: navy disc, light ring, down arrow.

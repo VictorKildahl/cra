@@ -97,6 +97,14 @@ extension MainWindowController {
     /// A page's shortcut (⇧⌘J, View Media…): that page, or the Library closed when it shows that page
     /// already, as Arc's toggles do (LibraryShortcut, #649).
     func toggleLibrary(_ page: LibraryPage) {
+        // View Downloads (including its address button) slides in a single column. Open
+        // Library still offers the full rail even when it reopens on the Downloads page.
+        if page == .downloads, store.settings.hideLibraryInSidebar, sidebarUI.libraryPage == nil, hiddenLibrary == nil {
+            sidebarUI.downloadsOnly = true
+            sidebarUI.lastLibraryPage = .downloads
+            toggleLibrary()
+            return
+        }
         switch LibraryShortcut.step(requested: page, shown: sidebarUI.libraryPage) {
         case .show: showLibrary(page)
         case .close: toggleLibrary()
@@ -139,6 +147,9 @@ extension MainWindowController {
     /// (narrower only in a window narrower than Arc allows), or on the Spaces page wide enough
     /// for every space's card (LibraryWidth, #302).
     func libraryWidth(_ page: LibraryPage) -> CGFloat {
+        if sidebarUI.downloadsOnly, page == .downloads {
+            return CGFloat(LibraryWidth.downloadsOnly(tabSidebar: store.prefs.sidebarWidth))
+        }
         let windowWidth = Double(window?.frame.width ?? 1280)
         guard page == .spaces else { return CGFloat(LibraryWidth.sidebar(window: windowWidth)) }
         let n = store.orderedSpaces.filter { !store.isIncognito(space: $0.id) }.count
@@ -582,6 +593,8 @@ extension MainWindowController {
         let shown = liveLibraryReveal
         librarySwipeFrom = nil
         swipeSpent = false
+        // Neither a docked nor a floating sidebar should start a reveal when the first space is the edge.
+        guard swipePages.includesLibrary else { return }
         if shell.floatingSidebar || hiddenLibrary != nil {
             // Hidden and out over the page: from the first space the Library comes in docked (Arc).
             if hiddenLibrary != nil || LibrarySwipe.startsFromHiddenSidebar(floatingShown: floatingSidebar?.isShown == true,
@@ -614,7 +627,7 @@ extension MainWindowController {
     /// The spaces a sideways swipe pages between: the window's place among them and how many there are. An
     /// incognito window has its one space, after its Library (LibrarySwipe.pages, #942).
     private var swipeSpaces: (index: Int, count: Int) {
-        if swipePages == .libraryOnly { return (0, 1) }
+        if isIncognito { return (0, 1) }
         return (store.spaceOrder.firstIndex(of: focusedSpaceID) ?? 0, store.spaceOrder.count)
     }
     /// cra://debug?swipePages (#1003): what a sideways swipe over this window's sidebar may page through.
@@ -634,7 +647,9 @@ extension MainWindowController {
     }
 
     private var swipePages: LibrarySwipe.Pages {
-        LibrarySwipe.pages(incognito: isIncognito, blank: isBlank, swipeOff: !store.settings.swipeBetweenSpaces)
+        LibrarySwipe.pages(incognito: isIncognito, blank: isBlank, swipeOff: !store.settings.swipeBetweenSpaces,
+                           hideLibrary: store.settings.hideLibraryInSidebar,
+                           libraryVisible: sidebarUI.libraryPage != nil || liveLibraryReveal != nil)
     }
 
     /// The page an asked-for Library page is in this window: an incognito window's Library has three (#942).
@@ -965,6 +980,8 @@ extension MainWindowController {
 
     /// Landed: the window is in the Library or on the space, at the width the swipe ends on.
     private func finishLibrarySwipe(at target: CGFloat) {
+        // A slide reversed before it landed never set libraryPage.
+        if target < 1 { sidebarUI.downloadsOnly = false }
         if let h = hiddenLibrary {
             hiddenLibrary = nil
             shell.libraryRevealFromHidden = nil
@@ -1076,7 +1093,8 @@ extension MainWindowController {
         // Where the Library is headed, if it is sliding.
         let inLibrary = librarySettleSpring.map { $0.target >= 1 } ?? (sidebarUI.libraryPage != nil)
         let index = order.firstIndex(of: focusedSpaceID) ?? 0
-        let libraryAllowed = shell.floatingSidebar ? floatingSidebar?.isShown == true : shell.sidebarVisible
+        let libraryAllowed = !store.settings.hideLibraryInSidebar &&
+            (shell.floatingSidebar ? floatingSidebar?.isShown == true : shell.sidebarVisible)
         let page = menu
             ? WheelSpaceSwitch.menuTarget(step: step, index: index, count: order.count, inLibrary: inLibrary, libraryAllowed: libraryAllowed)
             : WheelSpaceSwitch.target(step: step, index: index, count: order.count, inLibrary: inLibrary, libraryAllowed: libraryAllowed)
@@ -1208,7 +1226,15 @@ extension MainWindowController {
         var pages = max(-1, min(1, SpaceSwipeLanding.pages(travel: swipeTravel, width: width)))
         // Rubber band past either end, with the resistance curve AppKit scroll views use.
         func band(_ x: CGFloat) -> CGFloat { 1 - 1 / (x * 0.55 + 1) }
-        if pages < first { pages = first - band(first - pages) * 0.5 }
+        if pages < first {
+            // A pull against a hidden Library neither exposes a blank strip nor builds up flick velocity.
+            if store.settings.hideLibraryInSidebar {
+                pages = first
+                swipeSamples.removeAll(keepingCapacity: true)
+            } else {
+                pages = first - band(first - pages) * 0.5
+            }
+        }
         if pages > last { pages = last + band(pages - last) * 0.5 }
         // Past the last space the list gives as Arc's does, and that overscroll brings Arc's "+" out
         // (NewSpaceSwipe). Only for a swipe that began there: one that came from the space before

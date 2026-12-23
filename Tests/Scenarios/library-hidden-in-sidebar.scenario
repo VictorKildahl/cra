@@ -1,0 +1,45 @@
+# The Library switch removes both ways into it from the sidebar. The first space stays still
+# on a pull past it, swiping between spaces still works and Open Library still has a way back.
+home
+budget rss=700 stalls50=12
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"hideLibraryInSidebar":true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=library-hidden
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?spaceDock=hidden
+expect-log space dock hidden: .* buttons=01$
+cra://debug?swipePages=hidden
+expect-log swipe pages hidden: spacesOnly$
+cra://debug?libraryButtonClick=glyph
+wait 1  # Give an unintended click time to open the Library.
+cra://debug?libraryShown=button
+expect-log library shown button: closed$
+cra://debug?swipe=30,25
+wait 1
+expect-log space swipe lifted 0\.00 pages out$
+cra://debug?libraryShown=edge
+expect-log library shown edge: closed$
+cra://debug?clickAt=120,400&button=back
+wait 1  # The Library must stay closed after the mouse button too.
+cra://debug?libraryShown=back
+expect-log library shown back: closed$
+
+cra://debug?swipe=-30,25
+until-log cra://debug?themeShown=next Cra theme shown next: space=Work
+cra://debug?swipe=30,25
+until-log cra://debug?themeShown=first Cra theme shown first: space=Home
+
+cra://action/openLibrary
+until-log cra://debug?libraryShown=command library shown command: downloads$
+cra://debug?swipe=-30,25
+until-log cra://debug?libraryShown=left library shown left: closed$
+
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?hiddenLibraryReveal=0.4
+expect-log hidden library reveal: not offered$
+cra://debug?floatingSidebar=release

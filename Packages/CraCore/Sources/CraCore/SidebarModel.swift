@@ -924,6 +924,8 @@ public struct AppSettings: Codable, Equatable {
     /// between spaces and into the Library, as in Arc. Off, it scrolls nothing sideways and switches nothing; clicks,
     /// the space bar, shortcuts and a mouse's wheel still switch spaces (LibrarySwipe.pages).
     public var swipeBetweenSpaces: Bool = true
+    /// Hides the Library button and stops paging at the first space. Open Library still works by command.
+    public var hideLibraryInSidebar: Bool = false
     /// Arc's General ▸ "Warn before quitting" (shouldWarnBeforeQuitting), on by default as in Arc (GitHub #1999): ⌘Q asks
     /// "Quit Cra?" first, so a ⌘Q meant as ⌘W doesn't close the browser. Its "Quit, and don't ask again" turns it off.
     public var warnBeforeQuitting: Bool = true
@@ -1634,6 +1636,7 @@ extension AppSettings {
         hapticFeedbackOnReorder = try c.decodeIfPresent(Bool.self, forKey: .hapticFeedbackOnReorder) ?? true
         hapticFeedbackOnSpaceSwipe = try c.decodeIfPresent(Bool.self, forKey: .hapticFeedbackOnSpaceSwipe) ?? true
         swipeBetweenSpaces = try c.decodeIfPresent(Bool.self, forKey: .swipeBetweenSpaces) ?? true
+        hideLibraryInSidebar = try c.decodeIfPresent(Bool.self, forKey: .hideLibraryInSidebar) ?? false
         if try c.decodeIfPresent(Bool.self, forKey: .warnBeforeQuittingDefaultMigrated) == true {
             warnBeforeQuitting = try c.decodeIfPresent(Bool.self, forKey: .warnBeforeQuitting) ?? true
         }

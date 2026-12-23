@@ -1615,7 +1615,7 @@ extension AppDelegate {
             CraLog.note("library reveal pixels \(label): " + ((main.shell.sidebarHost as? SidebarView)?.debugRecedePixels() ?? "no sidebar"))
             return true
         }
-        // swipePages=<label>: "swipe pages <label>: spacesAndLibrary|libraryOnly|none", what a sideways swipe over the
+        // swipePages=<label>: "swipe pages <label>: spacesAndLibrary|spacesOnly|libraryOnly|none", what a sideways swipe over the
         // window's sidebar pages (#1003: none with Settings' Swipe between spaces off).
         if let label = dict["swipePages"] { CraLog.note("swipe pages \(label): \(main.debugSwipePages)"); return true }
         // wheelPages=<label>: "wheel pages <label>: <lines>|none", what a mouse's sideways wheel flick pages by over

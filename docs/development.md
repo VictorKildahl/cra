@@ -494,6 +494,12 @@ checks through its `pw` cookie.
 `cra://debug?dragEnd=<text>` ends a drag of the window's tab whose URL holds the text, let go
 with nothing taking it, the way a drag out of the sidebar ends: outside every Cra window it opens
 in a new Blank Window (`&at=x,y` picks the point, from the screen's top left).
+
+Settings ▸ Design ▸ Sidebar ▸ Hide the Library space and button keeps the first space at the edge
+(`cra://debug?swipePages=<label>` reports `spacesOnly` in a regular window). Downloads opens from
+the address bar without the Library rail. Open Library still shows all its pages. The scenarios
+`library-hidden-in-sidebar` and `downloads-in-address-bar` cover both paths.
+
 `cra://debug?downloadMotion=<label>` logs how the download on the Library button last came or went (`last=landed glyph=down with it`,
 `last=tucked glyph=bounces`), whether it stands there or is in the open list, and whether the list is open (#1747).
 `cra://debug?downloadsDockWait=<label>` puts the hover checks' pointer on the Library button, then in the bar beside it, and logs

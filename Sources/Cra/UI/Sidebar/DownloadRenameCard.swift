@@ -19,8 +19,8 @@ final class DownloadRenameCard: NSView {
     var onOpen: () -> Void = {}
     /// The pointer came onto the card or left it: it stays while hovered.
     var onHover: (Bool) -> Void = { _ in }
-    /// Where the tail points, in the card's coordinates (the bin's top centre).
-    var tailX: CGFloat = 33 { didSet { needsLayout = true } }
+    /// The bin's top centre, or no tail when Downloads is in the address bar.
+    var tailX: CGFloat? = 33 { didSet { needsLayout = true } }
 
     private let shape = CAShapeLayer()
     private let label = NSTextField.sidebarLabel(size: 12)
@@ -86,11 +86,13 @@ final class DownloadRenameCard: NSView {
         let w = bounds.width, body = Self.bodyHeight
         let p = CGMutablePath()
         p.addRoundedRect(in: CGRect(x: 0, y: 0, width: w, height: body), cornerWidth: 12, cornerHeight: 12)
-        let tx = min(max(tailX, 16), w - 16)
-        p.move(to: CGPoint(x: tx - 7, y: body - 0.5))
-        p.addLine(to: CGPoint(x: tx, y: body + Self.tail))
-        p.addLine(to: CGPoint(x: tx + 7, y: body - 0.5))
-        p.closeSubpath()
+        if let tailX {
+            let tx = min(max(tailX, 16), w - 16)
+            p.move(to: CGPoint(x: tx - 7, y: body - 0.5))
+            p.addLine(to: CGPoint(x: tx, y: body + Self.tail))
+            p.addLine(to: CGPoint(x: tx + 7, y: body - 0.5))
+            p.closeSubpath()
+        }
         shape.path = p
         shape.frame = bounds
         // Text 13 pt in; cap tops 12.5, 31 and 50 pt down (Arc).
@@ -164,7 +166,7 @@ final class DownloadRenameCard: NSView {
     private func anchorOnTail() {
         guard let layer else { return }
         let f = frame
-        let ax = tailX / max(1, f.width)
+        let ax = tailX.map { $0 / max(1, f.width) } ?? 0.5
         layer.anchorPoint = CGPoint(x: ax, y: 1)
         layer.position = CGPoint(x: f.minX + ax * f.width, y: f.maxY)
     }

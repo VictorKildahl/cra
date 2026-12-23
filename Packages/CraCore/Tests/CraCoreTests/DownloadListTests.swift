@@ -50,6 +50,43 @@ struct DownloadListTests {
         #expect(rows.map(\.name) == ["invoice-april.pdf", "Invoice-March.pdf"])
     }
 
+    @Test func addressButtonFollowsUnfilteredDownloadsAcrossSessions() {
+        let saved = entry("saved.pdf", at: 0), gone = entry("gone.pdf", at: 1)
+        var replacement = entry("saved.pdf", at: 2)
+        replacement.incognito = true
+        var paused = live(1, "paused.zip", at: 3)
+        paused.incognito = true
+        paused.paused = true
+        let failed = live(2, "failed.zip", at: 4, failed: true)
+        let exists = { (path: String) in path != gone.path }
+        for entries in [[], [gone], [saved, gone], [saved, replacement]] {
+            for rows in [[], [paused], [failed], [paused, failed]] {
+                for incognito in [false, true] {
+                    let presence = DownloadList.LibraryPresence(entries: entries, live: rows, incognito: incognito)
+                    let list = DownloadList.library(entries: entries, live: rows, query: "", incognito: incognito, fileExists: exists)
+                    #expect(presence.hasRows(fileExists: exists) == !list.isEmpty)
+                }
+            }
+        }
+    }
+
+    @Test func addressButtonStopsAtTheFirstAvailableDownload() {
+        let files = [entry("old.pdf", at: 0), entry("new.pdf", at: 1)]
+        var checks = [String]()
+        let exists = { (path: String) in checks.append(path); return true }
+        var running = live(1, "running.zip", at: 2)
+        let before = DownloadList.LibraryPresence(entries: files, live: [running], incognito: false)
+        running.received += 1
+        #expect(before == DownloadList.LibraryPresence(entries: files, live: [running], incognito: false))
+        #expect(before.hasRows(fileExists: exists))
+        #expect(checks.isEmpty)
+        let saved = DownloadList.LibraryPresence(entries: files, live: [], incognito: false)
+        running.incognito = true
+        #expect(saved == DownloadList.LibraryPresence(entries: files, live: [running], incognito: false))
+        #expect(saved.hasRows(fileExists: exists))
+        #expect(checks == [files[1].path])
+    }
+
     /// The tray keeps the newest few, oldest at the top, live rows included (Arc's tray).
     @Test func trayKeepsTheNewestOldestFirst() {
         let rows = DownloadList.tray(entries: [entry("a", at: 0), entry("b", at: 1), entry("c", at: 3)], live: [live(1, "d", at: 2)],

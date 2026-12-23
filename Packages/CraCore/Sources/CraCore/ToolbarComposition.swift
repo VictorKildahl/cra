@@ -78,6 +78,7 @@ public struct ToolbarComposition: Equatable, Sendable {
         /// An ✕ while the page loads.
         case reload(loading: Bool, enabled: Bool)
         case copyURL
+        case downloads
         /// A rule between the developer bar's groups: the first after Copy, the second before Console.
         case divider
         /// The developer bar's Capture Window (Arc's picture glyph): Capture in Portrait Mode (#1295).
@@ -113,7 +114,7 @@ public struct ToolbarComposition: Equatable, Sendable {
     /// `reader`: Reader's button (#1202).
     public init(kind: Kind, inSplit: Bool, sidebarVisible: Bool, sidebarSide: SidebarSide = .left, focusedPane: Bool,
                 hovered: Bool = false, canGoBack: Bool, canGoForward: Bool, isLoading: Bool, pinnedExtensions: [String],
-                translatable: Bool = false, blockedPopups: Bool = false, reader: ReaderButton = .none) {
+                translatable: Bool = false, blockedPopups: Bool = false, reader: ReaderButton = .none, downloads: Bool = false) {
         // Arc's essential controls only: a split pane that neither has the focus nor the pointer.
         let essentialOnly = inSplit && !focusedPane && !hovered
         // Never in a split pane or an empty one.
@@ -131,6 +132,8 @@ public struct ToolbarComposition: Equatable, Sendable {
         case .developer:
             right += [.copyURL, .divider, .captureWindow, .capture, .secondDivider, .console, .network, .inspect]
         }
+        // Downloads belong to the window. Hovering a different split pane mustn't duplicate its button.
+        if downloads && focusedPane { right.append(.downloads) }
         // Arc's right end: pinned extensions, the Extensions button, then Split View (not in a
         // split); also on the no-tab bar. The developer bar has the Extensions button first.
         if !essentialOnly, kind != .emptyPane {
@@ -155,8 +158,10 @@ public struct ToolbarComposition: Equatable, Sendable {
     /// pinned extensions while they leave the address its room (else they go in the grid over the
     /// favorites), Copy Link, then the Site Control Center's sliders (Arc 1.171, GitHub #226).
     /// Reader's button (#1202, not in Arc) comes last while the page has an article (#1253).
-    public static func urlFieldAccessories(pinnedExtensions: [String], fieldWidth: CGFloat, reader: ReaderButton = .none) -> [Item] {
-        let pins = PinnedExtensionGrid.fitsInURLField(count: pinnedExtensions.count, fieldWidth: fieldWidth) ? pinnedExtensions : []
+    public static func urlFieldAccessories(pinnedExtensions: [String], fieldWidth: CGFloat, reader: ReaderButton = .none,
+                                           downloads: Bool = false) -> [Item] {
+        // Downloads stays visible outside the hover strip and reserves one box beside it.
+        let pins = PinnedExtensionGrid.fitsInURLField(count: pinnedExtensions.count, fieldWidth: fieldWidth, downloads: downloads) ? pinnedExtensions : []
         return pins.map(Item.pinnedExtension) + [.copyURL, .extensions] + (reader.item.map { [$0] } ?? [])
     }
 }

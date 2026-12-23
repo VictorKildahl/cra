@@ -1112,6 +1112,7 @@ final class FavoritesGridView: NSView {
     private let card = FavoritesEmptyCard()
     private var extensionButtons: [String: ToolbarGlyphButton] = [:]
     private var extensionPins: [Pin] = []
+    private var downloadsInField = false
     private var extensionAppearance: PinAppearance?
     private var extensionsStale = false
     private var favoritesID: UUID?
@@ -1416,12 +1417,21 @@ final class FavoritesGridView: NSView {
     /// action updates only the affected buttons and leaves the tile models and layout alone.
     private func syncExtensions() {
         extensionsStale = false
-        let pins = extensionsObservation.track({ readExtensions() }) { [weak self] in
+        let (pins, downloads) = extensionsObservation.track({
+            let pins = readExtensions()
+            return (pins, !pins.isEmpty && ui.showsAddressDownload(in: store.settings))
+        }) { [weak self] in
             guard let self else { return }
             guard self.window?.isVisible == true else { self.extensionsStale = true; return }
             self.syncExtensions()
         }
+        let fieldChanged = downloads != downloadsInField && pins.count == extensionPins.count
+        downloadsInField = downloads
         showExtensions(pins)
+        if fieldChanged {
+            needsLayout = true
+            onHeightChange(false)
+        }
     }
 
     private func readExtensions() -> [Pin] {
@@ -1503,8 +1513,8 @@ final class FavoritesGridView: NSView {
     /// None while they all fit in the URL field (`w` is its width too).
     private func extensionGrid(forWidth w: CGFloat) -> PinnedExtensionGrid {
         let n = extensionPins.count
-        return PinnedExtensionGrid(count: PinnedExtensionGrid.fitsInURLField(count: n, fieldWidth: w) ? 0 : n, width: w,
-                                   narrow: SidebarDensitySetting.current.narrow)
+        let inField = PinnedExtensionGrid.fitsInURLField(count: n, fieldWidth: w, downloads: downloadsInField)
+        return PinnedExtensionGrid(count: inField ? 0 : n, width: w, narrow: SidebarDensitySetting.current.narrow)
     }
 
     /// Arc's columns and tile frames (FavoritesLayout, #29). A drag over the tiles counts the slot

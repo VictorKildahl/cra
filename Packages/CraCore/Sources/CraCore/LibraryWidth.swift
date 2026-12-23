@@ -19,6 +19,12 @@ public enum LibraryWidth {
     /// The narrowest the Library gets in a narrow window: a 207 pt list beside the rail.
     public static let minimum: Double = 320
 
+    /// Direct Downloads has no page rail. Keep the tab column steady when possible and
+    /// give search and Filter at least the usual list width.
+    public static func downloadsOnly(tabSidebar: Double) -> Double {
+        min(standard, max(standard - rail, tabSidebar))
+    }
+
     /// The sidebar's width with the Library open. The Spaces page widens to fit `spacesCards`
     /// (the width its cards need, rail included) while the window leaves the page `pageRoom`;
     /// its cards scroll sideways when they don't fit.

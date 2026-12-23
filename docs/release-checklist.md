@@ -669,6 +669,11 @@ built release app with a test profile. Note anything that fails in the release's
     onto the tab list: the insertion line shows, and let go it opens as a tab there (the PDF in the PDF
     viewer), behind the page you're on, as in Arc. A .zip dragged the same way is refused. (`drop-file`
     drops them through `cra://debug`; a scenario can't drive a real drag.)
+- **Downloads in the address bar** — Turn on “Hide the Library space and button” in Settings ▸
+  Design ▸ Sidebar. With an empty Downloads list, click a link to a large file. Watch the arrow
+  fade into the progress ring without a flash or a jump. Check both address bar positions
+  (sidebar and toolbar). With Reduce Motion on, the button appears without the flight.
+  `downloads-in-address-bar` checks the destination. Watch the transition at 1× and 2×.
 - **#272:** download a large file. The bin over the Library button keeps a ring that fills as it
   downloads; right-clicking its row in the tray and on Library ▸ Downloads offers Pause Download and
   Cancel Download, and a paused row reads "Paused". ⌘Q while it runs asks "Downloads in progress";

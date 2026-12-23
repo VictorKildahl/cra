@@ -183,17 +183,25 @@ public enum LibrarySwipe {
     public enum Pages: Equatable, Sendable {
         /// The spaces, and the Library before the first one.
         case spacesAndLibrary
+        /// The first space is the left edge of the strip.
+        case spacesOnly
         /// The window's one space and the Library before it: an incognito window, which Arc lets swipe into its
         /// Library too (#942), never onto the normal windows' spaces.
         case libraryOnly
-        /// Nothing: a Blank Window, or with Swipe between spaces off (#1003).
+        /// Nothing: a Blank Window, incognito without the Library, or with Swipe between spaces off (#1003).
         case none
+
+        public var includesLibrary: Bool { self == .spacesAndLibrary || self == .libraryOnly }
     }
 
     /// `swipeOff`: Settings' "Swipe between spaces" is off (#1003, not in Arc): a sideways swipe over the sidebar pages
     /// nothing, as in a Blank Window, so a Magic Mouse's sideways drift can't switch spaces or profiles.
-    public static func pages(incognito: Bool, blank: Bool, swipeOff: Bool = false) -> Pages {
-        blank || swipeOff ? .none : incognito ? .libraryOnly : .spacesAndLibrary
+    /// A Library opened by command can still be swiped closed when its button is hidden.
+    public static func pages(incognito: Bool, blank: Bool, swipeOff: Bool = false,
+                             hideLibrary: Bool = false, libraryVisible: Bool = false) -> Pages {
+        if blank || swipeOff { return .none }
+        if hideLibrary && !libraryVisible { return incognito ? .none : .spacesOnly }
+        return incognito ? .libraryOnly : .spacesAndLibrary
     }
 
     // MARK: From a hidden sidebar

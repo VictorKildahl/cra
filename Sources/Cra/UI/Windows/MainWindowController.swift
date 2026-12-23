@@ -262,6 +262,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarUI.isIncognito = session.isIncognito
 
         let store = app.store
+        sidebarUI.observeAddressDownloads(in: store)
         SidebarGlassSetting.shared.isOn = store.settings.translucentSidebar
         SidebarDensitySetting.current = store.settings.tabSize
         let palette = focusedSpace.theme.palette
@@ -1772,15 +1773,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let type = UTType(filenameExtension: (name as NSString).pathExtension) ?? .data
         sidebarUI.recentDownload = RecentDownload(id: download.identifier, path: download.fullPath,
                                                   image: NSWorkspace.shared.icon(for: type))
-        let anchor = sidebarUI.libraryAnchor, host = anchor?.window
-        let onSpace = window?.isOnActiveSpace == true && !debugOffActiveSpace
-        let shown = host?.isVisible == true && anchor?.isHiddenOrHasHiddenAncestor == false
+        DownloadHistory.shared.cancelBin(window: windowID)
+        putAwayBin(download.identifier, after: DownloadTuck.after)
         let byAddress = browsers.takeDownloadOpenedByAddress()
-        if landDownloadOnPage(download.identifier, onSpace: onSpace, thrown: !byAddress) {
-            DownloadHistory.shared.cancelBin(window: windowID)
-            putAwayBin(download.identifier, after: DownloadTuck.after)
+        if store.settings.hideLibraryInSidebar {
+            let start = NSEvent.mouseLocation, id = download.identifier
+            // Both address bars reconcile their controls on the main queue after recentDownload changes.
+            DispatchQueue.main.async { [weak self] in
+                self?.flyDownloadToAddress(id, from: start, openedByAddress: byAddress)
+            }
             return
         }
+        let onSpace = window?.isOnActiveSpace == true && !debugOffActiveSpace
+        if landDownloadOnPage(download.identifier, onSpace: onSpace, thrown: !byAddress) { return }
+        let anchor = sidebarUI.libraryAnchor, host = anchor?.window
+        let shown = host?.isVisible == true && anchor?.isHiddenOrHasHiddenAncestor == false
         // Never at a window on a Space that isn't in front: the flight's panel brought it into view (#1459).
         if let window, let anchor, let host,
            DownloadBin.flies(windowVisible: window.isVisible, onActiveSpace: onSpace, libraryShown: shown, openedByAddress: byAddress) {
@@ -1792,8 +1799,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         } else {
             CraLog.note("Download \(download.identifier) flight: none (visible=\(window?.isVisible == true ? 1 : 0) onSpace=\(onSpace ? 1 : 0) library=\(shown ? 1 : 0)\(byAddress ? " address=1" : ""))")
         }
-        DownloadHistory.shared.cancelBin(window: windowID)
-        putAwayBin(download.identifier, after: DownloadTuck.after)
+    }
+
+    private func flyDownloadToAddress(_ id: UInt32, from start: NSPoint, openedByAddress: Bool) {
+        guard !isTornDown, !ReduceMotion.isOn, sidebarUI.showsAddressDownload(in: store.settings),
+              let window, let button = sidebarUI.addressDownloadAnchor, let host = button.window,
+              DownloadBin.flies(windowVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace && !debugOffActiveSpace,
+                                libraryShown: host.isVisible && !button.isHiddenOrHasHiddenAncestor, openedByAddress: openedByAddress)
+        else { return }
+        host.contentView?.layoutSubtreeIfNeeded()
+        let centre = NSPoint(x: button.bounds.midX, y: button.bounds.midY)
+        guard button.visibleRect.contains(centre) else { return }
+        let target = host.convertPoint(toScreen: button.convert(centre, to: nil))
+        guard window.frame.contains(target) else { return }
+        let duration = DownloadFlight.launch(over: window, from: start, to: target, destination: .address)
+        if let layer = button.layer { DownloadFlight.land(on: layer, after: duration) }
+        CraLog.note("Download \(id) flight: address button")
     }
 
     /// With the sidebar hidden, its Library button comes in over the page's corner for the download to land on, as in Arc
@@ -1815,7 +1836,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         landing.onClose = { [weak self] in self?.downloadLanding = nil }
         downloadLanding = landing
         landing.land(after: thrown ? DownloadFlight.launch(over: window, from: NSEvent.mouseLocation, to: landing.badgeCentre,
-                                                           landed: DownloadLandingButton.badge) : DownloadLandingButton.slide)
+                                                           destination: .page(DownloadLandingButton.badge)) : DownloadLandingButton.slide)
         CraLog.note("Download \(id) flight: \(thrown ? "thrown at" : "lands on") the page's Library button")
         return true
     }

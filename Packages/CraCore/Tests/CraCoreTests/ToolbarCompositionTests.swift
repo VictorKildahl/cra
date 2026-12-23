@@ -55,6 +55,26 @@ struct ToolbarCompositionTests {
 
     typealias T = ToolbarComposition
 
+    @Test func downloadsFollowTheFocusedAddressBar() {
+        func items(_ kind: T.Kind, split: Bool = false, focused: Bool = true) -> [T.Item] {
+            T(kind: kind, inSplit: split, sidebarVisible: true, focusedPane: focused, hovered: true,
+              canGoBack: false, canGoForward: false, isLoading: false, pinnedExtensions: [], downloads: true).right
+        }
+        #expect(items(.normal) == [.downloads, .extensions, .addSplit])
+        #expect(items(.noTab).first == .downloads)
+        #expect(items(.normal, split: true) == [.downloads, .extensions, .splitOptions, .closePane])
+        #expect(!items(.normal, split: true, focused: false).contains(.downloads))
+        #expect(items(.developer).suffix(3) == [.downloads, .extensions, .addSplit])
+    }
+
+    @Test func downloadsLeaveRoomForTheAddressAndHoverButtons() {
+        let pins = ["a", "b", "c"]
+        let fit = pins.map(T.Item.pinnedExtension) + [.copyURL, .extensions]
+        #expect(T.urlFieldAccessories(pinnedExtensions: pins, fieldWidth: 224) == fit)
+        #expect(T.urlFieldAccessories(pinnedExtensions: pins, fieldWidth: 224, downloads: true) == [.copyURL, .extensions])
+        #expect(T.urlFieldAccessories(pinnedExtensions: pins, fieldWidth: 232, downloads: true) == fit)
+    }
+
     private func bar(_ kind: T.Kind, split: Bool = false, sidebar: Bool = false, focused: Bool = true, hovered: Bool = false,
                      back: Bool = false, forward: Bool = false, loading: Bool = false, pinned: [String] = []) -> T {
         T(kind: kind, inSplit: split, sidebarVisible: sidebar, focusedPane: focused, hovered: hovered, canGoBack: back,
