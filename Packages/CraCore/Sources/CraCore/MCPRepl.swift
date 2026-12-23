@@ -110,6 +110,11 @@ public enum MCPReplLimits {
     public static let maxOverflowResultBytes = 8_192
     public static let maxContentTextBytes = 200_000
 
+    public static let maxRunImages = 8
+    public static let maxRunImageBytes = 4 * 1024 * 1024
+    public static let maxDisplayedImages = 4
+    public static let maxOmittedImageEntries = 16
+
     /// Worst-case JSON-RPC request ID: 256 UTF-8 bytes of `\u{0001}` which serialize as 1,536 ASCII bytes (`\u0001`).
     public static let worstCaseRequestIDPlaceholder = String(repeating: "\u{0001}", count: 256)
 
@@ -458,6 +463,312 @@ public struct MCPReplStateStore: Sendable {
         states.removeAll()
         reservedOwners.removeAll()
         ownerEpochs.removeAll()
+    }
+}
+
+/// One inline image captured during a single `browser_repl` run and held outside JS/IPC until returned.
+public struct MCPReplImageEntry: Equatable, Sendable {
+    public let id: String
+    public let mimeType: String
+    public let data: String
+
+    public var base64Bytes: Int { data.utf8.count }
+
+    public init(id: String, mimeType: String, data: String) {
+        self.id = id
+        self.mimeType = mimeType
+        self.data = data
+    }
+
+    public func contentBlock() -> [String: Any] {
+        ["type": "image", "mimeType": mimeType, "data": data]
+    }
+
+    public func handleDictionary() -> [String: Any] {
+        ["imageId": id, "mimeType": mimeType, "base64Bytes": base64Bytes]
+    }
+}
+
+public enum MCPReplImageStoreError: Error, Equatable, Sendable {
+    case invalidImage
+    case countLimitExceeded(max: Int)
+    case byteLimitExceeded(maxBytes: Int)
+
+    public var code: String {
+        switch self {
+        case .invalidImage:
+            return "invalid_image"
+        case .countLimitExceeded, .byteLimitExceeded:
+            return "image_limit_exceeded"
+        }
+    }
+
+    public var message: String {
+        switch self {
+        case .invalidImage:
+            return "Screenshot returned an invalid or empty image payload."
+        case .countLimitExceeded(let max):
+            return "browser_repl can store at most \(max) inline screenshots per run. Use saveToFile: true for additional captures."
+        case .byteLimitExceeded(let maxBytes):
+            return "browser_repl exceeded the \(maxBytes)-byte inline screenshot budget for this run. Use saveToFile: true for additional captures."
+        }
+    }
+}
+
+public enum MCPReplOmittedImageReason: String, Equatable, Sendable {
+    case unknownHandle = "unknown_handle"
+    case limitExceeded = "limit_exceeded"
+    case envelopeLimit = "envelope_limit"
+}
+
+public struct MCPReplOmittedImage: Equatable, Sendable {
+    public let imageId: String
+    public let reason: MCPReplOmittedImageReason
+    public let message: String
+
+    public init(imageId: String, reason: MCPReplOmittedImageReason, message: String) {
+        self.imageId = imageId
+        self.reason = reason
+        self.message = message
+    }
+
+    public func toDictionary() -> [String: Any] {
+        ["imageId": imageId, "reason": reason.rawValue, "message": message]
+    }
+}
+
+public struct MCPReplReturnedImages: Equatable, Sendable {
+    public let validEntries: [MCPReplImageEntry]
+    public let unknownHandleIDs: [String]
+
+    public init(validEntries: [MCPReplImageEntry] = [], unknownHandleIDs: [String] = []) {
+        self.validEntries = validEntries
+        self.unknownHandleIDs = unknownHandleIDs
+    }
+}
+
+public enum MCPReplSubcallOutcome: @unchecked Sendable {
+    case success(result: Any)
+    case failure(code: String, message: String, setting: String?, result: Any?)
+}
+
+/// Run-scoped store holding inline screenshot payloads so raw base64 never crosses REPL IPC or persists in state.
+public struct MCPReplImageStore: Sendable {
+    private let runToken: String
+    private var nextID: Int = 1
+    private var entriesByID: [String: MCPReplImageEntry] = [:]
+    public private(set) var totalBase64Bytes: Int = 0
+
+    public init(runToken: String? = nil) {
+        if let runToken, !runToken.isEmpty {
+            self.runToken = runToken
+        } else {
+            // A per-run token ensures stale handles kept in persistent state never collide with fresh captures.
+            self.runToken = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8)).lowercased()
+        }
+    }
+
+    public var count: Int { entriesByID.count }
+    public var isEmpty: Bool { entriesByID.isEmpty }
+
+    public mutating func store(mimeType: String, data: String) -> Result<MCPReplImageEntry, MCPReplImageStoreError> {
+        switch storeAll([(mimeType: mimeType, data: data)]) {
+        case .success(let entries):
+            return .success(entries[0])
+        case .failure(let error):
+            return .failure(error)
+        }
+    }
+
+    public mutating func storeAll(_ rawImages: [(mimeType: String, data: String)]) -> Result<[MCPReplImageEntry], MCPReplImageStoreError> {
+        guard !rawImages.isEmpty else { return .success([]) }
+
+        var normalized: [(mimeType: String, data: String, bytes: Int)] = []
+        normalized.reserveCapacity(rawImages.count)
+        for image in rawImages {
+            let mime = image.mimeType.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard Self.isValidImage(mimeType: mime, data: image.data) else {
+                return .failure(.invalidImage)
+            }
+            normalized.append((mimeType: mime, data: image.data, bytes: image.data.utf8.count))
+        }
+
+        if entriesByID.count + normalized.count > MCPReplLimits.maxRunImages {
+            return .failure(.countLimitExceeded(max: MCPReplLimits.maxRunImages))
+        }
+
+        var batchBytes = 0
+        for image in normalized {
+            if image.bytes > MCPReplLimits.maxRunImageBytes - totalBase64Bytes - batchBytes {
+                return .failure(.byteLimitExceeded(maxBytes: MCPReplLimits.maxRunImageBytes))
+            }
+            batchBytes += image.bytes
+        }
+
+        var created: [MCPReplImageEntry] = []
+        created.reserveCapacity(normalized.count)
+        for image in normalized {
+            let id = "img_\(runToken)_\(nextID)"
+            nextID += 1
+            let entry = MCPReplImageEntry(id: id, mimeType: image.mimeType, data: image.data)
+            entriesByID[id] = entry
+            totalBase64Bytes += entry.base64Bytes
+            created.append(entry)
+        }
+        return .success(created)
+    }
+
+    public func entry(for id: String) -> MCPReplImageEntry? {
+        entriesByID[id]
+    }
+
+    public mutating func clear() {
+        entriesByID.removeAll(keepingCapacity: false)
+        totalBase64Bytes = 0
+    }
+
+    /// Walks a script's return value in deterministic order (array index, sorted dictionary keys) to collect image handles.
+    public func extractReturnedHandles(from value: Any?) -> MCPReplReturnedImages {
+        guard let value else { return MCPReplReturnedImages() }
+        var validEntries: [MCPReplImageEntry] = []
+        var unknownHandleIDs: [String] = []
+        var seenValidIDs: Set<String> = []
+        var seenUnknownIDs: Set<String> = []
+
+        func visit(_ current: Any) {
+            if let array = current as? [Any] {
+                for item in array {
+                    visit(item)
+                }
+                return
+            }
+            if let dict = current as? [String: Any] {
+                if let id = dict["imageId"] as? String, !id.isEmpty {
+                    if let entry = entriesByID[id] {
+                        if seenValidIDs.insert(id).inserted {
+                            validEntries.append(entry)
+                        }
+                    } else if Self.looksLikeScreenshotHandle(dict, imageId: id) {
+                        if seenUnknownIDs.insert(id).inserted {
+                            unknownHandleIDs.append(id)
+                        }
+                    }
+                }
+                for key in dict.keys.sorted() {
+                    if key == "imageId", dict[key] is String { continue }
+                    if let child = dict[key] {
+                        visit(child)
+                    }
+                }
+            }
+        }
+
+        visit(value)
+        return MCPReplReturnedImages(validEntries: validEntries, unknownHandleIDs: unknownHandleIDs)
+    }
+
+    /// Converts an MCP subcall result into a lightweight REPL payload, storing inline images in `imageStore` and returning handles.
+    public static func subcallOutcome(
+        from mcpResult: [String: Any],
+        imageStore: inout MCPReplImageStore
+    ) -> MCPReplSubcallOutcome {
+        let content = mcpResult["content"] as? [[String: Any]] ?? []
+        let structured = mcpResult["structuredContent"] as? [String: Any]
+        let isError = mcpResult["isError"] as? Bool == true
+
+        var texts: [String] = []
+        var rawImages: [(mimeType: String, data: String)] = []
+        for item in content {
+            switch item["type"] as? String {
+            case "text":
+                if let text = item["text"] as? String { texts.append(text) }
+            case "image":
+                rawImages.append((
+                    mimeType: item["mimeType"] as? String ?? "",
+                    data: item["data"] as? String ?? ""
+                ))
+            default:
+                break
+            }
+        }
+
+        if isError {
+            let errObj = structured?["error"] as? [String: Any]
+            let code = errObj?["code"] as? String ?? "failed"
+            let setting = errObj?["setting"] as? String
+            let message = texts.first ?? "Tool call failed."
+            return .failure(code: code, message: message, setting: setting, result: structured)
+        }
+
+        if rawImages.isEmpty {
+            guard !texts.isEmpty else { return .success(result: NSNull()) }
+            if texts.count == 1 {
+                if let parsed = try? JSONSerialization.jsonObject(with: Data(texts[0].utf8), options: [.fragmentsAllowed]) {
+                    return .success(result: parsed)
+                }
+                return .success(result: texts[0])
+            }
+            if let parsed = try? JSONSerialization.jsonObject(with: Data(texts[0].utf8), options: []) as? [String: Any] {
+                var merged = parsed
+                merged["notices"] = Array(texts.dropFirst())
+                return .success(result: merged)
+            }
+            return .success(result: ["text": texts.joined(separator: "\n"), "parts": texts])
+        }
+
+        let entries: [MCPReplImageEntry]
+        switch imageStore.storeAll(rawImages) {
+        case .success(let stored):
+            entries = stored
+        case .failure(let error):
+            return .failure(code: error.code, message: error.message, setting: nil, result: nil)
+        }
+
+        var payload: [String: Any] = [:]
+        if let firstText = texts.first,
+           let parsed = try? JSONSerialization.jsonObject(with: Data(firstText.utf8), options: []) as? [String: Any] {
+            payload = parsed
+            if texts.count > 1 {
+                payload["notices"] = Array(texts.dropFirst())
+            }
+        } else if !texts.isEmpty {
+            payload["text"] = texts.joined(separator: "\n")
+        }
+
+        if entries.count == 1 {
+            for (key, value) in entries[0].handleDictionary() {
+                payload[key] = value
+            }
+        } else {
+            payload["images"] = entries.map { $0.handleDictionary() }
+        }
+        return .success(result: payload)
+    }
+
+    private static func isValidImage(mimeType: String, data: String) -> Bool {
+        guard mimeType.lowercased().hasPrefix("image/"),
+              mimeType.count > 6,
+              !mimeType.unicodeScalars.contains(where: \.properties.isWhitespace) else {
+            return false
+        }
+        return data.unicodeScalars.contains { !$0.properties.isWhitespace }
+    }
+
+    private static func looksLikeScreenshotHandle(_ dict: [String: Any], imageId: String) -> Bool {
+        if imageId.hasPrefix("img_") {
+            return true
+        }
+        if let mimeType = dict["mimeType"] as? String, mimeType.hasPrefix("image/") {
+            return true
+        }
+        if let number = dict["base64Bytes"] as? NSNumber,
+           CFGetTypeID(number) != CFBooleanGetTypeID() {
+            let value = number.doubleValue
+            if value.isFinite && value.rounded(.towardZero) == value {
+                return true
+            }
+        }
+        return dict.count == 1
     }
 }
 
@@ -837,51 +1148,131 @@ public struct MCPReplLedger: Sendable {
         return result
     }
 
-    /// Assembles a successful `browser_repl` MCP result, falling back to a bounded overflow result if envelope limits are exceeded.
+    /// Assembles a successful `browser_repl` MCP result, attaching returned image handles that fit within envelope limits.
     public static func buildSuccessResult(
         hasValue: Bool,
         value: Any?,
         logs: [[String: Any]],
         logsTruncated: Bool,
         summary: MCPReplSafetySummary,
-        ledgerNotices: [String]
+        ledgerNotices: [String],
+        imageStore: MCPReplImageStore = MCPReplImageStore()
     ) -> (result: [String: Any], overflowed: Bool) {
         let summaryPayload = summary.payload()
-        var body: [String: Any] = [
-            "ok": true,
-            "contentTrust": "untrusted",
-            "summary": summaryPayload,
-        ]
-        if hasValue {
-            body["value"] = value ?? NSNull()
+        let returned = hasValue ? imageStore.extractReturnedHandles(from: value) : MCPReplReturnedImages()
+        let candidates = Array(returned.validEntries.prefix(MCPReplLimits.maxDisplayedImages))
+        let overLimit = Array(returned.validEntries.dropFirst(MCPReplLimits.maxDisplayedImages))
+
+        var omitted: [MCPReplOmittedImage] = []
+        for id in returned.unknownHandleIDs {
+            omitted.append(MCPReplOmittedImage(
+                imageId: id,
+                reason: .unknownHandle,
+                message: "Omitted \(id): screenshot handle is not from this browser_repl run (handles expire when a run finishes and cannot be reused from state or fabricated)."
+            ))
         }
-        if !logs.isEmpty {
-            body["logs"] = logs
-        }
-        if logsTruncated {
-            body["logsTruncated"] = true
+        for entry in overLimit {
+            omitted.append(MCPReplOmittedImage(
+                imageId: entry.id,
+                reason: .limitExceeded,
+                message: "Omitted \(entry.id): at most \(MCPReplLimits.maxDisplayedImages) images can be returned per browser_repl run."
+            ))
         }
 
-        guard JSONSerialization.isValidJSONObject(body),
-              let data = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes]) else {
-            return (buildOverflowResult(summary: summary, notices: ledgerNotices), true)
-        }
-        let text = String(decoding: data, as: UTF8.self)
-        guard text.utf8.count <= MCPReplLimits.maxContentTextBytes else {
-            return (buildOverflowResult(summary: summary, notices: ledgerNotices), true)
+        func assemble(included: [MCPReplImageEntry], omitted: [MCPReplOmittedImage]) -> [String: Any]? {
+            var body: [String: Any] = [
+                "ok": true,
+                "contentTrust": "untrusted",
+                "summary": summaryPayload,
+            ]
+            if hasValue {
+                body["value"] = value ?? NSNull()
+            }
+            if !logs.isEmpty {
+                body["logs"] = logs
+            }
+            if logsTruncated {
+                body["logsTruncated"] = true
+            }
+            if !omitted.isEmpty {
+                let capped = Array(omitted.prefix(MCPReplLimits.maxOmittedImageEntries))
+                body["omittedImages"] = capped.map { $0.toDictionary() }
+                if omitted.count > capped.count {
+                    body["omittedImagesTotal"] = omitted.count
+                }
+            }
+
+            guard JSONSerialization.isValidJSONObject(body),
+                  let data = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes]) else {
+                return nil
+            }
+            let text = String(decoding: data, as: UTF8.self)
+            guard text.utf8.count <= MCPReplLimits.maxContentTextBytes else {
+                return nil
+            }
+
+            var content: [[String: Any]] = [["type": "text", "text": text]]
+            for entry in included {
+                content.append(entry.contentBlock())
+            }
+            var result: [String: Any] = [
+                "content": content,
+                "isError": false,
+                "structuredContent": [
+                    "contentTrust": "untrusted",
+                    "repl": summaryPayload,
+                ],
+            ]
+            // Attach notices after image blocks so trailing text notices stay at the tail for `cra --json`.
+            result = attachReplNotices(summary: summary, ledgerNotices: ledgerNotices, to: result)
+            guard MCPReplJSON.fitsEnvelopeLimits(result: result) else {
+                return nil
+            }
+            return result
         }
 
-        var result = MCPProtocol.content(text, failed: false)
-        var structured = (result["structuredContent"] as? [String: Any]) ?? [:]
-        structured["contentTrust"] = "untrusted"
-        structured["repl"] = summaryPayload
-        result["structuredContent"] = structured
-
-        result = attachReplNotices(summary: summary, ledgerNotices: ledgerNotices, to: result)
-        guard MCPReplJSON.fitsEnvelopeLimits(result: result) else {
+        guard let baseResult = assemble(included: [], omitted: []) else {
             return (buildOverflowResult(summary: summary, notices: ledgerNotices), true)
         }
-        return (result, false)
+        if candidates.isEmpty && omitted.isEmpty {
+            return (baseResult, false)
+        }
+
+        var included: [MCPReplImageEntry] = []
+        var lastGoodResult: [String: Any]?
+        var omittedCountAtLastGood = -1
+        for candidate in candidates {
+            if let assembled = assemble(included: included + [candidate], omitted: omitted) {
+                included.append(candidate)
+                lastGoodResult = assembled
+                omittedCountAtLastGood = omitted.count
+            } else {
+                omitted.append(MCPReplOmittedImage(
+                    imageId: candidate.id,
+                    reason: .envelopeLimit,
+                    message: "Omitted \(candidate.id): adding this image would exceed the 1 MiB MCP response limit. Use saveToFile: true or return fewer images."
+                ))
+            }
+        }
+
+        // Re-verify after all omission entries are added; dropping the last image restores envelope headroom if needed.
+        var finalResult: [String: Any]? = (omitted.count == omittedCountAtLastGood)
+            ? lastGoodResult
+            : assemble(included: included, omitted: omitted)
+        while finalResult == nil && !included.isEmpty {
+            let dropped = included.removeLast()
+            omitted.append(MCPReplOmittedImage(
+                imageId: dropped.id,
+                reason: .envelopeLimit,
+                message: "Omitted \(dropped.id): adding this image would exceed the 1 MiB MCP response limit. Use saveToFile: true or return fewer images."
+            ))
+            finalResult = assemble(included: included, omitted: omitted)
+        }
+
+        if let finalResult {
+            return (finalResult, false)
+        }
+        return (buildOverflowResult(summary: summary, notices: ledgerNotices), true)
     }
 
     /// Assembles a failed `browser_repl` MCP result with `structuredContent.repl`, falling back to a bounded overflow result if oversized.

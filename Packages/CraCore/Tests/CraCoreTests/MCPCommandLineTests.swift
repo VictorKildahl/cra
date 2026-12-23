@@ -195,6 +195,7 @@ struct MCPCommandLineTests {
         #expect(skill.contains("`cra-dev doctor --mcp`") == false && MCPCommandLine.skill(command: "cra-dev").contains("`cra-dev doctor --mcp`"))
         #expect(skill.contains("`page_mock`") && skill.contains("Let agents run JavaScript in pages"))
         #expect(skill.contains("viewport=true") && skill.contains("compact=true") && skill.contains("maxElements") && skill.contains("rootRef"))
+        #expect(skill.contains("`browser_repl`") && skill.contains("cra.page_screenshot") && !skill.contains("cra.display"))
         // Help stays in sync with supported argument types, -h/--help and full setting names.
         #expect(MCPCommandLine.help.contains("comma-separated lists") && MCPCommandLine.help.contains("JSON objects"))
         #expect(MCPCommandLine.help.contains("-h, --help"))

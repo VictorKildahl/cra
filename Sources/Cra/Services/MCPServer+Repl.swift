@@ -18,6 +18,7 @@ final class ActiveReplRun {
 
     var process: MCPReplProcess?
     var ledger = MCPReplLedger()
+    var imageStore = MCPReplImageStore()
     var headerOverridesAborted = false
     var seenHeaderWarnings: Set<String> = []
     var finalized = false
@@ -47,6 +48,10 @@ final class ActiveReplRun {
         self.completion = completion
         self.startPermissionEpoch = startPermissionEpoch
         self.startOwnerEpoch = startOwnerEpoch
+    }
+
+    deinit {
+        imageStore.clear()
     }
 }
 
@@ -246,6 +251,7 @@ extension MCPServer {
             reply?.setOnCancel(nil)
             run.finalized = true
             run.isCancelledOrTerminated = true
+            run.imageStore.clear()
             replStateStore.releaseReservation(for: owner)
             replAdmission.markHelperReaped(invocationID: invocationID)
             replAdmission.releaseOwnerLock(invocationID: invocationID, owner: owner)
@@ -351,7 +357,18 @@ extension MCPServer {
                                             result: mcpResult, runIsAlive: self.isReplRunAlive(run))
             }
 
-            respond(Self.subcallResponse(from: mcpResult))
+            // Reject late subcalls after cancel/finalization so they cannot re-populate a cleared image store.
+            guard !run.finalized, !run.isCancelledOrTerminated else {
+                respond(.failure(code: "failed", message: "browser_repl run is no longer active."))
+                return
+            }
+
+            switch MCPReplImageStore.subcallOutcome(from: mcpResult, imageStore: &run.imageStore) {
+            case .success(let result):
+                respond(.success(result))
+            case .failure(let code, let message, let setting, let result):
+                respond(.failure(code: code, message: message, setting: setting, result: result))
+            }
         }
     }
 
@@ -360,6 +377,7 @@ extension MCPServer {
     private func cancelReplRun(_ run: ActiveReplRun, reason: MCPReplTerminationReason) {
         guard !run.finalized else { return }
         run.isCancelledOrTerminated = true
+        run.imageStore.clear()
         run.process?.cancel(reason: reason)
     }
 
@@ -372,6 +390,7 @@ extension MCPServer {
         guard !run.finalized else { return }
         run.finalized = true
         run.isCancelledOrTerminated = true
+        run.imageStore.clear()
         run.reply?.setOnCancel(nil)
         replStateStore.releaseReservation(for: run.owner)
 
@@ -409,7 +428,7 @@ extension MCPServer {
     }
 
     private func finalizeCompletedReplRun(_ run: ActiveReplRun, outcome: MCPReplRunOutcome) {
-        guard !run.finalized else { return }
+        guard !run.finalized, !run.isCancelledOrTerminated else { return }
 
         // Verify epochs and session/reply liveness BEFORE trying to commit.
         let currentEpochs = replStateStore.epoch(for: run.owner)
@@ -436,10 +455,12 @@ extension MCPServer {
 
         guard let process = run.process, process.tryBeginCommit() else {
             // A concurrent watchdog timeout or cancel won on `stateLock`; its `onTerminal` handles delivery.
+            run.imageStore.clear()
             return
         }
 
         run.finalized = true
+        run.imageStore.clear()
         run.reply?.setOnCancel(nil)
 
         var replyResult = validatedResult
@@ -505,7 +526,8 @@ extension MCPServer {
             logs: outcome.logs.map { $0.toDictionary() },
             logsTruncated: outcome.logsTruncated,
             summary: summary,
-            ledgerNotices: run.ledger.notices
+            ledgerNotices: run.ledger.notices,
+            imageStore: run.imageStore
         )
     }
 
@@ -574,61 +596,6 @@ extension MCPServer {
         case .protocolError: return "protocol_error"
         case .helperExited: return "helper_exited"
         }
-    }
-
-    private static func subcallResponse(from mcpResult: [String: Any]) -> MCPReplSubcallResponse {
-        let content = mcpResult["content"] as? [[String: Any]] ?? []
-        let structured = mcpResult["structuredContent"] as? [String: Any]
-        let isError = mcpResult["isError"] as? Bool == true
-
-        var texts: [String] = []
-        var images: [[String: Any]] = []
-        for item in content {
-            switch item["type"] as? String {
-            case "text":
-                if let text = item["text"] as? String { texts.append(text) }
-            case "image":
-                if let data = item["data"] as? String, let mime = item["mimeType"] as? String {
-                    images.append(["mimeType": mime, "data": data])
-                }
-            default:
-                break
-            }
-        }
-
-        if isError {
-            let errObj = structured?["error"] as? [String: Any]
-            let code = errObj?["code"] as? String ?? "failed"
-            let setting = errObj?["setting"] as? String
-            let message = texts.first ?? "Tool call failed."
-            return .failure(code: code, message: message, setting: setting, result: structured)
-        }
-
-        if images.isEmpty {
-            guard !texts.isEmpty else { return .success(NSNull()) }
-            if texts.count == 1 {
-                if let parsed = try? JSONSerialization.jsonObject(with: Data(texts[0].utf8), options: [.fragmentsAllowed]) {
-                    return .success(parsed)
-                }
-                return .success(texts[0])
-            }
-            if let parsed = try? JSONSerialization.jsonObject(with: Data(texts[0].utf8), options: []) as? [String: Any] {
-                var merged = parsed
-                merged["notices"] = Array(texts.dropFirst())
-                return .success(merged)
-            }
-            return .success(["text": texts.joined(separator: "\n"), "parts": texts])
-        }
-
-        var payload: [String: Any] = ["images": images]
-        if let firstText = texts.first,
-           let parsed = try? JSONSerialization.jsonObject(with: Data(firstText.utf8), options: []) as? [String: Any] {
-            for (k, v) in parsed { payload[k] = v }
-            if texts.count > 1 { payload["notices"] = Array(texts.dropFirst()) }
-        } else if !texts.isEmpty {
-            payload["text"] = texts.joined(separator: "\n")
-        }
-        return .success(payload)
     }
 
     private static func replHelperExecutableURL() -> URL? {
