@@ -87,6 +87,7 @@ extension MainWindowController {
         commandBar.theme = focusedSpace.theme.shown
         commandBar.focusedSpaceID = focusedSpaceID
         commandBar.quietUntilTyped = commandBarOnHome
+        shownUnderCommandBar = shownNow
         commandBar.open(mode: effectiveMode, prefill: prefill, group: group)
         // Arc draws the New Tab row as the active one while the bar makes a new tab; the
         // sidebar scrolls to it (SpaceListView.revealActiveRow). A group's new tab goes elsewhere.
@@ -273,6 +274,31 @@ extension MainWindowController {
         if !panel.isKeyWindow { panel.makeKeyAndOrderFront(nil) }
     }
 
+    /// The window's space and the tab open in it. Not `selectedTabID`, which is nil while Create a Space is up: the page
+    /// leaving for another space would look like that space changing tabs.
+    private var shownNow: CommandBarClosing.Shown {
+        .init(space: focusedSpaceID, tab: store.selectedTabID(in: focusedSpaceID, window: windowID))
+    }
+
+    /// The window shows another tab of the same space under the open bar: the bar closes (CommandBarClosing). Asked once
+    /// the change is done, not in refresh(), which a command also calls halfway: Add Split View shows its new pane, then
+    /// opens the bar for it.
+    func closeCommandBarOverAnotherTab() {
+        guard commandBar.isOpen, let before = shownUnderCommandBar else { return }
+        let now = shownNow
+        shownUnderCommandBar = now
+        guard CommandBarClosing.closesBar(shownBefore: before, now: now) else { return }
+        CraLog.note("command bar: the window shows another tab, the bar closes")
+        let keyWindow = NSApp.keyWindow
+        // This window, or one on it: the bar's panel, the floating sidebar's.
+        let hasKeys = keyWindow.map { sequence(first: $0, next: \.parent).contains { $0 === window } } ?? false
+        // The tab changed while the user is in another window or app (an agent, a script): this one doesn't come forward.
+        if !hasKeys { commandBarLostKeysTo = .otherWindow }
+        commandBar.close()
+        // For when Cra comes back: refresh() left the page without the keys, as the bar was open.
+        if keyWindow == nil { currentBrowser?.setFocused(true) }
+    }
+
     /// The bar's panel lost the keys, or a click went past it: a click in Cra closes the bar, another
     /// app coming to the front doesn't (CommandBarClosing).
     func commandBarLostTheKeys() {
@@ -453,6 +479,8 @@ extension MainWindowController {
         store.recordQuerySelection(query: commandBar.query, url: url)
         if let existing = store.reusableTab(for: url, in: focusedSpaceID, fresh: true, window: windowID) {
             store.selectTab(existing, in: focusedSpaceID, window: windowID)
+            // The bar's own pick: ⌘Return keeps it open.
+            shownUnderCommandBar = shownNow
             return true
         }
         let tab = store.createTab(url: url, select: false, window: windowID, fresh: true)

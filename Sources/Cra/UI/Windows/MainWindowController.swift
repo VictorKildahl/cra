@@ -119,6 +119,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var shownFloatingSidebarOutline: Bool?
     var lastSidebarWidth: CGFloat = 0
     var commandBarOpenedAt = Date.distantPast
+    /// What the window shows under the open command bar, as last looked at (closeCommandBarOverAnotherTab).
+    var shownUnderCommandBar: CommandBarClosing.Shown?
     /// The extension whose popup was open as the command bar came up over it, taking its focus (#1654).
     var popupUnderCommandBar: String?
     /// The sidebar address the open bar hangs from (#663), nil while it is the centred bar.

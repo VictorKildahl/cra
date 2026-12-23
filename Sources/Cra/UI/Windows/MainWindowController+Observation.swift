@@ -32,6 +32,7 @@ extension MainWindowController {
             Task { @MainActor in
                 self?.refresh()
                 self?.observeStore()
+                self?.closeCommandBarOverAnotherTab()
             }
         }
     }
