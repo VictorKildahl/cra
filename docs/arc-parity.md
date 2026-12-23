@@ -78,7 +78,7 @@ Arc's actions (Settings ▸ Shortcuts, 106 rows) that Cra has no action for:
 | Collapse Pinned Tabs (View) | — | done |
 | Reveal Tab in Sidebar (Tabs) / Reveal Current Tab: with the address in the sidebar, a ring ↑/↓ walk, Return opens (#1387) | ⌃Space | done |
 | Reset all tabs in this Space (Tabs) | — | done |
-| View Archive… / Clear Archive (Archive menu) | — | done |
+| View Archive… / Clear Archive (Archive menu) | — | done | Clear Archive asks first in Arc's words, from the menu, the command bar and the Library's Archived Tabs button; Cancel keeps the archive and its Filter (GitHub #2320, item 01, scenario `clear-archive-asks`). Arc's sheet has an archive icon, Cra's has Cra's mark as its other sheets do. |
 | View History (Archive menu) | ⌘Y | done | Chromium's History page in a new tab of the space in use, so its profile's history (GitHub #590, `HistoryPage`). Arc 1.172's MainMenu.nib: action `viewHistory`, selector `showAllHistory:`. Until #590 Cra's ⌘Y opened the archive, which is View Archive…. In an empty Little Window it opens there, the card growing with its top-right corner in place (#2320, giladgd's recording; scenario little-window-history) |
 | Collapse All Folders / Expand All Folders | — | done |
 | Next Tab / Previous Tab, second binding | ⌘} / ⌘{ | done |
