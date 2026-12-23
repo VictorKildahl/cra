@@ -1383,6 +1383,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Little Windows are not in the sidebar; keep their pages in the Library.
         for w in littleWindows { w.archivePage() }
         for w in mainWindows { w.saveFrameNow() }
+        // A quit doesn't close Settings' sheets, so an open route would be lost.
+        AirTrafficControlModel.onScreen?.commit()
         store.saveAll()
         PageWatchService.shared.flush()
         // Each page's back and forward list, scroll positions included, as it is now (PageHistory,

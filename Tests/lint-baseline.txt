@@ -129,7 +129,7 @@ design-raw-font-size	UI/PortraitCapturePopover.swift	1
 design-raw-font-size	UI/Reader/ReaderOverlayView.swift	2
 design-raw-font-size	UI/Settings/AgentProfilesLine.swift	3
 design-raw-font-size	UI/Settings/AgentsPane.swift	5
-design-raw-font-size	UI/Settings/AirTrafficControlView.swift	7
+design-raw-font-size	UI/Settings/AirTrafficControlView.swift	1
 design-raw-font-size	UI/Settings/AnsweredAgentRow.swift	2
 design-raw-font-size	UI/Settings/AppIconPicker.swift	6
 design-raw-font-size	UI/Settings/BlockListsSheet.swift	1

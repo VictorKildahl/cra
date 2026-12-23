@@ -174,21 +174,90 @@ extension AppDelegate {
         }
         // airTrafficControl=<png path>: the Air Traffic Control sheet with the current routes,
         // drawn off screen (#258), so its popups can be checked without taking the screen.
-        if let out = dict["airTrafficControl"] {
-            let host = NSHostingView(rootView: AirTrafficControlView().environment(store))
-            host.frame = NSRect(x: 0, y: 0, width: 508, height: 440)
-            let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 508, height: 440),
+        // airTrafficControlSheet=<steps>: the real sheet over Settings ▸ Tabs & Links ▸ Behavior, worked with mouse and key
+        // events, then what it shows. Steps apart by ",": click:<x>:<y> from its top left, type:<letter>, escape, return.
+        if let steps = dict["airTrafficControlSheet"] {
+            let settings = settingsWindow
+            NotificationCenter.default.post(name: AirTrafficControlView.show, object: nil)
+            func press(_ step: String) {
+                guard let sheet = settings?.attachedSheet else { return }
+                let parts = step.split(separator: ":").map(String.init)
+                let time = ProcessInfo.processInfo.systemUptime
+                if parts[0] == "click", parts.count == 3, let x = Double(parts[1]), let y = Double(parts[2]) {
+                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: sheet.frame.height - y), modifierFlags: [], timestamp: time,
+                                           windowNumber: sheet.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                                           pressure: type == .leftMouseDown ? 1 : 0).map(NSApp.sendEvent)
+                    }
+                    return
+                }
+                let (text, code): (String, Int) = switch parts[0] {
+                case "escape": ("\u{1b}", kVK_Escape)
+                case "return": ("\r", kVK_Return)
+                default: (parts.last ?? "", kVK_ANSI_A)
+                }
+                NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: time, windowNumber: sheet.windowNumber,
+                                 context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false,
+                                 keyCode: UInt16(code)).map(NSApp.sendEvent)
+            }
+            let list = steps.split(separator: ",").map(String.init)
+            for (i, step) in list.enumerated() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 + 0.5 * Double(i)) { press(step) }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 + 0.5 * Double(list.count)) {
+                let up = settings?.attachedSheet != nil
+                let model = up ? AirTrafficControlModel.onScreen : nil
+                CraLog.note("air traffic control sheet: up=\(up ? 1 : 0) open=\(model?.editor.draft?.text ?? "none") \(model?.debugLine ?? "")")
+            }
+            return true
+        }
+        // airTrafficControlDo=<steps>, alone or with it: works the sheet first (AirTrafficControlModel.debugRun) and logs
+        // what it shows. Drawn, the window closing saves an open route, as closing the sheet does.
+        if dict["airTrafficControl"] != nil || dict["airTrafficControlDo"] != nil {
+            let model = AirTrafficControlModel(store: store)
+            model.debugRun(dict["airTrafficControlDo"] ?? "")
+            CraLog.note("air traffic control: \(model.debugLine)")
+            guard let out = dict["airTrafficControl"] else { return true }
+            let host = NSHostingView(rootView: AirTrafficControlView(model: model).environment(store)
+                .background(Color.settingsWindow))
+            host.frame = NSRect(origin: .zero, size: AirTrafficControlView.size)
+            let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -10_000, y: -10_000), size: AirTrafficControlView.size),
                                   styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = host
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            // &airTrafficControlDrag=<y>:<to y>: a row's handle dragged from one height to another, in points from the top.
+            let drag = (dict["airTrafficControlDrag"] ?? "").split(separator: ":").compactMap { Double($0) }
+            let held = drag.count == 2
+            func mouse(_ type: NSEvent.EventType, _ y: Double) {
+                guard let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: 30, y: host.bounds.height - y), modifierFlags: [],
+                                                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                 context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) else { return }
+                window.sendEvent(e)
+            }
+            if held {
+                window.orderBack(nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { mouse(.leftMouseDown, drag[0]) }
+                for i in 1...10 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + 0.03 * Double(i)) {
+                        mouse(.leftMouseDragged, drag[0] + (drag[1] - drag[0]) * Double(i) / 10)
+                    }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                    mouse(.leftMouseUp, drag[1])
+                    DispatchQueue.main.async {
+                        CraLog.note("air traffic control dragged: \(model.debugLine)")
+                        window.close()
+                    }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (held ? 1.5 : 0.5)) {
                 host.layoutSubtreeIfNeeded()
                 if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
                     host.cacheDisplay(in: host.bounds, to: rep)
                     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
                 }
                 CraLog.note("air traffic control drawn to \(out)")
-                window.close()
+                if !held { window.close() }
             }
             return true
         }

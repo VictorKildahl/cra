@@ -2595,8 +2595,8 @@ the arm64 slice. [O] = observed, [I] = inferred.
 - Cra: `Packages/CraCore/Sources/CraCore/LinkRouting.swift` (Arc's matching above, checked against every observed case; first match wins; the
   Google Meet route is seeded once), `AppSettings.linkRoutes` / `defaultLinkDestination` (the Little Window checkbox is a view of the
   default; old `openExternalLinksInLittleWindow` values migrate), `AppDelegate.openExternalURL`, Settings ▸ Tabs ▸
-  Links ▸ "Air Traffic Control…" (`UI/Settings/AirTrafficControlView.swift`, Arc's geometry within 1 pt, 440 tall to
-  fit Cra's Settings window, the window's own background instead of Arc's navy). The Arc import brings the routes
+  Links ▸ "Air Traffic Control…" (`UI/Settings/AirTrafficControlView.swift`, the window's own background instead of
+  Arc's navy). The Arc import brings the routes
   and default along, matching spaces by title. Compare: docs/screenshots/compare-air-traffic-control.png.
   Past Arc (#258): a Little Window destination can name a space, `littleWindow(space:)`, picked in a second popup
   under "Little Window"; the page loads in that space's profile and "Open in" / ⌘O names it. Saved as
@@ -2606,6 +2606,12 @@ the arm64 slice. [O] = observed, [I] = inferred.
   "Contains" x.com also takes 500px.com, and "Is equal to" only the front page. It compares the hosts alone (no case,
   port or leading `www.`; a subdomain is another host). Saved as `"match": "contains", "host": true`, which older Cra
   reads as "Contains" instead of failing and losing every route. Scenario external-route-host-equals.
+  Past Arc: a route is one 36 pt line instead of 76 pt, so eight fit in Arc's 508 x 500 sheet instead of three. A click
+  opens it as Arc's two lines with Cancel and Done. What is typed is saved when the row is left (Done, another row,
+  closing the sheet, quitting), since saved routes work at once and sync. Rows are dragged into order, or moved with
+  Move Up, Move Down, Move to Top and Move to Bottom. The search finds routes by address or destination, and says where
+  a pasted link opens. A route that can never match, has no address or names a deleted space shows a warning. The logic
+  is in CraCore's `LinkRouteList.swift`; scenario air-traffic-control-sheet.
 - [O, Arc 1.173.1, reporter of #421 via AppleScript] A URL typed in ⌘T goes through the routes too: a `meet.google.com`
   or `youtube.com` route to Personal, typed from Homelab, switched the window to Personal with the tab there. A typed
   URL that matches nothing stays in the space in use (the Little Arc default does not apply). Not checked: ⌘L on an

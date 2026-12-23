@@ -105,7 +105,7 @@ public struct LinkRoute: Codable, Identifiable, Equatable {
         }
     }
 
-    private static func normalized(_ url: String) -> String {
+    static func normalized(_ url: String) -> String {
         var s = Substring(url.lowercased())
         if let r = s.range(of: "://") { s = s[r.upperBound...] }
         if s.hasPrefix("www.") { s = s.dropFirst(4) }
@@ -113,7 +113,7 @@ public struct LinkRoute: Codable, Identifiable, Equatable {
     }
 
     /// Host and path only.
-    private static func page(_ s: String) -> Substring {
+    static func page(_ s: String) -> Substring {
         var p = s[..<(s.firstIndex { $0 == "?" || $0 == "#" } ?? s.endIndex)]
         while p.hasSuffix("/") { p = p.dropLast() }
         return p

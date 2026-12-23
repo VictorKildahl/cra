@@ -1,0 +1,50 @@
+# The Air Traffic Control sheet with a rule that can never match, one to a deleted space, and one kept by the search.
+# What is typed counts only once it's done: a "Contains" of "x" is live the moment it is saved and takes example.com.
+# (The decisions are CraCore's, LinkRouteListTests; this is the sheet working on the store.)
+budget rss=900 stalls50=30
+pace 0.5
+profile ${FIXTURES}/TwoProfiles
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"defaultLinkDestination":{"littleWindow":{}},"linkRoutes":[{"id":"E0000000-0000-0000-0000-000000000001","match":"contains","text":"github.com","destination":{"space":{"_0":"A0000000-0000-0000-0000-000000000002"}}},{"id":"E0000000-0000-0000-0000-000000000002","match":"contains","text":"github.com/blog","destination":{"space":{"_0":"A0000000-0000-0000-0000-000000000001"}}},{"id":"E0000000-0000-0000-0000-000000000003","match":"contains","text":"gone.test","destination":{"space":{"_0":"A0000000-0000-0000-0000-0000000000FF"}}}]}
+
+cra://open?space=A0000000-0000-0000-0000-000000000001&url=about:blank
+wait 1
+
+until-log cra://debug?airTrafficControlDo= air traffic control: shown=github.com>Work; github.com/blog>Home \[Never used: “github.com” above catches it first\]; gone.test>Most Recent Space \[Its space was deleted.*verdict=none
+
+# A pasted link: the routes that match it, and where the first sends it.
+until-log cra://debug?airTrafficControlDo=search:https://github.com/blog/1 air traffic control: shown=github.com>Work; github.com/blog>Home \[.*\] saved=.* verdict=This link opens in Work
+
+# Typed: the open row says it, the saved list doesn't, and Cancel leaves the list as it was.
+until-log cra://debug?airTrafficControlDo=edit:1,text:x.test air traffic control: shown=x.test>Work; .* saved=github.com,github.com/blog,gone.test verdict=none
+until-log cra://debug?airTrafficControlDo=edit:1,text:y.test,cancel,search:gone air traffic control: shown=gone.test>[^;]* saved=github.com,github.com/blog,gone.test verdict=none
+
+# Moved above the broad one, the narrow route is used, and a link to it goes there.
+cra://debug?airTrafficControlDo=move:2:1
+until-log cra://debug?airTrafficControlDo=search:github.com/blog air traffic control: shown=github.com/blog>Home; github.com>Work saved=github.com/blog,github.com,gone.test verdict=This link opens in Home
+
+# A new route nobody typed an address into isn't kept; one that has one is, at the end.
+cra://debug?airTrafficControlDo=add,done,add,text:new.test,done,remove:3
+until-log cra://debug?airTrafficControlDo=search:new air traffic control: shown=new.test>Most Recent Space saved=github.com/blog,github.com,new.test verdict=none
+
+# The third row's handle dragged above the first, with the mouse events a hand sends.
+cra://debug?airTrafficControl=/dev/null&airTrafficControlDrag=203:122
+until-log cra://debug?airTrafficControlDo=search:test air traffic control: shown=new.test>Most Recent Space saved=new.test,github.com/blog,github.com verdict=none
+
+# The real sheet, with real clicks and keys. Escape in an open row used to close the sheet and save what was typed, and
+# Return did nothing. The rows are new.test, github.com/blog and github.com.
+cra://debug?settingsPane=tabs/behavior
+wait 1  # the pane has to be there to put the sheet up
+cra://debug?airTrafficControlSheet=click:100:131,type:q,escape
+wait 5  # the steps are clicks and keys, so they can't be sent again
+expect-log air traffic control sheet: up=1 open=none .* saved=new.test,github.com/blog,github.com verdict
+# From an open row straight to another: the first is saved, and typing goes to the second.
+cra://debug?airTrafficControlSheet=click:100:167,type:q,click:100:131,type:w,return
+wait 6  # as above
+expect-log air traffic control sheet: up=1 open=none .* saved=w,q,github.com verdict
+# Escape clears the search, then closes the sheet.
+cra://debug?airTrafficControlSheet=click:200:86,type:z,escape
+wait 5  # as above
+expect-log air traffic control sheet: up=1 open=none shown=w>.* saved=w,q,github.com verdict=none
+cra://debug?airTrafficControlSheet=escape
+wait 4  # as above
+expect-log air traffic control sheet: up=0

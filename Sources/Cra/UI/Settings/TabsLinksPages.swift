@@ -190,7 +190,7 @@ struct BehaviorPage: View {
             .padding(.top, 9)
         }
         .sheet(isPresented: $showsAirTrafficControl) {
-            AirTrafficControlView().environment(store)
+            AirTrafficControlView(model: AirTrafficControlModel(store: store)).environment(store)
         }
         .sheet(isPresented: $showsLinkHandlers) {
             LinkHandlersView().environment(store)
@@ -199,6 +199,7 @@ struct BehaviorPage: View {
             InstalledAppsView().environment(store)
         }
         .onReceive(NotificationCenter.default.publisher(for: LinkHandlersView.show)) { _ in showsLinkHandlers = true }
+        .onReceive(NotificationCenter.default.publisher(for: AirTrafficControlView.show)) { _ in showsAirTrafficControl = true }
     }
 
     private var routesDetail: String {
