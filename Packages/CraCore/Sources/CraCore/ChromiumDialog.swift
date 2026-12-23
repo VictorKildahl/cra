@@ -24,6 +24,14 @@ public enum ChromiumDialog {
         className == windowClass && styleMask == windowModalStyle && !isSheet && !hasParent
     }
 
+    /// Whether Close Tab and Close Window close this key window itself, as its red button does, not the tab in the browser
+    /// window behind it: a window of Chromium's own with a close button that hangs from no other, the Task Manager.
+    /// Its dialogs have no close button, its bubbles and popups no title bar.
+    public static func takesCloseCommand(className: String, styleMask: UInt, hasParent: Bool) -> Bool {
+        let titledClosable: UInt = 1 << 0 | 1 << 1
+        return className == windowClass && styleMask & titledClosable == titledClosable && !hasParent
+    }
+
     /// Where it goes, in screen coordinates (AppKit's, origin bottom left): where AppKit hangs a
     /// sheet on `window`, centred on it with its top at the bottom of the window's title bar,
     /// then moved onto `screen` (the visible frame of the window's screen). Taller than the

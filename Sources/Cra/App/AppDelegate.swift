@@ -3381,6 +3381,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             devTools.performClose(nil)
             return
         }
+        // Chrome's Task Manager in front closes on ⌘W, not the tab in the browser window behind it (#2571).
+        if ["closeTab", "closeWindow"].contains(id), let key = NSApp.keyWindow,
+           ChromiumDialog.takesCloseCommand(className: NSStringFromClass(type(of: key)), styleMask: key.styleMask.rawValue,
+                                            hasParent: key.parent != nil) {
+            CraLog.note("close tab: chrome window")
+            key.performClose(nil)
+            return
+        }
         // An extension's popup in front, its menu item picked (#727).
         if ["closeTab", "closeWindow"].contains(id), ExtensionPopupWindow.closes(forCloseCommandIn: NSApp.keyWindow) { return }
         // Settings in front closes on ⌘W, not the tab in the browser window behind it. With a

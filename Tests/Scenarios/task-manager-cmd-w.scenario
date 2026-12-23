@@ -1,0 +1,55 @@
+# promise: #2571
+# ⌘W in Chrome's Task Manager closes the Task Manager, not the tab in the browser window behind it. Cra's File ▸ Close
+# Tab takes the key before the window does, so each ⌘W closed another tab and the Task Manager stayed.
+# The menu bar's own row is pressed, which is where a typed ⌘W ends up: cra://action would bring the browser window
+# forward first, and a key a scenario posts doesn't reach the menu bar from a window of Chromium's own.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=first
+expect-log "GET /page\.html\?n=first HTTP
+wait 1
+cra://open?url=${PAGE}?n=kept
+expect-log "GET /page\.html\?n=kept HTTP
+wait 1
+cra://debug?activate=1
+wait 1
+cra://action/taskManager
+expect-log task manager: opened from the page in front
+wait 2
+cra://debug?chromeWindows=open
+expect-log chrome window open: .*'Task [Mm]anager'
+cra://debug?keyWindow=open
+expect-log key window open: NativeWidgetMacNSWindow active=1
+
+# Close Tab (⌘W): the Task Manager closes, both tabs stay.
+cra://debug?menuPress=File/Close%20Tab
+expect-log close tab: chrome window
+wait 1
+cra://debug?chromeWindows=closed
+expect-log chrome windows closed:
+reject-log chrome window closed: .*'Task [Mm]anager'
+reject-log close tab: tab
+cra://debug?browserWindows=after
+expect-log browser windows after: kind=normal .*tabs=2 open=1
+
+# Close Window (⇧⌘W) closes it too, and the browser window stays.
+cra://action/taskManager
+wait 2
+cra://debug?keyWindow=again
+expect-log key window again: NativeWidgetMacNSWindow active=1
+cra://debug?menuPress=File/Close%20Window
+wait 1
+cra://debug?chromeWindows=shift
+expect-log chrome windows shift:
+reject-log chrome window shift: .*'Task [Mm]anager'
+cra://debug?browserWindows=shift
+expect-log browser windows shift: kind=normal .*tabs=2 open=1
+
+# With it gone, Close Tab is the browser window's again.
+cra://debug?activate=1
+wait 1
+cra://debug?menuPress=File/Close%20Tab
+expect-log close tab: tab
