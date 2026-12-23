@@ -378,6 +378,13 @@ extension MainWindowController {
     /// still just activates it, like Chrome.
     func installChildClickMonitor() {
         childClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            // A swipe can lose its last event. Give the strip its clicks back before AppKit finds the pressed tile or row.
+            if let self, event.type == .leftMouseDown, self.sidebarUI.spaceSwipe != 0,
+               let sidebar = self.shell.sidebarHost as? SidebarView, let pressed = sidebar.spaceViewAtPress(event) {
+                self.endSpaceSwipe(interrupted: true)
+                // A long pull can put a different tab under the pointer when the strip goes home.
+                if sidebar.spaceViewAtPress(event) !== pressed { return nil }
+            }
             self?.sidebarAddressOutsideClick(event)
             // A press on a Peek's card drawn in this window gives its page the keys, as making its own window key did.
             if let self, event.window === self.window, let peek = self.peeks.first(where: { $0.inWindowTakes(event) }), !peek.hasKeysInWindow { peek.focusPage() }
@@ -1473,13 +1480,21 @@ extension MainWindowController {
         }
     }
 
-    private func endSpaceSwipe() {
+    private func endSpaceSwipe(interrupted: Bool = false) {
         // The feedback follows the pager's visible offset once its settle starts.
         defer { liftNewSpacePull() }
         HitchMonitor.mark("swipe-lift")
         swipeTracking = false
         // The legacy knob the swipe hid comes back once the pages settle, whoever ended the swipe (#1319).
         showListKnobs(after: ListKnobGate.shownAfterScroll)
+        if interrupted {
+            // A press cancels the pull. Neither a stale flick nor a full ring should open another space.
+            swipeAxis = .vertical
+            librarySwipeFrom = nil
+            newSpaceFullSince = nil
+            sidebarUI.spaceSwipe = 0
+            return
+        }
         if let r = liveLibraryReveal, librarySwipeFrom != nil { return endLibrarySwipe(r) }
         if swipeSpent {
             swipeSpent = false

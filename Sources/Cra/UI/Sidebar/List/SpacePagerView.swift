@@ -73,6 +73,13 @@ final class SpacePagerView: NSView {
         ui.spaceSwipe != 0 || ui.libraryPage != nil ? nil : super.hitTest(point)
     }
 
+    /// The view under a press, even while the strip is ignoring clicks during a swipe.
+    func viewAtPress(_ event: NSEvent) -> NSView? {
+        guard let window, event.window === window, let superview, ui.libraryPage == nil,
+              visibleRect.contains(convert(event.locationInWindow, from: nil)) else { return nil }
+        return super.hitTest(superview.convert(event.locationInWindow, from: nil))
+    }
+
     private func observeSpaces() {
         withObservationTracking {
             _ = store.pagedSpaces(window: ui.windowID).map(\.id)

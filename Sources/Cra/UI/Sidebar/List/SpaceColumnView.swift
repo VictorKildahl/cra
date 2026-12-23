@@ -3161,7 +3161,10 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
 
     /// A click while a Peek or another of Cra's windows has the keys opens the favorite, as a row's does (#1124); the one
     /// that brings Cra forward from behind another app only does that.
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { !PageFirstClickPatch.bringsCraForward(event) }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        // As on a tab row, a scenario's click in a background test copy brings nothing forward.
+        !PageFirstClickPatch.bringsCraForward(event) || event.map(TestGesture.posted) == true
+    }
 
     override func mouseDown(with event: NSEvent) {
         FavoritePreviewCard.shared.cancel(self)

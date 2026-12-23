@@ -144,6 +144,7 @@ final class SidebarView: NSView {
     var debugAddressRow: String { topBar.debugAddressRow }
     func debugPressAddressRow(_ key: String) -> Bool { topBar.debugPressAddressRow(key) }
     private let pager: SpacePagerView
+    func spaceViewAtPress(_ event: NSEvent) -> NSView? { pager.viewAtPress(event) }
     private let trayHost: DownloadsTrayView
     private let player: NowPlayingTrayView
     private let trayMask = CAGradientLayer()
