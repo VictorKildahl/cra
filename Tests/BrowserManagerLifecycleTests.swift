@@ -568,6 +568,7 @@ enum BrowserManagerLifecycleTests {
         await sleepCase("a page holding typed text stays awake", reply: #"{"result":{"type":"string","value":"typed"}}"#) { _, _ in }
         await refusalBackoffCase()
         recentTabsCase()
+        recentTabsOverAllWindowsCase()
         sleptPagesBudgetCase()
         timerAsksSixteenCase()
         freezingVoteCase()
@@ -3181,6 +3182,32 @@ enum BrowserManagerLifecycleTests {
         expect(probed == [true, true, true] + Array(repeating: false, count: 10),
                "the visible tab and the 9 hidden most recently stay awake; only older pages are asked")
         manager.closeAll()
+    }
+
+    /// The 10 tabs used last are counted once over all windows, not 10 in each: freezing and the clock keep the same ones.
+    @MainActor
+    private static func recentTabsOverAllWindowsCase() {
+        let store = SidebarStore()
+        let managers = (0..<2).map { _ in BrowserManager(store: store, favicons: FaviconCache(), container: NSView()) }
+        let windows = managers.enumerated().map { w, manager in
+            let runtimes = (0..<(8 - w)).map { n in
+                manager.ensureRuntime(for: store.createTab(url: "https://example.test/window\(w)-\(n)").id)!
+            }
+            manager.show(runtimes[0].tabID, focus: false)
+            for (n, rt) in runtimes.enumerated().dropFirst() { rt.hiddenAt = Date(timeIntervalSince1970: Double(2 * n + w)) }
+            return runtimes
+        }
+        let recent = BrowserManager.recentlyShown(in: managers)
+        for manager in managers {
+            manager.freezeIdleTabs(hiddenLongerThan: 60, recent: recent)
+            manager.sleepIdleTabs(.timer(.fourHours), recent: recent)
+        }
+        let kept = [[0, 4, 5, 6, 7], [0, 3, 4, 5, 6]]
+        expect(windows.map { tabs in tabs.indices.filter { !tabs[$0].freezeVoted } } == kept,
+               "the tab on screen in each window and the 8 hidden most recently in either get no freezing vote")
+        let asked = { (rt: TabRuntime) in rt.browser.replies.contains { $0.method == isolatedProbe } }
+        expect(windows.map { tabs in tabs.indices.filter { !asked(tabs[$0]) } } == kept, "the same 10 tabs aren't asked to sleep")
+        managers.forEach { $0.closeAll() }
     }
 
     // promise: #136

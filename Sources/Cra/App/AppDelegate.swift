@@ -804,8 +804,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         var reclaimed = false
         for w in mainWindows where w.browsers.reclaimMemoryNow() { reclaimed = true; break }
         if !reclaimed { _ = MCPServer.shared.reclaimMemoryNow() }
+        let recent = BrowserManager.recentlyShown(in: mainWindows.map { $0.browsers })
         for w in mainWindows {
-            w.browsers.freezeIdleTabs(hiddenLongerThan: freezeAfter)
+            w.browsers.freezeIdleTabs(hiddenLongerThan: freezeAfter, recent: recent)
         }
         if let lastPressure, lastPressure != pressure { CraLog.note("memory pressure \(lastPressure.rawValue) → \(pressure.rawValue)") }
         lastPressure = pressure
@@ -909,10 +910,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ChromeKeepActiveSites.apply(store: store)
         // …and the sidebar in its bookmarks, a pinned tab's new page title too.
         bookmarksMirror?.push()
+        let recent = BrowserManager.recentlyShown(in: mainWindows.map { $0.browsers })
         for w in mainWindows {
-            w.browsers.freezeIdleTabs(hiddenLongerThan: freezeAfter)
+            w.browsers.freezeIdleTabs(hiddenLongerThan: freezeAfter, recent: recent)
             w.releaseHiddenFrames(now: composition.clock.now)
-            if settings.tabSleepTimerEnabled { w.browsers.sleepIdleTabs(.timer(settings.tabSleepAfter)) }
+            if settings.tabSleepTimerEnabled { w.browsers.sleepIdleTabs(.timer(settings.tabSleepAfter), recent: recent) }
             // Pages already slept hold a browser and a window each for the session: past the budget they close (#616).
             w.browsers.closeSleptPages()
         }

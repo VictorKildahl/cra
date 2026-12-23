@@ -70,7 +70,8 @@ extension AppDelegate {
         if dict["freezingState"] != nil { for w in mainWindows { w.browsers.logFreezingStates() }; return true }
         if let s = dict["freezeTabs"].flatMap(Double.init) {
             freezeAfter = s
-            for w in mainWindows { w.browsers.freezeIdleTabs(hiddenLongerThan: s) }
+            let recent = BrowserManager.recentlyShown(in: mainWindows.map { $0.browsers })
+            for w in mainWindows { w.browsers.freezeIdleTabs(hiddenLongerThan: s, recent: recent) }
             return true
         }
         // One tab-sleeping pass with a short threshold (seconds), so it can be tried without waiting
