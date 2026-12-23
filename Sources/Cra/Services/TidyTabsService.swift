@@ -183,8 +183,8 @@ extension TidyTabsService {
             TidyTabs.Tab(id: item.id, title: item.displayTitle, host: item.tab.flatMap { URL(string: $0.url)?.host() } ?? "")
         }
         let groups = store.tabGroups(in: sid).map { TidyTabs.ExistingGroup(id: $0.id, name: $0.title ?? "") }
-        guard let request = TidyTabs.request(tabs: tabs, existingGroups: groups,
-                                             maximumBytes: TidyTabsModel.promptByteLimit) else { return nil }
+        guard let request = TidyTabs.request(tabs: tabs, existingGroups: groups, maximumBytes: TidyTabsModel.promptByteLimit,
+                                             listingExistingGroups: TidyTabsModel.listsExistingGroups) else { return nil }
         let run = Run(store: store, today: space.todayContainerID, started: store.clock.now)
         runs[key] = run
         store.setTidying(sid, true)

@@ -5192,6 +5192,12 @@ Apple Intelligence is on, so it's free and nothing leaves the Mac).
   per tab, in order, with Arc's example answered that way, put none in a wrong group. Listing Today's existing groups
   in the prompt made the model file nearly every tab into them (35 of 41 tabs went into one they had nothing to do with), so they stay out of it; a name
   the model comes up with that matches one still joins it. One-tab groups stay, as in Arc's Calendar example.
+- Cra, measured again on macOS 27.3 (20 Dec 2026, #2167, five real tab sets of 19–48 tabs, 174 in all, greedy
+  sampling): unlisted, a second tidy named its tabs afresh and only 4 of 22 joined a group the first had made.
+  Listed before the tabs ("Groups I already have: "A", "B". Give a tab one of these names when it fits."), 46 of 46
+  joined, with group quality about the same, and an unrelated "Lisbon Trip" and "Gardening" got 0 of 174 tabs
+  (#443's listing after the tabs also got 0). So from macOS 27 the prompt names up to 12 of Today's groups; on
+  macOS 26 they still stay out of it.
 
 ## Tidy titles and Tidy Tab Titles (Arc 1.171, 4 Nov 2026, Swift metadata + strings, Victor's Arc, 60 fps recordings)
 
