@@ -61,6 +61,49 @@ enum BrowserManagerLifecycleTests {
                "a closed page's opens nothing to keep")
     }
 
+    // promise: #2524
+    /// macOS asks to download a language first: the popover steps aside, which ends nothing, and comes back at the same
+    /// place with the translation. Closed meanwhile, it stays away.
+    @MainActor
+    private static func selectionTranslationAsksCase(_ manager: BrowserManager, live: CraBrowser) {
+        let translator = SelectionTranslator.shared
+        var shown: [SelectionTranslation.PopoverAnchor] = []
+        var pendingDone: ((String?) -> Void)?
+        translator.showPopoverHandler = { _, anchor, _ in shown.append(anchor); return true }
+        translator.translateHandler = { _, _, done in pendingDone = done }
+        defer {
+            translator.dismiss()
+            translator.showPopoverHandler = nil
+            translator.translateHandler = nil
+        }
+        live.containerView.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+        let selection = NSRect(x: 50, y: 60, width: 150, height: 20)
+        manager.browser(live, requestsTranslationOfText: "Добрий день", at: selection)
+        translator.stepAside()
+        expect(translator.activeState?.status == .asking && shown.count == 1, "the popover waits while macOS asks")
+        pendingDone?("Good day")
+        expect(shown.count == 2 && shown[0] == shown[1] && translator.activeState?.status == .translated("Good day"),
+               "the popover comes back where it was, with the translation")
+        manager.browser(live, requestsTranslationOfText: "Добрий день", at: selection)
+        translator.stepAside()
+        translator.dismiss()
+        pendingDone?("Good day")
+        expect(shown.count == 3 && translator.activeState == nil, "dismissed while macOS asks: nothing comes back")
+
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(live.containerView)
+        manager.browser(live, requestsTranslationOfText: "Добрий день", at: selection)
+        translator.stepAside()
+        translator.scrolled(at: NSPoint(x: 600, y: 400), in: window)
+        expect(translator.activeState?.status == .asking, "the page scrolls behind macOS's sheet: the translation goes on")
+        pendingDone?("Good day")
+        translator.scrolled(at: NSPoint(x: 600, y: 400), in: window)
+        expect(translator.activeState == nil, "with the popover back, scrolling the page closes it")
+        live.containerView.removeFromSuperview()
+        window.close()
+    }
+
     // promise: #2131
     @MainActor
     private static func selectionTranslationCase(_ manager: BrowserManager, _ store: SidebarStore, live: CraBrowser, closed: CraBrowser, tab: UUID) {
@@ -455,6 +498,7 @@ enum BrowserManagerLifecycleTests {
         expect(observer.splitLinks.map(\.url) == ["https://example.test/entry"] && observer.splitLinks.first?.tab == id,
                "Open Link in Split View reaches the window with the live page's tab, a closed page's doesn't")
         selectionTranslationCase(manager, store, live: replacement.browser, closed: old.browser, tab: id)
+        selectionTranslationAsksCase(manager, live: replacement.browser)
         await optionClickSplitCase(manager, observer, live: replacement.browser, closed: old.browser, tab: id)
         pageViewTabCase(manager, replacement, tab: id)
         optionCommandLittleWindowCase(manager, store, observer, live: replacement.browser, closed: old.browser, tab: id)
