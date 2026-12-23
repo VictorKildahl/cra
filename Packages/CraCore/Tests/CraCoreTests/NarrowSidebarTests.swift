@@ -54,6 +54,54 @@ struct NarrowSidebarTests {
         #expect(FavoritesLayout(count: 4, width: 100, size: Self.narrow).columns == 2)
     }
 
+    /// From the width where Arc's grid fits four tiles too, the space's name and the list sit where they do with the
+    /// setting off: the tiles' rows are 8 pt apart, not 6 (at 290 pt, eight favorites pulled the list up 2 pt).
+    @Test(arguments: [228, 260, 290, 347, 500])
+    func aWideSidebarsRowsStayWhereArcsAre(sidebarWidth: Int) {
+        let w = CGFloat(sidebarWidth - 16)
+        for height in [28.0, 32, 40] {
+            for count in 1...12 {
+                let on = FavoritesLayout(count: count, width: w, size: TabSize(height: height, narrow: true))
+                let off = FavoritesLayout(count: count, width: w, size: TabSize(height: height))
+                #expect(on.gridHeight == off.gridHeight, "\(count) favorites, Tab height \(height)")
+                #expect(on.frame(at: count - 1).minY == off.frame(at: count - 1).minY, "\(count) favorites, Tab height \(height)")
+            }
+        }
+        // A drop in the upper half of the 8 pt between the rows still lands in the row above it.
+        #expect(FavoritesLayout(count: 8, width: w, size: Self.narrow).slot(at: CGPoint(x: 1, y: 50)) == 0)
+    }
+
+    /// Pinned extensions that take as few rows in Arc's grid are Arc's: 8 pt apart with 18 pt icons.
+    @Test(arguments: [(260, 7), (290, 6), (290, 7), (347, 8), (500, 11)])
+    func aWideSidebarsPinnedExtensionsAreArcs(sidebarWidth: Int, count: Int) {
+        let w = CGFloat(sidebarWidth - 16)
+        let on = PinnedExtensionGrid(count: count, width: w, narrow: true), off = PinnedExtensionGrid(count: count, width: w)
+        #expect(on.height == off.height && on.iconSize == 18 && off.iconSize == 18)
+        for i in 0..<count { #expect(on.frame(at: i) == off.frame(at: i)) }
+    }
+
+    /// Up to 200 pt the setting's grids keep their narrow gaps, and a wider sidebar opens them a point at a time, so
+    /// dragging the sidebar's edge never makes the list jump.
+    @Test func theGapsOpenWithoutAJump() {
+        for sidebarWidth in 164...499 {
+            let w = CGFloat(sidebarWidth - 16)
+            for count in 1...12 {
+                let tiles = FavoritesLayout(count: count, width: w, size: Self.narrow)
+                let tilesNext = FavoritesLayout(count: count, width: w + 1, size: Self.narrow)
+                let pins = PinnedExtensionGrid(count: count, width: w, narrow: true)
+                let pinsNext = PinnedExtensionGrid(count: count, width: w + 1, narrow: true)
+                #expect((0...CGFloat(tiles.rows)).contains(tilesNext.gridHeight - tiles.gridHeight), "\(count) at \(sidebarWidth) pt")
+                if pins.rows == pinsNext.rows {
+                    #expect((0...CGFloat(pins.rows)).contains(pinsNext.height - pins.height), "\(count) pins at \(sidebarWidth) pt")
+                }
+                if sidebarWidth <= 200 {
+                    #expect(tiles.rowSpacing == FavoritesLayout.narrowGap)
+                    #expect(pins.spacing == PinnedExtensionGrid.narrowGap && pins.iconSize == 16)
+                }
+            }
+        }
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/988"), arguments: [165, 170, 175])
     func sixSpacesShowTheirIcons(sidebarWidth: Int) {
         let room = CGFloat(sidebarWidth - 83)

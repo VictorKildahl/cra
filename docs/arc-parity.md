@@ -289,7 +289,9 @@ Cra's own, not in Arc (Discussions #988, tronic1983's patches, Victor 1 Dec 2026
 sidebar", off by default. Favorites keep four columns of tiles at least 32 pt wide, 6 pt apart and square up to the Tab
 height's tile; pinned extensions take cells at least 18 pt wide, 3 pt apart, with 16 pt icons, so seven fit one row from
 165 pt; the space dock keeps every icon, smaller in a narrower cell, until a space's share drops under 10 pt
-(`FavoritesLayout`, `PinnedExtensionGrid`, `SpaceDock`, `TabSize.narrow`). Off, all three are Arc's as measured.
+(`FavoritesLayout`, `PinnedExtensionGrid`, `SpaceDock`, `TabSize.narrow`). In a wider sidebar the gap
+between rows of favorites and the pinned extensions' gaps open to Arc's 8 pt a point at a time, where Arc's tiles and cells
+fit in the same rows, so the list sits as high as with the setting off. Off, all three are Arc's as measured.
 
 Cra's own, not in Arc, pending Victor: Settings ▸ Tabs ▸ "Click beside the Library closes it", off by default. With the
 Library open, a left click on the page beside it leaves the Library the way its back arrow does, and goes no further:
