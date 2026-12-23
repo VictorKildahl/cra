@@ -207,6 +207,16 @@ extension AppDelegate {
             }
             return true
         }
+        // spaceIconPick=<label>[&click=<emoji or symbol>]: a click on that icon in the open tab of Change Space Icon…, then
+        // the icon highlighted there (or "closed") and the open space's (#2320).
+        if let label = dict["spaceIconPick"] {
+            if let name = dict["click"] { SpaceIconPicker.debugPick(name) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [self] in
+                let space = main.focusedSpace
+                CraLog.note("space icon pick \(label): \(SpaceIconPicker.chosenReadout) space=\(space.symbol ?? (space.emoji.isEmpty ? "none" : space.emoji))")
+            }
+            return true
+        }
         // symbolPicker=<label>: the Icon tab's grid while it is on screen (scope, search text, how many symbols,
         // the first one), or "closed", then the open space's symbol.
         if let label = dict["symbolPicker"] {
