@@ -67,6 +67,57 @@ struct OldTabsCardTests {
         #expect(Self.card(Self.tabs(30, idle: 30 * Self.day), archive: .never, ask: .never) == nil)
     }
 
+    @Test func skipsTodayAndSelectedWhenCardCannotShow() {
+        var todayReads = 0
+        var selectedReads = 0
+        let readToday = { () -> [AutoArchive.Tab] in
+            todayReads += 1
+            return Self.tabs(12, idle: 2 * Self.day)
+        }
+        let readSelected = { () -> Set<UUID> in
+            selectedReads += 1
+            return []
+        }
+        let recent = OldTabsCard.Answered(at: Self.now.addingTimeInterval(-60), declined: false)
+        // Ask is Never.
+        #expect(OldTabsCard.card(spaceID: Self.space, today: readToday(), isEmpty: { _ in false },
+                                 selected: readSelected(), archive: .never, ask: .never, answered: nil, now: Self.now) == nil)
+        // Archive waits less than 7 days.
+        #expect(OldTabsCard.card(spaceID: Self.space, today: readToday(), isEmpty: { _ in false },
+                                 selected: readSelected(), archive: .after(.twelveHours), ask: .onceAWeek, answered: nil, now: Self.now) == nil)
+        // Still within the cooldown after an answer.
+        #expect(OldTabsCard.card(spaceID: Self.space, today: readToday(), isEmpty: { _ in false },
+                                 selected: readSelected(), archive: .never, ask: .onceAWeek, answered: recent, now: Self.now) == nil)
+        #expect(todayReads == 0 && selectedReads == 0)
+
+        // When eligible, both are evaluated and the card returns.
+        let card = OldTabsCard.card(spaceID: Self.space, today: readToday(), isEmpty: { _ in false },
+                                    selected: readSelected(), archive: .never, ask: .onceAWeek, answered: nil, now: Self.now)
+        #expect(card != nil && todayReads == 1 && selectedReads == 1)
+    }
+
+    @Test func asksToCleanUpAnyTabsRequiresEnabledRowAndEligibleArchive() {
+        var s = AppSettings()
+        #expect(!s.asksToCleanUpAnyTabs, "default settings have no enabled profile")
+
+        s.setAskToCleanUpTabs(.never, profileID: nil)
+        s.askToCleanUpTabs["bogus"] = CleanUpTabsAsk.onceAWeek.rawValue
+        #expect(!s.asksToCleanUpAnyTabs, "never and invalid keys do not enable the card")
+
+        s.setAskToCleanUpTabs(.onceAWeek, profileID: nil)
+        #expect(!s.asksToCleanUpAnyTabs, "12-hour default archive cannot show the card")
+
+        s.setAutoArchive(.never, profileID: nil, otherProfiles: [Self.work])
+        #expect(s.asksToCleanUpAnyTabs, "default profile with never archive can show the card")
+
+        s.setAskToCleanUpTabs(.never, profileID: nil)
+        s.setAskToCleanUpTabs(.onceADay, profileID: Self.work)
+        #expect(!s.asksToCleanUpAnyTabs, "work profile still has 12-hour archive")
+
+        s.setAutoArchive(.after(.sevenDays), profileID: Self.work, otherProfiles: [Self.work])
+        #expect(s.asksToCleanUpAnyTabs, "work profile with 7-day archive can show the card")
+    }
+
     /// A new profile asks Never (CleanUpTabsAsk.standard), so somebody who keeps their tabs gets no card about them until
     /// they turn the row on: 12 tabs weeks old, with the archive at Never, show none (#2362).
     @Test func aNewProfileShowsNoCardUntilItsRowIsTurnedOn() {

@@ -4557,6 +4557,7 @@ extension SidebarStore {
     /// The sidebar's card for old tabs (OldTabsCard) in the Space a window shows: only a Space of the sidebar's list, as the
     /// archive pass takes, never an incognito or Blank Window's.
     func oldTabsCard(window: UUID?) -> OldTabsCard.Card? {
+        guard settings.asksToCleanUpAnyTabs else { return nil }
         let space = focusedSpace(window: window)
         return spaceOrder.contains(space.id) ? oldTabsCard(space) : nil
     }

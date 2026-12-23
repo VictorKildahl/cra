@@ -40,6 +40,17 @@ public extension AppSettings {
         askToCleanUpTabs[DownloadLocation.key(profileID: profileID)] = ask.rawValue
     }
 
+    /// Whether any profile can show the card for old tabs: its row is on and its archive waits a week or longer.
+    var asksToCleanUpAnyTabs: Bool {
+        let defaultKey = DownloadLocation.key(profileID: nil)
+        return askToCleanUpTabs.contains { key, value in
+            guard CleanUpTabsAsk(rawValue: value)?.wait != nil else { return false }
+            let profileID = key == defaultKey ? nil : UUID(uuidString: key)
+            guard profileID != nil || key == defaultKey else { return false }
+            return OldTabsCard.applies(to: autoArchive(profileID: profileID))
+        }
+    }
+
     /// The card's answer in `spaceID`, a Space on `profileID`. Not Now (or the ✕) and Clean Up Once start the profile's
     /// wait in that Space, so the card asks no more often than its row says; Not Now also marks the Space, so the card that
     /// comes back offers Don't Ask Again, as Dia 1.62's does after one earlier decline. Clean Up Daily sets the profile's
@@ -125,15 +136,15 @@ public enum OldTabsCard {
         public static var message: String { L10n.tr("Cra can archive them for you. You can always reopen them from the Archive menu.") }
     }
 
-    /// The card for one Space, or nil. `today` is the Space's Today tabs (asked for only when the card may show), and a tab
-    /// selected in a window is being looked at, as for the archive pass. An empty tab (`isEmpty`) leaves no Archive entry,
-    /// so it does not count, as for the pass's toast; Clean Up archives it with the rest, as the pass does.
+    /// The card for one Space, or nil. `today` and `selected` are asked for only when the card may show; a tab selected
+    /// in a window is being looked at, as for the archive pass. An empty tab (`isEmpty`) leaves no Archive entry, so it
+    /// does not count, as for the pass's toast; Clean Up archives it with the rest, as the pass does.
     public static func card(spaceID: UUID, today: @autoclosure () -> [AutoArchive.Tab], isEmpty: (UUID) -> Bool,
-                            selected: Set<UUID>, archive: AutoArchiveChoice, ask: CleanUpTabsAsk, answered: Answered?,
+                            selected: @autoclosure () -> Set<UUID>, archive: AutoArchiveChoice, ask: CleanUpTabsAsk, answered: Answered?,
                             now: Date) -> Card? {
         guard applies(to: archive), let wait = ask.wait else { return nil }
         if let answered, now.timeIntervalSince(answered.at) < wait { return nil }
-        let due = AutoArchive.due(today(), selected: selected, choice: .after(idle), now: now)
+        let due = AutoArchive.due(today(), selected: selected(), choice: .after(idle), now: now)
         let old = due.filter { !isEmpty($0) }
         guard old.count >= minimumTabs else { return nil }
         return Card(spaceID: spaceID, tabs: old, due: due, offersDontAskAgain: answered?.declined == true)
