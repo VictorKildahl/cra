@@ -1,7 +1,7 @@
 import Foundation
 
-/// The searches made on a site before, while Tab's site search is on (#2478), as in Arc (a recording of 1.167.1): the one
-/// that what is typed begins completes it and is the first row, what is typed the second. Settings ▸ Design ▸ Command
+/// The searches made on a site before, while Tab's site search is on (#2478), as in Arc (two recordings of 1.167.1): those
+/// that begin with what is typed are above it, and the first of them completes it. Settings ▸ Design ▸ Command
 /// bar ▸ "Past searches in site search" turns it off. They are read back from the addresses in the profile's history with
 /// the site's own search address, so nothing more is kept, and what is deleted from history is gone here too.
 public struct SiteSearchHistory: Equatable, Sendable {
@@ -68,26 +68,27 @@ public struct SiteSearchHistory: Equatable, Sendable {
 
     /// The past searches round the typed row.
     public struct Rows: Equatable, Sendable {
-        /// Completes what is typed and goes above it; nil leaves what is typed first.
-        public var first: String?
+        /// Above what is typed, the first of them completing it; empty leaves what is typed first.
+        public var above: [String]
         /// Under what is typed.
         public var below: [String]
 
-        public init(first: String?, below: [String]) {
-            self.first = first
+        public init(above: [String], below: [String]) {
+            self.above = above
             self.below = below
         }
     }
 
-    /// The past searches for `typed`, the field's text as it is, at most `limit`. The newest that begins with it is first
-    /// when the field may complete (`completing`) and can write the rest after what is in it. Text searched before as it
+    /// The past searches for `typed`, the field's text as it is, at most `limit`. Those that begin with it are above it
+    /// when the field may complete (`completing`) and can write the rest of the newest after what is in it. Text searched before as it
     /// is stays first itself, so Return never makes a longer search of it.
     public func rows(typed: String, completing: Bool, pages: [(url: String, lastVisit: Date)], limit: Int) -> Rows {
-        var past = past(typed, pages: pages, limit: limit)
+        let past = past(typed, pages: pages, limit: limit)
         guard completing, let best = past.first, best.count > typed.count, best.lowercased().hasPrefix(typed.lowercased()),
-              !pages.contains(where: { words(in: $0.url).map(Self.folded) == Self.folded(typed) }) else { return Rows(first: nil, below: past) }
-        past.removeFirst()
-        return Rows(first: best, below: past)
+              !pages.contains(where: { words(in: $0.url).map(Self.folded) == Self.folded(typed) }) else { return Rows(above: [], below: past) }
+        let wanted = Self.folded(typed.split(whereSeparator: \.isWhitespace).joined(separator: " "))
+        let above = past.prefix { Self.folded($0).hasPrefix(wanted) }
+        return Rows(above: Array(above), below: Array(past.dropFirst(above.count)))
     }
 
     /// The past searches that `typed` starts, at most `limit`: first those that begin with it, then those where each

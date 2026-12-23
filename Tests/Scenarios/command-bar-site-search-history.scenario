@@ -1,7 +1,7 @@
 # promise: #2478
 # With Tab's site search on GitHub, the newest search made there before that begins with what is typed completes it in the
-# field and is the first, selected row, what is typed the second, then the other past searches it starts, as in Arc (#2478,
-# a recording of 1.167.1). The site's other pages and other sites' searches aren't listed. The settings are as Cra 1.0.4 saved
+# field and is the first, selected row, the others that begin with it are next, and what is typed is under them, as in Arc
+# (#2478, two recordings of 1.167.1). The site's other pages and other sites' searches aren't listed. The settings are as Cra 1.0.4 saved
 # them, with the switch off for everyone. The list is SiteSearchHistoryTests; this is the wiring.
 budget rss=700 stalls50=15
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "siteSearchHistory": false}
@@ -12,11 +12,11 @@ expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 cra://commandbar?query=github
 until-log cra://debug?commandBarScope=enter command bar scope enter: GitHub
 cra://commandbar?query=swi
-until-log cra://debug?commandBarRows=past Cra command bar rows past: open=1 mode=newTab selected=0 other:https://github\.com/search\?q=swiftui%20list \| other:https://github\.com/search\?q=swi \| other:https://github\.com/search\?q=swift%20testing completion=swiftui list
+until-log cra://debug?commandBarRows=past Cra command bar rows past: open=1 mode=newTab selected=0 other:https://github\.com/search\?q=swiftui%20list \| other:https://github\.com/search\?q=swift%20testing \| other:https://github\.com/search\?q=swi completion=swiftui list
 # Return searches what the field shows.
 until-log cra://debug?commandBarTarget=first command bar target first: past:swiftui list
-# An arrow down is on what was typed, and Return would search that.
-cra://debug?commandBarMove=1
+# Two arrows down are on what was typed, and Return would search that.
+cra://debug?commandBarMove=2
 until-log cra://debug?commandBarTarget=arrowed command bar target arrowed: typed .* preview=swi$
 # Typed for real: the rest is written selected after it, and Delete takes only that away. What was typed is then searched.
 cra://commandbar?query=

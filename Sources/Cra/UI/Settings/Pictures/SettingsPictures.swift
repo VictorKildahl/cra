@@ -701,7 +701,7 @@ extension SettingsArt {
         }
     }
 
-    /// A site search completed to an earlier search on the site, which is the first row, with what is typed under it (#2478).
+    /// A site search completed to an earlier search on the site, which is the first row, with another one and then what is typed under it (#2478).
     static var siteSearchHistory: some View {
         let t = ArtTint.rose
         let site = Color(hex: "#FF0000")
@@ -726,7 +726,7 @@ extension SettingsArt {
                     }
                     .at(5, 13)
                 VStack(alignment: .leading, spacing: 2.5) {
-                    ForEach([9, 22], id: \.self) { width in
+                    ForEach([22, 9], id: \.self) { width in
                         HStack(spacing: 3) {
                             Image(systemName: "magnifyingglass").font(.system(size: 5, weight: .semibold)).foregroundStyle(Color.white.opacity(0.7))
                             Capsule().fill(Color.white.opacity(0.5)).frame(width: CGFloat(width), height: 2.2)

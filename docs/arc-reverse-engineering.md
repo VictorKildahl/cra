@@ -151,8 +151,11 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   field drops the pill and puts back what was typed; Escape returns to how the bar opened. Cra: SiteSearch.all.
   With no matching past search only the typed row was listed (here and in ChatGPT's scope on 1.174). A reporter's recording of
   1.167.1 (23 Dec, #2478) shows what happens with one: `s` in GitHub's scope completes to `swi` in the field ("wi" selected),
-  the past search is the first row and selected, the typed `s` the second, both with a magnifier. Cra does the same
-  (`SiteSearchHistory`), except that a search made before exactly as typed stays first ([U] what Arc does there).
+  the past search is the first row and selected, the typed `s` the second, both with a magnifier. A second
+  recording (23 Dec, `swi` searched more than once and `swift` last) shows several: every past search that begins with what is
+  typed is above the typed row (`s`: swi, swift, s; `sw`: swift, swi, sw), and one made exactly as typed stays first and
+  completes nothing (`swi`: swi, swift). Cra does the same (`SiteSearchHistory`), always the newest first ([U] what puts `swi`
+  before `swift` for `s` but after it for `sw`). With nothing typed Arc listed one visited page of the site's; Cra lists none.
 - [O capture] Site Search with "Space or Tab" enabled (19 Dec 2026, reporter's Arc capture in #2048): when
   `Space or Tab` is picked in `chrome://settings/searchEngines`, Arc draws `Search <name> [Tab] or [Space]`,
   with "or" in the hint's grey and equal gaps around "or" matching the hint-to-Tab gap. Cra: CommandBarScopeHint.

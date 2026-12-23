@@ -282,7 +282,7 @@ final class SuggestionEngine {
 
     /// The bar scoped to a site (after Tab): the typed text searched there, and with "Past searches in site search" on
     /// (#2478) the searches made there before that it starts, from the bar's profile's history. While the field may
-    /// complete (`completing`), the newest of those that begins with it completes it and is the first row, as in Arc.
+    /// complete (`completing`), those that begin with it are above it and the newest completes it, as in Arc.
     func suggestions(for rawQuery: String, in site: SiteSearch, completing: Bool, spaceShown: UUID? = nil) -> SuggestionResult {
         barProfile = profile(spaceShown: spaceShown)
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
@@ -298,8 +298,8 @@ final class SuggestionEngine {
             Suggestion(id: "past:\(words)", kind: .search, title: words, subtitle: "", url: site.searchURL(words), faviconKey: nil,
                        symbol: "magnifyingglass", trailing: nil, score: 0)
         }
-        if let first = past.first {
-            result.items.insert(row(first), at: 0)
+        if let first = past.above.first {
+            result.items.insert(contentsOf: past.above.map(row), at: 0)
             result.inlineCompletion = first
             result.completionRowID = result.items[0].id
         }
