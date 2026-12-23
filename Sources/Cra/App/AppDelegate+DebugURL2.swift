@@ -233,6 +233,11 @@ extension AppDelegate {
             CraLog.note("library archive \(label): \(urls.isEmpty ? "empty" : urls.joined(separator: " | "))")
             return true
         }
+        // archiveMenuClear=1 (#2320): Clear Archive in the menu of the Library rail's Archived Tabs button, picked.
+        if dict["archiveMenuClear"] != nil {
+            (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugPageMenu(.archive)?.performActionForItem(at: 0)
+            return true
+        }
         // mediaFiles=<label>: "media files <label>: a.png | b.mp4", what Library ▸ Media shows, newest first.
         if let label = dict["mediaFiles"] {
             let files = (main.shell.sidebarHost as? SidebarView)?.debugLibrary?.debugMediaFiles ?? []
