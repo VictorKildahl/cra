@@ -1350,6 +1350,21 @@
 "Set Profile" = "指定設定檔";
 "Default Container" = "預設容器";
 "Live Folders" = "即時檔案夾";
+/* Shortcuts actions & bundled Live Folder commands */
+"New ChatGPT Message" = "新增 ChatGPT 對話";
+"Open Little Window or Peek in…" = "在主視窗中開啟小視窗或快覽…";
+"New Azure DevOps Live Folder" = "新增 Azure DevOps 即時檔案夾";
+"Add a folder that fills itself with your Azure DevOps pull requests." = "新增一個自動彙整你的 Azure DevOps 提取要求的檔案夾。";
+"New Documents Live Folder" = "新增文件即時檔案夾";
+"Add a folder that fills itself with the Google Docs, Sheets and Slides you opened lately." = "新增一個自動彙整你最近開啟的 Google 文件、試算表與簡報的檔案夾。";
+"New GitHub Live Folder" = "新增 GitHub 即時檔案夾";
+"Add a folder that fills itself with your open pull requests and review requests." = "新增一個自動彙整你的開放提取要求與審查要求的檔案夾。";
+"New GitLab Live Folder" = "新增 GitLab 即時檔案夾";
+"Add a folder that fills itself with your merge requests." = "新增一個自動彙整你的合併要求的檔案夾。";
+"New Jira Live Folder" = "新增 Jira 即時檔案夾";
+"Add a folder that fills itself with your Jira issues." = "新增一個自動彙整你的 Jira 議題的檔案夾。";
+"New RSS Live Folder" = "新增 RSS 即時檔案夾";
+"Subscribe to an RSS or Atom feed as a live folder in your sidebar." = "訂閱 RSS 或 Atom 摘要，在側邊欄中以即時檔案夾顯示。";
 "Hide Space Header" = "隱藏空間標題";
 "Show Space Header" = "顯示空間標題";
 "Delete Space" = "刪除空間";

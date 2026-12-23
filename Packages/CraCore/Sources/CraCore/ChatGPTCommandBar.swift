@@ -16,7 +16,7 @@ public enum ChatGPTCommandBar {
     /// The scoped field's placeholder.
     public static let placeholder = L10n.tr("Send a Message…")
     public static let actionID = "newChatGPTMessage"
-    public static let actionName = "New ChatGPT Message"
+    public static let actionName = L10n.key("New ChatGPT Message")
 
     public static let settingsTitle = L10n.tr("ChatGPT in the Command Bar")
     /// Arc's two texts: with a shortcut set for the action it names it, without one it says to type ChatGPT and Tab.
