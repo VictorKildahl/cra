@@ -1140,6 +1140,22 @@ extension AppDelegate {
             CraLog.note("pane frames \(label): \(shell.showsGrid ? "grid" : shell.showsStacks ? "stacks" : shell.splitOrientation.rawValue) \(frames.joined(separator: " | ")) columns=\(list(grid?.columns)) rows=\(list(grid?.rows))")
             return true
         }
+        // splitDivider=<index>[&by=<pt>]: a double-click on that divider of the split, or with `by` a drag of it that many
+        // points right or down, as AppKit sends them to the divider, no pointer (#2320).
+        if let index = dict["splitDivider"].flatMap(Int.init), main.shell.dividerHandles.indices.contains(index) {
+            let handle = main.shell.dividerHandles[index], by = dict["by"].flatMap(Double.init)
+            func send(_ type: NSEvent.EventType, clicks: Int, moved: Double, to action: (NSEvent) -> Void) {
+                let at = handle.orientation == .horizontal ? NSPoint(x: 100 + moved, y: 100) : NSPoint(x: 100, y: 100 - moved)
+                NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                   eventNumber: 0, clickCount: clicks, pressure: 1).map(action)
+            }
+            for clicks in 1...(by == nil ? 2 : 1) {
+                send(.leftMouseDown, clicks: clicks, moved: 0, to: handle.mouseDown)
+                if let by { send(.leftMouseDragged, clicks: clicks, moved: by, to: handle.mouseDragged) }
+                send(.leftMouseUp, clicks: clicks, moved: by ?? 0, to: handle.mouseUp)
+            }
+            return true
+        }
         // splitLook=<label>[&pillHover=1]: the gap between the first two panes, each divider's pill (its size and white,
         // as hovered with pillHover=1) and which cards glow, in pane order: "split look <label>: gap=10 pill=2x24 white=0.18
         // glow=0,1" (#1521, #1522).
