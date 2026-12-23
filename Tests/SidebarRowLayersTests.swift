@@ -208,6 +208,21 @@ private func testSplitPreviewUsesRowFill() {
     expect(preview?.superview == nil, "leaving the target removes the preview")
 }
 
+/// The row a drag rests on takes the light and blinks it twice before it opens (SidebarSpring, #2320).
+@MainActor
+private func testRestingDragLightsAndBlinksTheRow() {
+    let colors = SidebarColors(darkPalette(), glow: .full)
+    let row = makeRowHost(colors: colors, rowY: 200).row
+    let fill = fillLayer(of: row)
+    row.applyDecor(DropDecor(springLit: true), animated: false)
+    expect(fill.backgroundColor == colors.selectedFill.cgColor, "a row a drag rests on takes the light")
+    row.blinkFill()
+    let blink = fill.animation(forKey: "springBlink") as? CAKeyframeAnimation
+    expect(blink?.values as? [Double] == [0, 1, 0, 1] && blink?.duration == SidebarSpring.blink, "the light goes off twice before the row opens")
+    row.applyDecor(DropDecor(), animated: false)
+    expect(fill.backgroundColor?.alpha == 0, "the light goes with the drag")
+}
+
 @MainActor
 private func testUnselectedRowAttachesNoShadowOrHairlineLayers() {
     let colors = SidebarColors(darkPalette(), glow: .full)
@@ -519,6 +534,7 @@ struct SidebarRowLayersTests {
     static func main() {
         _ = NSApplication.shared
         testSplitPreviewUsesRowFill()
+        testRestingDragLightsAndBlinksTheRow()
         testUnselectedRowAttachesNoShadowOrHairlineLayers()
         testArcLiftCreatesOnlyShadowWithoutNestedMask()
         testGlowFadeDetachedInMiddleAndAttachedAtEdges()

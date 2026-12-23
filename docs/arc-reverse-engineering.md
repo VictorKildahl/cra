@@ -5817,6 +5817,10 @@ Read from the arm64 slice's Swift field metadata (`__swift5_fieldmd`, case and f
 - Cra (#266): `SidebarStore.dropIntoFolder` inserts at index 0 in the picks' order, leaves the folder's open state
   alone and peeks an open tab it took; the 0.6 s spring-loaded opening in `SpaceListView.dragUpdated` is gone.
   Not changed: Cra still doesn't open the tab a drag picks up (only a split drop does).
+- Cra, since #2320 (item 24, Victor's call, 22 Dec 2026): a stated deviation. A drag that rests on a closed folder or group
+  opens it after the Mac's own spring-loading wait (AppKit's `NSSpringLoadingDestination`, `SidebarSpring`), and it closes
+  again unless the drag is let go in it. A file or a link opens a tab the same way. Arc 1.178 (20 Dec 2026, 4 s rests)
+  opened neither.
 
 ### Back closes a link's tab, and history outlasts a relaunch (Arc 1.172.1, 9 Nov 2026, GitHub #273)
 - [O data] StorableSidebar.json: a tab a link opened keeps `referrerID` (the tab it came from, always equal to its

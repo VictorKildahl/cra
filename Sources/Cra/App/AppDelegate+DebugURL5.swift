@@ -1171,6 +1171,20 @@ extension AppDelegate {
             CraLog.note("drag over \(label): \(place)")
             return true
         }
+        // springRest=<label>&drag=<id>|file=<path>&path=<row id>:<f>,…[&drop=1]: a sidebar row or a file rests on each row
+        // of the shown list until it springs open, and is let go on the last one or outside the list (SidebarSpring):
+        // "spring rest <label>: opens <title>, stays <title> open=<folders still open>|none", or "no row".
+        if let label = dict["springRest"] {
+            let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: UUID, f: CGFloat)? in
+                let parts = step.split(separator: ":")
+                guard parts.count == 2, let row = UUID(uuidString: String(parts[0])), let f = Double(parts[1]) else { return nil }
+                return (row, CGFloat(f))
+            }
+            let rest = SpaceListView.debugSpringRest(dict["drag"].flatMap(UUID.init(uuidString:)), file: dict["file"], path: path,
+                                                     drop: dict["drop"] == "1", ui: main.sidebarUI)
+            CraLog.note("spring rest \(label): \(rest ?? "no row")")
+            return true
+        }
         if let label = dict["dragItem"] {
             CraLog.note("drag item \(label): \(SpaceListView.debugDragItem(ui: main.sidebarUI))")
             return true

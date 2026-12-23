@@ -1259,7 +1259,7 @@ extension SidebarStore {
     }
 
     /// The pane a split opens on: the one focused last, else its first.
-    private func focusedPane(of split: SidebarItem) -> UUID? {
+    func focusedPane(of split: SidebarItem) -> UUID? {
         split.split?.focusTabID.flatMap { split.children.contains($0) ? $0 : nil } ?? split.children.first
     }
 
