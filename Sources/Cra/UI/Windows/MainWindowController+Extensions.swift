@@ -219,11 +219,12 @@ extension MainWindowController {
         }
     }
 
-    /// Whether the extension that made `group` has an icon in the group's profile (GroupIcon); it is kept for the group's
-    /// Show in Sidebar row.
+    /// Whether the extension that made `group` has an icon in the group's profile (GroupIcon). Its own icon is kept for the
+    /// group's Show in Sidebar row, as for its "Extension: <name>" row, whatever style is picked for its toolbar button.
     func keepsGroupMakerIcon(_ extensionID: String, group: UUID) -> Bool {
-        guard let icon = ExtensionStore.shared.groupIcon(extensionID, inProfile: store.profileDirectoryName(item: group)) else { return false }
-        keepExtensionIcon(icon, of: extensionID)
+        let extensions = ExtensionStore.shared
+        guard extensions.groupIcon(extensionID, inProfile: store.profileDirectoryName(item: group)) != nil else { return false }
+        if let icon = extensions.entries.first(where: { $0.extensionID == extensionID })?.icon { keepExtensionIcon(icon, of: extensionID) }
         return true
     }
 

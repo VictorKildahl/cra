@@ -80,9 +80,9 @@ struct GroupEmojiTests {
         let work = s.group("Work", [], pinned: true)
         let group = s.item(trip)!
         func asks(_ g: SidebarItem = group, sites: Int = 2, cards: Bool = true, enabled: Bool = true, available: Bool = true,
-                  askedBefore: Bool = false) -> Bool {
+                  askedBefore: Bool = false, makerIcon: Bool = false) -> Bool {
             GroupEmoji.asks(g, item: s.item, sites: sites, cards: cards, enabled: enabled, available: available,
-                            askedBefore: askedBefore)
+                            askedBefore: askedBefore, makerIcon: { id, group in makerIcon && id == "claude" && group == g.id })
         }
         #expect(asks())
         #expect(asks(sites: 5))
@@ -100,7 +100,8 @@ struct GroupEmojiTests {
         #expect(!asks(picked), "a picked icon stays")
         var made = group
         made.groupMaker = "claude"
-        #expect(!asks(made), "a group an extension made shows the extension's icon")
+        #expect(!asks(made, makerIcon: true), "a group an extension made shows the extension's icon")
+        #expect(asks(made), "and takes an emoji once the extension is removed")
         var live = group
         live.liveFolder = LiveFolderData()
         #expect(!asks(live), "a live folder keeps its glyph")

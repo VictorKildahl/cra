@@ -448,7 +448,7 @@ final class SuggestionEngine {
         var rows: [Suggestion] = []
         func collect(in parent: UUID) {
             for folder in store.children(of: parent) where folder.isFolder && !folder.isTabGroup {
-                // The icon its sidebar row draws (GroupIcon): on cards a group's logo, picked icon or extension, and Group under it.
+                // The icon its sidebar row draws (GroupIcon): on cards a group's logo, picked icon or extension's own, and Group under it.
                 let icon = GroupIcon.shown(folder, item: store.item, cards: cards, siteIcons: siteIcons,
                                            makerIcon: { groupMakerIcon($0, folder.id) }).commandBar
                 rows.append(Suggestion(id: "reveal:\(folder.id)", kind: .revealFolder(folder.id),

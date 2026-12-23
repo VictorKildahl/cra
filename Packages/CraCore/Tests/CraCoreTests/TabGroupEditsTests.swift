@@ -773,6 +773,22 @@ struct TabGroupEditsTests {
                 && ![TabCustomIcon.emojiPrefix, TabCustomIcon.symbolPrefix].contains { picture.hasPrefix($0) }, "and a picture's")
     }
 
+    /// The copy of a group an extension made, and of one inside it, is the person's: it shows no extension's icon (GroupIcon).
+    @Test func aCopyOfAnExtensionsGroupIsNotTheExtensions() throws {
+        var today = SidebarItem.container(.today(spaceID: space))
+        var claude = SidebarItem.folder("Claude", parent: today.id)
+        claude.groupMaker = "claude"
+        var inner = SidebarItem.folder("Agent", parent: claude.id)
+        inner.groupMaker = "claude"
+        let tab = SidebarItem.tab("https://a.example", parent: inner.id)
+        inner.children = [tab.id]
+        claude.children = [inner.id]
+        today.children = [claude.id]
+        let copy = try #require(TabGroupEdits.duplicate(claude.id, item: lookup([today, claude, inner, tab]), opener: nil,
+                                                        now: Date(timeIntervalSince1970: 0)))
+        #expect(copy.items.count == 3 && copy.items.allSatisfy { $0.groupMaker == nil })
+    }
+
     /// A grid split's column and row sizes (`SplitData.grid`) go with its copy, as its orientation and widths do, so the
     /// copy's grid is drawn at the same sizes, as Duplicate on the split itself leaves it (SidebarStore.duplicateSplit).
     @Test func duplicateKeepsAGridSplitsSizes() throws {

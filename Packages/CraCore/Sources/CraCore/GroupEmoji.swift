@@ -36,10 +36,14 @@ public enum GroupEmoji {
     /// not a ⌘-click group, which shows the tab clicked from. A live folder and a Tidy Tabs group keep their glyph, and a
     /// Tidy Tabs group's menu has no Change Icon… for a person to replace it. A folder in Pinned shows its first tab's logo
     /// on cards but is no new tab group, so it takes one only once it is let go in Today. Site icons on folders doesn't
-    /// count: this switch is a pick of its own, and its emoji shows with that one off, as a picked icon does. A group an
-    /// extension made shows that extension's icon, which an emoji nobody picked would hide.
-    public static func takes(_ group: SidebarItem, item: (UUID) -> SidebarItem?, cards: Bool) -> Bool {
-        guard !group.isLinkGroup, group.groupMaker == nil, GroupIcon.shown(group, item: item, cards: cards) != .folder,
+    /// count: this switch is a pick of its own, and its emoji shows with that one off, as a picked icon does. A group that
+    /// shows the icon of the extension that made it takes none, as an emoji nobody picked would hide that icon; once
+    /// `makerIcon` says there is no such icon, the extension removed, it takes one as any group does.
+    public static func takes(_ group: SidebarItem, item: (UUID) -> SidebarItem?, cards: Bool,
+                             makerIcon: (_ extensionID: String, _ group: UUID) -> Bool = { _, _ in false }) -> Bool {
+        let shown = GroupIcon.shown(group, item: item, cards: cards, makerIcon: { makerIcon($0, group.id) })
+        if case .maker = shown { return false }
+        guard !group.isLinkGroup, shown != .folder,
               case .today? = GroupIcon.section(of: group, item: item) else { return false }
         return true
     }
@@ -47,8 +51,9 @@ public enum GroupEmoji {
     /// Whether Cra asks for the group's emoji: on cards, with the switch on and Apple Intelligence available, for a group
     /// that takes one (`takes`), has no icon, holds tabs from two or more sites, and was not asked about before.
     public static func asks(_ group: SidebarItem, item: (UUID) -> SidebarItem?, sites: Int, cards: Bool, enabled: Bool,
-                            available: Bool, askedBefore: Bool) -> Bool {
-        cards && enabled && available && !askedBefore && takes(group, item: item, cards: cards)
+                            available: Bool, askedBefore: Bool,
+                            makerIcon: (_ extensionID: String, _ group: UUID) -> Bool = { _, _ in false }) -> Bool {
+        cards && enabled && available && !askedBefore && takes(group, item: item, cards: cards, makerIcon: makerIcon)
             && group.groupIconKey == nil && sites >= 2
     }
 
@@ -76,16 +81,17 @@ public enum GroupEmoji {
 
         /// The groups to ask about now.
         public mutating func groupsToAsk(_ groups: [SidebarItem], item: (UUID) -> SidebarItem?, cards: Bool, enabled: Bool,
-                                         available: Bool) -> [UUID] {
+                                         available: Bool,
+                                         makerIcon: (_ extensionID: String, _ group: UUID) -> Bool = { _, _ in false }) -> [UUID] {
             guard cards, enabled, available else { seen = nil; return [] }
             let first = seen == nil
             var seen = self.seen ?? []
             var ask: [UUID] = []
-            for group in groups where !seen.contains(group.id) && GroupEmoji.takes(group, item: item, cards: cards) {
+            for group in groups where !seen.contains(group.id) && GroupEmoji.takes(group, item: item, cards: cards, makerIcon: makerIcon) {
                 let count = GroupAutoColor.sites(of: group, item: item).count
                 guard count >= 2 else { continue }
                 if !first, GroupEmoji.asks(group, item: item, sites: count, cards: cards, enabled: enabled, available: available,
-                                           askedBefore: false) {
+                                           askedBefore: false, makerIcon: makerIcon) {
                     ask.append(group.id)
                 }
                 seen.insert(group.id)

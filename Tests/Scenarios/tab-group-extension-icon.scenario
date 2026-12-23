@@ -1,3 +1,4 @@
+# promise: #2096
 # On Open folders on cards a tab group an extension makes with chrome.tabs.group (Claude in Chrome's, while it works; #2096)
 # shows that extension's toolbar icon, where a group shows its first tab's logo or, with Site icons on folders off, Arc's
 # folder (GroupIcon). The fixture extension groups its page as Agent, so this runs the engine's side too: the group, and

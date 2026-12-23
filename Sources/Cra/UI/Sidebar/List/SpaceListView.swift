@@ -791,8 +791,8 @@ final class SpaceListView: NSView, NSDraggingSource {
                 row.kind = .folder
                 row.pinned = pinned
                 row.color = GroupColor.drawn(item.id, cards: cards, item: store.item)
-                // Its extension's icon goes once the extension is removed (GroupIcon).
-                if cards, item.groupMaker != nil { _ = ExtensionStore.shared.entries }
+                // Its extension's icon goes once the extension is removed, and follows the style picked for it (GroupIcon).
+                if cards, item.groupMaker != nil { _ = (ExtensionStore.shared.entries, ExtensionStore.shared.iconStyles) }
                 row.expanded = expanded
                 row.folderPeeks = !peeked.isEmpty
                 row.folderTabCount = expanded ? 0 : store.tabCount(under: item.id)
@@ -992,7 +992,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// group it heads, so cra://debug?groupIcons= can tell the picture the group draws.
     static let easelGlyph = NSImage(systemSymbolName: "pencil.and.scribble", accessibilityDescription: L10n.tr("Easel"))
 
-    /// The icon of the extension that made `group`, as the toolbar shows it (GroupIcon).
+    /// The icon of the extension that made `group`, in the style picked for its toolbar button (GroupIcon).
     static func makerIcon(_ extensionID: String, group: UUID, store: SidebarStore) -> NSImage? {
         ExtensionStore.shared.groupIcon(extensionID, inProfile: store.profileDirectoryName(item: group))
     }
@@ -1006,7 +1006,10 @@ final class SpaceListView: NSView, NSDraggingSource {
                                     makerIcon: { Self.makerIcon($0, group: item.id, store: store) != nil })
         let key: String?
         switch shown {
-        case .maker(let id): return (shown, Self.makerIcon(id, group: item.id, store: store), false)
+        case .maker(let id):
+            // A monochrome icon or a symbol is a template, drawn in the sidebar's ink.
+            let image = Self.makerIcon(id, group: item.id, store: store)
+            return (shown, image, image?.isTemplate == true)
         case .picked(let k): key = k
         case .tab(let id, let k):
             key = k
