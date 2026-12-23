@@ -233,10 +233,10 @@ final class BoostEditorController {
     /// cra://debug?boostHeader=<name>: the boost renamed to <name>, then where the header's Done and Undo
     /// buttons sit, from the panel's left and right edges (negative: pushed out of the panel). Logs
     /// "boost header: done=<x> undo=<x>". A long name pushed both out, so neither could be clicked.
-    /// cra://debug?boostSizeClick=<label>: a click on Size, then what the button says.
-    func debugSizeClick(_ label: String) {
+    /// cra://debug?boostSizeClick=<label>[&shuffle=1]: a click on Size, or Shuffle, then what the button says.
+    func debugSizeClick(_ label: String, shuffle: Bool) {
         guard let model else { return CraLog.note("boost size \(label): no editor") }
-        model.setSize { $0.cycleSize() }
+        if shuffle { model.shuffle() } else { model.setSize { $0.cycleSize() } }
         CraLog.note("boost size \(label): \(BoostEditorModel.sizeLabel(model.boost.textScale))")
     }
 
@@ -359,7 +359,9 @@ final class BoostEditorModel {
     func undo() { if let last = history.popLast() { boost = last } }
 
     func shuffle() {
+        let size = boost.textScale
         change { $0.shuffleAppearance() }
+        if boost.textScale != size { page.toast(Self.sizeLabel(boost.textScale)) }
     }
 
     func resetAll() {

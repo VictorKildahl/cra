@@ -808,7 +808,7 @@ the app's `SpaceCreationView`. Positions are from the sidebar card's top-left, i
 
 - The command bar's "New Boost" opens the editor for the open site: a 183 × 588 pt floating panel 10 pt in
   from the window's right edge and 215 pt down (AX `boostsEditor`). Header 40 pt: Done (grey ✕), "My Boost ⌄"
-  (Rename this Boost…, Shuffle, Reset all Edits, Delete this Boost, All Boosts…), Undo. A 147 pt colour wheel in a
+  (Rename this Boost…, Shuffle (every visual setting, Zaps and code stay; the zoom toast names a new size, #2320), Reset all Edits, Delete this Boost, All Boosts…), Undo. A 147 pt colour wheel in a
   brushed grey frame with two handles; Invert lightness, Advanced color controls (a popover: Contrast, Brightness,
   Original Saturation sliders) and Reset to original colors, 42 × 38 each; a white card of 20 "Aa" fonts (5 × 4,
   26 pt cells); Size and Case (69 × 38; Size is the site's own zoom, 100 → 110 → 125 → 150 → 90 %, with the zoom toast,

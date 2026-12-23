@@ -60,6 +60,10 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         strength = Double.random(in: 0.3...0.8)
         darkHue = Double.random(in: 0..<1)
         invert = Bool.random()
+        // Arc moves these too; how far wasn't seen, so not to the ends, where a page gets dim and flat.
+        contrast = Double.random(in: 25...75)
+        brightness = Double.random(in: 25...75)
+        saturation = Double.random(in: 25...75)
         font = Self.editorFontIndices.randomElement()
         textScale = [0.9, 1, 1.1, 1.25, 1.5].randomElement() ?? 1
         textCase = TextCase.allCases.randomElement() ?? .none

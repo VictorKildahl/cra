@@ -1,4 +1,5 @@
 #2320  Packages/CraCore/Tests/CraCoreTests/ArchiveRecentTests.swift::anArchivedTabsPageIsPreviewed  24154025a885
+#2320  Packages/CraCore/Tests/CraCoreTests/BoostControlTests.swift::shuffleVariesEveryVisualSetting  9a23ebd59842
 #2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::aNewBoostOffersOnlyShuffleUntilItsFirstEdit  e50acb5f3c2d
 #2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::renamingOrSwitchingOffIsNotAnEditToReset  f33dca6e693c
 #2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::resetTurnsOffOnlyResetOnASavedBoost  3361c088d49b
@@ -38,6 +39,7 @@
 #2320  Tests/Scenarios/archive-filter-one-reason.scenario  96b4256dc944
 #2320  Tests/Scenarios/boost-menu-actions.scenario  cd19ce5393a3
 #2320  Tests/Scenarios/boost-preview-off.scenario  cf77fb375e2a
+#2320  Tests/Scenarios/boost-shuffle-names-size.scenario  4d109b12b98b
 #2320  Tests/Scenarios/boost-size-zooms-site.scenario  e6c244ea6119
 #2320  Tests/Scenarios/download-lands-sidebar-hidden.scenario  fc1538ed50c1
 #2320  Tests/Scenarios/library-archive-preview.scenario  f7cffbc30854
