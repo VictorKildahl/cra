@@ -31,7 +31,7 @@ public struct Easel: Codable, Equatable, Sendable {
         }
     }
 
-    public init(id: UUID = UUID(), title: String = "Untitled Easel", items: [Item] = []) {
+    public init(id: UUID = UUID(), title: String = L10n.tr("Untitled Easel"), items: [Item] = []) {
         (self.id, self.title, self.items) = (id, title, items)
     }
 

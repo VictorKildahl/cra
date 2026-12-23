@@ -10,13 +10,13 @@ struct TodayClearTests {
         [.init(id: a, tabs: [a]), .init(id: b, tabs: [b]), .init(id: UUID(), tabs: [c, d]), .init(id: e, tabs: [e])]
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/406"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/406"))
     func selectedAndPlayingTabsStay() {
         #expect(TodayClear.archived(rows, selected: [e], playing: [b]) == [a, c, d])
     }
 
     /// A split stays whole when one of its panes is selected or playing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/406"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/406"))
     func splitStaysWhole() {
         #expect(TodayClear.archived(rows, selected: [d], playing: []) == [a, b, e])
         #expect(TodayClear.archived(rows, selected: [], playing: [c]) == [a, b, e])
@@ -29,7 +29,7 @@ struct TodayClearTests {
     /// The Tabs menu's Clear Today asks only whether Clear would take anything (GitHub #622): the
     /// same answer as `archived`, from the first row it would take. An empty row (a folder with
     /// no tabs) takes nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/622"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/622"))
     func archivesAnyAgreesWithArchived() {
         let empty = TodayClear.Row(id: UUID(), tabs: [])
         let cases: [([TodayClear.Row], Set<UUID>, Set<UUID>)] = [

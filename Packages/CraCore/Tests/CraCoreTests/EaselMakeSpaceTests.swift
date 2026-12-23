@@ -9,7 +9,7 @@ struct EaselMakeSpaceTests {
 
     /// Arc 1.175: dragging the handle across a shape moved it by the drag, and so did dragging a line above it; what is
     /// above the line stays (#1059).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1059"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1059"))
     func theLineMovesWhatItCrossesAndWhatIsBelow() {
         let easel = Easel(items: [above, crossed, below])
         #expect(easel.movedBySpace(at: 450) == [crossed.id, below.id])
@@ -24,7 +24,7 @@ struct EaselMakeSpaceTests {
 
     /// The handle shows with the pointer at the canvas's left edge (Arc: 8 pt in, not 100 pt in), and its size stays the
     /// same on screen at any zoom (#1059).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1059"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1059"))
     func theHandleShowsAtTheLeftEdgeAtAnyZoom() {
         #expect(Easel.SpaceHandle.reaches(x: 108, edge: 100))
         #expect(Easel.SpaceHandle.reaches(x: 120, edge: 100), "over the handle itself")

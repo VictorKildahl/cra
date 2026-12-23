@@ -31,13 +31,13 @@ public enum ExtensionActionMenu {
             switch self {
             case .name(let name, _): name
             case .separator, .ownItems, .siteAccess: ""
-            case .options: "Options"
-            case .remove: "Remove from Cra"
-            case .unpin: "Unpin"
-            case .pin: "Pin"
-            case .manage: "Manage Extension"
-            case .webPermissions: "View Web Permissions"
-            case .icon: "Icon"
+            case .options: L10n.tr("Options")
+            case .remove: L10n.tr("Remove from Cra")
+            case .unpin: L10n.tr("Unpin")
+            case .pin: L10n.tr("Pin")
+            case .manage: L10n.tr("Manage Extension")
+            case .webPermissions: L10n.tr("View Web Permissions")
+            case .icon: L10n.tr("Icon")
             }
         }
     }

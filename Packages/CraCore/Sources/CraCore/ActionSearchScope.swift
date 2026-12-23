@@ -6,7 +6,7 @@ import Foundation
 /// Arc 1.171 shows no "Search Actions  Tab" hint for it. Backspace on the empty field and Escape
 /// leave it as they leave a site's scope.
 public enum ActionSearchScope {
-    public static let name = "Actions"
+    public static let name = L10n.tr("Actions")
 
     /// Actions that only open the command bar the scope is already in (New Tab…, Open Command
     /// Bar): Arc lists neither, and run from here they'd just reopen the bar.

@@ -229,7 +229,7 @@ public struct TooltipTones: Equatable, Sendable {
 }
 
 /// The round Close, Expand and Add to Split buttons beside a Peek, in the browser's appearance (#1869). Dark: the dark
-/// tip's fill under the Little Window's space name colour. Light: white with the glyph in the space's colour, measured
+/// tip's fill under 94 % white. Light: white with the glyph in the space's colour, measured
 /// on a reporter's Arc in Light over a theme whose shadedDark is about (33, 42, 251): fill (253, 253, 255), white with
 /// 1 % of it, and glyphs (47, 57, 255), the colour itself. They were the dark ones in Light too.
 public struct PeekControlTones: Equatable, Sendable {
@@ -239,7 +239,7 @@ public struct PeekControlTones: Equatable, Sendable {
     public init(theme: SpaceTheme, darkAppearance: Bool, systemDark: Bool) {
         if darkAppearance {
             fill = TooltipTones(shadedDark: theme.shadedDark).fill
-            ink = LittleStripTones(target: theme, systemDark: systemDark).spaceName
+            ink = RGB.white.mixed(with: fill, 0.06)
         } else {
             fill = RGB.white.mixed(with: theme.shadedDark, 0.01)
             ink = theme.shadedDark

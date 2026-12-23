@@ -6,7 +6,7 @@ import Foundation
 /// of the field, Tab puts the pill before it, Backspace on the empty field brings "%" back and
 /// Escape returns the bar to how it opened.
 public enum TabSearchScope {
-    public static let name = "Tabs"
+    public static let name = L10n.tr("Tabs")
     public static let trigger = "%"
     /// A text score (0…100) below this matched only scattered letters ("gtb" in "GitHub"), which
     /// confuse a list this short more than they help.

@@ -27,7 +27,7 @@ struct FaviconKeyTests {
         #expect(FaviconKey.key(for: url) == key)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/211"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/211"))
     func tabsOnOneHostKeepTheirOwnIcons() throws {
         let rds = try #require(FaviconKey.key(for: "https://console.aws.amazon.com/rds/home", iconURL: "https://a.b/rds.ico"))
         let eks = try #require(FaviconKey.key(for: "https://console.aws.amazon.com/eks/home", iconURL: "https://a.b/eks.ico"))
@@ -76,7 +76,7 @@ struct FaviconSectionTests {
         return key
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/909"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/909"))
     func aPinnedSheetsTabDoesNotTakeTheIconOfDocsOpenedLater() throws {
         var stored: [String: String] = [:]
         // Pinned sheets.google.com redirects to docs.google.com and is closed before its icon comes.
@@ -117,7 +117,7 @@ struct FaviconSectionTests {
         #expect(fetch.host == FaviconKey.sectionKey(for: url))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/909"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/909"))
     func appsOnOneAddressKeepTheirOwnIcons() {
         var stored: [String: String] = [:]
         let proxmox = store("proxmox", tab: UUID(), url: "https://192.168.8.2:8006/", into: &stored)
@@ -152,5 +152,83 @@ struct FaviconSectionTests {
         #expect(FaviconKey.ownKeys(of: "docs.google.com/spreadsheets#tab-1") == ["docs.google.com/spreadsheets#tab-1", "docs.google.com/spreadsheets"])
         #expect(FaviconKey.ownKeys(of: "github.com") == ["github.com"])
         #expect(FaviconKey.hostKey(of: "localhost:3000/settings#tab-1") == "localhost")
+    }
+
+    @Test func targetedFaviconMatchCoversPinnedTabsFolderTabsSplitsAndPeekBadges() {
+        let pinnedContainerID = UUID()
+        let pinnedID = UUID()
+        let folderID = UUID()
+        let folderTabID = UUID()
+        let customFolderID = UUID()
+        let splitID = UUID()
+        let splitChildID = UUID()
+
+        let pinnedContainer = SidebarItem(id: pinnedContainerID, parentID: nil, title: nil,
+                                          children: [pinnedID, folderID, customFolderID], isUnread: false,
+                                          createdAt: Date(), data: .container(.pinned(spaceID: UUID())))
+        var pinnedTab = TabData(url: "https://github.com/pulls", title: "PRs")
+        pinnedTab.faviconKey = "github.com/pulls#tab-1"
+        pinnedTab.savedURL = "https://linear.app/inbox"
+        let pinnedItem = SidebarItem(id: pinnedID, parentID: pinnedContainerID, title: nil, children: [], isUnread: false, createdAt: Date(), data: .tab(pinnedTab))
+
+        var folderTabData = TabData(url: "https://docs.google.com/spreadsheets/d/1", title: "Sheet")
+        folderTabData.faviconKey = "docs.google.com/spreadsheets#tab-2"
+        let folderTab = SidebarItem(id: folderTabID, parentID: folderID, title: nil, children: [], isUnread: false, createdAt: Date(), data: .tab(folderTabData))
+        let folderItem = SidebarItem(id: folderID, parentID: pinnedContainerID, title: "Docs", children: [folderTabID], isUnread: false, createdAt: Date(), data: .folder)
+        var customFolder = SidebarItem(id: customFolderID, parentID: pinnedContainerID, title: "Picked", children: [], isUnread: false, createdAt: Date(), data: .folder)
+        customFolder.groupIconKey = "custom-folder-icon"
+
+        var splitChildData = TabData(url: "https://stripe.com/docs", title: "Stripe")
+        splitChildData.faviconKey = "stripe.com/docs#tab-3"
+        let splitChild = SidebarItem(id: splitChildID, parentID: splitID, title: nil, children: [], isUnread: false, createdAt: Date(), data: .tab(splitChildData))
+        let splitItem = SidebarItem(id: splitID, parentID: nil, title: nil, children: [splitChildID], isUnread: false, createdAt: Date(), data: .split(SplitData()))
+
+        let items: [UUID: SidebarItem] = [
+            pinnedContainerID: pinnedContainer,
+            pinnedID: pinnedItem,
+            folderID: folderItem,
+            folderTabID: folderTab,
+            customFolderID: customFolder,
+            splitID: splitItem,
+            splitChildID: splitChild,
+        ]
+        let lookup: (UUID) -> SidebarItem? = { items[$0] }
+        let children: (UUID) -> [SidebarItem] = { id in (items[id]?.children ?? []).compactMap { items[$0] } }
+
+        // Pinned tab matches its current page key, its fallback host, its navigated-away savedURL home icon, and its Peek badge.
+        #expect(SidebarFaviconMatch.rowMatches(item: pinnedItem, pinned: true, peekBadgeIconKey: "news.ycombinator.com/item",
+                                               folderCards: true, siteIconsOnFolders: true, changed: ["github.com"],
+                                               lookup: lookup, children: children))
+        #expect(SidebarFaviconMatch.rowMatches(item: pinnedItem, pinned: true, peekBadgeIconKey: "news.ycombinator.com/item",
+                                               folderCards: true, siteIconsOnFolders: true, changed: ["linear.app"],
+                                               lookup: lookup, children: children))
+        #expect(SidebarFaviconMatch.rowMatches(item: pinnedItem, pinned: true, peekBadgeIconKey: "news.ycombinator.com/item",
+                                               folderCards: true, siteIconsOnFolders: true, changed: ["news.ycombinator.com"],
+                                               lookup: lookup, children: children))
+        #expect(!SidebarFaviconMatch.rowMatches(item: pinnedItem, pinned: true, peekBadgeIconKey: "news.ycombinator.com/item",
+                                                folderCards: true, siteIconsOnFolders: true, changed: ["unrelated.example"],
+                                                lookup: lookup, children: children))
+
+        // Tab inside a folder and the folder row itself (siteIconsOnFolders) both match when the child's icon updates.
+        #expect(SidebarFaviconMatch.rowMatches(item: folderTab, pinned: true, peekBadgeIconKey: nil,
+                                               folderCards: true, siteIconsOnFolders: true, changed: ["docs.google.com/spreadsheets"],
+                                               lookup: lookup, children: children))
+        #expect(SidebarFaviconMatch.rowMatches(item: folderItem, pinned: true, peekBadgeIconKey: nil,
+                                               folderCards: true, siteIconsOnFolders: true, changed: ["docs.google.com"],
+                                               lookup: lookup, children: children))
+        #expect(!SidebarFaviconMatch.rowMatches(item: folderItem, pinned: true, peekBadgeIconKey: nil,
+                                                folderCards: false, siteIconsOnFolders: false, changed: ["docs.google.com"],
+                                                lookup: lookup, children: children))
+        #expect(SidebarFaviconMatch.rowMatches(item: customFolder, pinned: true, peekBadgeIconKey: nil,
+                                               folderCards: true, siteIconsOnFolders: false, changed: ["custom-folder-icon"],
+                                               lookup: lookup, children: children))
+
+        // Split row matches its child tab's favicon chain.
+        #expect(SidebarFaviconMatch.rowMatches(item: splitItem, pinned: false, peekBadgeIconKey: nil,
+                                               folderCards: false, siteIconsOnFolders: false, changed: ["stripe.com"],
+                                               lookup: lookup, children: children))
+        #expect(!SidebarFaviconMatch.rowMatches(item: splitItem, pinned: false, peekBadgeIconKey: nil,
+                                                folderCards: false, siteIconsOnFolders: false, changed: ["github.com"],
+                                                lookup: lookup, children: children))
     }
 }

@@ -48,7 +48,7 @@ struct MCPViewportTests {
             #expect(props["colorScheme"]?["enum"] as? [String] == ["light", "dark", "no-preference"])
             #expect((props["colorScheme"]?["description"] as? String)?.isEmpty == false)
         }
-        #expect(MCPProtocol.tools.count == 41)
+        #expect(MCPProtocol.tools.count == 42)
     }
 
     /// page_viewport changes a size or colour scheme or resets both, never both at once, and needs one of them.
@@ -167,6 +167,14 @@ struct MCPCleanProfileTests {
         for name in ["Default", "Profile 1", "Profile 12", "System Profile", "Agent Clean ", "Agent Clean x", "agent clean 6C1F5F59-2D08-4B3E-9C59-0E6E5B1A7C01"] {
             #expect(!MCPCleanProfile.isFolder(name), "\(name) is not an agent's")
         }
+    }
+
+    /// The empty profile under them counts as a clean one: agents may use it whichever profiles are open to them, it
+    /// goes at the next launch, and no connection's own name is ever its.
+    @Test func theEmptyProfileUnderThemIsACleanOne() {
+        #expect(MCPCleanProfile.isFolder(MCPCleanProfile.baseFolder))
+        #expect(MCPCleanProfile.leftovers(in: ["Default", MCPCleanProfile.baseFolder]) == [MCPCleanProfile.baseFolder])
+        #expect(MCPCleanProfile.folderName(connection: UUID()) != MCPCleanProfile.baseFolder)
     }
 
     /// At launch every clean profile's folder goes, and nothing else in the Chromium folder.
@@ -330,7 +338,7 @@ struct MCPAutoQuitTests {
         #expect(MenuBarMode.outcome(enabled: true, source: .agentsDone) == .quit)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1559"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1559"))
     func theBridgeSendsPeopleToTheAgentsSwitchWhereItIs() {
         let message = MCPAgentLaunch.unavailableMessage("connection refused")
         #expect(message.contains("Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra"))

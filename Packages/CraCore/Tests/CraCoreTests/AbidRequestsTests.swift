@@ -5,7 +5,7 @@ import Testing
 /// Sites kept light (#1452): the Site Control Center's Dark Website row and Settings' list leave a site's pages as the
 /// site draws them while Dark websites is on.
 struct DarkWebsitesKeptLightTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1452"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1452"))
     func theRowTogglesTheSiteWithItsSubdomains() {
         var s = AppSettings()
         s.darkenWebsites = true
@@ -28,7 +28,7 @@ struct DarkWebsitesKeptLightTests {
         #expect(s.lightWebsites == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1452"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1452"))
     func pagesGetTheStylesheetOnlyWhileDarkWebsitesIsOn() {
         var s = AppSettings()
         s.lightWebsites = [KeepActiveSite(host: "example.com")]
@@ -47,7 +47,7 @@ struct DarkWebsitesKeptLightTests {
 
     /// settings.json: nil writes nothing, so files saved before the list load and save as they were; a list round-trips,
     /// and stays out of usage reports.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1452"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1452"))
     func keptInSettingsAndNeverReported() throws {
         let plain = try JSONEncoder().encode(AppSettings())
         #expect(!String(decoding: plain, as: UTF8.self).contains("lightWebsites"))
@@ -66,7 +66,7 @@ struct DarkWebsitesKeptLightTests {
 
 /// The theme editor's hex field (#1454, Discussion #1308).
 struct SpaceThemeHexTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1454"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1454"))
     func readsOneToThreeCodes() {
         #expect(SpaceThemeHex.parse("#3b5ba5") == ["#3B5BA5"])
         #expect(SpaceThemeHex.parse(" 3B5BA5 ") == ["#3B5BA5"])
@@ -77,7 +77,7 @@ struct SpaceThemeHexTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1454"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1454"))
     func oneCodeIsTheFirstColourExactly() throws {
         // The empty pad: the code becomes its one colour.
         #expect(SpaceThemeHex.entered("#3B5BA5", key: [], wheel: .complimentary) == ["#3B5BA5"])
@@ -101,13 +101,14 @@ struct SpaceThemeHexTests {
 
 /// Create a new Profile's line about sync (#1453).
 struct ProfileSyncNoteTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1453"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1453"))
     func saysWhatSyncCarries() {
-        let off = ProfileSyncNote.runs(syncOn: false)
-        #expect(off.lead + off.bold + off.tail == "Profiles are not synced between computers.", "Arc's line while Sync is off")
+        let off = ProfileSyncNote.text(syncOn: false)
+        #expect(ProfileSyncNote.plain(syncOn: false) == "Profiles are *not synced* between computers.", "Arc's line while Sync is off")
         #expect(off.bold == "not synced")
-        let on = ProfileSyncNote.runs(syncOn: true)
-        #expect(!(on.lead + on.bold + on.tail).contains("not synced"))
-        #expect(on.bold == "sync" && on.tail.contains("logins") && on.tail.contains("history"))
+        let on = ProfileSyncNote.text(syncOn: true)
+        let onPlain = ProfileSyncNote.plain(syncOn: true)
+        #expect(!onPlain.contains("not synced"))
+        #expect(on.bold == "sync" && onPlain.contains("logins") && onPlain.contains("history"))
     }
 }

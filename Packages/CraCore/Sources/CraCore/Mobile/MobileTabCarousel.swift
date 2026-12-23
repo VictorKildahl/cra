@@ -15,7 +15,7 @@ public enum MobileTabCarousel {
     /// The favicon and title sit this far above a card.
     public static let headerGap: CGFloat = 8.5
     /// Under a private tab's title in the row, smaller and muted, fading with it.
-    public static let incognitoSubtitle = "Incognito tab"
+    public static let incognitoSubtitle = L10n.tr("Incognito tab")
     /// How far a titled private tab's title goes up so it and its subtitle sit, together, on the favicon's middle.
     public static let subtitleLift: CGFloat = 7.5
     public static let headerIconSide: CGFloat = 18

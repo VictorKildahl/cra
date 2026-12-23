@@ -103,22 +103,24 @@ enum WindowColourProbe {
         return hex(NSBitmapImageRep(cgImage: image).colorAt(x: 0, y: 0))
     }
 
-    /// Samples `view()` every display frame for `seconds` (waiting for it to exist), then hands back the runs.
-    static func record(seconds: Double, view: @escaping @MainActor () -> NSView?, done: @escaping @MainActor (String) -> Void) {
-        recordRuns(seconds: seconds, view: view) { runs in
+    /// Samples `view()` every display frame for `seconds` (waiting for it to exist), then hands back the runs. `at`: a
+    /// point that many points from the view's top left instead of its centre (#2332: a dark menu down a light page).
+    static func record(seconds: Double, at: NSPoint? = nil, view: @escaping @MainActor () -> NSView?,
+                       done: @escaping @MainActor (String) -> Void) {
+        recordRuns(seconds: seconds, at: at, view: view) { runs in
             done(runs.isEmpty ? "none" : runs.map { "\($0.colour)x\($0.count)" }.joined(separator: " "))
         }
     }
 
     typealias ColourRun = (colour: String, count: Int)
 
-    static func recordRuns(seconds: Double, view: @escaping @MainActor () -> NSView?,
+    static func recordRuns(seconds: Double, at: NSPoint? = nil, view: @escaping @MainActor () -> NSView?,
                            done: @escaping @MainActor ([ColourRun]) -> Void) {
         var runs: [ColourRun] = []
         let end = Date().addingTimeInterval(seconds)
         Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { timer in
             MainActor.assumeIsolated {
-                if let v = view(), let c = colour(at: v) {
+                if let v = view(), let c = colour(at: at, in: v) {
                     if runs.last?.0 == c { runs[runs.count - 1].1 += 1 } else { runs.append((c, 1)) }
                 }
                 guard Date().isAtOrAfter(end) else { return }
@@ -126,6 +128,17 @@ enum WindowColourProbe {
                 done(runs)
             }
         }
+    }
+
+    /// What is on screen `offset` points from `view`'s top left, or at its centre without one.
+    private static func colour(at offset: NSPoint?, in view: NSView) -> String? {
+        guard let offset else { return colour(at: view) }
+        return colours(in: view, at: [point(offset, in: view)])?.first
+    }
+
+    /// `offset` points from `view`'s top left, in its own coordinates.
+    static func point(_ offset: NSPoint, in view: NSView) -> NSPoint {
+        NSPoint(x: view.bounds.minX + offset.x, y: view.isFlipped ? view.bounds.minY + offset.y : view.bounds.maxY - offset.y)
     }
 
     /// Compare composited frames in sRGB code values, allowing for sampling jitter.

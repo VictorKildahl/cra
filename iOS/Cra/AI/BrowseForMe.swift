@@ -222,15 +222,15 @@ extension BrowserViewController {
         guard let prompt = MobileAI.prompt(for: state) else { return state.canRun }
         let alert = UIAlertController(title: prompt.title, message: prompt.message, preferredStyle: .alert)
         if prompt.opensSettings {
-            alert.addAction(UIAlertAction(title: "Not Now", style: .cancel))
+            alert.addAction(UIAlertAction(title: L10n.tr("Not Now"), style: .cancel))
             // iOS has no public link to its Apple Intelligence page; this opens Settings at Cra's.
-            let open = UIAlertAction(title: "Open Settings", style: .default) { _ in
+            let open = UIAlertAction(title: L10n.tr("Open Settings"), style: .default) { _ in
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }
             alert.addAction(open)
             alert.preferredAction = open
         } else {
-            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            alert.addAction(UIAlertAction(title: L10n.tr("OK"), style: .default))
         }
         topPresenter.present(alert, animated: true)
         return false

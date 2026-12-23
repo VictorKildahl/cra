@@ -157,7 +157,7 @@ struct SharedBoostTests {
     }
 
     static let everyFieldSheet = """
-        html { filter: invert(1) hue-rotate(180deg) sepia(0.4) hue-rotate(178deg) saturate(1.8) contrast(1.2) brightness(0.9) saturate(1.1) !important; }
+        html { filter: invert(1) hue-rotate(180deg) sepia(0.4) hue-rotate(178deg) saturate(1.8) contrast(1.05) brightness(0.98) saturate(1.1) !important; }
         img, video, picture, canvas, iframe, svg image { filter: invert(1) hue-rotate(180deg) !important; }
         body, body * { font-family: "Georgia", sans-serif !important; }
         html { zoom: 1.15 !important; }
@@ -170,7 +170,7 @@ struct SharedBoostTests {
     /// hue-rotate filter for it. The share page's "Show the CSS" shows this string (boost-link.ts's
     /// stylesheet with engineTints); it showed the old filter, and pasting that into a boost brought
     /// #602's tinted images back (#704). Only the gallery's pictures, drawn without Cra's engine, keep it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/704"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/704"))
     func theCSSTheSiteShowsLeavesTheTintToTheEngine() throws {
         let boost = try #require(SharedBoost.from(json: Data(Self.everyField.utf8)))
         #expect(boost.boost().stylesheet(engineTints: true) == Self.everyFieldEngineSheet)
@@ -180,7 +180,7 @@ struct SharedBoostTests {
     }
 
     static let everyFieldEngineSheet = """
-        html { filter: invert(1) hue-rotate(180deg) contrast(1.2) brightness(0.9) saturate(1.1) !important; }
+        html { filter: invert(1) hue-rotate(180deg) !important; }
         img, video, picture, canvas, iframe, svg image { filter: invert(1) hue-rotate(180deg) !important; }
         body, body * { font-family: "Georgia", sans-serif !important; }
         html { zoom: 1.15 !important; }

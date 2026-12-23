@@ -26,8 +26,8 @@ enum AutoFillHeuristics {
     static func codeField() -> NSTextField {
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
         field.contentType = .oneTimeCode
-        field.placeholderString = "Verification code"
-        field.setAccessibilityLabel("Verification code")
+        field.placeholderString = L10n.tr("Verification code")
+        field.setAccessibilityLabel(L10n.tr("Verification code"))
         return field
     }
 }

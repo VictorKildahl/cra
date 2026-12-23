@@ -24,7 +24,7 @@ public struct ToolbarComposition: Equatable, Sendable {
 
     /// What an empty pane's bar reads (`noTab`, `emptyPane`), centred, in 13 pt. Arc sets it in medium, as it does the
     /// sidebar's "Search..." (`SidebarAddressField.textIsMedium`, PR #1451, measured on Arc's bar).
-    public static let placeholder = "Search or Enter URL…"
+    public static let placeholder = L10n.tr("Search or Enter URL…")
     public static let placeholderIsMedium = true
 
     /// The bar's ← → and ↻ are 15.5 pt medium, where Cra drew them 15 pt regular: 16 pt semibold read a little too big

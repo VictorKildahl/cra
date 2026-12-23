@@ -1,4 +1,12 @@
+#1815  Packages/CraCore/Tests/CraCoreTests/ConnectionSecurityTests.swift::plainHTTPFromThisMacIsSecure  ba8cbf210670
+#1815  Packages/CraCore/Tests/CraCoreTests/SiteControlCenterMotionTests.swift::aPressBrightensTheFootersFill  3afe6b8a3df3
+#1815  Packages/CraCore/Tests/CraCoreTests/SiteControlCenterMotionTests.swift::aRowsCircleGrowsUnderThePointer  181b31d7833d
+#1815  Packages/CraCore/Tests/CraCoreTests/SiteControlCenterMotionTests.swift::anExtensionsTipHangsFromTheTilesTopRightCorner  05ce92836600
+#1815  Packages/CraCore/Tests/CraCoreTests/SiteControlCenterMotionTests.swift::theFootersButtonsGrowAndGiveUnderAPress  60a7d0fa28ea
+#1815  Packages/CraCore/Tests/CraCoreTests/SiteControlCenterMotionTests.swift::theSparksAreHolesInABoostsCircle  3b64c9b822a8
+#1815  Packages/CraCore/Tests/CraCoreTests/SiteControlCenterMotionTests.swift::theUnpinnedBadgeShowsWhatIsBehindIt  cdba9b51c73c
 #1815  Packages/CraCore/Tests/CraCoreTests/SiteSettingsPageTests.swift::fromAPeekTheSitesSettingsOpenInANewTabAndLeaveThePeek  81474471fd0f
 #1815  Packages/CraCore/Tests/CraCoreTests/SiteSettingsPageTests.swift::theSitesSettingsOpenInAPeekForItsOrigin  b17c73a92816
 #1815  Tests/Scenarios/peek-site-settings-new-tab.scenario  637e0b09d708
+#1815  Tests/Scenarios/site-controls-hover-press.scenario  e172c643300b
 #1815  Tests/Scenarios/site-controls-settings-peek.scenario  bd294881d947

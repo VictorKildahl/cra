@@ -21,7 +21,7 @@ enum SettingsMetrics {
     static let paneInset: CGFloat = 64
     static let paneTop: CGFloat = 20
     static let paneBottom: CGFloat = 20
-    static let cardCorner: CGFloat = 5.5
+    static let cardCorner: CGFloat = Design.Radius.settingsCard
     static let cardRowInset: CGFloat = 10
     static let cardRowHeight: CGFloat = 36
     static let controlHeight: CGFloat = 24
@@ -122,12 +122,13 @@ struct SettingsCardDivider: View {
     }
 }
 
-/// 11 pt secondary title above a card ("Your Data and Settings" in Arc's Profiles).
+/// 11 pt secondary title above a card ("Your Data and Settings" in Arc's Profiles). The kit's rows hold their English
+/// (Settings search and the layout probes read it) and show it in Cra's language (`L10n.lookup`, #240).
 struct SettingsHeader: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).font(.system(size: 11)).foregroundStyle(.secondary)
+        Text(L10n.lookup(text)).font(.system(size: 11)).foregroundStyle(.secondary)
             .padding(.leading, SettingsMetrics.cardRowInset)
             .padding(.bottom, 6)
             .settingsSearchTarget(text)
@@ -139,7 +140,7 @@ struct SettingsFootnote: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).font(.system(size: 11)).foregroundStyle(.secondary)
+        Text(L10n.lookup(text)).font(.system(size: 11)).foregroundStyle(.secondary)
             .padding(.leading, SettingsMetrics.cardRowInset)
             .padding(.top, 6)
             .fixedSize(horizontal: false, vertical: true)
@@ -190,7 +191,7 @@ struct SettingsFeatureRow<Picture: View, Trailing: View, Below: View>: View {
 
     init(_ title: String, detail: String, @ViewBuilder picture: () -> Picture,
          @ViewBuilder trailing: () -> Trailing, @ViewBuilder below: () -> Below = { EmptyView() }) {
-        self.init(title, detail: Text(detail), picture: picture, trailing: trailing, below: below)
+        self.init(title, detail: Text(L10n.lookup(detail)), picture: picture, trailing: trailing, below: below)
     }
 
     private var hasPicture: Bool { Picture.self != EmptyView.self }
@@ -205,7 +206,7 @@ struct SettingsFeatureRow<Picture: View, Trailing: View, Below: View>: View {
             }
             VStack(alignment: .leading, spacing: hasPicture ? 4 : 2) {
                 VStack(alignment: .leading, spacing: hasPicture ? 4 : 2) {
-                    Text(title).font(.system(size: 13))
+                    Text(L10n.lookup(title)).font(.system(size: 13))
                     detail
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -355,12 +356,12 @@ struct SettingsSwitchRow<Picture: View, Below: View>: View {
 
     init(_ title: String, detail: String, isOn: Binding<Bool>, enabled: Bool = true,
          @ViewBuilder picture: () -> Picture, @ViewBuilder below: () -> Below = { EmptyView() }) {
-        self.init(title, detail: Text(detail), isOn: isOn, enabled: enabled, picture: picture, below: below)
+        self.init(title, detail: Text(L10n.lookup(detail)), isOn: isOn, enabled: enabled, picture: picture, below: below)
     }
 
     var body: some View {
         SettingsFeatureRow(title, detail: detail, picture: { picture }, trailing: {
-            Toggle(title, isOn: Binding(get: { isOn && enabled }, set: { isOn = $0 }))
+            Toggle(L10n.lookup(title), isOn: Binding(get: { isOn && enabled }, set: { isOn = $0 }))
                 .settingsSwitch().labelsHidden()
                 .disabled(!enabled)
         }, below: { below })
@@ -375,8 +376,8 @@ struct SettingsInlinePicker<Value: Hashable, Options: View>: View {
     @ViewBuilder let options: Options
     var body: some View {
         HStack(spacing: 6) {
-            Text(label).foregroundStyle(enabled ? .primary : .secondary)
-            Picker(label, selection: $selection) { options }
+            Text(L10n.lookup(label)).foregroundStyle(enabled ? .primary : .secondary)
+            Picker(L10n.lookup(label), selection: $selection) { options }
                 .labelsHidden()
                 .fixedSize()
                 .disabled(!enabled)
@@ -439,11 +440,11 @@ struct SettingsSwitchLine<Note: View>: View {
     var body: some View {
         SettingsCardRow {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13))
+                Text(L10n.lookup(title)).font(.system(size: 13))
                 note
             }
         } trailing: {
-            Toggle(title, isOn: Binding(get: { isOn && enabled }, set: { isOn = $0 }))
+            Toggle(L10n.lookup(title), isOn: Binding(get: { isOn && enabled }, set: { isOn = $0 }))
                 .settingsSwitch().labelsHidden()
                 .disabled(!enabled).opacity(enabled ? 1 : 0.5)
         }
@@ -462,7 +463,7 @@ struct SettingsBlurb: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).font(.system(size: 13))
+        Text(L10n.lookup(text)).font(.system(size: 13))
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, SettingsMetrics.cardRowInset)
     }
@@ -521,10 +522,10 @@ struct SettingsTileRow: View {
                 Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
                     .frame(width: 20, height: 20)
                     .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(tile.color))
-                Text(title).font(.system(size: 13))
+                Text(L10n.lookup(title)).font(.system(size: 13))
             }
         } trailing: {
-            Toggle(title, isOn: $isOn).settingsSwitch().labelsHidden()
+            Toggle(L10n.lookup(title), isOn: $isOn).settingsSwitch().labelsHidden()
         }
         .environment(\.settingsRowTitle, title)
         .settingsSearchTarget(title)
@@ -572,7 +573,7 @@ struct SettingsPointsSlider: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Slider(value: Binding(get: { clamp(value) }, set: { value = clamp($0) }), in: range, step: step) { Text(label) }
+            Slider(value: Binding(get: { clamp(value) }, set: { value = clamp($0) }), in: range, step: step) { Text(L10n.lookup(label)) }
                 .labelsHidden()
                 .controlSize(.small)
                 .frame(width: 120)

@@ -1,0 +1,21 @@
+# promise: web-page-pre-frame-canvas
+# page-pre-frame-canvas with the Peek drawn in the browser window (sidebar=window, the default since 20 Dec 2026).
+# There the probe reads the browser window's picture, the page under the Peek included, so that page is dark too: any
+# light colour at the centre while the Peek opens is Chromium's pre-frame, before dark-late-paint.html draws #0D1117.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true, "websiteAppearance": "dark"}
+
+cra://open?url=${ORIGIN}/dark-late-paint.html?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 3
+
+# A Peek: window.open from a click (the cdp script counts as one) peeks with peekInEveryTab.
+cra://debug?pageColours=peek&target=little&seconds=4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${ORIGIN}/dark-late-paint.html?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 5
+# The page under it fades first (#10151D to #171717, through at most about #2D3038 since the opening of #2342 and #2363),
+# then Arc's canvas, then the Peek's page. The pre-frame is white: anything lighter than #404040 is it.
+expect-log Cra page colours peek: (.* )?000000x[0-9]+ (.* )?(0[0-9A-F]|1[0-9A-F]){3}x[0-9]+$
+reject-log Cra page colours peek: (.* )?([4-9A-F][0-9A-F]){3}x

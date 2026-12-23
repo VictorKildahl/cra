@@ -1,0 +1,4 @@
+#2375  Packages/CraCore/Tests/CraCoreTests/DeveloperExtensionsActionsTests.swift::emptyMenuOffersBothActionsWithoutDivider  6b61a5909998
+#2375  Packages/CraCore/Tests/CraCoreTests/DeveloperExtensionsActionsTests.swift::theArrowFollowsThePuzzleWhenAPinMovesIt  cef979040c23
+#2375  Tests/Scenarios/developer-extensions-clicks.scenario  a351e793cf7b
+#2375  Tests/Scenarios/developer-extensions-toggle.scenario  2171ee415c00

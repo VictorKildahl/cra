@@ -18,6 +18,10 @@ final class ExtensionSidePanelCard: NSView {
     var cornerRadius: CGFloat = CraMetrics.contentCornerRadius {
         didSet { if cornerRadius != oldValue { applyLook() } }
     }
+    /// The card's corners one by one where the window's differ (macOS 27, #2275), as PaneCardView's.
+    var cornerRadii: WindowCorners? {
+        didSet { if cornerRadii != oldValue { applyCornerRadii(); syncShadow() } }
+    }
     var castsShadow = true { didSet { syncShadow() } }
     /// Where the header sits: in the card (Cra's), or above it on the window's colour (Dia's).
     var look = ExtensionSidePanelLook.headerInCard {
@@ -71,7 +75,15 @@ final class ExtensionSidePanelCard: NSView {
         pageArea.layer?.masksToBounds = above
         hairline.isHidden = above
         title.font = .systemFont(ofSize: look.titleSize, weight: look.titleIsMedium ? .medium : .regular)
+        applyCornerRadii()
         syncShadow()
+    }
+
+    private func applyCornerRadii() {
+        let (card, other): (NSView, NSView) = look == .headerAbove ? (pageArea, self) : (self, pageArea)
+        if let layer = other.layer, LayerCorners.hasMask(layer) { layer.mask = nil }
+        guard let layer = card.layer, cornerRadii != nil || LayerCorners.hasMask(layer) else { return }
+        LayerCorners.apply(layer, radii: cornerRadii ?? WindowCorners(uniform: Double(cornerRadius)), flipped: card.isFlipped)
     }
 
     /// The panel page follows the app's appearance, as pages do. A header in the card matches it; a header
@@ -88,7 +100,7 @@ final class ExtensionSidePanelCard: NSView {
         let ink = dark ? NSColor(white: 1, alpha: 0.85) : NSColor(white: 0, alpha: 0.8)
         title.textColor = ink
         hairline.layer?.backgroundColor = NSColor(white: pageDark ? 1 : 0, alpha: 0.08).cgColor
-        closeButton.configure(symbol: "xmark", image: nil, help: "Close Side Panel", enabled: true, width: ExtensionSidePanelLook.closeSide,
+        closeButton.configure(symbol: "xmark", image: nil, help: L10n.tr("Close Side Panel"), enabled: true, width: ExtensionSidePanelLook.closeSide,
                               iconSize: look.closeGlyphSize, tint: ink.withAlphaComponent(look.closeAlpha),
                               hover: NSColor(white: dark ? 1 : 0, alpha: 0.08))
     }
@@ -109,6 +121,7 @@ final class ExtensionSidePanelCard: NSView {
         if let line = l.hairline { hairline.frame = line }
         pageArea.frame = l.page
         EmbeddedPages.place(pageArea.subviews, in: pageArea.bounds)
+        applyCornerRadii()  // the mask has the card's size
         syncShadow()
     }
 
@@ -120,11 +133,21 @@ final class ExtensionSidePanelCard: NSView {
     }
 
     /// The rounded card in the panel's coordinates: the whole panel, or the page under a header above it.
-    private var cardFrame: NSRect { look == .headerAbove ? pageArea.frame : bounds }
+    var cardFrame: NSRect { look == .headerAbove ? pageArea.frame : bounds }
 
     /// For `cra://debug?sidePanelLook=`: the header, the card and the page, in `view`'s coordinates.
     func debugFrames(in view: NSView) -> (header: NSRect, card: NSRect, page: NSRect) {
         (convert(header.frame, to: view), convert(cardFrame, to: view), convert(pageArea.frame, to: view))
+    }
+
+    /// For the same readout, where the corners differ: ` corners=<tl>,<tr>,<bl>,<br> masked=<0|1> shadow=<0|1>`, whether the
+    /// card is clipped to them and its shadow follows them. Empty for one radius.
+    var cornersReadout: String {
+        guard let r = cornerRadii else { return "" }
+        let view: NSView = look == .headerAbove ? pageArea : self
+        let card = view.layer
+        return String(format: " corners=%.0f,%.0f,%.0f,%.0f masked=%d shadow=%d", r.topLeft, r.topRight, r.bottomLeft, r.bottomRight,
+                      card.map(LayerCorners.hasMask) == true && card?.mask?.frame == card?.bounds ? 1 : 0, shadowView.cornerRadii == r ? 1 : 0)
     }
 
     // The same shadow as a page card (PaneCardView): a sibling behind the card.
@@ -147,6 +170,7 @@ final class ExtensionSidePanelCard: NSView {
         shadowView.isHidden = !on
         guard on else { return }
         shadowView.cornerRadius = cornerRadius
+        shadowView.cornerRadii = cornerRadii
         let card = look == .headerAbove ? superview.map { convert(cardFrame, to: $0) } ?? frame : frame
         let f = card.insetBy(dx: -CardShadowView.pad, dy: -CardShadowView.pad)
         if shadowView.frame != f { shadowView.frame = f }
@@ -174,6 +198,8 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
     private var bodyRect: NSRect?
     /// Page windows already made borderless and adopted (weakly keyed by identity; one per browser).
     private var attachedOnce: Set<ObjectIdentifier> = []
+    /// The newly opened panel page waiting to take keyboard focus once its view is attached to the window (#2350).
+    private weak var pendingFocusBrowser: CraBrowser?
 
     private final class Page {
         let browser: CraBrowser
@@ -208,6 +234,36 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
 
     var isShowing: Bool { shownSlot != nil }
 
+    /// Whether the currently shown side panel's page holds keyboard focus in this window (#2350).
+    var hasKeyboardFocus: Bool { browser.map(hasFocus(for:)) ?? false }
+
+    private var focusContext: ExtensionSidePanelFocus.Context {
+        owner?.sidePanelFocusContext ?? .init(otherWindowIsKey: true)
+    }
+
+    private func hasFocus(for b: CraBrowser) -> Bool {
+        guard let responder = mainWindow?.firstResponder as? NSView else { return false }
+        return responder.isDescendant(of: b.containerView)
+    }
+
+    private func requestFocus(for b: CraBrowser) {
+        pendingFocusBrowser = b
+        focusIfReady(b)
+    }
+
+    private func focusIfReady(_ b: CraBrowser) {
+        guard pendingFocusBrowser === b else { return }
+        guard browser === b, let mainWindow, !focusContext.isBlocked else {
+            pendingFocusBrowser = nil
+            return
+        }
+        guard b.containerView.window === mainWindow else { return }
+        pendingFocusBrowser = nil
+        if !mainWindow.isKeyWindow, mainWindow.canBecomeKey { mainWindow.makeKey() }
+        if let render = EmbeddedPages.renderView(in: b.containerView) { mainWindow.makeFirstResponder(render) }
+        b.setFocused(true)
+    }
+
     /// Owns the browser `b` (a panel page).
     func owns(_ b: CraBrowser) -> Bool { slot(of: b) != nil }
 
@@ -220,15 +276,26 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
     /// itself). `profilePath`: the asking page's profile folder (nil = Default), where the panel loads.
     func handle(_ request: ExtensionSidePanelRequest, tab: UUID?, profilePath: String?) {
         let page = pages.first { $0.value.target == request.targetID }?.key
+        var focusSlot: ExtensionSidePanelSlot?
+        var createdNewPage = false
+        var returnFocus = false
         switch panels.apply(request, tab: tab, split: tab.map(app.store.paneTabIDs(for:)) ?? [], from: page) {
         case .none: return
         case .hide(let slot):
             CraLog.note("side panel hides \(request.extensionID)")
-            closePage(slot)
+            returnFocus = closePage(slot)
         case .show(let slot, let wanted):
-            load(wanted, in: slot, profilePath: profilePath)
+            createdNewPage = load(wanted, in: slot, profilePath: profilePath)
+            focusSlot = slot
         }
         sync()
+        if let focusSlot, let shown = pages[focusSlot]?.browser,
+           ExtensionSidePanelFocus.focusesOnShow(slot: focusSlot, shownSlot: shownSlot,
+                                                 newPage: createdNewPage, context: focusContext) {
+            requestFocus(for: shown)
+        } else if returnFocus {
+            owner?.returnFocusFromSidePanel()
+        }
     }
 
     /// The tab in front changed (MainWindowController.refresh): a tab's own panel shows only with
@@ -251,13 +318,14 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
         }
     }
 
-    private func load(_ wanted: ExtensionSidePanelState, in slot: ExtensionSidePanelSlot, profilePath: String?) {
+    @discardableResult
+    private func load(_ wanted: ExtensionSidePanelState, in slot: ExtensionSidePanelSlot, profilePath: String?) -> Bool {
         CraLog.note("side panel shows \(wanted.extensionID) in \(wanted.profile)")
         if let page = pages[slot], page.extensionID == wanted.extensionID, page.profile == wanted.profile {
             // Another page of the same panel (chrome.sidePanel.setOptions with a new path). In a
             // tab's slot it is asked about once it has loaded, as a new panel is.
             page.browser.loadURL(wanted.url)
-            return
+            return false
         }
         closePage(slot)
         // Not a tab to the extension, as in Chrome (#265).
@@ -268,6 +336,7 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
         // Out of sight until sync puts it in the card: it may be for a tab not in front.
         if let host = b.hostWindow { attach(host); conceal(page) }
         Task { [weak self] in await self?.resolvePageTarget(of: b) }
+        return true
     }
 
     /// Puts the panel for the tab in front (or another pane of its split) in the card; the others'
@@ -295,8 +364,9 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
         guard let slot = shownSlot, let page = pages[slot] else { return }
         CraLog.note("side panel hides \(page.extensionID)")
         panels.remove(slot)
-        closePage(slot)
+        let returnFocus = closePage(slot)
         sync()
+        if returnFocus { owner?.returnFocusFromSidePanel() }
     }
 
     /// Every panel closes: the window is put away or closed, and its pages with it.
@@ -308,13 +378,16 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
         }
     }
 
-    private func closePage(_ slot: ExtensionSidePanelSlot) {
-        guard let page = pages.removeValue(forKey: slot) else { return }
+    @discardableResult
+    private func closePage(_ slot: ExtensionSidePanelSlot) -> Bool {
+        guard let page = pages.removeValue(forKey: slot) else { return false }
+        let b = page.browser
+        let hadFocus = hasFocus(for: b)
+        if pendingFocusBrowser === b { pendingFocusBrowser = nil }
         if shownSlot == slot {
             shownSlot = nil
             shell.sidePanelWidth = 0
         }
-        let b = page.browser
         if b.hostWindow == nil { b.containerView.removeFromSuperview() }
         if let host = b.hostWindow {
             attachedOnce.remove(ObjectIdentifier(host))
@@ -323,11 +396,15 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
             host.orderOut(nil)
         }
         b.close()
+        return ExtensionSidePanelFocus.returnsToPage(hadFocus: hadFocus,
+                                                     peekOpen: owner?.hasOpenInWindowPeek ?? false,
+                                                     context: focusContext)
     }
 
     /// Out of sight and alive, as a hidden tab's page is.
     private func conceal(_ page: Page) {
         let b = page.browser
+        if pendingFocusBrowser === b { pendingFocusBrowser = nil }
         guard let host = b.hostWindow else { b.containerView.removeFromSuperview(); return }
         host.contentView?.isHidden = true
         if let views = EmbeddedPages.pageViews(of: host) { for v in views { v.removeFromSuperview() } }
@@ -408,7 +485,7 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
 
     private func resize(by dx: CGFloat) {
         let container = Double(shell.contentContainer.bounds.width)
-        let w = ExtensionSidePanelWidth.clamp(Double(shell.sidePanelWidth - dx), container: container, gap: Double(SplitPaneLayout.Constants.gap),
+        let w = ExtensionSidePanelWidth.clamp(Double(shell.sidePanelWidth - dx), container: container, gap: Double(shell.splitGap),
                                               pages: shell.sidePanelPageMinimum)
         Self.savedWidth = CGFloat(w)
         shell.sidePanelWidth = CGFloat(w)
@@ -449,19 +526,31 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
         if let b = browser, b.hostWindow == nil {
             let view = b.containerView
             let area = shell.sidePanel.pageArea
-            guard rect != nil else { view.removeFromSuperview(); return }
+            guard rect != nil else {
+                if pendingFocusBrowser === b { pendingFocusBrowser = nil }
+                let hadFocus = hasFocus(for: b)
+                view.removeFromSuperview()
+                if ExtensionSidePanelFocus.returnsToPage(hadFocus: hadFocus,
+                                                         peekOpen: owner?.hasOpenInWindowPeek ?? false,
+                                                         context: focusContext) {
+                    owner?.returnFocusFromSidePanel()
+                }
+                return
+            }
             let attaching = view.superview !== area
             if attaching { area.addSubview(view) }
             view.frame = area.bounds
             view.autoresizingMask = [.width, .height]
             if attaching { owner?.sidePanelPageAttached() }
+            focusIfReady(b)
             return
         }
-        guard let mainWindow, let host = browser?.hostWindow, attachedOnce.contains(ObjectIdentifier(host)) else { return }
+        guard let mainWindow, let b = browser, let host = b.hostWindow, attachedOnce.contains(ObjectIdentifier(host)) else { return }
         guard let rect else {
             // The panel does not fit (a narrow window, a page in full screen): out of sight, as
             // a hidden tab's window is. Left on screen it stayed where the panel was, outside
             // a window that had just shrunk.
+            if pendingFocusBrowser === b { pendingFocusBrowser = nil }
             host.contentView?.isHidden = true
             if let views = EmbeddedPages.pageViews(of: host) { for v in views { v.removeFromSuperview() } }
             if host.isVisible { host.orderOut(nil) }
@@ -474,20 +563,22 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
         if let cv = host.contentView, cv.frame.size != target.size { cv.frame = NSRect(origin: .zero, size: target.size) }
         // The panel's round, which a narrow margin makes larger (#366), on the corners the card's look rounds.
         if let cv = host.contentView, let layer = cv.layer {
-            if layer.cornerRadius != shell.sidePanel.cornerRadius { layer.cornerRadius = shell.sidePanel.cornerRadius }
-            let corners = shell.sidePanel.pageCorners(flipped: cv.isFlipped)
-            if layer.maskedCorners != corners { layer.maskedCorners = corners }
+            let card = shell.sidePanel
+            LayerCorners.apply(layer, radii: card.cornerRadii ?? WindowCorners(uniform: Double(card.cornerRadius)),
+                               corners: card.pageCorners(flipped: cv.isFlipped), flipped: cv.isFlipped)
         }
         host.contentView?.isHidden = false
         if !host.isVisible {
             host.orderFront(nil)
             owner?.sidePanelPageAttached()
         }
-        guard EmbeddedPages.isEnabled, let views = EmbeddedPages.pageViews(of: host) else { return }
-        EmbeddedPages.markHost(host)
-        let area = shell.sidePanel.pageArea
-        if views.contains(where: { $0.superview !== area }) { for v in views { area.addSubview(v) } }
-        EmbeddedPages.place(views, in: area.bounds)
+        if EmbeddedPages.isEnabled, let views = EmbeddedPages.pageViews(of: host) {
+            EmbeddedPages.markHost(host)
+            let area = shell.sidePanel.pageArea
+            if views.contains(where: { $0.superview !== area }) { for v in views { area.addSubview(v) } }
+            EmbeddedPages.place(views, in: area.bounds)
+        }
+        focusIfReady(b)
     }
 
     /// The panel page's views (embedded in the card), so the window keeps its focus there.
@@ -533,7 +624,10 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
     }
     func browser(_ browser: CraBrowser, devToolsPageBounds bounds: NSRect) {}
     func browser(_ browser: CraBrowser, devToolsDocked docked: Bool) {}
-    func browser(_ browser: CraBrowser, handleKeyEvent event: NSEvent) -> Bool { app.handleReservedKey(event) }
+    func browser(_ browser: CraBrowser, handleKeyEvent event: NSEvent) -> Bool {
+        if app.runExtensionCommandBeforePage(event) { return true }
+        return app.handleReservedKey(event)
+    }
     func browser(_ browser: CraBrowser, handleUnhandledKeyEvent event: NSEvent) -> Bool { app.handleUnhandledKey(event) }
     func browser(_ browser: CraBrowser, didUpdateDownload download: CraDownloadInfo) { app.main.browserManager(download: download) }
     func browser(_ browser: CraBrowser, requestsPermissionForOrigin origin: String, kinds: UInt, completion: @escaping (Bool) -> Void) {
@@ -544,6 +638,8 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
     func browserDidClose(_ browser: CraBrowser) {
         guard let slot = slot(of: browser) else { return }
         CraLog.note("side panel page closed itself")
+        let hadFocus = hasFocus(for: browser)
+        if pendingFocusBrowser === browser { pendingFocusBrowser = nil }
         pages[slot] = nil
         panels.remove(slot)
         if shownSlot == slot {
@@ -557,6 +653,11 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
             host.parent?.removeChildWindow(host)
         }
         sync()
+        if ExtensionSidePanelFocus.returnsToPage(hadFocus: hadFocus,
+                                                 peekOpen: owner?.hasOpenInWindowPeek ?? false,
+                                                 context: focusContext) {
+            owner?.returnFocusFromSidePanel()
+        }
     }
 }
 

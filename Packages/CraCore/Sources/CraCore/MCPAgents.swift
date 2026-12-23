@@ -181,6 +181,8 @@ public struct MCPSettings: Codable, Equatable, Sendable {
     public var allowsScripts = false
     /// history_search on (Settings ▸ AI ▸ Agents ▸ Let agents read your history).
     public var allowsHistory = false
+    /// browser_repl on (Settings ▸ AI ▸ Agents ▸ Let agents automate multiple browser actions).
+    public var allowsRepl = false
     /// Approve local agents without a confirmation prompt (Settings ▸ AI ▸ Agents ▸ Approve local agents without asking).
     public var approvesAgents = false
     public var agents: [MCPAgent] = []
@@ -201,14 +203,17 @@ public struct MCPSettings: Codable, Equatable, Sendable {
     /// Pages agents open come to the front, as tabs in the sidebar, rather than out of sight (Settings ▸ AI ▸ Agents,
     /// #1557, MCPOpenInView). Off, as before.
     public var showsWork = false
+    /// With `showsWork`, those tabs open behind the one the user is on. Off, in front, as before.
+    public var showsWorkBehind = false
     /// Settings ▸ AI ▸ Agents ▸ Profiles agents can access (Discussion #1183): All profiles unless the user limits them.
     public var profileAccess = MCPProfileAccess()
 
-    public init(allowsScripts: Bool = false, allowsHistory: Bool = false, approvesAgents: Bool = false,
+    public init(allowsScripts: Bool = false, allowsHistory: Bool = false, allowsRepl: Bool = false, approvesAgents: Bool = false,
                 agents: [MCPAgent] = [], linger: MCPAgentPresence.Linger = .standard, pageGlow: Bool = false,
                 pillPerPage: Bool = false, agentCard: Bool = false, sidebarMark: MCPAgentPresence.SidebarMark = .none) {
         self.allowsScripts = allowsScripts
         self.allowsHistory = allowsHistory
+        self.allowsRepl = allowsRepl
         self.approvesAgents = approvesAgents
         self.agents = agents
         self.linger = linger
@@ -219,7 +224,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case allowsScripts, allowsHistory, approvesAgents, agents, lingerSeconds, pageGlow, pillPerPage, agentCard, sidebarMark, showsWork
+        case allowsScripts, allowsHistory, allowsRepl, approvesAgents, agents, lingerSeconds, pageGlow, pillPerPage, agentCard, sidebarMark, showsWork, showsWorkBehind
         case profiles, rememberedProfiles
     }
 
@@ -232,6 +237,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
             off.insert("browser_headers")
         }
         if !allowsHistory { off.insert("history_search") }
+        if !allowsRepl { off.insert("browser_repl") }
         return off
     }
 
@@ -240,6 +246,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         switch tool {
         case "page_evaluate", "page_mock", "browser_headers": return "allowsScripts"
         case "history_search": return "allowsHistory"
+        case "browser_repl": return "allowsRepl"
         default: return nil
         }
     }
@@ -250,6 +257,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         // which reopened limited profiles to agents and forgot every agent. A switch that isn't true or false is off.
         allowsScripts = (try? c.decodeIfPresent(Bool.self, forKey: .allowsScripts)) ?? false
         allowsHistory = (try? c.decodeIfPresent(Bool.self, forKey: .allowsHistory)) ?? false
+        allowsRepl = (try? c.decodeIfPresent(Bool.self, forKey: .allowsRepl)) ?? false
         let approves = (try? c.decodeIfPresent(Bool.self, forKey: .approvesAgents)) ?? false
         // A damaged agent entry is dropped, the rest kept. It may have been a refusal, so approving unknown agents
         // without asking goes off and that agent is asked again; so does a list that isn't one (Cra always writes one).
@@ -266,6 +274,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         sidebarMark = MCPAgentPresence.SidebarMark(saved: try? c.decodeIfPresent(String.self, forKey: .sidebarMark))
         // A file from before #1557's switch: agents work out of sight, as before.
         showsWork = (try? c.decodeIfPresent(Bool.self, forKey: .showsWork)) ?? false
+        showsWorkBehind = (try? c.decodeIfPresent(Bool.self, forKey: .showsWorkBehind)) ?? false
         profileAccess = Self.decodeProfileAccess(c)
     }
 
@@ -273,6 +282,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(allowsScripts, forKey: .allowsScripts)
         try c.encode(allowsHistory, forKey: .allowsHistory)
+        try c.encode(allowsRepl, forKey: .allowsRepl)
         try c.encode(approvesAgents, forKey: .approvesAgents)
         try c.encode(agents, forKey: .agents)
         try c.encode(linger.rawValue, forKey: .lingerSeconds)
@@ -281,6 +291,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         try c.encode(agentCard, forKey: .agentCard)
         try c.encode(sidebarMark.rawValue, forKey: .sidebarMark)
         try c.encode(showsWork, forKey: .showsWork)
+        try c.encode(showsWorkBehind, forKey: .showsWorkBehind)
         try encodeProfileAccess(&c)
     }
 

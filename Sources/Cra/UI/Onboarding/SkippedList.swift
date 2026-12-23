@@ -12,7 +12,7 @@ struct SkippedList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("\(report.skipped.count) not imported").font(.system(size: 14, weight: .medium)).foregroundStyle(c.title)
+                Text(L10n.tr("\(report.skipped.count) not imported")).font(.system(size: 14, weight: .medium)).foregroundStyle(c.title)
                 Spacer(minLength: 8)
                 Button {
                     NSPasteboard.general.clearContents()
@@ -20,7 +20,7 @@ struct SkippedList: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "doc.on.doc").font(.system(size: 11, weight: .semibold))
-                        Text("Copy").font(.system(size: 13, weight: .medium))
+                        Text(L10n.tr("Copy")).font(.system(size: 13, weight: .medium))
                     }
                     .foregroundStyle(copyHover ? c.title : c.body)
                     .contentShape(Rectangle())

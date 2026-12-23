@@ -22,9 +22,8 @@ struct ShareAcrossProfilesSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Share “\(entry.name)” across Profiles").font(.headline)
-            Text("The profiles you check use \(name(home))’s settings and sign-in for it, and Cra installs it from the Chrome Web Store "
-                 + "where it’s missing. Websites’ cookies and logins stay each profile’s own.")
+            Text(L10n.tr("Share “\(entry.name)” across Profiles")).font(.headline)
+            Text(L10n.tr("The profiles you check use \(name(home))’s settings and sign-in for it, and Cra installs it from the Chrome Web Store where it’s missing. Websites’ cookies and logins stay each profile’s own."))
                 .font(.system(size: 12)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 6) {
@@ -38,13 +37,13 @@ struct ShareAcrossProfilesSheet: View {
                 }
             }
             HStack {
-                Button(picked.isSuperset(of: others) ? "Select None" : "Select All") {
+                Button(picked.isSuperset(of: others) ? L10n.tr("Select None") : L10n.tr("Select All")) {
                     picked = picked.isSuperset(of: others) ? [] : Set(others)
                 }
                 .disabled(others.isEmpty)
                 Spacer()
-                Button("Cancel", role: .cancel) { done(nil) }.keyboardShortcut(.cancelAction)
-                Button("Share") { done(ordered.map(\.folder).filter { $0 == home || picked.contains($0) }) }
+                Button(L10n.tr("Cancel"), role: .cancel) { done(nil) }.keyboardShortcut(.cancelAction)
+                Button(L10n.tr("Share")) { done(ordered.map(\.folder).filter { $0 == home || picked.contains($0) }) }
                     .keyboardShortcut(.defaultAction)
                     .disabled(picked.isEmpty)
             }

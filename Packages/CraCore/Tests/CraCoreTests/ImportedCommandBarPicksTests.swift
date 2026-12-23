@@ -30,7 +30,7 @@ struct ImportedCommandBarPicksTests {
     /// Both profiles' picks that have a web address: pages and tabs, and searches marked as such. A search typed with
     /// no address, a file: or chrome: page, an address with a space, a command, an empty text and what a damaged file
     /// holds (an archetype that is no object, a text that is no string, a text without its pick) stay behind.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func picksReadFromArcFile() throws {
         let picks = try Self.picks("arc-command-bar-ranking")
         let byQuery = Dictionary(grouping: picks, by: \.query)
@@ -51,7 +51,7 @@ struct ImportedCommandBarPicksTests {
 
     /// Two reads of one file give the same list, whatever order its objects come out of JSONSerialization in: an import's
     /// plan is compared whole (StoreTests.arcItemListedTwice). Newest first, undated last, then by text and address.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func picksComeInOneOrder() throws {
         func pick(_ url: String, at seconds: Int?) -> String {
             let at = seconds.map { "\"selectedAt\": \(Int(Self.t) + $0), " } ?? ""
@@ -74,7 +74,7 @@ struct ImportedCommandBarPicksTests {
         #expect(try Self.picks("arc-command-bar-ranking") == Self.picks("arc-command-bar-ranking"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func dictFormProfilesParse() throws {
         let fromPairs = try Self.picks("arc-command-bar-ranking")
             .filter { ["gh", "inbox", "weather"].contains($0.query) || $0.url == "https://example.test/shared-new" }
@@ -84,7 +84,7 @@ struct ImportedCommandBarPicksTests {
 
     /// An imported pick is stored under the key Cra stores its own under (SidebarStore.recordQuerySelection), so ⌘T
     /// finds it where it finds Cra's.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func keyMatchesRecordQuerySelection() throws {
         for typed in ["  GitHub ", "GitHub", "gItHuB", "\tnews\t", "\u{200B}docs\u{200B}", " a b ", "ÉCOLE", "   ", ""] {
             // recordQuerySelection's own expression.
@@ -96,7 +96,7 @@ struct ImportedCommandBarPicksTests {
         #expect(ImportedCommandBarPicks.merging(blank, into: RankingData()) == RankingData(), "an empty text is never a key")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func craPicksWin() {
         let mine = RankingData(queriesToSelected: ["gh": "https://example.test/mine", "news": "https://example.test/news"])
         let arc = [page("GH", "https://example.test/repos", at: 600), page("news ", "https://example.test/news", at: 600),
@@ -108,7 +108,7 @@ struct ImportedCommandBarPicksTests {
 
     /// Cra keeps 500 picks: Arc's fill the room left, the newest first. Searches never come, and a ranking already past
     /// the cap (an old file) gains nothing and loses nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func capFillsNewestFirst() {
         let cap = ImportedCommandBarPicks.cap
         #expect(cap == 500)
@@ -137,7 +137,7 @@ struct ImportedCommandBarPicksTests {
 
     /// One text picked in two profiles, or typed as "GitHub" and "github": the newest pick counts, and at the same
     /// moment a page before a tab, whatever order the profiles are read in.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func collisionsNewestWins() throws {
         let picks = [page("shared", "https://example.test/old", at: 0), page("Shared", "https://example.test/new", at: 60),
                      page(" SHARED", "https://example.test/undated", at: nil)]
@@ -163,7 +163,7 @@ struct ImportedCommandBarPicksTests {
 
     /// Arc's tab ids (recentlySwitchedToTabs) and command keys (typeTravelUsage) mean nothing in Cra: what Cra keeps of
     /// its own comes back as it was, and importing again adds nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func everythingElseUntouched() throws {
         let tab = try #require(UUID(uuidString: "D0000000-0000-0000-0000-000000000001"))
         let ranking = RankingData(recentlySwitchedToTabs: [tab: [at(0), at(10)]], queriesToSelected: ["gh": "https://example.test/mine"],
@@ -178,7 +178,7 @@ struct ImportedCommandBarPicksTests {
 
     /// The file comes from another app and the fuzzer mangles the Arc fixture's: whatever it holds, the import reads
     /// what it can and goes on.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func garbageNeverThrows() throws {
         let file = try Self.fixture("arc-command-bar-ranking")
         let garbage = [

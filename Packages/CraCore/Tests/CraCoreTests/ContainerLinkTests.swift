@@ -4,7 +4,7 @@ import Testing
 
 /// `ext+container:` links (#1716): other apps open a page in a named tab container, in the Firefox extension's format.
 struct ContainerLinkTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1716"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1716"))
     func theFirefoxExtensionsLinkReadsAsAContainerAndAPage() {
         let link = ContainerLink.parse("ext+container:name=work-admin&url=https%3A%2F%2Fexample.com%2Fa%3Fb%3D1%26c%3D2&color=blue&icon=fingerprint")
         #expect(link == ContainerLink(name: "work-admin", url: "https://example.com/a?b=1&c=2", color: .blue))
@@ -16,7 +16,7 @@ struct ContainerLinkTests {
         #expect(ContainerLink.parse("ext+container:url=https://a.com&name=a")?.color == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1716"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1716"))
     func onlyHttpAndHttpsPagesOpenAndANameIsNeeded() {
         for page in ["javascript:alert(1)", "file:///etc/passwd", "data:text/html,hi", "cra://debug?x=1", "ftp://a.com",
                      "https://", "example.com", ""] {
@@ -34,7 +34,7 @@ struct ContainerLinkTests {
         #expect(ContainerLink.isLink(" ext+container:name=a"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1716"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1716"))
     func theNamedContainerIsFoundElseMadeInTheColourAsked() {
         let work = TabContainer(name: "Work", color: .orange), bank = TabContainer(name: "Banking", color: .green)
         let exact = TabContainer(name: "work", color: .red)
@@ -48,7 +48,7 @@ struct ContainerLinkTests {
         #expect(ContainerLink(name: "x", url: "https://a.com").colorForNew(among: TabContainer.Color.allCases.map { TabContainer(name: $0.rawValue, color: $0) }) == .blue)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1716"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1716"))
     func aCommandLineCarriesTheLinkAsFirefoxsDoes() {
         #expect(ContainerLink.inArguments(["ext+container:name=a&url=https%3A%2F%2Fa.com"]) == "ext+container:name=a&url=https%3A%2F%2Fa.com")
         #expect(ContainerLink.inArguments(["--foo", "ext+container:name=a&url=https://a.com"]) == "ext+container:name=a&url=https://a.com")

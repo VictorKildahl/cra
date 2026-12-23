@@ -270,6 +270,15 @@ struct HomeExtrasContentTests {
         #expect(HomeTips.tip(0, keys: { (_: String) -> [String]? in nil }) == nil)
     }
 
+    @Test func tipsTranslateTheSelectedActionAndKeepCustomKeys() {
+        let catalog = L10nCatalog(language: "zh-Hans", strings: ["copies the page's link": "复制当前网页的链接"])
+        let keys: (String) -> String? = { ["toggleSidebar": "⌘S", "copyURL": "⌥C"][$0] }
+        let tip = HomeTips.tip(1, catalog: catalog, keys: keys)
+        #expect(tip?.keys == "⌥C")
+        #expect(tip?.text == "复制当前网页的链接")
+        #expect(HomeTips.tip(2, catalog: catalog, keys: keys)?.text == "hides the sidebar")
+    }
+
     /// Victor's list (10 Dec 2026): Hide Sidebar first, and no split view, recent tab, capture or meeting tips.
     @Test func theTipsStartWithTheSidebarAndLeaveOutFour() {
         #expect(HomeTips.all.first?.action == "toggleSidebar")

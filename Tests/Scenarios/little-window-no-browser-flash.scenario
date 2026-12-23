@@ -1,0 +1,27 @@
+# promise: #607
+# A link clicked in another app brings Cra forward a moment before it arrives. The browser window is back behind that app
+# by then, not once the link is here: it flashed in front for 50 to 80 ms. `cover` is that app; mainOver=<n> counts other
+# apps' windows still over the browser window (0 without the fix). Coming forward any other way still raises it.
+budget rss=700 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+pace 0.5
+
+cra://open?url=${PAGE}?n=main
+wait 2
+cra://debug?activate=1
+wait 1
+cover
+cra://debug?yieldTo=${COVER}
+wait 1
+
+# Cra comes forward for a link that hasn't arrived yet.
+cra://debug?linkOnComingForward=1
+cover link
+until-log cra://debug?littleFocus=link little focus link: active=1 .*mainOver=[1-9]
+expect-log coming forward for a link: stays behind: CraWindow
+
+# Back in the other app, then forward with no link: the browser window comes in front.
+cra://debug?yieldTo=${COVER}
+wait 1
+cover link
+until-log cra://debug?littleFocus=plain little focus plain: active=1 .*mainOver=0

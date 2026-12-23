@@ -1,0 +1,17 @@
+# Enter from a page, then move one point at a time across the standard 10 pt gap.
+requires screen
+env CRA_TEST_BACKGROUND=0
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=left
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?dividerCursor=across&sweep=1
+expect-log divider sweep across: 10/10$

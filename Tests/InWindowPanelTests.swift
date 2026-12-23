@@ -72,8 +72,13 @@ enum InWindowPanelTests {
         showsAndHidesInPlace()
         followsTheAppsAppearance()
         reorderingKeepsItUp()
+        aFreedPanelLeavesNothing()
         takesAndGivesBackTheKeys()
+        aRenameTakesTheKeys()
+        aClosedOverlayTakesNoKeys()
+        bringsItsWindowForward()
         pressesGoToTheOverlay()
+        aPressOnAViewThatTakesNoKeysTakesThem()
         clearRoomLetsClicksThrough()
         ownPanelsDrawnBesideIt()
         anOrdinaryPanelElsewhere()
@@ -94,7 +99,16 @@ enum InWindowPanelTests {
         return (w, page)
     }
 
-    private static func spin() { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+    /// Lets the next turn happen: everything queued on the main queue so far has run when it returns, also on a busy
+    /// machine, where 0.02 s alone can pass without a turn.
+    private static func spin() {
+        var turned = false
+        DispatchQueue.main.async { turned = true }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        let end = Date().addingTimeInterval(5)
+        while !turned, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        expect(turned, "the main queue had its turn")
+    }
 
     /// Added to the browser window, the panel is never a window on screen: its content is drawn in the window, where its
     /// frame is, and it is the window's child as before.
@@ -188,6 +202,26 @@ enum InWindowPanelTests {
         w.close()
     }
 
+    /// A panel freed while it is up (a Peek's address bar, its Peek closed by its page) takes what it drew with it.
+    @MainActor
+    // promise: #2372
+    private static func aFreedPanelLeavesNothing() {
+        let (w, _) = browserWindow()
+        let before = w.contentView!.subviews.count
+        weak var freed: Panel?
+        autoreleasepool {
+            let panel = Panel()
+            panel.isReleasedWhenClosed = false
+            w.addChildWindow(panel, ordered: .above)
+            freed = panel
+            expect(w.contentView!.subviews.count == before + 1, "it is drawn in the window")
+        }
+        spin()
+        expect(freed == nil, "nothing keeps the panel")
+        expect(w.contentView!.subviews.count == before, "and nothing of it stays in the window")
+        w.close()
+    }
+
     /// The panel takes the keys as its own window took them, and gives them back to what had them when it goes, as the
     /// browser window's own first responder came back when a key panel over it went. Its delegate hears both.
     @MainActor
@@ -250,8 +284,72 @@ enum InWindowPanelTests {
         w.close()
     }
 
+    /// A rename the person started (the split's Rename from its menu or a key, with the command bar filling the split's
+    /// empty pane) takes the keys from an overlay that has them, as a click in the field would: before, the bar kept
+    /// them, and the sidebar's field showed the name while every key went to the bar (component-snapshots,
+    /// split-row-renaming, with the overlays drawn in the window by default).
+    @MainActor
+    // promise: #1927
+    private static func aRenameTakesTheKeys() {
+        let (w, _) = browserWindow()
+        let panel = Panel()
+        let counter = KeyCounter(panel)
+        w.addChildWindow(panel, ordered: .above)
+        panel.makeKeyAndOrderFront(nil)
+        _ = panel.makeFirstResponder(panel.field)
+        expect(panel.isKeyWindow, "the bar has the keys")
+        let rename = NSTextField(frame: NSRect(x: 0, y: 500, width: 200, height: 24))
+        w.contentView?.addSubview(rename)
+        _ = w.makeFirstResponder(rename)
+        expect(panel.isKeyWindow, "a field of the window asking by itself still doesn't take them")
+        expect(w.makeFirstResponderTakingKeys(rename), "a rename gives the keys to its field")
+        expect((w.firstResponder as? NSTextView)?.delegate === rename, "its field has them")
+        expect(!panel.isKeyWindow && counter.resigned == 1, "the bar lost them, and its delegate hears it")
+        panel.orderOut(nil)
+        expect((w.firstResponder as? NSTextView)?.delegate === rename, "the bar going leaves them in the field")
+        panel.close()
+        w.close()
+    }
+
     /// A press in the panel goes to it, past the browser window's own handling of presses; one beside it doesn't; one in
     /// a panel that ignores the mouse goes through it.
+    @MainActor
+    /// A view of an overlay that has closed doesn't take the window's keys: the ⌘T bar's field asks for them a turn after the
+    /// bar opens, and a split's new page had closed the bar by then, so every key went to the hidden bar and ⌃⌘← moved no
+    /// pane (split-keyboard, with the overlays drawn in the window by default).
+    // promise: #1927
+    private static func aClosedOverlayTakesNoKeys() {
+        let (w, page) = browserWindow()
+        let panel = Panel()
+        w.addChildWindow(panel, ordered: .above)
+        panel.makeKeyAndOrderFront(nil)
+        panel.orderOut(nil)
+        expect(w.firstResponder === page, "closed, it gives the keys back to the page")
+        let took = w.makeFirstResponder(panel.field)
+        expect(!took && w.firstResponder === page, "its field asking for them afterwards doesn't take them from the page")
+        panel.makeKeyAndOrderFront(nil)
+        expect(w.makeFirstResponder(panel.field) && panel.isKeyWindow, "shown again, its field takes them")
+        w.close()
+    }
+
+    /// makeKeyAndOrderFront brings the browser window forward with it, as a child window's brought its parent's group: ⌘N's
+    /// window opens with its ⌘T bar, and it stayed behind a Little Window in front (little-window-screenshot-pick).
+    @MainActor
+    // promise: #1927
+    private static func bringsItsWindowForward() {
+        let (w, _) = browserWindow()
+        let panel = Panel()
+        w.addChildWindow(panel, ordered: .above)
+        let other = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        other.isReleasedWhenClosed = false
+        other.orderFront(nil)
+        expect(other.orderedIndex < w.orderedIndex, "another window is in front of the browser window")
+        panel.makeKeyAndOrderFront(nil)
+        expect(w.orderedIndex < other.orderedIndex, "the overlay shown with the keys brings its browser window in front of it")
+        other.close()
+        w.close()
+    }
+
     @MainActor
     // promise: #1927
     private static func pressesGoToTheOverlay() {
@@ -283,6 +381,47 @@ enum InWindowPanelTests {
         panel.orderOut(nil)
         expect(w.inWindowPanels.panel(taking: key) == nil, "gone, the keys are the window's again")
         expect(command.overlayOrWindow === w, "and a ⌘ key is the browser window's")
+        panel.close()
+        w.close()
+    }
+
+    /// A press outside the overlay with the keys takes them before it goes on, on a view that asks for none as well: a
+    /// window or space with no tab, whose card is an empty page (#2278). The bar was its own window, which lost the keys to
+    /// the press on the browser window; drawn in it, only a view that asked for them took them, and Arc's ⌘T bar stayed
+    /// open over the empty card.
+    @MainActor
+    // promise: #2278
+    private static func aPressOnAViewThatTakesNoKeysTakesThem() {
+        let (w, page) = browserWindow()
+        let empty = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        page.removeFromSuperview()
+        w.contentView?.addSubview(empty)
+        let panel = Panel()
+        let counter = KeyCounter(panel)
+        panel.setFrame(NSRect(x: w.frame.minX + 250, y: w.frame.minY + 400, width: 300, height: 60), display: false)
+        w.addChildWindow(panel, ordered: .above)
+        panel.makeKeyAndOrderFront(nil)
+        _ = panel.makeFirstResponder(panel.field)
+        func press(_ x: CGFloat, _ y: CGFloat, _ type: NSEvent.EventType = .leftMouseDown) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: 0,
+                               windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        func pressed(_ e: NSEvent) {
+            InWindowPanelRoster.debugCurrentEvent = e
+            w.inWindowPanels.pressOutside(e)
+            InWindowPanelRoster.debugCurrentEvent = nil
+        }
+        pressed(press(270, 420))
+        expect(panel.isKeyWindow && counter.resigned == 0, "a press on the overlay leaves it the keys")
+        pressed(press(100, 100, .leftMouseUp))
+        expect(panel.isKeyWindow && counter.resigned == 0, "a release beside it is no press")
+        pressed(press(100, 100))
+        expect(!panel.isKeyWindow && counter.resigned == 1,
+               "a press on the empty card beside it, a view that takes no keys, takes them: its delegate hears it before the press goes on (the bar closes)")
+        spin()
+        expect(counter.resigned == 1 && w.firstResponder === w, "once, and they stay with the window, as nothing under the press asked for them")
+        pressed(press(100, 100))
+        expect(counter.resigned == 1 && w.firstResponder === w, "with no overlay holding the keys, a press changes nothing")
         panel.close()
         w.close()
     }

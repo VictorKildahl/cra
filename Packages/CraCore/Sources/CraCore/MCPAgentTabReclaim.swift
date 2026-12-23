@@ -116,6 +116,12 @@ public enum MCPAgentTabReclaim {
         !protection.isHardProtected
     }
 
+    /// Whether closing an agent's windowless tab takes the window's pill with it. A tab Cra reclaims (`reason`, idle,
+    /// memory or runaway) does, as nobody acts in it any more. The agent's own tab_close doesn't: the pill says "closing a
+    /// tab" and the agent's next step follows within moments, so a pill taken away there came straight back as a new one,
+    /// outside MCPAgentPresence.pillHold.
+    public static func closeTakesWindowPill(reason: MCPError.Reason?) -> Bool { reason != nil }
+
     public static func errorMessage(for reason: MCPError.Reason) -> String? {
         switch reason {
         case .reclaimedIdle:

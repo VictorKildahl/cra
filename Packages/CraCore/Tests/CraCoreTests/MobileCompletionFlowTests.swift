@@ -7,7 +7,7 @@ struct MobileCompletionFlowTests {
     let key = { (q: String) in "https://engine.example/suggest?q=\(q)" }
 
     /// Until the engine answers, the completions shown that still start with the text stay; the others go.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1940"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1940"))
     func aKeystrokeKeepsTheCompletionsThatStillFit() {
         var flow = MobileCompletionFlow()
         _ = flow.typed("how are gui", key: key("how are gui"))
@@ -19,7 +19,7 @@ struct MobileCompletionFlowTests {
     }
 
     /// An answer keeps a completion already shown in its row; the new ones fill the rows left, in the engine's order.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1940"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1940"))
     func anAnswerKeepsShownCompletionsInTheirRows() {
         var flow = MobileCompletionFlow()
         _ = flow.typed("pigs r", key: key("pigs r"))
@@ -33,7 +33,7 @@ struct MobileCompletionFlowTests {
     }
 
     /// Text typed before (a backspace, or typing it again) shows its answer at once, without asking the engine again.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1940"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1940"))
     func textTypedBeforeIsAnsweredWithoutAsking() {
         var flow = MobileCompletionFlow()
         _ = flow.typed("pi", key: key("pi"))
@@ -46,7 +46,7 @@ struct MobileCompletionFlowTests {
     }
 
     /// Nothing typed, or nowhere to ask: nothing shown and nothing asked.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1940"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1940"))
     func emptyTextShowsNothing() {
         var flow = MobileCompletionFlow()
         _ = flow.typed("a", key: key("a"))
@@ -57,7 +57,7 @@ struct MobileCompletionFlowTests {
     }
 
     /// The cache holds the last answers only.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1940"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1940"))
     func theCacheKeepsTheNewestAnswers() {
         var flow = MobileCompletionFlow()
         for n in 0...MobileCompletionFlow.cacheSize {

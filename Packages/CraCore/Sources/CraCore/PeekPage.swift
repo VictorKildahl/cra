@@ -12,6 +12,15 @@ public enum PeekPage {
         newTab && !shiftClick && !webKit
     }
 
+    /// Whether the Peek's page starts with a copy of what the clicked page kept for its tab (sessionStorage): its link
+    /// would have loaded in that tab, and the Peek takes its place. A site that leaves a note in the tab before it sends
+    /// it to a sign-in page finds the note when the sign-in comes back (A Better Routeplanner, GitHub #2322: a pinned
+    /// tab's sign-in came back signed out). A link that asks for a page of its own (Shift-click, target=_blank) starts
+    /// with none, as in Chrome, and WebKit's pages can't share theirs.
+    public static func startsWithTheTabsSession(newTab: Bool, shiftClick: Bool, webKit: Bool) -> Bool {
+        !newTab && !shiftClick && !webKit
+    }
+
     private static let relevant: KeyChord.Modifiers = [.shift, .control, .option, .command]
 
     /// Whether the page the engine made in front of the page is the tab a ⇧⌘-click asked for, never a Peek: the page's last

@@ -4,6 +4,12 @@ import Testing
 
 /// Selected tab glow and Clear glass (not in Arc): the numbers the app draws, pinned.
 @Suite struct ClearGlassTests {
+    @Test func bothGlassSelectorsKeepTheShortEnglishLabel() {
+        #expect(GlassStyle.clear.title == "Clear")
+        #expect(GlassControlsChoice.clear.title == GlassStyle.clear.title)
+        #expect(GlassControlsChoice.tinted.title == GlassStyle.tinted.title)
+    }
+
     private func close(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
 
     /// Both off by default, an older settings.json loads them off, an unknown value loads off rather than failing the
@@ -174,26 +180,26 @@ import Testing
 }
 
 struct SelectedTabGlowFadeTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2102"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2102"))
     func theFirstTabsGlowFadesOutUnderTheSpaceName() {
         // The first tab 4 pt under the list's top, its glow reaching 60.5 pt: it fades from the fill's top to the edge.
         let first = SelectedTabGlowFade.fade(fillTop: 4, fillBottom: 36, visibleTop: 0, visibleBottom: 600, reach: 60.5)
         #expect(first == SelectedTabGlowFade(top: .init(clear: 0, full: 4)))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2102"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2102"))
     func aTabWithRoomAllRoundFadesNothing() {
         #expect(SelectedTabGlowFade.fade(fillTop: 200, fillBottom: 232, visibleTop: 0, visibleBottom: 600, reach: 60.5)
             == SelectedTabGlowFade())
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2102"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2102"))
     func theLastTabFadesAtTheBottom() {
         #expect(SelectedTabGlowFade.fade(fillTop: 560, fillBottom: 592, visibleTop: 0, visibleBottom: 600, reach: 60.5)
             == SelectedTabGlowFade(bottom: .init(clear: 600, full: 592)))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2102"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2102"))
     func aRowPartlyUnderTheEdgeIsCutAsTheRowIs() {
         // Scrolled half under the top: the row itself is cut there, so its glow is too.
         #expect(SelectedTabGlowFade.fade(fillTop: -10, fillBottom: 22, visibleTop: 0, visibleBottom: 600, reach: 60.5).top == nil)

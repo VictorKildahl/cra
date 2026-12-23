@@ -61,7 +61,7 @@ final class FieldTypingUndo: NSObject {
     private func register(_ text: String, on undoManager: UndoManager) {
         registeredOn.add(undoManager)
         undoManager.registerUndo(withTarget: self) { me in me.back(to: text) }
-        undoManager.setActionName("Typing")
+        undoManager.setActionName(L10n.tr("Typing"))
     }
 
     /// An undo or a redo: the text that was there goes on the other stack, and `text` comes back.

@@ -10,7 +10,7 @@ struct PageTopDragTests {
         #expect(PageTopDrag.holds(enabled: true, barHeight: 0, depthIntoPage: depth, clickCount: 1, modifiers: false) == holds)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/363"),
+    @Test(.bug("https://github.com/crabrowser/cra/issues/363"),
           arguments: [(32.0, 27.0, true), (32.0, 27.9, true), (32.0, 28.0, false), (32.0, 30.0, false),
                       (40.0, 19.9, true), (40.0, 20.0, false), (60.0, 0.0, false), (70.0, 0.0, false)])
     func underABarTheBandIsWhatIsLeftOf60Points(bar: Double, depth: Double, holds: Bool) {
@@ -40,14 +40,14 @@ struct PageTopDragTests {
     /// Edge to edge with no bar above the page (#685): nothing stands in for the title bar but the page's top, so a double
     /// click in its top 10 pt (the margin edge to edge takes away) zooms the window as the strip above the card does with
     /// the margin. Further down it stays the page's: a site's buttons show the arrow too.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/685"),
+    @Test(.bug("https://github.com/crabrowser/cra/issues/685"),
           arguments: [(0.0, true), (5.0, true), (9.9, true), (10.0, false), (30.0, false), (-1.0, false)])
     func edgeToEdgeADoubleClickInTheBandZooms(depth: Double, zooms: Bool) {
         #expect(PageTopDrag.zooms(enabled: true, fillsWindow: true, barHeight: 0, depthIntoPage: depth,
                                   clickCount: 2, modifiers: false) == zooms)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/685"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/685"))
     func onlyAPlainDoubleClickEdgeToEdgeWithNoBar() {
         #expect(!PageTopDrag.zooms(enabled: true, fillsWindow: false, barHeight: 0, depthIntoPage: 5, clickCount: 2, modifiers: false),
                 "with the margin, the strip above the card takes it")

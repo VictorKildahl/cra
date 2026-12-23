@@ -48,7 +48,7 @@ struct BoostZapTests {
 
 /// Arc 1.172.2's "Zap all related elements" slider (Hacker News, 17 Nov 2026, #478).
 struct BoostZapSliderTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/478"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/478"))
     func thePointerStepsThroughCandidatesInEqualSlices() {
         // Arc, 8 candidates over 250 pt: 1 at the left edge, the most at the right, a slice each.
         #expect(BoostZap.candidateIndex(fraction: 0, count: 8) == 0)
@@ -59,7 +59,7 @@ struct BoostZapSliderTests {
         #expect(BoostZap.candidateIndex(fraction: 0.5, count: 0) == 0)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/478"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/478"))
     func theScriptIsASlider() {
         #expect(BoostZap.script.contains("scrub") && BoostZap.script.contains("display-p3 0.9608 0.7020 0.4510"),
                 "the fill takes Arc's lighter orange")
@@ -69,7 +69,7 @@ struct BoostZapSliderTests {
     /// A page that requires Trusted Types (YouTube, Gmail, Google Meet) refuses HTML as a plain string, so Zap's overlay
     /// is built from elements: with innerHTML its script threw before it set anything up (#1346; the scenario
     /// zap-trusted-types runs it on such a page).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1346"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1346"))
     func theOverlayIsBuiltWithoutHTMLStrings() {
         for sink in ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"] {
             #expect(!BoostZap.script.contains(sink), "\(sink)")

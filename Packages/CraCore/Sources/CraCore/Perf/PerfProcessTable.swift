@@ -24,6 +24,20 @@ public struct PerfProcessReading: Equatable, Sendable {
     }
 }
 
+public extension PerfProcessReading {
+    /// The processes there at both readings, busiest first, for Export Diagnostics' extension processes (#1766).
+    static func lines(before: [PerfProcessReading], after: [PerfProcessReading], seconds: Double) -> [String] {
+        guard seconds > 0 else { return [] }
+        let start = Dictionary(before.map { ($0.pid, $0.cpuNs) }, uniquingKeysWith: { a, _ in a })
+        return after.compactMap { r -> (share: Double, line: String)? in
+            guard let now = r.cpuNs, let was = start[r.pid] ?? nil, now >= was else { return nil }
+            let share = Double(now - was) / (seconds * 1e9) * 100
+            return (share, "process \(r.pid): \(Int(share.rounded())) % of a core, \(now / 1_000_000_000) s in all, \((r.footprintBytes ?? 0) >> 20) MB")
+        }
+        .sorted { $0.share > $1.share }.map(\.line)
+    }
+}
+
 /// Turns readings taken every few seconds into per-kind groups: CPU over the interval since the
 /// last reading, and how many processes of each kind came and went (renderer churn).
 public struct PerfProcessTable: Sendable {

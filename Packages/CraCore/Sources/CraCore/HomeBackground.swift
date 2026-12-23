@@ -11,13 +11,13 @@ public struct HomeBackground: Codable, Equatable, Hashable, Sendable {
         /// The Background menu's title for it.
         public var title: String {
             switch self {
-            case .none: "None"
-            case .sand: "Sand"
-            case .ribbons: "Ribbons"
-            case .dusk: "Dusk"
-            case .spaceColors: "Space Colors"
-            case .wallpaper: "Desktop Wallpaper"
-            case .picture: "Your Picture"
+            case .none: L10n.tr("None")
+            case .sand: L10n.tr("Sand")
+            case .ribbons: L10n.tr("Ribbons")
+            case .dusk: L10n.tr("Dusk")
+            case .spaceColors: L10n.tr("Space Colors")
+            case .wallpaper: L10n.tr("Desktop Wallpaper")
+            case .picture: L10n.tr("Your Picture")
             }
         }
 

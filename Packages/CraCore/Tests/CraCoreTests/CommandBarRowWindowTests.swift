@@ -6,7 +6,7 @@ import Testing
 /// ↓ past the fifth row scrolls the list one row, past the last row the selection goes back to the
 /// top. Cra listed five rows and no more, so the rest of the history matching the text was out of reach.
 struct CommandBarRowWindowTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/805")) func theBarHoldsMoreRowsThanItShows() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/805")) func theBarHoldsMoreRowsThanItShows() {
         // Arc's fifteen (the reporter's recording), five of them in view.
         #expect(CommandBarRowWindow.maxSuggestions == 15)
         #expect(CommandBarRowWindow.visibleRows == 5)
@@ -16,7 +16,7 @@ struct CommandBarRowWindowTests {
         #expect(CommandBarRowWindow.shown(count: 10, banner: true) == 4)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/805")) func theArrowsScrollOneRowAtATime() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/805")) func theArrowsScrollOneRowAtATime() {
         var first = 0
         var seen: [Int] = []
         for selected in 0..<10 {
@@ -32,14 +32,14 @@ struct CommandBarRowWindowTests {
         #expect(first == 4)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/805")) func aWrapBringsThatEndIntoView() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/805")) func aWrapBringsThatEndIntoView() {
         // ↓ on the last row selects the first: back to the top.
         #expect(CommandBarRowWindow.first(selected: 0, count: 10, shown: 5, previous: 5) == 0)
         // ↑ on the first row selects the last: the bottom five.
         #expect(CommandBarRowWindow.first(selected: 9, count: 10, shown: 5, previous: 0) == 5)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/805")) func aShorterListStaysAtTheTop() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/805")) func aShorterListStaysAtTheTop() {
         #expect(CommandBarRowWindow.first(selected: 3, count: 4, shown: 5, previous: 2) == 0)
         // A new, shorter list after typing: never past its end.
         #expect(CommandBarRowWindow.first(selected: 0, count: 6, shown: 5, previous: 5) == 0)
@@ -47,7 +47,7 @@ struct CommandBarRowWindowTests {
     }
 
     /// A wheel over the list (#1333): whole rows, stopping at both ends.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1333"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1333"))
     func scrollingMovesTheListARowAtATime() {
         #expect(CommandBarRowWindow.scrolled(first: 0, by: 3, count: 15, shown: 5) == 3)
         #expect(CommandBarRowWindow.scrolled(first: 8, by: 4, count: 15, shown: 5) == 10, "stops with the last row at the bottom")
@@ -56,7 +56,7 @@ struct CommandBarRowWindowTests {
     }
 
     /// A trackpad's points add up to whole rows of the pitch, both ways; a wheel's notch is a row.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1333"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1333"))
     func wheelTurnsDeltasIntoRows() {
         var w = CommandBarRowWindow.Wheel()
         #expect(w.rows(deltaY: -20, precise: true, pitch: 50) == 0)
@@ -74,7 +74,7 @@ struct CommandBarRowWindowTests {
     /// Two-finger scrolling follows the fingers point by point, as Arc's list does (#1333, shoeipikaia checked it in
     /// Arc): 0.1.68's main moved whole rows. It stops at both ends, a row can show cut at the top or the bottom, and a
     /// wheel's notch or the arrows line the list up on rows again. A scroll leaves the selection alone (Arc at 120 fps).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1333"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1333"))
     func trackpadScrollingFollowsTheFingers() {
         typealias O = CommandBarRowWindow.Offset
         let pitch = 50.0, height = 46.0
@@ -105,7 +105,7 @@ struct CommandBarRowWindowTests {
     /// Settings ▸ Advanced ▸ Command bar (#1333, not in Arc): how many recent tabs the empty bar lists and how many
     /// results it holds once something is typed. Arc's five and fifteen by default, for settings from before too;
     /// five stay in view whatever they say.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1333"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1333"))
     func rowCountsAreSettings() throws {
         let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(CommandBarRowWindow.recentRows(old) == 5)
@@ -126,7 +126,7 @@ struct CommandBarRowWindowTests {
     }
 
     /// Recent tabs ▸ None (Discussions #1563, not in Arc): the empty bar is the field alone, and a save keeps it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1563")) func recentTabsCanBeNone() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1563")) func recentTabsCanBeNone() throws {
         var s = AppSettings()
         s.commandBarRecentRows = 0
         let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))

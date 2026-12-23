@@ -29,12 +29,12 @@ public enum PageWatchNotification {
 
     static func brokenBody(_ reason: PageWatchFailure?) -> String {
         switch reason {
-        case .load, nil: "Cra can't load this page any more, so it isn't being watched. Open it to see why."
-        case .signIn: "This page now asks to sign in. Open it and sign in so Cra can keep watching it."
-        case .errorStatus: "This page keeps answering with an error, so it isn't being watched. Open it to see why."
-        case .notAllowed: "This page now leads somewhere Cra doesn't watch."
-        case .model: "This page changed, but Cra couldn't tell whether it's what you asked for. Open it to see."
-        case .timeout: "Checking this page keeps taking too long, so it isn't being watched."
+        case .load, nil: L10n.tr("Cra can't load this page any more, so it isn't being watched. Open it to see why.")
+        case .signIn: L10n.tr("This page now asks to sign in. Open it and sign in so Cra can keep watching it.")
+        case .errorStatus: L10n.tr("This page keeps answering with an error, so it isn't being watched. Open it to see why.")
+        case .notAllowed: L10n.tr("This page now leads somewhere Cra doesn't watch.")
+        case .model: L10n.tr("This page changed, but Cra couldn't tell whether it's what you asked for. Open it to see.")
+        case .timeout: L10n.tr("Checking this page keeps taking too long, so it isn't being watched.")
         }
     }
 

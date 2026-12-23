@@ -182,7 +182,7 @@ public struct ReaderSettings: Equatable, Sendable {
         /// The system's sans serif (SF Pro).
         case sans
 
-        public var title: String { self == .serif ? "Serif" : "Sans Serif" }
+        public var title: String { self == .serif ? L10n.tr("Serif") : L10n.tr("Sans Serif") }
         var css: String { self == .serif ? "ui-serif, \"New York\", Georgia, serif" : "-apple-system, system-ui, \"Helvetica Neue\", sans-serif" }
     }
 

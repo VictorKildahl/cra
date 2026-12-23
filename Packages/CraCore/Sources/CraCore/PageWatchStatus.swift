@@ -5,7 +5,7 @@ import Foundation
 public enum PageWatchStatus {
     /// What the page is watched for: the person's sentence, or "Any change".
     public static func lookFor(_ watch: PageWatch) -> String {
-        watch.watchesAnyChange ? "Any change" : watch.lookFor
+        watch.watchesAnyChange ? L10n.tr("Any change") : watch.lookFor
     }
 
     /// The name the row goes by: the page's title, or its host when it had none.
@@ -18,43 +18,43 @@ public enum PageWatchStatus {
     /// was $99.00", "Matched today: In stock - ships within 24 hours", "Changed 3 hours ago, not what you asked for",
     /// "Couldn't load the page 5 minutes ago", "The page asked to sign in 2 hours ago", "Not checked yet".
     public static func line(for watch: PageWatch, now: Date) -> String {
-        guard let checked = watch.lastCheckedAt else { return "Not checked yet" }
+        guard let checked = watch.lastCheckedAt else { return L10n.tr("Not checked yet") }
         guard let event = watch.lastEvent else {
             // The first look at a page records no event: it is the baseline later checks are set against.
-            return "Checked \(age(checked, now: now)): now watching"
+            return L10n.tr("Checked \(age(checked, now: now)): now watching")
         }
         let when = age(event.checkedAt, now: now)
         switch event.outcome {
         case .unchanged:
-            return "Checked \(when): no change"
+            return L10n.tr("Checked \(when): no change")
         case .matched:
             let summary = event.summary.map(PageWatch.oneLine) ?? ""
-            return summary.isEmpty ? "Matched \(when)" : "Matched \(when): \(summary)"
+            return summary.isEmpty ? L10n.tr("Matched \(when)") : L10n.tr("Matched \(when): \(summary)")
         case .changed:
             // Watching for any change, a change that isn't a match was only noise (a date, a rotating teaser).
-            return watch.watchesAnyChange ? "Changed \(when), only in small details" : "Changed \(when), not what you asked for"
+            return watch.watchesAnyChange ? L10n.tr("Changed \(when), only in small details") : L10n.tr("Changed \(when), not what you asked for")
         case .failed:
-            return "\(failure(event.reason)) \(when)"
+            return failure(event.reason, when: when)
         }
     }
 
-    /// A failed check in words, to go before when it was.
-    static func failure(_ reason: PageWatchFailure?) -> String {
+    /// Keep the time in the sentence so translators can put it first.
+    static func failure(_ reason: PageWatchFailure?, when: String) -> String {
         switch reason {
-        case .load, nil: "Couldn't load the page"
-        case .signIn: "The page asked to sign in"
-        case .errorStatus: "The page answered with an error"
-        case .notAllowed: "The page led somewhere Cra doesn't watch"
-        case .model: "Couldn't judge a change"
-        case .timeout: "The check took too long"
+        case .load, nil: L10n.tr("Couldn't load the page \(when)")
+        case .signIn: L10n.tr("The page asked to sign in \(when)")
+        case .errorStatus: L10n.tr("The page answered with an error \(when)")
+        case .notAllowed: L10n.tr("The page led somewhere Cra doesn't watch \(when)")
+        case .model: L10n.tr("Couldn't judge a change \(when)")
+        case .timeout: L10n.tr("The check took too long \(when)")
         }
     }
 
-    /// "just now", "5 minutes ago", "yesterday". English whatever the Mac's language, like the rest of Cra's wording.
+    /// "just now", "5 minutes ago", "yesterday".
     static func age(_ date: Date, now: Date) -> String {
-        if now.timeIntervalSince(date) < 60 { return "just now" }
+        if now.timeIntervalSince(date) < 60 { return L10n.tr("just now") }
         let f = RelativeDateTimeFormatter()
-        f.locale = Locale(identifier: "en_US")
+        f.locale = Locale(identifier: L10n.language)
         f.unitsStyle = .full
         f.dateTimeStyle = .named
         return f.localizedString(for: date, relativeTo: now)

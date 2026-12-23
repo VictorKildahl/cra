@@ -14,7 +14,7 @@ struct TabGroupEditsTests {
     /// Arc unpacks a folder moved into Today, but not a Tidy Tabs group or a ⌘-click group; on cards none unpacks, as
     /// Dia's groups live in Today. A tab is no folder, so it never unpacks. #1405 asked for folders in Today: Arc keeps
     /// them in Pinned, and Open folders on cards is where Cra has them.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1405"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1405"))
     func aGroupInTodayStaysOnCards() {
         var link = SidebarItem.folder("Group 1", parent: nil)
         link.linkGroup = true
@@ -48,7 +48,7 @@ struct TabGroupEditsTests {
 
     /// A loose Today tab or a pinned one: a group in its place, named the lowest free "Group N". On cards that makes a
     /// group in Today (#1405).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1405"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1405"))
     func aNewGroupTakesTheTabsPlace() {
         var today = SidebarItem.container(.today(spaceID: space)), pinned = SidebarItem.container(.pinned(spaceID: space))
         let a = SidebarItem.tab("https://a.example", parent: today.id), b = SidebarItem.tab("https://b.example", parent: today.id)
@@ -83,7 +83,7 @@ struct TabGroupEditsTests {
 
     /// A pane of a split (#1338): the group goes in the split's place and takes the whole split, as one row, in Today, in
     /// Pinned and inside a group. The split's own id does the same.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1338"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1338"))
     func aPaneOfASplitGetsAGroupInTheSplitsPlace() {
         var pinned = SidebarItem.container(.pinned(spaceID: space)), today = SidebarItem.container(.today(spaceID: space))
         var split = SidebarItem.split(parent: today.id), pinnedSplit = SidebarItem.split(parent: pinned.id)
@@ -550,7 +550,7 @@ struct TabGroupEditsTests {
     /// ⌘Z right after New Group with Tab on a pane of a split (#1338): the group goes, and the split is back in its place,
     /// whole, with its sizes. A pinned split's panes get back the pages they are pinned to, which the move into the group
     /// made their current pages.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1338"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1338"))
     func commandZTakesBackANewGroupWithTheWholeSplit() throws {
         var pinned = SidebarItem.container(.pinned(spaceID: space)), split = SidebarItem.split(parent: pinned.id)
         let p = SidebarItem.tab("https://p.example", parent: pinned.id)
@@ -727,7 +727,7 @@ struct TabGroupEditsTests {
 
     /// Arc's folder menu has Duplicate (Arc 1.174, read over AX), and so does a plain folder's in Cra (#2081): a folder
     /// that is no group, with a folder in it, copies whole, names kept, nothing in it shared with the original.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2081"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2081"))
     func aPlainFolderDuplicatesWithItsSubfolders() throws {
         var pinned = SidebarItem.container(.pinned(spaceID: space))
         var projects = SidebarItem.folder("Projects", parent: pinned.id)
@@ -753,7 +753,7 @@ struct TabGroupEditsTests {
     /// copy shows the same icon (GroupIcon.shown), not its first tab's. The copy gets a picture of its own under a new key
     /// of the same kind: a later pick on either group throws away only that group's picture (TabIconPicker.apply), not the
     /// one the other group shows.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1288"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1288"))
     func duplicateKeepsTheIconPickedWithChangeIcon() throws {
         var today = SidebarItem.container(.today(spaceID: space))
         var trip = SidebarItem.folder("Trip", parent: today.id)
@@ -872,7 +872,7 @@ struct TabGroupEditsTests {
     /// cards off. The menu on picked tabs says New Group with N Tabs on cards (PickedTabsMenuTests).
     /// Arc's New Folder puts the folder at the end of Pinned, below the pinned tabs and folders already there, not first
     /// (Arc 1.177.0, Tabs ▸ New Folder…). An empty Pinned gets it as its one row.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1649"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1649"))
     func newFolderGoesLastInPinned() {
         #expect(TabGroupEdits.newFolderIndex(inPinnedOf: 0, atTop: false) == 0)
         #expect(TabGroupEdits.newFolderIndex(inPinnedOf: 1, atTop: false) == 1)
@@ -881,7 +881,7 @@ struct TabGroupEditsTests {
 
     /// "New folders at the top" (Cra's own) puts it first instead, however many rows Pinned holds. The setting is off
     /// unless chosen, a settings.json from before it keeps Arc's way, and a choice made is kept.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1649"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1649"))
     func newFoldersAtTheTopIsOffUnlessChosen() throws {
         #expect(TabGroupEdits.newFolderIndex(inPinnedOf: 0, atTop: true) == 0)
         #expect(TabGroupEdits.newFolderIndex(inPinnedOf: 21, atTop: true) == 0)
@@ -896,5 +896,37 @@ struct TabGroupEditsTests {
     @Test func newGroupsAreCalledGroupOnCards() {
         #expect(TabGroupEdits.newName(cards: true) == "New Group")
         #expect(TabGroupEdits.newName(cards: false) == "New Folder")
+    }
+
+    /// New Group with Tab (shortcut or command bar) with rows picked in the sidebar groups every pick in sidebar order
+    /// (a row inside a picked folder going with its folder), even when the open tab was unpicked; with nothing picked
+    /// it falls back to the open tab alone (#2368). A pick whose folder closed since still counts after the listed
+    /// picks unless a picked folder holds it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2368"))
+    func newGroupWithTabGroupsEveryPickedRow() {
+        let a = UUID(), b = UUID(), c = UUID(), d = UUID()
+        let folder = UUID(), child = UUID(), closedFolder = UUID()
+        let hiddenLo = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let hiddenHi = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+        let order = [folder, child, a, b, c, d]
+        let chains: [UUID: [UUID]] = [child: [folder], hiddenLo: [closedFolder], hiddenHi: [closedFolder]]
+        let folders: (UUID) -> [UUID] = { chains[$0] ?? [] }
+
+        #expect(TabGroupEdits.targetsForNewGroup(picked: [], order: order, folders: folders, open: b) == [b],
+                "nothing picked: the open tab alone")
+        #expect(TabGroupEdits.targetsForNewGroup(picked: [], order: order, folders: folders, open: nil) == [],
+                "nothing picked and no open tab: nothing")
+        #expect(TabGroupEdits.targetsForNewGroup(picked: [c, a, b], order: order, folders: folders, open: a) == [a, b, c],
+                "picked tabs follow sidebar order")
+        #expect(TabGroupEdits.targetsForNewGroup(picked: [c, b], order: order, folders: folders, open: a) == [b, c],
+                "picks that leave the open tab out still group the picks, not the open tab")
+        #expect(TabGroupEdits.targetsForNewGroup(picked: [b], order: order, folders: folders, open: a) == [b],
+                "a single picked tab groups that pick")
+        #expect(TabGroupEdits.targetsForNewGroup(picked: [folder, child, b], order: order, folders: folders, open: b) == [folder, b],
+                "a row inside a picked folder goes with its folder")
+        #expect(TabGroupEdits.targetsForNewGroup(picked: [hiddenHi, hiddenLo, a], order: order, folders: folders, open: a) == [a, hiddenLo, hiddenHi],
+                "picks in a closed folder still count in deterministic order after the listed picks")
+        #expect(TabGroupEdits.targetsForNewGroup(picked: [closedFolder, hiddenLo], order: order, folders: folders, open: a) == [closedFolder],
+                "a closed picked folder keeps its child with it")
     }
 }

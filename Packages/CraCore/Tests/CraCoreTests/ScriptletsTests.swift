@@ -5,9 +5,9 @@ import Testing
 /// Filter lists' scriptlets and procedural hiding (#845): the YouTube, X and Instagram rules uBlock filters,
 /// AdGuard Base and EasyList ship, read the way Cra's page scripts run them.
 @Suite struct ScriptletsTests {
-    private let issue = "https://github.com/VictorKildahl/cra/issues/845"
+    private let issue = "https://github.com/crabrowser/cra/issues/845"
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/845"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/845"))
     func youTubeRulesParseIntoTheCallsScriptletsJSRuns() throws {
         let prune = try #require(Scriptlets.parse("youtube.com##+js(json-prune, playerResponse.adPlacements playerResponse.playerAds adPlacements playerAds adSlots)"))
         #expect(prune.hosts == ["youtube.com"])
@@ -26,9 +26,25 @@ import Testing
         #expect(multi.call == ["set-constant", "ytInitialPlayerResponse.adPlacements", "undefined"])
     }
 
+    /// uBlock filters' Prime Video rules: the ad rides in the stream's manifest, and xml-prune takes its Period out. They
+    /// parse into calls scriptlets.js runs, the xpath's brackets and quotes kept whole, and no longer count as skipped.
+    @Test func primeVideoManifestRulesRun() throws {
+        let line = #"www.amazon.com,www.primevideo.com##+js(xml-prune, xpath(//*[name()="Period"][.//*[@value="Ad"]] | /*[name()="MPD"]/@mediaPresentationDuration | //*[name()="Period"]/@start), [value="Ad"], .mpd)"#
+        let rule = try #require(Scriptlets.parse(line))
+        #expect(rule.hosts == ["www.amazon.com", "www.primevideo.com"])
+        #expect(rule.call == ["xml-prune", #"xpath(//*[name()="Period"][.//*[@value="Ad"]] | /*[name()="MPD"]/@mediaPresentationDuration | //*[name()="Period"]/@start)"#,
+                              #"[value="Ad"]"#, ".mpd"])
+        #expect(Scriptlets.runs(rule.call, trusted: false))
+        // The interstitial rule quotes its xpath and leaves the check empty.
+        let quoted = try #require(Scriptlets.parse(#"www.primevideo.com##+js(xml-prune, 'xpath(//*[name()="Period"][.//*[name()="BaseURL" and contains(text(),"/interstitial/")]])', , .mpd)"#))
+        #expect(quoted.call == ["xml-prune", #"xpath(//*[name()="Period"][.//*[name()="BaseURL" and contains(text(),"/interstitial/")]])"#, "", ".mpd"])
+        #expect(Scriptlets.runs(quoted.call, trusted: false))
+        #expect(!Scriptlets.runs(["xml-prune"], trusted: false))
+    }
+
     /// uBlock filters' Outlook.com rule (#1549): an argument that starts with a quote but doesn't end with its pair is
     /// plain text, quotes and all, as in uBlock Origin; only quotes around the whole argument go.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1549"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1549"))
     func quotesOnlyGoWhenTheyWrapTheWholeArgument() throws {
         let outlook = try #require(Scriptlets.parse(#"outlook.live.com##+js(trusted-rpfr, /"features":\[/, "features":["ads-shutdown-nativeAds"\,"ads-shutdown-displayAds"\,, /\/owa\/startupdata\.ashx/)"#))
         #expect(outlook.call == ["trusted-replace-fetch-response", #"/"features":\[/"#,
@@ -39,7 +55,7 @@ import Testing
         #expect(Scriptlets.arguments(#"'it\'s', x\,y, \d+"#) == ["it's", "x,y", #"\d+"#])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/845"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/845"))
     func otherListsSyntaxReadsTheSame() throws {
         // AdGuard and Adblock Plus write the same call their way.
         let adguard = try #require(Scriptlets.parse("youtube.com#%#//scriptlet('set-constant', 'playerResponse.adPlacements', 'undefined')"))
@@ -54,7 +70,7 @@ import Testing
         #expect(Scriptlets.parse("example.com##.ad") == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/845"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/845"))
     func trustedScriptletsRunOnlyFromTrustedLists() {
         #expect(Scriptlets.isTrusted(source: DesktopFilterList.ublockFiltersAddress))
         #expect(Scriptlets.isTrusted(source: DesktopFilterList.ublockQuickFixesAddress))
@@ -82,7 +98,7 @@ import Testing
         #expect(trusted.calls(for: "www.youtube.com").count == 1)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/845"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/845"))
     func tableKeysExceptionsAndExcludedHosts() throws {
         var table = ScriptletTable()
         table.add(lines: [
@@ -109,7 +125,7 @@ import Testing
         #expect(ScriptletTable().json(paused: []).isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/845"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/845"))
     func ifBlocksForChromiumAreRead() {
         #expect(FilterConditions.holds("env_chromium"))
         #expect(!FilterConditions.holds("ext_ublock"))
@@ -135,7 +151,7 @@ import Testing
         #expect(active.skipped == 3)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/845"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/845"))
     func promotedPostRulesGoToTheProceduralRunner() throws {
         // EasyList's X rule and AdGuard Base's Instagram rule: text inside a post, so only the runner can find them.
         let x = try #require(ProceduralHiding.parse(#"twitter.com,x.com#?#h2[role="heading"]:has-text(/Promoted|Gesponsert/)"#, trusted: false))
@@ -160,7 +176,7 @@ import Testing
         #expect(ProceduralHiding.parse(complex, trusted: false) != nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/845"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/845"))
     func proceduralTableSelectsByHostWithExceptions() {
         var table = ProceduralTable()
         table.add(lines: [
@@ -175,7 +191,7 @@ import Testing
         #expect(table.selectors(for: "example.org").isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/845"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/845"))
     func listCopiesKeepScriptletAndProceduralLines() {
         let text = """
         ! Title: fixture
@@ -199,7 +215,7 @@ import Testing
         #expect(DesktopHidingRules(lines: list.hidingRules).css(host: "www.youtube.com").isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/845"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/845"))
     func strictTurnsOnThePageListsAndOlderStrictSettingsGetThemOnce() throws {
         var settings = AppSettings()
         settings.adBlockingLevel = .strict

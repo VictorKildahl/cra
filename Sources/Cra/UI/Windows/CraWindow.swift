@@ -211,6 +211,8 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
             super.sendEvent(event)
             return
         }
+        // A press beside the overlay with the keys takes them first, on a view that asks for none too (#2278).
+        inWindowPanels.pressOutside(event)
         // A press the strip takes keeps its drags and its release from the views under it. AppKit sends a release to the
         // view that had the last press AppKit saw: after a click on the window's top edge, its own title bar, which ran a
         // double click's zoom a second time and the window went straight back (TitleStripPress).
@@ -451,7 +453,7 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         }
         // Same timing as the sidebar's slide (ShellView.animateSidebar).
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.085
+            ctx.duration = SidebarMotion.duration
             for b in buttons { b.animator().alphaValue = hide ? 0 : 1 }
         } completionHandler: { [weak self] in
             guard let self, self.appliedTrafficLightsHidden == hide else { return }
@@ -543,13 +545,19 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         let offset = parked || fullScreen ? 0
             : Double(library?.offset ?? ((shell?.trafficLightsOffset ?? 0) + (shell?.trafficLightsSlideShift ?? 0)))
         let shift = fullScreen || parked || library != nil ? .zero : (floatingLightsShift ?? .zero)
+        // The Library rail aligns with its search field. During a swipe the outgoing Space
+        // row keeps its own position until the Library takes over the native buttons.
+        let inLibrary = !fullScreen && !parked && (library.map { !$0.showsSpaceRow }
+            ?? ((windowController as? MainWindowController)?.sidebarUI.libraryPage != nil))
+        let leading = inLibrary ? 16 : TrafficLightLayout.leading
+        let center = inLibrary ? LibraryMetrics.searchCenterY : CraMetrics.titleRowCenter
         var moved = false
-        let xs = TrafficLightLayout.originsX(system: buttons.map { Double($0.frame.minX) }, leading: TrafficLightLayout.leading + offset)
+        let xs = TrafficLightLayout.originsX(system: buttons.map { Double($0.frame.minX) }, leading: leading + offset)
         for (b, x) in zip(buttons, xs) {
             guard let sv = b.superview else { continue }
             if fullScreen, trafficLightsParked || b.frame.minX > -Self.parkedShift / 2 { continue }
             let x = CGFloat(x) + shift.width - (parked ? Self.parkedShift : 0)
-            let y = sv.bounds.height - CraMetrics.titleRowCenter - b.frame.height / 2 - shift.height
+            let y = sv.bounds.height - center - b.frame.height / 2 - shift.height
             let target = NSPoint(x: x, y: y)
             if abs(b.frame.origin.x - target.x) > 0.5 || abs(b.frame.origin.y - target.y) > 0.5 {
                 b.setFrameOrigin(target)

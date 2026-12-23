@@ -1,0 +1,60 @@
+# promise: #2320
+# A Boost's Size is the site's zoom, as in Arc (giladgd, #2320 item 26): each click names it in a toast, ⌘+ goes on from
+# it, a zoom the user then picks stands through a reload and a relaunch, and the site's other tab has the same one.
+# Before, Size was CSS on top of the browser's zoom, so ⌘+ from 150 % said 110 %.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=size-other
+expect-log GET /page\.html\?n=size-other
+cra://open?url=${PAGE}?n=resized
+expect-log GET /page\.html\?n=resized
+wait 1
+cra://action/newBoost
+cra://debug?boostSizeClick=first
+expect-log boost size first: 110%$
+until-log cra://debug?toastShown=first toast shown first: yes '110%'
+until-log cra://debug?zoomLevel=1 zoom level 0\.52
+cra://debug?boostSizeClick=second
+cra://debug?boostSizeClick=third
+expect-log boost size third: 150%$
+until-log cra://debug?toastShown=third toast shown third: yes '150%'
+until-log cra://debug?zoomLevel=1 zoom level 2\.22
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'css zoom '+getComputedStyle(document.documentElement).zoom"}
+expect-log Cra cdp Runtime.evaluate .*"value":"css zoom 1"
+cra://action/zoomIn
+until-log cra://debug?toastShown=in toast shown in: yes '175%'
+cra://action/reload
+wait 2
+until-log cra://debug?zoomLevel=1 zoom level 3\.06
+# The next clicks: 90 %, then 100 %, which takes the Boost's zoom away, then 110 %.
+cra://debug?boostSizeClick=fourth
+until-log cra://debug?zoomLevel=1 zoom level -0\.57
+cra://debug?boostSizeClick=fifth
+until-log cra://debug?zoomLevel=1 zoom level -?0\.0,
+cra://debug?boostSizeClick=sixth
+until-log cra://debug?zoomLevel=1 zoom level 0\.52
+# Switched off, the Boost takes its zoom along; its editor still previews the 110 % (item 30's own example).
+cra://debug?boostClose=1
+cra://debug?urlFieldHover=1
+cra://debug?urlFieldPress=siteControls
+expect-log url field press siteControls: pressed true, site control center shown
+cra://debug?siteControlsPress=My Boost, Enabled
+expect-log site controls pressed My Boost, Enabled
+until-log cra://debug?pageScale=read:off page scale off: 1\.00 zoom level: -?0\.0$
+cra://debug?boostOpen=My Boost
+until-log cra://debug?pageScale=read:preview page scale preview: 1\.00 zoom level: 0\.52
+cra://debug?boostClose=1
+until-log cra://debug?pageScale=read:closed page scale closed: 1\.00 zoom level: -?0\.0$
+cra://debug?urlFieldHover=1
+cra://debug?urlFieldPress=siteControls
+cra://debug?siteControlsPress=My Boost, Disabled
+expect-log site controls pressed My Boost, Disabled
+until-log cra://debug?pageScale=read:on page scale on: 1\.00 zoom level: 0\.52
+cra://action/previousTab
+wait 1
+cra://action/zoomIn
+until-log cra://debug?toastShown=other toast shown other: yes '125%'
+wait 1
+relaunch
+until-log cra://debug?zoomLevel=1 zoom level 1\.22
+reject-log fault:

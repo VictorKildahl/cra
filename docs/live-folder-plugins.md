@@ -157,7 +157,8 @@ actions, or while the switch is off (#1279).
 
 A snapshot contains `items`, `actions` and `preservedGroups`, plus optional `state` (persisted on
 success) and `folderTitle` (used when the folder still has its default title). Each item has a unique `id` and `url`,
-`title`, optional `subtitle`, `group`, `createdAt` and `updatedAt` (Unix seconds), `revision`
+`title`, optional `subtitle` (the line under the row's title while its tab is on the item), `group`,
+`createdAt` and `updatedAt` (Unix seconds), `revision`
 (the head commit), and `details: {draft?, commentCount?, labels?: [{name, color?}], tasks?: {done, total}}`.
 The new fields decode independently and fail soft: wrong types are omitted, negative counts and
 `done > total` drop that part, and labels with no nonempty name are dropped. A malformed details

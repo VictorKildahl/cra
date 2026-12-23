@@ -55,6 +55,15 @@ public struct PeekControlLook: Equatable, Sendable {
         }
         public var stiffness: Double { pow(2 * .pi / response, 2) }
         public var damping: Double { 4 * .pi * dampingFraction / response }
+
+        /// How far of the way it is `t` seconds in, from rest at 0 to 1: past 1 for a moment when it is underdamped.
+        public func progress(at t: Double) -> Double {
+            guard t > 0 else { return 0 }
+            let w = 2 * .pi / response
+            guard dampingFraction < 1 else { return 1 - (1 + w * t) * exp(-w * t) }
+            let wd = w * (1 - dampingFraction * dampingFraction).squareRoot()
+            return 1 - exp(-dampingFraction * w * t) * (cos(wd * t) + dampingFraction * w / wd * sin(wd * t))
+        }
     }
 
     /// The rise and the shadow follow the pointer on this spring (Arc's `.animation(_, value: isHovered)`).

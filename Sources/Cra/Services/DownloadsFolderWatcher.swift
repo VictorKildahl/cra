@@ -117,21 +117,28 @@ final class DownloadsFolderWatcher {
 
     /// For scenarios: a file (a name ending in "/" makes a folder) in the test run's own Downloads folder, or with
     /// "-<name>" deleted again. Only in a test run, never the real Downloads.
-    static func writeTestFile(named name: String) {
-        guard ProcessInfo.processInfo.environment[DownloadsFolder.environmentKey] != nil else {
+    /// `onDesktop` puts it on the Desktop of the run's throwaway home, never the real one.
+    static func writeTestFile(named name: String, onDesktop: Bool = false) {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment[DownloadsFolder.environmentKey] != nil, !onDesktop || environment["CFFIXED_USER_HOME"] != nil,
+              let folder = onDesktop ? MediaScanner.url(.desktop) : DownloadsFolder.current else {
             CraLog.note("downloads folder file: not a test run"); return
         }
         let fm = FileManager.default
         let delete = name.hasPrefix("-")
         let clean = String(delete ? name.dropFirst() : Substring(name))
-        let url = DownloadsFolder.current.appendingPathComponent((clean as NSString).lastPathComponent, isDirectory: clean.hasSuffix("/"))
+        let url = folder.appendingPathComponent((clean as NSString).lastPathComponent, isDirectory: clean.hasSuffix("/"))
         if delete {
             try? fm.removeItem(at: url)
         } else if clean.hasSuffix("/") {
             try? fm.createDirectory(at: url, withIntermediateDirectories: true)
         } else {
             try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            fm.createFile(atPath: url.path, contents: Data("Cra".utf8))
+            // A .png is a real picture, 32 x 24, for what copies one (library-copies-picture-and-file).
+            let picture = url.pathExtension == "png" ? NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: 32, pixelsHigh: 24, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?.representation(using: .png, properties: [:]) : nil
+            fm.createFile(atPath: url.path, contents: picture ?? Data("Cra".utf8))
         }
         CraLog.note("downloads folder file: \(name)")
     }

@@ -19,10 +19,11 @@ public enum SplitPaneLook {
         }
     }
 
-    /// Arc's glow around the focused pane (#1522): a white Gaussian edge on the window's background, 50 % at
-    /// the card's edge going out over a sigma of 8 pt (0.24 at 1 px out, 0.20 at 2 pt, 0.145 at 5 pt, 0.09 at
-    /// 8.5 pt on the dark space). The light space shows none: the gap beside the focused pane is no darker or
-    /// lighter than beside the other.
+    /// Arc's glow around the focused pane (#1522): a white edge on the window's background. Refitted on Arc 1.178.2
+    /// (22 Dec 2026): it adds 17.6 % white at the ring, 14.2 % 2 pt out, 10.4 % at 4 pt, 7.4 % at 6 pt and 5.1 % at
+    /// 8 pt; Cra adds 16.0, 14.4, 11.5, 7.5 and 4.5 %. The first fit (0.5 over 8 pt) was dimmer at the ring and
+    /// reached further: 12.7, 13.2, 12.5, 9.9 and 6.5 %. The light space shows none: the gap beside
+    /// the focused pane is no darker or lighter than beside the other.
     public struct Glow: Equatable, Sendable {
         public var white: Double
         /// At the card's edge.
@@ -36,7 +37,7 @@ public enum SplitPaneLook {
         }
     }
 
-    public static let darkGlow = Glow(white: 1, alpha: 0.5, sigma: 8)
+    public static let darkGlow = Glow(white: 1, alpha: 0.46, sigma: 6.5)
 
     /// The glow a card shows: the focused one of several panes on a dark space, not a page in full screen
     /// (it has no card). Arc rings the same card (TabSharing.paneRing); the glow is around the ring.

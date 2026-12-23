@@ -19,4 +19,19 @@ public enum HistoryPage {
 
     /// The command bar words for it, Arc's "Show History; History" with Chrome's name for the page.
     public static let triggers = ["history", "show history", "browsing history"]
+
+    /// What ⌘Y does in a Little Window that shows `page` (nil or empty: none yet).
+    public enum InLittleWindow: Equatable, Sendable {
+        /// History opens in the Little Window, which grows out of its card, as in Arc (#2320).
+        case opens
+        /// It shows History already and stays as it is.
+        case stays
+        /// It has a page of its own, which it keeps: History opens in the browser window.
+        case browserWindow
+    }
+
+    public static func inLittleWindow(showing page: String?) -> InLittleWindow {
+        guard let page, !page.isEmpty, page != "about:blank" else { return .opens }
+        return page == url || page.hasPrefix(url + "/") ? .stays : .browserWindow
+    }
 }

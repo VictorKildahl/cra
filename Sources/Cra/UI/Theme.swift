@@ -51,6 +51,10 @@ struct SpacePalette {
     /// on a dark grey on macOS Dark (SidebarBackdrop.solidInactiveDark, #876).
     var oneColour = false
     var macOSDark = false
+    /// The docked sidebar's own answer to `darkGradient` and `oneColour`: a theme made in the editor has Arc's light
+    /// style, which keeps the lighter grey there but not in the floating sidebar (#2363).
+    var dockedDarkGradient = false
+    var dockedOneColour = false
     /// The sidebar's colour at the bottom of the tab list, opaque, as it shows over its material: what a
     /// now-playing card in the theme's colour is laid over (NowPlayingTint.theme, Ideas #366).
     var playerGround: Color = .clear
@@ -152,6 +156,8 @@ extension SpaceTheme {
         p.glass = glass
         p.oneColour = !glass && theme.solid && theme.lightTranslucency != true
         p.macOSDark = SystemAppearance.shared.macOSDark
+        p.dockedDarkGradient = !glass && theme.dockedOnDarkGradientGrey
+        p.dockedOneColour = !glass && theme.dockedOnDarkGrey
         return p
     }
 
@@ -1037,7 +1043,7 @@ enum CraMetrics {
     static let rowInset: CGFloat = 8
     static let rowLeading: CGFloat = 10
     static let contentInset: CGFloat = 10
-    static let contentCornerRadius: CGFloat = 6
+    static let contentCornerRadius: CGFloat = Design.Radius.pageCard
     static let toolbarHeight = CGFloat(PaneBar.height)
     static let developerToolbarHeight = CGFloat(PaneBar.developerHeight)
     /// Traffic lights, sidebar toggle and nav buttons share this centre line.

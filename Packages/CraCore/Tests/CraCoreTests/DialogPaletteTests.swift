@@ -8,7 +8,7 @@ struct DialogPaletteTests {
 
     /// Arc's Quit sheet with the Mac in Light mode (the reporter's 2x capture, 30 Nov 2026): a near-white card, white
     /// Cancel on a grey edge and lip, a light grey ESC key, near-black text. Cra's sheet stayed dark navy.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/990"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/990"))
     func inLightModeTheSheetIsArcsLightOne() {
         let light = DialogPalette(dark: false)
         #expect(hex(light.card) == "#FAFBFF")
@@ -23,7 +23,7 @@ struct DialogPaletteTests {
     }
 
     /// Dark mode keeps the sheet measured from Arc 1.172.1 (#224): nothing changes there.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/990"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/990"))
     func inDarkModeTheSheetStaysAsItWas() {
         let dark = DialogPalette(dark: true)
         #expect(hex(dark.card) == "#161C2F")
@@ -50,7 +50,7 @@ struct DialogPaletteTests {
 
     /// The install sheet's arrow is Arc's measured #575B6B, the title ink at 28 % over the dark card, and Dia's box is 5 %
     /// of the ink over the card (#998). Light mode takes the same mixes over its own card.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/998"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/998"))
     func theInstallSheetsArrowAndBoxAreMixesOfTheInk() {
         let dark = DialogPalette(dark: true), light = DialogPalette(dark: false)
         #expect(hex(dark.arrow) == "#575B6B")

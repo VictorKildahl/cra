@@ -183,9 +183,9 @@ extension LittleWindowController {
     func changeProfile(to id: UUID?) {
         guard id != state.profileID, let window else { return }
         if UserDefaults.standard.bool(forKey: Self.bypassProfileDialogKey) { reload(inProfile: id); return }
-        let alert = AppDialog(title: "Open this page in \(store.profileName(id))?",
-                              message: "Each Profile has different browser data, so this webpage might look a little different.",
-                              actions: [DialogAction("Change Profile"), .cancel], suppressionTitle: "Don’t ask again")
+        let alert = AppDialog(title: L10n.tr("Open this page in \(store.profileName(id))?"),
+                              message: L10n.tr("Each Profile has different browser data, so this webpage might look a little different."),
+                              actions: [DialogAction(L10n.tr("Change Profile")), .cancel], suppressionTitle: L10n.tr("Don’t ask again"))
         alert.present(over: window) { [weak self, weak alert] resp in
             guard let self, resp == .alertFirstButtonReturn else { return }
             if alert?.isSuppressed == true { UserDefaults.standard.set(true, forKey: Self.bypassProfileDialogKey) }
@@ -221,6 +221,7 @@ extension LittleWindowController {
         guard let old = browser else { return }
         closeCapture()
         endDevTools(of: old)
+        dropPermissionRequests(.tabGone)
         old.delegate = nil
         if let w = old.hostWindow, w.hangs(on: window) { window?.removeChildWindow(w); w.orderOut(nil) }
         old.containerView.removeFromSuperview()
@@ -285,10 +286,18 @@ extension LittleWindowController {
         case "zoomIn": if let label = browser?.zoomStep(in: true) { showToast(label) }
         case "zoomOut": if let label = browser?.zoomStep(in: false) { showToast(label) }
         case "resetZoom": if let label = browser?.resetZoomShowing() { showToast(label) }
+        // ⌘Y: an empty Little Window grows into History, as in Arc (#2320). A Peek's is the browser window's.
+        case HistoryPage.action:
+            guard !isPeek else { return false }
+            switch HistoryPage.inLittleWindow(showing: currentURL) {
+            case .opens: navigate(HistoryPage.url)
+            case .stays: break
+            case .browserWindow: return false
+            }
         case "copyURL": copyURL()
         case "copyURLMarkdown":
             copy("[\(browser?.currentTitle ?? state.title)](\(currentURL))")
-            showToast("Copied URL as Markdown")
+            showToast(L10n.tr("Copied URL as Markdown"))
         case "viewSource": browser?.viewSource()
         case "devTools": runDevTools(.toggle)
         case "jsConsole": runDevTools(.console)
@@ -304,8 +313,8 @@ extension LittleWindowController {
         case "capturePortrait": PageCommands.capturePortrait(self)
         case "jumpToSelection": PageCommands.jumpToSelection(browser)
         case "pictureInPicture": browser?.requestPictureInPicture(automatic: false)
-        case "cast": if browser?.runChromeCommand("IDC_ROUTE_MEDIA") != true { showToast("Nothing to Cast") }
-        case "taskManager": if browser?.runChromeCommand("IDC_TASK_MANAGER") != true { showToast("Open a Page First") }
+        case "cast": if browser?.runChromeCommand("IDC_ROUTE_MEDIA") != true { showToast(L10n.tr("Nothing to Cast")) }
+        case "taskManager": if browser?.runChromeCommand("IDC_TASK_MANAGER") != true { showToast(L10n.tr("Open a Page First")) }
         case "toggleDeveloperMode": if hasPage { store.settings.toggleDeveloperMode(url: currentURL) }
         case "stayOnTop": toggleStayOnTop()
         case "promoteLittleWindow":
@@ -326,7 +335,7 @@ extension LittleWindowController {
         case "notifyMe": break
         // No sidebar or split in little windows; keep them off the main window.
         case "pinTab", "favoriteTab", "renameTab",
-             "duplicateTab", "resetTab", "muteTab", "unloadTab", "clearToday", "nextTab", "previousTab", "recentTab", "recentTabBackward",
+             "duplicateTab", OpenTabInLittleWindow.action, "resetTab", "muteTab", "unloadTab", "clearToday", "nextTab", "previousTab", "recentTab", "recentTabBackward",
              "recentTabAllSpaces", "recentTabAllSpacesBackward",
              "revealTab", "collapsePinned", "collapseAllFolders", "expandAllFolders", "resetSpaceTabs",
              "addSplitView", "addRightSplit", "addBottomSplit", "closeSplitPane", "separateFromSplit", "expandSplitPane", "flipSplitOrientation", "nextSplitPane", "previousSplitPane",
@@ -354,7 +363,7 @@ extension LittleWindowController {
     /// ⇧⌘C and the link button: Arc's toast over the window's top-right corner, as in a browser window.
     func copyURL() {
         copy(currentURL)
-        showToast("Copied Current URL", action: .share(currentURL))
+        showToast(L10n.tr("Copied Current URL"), action: .share(currentURL))
     }
 
     /// The toast sits 8 pt under the window's top, over the toolbar (Arc's Little Arc).
@@ -430,10 +439,17 @@ extension LittleWindowController {
         guard let window, window.isVisible || isParked else { return }
         // Its page is being asked: the answer closes it or brings it back (#944).
         guard closeQuestion == nil else { return }
+        // A Boost's editor beside it goes as it starts to close, as in Arc, not after the Peek's animation.
+        BoostEditorController.shared.windowClosing(window)
         if isPeek, !closingPeek {
             if hasPage, !promoted, !closedForDownload, let parent = peekParent {
                 closedPeekBefore = parent.closedPeek
-                parent.closedPeek = (currentURL, peekSourceTab, store.clock.now)
+                let now = store.clock.now
+                parent.closedPeek = .init(url: currentURL, tabID: peekSourceTab, closedAt: now)
+                // Its back and forward list, for ⇧⌘T (#2320). An Incognito page's is never kept.
+                if let browser, browser.isCreated, !isIncognito {
+                    PageEngines.readHistory(of: browser, at: { now }) { [weak parent] in parent?.closedPeek?.take($0, ofCloseAt: now) }
+                }
             }
             // Out of sight (its window closing, ⌘Q to the menu bar): nothing to animate.
             if isParked {

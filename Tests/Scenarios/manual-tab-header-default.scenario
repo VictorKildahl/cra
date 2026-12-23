@@ -1,0 +1,11 @@
+# promise: #2180
+# The new menu entry stays hidden until the setting is explicitly enabled.
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"autoArchiveEnabled":false,"tidyTabs":false,"folderCards":false}
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=two
+wait 2
+cra://debug?pickedMenu=2&label=default
+expect-log picked menu default: .*New Folder with 2 Items\|──\|Archive Tabs
+reject-log picked menu default: .*New Header

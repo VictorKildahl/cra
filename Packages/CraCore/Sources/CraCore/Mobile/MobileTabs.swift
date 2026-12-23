@@ -58,19 +58,16 @@ public enum MobileArchiveAfter: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// The choice as the menu words it.
-    public var label: String {
+    /// The row's value in Settings and its menu: "After 1 day". Whole sentences, so a translation can inflect them.
+    public var settingValue: String {
         switch self {
-        case .twelveHours: return "12 hours"
-        case .oneDay: return "1 day"
-        case .threeDays: return "3 days"
-        case .sevenDays: return "7 days"
-        case .thirtyDays: return "30 days"
+        case .twelveHours: return L10n.tr("After 12 hours")
+        case .oneDay: return L10n.tr("After 1 day")
+        case .threeDays: return L10n.tr("After 3 days")
+        case .sevenDays: return L10n.tr("After 7 days")
+        case .thirtyDays: return L10n.tr("After 30 days")
         }
     }
-
-    /// The row's value in Settings: "After 1 day".
-    public var settingValue: String { "After \(label)" }
 }
 
 /// `tabs.json` in the iPhone app's data folder: the open tabs, oldest first, the one on screen,

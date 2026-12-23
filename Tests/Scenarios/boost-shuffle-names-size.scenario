@@ -1,0 +1,15 @@
+# promise: #2320
+# Shuffle in the Boost editor's menu may pick another Size, and the zoom toast names it as Arc's does (giladgd, #2320
+# item 29). Cra changed the page's size without a word. What Shuffle varies is BoostControlTests.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=shuffle
+expect-log GET /page\.html\?n=shuffle
+wait 1
+cra://action/newBoost
+wait 1
+# Again until it picks a size other than 100 %.
+until-log cra://debug?boostSizeClick=shuffled&shuffle=1 boost size shuffled: (90|110|125|150)%$
+until-log cra://debug?toastShown=shuffled toast shown shuffled: yes '(90|110|125|150)%'
+until-log cra://debug?zoomLevel=1 zoom level (-0\.57|0\.52|1\.22|2\.22)
+reject-log fault:

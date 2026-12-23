@@ -9,7 +9,7 @@ struct RecentTabOrderTests {
 
     func at(_ s: TimeInterval) -> Date { t0.addingTimeInterval(s) }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1910")) func eachWindowKeepsItsOwnRecentTabs() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1910")) func eachWindowKeepsItsOwnRecentTabs() {
         // Never shown in another window: the tab's own time, as before.
         #expect(RecentTabOrder.lastActive(at(5), inWindow: nil, elsewhere: nil) == at(5))
         #expect(RecentTabOrder.lastActive(at(5), inWindow: at(5), elsewhere: at(2)) == at(5))
@@ -29,7 +29,7 @@ struct RecentTabOrderTests {
 
     /// A fresh launch lists only tabs shown since it began (`since`): the previous session's last-active times stay out,
     /// so ⌃Tab before any tab is used shows nothing (Arc), or only the tab on screen (#1576).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1576")) func onlyThisSessionsTabs() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1576")) func onlyThisSessionsTabs() {
         let launch = at(10)
         let entries = [RecentTabOrder.Entry(id: a, lastActive: at(1)), .init(id: b, lastActive: at(3)), .init(id: c, lastActive: at(2))]
         #expect(RecentTabOrder.ordered(entries, current: nil, since: launch).isEmpty, "nothing from the last session")
@@ -56,7 +56,7 @@ struct RecentTabOrderTests {
 
     /// Home's tab a was on screen, then ⌃⌥Tab picked Work's tab c: c is shown now and newest, so the
     /// next tap goes back to a, not to Work's own earlier tab d.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/467"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/467"))
     func aSecondTapAcrossSpacesGoesBack() {
         let home = [RecentTabOrder.Entry(id: a, lastActive: at(5)), .init(id: b, lastActive: at(2))]
         let work = [RecentTabOrder.Entry(id: c, lastActive: at(1)), .init(id: d, lastActive: at(4))]
@@ -75,7 +75,7 @@ struct RecentTabOrderSplitTests {
 
     /// Tab c, then the split of a and b (b used last), then tab d on screen. Before #554 the
     /// switcher showed a and b as two cards; now it is one card holding both panes in pane order.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/554"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/554"))
     func aSplitIsOneCardWithItsPanes() {
         let entries = [RecentTabOrder.Entry(id: c, lastActive: at(1)),
                        .init(id: a, lastActive: at(2), split: split), .init(id: b, lastActive: at(3), split: split),
@@ -89,7 +89,7 @@ struct RecentTabOrderSplitTests {
     }
 
     /// The split on screen leads, opening on its current pane, and counts as recent as its newest pane.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/554"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/554"))
     func theSplitOnScreenLeadsAndTakesItsNewestPanesTime() {
         let entries = [RecentTabOrder.Entry(id: a, lastActive: at(1), split: split), .init(id: b, lastActive: at(5), split: split),
                        .init(id: c, lastActive: at(3)), .init(id: d, lastActive: at(4))]
@@ -99,7 +99,7 @@ struct RecentTabOrderSplitTests {
     }
 
     /// A pane never shown still belongs to its split's card; a split none of whose panes was shown stays out.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/554"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/554"))
     func unshownPanesFollowTheirSplit() {
         let other = UUID()
         let entries = [RecentTabOrder.Entry(id: a, lastActive: nil, split: split), .init(id: b, lastActive: at(2), split: split),
@@ -115,10 +115,21 @@ struct RecentTabOrderSplitTests {
         #expect(RecentTabOrder.cards(entries, current: a).map(\.id) == RecentTabOrder.ordered(entries, current: a))
     }
 
+    /// ⌘W in the open switcher takes the card off at once, the tab on screen's too, though its page is still closing:
+    /// letting go of ⌃ then never goes back to it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2473")) func aTabTheSwitcherIsClosingIsOffTheListAtOnce() {
+        for selected in [false, true] {
+            for pinned in [false, true] {
+                #expect(RecentTabOrder.listsPane(selected: selected, pinned: pinned, loaded: true, closedWithCmdW: false))
+                #expect(!RecentTabOrder.listsPane(selected: selected, pinned: pinned, loaded: true, closedWithCmdW: false, closing: true))
+            }
+        }
+    }
+
     /// ⌃Tab lists open tabs only. A pinned tab or Favorite counts while its page is loaded, but a Favorite closed with ⌘W
     /// leaves the switcher although its page keeps running (#740), until it's picked again: Arc 1.174.2 listed it before
     /// ⌘W and not after (measured 26 Nov 2026, offline copy). isabhiii on #784.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/784")) func aFavoriteClosedWithCmdWLeavesTheSwitcher() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/784")) func aFavoriteClosedWithCmdWLeavesTheSwitcher() {
         #expect(RecentTabOrder.listsPane(selected: false, pinned: true, loaded: true, closedWithCmdW: false))
         #expect(!RecentTabOrder.listsPane(selected: false, pinned: true, loaded: true, closedWithCmdW: true))
         // An unloaded pinned tab isn't open; a Today tab always is; the tab on screen always counts.

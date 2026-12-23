@@ -45,7 +45,7 @@ struct ScreenshotFeedTests {
     /// Arc listed screenshots on the Library button only once Library ▸ Media was on
     /// (`isOnboardedToMediaPage`), off in a new Arc: until Show Media is pressed, hovering the
     /// button shows downloads alone, whatever the Screenshots tick says.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1468"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1468"))
     func screenshotsWaitForShowMedia() {
         var settings = AppSettings()
         #expect(!settings.mediaLibraryEnabled && settings.mediaFolders.contains(.screenshots))

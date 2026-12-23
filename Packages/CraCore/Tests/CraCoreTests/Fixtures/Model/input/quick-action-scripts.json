@@ -1,0 +1,3 @@
+{
+  "gh": "if (args.length === 0) { return null; }\nreturn 'https://github.com/' + args[0];"
+}

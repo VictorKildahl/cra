@@ -73,7 +73,7 @@ public enum MobileLoadFailure {
     /// WebKit's 103, CannotUseRestrictedPort, with WebKit's own description (WebErrors.cpp
     /// `blockedError`). It covers an address of only zeros as well as a restricted port.
     public static let restrictedPortCode = 103
-    public static let restrictedPortMessage = "Not allowed to use restricted network port"
+    public static let restrictedPortMessage = L10n.tr("Not allowed to use restricted network port")
 
     /// The ports WebKit never connects to: WTF/wtf/URL.cpp `portAllowed`, the Fetch spec's list
     /// with port 0 and Apple's additions.
@@ -104,7 +104,7 @@ public enum MobileLoadFailure {
         committed == "about:blank" && webKitRefuses(requested)
     }
 
-    public static let heading = "This page couldn’t load"
+    public static let heading = L10n.tr("This page couldn’t load")
 
     /// The error page, shown at the failing address so Reload tries it again.
     public static func page(host: String, message: String) -> String {

@@ -55,7 +55,7 @@ struct BlockListCountsTests {
     /// rules. Each list shows its rules and the ones Cra can't use; a hosts list of 100,000 domains is 100 grouped
     /// network rules, far under the limit, so nothing is cut silently (BlockLists names the count above it and keeps
     /// the last accepted set); My filters is the box.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/849"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/849"))
     func countsShowAndBigDomainListsStayUnderChromiumsLimit() {
         let list = DesktopHidingRules.read(abp, address: "https://lists.example/abp.txt", fetched: .distantPast)
         #expect(BlockListCount(list, networkRules: true).summary == "6 rules · 2 Cra can’t use")

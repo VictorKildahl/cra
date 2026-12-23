@@ -11,7 +11,7 @@ struct ICloudSyncContainerTests {
     /// where Arc's and Crest's sync is app data (System Settings ▸ iCloud ▸ Manage lists it). The container stays the
     /// same, so Macs on an older Cra and the iPhone (which reads it with url(forUbiquityContainerIdentifier:)) still sync
     /// with it; only iCloud Drive stops showing it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1368"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1368"))
     func theSyncContainerIsNotAFolderInICloudDrive() throws {
         let script = try String(contentsOf: Self.buildScript, encoding: .utf8)
         let lines = script.split(separator: "\n").filter { $0.contains("NSUbiquitousContainerIsDocumentScopePublic") }
@@ -24,7 +24,7 @@ struct ICloudSyncContainerTests {
     /// GitHub #1670: a profile that turns iCloud Drive off leaves CloudKit on, so a build that syncs through CloudKit
     /// claims it beside iCloud Documents (same container), and only when the profile allows it: macOS won't launch an
     /// app that claims more than its profile.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1670"))
     func cloudKitIsClaimedWhenTheProfileAllowsIt() throws {
         let script = try String(contentsOf: Self.buildScript, encoding: .utf8)
         #expect(script.contains("icloud-services:0 string CloudDocuments"), "iCloud Documents stays first, for older Macs and the iPhone")

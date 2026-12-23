@@ -21,6 +21,7 @@ cp "$HERE/hooks/cra_engine_hooks.h" "$SRC/chrome/browser/cra_engine_hooks.h"
 cp "$HERE/hooks/cra_permission_hook.h" "$SRC/chrome/browser/cra_permission_hook.h"
 cp "$HERE/hooks/cra_extension_install_hook.h" "$SRC/chrome/browser/cra_extension_install_hook.h"
 cp "$HERE/hooks/cra_password_prompt_hook.h" "$SRC/chrome/browser/cra_password_prompt_hook.h"
+cp "$HERE/hooks/cra_debugging_hook.h" "$SRC/chrome/browser/cra_debugging_hook.h"
 # Cra's name, bundle id and icon for Chrome's framework and helpers ("Cra Framework", "Cra Helper (Renderer)", and
 # the Alerts helper macOS lists notifications under). Written only when different, so a rerun rebuilds nothing.
 cmp -s "$HERE/branding/BRANDING" "$SRC/chrome/app/theme/chromium/BRANDING" ||

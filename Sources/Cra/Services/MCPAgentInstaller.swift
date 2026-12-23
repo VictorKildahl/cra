@@ -56,7 +56,8 @@ extension MCPAgentInstaller {
         if server.enabled {
             say(message + " Allow local agents to control Cra is on now.")
         } else {
-            say("Cra is added to \(agent.name), but it couldn’t start listening for agents: \(server.status)", error: true)
+            let why = server.listening.failure ?? L10n.tr("Off")
+            say(L10n.tr("Cra is added to \(agent.name), but it couldn’t start listening for agents: \(why)"), error: true)
         }
     }
 

@@ -17,7 +17,7 @@ struct ArcThemePadTests {
         ("gradientAppearanceBasedDark", ThemePad(key: ["#C8CAFF", "#FFE5E5"], wheel: .complimentary)),
     ]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1330"), arguments: arcPads.indices)
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1330"), arguments: arcPads.indices)
     func arcsDotsAndWheel(_ i: Int) throws {
         let (name, pad) = Self.arcPads[i]
         #expect(ArcThemeImport.pad(from: Self.space(name)) == pad)
@@ -29,7 +29,7 @@ struct ArcThemePadTests {
     /// A click on a dot only takes it, as in Arc's editor: the colours move once the pointer does. On the imported
     /// stops, and on Arc's own pairs that aren't where Cra's wheel would put them (the lavender and pink pair here),
     /// placing the dot under the click rebuilt the set from it and moved the big one.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1330"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1330"))
     func clickOnADotOnlyTakesIt() {
         let knobs: [(centre: CGPoint, radius: CGFloat)] = [(CGPoint(x: 100, y: 100), 22), (CGPoint(x: 160, y: 140), 13.5)]
         let press = CGPoint(x: 165, y: 136)
@@ -48,7 +48,7 @@ struct ArcThemePadTests {
 
     /// A set on Arc's wheel (its analogous swatches, + and −) rebuilds from any of its dots: a drag that starts on a
     /// small dot turns the set round it and leaves the big one where the wheel has it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1330"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1330"))
     func setOnTheWheelRebuildsFromAnyDot() {
         let pad = Self.arcPads[0].pad
         for handle in pad.key.indices {
@@ -68,7 +68,7 @@ struct ArcThemePadTests {
 
     /// A one-colour Arc theme has no gradient to read: its dot is its colour, as the imported theme already gives.
     /// A gradient saved without a wheel still has its dots, on the wheel Cra picks for them.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1330"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1330"))
     func solidAndWheellessThemes() throws {
         #expect(ArcThemeImport.pad(from: Self.space("solidBlueDark")) == nil)
         #expect(try #require(ArcThemeImport.theme(from: Self.space("solidBlueDark"))).pad.key == ["#2861B3"])
@@ -84,7 +84,7 @@ struct ArcThemePadTests {
 
     /// The editor finds an imported space's dots in Arc's file by its colours, whatever the sliders and the texture
     /// were moved to since. A theme with its own pad, a one-colour theme or another theme gets none.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1330"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1330"))
     func editorFindsTheDotsInArcsFile() throws {
         let file = try Self.sidebarFile()
         var saved = try #require(ArcThemeImport.theme(from: Self.space("gradientVibrantLight")))

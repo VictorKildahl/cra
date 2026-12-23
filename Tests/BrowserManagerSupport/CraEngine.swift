@@ -140,6 +140,7 @@ open class CraBrowser {
     public func showDevTools() { hasDevTools = true; devToolsRequests.append("show") }
     /// The frontend work asked of the next show (a panel, "inspect"); the engine clears it once done.
     public var devToolsAction: String?
+    public var devToolsWindow: NSWindow?
     public func applyDevToolsAction() { devToolsRequests.append("apply \(devToolsAction ?? "")"); devToolsAction = nil }
     public func closeDevTools() { hasDevTools = false; devToolsRequests.append("close") }
     public func setAudioMuted(_ muted: Bool) {}
@@ -175,6 +176,14 @@ open class CraBrowser {
         if method == "Cra.autoPictureInPicture", params.contains("hidden") { hiddenWhenAskedForCall.append(containerView.isHidden) }
         replies.append((method, params, completion))
     }
+    /// The page's picture on screen (#2230): zero, as here until a test sets it, is an engine with nothing to copy.
+    @objc public var pictureSize: NSSize = .zero
+    /// The copies Cra asked for, in order; answer the first with `answerCopy`.
+    public private(set) var pictureCopies: [(rect: NSRect, pixels: NSSize, completion: (CGImage?) -> Void)] = []
+    public func copyPicture(in rect: NSRect, pixels: NSSize, completion: @escaping (CGImage?) -> Void) {
+        pictureCopies.append((rect, pixels, completion))
+    }
+    public func answerCopy(with image: CGImage?) { pictureCopies.removeFirst().completion(image) }
     /// Scripts run in the page's own world (a Boost's JavaScript), in order.
     public private(set) var scripts: [String] = []
     public func executeJavaScript(_ script: String) { scripts.append(script) }
@@ -187,6 +196,10 @@ open class CraBrowser {
     /// Every isolated-world evaluation's params, in order.
     public private(set) var isolatedParams: [String] = []
     /// Recorded as "<world>:Runtime.evaluate".
+    /// The zoom level of the page's site; every setZoomLevel in order (#2320).
+    public private(set) var zoomLevels: [Double] = []
+    public func zoomLevel() -> Double { zoomLevels.last ?? 0 }
+    public func setZoomLevel(_ level: Double) { zoomLevels.append(level) }
     public func evaluate(inIsolatedWorld world: String, params: String, completion: @escaping (String?, String?) -> Void) {
         lastIsolatedParams = params
         isolatedParams.append(params)

@@ -76,7 +76,7 @@ struct LittleChromeTonesTests {
     /// Little Arc takes the browser's appearance as it opens, View ▸ Appearance included, and never the page: a white
     /// page gave Cra a light strip under Dark (#1178), where Arc's is its dark one. The strip is Arc's own for the
     /// appearance the window opened in, whatever the page reports.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1178"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1178"))
     func theStripTakesTheAppearanceItOpenedIn() {
         let dark = LittleChromeTones(openedDark: true, target: Self.space)
         #expect(!dark.light && dark.left == LittleStripTones.stripLeft && dark.right == LittleStripTones.stripRight)

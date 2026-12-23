@@ -1,0 +1,19 @@
+# On a 1x display with Liquid Glass, each ↻ → ✕ → ↻ used to move the glyph up and right inside a stationary
+# button. Hold the response past the stop delay and check the glyph itself after both the load and a reload.
+# The drift only shows on a 1x display: on 2x this passes without the fix too (docs/release-checklist.md). Only the
+# last glyph, the reload arrow, is read: the sidebar toggle's sits half a point off the lights on purpose (#2206).
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"liquidGlassSidebarControls":true}
+cra://debug?reduceTransparency=off
+cra://open?url=${PAGE}?delay=3
+until-log cra://debug?refreshButton=loading refresh button loading: sidebar=xmark
+until-log cra://debug?refreshButton=loaded refresh button loaded: sidebar=arrow\.clockwise
+until-log cra://debug?sidebarControlMaterials=controls controls: .*address=(glass@[0-9]+ supported=true|flat supported=false)
+cra://debug?titleRow=loaded
+expect-log title row loaded: main0 glyphs=.*,\+0\.0$
+
+cra://action/reload
+until-log cra://debug?refreshButton=reloading refresh button reloading: sidebar=xmark
+until-log cra://debug?refreshButton=reloaded refresh button reloaded: sidebar=arrow\.clockwise
+cra://debug?titleRow=reloaded
+expect-log title row reloaded: main0 glyphs=.*,\+0\.0$

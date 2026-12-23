@@ -13,7 +13,7 @@ struct PluginsPane: View {
             SettingsCard {
                 if registry.packages.isEmpty {
                     SettingsCardRow {
-                        Text("No plugins installed.").font(.system(size: 13)).foregroundStyle(.secondary)
+                        Text(L10n.tr("No plugins installed.")).font(.system(size: 13)).foregroundStyle(.secondary)
                     } trailing: { EmptyView() }
                 }
                 ForEach(Array(registry.packages.sorted { $0.manifest.name < $1.manifest.name }.enumerated()), id: \.element.manifest.id) { index, package in
@@ -21,13 +21,13 @@ struct PluginsPane: View {
                     SettingsCardRow {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(package.manifest.name) \(package.manifest.version)").font(.system(size: 13))
-                            Text(registry.isBundled(package) ? "Built-in" : "Installed plugin")
+                            Text(registry.isBundled(package) ? L10n.tr("Built-in") : L10n.tr("Installed plugin"))
                                 .font(.system(size: 11)).foregroundStyle(.secondary)
                         }
                     } trailing: {
                         HStack(spacing: 12) {
-                            if !registry.isBundled(package) { Button("Remove…") { remove(package) } }
-                            Toggle("Enable \(package.manifest.name)", isOn: Binding(
+                            if !registry.isBundled(package) { Button(L10n.tr("Remove…")) { remove(package) } }
+                            Toggle(L10n.tr("Enable \(package.manifest.name)"), isOn: Binding(
                                 get: { registry.isEnabled(package.manifest.id) },
                                 set: { enabled in Task { await registry.setEnabled(enabled, id: package.manifest.id) } }
                             )).labelsHidden().settingsSwitch()
@@ -36,10 +36,10 @@ struct PluginsPane: View {
                 }
             }
             HStack {
-                Button("Add Plugin…") { add() }
+                Button(L10n.tr("Add Plugin…")) { add() }
                 Spacer()
                 if registry.reloading { ProgressView().controlSize(.small) }
-                Button("Reload Plugins") {
+                Button(L10n.tr("Reload Plugins")) {
                     Task {
                         await registry.reload()
                         await LiveFolderManager.shared.migrateFolders()
@@ -63,8 +63,8 @@ struct PluginsPane: View {
         panel.canChooseFiles = true
         panel.allowedContentTypes = [.zip]
         panel.allowsMultipleSelection = false
-        panel.prompt = "Choose Plugin"
-        panel.message = "Choose a ZIP archive containing a live folder plugin."
+        panel.prompt = L10n.tr("Choose Plugin")
+        panel.message = L10n.tr("Choose a ZIP archive containing a live folder plugin.")
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let url = panel.url else { return }
             preparing = true
@@ -74,16 +74,14 @@ struct PluginsPane: View {
                     let archive = try await Task.detached { try LiveFolderPluginArchive(url: url) }.value
                     let package = archive.package
                     var permissions = package.manifest.sessionOrigins.map { "• " + $0 }
-                    if package.manifest.sessionSetting != nil { permissions.append("• The address you enter when you add its folder") }
+                    if package.manifest.sessionSetting != nil { permissions.append(L10n.tr("• The address you enter when you add its folder")) }
                     // A plugin reads these sites signed in as you, and can pass what it read from one to
                     // another in an address: say so, since that is what the user is trusting it with.
                     let message = permissions.isEmpty
-                        ? "This plugin doesn’t use your browser session. It can’t read files or reach the network."
-                        : "This plugin can load pages from these sites signed in as you, with the profile of the Space its folder is in, "
-                            + "and can send what it reads to any of them:\n\n" + permissions.joined(separator: "\n")
-                            + "\n\nOnly add plugins from people you trust."
-                    AppDialog(title: "Add “\(package.manifest.name)”?", message: message,
-                        actions: [DialogAction("Add Plugin"), .cancel]).present(over: window) { result in
+                        ? L10n.tr("This plugin doesn’t use your browser session. It can’t read files or reach the network.")
+                        : L10n.tr("This plugin can load pages from these sites signed in as you, with the profile of the Space its folder is in, and can send what it reads to any of them:\n\n\(permissions.joined(separator: "\n"))\n\nOnly add plugins from people you trust.")
+                    AppDialog(title: L10n.tr("Add “\(package.manifest.name)”?"), message: message,
+                        actions: [DialogAction(L10n.tr("Add Plugin")), .cancel]).present(over: window) { result in
                         guard result == .alertFirstButtonReturn else { return }
                         Task {
                             do { try await registry.install(archive.package.directory); error = nil }
@@ -97,9 +95,9 @@ struct PluginsPane: View {
 
     private func remove(_ package: LiveFolderPluginPackage) {
         guard let window = AppDialog.parentWindow else { return }
-        AppDialog(title: "Remove “\(package.manifest.name)”?",
-            message: "The plugin will move to the Trash. Its existing folders and tabs will stay in the sidebar.",
-            actions: [DialogAction("Remove Plugin", role: .destructive), .cancel]).present(over: window) { response in
+        AppDialog(title: L10n.tr("Remove “\(package.manifest.name)”?"),
+            message: L10n.tr("The plugin will move to the Trash. Its existing folders and tabs will stay in the sidebar."),
+            actions: [DialogAction(L10n.tr("Remove Plugin"), role: .destructive), .cancel]).present(over: window) { response in
             guard response == .alertFirstButtonReturn else { return }
             Task {
                 do { try await registry.remove(package); error = nil }

@@ -7,7 +7,7 @@ import Testing
 struct MobileDuoSheetAndCardsTests {
     /// The suggestion rows keep to the left of the closed Duo's column, as the field above them does; on an iPhone they
     /// span the sheet.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1926"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1926"))
     func theSuggestionsKeepClearOfTheStatusColumn() {
         let closed = CGSize(width: 466, height: 678)
         let sides = MobileSideInsets.applied(size: closed, safeLeft: 0, safeRight: 84)
@@ -22,7 +22,7 @@ struct MobileDuoSheetAndCardsTests {
 
     /// On a wide screen (the open Duo) a card is as wide as on the widest iPhone (#866) and has the page's shape, on its
     /// side or upright, so it looks like the page it stands for. Phones keep Arc Search's measured card.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1926"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1926"))
     func aCardOnTheOpenDuoHasThePagesShape() {
         let landscape = CGSize(width: 951, height: 669), page = CGSize(width: 882, height: 669)
         let insets = MobileScreenClass.wide.carouselInsets(size: landscape, insets: (0, 0))

@@ -1,0 +1,76 @@
+# promise: #2179
+# New-tab links and command bar entries reuse a tab without reloading its page. Editing the current URL still navigates.
+port 47209
+budget rss=1000 stalls50=35
+pace 0.5
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"reuseExistingTabs":true,"searchSuggestions":false,"newTabsAtTop":false}
+seed quick-actions.json {"reuse":"http://127.0.0.1:47209/page.html?n=target"}
+
+cra://open?url=${PAGE}?n=target
+expect-log n=target HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.reuseMarker='kept'"}
+expect-log Cra cdp Runtime.evaluate .*"value":"kept"
+cra://open?url=${PAGE}?n=source
+expect-log n=source HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=target',a.textContent='reuse',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'link ready'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"link ready"
+cra://debug?clickAt=760,400&mods=1048576
+wait 1
+cra://debug?browserWindows=reused-link
+expect-log Cra browser windows reused-link: .*tabs=\[\S*n=target \S*n=source\] open=\S*n=target
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.reuseMarker"}
+expect-log Cra cdp Runtime.evaluate .*"value":"kept"
+
+# A link to the current page can reuse that page too, without replacing its state.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=target',a.textContent='same page',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'self link ready'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"self link ready"
+cra://debug?clickAt=760,400&mods=1048576
+wait 1
+cra://debug?browserWindows=reused-self
+expect-log Cra browser windows reused-self: .*tabs=\[\S*n=target \S*n=source\] open=\S*n=target
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.reuseMarker"}
+expect-log Cra cdp Runtime.evaluate .*"value":"kept"
+
+# A Quick Action is a navigate row, not the existing "Switch to Tab" suggestion.
+cra://debug?selectTab=n=source
+cra://commandbar?query=reuse
+wait 1
+cra://debug?key=%0D,36,0
+wait 1
+cra://debug?browserWindows=reused-bar
+expect-log Cra browser windows reused-bar: .*tabs=\[\S*n=target \S*n=source\] open=\S*n=target
+
+# Command-Return normally makes a background duplicate; with reuse enabled it selects the existing tab instead.
+cra://debug?selectTab=n=source
+cra://commandbar?query=reuse
+wait 1
+cra://debug?key=%0D,36,1048576
+wait 1
+cra://dismiss
+cra://debug?browserWindows=reused-background
+expect-log Cra browser windows reused-background: .*tabs=\[\S*n=target \S*n=source\] open=\S*n=target
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.reuseMarker"}
+expect-log Cra cdp Runtime.evaluate .*"value":"kept"
+
+# Editing an ordinary tab's address does not switch to the other tab.
+cra://debug?selectTab=n=source
+cra://commandbar?query=reuse&mode=edit
+wait 1
+cra://debug?key=%0D,36,0
+wait 1
+cra://debug?browserWindows=edited
+expect-log Cra browser windows edited: .*tabs=\[\S*n=target \S*n=target\] open=\S*n=target
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(window.reuseMarker)"}
+expect-log Cra cdp Runtime.evaluate .*"value":"undefined"
+
+# Filling a new split pane loads its own page, even though that address is already open.
+cra://action/addSplitView
+wait 1
+cra://commandbar?query=reuse
+wait 1
+cra://debug?key=%0D,36,0
+wait 1
+cra://debug?split=reuse-filled
+expect-log split reuse-filled: panes=\S*n=target \| \S*n=target selected=\S*n=target

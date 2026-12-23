@@ -62,7 +62,7 @@ import Testing
               above: [.init(frame: frame, alpha: 0, isOwnPart: true)], covered: true),
     ]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/533"), arguments: cases)
+    @Test(.bug("https://github.com/crabrowser/cra/issues/533"), arguments: cases)
     func covered(_ c: Case) {
         #expect(WindowCoverage.isCovered(frame: Self.frame, onScreen: c.onScreen, above: c.above) == c.covered, "\(c.name)")
     }
@@ -89,7 +89,7 @@ import Testing
     static let main = CGRect(x: 0, y: 33, width: 1728, height: 1084)
     static let host = 87010
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/533"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/533"))
     func pageHostWindowInFrontIsTheWindowsOwn() {
         let r = WindowCoverage.read(window: Self.info(87008, pid: Self.pid, Self.main),
                                     inFront: [Self.info(Self.host, pid: Self.pid, Self.main, alpha: 0),
@@ -110,7 +110,7 @@ import Testing
 
     /// The readout names other apps' windows over it by owner and layer, and leaves out see-through ones, ones
     /// elsewhere on screen and Cra's own: on Nightly's runners something covered the window (#533).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/533")) func summaryNamesWhatIsOverIt() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/533")) func summaryNamesWhatIsOverIt() {
         var finder = Self.info(501, pid: Self.other, CGRect(x: 0, y: 25, width: 1728, height: 1092))
         finder["kCGWindowOwnerName"] = "Finder"
         finder["kCGWindowLayer"] = NSNumber(value: 3)
@@ -127,7 +127,7 @@ import Testing
 
     /// The Dock's window spans its display at layer 20 and is clear apart from the Dock: on Nightly's runners it was the
     /// only other window over Cra's, which counted as covered and sent its video to Picture in Picture (#533).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/533")) func theDocksWindowCoversNothing() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/533")) func theDocksWindowCoversNothing() {
         var dock = Self.info(601, pid: Self.other, CGRect(x: 0, y: 0, width: 1728, height: 1117))
         dock["kCGWindowOwnerName"] = "Dock"
         dock["kCGWindowLayer"] = NSNumber(value: 20)
@@ -143,7 +143,7 @@ import Testing
     /// 1000) over all of Cra's, both listed with alpha 1 though they draw almost nothing, and called it covered (measured on
     /// this Mac, 3 Dec 2026). Windows from the Dock's layer up are the system's and overlays: they cover nothing. A window on
     /// a lower layer still does (an app's normal window at 0, a floating one at 3).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1122")) func overlaysFromTheDocksLayerUpCoverNothing() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1122")) func overlaysFromTheDocksLayerUpCoverNothing() {
         func window(_ number: Int, _ owner: String, layer: Int) -> [String: Any] {
             var w = Self.info(number, pid: Self.other, CGRect(x: 0, y: 0, width: 1728, height: 1117))
             w["kCGWindowOwnerName"] = owner
@@ -239,8 +239,31 @@ import Testing
         #expect(!WindowCoverage.Leaving(covered).comesHomeWithoutKey(now: back), "covered by another app: home once key, as Arc")
         let otherDesktop = WindowCoverage.read(window: Self.info(87008, pid: Self.pid, tile, onScreen: false), inFront: [],
                                                pid: Self.pid, displays: [Self.builtIn], isOwnPart: { _ in false })
-        #expect(WindowCoverage.Leaving(otherDesktop) == .covered)
+        #expect(WindowCoverage.Leaving(otherDesktop) == .offScreen)
         #expect(!WindowCoverage.Leaving(otherDesktop).comesHomeWithoutKey(now: back), "another desktop: home once key, as Arc")
+    }
+
+    /// Cra in full screen, a video in Picture in Picture on the desktop, and a click on its window or a resize there: the
+    /// window took the keyboard and kept it on the way back to Cra's Space, so the browser window never became key and the
+    /// page stayed on "Playing in picture-in-picture". Back in sight with the keyboard still in the video's window, the
+    /// video comes home. With the keyboard anywhere else, or the window only covered by another app, it waits for key.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2394"))
+    func aWindowBackFromAnotherSpaceBringsItsVideoHomeWhileTheVideosWindowHasTheKeys() {
+        func read(onScreen: Bool = true, over: [[String: Any]] = []) -> WindowCoverage.Reading {
+            WindowCoverage.read(window: Self.info(87008, pid: Self.pid, Self.builtIn, onScreen: onScreen), inFront: over,
+                                pid: Self.pid, displays: [Self.builtIn], isOwnPart: { _ in false })
+        }
+        let away = read(onScreen: false)
+        let covered = read(over: [Self.info(502, pid: Self.other, Self.builtIn)])
+        // The video's own window lies over a corner of the browser window.
+        let back = read(over: [Self.info(601, pid: Self.pid, CGRect(x: 1400, y: 40, width: 618, height: 348))])
+        let leaving = WindowCoverage.Leaving(away)
+        #expect(leaving.comesHomeWithoutKey(now: back, videoWindowHasKeys: true), "back on its Space, the keys in the video's window")
+        #expect(!leaving.comesHomeWithoutKey(now: back, videoWindowHasKeys: false), "back, the keys elsewhere: home once key, as Arc")
+        #expect(!leaving.comesHomeWithoutKey(now: away, videoWindowHasKeys: true), "still on the other Space")
+        #expect(!leaving.comesHomeWithoutKey(now: covered, videoWindowHasKeys: true), "back, but another app's window over all of it")
+        #expect(!WindowCoverage.Leaving(covered).comesHomeWithoutKey(now: back, videoWindowHasKeys: true),
+                "covered by another app: a press on the video's window isn't use of the browser window (#741)")
     }
 
     /// Another of Cra's own browser windows is in front, not a part of this one: it covers like any app.
@@ -296,7 +319,7 @@ extension WindowCoverageTests.Case: CustomTestStringConvertible {
 struct WindowCoverageDetailTests {
     typealias T = WindowCoverageTests
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1043")) func namesWhatIsLeftInSight() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1043")) func namesWhatIsLeftInSight() {
         var orca = T.info(501, pid: T.other, CGRect(x: 0, y: 53, width: 1728, height: 1064))
         orca["kCGWindowOwnerName"] = "Orca"
         let d = WindowCoverage.detail(window: T.info(87008, pid: T.pid, T.main),
@@ -306,7 +329,7 @@ struct WindowCoverageDetailTests {
     }
 
     /// The reporter's tiles: Orca's top 8 pt below Cra's. Nothing a video is watched through, so it's out of sight.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1043")) func aWindowManagersFewPointsLeaveNothingInSight() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1043")) func aWindowManagersFewPointsLeaveNothingInSight() {
         var orca = T.info(501, pid: T.other, CGRect(x: 0, y: 41, width: 1728, height: 1076))
         orca["kCGWindowOwnerName"] = "Orca"
         let d = WindowCoverage.detail(window: T.info(87008, pid: T.pid, T.main),
@@ -317,14 +340,14 @@ struct WindowCoverageDetailTests {
                                          above: [.init(frame: CGRect(x: 0, y: 41, width: 1728, height: 1076), alpha: 1, isOwnPart: false)]))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1043")) func coveredLeavesNothing() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1043")) func coveredLeavesNothing() {
         var orca = T.info(501, pid: T.other, CGRect(x: 0, y: 25, width: 1728, height: 1092))
         orca["kCGWindowOwnerName"] = "Orca"
         let d = WindowCoverage.detail(window: T.info(87008, pid: T.pid, T.main), inFront: [orca], pid: T.pid, isOwnPart: { _ in false })
         #expect(d == "window 0,33 1728x1084, left in sight: none, over it: Orca@0 0,25 1728x1092")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1043")) func manyLeftoversAreCounted() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1043")) func manyLeftoversAreCounted() {
         let a = T.info(501, pid: T.other, CGRect(x: 100, y: 100, width: 100, height: 100))
         let d = WindowCoverage.detail(window: T.info(87008, pid: T.pid, T.main), inFront: [a], pid: T.pid, isOwnPart: { _ in false })
         #expect(d.hasPrefix("window 0,33 1728x1084, left in sight: 0,200 1728x917 +3 more, over it: pid 911@0 100,100 100x100"))

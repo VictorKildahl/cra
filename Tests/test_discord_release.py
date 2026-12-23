@@ -34,6 +34,11 @@ EXPECTED = (
 )
 
 
+def tagged(role):
+    """The expected post with its role tagged on the last line, and nobody else allowed a ping."""
+    return {"content": f"{EXPECTED}\n<@&{role}>", "allowed_mentions": {"parse": [], "roles": [role]}}
+
+
 class FakeWorld:
     """Discord, the website and GitHub, recorded."""
 
@@ -43,13 +48,19 @@ class FakeWorld:
         self.page = list(page)
         self.posts = []
         self.published = []
+        self.platform = []
         self.sleeps = 0
         self.now = 0.0
 
     def request(self, method, url, body=None, headers=None):
         if url.startswith(dr.API):
             assert headers == {"Authorization": "Bot token"}, headers
-            assert url.split("/channels/")[1].startswith(dr.ANNOUNCEMENTS), url
+            channel = url.split("/channels/")[1].split("/")[0]
+            if channel != dr.ANNOUNCEMENTS:
+                # A platform channel is only posted to: never read, never published.
+                assert method == "POST" and url.endswith("/messages"), url
+                self.platform.append((channel, body))
+                return 200, {"id": f"p{len(self.platform)}"}
             if method == "GET":
                 return 200, [{"content": c} for c in self.channel]
             if url.endswith("/crosspost"):
@@ -72,7 +83,8 @@ class FakeWorld:
         dr.request = self.request
         dr.gh_release = lambda tag: dict(self.release, tag_name=tag)
         os.environ["DISCORD_BOT_TOKEN"] = "token"
-        os.environ.pop("DISCORD_ANNOUNCE_CHANNEL_ID", None)
+        for name in ("DISCORD_ANNOUNCE_CHANNEL_ID", "DISCORD_MACOS_CHANNEL_ID", "DISCORD_IOS_CHANNEL_ID"):
+            os.environ.pop(name, None)
         with redirect_stdout(io.StringIO()) as out:
             result = dr.run(list(argv), sleep=self.sleep, clock=self.clock)
         self.output = out.getvalue()
@@ -103,7 +115,7 @@ class PostTests(unittest.TestCase):
     def test_posts_the_release_once_its_page_is_up(self):
         world = FakeWorld()
         world.run("0.1.64")
-        self.assertEqual(world.posts, [{"content": EXPECTED, "allowed_mentions": {"parse": []}}])
+        self.assertEqual(world.posts, [tagged(dr.RELEASE_ALERTS)])
 
     def test_publishes_the_post_to_servers_that_follow_announcements(self):
         # #announcements became an announcement channel with Community mode (5 Dec 2026); a post
@@ -112,12 +124,28 @@ class PostTests(unittest.TestCase):
         world.run("0.1.64")
         self.assertEqual(world.published, ["m1"])
 
-    def test_never_pings_anyone(self):
+    def test_each_post_pings_only_its_own_role(self):
+        # NIK, 22 Dec 2026: people pick "All releases", "macOS" or "iOS" when they join, and no post ever tagged
+        # them. One role a post: whoever picked one answer gets one ping, not one in each channel.
         world = FakeWorld()
         world.run("0.1.64")
-        self.assertEqual(world.posts[0]["allowed_mentions"], {"parse": []})
-        self.assertNotIn("@everyone", world.posts[0]["content"])
-        self.assertNotIn("@gtrufitt", world.posts[0]["content"])
+        self.assertEqual(world.posts[0]["allowed_mentions"], {"parse": [], "roles": [dr.RELEASE_ALERTS]})
+        self.assertEqual(world.platform[0][1]["allowed_mentions"], {"parse": [], "roles": [dr.MACOS_ROLE]})
+        for body in (world.posts[0], world.platform[0][1]):
+            self.assertEqual(body["content"].count("<@"), 1)
+            self.assertNotIn("@gtrufitt", body["content"])
+
+    def test_words_in_the_notes_never_ping(self):
+        world = FakeWorld(release=dict(RELEASE, body="## Hello @everyone\n\nThanks <@&1> and @gtrufitt."))
+        world.run("0.1.64")
+        self.assertEqual(world.posts[0]["allowed_mentions"], {"parse": [], "roles": [dr.RELEASE_ALERTS]})
+
+    def test_long_notes_leave_room_for_the_tag(self):
+        # Discord refuses a post over 2,000 characters, the tag included.
+        for length in range(1800, 2000):
+            parts = {"title": None, "lede": "x" * length, "highlights": [], "notes": None}
+            payload = dr.message("0.1.64", parts, dr.NOTES_INDEX)
+            self.assertLessEqual(len(dr.tagged(payload, dr.RELEASE_ALERTS)["content"]), 2000)
 
     def test_waits_for_the_release_notes_page(self):
         world = FakeWorld(page=(404, 404, 200))
@@ -141,6 +169,19 @@ class PostTests(unittest.TestCase):
         world.run("0.1.64")
         self.assertEqual(len(world.posts), 1)
 
+    def test_the_same_post_goes_to_the_macos_channel(self):
+        # Victor, 21 Dec 2026: a Mac release goes out in 💻・macos too, after #announcements, unpublished (a chat channel).
+        world = FakeWorld()
+        world.run("0.1.64")
+        self.assertEqual(world.platform, [(dr.MACOS, tagged(dr.MACOS_ROLE))])
+        self.assertEqual(world.published, ["m1"])
+
+    def test_already_announced_posts_nowhere(self):
+        # #announcements is the record: an announced release goes to neither channel again.
+        world = FakeWorld(channel=["**Cra 0.1.64 is out**: Websites as apps"])
+        world.run("0.1.64")
+        self.assertEqual((world.posts, world.platform), ([], []))
+
     def test_prerelease_and_engine_tags_post_nothing(self):
         world = FakeWorld(release=dict(RELEASE, prerelease=True))
         world.run("0.1.64")
@@ -154,6 +195,9 @@ class PostTests(unittest.TestCase):
         payload = world.run("v0.1.64", "--dry-run")
         self.assertEqual(world.posts, [])
         self.assertEqual(payload["content"], EXPECTED)
+        self.assertEqual(world.platform, [])
+        self.assertIn(f"<@&{dr.RELEASE_ALERTS}>", world.output)
+        self.assertIn(f"<@&{dr.MACOS_ROLE}>", world.output)
 
 
 if __name__ == "__main__":

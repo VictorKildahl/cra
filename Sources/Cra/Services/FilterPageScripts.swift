@@ -24,13 +24,15 @@ enum FilterPageScripts {
     nonisolated static var keptURL: URL { BlockLists.folder.appendingPathComponent("page-scriptlets.json") }
 
     private static var installed: String?
+    private static var installedInChromium: String?
 
     /// PageScript's page-world script with the scriptlets in use: what WebKit pages run (WebKitBrowser).
     private(set) static var mainWorld = PageScript.mainWorld
 
     /// PageScript's scripts, with the scriptlets of `table` (ScriptletTable.json; nil: the copy kept from the last
-    /// run). Unchanged scripts aren't installed again.
-    static func install(table json: String?) {
+    /// run). Unchanged scripts aren't installed again. `inChromium` false: Chromium pages get none of the scriptlets,
+    /// because uBlock Origin blocks there (AdBlocker).
+    static func install(table json: String?, inChromium: Bool) {
         let table = json ?? (try? String(contentsOf: keptURL, encoding: .utf8)) ?? ""
         let runs = !scriptlets.isEmpty && table.hasPrefix("{") && table != "{}"
         let main: String
@@ -49,11 +51,17 @@ enum FilterPageScripts {
             let url = keptURL
             DispatchQueue.global(qos: .utility).async { try? json.write(to: url, atomically: true, encoding: .utf8) }
         }
-        guard main != installed else { return }
-        installed = main
-        mainWorld = main
-        CraEngineRuntime.setDocumentStartScript(main, isolatedScript: PageScript.isolatedWorld, world: PageScript.world)
-        WebKitContentBlocking.shared.scriptsChanged()
+        let chromium = inChromium ? main : PageScript.mainWorld
+        guard main != installed || chromium != installedInChromium else { return }
+        if chromium != installedInChromium {
+            installedInChromium = chromium
+            CraEngineRuntime.setDocumentStartScript(chromium, isolatedScript: PageScript.isolatedWorld, world: PageScript.world)
+        }
+        if main != installed {
+            installed = main
+            mainWorld = main
+            WebKitContentBlocking.shared.scriptsChanged()
+        }
         if json != nil { CraLog.note("filter page scripts: scriptlets \(runs ? "on" : "off"), \(table.utf8.count / 1024) KB") }
     }
 

@@ -11,7 +11,7 @@ struct SpaceSearchEngineTests {
     /// The profile's keywords table, as SiteSearchTests has it.
     static let rows = [E.google, E.yahoo, bing, E.duck, E.autoYouTube, E.history, E.wiki]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/306"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/306"))
     func aSpaceSearchesItsOwnEngine() {
         let engine = ChromiumSearchEngine.forSpace(keyword: "duckduckgo.com", default: E.google, among: Self.rows)
         #expect(engine == E.duck)
@@ -22,7 +22,7 @@ struct SpaceSearchEngineTests {
         #expect(ChromiumSearchEngine.forSpace(keyword: "wda", default: E.google, among: Self.rows) == E.wiki)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/306"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/306"))
     func withoutOneTheSpaceInheritsTheDefault() {
         #expect(ChromiumSearchEngine.forSpace(keyword: nil, default: Self.bing, among: Self.rows) == Self.bing)
         #expect(ChromiumSearchEngine.forSpace(keyword: "", default: Self.bing, among: Self.rows) == Self.bing)
@@ -36,15 +36,16 @@ struct SpaceSearchEngineTests {
         // A profile that hasn't loaded yet has no rows; Cra's own engines still resolve.
         let kagi = ChromiumSearchEngine.forSpace(keyword: "kagi.com", default: E.google, among: [])
         #expect(kagi.searchURL("x") == "https://kagi.com/search?q=x")
-        #expect(ChromiumSearchEngine.spaceChoices(among: []).map(\.keyword) == ["google.com", "duckduckgo.com", "bing.com", "kagi.com", "startpage.com"])
+        #expect(ChromiumSearchEngine.spaceChoices(among: []).map(\.keyword)
+                == ["google.com", "duckduckgo.com", "bing.com", "search.brave.com", "kagi.com", "ecosia.org", "startpage.com"])
     }
 
     @Test func theMenuOffersBuiltInAndAddedEnginesOnly() {
         #expect(ChromiumSearchEngine.spaceChoices(among: Self.rows).map(\.keyword)
-                == ["google.com", "dk.yahoo.com", "bing.com", "duckduckgo.com", "wda", "startpage.com"])
+                == ["google.com", "dk.yahoo.com", "bing.com", "duckduckgo.com", "wda", "search.brave.com", "kagi.com", "ecosia.org", "startpage.com"])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/306"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/306"))
     func theEngineIsSavedWithTheSpace() throws {
         let doc = SidebarDocument.fresh()
         var space = try #require(doc.spaces.first)

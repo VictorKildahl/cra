@@ -32,6 +32,22 @@ enum MCPConnection {
         return count > 0 || count < 0 && [EAGAIN, EWOULDBLOCK, EINTR].contains(errno)
     }
 
+    /// Whether the peer can still receive our reply even after closing its write side (`SHUT_WR`).
+    /// Used by `browser_repl` so piped `Cra --mcp` sessions drain cleanly while dead peers cancel promptly.
+    static func peerCanReceive(_ fd: Int32) -> Bool {
+        guard fd >= 0 else { return false }
+        var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+        while true {
+            let rc = Darwin.poll(&pfd, 1, 0)
+            if rc < 0 {
+                if errno == EINTR { continue }
+                return false
+            }
+            if rc == 0 { return true }
+            return (pfd.revents & Int16(POLLHUP | POLLERR | POLLNVAL)) == 0
+        }
+    }
+
     static func write(_ data: Data, to fd: Int32) -> Bool {
         data.withUnsafeBytes { bytes in
             var offset = 0
@@ -109,10 +125,10 @@ enum MCPConnection {
     /// (help, doctor) never create the data folder on disk.
     static func command(_ words: [String], path: @autoclosure () -> String, readOnlyPath: (() -> String)? = nil) -> Never {
         let environment = ProcessInfo.processInfo.environment
-        func finish(_ printed: [MCPCommandLine.Printed], _ status: MCPCommandLine.Exit, json: Bool, structuredContent: String? = nil) -> Never {
+        func finish(_ printed: [MCPCommandLine.Printed], _ status: MCPCommandLine.Exit, json: Bool, structuredContent: String? = nil, command: MCPCommandLine.Command? = nil) -> Never {
             let text: String
             if json {
-                text = MCPCommandLine.json(printed: printed, exit: status, structuredContent: structuredContent)
+                text = MCPCommandLine.json(printed: printed, exit: status, structuredContent: structuredContent, command: command)
             } else {
                 // Page titles, text and dialog messages reach the terminal without their control characters.
                 text = MCPCommandLine.printable(printed.map { piece -> String in
@@ -163,7 +179,7 @@ enum MCPConnection {
         while true {
             let answer = call(invocation, path: socketPath, json: json)
             guard answer.asking, invocation.waitsForApproval, Date().addingTimeInterval(1).isAtOrBefore(waitUntil) else {
-                finish(answer.printed, answer.status, json: json, structuredContent: answer.structuredContent)
+                finish(answer.printed, answer.status, json: json, structuredContent: answer.structuredContent, command: invocation.command)
             }
             if !told {
                 told = true

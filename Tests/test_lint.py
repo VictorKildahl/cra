@@ -134,6 +134,16 @@ class NoescapeBlockInCTypeTests(unittest.TestCase):
         self.assertFalse(lint.noescape_block_in_c_type("let b: @convention(block) () -> Void = {}\n"))
         self.assertFalse(lint.noescape_block_in_c_type("// @convention(c) (@convention(block) () -> Void) -> Void\n"))
 
+class BehindWindowBlurTests(unittest.TestCase):
+    # promise: #2276
+    def test_a_blur_of_the_desktop_is_found(self):
+        found = lambda line: bool(lint.BEHIND_WINDOW.search(lint.code(line)))
+        self.assertTrue(found("        blur.blendingMode = .behindWindow\n"))
+        self.assertTrue(found("        guard let c = ShellView.makeBehindWindowCapture() else { return }\n"))
+        self.assertFalse(found("    static func makeBehindWindowCapture() -> CALayer? {\n"))
+        self.assertFalse(found("        blur.blendingMode = OverlayGround.material(drawnInWindow: inWindow).blending\n"))
+        self.assertFalse(found("        blur.blendingMode = .withinWindow  // not .behindWindow: that is the desktop\n"))
+
 class LegacyNotificationsInAppTests(unittest.TestCase):
     def test_the_app_has_none(self):
         found, where = findings()
@@ -153,7 +163,7 @@ class WidgetWithoutCraCoreTests(unittest.TestCase):
     def test_the_widget_takes_in_no_cracore(self):
         found, where = findings()
         hits = {k: where[k] for k in found if k[0] == "widget-without-cracore"}
-        self.assertEqual(hits, {}, "the iPhone widget imports or links CraCore: its widgets stay grey placeholders (#2063)")
+        self.assertEqual(hits, {}, "the iPhone widget imports or links CraCore: 20 MB in an extension with a 30 MB budget (#2063)")
 
     def test_an_import_or_a_package_link_is_found(self):
         target = ("\t\tC0A0000000000000000000A4 /* CraWidgets */ = {\n\t\t\tisa = PBXNativeTarget;\n"
@@ -165,6 +175,83 @@ class WidgetWithoutCraCoreTests(unittest.TestCase):
         self.assertEqual(lint.widget_cracore_links({}, app), [])
         self.assertEqual(lint.widget_cracore_links({"w.swift": "import SwiftUI\nimport CraCore\n"}, ""), [("w.swift", 2)])
         self.assertEqual(lint.widget_cracore_links({"w.swift": "// No `import CraCore` here (#2063)\n"}, ""), [])
+
+
+class DesignRuleTests(unittest.TestCase):
+    """The design rules (docs/design-system.md): numbers in views and circular corners are found; tokens, circles and
+    the miniature drawings are not."""
+
+    def rules(self, line, rel="UI/Sidebar/Row.swift", text=""):
+        return sorted(lint.design_findings(rel, line, text))
+
+    def test_raw_numbers_in_a_view_are_found(self):
+        self.assertEqual(self.rules(".animation(.easeOut(duration: 0.12), value: hot)"), ["design-raw-duration"])
+        self.assertEqual(self.rules("fade.duration = 0.2"), ["design-raw-duration"])
+        self.assertEqual(self.rules(".font(.system(size: 12.5, weight: .medium))"), ["design-raw-font-size"])
+        self.assertEqual(self.rules("label.font = .systemFont(ofSize: 13)"), ["design-raw-font-size"])
+        self.assertEqual(self.rules(".fill(Color.primary.opacity(0.08))"), ["design-raw-ink"])
+        self.assertEqual(self.rules("NSColor.black.withAlphaComponent(0.1)"), ["design-raw-ink"])
+        self.assertEqual(self.rules("NSColor(white: 1, alpha: 0.11)"), ["design-raw-ink"])
+        self.assertEqual(self.rules("RoundedRectangle(cornerRadius: 6, style: .continuous)"), ["design-raw-radius"])
+
+    def test_tokens_zeros_and_computed_values_are_fine(self):
+        self.assertEqual(self.rules("RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous)"), [])
+        self.assertEqual(self.rules(".animation(.easeOut(duration: Design.Motion.hover), value: hot)"), [])
+        self.assertEqual(self.rules("fade.duration = 0"), [])
+        self.assertEqual(self.rules("RoundedRectangle(cornerRadius: 0)"), [])
+        self.assertEqual(self.rules(".font(.system(size: 13 * scale))"), [])
+        self.assertEqual(self.rules(".fill(Color.primary.opacity(hot ? ink.hover : 0))"), [])
+
+    def test_circular_corners_are_found(self):
+        self.assertEqual(self.rules("let p = CGPath(roundedRect: r, cornerWidth: 6, cornerHeight: 6, transform: nil)"),
+                         ["design-circular-corner"])
+        self.assertEqual(self.rules("NSBezierPath(roundedRect: b, xRadius: r, yRadius: r).fill()"), ["design-circular-corner"])
+        self.assertEqual(self.rules("layer?.cornerRadius = r", text="layer?.cornerRadius = r"), ["design-circular-corner"])
+
+    def test_continuous_corners_and_circles_are_fine(self):
+        self.assertEqual(self.rules("RoundedRectangle(cornerRadius: r, style: .continuous)"), [])
+        self.assertEqual(self.rules("RoundedRectangle(cornerRadius: r).fill(x)"), [])  # continuous by default (SDK 27)
+        self.assertEqual(self.rules("dot.cornerRadius = d / 2"), [])
+        self.assertEqual(self.rules("pill.layer?.cornerRadius = L.pillHeight / 2"), [])
+        self.assertEqual(self.rules("card.cornerRadius = r", text="card.cornerRadius = r\ncard.cornerCurve = .continuous"), [])
+
+    def test_reduce_motion_is_read_through_one_switch(self):
+        self.assertEqual(self.rules("guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }"),
+                         ["reduce-motion-direct-read"])
+        self.assertEqual(self.rules("@Environment(\\.accessibilityReduceMotion) private var reduceMotion"), ["reduce-motion-direct-read"])
+        self.assertEqual(self.rules("guard !ReduceMotion.isOn else { return }"), [])
+        self.assertEqual(self.rules("static var isOn: Bool { forced ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }",
+                                    rel="UI/ReduceMotion.swift"), [])
+
+    def test_outside_the_ui_and_in_miniature_drawings_nothing_is_found(self):
+        self.assertEqual(self.rules("RoundedRectangle(cornerRadius: 3)", rel="UI/Settings/Pictures/LinksPictures.swift"), [])
+        self.assertEqual(self.rules("let timeout = Timer(duration: 0.5)", rel="Services/Wait.swift"), [])
+
+    def test_the_app_adds_none(self):
+        found, where = findings()
+        base = lint.load_baseline()
+        over = {k: where[k] for k, n in found.items() if k[0].startswith(("design-", "reduce-motion-")) and n > base.get(k, 0)}
+        self.assertEqual(over, {}, "a view writes a number or a circular corner: take it from CraCore's Design tokens")
+
+
+class WaitBeforeReadoutTests(unittest.TestCase):
+    """A scenario polls a readout instead of sleeping before it (Discussion #1641)."""
+
+    def found(self, *lines):
+        return lint.waits_before_readouts([line + "\n" for line in lines])
+
+    def test_a_fixed_wait_before_a_readout_is_found(self):
+        self.assertEqual(self.found("cra://action/newTab", "wait 1.5", "# the tab", "cra://debug?selectedTab=a", "expect-log selected tab a: x"), [2])
+        self.assertEqual(self.found("wait 1", "cra://debug?currentSpace=a&settled=1", "expect-log current space a: Work"), [1])
+
+    def test_a_wait_that_says_why_stays(self):
+        self.assertEqual(self.found("wait 3   # nothing may change", "cra://debug?selectedTab=a", "expect-log selected tab a: x"), [])
+
+    def test_a_command_that_does_something_or_that_nothing_reads_is_fine(self):
+        self.assertEqual(self.found("wait 1", "cra://debug?selectTab=2", "expect-log selected"), [])
+        self.assertEqual(self.found("wait 1", "cra://debug?selectedTab=a&press=1", "expect-log selected"), [])
+        self.assertEqual(self.found("wait 1", "cra://debug?selectedTab=a", "wait 1"), [])
+
 
 if __name__ == "__main__":
     unittest.main()

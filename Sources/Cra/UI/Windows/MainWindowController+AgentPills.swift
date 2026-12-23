@@ -31,10 +31,14 @@ extension MainWindowController {
         let step = MCPAgentPresence.PillTabs<AgentPillWords>.Step(session: session, tab: tab, at: Date(),
                                                                   words: AgentPillWords(text: text, takeOver: takeOver, close: close))
         if let look = agentPillTabs.step(step, watched: agentTabsWatched, linger: lingers) {
-            windowAgentPill.show(text, tabWatched: look == .full, lingers: lingers, page: { [weak self] in
-                guard let self else { return nil }
-                return self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
-            }, in: window, takeOver: takeOver, close: close)
+            // No pill comes up over a window on another desktop: macOS would go there at the agent's step (#1930). The next
+            // step with the window in sight brings it.
+            if windowAgentPill.isShown || window.takesHoverPanels {
+                windowAgentPill.show(text, tabWatched: look == .full, lingers: lingers, page: { [weak self] in
+                    guard let self else { return nil }
+                    return self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
+                }, in: window, takeOver: takeOver, close: close)
+            }
         } else {
             windowAgentPill.stay(lingers: lingers)
         }
@@ -308,6 +312,14 @@ extension MainWindowController {
 
     /// Read from the window server's order, front to back; from the window's child order when it doesn't list both yet.
     private var agentGlowSidebarReadout: String {
+        // Both drawn in the browser window: by their hosts' places there.
+        if FloatingSidebarController.inWindow {
+            guard floatingSidebar?.isShown == true, let root = window?.contentView, let glow = agentGlow?.inWindowHost,
+                  glow.superview === root, let sidebar = root.subviews.last(where: { $0 is FloatingSidebarInWindowHost }) else { return "" }
+            let under = (glow.layer?.zPosition ?? 0) < (sidebar.layer?.zPosition ?? 0)
+                && (root.subviews.firstIndex(of: glow) ?? 0) < (root.subviews.firstIndex(of: sidebar) ?? 0)
+            return " sidebar=\(under ? "below" : "above")"
+        }
         guard let window, let sidebar = floatingSidebar?.attachedPanels.last, sidebar.isVisible,
               let glow = AgentGlow.panels(over: window).first else { return "" }
         var frontToBack = NSWindow.windowNumbers(options: [])?.map(\.intValue) ?? []
@@ -412,6 +424,7 @@ extension MainWindowController {
     func commitAddress(_ typed: String, in id: UUID) {
         guard let item = store.item(id) else { return }
         switch SidebarAddressEdit.commit(typed: typed, currentURL: item.tab?.url ?? "", pinned: store.isPinned(id),
+                                         typedHosts: store.typedHosts(profile: store.profileID(item: id)),
                                          searchURL: commandBar.engine.searchURL) {
         case .none: break
         case .load(let url):

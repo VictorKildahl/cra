@@ -10,7 +10,7 @@ struct FavoritesSharingTests {
 
     static func ids(_ n: Int) -> [UUID] { (0..<n).map { _ in UUID() } }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/154"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/154"))
     func eachProfileGetsOneListOfItsSpacesFavorites() {
         let sp = Self.ids(4), c = Self.ids(4), f = Self.ids(5), made = Self.ids(2), work = UUID()
         var next = made.makeIterator()
@@ -32,7 +32,7 @@ struct FavoritesSharingTests {
 
     /// #1678: "the same Favorites in every Space, as in Arc" is Share Favorites across Spaces. Spaces on one profile
     /// show one list, made of every one of their Favorites, so a Favorite added once is in each of them.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1678"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1678"))
     func everySpaceOnAProfileShowsTheSameFavorites() {
         let sp = Self.ids(3), c = Self.ids(3), f = Self.ids(3), list = UUID()
         let plan = FavoritesSharing.share([
@@ -50,7 +50,7 @@ struct FavoritesSharingTests {
     /// #1821: with Favorites per space (the default), an Arc import gives each of five spaces its own Gmail and
     /// Calendar tab, so five pages each play the site's own notification sound. Share Favorites across Spaces makes
     /// them one tab each, as in Arc: one page, one sound.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1821"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1821"))
     func copiesInEverySpaceBecomeOneTabWhenShared() {
         let sp = Self.ids(5), c = Self.ids(5), mail = Self.ids(5), calendar = Self.ids(5), list = UUID()
         let spaces = (0..<5).map { i in
@@ -69,7 +69,7 @@ struct FavoritesSharingTests {
     }
 
     /// Arc keeps a profile's list while no space uses it; turning sharing on again starts from it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/154"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/154"))
     func aProfilesListIsReused() {
         let sp = UUID(), c = UUID(), list = UUID(), f = Self.ids(3)
         let plan = FavoritesSharing.share(
@@ -80,7 +80,7 @@ struct FavoritesSharingTests {
         #expect(plan.moves == [.init(item: f[2], container: list)] && plan.duplicates == [f[1]: f[0]])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/154"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/154"))
     func twoOfAPageInOneSpaceBothStay() {
         let sp = UUID(), c = UUID(), f = Self.ids(2)
         let plan = FavoritesSharing.share([S(spaceID: sp, profileID: nil, containerID: c,
@@ -90,7 +90,7 @@ struct FavoritesSharingTests {
 
     /// Off gives each space its own list again; on folds the copies back, so the list comes back
     /// as it was, not doubled.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/154"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/154"))
     func offAndOnAgainChangesNothing() {
         let sp = Self.ids(3), list = UUID(), c = Self.ids(2), f = Self.ids(4)
         let shared = [E(id: f[0], key: "tab https://a.example"), E(id: f[1], key: "split https://b.example https://c.example")]
@@ -106,7 +106,7 @@ struct FavoritesSharingTests {
         #expect(on.duplicates == [f[2]: f[0], f[3]: f[1]])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/154"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/154"))
     func sharedListsStayPut() {
         let sp = Self.ids(2), list = UUID(), work = UUID(), f = UUID()
         let lists = [L(ProfileFavorites(profileID: work, containerID: list), items: [E(id: f, key: "tab https://a.example")])]
@@ -117,7 +117,7 @@ struct FavoritesSharingTests {
                 "a space with its own list keeps it")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/154"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/154"))
     func keys() {
         let tab = SidebarItem.tab("https://mail.example/inbox", parent: nil)
         #expect(FavoritesSharing.key(of: tab, children: []) == "tab https://mail.example/inbox")
@@ -130,7 +130,7 @@ struct FavoritesSharingTests {
         #expect(FavoritesSharing.key(of: SidebarItem.folder("F", parent: nil), children: []) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/154"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/154"))
     func settingIsOffUntilTurnedOn() throws {
         let empty = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(!empty.sharedFavorites)
@@ -138,7 +138,7 @@ struct FavoritesSharingTests {
         #expect(on.sharedFavorites)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/154"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/154"))
     func listsRoundTrip() throws {
         var doc = SidebarDocument.fresh()
         doc.profileFavorites = [ProfileFavorites(profileID: nil, containerID: UUID()), ProfileFavorites(profileID: UUID(), containerID: UUID())]
@@ -150,7 +150,7 @@ struct FavoritesSharingTests {
     /// #1830: copies of a favorite in several Spaces become one when Favorites are shared, and the custom icon (or
     /// name, or tile colour) the person gave one copy stays on the one that is kept, the first Space's first. A
     /// look of the kept copy's own wins. Arc's one list shows the icon in every Space on the profile.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1830"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1830"))
     func aCopysCustomIconStaysWhenTheCopiesBecomeOne() {
         var plain = SidebarItem.tab("https://mail.example", title: "Gmail", parent: nil)
         var picked = SidebarItem.tab("https://mail.example", title: "Gmail", parent: nil)

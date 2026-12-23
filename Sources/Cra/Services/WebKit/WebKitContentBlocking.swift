@@ -36,6 +36,7 @@ final class WebKitContentBlocking {
     private var activated = false
     private var shouldRestore = false
     private var pendingRules: [DesktopNetworkRules.Rule]?
+    private var pendingRuleProvider: ((@escaping @MainActor ([DesktopNetworkRules.Rule]) -> Void) -> Void)?
     private var pendingSources: (sources: [String], rules: Int)?
     private var store: WKContentRuleListStore?
     private let pages = NSHashTable<WebKitBrowser>.weakObjects()
@@ -50,11 +51,12 @@ final class WebKitContentBlocking {
     nonisolated static let defaultFirstLoadTimeout: TimeInterval = 5.0
 
     var hasStore: Bool { store != nil }
+    var isActivated: Bool { activated }
 
     private var isReadyForFirstLoad: Bool {
         guard enabled else { return true }
-        guard activated else { return complete && pendingRules == nil && pendingSources == nil }
-        return hasLoadedOnce && pendingRules == nil && pendingSources == nil
+        guard activated else { return complete && pendingRules == nil && pendingRuleProvider == nil && pendingSources == nil }
+        return hasLoadedOnce && pendingRules == nil && pendingRuleProvider == nil && pendingSources == nil
     }
 
     nonisolated static var folder: URL { BlockLists.folder.appendingPathComponent("WebKit", isDirectory: true) }
@@ -129,6 +131,9 @@ final class WebKitContentBlocking {
         if let rules = pendingRules {
             pendingRules = nil
             buildAndLoad(rules)
+        } else if let provider = pendingRuleProvider {
+            pendingRuleProvider = nil
+            runDeferredProvider(provider)
         } else if let pending = pendingSources {
             pendingSources = nil
             let ids = pending.sources.map(Self.identifier)
@@ -143,7 +148,7 @@ final class WebKitContentBlocking {
     /// At launch: defers loading the last run's compiled lists until a WebKit page opens, so Chromium-only launches
     /// never instantiate WKContentRuleListStore.
     func restore() {
-        guard identifiers.isEmpty, pendingRules == nil, pendingSources == nil else { return }
+        guard identifiers.isEmpty, pendingRules == nil, pendingRuleProvider == nil, pendingSources == nil else { return }
         guard activated else {
             shouldRestore = true
             return
@@ -161,6 +166,7 @@ final class WebKitContentBlocking {
     /// The network rules in use now (from BlockLists); converted to WebKit JSON only once a WebKit page exists.
     func set(networkRules: [DesktopNetworkRules.Rule]) {
         buildGeneration += 1
+        pendingRuleProvider = nil
         pendingSources = nil
         shouldRestore = false
         let hasBlocks = networkRules.contains { $0.action.type == "block" }
@@ -183,10 +189,50 @@ final class WebKitContentBlocking {
         buildAndLoad(networkRules)
     }
 
+    // Keeps domain rule arrays out of memory until a WebKit page actually registers.
+    func setDeferredNetworkRules(hasBlocks: Bool,
+                                 provide: @escaping (@escaping @MainActor ([DesktopNetworkRules.Rule]) -> Void) -> Void) {
+        buildGeneration += 1
+        pendingRules = nil
+        pendingSources = nil
+        shouldRestore = false
+        if !activated {
+            if !hasBlocks {
+                clearBeforeActivation()
+            } else {
+                pendingRuleProvider = provide
+                identifiers = []
+                complete = false
+                hasLoadedOnce = false
+            }
+            return
+        }
+        pendingRuleProvider = nil
+        guard hasBlocks else {
+            applyBuilt([], rules: 0)
+            return
+        }
+        runDeferredProvider(provide)
+    }
+
+    private func runDeferredProvider(_ provide: @escaping (@escaping @MainActor ([DesktopNetworkRules.Rule]) -> Void) -> Void) {
+        buildGeneration += 1
+        let currentBuild = buildGeneration
+        provide { [weak self] rules in
+            guard let self, self.buildGeneration == currentBuild else { return }
+            if rules.contains(where: { $0.action.type == "block" }) {
+                self.buildAndLoad(rules)
+            } else {
+                self.applyBuilt([], rules: 0)
+            }
+        }
+    }
+
     /// The lists for the rules in use now (WebKitContentRules.lists, from BlockLists); none blocks nothing.
     func set(_ sources: [String], rules: Int) {
         buildGeneration += 1
         pendingRules = nil
+        pendingRuleProvider = nil
         shouldRestore = false
         let ids = sources.map(Self.identifier)
         if !activated {
@@ -230,8 +276,9 @@ final class WebKitContentBlocking {
     }
 
     private func clearBeforeActivation() {
-        let hadPending = pendingRules != nil || pendingSources != nil
+        let hadPending = pendingRules != nil || pendingRuleProvider != nil || pendingSources != nil
         pendingRules = nil
+        pendingRuleProvider = nil
         pendingSources = nil
         shouldRestore = false
         guard hadPending || !identifiers.isEmpty || !complete else {

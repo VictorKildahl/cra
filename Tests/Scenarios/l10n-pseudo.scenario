@@ -1,0 +1,9 @@
+# Discussion #240: Cra's own text in other languages. In the pseudo-language (CRA_PSEUDO_L10N=1) every string that
+# goes through L10n comes back accented, longer and in [brackets]; text that never went through it stays plain
+# English. The menu bar, two levels down, has none: a new menu item written without L10n.tr fails here.
+env CRA_PSEUDO_L10N=1
+wait 2
+expect-log cra language: pseudo
+cra://debug?l10nMenus=bar
+# Every item still does something: an action id built from a translated title (View ▸ Appearance ▸ Light) made a dead one.
+expect-log l10n menus bar: language=pseudo titles=[0-9]+ dead=0 untranslated=0$

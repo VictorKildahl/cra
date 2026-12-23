@@ -42,7 +42,7 @@ struct LinkRoutingTests {
 
     /// A Little Window route can name a space (#258): the route hands it on, the Little Window
     /// switch leaves it alone while it stays on.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/258"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/258"))
     func littleWindowRouteNamesItsSpace() {
         let work = UUID()
         var settings = AppSettings()
@@ -61,7 +61,7 @@ struct LinkRoutingTests {
     /// wins and a route to a space sends the new tab there. The default never applies (a typed URL
     /// that matches nothing stays in the space in use, in Arc too), and neither does a first match
     /// to Most Recent Space or a Little Window, which leave it where it is.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/421"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/421"))
     func typedURLFollowsSpaceRoutes() {
         let personal = UUID(), work = UUID()
         var settings = AppSettings()
@@ -81,10 +81,27 @@ struct LinkRoutingTests {
         #expect(settings.space(forTypedURL: "https://other.test/") == nil, "no match: not the default")
     }
 
+    /// The Library's Restore follows a route that names a place, as in Arc; any other page goes back where it was closed.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func restoredPageFollowsTheRouteThatNamesAPlace() {
+        let work = UUID()
+        var settings = AppSettings()
+        settings.defaultLinkDestination = .space(work)
+        settings.linkRoutes = [
+            LinkRoute(match: .contains, text: "news.example", destination: .mostRecentSpace),
+            LinkRoute(match: .contains, text: "small.example", destination: .littleWindow(space: work)),
+            LinkRoute(match: .contains, text: "example", destination: .space(work)),
+        ]
+        #expect(settings.destination(forRestoredURL: "https://docs.example/a") == .space(work))
+        #expect(settings.destination(forRestoredURL: "https://small.example/") == .littleWindow(space: work))
+        #expect(settings.destination(forRestoredURL: "https://news.example/") == nil, "first match: Most Recent Space")
+        #expect(settings.destination(forRestoredURL: "https://other.test/") == nil, "no match: not the default")
+    }
+
     /// settings.json: a Little Window without a space is saved as before #258, so files don't change
     /// on update, and one with a space still reads as a Little Window in Cra from before #258
     /// instead of failing and taking every route with it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/258"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/258"))
     func littleWindowSpaceFormat() throws {
         let work = try #require(UUID(uuidString: "A0000000-0000-0000-0000-000000000002"))
         let encoder = JSONEncoder()
@@ -137,7 +154,7 @@ struct LinkRoutingTests {
 
     /// In-app link clicks route to configured space routes (#868), excluding defaults,
     /// same-space, missing/standalone spaces, and non-http(s) schemes.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/868"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/868"))
     func inAppLinkRoutesToTargetSpace() {
         let pro = UUID(), personal = UUID(), missing = UUID()
         var settings = AppSettings()
@@ -166,7 +183,7 @@ struct LinkRoutingTests {
     /// A new tab moves to the route's space when its redirect lands (#868): while its first page loads, and
     /// for `clientRedirectGrace` after, so a 200 redirector (google.com/url?q=…) that moves on by script still
     /// routes. It moves once, and the window follows only when the tab is the one in front.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/868"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/868"))
     func transientTabMovesOnRedirectAndGuardedAgainstLoops() {
         let pro = UUID(), personal = UUID(), work = UUID()
         let available: (UUID) -> Bool = { $0 == pro || $0 == personal || $0 == work }
@@ -223,7 +240,7 @@ struct LinkRoutingTests {
     /// A navigation inside any other tab stays in that tab and its space (#868), as in Arc, whose Air Traffic
     /// Control never routes in-tab navigation: a pinned, favorite or split tab, one that has settled, and one
     /// whose address the user typed (⌘L).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/868"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/868"))
     func settledPinnedFavoriteAndSplitTabsStayInTheirTab() {
         let pro = UUID(), personal = UUID()
         let available: (UUID) -> Bool = { $0 == pro || $0 == personal }

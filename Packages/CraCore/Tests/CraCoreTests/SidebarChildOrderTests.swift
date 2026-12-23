@@ -5,7 +5,7 @@ import Testing
 struct SidebarChildOrderTests {
     /// GitHub #618: the sidebar's list found each child's index with firstIndex(of:), quadratic in the
     /// children. One pass gives the same indexes: the stored one, with missing items skipped.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/618"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/618"))
     func oneStoredIndexPerChildInOnePass() {
         let ids = (0..<6).map { _ in UUID() }
         let missing: Set<UUID> = [ids[1], ids[4]]

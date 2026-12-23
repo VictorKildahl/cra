@@ -46,12 +46,12 @@ struct ContainersPage: View {
             }
             if !list.isEmpty { SettingsCardDivider() }
             SettingsCardRow {
-                Button("Add Container") {
+                Button(L10n.tr("Add Container")) {
                     let used = Set(list.map(\.color))
-                    store.addContainer(name: "Container \(list.count + 1)",
+                    store.addContainer(name: L10n.tr("Container \(list.count + 1)"),
                                        color: TabContainer.Color.allCases.first { !used.contains($0) } ?? .blue, profileID: profileID)
                 }
-                .accessibilityLabel("Add Container to \(store.profileName(profileID))")
+                .accessibilityLabel(L10n.tr("Add Container to \(store.profileName(profileID))"))
             } trailing: { EmptyView() }
         }
     }
@@ -70,16 +70,16 @@ struct ContainersPage: View {
                     Image(nsImage: SidebarMenus.containerDot(c.color, size: 14))
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .help("Colour")
-                TextField("Name", text: Binding(get: { c.name }, set: { var e = c; e.name = $0; store.updateContainer(e) }))
+                .help(L10n.tr("Colour"))
+                TextField(L10n.tr("Name"), text: Binding(get: { c.name }, set: { var e = c; e.name = $0; store.updateContainer(e) }))
                     .textFieldStyle(.plain).font(.system(size: 13))
             }
         } trailing: {
             HStack(spacing: 8) {
-                Button("Clear Data…") { actions.clearContainerData(c.id) }
-                    .help("Choose what to delete from this container, such as its cookies and cached files. The container and its tabs stay.")
-                Button("Remove") { store.removeContainer(c.id) }
-                    .help("Its tabs go back to their space’s profile; its cookies and site data are deleted.")
+                Button(L10n.tr("Clear Data…")) { actions.clearContainerData(c.id) }
+                    .help(L10n.tr("Choose what to delete from this container, such as its cookies and cached files. The container and its tabs stay."))
+                Button(L10n.tr("Remove")) { store.removeContainer(c.id) }
+                    .help(L10n.tr("Its tabs go back to their space’s profile; its cookies and site data are deleted."))
             }
         }
     }

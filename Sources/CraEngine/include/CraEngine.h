@@ -88,6 +88,9 @@ CRA_EXPORT @interface CraDownloadInfo : NSObject
 @property (nonatomic) CraDownloadState state;
 /// In progress but paused (Chromium's IsPaused); `state` stays in progress.
 @property (nonatomic) BOOL paused;
+/// The page's menu asked a place for it (Save Image As…, Save Link As…, an extension's saveAs: true): Chromium's
+/// TARGET_DISPOSITION_PROMPT. It asks where to save whatever the profile's Download location says (#2321).
+@property (nonatomic) BOOL saveAs;
 @end
 
 /// The connection of the page on screen (Chromium's SSL status of the visible navigation entry).
@@ -172,6 +175,10 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// The page's context menu: "Translate to <language>" (GitHub #1201). The app translates the page as Arc's
 /// translate popover does (on the Mac from macOS 15); without it Chromium translates. Engine only.
 - (void)browserRequestsPageTranslation:(CraBrowser *)browser;
+/// The page's context menu on selected text: "Translate “…”", shown on the Mac via Apple's on-device
+/// `TranslationSession` in Cra's own popover (macOS 15+, #2131). `rect` is the selection's bounds in
+/// page points from the top left (zero when unknown). Without it the menu has no such item.
+- (void)browser:(CraBrowser *)browser requestsTranslationOfText:(NSString *)text atRect:(NSRect)rect;
 /// A video of this page entered or left Chromium's Picture in Picture window
 /// (whether the page, the user or Cra asked for it).
 - (void)browser:(CraBrowser *)browser didChangePictureInPicture:(BOOL)active;
@@ -356,7 +363,9 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// gives undefined, and `runtime.getContexts()` lists it as SIDE_PANEL (GitHub #265).
 - (instancetype)initWithFrame:(NSRect)frame extensionSidePanelURL:(NSString *)url
                      delegate:(nullable id<CraBrowserDelegate>)delegate profilePath:(nullable NSString *)profilePath;
-/// Duplicate a live page in the same Chromium profile, including its session storage (#1893).
+/// Duplicate a live page in the same Chromium profile, including its session storage (#1893). At another address than
+/// `source` is at, the page starts with a copy of the session storage only, no history: a Peek for a link that would
+/// have loaded in `source` (#2322).
 - (instancetype)initWithFrame:(NSRect)frame url:(NSString *)url delegate:(nullable id<CraBrowserDelegate>)delegate
                     incognito:(BOOL)incognito profilePath:(nullable NSString *)profilePath
                   duplicating:(CraBrowser *)source;
@@ -515,6 +524,14 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// screen until it first draws ("#RRGGBB", CraCore's PageHandover); nil: +pageCanvasColor (GitHub #2070).
 /// Engines before 159.0.8154.113-3 don't have it.
 @property (nonatomic, copy, nullable) NSString *handoverColor;
+/// The size, in points, of the page's picture on screen; zero when there is none to copy: a hidden or closed page, or
+/// one with no frame yet (GitHub #2230). Engines before 159.0.8154.113-14 don't have it or the copy below.
+@property (nonatomic, readonly) NSSize pictureSize;
+/// Copies `rect` of the page's picture (points from its top-left) into an image `pixels` large (zero: the screen's own
+/// pixels). It reads the frame already on screen: no DevTools session, no redraw, no encoding. `completion` is called
+/// once, on the main thread, with nil when there was nothing to copy; the image is good for the call.
+- (void)copyPictureInRect:(NSRect)rect pixels:(NSSize)pixels
+               completion:(void (^)(CGImageRef _Nullable image))completion NS_SWIFT_NAME(copyPicture(in:pixels:completion:));
 /// Runs script in this browser's DevTools frontend, if open (debug aid behind cra://debug?devtoolsjs=).
 - (void)executeJavaScript:(NSString *)script inDevTools:(BOOL)inDevTools;
 /// Runtime.evaluate (`params` without a context) in the main frame's isolated world `world`,
@@ -560,6 +577,10 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// Gets the Google Lens item's title when an image's menu opens (main thread) and gives the title
 /// of the image search item that replaces it, or nil to keep Chromium's item.
 + (void)setImageSearchTitle:(NSString *_Nullable (^)(NSString *lensTitle))block;
+/// Asks the app whether the page context menu should offer "Translate “…”" for the current selection
+/// (main thread) and what localized title to show, or nil to omit the item (#2131).
++ (void)setSelectionTranslateTitle:(NSString *_Nullable (^)(NSString *selection, BOOL hasLink,
+                                                            BOOL isPassword, BOOL canTranslate))block;
 /// Run in every frame of every page browser before the page's own scripts (and once in the
 /// document already loaded): `script` in the page's world, `isolatedScript` in the isolated
 /// world named `world` (invisible to the page). Set before browsers are created; set again (the filter
@@ -651,10 +672,22 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// The last incognito window closed: the next incognito page starts a fresh
 /// off-the-record profile (no cookies or storage carried over).
 + (void)endIncognitoSession;
+/// A clean MCP session ("Agent Clean <UUID>") ended: closes its host browser and destroys its
+/// off-the-record profile.
++ (void)endAgentCleanSession:(NSString *)sessionKey;
+/// How many clean MCP sessions still have an off-the-record profile (tests: none stays after its connection, #2273).
++ (NSInteger)agentCleanProfileCount;
+/// YES: Chromium's DevTools pipe is put straight over /dev/null on descriptors 3 and 4, so Cra keeps holding them until
+/// then and no other thread's file gets one (crash-launch-pipe-race). An engine without this method needs them closed.
++ (BOOL)takesHeldPipeDescriptors;
 /// YES when another Cra is running and was told about this launch (exit quietly): after -runMessageLoop returns.
 + (BOOL)anotherInstanceWasNotified;
 /// Called in the running instance when another launch is handed over.
 + (void)setRelaunchHandler:(void (^)(NSArray<NSString *> *urls))handler;
+/// A tool on this Mac wants to debug Cra over Chromium's DevTools protocol, with "Allow remote debugging" on at
+/// chrome://inspect (off until the user turns it on, #2427). Asked once per connection, on the main thread; the
+/// handler calls `answer` once, whenever the user has decided. Refused without a handler.
++ (void)setRemoteDebuggingHandler:(void (^)(void (^answer)(BOOL allow)))handler;
 /// An extension's chrome.tabs.create (engine/chromium/cra/bridge.mm): the
 /// handler gets the URL, the Chromium profile folder the extension runs in, whether the tab
 /// opens behind, and the page Chromium offers it through (the extension's current window).
@@ -678,6 +711,12 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// engine built before it: ask respondsToSelector: first.
 + (void)setExtensionTabGroupHandler:(nullable void (^)(NSString *groupID, NSString *title, NSInteger color,
                                                        NSArray<CraBrowser *> *pages))handler;
+/// On the main thread: the id of the extension whose chrome.tabs.group made the tab group `groupID` (the group
+/// handler's id), while the group lives; nil once it closed, and for a group made while no group handler was set.
+/// Chrome keeps no extension with a group, so the engine notes it as the group is made, before the group handler hears
+/// of the group. A second extension that adds tabs to the group or renames it doesn't change it. Not in an engine built
+/// before it: ask respondsToSelector: first.
++ (nullable NSString *)extensionThatMadeTabGroup:(NSString *)groupID;
 /// Where a new page's (or DevTools') Chromium window is first shown, in screen coordinates, given
 /// its size; an empty rect leaves it where Chromium made it, the top left corner of the primary
 /// display (GitHub #354). Asked on the main thread, before the window shows.
@@ -710,6 +749,10 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// the user closed). Without a handler downloads go to ~/Downloads.
 + (void)setDownloadDestinationHandler:(void (^)(NSString * _Nullable profilePath, NSString *suggestedName,
                                                 void (^completion)(NSString * _Nullable path)))handler;
+/// As `setDownloadDestinationHandler:`, with `saveAs` YES for a download the page's menu asked a place for (Save
+/// Image As…, Save Link As…, an extension's saveAs: true), which opens the save panel as in Chrome (#2321).
++ (void)setSaveAsDownloadDestinationHandler:(void (^)(NSString * _Nullable profilePath, NSString *suggestedName, BOOL saveAs,
+                                                      void (^completion)(NSString * _Nullable path)))handler;
 /// Pauses, resumes or cancels a download still in progress, from its row's menu (GitHub #272); NO
 /// when Chromium has no download in progress by that id. Its next update reports the change.
 + (BOOL)controlDownload:(uint32_t)identifier action:(CraDownloadControl)action;
@@ -718,6 +761,10 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// code; `site` the host (nil for incognito, Cra's own pages or a closed tab). Never a URL.
 /// On the main thread. Chrome's "Page Unresponsive" dialog still shows.
 + (void)setProcessEventHandler:(void (^)(NSString *kind, NSString *detail, NSString *_Nullable site))handler;
+/// A page's process ended (`ended`: how, as setProcessEventHandler's detail; `code`: its exit code, or the signal that
+/// ended it), or the page has one again (`ended` empty). Cra shows Arc's crashed tab over the page (#2360). On the main
+/// thread. Engine -12 and later: ask respondsToSelector: first.
++ (void)setPageEndedHandler:(void (^)(CraBrowser *browser, NSString *ended, NSInteger code))handler;
 /// YES for a popup window an extension opened (kept by the stray page handling).
 + (BOOL)isExtensionWindow:(NSWindow *)window;
 /// YES for the Chrome-style window hosting one of Cra's own browsers.

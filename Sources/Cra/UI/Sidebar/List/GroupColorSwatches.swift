@@ -11,7 +11,7 @@ extension GroupColor {
     }
 
     /// What VoiceOver reads for its swatch: Dia's color by name, a custom one as its hex.
-    var accessibilityName: String { isCustom ? "Custom color \(rawValue)" : rawValue.capitalized }
+    var accessibilityName: String { isCustom ? L10n.tr("Custom color \(rawValue)") : rawValue.capitalized }
 }
 
 /// One color's swatch: Dia's at the top of a group's menu (GroupColorSwatches), or a custom color's under Recent in the
@@ -61,7 +61,7 @@ final class GroupColorSwatch: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(color.accessibilityName)
-        if removes { setAccessibilityHelp("Removes the group's color") }
+        if removes { setAccessibilityHelp(L10n.tr("Removes the group's color")) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -220,9 +220,9 @@ final class GroupColorRingButton: NSView {
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel("Custom Color…")
+        setAccessibilityLabel(L10n.tr("Custom Color…"))
         setAccessibilitySelected(custom != nil)
-        if removes { setAccessibilityHelp("Removes the group's color") }
+        if removes { setAccessibilityHelp(L10n.tr("Removes the group's color")) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -288,13 +288,13 @@ final class GroupColorSwatches: NSView {
     /// own color, is the one a click removes, so its swatch, or the ring for a custom one, shows the × under the pointer.
     /// `pick` gets the color clicked, the group's own custom color for a click on the ring that removes it, and `custom`
     /// is called once the menu has closed after a click on the ring that opens the picker.
-    init(current: GroupColor, own: GroupColor?, pick: @escaping (GroupColor) -> Void, custom: @escaping () -> Void) {
+    init(current: GroupColor?, own: GroupColor?, pick: @escaping (GroupColor) -> Void, custom: @escaping () -> Void) {
         let span = GroupColorSwatch.span
         swatches = GroupColor.dias.enumerated().map { i, color in
             GroupColorSwatch(color, removes: GroupColor.removes(color, own: own),
                              origin: NSPoint(x: Self.side + CGFloat(i) * Self.pitch, y: Self.edge))
         }
-        ringButton = GroupColorRingButton(custom: current.isCustom ? current : nil, removes: GroupColor.ringRemoves(own: own),
+        ringButton = GroupColorRingButton(custom: current?.isCustom == true ? current : nil, removes: GroupColor.ringRemoves(own: own),
                                           origin: NSPoint(x: Self.side + CGFloat(swatches.count) * Self.pitch, y: Self.edge))
         let width = 2 * Self.side + CGFloat(swatches.count) * Self.pitch + span
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: span + 2 * Self.edge))
@@ -316,7 +316,7 @@ final class GroupColorSwatches: NSView {
         addSubview(ringButton)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Color")
+        setAccessibilityLabel(L10n.tr("Color"))
     }
 
     required init?(coder: NSCoder) { fatalError() }

@@ -5,12 +5,12 @@ struct InlineCompletionDeleteTests {
     // "twitch" typed, completed to "twitch.tv" with ".tv" selected.
     let typed = 6, field = 9
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1846"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1846"))
     func deleteOnTheCompletionRemovesOnlyIt() {
         #expect(InlineCompletionDelete.removesOnlyTheSuggestion(selectionStart: 6, selectionLength: 3, typedLength: typed, fieldLength: field))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1846"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1846"))
     func selectAllOrToTheStartDeletesEverythingSelected() {
         // ⌘A
         #expect(!InlineCompletionDelete.removesOnlyTheSuggestion(selectionStart: 0, selectionLength: 9, typedLength: typed, fieldLength: field))

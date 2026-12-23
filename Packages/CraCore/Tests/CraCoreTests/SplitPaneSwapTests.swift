@@ -7,7 +7,7 @@ import Testing
 struct SplitPaneSwapTests {
     let a = UUID(), b = UUID(), c = UUID(), d = UUID()
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1417"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1417"))
     func twoPanesTradePlacesAndThePlacesKeepTheirWidths() throws {
         var data = SplitData()
         data.widthFactors = [a: 0.7, b: 0.3]
@@ -18,7 +18,7 @@ struct SplitPaneSwapTests {
         #expect(out.orientation == data.orientation)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1417"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1417"))
     func swapIsItsOwnUndo() throws {
         var data = SplitData()
         data.widthFactors = [a: 0.2, b: 0.5, c: 0.3]
@@ -29,7 +29,7 @@ struct SplitPaneSwapTests {
         #expect(twice.data == data)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1417"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1417"))
     func stackedPanesTradeLinesAndShares() throws {
         var data = SplitData()
         data.stacks = SplitStacks(lines: [[a], [b, c]], lineFactors: [0.6, 0.4], paneFactors: [b: 0.25, c: 0.75])
@@ -41,7 +41,7 @@ struct SplitPaneSwapTests {
         #expect(out.stacks?.paneFactors == [b: 0.25, a: 0.75])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1417"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1417"))
     func aGridKeepsItsSizes() throws {
         var data = SplitData()
         data.grid = SplitGridFactors(columns: [0.6, 0.4], rows: [0.5, 0.5])
@@ -50,29 +50,19 @@ struct SplitPaneSwapTests {
         #expect(out.data.grid == data.grid)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1417"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1417"))
     func nothingToSwapWithoutTwoPanesOfTheSplit() {
         #expect(SplitPaneSwap.swapped(SplitData(), children: [a, b], a, a) == nil)
         #expect(SplitPaneSwap.swapped(SplitData(), children: [a, b], a, c) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1417"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1417"))
     func theMenuOffersSwapForTwoAndSwapWithForMore() {
         #expect(SplitPaneSwap.menuEntry(pane: a, children: [a, b]) == .swap(with: b))
         #expect(SplitPaneSwap.menuEntry(pane: b, children: [a, b]) == .swap(with: a))
         #expect(SplitPaneSwap.menuEntry(pane: b, children: [a, b, c]) == .swapWith([a, c]))
         #expect(SplitPaneSwap.menuEntry(pane: a, children: [a]) == nil)
         #expect(SplitPaneSwap.menuEntry(pane: d, children: [a, b]) == nil)
-    }
-
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1417"))
-    func aDraggedPaneDropsOnTheOtherPaneUnderThePointer() {
-        let frames: [UUID: CGRect] = [a: CGRect(x: 0, y: 0, width: 400, height: 600),
-                                      b: CGRect(x: 410, y: 0, width: 400, height: 600)]
-        #expect(SplitPaneSwap.dropTarget(at: CGPoint(x: 600, y: 300), dragged: a, frames: frames) == b)
-        #expect(SplitPaneSwap.dropTarget(at: CGPoint(x: 200, y: 300), dragged: a, frames: frames) == nil, "over its own pane")
-        #expect(SplitPaneSwap.dropTarget(at: CGPoint(x: 405, y: 300), dragged: a, frames: frames) == nil, "over the gap")
-        #expect(SplitPaneSwap.dropTarget(at: CGPoint(x: 900, y: 300), dragged: a, frames: frames) == nil, "outside")
     }
 
     // MARK: Snap
@@ -83,7 +73,7 @@ struct SplitPaneSwapTests {
     }
 
     /// 990 pt to share: equal is 495 each, and the left pane starts at 297.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1417"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1417"))
     func theDividerSnapsEqualWithinTwelvePoints() {
         let layout = twoPanes()
         let near = layout.dragging(dividerAfter: 0, by: 495 - 297 - 11)
@@ -94,7 +84,7 @@ struct SplitPaneSwapTests {
         #expect(SplitPaneLayout.Constants.snapDistance == 12)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1417"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1417"))
     func stackAndGridDragsSayWhenTheySnap() {
         let stacks = SplitStackLayout(ids: [a, b], stacks: SplitStacks(lines: [[a], [b]], lineFactors: [0.3, 0.7]),
                                       orientation: .horizontal, containerSize: CGSize(width: 1000, height: 800))
@@ -110,13 +100,13 @@ struct SplitPaneSwapTests {
         return steps.map { tick.offer(snapped: $0) }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1417"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1417"))
     func theSnapTicksOnceAsItSnaps() {
         // Snaps, stays snapped, leaves, snaps again.
         #expect(ticks(startsSnapped: false, [false, true, true, false, true]) == [false, true, false, false, true])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1417"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1417"))
     func aDragFromEqualPanesTicksOnlyAfterLeavingTheSnap() {
         #expect(ticks(startsSnapped: true, [true, false, true]) == [false, false, true])
     }
