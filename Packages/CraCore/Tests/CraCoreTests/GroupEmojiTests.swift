@@ -98,6 +98,9 @@ struct GroupEmojiTests {
         var picked = group
         picked.groupIconKey = "custom-emoji-trip"
         #expect(!asks(picked), "a picked icon stays")
+        var made = group
+        made.groupMaker = "claude"
+        #expect(!asks(made), "a group an extension made shows the extension's icon")
         var live = group
         live.liveFolder = LiveFolderData()
         #expect(!asks(live), "a live folder keeps its glyph")

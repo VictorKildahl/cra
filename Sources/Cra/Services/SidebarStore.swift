@@ -3005,6 +3005,14 @@ extension SidebarStore {
         touch()
     }
 
+    /// The extension that made the group with chrome.tabs.group (EngineTabGroups), whose icon it shows on cards (GroupIcon).
+    func setGroupMaker(_ extensionID: String?, for id: UUID) {
+        guard var it = items[id], it.isFolder, it.groupMaker != extensionID else { return }
+        it.groupMaker = extensionID
+        items[id] = it
+        touch()
+    }
+
     /// The ring's picker on Open folders on cards: `color` picked there is the folder's own, as a click on a swatch leaves
     /// it, and a custom color goes first under the picker's Recent (GroupColor.recents). nil, a second click on the
     /// folder's own color under Recent, removes it and leaves Recent as it is. A tab takes none, and Recent stays.

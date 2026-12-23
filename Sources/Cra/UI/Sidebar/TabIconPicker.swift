@@ -15,9 +15,10 @@ enum TabIconPicker {
     private(set) static weak var shown: NSPopover?
 
     static func show(for id: UUID, store: SidebarStore, favicons: FaviconCache, anchor: NSView, rect: NSRect) {
+        let makerIcon: (String) -> Bool = { SpaceListView.makerIcon($0, group: id, store: store) != nil }
         guard let item = store.item(id), let content = anchor.window?.contentView,
               item.tab != nil || GroupIcon.picksLikeATab(item, item: { store.item($0) }, cards: store.settings.folderCards,
-                                                                      siteIcons: store.settings.siteIconsOnFolders)
+                                                                      siteIcons: store.settings.siteIconsOnFolders, makerIcon: makerIcon)
         else { return }
         let popover = NSPopover()
         popover.behavior = .transient
@@ -26,7 +27,8 @@ enum TabIconPicker {
             popover?.performClose(nil)
         }
         let look: GroupLookPicker? = item.isFolder ? GroupLookPicker(
-            look: item.groupShowsFolder == true ? .folder : item.groupIconKey == nil ? .logo : nil
+            look: item.groupShowsFolder == true ? .folder : item.groupIconKey == nil ? .logo : nil,
+            logoName: item.groupMaker.map(makerIcon) == true ? L10n.tr("Extension") : L10n.tr("Tab's Logo")
         ) { [weak popover] choice in
             choose(choice, for: id, store: store, favicons: favicons)
             popover?.performClose(nil)
@@ -72,15 +74,17 @@ enum TabIconPicker {
 }
 
 /// Tab's Logo | Folder under a group's picker on cards (#1426): its first tab's logo, the icon it starts with, or Arc's
-/// folder that opens and closes. Neither is on while an icon picked shows.
+/// folder that opens and closes; on a group an extension made, Extension | Folder. Neither is on while an icon picked
+/// shows.
 private struct GroupLookPicker: View {
     enum Look: Hashable { case logo, folder }
     @State var look: Look?
+    let logoName: String
     let onPick: (GroupIcon.Choice) -> Void
 
     var body: some View {
         Picker("", selection: $look) {
-            Text(L10n.tr("Tab's Logo")).tag(Look?.some(.logo))
+            Text(logoName).tag(Look?.some(.logo))
             Text(L10n.tr("Folder")).tag(Look?.some(.folder))
         }
         .pickerStyle(.segmented)

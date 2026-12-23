@@ -36,9 +36,10 @@ public enum GroupEmoji {
     /// not a ⌘-click group, which shows the tab clicked from. A live folder and a Tidy Tabs group keep their glyph, and a
     /// Tidy Tabs group's menu has no Change Icon… for a person to replace it. A folder in Pinned shows its first tab's logo
     /// on cards but is no new tab group, so it takes one only once it is let go in Today. Site icons on folders doesn't
-    /// count: this switch is a pick of its own, and its emoji shows with that one off, as a picked icon does.
+    /// count: this switch is a pick of its own, and its emoji shows with that one off, as a picked icon does. A group an
+    /// extension made shows that extension's icon, which an emoji nobody picked would hide.
     public static func takes(_ group: SidebarItem, item: (UUID) -> SidebarItem?, cards: Bool) -> Bool {
-        guard !group.isLinkGroup, GroupIcon.shown(group, item: item, cards: cards) != .folder,
+        guard !group.isLinkGroup, group.groupMaker == nil, GroupIcon.shown(group, item: item, cards: cards) != .folder,
               case .today? = GroupIcon.section(of: group, item: item) else { return false }
         return true
     }

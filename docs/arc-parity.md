@@ -444,9 +444,13 @@ in the engine's order; a pinned tab, a favorite, a pane of a split and a tab in 
 chrome.tabGroups.update renames and recolors it, a tab the extension ungroups goes right after it, and the last one
 ungrouped removes the group, its tabs loose in its place, as Separate Tabs leaves them. Nothing goes back to the
 extension: a rename, a color or a tab moved in Cra stays in Cra, and a later change from the extension leaves it. Cra
-keeps the engine's group ids in memory only, so after a relaunch the group is a plain one of the person's. Off, none
-shows. It needs an engine with the bridge's tab group handler, and does nothing on one without it (`EngineTabGroup`,
-`EngineTabGroups`, scenario tab-group-from-extension).
+keeps the engine's group ids in memory only, so after a relaunch the group is the person's. In place of its first tab's
+logo, or of Arc's folder with Site icons on folders off, the group shows the toolbar icon of the extension that made it,
+in the command bar's Show in Sidebar row too. That extension is saved as sidebar.json's `groupMaker`, so its icon stays
+after a relaunch; an icon or a folder picked in Change Icon… wins, Max ▸ Add emoji to new tab groups leaves the group
+alone, and once the extension is removed the logo or the folder is back. Off, none shows. It needs an engine with the
+bridge's tab group handler, and does nothing on one without it (`EngineTabGroup`, `EngineTabGroups`, `GroupIcon`,
+scenarios tab-group-from-extension and tab-group-extension-icon).
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab

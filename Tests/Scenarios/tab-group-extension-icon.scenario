@@ -1,0 +1,43 @@
+# On Open folders on cards a tab group an extension makes with chrome.tabs.group (Claude in Chrome's, while it works; #2096)
+# shows that extension's toolbar icon, where a group shows its first tab's logo or, with Site icons on folders off, Arc's
+# folder (GroupIcon). The fixture extension groups its page as Agent, so this runs the engine's side too: the group, and
+# the extension that made it. The icon stays with Site icons on folders off and after a relaunch, though Cra has let go
+# of the engine's group by then. An emoji picked wins, and Remove gives the icon back. With the extension removed, Agent
+# shows the folder.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "folderCards": true}
+extension ${FIXTURES}/TabGroupExtension
+wait 3
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=group
+until-log cra://debug?groupIcons=made group icons made: Agent=maker$
+
+# Site icons on folders off: a folder's own place, still the extension's icon.
+cra://debug?siteIconsOnFoldersOn=0
+wait 1
+cra://debug?groupIcons=off
+expect-log group icons off: Agent=maker$
+
+# An emoji picked wins, and Remove gives the extension's icon back.
+cra://debug?groupIcon=Agent&pick=emoji:%F0%9F%8D%9D
+expect-log group icon Agent emoji:🍝: key=custom-emoji- image=1$
+wait 1
+cra://debug?groupIcons=picked
+expect-log group icons picked: Agent=picked:emoji$
+cra://debug?groupIcon=Agent&pick=none
+expect-log group icon Agent none: key=none image=0$
+wait 1
+cra://debug?groupIcons=removed
+expect-log group icons removed: Agent=maker$
+
+# Saved: the icon after a relaunch.
+relaunch
+wait 3
+cra://debug?windowSize=1280x800
+until-log cra://debug?groupIcons=relaunched group icons relaunched: Agent=maker$
+
+# The extension removed: Arc's folder.
+cra://debug?removeExtension=lohgohfpckflaeocoanciiobfbhplobp
+until-log cra://debug?groupIcons=gone group icons gone: Agent=folder$
+cra://debug?checkStore=1
+reject-log fault:

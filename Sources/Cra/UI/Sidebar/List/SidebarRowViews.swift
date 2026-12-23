@@ -5511,8 +5511,8 @@ final class GroupChevronView: NSView {
 /// cra://debug?groupIcons=: "<title>=<icon>", a folder header's icon named from the picture its row draws, not from the
 /// rule that chose it (GroupIcon), so a scenario checks what shows: "folder" for Arc's glyph, "empty" for an empty
 /// group's slot, "globe" for the globe drawn while no picture is on hand, "picked:<emoji|symbol|image>" for the picture of
-/// the icon picked for the group, "tab:<title>" for the picture a tab's own row draws (the first tab in the group with
-/// that picture), and "other" for a picture of none of them.
+/// the icon picked for the group, "maker" for the icon of the extension that made it, "tab:<title>" for the picture a
+/// tab's own row draws (the first tab in the group with that picture), and "other" for a picture of none of them.
 @MainActor
 enum GroupIconReadout {
     static func line(_ title: String, group: UUID, glyph: NSView, favicon: SidebarFaviconView?, row: NSView,
@@ -5527,13 +5527,16 @@ enum GroupIconReadout {
             let kinds = [(TabCustomIcon.emojiPrefix, "emoji"), (TabCustomIcon.symbolPrefix, "symbol")]
             return "\(title)=picked:" + (kinds.first { key.hasPrefix($0.0) }?.1 ?? "image")
         }
+        if let maker = item.groupMaker, SpaceListView.makerIcon(maker, group: group, store: list.store) === picture {
+            return "\(title)=maker"
+        }
         for tab in list.store.tabs(under: group) {
             guard let t = tab.tab else { continue }
             let drawn: NSImage?
             switch GroupIcon.row(tab.id, t) {
             case .easel: drawn = SpaceListView.easelGlyph
             case .tab(_, let key): drawn = list.favicons.image(forKey: key)
-            case .folder, .picked, .empty: drawn = nil
+            case .folder, .picked, .maker, .empty: drawn = nil
             }
             if drawn === picture { return "\(title)=tab:\(tab.displayTitle)" }
         }

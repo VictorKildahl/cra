@@ -243,6 +243,10 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     /// group is only where it starts, and this takes it back to the folder that opens and closes. Saved only when true,
     /// so a Cra that predates it reads the folder as one that shows its first tab's logo.
     public var groupShowsFolder: Bool? = nil
+    /// The id of the extension that made the group with chrome.tabs.group (`EngineTabGroup`), whose icon the group shows
+    /// on Open folders on cards (`GroupIcon`). Saved only when set, so a Cra that predates it reads the folder as a plain
+    /// one; a copy the person makes with Duplicate has none.
+    public var groupMaker: String? = nil
     /// The title of the engine's error page, the failed page's host, while a tab shows it (ErrorPageTitle). The row
     /// shows it, as Arc's does. Never saved: sidebar.json keeps the title of the last page that loaded.
     public var errorPageTitle: String? = nil
@@ -265,7 +269,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case id, parentID, title, children, isUnread, createdAt, data, folderIcon, folderSymbol, folderSystemSymbol, folderEmoji,
              folderIconReplaces, liveFolder, pluginFolder, tabGroup, linkGroup, linkGroupSource, groupColor, tabColor, groupIconKey,
-             groupShowsFolder
+             groupShowsFolder, groupMaker
     }
 
     public init(from decoder: Decoder) throws {
@@ -292,6 +296,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         tabColor = try c.decodeIfPresent(String.self, forKey: .tabColor).flatMap(GroupColor.init(rawValue:))
         groupIconKey = try c.decodeIfPresent(String.self, forKey: .groupIconKey)
         groupShowsFolder = try c.decodeIfPresent(Bool.self, forKey: .groupShowsFolder)
+        groupMaker = try c.decodeIfPresent(String.self, forKey: .groupMaker)
     }
 
     /// A folder from a plugin with no GitHub or GitLab source of its own (Jira, an installed plugin)
@@ -319,6 +324,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         try c.encodeIfPresent(tabColor, forKey: .tabColor)
         try c.encodeIfPresent(groupIconKey, forKey: .groupIconKey)
         try c.encodeIfPresent(groupShowsFolder == true ? true : nil, forKey: .groupShowsFolder)
+        try c.encodeIfPresent(groupMaker, forKey: .groupMaker)
     }
 
     public var tab: TabData? {

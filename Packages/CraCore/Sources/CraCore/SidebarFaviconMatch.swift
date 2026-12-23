@@ -30,7 +30,7 @@ public enum SidebarFaviconMatch {
             switch GroupIcon.shown(item, item: lookup, cards: folderCards, siteIcons: siteIconsOnFolders) {
             case .picked(let key): return keyMatches(key, changed: changed)
             case .tab(_, let key): return keyMatches(key, changed: changed)
-            case .easel, .folder, .empty: return false
+            case .maker, .easel, .folder, .empty: return false
             }
         }
         if item.isSplit {

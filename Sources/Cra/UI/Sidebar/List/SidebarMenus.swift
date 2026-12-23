@@ -102,7 +102,8 @@ enum SidebarMenus {
                 case .rename: add(menu, L10n.tr("Rename…")) { ui.renamingID = id }
                 case .changeIcon:
                     let showsIcon = GroupIcon.picksLikeATab(item, item: { store.item($0) }, cards: true,
-                                                           siteIcons: store.settings.siteIconsOnFolders)
+                                                           siteIcons: store.settings.siteIconsOnFolders,
+                                                           makerIcon: { SpaceListView.makerIcon($0, group: id, store: store) != nil })
                     add(menu, L10n.tr("Change Icon…")) { if showsIcon { list.showGroupIconPicker(id) } else { list.showFolderIconPicker(id) } }
                 case .pin:
                     // A Blank Window has no Pinned to go to, and a live folder in a group never moves into Today.

@@ -214,10 +214,22 @@ extension MainWindowController {
     var extensionCommandItems: [ExtensionCommand.Item] {
         let profile = profileDirectoryName, incognito = pageIsIncognito
         return ExtensionStore.shared.entries.filter { $0.isInstalled(inProfile: profile) }.map { e in
-            let key = ExtensionCommand.iconKey(e.extensionID)
-            if let icon = e.icon, app.favicons.storedImage(key) == nil { app.favicons.store(icon, forKey: key, persist: false) }
+            if let icon = e.icon { keepExtensionIcon(icon, of: e.extensionID) }
             return ExtensionCommand.Item(extensionID: e.extensionID, name: e.name, enabled: e.isEnabled(inProfile: profile, incognito: incognito))
         }
+    }
+
+    /// Whether the extension that made `group` has an icon in the group's profile (GroupIcon); it is kept for the group's
+    /// Show in Sidebar row.
+    func keepsGroupMakerIcon(_ extensionID: String, group: UUID) -> Bool {
+        guard let icon = ExtensionStore.shared.groupIcon(extensionID, inProfile: store.profileDirectoryName(item: group)) else { return false }
+        keepExtensionIcon(icon, of: extensionID)
+        return true
+    }
+
+    private func keepExtensionIcon(_ icon: NSImage, of extensionID: String) {
+        let key = ExtensionCommand.iconKey(extensionID)
+        if app.favicons.storedImage(key) == nil { app.favicons.store(icon, forKey: key, persist: false) }
     }
 
     /// The extensions installed in the focused page's profile, turned on or not.

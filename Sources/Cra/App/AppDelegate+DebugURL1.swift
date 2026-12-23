@@ -1325,14 +1325,15 @@ extension AppDelegate {
             CraLog.note("engine groups \(label): \(EngineTabGroups.shared.readout())")
             return true
         }
-        // engineGroup=<id>&title=<text>&color=<0-8>&tabs=<text in an address>,…: the engine's group <id> as the bridge's tab
-        // group handler sends it after a change, with the tab whose address holds each text, in that order; no tabs, the
-        // group closed. A scenario reaches EngineTabGroups with it on an engine without the handler.
+        // engineGroup=<id>&title=<text>&color=<0-8>&tabs=<text in an address>,…[&maker=<extension id>]: the engine's group
+        // <id> as the bridge's tab group handler sends it after a change, with the tab whose address holds each text, in
+        // that order, and the extension that made it; no tabs, the group closed. A scenario reaches EngineTabGroups with it
+        // on an engine without the handler.
         if let id = dict["engineGroup"] {
             let all = store.allTabs()
             let tabs = (dict["tabs"] ?? "").split(separator: ",").compactMap { part in all.first { $0.tab?.url.contains(part) == true }?.id }
             EngineTabGroups.shared.changed(id, EngineTabGroup.Event(title: dict["title"] ?? "", color: dict["color"].flatMap(Int.init) ?? 0,
-                                                                    tabs: tabs))
+                                                                    tabs: tabs, maker: dict["maker"]))
             CraLog.note("engine group \(id): \(tabs.count) tabs")
             return true
         }

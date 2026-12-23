@@ -870,6 +870,12 @@ extension ExtensionStore {
         entries.filter { $0.isEnabled(inProfile: name, incognito: incognito) }
     }
 
+    /// The toolbar icon of an extension in a profile, turned on or not, for a tab group it made (GroupIcon): nil once it
+    /// is removed there, or while its icon can't be read.
+    func groupIcon(_ extensionID: String, inProfile name: String) -> NSImage? {
+        entries.first { $0.extensionID == extensionID && $0.isInstalled(inProfile: name) }?.icon
+    }
+
     // MARK: Installed, turned on and off in chrome://extensions (GitHub #41, #43)
 
     /// A profile's extensions.settings. Chromium writes its prefs to disk ~10 s after an install
