@@ -20,15 +20,17 @@ struct SidebarColors: Equatable {
     var countBadgeFill = NSColor.clear
     /// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow: the hairline and glow around the palette fill, nil for Off.
     var selectedTab: SelectedTabLook?
-    /// The space under the list at its top and its bottom, in Display P3 numbers: what a group's card lies on, which its
+    /// The space where the list's sidebar begins and ends, in Display P3 numbers: what a group's card lies on, which its
     /// name reads against (GroupColor.title, #1268). None outside a space's list, where a name keeps Dia's tone.
     var grounds: [RGB] = []
 
     init() {}
 
-    init(_ p: SpacePalette, glow: SelectedTabGlow) {
+    /// A space's list, over `stretch` of the space's gradient (SpaceGradient.stretch).
+    init(_ p: SpacePalette, glow: SelectedTabGlow, along stretch: ClosedRange<Double> = 0...1) {
         self.init(p)
         selectedTab = SelectedTabLook.look(glow, dark: p.isDark)
+        grounds = p.grounds(along: stretch)
     }
 
     init(_ p: SpacePalette) {
@@ -42,7 +44,6 @@ struct SidebarColors: Equatable {
         pillFill = NSColor(p.pillFill)
         pillHoverFill = NSColor(p.pillHoverFill)
         countBadgeFill = NSColor(p.countBadgeFill)
-        grounds = p.grounds
     }
 
     /// SidebarIconButton's glyph tone outside the header (no active state).

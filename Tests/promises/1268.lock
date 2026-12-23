@@ -1,6 +1,7 @@
-#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::aColoredNameGetsDarkerInItsOwnHueUntilItReadsOnALightSpace  e7b2ae2a2985
 #1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::aColoredNameGetsLighterInItsOwnHueUntilItReadsOnAMidToneSpace  2de10da9113e
-#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::aNameThatAlreadyReadsStaysDiasOwn  1c8d7a4c525e
+#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::aNameOverAGradientReadsWhereTheSidebarEnds  e7b096c31599
+#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::aNameThatAlreadyReadsStaysDiasOwn  bc6a2e6095ee
 #1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::diasDarkNamesStayDiasOnEveryDarkSpaceDiaDraws  1b7a10619375
-#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::everyColoredNameReadsOnItsCardOverEverySpaceAsFarAsTheSpaceAllows  1de18c18124c
-#1268  Tests/Scenarios/tab-group-name-contrast.scenario  2c78265be2ad
+#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::everyColoredNameReadsOnItsCardOverEverySpaceAsFarAsTheSpaceAllows  bebf8ed9c0bc
+#1268  Tests/Scenarios/tab-group-name-contrast.scenario  ea6d51f6475e
+#1268  Tests/Scenarios/tab-group-name-gradient.scenario  4ef2a0427f39

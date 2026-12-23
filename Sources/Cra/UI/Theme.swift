@@ -58,11 +58,22 @@ struct SpacePalette {
     /// The sidebar's colour at the bottom of the tab list, opaque, as it shows over its material: what a
     /// now-playing card in the theme's colour is laid over (NowPlayingTint.theme, Ideas #366).
     var playerGround: Color = .clear
-    /// The sidebar's colour at the top of the tab list, opaque, as it shows over its material: with `playerGround`, what
-    /// a group's card is laid over, which its name reads against (GroupColor.title, #1268).
-    var ground: Color = .clear
-    /// Both, in Display P3 numbers.
-    var grounds: [RGB] { [ground, playerGround].compactMap { NSColor($0).displayP3 } }
+    /// The grey a see-through theme's colours are judged over: about what its material shows over a typical desktop,
+    /// which Cra cannot know.
+    var groundGrey = 0.0
+    /// The sidebar's colour at both ends of `stretch` of the gradient, opaque, in Display P3 numbers: what a group's
+    /// card is laid over, which its name reads against (GroupColor.title, #1268).
+    func grounds(along stretch: ClosedRange<Double>) -> [RGB] {
+        func rgba(_ color: Color, _ alpha: Double) -> SpaceGradient.RGBA {
+            let c = NSColor(color).usingColorSpace(.extendedSRGB) ?? .gray
+            return SpaceGradient.RGBA(r: c.redComponent, g: c.greenComponent, b: c.blueComponent, a: alpha)
+        }
+        let last = Double(max(1, gradientColors.count - 1))
+        let stops = gradientColors.enumerated().map { i, color in
+            rgba(color, glassFade ?? gradientAlpha + (gradientAlphaBottom - gradientAlpha) * Double(i) / last)
+        }
+        return SpaceGradient.grounds(stops, overlay: overlay.map { rgba($0, 1) }, over: groundGrey, along: stretch)
+    }
     /// Added to every channel of the gradient as drawn: an opaque theme in a window that isn't in front, as Arc's
     /// (OpaqueThemeInactive, #1401). Set per window by `shown(windowActive:)`; 0 everywhere else.
     var inactiveShift = 0.0
@@ -258,7 +269,7 @@ extension SpaceTheme {
             solid: overMaterial
         )
         palette.playerGround = playerGround
-        palette.ground = ground
+        palette.groundGrey = material
         palette.overlay = overlay
         palette.texture = texture
         palette.themeIntensity = intensity

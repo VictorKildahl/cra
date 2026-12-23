@@ -118,6 +118,32 @@ public enum SpaceGradient {
                     b: base.b + (overlay.b - base.b) * a, a: base.a + (1 - base.a) * a)
     }
 
+    /// The part of the gradient (0...1) under a sidebar `sidebar` points wide, at the left or the `right` edge of a
+    /// `width`×`height` window: from its top left corner to its bottom right one, widened to whole steps of 0.02, so
+    /// that a window being resized gets a new one now and then. The docked sidebar's 328 pt end 0.66 of the way in a
+    /// 1728×1084 window and 0.92 in a 927×1069 one, and reach the last color on the right. The floating sidebar's
+    /// panel draws the whole gradient in its own width.
+    public static func stretch(sidebar: Double, right: Bool, width: Double, height: Double) -> ClosedRange<Double> {
+        let left = right ? max(0, width - sidebar) : 0
+        let top = position(x: left, y: 0, width: width, height: height)
+        let bottom = position(x: left + sidebar, y: height, width: width, height: height)
+        return (top * 50).rounded(.down) / 50...min(1, (bottom * 50).rounded(.up) / 50)
+    }
+
+    /// What shows at both ends of `stretch`, opaque, in Display P3 numbers: `stops` at their opacity over `grey`, the
+    /// material under a see-through space, with a third color's `overlay` over them, clear at the top and at its most
+    /// at the bottom.
+    public static func grounds(_ stops: [RGBA], overlay: RGBA?, over grey: Double, along stretch: ClosedRange<Double>) -> [RGB] {
+        [(stretch.lowerBound, 0.0), (stretch.upperBound, 1.0)].map { t, down in
+            let base = color(stops, at: t)
+            var shown = RGB(base.r, base.g, base.b)
+            if let overlay { shown = shown.mixed(with: RGB(overlay.r, overlay.g, overlay.b), overlayOpacity(at: down)) }
+            let p = SpaceTheme.displayP3(RGB(grey, grey, grey).mixed(with: shown, base.a))
+            func held(_ v: Double) -> Double { min(1, max(0, v)) }
+            return RGB(held(p.r), held(p.g), held(p.b))
+        }
+    }
+
     struct Oklab {
         var L, a, b: Double
         init(L: Double, a: Double, b: Double) { self.L = L; self.a = a; self.b = b }
