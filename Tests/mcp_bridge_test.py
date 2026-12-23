@@ -257,3 +257,110 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-repl-demand-", dir="/tmp") as f
     assert on_received[0]["method"] == "initialize"
     assert on_received[0]["params"]["capabilities"]["experimental"]["cra.replOnly"] == {}, on_received[0]
 print("MCP bridge --repl-only: hot injection, cold-start allowsRepl on/off replay, and malformed flag exit 2 passed")
+
+# #2567 (locked by MCPOnDemandTests).
+# Cra quits or restarts, for an update say, while an agent's bridge is connected: the bridge ended with it, and Claude's
+# desktop app doesn't start a local server again, so Cra's tools were gone until Claude restarted. The bridge stays: the
+# call Cra never answered fails, the handshake is answered here meanwhile, and the next call reaches the new Cra after
+# the session's own handshake.
+with tempfile.TemporaryDirectory(prefix="cra-mcp-restart-", dir="/tmp") as folder:
+    path = str(pathlib.Path(folder) / "mcp.sock")
+
+    def line(message):
+        return json.dumps(message).encode() + b"\n"
+
+    def request(id, method, **params):
+        return {"jsonrpc": "2.0", "id": id, "method": method, "params": params}
+
+    def tool(id, name="tabs_list"):
+        return request(id, "tools/call", name=name, arguments={})
+
+    class Browser:
+        """A Cra on the socket: answers what it gets, and quits without an answer on the tool `tab_close`."""
+
+        def __init__(self, name, quits=True):
+            self.name, self.quits, self.received = name, quits, []
+            self.listener = socket.socket(socket.AF_UNIX)
+            self.listener.bind(path)
+            self.listener.listen()
+            self.worker = threading.Thread(target=self.serve, daemon=True)
+            self.worker.start()
+
+        def serve(self):
+            peer, _ = self.listener.accept()
+            with peer, peer.makefile("rb") as reader:
+                for raw in reader:
+                    got = json.loads(raw)
+                    self.received.append(got)
+                    if got.get("params", {}).get("name") == "tab_close":
+                        break
+                    if "id" in got:
+                        peer.sendall(line({"id": got["id"], "jsonrpc": "2.0", "result": {"from": self.name}}))
+                # A Cra that quits removes its socket first (MCPListener.stop). One that goes on (Take Over) keeps it.
+                if self.quits:
+                    self.listener.close()
+                    pathlib.Path(path).unlink()
+                peer.shutdown(socket.SHUT_RDWR)
+
+        def gone(self):
+            self.worker.join(timeout=5)
+            assert not self.worker.is_alive(), self.received
+            return [(r.get("method"), r.get("id")) for r in self.received]
+
+    first = Browser("first")
+    bridge = subprocess.Popen([sys.argv[1], "--mcp", path], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    def say(*messages):
+        bridge.stdin.write(b"".join(line(m) for m in messages))
+        bridge.stdin.flush()
+
+    def hear(count):
+        """The next `count` answers, in any order: Cra's and the bridge's own come from two threads."""
+        answers = [bridge.stdout.readline() for _ in range(count)]
+        assert all(answers), ("the bridge ended with Cra", bridge.wait(timeout=5), bridge.stderr.read())
+        answers = [json.loads(a) for a in answers]
+        return {a["id"]: a for a in answers}
+
+    hello = request(0, "initialize", protocolVersion="2025-06-18", capabilities={}, clientInfo={"name": "claude-ai", "version": "1"})
+    ready = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+    say(hello, ready, tool("a"))
+    assert hear(2)["a"]["result"] == {"from": "first"}
+    say({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": "a"}}, tool("lost", "tab_close"))
+    lost = hear(1)["lost"]
+    assert lost["result"]["isError"] and "closed before it answered" in lost["result"]["content"][0]["text"], lost
+    assert first.gone()[:3] == [("initialize", 0), ("notifications/initialized", None), ("tools/call", "a")]
+
+    # No Cra: the handshake's requests are answered here, and a call fails with the session going on.
+    say(request(1, "ping"), request(2, "tools/list"), tool("gap"))
+    answers = hear(3)
+    assert answers[1]["result"] == {} and len(answers[2]["result"]["tools"]) == 37, answers
+    assert answers["gap"]["result"]["isError"] and "didn't open" in answers["gap"]["result"]["content"][0]["text"], answers
+
+    # Cra is back, twice: each time the call reaches it after the session's handshake (no old cancellation), whose
+    # answer the agent doesn't get a second time.
+    for name in ("second", "third"):
+        browser = Browser(name)
+        say(tool(name))
+        assert hear(1)[name]["result"] == {"from": name}
+        say(tool("end " + name, "tab_close"))
+        assert hear(1)["end " + name]["result"]["isError"]
+        assert browser.gone() == [("initialize", 0), ("notifications/initialized", None), ("tools/call", name),
+                                  ("tools/call", "end " + name)], browser.received
+
+    # The agent leaves with no Cra connected: the bridge ends, and its log says each time Cra closed.
+    rest, errors = bridge.communicate(timeout=10)
+    assert bridge.returncode == 0 and rest == b"", (bridge.returncode, rest, errors)
+    assert errors.count(b"Cra closed the connection") == 3, errors
+
+    # Take Over: Cra goes on and only closes this agent's connection. The agent is stopped, so its bridge ends too and no
+    # later call can reach Cra through it.
+    stopper = Browser("stopper", quits=False)
+    bridge = subprocess.Popen([sys.argv[1], "--mcp", path], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    say(hello, ready, tool("a"))
+    assert hear(2)["a"]["result"] == {"from": "stopper"}
+    say(tool("stopped", "tab_close"), tool("later"))
+    assert bridge.wait(timeout=10) == 0
+    assert bridge.stdout.read() == b"" and b"ended this agent's connection" in bridge.stderr.read()
+    assert ("tools/call", "later") not in stopper.gone()
+    stopper.listener.close()
+print("MCP bridge after a restart (#2567): it stays, answers the lost call, and reaches each new Cra after the session's handshake; Take Over still ends it")
