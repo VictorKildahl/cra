@@ -47,3 +47,22 @@ public enum HeldPageRetry {
         return wait
     }
 }
+
+/// Focus asked for while the engine holds a page's first load for the ad filter (HeldPageRetry): it reaches the blank
+/// page that stands there until then, and the page that comes has none, so it got no keys and its date and colour
+/// pickers never opened. Cra focuses the tab again as that page commits.
+public struct HeldPageFocus: Equatable, Sendable {
+    /// The page was focused before its first load had set off.
+    public private(set) var waits = false
+    public init() {}
+
+    /// The page is focused now. One loading, or with a page, keeps the focus itself.
+    public mutating func focused(loading: Bool, committed: Bool) { waits = !loading && !committed }
+
+    /// A page committed: whether to focus it again. Not once another tab has the focus, nor while something else (the
+    /// command bar, a text field of Cra's, the find bar, another window) has the keys.
+    public mutating func committed(stillFocused: Bool, keysElsewhere: Bool) -> Bool {
+        defer { waits = false }
+        return waits && stillFocused && !keysElsewhere
+    }
+}
