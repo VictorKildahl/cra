@@ -1,7 +1,7 @@
 # promise: #2539
-# Cra has no language setting on the Mac: it follows the Mac's languages in their order, and macOS lets you choose one for
-# Cra alone (System Settings > General > Language & Region > Applications), which macOS puts first for Cra. English chosen
-# there wins over a translated language further down the Mac's list (German, Turkish, English gave Turkish from 1.0.4 on).
+# Cra has no language setting on the Mac: it takes the Mac's first language, and macOS lets you choose one for Cra alone
+# (System Settings > General > Language & Region > Applications), which macOS puts first for Cra. English chosen there
+# is English in Cra, whatever stands further down the Mac's list.
 budget rss=600 stalls50=10
 arg -AppleLanguages
 arg (en, de-DE, tr-DE)

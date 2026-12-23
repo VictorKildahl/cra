@@ -322,10 +322,18 @@ struct L10nTests {
     @Test func craFollowsTheMacsLanguagesInOrder() {
         #expect(L10nLanguage.pick(preferred: ["ru-RU", "en-US"], shipped: ["ru"]) == "ru")
         #expect(L10nLanguage.pick(preferred: ["en-US", "ru-RU"], shipped: ["ru"]) == "en", "English first on the Mac")
-        #expect(L10nLanguage.pick(preferred: ["de-DE", "ru-RU"], shipped: ["ru"]) == "ru", "German isn't there: the next")
         #expect(L10nLanguage.pick(preferred: ["de-DE"], shipped: ["ru"]) == "en")
         #expect(L10nLanguage.pick(preferred: ["de-DE", "en-GB", "ru"], shipped: ["ru"]) == "en")
         #expect(L10nLanguage.pick(preferred: [], shipped: ["ru"]) == "en")
+    }
+
+    /// 1.0.4 brought Turkish, and a Mac with Turkish second, under a language Cra doesn't have, went from English to
+    /// Turkish. Only the Mac's first language counts: without a translation for it Cra is in English.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2539"))
+    func aLanguageFurtherDownTheMacsListIsNotPicked() {
+        #expect(L10nLanguage.pick(preferred: ["de-DE", "tr-DE", "en-DE"], shipped: ["ru", "tr"]) == "en")
+        #expect(L10nLanguage.pick(preferred: ["de-DE", "ru-RU"], shipped: ["ru"]) == "en")
+        #expect(L10nLanguage.pick(preferred: ["tr-DE", "de-DE"], shipped: ["ru", "tr"]) == "tr", "first on the list, it is")
     }
 
     @Test func onlyAShippedLanguageIsPicked() {

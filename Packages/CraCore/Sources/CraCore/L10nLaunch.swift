@@ -6,7 +6,7 @@ import Foundation
 /// - `CRA_PSEUDO_L10N=1` runs the pseudo-language (scenario `l10n-pseudo`).
 /// - `CRA_L10N_LANGUAGE` (one run) or the `CraPreviewLanguage` default shows a language that isn't shipped yet, for
 ///   its translator.
-/// - Otherwise the first of the device's languages that ships on `platform` ("mac" or "ios"), else English.
+/// - Otherwise the device's first language if it ships on `platform` ("mac" or "ios"), else English.
 public enum L10nLaunch {
     public static let previewDefaultsKey = "CraPreviewLanguage"
 
