@@ -532,9 +532,9 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// once, on the main thread, with nil when there was nothing to copy; the image is good for the call.
 - (void)copyPictureInRect:(NSRect)rect pixels:(NSSize)pixels
                completion:(void (^)(CGImageRef _Nullable image))completion NS_SWIFT_NAME(copyPicture(in:pixels:completion:));
-/// Reads the toolbar colour directly from the compositor's SkBitmap in sRGB without allocating
-/// NSBitmapImageRep, CGImage, or CGContext. When `overviewRect` is non-empty and the corner matches
-/// `canvasHex`, checks the overview in C++ too and reports whether anything besides the canvas painted.
+/// Reads the toolbar colour from the copied frame, in sRGB as macOS converts it, and hands over no image. When
+/// `overviewRect` is non-empty and the corner matches `canvasHex`, reads the overview too and reports whether
+/// anything besides the canvas was painted.
 - (void)sampleToolbarInRect:(NSRect)cornerRect
                overviewRect:(NSRect)overviewRect
              overviewPixels:(NSSize)overviewPixels

@@ -749,7 +749,9 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     readback takes the pack settings Blink already holds instead of asking the GPU process. The same drawing still reads
     the same twice. Scenario `fingerprinting-protection`.
   - `-[CraBrowser sampleToolbarInRect:…]` reads the toolbar's colour off the copied pixels in the bridge, with no image
-    made for the app. The app checks `respondsToSelector:` first and copies as before on an older engine.
+    made for the app. macOS converts them to sRGB: Skia's own conversion read #0D1117 as #0D1116 on a P3 screen. The app
+    checks `respondsToSelector:` first and copies as before on an older engine. Scenarios `page-picture-copy`,
+    `toolbar-colour-dark-canvas`.
   - `cra::TrimMemory` (`+[CraEngineRuntime trimMemoryWithAppHidden:immediate:]`, `Cra.reclaimMemory`): hiding Cra drops
     Chromium's spare renderer, asks background pages without sound to give memory back, and lets their frames go after
     15 s unless Cra comes back first. The back/forward cache stays. Real memory pressure also flushes that cache and

@@ -52,6 +52,7 @@
 #include <vector>
 
 #include "base/no_destructor.h"
+#include "base/apple/scoped_cftyperef.h"
 #include "base/command_line.h"
 #include "base/functional/bind.h"
 #include "base/feature_list.h"
@@ -218,7 +219,7 @@
 #include "components/viz/common/frame_sinks/copy_output_result.h"
 #include "skia/ext/skia_utils_mac.h"
 #include "third_party/skia/include/core/SkBitmap.h"
-#include "third_party/skia/include/core/SkColorSpace.h"
+#include "third_party/skia/include/utils/mac/SkCGUtils.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/size_conversions.h"
 #include "ui/gfx/image/image.h"
@@ -5312,17 +5313,26 @@ static bool ParseHexRGB(std::string_view hex, uint8_t& r, uint8_t& g, uint8_t& b
   return true;
 }
 
+// The bitmap's pixels as 8-bit sRGB, converted by macOS and not by Skia's readPixels: a frame comes in the screen's own
+// colours, where a dark #0D1117 lies between two steps, and Skia rounded it to #0D1116. The app compares these with
+// colours macOS converted (the page's canvas, a screenshot's corner).
 static bool ReadBitmapSRGB(const SkBitmap& bitmap, std::vector<uint8_t>& rgba) {
   const int w = bitmap.width();
   const int h = bitmap.height();
   if (w <= 0 || h <= 0 || bitmap.drawsNothing()) {
     return false;
   }
+  base::apple::ScopedCFTypeRef<CGImageRef> image(SkCreateCGImageRef(bitmap));
+  base::apple::ScopedCFTypeRef<CGColorSpaceRef> srgb(CGColorSpaceCreateWithName(kCGColorSpaceSRGB));
   const size_t row_bytes = static_cast<size_t>(w) * 4;
-  rgba.resize(row_bytes * static_cast<size_t>(h));
-  const SkImageInfo info = SkImageInfo::Make(w, h, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType,
-                                             SkColorSpace::MakeSRGB());
-  return bitmap.readPixels(info, rgba.data(), row_bytes, 0, 0);
+  rgba.assign(row_bytes * static_cast<size_t>(h), 0);
+  base::apple::ScopedCFTypeRef<CGContextRef> context(CGBitmapContextCreate(
+      rgba.data(), w, h, 8, row_bytes, srgb.get(), static_cast<uint32_t>(kCGImageAlphaNoneSkipLast)));
+  if (!image || !context) {
+    return false;
+  }
+  CGContextDrawImage(context.get(), CGRectMake(0, 0, w, h), image.get());
+  return true;
 }
 
 static bool MeanHexFromBitmap(const SkBitmap& bitmap, uint8_t& out_r, uint8_t& out_g, uint8_t& out_b) {
