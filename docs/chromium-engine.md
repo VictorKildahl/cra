@@ -699,6 +699,16 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     video made with `disablePictureInPicture`. The flag now comes off for the request and goes back on when the video is
     home or the page refuses, as Cra's own request already does for a video in the page. Scenarios `pip-opted-out-frame`,
     `pip-opted-out-menu`.
+- 24 Dec 2026: **engine-159.0.8154.113-20**: a link Cra opens itself turns the visited colour on its page (#2609).
+  - Chromium keeps visited links apart by link, page and frame, and learns the page and the frame from a LINK load with an
+    opener and an initiator. A Peek, a Little Window, a split pane and the page menu's "Open Link in New Tab" load the
+    address afresh, as if typed, so their links stayed unvisited. The bridge now keeps the link a click or the menu asked
+    the app to open (`OpenedLink`, which was #2103's `PeekClick`), and that address's next load within five seconds goes as
+    the link's own new tab would: LINK, the frame's origin, the referrer the page allows, and the page as its opener in
+    `HistoryTabHelper`. A load in another profile (Open Link in Incognito Window) gets none of it. Such a visit no longer
+    counts as a typed address, either.
+  - `cra-links.patch`: `g_link_open` also gets the frame's origin and the referrer, and an Option-clicked link's download
+    says which frame asked (`DownloadManagerImpl::InterceptDownload`). Scenario `peek-link-visited`.
 - 24 Dec 2026, for the next engine release: **a change in the sidebar to an extension's tab group reaches the engine**
   (#2096's other direction).
   - `+[CraEngineRuntime editTabGroup:title:color:addingPages:removingPages:]` changes a group's title and colour and
