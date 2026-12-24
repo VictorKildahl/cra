@@ -1406,6 +1406,16 @@ enum EaselCanvasTests {
         liveSheet.setLive(true, for: capture.id)
         precondition(made.count == 1, "showing the live website starts its page")
         precondition(made[0].isSeen() == window.occlusionState.contains(.visible), "and it takes pictures only while the window is in sight")
+        // Scrolled out of the pane, a card's page takes no pictures; its edge showing is enough to take them again.
+        let pane = NSScrollView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        liveSheet.setFrameSize(NSSize(width: 1000, height: 3000))
+        pane.documentView = liveSheet
+        window.contentView = pane
+        for (y, seen) in [(0, false), (810, true), (1300, true), (1390, true), (1410, false)] as [(CGFloat, Bool)] {
+            pane.contentView.scroll(to: NSPoint(x: 0, y: y))
+            precondition(liveSheet.isInView(capture.id) == seen, "scrolled to \(y), the live card is \(seen ? "in" : "out of") view")
+        }
+        window.contentView = liveSheet
         made[0].onFrame(NSImage(size: NSSize(width: 200, height: 100)))
         precondition(liveSheet.liveImages[capture.id] != nil, "the page's pictures reach the card")
         liveSheet.mouseDown(with: mouse(.leftMouseDown, NSPoint(x: 300, y: 1300), 1))
