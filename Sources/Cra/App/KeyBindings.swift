@@ -35,6 +35,15 @@ extension Shortcut {
     }
 }
 
+extension NSEvent {
+    /// Whether this press is macOS's key for the next window (NextWindowKey), read live so a changed setting applies.
+    var isNextWindowKey: Bool {
+        guard type == .keyDown else { return false }
+        let stored = CFPreferencesCopyAppValue("AppleSymbolicHotKeys" as CFString, "com.apple.symbolichotkeys" as CFString)
+        return NextWindowKey.matches(keyCode: keyCode, modifiers: modifierFlags.rawValue, stored: stored as? [String: Any])
+    }
+}
+
 enum MenuSection: String, Codable {
     case app, file, edit, view, tabs, spaces, archive, window, help, none
 }

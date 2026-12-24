@@ -780,9 +780,15 @@ struct MCPProtocolTests {
         }
 
         let tabsListDesc = try description("tabs_list")
-        for token in ["blocker", "openerTabId", "splitId", "splitPaneIndex", "splitPaneCount"] {
+        for token in ["owned", "ownedOnly", "blocker", "openerTabId", "splitId", "splitPaneIndex", "splitPaneCount"] {
             #expect(tabsListDesc.contains(token), "tabs_list description missing \(token)")
         }
+        let tabsListProps = try properties("tabs_list")
+        #expect(tabsListProps["ownedOnly"]?["type"] as? String == "boolean")
+        #expect(MCPProtocol.validate(name: "tabs_list", arguments: [:]))
+        #expect(MCPProtocol.validate(name: "tabs_list", arguments: ["ownedOnly": true]))
+        #expect(MCPProtocol.validate(name: "tabs_list", arguments: ["ownedOnly": false]))
+        #expect(MCPProtocol.problem(name: "tabs_list", arguments: ["ownedOnly": "yes"]) == "ownedOnly must be true or false.")
 
         let tabOpenDesc = try description("tab_open")
         #expect(tabOpenDesc.contains("Show what agents do"))

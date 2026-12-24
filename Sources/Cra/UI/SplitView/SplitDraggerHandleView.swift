@@ -1,8 +1,8 @@
 import AppKit
 
 /// The divider between two panes (Arc: SplitViewDraggerHandleView). Sits in the
-/// gap, shows a pill that brightens while hovered or dragged, resizes with a pan and resets
-/// to equal widths on a double-click.
+/// gap, shows a pill that brightens while hovered or dragged, resizes with a pan and evens
+/// the two panes beside it on a double-click.
 final class SplitDraggerHandleView: NSView {
     var orientation: SplitOrientation = .horizontal { didSet { needsLayout = true; window?.invalidateCursorRects(for: self) } }
     /// Mouse moved by `delta` points along the main axis since the drag started.

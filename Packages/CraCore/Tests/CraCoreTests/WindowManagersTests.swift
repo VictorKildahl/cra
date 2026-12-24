@@ -34,6 +34,15 @@ struct WindowManagersTests {
         #expect(!WindowManagers.keepsOutOfSight(alpha: 0, ignoresMouse: true, docked: true))
     }
 
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2576"))
+    func theBrowserWindowInTheDockIsStillAStandardWindow() {
+        let minimized = WindowManagers.browserWindowSubrole(appKit: "AXDialog", minimized: true)
+        #expect(minimized == "AXStandardWindow", "AppKit's answer for any minimized window is AXDialog")
+        #expect(WindowManagers.handles(.init(subrole: minimized, canMove: true, canResize: true)))
+        #expect(WindowManagers.browserWindowSubrole(appKit: "AXStandardWindow", minimized: false) == "AXStandardWindow")
+        #expect(WindowManagers.browserWindowSubrole(appKit: "AXDialog", minimized: false) == "AXDialog", "on screen AppKit's answer stands")
+    }
+
     /// Settings is fixed-size and larger than yabai's 500×500 undersized threshold, so AppKit's default
     /// AXStandardWindow caused yabai to tile it into a BSP slot (#1956). Answering AXDialog lets yabai
     /// auto-float it while keeping it a real window and keeping AeroSpace's workspace placement.

@@ -1,0 +1,45 @@
+# promise: #2320
+# A video in a frame of another site, made with disablePictureInPicture, floats like one in the page (GitHub #2320, item 31):
+# as its tab is left, and by View ▸ Picture in Picture. Back home it plays on and has its flag again. A paused one stays in
+# its page as the tab is left. Cra's own request can't reach such a frame, so the engine asks in every frame, and it
+# skipped opted-out videos.
+# No & in a script: it ends the cra:// query. Every report carries its own label, as expect-log reads the whole log.
+requires alone Picture in Picture windows beside another Cra's (pip-auto-every-switch)
+budget rss=1000 stalls50=40
+pace 0.5
+
+cra://open?url=${ORIGIN}/framed-video.html?n=film
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"start('cross')","userGesture":true,"awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"started 0,0,page,playing,true"
+wait 6
+cra://open?url=${PAGE}?n=away
+expect-log enters Picture in Picture
+wait 2
+cra://debug?selectTab=n=film
+expect-log leaves Picture in Picture
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"report('home1')","awaitPromise":true} "value":"home1 1,1,page,playing,true"
+
+# A second time: the flag that came back doesn't stop the next one.
+cra://debug?selectTab=n=away
+wait 3
+cra://debug?selectTab=n=film
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"report('home2')","awaitPromise":true} "value":"home2 2,2,page,playing,true"
+
+# View ▸ Picture in Picture takes it out and, asked again, brings it home.
+cra://action/pictureInPicture
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"report('menu1')","awaitPromise":true} "value":"menu1 3,2,pip,playing,false"
+cra://action/pictureInPicture
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"report('menu2')","awaitPromise":true} "value":"menu2 3,3,page,playing,true"
+
+# Paused, it stays in its page.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"pause('stopped')","awaitPromise":true}
+expect-log "value":"stopped 3,3,page,paused,true"
+wait 3
+cra://debug?selectTab=n=away
+wait 3
+cra://debug?selectTab=n=film
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"report('home3')","awaitPromise":true}
+expect-log "value":"home3 3,3,page,paused,true"

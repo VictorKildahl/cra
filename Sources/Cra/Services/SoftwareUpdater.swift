@@ -169,7 +169,7 @@ extension SoftwareUpdater {
     var lastCheckSummary: String {
         guard isAvailable else { return L10n.tr("Development builds don’t update.") }
         guard let date = updater?.lastUpdateCheckDate else { return L10n.tr("Not checked yet.") }
-        return L10n.tr("Last checked \(RelativeDateTimeFormatter().localizedString(for: date, relativeTo: Date())).")
+        return L10n.tr("Last checked \(L10n.ago(date)).")
     }
 
     /// What's new on the "Cra updated!" card, tagged so the site can count visits from it.

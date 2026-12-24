@@ -60,7 +60,7 @@ final class MCPServer {
 
     @ObservationIgnored var pages: [UUID: MCPPage] = [:]
 
-    @ObservationIgnored private var ownedTabs: [UUID: Set<UUID>] = [:]
+    @ObservationIgnored var ownedTabs: [UUID: Set<UUID>] = [:]
     /// Sidebar tabs opened via `tab_open windowless=true` when Show what agents do put them in front (#1557).
     @ObservationIgnored private var shownWindowlessTabs: [UUID: UUID] = [:]
 
@@ -241,7 +241,10 @@ extension MCPServer {
     /// default; AgentGlow).
     var pageGlow: Bool {
         get { settings.pageGlow }
-        set { settings.pageGlow = newValue }
+        set {
+            settings.pageGlow = newValue
+            for window in app?.mainWindows ?? [] { window.agentGlow?.look() }
+        }
     }
 
     /// Pages agents open come to the front as sidebar tabs (Settings ▸ AI ▸ Agents ▸ Show what agents do, #1557; off by
@@ -1246,7 +1249,8 @@ extension MCPServer {
         }
         guard let app else { reject(.pageUnavailable, "Browser is unavailable"); return }
         if name == "tabs_list" {
-            completion((try? MCPCDP.content(sidebarTabs(owner: owner, app: app, includeOpeners: true))) ?? MCPError.content("Could not list tabs", code: .failed))
+            let ownedOnly = arguments["ownedOnly"] as? Bool == true
+            completion((try? MCPCDP.content(sidebarTabs(owner: owner, app: app, includeOpeners: true, ownedOnly: ownedOnly))) ?? MCPError.content("Could not list tabs", code: .failed))
             return
         }
         if name == "tabs_search" { searchTabs(arguments, owner: owner, app: app, completion: completion); return }
@@ -2057,7 +2061,7 @@ extension MCPServer {
         completion(try! MCPCDP.content(["status": name == "tab_close" ? "closed" : "shown"]))
     }
 
-    private func sidebarTabs(owner: UUID, app: AppDelegate, includeOpeners: Bool = false) -> [[String: Any]] {
+    private func sidebarTabs(owner: UUID, app: AppDelegate, includeOpeners: Bool = false, ownedOnly: Bool = false) -> [[String: Any]] {
         // Sidebar order: spaces left to right, then favorites, pinned and today, folders inline.
         // `active` is the tab on screen in the window the user last used.
         let activeWindow = app.store.activeWindowID
@@ -2069,10 +2073,13 @@ extension MCPServer {
             guard let space = app.store.space(sid), profileAccess.allows(app.store.profileID(space: sid)) else { continue }
             let selected = Set(app.mainWindows.filter { !$0.isIncognito }.compactMap { app.store.selectedTabID(in: sid, window: $0.windowID) })
             for (section, container) in [("favorites", space.favoritesContainerID), ("pinned", space.pinnedContainerID), ("today", space.todayContainerID)] {
-                for item in app.store.tabs(under: container) where allows(tab: item.id, store: app.store) && seen.insert(item.id).inserted {
+                for item in app.store.tabs(under: container) where allows(tab: item.id, store: app.store) {
+                    let isOwned = ownedTabs[owner]?.contains(item.id) == true
+                    if ownedOnly && !isOwned { continue }
+                    guard seen.insert(item.id).inserted else { continue }
                     var row: [String: Any] = ["id": item.id.uuidString, "title": item.displayTitle, "url": item.tab?.url ?? "",
                                               "space": space.title, "section": section,
-                                              "owned": ownedTabs[owner]?.contains(item.id) == true,
+                                              "owned": isOwned,
                                               "loaded": app.runtime(for: item.id).map { !$0.discarded } ?? false]
                     var folders: [String] = []
                     var parent = item.parentID
@@ -2306,7 +2313,10 @@ extension MCPServer {
             }
         }
         let ids = workingState.faceTabs(windowless: Set(agentTabs.keys))
-        if window.sidebarUI.agentTabIDs != ids { window.sidebarUI.agentTabIDs = ids }
+        if window.sidebarUI.agentTabIDs != ids {
+            window.sidebarUI.agentTabIDs = ids
+            window.agentGlow?.look()
+        }
         syncMarks(into: window, windowless: Set(agentTabs.keys), cardsList: Array(workingState.cards.values), names: workingState.namesByTab)
     }
 
@@ -2333,7 +2343,12 @@ extension MCPServer {
         }
         let ids = workingState.faceTabs(windowless: Set(agentTabs.keys))
         var changed = false
-        for window in app?.mainWindows ?? [] where window.sidebarUI.agentTabIDs != ids { window.sidebarUI.agentTabIDs = ids; changed = true }
+        for window in app?.mainWindows ?? [] where window.sidebarUI.agentTabIDs != ids {
+            window.sidebarUI.agentTabIDs = ids
+            // Once this call is over: an agent that stops takes its pill down right after, and the glow goes with that.
+            DispatchQueue.main.async { [weak window] in window?.agentGlow?.look() }
+            changed = true
+        }
         if changed { CraLog.note("mcp faces: \(ids.count) tab\(ids.count == 1 ? "" : "s")") }
         showCards()
         if !removed.isEmpty {

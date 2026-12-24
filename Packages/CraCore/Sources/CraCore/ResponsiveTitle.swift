@@ -65,9 +65,11 @@ public enum ResponsiveTitle {
         return "Title: \(title)\nWrite it in \(count) words and at most \(characters) characters."
     }
 
-    /// The words of a text: its runs between spaces that hold a letter or a digit, so "–" and "|" are none.
+    /// The words of a text: its runs between spaces that hold a letter or a digit, so "–" and "|" are none. A run of
+    /// Chinese, Japanese or Thai holds several.
     public static func words(_ text: String) -> Int {
-        text.split(whereSeparator: \.isWhitespace).filter { $0.contains { $0.isLetter || $0.isNumber } }.count
+        text.split(whereSeparator: \.isWhitespace).filter { $0.contains { $0.isLetter || $0.isNumber } }
+            .reduce(0) { $0 + UnspacedScript.count(in: $1) }
     }
 
     /// The answer's first line without quotes, when it is shorter than the title.

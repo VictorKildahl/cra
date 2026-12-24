@@ -3,10 +3,11 @@ import UniformTypeIdentifiers
 
 /// Tile backgrounds offered in a favorite's "Tile Color" menu.
 enum TileColor {
+    /// Their names in English: the menu looks each up in Cra's language.
     static let presets: [(name: String, hex: String)] = [
-        ("White", "#FFFFFF"), ("Light Gray", "#D9D9DE"), ("Graphite", "#48484A"), ("Black", "#000000"),
-        ("Red", "#FF453A"), ("Orange", "#FF9F0A"), ("Yellow", "#FFD60A"), ("Green", "#30D158"),
-        ("Teal", "#40C8E0"), ("Blue", "#0A84FF"), ("Purple", "#BF5AF2"), ("Pink", "#FF375F"),
+        (L10n.key("White"), "#FFFFFF"), (L10n.key("Light Gray"), "#D9D9DE"), (L10n.key("Graphite"), "#48484A"), (L10n.key("Black"), "#000000"),
+        (L10n.key("Red"), "#FF453A"), (L10n.key("Orange"), "#FF9F0A"), (L10n.key("Yellow"), "#FFD60A"), (L10n.key("Green"), "#30D158"),
+        (L10n.key("Teal"), "#40C8E0"), (L10n.key("Blue"), "#0A84FF"), (L10n.key("Purple"), "#BF5AF2"), (L10n.key("Pink"), "#FF375F"),
     ]
 
     /// A 12pt dot for the menu; Default is drawn hollow.

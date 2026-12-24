@@ -1,0 +1,49 @@
+# promise: #2516
+# New Folder with tabs picked in the sidebar puts them in the new folder, in sidebar order, at the end of Pinned, as Arc
+# 1.152.0 does (real clicks, 23 Dec 2026), and clears the picks so Escape reaches the name field. Cra made an empty folder.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
+seed windows.json {"expandedFolders":[]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-21T18:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000006"],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=docs","savedURL":"http://127.0.0.1:9/?n=docs","savedTitle":"Docs"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=mail","savedURL":"http://127.0.0.1:9/?n=mail","savedTitle":"Mail"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=gamma","savedTitle":"Gamma"}}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-21T18:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=delta","savedTitle":"Delta"}}}}]}
+
+wait 3
+cra://debug?windowSize=1280x800
+wait 1
+
+# Alpha open; ⇧-click Gamma picks Alpha, Beta and Gamma. New Folder holds all three, last in Pinned.
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000003
+expect-log click row: Alpha
+wait 1
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000005&mods=131072
+until-log cra://debug?picks=range picks range: 3 http://127\.0\.0\.1:9/\?n=alpha, http://127\.0\.0\.1:9/\?n=beta, http://127\.0\.0\.1:9/\?n=gamma$
+cra://action/newFolder
+until-log cra://debug?todayOrder=made&section=pinned today order made: http://127\.0\.0\.1:9/\?n=docs \| http://127\.0\.0\.1:9/\?n=mail \| New Folder\{http://127\.0\.0\.1:9/\?n=alpha , http://127\.0\.0\.1:9/\?n=beta , http://127\.0\.0\.1:9/\?n=gamma\}$
+until-log cra://debug?todayOrder=made-today today order made-today: http://127\.0\.0\.1:9/\?n=delta$
+until-log cra://debug?picks=after picks after: 0$
+until-log cra://debug?renameSelection=made rename selection made: ink at [0-9]+ %
+cra://debug?key=%1B,53,0
+wait 0.5
+
+# Nothing picked: an empty folder at the end of Pinned, and the open tab stays where it is.
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000006
+expect-log click row: Delta
+wait 1
+cra://action/newFolder
+until-log cra://debug?todayOrder=empty&section=pinned today order empty: http://127\.0\.0\.1:9/\?n=docs \| http://127\.0\.0\.1:9/\?n=mail \| New Folder\{http://127\.0\.0\.1:9/\?n=alpha , http://127\.0\.0\.1:9/\?n=beta , http://127\.0\.0\.1:9/\?n=gamma\} \| New Folder\{\}$
+until-log cra://debug?todayOrder=empty-today today order empty-today: http://127\.0\.0\.1:9/\?n=delta$
+cra://debug?key=%1B,53,0
+wait 0.5
+
+# On cards: Mail and Delta picked go in Group 1, in Delta's place in Today.
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000002&mods=1048576
+until-log cra://debug?picks=cards picks cards: 2 http
+cra://action/newFolder
+until-log cra://debug?todayOrder=cards today order cards: Group 1\{http://127\.0\.0\.1:9/\?n=mail , http://127\.0\.0\.1:9/\?n=delta\}$
+until-log cra://debug?picks=cards-after picks cards-after: 0$
+cra://debug?key=%1B,53,0
+wait 0.5
+
+reject-log fault:
+cra://debug?checkStore=1

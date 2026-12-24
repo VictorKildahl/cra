@@ -1,0 +1,45 @@
+# promise: #1815
+# What brightens under the pointer in the Site Control Center does so over a tenth of a second, and back (giladgd, #1815):
+# an extension's tile, an action button, the Secure pill, the "…" and a boost's chevron. Cra's changed from one frame to
+# the next. And a boost's long name has the whole row, then gives up its end for the chevron, as in giladgd's recording of
+# Arc: Cra kept that room empty all the time. A setting saved builds the row anew under the pointer: it stays narrow.
+env CRA_TEST_REDUCE=off
+budget rss=800 stalls50=10
+extension ${FIXTURES}/Extension
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed boosts.json [{"id":"0E5B6E0A-5C3B-4F8D-9C55-4A7C5F2B9E11","host":"127.0.0.1","name":"Increase width of comments everywhere","enabled":false,"hue":0,"strength":0,"invert":false,"contrast":50,"brightness":50,"saturation":50,"textScale":1,"textCase":"none","zapped":[],"css":"","js":""},{"id":"0E5B6E0A-5C3B-4F8D-9C55-4A7C5F2B9E12","host":"127.0.0.1","name":"Short","enabled":false,"hue":0,"strength":0,"invert":false,"contrast":50,"brightness":50,"saturation":50,"textScale":1,"textCase":"none","zapped":[],"css":"","js":""}]
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=eases
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?siteControls=1
+until-log cra://debug?siteControlsRead=rest site controls names rest: 176 Increase width of comm… \| 176 Short$
+
+cra://debug?siteControlsPress=Hover:Cra%20Scenario%20Fixture
+expect-log site controls fill Hover:Cra Scenario Fixture: 0\.10$
+cra://debug?siteControlsPress=Unhover:Cra%20Scenario%20Fixture
+expect-log site controls fill Unhover:Cra Scenario Fixture: 0\.10$
+cra://debug?siteControlsPress=Hover:Share
+expect-log site controls fill Hover:Share: 0\.10$
+cra://debug?siteControlsPress=Unhover:Share
+expect-log site controls fill Unhover:Share: 0\.10$
+cra://debug?siteControlsPress=Hover:Secure
+expect-log site controls fill Hover:Secure: 0\.10$
+cra://debug?siteControlsPress=Unhover:Secure
+expect-log site controls fill Unhover:Secure: 0\.10$
+cra://debug?siteControlsPress=Hover:More
+expect-log site controls fill Hover:More: 0\.10$
+cra://debug?siteControlsPress=Unhover:More
+expect-log site controls fill Unhover:More: 0\.10$
+
+cra://debug?siteControlsPress=Hover:Increase%20width%20of%20comments%20everywhere,%20Disabled
+expect-log site controls name Hover:Increase width of comments everywhere, Disabled: 147 Increase width of c sliding$
+cra://debug?siteControlsPress=Hover:Increase%20width%20of%20comments%20everywhere,%20Disabled&accessory=1
+expect-log site controls fill Hover:Increase width of comments everywhere, Disabled chevron: 0\.10$
+until-log cra://debug?siteControlsRead=hovered site controls names hovered: 147 Increase width of c… \| 176 Short$
+cra://debug?siteControlsPress=Developer%20Mode,%20Off
+until-log cra://debug?siteControlsRead=rebuilt site controls names rebuilt: 147 Increase width of c… \| 176 Short$
+cra://debug?siteControlsPress=Unhover:Increase%20width%20of%20comments%20everywhere,%20Disabled
+expect-log site controls name Unhover:Increase width of comments everywhere, Disabled: 176 Increase width of c sliding$
+until-log cra://debug?siteControlsRead=left site controls names left: 176 Increase width of comm… \| 176 Short$
+reject-log fault:

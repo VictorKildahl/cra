@@ -16,6 +16,20 @@ public enum MCPAgentLaunch {
     public static let noOpenKey = "CRA_MCP_NO_OPEN"
     /// How long the bridge waits for the Cra it opened to listen: a cold start with every window to restore.
     public static let connectWait: TimeInterval = 45
+    /// How long after the Cra it was connected to closed the bridge waits for it to come back before it opens one (#2567):
+    /// a Cra that restarts into an update is gone while the update is put in place, and a hidden copy opened then would
+    /// take its data folder. Part of connectWait, not on top of it.
+    public static let returnWait: TimeInterval = 20
+    /// How long the bridge looks at a Cra that closed its connection before it takes the close as meant (closedOnPurpose):
+    /// a Cra that crashed closes its connections a moment before it is gone, with its socket's file still there.
+    public static let closeCheck: TimeInterval = 2
+
+    /// Whether Cra closed the agent's connection because the user ended it (Take Over, ⌘., Forget, an agent no longer
+    /// allowed), not because Cra went away (#2567). Then the bridge ends with it, so the agent can't come back by its next
+    /// call. A Cra that quits, or stops taking agents, removes its socket before it closes any connection.
+    /// `sameSocket`: the socket file is the one the bridge connected to; `running`: so is the process behind it.
+    public static func closedOnPurpose(sameSocket: Bool, running: Bool) -> Bool { sameSocket && running }
+
     /// How often the bridge tries the socket while it waits.
     public static let retryInterval: TimeInterval = 0.25
 
@@ -104,6 +118,9 @@ public enum MCPAgentLaunch {
         /// No copy runs on this data folder: open one hidden, then wait for its socket. `newCopy` when copies on other
         /// folders run: Launch Services would hand the request to one of those (`open -n`).
         case openCra(newCopy: Bool)
+        /// No copy runs on this data folder, but the one this bridge was connected to closed just now and may be
+        /// restarting: wait this long for its socket, then ask again (returnWait).
+        case waitForReturn(TimeInterval)
     }
 
     /// Whether Cra comes to the front once it has launched. Not when an agent's bridge opened it (`environment` has
@@ -132,11 +149,12 @@ public enum MCPAgentLaunch {
 
     /// What the bridge does after `code` from the socket, with Allow local agents to control Cra `agentsOn` (the saved
     /// setting, which the Cra it would open reads too), the copies of this app that run (`copies`) and the bridge's
-    /// `environment` (noOpenKey).
+    /// `environment` (noOpenKey). `closedAgo`: how long ago the Cra this bridge was connected to closed, nil for none.
     public static func afterConnectFailed(code: Int32, agentsOn: Bool, copies: Copies,
-                                          environment: [String: String] = [:]) -> NoSocket {
+                                          environment: [String: String] = [:], closedAgo: TimeInterval? = nil) -> NoSocket {
         guard opensCra(afterConnectError: code), environment[noOpenKey] != "1" else { return .fail }
         guard agentsOn else { return .agentsOff }
+        if copies != .thisFolder, let closedAgo, closedAgo < returnWait { return .waitForReturn(returnWait - max(0, closedAgo)) }
         switch copies {
         case .thisFolder: return .waitForCra
         case .none: return .openCra(newCopy: false)

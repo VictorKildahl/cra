@@ -40,6 +40,8 @@ final class TabSwitcherView: NSView {
     private let favicons: FaviconCache
     private let panel = NSView()
     private let innerLine = CALayer()
+    /// Holds the cards and cuts them off at the panel's edge while they slide; the panel itself can't, it has a shadow.
+    private let row = NSView()
     private var cards: [TabSwitcherCardView] = []
 
     init(switcher: TabSwitcher, favicons: FaviconCache) {
@@ -60,18 +62,47 @@ final class TabSwitcherView: NSView {
             innerLine.cornerCurve = .continuous
             l.addSublayer(innerLine)
         }
+        row.wantsLayer = true
+        row.layer?.cornerRadius = M.cornerRadius
+        row.layer?.cornerCurve = .continuous
+        row.layer?.masksToBounds = true
+        panel.addSubview(row)
         addSubview(panel)
+        switcher.onSlide = { [weak self] in self?.slide($0) }
         observe()
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     private func observe() {
-        let (items, selected, dark, highlight) = withObservationTracking {
-            (switcher.items, switcher.selectedIndex, switcher.isDark, switcher.highlight)
+        withObservationTracking {
+            _ = (switcher.items, switcher.selectedIndex, switcher.isDark, switcher.highlight)
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
+        refresh()
+    }
+
+    /// Moves what is on the cards from `places` places to the right into their own, as Arc does when one closes (#2473). The
+    /// cards themselves, and so the highlight, stay. A second close during a slide adds to it.
+    private func slide(_ places: [Int]) {
+        // The cards as they are now, in the frame that starts the slide, not a turn later (observe).
+        refresh()
+        layoutSubtreeIfNeeded()
+        guard !ReduceMotion.isOn else { lastSlide = "none"; return }
+        for (card, places) in zip(cards, places) where places > 0 { card.slide(from: CGFloat(places) * M.card.width) }
+        // A card that cuts its contents off at its own edge doesn't show them coming from the next place.
+        let moving = cards.map { card in
+            card.layer.map { Set($0.movingKeyPaths) == ["position.x"] && !$0.masksToBounds } == true ? "1" : "0"
+        }.joined()
+        lastSlide = "\(places.map(String.init).joined()) moving=\(moving)"
+    }
+
+    /// cra://debug?switcher=slide: the places the cards slid after the last close, and which of them moved ("0111 moving=0111").
+    private(set) var lastSlide = "none"
+
+    private func refresh() {
+        let (items, selected, dark, highlight) = (switcher.items, switcher.selectedIndex, switcher.isDark, switcher.highlight)
         appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         if let l = panel.layer {
             // Arc 1.178.2: a neutral panel with a faint inner rim.
@@ -91,7 +122,7 @@ final class TabSwitcherView: NSView {
                 self.switcher.click(i)
             }
             cards.append(c)
-            panel.addSubview(c)
+            row.addSubview(c)
         }
         while cards.count > items.count { cards.removeLast().removeFromSuperview() }
         let fill = NSColor(highlight)
@@ -111,6 +142,7 @@ final class TabSwitcherView: NSView {
         super.layout()
         let p = bounds.insetBy(dx: M.shadowMargin, dy: M.shadowMargin)
         panel.frame = p
+        row.frame = panel.bounds
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         innerLine.frame = panel.bounds.insetBy(dx: 1, dy: 1)
@@ -131,6 +163,8 @@ private final class TabSwitcherCardView: NSView {
     }
     var onHover: () -> Void = {}
     var onClick: () -> Void = {}
+    /// The highlight, which stays while the card's contents slide.
+    private let fill = CALayer()
     private let lift = CALayer()
     private let thumb = CALayer()
     private let favicon = NSImageView()
@@ -144,12 +178,17 @@ private final class TabSwitcherCardView: NSView {
     private var paneThumbs: [CALayer] = []
     private var paneIcons: [(icon: NSImageView, placeholder: NSView)] = []
     private var paneWidths: [CGFloat] = []
+    private var slides = 0
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = M.cardCornerRadius
-        layer?.cornerCurve = .continuous
+        // The card's own layer has no corners: AppKit cuts off the contents of a view that has them, and what slides in
+        // from the next place (SwitcherCloseSlide) must show until the row's edge.
+        clipsToBounds = false
+        fill.cornerRadius = M.cardCornerRadius
+        fill.cornerCurve = .continuous
+        layer?.addSublayer(fill)
         lift.shadowColor = NSColor.black.cgColor
         lift.shadowRadius = 7
         lift.shadowOffset = CGSize(width: 0, height: -3)
@@ -184,7 +223,7 @@ private final class TabSwitcherCardView: NSView {
         let empty = (dark ? NSColor(white: 28 / 255, alpha: 1) : NSColor(white: 0.9, alpha: 1)).cgColor
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer?.backgroundColor = selected ? highlight.cgColor : nil
+        fill.backgroundColor = selected ? highlight.cgColor : nil
         lift.shadowOpacity = dark ? 0.4 : 0.15
         if split {
             // Arc's split frame measured #161616 on the dark switcher, selected or not.
@@ -250,6 +289,22 @@ private final class TabSwitcherCardView: NSView {
         needsLayout = true
     }
 
+    /// Everything on the card but its highlight comes from `distance` to the right.
+    func slide(from distance: CGFloat) {
+        let curve = SwitcherCloseSlide.curve
+        slides += 1
+        for layer in layer?.sublayers ?? [] where layer !== fill {
+            let slide = CABasicAnimation(keyPath: "position.x")
+            slide.fromValue = distance
+            slide.toValue = 0
+            slide.isAdditive = true
+            slide.duration = SwitcherCloseSlide.duration
+            slide.timingFunction = CAMediaTimingFunction(controlPoints: curve.x1, curve.y1, curve.x2, curve.y2)
+            // A key of its own: a close during a slide adds to that one.
+            layer.add(slide, forKey: "slide \(slides)")
+        }
+    }
+
     private static func styleIcon(_ icon: NSImageView, placeholder: NSView) {
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.wantsLayer = true
@@ -287,6 +342,7 @@ private final class TabSwitcherCardView: NSView {
         let h = bounds.height
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        fill.frame = bounds
         lift.frame = NSRect(x: M.thumbnailOrigin.x, y: h - M.thumbnailOrigin.y - M.thumbnail.height,
                               width: M.thumbnail.width, height: M.thumbnail.height)
         lift.shadowPath = CGPath(roundedRect: lift.bounds, cornerWidth: M.thumbnailCornerRadius, cornerHeight: M.thumbnailCornerRadius, transform: nil)

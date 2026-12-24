@@ -73,7 +73,7 @@ struct MaxPane: View {
                     SettingsFeatureCard {
                         // Arc's first Max row (MaxSettingsUnit.askOnPage), with its text.
                         SettingsSwitchRow("Ask on Page",
-                                  detail: "Press Command + F on any page to ask a question and let Max answer it for you in seconds.",
+                                  detail: "Press ⌘F on any page to ask a question and let Max answer it for you in seconds.",
                                   isOn: $store.settings.askOnPage, enabled: available) {
                     AskOnPagePicture()
                 }

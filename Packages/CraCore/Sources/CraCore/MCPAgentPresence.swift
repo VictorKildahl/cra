@@ -428,6 +428,12 @@ public enum MCPAgentPresence {
             enabled && pillUp && tabWatched
         }
 
+        /// How often the glow looks at its page again (it follows the sidebar and the split, and waits for a page not on
+        /// screen yet), nil for not at all: only while it could be seen. Whatever changes one of these has it look at once.
+        public static func lookInterval(enabled: Bool, pillUp: Bool, tabInFront: Bool, windowSeen: Bool) -> TimeInterval? {
+            enabled && pillUp && tabInFront && windowSeen ? 0.2 : nil
+        }
+
         /// The page it marks among the tabs in front (`shown`, a split's panes in order): the tab the latest step
         /// named, when it is in front; else the first tab in front that an agent works in (`working`, the rows
         /// that wear the face). Several agents share a window, and a step in a tab out of sight, or one that names

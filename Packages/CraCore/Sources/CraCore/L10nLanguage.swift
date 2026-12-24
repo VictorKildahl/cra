@@ -1,7 +1,7 @@
 import Foundation
 
-/// Which language Cra's own text is in (Discussion #240): the Mac's, as System Settings ▸ General ▸ Language & Region
-/// orders them, the way every Mac app follows it. Cra has no language setting of its own.
+/// Which language Cra's own text is in (Discussion #240): the Mac's, the first in System Settings ▸ General ▸
+/// Language & Region, or the one chosen for Cra alone there. Cra has no language setting of its own.
 ///
 /// Only a shipped language counts: one listed in `resources/l10n/shipped.txt`, which a language joins once its
 /// translators have covered 90 % of Cra's text (`scripts/l10n.py check` counts). A language that isn't shipped yet
@@ -11,17 +11,11 @@ public enum L10nLanguage {
     public static let shipThreshold = 0.9
 
     /// The language for a Mac whose languages are `preferred` (most wanted first, as `Locale.preferredLanguages`),
-    /// given the `shipped` ones. Walks the Mac's list: English, or the first shipped language met, wins; a language
-    /// Cra doesn't have is passed over for the next, as macOS does for any app.
+    /// given the `shipped` ones: the first language if Cra has it, else English. macOS would try the next language on
+    /// the list, but then Cra changes language when a release brings one that stands further down (German, Turkish,
+    /// English went from English to Turkish in 1.0.4, #2539; Victor, 23 Dec 2026: straight to English).
     public static func pick(preferred: [String], shipped: [String]) -> String {
-        let shipped = Set(shipped)
-        for wanted in preferred {
-            for candidate in candidates(wanted) {
-                if candidate == "en" { return "en" }
-                if shipped.contains(candidate) { return candidate }
-            }
-        }
-        return "en"
+        preferred.first.flatMap { candidates($0).first(where: shipped.contains) } ?? "en"
     }
 
     /// The language Cra starts in. `pseudo` (CRA_PSEUDO_L10N=1) wins, then a translator's `preview` (a language

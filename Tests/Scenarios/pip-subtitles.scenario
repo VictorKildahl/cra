@@ -1,0 +1,35 @@
+# Subtitles on the Picture in Picture window: Chromium's window shows the video's pixels only, so a site's text-track
+# cues and its player's own caption text stayed in the page. Cra reads the line showing there and draws it over the
+# window, also while the video's tab is out of sight, from a player in a frame too, and takes it down with the track off.
+port 47171
+
+cra://open?url=http://127.0.0.1:47171/captions-video.html?n=track
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"track('First line')+','+then('Second line')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"track,then"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('v').requestPictureInPicture().then(()=>'pip:open')","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"pip:open"
+wait 1
+cra://debug?pipCaptions=1
+expect-log pip captions: First line
+# Another tab in front: the video's tab is out of sight when the line changes.
+cra://open?url=http://127.0.0.1:47171/page.html
+wait 8
+cra://debug?pipCaptions=1
+expect-log pip captions: Second line
+
+cra://debug?pipButton=close
+wait 2
+cra://open?url=http://127.0.0.1:47171/captions-frame.html
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"frames[0].document.getElementById('v').requestPictureInPicture().then(()=>'frame:open')","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"frame:open"
+wait 2
+cra://debug?pipCaptions=1
+expect-log pip captions: From the player
+# The player takes its line away: the window does too.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"frames[0].document.querySelector('.caption-visual-line').remove(),'gone'"}
+wait 2
+cra://debug?pipCaptions=1
+expect-log pip captions: none

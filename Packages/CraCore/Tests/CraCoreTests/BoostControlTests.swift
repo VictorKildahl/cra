@@ -33,6 +33,16 @@ struct BoostControlTests {
         #expect(shuffles.allSatisfy { $0.zapped == [".banner"] })
     }
 
+    /// Arc's Case button: Original, Uppercase, Lowercase, Capitalize and round again. Its font grid has Helvetica Neue
+    /// second and Wingdings last.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func theCaseButtonCyclesAndTheFontGridIsArcs() {
+        var b = Boost(host: "example.com")
+        #expect((0..<4).map { _ in b.cycleCase(); return b.textCase } == [Boost.TextCase.upper, .lower, .capitalize, .none])
+        let grid = Boost.editorFontIndices.map { Boost.fonts[$0] }
+        #expect(grid[1] == "Helvetica Neue" && grid.last == "Wingdings")
+    }
+
     @Test func cycles() {
         var b = Boost(host: "example.com")
         #expect((0..<5).map { _ in b.cycleSize(); return b.textScale } == [1.1, 1.25, 1.5, 0.9, 1])

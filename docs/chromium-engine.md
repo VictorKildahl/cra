@@ -680,3 +680,22 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   - `+postPluginURL:json:headers:profilePath:completion:` sends a live folder's session request as a POST of JSON
     (`fetch.mm`), which is the only way Notion lists the pages you opened lately (#1918). `fetchPluginURL` still sends
     the same GET. Scenario `live-folder-post`.
+- 23 Dec 2026: **engine-159.0.8154.113-17**: uBlock Origin can be shared across profiles (#2521).
+  - `+installPackage:extension:manifest:profilePath:completion:` installs a signed .crx in a loaded profile without
+    asking again (`cra::InstallPackage`, Chrome's own CrxInstaller). Chrome checks the signature, that the package is
+    that extension's, and that it asks for no more than the copy the person has. Cra calls it for uBlock Origin only,
+    whose releases are its one source since the Web Store took it down. Scenarios `ublock-origin-shared`,
+    `ublock-origin-shared-refused`.
+- 23 Dec 2026: **engine-159.0.8154.113-18**: an extension's side panel sends its requests without a tab (#2534), and
+  see-through frames on a dark page stay see-through (#2541).
+  - `extension-side-panels.patch` also covers `ChromeExtensionsBrowserClient::GetTabAndWindowIdForWebContents`, which
+    names the tab of a request. A network rule for requests without a tab (`tabIds: [TAB_ID_NONE]`) skipped the panel,
+    because Cra hosts it in a tab of its own, so Claude's dictation was refused. Scenario `extension-side-panel-rules`.
+  - `cra-dark-page-frames.patch`: with Dark websites on, a page that is dark without declaring it (#2109) tells its frames
+    it is dark. They were told it is light, so a see-through one painted a solid dark box over the page (#2541). A frame
+    that paints its own dark background gets no canvas under it. Scenario `dark-websites-frames`.
+- 23 Dec 2026: **engine-159.0.8154.113-19**: Picture in Picture takes a video whose page opted out, in a frame too (#2320).
+  - `PictureInPictureScript` in the bridge, which View ▸ Picture in Picture and a player in an iframe go through, skipped a
+    video made with `disablePictureInPicture`. The flag now comes off for the request and goes back on when the video is
+    home or the page refuses, as Cra's own request already does for a video in the page. Scenarios `pip-opted-out-frame`,
+    `pip-opted-out-menu`.

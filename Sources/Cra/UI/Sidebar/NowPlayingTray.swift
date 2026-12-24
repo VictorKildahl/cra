@@ -105,6 +105,8 @@ protocol NowPlayingCard: NSView {
     func setControlGlass(visible: Bool, opacity: CGFloat?)
     /// Moves the progress row on while the card is open.
     func tick(now: TimeInterval)
+    /// What the progress row's times run on; nil without them.
+    var shownClock: NowPlayingClock? { get }
     var debugReadout: String { get }
     /// The card's height in the open stack at a width, when it isn't the style's open card (an agent card's).
     func openHeight(width: CGFloat) -> CGFloat?
@@ -118,6 +120,7 @@ extension NowPlayingCard {
     func setOpened(_ open: Bool, animated: Bool) {}
     func setControlGlass(visible: Bool, opacity: CGFloat?) {}
     func tick(now: TimeInterval) {}
+    var shownClock: NowPlayingClock? { nil }
     var debugReadout: String { "arc h=\(Int(frame.height.rounded()))" }
 }
 
@@ -215,7 +218,11 @@ final class NowPlayingTrayView: NSView {
     private var agentKeys: [UUID: UUID] = [:]
     private var expanded = false
     var sidebarVisible = false {
-        didSet { if expanded && sidebarVisible != oldValue { refreshControlGlass() } }
+        didSet {
+            guard expanded, sidebarVisible != oldValue else { return }
+            refreshControlGlass()
+            tickCards()
+        }
     }
     /// The opacity slider changes only the material, leaving the cards' palette alone.
     var controlOpacity: CGFloat? {
@@ -224,7 +231,7 @@ final class NowPlayingTrayView: NSView {
     /// Arc's cards or the island (Settings ▸ Tabs ▸ "Player with artwork", Discussion #761).
     private(set) var style: NowPlayingStyle = .arc
     private var layoutStyle: NowPlayingTrayLayout { style == .island ? NowPlayingIslandMetrics.tray : NowPlayingMetrics.tray }
-    /// The island's progress rows move on while the stack is open.
+    /// The island's progress rows move on while the stack is open and in sight (NowPlayingIsland.tickInterval).
     private var ticker: Timer?
     private var hoverWork: DispatchWorkItem?
     private let observation = ObservationGate()
@@ -252,7 +259,6 @@ final class NowPlayingTrayView: NSView {
         order = []
         expanded = false
         drawerID = nil
-        stopTicking()
         observe(rearm: true)
         onCountChange?()
     }
@@ -301,6 +307,8 @@ final class NowPlayingTrayView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    deinit { ticker?.invalidate() }
 
     /// The space's theme colour and scheme, for the cards' palette; `tint` and `ground` (the sidebar's
     /// colour where the cards sit) for the theme-coloured cards (Ideas #366), and `glass` for those under the
@@ -390,12 +398,10 @@ final class NowPlayingTrayView: NSView {
         }
         let countChanged = ids.count != order.count
         order = ids
-        if order.isEmpty {
-            expanded = false
-            stopTicking()
-        }
+        if order.isEmpty { expanded = false }
         if let d = drawerID, !ids.contains(d) { drawerID = nil }
         place(animated: true)
+        tickCards()
         if countChanged { onCountChange?() }
     }
 
@@ -677,33 +683,46 @@ final class NowPlayingTrayView: NSView {
         expanded = want
         if !want { drawerID = nil }
         place(animated: true)
-        if want, style == .island {
-            // Fresh times for the open cards, then they move on by themselves.
-            for id in order { ui.nowPlaying.perform(id, .refreshMedia) }
-            startTicking()
-        } else {
-            stopTicking()
-        }
+        // Fresh times for the open cards, then they move on by themselves.
+        if want, style == .island { for id in order { ui.nowPlaying.perform(id, .refreshMedia) } }
+        tickCards()
     }
 
-    private func startTicking() {
-        guard ticker == nil else { return }
-        let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
+    /// The times as they are now, and the timer that moves them on started or stopped to match.
+    private func tickCards() {
+        let now = Date().timeIntervalSinceReferenceDate
+        for card in cards.values { card.tick(now: now) }
+        let visible = sidebarVisible && !isHiddenOrHasHiddenAncestor && window?.occlusionState.contains(.visible) == true
+        let interval = NowPlayingIsland.tickInterval(open: expanded, visible: visible, clocks: cards.values.map { $0.shownClock }, at: now)
+        guard interval != ticker?.timeInterval else { return }
+        ticker?.invalidate()
+        ticker = nil
+        guard let interval else { return }
+        let t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tickCards() }
         }
         RunLoop.main.add(t, forMode: .common)
         ticker = t
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        let center = NotificationCenter.default, name = NSWindow.didChangeOcclusionStateNotification
+        center.removeObserver(self, name: name, object: nil)
+        if let window { center.addObserver(self, selector: #selector(windowOcclusionChanged), name: name, object: window) }
         tickCards()
     }
 
-    private func stopTicking() {
-        ticker?.invalidate()
-        ticker = nil
+    @objc private func windowOcclusionChanged() { tickCards() }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        tickCards()
     }
 
-    private func tickCards() {
-        let now = Date().timeIntervalSinceReferenceDate
-        for card in cards.values { card.tick(now: now) }
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        tickCards()
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -971,7 +990,7 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
 
     /// Previous/next without a media session handler are dimmed, with no hover and no tooltip.
     private func refreshTrackButtons() {
-        for (b, on, help) in [(previous, model?.hasPrevious ?? false, "Previous Track"), (next, model?.hasNext ?? false, "Next Track")] {
+        for (b, on, help) in [(previous, model?.hasPrevious ?? false, L10n.tr("Previous Track")), (next, model?.hasNext ?? false, L10n.tr("Next Track"))] {
             b.colors = colors.buttonColors
             b.enabled = on
             b.tint = on ? colors.foreground : colors.disabled
