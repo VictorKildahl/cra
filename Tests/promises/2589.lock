@@ -1,0 +1,8 @@
+#2589  Packages/CraCore/Tests/CraCoreTests/DraggedOutFavoritesTests.swift::aClickGoesBackToTheTabItOpened  7aa172ab87fe
+#2589  Packages/CraCore/Tests/CraCoreTests/DraggedOutFavoritesTests.swift::aDraggedOutWindowShowsItsSpacesFavoritesOnlyWhenAsked  aceac0a203fb
+#2589  Packages/CraCore/Tests/CraCoreTests/DraggedOutFavoritesTests.swift::aSpaceThatIsGoneOrOnAnotherProfileShowsNone  8373a42cdc49
+#2589  Packages/CraCore/Tests/CraCoreTests/DraggedOutFavoritesTests.swift::sharedFavoritesAreTheWindowsProfiles  993a88575056
+#2589  Packages/CraCore/Tests/CraCoreTests/DraggedOutFavoritesTests.swift::theSettingIsOffAndSurvivesSavingAndSync  efcf81bd0c21
+#2589  Packages/CraCore/Tests/CraCoreTests/DraggedOutFavoritesTests.swift::theWindowRemembersWhereItsTabCameFrom  519737e3c5c0
+#2589  Tests/Scenarios/dragged-out-favorites.scenario  58abb6c1e450
+#2589  Tests/StoreTests.swift::draggedOutWindowShowsFavorites  8a8ba3bb26b1

@@ -3283,3 +3283,28 @@
 "Cra listens when you search by voice." = "Cra utilise le microphone lorsque vous lancez une recherche vocale.";  // iOS/Support/Info.plist:NSMicrophoneUsageDescription
 "Cra saves the pictures you choose to save from a page to your photos." = "Cra ajoute à votre photothèque les images que vous choisissez d’enregistrer depuis une page.";  // iOS/Support/Info.plist:NSPhotoLibraryAddUsageDescription
 "Cra turns what you say into a search, on this device." = "Cra transforme vos paroles en recherche sur cet appareil.";  // iOS/Support/Info.plist:NSSpeechRecognitionUsageDescription
+
+/* French additions for macOS. */
+"Edit (menu)" = "Édition";  // Sources/Cra/App/AppDelegate.swift:4005
+"Clear performance recording" = "Effacer";  // Sources/Cra/Perf/PerformancePane.swift:219
+"%@, %@" = "%@, %@";  // Sources/Cra/UI/Onboarding/ImportFlowViews.swift:407
+"Clear search" = "Effacer la recherche";  // Sources/Cra/UI/Settings/SettingsWindowController.swift:552
+"Download update action" = "Télécharger";  // Sources/Cra/UI/Updates/UpdaterWindow.swift:135
+"Sorry, I can’t read this type of page." = "Impossible de lire ce type de page.";  // Packages/CraCore/Sources/CraCore/AskOnPagePrompt.swift:206
+"Sorry, I encountered an error" = "Une erreur est survenue.";  // Packages/CraCore/Sources/CraCore/AskOnPagePrompt.swift:207
+"iCloud didn't let Cra in, so Sync with iCloud can't save. Check that you're signed in to iCloud in System Settings." = "Impossible d’enregistrer les changements dans iCloud. Vérifiez votre connexion à iCloud dans Réglages Système.";  // Packages/CraCore/Sources/CraCore/CloudSync.swift:569
+"iCloud asked Cra to wait a little, so Sync with iCloud tries again in a few minutes by itself." = "iCloud a demandé à Cra d’attendre. Cra réessaiera dans quelques minutes.";  // Packages/CraCore/Sources/CraCore/CloudSync.swift:571
+"iCloud account" = "Compte iCloud";  // Packages/CraCore/Sources/CraCore/CloudSync.swift:630
+"iCloud asked Cra to wait" = "iCloud a demandé à Cra d’attendre";  // Packages/CraCore/Sources/CraCore/CloudSync.swift:656
+"iCloud couldn't say" = "État du compte inconnu";  // Packages/CraCore/Sources/CraCore/CloudSync.swift:666
+"Archive file type" = "Archive";  // Packages/CraCore/Sources/CraCore/DownloadMenu.swift:27
+"Point %@" = "Point %@";  // Packages/CraCore/Sources/CraCore/LinkSummary.swift:460
+"%@, was %@" = "%@ (auparavant %@)";  // Packages/CraCore/Sources/CraCore/PageWatchJudging.swift:333
+"AI" = "IA";  // Packages/CraCore/Sources/CraCore/SettingsTab.swift:39
+"%@ - %@ Search" = "%@ — Recherche sur %@";  // Packages/CraCore/Sources/CraCore/SidebarLinkDrop.swift:63
+"Share Group…" = "Partager le groupe…";  // Packages/CraCore/Sources/CraCore/TabGroupEdits.swift:22
+"Share Folder…" = "Partager le dossier…";  // Packages/CraCore/Sources/CraCore/TabGroupEdits.swift:22
+"Export “%@” into Group" = "Exporter « %@ » en groupe";  // Packages/CraCore/Sources/CraCore/TabGroupEdits.swift:29
+"Export “%@” into Folder" = "Exporter « %@ » en dossier";  // Packages/CraCore/Sources/CraCore/TabGroupEdits.swift:29
+"Create Group" = "Créer un groupe";  // Packages/CraCore/Sources/CraCore/TabGroupEdits.swift:509
+"Create Folder" = "Créer un dossier";  // Packages/CraCore/Sources/CraCore/TabGroupEdits.swift:509

@@ -608,6 +608,23 @@ extension AppDelegate {
                 + "menu \(menu?.titleOfSelectedItem ?? "none")" + (items.map { ", items " + $0.joined(separator: ",") } ?? ""))
             return true
         }
+        // languageMenu=<label>: "language menu <label>: running en, setting none, menu Same as Mac, restart 0, items …" of
+        // Settings ▸ General's Language (#2539); with pick=<title> that item is chosen first, as a click would.
+        if let label = dict["languageMenu"] {
+            func views(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(views) }
+            let menu = settingsWindow?.contentView.flatMap { root in
+                views(root).compactMap { $0 as? NSPopUpButton }.first { $0.accessibilityLabel() == L10n.tr("Language") }
+            }
+            if let pick = dict["pick"], let menu, let item = menu.item(withTitle: pick) {
+                menu.select(item)
+                if let action = menu.action { NSApp.sendAction(action, to: menu.target, from: menu) }
+            }
+            let items = menu?.itemArray.filter { !$0.isSeparatorItem }.map(\.title) ?? []
+            CraLog.note("language menu \(label): running \(L10n.language), setting \(store.settings.language ?? "none"), "
+                + "menu \(menu?.titleOfSelectedItem ?? "none"), restart \(CraLocalization.needsRestart(chosen: store.settings.language) ? 1 : 0), "
+                + "items \(items.joined(separator: ","))")
+            return true
+        }
         // The protected video prompt of a mixed site's page: state, Once, Always, close, row.
         if let step = dict["protectedVideo"] { main.debugProtectedVideo(step, label: dict["step"] ?? ""); return true }
         // Script in Cra's isolated world of the focused page: "Cra isolatedJS → <result>" on stdout.
@@ -942,9 +959,11 @@ extension AppDelegate {
             return true
         }
         // clickRow=<id>&mods=<modifier bits>: a click on the middle of that item's sidebar row through the event
-        // queue, as clickAt's (524288, Option: the tab opens in Split View with the open one, as in Arc).
+        // queue, as clickAt's (524288, Option: the tab opens in Split View with the open one, as in Arc). A favorite's tile
+        // when it is one (#2589).
         if let r = dict["clickRow"] {
-            guard let id = UUID(uuidString: r), let (p, w) = SpaceListView.debugRowWindowPoint(id, ui: main.sidebarUI) else {
+            guard let id = UUID(uuidString: r), let (p, w) = SpaceListView.debugRowWindowPoint(id, ui: main.sidebarUI)
+                    ?? FavoritesGridView.debugTileWindowPoint(id, ui: main.sidebarUI) else {
                 CraLog.note("click row: none"); return true
             }
             CraLog.note("click row: \(store.item(id)?.displayTitle ?? "?")")

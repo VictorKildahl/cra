@@ -59,6 +59,11 @@ struct BehaviorPage: View {
                                   detail: "Spaces on the same profile share their Favorites.",
                                   isOn: Binding(get: { store.settings.sharedFavorites }, set: { store.setFavoritesShared($0) }))
                 SettingsCardDivider()
+                // GitHub #2589, not in Arc: its Blank Window has no Favorites.
+                SettingsToggleRow("Show Favorites in dragged-out windows",
+                                  detail: "Drag a tab out and its window has your Favorites too.",
+                                  isOn: $store.settings.favoritesInDraggedOutWindows)
+                SettingsCardDivider()
                 SettingsToggleRow("Open pinned tabs in Today",
                                   detail: "Clicking a pinned tab opens its saved page in a new Today tab. The pin stays unchanged.",
                                   isOn: $store.settings.openPinnedTabsInToday)

@@ -253,5 +253,151 @@ class WaitBeforeReadoutTests(unittest.TestCase):
         self.assertEqual(self.found("wait 1", "cra://debug?selectedTab=a", "wait 1"), [])
 
 
+class LazyViewIsHiddenTests(unittest.TestCase):
+    """Setting isHidden on a lazy var view materializes it just to hide it (#2409)."""
+
+    def found(self, text):
+        return lint.lazy_view_is_hidden(text.splitlines(keepends=True))
+
+    def test_hiding_a_lazy_view_is_found(self):
+        code = """\
+final class TabRowView: NSView {
+    private lazy var soundButton: NSButton = {
+        let b = NSButton()
+        b.isHidden = true
+        return b
+    }()
+    func update(sound: Bool) {
+        soundButton.isHidden = !sound
+        self.soundButton.isHidden = true
+    }
+}
+"""
+        self.assertEqual(self.found(code), [8, 9])
+
+    def test_extension_in_same_file_is_found(self):
+        code = """\
+final class TileView: NSView {
+    private lazy var ring = CALayer()
+}
+extension TileView {
+    func setRinged(_ on: Bool) {
+        ring.isHidden = !on
+    }
+}
+"""
+        self.assertEqual(self.found(code), [6])
+
+    def test_showing_optional_non_lazy_and_sibling_types_are_fine(self):
+        code = """\
+final class TabRowView: NSView {
+    private lazy var soundButton = NSButton()
+    private var optionalButton: NSButton?
+    private let eagerLabel = NSTextField()
+    class func helper() -> Bool { true }
+    func update(sound: Bool) {
+        if sound { soundButton.isHidden = false }
+        optionalButton?.isHidden = true
+        eagerLabel.isHidden = !sound
+        // soundButton.isHidden = !sound
+    }
+}
+final class OtherRowView: NSView {
+    private let soundButton = NSButton()
+    func hide() {
+        soundButton.isHidden = true
+    }
+}
+"""
+        self.assertEqual(self.found(code), [])
+
+    def test_the_app_adds_none(self):
+        found, where = findings()
+        base = lint.load_baseline()
+        over = {k: where[k] for k, n in found.items() if k[0] == "lazy-view-is-hidden" and n > base.get(k, 0)}
+        self.assertEqual(over, {}, "setting isHidden on a lazy var view materializes it just to hide it (scripts/lint.py lazy-view-is-hidden)")
+
+
+class MouseMovedMonitorTests(unittest.TestCase):
+    """Local or global NSEvent monitors matching .mouseMoved run on every pointer move (#2550)."""
+
+    def found(self, text):
+        return lint.mouse_moved_monitors(text.splitlines(keepends=True))
+
+    def test_inline_and_variable_mouse_moved_monitors_are_found(self):
+        code = """\
+final class HoverController {
+    func start() {
+        _ = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .mouseMoved]) { $0 }
+        _ = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { _ in }
+        let moves: NSEvent.EventTypeMask = [
+            .mouseMoved,
+            .leftMouseUp,
+        ]
+        let localMoves = moves.union([.leftMouseDragged])
+        _ = NSEvent.addLocalMonitorForEvents(matching: localMoves) { $0 }
+        _ = NSEvent.addGlobalMonitorForEvents(matching: moves) { _ in }
+        var extra: NSEvent.EventTypeMask = .leftMouseDown
+        extra.insert(.mouseMoved)
+        _ = NSEvent.addLocalMonitorForEvents(matching: extra) { $0 }
+        _ = NSEvent.addLocalMonitorForEvents(
+            matching: [
+                .keyDown,
+                .mouseMoved,
+            ]
+        ) { $0 }
+    }
+}
+"""
+        self.assertEqual(self.found(code), [3, 4, 10, 11, 14, 15])
+
+    def test_other_monitors_tracking_areas_and_other_scopes_are_fine(self):
+        code = """\
+final class HoverController {
+    func one() {
+        let mask: NSEvent.EventTypeMask = [.mouseMoved]
+        _ = mask
+    }
+    func two() {
+        let mask: NSEvent.EventTypeMask = [.keyDown, .leftMouseDown]
+        _ = NSEvent.addLocalMonitorForEvents(matching: mask) { $0 }
+        _ = NSEvent.addGlobalMonitorForEvents(matching: .magnify) { _ in }
+        _ = NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways], owner: self)
+        // NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { $0 }
+    }
+}
+"""
+        self.assertEqual(self.found(code), [])
+
+    def test_the_app_adds_none(self):
+        found, where = findings()
+        base = lint.load_baseline()
+        over = {k: where[k] for k, n in found.items() if k[0] == "mouse-moved-monitor" and n > base.get(k, 0)}
+        self.assertEqual(over, {}, "new .mouseMoved event monitor (scripts/lint.py mouse-moved-monitor)")
+
+
+class CDPPageEnableTests(unittest.TestCase):
+    """Page.enable and Page.addScriptToEvaluateOnNewDocument attach persistent DevTools sessions."""
+
+    def test_page_enable_and_new_document_script_are_found(self):
+        self.assertTrue(lint.cdp_page_enable('        _ = try? await cdp.call("Page.enable", cleanup: true)\n'))
+        self.assertTrue(lint.cdp_page_enable('        _ = try await call("Page.addScriptToEvaluateOnNewDocument", params)\n'))
+        self.assertTrue(lint.cdp_page_enable('  [self sendDevToolsMethod:@"Page.enable" params:@"{}" completion:nil];\n'))
+        self.assertTrue(lint.cdp_page_enable('  [self sendDevToolsMethod:@"Page.addScriptToEvaluateOnNewDocument"\n'))
+        self.assertTrue(lint.cdp_page_enable('    constexpr std::string_view k = R"({"id":1,"method":"Page.enable","params":{}})";\n'))
+
+    def test_other_methods_logs_and_comments_are_fine(self):
+        self.assertFalse(lint.cdp_page_enable('        browser.sendDevToolsMethod("Page.close", params: "{}") { _, _ in }\n'))
+        self.assertFalse(lint.cdp_page_enable('        browser.sendDevToolsMethod("Page.captureScreenshot", params: "{}") { _, _ in }\n'))
+        self.assertFalse(lint.cdp_page_enable('        CraLog.note("disconnected: Page.enable on the old host")\n'))
+        self.assertFalse(lint.cdp_page_enable('        // never touching "Page.enable" on the shared PageSession\n'))
+
+    def test_the_app_adds_none(self):
+        found, where = findings()
+        base = lint.load_baseline()
+        over = {k: where[k] for k, n in found.items() if k[0] == "cdp-page-enable" and n > base.get(k, 0)}
+        self.assertEqual(over, {}, "new Page.enable or Page.addScriptToEvaluateOnNewDocument site (scripts/lint.py cdp-page-enable)")
+
+
 if __name__ == "__main__":
     unittest.main()

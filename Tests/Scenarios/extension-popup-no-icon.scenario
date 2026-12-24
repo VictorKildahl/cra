@@ -1,0 +1,51 @@
+# promise: #2434
+# "Attach popups to their icon" with the toolbar hidden: an extension run without a button (the menu bar's Extensions menu,
+# its shortcut) has no icon for a popover to point at. Its popup hung at the page's top right, its arrow at nothing. It opens
+# as with the setting off: Arc's titled window at the browser window's top left, by the menu. With the toolbar shown it is
+# still a popover under the toolbar. With no tab open, where the popup's page shows in Cra's own window, it goes to the same
+# corner. The decisions are ExtensionPopupStyle.shown and ExtensionPopupCorner.
+requires alone popups need their pages loaded in time (the 30 s watch), as extension-popup-toggle
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "extensionPopupsAttachedToIcon": true}
+cra://debug?installExtension=${FIXTURES}/CommandsExtension
+relaunch
+cra://debug?windowSize=1200x800
+
+# No tab: Cra's own window for the popup's page.
+cra://debug?extensionsMenuPick=${COMMANDS_EXTENSION_ID}
+expect-log extension popup page in its own window
+expect-log extension page window revealed
+wait 1
+cra://debug?extensionPageWindow=no-tab
+expect-log extension page window no-tab: window$
+expect-log extension page window no-tab corner: x=40 y=10
+cra://debug?extensionsMenuPick=${COMMANDS_EXTENSION_ID}
+expect-log extension page window toggled closed
+
+cra://open?url=${PAGE}?n=no-icon
+wait 3
+
+# From the menu bar's Extensions menu.
+cra://debug?extensionsMenuPick=${COMMANDS_EXTENSION_ID}
+wait 3
+cra://debug?extensionPopup=menu
+expect-log extension popup menu: shown
+expect-log extension popup menu geometry: left=1 right=1 bottom=1 top=34
+expect-log extension popup menu corner: edge=topLeft x=40 y=10
+cra://debug?extensionsMenuPick=${COMMANDS_EXTENSION_ID}
+wait 1
+cra://debug?extensionPopup=menu-closed
+expect-log extension popup menu-closed: closed
+
+# Its shortcut.
+cra://debug?key=Y,16,655360
+expect-log extension command [a-p]{8}: opens its popup
+wait 2
+cra://debug?extensionPopup=shortcut
+expect-log extension popup shortcut corner: edge=topLeft x=40 y=10
+cra://debug?extensionAction=${COMMANDS_EXTENSION_ID}
+wait 1
+cra://debug?extensionPopup=shortcut-closed
+expect-log extension popup shortcut-closed: closed
+reject-log fault:

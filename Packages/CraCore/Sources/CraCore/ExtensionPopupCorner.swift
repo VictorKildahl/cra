@@ -18,7 +18,8 @@ public enum ExtensionPopupCorner {
     public static let inset = CGSize(width: 40, height: 10)
 
     /// Whether a popup hangs from the window's corner: one opened without a button, in Cra's titled frame. The popover
-    /// Cra offers instead (#1379, not in Arc) points its arrow at a button, so it keeps hanging under the toolbar.
+    /// Cra offers instead (#1379, not in Arc) points its arrow at a button, so it keeps hanging under the toolbar; with no
+    /// toolbar to point at, the popup isn't a popover (ExtensionPopupStyle.shown, #2434).
     public static func hangsFromWindowCorner(pressedButton: Bool, popover: Bool) -> Bool {
         !pressedButton && !popover
     }

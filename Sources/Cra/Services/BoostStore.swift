@@ -112,6 +112,16 @@ final class BoostStore {
         BoostStore.changed?(boost.host, true)
     }
 
+    /// Boosts from an import (#1858), as ArcBoostsImport.adding puts them in: importing again adds nothing.
+    func adopt(_ imported: [Boost]) {
+        let all = ArcBoostsImport.adding(imported, to: boosts), new = all.dropFirst(boosts.count)
+        guard !new.isEmpty else { return }
+        boosts = all
+        file.save(BuiltInBoosts.saved(boosts))
+        for host in Set(new.map(\.host)) { BoostStore.changed?(host, true) }
+        CraLog.note("import: \(new.count) boosts, \(new.filter(\.enabled).count) on")
+    }
+
     /// A built-in Boost isn't deleted: Library ▸ Boosts offers Turn Off for it.
     func delete(_ id: UUID) {
         let kept = BuiltInBoosts.deleting(id, from: boosts)

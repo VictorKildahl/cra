@@ -2563,6 +2563,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             if let plan {
                 let r = store.apply(plan, includeArchive: q("archive") != "0", includeSettings: q("settings") != "0")
+                BoostStore.shared.adopt(plan.boosts)
                 favicons.reset()
                 NSLog("Cra: imported %d spaces, %d tabs, %d folders, %d archived, %d of %d tabs copied", r.spaces, r.tabs, r.folders, r.archived,
                       r.report[.tabs].copied, r.report[.tabs].total)
@@ -3895,8 +3896,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let actions = SettingsActions(
                 importData: { [weak self] in self?.main.showImport() },
                 rebuildArcProfiles: { [weak self] in
-                    guard let self else { return }
-                    ArcProfileRebuilder.run(store: self.store) { [weak self] in self?.relaunch() }
+                    // Once the click is over: its questions run modal, and their buttons take no click inside the SwiftUI
+                    // button's action that asked (#2650).
+                    DispatchQueue.main.async {
+                        guard let self else { return }
+                        ArcProfileRebuilder.run(store: self.store) { [weak self] in self?.relaunch() }
+                    }
                 },
                 openURL: { [weak self] url in
                     guard let self else { return }
