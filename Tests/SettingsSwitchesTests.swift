@@ -14,7 +14,7 @@ struct OneValuePage: View {
             SettingsFeatureRow("Slider", detail: "B.", picture: { Color.blue },
                                trailing: { SettingsPointsSlider("Size", value: $store.settings.size, range: 28...44, clamp: { $0 }) })
             SettingsFeatureRow("Menu", detail: "C.", picture: { Color.blue },
-                               trailing: { SettingsMenu("Menu", selection: $store.settings.choice, values: [1, 2, 3]) { "Choice \($0)" } })
+                               trailing: { SettingsMenu("Menu", selection: $store.settings.choice, values: [1, 2, 3]) { $0 == 3 ? "Another choice" : "Choice \($0)" } })
         }
     }
 }
@@ -118,12 +118,27 @@ struct SettingsSwitchesTests {
         precondition(built { store.settings.size = 34 } == ["Slider"], "the slider's own change")
         precondition(built { store.settings.choice = 3 } == ["Menu"], "the menu's own change")
 
-        // What they hold is the setting's value, and a click on the switch sets it.
+        // They show the setting's value: each row looks as on a page opened with that value, and not as with the old one.
+        // Pictures, because macOS 27's SwiftUI draws menus and sliders itself: no NSPopUpButton or NSSlider holds the
+        // value there, as one does on macOS 26.
+        @MainActor func picture(size: Double, choice: Int) -> NSBitmapImageRep {
+            let store = OneValueStore()
+            store.settings = OneValueSettings(on: true, size: size, choice: choice)
+            let (window, host) = shown(OneValuePage(store: store))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            defer { window.orderOut(nil) }
+            return drawn(host)
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let now = drawn(host), same = picture(size: 34, choice: 3), old = picture(size: 40, choice: 1)
+        for (row, name) in [(1, "slider"), (2, "menu")] {
+            let off = pixelsThatDiffer(now, same, row: row, of: 3), moved = pixelsThatDiffer(now, old, row: row, of: 3)
+            precondition(moved > 50, "the \(name)'s row looks as before its change: \(moved) pixels differ")
+            precondition(off < moved / 10, "the \(name) shows its setting: \(off) pixels differ from a page opened with it, \(moved) from the old value")
+        }
+
+        // A click on the switch sets its setting.
         let all = views(host)
-        precondition(all.compactMap { $0 as? NSPopUpButton }.first?.titleOfSelectedItem == "Choice 3", "the menu shows its choice")
-        let slider = all.compactMap { $0 as? NSSlider }.first
-        let along = slider.map { ($0.doubleValue - $0.minValue) / ($0.maxValue - $0.minValue) } ?? -1
-        precondition(abs(along - 6.0 / 16) < 0.01, "the slider stands at 34 of 28 to 44: \(along)")
         let toggle = all.compactMap { $0 as? NSSwitch }.first
         precondition(toggle?.state == .on, "the switch is on")
         toggle?.performClick(nil)
@@ -131,6 +146,27 @@ struct SettingsSwitchesTests {
         precondition(!store.settings.on, "a click turns the setting off")
         window.orderOut(nil)
         print("Settings change: builds only the row it shows in, passed")
+    }
+
+    @MainActor static func drawn(_ host: NSView) -> NSBitmapImageRep {
+        let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+        host.cacheDisplay(in: host.bounds, to: picture)
+        return picture
+    }
+
+    /// How many pixels of one of a page's `rows` equal rows, the first at the top, differ by more than a shade.
+    static func pixelsThatDiffer(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep, row: Int, of rows: Int) -> Int {
+        precondition(a.pixelsWide == b.pixelsWide && a.pixelsHigh == b.pixelsHigh, "the pages are one size")
+        let height = a.pixelsHigh / rows
+        var count = 0
+        for y in row * height..<(row + 1) * height {
+            for x in 0..<a.pixelsWide {
+                guard let p = a.colorAt(x: x, y: y), let q = b.colorAt(x: x, y: y) else { continue }
+                if max(abs(p.redComponent - q.redComponent), abs(p.greenComponent - q.greenComponent),
+                       abs(p.blueComponent - q.blueComponent), abs(p.alphaComponent - q.alphaComponent)) > 0.1 { count += 1 }
+            }
+        }
+        return count
     }
 
     /// Runs the main run loop until `done` holds, so SwiftUI's geometry and disappear callbacks get their turn.

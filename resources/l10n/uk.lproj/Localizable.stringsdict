@@ -1,0 +1,786 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>%lld Spaces</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld простір</string>
+			<key>few</key>
+			<string>%lld простори</string>
+			<key>many</key>
+			<string>%lld просторів</string>
+			<key>other</key>
+			<string>%lld простори</string>
+		</dict>
+	</dict>
+	<key>%lld Tabs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld вкладка</string>
+			<key>few</key>
+			<string>%lld вкладки</string>
+			<key>many</key>
+			<string>%lld вкладок</string>
+			<key>other</key>
+			<string>%lld вкладки</string>
+		</dict>
+	</dict>
+	<key>%lld cookies</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld файл cookie</string>
+			<key>few</key>
+			<string>%lld файли cookie</string>
+			<key>many</key>
+			<string>%lld файлів cookie</string>
+			<key>other</key>
+			<string>%lld файли cookie</string>
+		</dict>
+	</dict>
+	<key>%lld extensions</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld розширення</string>
+			<key>few</key>
+			<string>%lld розширення</string>
+			<key>many</key>
+			<string>%lld розширень</string>
+			<key>other</key>
+			<string>%lld розширення</string>
+		</dict>
+	</dict>
+	<key>%lld favorites</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld улюблена</string>
+			<key>few</key>
+			<string>%lld улюблені</string>
+			<key>many</key>
+			<string>%lld улюблених</string>
+			<key>other</key>
+			<string>%lld улюблені</string>
+		</dict>
+	</dict>
+	<key>%lld items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld елемент</string>
+			<key>few</key>
+			<string>%lld елементи</string>
+			<key>many</key>
+			<string>%lld елементів</string>
+			<key>other</key>
+			<string>%lld елементи</string>
+		</dict>
+	</dict>
+	<key>%lld long passes in menus, drags, alerts or start-up</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld довгий прохід у меню, під час перетягування, сповіщень або запуску</string>
+			<key>few</key>
+			<string>%lld довгі проходи в меню, під час перетягування, сповіщень або запуску</string>
+			<key>many</key>
+			<string>%lld довгих проходів у меню, під час перетягування, сповіщень або запуску</string>
+			<key>other</key>
+			<string>%lld довгі проходи в меню, під час перетягування, сповіщень або запуску</string>
+		</dict>
+	</dict>
+	<key>%lld pages stopped (“Aw, Snap!”)</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld сторінка зупинилася («От халепа!»)</string>
+			<key>few</key>
+			<string>%lld сторінки зупинилися («От халепа!»)</string>
+			<key>many</key>
+			<string>%lld сторінок зупинилося («От халепа!»)</string>
+			<key>other</key>
+			<string>%lld сторінки зупинилися («От халепа!»)</string>
+		</dict>
+	</dict>
+	<key>%lld pages stopped responding</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld сторінка перестала відповідати</string>
+			<key>few</key>
+			<string>%lld сторінки перестали відповідати</string>
+			<key>many</key>
+			<string>%lld сторінок перестали відповідати</string>
+			<key>other</key>
+			<string>%lld сторінки перестали відповідати</string>
+		</dict>
+	</dict>
+	<key>%lld passwords</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld пароль</string>
+			<key>few</key>
+			<string>%lld паролі</string>
+			<key>many</key>
+			<string>%lld паролів</string>
+			<key>other</key>
+			<string>%lld паролі</string>
+		</dict>
+	</dict>
+	<key>%lld pauses of a quarter second or more since launch.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld пауза від чверті секунди з моменту запуску.</string>
+			<key>few</key>
+			<string>%lld паузи від чверті секунди з моменту запуску.</string>
+			<key>many</key>
+			<string>%lld пауз від чверті секунди з моменту запуску.</string>
+			<key>other</key>
+			<string>%lld паузи від чверті секунди з моменту запуску.</string>
+		</dict>
+	</dict>
+	<key>%lld records</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld запис</string>
+			<key>few</key>
+			<string>%lld записи</string>
+			<key>many</key>
+			<string>%lld записів</string>
+			<key>other</key>
+			<string>%lld записи</string>
+		</dict>
+	</dict>
+	<key>%lld rings</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld кільце</string>
+			<key>few</key>
+			<string>%lld кільця</string>
+			<key>many</key>
+			<string>%lld кілець</string>
+			<key>other</key>
+			<string>%lld кільця</string>
+		</dict>
+	</dict>
+	<key>%lld routes set.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Налаштовано %lld маршрут.</string>
+			<key>few</key>
+			<string>Налаштовано %lld маршрути.</string>
+			<key>many</key>
+			<string>Налаштовано %lld маршрутів.</string>
+			<key>other</key>
+			<string>Налаштовано %lld маршрути.</string>
+		</dict>
+	</dict>
+	<key>%lld sites listed.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>У списку %lld сайт.</string>
+			<key>few</key>
+			<string>У списку %lld сайти.</string>
+			<key>many</key>
+			<string>У списку %lld сайтів.</string>
+			<key>other</key>
+			<string>У списку %lld сайти.</string>
+		</dict>
+	</dict>
+	<key>%lld spaces</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld простір</string>
+			<key>few</key>
+			<string>%lld простори</string>
+			<key>many</key>
+			<string>%lld просторів</string>
+			<key>other</key>
+			<string>%lld простори</string>
+		</dict>
+	</dict>
+	<key>%lld tabs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld вкладка</string>
+			<key>few</key>
+			<string>%lld вкладки</string>
+			<key>many</key>
+			<string>%lld вкладок</string>
+			<key>other</key>
+			<string>%lld вкладки</string>
+		</dict>
+	</dict>
+	<key>%lld tabs haven’t been touched in a while</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld вкладку давно не відкривали</string>
+			<key>few</key>
+			<string>%lld вкладки давно не відкривали</string>
+			<key>many</key>
+			<string>%lld вкладок давно не відкривали</string>
+			<key>other</key>
+			<string>%lld вкладки давно не відкривали</string>
+		</dict>
+	</dict>
+	<key>Cra froze %lld times for a second or more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Cra зависав %lld раз на секунду або довше</string>
+			<key>few</key>
+			<string>Cra зависав %lld рази на секунду або довше</string>
+			<key>many</key>
+			<string>Cra зависав %lld разів на секунду або довше</string>
+			<key>other</key>
+			<string>Cra зависав %lld рази на секунду або довше</string>
+		</dict>
+	</dict>
+	<key>Cra just blocked %lld trackers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Cra щойно заблокував %lld трекер</string>
+			<key>few</key>
+			<string>Cra щойно заблокував %lld трекери</string>
+			<key>many</key>
+			<string>Cra щойно заблокував %lld трекерів</string>
+			<key>other</key>
+			<string>Cra щойно заблокував %lld трекери</string>
+		</dict>
+	</dict>
+	<key>Cra put %lld tabs to sleep that used too much memory</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Cra приспав %lld вкладку, яка використовувала забагато пам’яті</string>
+			<key>few</key>
+			<string>Cra приспав %lld вкладки, які використовували забагато пам’яті</string>
+			<key>many</key>
+			<string>Cra приспав %lld вкладок, які використовували забагато пам’яті</string>
+			<key>other</key>
+			<string>Cra приспав %lld вкладки, які використовували забагато пам’яті</string>
+		</dict>
+	</dict>
+	<key>Cra scrubbed %lld trackers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Cra прибрав %lld трекер</string>
+			<key>few</key>
+			<string>Cra прибрав %lld трекери</string>
+			<key>many</key>
+			<string>Cra прибрав %lld трекерів</string>
+			<key>other</key>
+			<string>Cra прибрав %lld трекери</string>
+		</dict>
+	</dict>
+	<key>Import %lld Extensions</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Імпортувати %lld розширення</string>
+			<key>few</key>
+			<string>Імпортувати %lld розширення</string>
+			<key>many</key>
+			<string>Імпортувати %lld розширень</string>
+			<key>other</key>
+			<string>Імпортувати %lld розширення</string>
+		</dict>
+	</dict>
+	<key>New Header with %lld Items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Новий заголовок з %lld елементом</string>
+			<key>few</key>
+			<string>Новий заголовок з %lld елементами</string>
+			<key>many</key>
+			<string>Новий заголовок з %lld елементами</string>
+			<key>other</key>
+			<string>Новий заголовок з %lld елементами</string>
+		</dict>
+	</dict>
+	<key>MONTHS</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>МІСЯЦЬ</string>
+			<key>few</key>
+			<string>МІСЯЦІ</string>
+			<key>many</key>
+			<string>МІСЯЦІВ</string>
+			<key>other</key>
+			<string>МІСЯЦІВ</string>
+		</dict>
+	</dict>
+	<key>Reading %lld web pages</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Читаємо %lld вебсторінку</string>
+			<key>few</key>
+			<string>Читаємо %lld вебсторінки</string>
+			<key>many</key>
+			<string>Читаємо %lld вебсторінок</string>
+			<key>other</key>
+			<string>Читаємо %lld вебсторінки</string>
+		</dict>
+	</dict>
+	<key>Send the %lld crash reports to help fix it? It shows what Cra was doing when it crashed. It never holds the sites you visit, and nothing that identifies you or this Mac.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Надіслати %lld звіт про збій, щоб допомогти усунути проблему? У ньому видно, що робив Cra в момент збою. Він ніколи не містить сайтів, які ви відвідуєте, і нічого, що ідентифікує вас або цей Mac.</string>
+			<key>few</key>
+			<string>Надіслати %lld звіти про збої, щоб допомогти усунути проблему? У них видно, що робив Cra в момент збою. Вони ніколи не містять сайтів, які ви відвідуєте, і нічого, що ідентифікує вас або цей Mac.</string>
+			<key>many</key>
+			<string>Надіслати %lld звітів про збої, щоб допомогти усунути проблему? У них видно, що робив Cra в момент збою. Вони ніколи не містять сайтів, які ви відвідуєте, і нічого, що ідентифікує вас або цей Mac.</string>
+			<key>other</key>
+			<string>Надіслати %lld звіти про збої, щоб допомогти усунути проблему? У них видно, що робив Cra в момент збою. Вони ніколи не містять сайтів, які ви відвідуєте, і нічого, що ідентифікує вас або цей Mac.</string>
+		</dict>
+	</dict>
+	<key>Tab sleeping has %lld tabs asleep.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Зараз спить %lld вкладка.</string>
+			<key>few</key>
+			<string>Зараз сплять %lld вкладки.</string>
+			<key>many</key>
+			<string>Зараз спить %lld вкладок.</string>
+			<key>other</key>
+			<string>Зараз сплять %lld вкладки.</string>
+		</dict>
+	</dict>
+	<key>YEARS</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>РІК</string>
+			<key>few</key>
+			<string>РОКИ</string>
+			<key>many</key>
+			<string>РОКІВ</string>
+			<key>other</key>
+			<string>РОКІВ</string>
+		</dict>
+	</dict>
+	<key>It opens as a new Easel in this space, with %lld items. Changes you make stay on this Mac.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Воно відкриється як нове полотно в цьому просторі, з %lld елементом. Ваші зміни залишаться на цьому Mac.</string>
+			<key>few</key>
+			<string>Воно відкриється як нове полотно в цьому просторі, з %lld елементами. Ваші зміни залишаться на цьому Mac.</string>
+			<key>many</key>
+			<string>Воно відкриється як нове полотно в цьому просторі, з %lld елементами. Ваші зміни залишаться на цьому Mac.</string>
+			<key>other</key>
+			<string>Воно відкриється як нове полотно в цьому просторі, з %lld елементами. Ваші зміни залишаться на цьому Mac.</string>
+		</dict>
+	</dict>
+	<key>Read %lld web pages</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Прочитано %lld вебсторінку</string>
+			<key>few</key>
+			<string>Прочитано %lld вебсторінки</string>
+			<key>many</key>
+			<string>Прочитано %lld вебсторінок</string>
+			<key>other</key>
+			<string>Прочитано %lld вебсторінки</string>
+		</dict>
+	</dict>
+	<key>rules</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>правило</string>
+			<key>few</key>
+			<string>правила</string>
+			<key>many</key>
+			<string>правил</string>
+			<key>other</key>
+			<string>правил</string>
+		</dict>
+	</dict>
+	<key>%lld lists</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld список</string>
+			<key>few</key>
+			<string>%lld списки</string>
+			<key>many</key>
+			<string>%lld списків</string>
+			<key>other</key>
+			<string>%lld списки</string>
+		</dict>
+	</dict>
+	<key>New Folder with %lld Items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Нова папка з %lld елементом</string>
+			<key>few</key>
+			<string>Нова папка з %lld елементами</string>
+			<key>many</key>
+			<string>Нова папка з %lld елементами</string>
+			<key>other</key>
+			<string>Нова папка з %lld елементами</string>
+		</dict>
+	</dict>
+	<key>New Group with %lld Items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Нова група з %lld елементом</string>
+			<key>few</key>
+			<string>Нова група з %lld елементами</string>
+			<key>many</key>
+			<string>Нова група з %lld елементами</string>
+			<key>other</key>
+			<string>Нова група з %lld елементами</string>
+		</dict>
+	</dict>
+	<key>New Group with %lld Tabs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Нова група з %lld вкладкою</string>
+			<key>few</key>
+			<string>Нова група з %lld вкладками</string>
+			<key>many</key>
+			<string>Нова група з %lld вкладками</string>
+			<key>other</key>
+			<string>Нова група з %lld вкладками</string>
+		</dict>
+	</dict>
+	<key>Share %lld Items…</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Поділитися %lld елементом…</string>
+			<key>few</key>
+			<string>Поділитися %lld елементами…</string>
+			<key>many</key>
+			<string>Поділитися %lld елементами…</string>
+			<key>other</key>
+			<string>Поділитися %lld елементами…</string>
+		</dict>
+	</dict>
+	<key>favorites</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>улюблена</string>
+			<key>few</key>
+			<string>улюблені</string>
+			<key>many</key>
+			<string>улюблених</string>
+			<key>other</key>
+			<string>улюблених</string>
+		</dict>
+	</dict>
+	<key>tabs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>вкладка</string>
+			<key>few</key>
+			<string>вкладки</string>
+			<key>many</key>
+			<string>вкладок</string>
+			<key>other</key>
+			<string>вкладок</string>
+		</dict>
+	</dict>
+</dict>
+</plist>
