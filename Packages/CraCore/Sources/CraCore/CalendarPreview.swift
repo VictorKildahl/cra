@@ -265,11 +265,11 @@ public enum CalendarPreview {
     /// doesn't keep spawning hidden Chromium renderers while the Mac is unattended.
     public static let idleThreshold: TimeInterval = 5 * 60
 
-    /// Whether a background timer tick should poll the calendar now: skipped while the Mac is
-    /// idle, and otherwise once every `pollInterval` since the last attempt (so returning from
-    /// idle catches up on the next tick without hammering on failures).
-    public static func shouldPoll(secondsSinceInput: TimeInterval, lastAttempt: Date?, now: Date) -> Bool {
-        guard secondsSinceInput < idleThreshold else { return false }
+    /// Background polls wait for input and a main window on screen. On activation the window's
+    /// visibility can lag behind; catch up at once, but still space out attempts after failures.
+    public static func shouldPoll(secondsSinceInput: TimeInterval, lastAttempt: Date?, now: Date,
+                                  windowSeen: Bool = true, force: Bool = false) -> Bool {
+        guard force || (windowSeen && secondsSinceInput < idleThreshold) else { return false }
         guard let lastAttempt else { return true }
         return now.timeIntervalSince(lastAttempt) >= pollInterval
     }

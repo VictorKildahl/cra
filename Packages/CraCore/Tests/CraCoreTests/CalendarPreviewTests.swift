@@ -161,4 +161,12 @@ struct CalendarPreviewTests {
         // As soon as input resumes after an idle stretch, the overdue poll catches up right away.
         #expect(CalendarPreview.shouldPoll(secondsSinceInput: 1, lastAttempt: t0, now: Self.at(12, 0)))
     }
+
+    @Test func activationCatchesUpBeforeVisibilityButRespectsThePollInterval() {
+        let now = Self.at(10), old = Self.at(9, 55), recent = Self.at(9, 58)
+        #expect(!CalendarPreview.shouldPoll(secondsSinceInput: 1, lastAttempt: old, now: now, windowSeen: false))
+        #expect(!CalendarPreview.shouldPoll(secondsSinceInput: 1, lastAttempt: nil, now: now, windowSeen: false))
+        #expect(CalendarPreview.shouldPoll(secondsSinceInput: 999, lastAttempt: old, now: now, windowSeen: false, force: true))
+        #expect(!CalendarPreview.shouldPoll(secondsSinceInput: 0, lastAttempt: recent, now: now, windowSeen: false, force: true))
+    }
 }

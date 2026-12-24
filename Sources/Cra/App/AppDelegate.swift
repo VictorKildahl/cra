@@ -156,6 +156,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         observeFrontmostApp()
         PerfEngine.install(app: self)
         CrashedPageView.install()
+        LiveCalendarClient.shared.windowSeen = { [weak self] in
+            self?.mainWindows.contains { $0.window?.occlusionState.contains(.visible) == true } ?? false
+        }
         // The same favorites can appear in several windows and spaces, including spaces with no grid on screen.
         LiveCalendarClient.shared.favoriteKeys = { [store] in
             guard store.settings.liveCalendar else { return [] }
