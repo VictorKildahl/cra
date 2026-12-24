@@ -859,6 +859,13 @@ extension AppDelegate {
             other.activate(from: .current, options: [])
             return true
         }
+        // keyMismatch=1: Cra goes behind and forward again at once, which leaves AppKit's key window saying it isn't key;
+        // keyMismatch=<label> logs both answers (KeyWindowMismatch, #2585).
+        if let label = dict["keyMismatch"] {
+            if label == "1" { NSApp.deactivate(); NSApp.activate(ignoringOtherApps: true); return true }
+            CraLog.note("key window \(label): app says \(NSApp.keyWindow === main.window ? "main" : NSApp.keyWindow == nil ? "none" : "another"), window says \(main.window?.isKeyWindow == true ? "key" : "not key")")
+            return true
+        }
         // reopen=1: the reopen event a Dock click or a launcher (Raycast, `open -a`) sends Cra while it runs, once it has
         // brought Cra forward (a scenario's `cover link`). The window with the keyboard comes in front. &behind=1 first
         // sends that window behind the others, as a Raycast hotkey left it behind the other app's (#1789).

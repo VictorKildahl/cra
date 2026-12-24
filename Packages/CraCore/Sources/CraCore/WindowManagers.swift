@@ -73,7 +73,7 @@ public enum WindowManagers {
         minimized ? "AXStandardWindow" : appKit
     }
 
-    /// What Cra's fixed-size Settings window answers as its AXSubrole (#1956): larger than yabai's 500×500
+    /// What Cra's Settings window answers as its AXSubrole (#1956): larger than yabai's 500×500
     /// undersized threshold, so AppKit's default AXStandardWindow made yabai tile it into a BSP slot. Answering
     /// AXDialog lets yabai auto-float it while keeping it a real window and holding it in AeroSpace's workspace.
     public static let settingsSubrole = "AXDialog"

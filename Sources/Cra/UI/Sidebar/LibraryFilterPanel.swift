@@ -29,13 +29,18 @@ struct LibraryFilterPanel: View {
     private var ink: Color { dark ? .white : .black }
 
     var body: some View {
+        let doneTitle = L10n.tr("Done")
+        let doneFont = NSFont.systemFont(ofSize: 14, weight: .medium)
+        let doneSize = (doneTitle as NSString).size(withAttributes: [.font: doneFont])
+        let doneWidth = LibraryFilterButton.done.width(labelWidth: doneSize.width, availableWidth: width - 20)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(ink.opacity(0.78))
-                Spacer()
+                Spacer(minLength: 8)
                 Button(action: done) {
-                    Text(L10n.tr("Done")).font(.system(size: 14, weight: .medium)).foregroundStyle(ink.opacity(0.78))
-                        .frame(width: 59, height: 36)
+                    Text(doneTitle).font(Font(doneFont)).foregroundStyle(ink.opacity(0.78))
+                        .lineLimit(1)
+                        .frame(width: doneWidth, height: 36)
                         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ink.opacity(0.06)))
                 }
                 .buttonStyle(.plain)

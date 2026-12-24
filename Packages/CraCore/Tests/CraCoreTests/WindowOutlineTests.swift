@@ -66,3 +66,54 @@ struct DrawnShadowPlacementTests {
         #expect(DrawnShadowPlacement.targetSubLevel(owner: 0, shadow: 0) == nil)
     }
 }
+
+/// #2495 on macOS 15: as Mission Control closed, macOS brought the drawn shadow's window back over the browser window for
+/// about 0.2 s, a ripple across the page. The shadow stays out until Mission Control has closed.
+struct ShadowInMissionControlTests {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2495"))
+    func theShadowIsOutUntilMissionControlHasClosed() {
+        var hold = ShadowInMissionControl()
+        #expect(!hold.isOut)
+        #expect(hold.tick(missionControl: true) == .takeOut)
+        #expect(hold.isOut)
+        // However long Mission Control stays open.
+        for _ in 0..<200 { #expect(hold.tick(missionControl: true) == .wait) }
+        #expect(hold.isOut)
+        #expect(hold.tick(missionControl: false) == .putBack)
+        #expect(!hold.isOut)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2495"))
+    func missionControlMayBeListedAMomentLater() {
+        // macOS 26 listed the Dock's windows about 0.7 s after it called the window not visible (WindowCoverage).
+        var hold = ShadowInMissionControl()
+        for _ in 0..<7 { #expect(hold.tick(missionControl: false) == .wait) }
+        #expect(hold.tick(missionControl: true) == .takeOut)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2495"))
+    func aSpaceMadeForSomethingElseLeavesTheShadowAndTheAskingEnds() {
+        var hold = ShadowInMissionControl()
+        var steps: [ShadowInMissionControl.Step] = []
+        while steps.last != .stop, steps.count < 100 { steps.append(hold.tick(missionControl: false)) }
+        #expect(steps.count == ShadowInMissionControl.patience)
+        #expect(steps.dropLast().allSatisfy { $0 == .wait })
+        #expect(!hold.isOut)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2495"))
+    func onlyMacOS15NeedsIt() {
+        #expect(ShadowInMissionControl.applies(macOSMajor: 15))
+        #expect(!ShadowInMissionControl.applies(macOSMajor: 26))
+        #expect(!ShadowInMissionControl.applies(macOSMajor: 27))
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2495"))
+    func nothingPutsTheShadowBackWhileItIsOut() {
+        // The window coming forward asks for its shadow while Mission Control is still closing.
+        #expect(DrawnShadowPlacement.of(windowShown: true, minimized: false, windowOnSpaceInFront: true,
+                                        shadowOnSpaceInFront: true, outForMissionControl: true) == .out)
+        #expect(DrawnShadowPlacement.of(windowShown: true, minimized: false, windowOnSpaceInFront: true,
+                                        shadowOnSpaceInFront: false, outForMissionControl: false) == .under)
+    }
+}

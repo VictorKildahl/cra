@@ -13,6 +13,7 @@
 #1815  Packages/CraCore/Tests/CraCoreTests/SiteRowTitleTests.swift::theNameHasArcsWidths  b1b0018b5a42
 #1815  Packages/CraCore/Tests/CraCoreTests/SiteSettingsPageTests.swift::fromAPeekTheSitesSettingsOpenInANewTabAndLeaveThePeek  81474471fd0f
 #1815  Packages/CraCore/Tests/CraCoreTests/SiteSettingsPageTests.swift::theSitesSettingsOpenInAPeekForItsOrigin  b17c73a92816
+#1815  Packages/CraCore/Tests/CraCoreTests/TooltipCornerTests.swift::aButtonsTipPointsAtItsButton  d9d7c712e157
 #1815  Tests/Scenarios/peek-site-settings-new-tab.scenario  637e0b09d708
 #1815  Tests/Scenarios/site-controls-hover-eases.scenario  a2070c048182
 #1815  Tests/Scenarios/site-controls-hover-press.scenario  e172c643300b

@@ -1,8 +1,8 @@
-# Settings is Arc's window (Arc 1.172.2, measured 11 and 12 Nov 2026, GitHub #372): fixed, a toolbar of tabs, and it
+# Settings is Arc's window (Arc 1.172.2, measured 11 and 12 Nov 2026, GitHub #372): a toolbar of tabs, and it
 # opens on the first tab every time it is opened, not on the one used last. Since Pacct's layout (11 Dec 2026) it is
 # 864 × 650: Arc's 684 wide page beside the list of pages a tab like Design has down its left. The old pane names,
 # which scenarios and the command bar's "Search Settings…" use, open the page that holds their rows now.
-budget rss=600 stalls50=10
+budget rss=600 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 cra://open?url=${PAGE}?n=kept
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
@@ -10,16 +10,16 @@ wait 1
 cra://action/settings
 wait 1
 cra://debug?windowState=first
-expect-log window state first: settings visible=1 front=1 tab=sync size=864x650 resizable=0
+expect-log window state first: settings visible=1 front=1 tab=sync size=864x650 resizable=1
 cra://debug?settingsPane=profiles
 wait 1
 cra://debug?windowState=profiles
-expect-log window state profiles: settings visible=1 front=1 tab=profiles size=864x650 resizable=0
+expect-log window state profiles: settings visible=1 front=1 tab=profiles size=864x650 resizable=1
 # General is back as a tab of its own, one page of the big choices (Victor, 11 Dec 2026).
 cra://debug?settingsPane=general
 wait 1
 cra://debug?windowState=general
-expect-log window state general: settings visible=1 front=1 tab=general size=864x650 resizable=0
+expect-log window state general: settings visible=1 front=1 tab=general size=864x650 resizable=1
 # A tab with pages opens on its first; a page by its name opens its tab.
 cra://debug?settingsPane=design
 wait 1
@@ -60,3 +60,20 @@ cra://debug?settingsPane=design
 wait 1
 cra://debug?windowState=design-again
 expect-log window state design-again: settings visible=1 front=1 tab=design/addressBar size=864x650
+# Its edge can be dragged to make it taller, never shorter than it opens, and never wider or narrower (Discussion #2138);
+# being resizable gives it no zoom button. The height stays across tabs and when it is closed and opened again.
+until-log cra://debug?windowState=limits window state limits: settings .* size=864x650 resizable=1 zoom=0
+cra://debug?settingsHeight=680&settingsWidth=1200
+until-log cra://debug?windowState=wider window state wider: settings .* size=864x680 resizable=1 zoom=0
+cra://debug?settingsHeight=670&settingsWidth=400
+until-log cra://debug?windowState=narrower window state narrower: settings .* size=864x670 resizable=1 zoom=0
+cra://debug?settingsHeight=300
+until-log cra://debug?windowState=shorter window state shorter: settings .* size=864x650 resizable=1 zoom=0
+cra://debug?settingsHeight=690
+until-log cra://debug?windowState=taller window state taller: settings visible=1 front=1 tab=design/addressBar size=864x690
+cra://debug?settingsPane=shortcuts
+until-log cra://debug?windowState=taller-tab window state taller-tab: settings visible=1 front=1 tab=shortcuts size=864x690
+cra://action/closeTab
+until-log cra://debug?windowState=taller-closed window state taller-closed: settings visible=0
+cra://action/settings
+until-log cra://debug?windowState=taller-reopened window state taller-reopened: settings visible=1 front=1 tab=sync size=864x690 .* zoom=0

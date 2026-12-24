@@ -7,6 +7,9 @@ public enum SidebarRowAccessibility {
         case expand = "Expand"
         case collapse = "Collapse"
 
+        /// What VoiceOver reads, in Cra's language.
+        public var title: String { self == .expand ? L10n.tr("Expand") : L10n.tr("Collapse") }
+
         /// Whether the folder is open once the action has run.
         public var opens: Bool { self == .expand }
     }

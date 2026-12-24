@@ -271,9 +271,9 @@ enum EaselThumbnail {
                 color.withAlphaComponent(Easel.shapeFillOpacity).setFill()
                 switch item.kind {
                 case .rectangle:
-                    let p = NSBezierPath(rect: r); p.fill(); p.lineWidth = 3 / scale; p.stroke()
+                    let p = NSBezierPath(rect: r); if item.outlined != true { p.fill() }; p.lineWidth = 3 / scale; p.stroke()
                 case .ellipse:
-                    let p = NSBezierPath(ovalIn: r); p.fill(); p.lineWidth = 3 / scale; p.stroke()
+                    let p = NSBezierPath(ovalIn: r); if item.outlined != true { p.fill() }; p.lineWidth = 3 / scale; p.stroke()
                 case .arrow(let a, let b):
                     let p = NSBezierPath(); p.move(to: NSPoint(x: a.x, y: a.y)); p.line(to: NSPoint(x: b.x, y: b.y))
                     p.lineWidth = 3 / scale; p.stroke()

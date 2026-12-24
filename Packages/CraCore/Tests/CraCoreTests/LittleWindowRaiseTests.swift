@@ -57,6 +57,26 @@ struct LittleWindowRaiseTests {
         #expect(!LittleWindowRaise.comesForwardForLink(activationFlags: 0))
     }
 
+    /// Mission Control's pick carries the same flag as a link; the window the user picked stays in front.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2596"))
+    func aWindowPickedInMissionControlIsNoLink() {
+        #expect(!LittleWindowRaise.staysBehindForLink(activationFlags: 0x440, missionControl: true))
+        #expect(LittleWindowRaise.staysBehindForLink(activationFlags: 0x440, missionControl: false))
+        #expect(!LittleWindowRaise.staysBehindForLink(activationFlags: 0x40, missionControl: false))
+    }
+
+    /// Cra in the menu bar, its window left behind the other app: the activation said a link was coming and none came.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2596"))
+    func theWindowPutBehindComesBackWhenNoLinkFollows() {
+        #expect(LittleWindowRaise.comesBackWithoutLink(craActive: true, window: 10, putBehind: [11, 10]))
+        // The user is in another app again, or in a window that was never put behind.
+        #expect(!LittleWindowRaise.comesBackWithoutLink(craActive: false, window: 10, putBehind: [11, 10]))
+        #expect(!LittleWindowRaise.comesBackWithoutLink(craActive: true, window: 12, putBehind: [11, 10]))
+        #expect(!LittleWindowRaise.comesBackWithoutLink(craActive: true, window: nil, putBehind: [11, 10]))
+        // Longer than a link takes to arrive (54 ms at most, measured), short enough not to be waited for.
+        #expect((0.1...0.5).contains(LittleWindowRaise.linkWait))
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/607"))
     func onlyOtherAppsNormalWindowsOverItCount() {
         let elsewhere = StackedWindow(number: 32, pid: Self.slack, bounds: Self.right)        // on the other display

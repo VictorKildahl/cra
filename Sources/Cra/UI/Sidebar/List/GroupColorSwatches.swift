@@ -9,9 +9,6 @@ extension GroupColor {
         let t = tones(dark: dark)
         return NSColor(displayP3: t.box, alpha: t.boxAlpha)
     }
-
-    /// What VoiceOver reads for its swatch: Dia's color by name, a custom one as its hex.
-    var accessibilityName: String { isCustom ? L10n.tr("Custom color \(rawValue)") : rawValue.capitalized }
 }
 
 /// One color's swatch: Dia's at the top of a group's menu (GroupColorSwatches), or a custom color's under Recent in the
@@ -60,7 +57,7 @@ final class GroupColorSwatch: NSView {
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel(color.accessibilityName)
+        setAccessibilityLabel(color.title)
         if removes { setAccessibilityHelp(L10n.tr("Removes the group's color")) }
     }
 

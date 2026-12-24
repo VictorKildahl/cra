@@ -177,6 +177,11 @@ the first action. A sign-in or refresh error shows a warning triangle instead an
 keeps already visible items from those groups when partial authorization hides them from a response.
 Return the complete result or throw; a failed request must not turn into an empty successful folder.
 
+Write these texts in English. Cra saves them as they are and looks them up in its own language where it shows them;
+`scripts/l10n.py` reads the bundled plugins' texts off their `main.js` for the translators. A title may have one name in it, a word of its own: "Sign In to acme with
+SSO…" is translated as "Sign In to %@ with SSO…". An installed plugin's own
+texts show as written.
+
 Throw `new Error(code)` for `notSignedIn`, `rateLimited`, `network` or `unexpectedPage`.
 `statusMessages` maps these codes to service-specific strings. An error can carry a `state` object
 of string values, for example to remember a corporate sign-in address. `pageChanged()` can update
