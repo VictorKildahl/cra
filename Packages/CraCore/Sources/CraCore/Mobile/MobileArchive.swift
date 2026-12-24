@@ -11,7 +11,7 @@ public enum MobileArchive {
 
     /// `tabs` newest first, grouped by day, keeping those whose title or address contains `query`.
     public static func sections(_ tabs: [MobileTab], matching query: String, now: Date, calendar: Calendar = .current,
-                                locale: Locale = .current) -> [Section] {
+                                locale: Locale = L10n.dateLocale()) -> [Section] {
         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
         let shown = tabs.filter { needle.isEmpty || $0.title.lowercased().contains(needle) || $0.url.lowercased().contains(needle) }
             .sorted { $0.lastActive > $1.lastActive }

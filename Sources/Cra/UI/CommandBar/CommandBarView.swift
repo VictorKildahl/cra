@@ -1116,7 +1116,7 @@ final class CommandBarRowView: NSView {
         if let image = spaceIcon.image {
             let offset: Int?
             switch s.kind {
-            case .moveToFolder: offset = FolderMoveTarget.titlePrefix.utf16.count
+            case .moveToFolder: offset = FolderMoveTarget.words.lead.utf16.count
             case .archived:
                 offset = detail.range(of: " · ").map { s.title.utf16.count + detail[..<$0.upperBound].utf16.count }
             default: offset = nil

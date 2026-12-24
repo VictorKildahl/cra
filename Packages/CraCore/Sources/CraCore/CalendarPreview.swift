@@ -239,8 +239,8 @@ public enum CalendarPreview {
     /// Identifies an event for dismissal (title and start).
     public static func key(_ e: Event) -> String { "\(e.title)|\(e.start.timeIntervalSince1970)" }
 
-    /// "9:10 – 9:30" in the Mac's own clock style.
-    public static func timeRange(_ e: Event, locale: Locale = .current) -> String {
+    /// "9:10 – 9:30" on the Mac's own 12- or 24-hour clock.
+    public static func timeRange(_ e: Event, locale: Locale = L10n.dateLocale()) -> String {
         let f = DateFormatter()
         f.locale = locale
         f.timeStyle = .short

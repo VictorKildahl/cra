@@ -22,22 +22,32 @@ public struct FolderMoveTarget: Equatable, Sendable {
     public var name: String { path.last ?? "" }
 
     /// Arc's row: "Pin to JYSK / Blandet / Release".
-    public var title: String { Self.titlePrefix + path.joined(separator: " / ") }
-    public static let titlePrefix = "Pin to "
+    public var title: String { Self.words.lead + path.joined(separator: " / ") + Self.words.tail }
+    /// The row's words before and after the path in Cra's language: "Pin to " and nothing in English.
+    public static var words: (lead: String, tail: String) {
+        let around = L10nSlots.around(L10n.tr("Pin to \(L10nSlots.at(0))"))
+        return (around.before, around.after)
+    }
+
+    /// Whether typed text `query` starts a word of a folder's name, both in lower case, or in a script without spaces
+    /// stands anywhere in it.
+    public static func names(_ query: String, in name: String) -> Bool {
+        UnspacedScript.words(name).contains { UnspacedScript.finds(query, in: $0) }
+    }
 
     /// How well the command bar's typed text `query` (lower case) finds this row: 80 when it starts the folder's own
-    /// name, 68 when it starts a later word of it, 70 when it's the row's own words, "pin to" and then the start of the
-    /// name or of the path after it ("pin to rel", "pin to work / bl"; #1832). 0 otherwise: a parent's name doesn't
+    /// name, 68 when it starts a later word of it (`names`), 70 when it's the row's own words, "pin to" in English or in
+    /// Cra's language and then the start of the name or of the path after it ("pin to rel", "pin to work / bl"; #1832). 0 otherwise: a parent's name doesn't
     /// find the folders inside it, and "pin" alone (Pin Tab's word) doesn't list every folder, though "pin to" does.
     public func score(query: String) -> Double {
         guard !query.isEmpty else { return 0 }
         let name = name.lowercased()
         if name.hasPrefix(query) { return 80 }
-        if name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(where: { $0.hasPrefix(query) }) { return 68 }
-        let prefix = Self.titlePrefix.lowercased()
+        if Self.names(query, in: name) { return 68 }
         let typed = query.hasSuffix(" ") ? query : query + " "
-        guard typed.hasPrefix(prefix) else { return 0 }
-        let rest = String(typed.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+        let leads = ["pin to ", Self.words.lead.lowercased()].filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard let lead = leads.first(where: { typed.hasPrefix($0) }) else { return 0 }
+        let rest = String(typed.dropFirst(lead.count)).trimmingCharacters(in: .whitespaces)
         if rest.isEmpty || name.hasPrefix(rest) { return 70 }
         return path.joined(separator: " / ").lowercased().hasPrefix(rest) ? 70 : 0
     }

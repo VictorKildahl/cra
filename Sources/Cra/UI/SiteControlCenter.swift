@@ -1207,6 +1207,8 @@ enum BoostGlyph {
 /// their glyphs, then "Learn more".
 private final class SiteProtectedMediaCard: NSView {
     init(service: String, width: CGFloat, colors: SiteControlCenterColors, learnMore: @escaping () -> Void) {
+        // "This site" and "This video" are Cra's words; a service's name has no translation and stays.
+        let service = L10n.lookup(service)
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: 10))
         let header = NSTextField.sidebarLabel(size: 14, weight: .bold)
         header.stringValue = L10n.tr("Protected Media")
