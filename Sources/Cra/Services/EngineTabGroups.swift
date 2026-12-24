@@ -36,7 +36,7 @@ final class EngineTabGroups {
     }
 
     /// The id of the extension that made the engine group `id`: nil once the group closed, and on an engine built before
-    /// -10, which doesn't note it.
+    /// -11, which doesn't note it.
     private static func maker(of id: String) -> String? {
         guard CraEngineRuntime.responds(to: #selector(CraEngineRuntime.extensionThatMadeTabGroup(_:))) else { return nil }
         return CraEngineRuntime.extensionThatMadeTabGroup(id)
