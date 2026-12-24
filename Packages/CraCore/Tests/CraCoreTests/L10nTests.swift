@@ -351,6 +351,17 @@ struct L10nTests {
         #expect(L10nLanguage.candidates("es-419") == ["es-419", "es"])
     }
 
+    /// Serbian comes in two scripts: `sr` is Cyrillic, and a Mac in Latin letters doesn't get it (Discussion #240).
+    @Test func aLanguageInTwoScriptsShowsTheOneAskedFor() {
+        #expect(L10nLanguage.pick(preferred: ["sr-Latn-RS"], shipped: ["sr", "sr-Latn"]) == "sr-Latn")
+        #expect(L10nLanguage.pick(preferred: ["sr-Latn-RS"], shipped: ["sr"]) == "en")
+        #expect(L10nLanguage.pick(preferred: ["sr-Cyrl-RS"], shipped: ["sr", "sr-Latn"]) == "sr")
+        #expect(L10nLanguage.pick(preferred: ["sr-RS"], shipped: ["sr", "sr-Latn"]) == "sr")
+        #expect(L10nLanguage.pick(preferred: ["sr-RS"], shipped: ["sr-Latn"]) == "en")
+        #expect(L10nLanguage.candidates("zh-Hant-TW") == ["zh-Hant-TW", "zh-Hant", "zh-TW"])
+        #expect(L10nLanguage.pick(preferred: ["ru-Cyrl-RU"], shipped: ["ru"]) == "ru")
+    }
+
     @Test func pseudoThenAPreviewThenTheMac() {
         #expect(L10nLanguage.startup(preferred: ["ru"], shipped: ["ru"], preview: "fr", pseudo: true, available: ["fr"]) == "pseudo")
         #expect(L10nLanguage.startup(preferred: ["en"], shipped: [], preview: "fr", pseudo: false, available: ["fr", "ru"]) == "fr",
