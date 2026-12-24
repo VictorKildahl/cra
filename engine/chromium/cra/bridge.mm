@@ -2500,7 +2500,7 @@ void DestroyAgentCleanOTRProfile(base::WeakPtr<Profile> weak_profile) {
     return;
   }
   if (Profile* profile = weak_profile.get()) {
-    ProfileDestroyer::DestroyOTRProfileWhenAppropriateWithTimeout(profile, base::Seconds(5));
+    ProfileDestroyer::DestroyOTRProfileWhenAppropriateWithTimeout(profile, base::Seconds(60));
   }
 }
 
@@ -2686,10 +2686,14 @@ void TrimMemory(bool app_hidden, bool immediate_frame_eviction) {
   if (g_quitting || !g_browser_process) {
     return;
   }
-  // Off the UI thread: PartitionAlloc's MemoryReclaimer walks every partition.
+  // Off the UI thread: PartitionAlloc walks every partition.
   base::ThreadPool::PostTask(FROM_HERE, {base::TaskPriority::BEST_EFFORT}, base::BindOnce([] {
                                ::partition_alloc::MemoryReclaimer::Instance()->ReclaimAll();
                              }));
+  if (!app_hidden && !immediate_frame_eviction) {
+    return;
+  }
+  NSLog(@"Cra: trim memory appHidden=%d pressure=%d", app_hidden ? 1 : 0, immediate_frame_eviction ? 1 : 0);
   content::SpareRenderProcessHostManager::Get().CleanupSparesForTesting();
 
   std::vector<base::WeakPtr<content::WebContents>> pages;
@@ -2700,7 +2704,7 @@ void TrimMemory(bool app_hidden, bool immediate_frame_eviction) {
       pages.push_back(contents->GetWeakPtr());
     }
   }
-  if (app_hidden || immediate_frame_eviction) {
+  if (immediate_frame_eviction) {
     for (const base::WeakPtr<content::WebContents>& weak : pages) {
       if (content::WebContents* contents = weak.get(); contents && !contents->IsBeingDestroyed()) {
         contents->GetController().GetBackForwardCache().Flush(
@@ -2720,6 +2724,7 @@ void TrimMemory(bool app_hidden, bool immediate_frame_eviction) {
     if (!g_hidden_frame_eviction_timer) {
       g_hidden_frame_eviction_timer = new base::OneShotTimer();
     }
+    NSLog(@"Cra: frame eviction scheduled delay=15s");
     g_hidden_frame_eviction_timer->Start(FROM_HERE, base::Seconds(15), base::BindOnce([] {
                                            if (g_quitting || !NSApp.isHidden) {
                                              return;
@@ -2727,6 +2732,7 @@ void TrimMemory(bool app_hidden, bool immediate_frame_eviction) {
                                            if (viz::FrameEvictionManager* eviction =
                                                    viz::FrameEvictionManager::GetInstance()) {
                                              eviction->PurgeAllUnlockedFrames();
+                                             NSLog(@"Cra: frame eviction ran");
                                            }
                                          }));
   }
@@ -3134,8 +3140,10 @@ void RunReadyBlocks() {
                                                                           object:NSApp
                                                                            queue:NSOperationQueue.mainQueue
                                                                       usingBlock:^(NSNotification*) {
-                                                                        if (g_hidden_frame_eviction_timer) {
+                                                                        if (g_hidden_frame_eviction_timer &&
+                                                                            g_hidden_frame_eviction_timer->IsRunning()) {
                                                                           g_hidden_frame_eviction_timer->Stop();
+                                                                          NSLog(@"Cra: frame eviction cancelled");
                                                                         }
                                                                       }];
   g_keep_alive = new ScopedKeepAlive(KeepAliveOrigin::APP_CONTROLLER, KeepAliveRestartOption::DISABLED);
@@ -3450,12 +3458,13 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   } else if (_isIncognito) {
     profile = profile->GetPrimaryOTRProfile(/*create_if_needed=*/true);
   }
-  // A spare starts hidden without claiming Chromium's spare renderer process (SpareRenderProcessHostManager owns the
-  // single warm OS process); takeSpareWithURL: shows it when taken for a foreground tab.
+  // Until a page is first shown, Chromium keeps the visibility it was made with, whatever Cra's container
+  // does. A tab opened behind the page in front starts hidden, so its video waits until it is shown (#552);
+  // every other page starts shown. A spare is made shown: the tab that takes it asks (takeSpareWithURL:).
   content::WebContents::CreateParams params(profile);
-  params.initially_hidden = _isSpare || [self startsHidden];
+  params.initially_hidden = !_isSpare && [self startsHidden];
   if (_isSpare) {
-    params.desired_renderer_state = content::WebContents::CreateParams::kNoRendererProcess;
+    // Made now, while nothing waits on it; it goes in a tab strip when a tab takes it (takeSpareWithURL:).
     _spareProfile = profile;
     _spareContents = content::WebContents::Create(params);
     [self applySpareCanvas];
@@ -4483,8 +4492,10 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
   if (_spareContents && _spareProfile && !g_quitting) {
     Profile* profile = _spareProfile;
     _spareProfile = nullptr;
-    if (![self startsHidden]) {
-      _spareContents->WasShown();
+    // A background tab's spare is hidden before it loads, as a page made hidden is (#552). Chromium ignores a
+    // hidden container until a page is first shown, so it is told directly; showing the tab shows it.
+    if ([self startsHidden]) {
+      _spareContents->WasHidden();
     }
     [self insertContents:std::move(_spareContents) profile:profile];
   }
@@ -5544,57 +5555,14 @@ class HeldTaskRunner : public base::TaskRunner {
       // the folder is gone, so the helper dies at dlopen, the framework bundle CHECK or ICU: 127 "Cra Helper"
       // crash reports, 20–22 Nov 2026, each leaving a whole-app clone in $TMPDIR/../X. Chrome's own updater keeps
       // old version folders; Sparkle installs after Cra quits, so Cra doesn't need the clone's protection.
-      "MacAppCodeSignClone,"
-      "SkiaGraphiteUsePersistentCache,"
-      "InvalidateResourcesOnSizeChange,ResourcePoolPreferExactSizeReuse,"
-      "OnDeviceModelEviction,OnDeviceModelUsageTracking,"
-      "FencedFrames,FencedFramesCrossOriginEventReporting,FencedFramesAutomaticBeaconCredentials,"
-      "FencedFramesCrossOriginAutomaticBeaconData,FencedFramesLocalUnpartitionedDataAccess,"
-      "FencedFramesReportEventHeaderChanges,FencedFramesSrcPermissionsPolicy";
+      "MacAppCodeSignClone";
   // CraEngineMain adds AperitifHelpers to this one.
-  std::vector<std::string> enabled = {
-      "ForceWebRequestProxyForTest",
-      "WebContentsDiscard",
-      "InfiniteTabsFreezing",
-      "VideoPipForceTrustedForMediaPlaybackForTesting",
-      "HideDelegatedFrameHostMac",
-      "ANGLEPurgeableBufferPool",
-      "ANGLETrimMemoryOnIdle",
-      "LazyKeyedServiceInstantiation",
-      "LazyParseInlineStyleSheets",
-      "HarfBuzzZeroCopyFontTable",
-      "IndexedDBConnectionDeduplication",
-      "ReduceMojoURLLoaderFactoryCloning:"
-      "UseLazyURLLoaderFactoryForServiceWorkerFallback/true/"
-      "UseLazyURLLoaderFactoryForSubresourceProxying/true",
-      "MojoFixGeometricBufferGrowth2",
-      "ThrottleRepeatedNoDamageFrames",
-      "DeferLayoutDuringBrowserStartup",
-      "DeferredDownloadHistoryLoading",
-      "CacheThemePrefs",
-      "SkipInitialForcedScrollbar",
-      "SpdyHeadersToHttpResponseUseBuilder",
-      "ShareEventArgsOnDispatch",
-      "InhibitMessagePumpWakeupCounter",
-      "DisableComposeboxWarmupRequests",
-      "GpuInitOptimization",
-      "GpuPersistentCacheAsyncInitialize",
-      "SendGPUChannelEarly",
-      "MacAvailableMemoryPressureEvaluator",
-      "MacCompressorMemoryPressureEvaluator",
-      "MacFreeMemoryPressureEvaluator",
-      "FontResourceDecodedMemoryAccounting",
-      "ResourceEncodedMemoryAccounting",
-      "V8Flag_intl_date_time_pattern_generator_cache_eviction",
-      "BackForwardCacheSize:cache_size/2/foreground_cache_size/1",
-      "BackForwardCacheTimeToLiveControl:time_to_live_seconds/120",
-  };
+  std::vector<std::string> enabled = {"ForceWebRequestProxyForTest", "WebContentsDiscard", "InfiniteTabsFreezing",
+                                      "VideoPipForceTrustedForMediaPlaybackForTesting", "HideDelegatedFrameHostMac"};
   for (NSString* name in g_start_features) {
     enabled.push_back(UTF8(name));
   }
-  std::erase_if(enabled, [&](const std::string& name) {
-    return std::ranges::contains(givenDisabled, name.substr(0, name.find(':')));
-  });
+  std::erase_if(enabled, [&](const std::string& name) { return std::ranges::contains(givenDisabled, name); });
   enabled.insert(enabled.end(), givenEnabled.begin(), givenEnabled.end());
   for (const std::string& name : givenDisabled) {
     disabled += "," + name;

@@ -855,6 +855,8 @@ extension AppDelegate {
             // leaves alone. As AppKit's AXDialog yabai set their opacity and the empty window showed (#1008).
             let subroles = hidden.map { $0.accessibilitySubrole()?.rawValue ?? "none" }
             CraLog.note("tab devtools \(label) chrome subroles: \(subroles.isEmpty ? "-" : subroles.joined(separator: ","))")
+            let hostWindows = NSApp.windows.filter { String(describing: type(of: $0)) == "CraDevToolsHostWindow" }.count
+            CraLog.note("tab devtools \(label) host windows: \(hostWindows)")
             return true
         }
         // littleContainer=<label> (#1751): "little container <label>: <container or none> folder=<the Chromium folder its
