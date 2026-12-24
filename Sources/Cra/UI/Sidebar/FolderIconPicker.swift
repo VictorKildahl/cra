@@ -106,7 +106,7 @@ extension FolderIconPicker {
                                      onRemove: { set(nil) },
                                      symbolSuggestions: FolderIconPick.pickerSuggestions, symbolArtwork: artwork,
                                      suggested: FolderIconSuggestionService.shared.suggestions(for: id, store: store),
-                                     footer: AnyView(place), width: max(SpaceIconPicker.size.width + 31, place.width + 24))
+                                     footer: AnyView(place), width: IconPickerWidth.fitting(footer: place.width))
         let host = NSHostingController(rootView: picker)
         host.sizingOptions = []
         host.preferredContentSize = NSSize(width: picker.width, height: SpaceIconPicker.size.height + SpaceIconPicker.footerHeight)
@@ -177,7 +177,8 @@ private struct FolderIconSegments: NSViewRepresentable {
         context.coordinator.onChange = onChange
         for (index, title) in titles.enumerated() {
             control.setLabel(title, forSegment: index)
-            control.setWidth(width / 2, forSegment: index)
+            // A point goes to the line between the two.
+            control.setWidth((width - 1) / 2, forSegment: index)
         }
         control.selectedSegment = replaces ? 1 : 0
     }

@@ -32,9 +32,10 @@ struct SpaceIconPicker: View {
     /// Under both tabs: a folder's Inside Folder | Replace Folder (More folder icons).
     var footer: AnyView? = nil
 
+    /// Wider than Arc's only for a footer that needs it (`IconPickerWidth`).
     var width: CGFloat = Self.size.width
 
-    static let size = NSSize(width: 272, height: 272)
+    static let size = NSSize(width: IconPickerWidth.arc, height: 272)
     /// The picker's height with a footer under it.
     static let footerHeight: CGFloat = 40
 
@@ -49,7 +50,7 @@ struct SpaceIconPicker: View {
     @FocusState private var searchFocused: Bool
 
     private var columns: [GridItem] {
-        Array(repeating: GridItem(.fixed(31), spacing: 0), count: width >= Self.size.width + 31 ? 9 : 8)
+        Array(repeating: GridItem(.fixed(31), spacing: 0), count: IconPickerWidth.columns(in: width))
     }
 
     private var shownEmoji: String { picked.map(\.emoji) ?? current }
@@ -82,7 +83,6 @@ struct SpaceIconPicker: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.primary)
                 .help(L10n.tr("Remove Icon"))
-                .padding(.leading, showsImage ? 10 : 0)
             }
             .padding(.top, 13.5)
             if tab == 0 {

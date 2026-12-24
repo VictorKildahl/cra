@@ -5,6 +5,20 @@ import Testing
 /// Settings ▸ Tabs ▸ "More folder icons" (Discussion #915), off by default: a folder takes an emoji, and its icon sits
 /// inside the folder, as in Arc, or replaces it. Off, every folder looks as in Arc.
 struct FolderIconLookTests {
+    /// Labels that fit leave the picker as Arc's: 272 pt and eight columns. "Dans le dossier | À la place du dossier"
+    /// needs 290 pt, and the picker grows with it.
+    @Test func thePickerGrowsOnlyForLabelsThatDoNotFit() {
+        for footer in [220.0, 226, 248] {
+            #expect(IconPickerWidth.fitting(footer: footer) == 272)
+        }
+        #expect(IconPickerWidth.columns(in: 272) == 8)
+        #expect(IconPickerWidth.fitting(footer: 250) == 303, "never wider without a whole column more")
+        #expect(IconPickerWidth.columns(in: 303) == 9)
+        #expect(IconPickerWidth.fitting(footer: 290) == 314)
+        #expect(IconPickerWidth.columns(in: 314) == 9)
+        #expect(IconPickerWidth.columns(in: 340) == 10)
+    }
+
     @Test func theSwitchIsOffUntilTurnedOn() throws {
         let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"folderCards": true}"#.utf8))
         #expect(!old.moreFolderIcons)
