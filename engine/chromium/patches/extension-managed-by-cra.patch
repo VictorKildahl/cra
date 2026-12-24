@@ -34,3 +34,14 @@ diff --git a/chrome/common/extensions/api/developer_private.webidl b/chrome/comm
    required DOMString text;
 +  DOMString craRemovalHint;
  };
+diff --git a/tools/typescript/definitions/developer_private.d.ts b/tools/typescript/definitions/developer_private.d.ts
+--- a/tools/typescript/definitions/developer_private.d.ts
++++ b/tools/typescript/definitions/developer_private.d.ts
+@@ -172,6 +172,7 @@ declare global {
+ 
+       export interface ControlledInfo {
+         text: string;
++        craRemovalHint?: string;
+       }
+ 
+       export interface Command {
