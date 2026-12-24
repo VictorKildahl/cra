@@ -1,0 +1,38 @@
+# promise: #2591
+# GitHub #2591 (krkn3): a video file opened from Finder (a Little Window, as a link from another app) showed its bar again and
+# again with the mouse still, and no speed control was found. The player is Chromium's own, the same as in Arc: any pointer
+# event, focus or seek on the page brings its bar back, so Cra must send none while the pointer rests; and the speed is under
+# ⋮ ▸ Playback speed. The clicks go to the page only, so no real pointer is needed.
+budget rss=900 stalls50=20
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?externalURL=file://${FIXTURES}/Pages/film.mp4
+wait 3
+cra://debug?littleFrame=60,60,1000,700
+wait 1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(()=>{const v=document.querySelector('video');v.style.cssText='width:960px;height:540px';const r=v.getBoundingClientRect();v.muted=true;v.loop=true;v.play();window.seen=[];for(const n of ['pointerover','pointerout','pointermove','focusin','resize'])addEventListener(n,e=>seen.push(n),true);for(const n of ['pause','seeking','volumechange'])v.addEventListener(n,()=>seen.push(n));return 'player '+[innerWidth,innerHeight,r.x,r.y,r.width,r.height,r.right,r.bottom].map(Math.round).join(' ')})()"}
+expect-log "value":"player 998 653 19 57 960 540 979 597"
+# The pointer comes to rest on the playing video: that move, and then nothing the player would show its bar for.
+cra://debug?target=little&cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":500,"y":300}
+wait 1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'moved '+seen.includes('pointermove')+' '+(seen.length=0)"}
+expect-log "value":"moved true 0"
+wait 8
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'still ['+seen.join(' ')+'] playing '+!document.querySelector('video').paused"}
+expect-log "value":"still \[\] playing true"
+# ⋮, Playback speed, 1.5 (the bar shows once the pointer is on it).
+cra://debug?target=little&cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":955,"y":549}
+cra://debug?target=little&cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":955,"y":549,"button":"left","buttons":1,"clickCount":1}
+cra://debug?target=little&cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":955,"y":549,"button":"left","buttons":0,"clickCount":1}
+wait 1
+cra://debug?target=little&cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":890,"y":500}
+cra://debug?target=little&cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":890,"y":500,"button":"left","buttons":1,"clickCount":1}
+cra://debug?target=little&cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":890,"y":500,"button":"left","buttons":0,"clickCount":1}
+wait 1
+cra://debug?target=little&cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":850,"y":540}
+cra://debug?target=little&cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":850,"y":540,"button":"left","buttons":1,"clickCount":1}
+cra://debug?target=little&cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":850,"y":540,"button":"left","buttons":0,"clickCount":1}
+wait 1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'speed '+document.querySelector('video').playbackRate"}
+expect-log "value":"speed 1.5"
+reject-log fault:
