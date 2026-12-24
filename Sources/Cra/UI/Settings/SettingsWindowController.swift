@@ -549,7 +549,7 @@ private struct SettingsSearchField: View {
             if !nav.query.isEmpty {
                 Button { nav.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.tr("Clear"))
+                    .accessibilityLabel(L10n.lookup(L10n.key("Clear search"), english: L10n.tr("Clear")))
             }
         }
         .padding(.horizontal, 10)
