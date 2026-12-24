@@ -1927,37 +1927,11 @@ final class FavoritesEmptyCard: FavoritesDropTarget {
         let b = badge.image?.size ?? NSSize(width: 16, height: 16)
         badge.frame = NSRect(x: ((w - b.width) / 2).rounded(.down), y: (19.75 - b.height / 2).rounded(), width: b.width, height: b.height)
         title.frame = NSRect(x: 10, y: 33.5, width: max(0, w - 20), height: 16)
-        let sw = max(0, w - 20)
-        let subtitleText = L10n.tr("Favorites keep your most used sites and apps close")
-        if subtitle.attributedStringValue.length > 0 {
-            let attributes = subtitle.attributedStringValue.attributes(at: 0, effectiveRange: nil)
-            func width(of line: String) -> CGFloat {
-                (line as NSString).size(withAttributes: attributes).width
-            }
-
-            var display = subtitleText
-            let words = subtitleText.split(separator: " ")
-            let lineWidth = max(0, sw - 8)
-            if words.count > 1, width(of: subtitleText) > min(150, lineWidth) {
-                var bestDifference = CGFloat.infinity
-                for index in 1..<words.count {
-                    let first = words[..<index].joined(separator: " ")
-                    let second = words[index...].joined(separator: " ")
-                    let firstWidth = width(of: first)
-                    let secondWidth = width(of: second)
-                    let difference = abs(firstWidth - secondWidth)
-                    if max(firstWidth, secondWidth) <= lineWidth, difference < bestDifference {
-                        display = first + "\n" + second
-                        bestDifference = difference
-                    }
-                }
-            }
-            if subtitle.stringValue != display {
-                subtitle.attributedStringValue = NSAttributedString(string: display, attributes: attributes)
-                subtitle.alignment = .center
-            }
+        let sw = FavoritesEmptyCardDrop.subtitleWidth(card: w) { [text = subtitle.attributedStringValue] width in
+            let inside = NSSize(width: max(1, width - 4), height: .greatestFiniteMagnitude)
+            return Int((text.boundingRect(with: inside, options: .usesLineFragmentOrigin).height / 15).rounded())
         }
-        subtitle.frame = NSRect(x: 10, y: 53, width: sw, height: 30)
+        subtitle.frame = NSRect(x: ((w - sw) / 2).rounded(), y: 53, width: sw, height: 30)
         close.frame = NSRect(x: w - 15 - 7, y: 15 - 7, width: 14, height: 14)
     }
 
