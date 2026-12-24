@@ -19,10 +19,13 @@ public struct BlocklistRules: Equatable {
     public var filters: FilterList
     /// The list's rules that apply: its rules that became WebKit rules, or its domains.
     public var appliedRules: Int
-    /// Rules WebKit can't run (scriptlets, procedural selectors, `redirect=`, …), counted.
+    /// Rules Cra can't run (`redirect=`, `csp=`, a scriptlet it doesn't implement, …), counted.
     public var skippedRules: Int
+    /// The lines that run on the page itself: scriptlets and procedural hiding (#2641).
+    public var pageRules: [String] = []
 
-    public var hasFilterRules: Bool { !filters.rules.isEmpty }
+    /// Whether the list has more than domains.
+    public var hasFilterRules: Bool { !filters.rules.isEmpty || !pageRules.isEmpty }
 
     /// Each of a list's rule lists carries all its exceptions after its share of the rules, since an
     /// exception only undoes rules before it in the same list. Past this many, the rest are skipped:
@@ -30,7 +33,8 @@ public struct BlocklistRules: Equatable {
     /// harnesses don't compile).
     public static let maxExceptions = 100_000
 
-    public init(text: String) {
+    /// `trusted`: the list may run `trusted-` scriptlets and `:style()` (`Scriptlets.isTrusted`).
+    public init(text: String, trusted: Bool = false) {
         var title: String?
         var allDomains: [String] = []
         var allSeen = Set<String>()
@@ -39,6 +43,7 @@ public struct BlocklistRules: Equatable {
         var hostSeen = Set<String>()
         var domainRules: [String] = []
         var others: [String] = []
+        var page: [Substring] = []
         var unusable = 0
         for raw in text.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
@@ -49,6 +54,11 @@ public struct BlocklistRules: Equatable {
             case .comment(let named): if title == nil, let named { title = named }
             case .domains(let names, _): for name in names where allSeen.insert(name).inserted { allDomains.append(name) }
             case .unusable: listSkipped += 1
+            }
+            // What runs on the page, and the `!#if` lines that say whether it does.
+            if ListPageRules.isCondition(line.utf8) || ListPageRules.isRule(line) {
+                page.append(raw)
+                continue
             }
             // As FilterList reads it: hiding rules first, which include "###id" (a comment to #507).
             if !line.hasPrefix("!"), FilterList.cosmetic(line) != nil {
@@ -65,7 +75,8 @@ public struct BlocklistRules: Equatable {
         }
         self.title = title
         let rest = FilterList(text: others.joined(separator: "\n"))
-        guard !rest.rules.isEmpty else {
+        let pageRules = ListPageRules(candidates: page, trusted: trusted)
+        guard !rest.rules.isEmpty || !pageRules.lines.isEmpty else {
             domains = allDomains
             filters = FilterList(text: "")
             appliedRules = allDomains.count
@@ -77,8 +88,9 @@ public struct BlocklistRules: Equatable {
         let hostRules = hostDomains.map { "||\($0)^$third-party" }
         filters = FilterList(text: (domainRules + hostRules).joined(separator: "\n")).merging(rest)
         domains = []
-        appliedRules = filters.appliedRules
-        skippedRules = filters.skippedRules + unusable + max(0, filters.exceptions.count - Self.maxExceptions)
+        self.pageRules = pageRules.lines
+        appliedRules = filters.appliedRules + pageRules.lines.count
+        skippedRules = filters.skippedRules + pageRules.skipped + unusable + max(0, filters.exceptions.count - Self.maxExceptions)
     }
 
     /// A list blocked by its domains alone.
@@ -94,7 +106,7 @@ public struct BlocklistRules: Equatable {
     /// (an older Cra fetched it, or no file) its domains from the #507 file, until the next fetch.
     public static func loading(kept: CachedBlocklist, rulesFile: CachedBlocklistRules?) -> BlocklistRules {
         if let rulesFile, rulesFile.belongs(to: kept) {
-            return BlocklistRules(text: rulesFile.listText)
+            return BlocklistRules(text: rulesFile.listText, trusted: Scriptlets.isTrusted(source: rulesFile.url))
         }
         return BlocklistRules(domains: kept.domains, skippedRules: kept.skippedRules, title: kept.title)
     }

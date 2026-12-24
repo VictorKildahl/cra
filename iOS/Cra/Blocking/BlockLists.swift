@@ -7,7 +7,7 @@ import Foundation
 ///
 /// A list with more than domains (EasyList, AdGuard Base) applies all its rules (#570): its text is
 /// kept in `<hash>.rules.txt` beside #507's `<hash>.txt`, which is written as before so an older Cra
-/// still reads the domains. A kept list without its rules file blocks its domains until the next fetch.
+/// still reads the domains. Its scriptlets and procedural hiding run on pages (#2641). A kept list without its rules file blocks its domains until the next fetch.
 @MainActor
 final class BlockLists: ObservableObject {
     static let shared = BlockLists()
@@ -22,6 +22,9 @@ final class BlockLists: ObservableObject {
 
     /// The kept rules files that belong to the kept copies, by address.
     private var rulesFiles: [String: CachedBlocklistRules] = [:]
+    /// The lines of each list that run on pages (`ListPageRules`), by address, and what pages have of them.
+    private var pageRules: [String: [String]] = [:]
+    private var publishedPageRules: [MobilePageRules.List] = []
     private var addresses: [String] = []
     private var started = false
     nonisolated private static let maxBytes = 64 << 20
@@ -61,7 +64,18 @@ final class BlockLists: ObservableObject {
                         .flatMap(CachedBlocklistRules.init(text:)).flatMap { $0.belongs(to: list) ? $0 : nil }
                     return (list, file)
                 }
+                // Before the lists are handed over, which lets the first page load: it runs these too.
+                var pageRules: [String: [String]] = [:]
+                for (list, file) in kept {
+                    if let file { pageRules[list.url] = ListPageRules(text: file.listText, trusted: Scriptlets.isTrusted(source: list.url)).lines }
+                }
+                let read = pageRules
+                let lists = Self.pageRuleLists(new, read)
+                let scripts = PageRuleScripts(lists: lists)
                 await MainActor.run {
+                    self.pageRules = read.filter { self.addresses.contains($0.key) }
+                    self.publishedPageRules = lists
+                    ContentBlocker.shared.setPageRules(scripts)
                     for (list, file) in kept where self.addresses.contains(list.url) {
                         self.cached[list.url] = list
                         if let file {
@@ -83,6 +97,7 @@ final class BlockLists: ObservableObject {
             cached[address] = nil
             rules[address] = nil
             rulesFiles[address] = nil
+            pageRules[address] = nil
             failures[address] = nil
             try? FileManager.default.removeItem(at: Self.cacheURL(address))
             try? FileManager.default.removeItem(at: Self.rulesURL(address))
@@ -97,7 +112,7 @@ final class BlockLists: ObservableObject {
         let files = rulesFiles.filter { rules[$0.key] == nil }
         guard !files.isEmpty else { return }
         Task.detached(priority: .utility) {
-            let read = files.mapValues { BlocklistRules(text: $0.listText) }
+            let read = files.mapValues { BlocklistRules(text: $0.listText, trusted: Scriptlets.isTrusted(source: $0.url)) }
             await MainActor.run {
                 for (address, list) in read where self.rulesFiles[address] == files[address] { self.rules[address] = list }
                 self.publishFilters()
@@ -125,7 +140,7 @@ final class BlockLists: ObservableObject {
             let result: Result<Fetched, BlockListError> = await Task.detached(priority: .utility) {
                 await Self.load(url).flatMap { text in
                     let list = CachedBlocklist(url: address, list: ParsedBlocklist(text: text), fetched: fetchedAt)
-                    let rules = BlocklistRules(text: text)
+                    let rules = BlocklistRules(text: text, trusted: Scriptlets.isTrusted(source: address))
                     guard !list.domains.isEmpty || rules.hasFilterRules else { return .failure(.noRules) }
                     let file = BlocklistRules.keepsRulesFile(rules) ? CachedBlocklistRules(url: address, fetched: fetchedAt, listText: text) : nil
                     return .success(Fetched(list: list, rules: rules, file: file))
@@ -143,6 +158,7 @@ final class BlockLists: ObservableObject {
             cached[address] = fetched.list
             rules[address] = fetched.rules
             rulesFiles[address] = fetched.file
+            pageRules[address] = fetched.rules.pageRules
             failures[address] = nil
             // #507's file as before; the rules file beside it only for a list with more than domains.
             try? fetched.list.text.write(to: Self.cacheURL(address), atomically: true, encoding: .utf8)
@@ -165,13 +181,36 @@ final class BlockLists: ObservableObject {
             guard let list = cached[address] else { continue }
             if let file = rulesFiles[address] {
                 let parsed = rules[address]
-                full.append(ContentBlocker.AddedList(key: file.ruleListKey) { parsed ?? BlocklistRules(text: file.listText) })
+                full.append(ContentBlocker.AddedList(key: file.ruleListKey) { parsed ?? BlocklistRules(text: file.listText, trusted: Scriptlets.isTrusted(source: file.url)) })
             } else {
                 domainLists.append(list.domains)
             }
         }
         ContentBlocker.shared.setAdded(CustomBlocklist.merged(domainLists), lists: full)
         publishFilters()
+        publishPageRules()
+    }
+
+    /// Hands the blocker what runs on pages, when it changed.
+    private func publishPageRules() {
+        let lists = Self.pageRuleLists(addresses, pageRules)
+        guard lists != publishedPageRules else { return }
+        publishedPageRules = lists
+        Task.detached(priority: .utility) {
+            let scripts = PageRuleScripts(lists: lists)
+            await MainActor.run {
+                // A later change may be building its own by now.
+                guard self.publishedPageRules == lists else { return }
+                ContentBlocker.shared.setPageRules(scripts)
+            }
+        }
+    }
+
+    nonisolated private static func pageRuleLists(_ addresses: [String], _ lines: [String: [String]]) -> [MobilePageRules.List] {
+        addresses.compactMap { address in
+            guard let lines = lines[address], !lines.isEmpty else { return nil }
+            return MobilePageRules.List(lines: lines, trusted: Scriptlets.isTrusted(source: address))
+        }
     }
 
     /// The full rules read so far, for counting what they stop.

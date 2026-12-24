@@ -949,7 +949,7 @@ final class BlockingTests: BrowserTestCase {
     // promise: #570
     /// A list added under Block Lists applies its path rules, not only its domains (#570). The list,
     /// served by the local fixture server, has a path rule for a script on `cra.localhost`, which no
-    /// list has, a hiding rule and a scriptlet Cra can't run. Its row says so; then a reload of the
+    /// list has, a hiding rule and a scriptlet Cra doesn't have. Its row says so; then a reload of the
     /// page stops the script (the tab's title says which of onload/onerror ran) and the menu counts it.
     /// Before #570 the list had no domains, so its fetch failed and the script loaded.
     func testAnAddedListsPathRuleStopsAScriptFromAnUnlistedDomain() throws {
@@ -995,6 +995,62 @@ final class BlockingTests: BrowserTestCase {
         let card = app.buttons["tab-card-0"]
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         XCTAssertEqual(card.label, "loader-stopped", "WebKit stopped the script")
+    }
+
+    // promise: #2641
+    /// An added list's scriptlets and hiding by text run on the page (#2641), where they were counted as rules Cra
+    /// can't use. The list, served by the local fixture server, answers the page's paywall flag before the page's own
+    /// script reads it and hides the notices that start with "Subscribe", one of them added after the page loaded.
+    /// "Reload without ad blockers" shows the page as it is, and after a relaunch the kept list runs on the first page.
+    func testAnAddedListsScriptletsAndTextRulesRunOnThePage() throws {
+        let base = ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765"
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        try #"{"hasSeenOnboarding": true, "hasSeenBlockTip": true, "customBlocklists": ["\#(base)/cra-2641/list.txt"]}"#
+            .write(to: data.appendingPathComponent("settings.json"), atomically: true, encoding: .utf8)
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", base + "/cra-2641/page", "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("Page rules")
+
+        app.buttons["bar-tabs"].tap()
+        app.buttons["bar-settings"].tap()
+        XCTAssertTrue(app.buttons["setting-global-site-settings"].waitForExistence(timeout: 5))
+        app.buttons["setting-global-site-settings"].tap()
+        XCTAssertTrue(app.buttons["setting-block-lists"].waitForExistence(timeout: 5))
+        app.buttons["setting-block-lists"].tap()
+        XCTAssertTrue(app.staticTexts["Cra test list 2641"].waitForExistence(timeout: 30), "the list was fetched")
+        let summary = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "2 rules · 1 rule Cra can’t use · ")).firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 10), "the row counts them as rules in use")
+        keep("added-list-page-rules")
+        app.buttons["Done"].tap()
+
+        XCTAssertTrue(app.buttons["tab-card-0"].waitForExistence(timeout: 5))
+        app.buttons["tab-card-0"].tap()
+        waitForPage("Page rules")
+        app.buttons["bar-menu"].tap()
+        XCTAssertTrue(app.buttons["menu-reload"].waitForExistence(timeout: 5))
+        app.buttons["menu-reload"].tap()
+        assertPageRulesRan("after a reload")
+        keep("added-list-page-rules-ran")
+
+        app.buttons["bar-menu"].tap()
+        let footer = app.buttons["menu-reload-without-blockers"]
+        XCTAssertTrue(footer.waitForExistence(timeout: 10))
+        footer.tap()
+        XCTAssertTrue(app.webViews.staticTexts["Story locked"].waitForExistence(timeout: 10), "without blockers no scriptlet runs")
+        XCTAssertTrue(app.webViews.staticTexts["Subscribe now"].exists, "nor is the notice hidden")
+
+        app.terminate()
+        app.launch()
+        assertPageRulesRan("on the first page after a launch")
+    }
+
+    private func assertPageRulesRan(_ when: String) {
+        XCTAssertTrue(app.webViews.staticTexts["Story open"].waitForExistence(timeout: 40), "the scriptlet ran before the page's script, \(when)")
+        XCTAssertTrue(app.webViews.staticTexts["All added"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.webViews.staticTexts["Subscribe later"].waitForNonExistence(timeout: 5), "a notice added later is hidden, \(when)")
+        XCTAssertFalse(app.webViews.staticTexts["Subscribe now"].exists, "the notice is hidden, \(when)")
+        XCTAssertTrue(app.webViews.staticTexts["Weather today"].exists, "another notice stays, \(when)")
     }
 
     // promise: #507
