@@ -5400,6 +5400,8 @@ class HeldTaskRunner : public base::TaskRunner {
   args.push_back("--hide-crash-restore-bubble");
   args.push_back("--profile-directory=Default");
   args.push_back("--autoplay-policy=document-user-activation-required");
+  // Unbranded builds default to 100% stack sampling at 10 Hz across all processes; Cra has no profile upload backend.
+  args.push_back("--disable-stack-profiler");
   // --remote-debugging-pipe turns on navigator.webdriver in pages, and Google sign-in then refuses; Chrome
   // copies this switch to every renderer.
   args.push_back("--disable-blink-features=AutomationControlled");
@@ -5408,6 +5410,10 @@ class HeldTaskRunner : public base::TaskRunner {
       "ImageCopiedToast,"
       "WebUIOmniboxPopup,WebUIOmniboxAimPopup,AutofillAiWalletPrivatePasses,"
       "ScalableFrameEviction,OptimizationHints,PreloadingHeuristicsMLModel,HistoryEmbeddings,Glic,LensOverlay,"
+      // Cra does not upload UMA, segmentation, or HangWatcher crash dumps; leaves RendererHangWatcher on.
+      // Keep Ukm enabled because UkmDatabaseClient::PreProfileInit unconditionally passes GetUkmService() to UkmObserver.
+      "EnableHangWatcher,EnableHangWatcherOnGpuProcess,PersistentHistograms,"
+      "SegmentationPlatform,SegmentationPlatformUkmEngine,"
       // Chrome 158 makes the "v10" key (the Keychain item's) unavailable outside Chrome's own data folder and
       // encrypts with a "v11" key instead. Every cookie and password Cra on CEF saved is v10, and a cookie that
       // won't decrypt takes its whole site down with it: everyone signed out at the first engine launch. The
