@@ -22,6 +22,7 @@ import Foundation
         await ownerLifetimes()
         await fittedConvergence()
         manualHeaders()
+        singleTabHeader()
         await requestNamesTodaysGroupsFromMacOS27()
         await newGroupsAreNamedFromTheirOwnTabs()
         await aCancelledRunAsksForNoMoreNames()
@@ -403,6 +404,42 @@ import Foundation
             let blankTab = store.createTab(url: "https://blank.example", in: blankSpace, select: false)
             expect(store.tabsForNewHeader([blankTab.id]) == nil, "Blank Windows keep their existing behavior")
         }
+    }
+
+    // promise: #2526
+    private static func singleTabHeader() {
+        let f = Fixture(count: 1)
+        let store = f.store, sid = f.sid
+        let tab = store.looseTodayTabs(sid)[0].id
+        let today = store.space(sid)!.todayContainerID
+        store.settings.manualTabHeaders = false
+        store.settings.tidyTabs = false
+        f.available.value = false
+        store.selectTab(tab, in: sid)
+        expect(store.tabsForNewHeader([tab]) == nil, "a single tab keeps the opt-in requirement")
+        store.settings.manualTabHeaders = true
+        expect(store.tabsForNewHeader([tab]) == [tab], "one loose Today tab is eligible")
+
+        guard let group = store.createTabHeader(named: " Reading ", with: [tab]) else {
+            fatalError("one tab must be enough to create a manual header")
+        }
+        expect(store.item(group)?.title == "Reading" && store.item(group)?.children == [tab]
+               && store.item(today)?.children == [group], "a single-tab header takes the tab's place")
+        expect(store.item(tab)?.parentID == group && store.selectedTabID == tab,
+               "grouping one tab preserves its selection and parent link")
+        expect(store.tabsForNewHeader([tab]) == nil, "a grouped tab cannot start a nested header")
+        expect(store.tidiedTabs[sid] == nil && f.generator.requests.isEmpty,
+               "one-tab creation needs neither Tidy Tabs nor Apple Intelligence")
+        expect(store.undoTidy() && store.item(today)?.children == [tab] && store.item(group) == nil,
+               "undo leaves the single tab loose in its original place")
+
+        guard let removed = store.createTabHeader(named: "Reading", with: [tab]) else {
+            fatalError("the restored tab can start another header")
+        }
+        store.removeGroupHeader(removed)
+        expect(store.item(removed) == nil && store.item(today)?.children == [tab]
+               && store.item(tab)?.parentID == today && store.selectedTabID == tab
+               && store.integrityProblems().isEmpty, "removing a single-tab header keeps the tab and selection")
     }
 
     @MainActor private final class Availability { var value = true }

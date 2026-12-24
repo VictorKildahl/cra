@@ -237,6 +237,31 @@ struct ReaderTests {
         #expect(!article.text.contains("ignored"))
     }
 
+    @MainActor
+    @Test
+    func resizingKeepsTheVisiblePassage() async throws {
+        let html = String(repeating: "<p>Keepers watched the shore through the night.</p>", count: 100)
+        let article = ReaderArticle(title: "Lighthouses", html: html, text: "Keepers")
+        let page = try await FixturePage.load(html: article.page(), base: nil)
+        let position = "document.querySelectorAll('p')[40].getBoundingClientRect().top"
+        _ = try await page.evaluate("scrollBy(0, " + position + " - 20)")
+        _ = try await page.evaluate(ReaderArticle.restyleScript(ReaderSettings(size: 26, width: .narrow)))
+        let offset = try #require(try await page.evaluate(position) as? Double)
+        #expect(abs(offset - 20) < 10)
+    }
+
+    /// A long address breaks to stay in the column, but a wide table keeps its words whole and scrolls sideways.
+    @MainActor
+    @Test
+    func longWordsWrapAndWideTablesScroll() async throws {
+        let row = (1...12).map { "<td>Measurement\($0)</td>" }.joined()
+        let address = "https://gazette.example/" + String(repeating: "lighthouse", count: 40)
+        let article = ReaderArticle(title: "Lighthouses", html: "<p>\(address)</p><table><tr>\(row)</tr></table>", text: "Keepers")
+        let page = try await FixturePage.load(html: article.page(settings: ReaderSettings(width: .narrow)), base: nil)
+        #expect(try await page.evaluate("document.documentElement.scrollWidth <= innerWidth") as? Bool == true)
+        #expect(try await page.evaluate("(t => t.scrollWidth > t.clientWidth)(document.querySelector('table'))") as? Bool == true)
+    }
+
     /// The reader's page runs no script even in a web view that allows them: a script the article kept
     /// (it can't, but if it did) is refused by the page's own policy.
     @MainActor

@@ -6,8 +6,8 @@ import Foundation
 /// chrome:// pages and extensions see the name Arc shows. Cra kept no name for Default ("Default",
 /// not renameable) and never told Chromium, which called its profiles "Your Chromium" or "Person n".
 public enum ProfileNames {
-    /// The default profile's name until it is renamed.
-    public static let defaultName = "Default"
+    /// The default profile's name until it is renamed, in Cra's language (#240).
+    public static var defaultName: String { L10n.tr("Default") }
 
     /// The name shown for profile `id` (nil: Default).
     public static func name(of id: UUID?, profiles: [BrowserProfile], defaultProfileName: String?) -> String {

@@ -1060,7 +1060,7 @@ extension ExtensionStore {
     /// Copies `url` in as the extension's toolbar icon.
     func setCustomIcon(_ id: String, from url: URL) throws {
         guard NSImage(contentsOf: url) != nil else {
-            throw NSError(domain: "Cra", code: 1, userInfo: [NSLocalizedDescriptionKey: "That file is not an image."])
+            throw NSError(domain: "Cra", code: 1, userInfo: [NSLocalizedDescriptionKey: L10n.tr("That file is not an image.")])
         }
         let fm = FileManager.default
         try fm.createDirectory(at: Self.customIconsDir, withIntermediateDirectories: true)
@@ -1273,7 +1273,7 @@ extension ExtensionStore {
     func add(folder: URL) throws {
         let fm = FileManager.default
         guard fm.fileExists(atPath: folder.appendingPathComponent("manifest.json").path) else {
-            throw NSError(domain: "Cra", code: 1, userInfo: [NSLocalizedDescriptionKey: "That folder has no manifest.json."])
+            throw NSError(domain: "Cra", code: 1, userInfo: [NSLocalizedDescriptionKey: L10n.tr("That folder has no manifest.json.")])
         }
         if UnpackedCopies.linksInPlace(path: folder.path) {
             try fm.createDirectory(at: ExtensionStore.directory, withIntermediateDirectories: true)

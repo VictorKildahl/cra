@@ -472,7 +472,7 @@ extension MainWindowController {
     }
 
     /// Mission Control or App Exposé is up, by the Dock's windows over the displays (WindowCoverage).
-    private static func missionControlShowing() -> Bool {
+    static func missionControlShowing() -> Bool {
         WindowCoverage.missionControlShowing(CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? [])
     }
 

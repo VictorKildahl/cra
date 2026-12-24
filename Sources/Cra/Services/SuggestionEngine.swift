@@ -273,7 +273,8 @@ final class SuggestionEngine {
         result.completionRowID = completion?.candidateID
         result.scope = TabSearchScope.isOffered(by: query) ? .tabs
             : SiteSearch.match(q, completion: completion?.text, keywords: currentEngines.keywords,
-                               sites: ChatGPTCommandBar.sites(enabled: settings.chatGPTInCommandBar)).map(CommandBarScope.site)
+                               sites: ChatGPTCommandBar.sites(enabled: settings.chatGPTInCommandBar,
+                                                              addresses: settings.siteSearchAddresses)).map(CommandBarScope.site)
         if case .site(let site) = result.scope {
             // A dynamic alias keeps Space for its arguments; Tab can still explicitly choose the site's search.
             result.scopeAcceptsSpace = store.quickActions.invocation(for: rawQuery, currentURL: nil) == nil

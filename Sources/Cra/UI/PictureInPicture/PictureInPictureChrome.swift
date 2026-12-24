@@ -88,6 +88,10 @@ final class PictureInPictureChrome {
     /// final call.
     var windowsComingForward: (() -> (_ last: Bool) -> Void)?
 
+    /// Cra's windows may take the keyboard again, set by AppDelegate too: the user goes into Cra (Back to Tab, a click in
+    /// another of its windows) while it still comes forward for the window, or Cra went behind.
+    var windowsTakeKeysAgain: (() -> Void)?
+
     /// Another Space has come on screen, with a video out: the browser windows look whether they are back (#2394).
     var spaceChanged: (() -> Void)?
 
@@ -169,6 +173,8 @@ final class PictureInPictureChrome {
     private func endFront(_ change: (inout PictureInPictureFront) -> Void) {
         guard front.inFrontForWindow else { return }
         change(&front)
+        // Now, not once the activation has landed: Back to Tab came sooner, and Cra was in front with no key window (#2585).
+        windowsTakeKeysAgain?()
         frontUseMonitor.map(NSEvent.removeMonitor)
         frontUseMonitor = nil
     }
