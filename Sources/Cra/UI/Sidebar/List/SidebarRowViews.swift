@@ -1224,6 +1224,8 @@ struct DropDecor: Equatable {
     var splitLeading: Bool?
     /// On cards, a closed folder that takes the drop: its box grows down over Dia's gap by this much (SidebarDragGap).
     var growBox: CGFloat = 0
+    /// A drag rests here and opens the row (SidebarSpring), and no other mark above shows it.
+    var springLit = false
 
     struct Badge: Equatable {
         let symbol: String
@@ -1384,6 +1386,18 @@ class SidebarRowView: NSView {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
+    /// The list takes every drag over a row. Each NSImageView asks for dragged files by itself, so the icon of the "Move to
+    /// Folder" badge took a PDF from the list, and the folder it rested on never opened (SidebarSpring, #2320).
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        Self.leaveDragsToList(subview)
+    }
+
+    private static func leaveDragsToList(_ view: NSView) {
+        view.unregisterDraggedTypes()
+        view.subviews.forEach(leaveDragsToList)
+    }
+
     /// A scenario's stand-in for the window's backing scale (`cra://debug?rowLook=…&scale=1`), for a 1x screen's rows.
     static var debugScale: CGFloat?
 
@@ -1505,8 +1519,8 @@ class SidebarRowView: NSView {
 
     func refreshBackground() {
         var fill = baseFill()
-        if decor.splitLeading != nil { fill = .clear } else if decor.badge != nil, fill == .clear { fill = colors.selectedFill }
-        let level = decor.splitLeading == nil && decor.badge == nil ? (decor.growBox > 0 ? boxDepth : boxLevel()) : nil
+        if decor.splitLeading != nil { fill = .clear } else if decor.badge != nil || decor.springLit, fill == .clear { fill = colors.selectedFill }
+        let level = decor.splitLeading == nil && decor.badge == nil && !decor.springLit ? (decor.growBox > 0 ? boxDepth : boxLevel()) : nil
         if level != nil || boxed {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -1907,6 +1921,15 @@ class SidebarRowView: NSView {
         slide.timingFunction = SidebarListMetrics.gapTiming
         fillLayer.add(slide, forKey: "growBox")
         debugBoxSlide = slide.duration
+    }
+
+    /// The row a drag rests on blinks its light twice before it opens (SidebarSpring).
+    func blinkFill() {
+        let blink = CAKeyframeAnimation(keyPath: "opacity")
+        blink.values = SidebarSpring.blinkLevels
+        blink.calculationMode = .discrete
+        blink.duration = SidebarSpring.blink
+        fillLayer.add(blink, forKey: "springBlink")
     }
 
     /// Dia's floating row (SidebarDragGap): the row as it looks now, without its fill, which the floating row paints
