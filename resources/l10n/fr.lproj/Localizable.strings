@@ -324,7 +324,7 @@
 "Copy Summary never names a site. The recording lives in %@ and stays under 2 MB." = "Le résumé copié ne contient aucun nom de site. L’enregistrement est stocké dans %@ et reste inférieur à 2 Mo.";  // Sources/Cra/Perf/PerformancePane.swift:212
 "Clear the performance recording?" = "Effacer l’enregistrement des performances ?";  // Sources/Cra/Perf/PerformancePane.swift:217
 "This session's numbers, the last 24 hours and saved freezes are deleted." = "Les données de cette session et des dernières 24 heures ainsi que les blocages enregistrés seront supprimés.";  // Sources/Cra/Perf/PerformancePane.swift:218
-"Clear" = "Archiver";  // Sources/Cra/Perf/PerformancePane.swift:219
+"Clear" = "Effacer";  // Sources/Cra/Perf/PerformancePane.swift:219
 "Candy" = "Bonbon";  // Sources/Cra/Services/AppIconManager.swift:107
 "Hologram" = "Hologramme";  // Sources/Cra/Services/AppIconManager.swift:108
 "Neon" = "Néon";  // Sources/Cra/Services/AppIconManager.swift:109
@@ -591,11 +591,11 @@
 "Selected" = "Sélectionné";  // Sources/Cra/UI/SiteControlCenter.swift:797
 "Protected Media" = "Médias protégés";  // Sources/Cra/UI/SiteControlCenter.swift:1214
 "%@ plays with Safari’s engine, which has the DRM it needs. Here, that means:" = "%@ utilise le moteur de Safari pour la lecture de contenus protégés par DRM. Concrètement :";  // Sources/Cra/UI/SiteControlCenter.swift:1219
-"You sign in here once" = "Une seule connexion suffit";  // Sources/Cra/UI/SiteControlCenter.swift:1228
+"You sign in here once" = "Vous devez vous connecter une fois ici";  // Sources/Cra/UI/SiteControlCenter.swift:1228
 "Extensions can’t reach the page" = "Les extensions n’ont pas accès à la page";  // Sources/Cra/UI/SiteControlCenter.swift:1228
 "Web Inspector instead of DevTools" = "Inspecteur web à la place des outils de développement";  // Sources/Cra/UI/SiteControlCenter.swift:1229
 "Learn more" = "En savoir plus";  // Sources/Cra/UI/SiteControlCenter.swift:1246
-"Protected Media. %@ plays with Safari’s engine. You sign in here once, extensions don’t run here, Web Inspector instead of DevTools." = "Médias protégés. %@ utilise le moteur de Safari pour la lecture. Une seule connexion suffit. Les extensions n’ont pas accès à la page. L’inspecteur web remplace les outils de développement.";  // Sources/Cra/UI/SiteControlCenter.swift:1253
+"Protected Media. %@ plays with Safari’s engine. You sign in here once, extensions don’t run here, Web Inspector instead of DevTools." = "Médias protégés. %@ utilise le moteur de Safari pour la lecture. Vous devez vous connecter une fois ici. Les extensions n’ont pas accès à la page. L’inspecteur web remplace les outils de développement.";  // Sources/Cra/UI/SiteControlCenter.swift:1253
 "Secure" = "Sécurisé";  // Sources/Cra/UI/SiteControlCenter.swift:1309
 "Not Secure" = "Non sécurisé";  // Sources/Cra/UI/SiteControlCenter.swift:1309
 "Your connection to this site is secure" = "Votre connexion à ce site est sécurisée";  // Sources/Cra/UI/SiteControlCenter.swift:1318
@@ -632,7 +632,7 @@
 "Brightness" = "Luminosité";  // Sources/Cra/UI/Boosts/BoostEditor.swift:613
 "Original Saturation" = "Saturation d’origine";  // Sources/Cra/UI/Boosts/BoostEditor.swift:614
 "When you share a Boost, its JavaScript is left out." = "Lorsque vous partagez un Boost, son JavaScript est exclu.";  // Sources/Cra/UI/Boosts/BoostEditor.swift:699
-"Dismiss" = "Fermer l’avertissement";  // Sources/Cra/UI/Boosts/BoostEditor.swift:703
+"Dismiss" = "Fermer";  // Sources/Cra/UI/Boosts/BoostEditor.swift:703
 "Hide Selector Picker" = "Masquer l’inspecteur d’éléments";  // Sources/Cra/UI/Boosts/BoostEditor.swift:710
 "Show Selector Picker" = "Afficher l’inspecteur d’éléments";  // Sources/Cra/UI/Boosts/BoostEditor.swift:710
 "Hide Developer Tools" = "Masquer les outils de développement";  // Sources/Cra/UI/Boosts/BoostEditor.swift:713
@@ -680,9 +680,9 @@
 "Change Palette" = "Changer de palette";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1088
 "Color Palette" = "Palette de couleurs";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1093
 "Use Alignment Guides" = "Utiliser les guides d’alignement";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1097
-"Black" = "Noire";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1105
-"Gray" = "Grise";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1106
-"White" = "Blanche";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1107
+"Black" = "Noir";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1105
+"Gray" = "Gris";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1106
+"White" = "Blanc";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1107
 "Pink" = "Rose";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1108
 "Red" = "Rouge";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1109
 "Yellow" = "Jaune";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1110
@@ -690,7 +690,7 @@
 "Dark Green" = "Vert foncé";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1112
 "Light Blue" = "Bleu clair";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1113
 "Dark Blue" = "Bleu foncé";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1114
-"Purple" = "Violette";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1115
+"Purple" = "Violet";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1115
 "Alt Text" = "Texte alternatif";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1152
 "Describe this image for people who can't see it." = "Décrivez cette image pour les personnes qui ne peuvent pas la voir.";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1153
 "Save" = "Enregistrer";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1157
@@ -801,7 +801,7 @@
 "Enable Anudeep’s Blacklist" = "Activer la liste noire d’Anudeep";  // Sources/Cra/UI/Onboarding/OnboardingSteps.swift:113
 "Block additional advertising and tracking servers." = "Bloque des serveurs de publicité et de suivi supplémentaires.";  // Sources/Cra/UI/Onboarding/OnboardingSteps.swift:114
 "Help improve Cra by sharing usage stats" = "Partager des statistiques pour améliorer Cra";  // Sources/Cra/UI/Onboarding/OnboardingSteps.swift:115
-"And crash reports. Never the sites you visit." = "Rapports de plantage inclus. Votre navigation reste privée.";  // Sources/Cra/UI/Onboarding/OnboardingSteps.swift:116
+"And crash reports. Never the sites you visit." = "Rapports de plantage inclus. Jamais les sites que vous visitez.";  // Sources/Cra/UI/Onboarding/OnboardingSteps.swift:116
 "Unlock your data for import" = "Déverrouillez vos données";  // Sources/Cra/UI/Onboarding/OnboardingSteps.swift:145
 "Dia encrypts your spaces, tabs and passwords, so macOS will ask for your computer password." = "Dia chiffre vos espaces, onglets et mots de passe. macOS vous demandera le mot de passe de votre Mac.";  // Sources/Cra/UI/Onboarding/OnboardingSteps.swift:147
 "Some data is encrypted, so macOS will ask for your computer password once for each selected profile." = "Certaines données sont chiffrées. macOS vous demandera le mot de passe de votre Mac pour chaque profil sélectionné.";  // Sources/Cra/UI/Onboarding/OnboardingSteps.swift:148
@@ -849,7 +849,7 @@
 "Text Size" = "Taille du texte";  // Sources/Cra/UI/Reader/ReaderOverlayView.swift:305
 "Font" = "Police";  // Sources/Cra/UI/Reader/ReaderOverlayView.swift:306
 "Width" = "Largeur";  // Sources/Cra/UI/Reader/ReaderOverlayView.swift:307
-"Page" = "Apparence";  // Sources/Cra/UI/Reader/ReaderOverlayView.swift:308
+"Page" = "Page";  // Sources/Cra/UI/Reader/ReaderOverlayView.swift:308
 "%@ pt" = "%@ pt";  // Sources/Cra/UI/Reader/ReaderOverlayView.swift:324
 "All profiles" = "Tous les profils";  // Sources/Cra/UI/Settings/AgentProfilesLine.swift:28
 "No profiles" = "Aucun profil";  // Sources/Cra/UI/Settings/AgentProfilesLine.swift:30
@@ -1014,7 +1014,7 @@
 "Their tabs stay in memory and keep running while hidden." = "Leurs onglets restent actifs en mémoire, même masqués.";  // Sources/Cra/UI/Settings/KeepActiveSitesView.swift:18
 "Tabs on the sites you add here are never put to sleep or frozen, however long they stay hidden." = "Les onglets de ces sites restent actifs et ne sont jamais mis en veille ni suspendus, même masqués longtemps.";  // Sources/Cra/UI/Settings/KeepActiveSitesView.swift:19
 "Sites kept light" = "Sites laissés en clair";  // Sources/Cra/UI/Settings/KeepActiveSitesView.swift:22
-"Dark websites leaves their pages as the site draws them." = "L’option « Sites sombres » conserve l’apparence d’origine de ces sites.";  // Sources/Cra/UI/Settings/KeepActiveSitesView.swift:23
+"Dark websites leaves their pages as the site draws them." = "L’option « Sites web sombres » conserve l’apparence d’origine de ces sites.";  // Sources/Cra/UI/Settings/KeepActiveSitesView.swift:23
 "Pages on the sites you add here are never drawn dark. The Site Control Center’s Dark Website switch adds and removes the site you’re on." = "Ces sites restent clairs. Dans le Panneau de contrôle, utilisez « Mode sombre du site » pour ajouter ou retirer le site actuel.";  // Sources/Cra/UI/Settings/KeepActiveSitesView.swift:24
 "Type an Address" = "Saisir une adresse";  // Sources/Cra/UI/Settings/KeepActiveSitesView.swift:73
 "Currently Open Sites" = "Sites ouverts";  // Sources/Cra/UI/Settings/KeepActiveSitesView.swift:76
@@ -1049,7 +1049,7 @@
 "Turn on Apple Intelligence in System Settings" = "Activer Apple Intelligence dans Réglages Système";  // Sources/Cra/UI/Settings/MaxPane.swift:44
 "Press the %@ icon to let your Sidebar organize itself whenever you have six or more Today Tabs." = "À partir de six onglets non épinglés, cliquez sur %@ pour les ranger.";  // Sources/Cra/UI/Settings/MaxPane.swift:82
 "Instant Links sends what it searches for to your search engine, as a search would." = "Les liens instantanés envoient la requête à votre moteur de recherche, comme une recherche classique.";  // Sources/Cra/UI/Settings/MaxPane.swift:205
-"ChatGPT in the Command Bar sends what you ask to chatgpt.com, as opening the page would." = "La barre de commandes envoie vos questions à chatgpt.com, comme si vous ouvriez le site.";  // Sources/Cra/UI/Settings/MaxPane.swift:212
+"ChatGPT in the Command Bar sends what you ask to chatgpt.com, as opening the page would." = "ChatGPT dans la barre de commandes envoie vos questions à chatgpt.com, comme si vous ouvriez le site.";  // Sources/Cra/UI/Settings/MaxPane.swift:212
 "Send a Message…" = "Envoyer un message…";  // Sources/Cra/UI/Settings/MaxPane.swift:233
 "Download renamed to:" = "Téléchargement renommé :";  // Sources/Cra/UI/Settings/MaxPane.swift:277
 "Interior Design Book" = "Livre de décoration";  // Sources/Cra/UI/Settings/MaxPane.swift:303
@@ -1123,7 +1123,7 @@
 "Never send" = "Ne jamais envoyer";  // Sources/Cra/UI/Settings/PrivacyPane.swift:152
 "Not installed yet, so most pages have no ad blocking. Chrome asks before adding it." = "Sans uBlock Origin, les pubs restent visibles sur la plupart des pages. Chrome vous demandera de confirmer l’installation.";  // Sources/Cra/UI/Settings/PrivacyPane.swift:171
 "The Web Store’s copy no longer updates. Replacing it resets its settings: back them up first." = "La version du Web Store ne se met plus à jour. Sauvegardez vos réglages avant de la remplacer : ils seront réinitialisés.";  // Sources/Cra/UI/Settings/PrivacyPane.swift:172
-"The Web Store’s old copy is still here. Removing it deletes its settings: back them up first." = "L’ancienne version du Web Store est encore installée. Sauvegardez ses réglages avant de la supprimer.";  // Sources/Cra/UI/Settings/PrivacyPane.swift:173
+"The Web Store’s old copy is still here. Removing it deletes its settings: back them up first." = "L’ancienne version du Web Store est encore installée. La supprimer efface ses réglages : sauvegardez-les d’abord.";  // Sources/Cra/UI/Settings/PrivacyPane.swift:173
 "Version %@. Chrome updates it from uBlock Origin’s releases." = "Version %@. Chrome la met à jour à partir des versions publiées d’uBlock Origin.";  // Sources/Cra/UI/Settings/PrivacyPane.swift:174
 "Set by your organization. %@" = "Défini par votre organisation. %@";  // Sources/Cra/UI/Settings/PrivacyPane.swift:194
 "Encrypted lookups of site addresses." = "Les requêtes DNS sont chiffrées.";  // Sources/Cra/UI/Settings/PrivacyPane.swift:210
@@ -1180,7 +1180,7 @@
 "Add a Kagi private session link…" = "Ajouter un lien de session privée Kagi…";  // Sources/Cra/UI/Settings/SearchEnginePicker.swift:26
 "Kagi Private Session Link" = "Lien de session privée Kagi";  // Sources/Cra/UI/Settings/SearchEnginePicker.swift:27
 "“%@” sets your search engine" = "« %@ » définit votre moteur de recherche";  // Sources/Cra/UI/Settings/SearchEnginePicker.swift:68
-"Turn it off to search with %@ in every profile it’s in. You can turn it on again in Extensions." = "Désactivez l’extension pour utiliser %@ dans tous ses profils. Vous pouvez la réactiver dans Extensions.";  // Sources/Cra/UI/Settings/SearchEnginePicker.swift:70
+"Turn it off to search with %@ in every profile it’s in. You can turn it on again in Extensions." = "Pour rechercher avec %@, désactivez l’extension dans tous les profils qui l’utilisent. Vous pouvez la réactiver dans Extensions.";  // Sources/Cra/UI/Settings/SearchEnginePicker.swift:70
 "Turn it off to search with %@. You can turn it on again in Extensions." = "Désactivez l’extension pour utiliser %@. Vous pouvez la réactiver dans Extensions.";  // Sources/Cra/UI/Settings/SearchEnginePicker.swift:71
 "Turn Off" = "Désactiver";  // Sources/Cra/UI/Settings/SearchEnginePicker.swift:72
 "Paste the private session link from Kagi's Account settings. Searches from this profile, its incognito spaces included, then use your Kagi account without signing in. Anyone with the link can search as you." = "Collez le lien de session privée des réglages de votre compte Kagi. Ce profil utilisera votre compte Kagi sans connexion, même dans ses espaces privés. Toute personne ayant le lien peut faire des recherches en votre nom.";  // Sources/Cra/UI/Settings/SearchEnginePicker.swift:88
@@ -1251,9 +1251,9 @@
 "Show or hide the sidebar." = "Afficher ou masquer la barre latérale.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:462
 "Show or hide the toolbar above the page." = "Afficher ou masquer la barre d’outils au-dessus de la page.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:463
 "Show the page’s article alone as clean text, or go back to the page." = "Afficher uniquement le texte de l’article ou revenir à la page.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:464
-"Turn Dark websites on or off: light sites drawn dark while websites are in dark mode." = "Activer ou désactiver « Sites sombres » pour assombrir les sites clairs quand l’apparence web est sombre.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:465
+"Turn Dark websites on or off: light sites drawn dark while websites are in dark mode." = "Activer ou désactiver « Sites web sombres » pour assombrir les sites clairs quand l’apparence web est sombre.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:465
 "Draw the current site dark, or keep it light as it draws itself." = "Assombrir le site actuel ou lui rendre son apparence claire d’origine.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:466
-"Stop loading the page." = "Arrête le chargement de la page.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:467
+"Stop loading the page." = "Arrêter le chargement de la page.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:467
 "Reload the page." = "Recharger la page.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:469
 "Reload the page, ignoring cached content." = "Recharger la page sans utiliser le cache.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:470
 "Clear the browser cache and reload the page." = "Vider le cache du navigateur et recharger la page.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:471
@@ -1321,7 +1321,7 @@
 "Bring tabs, spaces and extensions over from Arc or Dia." = "Importer des onglets, espaces et extensions depuis Arc ou Dia.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:533
 "Let Claude, Codex, Cursor or another AI agent on this Mac use Cra." = "Autoriser Claude, Codex, Cursor ou un autre agent d’IA à utiliser Cra sur ce Mac.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:534
 "Put spaces imported from Arc back on their Arc profiles, with their sign-ins and extensions." = "Réassocier les espaces importés d’Arc à leurs profils d’origine, avec leurs connexions et extensions.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:535
-"Delete history, cookies and cached files with Chrome’s dialog." = "Effacer les données de navigation (historique, cookies et cache) dans Chrome.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:536
+"Delete history, cookies and cached files with Chrome’s dialog." = "Effacer l’historique, les cookies et les fichiers en cache avec la boîte de dialogue de Chrome.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:536
 "Choose the languages websites show their pages in, for this space’s profile." = "Choisir la langue d’affichage des sites pour le profil de cet espace.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:537
 "Look for a newer version of Cra." = "Rechercher une version plus récente de Cra.";  // Sources/Cra/UI/Settings/ShortcutsPane.swift:538
 "Sites with their own engine" = "Sites avec un moteur dédié";  // Sources/Cra/UI/Settings/SiteEnginesView.swift:16
@@ -1425,7 +1425,7 @@
 "Icon" = "Icône";  // Sources/Cra/UI/Sidebar/FolderIconPicker.swift:28
 "Remove Icon" = "Supprimer l’icône";  // Sources/Cra/UI/Sidebar/FolderIconPicker.swift:37
 "Inside Folder" = "Dans le dossier";  // Sources/Cra/UI/Sidebar/FolderIconPicker.swift:128
-"Replace Folder" = "Remplacer le dossier";  // Sources/Cra/UI/Sidebar/FolderIconPicker.swift:129
+"Replace Folder" = "À la place du dossier";  // Sources/Cra/UI/Sidebar/FolderIconPicker.swift:129
 "Just now" = "À l’instant";  // Sources/Cra/UI/Sidebar/FolderPreview.swift:354
 "No tabs matching that search 🤔" = "Aucun onglet ne correspond à cette recherche 🤔";  // Sources/Cra/UI/Sidebar/FolderPreview.swift:567
 "Search %@…" = "Rechercher dans %@…";  // Sources/Cra/UI/Sidebar/FolderPreview.swift:602
@@ -1507,7 +1507,7 @@
 "Choose a Theme" = "Choisir un thème";  // Sources/Cra/UI/Sidebar/SpaceCreationView.swift:23
 "Search Engine" = "Moteur de recherche";  // Sources/Cra/UI/Sidebar/SpaceCreationView.swift:25
 "Profiles make your Spaces truly separate with their own logins, cookies and site data. Spaces with the same Profile share them." = "Les profils rendent vos espaces vraiment distincts avec leurs propres identifiants, cookies et données de site. Les espaces avec le même profil les partagent.";  // Sources/Cra/UI/Sidebar/SpaceCreationView.swift:29
-"Searches from the command bar in this space go here. Default follows Settings." = "Les recherches à partir de la barre de commandes dans cet espace vont ici. Par défaut suit les réglages.";  // Sources/Cra/UI/Sidebar/SpaceCreationView.swift:30
+"Searches from the command bar in this space go here. Default follows Settings." = "Les recherches à partir de la barre de commandes dans cet espace vont ici. « Par défaut » suit les réglages.";  // Sources/Cra/UI/Sidebar/SpaceCreationView.swift:30
 "Space name..." = "Nom de l’espace…";  // Sources/Cra/UI/Sidebar/SpaceCreationView.swift:56
 "About Profiles" = "À propos des profils";  // Sources/Cra/UI/Sidebar/SpaceCreationView.swift:65
 "About the search engine" = "À propos du moteur de recherche";  // Sources/Cra/UI/Sidebar/SpaceCreationView.swift:65
@@ -1824,7 +1824,7 @@
 "Pinned in %@" = "Épinglé dans %@";  // Packages/CraCore/Sources/CraCore/Mobile/MobileSuggestions.swift:77
 "Today in %@" = "Aujourd’hui dans %@";  // Packages/CraCore/Sources/CraCore/Mobile/MobileSuggestions.swift:77
 "how do i make my boss like me" = "comment améliorer mes relations avec mon responsable";  // Packages/CraCore/Sources/CraCore/Mobile/MobileSuggestions.swift:166
-"lebron vs lebron jr" = "bebron james et bronny james";  // Packages/CraCore/Sources/CraCore/Mobile/MobileSuggestions.swift:166
+"lebron vs lebron jr" = "lebron james vs bronny james";  // Packages/CraCore/Sources/CraCore/Mobile/MobileSuggestions.swift:166
 "tips for seasonal depression" = "conseils contre la dépression saisonnière";  // Packages/CraCore/Sources/CraCore/Mobile/MobileSuggestions.swift:166
 "will tiktok be banned" = "tiktok va-t-il être interdit";  // Packages/CraCore/Sources/CraCore/Mobile/MobileSuggestions.swift:167
 "This page has too little text to summarize." = "Cette page contient trop peu de texte pour être résumée.";  // Packages/CraCore/Sources/CraCore/Mobile/MobileSummary.swift:137
@@ -1928,9 +1928,9 @@
 "Add to %@" = "Ajouter à %@";  // Packages/CraCore/Sources/CraCore/BuiltInBoosts.swift:20
 "(No title)" = "(Sans titre)";  // Packages/CraCore/Sources/CraCore/CalendarPreview.swift:96
 "On Start" = "Au démarrage";  // Packages/CraCore/Sources/CraCore/CalendarPreview.swift:195
-"Two Minutes Before" = "il y a 2 min";  // Packages/CraCore/Sources/CraCore/CalendarPreview.swift:196
-"Five Minutes Before" = "il y a 5 min";  // Packages/CraCore/Sources/CraCore/CalendarPreview.swift:197
-"Ten Minutes Before" = "il y a 10 min";  // Packages/CraCore/Sources/CraCore/CalendarPreview.swift:198
+"Two Minutes Before" = "2 min avant";  // Packages/CraCore/Sources/CraCore/CalendarPreview.swift:196
+"Five Minutes Before" = "5 min avant";  // Packages/CraCore/Sources/CraCore/CalendarPreview.swift:197
+"Ten Minutes Before" = "10 min avant";  // Packages/CraCore/Sources/CraCore/CalendarPreview.swift:198
 "Now" = "Maintenant";  // Packages/CraCore/Sources/CraCore/CalendarPreview.swift:233
 "Last fetch: Never" = "Dernière récupération : Jamais";  // Packages/CraCore/Sources/CraCore/CalendarPreview.swift:253
 "Last fetch: Just now" = "Dernière récupération : À l’instant";  // Packages/CraCore/Sources/CraCore/CalendarPreview.swift:255
@@ -2439,7 +2439,7 @@
 "Arrows" = "Flèches";  // Packages/CraCore/Sources/CraCore/SFSymbolCatalog+Data.swift:58
 "Indices" = "Indices";  // Packages/CraCore/Sources/CraCore/SFSymbolCatalog+Data.swift:59
 "Math" = "Mathématiques";  // Packages/CraCore/Sources/CraCore/SFSymbolCatalog+Data.swift:60
-"%@ plays with Safari's engine" = "%@ est lu avec le moteur de Safari";  // Packages/CraCore/Sources/CraCore/SafariEngineNotice.swift:19
+"%@ plays with Safari's engine" = "%@ utilise le moteur de Safari";  // Packages/CraCore/Sources/CraCore/SafariEngineNotice.swift:19
 "a custom server" = "un serveur personnalisé";  // Packages/CraCore/Sources/CraCore/SecureDNS.swift:21
 "Lookups go in plain text to the network’s resolver." = "Les requêtes DNS sont envoyées en clair au résolveur du réseau.";  // Packages/CraCore/Sources/CraCore/SecureDNS.swift:47
 "No provider set, so pages can’t load. Choose one." = "Aucun fournisseur DNS n’est configuré. Choisissez-en un pour charger les pages.";  // Packages/CraCore/Sources/CraCore/SecureDNS.swift:49
@@ -2585,14 +2585,14 @@
 "Share this tab instead" = "Partager cet onglet à la place";  // Packages/CraCore/Sources/CraCore/TabSharing.swift:14
 "Critically low" = "Mémoire presque épuisée";  // Packages/CraCore/Sources/CraCore/TabSleepMemoryLevel.swift:7
 "Running low" = "Mémoire faible";  // Packages/CraCore/Sources/CraCore/TabSleepMemoryLevel.swift:7
-"%@ passed over (%@)" = "Pages ignorées : %@ (%@)";  // Packages/CraCore/Sources/CraCore/TabSleepPolicy.swift:157
+"%@ passed over (%@)" = "%@ ignorées (%@)";  // Packages/CraCore/Sources/CraCore/TabSleepPolicy.swift:157
 "%@ refused lately, asked again later" = "Refus récent (%@) : nouvelle tentative ultérieure";  // Packages/CraCore/Sources/CraCore/TabSleepPolicy.swift:159
 "15 minutes" = "15 minutes";  // Packages/CraCore/Sources/CraCore/TabSleepPolicy.swift:312
 "30 minutes" = "30 minutes";  // Packages/CraCore/Sources/CraCore/TabSleepPolicy.swift:313
 "2 hours" = "2 heures";  // Packages/CraCore/Sources/CraCore/TabSleepPolicy.swift:315
 "4 hours" = "4 heures";  // Packages/CraCore/Sources/CraCore/TabSleepPolicy.swift:316
 "8 hours" = "8 heures";  // Packages/CraCore/Sources/CraCore/TabSleepPolicy.swift:317
-"Open Little Window or Peek in…" = "Ouvrir la page dans l’espace indiqué";  // Packages/CraCore/Sources/CraCore/TabsMenu.swift:52
+"Open Little Window or Peek in…" = "Ouvrir la petite fenêtre ou le coup d’œil dans…";  // Packages/CraCore/Sources/CraCore/TabsMenu.swift:52
 "New" = "Dernière version";  // Packages/CraCore/Sources/CraCore/UpdateChannel.swift:24
 "Stable" = "Version stable";  // Packages/CraCore/Sources/CraCore/UpdateChannel.swift:25
 "An update is ready!" = "Une mise à jour est prête !";  // Packages/CraCore/Sources/CraCore/UpdateNotice.swift:30
@@ -2600,7 +2600,7 @@
 "Click to restart" = "Cliquez pour redémarrer";  // Packages/CraCore/Sources/CraCore/UpdateNotice.swift:37
 "Restart" = "Redémarrer";  // Packages/CraCore/Sources/CraCore/UpdateNotice.swift:45
 "What’s new" = "Nouveautés";  // Packages/CraCore/Sources/CraCore/UpdatedCardRows.swift:34
-"Star on GitHub" = "Mettre une étoile";  // Packages/CraCore/Sources/CraCore/UpdatedCardRows.swift:35
+"Star on GitHub" = "Mettre une étoile sur GitHub";  // Packages/CraCore/Sources/CraCore/UpdatedCardRows.swift:35
 "Sponsor Cra" = "Soutenir Cra";  // Packages/CraCore/Sources/CraCore/UpdatedCardRows.swift:36
 "Web App" = "App web";  // Packages/CraCore/Sources/CraCore/WebApps.swift:22
 "Open in Cra" = "Ouvrir dans Cra";  // Packages/CraCore/Sources/CraCore/WebApps.swift:53
@@ -2766,7 +2766,7 @@
 "Open To" = "Au démarrage";  // iOS/Cra/Settings/SettingsViews.swift:320
 "Search, or your Mac's Spaces with New Tab in each" = "Ouvrez la recherche ou retrouvez les espaces de votre Mac, avec un nouvel onglet dans chacun.";  // iOS/Cra/Settings/SettingsViews.swift:321
 "Send Tabs to Your Mac" = "Envoyer les onglets au Mac";  // iOS/Cra/Settings/SettingsViews.swift:326
-"Tabs you leave go to Today on your Mac" = "Les onglets que vous quittez s’ajoutent à « Aujourd’hui » sur votre Mac.";  // iOS/Cra/Settings/SettingsViews.swift:327
+"Tabs you leave go to Today on your Mac" = "Les onglets que vous quittez rejoignent les onglets non épinglés sur votre Mac.";  // iOS/Cra/Settings/SettingsViews.swift:327
 "Auto-Open Keyboard" = "Afficher le clavier au démarrage";  // iOS/Cra/Settings/SettingsViews.swift:331
 "Light-only sites turn dark in Dark Mode" = "En mode sombre, les sites qui n’ont qu’un thème clair s’affichent en sombre.";  // iOS/Cra/Settings/SettingsViews.swift:337
 "Duo Layout" = "Disposition sur Duo";  // iOS/Cra/Settings/SettingsViews.swift:343
@@ -3054,7 +3054,7 @@
 "Automatically update Cra" = "Mettre Cra à jour automatiquement";  // Sources/Cra/UI/Settings/SystemPages.swift:46
 "Dock" = "Dock";  // Sources/Cra/UI/Settings/SystemPages.swift:86
 "Allow window dragging from the top of webpages" = "Déplacer la fenêtre depuis le haut d’une page";  // Sources/Cra/UI/Settings/SystemPages.swift:95
-"Disable window dragging from empty sidebar space" = "Bloquer le déplacement depuis les zones vides de la barre latérale";  // Sources/Cra/UI/Settings/SystemPages.swift:100
+"Disable window dragging from empty sidebar space" = "Bloquer le déplacement de la fenêtre depuis les zones vides de la barre latérale";  // Sources/Cra/UI/Settings/SystemPages.swift:100
 "Warn before quitting" = "Demander confirmation avant de quitter";  // Sources/Cra/UI/Settings/SystemPages.swift:106
 "Keep Cra in the menu bar" = "Garder Cra dans la barre des menus";  // Sources/Cra/UI/Settings/SystemPages.swift:114
 "Play Cra sound effects" = "Jouer les effets sonores de Cra";  // Sources/Cra/UI/Settings/SystemPages.swift:142
@@ -3134,7 +3134,7 @@
 "⌥⇧-click opens a link in the tab’s group, not a Peek." = "⌥⇧-clic ouvre un lien dans le groupe de l’onglet plutôt que dans une fenêtre Coup d’œil.";  // Sources/Cra/UI/Settings/TabsLinksPages.swift:251
 "Links you open in a new tab from a pinned folder stay in that folder." = "Les liens d’un dossier épinglé ouverts dans un nouvel onglet restent dans ce dossier.";  // Sources/Cra/UI/Settings/TabsLinksPages.swift:257
 "New Azure DevOps Live Folder" = "Nouveau dossier dynamique Azure DevOps";  // resources/live-folder-plugins/azure-devops/manifest.json
-"Add a folder that fills itself with your Azure DevOps pull requests." = "Ajoutez un dossier qui regroupe automatiquement vos demandes de tirage Azure DevOps.";  // resources/live-folder-plugins/azure-devops/manifest.json
+"Add a folder that fills itself with your Azure DevOps pull requests." = "Ajoutez un dossier qui regroupe automatiquement vos demandes de fusion Azure DevOps.";  // resources/live-folder-plugins/azure-devops/manifest.json
 "My Pull Requests" = "Mes demandes de fusion";  // resources/live-folder-plugins/azure-devops/main.js:6
 "Repositories" = "Dépôts";  // resources/live-folder-plugins/azure-devops/main.js:9
 "Repositories with active pull requests." = "Dépôts ayant des demandes de fusion actives.";  // resources/live-folder-plugins/azure-devops/main.js:9
@@ -3168,7 +3168,7 @@
 "Google Docs, Sheets and Slides you open will show up here automatically" = "Les documents Google Docs, Sheets et Slides que vous ouvrez apparaîtront ici.";  // resources/live-folder-plugins/documents/main.js:175
 "We’re having trouble connecting to Google Drive; click here to see your recent files." = "Impossible de se connecter à Google Drive. Cliquez ici pour voir vos fichiers récents.";  // resources/live-folder-plugins/documents/main.js:176
 "New GitHub Live Folder" = "Nouveau dossier dynamique GitHub";  // resources/live-folder-plugins/github/manifest.json
-"Add a folder that fills itself with your open pull requests and review requests." = "Ajoutez un dossier qui regroupe vos demandes de tirage et de revue ouvertes.";  // resources/live-folder-plugins/github/manifest.json
+"Add a folder that fills itself with your open pull requests and review requests." = "Ajoutez un dossier qui regroupe vos demandes de fusion et de revue ouvertes.";  // resources/live-folder-plugins/github/manifest.json
 "Created by Me" = "Créées par moi";  // resources/live-folder-plugins/github/main.js:4
 "Team Review Requests" = "Demandes de revue pour l’équipe";  // resources/live-folder-plugins/github/main.js:6
 "This list is generated based on your currently active pull requests." = "Liste fondée sur vos demandes de fusion actives.";  // resources/live-folder-plugins/github/main.js:8
@@ -3230,7 +3230,7 @@
 "25 items" = "25 éléments";  // resources/live-folder-plugins/rss/main.js:15
 "50 items" = "50 éléments";  // resources/live-folder-plugins/rss/main.js:16
 "Time Range" = "Période";  // resources/live-folder-plugins/rss/main.js:21
-"Last 24 hours" = "Dernières 24 heures";  // resources/live-folder-plugins/rss/main.js:23
+"Last 24 hours" = "24 dernières heures";  // resources/live-folder-plugins/rss/main.js:23
 "Last 7 days" = "7 derniers jours";  // resources/live-folder-plugins/rss/main.js:24
 "Last 30 days" = "30 derniers jours";  // resources/live-folder-plugins/rss/main.js:25
 "All time" = "Depuis toujours";  // resources/live-folder-plugins/rss/main.js:26
