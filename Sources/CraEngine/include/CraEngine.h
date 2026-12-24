@@ -573,6 +573,9 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// The "Open Link in New Tab" item at the top of a page's context menu: its title and whether it
 /// opens its tab in the background. Read when a menu opens.
 + (void)setLinkMenuTitle:(NSString *)title opensInBackground:(BOOL)background;
+/// Cra's own page menu rows and shared extension text, in the app's display language (#2608).
++ (void)setSplitViewTitle:(NSString *)splitView littleWindowTitle:(NSString *)littleWindow captureImageTitle:(NSString *)captureImage;
++ (void)setManagedExtensionTitle:(NSString *)title removalHint:(NSString * _Nullable)hint;
 /// One of Chromium's strings in the language Chromium runs in, as its resource bundle has it
 /// (`$1` where a name goes, `&` before a mnemonic); nil before Chromium is up. Chromium 159 has no
 /// "Search $1 for Image": SearchWebForImage is that English template when Chromium runs in English, else nil.

@@ -751,6 +751,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             store.settings.websiteAppearance = appearance
         }
         observeChanges(of: { [store] in store.settings.soundEffects }) { CaptureSound.enabled = $0 }
+        installEngineLabels()
         observeLinkMenu()
         askBeforeRemoteDebugging()
         logSecureDNS()
@@ -1035,6 +1036,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let inUse = main.map { [$0] } ?? []
         let ordered = inUse + mainWindows.filter { $0 !== main }
         return (ordered.filter { !$0.isIncognito } + ordered.filter(\.isIncognito)).compactMap(\.window)
+    }
+
+    /// Older engines keep their English text until the first engine with these hooks (#2608).
+    private func installEngineLabels() {
+        if CraEngineRuntime.responds(to: #selector(CraEngineRuntime.setSplitViewTitle(_:littleWindowTitle:captureImageTitle:))) {
+            CraEngineRuntime.setSplitViewTitle(PageMenuLabels.splitView, littleWindowTitle: PageMenuLabels.littleWindow,
+                                               captureImageTitle: PageMenuLabels.captureImage)
+        }
+        if CraEngineRuntime.responds(to: #selector(CraEngineRuntime.setManagedExtensionTitle(_:removalHint:))) {
+            CraEngineRuntime.setManagedExtensionTitle(SharedExtensions.managedTitle, removalHint: SharedExtensions.removalHint)
+        }
     }
 
     /// The page context menu's "Open Link in New Tab" (LinkMenu), read when the next menu opens:
