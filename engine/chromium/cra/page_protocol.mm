@@ -16,6 +16,7 @@
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/pickle.h"
+#include "base/strings/string_util.h"
 #include "base/strings/sys_string_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/supports_user_data.h"
@@ -815,8 +816,11 @@ int RestorePageHistory(content::WebContents* contents, const std::string& histor
   return error->empty() ? result.FindInt("restored").value_or(0) : 0;
 }
 
-PageSession::PageSession(content::WebContents* contents, ProtocolEvent events)
-    : contents_(contents), events_([events copy]), pending_([NSMutableDictionary dictionary]) {}
+PageSession::PageSession(content::WebContents* contents, ProtocolEvent events, WantsProtocolEvents wants_events)
+    : contents_(contents),
+      events_([events copy]),
+      wants_events_([wants_events copy]),
+      pending_([NSMutableDictionary dictionary]) {}
 
 PageSession::~PageSession() {
   if (host_) {
@@ -876,6 +880,33 @@ void PageSession::Send(const std::string& method, const std::string& params_json
     HandleCraMethod(contents_, method, params ? &*params : nullptr, &result, &error);
     // Answered like a protocol method, after the caller has returned.
     Answer(id, error.empty() ? JSON(base::Value(std::move(result))) : nil, error.empty() ? nil : ErrorJSON(error));
+    // Sleeping tabs keep no inspector agent attached; a later CDP call attaches lazily again.
+    if (method == "Cra.discard" && host_ && contents_->WasDiscarded()) {
+      scoped_refptr<content::DevToolsAgentHost> old = std::move(host_);
+      old->DetachClient(this);
+      AgentHostClosed(old.get());
+    }
+    return;
+  }
+  if (method == "Target.getTargetInfo" && (params_json.empty() || params_json == "{}")) {
+    // Reading this page's target metadata needs no attached inspector client (keeping Speculation Rules
+    // prerendering and BFCache intact when extensions query live tabs).
+    scoped_refptr<content::DevToolsAgentHost> target =
+        host_ ? host_ : content::DevToolsAgentHost::GetOrCreateFor(contents_);
+    if (!target) {
+      Answer(id, nil, ErrorJSON("no target for this page"));
+      return;
+    }
+    base::DictValue info;
+    info.Set("targetId", target->GetId());
+    info.Set("type", target->GetType());
+    info.Set("title", target->GetTitle());
+    info.Set("url", target->GetURL().spec());
+    info.Set("attached", target->IsAttached());
+    info.Set("canAccessOpener", false);
+    base::DictValue result;
+    result.Set("targetInfo", std::move(info));
+    Answer(id, JSON(base::Value(std::move(result))), nil);
     return;
   }
   if (!host_) {
@@ -983,6 +1014,12 @@ void PageSession::Answer(int id, NSString* result, NSString* error) {
 
 void PageSession::DispatchProtocolMessage(content::DevToolsAgentHost* host, base::span<const uint8_t> message) {
   std::string_view text(reinterpret_cast<const char*>(message.data()), message.size());
+  // CDP notifications start with `{"method":`; skip JSON decode and Objective-C dispatch when no event handler
+  // is observing, except for `Input.dragIntercepted`.
+  if ((!wants_events_ || !wants_events_()) && base::StartsWith(text, "{\"method\":") &&
+      !base::StartsWith(text, "{\"method\":\"Input.dragIntercepted\"")) {
+    return;
+  }
   std::optional<base::DictValue> dict = base::JSONReader::ReadDict(text, base::JSON_PARSE_RFC);
   if (!dict) {
     return;

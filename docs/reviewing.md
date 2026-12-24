@@ -81,6 +81,18 @@ spent on six space swipes went from about 1900 ms to 440 ms. Keep it that way.
 - **Memory and process counts stay flat.** Closing tabs returns helper processes to baseline;
   scenarios check this. Anything that holds a page, a profile or a large image says when it
   lets go.
+- **Off-by-default settings cost nothing while off.** A disabled feature does not start its
+  singleton, install global observers or event monitors, or observe `store.prefs` or `store.items`.
+  Pin the off path with a unit test that fails if turning the setting off still runs setup work.
+- **No silent view, pointer or DevTools churn.** Never hide a `lazy var` view or layer by setting
+  `isHidden` to `true` or a boolean expression, which allocates the view just to hide it (lint:
+  `lazy-view-is-hidden`). Any new local or global `.mouseMoved` monitor must gate on window
+  visibility and throttle pointer work (lint: `mouse-moved-monitor`). Do not attach persistent
+  `Page.enable` or `Page.addScriptToEvaluateOnNewDocument` sessions to normal tabs or out-of-process
+  iframes (lint: `cdp-page-enable`).
+- **Measure new Chromium feature flags at idle.** Any PR that turns on a Chromium feature flag in
+  `Packages/CraCore/Sources/CraCore/ChromiumStartFeatures.swift` or `engine/chromium/cra/bridge.mm`
+  checks idle CPU and wakeups before and after with `scripts/perf/soak.sh`.
 
 ## 4. Code
 

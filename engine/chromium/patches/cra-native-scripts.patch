@@ -1,0 +1,559 @@
+diff --git a/chrome/browser/profiles/renderer_updater.cc b/chrome/browser/profiles/renderer_updater.cc
+index 6d86030..16e51a1 100644
+--- a/chrome/browser/profiles/renderer_updater.cc
++++ b/chrome/browser/profiles/renderer_updater.cc
+@@ -9,6 +9,8 @@
+ 
+ #include "base/functional/bind.h"
+ #include "base/functional/callback.h"
++#include "base/no_destructor.h"
++#include "base/synchronization/lock.h"
+ #include "build/chromeos_buildflags.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/content_settings/content_settings_manager_delegate.h"
+@@ -47,6 +49,22 @@
+ #include "net/http/http_request_headers.h"
+ #endif
+ 
++namespace {
++
++struct CraDocumentStartScriptsState {
++  base::Lock lock;
++  std::u16string main_world;
++  std::u16string isolated_world;
++  uint64_t generation = 0;
++};
++
++CraDocumentStartScriptsState& GetCraDocumentStartScriptsState() {
++  static base::NoDestructor<CraDocumentStartScriptsState> state;
++  return *state;
++}
++
++}  // namespace
++
+ RendererUpdater::RendererUpdater(Profile* profile)
+     : profile_(profile),
+       is_off_the_record_(profile_->IsOffTheRecord()),
+@@ -168,6 +186,68 @@ void RendererUpdater::InitializeRenderer(
+       std::move(bound_session_request_throttled_handler));
+ 
+   renderer_configuration->SetConfiguration(CreateRendererDynamicParams());
++
++  std::u16string main_script;
++  std::u16string isolated_script;
++  uint64_t generation = 0;
++  {
++    auto& state = GetCraDocumentStartScriptsState();
++    base::AutoLock lock(state.lock);
++    main_script = state.main_world;
++    isolated_script = state.isolated_world;
++    generation = state.generation;
++  }
++  if (generation > 0 && (!main_script.empty() || !isolated_script.empty())) {
++    renderer_configuration->SetCraDocumentStartScripts(
++        main_script, isolated_script, generation, /*run_immediately=*/false);
++  }
++}
++
++// static
++void RendererUpdater::SetCraDocumentStartScripts(
++    std::u16string main_world_script,
++    std::u16string isolated_world_script,
++    bool broadcast) {
++  std::u16string main_copy;
++  std::u16string isolated_copy;
++  uint64_t generation = 0;
++  {
++    auto& state = GetCraDocumentStartScriptsState();
++    base::AutoLock lock(state.lock);
++    if (state.main_world == main_world_script &&
++        state.isolated_world == isolated_world_script) {
++      return;
++    }
++    state.main_world = std::move(main_world_script);
++    state.isolated_world = std::move(isolated_world_script);
++    state.generation += 1;
++    main_copy = state.main_world;
++    isolated_copy = state.isolated_world;
++    generation = state.generation;
++  }
++  if (!broadcast ||
++      !content::BrowserThread::IsThreadInitialized(
++          content::BrowserThread::UI) ||
++      !content::BrowserThread::CurrentlyOn(content::BrowserThread::UI)) {
++    return;
++  }
++  for (content::RenderProcessHost::iterator it(
++           content::RenderProcessHost::AllHostsIterator());
++       !it.IsAtEnd(); it.Advance()) {
++    content::RenderProcessHost* host = it.GetCurrentValue();
++    if (!host->IsInitializedAndNotDead()) {
++      continue;
++    }
++    IPC::ChannelProxy* channel = host->GetChannel();
++    if (!channel) {
++      continue;
++    }
++    mojo::AssociatedRemote<chrome::mojom::RendererConfiguration>
++        renderer_configuration;
++    channel->GetRemoteAssociatedInterface(&renderer_configuration);
++    renderer_configuration->SetCraDocumentStartScripts(
++        main_copy, isolated_copy, generation, /*run_immediately=*/true);
++  }
+ }
+ 
+ RendererUpdater::RendererConfigurations
+diff --git a/chrome/browser/profiles/renderer_updater.h b/chrome/browser/profiles/renderer_updater.h
+index 3f48f57..1c2ede2 100644
+--- a/chrome/browser/profiles/renderer_updater.h
++++ b/chrome/browser/profiles/renderer_updater.h
+@@ -5,6 +5,8 @@
+ #ifndef CHROME_BROWSER_PROFILES_RENDERER_UPDATER_H_
+ #define CHROME_BROWSER_PROFILES_RENDERER_UPDATER_H_
+ 
++#include <cstdint>
++#include <string>
+ #include <vector>
+ 
+ #include "base/callback_list.h"
+@@ -60,6 +62,12 @@ class RendererUpdater : public KeyedService
+   // Initialize a newly-started renderer process.
+   void InitializeRenderer(content::RenderProcessHost* render_process_host);
+ 
++  // Sets Cra's document-start scripts for new renderers and optionally
++  // broadcasts them to all live renderer processes.
++  static void SetCraDocumentStartScripts(std::u16string main_world_script,
++                                         std::u16string isolated_world_script,
++                                         bool broadcast);
++
+  private:
+   using RendererConfigurations = std::vector<
+       std::pair<content::RenderProcessHost*,
+diff --git a/chrome/common/chrome_isolated_world_ids.h b/chrome/common/chrome_isolated_world_ids.h
+index a095f3c..32b414a 100644
+--- a/chrome/common/chrome_isolated_world_ids.h
++++ b/chrome/common/chrome_isolated_world_ids.h
+@@ -30,6 +30,9 @@ enum ChromeIsolatedWorldIDs {
+   ISOLATED_WORLD_ID_APPLESCRIPT,
+ #endif  // BUILDFLAG(IS_MAC)
+ 
++  // Isolated world ID for Cra's document-start scripts and evaluations.
++  ISOLATED_WORLD_ID_CRA,
++
+   // Numbers for isolated worlds for extensions are set in
+   // extensions/renderer/script_injection.cc, and are are greater than or equal
+   // to this number.
+diff --git a/chrome/common/chrome_render_frame.mojom b/chrome/common/chrome_render_frame.mojom
+index de6e6c8..9cdff3d 100644
+--- a/chrome/common/chrome_render_frame.mojom
++++ b/chrome/common/chrome_render_frame.mojom
+@@ -8,8 +8,9 @@ import "chrome/common/actor.mojom";
+ import "components/actor/public/mojom/actor_types.mojom";
+ import "components/lens/lens_metadata.mojom";
+ import "components/page_content_annotations/content/mojom/page_stability.mojom";
+ import "mojo/public/mojom/base/string16.mojom";
+ import "mojo/public/mojom/base/unguessable_token.mojom";
++import "mojo/public/mojom/base/values.mojom";
+ import "skia/public/mojom/bitmap.mojom";
+ import "third_party/blink/public/mojom/tokens/tokens.mojom";
+ import "third_party/blink/public/mojom/window_features/window_features.mojom";
+@@ -185,4 +186,12 @@ interface ChromeRenderFrame {
+   PdfPageCaptured(mojo_base.mojom.String16 contents,
+                   string pdf_lang,
+                   url.mojom.Url page_url);
++
++  // Evaluates JavaScript in Cra's isolated world (or main world) without attaching DevTools.
++  EvaluateCraIsolatedScript(mojo_base.mojom.BigString16 javascript,
++                            bool main_world,
++                            bool await_promise,
++                            bool user_gesture,
++                            bool wants_result)
++      => (bool has_value, mojo_base.mojom.Value value);
+ };
+diff --git a/chrome/common/renderer_configuration.mojom b/chrome/common/renderer_configuration.mojom
+index b5631d2..66a92ce 100644
+--- a/chrome/common/renderer_configuration.mojom
++++ b/chrome/common/renderer_configuration.mojom
+@@ -6,6 +6,7 @@ module chrome.mojom;
+ 
+ import "components/content_settings/common/content_settings_manager.mojom";
+ import "components/content_settings/core/common/content_settings.mojom";
++import "mojo/public/mojom/base/string16.mojom";
+ import "mojo/public/mojom/base/time.mojom";
+ import "url/mojom/url.mojom";
+ 
+@@ -114,4 +115,10 @@ interface RendererConfiguration {
+   // Update the renderer configuration with settings that won't
+   // change after being set.
+   SetConfigurationOnProcessLockUpdate(StaticParams params);
++
++  // Sets Cra's document-start scripts for all web frames in this renderer.
++  SetCraDocumentStartScripts(mojo_base.mojom.BigString16 main_world_script,
++                             mojo_base.mojom.BigString16 isolated_world_script,
++                             uint64 generation,
++                             bool run_immediately);
+ };
+diff --git a/chrome/renderer/chrome_render_frame_observer.cc b/chrome/renderer/chrome_render_frame_observer.cc
+index 0cd3d2a..2bc0871 100644
+--- a/chrome/renderer/chrome_render_frame_observer.cc
++++ b/chrome/renderer/chrome_render_frame_observer.cc
+@@ -11,10 +11,12 @@
+ #include <map>
+ #include <memory>
+ #include <set>
++#include <string_view>
+ #include <utility>
+ 
+ #include "base/base_switches.h"
+ #include "base/command_line.h"
++#include "base/containers/span.h"
+ #include "base/functional/bind.h"
+ #include "base/no_destructor.h"
+ #include "base/strings/string_number_conversions.h"
+@@ -23,6 +25,7 @@
+ #include "base/synchronization/lock.h"
+ #include "base/time/time.h"
+ #include "base/trace_event/trace_event.h"
++#include "base/values.h"
+ #include "build/build_config.h"
+ #include "chrome/common/chrome_constants.h"
+ #include "chrome/common/chrome_features.h"
+@@ -56,16 +59,20 @@
+ #include "content/public/common/buildflags.h"
+ #include "content/public/common/content_features.h"
+ #include "content/public/common/content_switches.h"
++#include "content/public/common/url_constants.h"
+ #include "content/public/renderer/render_frame.h"
+ #include "content/public/renderer/render_frame_visitor.h"
+ #include "content/public/renderer/render_thread.h"
+ #include "content/public/renderer/window_features_converter.h"
+ #include "extensions/buildflags/buildflags.h"
++#include "mojo/public/cpp/bindings/callback_helpers.h"
+ #include "printing/buildflags/buildflags.h"
+ #include "services/service_manager/public/cpp/binder_registry.h"
+ #include "skia/ext/image_operations.h"
+ #include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
++#include "third_party/blink/public/mojom/script/script_evaluation_params.mojom-shared.h"
+ #include "third_party/blink/public/platform/browser_interface_broker_proxy.h"
++#include "third_party/blink/public/platform/web_security_origin.h"
+ #include "third_party/blink/public/platform/web_url_request.h"
+ #include "third_party/blink/public/web/web_console_message.h"
+ #include "third_party/blink/public/web/web_document.h"
+@@ -75,6 +82,7 @@
+ #include "third_party/blink/public/web/web_local_frame.h"
+ #include "third_party/blink/public/web/web_local_frame_client.h"
+ #include "third_party/blink/public/web/web_node.h"
++#include "third_party/blink/public/web/web_script_source.h"
+ #include "third_party/blink/public/web/web_security_policy.h"
+ #include "third_party/blink/public/web/web_view.h"
+ #include "third_party/libwebp/src/src/webp/decode.h"
+@@ -215,6 +223,29 @@ bool IsLocalPage(const GURL& url) {
+ }
+ #endif  // BUILDFLAG(ENABLE_PDF)
+ 
++struct CraRendererScripts {
++  std::u16string main_world;
++  std::u16string isolated_world;
++  uint64_t generation = 0;
++};
++
++CraRendererScripts& GetCraRendererScripts() {
++  static base::NoDestructor<CraRendererScripts> scripts;
++  return *scripts;
++}
++
++std::set<ChromeRenderFrameObserver*>& GetCraFrameObservers() {
++  static base::NoDestructor<std::set<ChromeRenderFrameObserver*>> observers;
++  return *observers;
++}
++
++bool IsInternalScheme(std::string_view scheme) {
++  return scheme == content::kChromeUIScheme ||
++         scheme == content::kChromeUIUntrustedScheme ||
++         scheme == content::kChromeDevToolsScheme ||
++         scheme == "chrome-extension";
++}
++
+ }  // namespace
+ 
+ ChromeRenderFrameObserver::ChromeRenderFrameObserver(
+@@ -229,6 +260,7 @@ ChromeRenderFrameObserver::ChromeRenderFrameObserver(
+       ->AddInterface<chrome::mojom::ChromeRenderFrame>(base::BindRepeating(
+           &ChromeRenderFrameObserver::OnRenderFrameObserverRequest,
+           base::Unretained(this)));
++  GetCraFrameObservers().insert(this);
+ 
+   // Don't do anything else for subframes.
+   if (!render_frame->IsMainFrame())
+@@ -254,7 +286,34 @@ ChromeRenderFrameObserver::ChromeRenderFrameObserver(
+   }
+ }
+ 
+-ChromeRenderFrameObserver::~ChromeRenderFrameObserver() = default;
++ChromeRenderFrameObserver::~ChromeRenderFrameObserver() {
++  GetCraFrameObservers().erase(this);
++}
++
++// static
++void ChromeRenderFrameObserver::SetCraDocumentStartScripts(
++    std::u16string main_world_script,
++    std::u16string isolated_world_script,
++    uint64_t generation,
++    bool run_immediately) {
++  auto& scripts = GetCraRendererScripts();
++  scripts.main_world = std::move(main_world_script);
++  scripts.isolated_world = std::move(isolated_world_script);
++  scripts.generation = generation;
++  if (!run_immediately) {
++    return;
++  }
++  std::vector<base::WeakPtr<ChromeRenderFrameObserver>> targets;
++  targets.reserve(GetCraFrameObservers().size());
++  for (ChromeRenderFrameObserver* observer : GetCraFrameObservers()) {
++    targets.push_back(observer->weak_factory_.GetWeakPtr());
++  }
++  for (const base::WeakPtr<ChromeRenderFrameObserver>& observer : targets) {
++    if (observer) {
++      observer->MaybeInjectCraDocumentStartScripts();
++    }
++  }
++}
+ 
+ #if BUILDFLAG(IS_ANDROID)
+ std::string ChromeRenderFrameObserver::GetCCTClientHeader(
+@@ -337,6 +396,7 @@ void ChromeRenderFrameObserver::DidFinishLoad() {
+ }
+ 
+ void ChromeRenderFrameObserver::DidCreateNewDocument() {
++  MaybeInjectCraDocumentStartScripts();
+ #if BUILDFLAG(ENABLE_OFFLINE_PAGES)
+   DCHECK(render_frame());
+   if (!render_frame()->IsMainFrame())
+@@ -408,6 +468,107 @@ void ChromeRenderFrameObserver::DidClearWindowObject() {
+ #if BUILDFLAG(ENABLE_GUEST_VIEW) && !BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+   guest_view::SlimWebViewBindings::MaybeInstall(*render_frame());
+ #endif  // BUILDFLAG(ENABLE_GUEST_VIEW) && !BUILDFLAG(ENABLE_EXTENSIONS_CORE)
++  MaybeInjectCraDocumentStartScripts();
++}
++
++void ChromeRenderFrameObserver::MaybeInjectCraDocumentStartScripts() {
++  const auto& scripts = GetCraRendererScripts();
++  if (scripts.generation == 0 ||
++      (scripts.main_world.empty() && scripts.isolated_world.empty())) {
++    return;
++  }
++  if (render_frame()->GetEnabledBindings().HasAny(
++          content::kWebUIBindingsPolicySet)) {
++    return;
++  }
++  blink::WebLocalFrame* frame = render_frame()->GetWebFrame();
++  if (!frame || frame->IsProvisional()) {
++    return;
++  }
++  blink::WebDocument doc = frame->GetDocument();
++  if (doc.IsNull()) {
++    return;
++  }
++  GURL url(doc.Url());
++  blink::WebSecurityOrigin origin = doc.GetSecurityOrigin();
++  if (origin.IsWebUI() || IsInternalScheme(url.scheme()) ||
++      (!origin.IsNull() && IsInternalScheme(origin.Protocol().Utf8()))) {
++    return;
++  }
++  if (!frame->Parent() && url.IsAboutBlank() && origin.IsOpaque()) {
++    return;
++  }
++  blink::DocumentToken token = doc.Token();
++  if (cra_injected_document_ == token &&
++      cra_injected_generation_ == scripts.generation) {
++    return;
++  }
++  cra_injected_document_ = token;
++  cra_injected_generation_ = scripts.generation;
++
++  std::u16string main_script = scripts.main_world;
++  std::u16string isolated_script = scripts.isolated_world;
++  base::WeakPtr<ChromeRenderFrameObserver> weak_this =
++      weak_factory_.GetWeakPtr();
++  if (!main_script.empty()) {
++    render_frame()->ExecuteJavaScript(main_script);
++    if (!weak_this) {
++      return;
++    }
++    frame = render_frame()->GetWebFrame();
++    if (!frame || frame->IsProvisional()) {
++      return;
++    }
++  }
++  if (!isolated_script.empty()) {
++    frame->ExecuteScriptInIsolatedWorld(
++        ISOLATED_WORLD_ID_CRA,
++        blink::WebScriptSource(blink::WebString::FromUtf16(isolated_script)),
++        blink::BackForwardCacheAware::kAllow);
++  }
++}
++
++void ChromeRenderFrameObserver::EvaluateCraIsolatedScript(
++    const std::u16string& javascript,
++    bool main_world,
++    bool await_promise,
++    bool user_gesture,
++    bool wants_result,
++    EvaluateCraIsolatedScriptCallback callback) {
++  blink::WebLocalFrame* frame = render_frame()->GetWebFrame();
++  if (!frame || frame->IsProvisional()) {
++    std::move(callback).Run(false, base::Value());
++    return;
++  }
++  blink::WebScriptSource source(blink::WebString::FromUtf16(javascript));
++  auto done = mojo::WrapCallbackWithDefaultInvokeIfNotRun(
++      base::BindOnce(
++          [](EvaluateCraIsolatedScriptCallback callback,
++             std::optional<base::Value> value, base::TimeTicks) {
++            if (value.has_value()) {
++              std::move(callback).Run(true, std::move(*value));
++            } else {
++              std::move(callback).Run(false, base::Value());
++            }
++          },
++          std::move(callback)),
++      std::optional<base::Value>(), base::TimeTicks());
++  const int32_t world_id = main_world
++                               ? static_cast<int32_t>(content::ISOLATED_WORLD_ID_GLOBAL)
++                               : static_cast<int32_t>(ISOLATED_WORLD_ID_CRA);
++  frame->RequestExecuteScript(
++      world_id, base::span_from_ref(source),
++      user_gesture ? blink::mojom::UserActivationOption::kActivate
++                   : blink::mojom::UserActivationOption::kDoNotActivate,
++      blink::mojom::EvaluationTiming::kSynchronous,
++      blink::mojom::LoadEventBlockingOption::kDoNotBlock, std::move(done),
++      blink::BackForwardCacheAware::kAllow,
++      wants_result
++          ? blink::mojom::WantResultOption::kWantResultDateAndRegExpAllowed
++          : blink::mojom::WantResultOption::kNoResult,
++      await_promise ? blink::mojom::PromiseResultOption::kAwait
++                    : blink::mojom::PromiseResultOption::kDoNotWait,
++      /*script_injector_id=*/blink::WebString());
+ }
+ 
+ void ChromeRenderFrameObserver::DidCreateScriptContext(
+diff --git a/chrome/renderer/chrome_render_frame_observer.h b/chrome/renderer/chrome_render_frame_observer.h
+index 6f06ca5..caff359 100644
+--- a/chrome/renderer/chrome_render_frame_observer.h
++++ b/chrome/renderer/chrome_render_frame_observer.h
+@@ -5,11 +5,14 @@
+ #ifndef CHROME_RENDERER_CHROME_RENDER_FRAME_OBSERVER_H_
+ #define CHROME_RENDERER_CHROME_RENDER_FRAME_OBSERVER_H_
+ 
++#include <cstdint>
+ #include <memory>
++#include <optional>
+ #include <string>
+ #include <vector>
+ 
+ #include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
+ #include "build/build_config.h"
+ #include "chrome/common/actor.mojom.h"
+ #include "chrome/common/buildflags.h"
+@@ -24,6 +27,7 @@
+ #include "pdf/buildflags.h"
+ #include "services/service_manager/public/cpp/binder_registry.h"
+ #include "third_party/blink/public/common/associated_interfaces/associated_interface_registry.h"
++#include "third_party/blink/public/common/tokens/tokens.h"
+ 
+ class SkBitmap;
+ 
+@@ -75,6 +79,12 @@ class ChromeRenderFrameObserver : public content::RenderFrameObserver,
+     return &associated_interfaces_;
+   }
+ 
++  // Updates Cra's document-start scripts for all web frames in this renderer.
++  static void SetCraDocumentStartScripts(std::u16string main_world_script,
++                                         std::u16string isolated_world_script,
++                                         uint64_t generation,
++                                         bool run_immediately);
++
+ #if BUILDFLAG(IS_ANDROID)
+   // This is called on the main thread for subresources or worker threads for
+   // dedicated workers.
+@@ -165,6 +175,15 @@ class ChromeRenderFrameObserver : public content::RenderFrameObserver,
+                        const std::string& pdf_lang,
+                        const GURL& page_url) override;
+ #endif
++  void EvaluateCraIsolatedScript(
++      const std::u16string& javascript,
++      bool main_world,
++      bool await_promise,
++      bool user_gesture,
++      bool wants_result,
++      EvaluateCraIsolatedScriptCallback callback) override;
++
++  void MaybeInjectCraDocumentStartScripts();
+ 
+   // Initialize a |phishing_classifier_delegate_|.
+   void SetClientSidePhishingDetection();
+@@ -232,6 +251,10 @@ class ChromeRenderFrameObserver : public content::RenderFrameObserver,
+ 
+   service_manager::BinderRegistry registry_;
+   blink::AssociatedInterfaceRegistry associated_interfaces_;
++
++  std::optional<blink::DocumentToken> cra_injected_document_;
++  uint64_t cra_injected_generation_ = 0;
++  base::WeakPtrFactory<ChromeRenderFrameObserver> weak_factory_{this};
+ };
+ 
+ #endif  // CHROME_RENDERER_CHROME_RENDER_FRAME_OBSERVER_H_
+diff --git a/chrome/renderer/chrome_render_thread_observer.cc b/chrome/renderer/chrome_render_thread_observer.cc
+index e8a78b8..025ed0b 100644
+--- a/chrome/renderer/chrome_render_thread_observer.cc
++++ b/chrome/renderer/chrome_render_thread_observer.cc
+@@ -33,6 +33,7 @@
+ #include "chrome/common/request_header_integrity/buildflags.h"
+ #include "chrome/common/url_constants.h"
+ #include "chrome/renderer/chrome_content_renderer_client.h"
++#include "chrome/renderer/chrome_render_frame_observer.h"
+ #include "chrome/renderer/process_state.h"
+ #include "components/visitedlink/renderer/visitedlink_reader.h"
+ #include "content/public/child/child_thread.h"
+@@ -233,6 +234,15 @@ void ChromeRenderThreadObserver::SetConfigurationOnProcessLockUpdate(
+   process_state::SetIsInstantProcess(params->is_instant_process);
+ }
+ 
++void ChromeRenderThreadObserver::SetCraDocumentStartScripts(
++    const std::u16string& main_world_script,
++    const std::u16string& isolated_world_script,
++    uint64_t generation,
++    bool run_immediately) {
++  ChromeRenderFrameObserver::SetCraDocumentStartScripts(
++      main_world_script, isolated_world_script, generation, run_immediately);
++}
++
+ void ChromeRenderThreadObserver::OnRendererConfigurationAssociatedRequest(
+     mojo::PendingAssociatedReceiver<chrome::mojom::RendererConfiguration>
+         receiver) {
+diff --git a/chrome/renderer/chrome_render_thread_observer.h b/chrome/renderer/chrome_render_thread_observer.h
+index 11ffcdb..33e2d8c 100644
+--- a/chrome/renderer/chrome_render_thread_observer.h
++++ b/chrome/renderer/chrome_render_thread_observer.h
+@@ -5,7 +5,9 @@
+ #ifndef CHROME_RENDERER_CHROME_RENDER_THREAD_OBSERVER_H_
+ #define CHROME_RENDERER_CHROME_RENDER_THREAD_OBSERVER_H_
+ 
++#include <cstdint>
+ #include <memory>
++#include <string>
+ 
+ #include "base/memory/ref_counted.h"
+ #include "base/synchronization/lock.h"
+@@ -139,6 +141,10 @@ class ChromeRenderThreadObserver : public content::RenderThreadObserver,
+   void SetConfiguration(chrome::mojom::DynamicParamsPtr params) override;
+   void SetConfigurationOnProcessLockUpdate(
+       chrome::mojom::StaticParamsPtr params) override;
++  void SetCraDocumentStartScripts(const std::u16string& main_world_script,
++                                  const std::u16string& isolated_world_script,
++                                  uint64_t generation,
++                                  bool run_immediately) override;
+   void OnRendererConfigurationAssociatedRequest(
+       mojo::PendingAssociatedReceiver<chrome::mojom::RendererConfiguration>
+           receiver);

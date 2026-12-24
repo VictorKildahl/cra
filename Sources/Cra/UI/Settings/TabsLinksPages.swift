@@ -59,6 +59,11 @@ struct BehaviorPage: View {
                                   detail: "Spaces on the same profile share their Favorites.",
                                   isOn: Binding(get: { store.settings.sharedFavorites }, set: { store.setFavoritesShared($0) }))
                 SettingsCardDivider()
+                // GitHub #2589, not in Arc: its Blank Window has no Favorites.
+                SettingsToggleRow("Show Favorites in dragged-out windows",
+                                  detail: "Drag a tab out and its window has your Favorites too.",
+                                  isOn: $store.settings.favoritesInDraggedOutWindows)
+                SettingsCardDivider()
                 SettingsToggleRow("Open pinned tabs in Today",
                                   detail: "Clicking a pinned tab opens its saved page in a new Today tab. The pin stays unchanged.",
                                   isOn: $store.settings.openPinnedTabsInToday)
@@ -163,10 +168,7 @@ struct BehaviorPage: View {
                     Text(L10n.tr("Links to other sites in apps:")).font(.system(size: 13))
                         .help(L10n.tr("A link you click in an installed app to another site opens in Cra, through Air Traffic Control, or stays in the app’s window."))
                 } trailing: {
-                    Picker(L10n.tr("Links to other sites in apps"), selection: $store.settings.appLinks) {
-                        ForEach(WebAppLinkPolicy.allCases) { Text($0.label).tag($0) }
-                    }
-                    .labelsHidden().fixedSize()
+                    SettingsMenu("Links to other sites in apps", selection: $store.settings.appLinks, values: WebAppLinkPolicy.allCases) { $0.label }
                 }
             }
 

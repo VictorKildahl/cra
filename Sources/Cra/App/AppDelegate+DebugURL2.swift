@@ -547,6 +547,37 @@ extension AppDelegate {
             CraLog.note("settings height \(Int(w.frame.height))")
             return true
         }
+        // settingsSegment=<n>: the nth part of the page's segmented control (Reports: Overview, Events, Export), as picked
+        // there (#2650).
+        if let n = dict["settingsSegment"].flatMap(Int.init), let root = settingsWindow?.contentView {
+            func control(_ v: NSView) -> NSSegmentedControl? {
+                if let c = v as? NSSegmentedControl, !c.isHiddenOrHasHiddenAncestor { return c }
+                return v.subviews.lazy.compactMap(control).first
+            }
+            guard let c = control(root), (0..<c.segmentCount).contains(n) else { CraLog.note("settings segment \(n): none"); return true }
+            c.selectedSegment = n
+            c.sendAction(c.action, to: c.target)
+            CraLog.note("settings segment \(n): picked")
+            return true
+        }
+        // settingsEnd=1: the page Settings shows scrolled to its end, for a button below the fold (#2650).
+        if dict["settingsEnd"] != nil, let root = settingsWindow?.contentView {
+            func scrolls(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(scrolls) }
+            for s in scrolls(root) {
+                guard let page = s.documentView, page.frame.height > s.contentSize.height else { continue }
+                s.contentView.scroll(to: NSPoint(x: 0, y: page.isFlipped ? page.frame.height - s.contentSize.height : 0))
+                s.reflectScrolledClipView(s.contentView)
+            }
+            return true
+        }
+        // settingsClick=<button>: a click on that button of the page Settings shows, as a person's click arrives
+        // (DialogClick); "settings click <button>: clicked|not in sight" (#2650).
+        if let button = dict["settingsClick"].map({ $0.removingPercentEncoding ?? $0 }) {
+            let clicked = settingsWindow.map { DialogClick.post(button, in: $0) } ?? false
+            let at = DialogClick.frames[button].map { NSStringFromRect($0) } ?? "no frame"
+            CraLog.note("settings click \(button): \(clicked ? "clicked" : "not in sight (\(at) of \(NSStringFromSize(settingsWindow?.frame.size ?? .zero)))")")
+            return true
+        }
         // shareCra=1: Settings' first tab with its Share Cra with a Friend sheet up, as the card's button opens it;
         // shareTicket=<label>: how many lines that sheet's ticket shows of the message and the link, and which are cut.
         if dict["shareCra"] != nil {

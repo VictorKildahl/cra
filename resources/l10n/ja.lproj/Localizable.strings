@@ -404,7 +404,7 @@
 "Default" = "デフォルト";
 "Default (%@)" = "デフォルト（%@）";
 "Default Container" = "デフォルトのコンテナー";
-"Export “%@” into %@" = "“%@”を%@に書き出す";
+"Export “%@” into %@" = "“%@”を%@として移動";
 "Show Space Header" = "スペースのヘッダーを表示";
 "Hide Space Header" = "スペースのヘッダーを非表示";
 "Delete Space" = "スペースを削除";
@@ -469,6 +469,7 @@
 /* Settings: its window and the names of its pages */
 "Search Settings" = "設定を検索";
 "Search Settings (⌘F)" = "設定を検索（⌘F）";
+"Clear search" = "検索をクリア";
 "Search every setting" = "すべての設定を検索";
 "Type what you’re looking for: a setting, a switch or a tab." = "設定項目やタブの名前など、探したい言葉を入力してください。";
 "No settings match “%@”." = "“%@”に一致する設定はありません。";
@@ -476,6 +477,7 @@
 "Profiles" = "プロファイル";
 "Design" = "デザイン";
 "Tabs & Links" = "タブとリンク";
+"AI" = "AI";
 "Shortcuts" = "ショートカット";
 "System" = "システム";
 "Privacy" = "プライバシー";
@@ -530,6 +532,9 @@
 "Web engine" = "ウェブエンジン";
 "Chromium, with WebKit for protected video like Netflix." = "Chromiumを使います。Netflixなどの保護された動画にはWebKitを使います。";
 "Safari’s engine. Extensions don’t run there." = "Safariのエンジンです。拡張機能は動作しません。";
+"Language" = "言語";
+"Same as Mac" = "Macと同じ";
+"Websites keep their own language." = "ウェブサイトの表示言語は変わりません。";
 "When Cra opens" = "Craの起動時";
 "Open Cra at login" = "ログイン時にCraを開く";
 "Cra opens by itself when you log in to your Mac." = "Macにログインすると、Craが自動的に開きます。";
@@ -818,6 +823,8 @@
 "Right-click selected Today tabs ▸ New Header names a group." = "“今日”のタブを選択して右クリック ▸ “タブの見出しを作成”で、名前を付けてまとめられます。";
 "Share Favorites across Spaces" = "お気に入りをスペース間で共有";
 "Spaces on the same profile share their Favorites." = "同じプロファイルのスペースで、お気に入りを共有します。";
+"Show Favorites in dragged-out windows" = "切り離したタブのウインドウにお気に入りを表示";
+"Drag a tab out and its window has your Favorites too." = "タブをウインドウの外へドラッグして作ったウインドウにも、お気に入りを表示します。";
 "Open pinned tabs in Today" = "固定したタブを“今日”で開く";
 "Clicking a pinned tab opens its saved page in a new Today tab. The pin stays unchanged." = "固定したタブをクリックすると、保存したページを“今日”の新しいタブで開きます。固定したタブは変わりません。";
 "Show a toast when tabs are archived" = "タブをアーカイブしたらメッセージを表示";
@@ -961,6 +968,7 @@
 "Air Traffic Control" = "Air Traffic Control";
 "New Route" = "新規ルート";
 "Add a route to open matching links from other apps in a chosen space." = "ルートを追加すると、ほかのアプリからのリンクのうち条件に合うものを、選んだスペースで開けます。";
+"Drag to change the order. The first route that matches is used." = "ドラッグして順番を変更できます。リンクは、条件に合う最初のルートで開きます。";
 "URL" = "URL";
 "Link URL" = "リンクのURL";
 "Match" = "条件";
@@ -1080,6 +1088,8 @@
 "Sign in to iCloud in System Settings to keep syncing." = "同期を続けるには、システム設定でiCloudにサインインしてください。";
 "Your other Mac syncs with a newer version of Cra. Update Cra on this Mac to keep syncing." = "ほかのMacが、より新しいバージョンのCraで同期しています。同期を続けるには、このMacのCraをアップデートしてください。";
 "Your iCloud storage is full, so Sync with iCloud can't save. Free up space or get more in System Settings ▸ Apple Account ▸ iCloud." = "iCloudのストレージがいっぱいのため、“iCloudで同期”のデータを保存できません。“システム設定” ▸ “Apple Account” ▸ “iCloud”で、空き容量を増やすか、ストレージを追加してください。";
+"iCloud didn't let Cra in, so Sync with iCloud can't save. Check that you're signed in to iCloud in System Settings." = "iCloudの認証に失敗したため、“iCloudで同期”のデータを保存できません。システム設定で、iCloudにサインインしているか確認してください。";
+"iCloud asked Cra to wait a little, so Sync with iCloud tries again in a few minutes by itself." = "しばらく待つようにiCloudから求められたため、数分後に自動でもう一度同期します。";
 "So much changed at once that iCloud can't take it in one go, so Sync with iCloud can't send it." = "一度に変更された量が多すぎるため、“iCloudで同期”のデータをiCloudに送信できません。";
 "iCloud couldn't be reached. The next round tries again." = "iCloudに接続できませんでした。次の同期でもう一度試します。";
 "Cra couldn't read or write its copy of the bundle on this Mac. The next round tries again." = "このMacにある同期データを読み書きできませんでした。次の同期でもう一度試します。";
@@ -1099,6 +1109,7 @@
 "Received in the last round" = "前回の同期で受信した数";
 "Waiting to send" = "送信待ちの数";
 "Last error" = "前回の同期のエラー";
+"iCloud account" = "iCloudアカウント";
 "Push" = "iCloudからのプッシュ通知";
 "On: changes from other Macs arrive right away" = "オン: ほかのMacでの変更がすぐに届きます";
 "Off: Cra checks every 30 seconds" = "オフ: Craの使用中は30秒ごとに確認します";
@@ -1107,9 +1118,11 @@
 "Nothing to send or get" = "送受信するものはありませんでした";
 "Waited for a bundle still being written or fetched" = "同期データの書き込みか取得が終わるのを待ちました";
 "Failed" = "失敗しました";
+"iCloud asked Cra to wait" = "iCloudから待つように求められました";
 "Signed in" = "サインイン済み";
 "Restricted" = "制限されています";
 "Temporarily unavailable" = "一時的に利用できません";
+"iCloud couldn't say" = "確認できませんでした";
 "Fetch Everything Again" = "すべて取得し直す";
 "Fetch Everything Again reads every record in iCloud again. Use it when another Mac’s changes never arrive." = "“すべて取得し直す”を押すと、iCloudにあるCraの同期データを最初からすべて取得します。ほかのMacの変更が届かないときに使ってください。";
 "Copy Report" = "レポートをコピー";
@@ -1510,6 +1523,1813 @@
 "Open Little Window" = "Little Windowを開く";
 "Use a smaller browser window for quick searches" = "ちょっとした検索に使える、小さなウインドウを開きます";
 "View All" = "すべて表示";
+
+/* Settings ▸ System ▸ About */
+"Cra %@" = "Cra %@";
+"Copy the Cra version" = "Craのバージョンをコピー";
+"Updates" = "アップデート";
+"Automatically update Cra" = "Craを自動的にアップデート";
+"Download updates in the background and install them on restart." = "アップデートをバックグラウンドでダウンロードし、Craの再起動時にインストールします。";
+"Development builds don’t update." = "開発用ビルドはアップデートできません。";
+"Not checked yet." = "まだ確認していません。";
+"Last checked %@." = "%@に確認しました。";
+"Update channel" = "アップデートチャンネル";
+"New" = "最新版";
+"Stable" = "安定版";
+"New gets each version first. Stable gets it once it has held up." = "“最新版”には新しいバージョンがすぐに届きます。“安定版”には、大きな問題がないとわかってから届きます。";
+"Stable is Cra %@. This Mac stays on Cra %@ until Stable passes it, or you can install Stable now." = "現在の安定版はCra %1$@です。このMacのCra %2$@は、安定版がそれより新しいバージョンになるまでアップデートされません。安定版を今すぐインストールすることもできます。";
+"Download Cra %@" = "Cra %@をダウンロード";
+"Opening and quitting" = "起動と終了";
+"Dock" = "Dock";
+"Cra is in the Dock." = "CraはDockに追加されています。";
+"In the Dock" = "追加済み";
+"Control-click its Dock icon, then Options ▸ Keep in Dock." = "DockのCraのアイコンを、Controlキーを押しながらクリックし、“オプション” ▸ “Dockに追加”を選んでください。";
+"Allow window dragging from the top of webpages" = "ウェブページの上端をドラッグしてウインドウを移動";
+"A drag near the top of a page moves the window, as in Arc." = "Arcのように、ページの上端付近をドラッグするとウインドウが動きます。";
+"Disable window dragging from empty sidebar space" = "サイドバーの余白をドラッグしてもウインドウを移動しない";
+"The top of the sidebar and the toolbar still move the window." = "オンにしても、サイドバーの上端とツールバーをドラッグすればウインドウを移動できます。";
+"Warn before quitting" = "終了する前に確認";
+"⌘Q asks “Quit Cra?” first." = "⌘Qを押すと、終了する前に“Craを終了しますか?”と確認します。";
+"Off while Cra stays in the menu bar, where ⌘Q leaves it." = "“Craをメニューバーに残す”がオンのときは、⌘Qを押してもCraは終了しないため、確認しません。";
+"Keep Cra in the menu bar" = "Craをメニューバーに残す";
+"⌘Q keeps Cra in the menu bar, so %@ opens at once." = "⌘Qを押してもCraはメニューバーに残り、%@でLittle Windowをすぐに開けます。";
+"More Settings…" = "その他の設定…";
+"Reset Translated-site Prompts" = "サイトの翻訳設定をリセット";
+
+/* Settings ▸ System ▸ Environment */
+"Play Cra sound effects" = "Craの効果音を鳴らす";
+"Show launch animation" = "起動時のアニメーションを表示";
+"Haptic feedback when reordering tabs" = "タブを並べ替えるときの触覚フィードバック";
+"Haptic feedback when switching spaces" = "スペースを切り替えるときの触覚フィードバック";
+"Swipe between spaces in the sidebar" = "サイドバーのスワイプでスペースを切り替える";
+"Chrome extensions and DevTools" = "Chromeの拡張機能とデベロッパーツール";
+"Chrome extensions and DevTools in Chromium pages. Needs a restart." = "Chromiumのページで、Chromeの拡張機能とデベロッパーツールを使えるようにします。変更を反映するには再起動が必要です。";
+"Sites with their own engine" = "エンジンを個別に設定したサイト";
+"Sites you moved to Safari’s engine or back." = "SafariのエンジンまたはChromiumに切り替えたサイトの一覧です。";
+"Set with Safari’s Engine in a site’s controls, or Open in Safari’s Engine in the command bar." = "サイトコントロールセンターの“Safariのエンジン”か、コマンドバーの“Safariのエンジンで開く”で設定します。";
+"Removing a site gives it back the engine Cra picks: Safari’s for streaming services that need its DRM, like Netflix and Spotify, and Chromium for the rest. Tabs already open on it keep their engine until Cra opens them again." = "一覧からサイトを削除すると、Craが選ぶエンジンに戻ります。NetflixやSpotifyなど、SafariのDRMが必要なストリーミングサービスはSafariのエンジン、それ以外はChromiumです。すでに開いているタブのエンジンは、Craがタブを開き直すまで変わりません。";
+"Every site opens in the engine Cra picks. A site you move to Safari’s engine, or take back to Chromium, shows here." = "どのサイトも、Craが選んだエンジンで開きます。SafariのエンジンまたはChromiumに切り替えたサイトは、ここに表示されます。";
+"Safari’s Engine" = "Safariのエンジン";
+"Open in Safari’s Engine" = "Safariのエンジンで開く";
+"Open in Chromium" = "Chromiumで開く";
+"Memory" = "メモリ";
+"Free memory from unused tabs" = "使っていないタブをメモリから解放";
+"Unused tabs are freed from memory and reload when opened." = "使っていないタブはメモリから解放され、次に開いたときに再読み込みされます。";
+"After" = "解放するまでの時間";
+"15 minutes" = "15分";
+"30 minutes" = "30分";
+"2 hours" = "2時間";
+"4 hours" = "4時間";
+"8 hours" = "8時間";
+"Free memory when the Mac runs short" = "Macのメモリが不足したらタブを解放";
+"When memory runs short, the longest-hidden tabs are freed." = "メモリが不足すると、長い間表示していないタブから順に解放します。";
+"When" = "タイミング";
+"Critically low" = "深刻に不足したとき";
+"Running low" = "不足し始めたとき";
+"These sites never go to sleep." = "これらのサイトのタブは休止しません。";
+"These sites never go to sleep. %@" = "これらのサイトのタブは休止しません。%@";
+"Tabs playing sound, recording or holding text you typed stay in memory. So do the 10 tabs you used last, unless the Mac is short of memory. Sites you keep active are the last to go when the Mac is short of memory." = "音が出ているタブ、録音や録画をしているタブ、入力した文字が残っているタブは、メモリに残ります。最近使った10個のタブも、Macのメモリが不足しない限り残ります。常に動作させるサイトのタブは、メモリが不足したときに最後に解放されます。";
+"Tabs playing sound, recording or holding text you typed stay in memory. So do the 10 tabs you used last, unless the Mac is short of memory." = "音が出ているタブ、録音や録画をしているタブ、入力した文字が残っているタブは、メモリに残ります。最近使った10個のタブも、Macのメモリが不足しない限り残ります。";
+"Tabs playing sound, recording or holding text you typed stay in memory. So do the 10 tabs you used last." = "音が出ているタブ、録音や録画をしているタブ、入力した文字が残っているタブは、メモリに残ります。最近使った10個のタブも残ります。";
+"Tabs playing sound, recording or holding text you typed stay in memory. Sites you keep active are the last to go when the Mac is short of memory." = "音が出ているタブ、録音や録画をしているタブ、入力した文字が残っているタブは、メモリに残ります。常に動作させるサイトのタブは、Macのメモリが不足したときに最後に解放されます。";
+"Tabs playing sound, recording or holding text you typed stay in memory." = "音が出ているタブ、録音や録画をしているタブ、入力した文字が残っているタブは、メモリに残ります。";
+"Power" = "電源";
+"Power saving mode" = "省電力モード";
+"Windows drop their shadow to save power, like Arc’s Battery Saver." = "ウインドウの影をなくして消費電力を抑えます。Arcのバッテリーセーバーと同じような機能です。";
+"At 20%% battery" = "バッテリー残量20%%以下";
+"On battery" = "バッテリー使用中";
+
+/* Settings ▸ System ▸ Reports */
+"Overview" = "概要";
+"Events" = "イベント";
+"Record performance" = "パフォーマンスを記録";
+"Cra measures itself on this Mac: freezes, CPU and memory per process, tab timings." = "フリーズ、プロセスごとのCPUとメモリの使用量、タブの切り替えや読み込みにかかった時間を、このMacの中で計測します。";
+"Nothing leaves the Mac unless you export it with Help ▸ Export Diagnostics." = "“ヘルプ” ▸ “診断情報を書き出す…”で書き出さない限り、記録がMacの外に出ることはありません。";
+"Findings" = "診断結果";
+"Main thread" = "メインスレッド";
+"Stalls of ¼ s or more" = "0.25秒以上のフリーズ";
+"Freezes of 1 s or more" = "1秒以上のフリーズ";
+"Longest freeze" = "最長のフリーズ";
+"In menus, drags, alerts, start-up" = "メニュー、ドラッグ、警告、起動中の長い処理";
+"Longest pass" = "最長の処理時間";
+"Typical pass (99 %%)" = "処理時間の99パーセンタイル";
+"Processes" = "プロセス";
+"%@ %% CPU · %@" = "CPU %@%% · %@";
+"not available" = "取得できません";
+"Mac" = "Mac";
+"CPU, all cores" = "CPU（全コア）";
+"Memory pressure" = "メモリプレッシャー";
+"Temperature" = "温度";
+"Low Power Mode" = "低電力モード";
+"On" = "オン";
+"Free disk" = "ディスクの空き容量";
+"Session %@, launch %@, up %@ min · recording costs %@ %% of a core" = "セッション%@（起動%@回目）、稼働時間%@分 · 記録の負荷はCPU 1コアの%@%%";
+"Recording is off: no samples, no timers, nothing written. Files already recorded stay until you clear them." = "記録はオフです。計測もファイルへの書き込みも行いません。記録済みのファイルは、削除するまで残ります。";
+"%@ · %@ loaded · %@ asleep" = "%@個 · 読み込み済み%@個 · 休止中%@個";
+"Tab switch" = "タブの切り替え";
+"New page" = "ページの作成";
+"Page load" = "ページの読み込み";
+"Waking a slept tab" = "休止したタブの復帰";
+"%@ typical · %@ slow" = "通常%@ · 遅いとき%@";
+"Busy page (long tasks)" = "ページの重い処理（ロングタスク）";
+"Late frames" = "遅れたフレーム";
+"%@ · longest %@" = "%@ · 最長%@";
+"Video frames dropped" = "動画のコマ落ち";
+"%@ of %@" = "%@ / %@";
+"Recording is off." = "記録はオフです。";
+"Nothing has happened this session: no stalls, crashed pages or failed loads." = "このセッションでは、フリーズ、ページのクラッシュ、読み込みの失敗は起きていません。";
+"Hide site names" = "サイト名を隠す";
+"Sites in the exported files become site-1, site-2… in every file, logs included. Without it they keep their host name (never the full address), as Cra's logs always have." = "書き出すファイルでは、ログも含めて、サイト名がsite-1、site-2…に置き換わります。オフのときは、Craの普段のログと同じようにホスト名が残ります（アドレス全体は含まれません）。";
+"Copy Summary" = "要約をコピー";
+"Clear…" = "削除…";
+"Copy Summary never names a site. The recording lives in %@ and stays under 2 MB." = "“要約をコピー”でコピーする内容に、サイト名は含まれません。記録は%@に保存され、2 MBを超えることはありません。";
+"Clear the performance recording?" = "パフォーマンスの記録を削除しますか?";
+"This session's numbers, the last 24 hours and saved freezes are deleted." = "このセッションの計測値、過去24時間の記録、保存されたフリーズの情報が削除されます。";
+"Clear performance recording" = "削除";
+
+/* Settings ▸ System ▸ Reports: Findings */
+"The last session ended without quitting" = "前回のセッションは正常に終了しませんでした";
+"Cra %@ crashed, was forced to quit or the Mac lost power. Its last minute is in the export." = "Cra %@がクラッシュしたか、強制終了されたか、Macの電源が切れました。最後の1分間の記録は、書き出すファイルに含まれます。";
+"The longest lasted %@; %@ went past 2 s." = "最長は%@でした。2秒を超えたものは%@回です。";
+"The longest lasted %@." = "最長は%@でした。";
+"Frequent short stalls" = "短いフリーズが頻発";
+"Not counted as freezes: Cra was in a loop of its own on purpose. The longest lasted %@." = "メニューやドラッグの操作中、警告の表示中、起動中の処理は、フリーズには数えません。最長は%@でした。";
+"Not counted as freezes: Cra was in a loop of its own on purpose." = "メニューやドラッグの操作中、警告の表示中、起動中の処理は、フリーズには数えません。";
+"Recording costs %@ %% of a core" = "記録にCPU 1コアの%@%%を使用";
+"Over its %@ %% budget. The numbers still hold; selfCost in perf.json says which part costs it." = "目安の上限（%@%%）を超えています。計測値への影響はありません。どの処理の負荷が大きいかは、perf.jsonのselfCostで確認できます。";
+"Cra kept working while the Mac was idle" = "Macを操作していない間もCraが処理を続けていました";
+"%@ %% of a core on average over %@ min without keyboard or mouse input. A playing video counts too." = "キーボードやマウスの入力がなかった%2$@分間に、平均でCPU 1コアの%1$@%%を使いました。動画の再生も含まれます。";
+"A page's process crashed, ran out of memory or was ended." = "ページのプロセスがクラッシュしたか、メモリ不足になったか、終了させられました。";
+"A page grew past %@ GB while out of sight (%@). It loads again when you open it. Exporting diagnostics and sending them helps find out why." = "表示していないページのメモリ使用量が%@ GBを超えました（%@）。次に開くと、もう一度読み込まれます。診断情報を書き出して送っていただけると、原因の調査に役立ちます。";
+"%@ grew past %@ GB while out of sight (%@). It loads again when you open it. Exporting diagnostics and sending them helps find out why." = "表示していない間に、%@のメモリ使用量が%@ GBを超えました（%@）。次に開くと、もう一度読み込まれます。診断情報を書き出して送っていただけると、原因の調査に役立ちます。";
+"Chromium asked whether to wait or close the page." = "ページの応答を待つか閉じるかを確認するメッセージが表示されました。";
+"The Mac is short of memory" = "Macのメモリが不足しています";
+"macOS reports critical memory pressure; pages may reload and everything slows down." = "メモリが深刻に不足していると、macOSが報告しています。ページが再読み込みされたり、全体の動作が遅くなったりすることがあります。";
+"macOS reports warning memory pressure; pages may reload and everything slows down." = "メモリが不足し始めていると、macOSが報告しています。ページが再読み込みされたり、全体の動作が遅くなったりすることがあります。";
+"The Mac is running hot" = "Macが高温になっています";
+"macOS slows the processor down until it cools." = "温度が下がるまで、macOSがプロセッサの速度を落とします。";
+"Low Power Mode is on" = "低電力モードがオンです";
+"Video and scrolling may be less smooth." = "動画やスクロールの滑らかさが落ちることがあります。";
+"The disk is almost full" = "ディスクの空きがほとんどありません";
+"%@ free. Chromium's caches and swap need room." = "空き容量は%@です。Chromiumのキャッシュとスワップには空き容量が必要です。";
+"Cra uses %@ of memory" = "Craが%@のメモリを使用中";
+"Pages you haven't looked at in a while (4 hours unless you change it) close, and reload when you open them. Settings ▸ System ▸ Environment can free them sooner, or when the Mac is short of memory." = "しばらく表示していないページ（変更していなければ4時間）はメモリから解放され、次に開いたときに再読み込みされます。“設定” ▸ “システム” ▸ “環境”で、解放するまでの時間を短くしたり、Macのメモリが不足したときに解放したりできます。";
+"%@ MB" = "%@ MB";
+"%@ GB" = "%@ GB";
+
+/* Settings ▸ System ▸ Reports: Events */
+"Stall %@" = "短いフリーズ %@";
+"Freeze %@" = "フリーズ %@";
+"Busy tracking loop %@" = "メニューやドラッグの間の処理 %@";
+"Busy modal loop %@" = "警告やパネルの表示中の処理 %@";
+"Busy launch loop %@" = "起動中の処理 %@";
+"Busy %@ loop %@" = "%@ループの処理 %@";
+"after %@" = "直前の動作: %@";
+"Page process crashed" = "ページのプロセスがクラッシュ";
+"Page process killed" = "ページのプロセスが強制終了";
+"Page process out of memory" = "ページのプロセスがメモリ不足で終了";
+"Page process abnormal termination" = "ページのプロセスが異常終了";
+"Page process launch failed" = "ページのプロセスの起動に失敗";
+"Page process integrity failure" = "ページのプロセスで整合性エラー";
+"Page process unresponsive" = "ページのプロセスが応答なし";
+"Page process responsive again" = "ページのプロセスの応答が回復";
+"Page process %@" = "ページのプロセス: %@";
+"Tab put to sleep, it used too much memory (%@)" = "メモリを使いすぎたタブを休止（%@）";
+"Load failed (%@)" = "読み込みに失敗（%@）";
+"Load failed (error %@)" = "読み込みに失敗（エラー: %@）";
+
+/* The main thread's loops, in brackets after a time */
+"Main thread loop: tracking" = "メニュー・ドラッグ";
+"Main thread loop: modal" = "警告・パネル";
+"Main thread loop: launch" = "起動中";
+"Main thread loop: default" = "通常";
+"Main thread loop: common" = "共通";
+
+/* The groups of processes, then the Mac's memory pressure and temperature */
+"GPU" = "GPU";
+"Network, storage, audio" = "ネットワーク、ストレージ、オーディオ";
+"Other" = "その他";
+"Normal" = "正常";
+"Warning" = "警告";
+"Critical" = "深刻";
+"Nominal" = "正常";
+"Fair" = "やや高い";
+"Serious" = "高い";
+"Unknown" = "不明";
+
+/* Settings ▸ Privacy */
+"Content blocking" = "コンテンツブロック";
+"Ad blocker" = "広告ブロッカー";
+"Cra’s own lists, on every page." = "すべてのページで、Cra独自のリストを使います。";
+"Cra’s lists still block on pages in Safari’s engine, where uBlock Origin can’t run." = "Safariのエンジンで開いたページではuBlock Originが動作しないため、引き続きCraのリストでブロックします。";
+"uBlock Origin" = "uBlock Origin";
+"Install…" = "インストール…";
+"Replace…" = "置き換える…";
+"Remove Old Copy" = "古いバージョンを削除";
+"Not installed yet, so most pages have no ad blocking. Chrome asks before adding it." = "まだインストールされていないため、ほとんどのページで広告がブロックされません。追加する前に確認の画面が表示されます。";
+"The Web Store’s copy no longer updates. Replacing it resets its settings: back them up first." = "Chromeウェブストア版は、もうアップデートされません。置き換えると設定がリセットされるため、先に設定をバックアップしてください。";
+"The Web Store’s old copy is still here. Removing it deletes its settings: back them up first." = "Chromeウェブストアの古いバージョンが残っています。削除すると設定も消えるため、先に設定をバックアップしてください。";
+"Version %@. Chrome updates it from uBlock Origin’s releases." = "バージョン%@。uBlock Originの配布元から自動的にアップデートされます。";
+"Couldn’t remove the old copy. Remove it on the Extensions page." = "古いバージョンを削除できませんでした。拡張機能のページで削除してください。";
+"Couldn’t download uBlock Origin. Check the connection and try again." = "uBlock Originをダウンロードできませんでした。接続を確認して、もう一度試してください。";
+"uBlock Origin’s update manifest didn’t name a package from its releases." = "uBlock Originのアップデート情報に、配布元のパッケージが見つかりませんでした。";
+"The downloaded package isn’t uBlock Origin’s." = "ダウンロードしたパッケージはuBlock Originのものではありません。";
+"Block ads and trackers" = "広告とトラッカーをブロック";
+"Blocks known ad and tracker domains. Turn it off per site." = "既知の広告とトラッカーのドメインをブロックします。サイトごとにオフにできます。";
+"Blocking" = "ブロックの強さ";
+"Standard" = "標準";
+"Strict" = "強力";
+"Well-known ad servers and YouTube ads. Rarely breaks a page." = "よく知られた広告サーバーとYouTubeの広告をブロックします。ページに影響が出ることはほとんどありません。";
+"Adds EasyList and EasyPrivacy. Catches more, breaks a page now and then." = "EasyListとEasyPrivacyも使います。より多くブロックできますが、ページが正しく動かないことがあります。";
+"Block cookie banners" = "Cookieバナーをブロック";
+"Hides cookie banners from common consent tools." = "よく使われている同意管理ツールのCookieバナーを非表示にします。";
+"Fingerprinting protection" = "フィンガープリント対策";
+"Adds faint noise to what fingerprinting sites read." = "サイトがブラウザーの識別に使う情報に、わずかなノイズを加えます。";
+"Block lists" = "ブロックリスト";
+"Pick lists one by one, add a list by its address or write your own filters." = "リストを1つずつ選んだり、アドレスを指定して追加したり、自分でフィルターを書いたりできます。";
+"Advanced…" = "詳細…";
+"No block list is in use." = "使用中のブロックリストはありません。";
+"In use: %@ from %@." = "%2$@から%1$@を使用中です。";
+"Connection security" = "接続の安全性";
+"Always use secure connections" = "常に安全な接続を使用";
+"Load pages over HTTPS, with a warning when a site can’t." = "ページをHTTPSで読み込みます。サイトが対応していない場合は警告を表示します。";
+
+/* Settings ▸ Privacy ▸ DNS over HTTPS */
+"DNS over HTTPS" = "DNS over HTTPS";
+"Encrypted lookups of site addresses." = "サイトのアドレスの問い合わせを暗号化します。";
+"Use System DNS (Default)" = "システムのDNSを使用（デフォルト）";
+"Use your current DNS provider over HTTPS when available." = "今使っているDNSプロバイダーが対応していれば、HTTPSで接続します。";
+"Custom…" = "カスタム…";
+"Enter your provider’s DNS-over-HTTPS URL." = "プロバイダーのDNS over HTTPSのURLを入力します。";
+"Custom provider" = "カスタムプロバイダー";
+"Use" = "使用";
+"Enter one or more https:// templates, like https://dns.example/dns-query{?dns}." = "https://dns.example/dns-query{?dns}のような、https://で始まるテンプレートを1つ以上入力してください。";
+"Cra couldn’t change secure DNS." = "セキュアDNSの設定を変更できませんでした。";
+"Set by your organization. %@" = "組織によって設定されています。%@";
+"Lookups go in plain text to the network’s resolver." = "問い合わせは暗号化されずに、ネットワークのDNSサーバーに送られます。";
+"No provider set, so pages can’t load. Choose one." = "プロバイダーが設定されていないため、ページを読み込めません。プロバイダーを選択してください。";
+"Encrypted through %@. If it’s down, pages don’t load." = "%@を使って暗号化します。このサーバーが停止していると、ページを読み込めません。";
+"System DNS uses the network’s own resolver, encrypted when it can." = "ネットワークのDNSサーバーを使います。サーバーが対応していれば暗号化します。";
+"Encrypted through %@ when it answers, else the network’s resolver." = "%@を使って暗号化します。応答がないときは、ネットワークのDNSサーバーを使います。";
+"a custom server" = "カスタムサーバー";
+"Google Public DNS" = "Google Public DNS";
+"Cloudflare (Malware Filter)" = "Cloudflare（マルウェアフィルター）";
+"Quad9 (Threat Blocking)" = "Quad9（脅威をブロック）";
+"CleanBrowsing (Family Filter)" = "CleanBrowsing（ファミリーフィルター）";
+"DNS4EU (Protective)" = "DNS4EU（保護）";
+
+/* Settings ▸ Privacy: passkeys, translation and data */
+"Passkeys" = "パスキー";
+"Passkeys saved on this Mac" = "このMacに保存されたパスキー";
+"Allow Cra to Use Passkeys…" = "Craにパスキーの使用を許可…";
+"Open System Settings" = "システム設定を開く";
+"This copy can’t use the Mac’s passkeys. Cra from crabrowser.app can." = "このCraでは、Macのパスキーを使えません。crabrowser.appからダウンロードしたCraなら使えます。";
+"Set up a passkey app in System Settings ▸ AutoFill & Passwords." = "“システム設定” ▸ “自動入力とパスワード”で、パスキーを管理するアプリを設定してください。";
+"Let websites use the passkeys saved on this Mac." = "このMacに保存されたパスキーを、ウェブサイトで使えるようにします。";
+"Websites can use the passkeys saved on this Mac." = "このMacに保存されたパスキーを、ウェブサイトで使えます。";
+"Allow Cra in Privacy & Security ▸ Passkeys Access for Web Browsers." = "“プライバシーとセキュリティ” ▸ “ウェブブラウザのパスキーへのアクセス”で、Craを許可してください。";
+"Translation" = "翻訳";
+"Translate with Google" = "Googleで翻訳";
+"Faster, but sends the page’s text to Google." = "翻訳が速くなりますが、ページの文章がGoogleに送信されます。";
+"Data" = "データ";
+"Clear browsing data" = "閲覧履歴データを削除";
+"Delete history, cookies and cache for this space’s profile." = "このスペースのプロファイルの履歴、Cookie、キャッシュを削除します。";
+"Send anonymous data to Cra" = "匿名データをCraに送信";
+"A daily anonymous count. Off, Cra sends nothing about itself." = "利用者数を数えるため、1日1回、匿名で送信します。オフにすると、下の使用状況とクラッシュレポートも送信しません。";
+"Show What’s Sent" = "送信内容を表示";
+"How Cra handles your data" = "Craでのデータの取り扱い";
+"Share anonymous usage stats" = "匿名の使用状況を共有";
+"Daily rough counts and changed settings. Never sites or searches." = "スペースやタブなどのおおまかな数と、変更した設定を1日1回送信します。訪れたサイトや検索した内容は送信しません。";
+"Crash reports" = "クラッシュレポート";
+"What Cra was doing when it crashed, with nothing that identifies you." = "クラッシュしたときにCraが何をしていたかの記録です。あなたを特定できる情報は含まれません。";
+"Ask each time" = "毎回確認";
+"Send automatically" = "自動的に送信";
+"Never send" = "送信しない";
+"Cra quit unexpectedly" = "Craが予期しない理由で終了しました";
+"Part of Cra stopped unexpectedly" = "Craの一部が予期しない理由で停止しました";
+"Send" = "送信";
+"Show Report" = "レポートを表示";
+"Don’t Send" = "送信しない";
+"Always send crash reports" = "クラッシュレポートを常に送信";
+
+/* Settings ▸ Privacy ▸ Block lists */
+"Built-in lists" = "内蔵リスト";
+"AdAway" = "AdAway";
+"Built in. Ad and tracker domains, in-app ads included." = "内蔵のリストです。広告とトラッカーのドメインをブロックします。アプリ内広告も対象です。";
+"Anudeep’s Blacklist" = "Anudeep’s Blacklist";
+"Built in. Known advertising and tracking servers." = "内蔵のリストです。既知の広告サーバーと追跡サーバーをブロックします。";
+"Filter lists" = "フィルターリスト";
+"%@ of %@ selected" = "%2$@個中%1$@個を選択";
+"Expanded, %@" = "開いています、%@";
+"Collapsed, %@" = "閉じています、%@";
+"Lists block third-party domains on the pages you visit." = "リストは、開いたページに含まれるサードパーティのドメインをブロックします。";
+"Manage lists" = "リストの管理";
+"Update Enabled Lists" = "有効なリストを更新";
+"Add List…" = "リストを追加…";
+"Your lists" = "追加したリスト";
+"Remove this list" = "このリストを削除";
+"List address" = "リストのアドレス";
+"Choose File…" = "ファイルを選択…";
+"Choose a block list: a hosts file, a list of domains or an Adblock Plus list." = "ブロックリストを選択してください。hostsファイル、ドメインの一覧、Adblock Plus形式のリストを使えます。";
+"Enter the list’s web address, like https://example.com/list.txt." = "https://example.com/list.txtのように、リストのウェブアドレスを入力してください。";
+"Lists update by themselves from their hosts. Filtering stays on this Mac." = "リストは配布元から自動的に更新されます。フィルターの処理はこのMacの中だけで行われます。";
+"Custom filters" = "カスタムフィルター";
+"Use my filters" = "自分のフィルターを使用";
+"Apply your saved rules." = "保存したルールを適用します。";
+"My filters" = "自分のフィルター";
+"One domain, network rule, exception or element filter per line." = "ドメイン、ネットワークルール、例外、要素フィルターを、1行に1つずつ書きます。";
+"To allow network requests on a site, enter @@||example.org^$document." = "サイトの通信を許可するには、@@||example.org^$documentのように入力します。";
+"Save Changes" = "変更を保存";
+/* "%@ %@" is a number and the word "rules" from Localizable.stringsdict. */
+"%@ %@" = "%@%@";
+"%@ Cra can’t use" = "%@件はCraで使えません";
+"1 domain" = "1個のドメイン";
+"%@ domains" = "%@個のドメイン";
+"1 rule Cra can’t use" = "1件のルールはCraで使えません";
+"%@ rules Cra can’t use" = "%@件のルールはCraで使えません";
+"Only the selected built-in lists are active." = "選択した内蔵リストだけが有効です。";
+"Your previous filters remain active." = "以前のフィルターが引き続き有効です。";
+"Selection needs %@ network rules. Chromium allows %@." = "選択したリストには%@件のネットワークルールが必要ですが、Chromiumの上限は%@件です。";
+"Couldn’t save the network filters on this Mac." = "ネットワークフィルターをこのMacに保存できませんでした。";
+"Chromium couldn’t apply these network filters. The domain blocker is active. Try fewer lists and update again." = "Chromiumがこれらのネットワークフィルターを適用できませんでした。今はドメイン単位のブロックだけが有効です。リストを減らして、もう一度更新してください。";
+"Couldn’t reach the list. Cra tries again later." = "リストに接続できませんでした。後でもう一度試します。";
+"The server answered %@. Cra tries again later." = "サーバーの応答は%@でした。後でもう一度試します。";
+"Cra couldn’t read the file." = "ファイルを読み込めませんでした。";
+"The list is bigger than 64 MB." = "リストのサイズが64 MBを超えています。";
+"Cra found no supported domain, network or element-hiding rules in this list." = "このリストには、Craで使えるドメイン、ネットワーク、要素非表示のルールが見つかりませんでした。";
+
+/* Settings ▸ Privacy ▸ Block lists: the lists' groups and what each one blocks */
+"Ad blocking" = "広告ブロック";
+"Privacy and tracking" = "プライバシーと追跡防止";
+"Malware protection and security" = "マルウェア対策とセキュリティ";
+"Multipurpose" = "総合";
+"Cookie notices" = "Cookieの通知";
+"Social widgets" = "SNSのウィジェット";
+"Annoyances" = "迷惑要素";
+"Compatibility and fixes" = "互換性と修正";
+"Regional lists" = "地域別のリスト";
+"Ads on international sites" = "世界各国のサイトの広告";
+"Tracking and analytics" = "追跡とアクセス解析";
+"Overlays, social widgets and cookie notices" = "オーバーレイ、SNSのウィジェット、Cookieの通知";
+"Social sharing buttons and widgets" = "SNSの共有ボタンとウィジェット";
+"Promotional popups and overlays" = "宣伝用のポップアップとオーバーレイ";
+"Third-party widgets, including support chats" = "サポートチャットなど、サードパーティのウィジェット";
+"Anti-adblock notices" = "広告ブロッカーをオフにするよう求める通知";
+"Advertising and tracking domains" = "広告と追跡のドメイン";
+"For everyday browsing. Blocks ad, tracker, phishing and malware domains while allowing crash reports." = "普段の閲覧向けのリストです。広告、トラッカー、フィッシング、マルウェアのドメインをブロックします。クラッシュレポートの送信はブロックしません。";
+"A smaller download for everyday sites, including common crash trackers. Its domains are included in full PRO." = "普段使うサイト向けの、ダウンロードサイズが小さいリストです。よく使われているクラッシュ追跡サービスもブロックします。このリストのドメインは、すべてPROに含まれています。";
+"Covers less common trackers as well. Choose it for maximum coverage if you can make site exceptions." = "あまり知られていないトラッカーもブロックします。できるだけ多くブロックしたい人向けです。サイトによっては、例外の設定が必要になることがあります。";
+"Ad requests and page elements, alongside EasyList" = "広告の通信とページの要素（EasyListと併用）";
+"Requests to known harmful resources" = "有害とわかっているリソースへの通信";
+"Tracking requests and page elements" = "追跡の通信とページの要素";
+"Exceptions that restore site functionality" = "サイトの機能を元に戻すための例外";
+"Time-sensitive fixes for broken pages" = "正しく動かないページへの緊急の修正";
+"Experimental rules that may affect site behaviour" = "サイトの動作に影響する可能性がある試験的なルール";
+"Advertising requests and page elements" = "広告の通信とページの要素";
+"Advertising on mobile sites" = "モバイルサイトの広告";
+"Cookie banners and consent overlays" = "Cookieバナーと、同意を求めるオーバーレイ";
+"Companion rules for EasyList and AdGuard cookie lists" = "EasyListとAdGuardのCookie用リストを補うルール";
+"Social sharing buttons and embedded widgets" = "SNSの共有ボタンと埋め込みウィジェット";
+"Third-party Facebook widgets and connections" = "ほかのサイトに埋め込まれたFacebookのウィジェットと通信";
+"Prompts to install mobile apps" = "モバイルアプリのインストールを勧める表示";
+"Promotional notices and other distractions" = "宣伝の通知など、気が散る表示";
+"Page overlays and other distractions" = "ページに重なるオーバーレイなど、気が散る表示";
+"Embedded chat and support widgets" = "埋め込まれたチャットとサポートのウィジェット";
+"AI assistant widgets on websites" = "ウェブサイトのAIアシスタントのウィジェット";
+"Newsletter signup prompts" = "ニュースレターへの登録を勧める表示";
+"Prompts to enable browser notifications" = "ブラウザーの通知を許可するよう求める表示";
+"Additional rules for overlays and intrusive widgets" = "オーバーレイと邪魔なウィジェットをブロックする追加のルール";
+
+/* Settings ▸ Privacy ▸ Block lists: the regional lists' languages */
+"Arabic" = "アラビア語";
+"Bulgarian" = "ブルガリア語";
+"Chinese" = "中国語";
+"Czech and Slovak" = "チェコ語とスロバキア語";
+"Dutch" = "オランダ語";
+"French" = "フランス語";
+"German" = "ドイツ語";
+"Greek" = "ギリシャ語";
+"Hungarian" = "ハンガリー語";
+"Indian languages" = "インドの言語";
+"Indonesian and Malay" = "インドネシア語とマレー語";
+"Italian" = "イタリア語";
+"Japanese" = "日本語";
+"Korean" = "韓国語";
+"Lithuanian" = "リトアニア語";
+"Nordic countries" = "北欧諸国";
+"Persian" = "ペルシャ語";
+"Polish" = "ポーランド語";
+"Portuguese" = "ポルトガル語";
+"Russian" = "ロシア語";
+"Spanish" = "スペイン語";
+"Spanish and Portuguese" = "スペイン語とポルトガル語";
+"Turkish" = "トルコ語";
+"Ukrainian" = "ウクライナ語";
+"Vietnamese" = "ベトナム語";
+"Albanian" = "アルバニア語";
+"Estonian" = "エストニア語";
+"Finnish" = "フィンランド語";
+"Hebrew" = "ヘブライ語";
+"Latvian" = "ラトビア語";
+"Macedonian" = "マケドニア語";
+"Romanian" = "ルーマニア語";
+"Slovenian" = "スロベニア語";
+"Swedish" = "スウェーデン語";
+"Thai" = "タイ語";
+
+/* Settings ▸ Extensions */
+"Installed extensions" = "インストール済みの拡張機能";
+"No extensions installed. Add one from the Chrome Web Store, a signed .crx file, or an unpacked extension folder (the kind Chrome’s “Load unpacked” takes)." = "拡張機能はインストールされていません。Chromeウェブストア、署名付きの.crxファイル、パッケージ化されていない拡張機能のフォルダー（Chromeの“パッケージ化されていない拡張機能を読み込む”で使うもの）から追加できます。";
+"Add Unpacked Extension…" = "パッケージ化されていない拡張機能を追加…";
+"Install from .crx File…" = ".crxファイルからインストール…";
+"Choose a signed extension package (.crx). Cra asks before adding it." = "署名付きの拡張機能パッケージ（.crx）を選択してください。追加する前に確認の画面が表示されます。";
+"Choose an unpacked extension folder (it holds manifest.json)." = "パッケージ化されていない拡張機能のフォルダー（manifest.jsonが入っているフォルダー）を選択してください。";
+"That file is not an image." = "このファイルは画像ではありません。";
+"That folder has no manifest.json." = "このフォルダーにはmanifest.jsonがありません。";
+"Open Chrome’s Extension Manager" = "Chromeの拡張機能の管理画面を開く";
+"Managed by Cra" = "Craによって管理されています";
+"Cra manages this extension. Remove it, or choose its profiles, in Cra's Settings ▸ Extensions." = "この拡張機能はCraによって管理されています。削除やプロファイルの選択は、Craの“設定” ▸ “拡張機能”で行えます。";
+"Restart Cra to apply the change." = "変更を反映するには、Craを再起動してください。";
+"Extensions load when Cra starts." = "拡張機能はCraの起動時に読み込まれます。";
+"Extensions need System ▸ Environment ▸ Chrome extensions and DevTools." = "拡張機能を使うには、“システム” ▸ “環境” ▸ “Chromeの拡張機能とデベロッパーツール”をオンにしてください。";
+"Shared across Profiles" = "プロファイル間で共有中";
+"Added to Cra" = "Craに追加した拡張機能";
+"Settings and sign-in from %@" = "“%@”の設定とログイン状態を使用";
+"Turn %@ on or off in every profile it is shared with" = "共有しているすべてのプロファイルで“%@”のオンとオフを切り替え";
+"On or off in every profile it is shared with" = "共有しているすべてのプロファイルでオンとオフを切り替え";
+"Remove…" = "削除…";
+"In every profile" = "すべてのプロファイルで使用";
+"In no profile" = "どのプロファイルにもありません";
+"In %@" = "使用するプロファイル: %@";
+"Shared with every profile" = "すべてのプロファイルで共有";
+"Shared with %@" = "共有中のプロファイル: %@";
+"%@ gets it when one of its spaces opens" = "“%@”には、そのプロファイルのスペースを開いたときにインストールされます";
+"%@ get it when one of their spaces opens" = "%@には、それぞれのプロファイルのスペースを開いたときにインストールされます";
+"Share across Profiles…" = "プロファイル間で共有…";
+"Share" = "共有";
+"Share “%@” across Profiles" = "“%@”をプロファイル間で共有";
+"The profiles you check use %@’s settings and sign-in for it, and Cra installs it from the Chrome Web Store where it’s missing. Websites’ cookies and logins stay each profile’s own." = "チェックを入れたプロファイルでは、この拡張機能で“%@”の設定とログイン状態を使います。そのうち、この拡張機能がまだないプロファイルには、Chromeウェブストアからインストールします。ウェブサイトのCookieとログイン情報は、これまでどおりプロファイルごとに別々です。";
+"%@ (set up here)" = "%@（設定の共有元）";
+"Select None" = "選択をすべて解除";
+"Share “%@” with every profile?" = "“%@”をすべてのプロファイルで共有しますか?";
+"Cra installs it from the Chrome Web Store in each of your profiles, and in profiles you make later. Each profile keeps its own settings for it.\n\nChrome’s extension manager then shows it as managed by Cra: choose its profiles or remove it here, in Settings." = "今あるすべてのプロファイルと、これから作成するプロファイルに、Chromeウェブストアからインストールします。設定はプロファイルごとに別々です。\n\n共有すると、Chromeの拡張機能の管理画面では、Craが管理する拡張機能として表示されます。使うプロファイルの選択や拡張機能の削除は、この設定画面で行ってください。";
+"%@ (its settings)" = "%@（設定の共有元）";
+"Stop Sharing" = "共有を停止";
+"Stop Sharing (uncheck the other profiles first)" = "共有を停止（先にほかのプロファイルのチェックを外してください）";
+"Use %@’s “%@” in %@?" = "“%3$@”でも“%1$@”の“%2$@”を使いますか?";
+"Use %@’s “%@” in %@ and %@?" = "%3$@と%4$@でも“%1$@”の“%2$@”を使いますか?";
+"%@ has “%@” already, with its own settings and sign-in. While it’s shared, it uses %@’s instead. Websites’ cookies and logins stay each profile’s own." = "“%1$@”にはすでに“%2$@”があり、独自の設定とログイン状態を使っています。共有している間は、代わりに“%3$@”の設定とログイン状態を使います。ウェブサイトのCookieとログイン情報は、これまでどおりプロファイルごとに別々です。";
+"%@ have “%@” already, with their own settings and sign-in. While it’s shared, they use %@’s instead. Websites’ cookies and logins stay each profile’s own." = "%1$@にはすでに“%2$@”があり、それぞれ独自の設定とログイン状態を使っています。共有している間は、代わりに“%3$@”の設定とログイン状態を使います。ウェブサイトのCookieとログイン情報は、これまでどおりプロファイルごとに別々です。";
+"%@ has “%@” already, with its own settings and sign-in. While it’s shared, it uses %@’s instead." = "“%1$@”にはすでに“%2$@”があり、独自の設定とログイン状態を使っています。共有している間は、代わりに“%3$@”の設定とログイン状態を使います。";
+"Remove “%@” from %@?" = "“%@”を“%@”から削除しますか?";
+"It will be removed from that profile, with its data there. Its other profiles keep it." = "このプロファイルから、データと一緒に削除されます。ほかのプロファイルには残ります。";
+"Remove “%@”?" = "“%@”を削除しますか?";
+"It is shared, so it will be removed from every profile, each with its data." = "共有されているため、すべてのプロファイルからデータと一緒に削除されます。";
+"It will be removed from every profile that has it." = "この拡張機能があるすべてのプロファイルから削除されます。";
+"It will be removed from this profile, with its data." = "このプロファイルから、データと一緒に削除されます。";
+"Popups" = "ポップアップ";
+"Attach popups to their icon" = "ポップアップをアイコンにつなげて表示";
+"Popups point at their button, as in Safari and Chrome." = "SafariやChromeのように、ボタンから吹き出しの形でポップアップを開きます。";
+"Side panels" = "サイドパネル";
+"Show the side panel’s name above its page" = "サイドパネルの名前をページの上に表示";
+"The side panel’s name sits above its page, as in Dia." = "Diaのように、サイドパネルのページの上に名前を表示します。";
+
+/* Adding an extension, and extensions in the command bar */
+"Add the “%@” extension to Cra?" = "拡張機能“%@”をCraに追加しますか?";
+"This extension requires no special permissions." = "この拡張機能に特別な権限は必要ありません。";
+"It can:" = "この拡張機能ができること:";
+"Add Extension" = "拡張機能を追加";
+"Extension: %@" = "拡張機能: %@";
+
+/* Settings ▸ Extensions: live folder plugins */
+"Live folder plugins" = "ライブフォルダーのプラグイン";
+"No plugins installed." = "プラグインはインストールされていません。";
+"Built-in" = "内蔵";
+"Installed plugin" = "インストールしたプラグイン";
+"Enable %@" = "“%@”を有効にする";
+"Add Plugin…" = "プラグインを追加…";
+"Reload Plugins" = "プラグインを再読み込み";
+"Choose Plugin" = "プラグインを選択";
+"Choose a ZIP archive containing a live folder plugin." = "ライブフォルダーのプラグインが入ったZIPファイルを選択してください。";
+"• The address you enter when you add its folder" = "• フォルダーを追加するときに入力するアドレス";
+"This plugin doesn’t use your browser session. It can’t read files or reach the network." = "このプラグインは、ブラウザーのログイン状態を使いません。ファイルの読み取りやネットワークへの接続もできません。";
+"This plugin can load pages from these sites signed in as you, with the profile of the Space its folder is in, and can send what it reads to any of them:\n\n%@\n\nOnly add plugins from people you trust." = "このプラグインは、フォルダーがあるスペースのプロファイルを使い、あなたがログインした状態で次のサイトのページを読み込めます。また、読み取った内容をこれらのサイトに送信できます。\n\n%@\n\n信頼できる人が作ったプラグインだけを追加してください。";
+"Add “%@”?" = "“%@”を追加しますか?";
+"Add Plugin" = "プラグインを追加";
+"The plugin will move to the Trash. Its existing folders and tabs will stay in the sidebar." = "プラグインをゴミ箱に移動します。既存のフォルダーとタブはサイドバーに残ります。";
+"Remove Plugin" = "プラグインを削除";
+"Create folders from the sidebar’s Live Folders menu. Disabling or removing a plugin keeps its existing folders and tabs." = "フォルダーはサイドバーの“ライブフォルダー”メニューから作成します。プラグインをオフにしても削除しても、既存のフォルダーとタブは残ります。";
+
+/* Live folders: when they last updated */
+"Not updated yet" = "まだ更新していません";
+"Updated just now" = "たった今更新しました";
+"Updated %@" = "%@に更新しました";
+"Refresh · %@" = "更新 · %@";
+"%@. Click to try again." = "%@（クリックしてもう一度試す）";
+
+/* Live folders: GitHub */
+"Created by Me" = "自分が作成";
+"Team Review Requests" = "チームへのレビュー依頼";
+"Repositories" = "リポジトリ";
+"This list is generated based on your currently active pull requests." = "この一覧は、進行中のプルリクエストをもとに作成されています。";
+"Single Sign-On" = "シングルサインオン";
+"Required" = "必須";
+"SSO ensures all of your organizations’ PRs appear" = "SSOでログインすると、すべての組織のプルリクエストが表示されます";
+"Not signed in to GitHub" = "GitHubにログインしていません";
+"GitHub rate limit exceeded" = "GitHubへのアクセス回数が上限に達しました";
+"Failed to update: unexpected GitHub response" = "更新できませんでした: GitHubから予期しない応答がありました";
+"Failed to update: GitHub can’t be reached" = "更新できませんでした: GitHubに接続できません";
+"Sign In to %@ with SSO…" = "SSOで“%@”にログイン…";
+"Login with SSO to unlock this folder" = "すべてのプルリクエストを表示するには、SSOでログインしてください";
+"Sign In to GitHub…" = "GitHubにログイン…";
+"Sign back in to GitHub." = "もう一度GitHubにログインしてください。";
+"We’re having trouble connecting to GitHub; click here to see your Pull Requests." = "GitHubにうまく接続できません。クリックするとプルリクエストを表示します。";
+
+/* Live folders: GitLab */
+"Merge Requests" = "マージリクエスト";
+"Projects" = "プロジェクト";
+"Projects with active merge requests." = "進行中のマージリクエストがあるプロジェクトです。";
+"Add a GitLab Live Folder" = "GitLabのライブフォルダーを追加";
+"Enter your GitLab’s address, or leave it empty for GitLab.com. The folder signs in with this Space’s Profile." = "お使いのGitLabのアドレスを入力してください。GitLab.comの場合は空欄のままにします。このスペースのプロファイルのログイン状態を使います。";
+"That isn’t a GitLab address" = "GitLabのアドレスではありません";
+"Use the address you open GitLab at, like https://gitlab.example.com." = "https://gitlab.example.comのように、GitLabを開くときのアドレスを入力してください。";
+"Not signed in to GitLab" = "GitLabにログインしていません";
+"GitLab rate limit exceeded" = "GitLabへのアクセス回数が上限に達しました";
+"Failed to update: unexpected GitLab response" = "更新できませんでした: GitLabから予期しない応答がありました";
+"Failed to update: GitLab can’t be reached" = "更新できませんでした: GitLabに接続できません";
+"Sign In to GitLab…" = "GitLabにログイン…";
+"Sign back in to GitLab." = "もう一度GitLabにログインしてください。";
+"Merge requests from you and your team will show up here automatically" = "あなたとチームのマージリクエストが、自動的にここに表示されます";
+"We’re having trouble connecting to GitLab; click here to see your Merge Requests." = "GitLabにうまく接続できません。クリックするとマージリクエストを表示します。";
+
+/* Live folders: Azure DevOps */
+"My Pull Requests" = "自分のプルリクエスト";
+"Repositories with active pull requests." = "進行中のプルリクエストがあるリポジトリです。";
+"Add an Azure DevOps Live Folder" = "Azure DevOpsのライブフォルダーを追加";
+"Enter your organization’s address, or your Azure DevOps Server collection. The folder signs in with this Space’s Profile." = "組織のアドレスか、Azure DevOps Serverのコレクションのアドレスを入力してください。このスペースのプロファイルのログイン状態を使います。";
+"That isn’t an Azure DevOps address" = "Azure DevOpsのアドレスではありません";
+"Use the address you open Azure DevOps at, like https://dev.azure.com/example." = "https://dev.azure.com/exampleのように、Azure DevOpsを開くときのアドレスを入力してください。";
+"Not signed in to Azure DevOps" = "Azure DevOpsにログインしていません";
+"Azure DevOps rate limit exceeded" = "Azure DevOpsへのアクセス回数が上限に達しました";
+"Could not load pull requests. Check the organization’s address and your access." = "プルリクエストを読み込めませんでした。組織のアドレスとアクセス権を確認してください。";
+"Failed to update: Azure DevOps can’t be reached" = "更新できませんでした: Azure DevOpsに接続できません";
+"Sign In to Azure DevOps…" = "Azure DevOpsにログイン…";
+"Sign back in to Azure DevOps." = "もう一度Azure DevOpsにログインしてください。";
+"Pull requests from you and your team will show up here automatically" = "あなたとチームのプルリクエストが、自動的にここに表示されます";
+"We’re having trouble connecting to Azure DevOps; click here to see your Pull Requests." = "Azure DevOpsにうまく接続できません。クリックするとプルリクエストを表示します。";
+
+/* Live folders: Jira */
+"Jira Issues" = "Jiraの課題";
+"Issues" = "課題";
+"Reported by Me" = "自分が報告";
+"Watched by Me" = "自分がウォッチ中";
+"To Do" = "To Do";
+"In Progress" = "進行中";
+"Projects with issues matching your filters." = "フィルターに一致する課題があるプロジェクトです。";
+"Add a Jira Live Folder" = "Jiraのライブフォルダーを追加";
+"Enter the address you open Jira at: your Jira Cloud site, or your Jira Data Center server with its path if needed. The folder signs in with this Space’s Profile." = "Jiraを開くときのアドレスを入力してください。Jira Cloudのサイトか、Jira Data Centerのサーバー（必要な場合はパスも含む）のアドレスです。このスペースのプロファイルのログイン状態を使います。";
+"That isn’t a Jira address" = "Jiraのアドレスではありません";
+"Use the address you open Jira at, like https://example.atlassian.net or https://jira.example.com." = "https://example.atlassian.netやhttps://jira.example.comのように、Jiraを開くときのアドレスを入力してください。";
+"Not signed in to Jira" = "Jiraにログインしていません";
+"Jira rate limit exceeded" = "Jiraへのアクセス回数が上限に達しました";
+"Could not load Jira issues. Check the server address and your access permissions." = "Jiraの課題を読み込めませんでした。サーバーのアドレスとアクセス権を確認してください。";
+"Failed to update: Jira can’t be reached" = "更新できませんでした: Jiraに接続できません";
+"Sign In to Jira…" = "Jiraにログイン…";
+"Sign back in to Jira." = "もう一度Jiraにログインしてください。";
+"No Jira issues match your filters" = "フィルターに一致するJiraの課題はありません";
+"We’re having trouble connecting to Jira; click here to open your issues." = "Jiraにうまく接続できません。クリックすると課題を開きます。";
+
+/* Live folders: Google Docs, Sheets and Slides, and Notion */
+"Documents" = "ドキュメント";
+"Google Docs" = "Googleドキュメント";
+"Google Sheets" = "Googleスプレッドシート";
+"Google Slides" = "Googleスライド";
+"Notion" = "Notion";
+"Asked to wait before updating again" = "しばらく待ってから更新するように求められました";
+"Failed to update: unexpected answer" = "更新できませんでした: 予期しない応答がありました";
+"Failed to update: no connection" = "更新できませんでした: 接続できません";
+"Sign In to Google…" = "Googleにログイン…";
+"Sign back in to Google Drive." = "もう一度Googleドライブにログインしてください。";
+"Sign In to Notion…" = "Notionにログイン…";
+"Sign in to Notion." = "Notionにログインしてください。";
+"Notion pages you open will show up here automatically" = "開いたNotionのページが、自動的にここに表示されます";
+"We’re having trouble connecting to Notion; click here to open it." = "Notionにうまく接続できません。クリックするとNotionを開きます。";
+"Google Docs, Sheets and Slides you open will show up here automatically" = "開いたGoogleドキュメント、スプレッドシート、スライドが、自動的にここに表示されます";
+"We’re having trouble connecting to Google Drive; click here to see your recent files." = "Googleドライブにうまく接続できません。クリックすると最近使ったファイルを表示します。";
+
+/* Live folders: RSS */
+"RSS Feed" = "RSSフィード";
+"Item Limit" = "表示件数";
+"5 items" = "5件";
+"10 items" = "10件";
+"25 items" = "25件";
+"50 items" = "50件";
+"Time Range" = "期間";
+"Last 24 hours" = "過去24時間";
+"Last 7 days" = "過去7日間";
+"Last 30 days" = "過去30日間";
+"All time" = "すべての期間";
+"Add an RSS Live Folder" = "RSSのライブフォルダーを追加";
+"Enter a feed URL or any website address to auto-discover its RSS or Atom feed." = "フィードのURLか、ウェブサイトのアドレスを入力してください。ウェブサイトの場合は、RSSまたはAtomのフィードを自動的に探します。";
+"That isn’t a valid web address" = "有効なウェブアドレスではありません";
+"Enter an http:// or https:// website or feed URL, like https://example.com/feed.xml." = "https://example.com/feed.xmlのように、http://またはhttps://で始まるウェブサイトかフィードのURLを入力してください。";
+"Feed requires sign-in or access permission" = "このフィードを見るには、ログインまたはアクセス権が必要です";
+"Feed server rate limit exceeded" = "フィードのサーバーへのアクセス回数が上限に達しました";
+"Could not find or parse an RSS or Atom feed at that address" = "このアドレスでは、RSSまたはAtomのフィードが見つからないか、読み取れませんでした";
+"Failed to update: feed can’t be reached" = "更新できませんでした: フィードに接続できません";
+"Open Feed…" = "フィードを開く…";
+"Sign in to access this feed." = "このフィードを見るには、ログインしてください。";
+"New articles from this feed will show up here automatically" = "このフィードの新しい記事が、自動的にここに表示されます";
+"We’re having trouble loading this feed; click here to open it in a tab." = "このフィードをうまく読み込めません。クリックするとタブで開きます。";
+
+/* The cards about an update and about usage stats */
+"An update is ready!" = "アップデートの準備ができました!";
+"New Cra Version Available" = "Craの新しいバージョンがあります";
+"Click to restart" = "クリックして再起動";
+"Restart" = "再起動";
+"Cra updated!" = "Craがアップデートされました!";
+"What’s new" = "新機能";
+"Star on GitHub" = "GitHubでスターを付ける";
+"Sponsor Cra" = "Craを支援";
+"Thanks! Usage stats are on" = "ありがとうございます! 使用状況の共有をオンにしました";
+"Share usage stats" = "使用状況を共有";
+"What’s sent" = "送信される内容";
+"Help improve Cra" = "Craの改善に協力";
+"Anonymous, never the sites you visit" = "訪れたサイトを含まない匿名データです";
+
+/* The command bar */
+"Actions" = "アクション";
+"Search or Enter URL…" = "検索またはURLを入力…";
+"Search…" = "検索…";
+"Edit URL or search…" = "URLを編集または検索…";
+"Tab key" = "Tab";
+"or" = "または";
+"Space key" = "Space";
+"Focus on %@" = "%@に切り替え";
+"Switch to Tab" = "タブに切り替え";
+"Move Tab to %@" = "タブを“%@”に移動";
+"Show in Sidebar" = "サイドバーに表示";
+"Open URL" = "URLを開く";
+"Search %@" = "%@で検索";
+"Quick Action" = "クイックアクション";
+"Command" = "コマンド";
+"Extension" = "拡張機能";
+"Archived %@" = "%@にアーカイブ";
+"Restore" = "復元";
+"Replace Pin with Current Page" = "固定したページを現在のページに置き換え";
+"Delete Suggestion" = "候補を削除";
+"Delete Suggestion (⌥⌘⌫)" = "候補を削除（⌥⌘⌫）";
+"About search suggestions" = "検索候補について";
+"We talk to your search engine to help us suggest results." = "候補を表示するために、検索エンジンと通信します。";
+"Learn more about your data on Cra %@." = "Craでのデータの扱いについて、詳しくは%@をご覧ください。";
+"here" = "こちら";
+
+/* The sidebar's header and address field */
+"This Window" = "このウインドウ";
+"Search..." = "検索…";
+"More options" = "その他のオプション";
+"Site Control Center" = "サイトコントロールセンター";
+"Show as Toolbar" = "ツールバーとして表示";
+"New Split" = "新規分割ビュー";
+"Toggle Sidebar" = "サイドバーの表示を切り替え";
+"Reload" = "再読み込み";
+"Force Reload" = "強制的に再読み込み";
+"Clear Cookies" = "Cookieを消去";
+"Refresh (Ignore Cache)" = "キャッシュを無視して再読み込み";
+
+/* The toolbar above the page */
+"Address, %@" = "アドレス、%@";
+"Hide Sidebar (⌘S)" = "サイドバーを非表示（⌘S）";
+"Show Sidebar (⌘S)" = "サイドバーを表示（⌘S）";
+"Go Back (⌘[)" = "戻る（⌘[）";
+"Go Forward (⌘])" = "進む（⌘]）";
+"Refresh (Ignore Cache) (⌘R)" = "キャッシュを無視して再読み込み（⌘R）";
+"Refresh (⌘R)" = "再読み込み（⌘R）";
+"Copy URL (⇧⌘C)" = "URLをコピー（⇧⌘C）";
+"Toggle Console (⌥⌘J)" = "コンソールの表示を切り替え（⌥⌘J）";
+"Toggle Network Panel" = "ネットワークパネルの表示を切り替え";
+"Inspect Element (⌥⌘C)" = "要素を検証（⌥⌘C）";
+"Hide Reader (⌥⌘R)" = "リーダーを非表示（⌥⌘R）";
+"Show Reader (⌥⌘R)" = "リーダーを表示（⌥⌘R）";
+"Translation Options" = "翻訳オプション";
+"Split View Options" = "分割ビューのオプション";
+"Add Split View (⌃⇧=)" = "分割ビューを追加（⌃⇧=）";
+"Close this Split Pane (⌃⇧-)" = "この分割ペインを閉じる（⌃⇧-）";
+"Hide Full URL" = "サイト名だけを表示";
+"Show Full URL" = "URL全体を表示";
+"Automatically Hide Toolbar" = "ツールバーを自動的に非表示";
+"Separate Tab from Split" = "タブを分割ビューから分離";
+
+/* The sidebar's tabs */
+"Close and Keep Pinned" = "固定したまま閉じる";
+"Archive this tab" = "このタブをアーカイブ";
+"Archive this item" = "この項目をアーカイブ";
+"Close this item" = "この項目を閉じる";
+"Scroll to the open tab" = "表示中のタブまでスクロール";
+"Separate From Pinned Tab" = "固定したタブから分離";
+"Back to Pinned URL" = "固定したURLに戻る";
+"This tab is using your camera or microphone" = "このタブはカメラまたはマイクを使用しています";
+"Mute Tab" = "タブをミュート";
+"Unmute Tab" = "タブのミュートを解除";
+"Paste and Search" = "ペーストして検索";
+"Drop to Pin" = "ドロップして固定";
+"%@ and %@ more" = "%@、ほか%@個";
+"%@ - %@ Search" = "%@ - %@検索";
+"New Tab Created in %@" = "“%@”に新規タブを作成しました";
+"New Tab Created" = "新規タブを作成しました";
+"Pinned Tab to %@" = "“%@”にタブを固定しました";
+"Un-Pinned Tab from %@" = "“%@”のタブの固定を解除しました";
+"Pinned to %@" = "“%@”に固定しました";
+"Tab restored to %@. Click to view." = "タブを“%@”に復元しました。クリックすると表示します。";
+"Auto archived 1 tab" = "1個のタブを自動的にアーカイブしました";
+"Auto archived %@ tabs" = "%@個のタブを自動的にアーカイブしました";
+"Share this tab instead" = "代わりにこのタブを共有";
+
+/* A page that crashed: %@ is "reload", the only word that takes a click */
+"Tab crashed. Maybe %@ the page?" = "タブがクラッシュしました。ページを%@しますか?";
+"reload" = "再読み込み";
+"Error code: %@" = "エラーコード: %@";
+
+/* The sidebar's Today tabs, and the card about old ones */
+"Clear Today tabs" = "今日のタブをクリア";
+"Tidy" = "整理";
+"Organize Today Tabs" = "今日のタブを整理";
+"Cra can archive them for you. You can always reopen them from the Archive menu." = "Craでまとめてアーカイブできます。“アーカイブ”メニューから、いつでも開き直せます。";
+"Clean Up Once" = "今回だけ整理";
+"Clean Up Daily" = "毎日整理";
+"Don’t Ask Again" = "次回から確認しない";
+
+/* Split views */
+"Replace Tab" = "タブを置き換え";
+"Add Top Split" = "上に分割を追加";
+"Add Left Split" = "左に分割を追加";
+"Add Split Here" = "ここに分割を追加";
+"Swap Panes" = "ペインを入れ替え";
+"Swap With" = "入れ替えるペイン";
+"Layout" = "レイアウト";
+"Add To Split" = "分割ビューに追加";
+"Cannot Add New Pane" = "これ以上ペインを追加できません";
+
+/* Groups and folders */
+"Group %@" = "グループ%@";
+"Share Group…" = "グループを共有…";
+"Share Folder…" = "フォルダーを共有…";
+"Export “%@” into Group" = "“%@”をグループとして移動";
+"Export “%@” into Folder" = "“%@”をフォルダーとして移動";
+"Create Group" = "グループを作成";
+"Create Folder" = "フォルダーを作成";
+"Close tab group" = "タブグループを閉じる";
+"Close This Folder" = "フォルダー内のタブを閉じる";
+"Expand" = "展開";
+"Collapse" = "折りたたむ";
+"%@ Items" = "%@個の項目";
+"Search %@…" = "“%@”内を検索…";
+"No tabs matching that search 🤔" = "検索に一致するタブはありません 🤔";
+"Inside Folder" = "フォルダーに重ねる";
+"Replace Folder" = "アイコンのみ";
+"Tab's Logo" = "タブのロゴ";
+"Remove Icon" = "アイコンを削除";
+
+/* Folder icons */
+"Triangle" = "三角形";
+"Asterisk" = "アスタリスク";
+"Bell" = "ベル";
+"Lightbulb" = "電球";
+"Chat" = "チャット";
+"People" = "人々";
+"Tools" = "工具";
+"Egg" = "卵";
+"Circle" = "円";
+"Moon" = "月";
+"Planet" = "惑星";
+"Leaf" = "葉";
+"Cloud" = "雲";
+"Paw" = "肉球";
+"Cutlery" = "フォークとナイフ";
+"Airplane" = "飛行機";
+"Music" = "音楽";
+"Video" = "動画";
+"Skull" = "どくろ";
+"Heart" = "ハート";
+"Code" = "コード";
+
+/* The player */
+"Open Picture in Picture" = "ピクチャインピクチャを開く";
+"Close Mini Player" = "ミニプレーヤーを閉じる";
+"Previous Track" = "前のトラック";
+"Next Track" = "次のトラック";
+"Back 15 Seconds" = "15秒戻る";
+"Ahead 15 Seconds" = "15秒進む";
+"Pause" = "一時停止";
+"Play" = "再生";
+"Back to Tab" = "タブに戻る";
+"Adjust Tab Volume" = "タブの音量を調整";
+"Volume" = "音量";
+"Live" = "ライブ";
+"Toggle Microphone" = "マイクのオン/オフを切り替え";
+"Toggle Camera" = "カメラのオン/オフを切り替え";
+"Nothing Is Playing" = "再生中のメディアはありません";
+"Paused %@" = "%@を一時停止しました";
+"%@ Kept Playing" = "%@は再生中のままです";
+"Paused %@, %@ Kept Playing" = "%@を一時停止しました（%@個は再生中のまま）";
+"Show" = "表示";
+
+/* Agents */
+"Could not start: %@" = "起動できませんでした: %@";
+"An agent is working in this tab" = "エージェントがこのタブで作業中です";
+"Agent working" = "エージェントが作業中";
+"Opens the page the agent works in" = "エージェントが作業しているページを開きます";
+"Offers Take Over: the agent works in a page with no window" = "エージェントがウインドウのないページで作業中のため、“操作を引き継ぐ”ボタンを表示します";
+"Take Over" = "操作を引き継ぐ";
+"Hide" = "非表示";
+"Agent" = "エージェント";
+"%@ needs a hand" = "%@があなたの操作を待っています";
+"Open Handoff Window" = "引き継ぎ用のウインドウを開く";
+
+/* A tab an agent hands to you */
+"this page" = "このページ";
+"%@ earlier (not isolated for sensitive passwords)" = "以前%@が操作したページ（重要なパスワードの入力には向きません）";
+"Return to Agent" = "エージェントに戻す";
+"Return this tab to the waiting agent now." = "待機中のエージェントに、このタブを今すぐ戻します。";
+"Return (Not Waiting)" = "戻す（待機中のエージェントなし）";
+"No agent is actively waiting on tab_handoff(wait). Click only to mark the tab returned for an agent polling status." = "tab_handoff(wait)で待機しているエージェントはありません。状態を定期的に確認しているエージェントに、タブを戻したことを知らせる場合だけクリックしてください。";
+
+/* Headers an agent changes */
+"Pause header overrides (keep rules)" = "ヘッダーの書き換えを一時停止（ルールは残ります）";
+"Resume header overrides" = "ヘッダーの書き換えを再開";
+"Resume" = "再開";
+"Clear header overrides for this session immediately" = "このセッションのヘッダーの書き換えを今すぐ取り消す";
+"Abort" = "中止";
+"Collapse banner to slim strip" = "バナーを細い帯に折りたたむ";
+
+/* Making a space */
+"New Space" = "新規スペース";
+"Create a Space" = "スペースを作成";
+"Separate your tabs for life,\nwork, projects, and more." = "生活、仕事、プロジェクトなどで\nタブを分けられます。";
+"Separate your tabs for life, work, projects, and more." = "生活、仕事、プロジェクトなどでタブを分けられます。";
+"Choose a Theme" = "テーマを選択";
+"Choose Icon" = "アイコンを選択";
+"Space name..." = "スペースの名前…";
+"About Profiles" = "プロファイルについて";
+"About the search engine" = "検索エンジンについて";
+"Create Space" = "スペースを作成";
+"Profiles make your Spaces truly separate with their own logins, cookies and site data. Spaces with the same Profile share them." = "プロファイルを使うと、ログイン情報、Cookie、サイトデータをスペースごとに完全に分けられます。同じプロファイルのスペースでは、これらが共有されます。";
+"Searches from the command bar in this space go here. Default follows Settings." = "このスペースのコマンドバーで検索するときに使います。“デフォルト”を選ぶと、設定の検索エンジンを使います。";
+"This Space will start fresh in your brand new Profile, signed out of every website." = "このスペースは新しいプロファイルで始まり、すべてのウェブサイトでログアウトした状態になります。";
+
+/* Spaces: moving and editing them */
+"Drag to Reorder Space" = "ドラッグしてスペースを並べ替え";
+"Move Space" = "スペースを移動";
+"Edit Theme Color" = "テーマカラーを編集";
+"Edit Space icon" = "スペースのアイコンを編集";
+"Change Icon" = "アイコンを変更";
+
+/* Icons for spaces, tabs and folders */
+"Emoji" = "絵文字";
+"Image" = "画像";
+"Search" = "検索";
+"No Symbols" = "記号が見つかりません";
+"Symbols" = "記号";
+"Suggested" = "おすすめ";
+"All Symbols" = "すべての記号";
+"Symbol Category" = "記号のカテゴリ";
+"Apple Intelligence" = "Apple Intelligence";
+"Apple Intelligence, loading" = "Apple Intelligence、読み込み中";
+"Drop a PNG or SVG here" = "PNGまたはSVGをここにドロップ";
+"Choose Another…" = "ほかの画像を選択…";
+"Tint with theme" = "テーマの色を付ける";
+"That file isn't a picture Cra can read." = "このファイルは、Craで読み込める画像ではありません。";
+"Drawn in the theme's colour, as the symbols are." = "記号と同じように、テーマの色で表示します。";
+"Shown in full colour when the space is open, faded when it isn't." = "スペースを開いているときは元の色で、開いていないときは薄く表示します。";
+"Choose a PNG or SVG for this space's icon" = "このスペースのアイコンに使うPNGまたはSVGを選択してください";
+"Choose" = "選択";
+
+/* The symbols' categories, as Apple names them */
+"Communication" = "コミュニケーション";
+"Weather" = "天気";
+"Maps" = "マップ";
+"Objects & Tools" = "オブジェクトとツール";
+"Devices" = "デバイス";
+"Camera & Photos" = "カメラと写真";
+"Gaming" = "ゲーム";
+"Connectivity" = "接続";
+"Transportation" = "交通";
+"Automotive" = "自動車";
+"Accessibility" = "アクセシビリティ";
+"Privacy & Security" = "プライバシーとセキュリティ";
+"Human" = "人";
+"Home" = "ホーム";
+"Fitness" = "フィットネス";
+"Nature" = "自然";
+"Editing" = "編集";
+"Text Formatting" = "テキストの書式";
+"Keyboard" = "キーボード";
+"Commerce" = "コマース";
+"Time" = "時間";
+"Health" = "ヘルスケア";
+"Shapes" = "図形";
+"Arrows" = "矢印";
+"Indices" = "インデックス";
+"Math" = "数学";
+
+/* A space's colors */
+"Tap to pick a color for this space" = "クリックしてこのスペースの色を選択";
+"Remove a color" = "色を削除";
+"Add a color" = "色を追加";
+"Set space color to %@" = "スペースの色を%@に設定";
+"Move to previous preset page." = "前のプリセットのページに移動します。";
+"Move to next preset page." = "次のプリセットのページに移動します。";
+"Hex" = "16進数のカラーコード";
+"#Hex" = "#Hex";
+"Type a hex code and press Return. Two or three codes make a gradient." = "カラーコードを16進数で入力し、returnキーを押してください。2つまたは3つ入力すると、グラデーションになります。";
+"Hex color" = "16進数のカラーコード";
+
+/* Containers */
+"Containers Belong to a Profile" = "コンテナーはプロファイルごとに管理されます";
+
+/* The first %@ of the long texts is one of these two, and the fourth is where the tab goes, one of the next two */
+"1 tab in “%@” is in a container of %@" = "“%@”の1個のタブが、“%@”プロファイルのコンテナーに入っています";
+"%@ tabs in “%@” are in containers of %@" = "“%@”の%@個のタブが、“%@”プロファイルのコンテナーに入っています";
+"to “%@”, a space on %@," = "“%2$@”プロファイルのスペース“%1$@”に";
+"to a new space on %@" = "“%@”プロファイルの新しいスペースに";
+"%@, but “%@” uses the %@ profile. Move it %@ to keep its container and sign-ins, or keep it here: it leaves its container and loads again with %@’s sign-ins." = "%1$@が、“%2$@”は“%3$@”プロファイルを使っています。コンテナーとログイン状態を残すには、%4$@移動してください。ここに残すと、タブはコンテナーから外れ、“%5$@”のログイン状態で再読み込みされます。";
+"%@, but “%@” uses the %@ profile. Move them %@ to keep their containers and sign-ins, or keep them here: they leave their containers and load again with %@’s sign-ins." = "%1$@が、“%2$@”は“%3$@”プロファイルを使っています。コンテナーとログイン状態を残すには、%4$@移動してください。ここに残すと、タブはコンテナーから外れ、“%5$@”のログイン状態で再読み込みされます。";
+"Move to a space on %@" = "“%@”のスペースに移動";
+"Keep in %@" = "“%@”に残す";
+
+/* A link from another app that opens in a container */
+"Open %@ in “%@”?" = "%@を“%@”で開きますか?";
+"Another app asked to open %@ in the “%@” container, with its sign-ins." = "ほかのアプリが、%@をコンテナー“%@”のログイン状態で開こうとしています。";
+"Another app asked to open %@ in a new container named “%@”. Cra makes it for this page." = "ほかのアプリが、%@を新しいコンテナー“%@”で開こうとしています。このコンテナーは、このページのために作成されます。";
+"Cra Can’t Open This Container Link" = "このリンクはコンテナーで開けません";
+"It needs a container name and a web page (http or https)." = "リンクには、コンテナー名とウェブページ（httpまたはhttps）の指定が必要です。";
+
+/* The cards over favorites and folders */
+"Turn Off Outlook Calendar Preview" = "Outlookの予定表のプレビューをオフにする";
+"Turn Off Notion Calendar Preview" = "Notionカレンダーのプレビューをオフにする";
+"Recent Linear projects and issues appear here." = "Linearの最近のプロジェクトと課題が、ここに表示されます。";
+"Recent Notion docs appear here." = "Notionの最近のドキュメントが、ここに表示されます。";
+"Recent Figma files appear here." = "Figmaの最近のファイルが、ここに表示されます。";
+"Recent Confluence pages appear here." = "Confluenceの最近のページが、ここに表示されます。";
+"New Issue" = "新規課題";
+"New Page" = "新規ページ";
+"New File" = "新規ファイル";
+"Draft" = "下書き";
+"and %@ more" = "ほか%@件";
+"Just now" = "たった今";
+"Sign in to your Email to see messages at a glance." = "メールにログインすると、ここでメッセージをすばやく確認できます。";
+"New Email" = "新規メール";
+"Sign In" = "ログイン";
+"Sign in to %@ to see today's meetings here." = "%@にログインすると、今日の会議がここに表示されます。";
+"Now · %@" = "開催中 · %@";
+"In %@ min · %@" = "%@分後 · %@";
+"Join" = "参加";
+"Calendar Settings" = "カレンダーの設定";
+"New Event" = "新規予定";
+"Disable Live Calendar" = "ライブカレンダーを無効にする";
+
+/* The Library */
+"View Library (⇧⌘L)" = "ライブラリを表示（⇧⌘L）";
+"Exit the Library (Esc)" = "ライブラリを閉じる（esc）";
+"Share Cra with a friend" = "Craを友だちに紹介";
+"Media" = "メディア";
+"Easels" = "Easel";
+"Archived Tabs" = "アーカイブ";
+"Search Media…" = "メディアを検索…";
+"Search Downloads…" = "ダウンロードを検索…";
+"Search Easels…" = "Easelを検索…";
+"Search Boosts…" = "Boostを検索…";
+"Search Archive…" = "アーカイブを検索…";
+"Filter" = "絞り込み";
+"Filter Archived Tabs" = "アーカイブしたタブを絞り込む";
+"Filter Downloads…" = "ダウンロードを絞り込む…";
+"How was the tab closed?" = "タブの閉じ方";
+"Auto-Closed" = "自動で閉じた";
+"Manually Closed" = "手動で閉じた";
+"Where was the tab?" = "タブがあった場所";
+"Remove from Archive" = "アーカイブから削除";
+"No matches" = "一致する項目はありません";
+"Nothing here yet!" = "まだ何もありません";
+"Tabs you close end up here." = "閉じたタブは、ここに表示されます。";
+"Come back after you’ve found some cool stuff to save." = "気になるファイルをダウンロードすると、ここに表示されます。";
+"Out of ideas!" = "まだEaselがありません";
+"Choose File ▸ New Easel to create a new Easel." = "“ファイル” ▸ “新規Easel”を選択すると、新しいEaselを作成できます。";
+"Nothing Boosted Yet!" = "まだBoostがありません";
+"Type “New Boost” in the command bar on any site to make your own." = "好きなサイトでコマンドバーに“新規Boost”と入力すると、自分のBoostを作成できます。";
+"Edit Boost…" = "Boostを編集…";
+"Share Boost…" = "Boostを共有…";
+"Turn On" = "オンにする";
+
+/* The Library's Media page */
+"Your Media in the Library" = "ライブラリにメディアを表示";
+"Quickly grab screenshots, images, and videos from your computer by showing them in the Cra Library!" = "コンピューターにあるスクリーンショット、画像、動画をCraのライブラリに表示して、すばやく取り出せます!";
+"Show Media" = "メディアを表示";
+"Media never leaves your computer and is not viewable by anyone but you." = "メディアがコンピューターの外に送られることはなく、あなた以外の人には見えません。";
+"Hide Media" = "メディアを非表示";
+"Open Downloads Folder" = "ダウンロードフォルダーを開く";
+"Show media" = "表示するメディア";
+"Screenshots, pictures and videos in the folders you show appear here." = "選択したフォルダーにあるスクリーンショット、画像、動画が、ここに表示されます。";
+"Desktop" = "デスクトップ";
+"Screenshots" = "スクリーンショット";
+"Cra Captures" = "Craのキャプチャ";
+"Yesterday" = "昨日";
+"Previous" = "前へ";
+"More" = "その他";
+"Open in Preview" = "“プレビュー”で開く";
+"Preview" = "プレビュー";
+"Copy Video" = "動画をコピー";
+"Copy Image" = "画像をコピー";
+"Send via iMessage" = "iMessageで送信";
+
+/* Downloads */
+"Downloads" = "ダウンロード";
+"Hide from Cra" = "Craで非表示にする";
+"Move to Trash" = "ゴミ箱に入れる";
+"Pause Download" = "ダウンロードを一時停止";
+"Resume Download" = "ダウンロードを再開";
+"Cancel Download" = "ダウンロードをキャンセル";
+"Paused" = "一時停止中";
+"Failed to Download" = "ダウンロードできませんでした";
+"Cancelled" = "キャンセル済み";
+"Cancelled · from %@" = "キャンセル済み · %@から";
+"%@/%@ bytes" = "%@/%@バイト";
+"%@ bytes" = "%@バイト";
+"%@ KB" = "%@ KB";
+"Disk Image" = "ディスクイメージ";
+"Movie" = "ムービー";
+"Audio" = "オーディオ";
+"Zip Archive" = "ZIPファイル";
+"Archive file type" = "圧縮ファイル";
+"Copy %@" = "%@をコピー";
+"%@ from %@" = "%@（%@から）";
+"Revert to original name" = "元の名前に戻す";
+"Download renamed to:, %@, %@" = "ダウンロードの名前を変更しました。新しい名前: %@、元の名前: %@";
+"Download name reverted!" = "ダウンロードの名前を元に戻しました!";
+
+/* Site Control Center */
+"Capture a portion of this page" = "このページの一部をキャプチャ";
+"Capture the full page" = "ページ全体をキャプチャ";
+"Manage" = "管理";
+"Boosts" = "Boost";
+"Enabled" = "有効";
+"Disabled" = "無効";
+"Settings" = "設定";
+"Developer Mode" = "デベロッパーモード";
+"Automatic Picture-In-Picture" = "自動ピクチャインピクチャ";
+"Blocked" = "ブロック";
+"Ad Blocking" = "広告ブロック";
+"Off · Reload page" = "オフ · 再読み込みで反映";
+"Selected" = "選択中";
+"Clear Cache" = "キャッシュを消去";
+"Clear Site Data" = "サイトデータを消去";
+"All Site Settings" = "サイトの設定をすべて表示";
+"New Boost…" = "新規Boost…";
+"Manage Boosts…" = "Boostを管理…";
+"Secure" = "保護された接続";
+"Not Secure" = "保護されていない接続";
+"Your connection to this site is secure" = "このサイトへの接続は保護されています";
+"Your connection to this site is not secure" = "このサイトへの接続は保護されていません";
+"Learn more" = "詳しい情報";
+
+/* Protected media, which plays with Safari's engine */
+"%@ plays with Safari's engine" = "%@はSafariのエンジンで再生されます";
+"Protected Media" = "保護されたメディア";
+"%@ plays with Safari’s engine, which has the DRM it needs. Here, that means:" = "%@は、必要なDRMに対応したSafariのエンジンで再生されます。そのため、次の点が異なります:";
+"You sign in here once" = "最初に一度だけログインが必要です";
+"Extensions can’t reach the page" = "拡張機能はこのページで動作しません";
+"Web Inspector instead of DevTools" = "デベロッパーツールの代わりにWebインスペクタを使います";
+"Protected Media. %@ plays with Safari’s engine. You sign in here once, extensions don’t run here, Web Inspector instead of DevTools." = "保護されたメディア。%@はSafariのエンジンで再生されます。最初に一度だけログインが必要です。拡張機能は動作しません。デベロッパーツールの代わりにWebインスペクタを使います。";
+"This video" = "この動画";
+"This site" = "このサイト";
+"Extensions don’t run on this site" = "このサイトでは拡張機能は動作しません";
+"Extensions don’t run on this video" = "この動画では拡張機能は動作しません";
+"Extensions don’t run on %@" = "%@では拡張機能は動作しません";
+
+/* The extensions menu */
+"Manage Extension" = "拡張機能を管理";
+"Remove from Cra" = "Craから削除";
+"View Web Permissions" = "ウェブ権限を表示";
+"Options" = "オプション";
+"This Can Read and Change Site Data" = "サイトのデータの読み取りと変更を許可";
+"When You Click the Extension" = "拡張機能をクリックしたとき";
+"On %@" = "“%@”のみ";
+"On All Sites" = "すべてのサイト";
+"Can't Read or Change Site's Data" = "サイトのデータの読み取りと変更はできません";
+"Learn More About Site Access" = "サイトへのアクセスについての詳しい情報";
+"Close Side Panel" = "サイドパネルを閉じる";
+
+/* An extension's icon in the toolbar */
+"Original Icon" = "元のアイコン";
+"Monochrome" = "モノクロ";
+"Symbol" = "記号";
+"Choose an icon for %@'s toolbar button" = "“%@”のツールバーボタンに使うアイコンを選択してください";
+"Shield" = "盾";
+"Lock Shield" = "錠付きの盾";
+"Key" = "鍵";
+"Lock" = "錠";
+"Person & Key" = "人と鍵";
+"Hidden" = "斜線付きの目";
+"Hand" = "手";
+"Verified Shield" = "チェックマーク付きの盾";
+"Lightning" = "稲妻";
+"Star" = "星";
+"Bookmark" = "ブックマーク";
+"Document" = "書類";
+"Paintbrush" = "絵筆";
+"Globe" = "地球";
+"Puzzle Piece" = "パズルのピース";
+
+/* Extension files */
+"That file isn't a Chrome extension package (.crx)." = "このファイルは、Chromeの拡張機能のパッケージ（.crx）ではありません。";
+"This .crx is in an older format (version %@) that Chrome no longer installs. Get a current build of the extension." = "この.crxファイルは、Chromeでインストールできなくなった古い形式（バージョン%@）です。拡張機能の新しいファイルを入手してください。";
+
+/* A page that asks for a permission. The kinds stand for a thing asked for: “%@”が…を求めています, “%@”に…を許可しますか? */
+"%@ wants to %@" = "“%@”が%@を求めています";
+"Allow %@ to %@?" = "“%@”に%@を許可しますか?";
+"use your %@" = "%@の使用";
+"access your %@" = "%@へのアクセス";
+"camera" = "カメラ";
+"microphone" = "マイク";
+"location" = "位置情報";
+"show notifications" = "通知の表示";
+"see text and images copied to the clipboard" = "クリップボードにコピーしたテキストや画像の読み取り";
+"manage windows on all your displays" = "すべてのディスプレイのウインドウの管理";
+"access other devices on your local network" = "ローカルネットワーク上のほかのデバイスへのアクセス";
+"access other apps and services on this device" = "このデバイスのほかのアプリやサービスへのアクセス";
+"use its cookies and site data on this page" = "このページでのCookieやサイトデータの使用";
+"let the sites it embeds use their cookies and site data" = "埋め込まれたサイトによるCookieやサイトデータの使用";
+"use the fonts on your computer" = "コンピューターのフォントの使用";
+"know when you're actively using this device" = "このデバイスを使用中かどうかの検出";
+"control and reprogram your MIDI devices" = "MIDIデバイスの操作や再プログラム";
+"download multiple files" = "複数のファイルのダウンロード";
+"override some keys on your keyboard, like Esc" = "キーボードの一部のキー（escなど）の動作の変更";
+"lock and use your mouse" = "マウスのロックと使用";
+"play protected content" = "保護されたコンテンツの再生";
+"open a kind of link, like email or calendar links" = "メールやカレンダーなど、特定の種類のリンクを開くこと";
+"create a 3D map of your surroundings and track camera position" = "周囲の3Dマップの作成やカメラの位置の追跡";
+"use virtual reality devices and data" = "VRデバイスやVRデータの使用";
+"track your hands" = "手の動きの追跡";
+"use your motion sensors" = "モーションセンサーの使用";
+"store files on this device" = "このデバイスへのファイルの保存";
+"use your accounts to log in to websites" = "アカウントを使ったウェブサイトへのログイン";
+"scroll and zoom the contents of your shared tab" = "共有中のタブの内容のスクロールや拡大/縮小";
+"install web apps" = "ウェブアプリのインストール";
+"edit files on this device" = "このデバイスのファイルの編集";
+"sign you in automatically" = "自動ログイン";
+"use another browser permission" = "ブラウザーのほかの権限の使用";
+"%@ is asking for a browser permission" = "“%@”がブラウザーの権限を求めています";
+"Allow %@ to use a browser permission?" = "“%@”にブラウザーの権限の使用を許可しますか?";
+"Not Now" = "今はしない";
+"Click the %@ to change this any time" = "%@をクリックすると、いつでも変更できます";
+
+/* What a page opens and shows */
+"Open %@?" = "“%@”を開きますか?";
+"%@ wants to open this application." = "%@がこのアプリを開こうとしています。";
+"Always allow %@ to open links of this type in the associated app" = "“%@”がこの種類のリンクを関連付けられたアプリで開くことを常に許可";
+"Open %@" = "%@を開く";
+"Pop-up Blocked" = "ポップアップをブロックしました";
+"Pop-ups Blocked" = "ポップアップをブロックしました";
+"1 Pop-up Blocked on This Page" = "このページで1個のポップアップをブロックしました";
+"%@ Pop-ups Blocked on This Page" = "このページで%@個のポップアップをブロックしました";
+"Open All %@ Pop-ups" = "%@個のポップアップをすべて開く";
+"Always Allow Pop-ups from %@" = "“%@”のポップアップを常に許可";
+"This page says" = "このページからのメッセージ";
+"%@ says" = "“%@”からのメッセージ";
+"Find in page..." = "ページ内を検索…";
+"NOT FOUND" = "見つかりません";
+"%@/%@" = "%@/%@";
+"To exit full screen, press ⎋." = "フルスクリーンを解除するには、⎋を押してください。";
+"Your cursor is hidden. Press 'esc' to show cursor." = "ポインターが非表示になっています。表示するには、escキーを押してください。";
+
+/* The page's menu */
+"Forward" = "進む";
+"Save As…" = "別名で保存…";
+"Print…" = "プリント…";
+"View Page Source" = "ページのソースを表示";
+"Inspect" = "検証";
+"Open Image in New Tab" = "新しいタブで画像を開く";
+"Open Video in New Tab" = "新しいタブで動画を開く";
+"Open Frame in New Tab" = "新しいタブでフレームを開く";
+"Typing" = "入力";
+
+/* Passwords and verification codes */
+"Save this password?" = "このパスワードを保存しますか?";
+"Save password for %@?" = "“%@”のパスワードを保存しますか?";
+"That way, it’ll be auto-filled next time" = "保存すると、次回から自動入力されます";
+"No" = "いいえ";
+"Never on this site" = "このサイトでは保存しない";
+"Verification code" = "確認コード";
+"Fill verification code for %@?" = "“%@”の確認コードを入力しますか?";
+"AutoFill…" = "自動入力…";
+"Choose a suggested code or enter it here. Only use a code sent for this site." = "候補から確認コードを選ぶか、ここに入力してください。このサイト用に届いたコードだけを使ってください。";
+"Fill" = "入力";
+
+/* Captures, and saving or quoting a page */
+"Capture in Progress" = "キャプチャ中";
+"Capture Failed" = "キャプチャできませんでした";
+"Screenshot Copied to Clipboard" = "スクリーンショットをクリップボードにコピーしました";
+"Failed to Save Capture" = "キャプチャを保存できませんでした";
+"Save Capture Image" = "キャプチャ画像を保存";
+"Messages Isn't Available" = "“メッセージ”を利用できません";
+"Format:" = "フォーマット:";
+"Web Page, Single File" = "ウェブページ（1つのファイル）";
+"Web Page, HTML Only" = "ウェブページ（HTMLのみ）";
+"Page" = "ページ";
+"Couldn’t Save the Page" = "ページを保存できませんでした";
+"Page Saved" = "ページを保存しました";
+"Select Text to Copy as a Quote" = "引用するテキストを選択してください";
+"Copied URL as Quote" = "引用とURLをコピーしました";
+"Boosts Work on Websites" = "Boostを使えるのはウェブサイトだけです";
+
+/* Install Page as App */
+"Install Page as App" = "ページをアプリとしてインストール";
+"It opens in a window of its own, with its own icon in the Dock and in Applications ▸ Cra Apps." = "専用のウインドウで開きます。アイコンは、Dockと“アプリケーション” ▸ “Cra Apps”に表示されます。";
+"Only a Website Installs as an App" = "アプリとしてインストールできるのはウェブサイトだけです";
+"This Page Can’t Be Installed" = "このページはインストールできません";
+"Couldn’t Install %@" = "“%@”をインストールできませんでした";
+"Installed %@" = "“%@”をインストールしました";
+
+/* Little Window and Peek */
+"Open this page in %@ as a tab (⌘O)" = "このページを“%@”のタブとして開く（⌘O）";
+"Search Spaces..." = "スペースを検索…";
+"No results" = "結果なし";
+"Close (⌘W)" = "閉じる（⌘W）";
+"Hang up" = "通話を終了";
+"Confirm" = "もう一度押す";
+"Open this page in %@?" = "このページを“%@”で開きますか?";
+"Each Profile has different browser data, so this webpage might look a little different." = "プロファイルごとに閲覧データが異なるため、ウェブページの表示が少し変わることがあります。";
+"More Spaces" = "ほかのスペース";
+
+/* Notify Me: %@ is how often */
+"Cra will check this page %@" = "このページの変更を確認します（%@）";
+"Cra stopped watching this page" = "このページの変更の通知を停止しました";
+
+/* A video in full screen */
+"Playing in full screen" = "フルスクリーンで再生中";
+"This video has its own Space. Swipe left or right with three fingers, or press ⌃← or ⌃→, to go between them." = "この動画は専用の操作スペースで表示されています。3本指で左右にスワイプするか、⌃←または⌃→を押すと、行き来できます。";
+"Exit Full Screen" = "フルスクリーンを解除";
+"Go to Video" = "動画に移動";
+
+/* The key ⌘S stands between these two. */
+"You can use" = "サイドバーは";
+"to easily show and hide your Sidebar!" = "で簡単に表示/非表示を切り替えられます!";
+
+/* The Software Update window */
+"Software Update" = "ソフトウェアアップデート";
+"Checking for updates…" = "アップデートを確認中…";
+"Your browser is up to date" = "お使いのブラウザーは最新です";
+"Downloading…" = "ダウンロード中…";
+"Preparing update…" = "アップデートを準備中…";
+"Install and Relaunch" = "インストールして再起動";
+"Ready to Install" = "インストールの準備ができました";
+"Installing update…" = "アップデートをインストール中…";
+"Download Manually" = "手動でダウンロード";
+"You have v%@. Would you like to install v%@ now?" = "現在のバージョンはv%@です。v%@を今すぐインストールしますか?";
+"You have v%@. Would you like to download v%@ now?" = "現在のバージョンはv%@です。v%@を今すぐダウンロードしますか?";
+"Download update action" = "ダウンロード";
+"Download" = "ダウンロード";
+"Remind me Later" = "後で通知";
+"New Version Available" = "新しいバージョンがあります";
+"Release notes are unavailable." = "リリースノートを表示できません。";
+"Loading release notes" = "リリースノートを読み込み中";
+"Full Release Notes" = "リリースノートをすべて表示";
+
+/* Starting Cra */
+"Cra %@ is still open" = "Cra %@がまだ開いています";
+"Quit it to open Cra %@. If it asked whether to quit, choose Quit." = "Cra %@を開くには、開いているCraを終了してください。終了するか確認された場合は、“終了”を選択してください。";
+"Try Again" = "やり直す";
+"Force Quit" = "強制終了";
+"Cra was replaced while it opened" = "起動中にCraが置き換えられました";
+"Open Cra again." = "Craをもう一度開いてください。";
+"Cra could not start Chromium" = "CraがChromiumを起動できませんでした";
+"Chromium failed to initialize. See %@." = "Chromiumの初期化に失敗しました。%@を確認してください。";
+"Let a tool on this Mac control Cra?" = "このMacのツールにCraの操作を許可しますか?";
+"It will see and control everything open in Cra, including the sites you’re signed in to. Allow it only if you just started the tool yourself. You can turn this off at chrome://inspect." = "許可すると、ログイン中のサイトも含めて、Craで開いているすべてのものを見たり操作したりできるようになります。自分でこのツールを起動した直後の場合だけ、許可してください。この機能はchrome://inspectでオフにできます。";
+
+/* Help ▸ Export Diagnostics */
+"Export Diagnostics" = "診断情報を書き出す";
+"Cra's logs, its performance record, the state of the pages on screen and recent crash reports. Site names only: no addresses, history, cookies or passwords." = "Craのログ、パフォーマンスの記録、表示中のページの状態、最近のクラッシュレポートが含まれます。サイトはサイト名だけが記録され、アドレス、履歴、Cookie、パスワードは含まれません。";
+"Cra couldn’t save the diagnostics" = "診断情報を保存できませんでした";
+"Try another folder." = "別のフォルダーを試してください。";
+
+/* Settings: adding a search engine */
+"Type a name." = "名前を入力してください。";
+"Type a keyword with no spaces and no slashes." = "空白とスラッシュを含まないキーワードを入力してください。";
+"“%@” uses this keyword already." = "このキーワードは、すでに“%@”で使われています。";
+"Type a web address that starts with https:// or http://" = "https://またはhttp://で始まるウェブアドレスを入力してください。";
+"Put %%s where the search words go, as in https://example.com/search?q=%%s" = "検索語が入る位置に%%sを入れてください。例: https://example.com/search?q=%%s";
+"“%@” has this address already." = "このアドレスは、すでに“%@”で使われています。";
+
+/* Settings: site shortcuts */
+"Site shortcuts" = "サイト内検索のショートカット";
+"The sites you can search with Tab in the command bar" = "コマンドバーでTabキーを押して検索できるサイトの一覧です";
+"Expanded" = "展開されています";
+"Collapsed" = "折りたたまれています";
+"Reset to default" = "デフォルトに戻す";
+"Reset %@ to default" = "“%@”をデフォルトに戻す";
+"Change the address" = "アドレスを変更";
+
+/* The Edit menu */
+"Edit (menu)" = "編集";
+
+/* What macOS shows when Cra asks for access */
+"Cra reads the browser you picked to import from: its spaces, tabs, bookmarks, passwords and sign-ins, and the desktop apps its extensions talk to, like 1Password. Nothing leaves your Mac." = "Craは、読み込み元に選んだブラウザーのスペース、タブ、ブックマーク、パスワード、ログイン情報と、1Passwordなど拡張機能と連携するデスクトップアプリのデータを読み取ります。データがMacの外に送られることはありません。";
+"Web sites you share your screen with can ask to include the sound your Mac plays." = "画面を共有しているウェブサイトが、Macで再生中の音声も含めるように求めることがあります。";
+"Web sites you visit can ask to connect to Bluetooth devices, and passkey sign-ins can use your phone nearby." = "アクセスしたウェブサイトが、Bluetoothデバイスへの接続を求めることがあります。また、パスキーでのログインに、近くのスマートフォンを使うことができます。";
+"Web sites you visit can ask to use the camera." = "アクセスしたウェブサイトが、カメラの使用を求めることがあります。";
+"Video calls and other web sites can connect to devices on your network, like someone on the same Wi-Fi or your router's settings page." = "ビデオ通話などのウェブサイトが、同じWi-Fiを使っている相手やルーターの設定ページなど、ネットワーク上のデバイスに接続することがあります。";
+"Web sites you visit can ask for your location." = "アクセスしたウェブサイトが、位置情報を求めることがあります。";
+"Web sites you visit can ask to use the microphone." = "アクセスしたウェブサイトが、マイクの使用を求めることがあります。";
+
+/* Settings: putting spaces imported from Arc back on their Arc profiles */
+"Cra couldn't read Arc's spaces." = "Arcのスペースを読み取れませんでした。";
+"Arc's sidebar file is missing or in a format this version doesn't know." = "Arcのサイドバーのファイルが見つからないか、このバージョンのCraでは読み取れない形式です。";
+"No spaces to move" = "移動するスペースはありません";
+"Every space named like one of your Arc spaces is already on the right profile, or Arc has it on its Default profile." = "Arcのスペースと同じ名前のスペースは、どれもすでに正しいプロファイルを使っているか、Arcでデフォルトのプロファイルを使っています。";
+"%@\n\nCra brings over the sign-ins, passwords and extensions these Arc profiles have, so the spaces work as they did in Arc. Sign-ins and passwords you added in Cra since the import stay with Default. macOS asks for your password to unlock Arc's data, then Cra restarts." = "%@\n\nこれらのArcのプロファイルにあるログイン状態、パスワード、拡張機能も引き継ぐため、スペースをArcと同じように使えます。Arcから読み込んだ後にCraで追加したログイン状態とパスワードは、デフォルトのプロファイルに残ります。Arcのデータのロックを解除するため、macOSからパスワードの入力を求められます。その後、Craが再起動します。";
+"Move this space to its Arc profile?" = "このスペースを、Arcで使っていたプロファイルに移動しますか?";
+"Move these spaces to their Arc profiles?" = "これらのスペースを、Arcで使っていたプロファイルに移動しますか?";
+"Move and Restart" = "移動して再起動";
+"Move the spaces without their sign-ins?" = "ログイン状態を引き継がずにスペースを移動しますか?";
+"%@ The spaces would start signed out of every site. Cancel changes nothing." = "%@このまま移動すると、スペースではすべてのサイトからログアウトした状態になります。“キャンセル”を選ぶと、何も変更されません。";
+"Move Without Sign-ins" = "ログイン状態なしで移動";
+"Cra couldn't save Arc's sign-ins." = "Arcのログイン状態を保存できませんでした。";
+"The spaces moved, but they start signed out." = "スペースは移動しましたが、サイトからはログアウトした状態になります。";
+
+/* Ask on Page */
+"Find in page…" = "ページ内を検索…";
+"Ask a question…" = "質問を入力…";
+"Find or ask…" = "検索または質問…";
+"This question is too long. Try a shorter question." = "質問が長すぎます。短くしてもう一度質問してください。";
+"Sorry, the answer took too long. Try again." = "申し訳ありません。回答に時間がかかりすぎました。もう一度試してください。";
+"Sorry, I can’t read this type of page." = "申し訳ありません。この種類のページは読み取れません。";
+"Sorry, I encountered an error" = "申し訳ありません。エラーが発生しました。";
+"Submit" = "送信";
+"This page was long, so I read part of it." = "ページが長いため、一部だけを読みました。";
+"[Older messages hidden]" = "［以前のメッセージは非表示］";
+"Loading Content" = "コンテンツを読み込み中";
+"Quote not found. Make sure it’s accurate!" = "この引用はページに見つかりません。正しいか確認してください。";
+"Find on Page" = "ページ内の場所を表示";
+
+/* A Boost from a link, and sharing one */
+"This Boost Link Doesn’t Work" = "このBoostのリンクは使えません";
+"It may have been cut short when it was copied." = "コピーしたときに、リンクが途中で切れた可能性があります。";
+"Cra Can’t Add “%@”" = "“%@”を追加できません";
+"It changes how %@ looks. No code runs." = "%@の見た目を変更します。コードは実行されません。";
+"Boosts are turned off; adding this turns them on." = "現在Boostはオフになっていますが、追加するとオンになります。";
+"You already have a Boost by this name for %@; this replaces it." = "%@には同じ名前のBoostがすでにあり、このBoostに置き換わります。";
+"Add the “%@” Boost to %@?" = "Boost“%@”を%@に追加しますか?";
+"Add Boost" = "Boostを追加";
+"Replace Boost" = "Boostを置き換える";
+"Boost Added" = "Boostを追加しました";
+"This Boost Doesn’t Change Anything Yet" = "このBoostにはまだ変更がありません";
+"This Boost Can’t Be Shared" = "このBoostは共有できません";
+"Copied Boost URL" = "BoostのURLをコピーしました";
+"Copied Boost URL, Without Its JavaScript" = "BoostのURLをコピーしました（JavaScriptは含まれません）";
+
+/* Why a shared Boost can't be added. %@ in "is out of range" is one of the five after it, or Contrast or Brightness */
+"Made by a newer Cra (format %@)." = "新しいバージョンのCraで作成されています（形式%@）。";
+"It has no name." = "名前がありません。";
+"Its name is longer than %@ characters." = "名前が%@文字を超えています。";
+"Its description is longer than %@ characters." = "説明が%@文字を超えています。";
+"“%@” isn’t a site." = "“%@”はサイトではありません。";
+"“%@” isn’t a GitHub user name." = "“%@”はGitHubのユーザー名ではありません。";
+"Its preview page isn’t a web address." = "プレビューページがウェブアドレスではありません。";
+"%@ is out of range." = "%@が範囲外です。";
+"The hue" = "色相";
+"The tint" = "色の濃さ";
+"The secondary hue" = "2つ目の色相";
+"Saturation" = "彩度";
+"The text size" = "文字のサイズ";
+"“%@” isn’t one of the editor’s fonts." = "“%@”はエディターで選べるフォントではありません。";
+"“%@” isn’t a text case." = "“%@”は大文字と小文字の設定として使えません。";
+"It hides more than %@ things." = "%@個を超える要素を非表示にしています。";
+"Its CSS is longer than %@ characters." = "CSSが%@文字を超えています。";
+"It doesn’t change anything." = "変更内容がありません。";
+"Its CSS escapes a letter or number (only punctuation may be escaped)." = "CSSで文字または数字がエスケープされています（エスケープできるのは記号だけです）。";
+"Its CSS uses %@, which can load or run something." = "CSSに%@が使われています。何かを読み込んだり実行したりする可能性があります。";
+"Its CSS uses %@(), which loads from the web." = "CSSに%@()が使われています。ウェブからデータを読み込みます。";
+
+/* The Boost editor */
+"My Boost" = "マイBoost";
+"Rename this Boost…" = "このBoostの名称を変更…";
+"Shuffle" = "シャッフル";
+"Reset all Edits" = "すべての変更をリセット";
+"Delete this Boost" = "このBoostを削除";
+"All Boosts…" = "すべてのBoost…";
+"Invert lightness" = "明るさを反転";
+"Advanced color controls" = "詳細なカラー調整";
+"Reset to original colors" = "元の色に戻す";
+"Size" = "サイズ";
+"Case" = "大/小文字";
+"Change text size" = "文字のサイズを変更";
+"Change text case" = "大文字と小文字の表記を変更";
+"As Is" = "元のまま";
+"UPPERCASE" = "すべて大文字";
+"lowercase" = "すべて小文字";
+"Title Case" = "単語の先頭を大文字";
+"Contrast" = "コントラスト";
+"Brightness" = "明るさ";
+"Original Saturation" = "元の色の彩度";
+"Opacity" = "不透明度";
+"Rounded" = "丸ゴシック";
+"Serif" = "セリフ体";
+"Monospace" = "等幅";
+"Zap" = "Zap";
+"Zap, %@" = "Zap、%@個";
+"Click things on the page to hide them" = "ページ上の要素をクリックして非表示にします";
+
+/* The Boost editor's code page and its selector picker */
+"When you share a Boost, its JavaScript is left out." = "Boostを共有しても、JavaScriptは含まれません。";
+"Hide Selector Picker" = "セレクターピッカーを非表示";
+"Show Selector Picker" = "セレクターピッカーを表示";
+"Hide Developer Tools" = "デベロッパーツールを非表示";
+"Show Developer Tools" = "デベロッパーツールを表示";
+"Refresh this Page" = "このページを再読み込み";
+"Copy selector for this" = "この要素のセレクターをコピー";
+"Copy selector for related" = "関連する要素のセレクターをコピー";
+"Zap all related elements" = "関連する要素をすべてZap";
+"Zap this" = "この要素をZap";
+"Click elements on the page to %@ them" = "ページ上の要素をクリックして%@";
+"Click to unzap" = "クリックしてZapを取り消す";
+"Restore %@" = "%@を元に戻す";
+"Rename this Boost" = "このBoostの名称を変更";
+"Delete this Boost?" = "このBoostを削除しますか?";
+"Its changes to %@ go away." = "このBoostによる%@への変更はなくなります。";
+
+/* Boosts: the one Cra comes with, and the Library's rows */
+"Add to %@" = "%@に追加";
+"%@, %@, off" = "%@、%@、オフ";
+"Boost on" = "Boostをオンにする";
+
+/* An Easel from a link, and sharing one */
+"This Easel Is Empty" = "このEaselは空です";
+"This Easel Is Too Big to Share" = "このEaselは大きすぎて共有できません";
+"Copied Easel URL" = "EaselのURLをコピーしました";
+"Copied Easel URL, Without Its Pictures" = "EaselのURLをコピーしました（画像は含まれません）";
+"This Easel Link Doesn’t Work" = "このEaselのリンクは使えません";
+"Add the “%@” Easel?" = "Easel“%@”を追加しますか?";
+"Add Easel" = "Easelを追加";
+"Cra Couldn’t Add This Easel" = "このEaselを追加できませんでした";
+"The Easel couldn’t be read or saved on this Mac." = "Easelの読み取り、またはこのMacへの保存ができませんでした。";
+"Easel Added" = "Easelを追加しました";
+
+/* The Easel canvas: its tools, menus and what Undo takes back */
+"Untitled Easel" = "無題のEasel";
+"Start typing to enter text" = "テキストを入力";
+"Easel tools" = "Easelのツール";
+"Ellipse" = "楕円";
+"Rectangle" = "長方形";
+"Arrow" = "矢印";
+"Draw" = "描画";
+"Change" = "変更";
+"Move" = "移動";
+"Resize" = "サイズ変更";
+"Add Capture" = "キャプチャを追加";
+"Bring to Front" = "最前面へ移動";
+"Send to Back" = "最背面へ移動";
+"Show Screenshot" = "スクリーンショットを表示";
+"Copy Capture URL" = "キャプチャ元のURLをコピー";
+"Add Alt Text…" = "代替テキストを追加…";
+"Edit Alt Text…" = "代替テキストを編集…";
+"Reset to Default Thumbnail" = "デフォルトのサムネールに戻す";
+"Reset Thumbnail" = "サムネールをリセット";
+"Set as Easel Thumbnail" = "Easelのサムネールに設定";
+"Set Thumbnail" = "サムネールを設定";
+"Change Palette" = "カラーパレットを変更";
+"Color Palette" = "カラーパレット";
+"Use Alignment Guides" = "配置ガイドを使用";
+"Chill" = "落ち着いた色";
+"Vibrant" = "鮮やかな色";
+"Theme" = "テーマ";
+"Gray" = "グレイ";
+"Light Green" = "ライトグリーン";
+"Dark Green" = "ダークグリーン";
+"Light Blue" = "ライトブルー";
+"Dark Blue" = "ダークブルー";
+"Filled" = "塗りつぶし";
+"Outline" = "枠線のみ";
+"Alt Text" = "代替テキスト";
+"Describe this image for people who can't see it." = "画像を見ることができない人のために、画像の内容を説明してください。";
+"Edit Alt Text" = "代替テキストを編集";
+"Add Image" = "画像を追加";
+"Add Link" = "リンクを追加";
+"Change Color" = "色を変更";
+"Change Fill" = "塗りつぶしを変更";
+"Change Font" = "フォントを変更";
+"Change Text Size" = "文字のサイズを変更";
+"Add Text" = "テキストを追加";
+
+/* Captures: the page overlay, the menu beside a capture, and its editor */
+"Click or drag to capture a portion of this page" = "クリックかドラッグでページの一部をキャプチャ";
+"Drag to capture a portion of this page" = "ドラッグしてページの一部をキャプチャ";
+"Send To…" = "送信先…";
+"Send To" = "送信先";
+"Saved to Library" = "ライブラリに保存済み";
+"Save to Library" = "ライブラリに保存";
+"Save..." = "保存…";
+"Send via iMessage..." = "iMessageで送信…";
+"Retake" = "撮り直す";
+"Edit Capture" = "キャプチャを編集";
+"Captured with Cra" = "Craでキャプチャ";
+"Use Website Color" = "ウェブサイトの色を使用";
+"Use Desktop Wallpaper" = "デスクトップの壁紙を使用";
+"Show Watermark" = "透かしを表示";
+"Hide Watermark" = "透かしを非表示";
+"The page is not ready." = "ページの準備ができていません。";
+"The page is closed." = "ページは閉じられています。";
+"The page has no committed document to capture." = "キャプチャできるページがまだ読み込まれていません。";
+
+/* Link previews: the 5-second summary and the line over a hovered link */
+"No preview available" = "プレビューはありません";
+"Copy as Text" = "テキストとしてコピー";
+"Copy as Image" = "画像としてコピー";
+"AI Summary by %@" = "%@によるAI要約";
+"Point %@" = "ポイント%@";
+"Open %@ in Peek" = "%@をPeekで開く";
+"Open %@ in Split View" = "%@を分割ビューで開く";
+"Open %@ in a Little Window" = "%@をLittle Windowで開く";
+"Open %@ in a new window" = "%@を新規ウインドウで開く";
+"Open %@ in a new tab and focus it" = "%@を新規タブで開いて表示";
+"Open %@ in a new tab" = "%@を新規タブで開く";
+
+/* Translating a page or a selection */
+"Translate" = "翻訳";
+"Translation Available" = "翻訳できます";
+"Translated" = "翻訳済み";
+"Translate this page to %@?" = "このページを%@に翻訳しますか?";
+"Translated from %@." = "%@から翻訳しました。";
+"Use Original" = "原文を表示";
+"Choose Another Language" = "ほかの言語を選択";
+"Never Translate This Site" = "このサイトは翻訳しない";
+"Translated to %@" = "%@に翻訳しました";
+"Translation error (%@)" = "翻訳エラー（%@）";
+"Translated back to %@" = "%@の原文に戻しました";
+"Chinese (Simplified)" = "中国語（簡体字）";
+"Chinese (Traditional)" = "中国語（繁体字）";
+"Translate “%@”" = "“%@”を翻訳";
+"This text is already in %@." = "このテキストはすでに%@です。";
+"Couldn’t tell the text’s language." = "テキストの言語を判別できませんでした。";
+"Couldn’t translate selection." = "選択した部分を翻訳できませんでした。";
+"Translating…" = "翻訳中…";
+
+/* Why a page couldn't be translated, in "Translation error (%@)" */
+"network" = "ネットワーク";
+"initialization" = "初期化";
+"unknown language" = "不明な言語";
+"unsupported language" = "対応していない言語";
+"identical languages" = "翻訳元と翻訳先が同じ言語";
+"translation" = "翻訳";
+"timeout" = "タイムアウト";
+"script" = "スクリプト";
+"bad origin" = "無効なオリジン";
+"script load" = "スクリプトの読み込み";
+"unknown" = "不明";
+
+/* Reader */
+"Reader Settings" = "リーダーの設定";
+"Reader" = "リーダー";
+"Smaller Text" = "文字を小さく";
+"Larger Text" = "文字を大きく";
+"Text Size" = "文字のサイズ";
+"Font" = "フォント";
+"Width" = "幅";
+"%@ pt" = "%@ pt";
+"Sans Serif" = "サンセリフ体";
+"Narrow" = "狭い";
+"Medium" = "標準";
+"Wide" = "広い";
+"Sepia" = "セピア";
+"No article to read on this page" = "このページにはリーダーで読める記事がありません";
+
+/* Picture in Picture */
+"Minimize" = "最小化";
+"Skip back 15 seconds" = "15秒戻る";
+"Skip ahead 15 seconds" = "15秒進む";
+"File on your device" = "デバイス上のファイル";
+
+/* Protected videos and Safari's engine */
+"Protected video: better quality with Safari's engine, no extensions" = "保護された動画: Safariのエンジンなら高画質ですが、拡張機能は動作しません";
+"Once" = "今回のみ";
+"Protected Videos" = "保護された動画";
+"This Video" = "この動画";
+"%@ opens in Safari’s engine from now on. Chrome extensions don’t run there, and a Boost’s colours tint pictures too. %@’s own cookies come along, so you stay signed in; sites it signs in through, like Google or Apple, ask once more there." = "今後、%@はSafariのエンジンで開きます。Chromeの拡張機能は動作せず、Boostの色は画像にも付きます。%@のCookieは引き継がれるため、ログインしたまま使えます。GoogleやAppleなど、ログインに使うほかのサイトでは、もう一度だけログインを求められます。";
+"%@ opens in Chromium again, with your extensions. What you signed into in Safari’s engine stays there: Chromium has the sign-ins it had before." = "%@は再びChromiumで開き、拡張機能も動作します。Safariのエンジンでログインした状態はそちらに残り、Chromiumでは以前のログイン状態に戻ります。";
+"This site’s protected videos open in Safari’s engine from now on, for better quality. Extensions don’t run on those pages; the rest of the site stays in Chromium." = "今後、このサイトの保護された動画は、画質を上げるためSafariのエンジンで開きます。そのページでは拡張機能は動作しません。サイトのほかのページは、引き続きChromiumで開きます。";
+"This site’s protected videos open in Chromium again, and a video open in Safari’s engine moves back." = "このサイトの保護された動画は、再びChromiumで開きます。Safariのエンジンで開いている動画もChromiumに戻ります。";
+"This video opens in Chromium again, with your extensions." = "この動画は再びChromiumで開き、拡張機能も動作します。";
+
+/* The Home Page: greetings, search and the row of sites */
+"Good morning" = "おはようございます";
+"Good afternoon" = "こんにちは";
+"Good evening" = "こんばんは";
+"Good night" = "こんばんは";
+"Search or enter address" = "検索またはアドレスを入力";
+"Open a tab or file" = "タブまたはファイルを開く";
+"Dictate" = "音声入力";
+"Go" = "開く";
+"Open File…" = "ファイルを開く…";
+"Open in New Tab" = "新規タブで開く";
+"Add Website…" = "ウェブサイトを追加…";
+"Unpin from Home Page" = "ホームページへの固定を解除";
+"Pin to Home Page" = "ホームページに固定";
+"Move Left" = "左に移動";
+"Move Right" = "右に移動";
+"Remove “%@”" = "“%@”を削除";
+"Hide “%@”" = "“%@”を非表示";
+"Remove from History" = "履歴から削除";
+"Show Removed Sites (%@)" = "削除したサイトを表示（%@）";
+"Sites for This Space Only" = "このスペース専用のサイトを使用";
+"Choose a Picture…" = "画像を選択…";
+"Add a Website" = "ウェブサイトを追加";
+"It shows in the row of sites under the search." = "検索欄の下に並ぶサイトに追加されます。";
+"Optional" = "任意";
+"Edit “%@”" = "“%@”を編集";
+"The card opens this address." = "カードをクリックすると、このアドレスが開きます。";
+"Customize New Tab" = "新規タブをカスタマイズ";
+"Choose a picture for this space's home page." = "このスペースのホームページに使う画像を選択してください。";
+
+/* The Home Page: what it shows, its backgrounds and its bars */
+"Greeting" = "あいさつ";
+"Sites" = "サイト";
+"What's New" = "新機能";
+"Space Colors" = "スペースの色";
+"Desktop Wallpaper" = "デスクトップの壁紙";
+"Your Picture" = "自分の画像";
+"Ribbons" = "リボン";
+"Dusk" = "夕暮れ";
+"Cra works best as your default browser" = "Craをデフォルトのブラウザーにすると、より便利に使えます";
+"Try It for a Week" = "1週間試す";
+"Set Cra as Default" = "Craをデフォルトに設定";
+"You've had Cra as your default browser for a week" = "Craをデフォルトのブラウザーにして1週間がたちました";
+"Switch Back" = "元のブラウザーに戻す";
+"Switch Back to %@" = "%@に戻す";
+"Keep Cra" = "Craを使い続ける";
+"Cra %@ is here" = "Cra %@にアップデートしました";
+"See What's New" = "新機能を見る";
+"Updated" = "アップデート済み";
+"See what's new" = "新機能を見る";
+
+/* The Home Page's shortcut tips, said after the keys */
+"hides the sidebar" = "サイドバーを隠す";
+"opens a Little Window" = "Little Windowを開く";
+"brings back the tab you closed" = "閉じたタブを開き直す";
+"copies the page's link" = "ページのリンクをコピー";
+"goes to the next space" = "次のスペースに移動";
+"pins a tab" = "タブを固定";
+"opens the link you copied" = "コピーしたリンクを開く";
+"floats the video over every window" = "動画をほかのウインドウの上に表示";
+
+/* The Google Calendar and Gmail cards over a favorite */
+"(No title)" = "（タイトルなし）";
+"On Start" = "開始時";
+"Two Minutes Before" = "2分前";
+"Five Minutes Before" = "5分前";
+"Ten Minutes Before" = "10分前";
+"Now" = "今";
+"Last fetch: Never" = "最終更新: なし";
+"Last fetch: Just now" = "最終更新: たった今";
+"Last fetch: %@ min ago" = "最終更新: %@分前";
+"Last fetch: %@ h ago" = "最終更新: %@時間前";
+"No unread emails, you can exhale!" = "未読メールなし。ほっとひと息";
+
+/* Notify Me When This Changes: a price and what it was */
+"%@, was %@" = "%@（以前は%@）";
+
+/* Max's picture of tidied tab titles */
+"The 25 Best Things to Do in Lisbon, Portugal" = "ポルトガルのリスボンで楽しみたいこと25選";
+"Lisbon Sights" = "リスボン観光";
+
+/* First launch */
+"Welcome to Cra" = "Craへようこそ";
+"A calmer way\nto browse" = "ウェブを、\nもっと穏やかに";
+"Cra is a native macOS browser with a sidebar instead of a tab strip. Spaces, pinned tabs, a command bar that learns, and an archive that tidies up after you." = "Craは、タブをサイドバーに並べるmacOSネイティブのブラウザーです。スペース、固定したタブ、使うほど賢くなるコマンドバー、自動アーカイブがあります。";
+"Get Started" = "始める";
+"Privacy in Cra,\nyou're in control" = "プライバシーは自分で決める";
+"Cra works fully signed out. Your spaces, tabs and archive are plain files on your Mac." = "Craはサインインせずに使えます。スペース、タブ、アーカイブは、普通のファイルとしてこのMacに保存されます。";
+"%@ about what Cra shares and what it never does." = "Craが共有する情報と、決して共有しない情報についての%@";
+"Enable AdAway" = "AdAwayを有効にする";
+"Block ads and trackers with an offline list." = "内蔵のリストで広告とトラッカーをブロックします。";
+"Enable Anudeep’s Blacklist" = "Anudeep’s Blacklistを有効にする";
+"Block additional advertising and tracking servers." = "そのほかの広告サーバーと追跡サーバーもブロックします。";
+"Help improve Cra by sharing usage stats" = "使用状況を共有してCraの改善に協力";
+"And crash reports. Never the sites you visit." = "クラッシュレポートも共有します。アクセスしたサイトの情報は送信しません。";
+"Keep your favorites handy" = "お気に入りをいつも手元に";
+"Pin the apps you use most so they're always a click away in Cra." = "よく使うアプリを固定すると、Craでいつでも1クリックで開けます。";
+"Pin %@" = "%@個を固定";
+"Make it yours" = "自分好みに";
+"Pick the theme color and layout that feel right for you." = "好みのテーマカラーとレイアウトを選んでください。";
+"Choose where the address bar goes:" = "アドレスバーの場所を選択:";
+"%@: the address bar %@" = "%@: アドレスバーは%@";
+"Welcome to your new\nhome on the internet" = "インターネットの\n新しいホームへようこそ";
+"Start browsing" = "Craを使い始める";
+
+/* Importing: the default browser and the browser to import from */
+"Fast, secure, and packed with all your browser essentials" = "高速で安全、必要な機能がすべてそろったブラウザー";
+"Set Cra as default browser" = "Craをデフォルトのブラウザーに設定";
+"Cra already opens your links" = "リンクはすでにCraで開くようになっています";
+"Open links and web pages in Cra by default" = "リンクとウェブページをCraで開きます";
+"Automatically open Cra when you sign in" = "Macにログインすると、Craが自動的に開きます";
+"Skip" = "スキップ";
+"Confirm in the macOS dialog" = "macOSのダイアログで確認";
+"Continue" = "続ける";
+"Import now to get connected" = "データを読み込みましょう";
+"Import once and stay in your flow. Your spaces, tabs, folders and extensions come with you." = "一度読み込めば、今までどおりに使えます。スペース、タブ、フォルダー、拡張機能を引き継ぎます。";
+"macOS keeps %@'s data from other apps. Turn on Cra in Full Disk Access, then come back here. If Cra is already on, quit and reopen Cra." = "macOSが%@のデータを保護しています。“フルディスクアクセス”でCraをオンにして、ここに戻ってください。すでにオンの場合は、Craを終了して開き直してください。";
+"Open Full Disk Access" = "“フルディスクアクセス”を開く";
+"An HTML file" = "HTMLファイル";
+"Nothing to import" = "読み込む項目なし";
+"Needs Full Disk Access" = "フルディスクアクセスが必要";
+"%@ of %@ spaces" = "%@ / %@スペース";
+"%@, %@" = "%@、%@";
+
+/* Importing: the spaces, extensions and passwords to bring */
+"Select spaces to import" = "読み込むスペースを選択";
+"Your bookmarks come over as one space, with their folders." = "ブックマークをフォルダーごと、1つのスペースに読み込みます。";
+"We'll import your %@ spaces, tabs, and folders to Cra." = "%@のスペース、タブ、フォルダーをCraに読み込みます。";
+"Also bring over" = "一緒に読み込む項目";
+"%@ in your current space" = "現在のスペースに%@個";
+"%@ tabs" = "%@個のタブ";
+"Auto-archive, sidebar width and toolbar" = "自動アーカイブ、サイドバーの幅、ツールバー";
+"Auto-archive, toolbar and Air Traffic Control" = "自動アーカイブ、ツールバー、Air Traffic Control";
+"Import your extensions" = "拡張機能を読み込む";
+"Pick your essentials. You can always add more extensions later as you settle in with Cra." = "必要なものを選んでください。拡張機能は、Craを使いながらいつでも追加できます。";
+"Already in Cra · %@" = "Craにインストール済み · %@";
+"Turned off in %@" = "%@ではオフ";
+"Unlock your data for import" = "データのロックを解除";
+"Dia encrypts your spaces, tabs and passwords, so macOS will ask for your computer password." = "Diaはスペース、タブ、パスワードを暗号化しているため、macOSからMacのログインパスワードを求められます。";
+"Some data is encrypted, so macOS will ask for your computer password once for each selected profile." = "暗号化されたデータがあるため、選択したプロファイルごとに1回、Macのログインパスワードを求められます。";
+"Some data is encrypted, so macOS will ask for your computer password to bring it securely into Cra." = "暗号化されたデータを安全に読み込むため、macOSからMacのログインパスワードを求められます。";
+"Passwords and sign-ins" = "パスワードとログイン状態";
+"So you don't have to enter all your passwords again" = "パスワードをすべて入力し直す必要がなくなります";
+"Waiting for password" = "パスワードの入力待ち";
+
+/* Importing: a file from Safari, Firefox or any browser */
+"Import from Safari" = "Safariから読み込む";
+"Import a bookmarks file" = "ブックマークファイルを読み込む";
+"Import %@ passwords" = "%@のパスワードを読み込む";
+"Open Safari and follow these steps to import your passwords, history, and bookmarks." = "Safariを開き、次の手順でパスワード、履歴、ブックマークを読み込みます。";
+"Export your bookmarks as an HTML file from any browser, then drop the file here. Only bookmarks come over." = "ブラウザーから書き出したブックマークのHTMLファイルを、ここにドロップしてください。ほかのデータは読み込みません。";
+"In %@, open Settings ▸ Passwords ▸ ⋯ ▸ Export Passwords, then drop the file here." = "%@の“設定” ▸ “パスワード” ▸ ⋯ ▸ “パスワードを書き出す”で保存したファイルを、ここにドロップしてください。";
+"Open the Safari app." = "Safariを開きます。";
+"Open File ▸ Export Browsing Data to File." = "“ファイル” ▸ “ブラウズデータをファイルに書き出す…”を選択します。";
+"Save the file, then drop it below." = "ファイルを保存して、下にドロップします。";
+"Choose .%@ file" = ".%@ファイルを選択";
+"Reading…" = "読み取り中…";
+"Choose .%@ file or drag it here" = ".%@ファイルを選択するか、ここにドラッグ";
+"Please select a folder or zip file." = "フォルダーかZIPファイルを選択してください。";
+"The folder is missing required files. Please try again." = "必要なファイルがフォルダーにありません。もう一度試してください。";
+"The selected file is invalid. Please try again." = "選択したファイルは読み込めません。もう一度試してください。";
+"Please select a bookmarks .html file." = "ブックマークの.htmlファイルを選択してください。";
+"The file has no bookmarks in it. Please try another one." = "ファイルにブックマークが入っていません。別のファイルを試してください。";
+"Bookmarks" = "ブックマーク";
+"Other Bookmarks" = "その他のブックマーク";
+"Bookmarks Menu" = "ブックマークメニュー";
+
+/* Importing: progress, and what didn't come over */
+"Imported from %@" = "%@から読み込みました";
+"Importing from %@" = "%@から読み込み中";
+"Everything is in place." = "問題なく完了しました。";
+"Some import steps failed:" = "一部を読み込めませんでした:";
+"Hold on while we fetch your data" = "データを取得しています。しばらくお待ちください。";
+"Cra restarts once to load your extensions. Their settings and sign-ins stay in %@." = "拡張機能を使えるようにするため、Craが一度再起動します。拡張機能の設定とログイン状態は%@に残り、引き継がれません。";
+"Cra restarts once to bring in your passwords and sign-ins." = "パスワードとログイン状態を反映するため、Craが一度再起動します。";
+"Restart Cra" = "Craを再起動";
+"Tabs & Folders" = "タブ";
+"Sign-ins" = "ログイン状態";
+"Auto-archive" = "自動アーカイブ";
+"Cra could not save the imported passwords and cookies." = "読み込んだパスワードとCookieを保存できませんでした。";
+"Extensions import failed for %@" = "次の拡張機能を読み込めませんでした: %@";
+"%@ of %@ %@" = "%@ / %@%@";
+"No favorites" = "お気に入りなし";
+"No tabs" = "タブなし";
+"%@ not imported" = "読み込まれなかった項目: %@件";
+"Not a web page" = "ウェブページではありません";
+"Older than the newest %@ archived tabs" = "最新の%@個より古いアーカイブ済みタブです";
+"Not one of the live folder's items" = "ライブフォルダーの項目ではありません";
+"Could not be read" = "読み取れませんでした";
+"Cra's own address" = "Cra内部のアドレスです";
+"Only works in the browser it came from" = "元のブラウザーでしか開けません";
+"You're all set" = "準備ができました";
+"Something went wrong" = "問題が発生しました";
+"Your passwords and cookies are now available in Cra. Start browsing and you'll be signed in to your sites." = "パスワードとCookieをCraで使えるようになりました。サイトを開くと、ログインした状態で利用できます。";
+"Cra was unable to import your passwords and cookies. You can try again now or skip this step." = "パスワードとCookieを読み込めませんでした。もう一度試すか、この手順をスキップしてください。";
+
+/* Importing: why a browser's data couldn't be read */
+"macOS did not unlock %@'s data." = "%@のデータのロックを解除できませんでした。";
+"Could not read %@'s passwords and cookies." = "%@のパスワードとCookieを読み取れませんでした。";
+"%@ is protected by a primary password; turn it off in %@ to import passwords." = "%@はマスターパスワードで保護されています。パスワードを読み込むには、%@でマスターパスワードをオフにしてください。";
+"%@ data was not found on this Mac." = "このMacに%@のデータが見つかりませんでした。";
+"Could not read %@'s spaces." = "%@のスペースを読み取れませんでした。";
+"Could not read %@'s spaces and tabs." = "%@のスペースとタブを読み取れませんでした。";
+"Could not read %@'s sidebar." = "%@のサイドバーを読み取れませんでした。";
+"macOS didn't unlock Dia's data. Dia encrypts your spaces and tabs, so Cra needs your computer password to bring them over." = "Diaのデータのロックを解除できませんでした。Diaはスペースとタブを暗号化しているため、読み込むにはMacのログインパスワードが必要です。";
+"Cra couldn't read your Dia spaces and tabs. This version of Dia may store them differently." = "Diaのスペースとタブを読み取れませんでした。このバージョンのDiaでは、保存形式が異なる可能性があります。";
+
+/* The page menu: Cra’s own items among Chromium’s */
+"Open Link in Split View" = "分割ビューでリンクを開く";
+"Open Link in Little Window" = "Little Windowでリンクを開く";
+"Capture Image…" = "画像をキャプチャ…";
 
 /* Words that find a command in the command bar. Nobody sees them; each command's own name already finds it. */
 "trigger.addBottomSplit" = "下に分割 上下分割 画面分割 スプリット";

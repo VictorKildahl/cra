@@ -31,9 +31,11 @@ enum CommandBarIndexTests {
         changedSiteShortcutTakesTab()
         dynamicAliasKeepsItsArgumentSeparator()
         oneWordHostFollowsTheProfilesHistory()
+        siteSearchSeedWaitsForTheRows()
         actionsListsEveryCommand()
         arcsWordsFindCommands()
         searchTabsHoldsMoreThanItShows()
+        changedSiteShortcutHoldsOnceSeeded()
         print("Command bar index: \(checks) checks passed")
     }
 
@@ -486,6 +488,87 @@ enum CommandBarIndexTests {
               "typing a space after the dynamic alias starts its arguments")
     }
 
+    // promise: #2563
+    /// Arc's sites into a profile's keywords once (#2563): nothing is marked while the engine can't seed, or before the
+    /// seed's write lands in Web Data, so a launch after rows were lost seeds again; a write without a row the user removed
+    /// in those seconds still lands; and once the marker is there, the next launch sends nothing. A profile with no Web
+    /// Data yet is seeded in full; one whose Web Data can't be read isn't seeded.
+    @MainActor
+    private static func siteSearchSeedWaitsForTheRows() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cra-seed-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let marker = dir.appendingPathComponent(SiteSearchSeed.fileName)
+        var db: OpaquePointer?
+        check(sqlite3_open(dir.appendingPathComponent("Web Data").path, &db) == SQLITE_OK, "create the profile's Web Data")
+        defer {
+            sqlite3_close(db)
+            try? FileManager.default.removeItem(at: dir)
+            CraEngineRuntime.stubLoadState = 0
+            CraEngineRuntime.stubSeedApplied = true
+            SearchEngines.shared.engineSeedsSiteSearches = false
+        }
+        func exec(_ sql: String) { check(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK, "Web Data: \(sql)") }
+        exec("""
+        CREATE TABLE keywords (
+            id INTEGER PRIMARY KEY, short_name TEXT, keyword TEXT, url TEXT, suggest_url TEXT,
+            favicon_url TEXT, prepopulate_id INTEGER, safe_for_autoreplace INTEGER,
+            is_active INTEGER, starter_pack_id INTEGER, sync_guid TEXT
+        );
+        INSERT INTO keywords VALUES (1, 'X', 'x.com', 'https://x.com/search?q={searchTerms}', '', '', 0, 1, 0, 0, '');
+        """)
+        SearchEngines.shared.engineSeedsSiteSearches = true
+        CraEngineRuntime.stubLoadState = 2
+        CraEngineRuntime.stubSeedApplied = false
+        SearchEngines.shared.seedSiteSearches(profilePath: dir.path)
+        check(CraEngineRuntime.stubSeedSteps.count == SiteSearch.all.count, "every site is sent, Chromium's x.com row as an activation")
+        check(CraEngineRuntime.stubSeedSteps.contains(["step": "activate", "keyword": "x.com"]), "Chromium's inactive x.com row is activated")
+        check(!FileManager.default.fileExists(atPath: marker.path), "no marker while the engine can't seed")
+
+        CraEngineRuntime.stubSeedApplied = true
+        SearchEngines.shared.seedSiteSearches(profilePath: dir.path)
+        check(!FileManager.default.fileExists(atPath: marker.path), "no marker before the seed's write lands")
+        check(!SearchEngines.shared.rowsDecideSiteSearch(profilePath: dir.path), "Arc's list stands in until then")
+
+        // Lost before the write (a crash): the next launch, a SearchEngines of its own, seeds again.
+        let relaunched = SearchEngines()
+        relaunched.engineSeedsSiteSearches = true
+        CraEngineRuntime.stubSeedSteps = []
+        relaunched.seedSiteSearches(profilePath: dir.path)
+        check(CraEngineRuntime.stubSeedSteps.count == SiteSearch.all.count, "rows lost before the write: seeded again")
+
+        // Chromium writes the rows a few seconds later, without YouTube, which the user removed meanwhile.
+        var rows = "UPDATE keywords SET is_active = 1, safe_for_autoreplace = 0 WHERE keyword = 'x.com';"
+        for (i, step) in CraEngineRuntime.stubSeedSteps.enumerated() where step["step"] == "add" && step["keyword"] != "youtube.com" {
+            rows += "INSERT INTO keywords VALUES (\(i + 10), '\(step["name"] ?? "")', '\(step["keyword"] ?? "")', '\(step["url"] ?? "")', '', '', 0, 0, 1, 0, '');"
+        }
+        exec(rows)
+        check(SearchEngines.shared.rowsDecideSiteSearch(profilePath: dir.path), "the profile's rows decide once the write lands")
+        check(FileManager.default.fileExists(atPath: marker.path), "the marker is written though YouTube was removed before the write")
+
+        // The next launch finds the marker and doesn't send YouTube again.
+        let next = SearchEngines()
+        next.engineSeedsSiteSearches = true
+        CraEngineRuntime.stubSeedSteps = []
+        next.seedSiteSearches(profilePath: dir.path)
+        check(CraEngineRuntime.stubSeedSteps.isEmpty, "a seeded profile isn't seeded again at the next launch")
+        check(next.rowsDecideSiteSearch(profilePath: dir.path), "and its rows decide from the start")
+
+        // A profile with no Web Data yet: every site, which the engine's keywords service writes as it creates the file.
+        let fresh = dir.appendingPathComponent("Fresh", isDirectory: true)
+        try? FileManager.default.createDirectory(at: fresh, withIntermediateDirectories: true)
+        CraEngineRuntime.stubSeedApplied = false
+        SearchEngines.shared.seedSiteSearches(profilePath: fresh.path)
+        check(CraEngineRuntime.stubSeedSteps.count == SiteSearch.all.count, "no Web Data yet: every site is sent")
+
+        // A Web Data that can't be read: nothing is sent.
+        let broken = dir.appendingPathComponent("Broken", isDirectory: true)
+        try? FileManager.default.createDirectory(at: broken, withIntermediateDirectories: true)
+        try? Data("not a database".utf8).write(to: broken.appendingPathComponent("Web Data"))
+        CraEngineRuntime.stubSeedSteps = []
+        SearchEngines.shared.seedSiteSearches(profilePath: broken.path)
+        check(CraEngineRuntime.stubSeedSteps.isEmpty, "unreadable Web Data: nothing is sent")
+    }
+
     // promise: #2588
     /// Tab on the empty bar: every action, not the five in view, so ↓ and the wheel have somewhere to go (Arc).
     @MainActor
@@ -521,6 +604,48 @@ enum CommandBarIndexTests {
         check(bar.contains("cmd:clearToday"), "the unscoped bar knows Arc's words too (\(bar))")
         let window = engine.suggestions(for: "close wi", mode: .newTab, currentTabID: nil).items.map(\.id)
         check(!window.contains("cmd:closeWindow"), "Close Window stays out of the unscoped bar")
+    }
+
+    // promise: #2563
+    /// Default seeded with Arc's sites: Amazon's address changed in Settings ▸ Profiles ▸ Site shortcuts (Discussion #2190)
+    /// still decides where the bar searches, with Tab and with Space, and Reset gives it back. Runs last: Default stays seeded.
+    @MainActor
+    private static func changedSiteShortcutHoldsOnceSeeded() {
+        var db: OpaquePointer?
+        check(sqlite3_open(AppPaths.chromiumCache.appendingPathComponent("Default/Web Data").path, &db) == SQLITE_OK, "open Default's Web Data")
+        SearchEngines.shared.engineSeedsSiteSearches = true
+        CraEngineRuntime.stubLoadState = 2
+        CraEngineRuntime.stubPreferences[SiteSearch.spaceTriggersPref] = "true"
+        defer {
+            sqlite3_close(db)
+            CraEngineRuntime.stubLoadState = 0
+            CraEngineRuntime.stubPreferences.removeAll()
+            SearchEngines.shared.engineSeedsSiteSearches = false
+        }
+        SearchEngines.shared.seedSiteSearches(profilePath: nil)
+        let row = "INSERT INTO keywords VALUES (90, 'Amazon', 'amazon.com', 'https://www.amazon.com/s?k={searchTerms}', '', '', 0, 0, 1, 0, '');"
+        check(sqlite3_exec(db, row, nil, nil, nil) == SQLITE_OK, "Chromium writes Amazon's row")
+        check(SearchEngines.shared.rowsDecideSiteSearch(profilePath: nil), "Default's rows decide")
+
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        func search(_ typed: String) -> String? {
+            guard case .site(let site) = engine.suggestions(for: typed, mode: .newTab, currentTabID: nil).scope else { return nil }
+            return site.searchURL("lamp")
+        }
+        check(engine.suggestions(for: "github", mode: .newTab, currentTabID: nil).scope == nil, "a site without a row offers nothing once seeded")
+        check(search("amazon") == "https://www.amazon.com/s?k=lamp", "Amazon's row searches amazon.com")
+        store.settings.setSiteSearchAddress("https://www.amazon.de/s?k=%s", forHost: "amazon.com")
+        for typed in ["amazon", "amazon.com", "amazon.de"] {
+            check(search(typed) == "https://www.amazon.de/s?k=lamp", "\(typed) searches amazon.de once changed")
+        }
+        check(engine.suggestions(for: "amazon.com", mode: .newTab, currentTabID: nil).scopeAcceptsSpace, "Space is offered on it")
+        check(engine.spaceScope(before: "amazon.com", after: "amazon.com ", typed: true)?.searchURL("lamp") == "https://www.amazon.de/s?k=lamp",
+              "Space searches amazon.de too")
+        store.settings.siteSearchAddresses["amazon.com"] = nil
+        check(search("amazon.com") == "https://www.amazon.com/s?k=lamp", "reset, the row's own address is back")
+        withExtendedLifetime(bindings) {}
     }
 
     // promise: #2588
