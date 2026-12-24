@@ -32,12 +32,28 @@ struct SpaceIconPicker: View {
     /// Under both tabs: a folder's Inside Folder | Replace Folder (More folder icons).
     var footer: AnyView? = nil
 
-    /// Wider than Arc's only for a footer that needs it (`IconPickerWidth`).
-    var width: CGFloat = Self.size.width
+    /// The width the footer's control needs.
+    var footerWidth: CGFloat = 0
 
-    static let size = NSSize(width: IconPickerWidth.arc, height: 272)
-    /// The picker's height with a footer under it.
     static let footerHeight: CGFloat = 40
+
+    /// The picker's size, for the popover it opens in. Wider than Arc's only for tabs or a footer that need it
+    /// (`IconPickerWidth`).
+    var size: NSSize { NSSize(width: width, height: 272 + (footer == nil ? 0 : Self.footerHeight)) }
+
+    private var width: CGFloat {
+        IconPickerWidth.fitting(header: tabsWidth + Self.trashGap + 16, footer: footerWidth)
+    }
+
+    private static let trashGap: CGFloat = 14
+
+    private var tabTitles: [String] { [L10n.tr("Emoji"), L10n.tr("Icon")] + (showsImage ? [L10n.tr("Image")] : []) }
+
+    private var tabsWidth: CGFloat {
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
+        return IconPickerWidth.tabs(labels: tabTitles.map { ($0 as NSString).size(withAttributes: [.font: font]).width },
+                                    standard: showsImage ? 160 : 108)
+    }
 
     @State private var tab = 0
     @State private var query = ""
@@ -68,15 +84,13 @@ struct SpaceIconPicker: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 14) {
+            HStack(spacing: Self.trashGap) {
                 Picker("", selection: $tab) {
-                    Text(L10n.tr("Emoji")).tag(0)
-                    Text(L10n.tr("Icon")).tag(1)
-                    if showsImage { Text(L10n.tr("Image")).tag(2) }
+                    ForEach(Array(tabTitles.enumerated()), id: \.offset) { Text($0.element).tag($0.offset) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: showsImage ? 160 : 108)
+                .frame(width: tabsWidth)
                 Button(action: onRemove) {
                     Image(systemName: "trash").font(.system(size: 14, weight: .regular))
                 }
@@ -100,7 +114,7 @@ struct SpaceIconPicker: View {
                 footer.frame(height: Self.footerHeight - 1)
             }
         }
-        .frame(width: width, height: Self.size.height + (footer == nil ? 0 : Self.footerHeight))
+        .frame(width: size.width, height: size.height)
         .background(IconPickerEscapeWatch(searchText: tab == 0 ? query : tab == 1 ? symbolQuery : "", clearSearch: {
             query = ""
             symbolQuery = ""
@@ -337,6 +351,20 @@ final class IconPickerEscapeView: NSView {
     static var readout: String {
         guard let open = all.allObjects.first(where: { $0.window?.isVisible == true }) else { return "closed" }
         return "shown search=\(open.searchText)"
+    }
+
+    /// `cra://debug?iconPickerSize=`: the open popover's content size, the picker's in it, and the first and last point
+    /// across that Emoji | Icon | Image takes.
+    static var sizeReadout: String {
+        guard let open = all.allObjects.first(where: { $0.window?.isVisible == true }) else { return "closed" }
+        func size(_ view: NSView) -> String { "\(Int(view.bounds.width.rounded()))x\(Int(view.bounds.height.rounded()))" }
+        func tabs(under view: NSView) -> NSSegmentedControl? {
+            (view as? NSSegmentedControl) ?? view.subviews.lazy.compactMap { tabs(under: $0) }.first
+        }
+        guard let content = sequence(first: open as NSView, next: \.superview).first(where: { $0.nextResponder is NSViewController }),
+              let tabs = tabs(under: content) else { return "no tabs" }
+        let across = tabs.convert(tabs.bounds, to: open)
+        return "popover=\(size(content)) picker=\(size(open)) tabs=\(Int(across.minX.rounded()))-\(Int(across.maxX.rounded()))"
     }
 
     /// The open picker's window: `cra://debug?key=…&target=iconPicker` types into its search field.

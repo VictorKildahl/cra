@@ -2380,7 +2380,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                                      onPick: { set(.emoji($0)) }, onPickSymbol: { set(.symbol($0)) }, onRemove: { set(.none) })
         let host = NSHostingController(rootView: picker)
         host.sizingOptions = []
-        host.preferredContentSize = NSSize(width: 272, height: 272)
+        host.preferredContentSize = picker.size
         popover.contentViewController = host
         popover.contentSize = host.preferredContentSize
         // A split showing its panes has no icon yet: the arrow points at the row's start, as Arc's does.

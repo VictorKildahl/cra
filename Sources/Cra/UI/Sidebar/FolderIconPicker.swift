@@ -106,10 +106,10 @@ extension FolderIconPicker {
                                      onRemove: { set(nil) },
                                      symbolSuggestions: FolderIconPick.pickerSuggestions, symbolArtwork: artwork,
                                      suggested: FolderIconSuggestionService.shared.suggestions(for: id, store: store),
-                                     footer: AnyView(place), width: IconPickerWidth.fitting(footer: place.width))
+                                     footer: AnyView(place), footerWidth: place.width)
         let host = NSHostingController(rootView: picker)
         host.sizingOptions = []
-        host.preferredContentSize = NSSize(width: picker.width, height: SpaceIconPicker.size.height + SpaceIconPicker.footerHeight)
+        host.preferredContentSize = picker.size
         popover.contentViewController = host
         popover.contentSize = host.preferredContentSize
         popover.show(relativeTo: anchor.convert(rect, to: content), of: content,

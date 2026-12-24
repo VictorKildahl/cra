@@ -19,6 +19,20 @@ struct FolderIconLookTests {
         #expect(IconPickerWidth.columns(in: 340) == 10)
     }
 
+    /// "Эмодзи | Значок | Изображение" needs 243 pt where English has 160: the tabs ran under the trash button, which was
+    /// drawn over the last word. English, French and Chinese keep Arc's 160 and 272.
+    @Test func thePickerGrowsForTabsThatWouldReachTheTrashButton() {
+        for labels in [[34.6, 26.8, 38.7], [35, 35, 39], [52, 26, 26]] {
+            #expect(IconPickerWidth.tabs(labels: labels, standard: 160) == 160)
+        }
+        #expect(IconPickerWidth.fitting(header: 160 + 30) == 272)
+        let russian = IconPickerWidth.tabs(labels: [51.2, 48, 92], standard: 160)
+        #expect(russian == 243)
+        #expect(IconPickerWidth.fitting(header: russian + 30) == 303)
+        #expect(IconPickerWidth.fitting(header: russian + 30, footer: 290) == 314, "the wider of the two decides")
+        #expect(IconPickerWidth.tabs(labels: [51.2, 48], standard: 108) == 134, "a folder's two tabs")
+    }
+
     @Test func theSwitchIsOffUntilTurnedOn() throws {
         let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"folderCards": true}"#.utf8))
         #expect(!old.moreFolderIcons)
