@@ -4,6 +4,15 @@ import Testing
 
 /// Tidy Downloads: what the model is asked about a finished download and which answers rename it.
 struct TidyDownloadsTests {
+    @Test func frenchInstructionsIncludeFrenchNamingExamples() {
+        let request = TidyDownloads.Request(file: "download.pdf", downloadURL: "https://example.test/download.pdf", language: "French")
+        let instructions = TidyDownloads.instructions(for: request)
+        #expect(instructions.contains("Comparatif de grille-pain.pdf"))
+        #expect(instructions.hasPrefix(TidyDownloads.instructions), "Arc's own examples stay")
+        #expect(instructions.hasSuffix("Garde les noms propres et les dates du fichier."))
+        #expect(!instructions.contains("Write responses"))
+    }
+
     @Test func promptIncludesLanguageAndURLFallback() {
         let request = TidyDownloads.Request(file: "download", downloadURL: "blob:synthetic-source", language: "Español")
         #expect(TidyDownloads.prompt(request).hasSuffix("Source domain: 'blob:synthetic-source'"))
