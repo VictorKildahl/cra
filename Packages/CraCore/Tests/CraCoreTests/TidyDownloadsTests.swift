@@ -79,6 +79,55 @@ struct TidyDownloadsTests {
         #expect(TidyDownloads.prompt(injected).hasSuffix("Source domain: 'files.example'"))
     }
 
+    private func request(_ file: String, _ title: String, _ site: String, language: String = "English") -> TidyDownloads.Request {
+        let tab = TabData(url: "https://\(site)/x", title: title)
+        return TidyDownloads.Request(file: file, source: TidyDownloads.Source(tab: tab), downloadURL: "https://\(site)/x", language: language)
+    }
+
+    /// The Mac's own model, asked for an "image.png" from a mail, answered with Arc's example about Nate.
+    @Test(arguments: [
+        ("image.png", "Invoice question - Gmail", "mail.google.com", "Image from Nate via Slack.png", true),
+        ("Screenshot 2026-12-02 at 14.22.09.png", "Design feedback - Slack", "app.slack.com", "Sept 26 Screenshot from Nate.png", true),
+        ("Screenshot 2026-11-30 at 09.01.44.png", "Bug 1822 - Linear", "linear.app", "Aug 30 Screenshot from Linear.png", true),
+        // 09 is the hour, not the month.
+        ("Screenshot 2026-11-30 at 09.01.44.png", "Bug 1822 - Linear", "linear.app", "Sept 30 Screenshot from Linear.png", true),
+        ("whale.png", "Tour Eiffel", "example.org", "Golden Gate au coucher du soleil.png", true),
+        // Its own words, an example's or not.
+        ("image0.png", "Nate - Slack", "files.slack.com", "Image from Nate via Slack.png", false),
+        ("AdobeStock_1.jpg", "ladybug - Google Images", "images.google.com", "Ladybug.jpg", false),
+        ("Screenshot 2026-09-26 at 11.12.18.png", "DM with Nate - X", "x.com", "Sept 26 Screenshot from Nate.png", false),
+        ("scan_20260926.png", "Scans", "example.org", "Scan Sept 26.png", false),
+        ("scan 26.09.2026.png", "Scans", "example.org", "Scan Sept 26.png", false),
+        ("Bridge_2025_11.jpg", "london bridges - Google Images", "images.google.com", "London Bridge Nov 2025.jpg", false),
+        ("IMG_4471.jpeg", "Weekend plans - WhatsApp", "web.whatsapp.com", "Weekend plans.jpeg", false),
+    ])
+    func asksAgainWithoutTheExamplesWhenOneWasCopied(file: String, title: String, site: String, first: String, again: Bool) async {
+        let request = request(file, title, site)
+        var asked: [String] = []
+        let answer = await TidyDownloads.answer(request) { instructions in
+            asked.append(instructions)
+            return asked.count == 1 ? first : "Second"
+        }
+        #expect(answer == (again ? "Second" : first))
+        #expect(asked.count == (again ? 2 : 1))
+        #expect(asked[0] == TidyDownloads.instructions(for: request))
+        if again {
+            #expect(!asked[1].contains("Nate") && !asked[1].contains("examples"))
+            #expect(asked[1].hasSuffix("Write responses (but not JSON keys) in English"))
+        }
+    }
+
+    @Test func aModelThatFailsIsAskedOnce() async {
+        var asked = 0
+        let answer = await TidyDownloads.answer(request("image.png", "", "example.org")) { _ in asked += 1; return nil }
+        #expect(answer == nil && asked == 1)
+    }
+
+    @Test func theSecondAskIsInFrenchToo() {
+        let bare = TidyDownloads.instructions(for: request("image.png", "", "example.org", language: "French"), examples: false)
+        #expect(bare.contains("Écris le nouveau nom en français") && !bare.contains("Golden Gate"))
+    }
+
     @Test func cleanKeepsTheExtension() {
         #expect(TidyDownloads.clean("Hello World Master", original: "Hello-World-master.zip") == "Hello World Master.zip")
         #expect(TidyDownloads.clean("\"Guest Stay Folio Aug 14.pdf\"", original: "folio_6691488.PDF") == "Guest Stay Folio Aug 14.PDF")

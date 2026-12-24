@@ -39,14 +39,16 @@ public enum TidyDownloads {
 
     /// Arc 1.173's system prompt, word for word (strings in Arc's binary, 16 Nov 2026), up to the
     /// JSON schema it asks for: Cra's model returns `newName` through guided generation instead.
-    public static let instructions = """
+    public static let instructions = rules + "\nSome examples, in the form \"original name, tab title, domain -> new name\"\n"
+        + examples.map { "- '\($0.file)', '\($0.title)', '\($0.site)' -> '\($0.name)' (\($0.why))" }.joined(separator: "\n")
+
+    private static let rules = """
     I am downloading a file. Rewrite its filename to be helpful, concise and readable. 2-4 words.
     - Keep informative names mostly the same. For non-informative names, add information from the tab title or website.
     - Remove machine-generated cruft, like IDs, (1), (copy), etc.
     - Clean up messy text, especially dates. Make timestamps concise, human readable, and remove seconds.
     - Clean up text casing and letter spacing to make it easier to read.
-    Some examples, in the form "original name, tab title, domain -> new name"
-    """ + "\n" + examples.map { "- '\($0.file)', '\($0.title)', '\($0.site)' -> '\($0.name)' (\($0.why))" }.joined(separator: "\n")
+    """
 
     /// Arc's nine examples with its reasons; the Gmail example's address is de-identified.
     public static let examples: [(file: String, title: String, site: String, name: String, why: String)] = [
@@ -77,15 +79,47 @@ public enum TidyDownloads {
     /// Arc ends its instructions with the language to answer in. A French Mac's end in French with two examples answered
     /// in French (PR #2617): with the English line alone, names of English pages stayed English. Arc's own examples stay,
     /// or dates and names get lost and the model answers with one of the two (macOS 26.7.5, 20 files, 24 Dec 2026).
-    public static func instructions(for request: Request) -> String {
+    /// `examples` false is the second ask (`answer`).
+    public static func instructions(for request: Request, examples: Bool = true) -> String {
+        let start = examples ? instructions : rules
         guard request.responseLanguage == "French" else {
-            return instructions + "\nWrite responses (but not JSON keys) in \(request.responseLanguage)"
+            return start + "\nWrite responses (but not JSON keys) in \(request.responseLanguage)"
         }
-        return instructions + "\n" + """
-        - 'Toaster comparisons 426.pdf', 'Best toasters of 2026', 'wirecutter.com' -> 'Comparatif de grille-pain.pdf' (in French, remove ID)
-        - 'image_729.png', 'Golden Gate Bridge at sunset', 'images.google.com' -> 'Golden Gate au coucher du soleil.png' (in French, add info from title)
-        Écris le nouveau nom en français, même si le nom d’origine ou le titre est en anglais. Garde les noms propres et les dates du fichier.
-        """
+        return start + (examples ? "\n" + frenchExamples : "") + "\n"
+            + "Écris le nouveau nom en français, même si le nom d’origine ou le titre est en anglais. Garde les noms propres et les dates du fichier."
+    }
+
+    private static let frenchExamples = """
+    - 'Toaster comparisons 426.pdf', 'Best toasters of 2026', 'wirecutter.com' -> 'Comparatif de grille-pain.pdf' (in French, remove ID)
+    - 'image_729.png', 'Golden Gate Bridge at sunset', 'images.google.com' -> 'Golden Gate au coucher du soleil.png' (in French, add info from title)
+    """
+
+    /// What the model answers `request`, asked a second time without the examples when it copied one of them. Arc's
+    /// server model didn't; the Mac's own called an "image.png" from a mail "Image from Nate via Slack.png" and December's
+    /// screenshots "Sept 26 Screenshot from Nate.png" (macOS 26.7.5, 24 Dec 2026). `ask` takes the instructions.
+    public static func answer(_ request: Request, ask: (String) async -> String?) async -> String? {
+        guard let first = await ask(instructions(for: request)) else { return nil }
+        return copiesAnExample(first, request: request) ? await ask(instructions(for: request, examples: false)) : first
+    }
+
+    /// Whether `answer` has a word from the examples' names that neither the file, the tab's title nor the site has. A
+    /// month counts as there when a date has its number; 09 in a screenshot's name can be the hour.
+    static func copiesAnExample(_ answer: String, request: Request) -> Bool {
+        let source = [request.file, request.sourceTitle, request.sourceDomain].joined(separator: " ").lowercased()
+        return words(answer).intersection(exampleWords).contains { word in
+            if source.contains(word) { return false }
+            guard let month = ["aug": 8, "sept": 9][word] else { return true }
+            let dated = "20\\d\\d\\D?0?\(month)(?!\\d{3})|(?<!\\d)0?\(month)\\D(\\d{1,2}\\D)?20\\d\\d"
+            return !source.contains(word.prefix(3)) && source.range(of: dated, options: .regularExpression) == nil
+        }
+    }
+
+    private static let exampleWords = (examples.map(\.name) + ["Golden Gate coucher soleil", "Comparatif grille pain"])
+        .reduce(into: Set<String>()) { $0.formUnion(words(String($1.prefix { $0 != "." }))) }
+
+    /// Words of three letters and more, without the ones that only join others.
+    private static func words(_ s: String) -> Set<String> {
+        Set(s.lowercased().split { !$0.isLetter }.map(String.init).filter { $0.count > 2 && !["from", "via"].contains($0) })
     }
 
     /// The model's answer as a file name in the same folder, or nil when it isn't usable: empty,
