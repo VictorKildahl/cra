@@ -181,6 +181,14 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   Split) and the glyph before the field becomes the row's. Backspace on the empty field leaves it, Escape returns
   to how the bar opened, a second Escape closes. Neither New Tab nor the command bar itself is listed. Cra:
   ActionSearchScope, CommandBarScope.actions (most used first, then menu order: Cra keeps counts, not times).
+- [O] The Actions list is the whole list (24 Dec, the reporter's recording of Arc in GitHub #2588): with nothing typed it
+  scrolls through every command, window and tab ones too (Close Window, Next Tab), not only the first few rows.
+  Cra: ActionSearchScope.lists, no cut in SuggestionEngine. The plain ⌘T bar leaves those out (ours, not measured).
+- [O] Arc's other words for a command (24 Dec, Arc 1.178.2, `MainMenu.nib`; GitHub #2590): a menu item carries user-defined
+  attributes `arcTypeTravelID`, `arcTypeTravelTitle`, `arcTypeTravelIcon`, `arcTypeTravelCandidateBump` and
+  `arcTypeTravelTriggers`, a semicolon-separated list of words the command bar finds it by besides its title ("clear
+  tabs" for Clear Today, "mood board" for New Easel). Cra: ActionAliases.arc holds the lists for
+  the commands Cra has, without "extension" for New Boost and "unload" for Close Tab, which name other things in Cra.
 - [O] Entering and leaving a scope (3 Nov, Arc 1.171, disassembly of `CommandBar.CommandBarContainer` + a 120 fps
   recording of Little Arc, "youtube" Tab): the container's layer gets `arc_commandBarBounce`, a CASpringAnimation on
   `transform` toward scale 0.95 about the centre (damping ratio 0.9, response 0.7: stiffness ≈ 80.57, damping ≈ 16.16,
