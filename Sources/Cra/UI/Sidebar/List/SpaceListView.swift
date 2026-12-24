@@ -402,12 +402,13 @@ final class SpaceListView: NSView, NSDraggingSource {
         for v in views.values { v.listScrolled() }
     }
 
-    /// The part of the gradient under this list's sidebar, docked in the window or in the floating panel, each with a
-    /// gradient of its own size; all of it in a Spaces card.
+    /// The part of the gradient under this list's sidebar, docked in the window or in the floating panel, which has a
+    /// gradient of its own though it is drawn in the same window (floatingSidebarPanel); all of it in a Spaces card.
     private var gradientStretch: ClosedRange<Double> {
         let right = store.settings.sidebarSide == .right
         guard showsNewTab, bounds.width > 0, let size = window?.contentView?.bounds.size else { return 0...1 }
-        return SpaceGradient.stretch(sidebar: bounds.width, right: right, width: size.width, height: size.height)
+        return SpaceGradient.stretch(sidebar: bounds.width, right: right, floating: floatingSidebarPanel != nil,
+                                     width: size.width, height: size.height)
     }
 
     /// The window or the sidebar was resized, or the sidebar went to the floating panel or back: a colored group's name

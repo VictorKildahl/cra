@@ -121,9 +121,10 @@ public enum SpaceGradient {
     /// The part of the gradient (0...1) under a sidebar `sidebar` points wide, at the left or the `right` edge of a
     /// `width`×`height` window: from its top left corner to its bottom right one, widened to whole steps of 0.02, so
     /// that a window being resized gets a new one now and then. The docked sidebar's 328 pt end 0.66 of the way in a
-    /// 1728×1084 window and 0.92 in a 927×1069 one, and reach the last color on the right. The floating sidebar's
-    /// panel draws the whole gradient in its own width.
-    public static func stretch(sidebar: Double, right: Bool, width: Double, height: Double) -> ClosedRange<Double> {
+    /// 1728×1084 window and 0.92 in a 927×1069 one, and reach the last color on the right. A `floating` sidebar's
+    /// panel draws the whole gradient in its own width, whatever the window's size, also when it is drawn in that window.
+    public static func stretch(sidebar: Double, right: Bool, floating: Bool, width: Double, height: Double) -> ClosedRange<Double> {
+        guard !floating else { return 0...1 }
         let left = right ? max(0, width - sidebar) : 0
         let top = position(x: left, y: 0, width: width, height: height)
         let bottom = position(x: left + sidebar, y: height, width: width, height: height)

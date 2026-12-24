@@ -26,16 +26,17 @@ struct SpaceGradientTests {
     }
 
     /// The part under a sidebar (#1268): a docked one on the left ends well before the last color in a wide window, and
-    /// nearly at it in half a screen; one on the right, and the floating panel, as wide as its own gradient, reach it.
+    /// nearly at it in half a screen; one on the right reaches it, and so does the floating panel at either edge, whose
+    /// gradient is its own and not the window's.
     @Test func aSidebarLiesOnPartOfTheGradient() {
-        func stretch(_ right: Bool, _ w: Double, _ h: Double) -> ClosedRange<Double> {
-            SpaceGradient.stretch(sidebar: 328, right: right, width: w, height: h)
+        func stretch(_ right: Bool, _ w: Double, _ h: Double, floating: Bool = false) -> ClosedRange<Double> {
+            SpaceGradient.stretch(sidebar: 328, right: right, floating: floating, width: w, height: h)
         }
         #expect(stretch(false, 1728, 1084) == 0...0.68)
         #expect(stretch(false, 927, 1069) == 0...0.94)
         #expect(stretch(true, 1728, 1084) == 0.64...1)
-        #expect(stretch(false, 328, 1060) == 0...1)
-        #expect(stretch(true, 328, 1060) == 0...1)
+        #expect(stretch(false, 1728, 1084, floating: true) == 0...1)
+        #expect(stretch(true, 1728, 1084, floating: true) == 0...1)
         #expect(stretch(false, 0, 0) == 0...0)
     }
 

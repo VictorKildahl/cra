@@ -163,23 +163,27 @@ struct GroupColorTests {
 
     /// Over a gradient the name reads on the part under the sidebar. From near-black to teal, a 1728×1084 window's
     /// sidebar ends two thirds of the way, where purple gets lighter to #A8A4DC; counted to the teal itself, which only
-    /// the page's side shows, it went on to #CCC9FF. A sidebar on the right does reach the teal.
+    /// the page's side shows, it went on to #CCC9FF. A sidebar on the right does reach the teal, and so does the floating
+    /// panel: in a 900×900 window its name is not the docked sidebar's #C0BDF6.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1268"))
     func aNameOverAGradientReadsWhereTheSidebarEnds() {
         let stops = [0x1A1A1A, 0x547C7B].map { h -> SpaceGradient.RGBA in
             let c = rgb(h)
             return SpaceGradient.RGBA(r: c.r, g: c.g, b: c.b)
         }
-        for (right, expected) in [(false, 0xA8A4DC), (true, 0xCCC9FF)] {
-            let under = SpaceGradient.stretch(sidebar: 328, right: right, width: 1728, height: 1084)
+        for (right, floating, width, height, expected) in [
+            (false, false, 1728.0, 1084.0, 0xA8A4DC), (true, false, 1728, 1084, 0xCCC9FF),
+            (false, false, 900, 900, 0xC0BDF6), (false, true, 900, 900, 0xCCC9FF),
+        ] {
+            let under = SpaceGradient.stretch(sidebar: 328, right: right, floating: floating, width: width, height: height)
             let grounds = SpaceGradient.grounds(stops, overlay: nil, over: 0, along: under)
             guard let name = GroupColor.purple.title(dark: true, over: grounds) else {
                 Issue.record("no name")
                 continue
             }
-            #expect(bytes(name) == hex(expected), "right \(right): \(bytes(name))")
+            #expect(bytes(name) == hex(expected), "right \(right) floating \(floating): \(bytes(name))")
             let least = grounds.map { ratio(name, card(.purple, dark: true, over: $0)) }.min() ?? 0
-            #expect(least >= 3 && least < 3.05, "right \(right): \(least)")
+            #expect(least >= 3 && least < 3.05, "right \(right) floating \(floating): \(least)")
         }
     }
 
