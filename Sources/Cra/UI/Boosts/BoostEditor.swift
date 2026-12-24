@@ -530,6 +530,8 @@ private struct BoostEditorView: View {
                 .fill(overTitle ? BoostStyle.color(BoostEditorLook.buttonHover) : .clear)
                 .allowsHitTesting(false))
             .onHover { overTitle = $0 }
+            // The 4 pt round the name take clicks but no room: a name keeps the 103 pt between Done and Undo.
+            .padding(-4)
             Spacer(minLength: 0)
             Button { model.undo() } label: {
                 Image(systemName: "arrow.counterclockwise").font(BoostStyle.headerSymbol).frame(width: 40, height: 40)
