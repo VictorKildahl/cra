@@ -192,7 +192,8 @@ public enum BoostZap {
     if(held){const b=box(e);
     pop.style.minWidth=Math.min(innerWidth,427,Math.max(364,b.w+3))+'px';
     pop.style.maxWidth=innerWidth+'px';pop.style.display='block';
-    const {width:w,height:ph}=pop.getBoundingClientRect();
+    // Whole points, up: 90.5 pt of height put its bottom edge half a point past a window it has to stay in (#2349).
+    const r=pop.getBoundingClientRect(),w=Math.ceil(r.width),ph=Math.ceil(r.height);
     let x=Math.min(Math.max(0,b.x+(b.w-w)/2),innerWidth-w),y=b.y+b.h+8;
     if(y+ph>innerHeight&&b.y-8-ph>=0)y=b.y-8-ph;
     y=Math.max(0,Math.min(y,innerHeight-ph));show(pop,{x,y})}else pop.style.display='none'};
