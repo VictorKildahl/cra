@@ -9,18 +9,39 @@ diff --git a/chrome/browser/extensions/api/developer_private/extension_info_gene
  #include "chrome/browser/extensions/api/developer_private/developer_private_api.h"
  #include "chrome/browser/extensions/api/developer_private/inspectable_views_finder.h"
  #include "chrome/browser/extensions/commands/command_service.h"
-@@ -603,6 +604,14 @@
+@@ -603,6 +604,16 @@
      info.controlled_info.emplace();
      info.controlled_info->text =
          l10n_util::GetStringUTF8(IDS_EXTENSIONS_INSTALL_LOCATION_ENTERPRISE);
-+  } else if (cra::g_extension_managed &&
-+             cra::g_extension_managed(browser_context_, extension.id())) {
++  } else if (const auto* text = cra::g_extension_managed
++                                    ? cra::g_extension_managed(browser_context_, extension.id())
++                                    : nullptr) {
 +    // Cra: a shared extension, which Cra's Settings keep in every profile
 +    // the person picked (GitHub discussion #595). It says so where Chrome
 +    // says an administrator installed one, and in the source line.
 +    info.controlled_info.emplace();
-+    info.controlled_info->text = "Managed by Cra";
-+    info.location_text = "Managed by Cra";
++    info.controlled_info->text = text->title;
++    info.controlled_info->cra_removal_hint = text->hint;
++    info.location_text = text->title;
    } else {
      // Create Safety Hub information for any non-enterprise extension.
      developer::SafetyCheckWarningReason warning_reason =
+diff --git a/chrome/common/extensions/api/developer_private.webidl b/chrome/common/extensions/api/developer_private.webidl
+--- a/chrome/common/extensions/api/developer_private.webidl
++++ b/chrome/common/extensions/api/developer_private.webidl
+@@ -163,3 +163,4 @@
+ dictionary ControlledInfo {
+   required DOMString text;
++  DOMString craRemovalHint;
+ };
+diff --git a/tools/typescript/definitions/developer_private.d.ts b/tools/typescript/definitions/developer_private.d.ts
+--- a/tools/typescript/definitions/developer_private.d.ts
++++ b/tools/typescript/definitions/developer_private.d.ts
+@@ -172,6 +172,7 @@ declare global {
+ 
+       export interface ControlledInfo {
+         text: string;
++        craRemovalHint?: string;
+       }
+ 
+       export interface Command {

@@ -62,7 +62,14 @@ final class SettingsNavigation {
     /// Counts each time Settings is brought up: panes showing what changed elsewhere (a profile's
     /// languages, set on Chromium's page) read it again.
     private(set) var shown = 0
-    func didShow() { shown += 1 }
+    func didShow() {
+        shown += 1
+        if !drawsPage { drawsPage = true }
+    }
+    /// Off once the window has closed: it is kept, and a page in it was drawn again at every settings change for as long
+    /// as Cra ran.
+    private(set) var drawsPage = true
+    func didClose() { drawsPage = false }
 
     /// The page the tab is on: the one picked last, or its first.
     func page(of tab: SettingsTab) -> SettingsPage? { pages[tab] ?? tab.pages.first }
@@ -187,6 +194,8 @@ final class SettingsWindowController: NSWindowController {
     }
     /// "design/sidebar", or the tab alone for a tab with no pages.
     var debugPane: String { nav.place.name }
+    /// cra://debug?settingsPageDrawn=: whether the window holds a page, which it doesn't once closed.
+    var debugDrawsPage: Bool { nav.drawsPage }
 
     /// `cra://debug?settingsSearch=<query>[&pick=<n>]` (#1089): the query typed into the search, what it found,
     /// and with `pick` the nth result picked, as a click on it does.
@@ -243,6 +252,12 @@ final class SettingsWindowController: NSWindowController {
             host.view.heightAnchor.constraint(greaterThanOrEqualToConstant: SettingsMetrics.windowSize.height),
         ])
         window.centerOnTestScreen()
+        // A taller window opens its pages with more rows.
+        NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { note in
+            MainActor.assumeIsolated {
+                if let w = note.object as? NSWindow { SettingsRowMount.windowHeight = w.frame.height }
+            }
+        }
         // On screen: shown and not entirely covered (the window needn't be key).
         for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification] {
             NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [nav] note in
@@ -250,6 +265,11 @@ final class SettingsWindowController: NSWindowController {
                     guard let w = note.object as? NSWindow else { return }
                     let open = note.name != NSWindow.willCloseNotification && w.occlusionState.contains(.visible)
                     if nav.isOpen != open { nav.isOpen = open }
+                    guard note.name == NSWindow.willCloseNotification else { return }
+                    // Once it has faded out, or it would empty in sight.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak w] in
+                        if w?.isVisible != true { nav.didClose() }
+                    }
                 }
             }
         }
@@ -323,7 +343,9 @@ struct SettingsRoot: View {
             .background(barTone)
             Rectangle().fill(Color(nsColor: SettingsPalette.tabLine)).frame(height: 1)
             Group {
-                if nav.searching {
+                if !nav.drawsPage {
+                    EmptyView()
+                } else if nav.searching {
                     SettingsSearchResults(nav: nav)
                 } else if nav.tab.pages.isEmpty {
                     pane
@@ -549,7 +571,7 @@ private struct SettingsSearchField: View {
             if !nav.query.isEmpty {
                 Button { nav.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.tr("Clear"))
+                    .accessibilityLabel(L10n.lookup(L10n.key("Clear search"), english: L10n.tr("Clear")))
             }
         }
         .padding(.horizontal, 10)

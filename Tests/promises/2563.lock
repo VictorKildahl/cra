@@ -1,0 +1,11 @@
+#2563  Packages/CraCore/Tests/CraCoreTests/SiteSearchSeedTests.swift::aProfileWithoutTheSitesGetsEveryOne  0a0d6b6ea654
+#2563  Packages/CraCore/Tests/CraCoreTests/SiteSearchSeedTests.swift::aSeededSiteIsTheSiteItWas  74d3bc8a0155
+#2563  Packages/CraCore/Tests/CraCoreTests/SiteSearchSeedTests.swift::afterSeedingOnlyTheRowsDecide  2ba2b956a55b
+#2563  Packages/CraCore/Tests/CraCoreTests/SiteSearchSeedTests.swift::anAddressChangedInSettingsHoldsOnceSeeded  541e77687875
+#2563  Packages/CraCore/Tests/CraCoreTests/SiteSearchSeedTests.swift::chromiumsRowUnderAnotherHostKeepsTheSitesFirstLetter  289cbb3371c6
+#2563  Packages/CraCore/Tests/CraCoreTests/SiteSearchSeedTests.swift::rowsAlreadyThereKeepWhatTheUserMadeOfThem  80e89a853e2c
+#2563  Packages/CraCore/Tests/CraCoreTests/SiteSearchSeedTests.swift::theMarkerWaitsForTheSeedToLand  25c070af4564
+#2563  Tests/CommandBarIndexTests.swift::changedSiteShortcutHoldsOnceSeeded  264ead8c46a5
+#2563  Tests/CommandBarIndexTests.swift::siteSearchSeedWaitsForTheRows  8ea407e260bd
+#2563  Tests/Scenarios/site-search-removed-stays-removed.scenario  73a4e3b82e55
+#2563  Tests/Scenarios/site-search-seed-waits-for-keywords.scenario  a32ca7c114e6

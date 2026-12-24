@@ -207,6 +207,7 @@ struct PerformancePane: View {
             .disabled(report == nil)
             Spacer(minLength: 0)
             Button(L10n.tr("Clear…")) { confirmClear() }
+                .clickTarget(L10n.tr("Clear…"))
         }
         .padding(.top, 16)
         SettingsFootnote(L10n.tr("Copy Summary never names a site. The recording lives in \(AppPaths.file("Perf").path.replacingOccurrences(of: NSHomeDirectory(), with: "~")) and stays under 2 MB."))
@@ -216,9 +217,14 @@ struct PerformancePane: View {
     private func confirmClear() {
         let alert = AppDialog(title: L10n.tr("Clear the performance recording?"),
                               message: L10n.tr("This session's numbers, the last 24 hours and saved freezes are deleted."),
-                              actions: [DialogAction(L10n.tr("Clear"), role: .destructive), .cancel])
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        PerfRecorder.clear()
-        report = nil
+                              actions: [DialogAction(L10n.lookup(L10n.key("Clear performance recording"), english: L10n.tr("Clear")), role: .destructive), .cancel])
+        // A sheet, which lets this button's action return first: run modal from inside it, the question's own SwiftUI buttons
+        // took no click, only their keys (#2650).
+        guard let window = AppDialog.parentWindow else { return }
+        alert.present(over: window) {
+            guard $0 == .alertFirstButtonReturn else { return }
+            PerfRecorder.clear()
+            report = nil
+        }
     }
 }

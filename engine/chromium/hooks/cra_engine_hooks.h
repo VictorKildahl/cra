@@ -19,6 +19,7 @@ class BrowserContext;
 class WebContents;
 struct ContextMenuParams;
 struct GlobalRenderFrameHostId;
+struct Referrer;
 class NavigationThrottleRegistry;
 }
 namespace ui {
@@ -166,12 +167,15 @@ inline RelaunchHook g_relaunch = nullptr;
 // window.open, Chrome's split view click): Cra may open it its own way instead (a Peek, a Little Window, a split
 // pane, another app), and then Chrome makes no tab (true, patches/cra-links.patch). `keeps_opener`: the new
 // page is one its opener holds on to (window.open without noopener), which a Little Window keeps a pop-up rather
-// than load in place (#1335).
+// than load in place (#1335). `initiator_origin` and `referrer`: the frame the link is in and what its request says it
+// came from, where Chrome still has them (a page made for the link told Cra as it was made).
 using LinkOpenHook = bool (*)(content::WebContents* source,
                               const GURL& url,
                               WindowOpenDisposition disposition,
                               bool user_gesture,
-                              bool keeps_opener);
+                              bool keeps_opener,
+                              const std::optional<url::Origin>& initiator_origin,
+                              const content::Referrer& referrer);
 inline LinkOpenHook g_link_open = nullptr;
 
 // An address no page loads (another app's, Cra's cra-boost:) from a page of Cra's: Cra asks about it over the
@@ -190,8 +194,8 @@ using NavigationThrottlesHook = void (*)(content::NavigationThrottleRegistry& re
 inline NavigationThrottlesHook g_navigation_throttles = nullptr;
 
 // A download a page of Cra's starts: Cra may take it instead (an Option-clicked link opens in Split View, as in
-// Arc, GitHub #298). True: no download.
-using DownloadInterceptHook = bool (*)(content::WebContents* contents, const GURL& url);
+// Arc, GitHub #298). `request_origin`: the frame the link is in. True: no download.
+using DownloadInterceptHook = bool (*)(content::WebContents* contents, const GURL& url, const std::string& request_origin);
 inline DownloadInterceptHook g_download_intercept = nullptr;
 
 // Whether Cra is closing this page of its own. Its beforeunload runs, as in Chrome, but it never asks "Leave site?":
@@ -202,7 +206,13 @@ inline ClosingWithoutAskingHook g_closing_without_asking = nullptr;
 // Whether Cra manages an installed extension in this profile: a shared extension, which Cra's Settings keep in
 // every profile the person picked (GitHub discussion #595). chrome://extensions says "Managed by Cra" for it instead of
 // nothing; Cra's ManagementPolicy provider keeps it installed (patches/extension-managed-by-cra.patch).
-using ExtensionManagedHook = bool (*)(content::BrowserContext* context, const std::string& extension_id);
+struct ManagedExtensionText {
+  std::string title = "Managed by Cra";
+  std::u16string error = u"Cra manages this extension. Remove it, or choose its profiles, in Cra's Settings ▸ Extensions.";
+  std::string hint = "Cra manages this extension. Remove it, or choose its profiles, in Cra’s Settings ▸ Extensions.";
+};
+using ExtensionManagedHook = const ManagedExtensionText* (*)(content::BrowserContext* context,
+                                                            const std::string& extension_id);
 inline ExtensionManagedHook g_extension_managed = nullptr;
 
 // A shared extension whose data comes from the profile it was set up in (discussion #595's follow-up): the context

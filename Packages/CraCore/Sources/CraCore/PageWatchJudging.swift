@@ -330,7 +330,7 @@ public enum PageWatchJudging {
         if before == nil, let known, !diff.removes(known) { return (noMatch(diff), nil) }
         guard let matches = condition.decide(before: before?.value, after: after.value) else { return nil }
         guard matches else { return (noMatch(diff), after.line) }
-        let summary = before.map { "\(shown(reply.after, after)), was \(shown(reply.before, $0))" } ?? after.line
+        let summary = before.map { L10n.tr("\(shown(reply.after, after)), was \(shown(reply.before, $0))") } ?? after.line
         return (PageWatchAnswer(matches: true, summary: summary), after.line)
     }
 

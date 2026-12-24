@@ -79,6 +79,68 @@ extension View {
     func settingsSwitch() -> some View { toggleStyle(.switch).controlSize(.small) }
 }
 
+/// A setting's switch. It holds the value it was made with, not the binding, and compares by what it shows: every
+/// setting is in one observed value (`SidebarStore.settings`), so any change builds the open page again, and a row whose
+/// own values are the same is left as it is instead of being made and laid out again (the whole page did, on every
+/// step of a slider).
+struct SettingsSwitch: View, Equatable {
+    let title: String
+    let isOn: Bool
+    let enabled: Bool
+    private let set: (Bool) -> Void
+
+    init(_ title: String, isOn: Binding<Bool>, enabled: Bool = true) {
+        self.title = title
+        self.isOn = isOn.wrappedValue && enabled
+        self.enabled = enabled
+        set = { isOn.wrappedValue = $0 }
+    }
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.title == b.title && a.isOn == b.isOn && a.enabled == b.enabled
+    }
+
+    var body: some View {
+        Toggle(L10n.lookup(title), isOn: Binding(get: { isOn }, set: { set($0) }))
+            .settingsSwitch().labelsHidden()
+            .disabled(!enabled)
+    }
+}
+
+/// A setting's menu of a few named values. Holds what it shows and compares by it, as SettingsSwitch does.
+struct SettingsMenu<Value: Hashable & Sendable>: View, Equatable {
+    struct Choice: Equatable, Sendable {
+        let value: Value
+        let label: String
+    }
+
+    let title: String
+    let selection: Value
+    let choices: [Choice]
+    let enabled: Bool
+    private let set: (Value) -> Void
+
+    init(_ title: String, selection: Binding<Value>, values: [Value], enabled: Bool = true, label: (Value) -> String) {
+        self.title = title
+        self.selection = selection.wrappedValue
+        self.enabled = enabled
+        choices = values.map { Choice(value: $0, label: label($0)) }
+        set = { selection.wrappedValue = $0 }
+    }
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.title == b.title && a.selection == b.selection && a.choices == b.choices && a.enabled == b.enabled
+    }
+
+    var body: some View {
+        Picker(L10n.lookup(title), selection: Binding(get: { selection }, set: { set($0) })) {
+            ForEach(choices, id: \.value) { Text($0.label).tag($0.value) }
+        }
+        .labelsHidden().fixedSize()
+        .disabled(!enabled)
+    }
+}
+
 private extension View {
     /// Arc's card: a 1 pt hairline round a slightly lighter fill, 5.5 pt corners.
     func settingsCardLook() -> some View {
@@ -197,8 +259,19 @@ struct SettingsFeatureRow<Picture: View, Trailing: View, Below: View>: View {
 
     private var hasPicture: Bool { Picture.self != EmptyView.self }
     @State private var size = SettingsRowSizeProbe()
+    @State private var slot = SettingsRowSlot()
+    @Environment(\.settingsRowMount) private var mount
 
     var body: some View {
+        if mount?.draws(slot, pictured: hasPicture) ?? true {
+            row
+        } else {
+            Color.clear.frame(height: SettingsRowStaging.rowHeight(pictured: hasPicture))
+        }
+    }
+
+    @ViewBuilder private var row: some View {
+        let _ = SettingsRowBuilds.note(title)
         HStack(alignment: .center, spacing: 14) {
             if hasPicture {
                 SettingsPictureFrame { picture }
@@ -230,6 +303,96 @@ struct SettingsFeatureRow<Picture: View, Trailing: View, Below: View>: View {
         .onAppear { if SettingsRowSizes.measuring { size.show(title, pictured: hasPicture) } }
         .onDisappear { if SettingsRowSizes.measuring { size.hide() } }
     }
+}
+
+/// A row's place on the page it opened with (SettingsRowMount).
+@MainActor
+final class SettingsRowSlot {
+    fileprivate var top: Double?
+    fileprivate var drawn = false
+}
+
+/// Draws a page's rows over its first frames: those in sight at once, the rest a few a frame (CraCore
+/// SettingsRowStaging). One for each scrolling page, made as it opens.
+@MainActor @Observable
+final class SettingsRowMount {
+    private var staging: SettingsRowStaging?
+    /// The same without telling the rows: a row takes its place while it is being built.
+    @ObservationIgnored private var placing: SettingsRowStaging?
+    @ObservationIgnored private var advancing = false
+    /// Every row the page opened with is drawn.
+    @ObservationIgnored private var opened = false
+    /// For `cra://debug?settingsMount`: the page opened last.
+    private(set) static weak var latest: SettingsRowMount?
+
+    var readout: String { placing.map { "\($0.openedWith) of \($0.rows) rows at first, \($0.done ? "all" : "not all") drawn" } ?? "no rows" }
+
+    fileprivate func draws(_ slot: SettingsRowSlot, pictured: Bool) -> Bool {
+        if slot.drawn { return true }
+        var s = placing ?? SettingsRowStaging(visible: Self.visibleHeight)
+        Self.latest = self
+        if slot.top == nil {
+            slot.top = s.place(pictured: pictured)
+            // One that comes once the page is drawn (a switch above it turned on) shows at once.
+            if opened { s.finish() }
+            placing = s
+            advance()
+        }
+        slot.drawn = s.draws(top: slot.top ?? 0)
+        // Told when the next rows come.
+        if !slot.drawn { _ = staging }
+        return slot.drawn
+    }
+
+    /// Everything now: a search went to a row of this page.
+    func finish() {
+        guard var s = placing ?? staging, !s.done else { return }
+        s.finish()
+        placing = s
+        staging = s
+    }
+
+    private func advance() {
+        guard !advancing, !opened else { return }
+        advancing = true
+        // A frame on, so what is drawn shows first.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { [weak self] in
+            guard let self else { return }
+            advancing = false
+            guard var s = placing else { return }
+            if !s.done {
+                s.advance()
+                placing = s
+                staging = s
+            }
+            if s.done { opened = true } else { advance() }
+        }
+    }
+
+    /// The Settings window's height, as its controller last saw it.
+    static var windowHeight = SettingsMetrics.windowSize.height
+    /// The part of the window a page shows in.
+    private static var visibleHeight: Double {
+        Double(windowHeight - SettingsMetrics.tabBarTop - SettingsMetrics.tabBarHeight)
+    }
+}
+
+private struct SettingsRowMountKey: EnvironmentKey { static let defaultValue: SettingsRowMount? = nil }
+
+extension EnvironmentValues {
+    var settingsRowMount: SettingsRowMount? {
+        get { self[SettingsRowMountKey.self] }
+        set { self[SettingsRowMountKey.self] = newValue }
+    }
+}
+
+/// How many times each Settings row was built, for `cra://debug?settingsBuilds`: a change to one setting must leave the
+/// other rows of the open page as they are. Only a scripted Cra counts.
+@MainActor
+enum SettingsRowBuilds {
+    private(set) static var counts: [String: Int] = [:]
+    static func note(_ title: String) { if SettingsRowSizes.measuring { counts[title, default: 0] += 1 } }
+    static func reset() { counts = [:] }
 }
 
 /// A row's measured heights, kept in `SettingsRowSizes` while it shows, for `cra://debug?settingsLayout`
@@ -362,9 +525,7 @@ struct SettingsSwitchRow<Picture: View, Below: View>: View {
 
     var body: some View {
         SettingsFeatureRow(title, detail: detail, picture: { picture }, trailing: {
-            Toggle(L10n.lookup(title), isOn: Binding(get: { isOn && enabled }, set: { isOn = $0 }))
-                .settingsSwitch().labelsHidden()
-                .disabled(!enabled)
+            SettingsSwitch(title, isOn: $isOn, enabled: enabled)
         }, below: { below })
     }
 }
@@ -445,9 +606,7 @@ struct SettingsSwitchLine<Note: View>: View {
                 note
             }
         } trailing: {
-            Toggle(L10n.lookup(title), isOn: Binding(get: { isOn && enabled }, set: { isOn = $0 }))
-                .settingsSwitch().labelsHidden()
-                .disabled(!enabled).opacity(enabled ? 1 : 0.5)
+            SettingsSwitch(title, isOn: $isOn, enabled: enabled).opacity(enabled ? 1 : 0.5)
         }
         .environment(\.settingsRowTitle, title)
         .settingsSearchTarget(title)
@@ -526,7 +685,7 @@ struct SettingsTileRow: View {
                 Text(L10n.lookup(title)).font(.system(size: 13))
             }
         } trailing: {
-            Toggle(L10n.lookup(title), isOn: $isOn).settingsSwitch().labelsHidden()
+            SettingsSwitch(title, isOn: $isOn)
         }
         .environment(\.settingsRowTitle, title)
         .settingsSearchTarget(title)
@@ -535,46 +694,57 @@ struct SettingsTileRow: View {
 
 /// Settings ▸ Pages ▸ Margin (Ideas #366): a slider over PageMargin.range in whole points, its value beside it.
 /// The window follows while it moves. Greyed while Edge to edge is on, which takes the margin away.
-struct SettingsMarginSlider: View {
-    @Binding var margin: Double
-    var enabled = true
+struct SettingsMarginSlider: View, Equatable {
+    private let slider: SettingsPointsSlider
 
-    var body: some View {
-        SettingsPointsSlider("Margin", value: $margin, range: PageMargin.range, clamp: PageMargin.clamped,
-                             enabled: enabled, disabledValue: 0)
+    init(margin: Binding<Double>, enabled: Bool = true) {
+        slider = SettingsPointsSlider("Margin", value: margin, range: PageMargin.range, clamp: PageMargin.clamped,
+                                      enabled: enabled, disabledValue: 0)
     }
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.slider == b.slider }
+
+    var body: some View { slider }
 }
 
 /// A slider in whole points with its value beside it: Settings ▸ Pages ▸ Margin, Settings ▸ Tabs ▸ Tab height and
 /// Text size. What it shows and sets is `clamp`ed, so a stored value outside `range` shows as the nearest one.
-struct SettingsPointsSlider: View {
+/// It holds the value it was made with and compares by what it shows, as SettingsSwitch does.
+struct SettingsPointsSlider: View, Equatable {
     let label: String
-    @Binding var value: Double
+    let value: Double
+    private let set: (Double) -> Void
     let range: ClosedRange<Double>
     let clamp: (Double) -> Double
-    var enabled = true
+    let enabled: Bool
     /// What it reads while greyed (Margin: Edge to edge's 0 pt).
-    var disabledValue: Double?
+    let disabledValue: Double?
     /// Points, percent, or an empty unit for a count (Favorites per row).
-    var unit = "pt"
+    let unit: String
     /// How far one notch moves it. Each step draws a tick under the slider, so keep the count near the others' 5 to 17.
-    var step: Double = 1
+    let step: Double
 
     init(_ label: String, value: Binding<Double>, range: ClosedRange<Double>, clamp: @escaping (Double) -> Double,
          enabled: Bool = true, disabledValue: Double? = nil, unit: String = "pt", step: Double = 1) {
         self.unit = unit
         self.step = step
         self.label = label
-        self._value = value
+        self.value = value.wrappedValue
+        set = { value.wrappedValue = $0 }
         self.range = range
         self.clamp = clamp
         self.enabled = enabled
         self.disabledValue = disabledValue
     }
 
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.label == b.label && a.value == b.value && a.range == b.range && a.enabled == b.enabled
+            && a.disabledValue == b.disabledValue && a.unit == b.unit && a.step == b.step
+    }
+
     var body: some View {
         HStack(spacing: 8) {
-            Slider(value: Binding(get: { clamp(value) }, set: { value = clamp($0) }), in: range, step: step) { Text(L10n.lookup(label)) }
+            Slider(value: Binding(get: { clamp(value) }, set: { set(clamp($0)) }), in: range, step: step) { Text(L10n.lookup(label)) }
                 .labelsHidden()
                 .controlSize(.small)
                 .frame(width: 120)
@@ -671,13 +841,18 @@ private struct SettingsRowLayoutProbe: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { x in
-                minX = x
-                SettingsRowLayout.set(id, row(x))
-            }
-            .onAppear { if let minX { SettingsRowLayout.set(id, row(minX)) } }
-            .onDisappear { SettingsRowLayout.remove(id) }
+        // Only a scripted Cra measures: it cost every row of every page a geometry pass in everyone's Settings.
+        if SettingsRowSizes.measuring {
+            content
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { x in
+                    minX = x
+                    SettingsRowLayout.set(id, row(x))
+                }
+                .onAppear { if let minX { SettingsRowLayout.set(id, row(minX)) } }
+                .onDisappear { SettingsRowLayout.remove(id) }
+        } else {
+            content
+        }
     }
 }
 
@@ -740,10 +915,12 @@ private struct SettingsSearchTarget: ViewModifier {
 struct SettingsScrollView<Content: View>: View {
     @ViewBuilder let content: Content
     @Environment(\.settingsHighlight) private var highlight
+    @State private var mount = SettingsRowMount()
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) { content }
+                .environment(\.settingsRowMount, mount)
                 .onAppear { reveal(proxy) }
                 .onChange(of: highlight) { _, _ in reveal(proxy) }
         }
@@ -751,6 +928,8 @@ struct SettingsScrollView<Content: View>: View {
 
     private func reveal(_ proxy: ScrollViewProxy) {
         guard let highlight else { return }
+        // Its row may be one of those that come later.
+        mount.finish()
         // After the pane has laid out its rows: a tab switch and the scroll come in one go otherwise.
         DispatchQueue.main.async {
             withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(settingsSearchAnchor(highlight), anchor: .center) }

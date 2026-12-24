@@ -51,6 +51,12 @@ public struct FolderPreviewEntry: Equatable, Sendable, Identifiable {
         return panes.count > 2 ? [L10n.plural("%lld Tabs", panes.count)] : panes.map(\.title)
     }
 
+    /// The row's menu item that archives it. The menu bar's Archive is a noun with the same English, so this one has a
+    /// key of its own.
+    public static var archiveTitle: String {
+        L10n.lookup(L10n.key("Archive menu action"), english: L10n.tr("Archive"))
+    }
+
     /// The tooltip: every whole title, a split's one to a line under its name.
     public var tip: String { ([name].compactMap { $0 } + panes.map(\.title)).joined(separator: "\n") }
 
