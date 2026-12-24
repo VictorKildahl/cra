@@ -66,9 +66,12 @@ public enum GroupAutoColor {
     }
 
     /// Whether Cra may write a color from the pages on `group` now: on cards with the switch on, on a group that takes one
-    /// and has no color of its own, so a color the person picked, before or while the model thinks, stays.
-    public static func writes(_ group: SidebarItem, item: (UUID) -> SidebarItem?, cards: Bool, enabled: Bool) -> Bool {
-        cards && enabled && group.groupColor == nil && takes(group, item: item)
+    /// and has no color of its own, so a color the person picked, before or while the model thinks, stays. A `shared`
+    /// group, whose color goes to the extension that made it (EngineTabGroups), gets none: the extension would take it for
+    /// the person's (#2622).
+    public static func writes(_ group: SidebarItem, item: (UUID) -> SidebarItem?, cards: Bool, enabled: Bool,
+                              shared: Bool = false) -> Bool {
+        cards && enabled && !shared && group.groupColor == nil && takes(group, item: item)
     }
 
     /// The group's sites: the host of each web page in it, "www." dropped, in a split or a group inside it too. A tab with

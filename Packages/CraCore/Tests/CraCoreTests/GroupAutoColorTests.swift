@@ -273,6 +273,15 @@ struct GroupAutoColorTests {
         #expect(GroupAutoColor.titles(of: named[1], item: lookup(named)).count == GroupAutoColor.maximumTitles)
     }
 
+    /// A group whose color goes to the extension that made it gets none from its pages, also once the person removed its
+    /// color: the extension would take it for the person's.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2622"))
+    func aGroupSharedWithAnExtensionGetsNoColor() {
+        let list = group(.folder("Claude", parent: nil), ["https://a.com", "https://b.com"], in: today)
+        #expect(GroupAutoColor.writes(list[1], item: lookup(list), cards: true, enabled: true))
+        #expect(!GroupAutoColor.writes(list[1], item: lookup(list), cards: true, enabled: true, shared: true))
+    }
+
     /// settings.json from before the switch loads with it off; it is in the usage stats, as every switch is.
     @Test func theSwitchIsOffUntilTurnedOn() throws {
         let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"tidyGroupNames": true}"#.utf8))

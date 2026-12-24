@@ -62,8 +62,13 @@ public enum EngineTabGroup {
         public var title: String
         /// `tab_groups::TabGroupColorId`, as in `Event`.
         public var color: Int
-        /// The tabs with a page in the sidebar group at the last look.
+        /// The tabs in the sidebar group at the last look, asleep or not, and those an engine event put there since.
         public var held: Set<UUID>
+        /// Tabs of `held` that join the engine's group once they have a page: put in the group without one, or in the
+        /// engine's group when their page closed.
+        public var waiting: Set<UUID> = []
+        /// The color the group drew at the last look, as `color`. A group with no color of its own sends it as it changes.
+        public var drawn: Int?
 
         public init(title: String, color: Int, held: Set<UUID>) {
             self.title = title; self.color = color; self.held = held
@@ -189,9 +194,11 @@ public enum EngineTabGroup {
             if item(t)?.parentID != link.group { update.moveIn.append(t) }
         }
         after.tabs = event.tabs
-        if let shared = link.shared {
-            after.shared = Shared(title: event.title, color: event.color,
-                                  held: shared.held.subtracting(update.moveOut).union(update.moveIn))
+        if var shared = link.shared {
+            shared.title = event.title
+            shared.color = event.color
+            shared.held = shared.held.subtracting(update.moveOut).union(update.moveIn)
+            after.shared = shared
         }
         update.link = after
         return update
@@ -211,16 +218,16 @@ public enum EngineTabGroup {
     /// tab that joined or left the sidebar group since the last look counts: a tab the engine's group holds and the
     /// sidebar group never did stays in the engine's, and one the extension took out is not put back.
     ///
-    /// `hasPage` says whether a tab has a page in the engine now. One without (asleep, or not loaded yet) neither joins nor
-    /// leaves, and joins once it has one. A tab that is gone from the sidebar closes its page, which leaves by itself.
-    /// `linked` holds every group shown for the engine: a tab counts for the nearest one around it, at any depth. With
-    /// cards off nothing is sent, then or later: the sidebar as it is becomes the start again.
+    /// `hasPage` says whether a tab has a page in the engine now. One put in the group without (not loaded yet, or its page
+    /// closed) joins once it has one, and there is nothing to take out of one. A tab that is gone from the sidebar closes its
+    /// page, which leaves by itself. `linked` holds every group shown for the engine: a tab counts for the nearest one
+    /// around it, at any depth. With cards off nothing is sent, then or later: the sidebar as it is becomes the start again.
     public static func look(_ link: Link, linked: Set<UUID>, cards: Bool, item: (UUID) -> SidebarItem?,
                             hasPage: (UUID) -> Bool) -> (edit: Edit?, link: Link) {
         guard var shared = link.shared else { return (nil, link) }
         let last = shared.held
         let group = item(link.group).flatMap { $0.isFolder ? $0 : nil }
-        let held = (group.map { tabs(in: $0, linked: linked, item: item) } ?? []).filter(hasPage)
+        let held = group.map { tabs(in: $0, linked: linked, item: item) } ?? []
         shared.held = Set(held)
         var after = link
         var edit = Edit()
@@ -231,24 +238,47 @@ public enum EngineTabGroup {
                 shared.title = title
             }
             // A group with no color of its own draws the one around it, which can change with none of its own changing.
-            if cards, own != link.color || own == nil {
-                let color = GroupColor.Chromium(nearest: GroupColor.drawn(group.id, cards: cards, item: item)).rawValue
-                if color != shared.color {
-                    edit.color = color
-                    shared.color = color
-                }
+            let color = GroupColor.Chromium(nearest: GroupColor.drawn(group.id, cards: true, item: item)).rawValue
+            if cards, own != link.color || (own == nil && color != shared.drawn), color != shared.color {
+                edit.color = color
+                shared.color = color
             }
+            shared.drawn = color
             after.title = group.title
             after.color = own
         }
+        let joining = held.filter { shared.waiting.contains($0) || (cards && !last.contains($0)) }
+        shared.waiting = Set(joining.filter { !hasPage($0) })
         if cards {
-            edit.add = held.filter { !last.contains($0) && !link.tabs.contains($0) }
-            edit.remove = link.tabs.filter { last.contains($0) && !shared.held.contains($0) && item($0) != nil && hasPage($0) }
+            edit.add = joining.filter { hasPage($0) && !link.tabs.contains($0) }
+            edit.remove = link.tabs.filter { last.contains($0) && !shared.held.contains($0) && item($0) != nil }
             after.tabs = link.tabs.filter { !edit.remove.contains($0) } + edit.add
             after.placed = link.placed.union(edit.add).subtracting(edit.remove)
         }
         after.shared = shared
         return (edit.isEmpty ? nil : edit, after)
+    }
+
+    /// `link` with the sidebar as it is now as the start again, after a change that is not the person's here: what sync
+    /// brought from another Mac (`SidebarStore.replace(document:)`), whose place for a tab can win over this Mac's.
+    public static func restarted(_ link: Link, linked: Set<UUID>, item: (UUID) -> SidebarItem?, hasPage: (UUID) -> Bool) -> Link {
+        look(link, linked: linked, cards: false, item: item, hasPage: hasPage).link
+    }
+
+    /// The tabs that count for the sidebar group of `link` now.
+    public static func inside(_ link: Link, linked: Set<UUID>, item: (UUID) -> SidebarItem?) -> Set<UUID> {
+        Set(item(link.group).map { tabs(in: $0, linked: linked, item: item) } ?? [])
+    }
+
+    /// `link` after an engine event for another group. A tab that counts for this one now and did not `before` came here
+    /// with that event (taken out of a group inside this one, or that group closed): the extension's doing, not the
+    /// person's, so it is held and does not join.
+    public static func landed(_ link: Link, before: Set<UUID>, linked: Set<UUID>, item: (UUID) -> SidebarItem?) -> Link {
+        guard var shared = link.shared else { return link }
+        shared.held.formUnion(inside(link, linked: linked, item: item).subtracting(before))
+        var link = link
+        link.shared = shared
+        return link
     }
 
     /// What Cra keeps after it sent `edit`: `before` and `after` are the link at the look and what the look made of it, and
@@ -265,12 +295,13 @@ public enum EngineTabGroup {
         return link
     }
 
-    /// `tab` lost its page in Cra (tab sleep closed it), so it left the engine's group and stays in the sidebar's. Its next
-    /// page joins again, also when it comes before the engine tells that the last one left.
+    /// `tab` lost its page in Cra (a window closes the slept pages past its budget), so it left the engine's group and stays
+    /// in the sidebar's. Its next page joins again, also when it comes before the engine tells that the last one left. A tab
+    /// that was not in the engine's group (the extension took it out, or it came with cards off) does not join by that.
     public static func pageClosed(_ tab: UUID, link: Link) -> Link {
-        guard link.shared != nil else { return link }
+        guard link.shared != nil, link.tabs.contains(tab) else { return link }
         var link = link
-        link.shared?.held.remove(tab)
+        link.shared?.waiting.insert(tab)
         link.tabs.removeAll { $0 == tab }
         return link
     }

@@ -31,6 +31,10 @@ final class EngineTabGroups {
         self.tabID = tabID
         self.page = page
         store.onChange.append { [weak self] in self?.scheduleLook() }
+        // Sync put the sidebar together anew: nobody moved a tab here, so the look that follows sends nothing of it.
+        NotificationCenter.default.addObserver(forName: SidebarStore.documentReplaced, object: store, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sidebarReplaced() }
+        }
         guard CraEngineRuntime.responds(to: #selector(CraEngineRuntime.setExtensionTabGroupHandler(_:))) else { return }
         engineHasHandler = true
         CraEngineRuntime.setExtensionTabGroupHandler { id, title, color, pages in
@@ -63,6 +67,8 @@ final class EngineTabGroups {
             links[id] = engineTakesEdits || standIn.holds(id) ? EngineTabGroup.shared(linked, event: event) : linked
             return
         }
+        let linked = Set(links.values.map(\.group))
+        let before = links.mapValues { EngineTabGroup.inside($0, linked: linked, item: item) }
         let update = EngineTabGroup.update(event, link: link, cards: cards, item: item, hasPage: { page($0) != nil })
         var after = update.link
         if let name = update.rename {
@@ -84,7 +90,25 @@ final class EngineTabGroups {
         // of every tab leaves the tabs in Chrome.
         if update.separate { store.separateTabs(link.group) }
         links[id] = after
+        let linkedNow = Set(links.values.map(\.group))
+        for (other, held) in links where other != id {
+            links[other] = EngineTabGroup.landed(held, before: before[other] ?? [], linked: linkedNow, item: item)
+        }
     }
+
+    /// Whether the color of the sidebar group `group` goes to the extension that made it, as the person's.
+    func sharesColor(of group: UUID) -> Bool { links.values.contains { $0.group == group && $0.shared != nil } }
+
+    private func sidebarReplaced() {
+        guard let store else { return }
+        let linked = Set(links.values.map(\.group))
+        links = links.mapValues {
+            EngineTabGroup.restarted($0, linked: linked, item: { store.item($0) }, hasPage: hasLivePage)
+        }
+    }
+
+    /// Whether `tab` has a page the engine can put in a group.
+    private func hasLivePage(_ tab: UUID) -> Bool { page(tab).map { $0.isCreated && !$0.isClosed } ?? false }
 
     /// `tab`'s page was made, loads or closed, which is no change to the sidebar: a tab in a group joins the engine's once
     /// it has a page.
@@ -111,7 +135,7 @@ final class EngineTabGroups {
         var edits: [(id: String, edit: EngineTabGroup.Edit, before: EngineTabGroup.Link)] = []
         for (id, before) in links {
             let (edit, after) = EngineTabGroup.look(before, linked: linked, cards: store.settings.folderCards, item: { store.item($0) },
-                                                    hasPage: { page($0).map { $0.isCreated && !$0.isClosed } ?? false })
+                                                    hasPage: hasLivePage)
             links[id] = after
             if let edit { edits.append((id, edit, before)) }
         }

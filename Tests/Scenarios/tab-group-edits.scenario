@@ -54,9 +54,12 @@ wait 1   # nothing may be sent
 cra://debug?engineGroupEdits=done
 expect-log engine group edits done: 4 g1 title=- color=- in=0 out=1 tabs=2$
 
-# Out one after another, each under Beta: the last one closes the group.
+# Out one after another, each under Beta: the last one closes the group. Each edit is waited for, as two drags in one
+# turn are one edit.
 cra://debug?reorder=delta&drag=E0000000-0000-0000-0000-000000000005&path=E0000000-0000-0000-0000-000000000003:0.9&hold=0&apply=1
+until-log cra://debug?engineGroupEdits=delta engine group edits delta: 5 g1 title=- color=- in=0 out=1 tabs=2$
 cra://debug?reorder=gamma&drag=E0000000-0000-0000-0000-000000000004&path=E0000000-0000-0000-0000-000000000003:0.9&hold=0&apply=1
+until-log cra://debug?engineGroupEdits=gamma engine group edits gamma: 6 g1 title=- color=- in=0 out=1 tabs=1$
 cra://debug?reorder=alpha&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000003:0.9&hold=0&apply=1
 until-log cra://debug?engineGroupEdits=empty engine group edits empty: 7 g1 title=- color=- in=0 out=1 tabs=0$
 until-log cra://debug?engineGroups=closed engine groups closed: handler=(yes|no) none$

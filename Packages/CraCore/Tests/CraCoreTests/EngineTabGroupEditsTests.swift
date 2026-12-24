@@ -268,6 +268,35 @@ struct EngineTabGroupEditsTests {
         #expect(cra.send() == nil)
     }
 
+    /// A tab in the sidebar group that is not in the engine's does not join because its page closes and comes back: one the
+    /// extension took out that stays in a group inside, and one dragged in with cards off, with a page or without.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2622"))
+    func aTabNotInTheEnginesGroupDoesNotJoinWhenItWakes() {
+        func sleepAndWake(_ tab: UUID, in cra: Sidebar) -> EngineTabGroup.Edit? {
+            cra.asleep = [tab]
+            cra.link = EngineTabGroup.pageClosed(tab, link: cra.link)
+            #expect(cra.send() == nil)
+            cra.asleep = []
+            return cra.send()
+        }
+        let taken = Sidebar()
+        let inner = taken.add(.folder("Trip", parent: taken.group))
+        taken.move(taken.b, to: inner)
+        #expect(taken.send() == nil)
+        _ = taken.hear([taken.a])
+        #expect(taken.items[taken.b]?.parentID == inner)
+        #expect(sleepAndWake(taken.b, in: taken) == nil)
+        for asleep in [false, true] {
+            let cra = Sidebar()
+            cra.cards = false
+            if asleep { cra.asleep = [cra.c] }
+            cra.move(cra.c, to: cra.group)
+            #expect(cra.send() == nil)
+            cra.cards = true
+            #expect(sleepAndWake(cra.c, in: cra) == nil)
+        }
+    }
+
     /// A tab the engine does not take, whose page is in a window an extension opened, stays in the sidebar group and is not
     /// offered at every change. Out of the group there is nothing to take out.
     @Test(.bug("https://github.com/crabrowser/cra/issues/2622"))
@@ -345,6 +374,54 @@ struct EngineTabGroupEditsTests {
         #expect(cra.send() == .init(add: [d]))
         cra.move(d, to: other)
         #expect(cra.send() == .init(remove: [d]))
+    }
+
+    /// The extension takes a tab out of a group inside another extension's group, asleep or not, or closes that inner group:
+    /// the tabs land in the outer one, which nobody dragged them into, so they do not join its engine group. One the person
+    /// dragged there before the look still does, and so does a landed one the person takes out and drags in again.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2622"), arguments: [false, true])
+    func aTabTheExtensionLeavesInAnOuterGroupDoesNotJoinIt(closes: Bool) {
+        let cra = Sidebar()
+        let inner = cra.add(.folder("Codex", parent: cra.group))
+        let d = cra.add(.tab("https://d.example", parent: inner)), e = cra.add(.tab("https://e.example", parent: inner))
+        cra.linked.insert(inner)
+        #expect(cra.send() == nil)
+        cra.move(cra.c, to: cra.group)
+        cra.asleep = [e]
+        let before = EngineTabGroup.inside(cra.link, linked: cra.linked, item: { cra.items[$0] })
+        #expect(before == [cra.a, cra.b, cra.c])
+        // As EngineTabGroups applies it: out of the inner group, or the inner group gone with its tabs in its place.
+        for t in closes ? [d, e] : [d] { cra.move(t, to: cra.group) }
+        if closes {
+            cra.linked.remove(inner)
+            cra.remove(inner)
+        }
+        cra.link = EngineTabGroup.landed(cra.link, before: before, linked: cra.linked, item: { cra.items[$0] })
+        #expect(cra.send() == .init(add: [cra.c]))
+        cra.asleep = []
+        #expect(cra.send() == nil)
+        cra.move(d, to: cra.today)
+        #expect(cra.send() == nil, "it was never in the engine's group")
+        cra.move(d, to: cra.group)
+        #expect(cra.send() == .init(add: [d]))
+    }
+
+    /// What sync brings from another Mac is not sent: a tab whose place there won, a tab it put in the group, a name and a
+    /// color. What the person changes after it is.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2622"))
+    func whatSyncBringsIsNotSent() {
+        let cra = Sidebar()
+        cra.move(cra.a, to: cra.today)
+        cra.move(cra.c, to: cra.group)
+        cra.items[cra.group]!.title = "Theirs"
+        cra.items[cra.group]!.groupColor = nil
+        cra.link = EngineTabGroup.restarted(cra.link, linked: cra.linked, item: { cra.items[$0] }, hasPage: { _ in true })
+        #expect(cra.send() == nil)
+        #expect(cra.link.tabs == [cra.a, cra.b], "the engine's group is as it was")
+        cra.items[cra.group]!.title = "Mine"
+        cra.items[cra.group]!.groupColor = .red
+        cra.move(cra.b, to: cra.today)
+        #expect(cra.send() == .init(title: "Mine", color: 2, remove: [cra.b]))
     }
 
     /// The Chromium color of each of Dia's 8 is one Cra shows as that color again. A custom color takes the nearest in hue,
