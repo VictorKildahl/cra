@@ -22,8 +22,8 @@ void RunReadyBlocks();
 void StopBridge();
 
 // Reclaims browser PartitionAlloc pages; on app hide or memory pressure also drops Chromium's spare renderer,
-// trims background non-audible renderers and GPU caches, schedules or runs unlocked frame eviction, and flushes
-// BackForwardCache under memory pressure.
+// trims background non-audible renderers, and schedules or runs unlocked frame eviction. Only memory pressure trims
+// GPU caches and flushes BackForwardCache.
 void TrimMemory(bool app_hidden, bool immediate_frame_eviction = false);
 
 // Cra.debug* methods (page_protocol.mm) that let a scenario reach what Chrome does to the bridge's hidden pieces.

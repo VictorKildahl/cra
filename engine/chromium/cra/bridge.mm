@@ -2866,7 +2866,10 @@ void TrimMemory(bool app_hidden, bool immediate_frame_eviction) {
   }
 
   // Forward moderate pressure to GPU and NetworkService via BrowserChildProcessHostImpl, then restore the OS level.
-  if (base::MemoryPressureSource::Exists() && !base::MemoryPressureSource::AreNotificationsSuppressed()) {
+  // Only under real pressure: everything in this process hears it too, and the back/forward cache drops to 1 page for
+  // a hidden tab and 3 for a visible one (MemoryPressureListenerPolicy), so ⌘H would lose what was typed two pages back.
+  if (immediate_frame_eviction && base::MemoryPressureSource::Exists() &&
+      !base::MemoryPressureSource::AreNotificationsSuppressed()) {
     base::MemoryPressureSuppressionToken suppress;
     base::MemoryPressureSource::SimulatePressureNotification(base::MEMORY_PRESSURE_LEVEL_MODERATE);
   }
