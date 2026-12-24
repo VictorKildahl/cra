@@ -136,6 +136,11 @@ struct BehaviorPage: View {
                 SettingsToggleRow("Renamed pinned tabs show the page you’re on",
                                   detail: "A renamed pinned tab shows the page’s title once you browse away.",
                                   isOn: $store.settings.renamedPinnedTabsShowPage)
+                SettingsCardDivider()
+                // Not in Arc (Discussion #1880): opt out of the ✕ that is easy to hit right after closing the tab (SidebarClose.hides).
+                SettingsToggleRow("Remove button on pinned tabs",
+                                  detail: "Point at a pinned tab that isn’t open for an ✕ that archives it.",
+                                  isOn: $store.settings.removeButtonOnPinnedTabs)
             }
 
             SettingsHeader("Links").padding(.top, 20)

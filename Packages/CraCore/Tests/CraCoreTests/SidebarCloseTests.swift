@@ -1,4 +1,5 @@
 import CraCore
+import Foundation
 import Testing
 
 /// GitHub #139: Arc 1.171's close buttons, as recorded in an offline Arc.
@@ -53,5 +54,20 @@ struct SidebarCloseTests {
     func commandW() {
         #expect(SidebarClose.commandW(anyToday: true) == .archive)
         #expect(SidebarClose.commandW(anyToday: false) == .keep)
+    }
+
+    /// "Remove button on pinned tabs" off takes the ✕ off pinned rows only; the minus and a Today tab's ✕ stay.
+    @Test func removeButtonOffHidesOnlyPinnedCrosses() throws {
+        for current in [false, true] {
+            for pinned in [false, true] {
+                let button = SidebarClose.tab(pinned: pinned, current: current, navigatedAway: false, peeked: false)
+                #expect(SidebarClose.hides(button, pinned: pinned, removeButton: false) == (pinned && !current))
+                #expect(!SidebarClose.hides(button, pinned: pinned, removeButton: true))
+            }
+        }
+        #expect(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).removeButtonOnPinnedTabs, "on, as in Arc")
+        var off = AppSettings()
+        off.removeButtonOnPinnedTabs = false
+        #expect(try !JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(off)).removeButtonOnPinnedTabs)
     }
 }

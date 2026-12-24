@@ -1,0 +1,22 @@
+# promise: #1880
+# Settings ▸ Tabs & Links ▸ Behavior ▸ "Remove button on pinned tabs" off (Discussion #1880): a pinned tab that isn't open has no
+# ✕ under the pointer, so a second click after closing one can't archive it. The open one keeps its minus and a Today tab
+# its ✕ (pinned-row-close-buttons has the switch on).
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "removeButtonOnPinnedTabs": false}
+
+cra://open?url=${PAGE}?n=back
+expect-log n=back HTTP
+cra://action/pinTab
+wait 1
+cra://open?url=${PAGE}?n=today
+expect-log n=today HTTP
+wait 1
+cra://open?url=${PAGE}?n=open
+expect-log n=open HTTP
+cra://action/pinTab
+wait 1
+
+cra://debug?rowCloses=off
+expect-log row closes off: \S+n=back none \| \S+n=open minus "Close and Keep Pinned \(⌘W\)" \| \S+n=today xmark "Archive this tab"$

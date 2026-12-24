@@ -125,6 +125,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Reset pinned tabs when Cra opens", detail: "Pinned tabs start on their pinned page when Cra opens.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Load pinned tabs when Cra opens", detail: "Pinned tabs load in the background when Cra opens.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Renamed pinned tabs show the page you’re on", detail: "A renamed pinned tab shows the page’s title once you browse away.", marked: true),
+        SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Remove button on pinned tabs", detail: "Point at a pinned tab that isn’t open for an ✕ that archives it.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Links", detail: "", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "Links", title: "Air Traffic Control…", detail: "", marked: false),
         SettingsEntry(tab: .tabs, page: .behavior, section: "Links", title: "Websites that open links", detail: "Sites like Gmail that open email links instead of an app.", marked: true),

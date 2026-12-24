@@ -32,6 +32,12 @@ public enum SidebarClose {
                       help: (keep ? L10n.tr("Close and Keep Pinned") : L10n.tr("Archive this tab")) + (current ? " (⌘W)" : ""))
     }
 
+    /// Settings ▸ Tabs & Links ▸ Behavior ▸ "Remove button on pinned tabs" off (Discussion #1880): a pinned row has no ✕, which
+    /// sits where the open tab's minus was a click ago. The minus stays, as does Archive in the row's menu.
+    public static func hides(_ button: Button, pinned: Bool, removeButton: Bool) -> Bool {
+        pinned && !removeButton && button.action == .archive
+    }
+
     /// Where a split row's buttons go: a pinned split, or a Today split in the background, has
     /// one at the row's end for the whole split; an open Today split has an ✕ on every pane
     /// (each archives its pane, the split falls apart into the other).

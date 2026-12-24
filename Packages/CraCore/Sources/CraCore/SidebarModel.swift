@@ -1161,6 +1161,9 @@ public struct AppSettings: Codable, Equatable {
     /// GitHub #1219 draws a white hairline inside the dark floating sidebar; GitHub #1277 asks to turn it off.
     /// On by default so the line stays as it is until someone changes the setting.
     public var floatingSidebarOutline: Bool = true
+    /// Discussion #1880, not in Arc: the ✕ under the pointer on a pinned tab that isn't open (SidebarClose.hides). On, as
+    /// in Arc, until someone turns it off.
+    public var removeButtonOnPinnedTabs: Bool = true
     /// Ideas #366, not in Arc: the now-playing cards' colour (NowPlayingTint). Arc's by default.
     public var nowPlayingTint: NowPlayingTint = .arc
     /// Discussion #761, not in Arc: the now-playing player's look (NowPlayingStyle). Arc's cards by default.
@@ -1707,6 +1710,7 @@ extension AppSettings {
         sidebarGlassOpacity = Self.clampedSidebarGlassOpacity((try? c.decode(Double.self, forKey: .sidebarGlassOpacity)) ?? Self.defaultSidebarGlassOpacity)
         sidebarFollowsPage = try c.decodeIfPresent(Bool.self, forKey: .sidebarFollowsPage) ?? false
         floatingSidebarOutline = try c.decodeIfPresent(Bool.self, forKey: .floatingSidebarOutline) ?? true
+        removeButtonOnPinnedTabs = try c.decodeIfPresent(Bool.self, forKey: .removeButtonOnPinnedTabs) ?? true
         nowPlayingTint = (try? c.decodeIfPresent(NowPlayingTint.self, forKey: .nowPlayingTint)) ?? .arc
         nowPlayingStyle = (try? c.decodeIfPresent(NowPlayingStyle.self, forKey: .nowPlayingStyle)) ?? .arc
         sidebarPlayer = (try? c.decodeIfPresent(Bool.self, forKey: .sidebarPlayer)) ?? true

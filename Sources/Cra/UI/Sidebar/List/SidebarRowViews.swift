@@ -2817,7 +2817,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     }
 
     private func rebuildAccessories() {
-        guard let m = model, list != nil else { return }
+        guard let m = model, let list else { return }
         let id = m.id
         var shown: [NSView] = []
         if m.capturing != showsCaptureDot {
@@ -2862,10 +2862,11 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             shown.append(shareInsteadButton)
         }
         // Arc hides the button while the pointer is on the icon of a tab it can take back.
-        if isHovered && !m.editing && !overIcon {
-            // SidebarClose: a minus keeps the tab pinned (it unloads and goes back to its page), an
-            // ✕ archives it. Either acts on this row only, picked tabs or not; ⌘W takes them all.
-            let button = SidebarClose.tab(pinned: m.pinned, current: m.selected, navigatedAway: m.navigatedAway, peeked: m.peeked)
+        if isHovered && !m.editing && !overIcon,
+           // SidebarClose: a minus keeps the tab pinned (it unloads and goes back to its page), an
+           // ✕ archives it. Either acts on this row only, picked tabs or not; ⌘W takes them all.
+           case let button = SidebarClose.tab(pinned: m.pinned, current: m.selected, navigatedAway: m.navigatedAway, peeked: m.peeked),
+           !SidebarClose.hides(button, pinned: m.pinned, removeButton: list.store.settings.removeButtonOnPinnedTabs) {
             if button != closeKind {
                 closeKind = button
                 closeButton.setCloseMark(minus: button.minus, help: button.help)
@@ -3774,6 +3775,7 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
         var buttons: SidebarClose.SplitButtons? = isHovered && !m.editing ? SidebarClose.split(pinned: !m.today, current: m.selected) : nil
         // A renamed split shows no panes to put them on: one at the row's end archives the whole split.
         if m.named, case .perPane(let b)? = buttons { buttons = .row(b) }
+        if case .row(let b)? = buttons, SidebarClose.hides(b, pinned: !m.today, removeButton: list.store.settings.removeButtonOnPinnedTabs) { buttons = nil }
         guard buttons != shownButtons else { return }
         shownButtons = buttons
         let panes = m.cells.map(\.id)
