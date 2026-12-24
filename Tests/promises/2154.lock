@@ -6,6 +6,8 @@
 #2154  Packages/CraCore/Tests/CraCoreTests/CaptureMenuLayoutTests.swift::copySaveAndMessageLeaveTheMenuUp  3e95567c9376
 #2154  Packages/CraCore/Tests/CraCoreTests/CaptureMenuLayoutTests.swift::saveToLibraryIsTheFirstRowAndSaysWhenItIsThere  9169652d6fae
 #2154  Packages/CraCore/Tests/CraCoreTests/EaselHoverTests.swift::onACaptureTheShapeAClickWouldPickIsOutlined  d166a51ce886
+#2154  Packages/CraCore/Tests/CraCoreTests/EaselObjectsTests.swift::anOutlinedShapeStaysOneInItsFileAndItsLink  8b9a437bde98
+#2154  Packages/CraCore/Tests/CraCoreTests/EaselObjectsTests.swift::onlyCirclesAndRectanglesInTheImageEditorOfferAFill  64b4a5fcc25e
 #2154  Packages/CraCore/Tests/CraCoreTests/MediaLibraryTests.swift::aCaptureSavedToTheLibraryShowsInMedia  5178fb155405
 #2154  Packages/CraCore/Tests/CraCoreTests/TooltipKeysTests.swift::aCapIsDownWhileItsModifierIsHeld  1c5493bb7533
 #2154  Packages/CraCore/Tests/CraCoreTests/TooltipKeysTests.swift::aCapTakesATenthOfASecondDown  f2a4d90cc583
@@ -21,6 +23,7 @@
 #2154  Tests/CaptureOverlayTests.swift::checkSaveToLibrary  5202c9909248
 #2154  Tests/EaselCanvasTests.swift::captureEditorGlides  9c7f618ff700
 #2154  Tests/EaselCanvasTests.swift::captureShapeHover  8e9601db4d1d
+#2154  Tests/EaselCanvasTests.swift::captureShapeOutline  a41c993c3fb4
 #2154  Tests/EaselCanvasTests.swift::captureText  f3aab655c84c
 #2154  Tests/Scenarios/capture-editor-text.scenario  0f56e71d9f4b
 #2154  Tests/Scenarios/capture-menu-stays.scenario  b0210124d110

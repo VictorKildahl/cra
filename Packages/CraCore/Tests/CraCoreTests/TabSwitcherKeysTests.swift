@@ -17,15 +17,22 @@ struct TabSwitcherKeysTests {
         #expect(closes("w", 13, [.control, .command], hold: .control, commandW))
         #expect(closes("w", 13, [.control, .option, .command], hold: [.control, .option], commandW))
         #expect(closes("w", 13, .command, hold: .command, commandW))
-        // Not W alone, not ⇧⌘W (Close Window), not another key.
-        #expect(!closes("w", 13, .control, hold: .control, commandW))
+        // W with only what holds the switcher, which is Arc's own key for it.
+        #expect(closes("w", 13, .control, hold: .control, commandW))
+        #expect(closes("w", 13, [.control, .option], hold: [.control, .option], commandW))
+        // Not ⇧⌘W (Close Window) or ⇧W, not another key.
+        #expect(!closes("w", 13, [.control, .shift], hold: .control, commandW))
         #expect(!closes("w", 13, [.control, .command, .shift], hold: .control, commandW))
         #expect(!closes("q", 12, [.control, .command], hold: .control, commandW))
         // The user's own Close Tab key, not ⌘W, once it's changed; none without one.
         let own = [KeyChord(key: KeyChord.delete, modifiers: M([.command, .shift]).rawValue)]
         #expect(closes("\u{7F}", 51, [.control, .command, .shift], hold: .control, own))
+        #expect(closes("\u{7F}", 51, [.control, .shift], hold: .control, own))
+        #expect(!closes("\u{7F}", 51, .control, hold: .control, own))
+        #expect(!closes("w", 13, .control, hold: .control, own))
         #expect(!closes("w", 13, [.control, .command], hold: .control, own))
         #expect(!closes("w", 13, [.control, .command], hold: .control, []))
+        #expect(!closes("w", 13, .control, hold: .control, []))
     }
 
     /// The cards after the closed one move up into its place; the last one's place goes to the one before it.

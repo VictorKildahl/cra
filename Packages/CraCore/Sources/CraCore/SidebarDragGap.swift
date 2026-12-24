@@ -307,7 +307,7 @@ public enum SidebarDragGap {
     public static func stackTitle(_ titles: [String]) -> String? {
         guard titles.count > 1 else { return nil }
         guard folds(titles.count) else { return titles.joined(separator: ", ") }
-        return "\(titles[0]) and \(titles.count - 1) more"
+        return L10n.tr("\(titles[0]) and \(titles.count - 1) more")
     }
 
     /// The widths the floating row's fill can take while the gap moves, widest first, each once, so the row can be

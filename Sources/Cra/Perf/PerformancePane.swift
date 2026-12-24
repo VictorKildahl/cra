@@ -90,7 +90,7 @@ struct PerformancePane: View {
             ])
             card(L10n.key("Processes"), r.processes.filter { $0.count > 0 }.map { g in
                 (PerfPageText.name(g.kind) + (g.count > 1 ? " ×\(g.count)" : ""),
-                 g.available ? L10n.tr("\(String(format: "%.1f", g.cpuPct)) % CPU · \(PerfInsights.bytes(g.footprintBytes))") : L10n.tr("not available"))
+                 g.available ? L10n.tr("\(String(format: "%.1f", g.cpuPct)) % CPU · \(PerfInsights.displayBytes(g.footprintBytes))") : L10n.tr("not available"))
             })
             if let s = r.system {
                 card(L10n.key("Mac"), [
@@ -98,7 +98,7 @@ struct PerformancePane: View {
                     (L10n.tr("Memory pressure"), PerfPageText.name(s.memoryPressure)),
                     (L10n.tr("Temperature"), PerfPageText.temperature(s.thermalState)),
                     (L10n.tr("Low Power Mode"), s.lowPowerMode ? L10n.tr("On") : L10n.tr("Off")),
-                    (L10n.tr("Free disk"), s.freeDiskBytes.map(PerfInsights.bytes) ?? "–"),
+                    (L10n.tr("Free disk"), s.freeDiskBytes.map(PerfInsights.displayBytes) ?? "–"),
                 ])
             }
             card(L10n.key("Tabs"), tabRows(r))

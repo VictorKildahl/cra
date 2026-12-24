@@ -257,15 +257,16 @@ extension AppDelegate {
         }
         // littleSpot=bar|page&window=<n> (#1698): where a hand clicks the nth Little Window (oldest first; the newest
         // without &window) back to the front: the empty strip of its bar under the address (the press moves the
-        // window, nothing in the bar takes it), or the middle of its page: "little spot point: <x> <y>".
+        // window, nothing in the bar takes it), or the middle of its page: "little spot point: <x> <y>". littleSpot=peek: the middle of the shown Peek's page (#2594).
         if let spot = dict["littleSpot"] {
-            guard let little = debugLittle(dict["window"]), let w = little.window,
+            guard let little = spot == "peek" ? littleWindows.last(where: { $0.isPeek && !$0.isParked }) : debugLittle(dict["window"]), let w = little.window,
                   let top = NSScreen.screens.first?.frame.maxY else { CraLog.note("little spot point: none"); return true }
             let view = spot == "bar" ? little.shell.toolbarHost : little.browser?.containerView
-            guard let view, view.window === w else { CraLog.note("little spot point: none"); return true }
+            // A Peek's card is drawn in the browser window (PeekInWindowHost).
+            guard let view, let shownIn = view.window, shownIn === w.drawnIn else { CraLog.note("little spot point: none"); return true }
             let local = spot == "bar" ? NSPoint(x: view.bounds.midX, y: view.isFlipped ? view.bounds.maxY - 3 : 3)
                 : NSPoint(x: view.bounds.midX, y: view.bounds.midY)
-            let p = w.convertPoint(toScreen: view.convert(local, to: nil))
+            let p = shownIn.convertPoint(toScreen: view.convert(local, to: nil))
             CraLog.note("little spot point: \(Int(p.x)) \(Int(top - p.y))")
             return true
         }
@@ -286,8 +287,9 @@ extension AppDelegate {
             return true
         }
         // linkOnComingForward=1: the next time Cra comes forward counts as for a link clicked in another app (#607).
-        if dict["linkOnComingForward"] != nil {
-            debugLinkOnComingForward = true
+        // =none: for a link that never arrives (#2596).
+        if let link = dict["linkOnComingForward"] {
+            debugLinkOnComingForward = link
             return true
         }
         // littleFocus=<label> (#646, #641): whether Cra is the active app, which Little Window (oldest first) has
@@ -1047,7 +1049,8 @@ extension AppDelegate {
             if let w = settingsWindow {
                 CraLog.note("window state \(label): settings visible=\(flag(w.isVisible)) front=\(flag(settingsInFront)) "
                     + "tab=\(settingsController?.debugPane ?? "-") size=\(Int(w.frame.width))x\(Int(w.frame.height)) "
-                    + "resizable=\(flag(w.styleMask.contains(.resizable))) onSpace=\(flag(w.isOnActiveSpace)) "
+                    + "resizable=\(flag(w.styleMask.contains(.resizable))) "
+                    + "zoom=\(flag(w.standardWindowButton(.zoomButton)?.isEnabled == true)) onSpace=\(flag(w.isOnActiveSpace)) "
                     + "auxiliary=\(flag(w.collectionBehavior.contains(.fullScreenAuxiliary))) "
                     + "movesToActiveSpace=\(flag(w.collectionBehavior.contains(.moveToActiveSpace)))")
                 // Other apps' windows over Settings and the browser window, and whether Settings is over it (#1411).

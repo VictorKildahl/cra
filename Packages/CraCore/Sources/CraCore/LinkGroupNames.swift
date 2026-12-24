@@ -94,7 +94,15 @@ public enum LinkGroupNames {
     }
 
     public static func instructions(language: String) -> String {
-        """
+        if language == "French" {
+            return """
+            Donne au dossier un nom court en français, même si les titres sont dans une autre langue. \
+            Choisis un nom selon le sujet, la tâche ou le projet commun, pas selon le site. \
+            Exemples : « Achat d’un grille-pain », « Voyage à Lisbonne », « Concurrence en Swift ». \
+            Conserve les noms propres. Réponds uniquement avec le nom.
+            """
+        }
+        return """
         You name a folder of browser tabs. The person opened these tabs one from another, so they share a topic, task, \
         trip or project. Give the folder a short name for what they share, in one to three words, like "Toaster Shopping", \
         "Lisbon Trip" or "Swift Concurrency". Name it by topic, not by website. Write the name in \(language).

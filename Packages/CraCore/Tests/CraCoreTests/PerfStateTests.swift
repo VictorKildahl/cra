@@ -1,4 +1,4 @@
-import CraCore
+@testable import CraCore
 import Foundation
 import Testing
 
@@ -219,6 +219,18 @@ struct PerfInsightTests {
         #expect(r.insights[11].detail.hasPrefix("1.0 GB free"))
         #expect(r.insights[12].title == "Cra uses 9.0 GB of memory")
         #expect(r.insights[12].detail.contains("Settings ▸ System ▸ Environment"))
+    }
+
+    @Test func reportSizesUseTheAppLanguage() {
+        let fr = L10nCatalog(language: "fr", strings: ["%@ MB": "%@ Mo", "%@ GB": "%@ Go"])
+        L10n.using(fr) {
+            #expect(PerfInsights.displayBytes(100 << 20) == "100 Mo")
+            #expect(PerfInsights.displayBytes(3 << 29) == "1,5 Go")
+            #expect(PerfInsights.displayMemorySize("2.5 GB") == "2,5 Go")
+            #expect(PerfInsights.displayMemorySize("0.5 TB") == "0.5 TB")
+            #expect(PerfInsights.displayMemorySize("no measurement") == "no measurement")
+            #expect(PerfInsights.bytes(3 << 29) == "1.5 GB")
+        }
     }
 
     @Test func aFewStallsInALongSessionAreNotFrequent() {

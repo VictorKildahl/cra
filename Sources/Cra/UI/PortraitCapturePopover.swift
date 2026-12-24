@@ -465,8 +465,8 @@ final class PortraitCaptureView: NSView {
     private lazy var axButtons: [Any] = [
         captureButton,
         watermark,
-        PortraitCaptureAXButton(view: self, rect: websiteDot, label: { "Use Website Color" }) { [weak self] in _ = self?.pick("website") },
-        PortraitCaptureAXButton(view: self, rect: wallpaperDot, label: { "Use Desktop Wallpaper" }) { [weak self] in _ = self?.pick("wallpaper") },
+        PortraitCaptureAXButton(view: self, rect: websiteDot, label: { L10n.tr("Use Website Color") }) { [weak self] in _ = self?.pick("website") },
+        PortraitCaptureAXButton(view: self, rect: wallpaperDot, label: { L10n.tr("Use Desktop Wallpaper") }) { [weak self] in _ = self?.pick("wallpaper") },
     ]
 
     override func isAccessibilityElement() -> Bool { true }

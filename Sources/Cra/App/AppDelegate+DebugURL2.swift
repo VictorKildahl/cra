@@ -535,12 +535,15 @@ extension AppDelegate {
             return true
         }
         // settingsHeight=<pt>: the Settings window that tall, its top where it was, so a capture holds a whole page
-        // (it can't be resized by hand); "settings height <pt>" in cra.log.
+        // or a scenario has it as a drag of its bottom edge leaves it; settingsWidth=<pt> with it asks for a width too,
+        // which the window refuses (Discussion #2138). "settings height <pt>", what it got, in cra.log.
         if let h = dict["settingsHeight"].flatMap(Double.init), let w = settingsWindow {
             var frame = w.frame
             frame.origin.y += frame.height - h
             frame.size.height = h
+            if let width = dict["settingsWidth"].flatMap(Double.init) { frame.size.width = width }
             w.setFrame(frame, display: true)
+            w.layoutIfNeeded()   // the window's limits are its content's constraints
             CraLog.note("settings height \(Int(w.frame.height))")
             return true
         }
@@ -611,6 +614,12 @@ extension AppDelegate {
         // readerEval=<label>&js=<expression>: the expression's value in the selected tab's Reader page.
         if let label = dict["readerEval"], let js = dict["js"] {
             main.readerEvaluate(js) { CraLog.note("reader eval \(label): \($0)") }
+            return true
+        }
+        // readerMenu=<label>: the Aa menu's themes with the settings in use, "reader menu <label>: … cut=…".
+        if let label = dict["readerMenu"] {
+            let menu = ReaderSettingsController(settings: store.settings.reader) { _ in }
+            CraLog.note("reader menu \(label): \(menu.readout)")
             return true
         }
         // readerSettings=font:sans,size:23,width:wide,theme:sepia: what the Aa menu does with those picks.
