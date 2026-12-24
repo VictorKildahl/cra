@@ -29,7 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     var main: MainWindowController! {
         mainWindows.first { $0.windowID == store.activeWindowID } ?? mainWindows.first
     }
-    private let isHeadless = HeadlessLaunch.isHeadless(arguments: CommandLine.arguments)
+    let isHeadless = HeadlessLaunch.isHeadless(arguments: CommandLine.arguments)
     private var bootstrapped = false
     /// The full-screen Spaces counted at cra://debug?fullScreenSpaces=…&baseline=1 (#1238).
     var fullScreenSpacesBaseline = 0
@@ -522,11 +522,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // extension got back is the tab that loads (#292). Declined (a dropped start-up page, an
         // options page already open), it goes to Chrome's window and the stray page handler.
         CraEngineRuntime.setExtensionTabHandler { [weak self] url, profile, background, opener in
-            MainActor.assumeIsolated {
+            MainActor.assumeIsolated { () -> CraBrowser? in
                 // A cra: address never opens from a page or an extension, as BrowserManager drops page popups to one.
                 guard let self, !url.lowercased().hasPrefix("cra:") else { return nil }
                 if self.isHeadless {
-                    let window = self.useNormalWindow()
+                    let window = self.headlessHostWindow(offTheRecord: profile == nil, opener: opener)
                     let tab = self.store.createTab(url: url, select: false, window: window.windowID)
                     return window.browsers.makePopupHost(for: tab.id, opener: opener)
                 }
@@ -1377,6 +1377,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        guard !isHeadless else { return }
         for u in urls {
             if bootstrapped { openExternalURL(u.absoluteString) } else { pendingURLs.append(u.absoluteString) }
         }
@@ -2116,6 +2117,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
+    /// Offscreen host window for CDP-created pages in headless mode: off-the-record targets
+    /// (`Target.createBrowserContext`) stay in an incognito session so their URLs never write to `sidebar.json`.
+    private func headlessHostWindow(offTheRecord: Bool, opener: CraBrowser?) -> MainWindowController {
+        let openerWindow = opener.flatMap { o in mainWindows.first { $0.browsers.tabID(of: o) != nil } }
+        let incognitoIDs = mainWindows.filter(\.isIncognito).map(\.windowID)
+        switch ExtensionTabWindow.place(offTheRecord: offTheRecord,
+                                        openerWindow: openerWindow.map { ($0.windowID, $0.isIncognito) },
+                                        incognitoWindows: incognitoIDs) {
+        case .normal:
+            return useNormalWindow()
+        case .incognito(let id):
+            return mainWindows.first(where: { $0.windowID == id }) ?? useNormalWindow()
+        case .newIncognito:
+            let fromSpace = main.map { $0.focusedSpaceID } ?? store.focusedSpaceID(window: store.lastNormalWindowID)
+            let session = store.addIncognitoWindow(frame: nil, profileID: store.profileID(space: fromSpace))
+            let controller = MainWindowController(app: self, session: session, restoring: false)
+            mainWindows.append(controller)
+            return controller
+        }
+    }
+
     @discardableResult
     func useNormalWindow() -> MainWindowController {
         if main.isStandalone, let normal = mainWindows.first(where: { $0.windowID == store.lastNormalWindowID })
@@ -2256,8 +2278,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             c.showWindow(TestScreen.newWindowPresentation(background: HitchMonitor.background,
                                                           existingFrontmostWindowNumber: existingFrontmost))
         }
-        // A background test instance (CRA_TEST_BACKGROUND) never comes to the front.
-        if !HitchMonitor.background { NSApp.activate(ignoringOtherApps: true) }
+        // A background test instance (CRA_TEST_BACKGROUND) or headless launch never comes to the front.
+        if !HitchMonitor.background && !isHeadless { NSApp.activate(ignoringOtherApps: true) }
         if !inFullScreen { then?(c) }
         return c
     }

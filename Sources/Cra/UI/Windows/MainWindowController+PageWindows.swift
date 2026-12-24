@@ -1333,7 +1333,7 @@ extension MainWindowController {
         let windowIsKey = key != nil && key === window
         let otherKey = key.map { k in app.mainWindows.contains { $0 !== self && $0.window === k } } ?? false
         let outcome = TabActivationRaise.outcome(byPage: byPage, appActive: NSApp.isActive, windowIsKey: windowIsKey,
-                                                 anotherBrowserWindowIsKey: otherKey)
+                                                 anotherBrowserWindowIsKey: otherKey, headless: app.isHeadless)
         CraLog.note("tab \(tabID.uuidString.prefix(8)) brought to the front by its \(byPage ? "page" : "extension"): "
                     + "\(outcome) (window key=\(windowIsKey), another window key=\(otherKey))")
         switch outcome {

@@ -27,14 +27,25 @@ enum ReplacedAtLaunch {
             exit(0)
         }
         CraLog.note("Cra.app wasn't whole again in \(Int(AppReplacedAtLaunch.patience)) s: Cra quits without starting")
-        _ = AppDialog(title: L10n.tr("Cra was replaced while it opened"), message: L10n.tr("Open Cra again.")).runModal()
-        exit(0)
+        let isHeadless = HeadlessLaunch.isHeadless(arguments: CommandLine.arguments)
+        switch HeadlessLaunch.startupFailureAction(headless: isHeadless, anotherInstanceWasNotified: false) {
+        case .exitQuietly(let code):
+            let diagnostic = "Cra headless: Cra.app was replaced while starting.\n"
+            CraLog.flush()
+            _ = MCPConnection.write(Data(diagnostic.utf8), to: STDERR_FILENO)
+            exit(code)
+        case .activateOtherInstanceAndExit, .showModalAndExit:
+            _ = AppDialog(title: L10n.tr("Cra was replaced while it opened"), message: L10n.tr("Open Cra again.")).runModal()
+            exit(0)
+        }
     }
 
     /// The copy now at Cra's place, once this one has gone: by its binary for a Cra on a data folder of its own
-    /// (CRA_DATA_DIR, with its arguments), else through macOS, as AppDelegate.relaunch does.
+    /// (CRA_DATA_DIR, or a headless launch with its arguments), else through macOS, as AppDelegate.relaunch does.
     private static func reopen(environment: [String: String]) -> Bool {
-        let custom = environment["CRA_DATA_DIR"] != nil
+        let custom = HeadlessLaunch.reopensDirectlyAfterReplace(
+            headless: HeadlessLaunch.isHeadless(arguments: CommandLine.arguments),
+            hasCustomDataDir: environment["CRA_DATA_DIR"] != nil)
         let target = custom ? (Bundle.main.executablePath ?? "") : Bundle.main.bundlePath
         let arguments = custom ? Array(CommandLine.arguments.dropFirst()) : []
         let p = Process()

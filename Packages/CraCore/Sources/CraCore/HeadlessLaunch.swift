@@ -85,6 +85,12 @@ public enum HeadlessLaunch {
         return anotherInstanceWasNotified ? .activateOtherInstanceAndExit : .showModalAndExit
     }
 
+    /// Whether `ReplacedAtLaunch` re-execs the Cra binary directly with its command-line arguments instead of
+    /// relaunching the bundle through `/usr/bin/open` (which would drop `--headless` flags).
+    public static func reopensDirectlyAfterReplace(headless: Bool, hasCustomDataDir: Bool) -> Bool {
+        headless || hasCustomDataDir
+    }
+
     /// Isolates an external `--user-data-dir=<dir>` into `CRA_DATA_DIR` when `CRA_DATA_DIR` is not already set.
     /// Complements `WebAppLaunch.dataFolder`, which only accepts `<folder>/Chromium` paths from Chrome's app shim.
     /// Returns nil when the resolved target matches `defaultFolder` (including `<defaultFolder>/Chromium`).
@@ -95,7 +101,8 @@ public enum HeadlessLaunch {
             .map({ String($0.dropFirst(userDataDirSwitch.count)) }),
               !raw.isEmpty else { return nil }
         let url = URL(fileURLWithPath: raw, isDirectory: true).standardizedFileURL
-        let candidate = url.lastPathComponent == "Chromium" ? url.deletingLastPathComponent() : url
+        let parent = url.deletingLastPathComponent()
+        let candidate = url.lastPathComponent == "Chromium" && parent.path != "/" ? parent : url
         let resolved = { (u: URL) in u.resolvingSymlinksInPath().path }
         let defaultURL = URL(fileURLWithPath: defaultFolder, isDirectory: true).standardizedFileURL
         return resolved(candidate) == resolved(defaultURL) ? nil : candidate.path

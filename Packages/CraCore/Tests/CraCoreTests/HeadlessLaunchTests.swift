@@ -91,6 +91,8 @@ struct HeadlessLaunchTests {
                                           environment: [:], defaultFolder: defaultFolder) == "/tmp/second")
         #expect(HeadlessLaunch.dataFolder(arguments: ["Cra", "--user-data-dir=/tmp/copy/Chromium"],
                                           environment: [:], defaultFolder: defaultFolder) == "/tmp/copy")
+        #expect(HeadlessLaunch.dataFolder(arguments: ["Cra", "--user-data-dir=/Chromium"],
+                                          environment: [:], defaultFolder: defaultFolder) == "/Chromium")
         #expect(HeadlessLaunch.dataFolder(arguments: ["Cra", "--user-data-dir=/tmp/pw-profile"],
                                           environment: ["CRA_DATA_DIR": ""], defaultFolder: defaultFolder) == "/tmp/pw-profile")
         #expect(HeadlessLaunch.dataFolder(arguments: ["Cra", "--user-data-dir=/tmp/pw-profile"],
@@ -131,5 +133,32 @@ struct HeadlessLaunchTests {
         #expect(normal == .opened)
         #expect(LaunchStart.showsBrowserWindows(normal))
         #expect(!LaunchStart.waitsForWebApp(normal))
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2658"))
+    func tabActivationNeverRaisesWindowOrAppInHeadless() {
+        for byPage in [false, true] {
+            for appActive in [false, true] {
+                for windowIsKey in [false, true] {
+                    for otherKey in [false, true] {
+                        #expect(TabActivationRaise.outcome(byPage: byPage, appActive: appActive,
+                                                           windowIsKey: windowIsKey, anotherBrowserWindowIsKey: otherKey,
+                                                           headless: true) == .none)
+                    }
+                }
+            }
+        }
+        #expect(TabActivationRaise.outcome(byPage: true, appActive: false, windowIsKey: false,
+                                           anotherBrowserWindowIsKey: false, headless: false) == .windowAndApp)
+        #expect(TabActivationRaise.outcome(byPage: false, appActive: true, windowIsKey: false,
+                                           anotherBrowserWindowIsKey: false, headless: false) == .window)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2658"))
+    func replacedAtLaunchReopensDirectlyInHeadless() {
+        #expect(HeadlessLaunch.reopensDirectlyAfterReplace(headless: true, hasCustomDataDir: false))
+        #expect(HeadlessLaunch.reopensDirectlyAfterReplace(headless: true, hasCustomDataDir: true))
+        #expect(HeadlessLaunch.reopensDirectlyAfterReplace(headless: false, hasCustomDataDir: true))
+        #expect(!HeadlessLaunch.reopensDirectlyAfterReplace(headless: false, hasCustomDataDir: false))
     }
 }
