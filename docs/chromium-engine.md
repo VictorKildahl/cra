@@ -723,3 +723,20 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     takes pages in and out through the Browser's own TabStripModel, so an extension hears of it as of a change in
     Chrome's tab strip (chrome.tabGroups.onUpdated and onRemoved, chrome.tabs.onUpdated with `groupId`). No patch. The
     app calls nothing yet, so nothing changes until it does; it checks `respondsToSelector:` first.
+- 24 Dec 2026: **engine-159.0.8154.113-22**: Zingzy's three speed changes (#2231, #2635, #2636), and the app hears when
+  graphics fall back to the CPU (#2637).
+  - `cra-hidden-compositor-cap.patch`: at most two hidden pages keep a compositor, the ones hidden last. The others give
+    their GPU buffers back at once rather than after the 30 s in `cra-page-compositor.patch`. A page that still lends its
+    picture to the next one (`cra-page-picture.patch`) is left alone. Scenarios `tab-switch-first-frame`,
+    `hidden-tabs-give-gpu-back`, `same-site-link-no-flash`.
+  - `cra-prune-component-updater.patch` and `cra-no-persistent-histograms.patch`: no downloads for parts Cra doesn't use,
+    and no mapped histogram file. The security lists stay, and so does ZxcvbnData, which the password Checkup needs. The
+    stack profiler and the hang watcher are off, and so is background mode, at run time.
+  - `cra-native-scripts.patch`: Cra's document-start scripts reach a page with its renderer's configuration, frames of
+    other sites included, and a script in Cra's isolated world is one Mojo call. Before, every tab had a DevTools session
+    with `Page.enable` for it. The scripts skip `chrome-extension:` pages, so the bridge runs the isolated one on an
+    extension's page as it commits in a tab: tab sleeping asks it for typed text. Scenario
+    `extension-page-typed-stays-awake`.
+  - After three crashes of the GPU process close together (one is forgiven per five minutes), Chromium draws on the CPU
+    until the app restarts. `+[CraEngineRuntime setGraphicsFallbackHandler:]` tells the app, once, from
+    `GpuDataManagerObserver`. No patch. The app calls nothing yet; it checks `respondsToSelector:` first.

@@ -1165,7 +1165,6 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         let fullscreen = pageFullscreen
         // The page arrives styled: the tab keeps what was put on it rather than running its boost's script again.
         destination.browsers.adopt(page, for: tab, style: pageStyle)
-        ExtensionActions.shared.watchVideoFrames(in: page)
         // What it asked for and nobody answered, its tab asks, once the move is done (as BrowserManager.handOffPermissions).
         if !asked.isEmpty {
             DispatchQueue.main.async {
