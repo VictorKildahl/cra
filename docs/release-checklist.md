@@ -370,7 +370,8 @@ built release app with a test profile. Note anything that fails in the release's
   One left alone comes home too, and one opened with the page's own button stays (#2017). (`WindowCoverageTests` checks
   the decision; ⌃→ from a scenario brought Cra forward another way and the video home without the fix.)
 - **#2326:** with Dark websites on, Gmail in a light theme and in a picture theme is drawn dark, and YouTube's own
-  dark theme keeps its look with no flash as it loads (the fixture stands in for Gmail, which needs an account).
+  dark theme keeps its look with no flash as it loads (the fixture stands in for Gmail, which needs an account). In the
+  picture theme, scroll a newsletter with dark and white parts and resize the window: Gmail stays dark throughout.
 - **#1061:** play a YouTube video aloud, then switch away and back quickly a dozen times (about 1.5 s on the other tab,
   sometimes right after switching to another video). Every return puts the video back in the page, never "Playing in
   picture-in-picture" over a black player; if one ever sticks, `document.exitPictureInPicture()` in DevTools settles at
