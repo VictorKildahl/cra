@@ -21,6 +21,21 @@ public enum GroupColor: Hashable, Sendable {
         return false
     }
 
+    /// The color's name in Cra's language, which VoiceOver reads for its swatch: Dia's by name, a custom one as its hex.
+    public var title: String {
+        switch self {
+        case .neutral: L10n.tr("Neutral")
+        case .green: L10n.tr("Green")
+        case .blue: L10n.tr("Blue")
+        case .purple: L10n.tr("Purple")
+        case .amber: L10n.tr("Amber")
+        case .rose: L10n.tr("Rose")
+        case .red: L10n.tr("Red")
+        case .orange: L10n.tr("Orange")
+        case .custom: L10n.tr("Custom color \(rawValue)")
+        }
+    }
+
     /// A custom color from Display P3 numbers (0...1 a channel), kept to 8 bits a channel, as it is saved.
     public init(p3 c: RGB) {
         func byte(_ x: Double) -> UInt32 { UInt32((min(1, max(0, x)) * 255).rounded()) }

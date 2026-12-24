@@ -311,7 +311,9 @@ final class ArcTooltipController {
             origin.x = min(max(origin.x, screen.minX + 4), screen.maxX - size.width - 4)
             if origin.y < screen.minY + 4 { origin.y = (view.followsCursor ? mouse.y : r.midY) + 7; above = true }
         }
-        if view.followsCursor, view.placement == .corner { label.pointing = above ? .bottomLeading : .topLeading }
+        if view.placement == .corner {
+            label.pointing = TooltipCorner.pointed(followsPointer: view.followsCursor, above: above, pushedSideways: origin.x != hung.x)
+        }
         // Pushed along by the screen's edge, its corner no longer lies on what it names.
         if origin == hung {
             if view.placement == .siteTile { label.pointing = .bottomLeading }
@@ -724,9 +726,9 @@ final class ArcTooltipLabel: NSView {
         if pointing != nil { applyPointing() }
     }
 
-    /// The corner by the pointer of a tip that follows it (a tab's): nearly square, the others round, as Arc's tab
-    /// tips are (#944: giladgd's screenshot, 4 pt at 1x). Top leading below the pointer, bottom leading above it.
-    enum Pointing { case topLeading, bottomLeading }
+    /// The corner on what the tip names: nearly square, the others round, as Arc's are (giladgd's screenshots of a tab's
+    /// tip, #944, 4 pt at 1x, and of a button's, #1769). CraCore TooltipCorner says which.
+    typealias Pointing = TooltipCorner
     static let pointedRadius: CGFloat = 4
     var pointing: Pointing? { didSet { applyPointing() } }
     private let edge = CAShapeLayer()

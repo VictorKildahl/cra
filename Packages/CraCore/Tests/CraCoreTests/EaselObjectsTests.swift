@@ -219,4 +219,28 @@ struct EaselTextColourTests {
         #expect(!Easel.pickerApplies(to: [.rectangle, text]), "text among shapes keeps it hidden, as #580 shipped")
         #expect(!Easel.pickerApplies(to: []) && !Easel.pickerApplies(to: [.image(file: "a.png")]))
     }
+
+    /// #2154: a circle or rectangle in the image editor can be its line alone, to mark something without covering it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2154"))
+    func onlyCirclesAndRectanglesInTheImageEditorOfferAFill() {
+        #expect(Easel.offersFill(to: [.rectangle], editsImage: true) && Easel.offersFill(to: [.ellipse, .rectangle], editsImage: true))
+        #expect(!Easel.offersFill(to: [.rectangle], editsImage: false), "an easel keeps Arc's picker")
+        #expect(!Easel.offersFill(to: [], editsImage: true))
+        #expect(!Easel.offersFill(to: [.rectangle, .freehand([])], editsImage: true))
+        #expect(!Easel.offersFill(to: [.arrow(from: .init(0, 0), to: .init(9, 9))], editsImage: true))
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2154"))
+    func anOutlinedShapeStaysOneInItsFileAndItsLink() throws {
+        var open = Easel.Item(kind: .ellipse, frame: .init(x: 0, y: 0, width: 80, height: 40))
+        open.outlined = true
+        let filled = Easel.Item(kind: .rectangle, frame: .init(x: 100, y: 0, width: 80, height: 40))
+        let easel = Easel(items: [open, filled])
+        let data = try JSONEncoder().encode(easel)
+        #expect(try JSONDecoder().decode(Easel.self, from: data).items.map(\.outlined) == [true, nil])
+        // Nothing new is written for a filled one, so files stay as they were.
+        #expect(String(decoding: try JSONEncoder().encode(filled), as: UTF8.self).contains("outlined") == false)
+        let link = try #require(EaselShareLink.link(for: easel, picture: { _ in nil })?.link)
+        #expect(EaselShareLink.easel(from: link)?.easel.items.map(\.outlined) == [true, nil])
+    }
 }

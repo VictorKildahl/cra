@@ -27,6 +27,10 @@ final class DrawnWindowShadow {
     private(set) var look: DrawnShadowLook?
     private var imageKey: ImageKey?
     private var shownState: ShownState?
+    /// Asks whether Mission Control is up, from the shadow's window going out of sight until it has closed (#2495).
+    private var missionControl = ShadowInMissionControl()
+    private var missionControlTimer: Timer?
+    private var openingObserver: NSObjectProtocol?
 
     private struct ImageKey: Hashable {
         var active: Bool
@@ -63,6 +67,11 @@ final class DrawnWindowShadow {
 
     init(owner: NSWindow) {
         self.owner = owner
+    }
+
+    deinit {
+        missionControlTimer?.invalidate()
+        if let openingObserver { NotificationCenter.default.removeObserver(openingObserver) }
     }
 
     var isShown: Bool { look != nil && panel?.isVisible == true }
@@ -110,7 +119,8 @@ final class DrawnWindowShadow {
     func place() {
         guard let owner, let panel, look != nil, panel.parent !== owner else { return }
         switch DrawnShadowPlacement.of(windowShown: owner.isVisible, minimized: owner.isMiniaturized,
-                                       windowOnSpaceInFront: owner.isOnActiveSpace, shadowOnSpaceInFront: panel.isOnActiveSpace) {
+                                       windowOnSpaceInFront: owner.isOnActiveSpace, shadowOnSpaceInFront: panel.isOnActiveSpace,
+                                       outForMissionControl: missionControl.isOut) {
         case .under:
             if panel.level != owner.level { panel.level = owner.level }
             Self.syncSubLevel(of: panel, to: owner)
@@ -128,6 +138,38 @@ final class DrawnWindowShadow {
         guard let panel, panel.isVisible else { return }
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
+    }
+
+    /// Mission Control may be opening. Nothing is asked before that, and nothing at all on a macOS that puts the shadow back
+    /// under its window (ShadowInMissionControl).
+    private func missionControlOpening() {
+        guard ShadowInMissionControl.applies(macOSMajor: Self.macOS.major), missionControlTimer == nil,
+              let panel, panel.isVisible else { return }
+        missionControl = ShadowInMissionControl()
+        let timer = Timer(timeInterval: ShadowInMissionControl.interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.askMissionControl() }
+        }
+        missionControlTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+        askMissionControl()
+    }
+
+    private func askMissionControl() {
+        switch missionControl.tick(missionControl: MainWindowController.missionControlShowing()) {
+        case .wait: return
+        case .takeOut:
+            CraLog.note("window shadow: out for Mission Control")
+            place()
+            return
+        case .putBack:
+            CraLog.note("window shadow: back after Mission Control")
+            shownState = nil
+            fit()
+            place()
+        case .stop: break
+        }
+        missionControlTimer?.invalidate()
+        missionControlTimer = nil
     }
 
     /// The user starts dragging the window: the shadow is attached for the drag, so AppKit moves it in the same frame, and
@@ -257,6 +299,10 @@ final class DrawnWindowShadow {
         view.setAccessibilityElement(false)
         p.contentView = view
         panel = p
+        MissionControlOpening.watch()
+        openingObserver = NotificationCenter.default.addObserver(forName: MissionControlOpening.name, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.missionControlOpening() }
+        }
         return p
     }
 
@@ -355,5 +401,33 @@ final class DrawnWindowShadow {
         layer.masksToBounds = true
         layer.render(in: ctx)
         return ctx.makeImage()
+    }
+}
+
+/// The window server's word that Mission Control may be opening, posted as `name`: it made a Space, as it does for
+/// Mission Control within 0.1 s of it opening, and otherwise only for a new desktop, an app going full screen or a screen
+/// recording. AppKit has no word for it: a window's occlusion state changes as Mission Control opens only with Reduce
+/// motion on (both on macOS 15.8.3, 24 Dec 2026).
+@MainActor
+enum MissionControlOpening {
+    static let name = Notification.Name("CraMissionControlOpening")
+    /// The window server's event for a Space made.
+    private static let event: UInt32 = 1327
+    private static var watching = false
+
+    private typealias Handler = @convention(c) (UInt32, UnsafeMutableRawPointer?, Int, UnsafeMutableRawPointer?, Int32) -> Void
+
+    /// Once per run; without the call, or on a macOS that never sends it, nothing is posted.
+    static func watch() {
+        guard !watching else { return }
+        watching = true
+        let any = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
+        guard let main = dlsym(any, "CGSMainConnectionID"),
+              let register = dlsym(any, "SLSRegisterConnectionNotifyProc") ?? dlsym(any, "CGSRegisterConnectionNotifyProc") else { return }
+        let cid = unsafeBitCast(main, to: (@convention(c) () -> Int32).self)()
+        let handler: Handler = { _, _, _, _, _ in
+            DispatchQueue.main.async { NotificationCenter.default.post(name: MissionControlOpening.name, object: nil) }
+        }
+        _ = unsafeBitCast(register, to: (@convention(c) (Int32, Handler, UInt32, UnsafeMutableRawPointer?) -> Int32).self)(cid, handler, event, nil)
     }
 }

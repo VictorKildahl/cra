@@ -20,4 +20,4 @@
 #1202  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::anArticlesButtonFollowsTheSliders  e82169342be1
 #1202  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::notWhereThereIsNoPage  4218e96925f7
 #1202  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theSidebarsURLFieldHasItToo  6859b9f98457
-#1202  Tests/Scenarios/reader-mode.scenario  f0a49fbea3fc
+#1202  Tests/Scenarios/reader-mode.scenario  b3530d646968
