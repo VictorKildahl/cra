@@ -31,7 +31,7 @@ function encode(calls, exceptions, excluded, paused) {
 }
 
 // A page's global on `host` with the table's calls run; `responses` answers its fetch and XHR by URL.
-function page(host, calls, { exceptions = {}, excluded = {}, paused = [], responses = {}, before = () => {} } = {}) {
+function page(host, calls, { exceptions = {}, excluded = {}, paused = [], responses = {}, before = () => {}, document } = {}) {
     const requests = [];
     class FakeXHR {
         open(method, url) { this._url = url; }
@@ -49,7 +49,7 @@ function page(host, calls, { exceptions = {}, excluded = {}, paused = [], respon
     const PageResponse = class extends Response {};
     const context = vm.createContext({
         location: { hostname: host, href: 'https://' + host + '/', pathname: '/', search: '' },
-        URL, Response: PageResponse, WeakMap, Promise, setTimeout, Event: class {}, XMLHttpRequest: FakeXHR,
+        URL, Response: PageResponse, document, WeakMap, Promise, setTimeout, clearTimeout, Event: class {}, XMLHttpRequest: FakeXHR,
         fetch: async url => { requests.push(String(url)); return new PageResponse(responses[String(url)] || '{}'); },
     });
     before(context);
@@ -352,4 +352,65 @@ test('host gate resource matches every host the scriptlets runtime runs on and r
     for (const miss of ['notyoutube.com', 'fake-youtube.com', 'youtube.com.evil.org', 'notfoo.com', 'fooish.com', 'notparent.example', '']) {
         assert.equal(runHostGate(expr, miss), false, `expected gate to skip ${JSON.stringify(miss)}`);
     }
+});
+
+// Cra's own: Prime Video's HLS stream on Safari's engine, ads as segments under /interstitial/.
+test('hls-skip jumps over the ad segments once, with picture and sound off until it lands', async () => {
+    const listeners = {};
+    const document = { addEventListener: (type, f) => { listeners[type] = f; } };
+    const master = 'https://cdn.example/show/a.m3u8';
+    const media = ['#EXTM3U', '#EXTINF:10,', 'https://cdn.example/interstitial/1.ts', '#EXTINF:5,', 'https://cdn.example/interstitial/2.ts',
+        '#EXT-X-DISCONTINUITY', '#EXTINF:30,', 'show.mp4', '#EXT-X-DISCONTINUITY', '#EXTINF:8,', 'https://cdn.example/interstitial/3.ts',
+        '#EXTINF:20,', 'show.mp4', '#EXT-X-ENDLIST'].join('\n');
+    page('www.primevideo.com', { 'primevideo.com': [['hls-skip', '/interstitial/']] }, {
+        document,
+        responses: { [master]: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv1.m3u8\n', 'https://cdn.example/show/v1.m3u8': media },
+    });
+    let at = 0.2;
+    // As a real video: moving the playhead is a seek under way until 'seeked'.
+    const video = {
+        currentSrc: master, muted: false, paused: true, seeking: false, style: { opacity: '' },
+        get currentTime() { return at; }, set currentTime(t) { at = t; this.seeking = true; },
+    };
+    const event = async type => {
+        listeners[type]({ target: video });
+        await new Promise(r => setTimeout(r, 5));
+        return video.currentTime;
+    };
+    assert.equal(await event('timeupdate'), 15.1);
+    assert.deepEqual([video.style.opacity, video.muted], ['0', true]);
+    video.seeking = false;
+    await event('seeked');
+    assert.deepEqual([video.style.opacity, video.muted], ['', false]);
+    // Not while the person is still dragging; on where the drag ends.
+    video.currentTime = 46;
+    assert.equal(await event('timeupdate'), 46);
+    // Already out of sight and silent while it gets there: the ad's first frame there never shows.
+    assert.equal(await event('seeking'), 46);
+    assert.deepEqual([video.style.opacity, video.muted], ['0', true]);
+    video.seeking = false;
+    assert.equal(await event('seeked'), 53.1);
+});
+
+// The jump must never leave the player black, silent or stopped: no frame may arrive for a hidden video.
+test('hls-skip turns picture and sound back on and resumes, also when no frame callback comes', async () => {
+    const listeners = {};
+    const document = { addEventListener: (type, f) => { listeners[type] = f; } };
+    const master = 'https://cdn.example/show/a.m3u8';
+    const media = ['#EXTM3U', '#EXTINF:10,', 'https://cdn.example/interstitial/1.ts', '#EXTINF:30,', 'show.mp4', '#EXT-X-ENDLIST'].join('\n');
+    page('www.primevideo.com', { 'primevideo.com': [['hls-skip', '/interstitial/']] }, { document, responses: { [master]: media } });
+    let at = 0, plays = 0;
+    const video = {
+        currentSrc: master, muted: false, paused: false, seeking: false, style: { opacity: '' },
+        requestVideoFrameCallback() {}, play() { plays++; this.paused = false; return Promise.resolve(); },
+        get currentTime() { return at; }, set currentTime(to) { at = to; this.seeking = true; },
+    };
+    listeners.timeupdate({ target: video });
+    await new Promise(r => setTimeout(r, 5));
+    assert.deepEqual([at, video.style.opacity, video.muted], [10.1, '0', true]);
+    // The player stopped during the seek.
+    Object.assign(video, { seeking: false, paused: true });
+    listeners.seeked({ target: video });
+    await new Promise(r => setTimeout(r, 600));
+    assert.deepEqual([video.style.opacity, video.muted, plays], ['', false, 1]);
 });

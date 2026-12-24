@@ -770,6 +770,96 @@
             fetchEdits.push(edit);
             xhrEdits.push(edit);
         },
+        // Cra's own. A player that reads its HLS playlist itself (Safari's engine) gives a page script nothing to edit,
+        // so the ads stitched into it are jumped over: the segments whose address matches `segment`, at their place in time.
+        'hls-skip': segment => {
+            const doc = win.document;
+            if (!segment || !doc || typeof win.fetch !== 'function') return;
+            const ad = pattern(segment);
+            const seen = new win.WeakMap(); // video -> {src, ranges, timer, covered}
+            const read = url => win.fetch(url).then(r => r.text()).then(t => t.split('\n').map(l => l.trim()).filter(Boolean));
+            // [[from, to]] in seconds; none for a live playlist, or one that is all ad (a trailer filed with them).
+            const ranges = async src => {
+                let url = src, lines = await read(url);
+                const variant = lines.findIndex(l => l.startsWith('#EXT-X-STREAM-INF'));
+                if (variant >= 0) {
+                    url = new win.URL(lines.slice(variant + 1).find(l => l[0] !== '#'), url).href;
+                    lines = await read(url);
+                }
+                if (!lines.includes('#EXT-X-ENDLIST')) return [];
+                const found = [];
+                let at = 0, length = 0, content = false;
+                for (const line of lines) {
+                    if (line.startsWith('#EXTINF:')) length = parseFloat(line.slice(8)) || 0;
+                    else if (line[0] !== '#') {
+                        if (ad.test(new win.URL(line, url).href)) {
+                            const last = found[found.length - 1];
+                            if (last && at - last[1] < 0.01) last[1] = at + length; else found.push([at, at + length]);
+                        } else content = true;
+                        at += length;
+                    }
+                }
+                return content ? found : [];
+            };
+            // The picture and sound are off from the jump until the player has landed.
+            const uncover = video => {
+                const state = video && seen.get(video);
+                if (!state || !state.covered) return;
+                video.style.opacity = state.covered.opacity;
+                video.muted = state.covered.muted;
+                // A player that stopped over the jump goes on.
+                if (state.covered.playing && video.paused) video.play().catch(() => {});
+                state.covered = null;
+            };
+            const cover = (video, state) => {
+                if (!video.style) return;
+                state.covered = state.covered || { opacity: video.style.opacity, muted: video.muted, playing: !video.paused };
+                // Not `visibility`: a video not drawn at all may never report a frame.
+                video.style.opacity = '0';
+                video.muted = true;
+            };
+            // Back on with the first frame of where it landed, not the last one of where it was.
+            const reveal = video => {
+                if (video.requestVideoFrameCallback && !video.paused) video.requestVideoFrameCallback(() => uncover(video));
+                // And after half a second whatever happens: black and silent must not stay.
+                win.setTimeout(() => uncover(video), video.requestVideoFrameCallback && !video.paused ? 500 : 0);
+            };
+            const check = video => {
+                const src = video && video.currentSrc;
+                if (!src || !/\.m3u8(\?|$)/.test(src)) return;
+                let state = seen.get(video);
+                if (!state || state.src !== src) {
+                    uncover(video);
+                    seen.set(video, state = { src, ranges: [] });
+                    // Nothing shows until the places are known, or an opening ad gets its first frames out.
+                    cover(video, state);
+                    const known = () => { check(video); if (!video.seeking) reveal(video); };
+                    ranges(src).then(r => { state.ranges = r; known(); }, known);
+                }
+                win.clearTimeout(state.timer);
+                // One move at a time: not while a jump or the person's own drag is still under way ('seeked' asks again).
+                if (video.seeking) return;
+                const t = video.currentTime;
+                // A little early: frames are on screen before the script hears of them (and Picture in Picture shows them
+                // whatever the page hides).
+                const lead = 0.35;
+                const hit = state.ranges.find(([from, to]) => t >= from - lead && t < to - 1);
+                if (hit) {
+                    cover(video, state);
+                    video.currentTime = hit[1] + 0.1;
+                    return;
+                }
+                const next = state.ranges.find(([from]) => from > t && from - t < 1 + lead);
+                if (next && !video.paused) state.timer = win.setTimeout(() => check(video), (next[0] - lead - t) * 1000 / (video.playbackRate || 1));
+            };
+            for (const type of ['loadstart', 'timeupdate', 'playing']) doc.addEventListener(type, e => check(e.target), true);
+            // A scrub into a break: hidden as it starts, jumped once it has landed ('seeked').
+            doc.addEventListener('seeking', e => {
+                const video = e.target, state = video && seen.get(video);
+                if (state && state.ranges.some(([from, to]) => video.currentTime >= from - 0.35 && video.currentTime < to - 1)) cover(video, state);
+            }, true);
+            doc.addEventListener('seeked', e => { check(e.target); if (!e.target.seeking) reveal(e.target); }, true);
+        },
         'json-edit-fetch-response': (query, ...rest) => {
             wrapFetch();
             fetchEdits.push({ match: requestMatcher(extras(rest).propsToMatch), text: jsonText(obj => edit(obj, query, false)) });
