@@ -209,6 +209,7 @@ final class SettingsWindowController: NSWindowController {
         nav.gateState = { [weak store] in
             SettingsGate.State(settings: store?.settings ?? AppSettings(), localAgents: MCPServer.shared.enabled)
         }
+        window.openSearch = { [nav] in nav.startSearch() }
         window.title = SettingsTab.first.title(fullName: store.memberFullName)
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -249,6 +250,16 @@ final class SettingsWindowController: NSWindowController {
 final class SettingsWindow: NSWindow {
     override var canBecomeKey: Bool { !CraWindow.stayBehindWhileComingForward && super.canBecomeKey }
     override var canBecomeMain: Bool { !CraWindow.stayBehindWhileComingForward && super.canBecomeMain }
+
+    var openSearch: () -> Void = {}
+    /// Only a key nothing in the window took gets here, so "/" in a text field is typed there.
+    override func keyDown(with event: NSEvent) {
+        if SettingsSearch.opens(typing: event.characters, modifiers: .init(rawValue: event.modifierFlags.rawValue)) {
+            openSearch()
+        } else {
+            super.keyDown(with: event)
+        }
+    }
 
     /// Fixed-size dialog larger than yabai's 500×500 undersized threshold: AppKit reports a main-capable
     /// NSWindow as AXStandardWindow, so yabai tiled it into a BSP slot (#1956). Answering AXDialog lets
@@ -313,7 +324,7 @@ struct SettingsRoot: View {
                 .allowsHitTesting(false)
         }
         // Search (#1089, Cra's own, Victor's pick of three on 2 Dec): a magnifier at the title bar's right end, and
-        // ⌘F, put the field in the tabs' place; again, or Esc, puts the tabs back.
+        // ⌘F, put the field in the tabs' place; again, or Esc, puts the tabs back. "/" opens it too (SettingsWindow).
         .overlay(alignment: .topTrailing) {
             Button { nav.searching ? nav.endSearch() : nav.startSearch() } label: {
                 Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium))
