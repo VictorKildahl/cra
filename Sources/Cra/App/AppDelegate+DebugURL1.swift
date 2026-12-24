@@ -612,6 +612,21 @@ extension AppDelegate {
             TestGesture.openMenu(at: NSPoint(x: g[0], y: w.frame.height - g[1]), in: w, right: dict["button"] == "right")
             return true
         }
+        // contextMenu=<label>&at=x,y[&pick=<row>]: the rows of the menu a right-click there gets, without showing it
+        // ("(off)": can't be picked), then that row picked as a click on it does (#2646).
+        if let label = dict["contextMenu"], let g = dict["at"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2,
+           let w = main.window {
+            let menu = TestGesture.contextMenu(at: NSPoint(x: g[0], y: w.frame.height - g[1]), in: w)
+            menu?.update()
+            let rows = menu?.items.map { $0.isSeparatorItem ? "──" : $0.title + ($0.isEnabled ? "" : " (off)") }
+            CraLog.note("context menu \(label): \(rows?.joined(separator: "|") ?? "none")")
+            if let title = dict["pick"] {
+                let i = menu?.items.firstIndex { $0.title == title && $0.isEnabled }
+                CraLog.note("context menu pick \(label): \(i == nil ? "no such row" : title)")
+                if let i { menu?.performActionForItem(at: i) }
+            }
+            return true
+        }
         // hitAt=x,y: the view a press there lands on, as the window's hit test finds it, and its superviews
         // (the toolbar's ← over where the hidden traffic lights were, #449). move=1: each says whether
         // a press on it may move the window (mouseDownCanMoveWindow, "+" or "-", #547).

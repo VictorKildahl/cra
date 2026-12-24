@@ -36,3 +36,4 @@
 ^(Sources/Cra/UI/Sidebar/Library(View|FilterPanel)|Packages/CraCore/Sources/CraCore/LibraryFilter)\.swift	archive-filter-one-reason,library-narrow-window,library-width,download-library-kind-site
 ^Sources/Cra/UI/CommandBar/CommandBarController\.swift	command-bar-folder,command-bar-folder-delete,command-bar-delete-arrowed,command-bar-delete-archived
 ^(Sources/Cra/UI/Settings/(AirTrafficControlView|RouteDrag|RouteHandleView)|Packages/CraCore/Sources/CraCore/LinkRouteList)\.swift	air-traffic-reorder,air-traffic-edge-scroll
+^Sources/Cra/UI/Sidebar/Library(View|BoostRow)\.swift	library-boost-menu,library-boost-switch
