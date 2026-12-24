@@ -56,8 +56,9 @@ final class ExtensionActions {
     /// `profile`: the profile folder the page loads in, kept with the popup (ExtensionPopupToggle, #1430).
     @discardableResult
     /// `edge`: which corner of the popup's frame `anchor` holds; its top left at the window's corner when no button ran it (#1703).
+    /// `style`: how this popup shows; nil = as the setting says (#2434).
     func run(_ extensionID: String, on browser: CraBrowser, anchor: NSPoint, edge: ExtensionPopupCorner.Edge = .topRight,
-             inDefaultProfile: Bool, profile: String? = nil) async -> Bool {
+             style: ExtensionPopupStyle? = nil, inDefaultProfile: Bool, profile: String? = nil) async -> Bool {
         guard isAvailable else { return false }
         var triggered = false
         HitchMonitor.mark("extension request \(extensionID)")
@@ -78,7 +79,7 @@ final class ExtensionActions {
             HitchMonitor.mark("extension trigger \(extensionID)")
             _ = try await call("Extensions.triggerAction", ["id": extensionID, "targetId": tab])
             HitchMonitor.mark("extension trigger-replied \(extensionID)")
-            placePopup(appearingAfter: before, anchor: anchor, edge: edge, sourceHost: browser.hostWindow, own: true,
+            placePopup(appearingAfter: before, anchor: anchor, edge: edge, style: style, sourceHost: browser.hostWindow, own: true,
                        extensionID: extensionID, profile: profile)
             return true
         } catch {
@@ -117,7 +118,7 @@ final class ExtensionActions {
     /// `own` says it is `run`'s, not `sourceHost`: on the Chromium engine a page has no Chrome window of its own, so
     /// `sourceHost` is nil there, and a popup from its button whose page loaded longer than 3 s was left unframed.
     private func placePopup(appearingAfter before: WindowSnapshot, anchor: NSPoint, edge: ExtensionPopupCorner.Edge = .topRight,
-                            sourceHost: NSWindow? = nil,
+                            style: ExtensionPopupStyle? = nil, sourceHost: NSWindow? = nil,
                             own: Bool = false, target: String? = nil, extensionID: String? = nil, profile: String? = nil,
                             startedAt: Date = Date(),
                             shownAt: Date? = nil) {
@@ -154,7 +155,7 @@ final class ExtensionActions {
                 CraLog.note("extension popup shown")
                 placingOwnPopup = false
                 if let page = target ?? ownPopupTarget { popupPageTargets.remove(page) }
-                Perf.time(.extensionPopup) { ExtensionPopupWindow.present(popup, anchor: anchor, edge: edge, extensionID: extensionID, profile: profile) }
+                Perf.time(.extensionPopup) { ExtensionPopupWindow.present(popup, anchor: anchor, edge: edge, style: style, extensionID: extensionID, profile: profile) }
                 revealHiddenBubbles()
                 return
             }
@@ -172,7 +173,7 @@ final class ExtensionActions {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.008) { [weak self] in
             MainActor.assumeIsolated {
-                self?.placePopup(appearingAfter: before, anchor: anchor, edge: edge, sourceHost: sourceHost, own: own, target: target,
+                self?.placePopup(appearingAfter: before, anchor: anchor, edge: edge, style: style, sourceHost: sourceHost, own: own, target: target,
                                  extensionID: extensionID,
                                  profile: profile, startedAt: startedAt, shownAt: shownAt)
             }

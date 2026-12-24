@@ -135,10 +135,12 @@ final class ExtensionPopupWindow: NSWindow {
 
     /// Wraps Chrome's popup `bubble`; `anchor` is the point (screen) it hangs from, its top right (`edge`; that edge stays
     /// there as Chrome resizes the page) or its top left at the window's corner, moved by the user's last drag.
-    static func present(_ bubble: NSWindow, anchor: NSPoint, edge: ExtensionPopupCorner.Edge = .topRight, extensionID: String? = nil,
+    /// `asked`: how this popup shows, nil = as the setting says (#2434).
+    static func present(_ bubble: NSWindow, anchor: NSPoint, edge: ExtensionPopupCorner.Edge = .topRight,
+                        style asked: ExtensionPopupStyle? = nil, extensionID: String? = nil,
                         profile: String? = nil) {
         current?.dismiss(closingBubble: false, cause: .replaced)
-        let w = ExtensionPopupWindow(style: style())
+        let w = ExtensionPopupWindow(style: asked ?? style())
         w.bubble = bubble
         w.anchor = anchor
         w.edge = edge
@@ -508,9 +510,8 @@ final class ExtensionPopupWindow: NSWindow {
     /// where the user last dragged one to. The drag is kept relative to the anchor, so the
     /// popup follows its button when the browser window moves or changes screen (GitHub #8:
     /// an absolute screen point made it open in "random" places).
-    static func placement(anchor: NSPoint, width: CGFloat) -> NSPoint {
-        let offset = savedOffset ?? .zero
-        return NSPoint(x: anchor.x - width + offset.x, y: anchor.y + offset.y)
+    static func placement(anchor: NSPoint, edge: ExtensionPopupCorner.Edge = .topRight, width: CGFloat) -> NSPoint {
+        ExtensionPopupCorner.topLeft(anchor: anchor, edge: edge, width: width, offset: savedOffset ?? .zero)
     }
 
     /// The display the anchor (the button) is on. Chrome's bubble starts out by its hidden
@@ -882,8 +883,10 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
     private let anchor: NSPoint
     /// Where the popover points its arrow (screen), nil for Arc's window.
     private(set) var popoverTip: NSPoint?
-    /// The frame's top-right (screen): the page grows to the left, away from its button.
-    private var topRight: NSPoint
+    /// The frame's top corner that stays (screen): the right one under a button, so the page grows to the left; the left
+    /// one at the browser window's corner (`edge`, ExtensionPopupCorner, #2434).
+    private var held: NSPoint
+    private let edge: ExtensionPopupCorner.Edge
     private var pageSize: NSSize?
     private var measureTimer: Timer?
     private var closing = false
@@ -942,15 +945,19 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         w.close(cause: .replaced)
     }
 
-    static func open(url: String, anchor: NSPoint, app: AppDelegate, owner: NSWindow, profilePath: String? = nil,
+    /// `edge`: which corner of the window `anchor` holds, its top left when no button opened it; `style`: how it shows,
+    /// nil = as the setting says (#2434).
+    static func open(url: String, anchor: NSPoint, edge: ExtensionPopupCorner.Edge = .topRight, style: ExtensionPopupStyle? = nil,
+                     app: AppDelegate, owner: NSWindow, profilePath: String? = nil,
                      triggerFrame: NSRect? = nil, showOnFirstFrame: Bool = false) {
         current?.close(cause: .replaced)
-        let w = ExtensionPageWindow(url: url, anchor: anchor, app: app, owner: owner, profilePath: profilePath,
+        let w = ExtensionPageWindow(url: url, anchor: anchor, edge: edge, style: style, app: app, owner: owner, profilePath: profilePath,
                                     triggerFrame: triggerFrame, showOnFirstFrame: showOnFirstFrame)
         current = w
     }
 
-    private init(url: String, anchor: NSPoint, app: AppDelegate, owner: NSWindow, profilePath: String?,
+    private init(url: String, anchor: NSPoint, edge: ExtensionPopupCorner.Edge, style asked: ExtensionPopupStyle?,
+                 app: AppDelegate, owner: NSWindow, profilePath: String?,
                  triggerFrame: NSRect?, showOnFirstFrame: Bool) {
         self.app = app
         self.owner = owner
@@ -960,11 +967,12 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         self.triggerWindowNumber = triggerFrame == nil ? nil : NSApp.currentEvent?.windowNumber
         self.showOnFirstFrame = showOnFirstFrame
         self.anchor = anchor
-        style = ExtensionPopupWindow.style()
+        self.edge = edge
+        style = asked ?? ExtensionPopupWindow.style()
         popoverBackground = style == .popover ? ExtensionPopoverBackground() : nil
         let start = Self.recentLayout(LayoutKey(url: url, profilePath: profilePath))?.size ?? NSSize(width: 360, height: 240)
-        let tl = ExtensionPopupWindow.placement(anchor: anchor, width: start.width)
-        topRight = NSPoint(x: tl.x + start.width, y: tl.y)
+        let tl = ExtensionPopupWindow.placement(anchor: anchor, edge: edge, width: start.width)
+        held = NSPoint(x: edge == .topRight ? tl.x + start.width : tl.x, y: tl.y)
         super.init(contentRect: NSRect(origin: .zero, size: start),
                    styleMask: style == .popover ? [.borderless] : [.titled, .closable, .fullSizeContentView],
                    backing: .buffered, defer: false)
@@ -1099,7 +1107,7 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
                       height: max(Self.minSize.height, min(size.height, limit.height)))
     }
 
-    /// The window around a page of `page` size: Arc's hanging from its top-right, or the popover on its button.
+    /// The window around a page of `page` size: Arc's hanging from its corner (`edge`), or the popover on its button.
     private func place(_ size: NSSize, display: Bool) {
         let page = fittedPageSize(size)
         guard style == .popover else { return setFrame(frame(for: page), display: display) }
@@ -1113,8 +1121,8 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
 
     private func frame(for page: NSSize) -> NSRect {
         let h = page.height + ExtensionPopupWindow.titleBarHeight
-        var tl = NSPoint(x: topRight.x - page.width, y: topRight.y)
-        if let screen = (ExtensionPopupWindow.screen(at: topRight) ?? screen ?? NSScreen.main)?.visibleFrame {
+        var tl = ExtensionPopupCorner.topLeft(anchor: held, edge: edge, width: page.width, offset: .zero)
+        if let screen = (ExtensionPopupWindow.screen(at: held) ?? screen ?? NSScreen.main)?.visibleFrame {
             tl.x = min(max(tl.x, screen.minX + 4), screen.maxX - page.width - 4)
             tl.y = min(max(tl.y, screen.minY + h + 4), screen.maxY)
         }
@@ -1311,7 +1319,7 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
 
     func windowDidMove(_ notification: Notification) {
         guard style == .window else { return }
-        topRight = NSPoint(x: frame.maxX, y: frame.maxY)
+        held = NSPoint(x: edge == .topRight ? frame.maxX : frame.minX, y: frame.maxY)
     }
 
     /// Like a popup: clicking anywhere else closes it (the page's own window is a child,
