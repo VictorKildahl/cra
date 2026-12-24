@@ -43,6 +43,7 @@ enum FindBarInWindowHarnessTests {
         ownWindow()
         FloatingSidebarController.inWindow = true
         inBrowserWindow()
+        peekUnderTheBar()
         inPeeksCard()
         FloatingSidebarController.inWindow = false
         print("Find bar in the window: \(checks) checks passed")
@@ -70,6 +71,25 @@ enum FindBarInWindowHarnessTests {
         expect(panel.frame.minX == -3500, "the bar slides in its own window: \(panel.frame)")
         panel.detach()
         expect(panel.parent == nil && !panel.ownWindowShows, "and goes")
+        window.close()
+    }
+
+    /// The ⌘T bar's view stays in the window once it has been open. A Peek opened later goes in under it, as it is drawn;
+    /// it went in over it, and the hidden sidebar, which goes in under the bar, was then under the Peek for clicks.
+    // promise: #2594
+    private static func peekUnderTheBar() {
+        let (window, _) = browserWindow()
+        let root = window.contentView!
+        let bar = NSView()
+        bar.wantsLayer = true
+        bar.layer?.zPosition = 1000
+        root.addSubview(bar)
+        let peek = NSPanel(contentRect: NSRect(x: -3900, y: -3900, width: 600, height: 400), styleMask: .borderless, backing: .buffered, defer: false)
+        let card = PeekInWindowHost(NSView(), level: .card, panel: peek), dim = PeekInWindowHost(NSView(), level: .dim, panel: peek)
+        card.attach(to: window)
+        dim.attach(to: window)
+        let order = root.subviews.suffix(3)
+        expect(order.elementsEqual([dim, card, bar], by: ===), "a Peek's click catcher, its card, then the bar already there: \(order)")
         window.close()
     }
 
