@@ -6,13 +6,20 @@ import SwiftUI
 /// the way ⌘Tab shows apps. While ⌃ is held, Tab / ⇧Tab, ` (back) and ← / → move the selection
 /// (wrapping) and the pointer picks the card it moves over; releasing ⌃, Return or a click
 /// switches, Esc cancels, ⌘W closes the highlighted card's tab (#2473). A quick tap switches to the previous tab without showing the
-/// panel. Arc 1.170 measured 27 Oct 2026: no animation on open, move or close.
+/// panel. Arc 1.170 measured 27 Oct 2026: no animation on open, move or close. Only a card closing (⌘W) has one:
+/// the cards after it slide into place (SwitcherCloseSlide).
 @MainActor
 @Observable
 final class TabSwitcher {
     private(set) var items: [Item] = []
 
-    var selectedIndex = 0
+    /// The highlighted card. Setting it moves the keys' place along.
+    var selectedIndex: Int {
+        get { highlighted.card }
+        set { highlighted = SwitcherHighlight(newValue) }
+    }
+
+    private var highlighted = SwitcherHighlight()
 
     private(set) var isOpen = false
 
@@ -37,6 +44,10 @@ final class TabSwitcher {
 
     /// Close this card's tab. It is off the list `makeItems` gives once this returns.
     @ObservationIgnored var onClose: (Item) -> Void = { _ in }
+
+    /// A card closed with the panel on screen: the cards slide from this many places to the right of their own
+    /// (SwitcherCloseSlide). Set by the view.
+    @ObservationIgnored var onSlide: ([Int]) -> Void = { _ in }
 
     /// The cards as the switcher was opened with, read again after one closes.
     @ObservationIgnored private var makeItems: () -> [Item] = { [] }
@@ -160,9 +171,7 @@ extension TabSwitcher {
     }
 
     func move(_ delta: Int) {
-        guard !items.isEmpty else { return }
-        let n = items.count
-        selectedIndex = ((selectedIndex + delta) % n + n) % n
+        highlighted.step(delta, count: items.count)
     }
 
     /// The pointer moved over a card. A panel that opens under a resting pointer keeps its
@@ -170,7 +179,13 @@ extension TabSwitcher {
     func hover(_ index: Int) {
         guard isOpen, NSEvent.mouseLocation != pointerAtShow else { return }
         pointerAtShow = nil
-        selectedIndex = index
+        point(at: index)
+    }
+
+    /// Highlights a card for the pointer; the keys go on from their own (SwitcherHighlight, #2320).
+    func point(at index: Int) {
+        guard isOpen, items.indices.contains(index) else { return }
+        highlighted.point(at: index)
     }
 
     func click(_ index: Int) {
@@ -185,12 +200,14 @@ extension TabSwitcher {
         guard isOpen else { return }
         let list = makeItems()
         guard let next = TabSwitcherKeys.selection(afterClosing: selectedIndex, count: list.count) else { cancel(); return }
+        let places = SwitcherCloseSlide.places(before: items.map(\.id), after: list.map(\.id))
         items = list
         selectedIndex = next
         guard isShown else { return }
         // The cards move under a resting pointer: it picks one only once it moves again.
         pointerAtShow = NSEvent.mouseLocation
         onShow()
+        onSlide(places)
     }
 
     func updateSnapshot(_ id: UUID, _ image: NSImage?) {

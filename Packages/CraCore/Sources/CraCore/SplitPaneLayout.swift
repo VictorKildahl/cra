@@ -190,7 +190,8 @@ public struct SplitPaneLayout {
     /// Move the divider after pane `index` by `delta` points along the main
     /// axis, respecting minimum sizes; returns the new factors. Snaps to the
     /// centre when two panes would end up within `snapDistance` of equal.
-    public func dragging(dividerAfter index: Int, by delta: CGFloat, snapDistance: CGFloat = Constants.snapDistance) -> (factors: [UUID: CGFloat], snapped: Bool) {
+    /// A nil `delta` is a double-click: the two panes share their room equally and the others stay, as in Arc (#2320).
+    public func dragging(dividerAfter index: Int, by delta: CGFloat?, snapDistance: CGFloat = Constants.snapDistance) -> (factors: [UUID: CGFloat], snapped: Bool) {
         let n = panes.count
         guard index >= 0, index + 1 < n else { return (Dictionary(uniqueKeysWithValues: panes.map { ($0.id, $0.factor) }), false) }
         let horizontal = orientation == .horizontal
@@ -201,7 +202,9 @@ public struct SplitPaneLayout {
         let shown = compute().factors
         var lengths = panes.map { (shown[$0.id] ?? $0.factor) * total }
         let mins = minimumLengths(total: total)
-        var d = delta
+        var d = delta ?? (lengths[index + 1] - lengths[index]) / 2
+        // Stacked panes' minimums differ: two at theirs snapped equal would take the rest from the other panes.
+        let snapDistance = delta == nil ? 0 : snapDistance
         if lengths[index] + d < mins[index] { d = mins[index] - lengths[index] }
         if lengths[index + 1] - d < mins[index + 1] { d = lengths[index + 1] - mins[index + 1] }
         lengths[index] += d

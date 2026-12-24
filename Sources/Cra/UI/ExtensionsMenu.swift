@@ -223,13 +223,14 @@ final class ExtensionsMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
         let symbols = NSMenuItem(title: L10n.tr("Symbol"), action: nil, keyEquivalent: "")
         let symbolMenu = NSMenu(title: L10n.tr("Symbol"))
         for name in ExtensionStore.iconSymbols {
-            let item = BlockMenuItem(title: name) {
+            let title = symbolTitle(name)
+            let item = BlockMenuItem(title: title) {
                 var s = store.iconStyle(id)
                 s.symbol = name
                 s.imageFile = nil
                 store.setIconStyle(id, s)
             }
-            item.image = NSImage(systemSymbolName: name, accessibilityDescription: name)
+            item.image = NSImage(systemSymbolName: name, accessibilityDescription: title)
             item.state = style.symbol == name ? .on : .off
             symbolMenu.addItem(item)
         }
@@ -246,6 +247,27 @@ final class ExtensionsMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
         choose.state = style.imageFile != nil ? .on : .off
         menu.addItem(choose)
         return menu
+    }
+
+    private static func symbolTitle(_ name: String) -> String {
+        switch name {
+        case "shield.lefthalf.filled": return L10n.tr("Shield")
+        case "lock.shield": return L10n.tr("Lock Shield")
+        case "key": return L10n.tr("Key")
+        case "lock": return L10n.tr("Lock")
+        case "person.badge.key": return L10n.tr("Person & Key")
+        case "eye.slash": return L10n.tr("Hidden")
+        case "hand.raised": return L10n.tr("Hand")
+        case "checkmark.shield": return L10n.tr("Verified Shield")
+        case "bolt": return L10n.tr("Lightning")
+        case "star": return L10n.tr("Star")
+        case "bookmark": return L10n.tr("Bookmark")
+        case "doc.text": return L10n.tr("Document")
+        case "paintbrush": return L10n.tr("Paintbrush")
+        case "globe": return L10n.tr("Globe")
+        case "puzzlepiece.extension": return L10n.tr("Puzzle Piece")
+        default: return name
+        }
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {

@@ -92,7 +92,7 @@ public struct SiteSearchHistory: Equatable, Sendable {
     }
 
     /// The past searches that `typed` starts, at most `limit`: first those that begin with it, then those where each
-    /// typed word begins a word, the newest first in both. What is typed itself is left out (it has its own row), and a
+    /// typed word begins a word (or stands in one, in a script without spaces), the newest first in both. What is typed itself is left out (it has its own row), and a
     /// search made more than once is listed once, as it was last written.
     public func past(_ typed: String, pages: [(url: String, lastVisit: Date)], limit: Int) -> [String] {
         let wanted = Self.folded(typed.split(whereSeparator: \.isWhitespace).joined(separator: " "))
@@ -105,7 +105,7 @@ public struct SiteSearchHistory: Equatable, Sendable {
             guard key != wanted, found[key].map({ page.lastVisit > $0.at }) ?? true else { continue }
             let begins = key.hasPrefix(wanted)
             let own = key.split(separator: " ")
-            guard begins || typedWords.allSatisfy({ t in own.contains { $0.hasPrefix(t) } }) else { continue }
+            guard begins || typedWords.allSatisfy({ t in own.contains { UnspacedScript.finds(t, in: $0) } }) else { continue }
             found[key] = (words, begins, page.lastVisit)
         }
         return found.sorted { a, b in

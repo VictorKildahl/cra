@@ -52,6 +52,50 @@ public enum TabSwitcherKeys {
     }
 }
 
+/// The switcher's highlighted card, moved by the keys and by the pointer. As in Arc (#2320), pointing at a card highlights
+/// it without the keys losing their place: the next ⌃Tab goes on from the card the keys were on.
+public struct SwitcherHighlight: Equatable, Sendable {
+    /// The card highlighted now, which letting go of ⌃ opens.
+    public private(set) var card: Int
+    /// The card the keys last chose.
+    private var keys: Int
+
+    public init(_ card: Int = 0) {
+        self.card = card
+        keys = card
+    }
+
+    /// A key: `delta` cards on from the last one the keys chose, round the ends.
+    public mutating func step(_ delta: Int, count: Int) {
+        guard count > 0 else { return }
+        self = SwitcherHighlight(((keys + delta) % count + count) % count)
+    }
+
+    public mutating func point(at card: Int) { self.card = card }
+}
+
+/// The slide after a card closes in the switcher, as in Arc (#2473, measured from an Arc user's recording at 2x): the panel
+/// has its new size and the closed card is gone at once, the highlight stays in its place, and what is on the cards after
+/// it (thumbnail, icon, title) slides one place to the left into theirs, cut off at the panel's edge.
+public enum SwitcherCloseSlide {
+    /// The cards of the recording were 0.64, 0.24, 0.08, 0.01 and 0 of a place away after 25, 58, 100, 133 and 208 ms: this
+    /// time and curve are within 0.012 of a place all the way.
+    public static let duration: TimeInterval = 0.22
+    /// The curve's two control points (CAMediaTimingFunction): fast at once, then slow to its end.
+    public static let curve: (x1: Float, y1: Float, x2: Float, y2: Float) = (0.22, 1, 0.36, 1)
+
+    /// How many places to the right of its own each card of `after` starts, given the cards `before` one closed. A tab that
+    /// fills the row now comes from past the last card. None moves to the right.
+    public static func places<ID: Hashable>(before: [ID], after: [ID]) -> [Int] {
+        var next = before.count
+        return after.enumerated().map { place, card in
+            if let was = before.firstIndex(of: card) { return max(0, was - place) }
+            defer { next += 1 }
+            return next - place
+        }
+    }
+}
+
 /// When the switcher's panel shows after ⌃Tab.
 public enum TabSwitcherReveal {
     /// From the key to the panel being asked for. The first frame reaches the screen a moment later, as Arc 1.178.2's does.

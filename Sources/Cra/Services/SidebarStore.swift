@@ -187,6 +187,9 @@ final class SidebarStore {
     /// When this launch's session began: ⌃Tab lists only tabs shown since (RecentTabOrder, #1576).
     @ObservationIgnored let sessionStart: Date
     @ObservationIgnored private var shownInWindow: [UUID: [UUID: Date]] = [:]  // tab → window → last shown (#1910)
+    /// When a copy was made behind the current tab: ⌃Tab counts it from then until it is shown (#2575). Not saved, as Arc
+    /// saves a copy as never visited (markDuplicateRead).
+    @ObservationIgnored private var duplicatedAt: [UUID: Date] = [:]
 
     init(clock: Scheduler? = nil, deferSecondaryLoad: Bool = false, secondaryLoadBarrier: (@Sendable () -> Void)? = nil) {
         self.clock = clock ?? LiveScheduler.shared
@@ -603,15 +606,16 @@ extension SidebarStore {
         // to close, on every Mac (#921). Its pane, if any, takes its place.
         var table = items.all
         for id in ThinSplits.collapse(&table) { items[id] = table[id] }
-        for (id, it) in items.all where it.container == nil {
-            if let p = it.parentID, let parent = items[p], parent.children.contains(id) { continue }
-            // Orphan: put it in the first space's today list rather than losing it.
-            if let space = spaceOrder.first.flatMap({ spaces[$0] }) {
-                var fixed = it
-                fixed.parentID = space.todayContainerID
-                items[id] = fixed
-                items[space.todayContainerID]?.children.append(id)
+        // Orphans: put them in the first space's today list rather than losing them. What a list still holds here points
+        // back at it (the pass above), so listed anywhere is listed by its parent.
+        if let today = spaceOrder.first.flatMap({ spaces[$0] })?.todayContainerID {
+            let listed = Set(items.values.lazy.flatMap(\.children))
+            let orphans = items.values.filter { $0.container == nil && !listed.contains($0.id) }
+            for var it in orphans {
+                it.parentID = today
+                items[it.id] = it
             }
+            items[today]?.children += orphans.map(\.id)
         }
     }
 
@@ -1745,6 +1749,7 @@ extension SidebarStore {
         duplicatePage(id, copy.id)
         guard !select else { return copy }
         markDuplicateRead(copy.id)
+        duplicatedAt[copy.id] = clock.now
         return items[copy.id]
     }
 
@@ -1758,7 +1763,7 @@ extension SidebarStore {
     }
 
     /// Arc saves a duplicate (and a Favorite's separated page, #801) read and never visited (isUnread false, no timeLastActiveAt): no unread
-    /// dot, and not among ⌃Tab's recent tabs, unlike a tab a link opens in the background.
+    /// dot, unlike a tab a link opens in the background. ⌃Tab lists a duplicate all the same (`duplicatedAt`, #2575).
     func markDuplicateRead(_ id: UUID) {
         guard var it = items[id], var t = it.tab else { return }
         t.timeLastActiveAt = nil
@@ -1813,6 +1818,7 @@ extension SidebarStore {
         split.data = .split(s)
         items[split.id] = split
         items[parent]!.children.insert(split.id, at: min(at, items[parent]!.children.count))
+        if let focus = s.focusTabID { duplicatedAt[focus] = clock.now }
         touch()
         return items[split.id]
     }
@@ -1989,12 +1995,12 @@ extension SidebarStore {
 
     /// `shownInWindow` holds when each tab was last shown in each window this session (#1910): ⌃Tab in one window leaves
     /// out what only another window showed since (RecentTabOrder.lastActive). Not saved: after a launch ⌃Tab lists only
-    /// what is shown again anyway (#1576).
+    /// what is shown again anyway (#1576). A copy made this session counts from when it was made (#2575).
     private func recentEntries(in sid: UUID, window: UUID?) -> [RecentTabOrder.Entry] {
         let w = self.window(window).id
         return shortcutTabs(in: sid, window: window).compactMap { items[$0] }.map { t in
             let shown = shownInWindow[t.id] ?? [:]
-            let lastActive = RecentTabOrder.lastActive(t.tab?.timeLastActiveAt, inWindow: shown[w],
+            let lastActive = RecentTabOrder.lastActive(t.tab?.timeLastActiveAt ?? duplicatedAt[t.id], inWindow: shown[w],
                                                        elsewhere: shown.filter { $0.key != w }.values.max())
             return RecentTabOrder.Entry(id: t.id, lastActive: lastActive,
                                  split: t.parentID.flatMap { items[$0]?.isSplit == true ? $0 : nil })
@@ -4131,7 +4137,7 @@ extension SidebarStore {
         if settings.reopenClosedTabCurrentSpaceOnly, spaces[here]?.favoritesContainerID != r.container { return false }
         let decision = ReopenClosedTab.next(
             closedPinned: closedPinnedTabs, closedPeek: peek,
-            archived: archive.map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
+            archived: archive.filter(\.reopensAsLastClosed).map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
             isPinnedTabAvailable: { [weak self] id in self?.items[id] != nil && self?.isPinned(id) == true },
             isTabSelected: { [weak self] id in id == self?.selectedTabID(window: w) },
             isInCurrentSpace: closedInSpace(here),
@@ -4178,7 +4184,7 @@ extension SidebarStore {
         guard let decision = ReopenClosedTab.next(
             closedPinned: closedPinnedTabs,
             closedPeek: peek,
-            archived: archive.map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
+            archived: archive.filter(\.reopensAsLastClosed).map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
             isPinnedTabAvailable: { [weak self] id in
                 guard let self else { return false }
                 return items[id] != nil && isPinned(id)
@@ -4564,6 +4570,7 @@ extension SidebarStore {
     /// The sidebar's card for old tabs (OldTabsCard) in the Space a window shows: only a Space of the sidebar's list, as the
     /// archive pass takes, never an incognito or Blank Window's.
     func oldTabsCard(window: UUID?) -> OldTabsCard.Card? {
+        guard settings.asksToCleanUpAnyTabs else { return nil }
         let space = focusedSpace(window: window)
         return spaceOrder.contains(space.id) ? oldTabsCard(space) : nil
     }
@@ -4749,7 +4756,7 @@ extension SidebarStore {
         // The space stands where a removed favorite does among what was closed: it comes back when it went last.
         let decision = ReopenClosedTab.next(
             closedPinned: closedPinnedTabs, closedPeek: peek,
-            archived: archive.map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
+            archived: archive.filter(\.reopensAsLastClosed).map { ReopenClosedTab.ArchivedTab(id: $0.id, archivedAt: $0.archivedAt) },
             isPinnedTabAvailable: { [weak self] id in self?.items[id] != nil && self?.isPinned(id) == true },
             isTabSelected: { [weak self] id in id == self?.selectedTabID(window: w) },
             isInCurrentSpace: closedInSpace(focusedSpaceID(window: w)),
@@ -5427,17 +5434,15 @@ final class ArchiveFile: @unchecked Sendable {
     private var make: (() -> (archive: [ArchivedItem], added: Int?)?)?
 
     /// The archive, and how many of its first entries are in the small file.
-    func load() -> (archive: [ArchivedItem], recentCount: Int) {
+    func load(read: (URL) throws -> Data = { try Data(contentsOf: $0) }) -> (archive: [ArchivedItem], recentCount: Int) {
         let stamp = FileStamp(whole.url)
-        let checksum = (try? Data(contentsOf: whole.url)).map { WrittenFile.checksum(SHA256.hash(data: $0)) }
-        let entries = whole.load(or: { [] })
-        // A damaged file was set aside by the load.
-        let unreadable = checksum != nil && !FileManager.default.fileExists(atPath: whole.url.path)
+        let loaded = whole.loadWithData(or: { [] }, read: read)
+        let checksum = loaded.data.map { WrittenFile.checksum(SHA256.hash(data: $0)) }
         let saved = FileManager.default.fileExists(atPath: recent.url.path)
             ? recent.load(or: { ArchiveRecent(base: "", entries: []) }) : nil
-        if !unreadable, let checksum, let stamp { base = (checksum, stamp) }
-        let joined = ArchiveRecent.joined(saved, whole: entries, wholeChecksum: checksum, wholeUnreadable: unreadable)
-        guard unreadable, joined.recentCount > 0 else { return joined }
+        if !loaded.corrupt, let checksum, let stamp { base = (checksum, stamp) }
+        let joined = ArchiveRecent.joined(saved, whole: loaded.value, wholeChecksum: checksum, wholeUnreadable: loaded.corrupt)
+        guard loaded.corrupt, joined.recentCount > 0 else { return joined }
         // They have no archive.json to belong to any more, so the next launch would leave them out.
         persistenceQueue.sync { write(joined.archive, added: nil) }
         return (joined.archive, 0)

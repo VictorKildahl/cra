@@ -250,7 +250,7 @@
 "Learn the Essential Shortcuts" = "Temel Kısayolları Öğrenin";
 "Customized Shortcuts" = "Özelleştirilmiş Kısayollar";
 "Default Shortcuts" = "Varsayılan Kısayollar";
-"Type a feature name or shortcut (like “Command E”)" = "Bir özellik adı veya kısayol yazın (örneğin “Command E”)";
+"Type a feature name or shortcut (like “⌘E”)" = "Bir özellik adı veya kısayol yazın (örneğin “⌘E”)";
 "Custom Shortcuts" = "Özel Kısayollar";
 "Change shortcuts for your favorite actions, and even choose whether Cra or a website takes priority." = "Sık kullandığınız eylemlerin kısayollarını değiştirin, hatta Cra’nın mı yoksa web sitesinin mi öncelikli olacağını seçin.";
 "Reset Shortcut to Default" = "Kısayolu Varsayılana Sıfırla";
@@ -1448,7 +1448,7 @@
 "Add color to new tab groups" = "Yeni sekme gruplarına renk ekle";
 "5-Second Previews" = "5 Saniyelik Önizlemeler";
 "Let Cra do more for you with Max, so you can do less. Power up your browsing with Apple Intelligence on this Mac and spend time on the things that matter — on or off screen." = "Max ile Cra sizin için daha fazlasını yapsın, siz daha azını yapın. Gezinmenizi bu Mac’teki Apple Intelligence ile güçlendirin ve zamanınızı ekranda ya da ekran dışında önemli olan şeylere ayırın.";
-"Press Command + F on any page to ask a question and let Max answer it for you in seconds." = "Soru sormak için herhangi bir sayfada Command + F’ye basın, Max saniyeler içinde yanıtlasın.";
+"Press ⌘F on any page to ask a question and let Max answer it for you in seconds." = "Soru sormak için herhangi bir sayfada ⌘F’ye basın, Max saniyeler içinde yanıtlasın.";
 "Have your tabs automatically renamed with tidier, shorter titles when you Pin them." = "Sabitlediğiniz sekmeler otomatik olarak daha derli toplu, daha kısa adlar alsın.";
 "Keep your many files more organized with smartly renamed downloads — and make them a little easier to find later." = "Akıllıca yeniden adlandırılan indirmelerle dosyalarınız daha düzenli dursun, sonradan bulması da biraz daha kolay olsun.";
 "Folders from ⌘-clicked links are named after their tabs." = "⌘ ile tıklanan bağlantıların klasörleri adını sekmelerinden alır.";
@@ -2509,7 +2509,7 @@
 "%@/%@" = "%@/%@";
 "No unread emails, you can exhale!" = "Okunmamış e-posta yok, rahat bir nefes alabilirsiniz!";
 "Instant Links" = "Instant Links";
-"Press Shift + Enter for any web search to instantly open the top result. You can also search multiple queries!" = "Herhangi bir web aramasında Shift + Enter’a basınca en üstteki sonuç hemen açılır. Birden çok arama da yapabilirsiniz!";
+"Press ⇧↩ for any web search to instantly open the top result. You can also search multiple queries!" = "Herhangi bir web aramasında ⇧↩’a basınca en üstteki sonuç hemen açılır. Birden çok arama da yapabilirsiniz!";
 "Could not start: %@" = "Başlatılamadı: %@";
 "Return this tab to the waiting agent now." = "Bu sekmeyi bekleyen ajana şimdi geri verin.";
 "No agent is actively waiting on tab_handoff(wait). Click only to mark the tab returned for an agent polling status." = "Şu an tab_handoff(wait) ile bekleyen bir ajan yok. Yalnızca durumu yoklayan bir ajan için sekmeyi geri verilmiş olarak işaretlemek istiyorsanız tıklayın.";

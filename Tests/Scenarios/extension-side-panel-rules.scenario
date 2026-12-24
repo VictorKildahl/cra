@@ -1,0 +1,21 @@
+# promise: #2534
+# An extension's side panel is no tab in Chrome, for its network requests too: a declarativeNetRequest rule for requests
+# of no tab (tabIds: [-1]) applies to them. Claude in Chrome signs its panel's dictation socket with such a rule; Cra's
+# engine gave the panel's requests the id of the tab it hosts the panel in (#265), so the rule missed them, claude.ai
+# turned the socket down and the panel said "Dictation lost connection".
+budget rss=700 stalls50=5
+cra://debug?installExtension=${FIXTURES}/SidePanelRulesExtension
+relaunch
+cra://open?url=${PAGE}?n=panel
+wait 3
+cra://debug?extensionAction=${SIDE_PANEL_RULES_EXTENSION_ID}
+expect-log side panel shows ${SIDE_PANEL_RULES_EXTENSION_ID} in Default
+wait 2
+cra://debug?sidePanelJS=ask('${ORIGIN}')
+expect-log side panel evaluates .* to asked$
+wait 1
+cra://debug?sidePanelJS=signed
+expect-log side panel evaluates signed to signed in as panel$
+cra://debug?removeExtension=${SIDE_PANEL_RULES_EXTENSION_ID}
+wait 1
+reject-log fault:

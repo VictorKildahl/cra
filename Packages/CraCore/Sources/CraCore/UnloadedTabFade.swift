@@ -11,6 +11,8 @@ import Foundation
 ///
 /// Favorites (Cra's own, not in Arc; asked in #1715, Victor 15 Dec 2026) fade the same way on a third switch: a favorite
 /// whose page isn't loaded draws its icon faded, and the open one never does.
+///
+/// A split's row follows the switch of the section it is in, pane by pane (#2549).
 public enum UnloadedTabFade {
     /// The icon's and the title's opacity on a faded row.
     public static let opacity: Double = 0.5
@@ -45,6 +47,19 @@ public enum UnloadedTabFade {
     ///   - tabs: each tab in the folder, its subfolders' too: whether a window holds a live page for it, and whether it is open.
     public static func folderOpacity(fadePinned: Bool, fadeToday: Bool, pinned: Bool, tabs: [(awake: Bool, selected: Bool)]) -> Double {
         (pinned ? fadePinned : fadeToday) && !tabs.isEmpty && tabs.allSatisfy({ !$0.awake && !$0.selected }) ? opacity : 1
+    }
+
+    /// How opaque a split row is (#2549): each pane's icon and title on its own page, as a split favorite's are, and the one
+    /// name a renamed split shows for them all, faded when none of its pages is loaded, as a folder's.
+    /// - Parameters:
+    ///   - fadePinned: "Fade tabs that aren’t loaded" ▸ Pinned.
+    ///   - fadeToday: "Fade tabs that aren’t loaded" ▸ Today.
+    ///   - pinned: the split is in Pinned (or a folder in it); otherwise it is in Today.
+    ///   - selected: the split is open in its window, which loads every pane.
+    ///   - awake: for each pane, whether a window holds a live page for it.
+    public static func splitOpacity(fadePinned: Bool, fadeToday: Bool, pinned: Bool, selected: Bool, awake: [Bool]) -> (panes: [Double], name: Double) {
+        (awake.map { opacity(fadePinned: fadePinned, fadeToday: fadeToday, pinned: pinned, awake: $0, selected: selected) },
+         folderOpacity(fadePinned: fadePinned, fadeToday: fadeToday, pinned: pinned, tabs: awake.map { (awake: $0, selected: selected) }))
     }
 
     /// How opaque a favorite's icon is (each pane's, for a split favorite).

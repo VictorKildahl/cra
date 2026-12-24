@@ -1,0 +1,24 @@
+# promise: #2570
+# A Little Window opened by a link from an app that has restarted itself in place, as Discord does after an update.
+# macOS reports such an app's process id as -1, and Cra looked the app up again by that id as the window closed: it
+# found none, nothing went back, and the browser window came forward. `cover restarted` is that app; mainOver counts
+# other apps' windows still over the browser window.
+requires macos 27 an app that restarts itself in place keeps its process id on macOS 26 (26.7.5, 24 Dec 2026), so `cover restarted` is no such app there
+budget rss=700 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+pace 0.5
+
+cra://open?url=${PAGE}?n=main
+wait 2
+# Cra in front first: macOS lets only the app in front hand the front on, and without that the link comes from no app.
+# The helper brings it there: on GitHub's Macs `activate=1` alone never did.
+cover restarted
+cover link
+until-log cra://debug?littleFocus=start little focus start: active=1 key=main
+cra://debug?yieldTo=${COVER}
+wait 1
+cover link
+cra://debug?externalURL=${PAGE}?n=little
+until-log cra://debug?littleFocus=open little focus open: active=1 key=little0 over=0 windows=1 mainOver=[1-9]
+cra://action/closeTab
+until-log cra://debug?littleFocus=closed little focus closed: active=0 key=none over=- windows=0 mainOver=[1-9]

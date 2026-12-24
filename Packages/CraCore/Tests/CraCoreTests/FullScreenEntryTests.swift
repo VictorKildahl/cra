@@ -99,6 +99,33 @@ struct FullScreenEntryTests {
         #expect(!entry.entering)
     }
 
+    /// After a restart Cra can start behind the lock screen, where macOS fails every entry. Cra gave up there and nothing
+    /// asked again, so a window quit in full screen stayed windowed. It is owed to the unlock, once.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2587"))
+    func anEntryFailedBehindALockedScreenIsAskedAgainOnceUnlocked() {
+        var entry = FullScreenEntry()
+        #expect(entry.ask(visible: true, wantsFullScreen: true, inFullScreen: false) == .toggle)
+        #expect(entry.failed(screenLocked: true) == .giveUp)
+        do { let asks = entry.unlocked(); #expect(asks) }
+        do { let asks = entry.unlocked(); #expect(!asks, "one unlock, one ask") }
+        // The try after the unlock has a retry of its own, and failing in plain sight owes nothing.
+        #expect(entry.ask(visible: true, wantsFullScreen: true, inFullScreen: false) == .toggle)
+        #expect(entry.failed(screenLocked: false) == .retry)
+        #expect(entry.ask(visible: true, wantsFullScreen: true, inFullScreen: false) == .toggle)
+        #expect(entry.failed(screenLocked: false) == .giveUp)
+        do { let asks = entry.unlocked(); #expect(!asks) }
+    }
+
+    /// The window got to full screen before the unlock was heard: nothing is owed.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2587"))
+    func aWindowThatGotThereOwesTheUnlockNothing() {
+        var entry = FullScreenEntry()
+        #expect(entry.ask(visible: true, wantsFullScreen: true, inFullScreen: false) == .toggle)
+        #expect(entry.failed(screenLocked: true) == .giveUp)
+        entry.ended()
+        do { let asks = entry.unlocked(); #expect(!asks) }
+    }
+
     /// A 16" MacBook Pro's full-screen window ends below the camera housing: 1728x1084 on a 1728x1117 screen. The log
     /// line called that "doesn't fill it", the same as the window-sized window in a black Space it is there to show.
     @Test(.bug("https://github.com/crabrowser/cra/issues/1289"))

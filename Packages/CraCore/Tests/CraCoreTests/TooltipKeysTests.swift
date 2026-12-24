@@ -74,6 +74,12 @@ struct TooltipKeysTests {
     }
 
     @Test(.bug("https://github.com/crabrowser/cra/issues/2154"))
+    func aCapTakesATenthOfASecondDown() {
+        #expect(TooltipKeys.sink == 0.1)
+        #expect(TooltipKeys.sink < TooltipKeys.firedStay, "all down before the tip fades")
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2154"))
     func aTipWhoseShortcutWasTypedWaitsForThePointerToComeBack() {
         final class Control {}
         let button = Control(), row = Control()

@@ -10,17 +10,11 @@ struct LiveFolderWarning: Equatable {
 
 @MainActor
 enum LiveFolderText {
-    private static let relative: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .full
-        return f
-    }()
-
     static func lastUpdate(_ live: LiveFolderData) -> String {
         if let error = live.lastError { return status(error, live: live) }
         guard let last = live.lastFetch else { return L10n.tr("Not updated yet") }
         if Date().timeIntervalSince(last) < 60 { return L10n.tr("Updated just now") }
-        return L10n.tr("Updated \(relative.localizedString(for: last, relativeTo: Date()))")
+        return L10n.tr("Updated \(L10n.ago(last))")
     }
 
     static func refreshHelp(_ live: LiveFolderData?) -> String {
