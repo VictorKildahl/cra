@@ -713,6 +713,9 @@ built release app with a test profile. Note anything that fails in the release's
   app's window in front and Cra's in the strip. Open Mission Control and pick Cra's window, ten times, and a Little
   Window the same way: it comes in front every time, not only Cra's name in the menu bar. `link-that-never-comes`
   pins the rule with Mission Control open; only a real pick shows macOS's own order. Else see "coming forward" in cra.log.
+- **#2673, the shadow and the Dock (macOS 27.3 or later):** a Cra window with a see-through theme, minimized with ⌘M and
+  brought back with a click in the Dock, five times. The shadow grows out of the Dock with the window and never stands
+  there first, and nothing flickers a second later. macOS 26 never showed it; `window-shadow-dock` pins the rest.
 - **#308:** in full screen, drag the toolbar, the sidebar's top strip and the page's margin by
   hand. The window stays put. With the sidebar hidden, the pointer at the top of the screen
   reveals the title bar with the traffic lights in it. The `fullscreen-window-chrome` scenario

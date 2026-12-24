@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// Whether a browser window casts the system shadow. Arc's windows do, and so do Cra's, unless Settings ▸ Advanced ▸
 /// Power saving mode is on: then a see-through (vibrant) window drops it. With the shadow, macOS kept redrawing an idle
@@ -12,15 +13,17 @@ public enum WindowShadow {
     /// several times busier than with no shadow, an opaque window, or the shadow drawn once in a window of its own
     /// (12 Dec 2026). So a see-through window's shadow is drawn once (`DrawnShadowLook`), under it, and
     /// looks the same; an opaque window keeps the system's, which costs nothing. In full screen there is none to draw, and
-    /// while the user drags its size the system's follows every frame where a drawn one would trail by one.
+    /// while the user drags its size the system's follows every frame where a drawn one would trail by one. The same goes
+    /// for `inDock`, from the window starting for the Dock until it has landed again: macOS moves its own shadow with the
+    /// window, where the drawn one stood at full size before the window came out of the Dock (#2673).
     public enum Kind: String, Sendable {
         case none, system, drawn
     }
 
-    public static func kind(seeThrough: Bool, powerSaving: Bool, fullScreen: Bool, liveResize: Bool = false,
+    public static func kind(seeThrough: Bool, powerSaving: Bool, fullScreen: Bool, liveResize: Bool = false, inDock: Bool = false,
                             macOSMajor: Int = 26, macOSMinor: Int = 0) -> Kind {
         guard casts(seeThrough: seeThrough, powerSaving: powerSaving) else { return .none }
-        return seeThrough && !fullScreen && !liveResize && drawsShadow(macOSMajor: macOSMajor, macOSMinor: macOSMinor)
+        return seeThrough && !fullScreen && !liveResize && !inDock && drawsShadow(macOSMajor: macOSMajor, macOSMinor: macOSMinor)
             ? .drawn : .system
     }
 
@@ -31,6 +34,36 @@ public enum WindowShadow {
     /// see-through window kept WindowServer at 30 to 65 % of the GPU (#2266). So from 27.3 on Cra draws it again.
     public static func drawsShadow(macOSMajor: Int, macOSMinor: Int = 0) -> Bool {
         macOSMajor < 27 || (macOSMajor, macOSMinor) >= (27, 3)
+    }
+}
+
+/// A window's way to the Dock and back, during which it has the system's shadow (WindowShadow.kind's `inDock`, #2673).
+/// macOS 26.7 says a window is back once it has landed (measured, 24 Dec 2026). On macOS 27.3 the drawn shadow stood there
+/// from the first frame of the way out, about 0.5 s before the window landed (ikoshura's recording), so it seems to say so
+/// as the window starts. Whichever it is, the window counts as in the Dock for `settle` longer.
+public struct WindowDockTrip: Equatable, Sendable {
+    /// Twice the way out of the Dock.
+    public static let settle: TimeInterval = 1
+
+    private enum Place: Equatable, Sendable {
+        case home, dock
+        /// Out of the Dock, says macOS, since this time.
+        case back(TimeInterval)
+    }
+
+    private var place = Place.home
+
+    public init() {}
+
+    public mutating func willMinimize() { place = .dock }
+    public mutating func didDeminimize(at now: TimeInterval) { place = .back(now) }
+
+    public func inDock(at now: TimeInterval) -> Bool {
+        switch place {
+        case .home: false
+        case .dock: true
+        case .back(let since): now < since + Self.settle
+        }
     }
 }
 

@@ -95,6 +95,37 @@ struct WindowShadowKindTests {
         #expect(WindowShadow.kind(seeThrough: true, powerSaving: true, fullScreen: false, liveResize: true) == .none)
     }
 
+    /// #2673: the drawn shadow's window came back at full size as the window started out of the Dock, and the window
+    /// trailed behind it. macOS moves its own shadow with the window, so that one is on from the way in to the way out.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2673"))
+    func aWindowGoingToOrFromTheDockHasTheSystemShadow() {
+        for minor in [3, 4] {
+            #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false, inDock: true,
+                                      macOSMajor: 27, macOSMinor: minor) == .system)
+        }
+        #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false, inDock: true) == .system)
+        #expect(WindowShadow.kind(seeThrough: false, powerSaving: false, fullScreen: false, inDock: true) == .system)
+        // Power saving still drops it, and back from the Dock it is drawn again.
+        #expect(WindowShadow.kind(seeThrough: true, powerSaving: true, fullScreen: false, inDock: true) == .none)
+        #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false, inDock: false) == .drawn)
+    }
+
+    /// #2673: macOS 27.3 seems to say the window is back as it starts out of the Dock, about 0.5 s before it lands. The
+    /// system's shadow stays on until it surely has, and through a second trip begun before that.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2673"))
+    func theWindowHasLandedBeforeItsShadowIsDrawnAgain() {
+        var trip = WindowDockTrip()
+        #expect(!trip.inDock(at: 0))
+        trip.willMinimize()
+        #expect(trip.inDock(at: 0) && trip.inDock(at: 3600))
+        trip.didDeminimize(at: 100)
+        #expect(trip.inDock(at: 100) && trip.inDock(at: 100.6))
+        #expect(!trip.inDock(at: 101))
+        trip.didDeminimize(at: 200)
+        trip.willMinimize()
+        #expect(trip.inDock(at: 202))
+    }
+
     /// #1672: on macOS 27.0 to 27.2 the drawn shadow's window lightened what was behind it in a hard-edged box, taller
     /// under the key window, instead of darkening it. There the window keeps the system's shadow; power saving still
     /// drops it. (Victor, 18 Dec 2026: 27.0 to 27.2 only; 27.3 draws it again, `macOS27_3DrawsTheShadowAgain`.)
