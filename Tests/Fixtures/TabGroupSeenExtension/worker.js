@@ -22,6 +22,9 @@ async function answer(label) {
   await report(`seen-${label}-${names(inside)}-beside-${names(beside)}`);
 }
 
+// The scenario waits for this before it opens a page, so that each page gets the content script.
+chrome.runtime.onInstalled.addListener(() => fetch('http://127.0.0.1:47164/page.html?n=ready', { cache: 'no-store' }));
+
 chrome.runtime.onMessage.addListener((message) => {
   (message === 'group' ? group() : answer(message.slice('ask-'.length))).catch(console.error);
 });

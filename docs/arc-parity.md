@@ -464,7 +464,7 @@ dragged out. The last tab out closes the group, and the empty sidebar group goes
 of, goes as the nearest of Chrome's 9 in hue, and stays in Cra. The last change wins, the person's or the extension's. A
 sleeping tab stays in both; one whose page Cra closed leaves the extension's and joins it again with its next page. An
 Easel and a page on Safari's engine, which no extension sees, are in the sidebar group only, and their tab joins with its
-next page in Chromium. What sync brings from another Mac does not go, nor does a color from "Add color to new tab
+next page in Chromium, if the extension's group is still open. What sync brings from another Mac does not go, nor does a color from "Add color to new tab
 groups", which leaves these groups alone. With cards off nothing goes. On an
 engine without `editTabGroup` nothing goes either: a rename, a color or a tab moved in Cra stays in Cra, and a later
 change from the extension leaves it (`EngineTabGroup.look`, scenarios tab-group-edits, tab-group-edits-reach-extension and
