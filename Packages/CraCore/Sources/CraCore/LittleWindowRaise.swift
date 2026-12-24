@@ -43,6 +43,24 @@ public enum LittleWindowRaise {
     /// 0x440 for a link, 0x40 for another app's activate or a reopen); without it the windows go back as the link arrives.
     public static func comesForwardForLink(activationFlags: Int) -> Bool { activationFlags & 0x400 != 0 }
 
+    /// Whether the windows go back behind the other app as Cra comes forward. A window picked in Mission Control brings
+    /// Cra forward with the link's flag too (0x440, measured on macOS 26.7, 24 Dec 2026), Mission Control still on screen:
+    /// the user picked that window, and it stays in front (#2596). A link can't be clicked there.
+    public static func staysBehindForLink(activationFlags: Int, missionControl: Bool) -> Bool {
+        comesForwardForLink(activationFlags: activationFlags) && !missionControl
+    }
+
+    /// How long the windows wait behind the other app for the link: it came 1 to 54 ms after Cra was in front.
+    public static let linkWait: TimeInterval = 0.25
+
+    /// Whether the window with the keyboard comes back in front once `linkWait` is over and no link came: it was put
+    /// behind for one, and Cra is still the app in front. Cra was brought forward for itself then (a window switcher's
+    /// pick, say), and would be in front with its window behind the other app (#2596).
+    public static func comesBackWithoutLink(craActive: Bool, window: Int?, putBehind: [Int]) -> Bool {
+        guard craActive, let window else { return false }
+        return putBehind.contains(window)
+    }
+
     /// Other apps' normal windows in front of window `number` that overlap it.
     public static func othersOver(_ number: Int, in stack: [StackedWindow], pid: Int32) -> Int {
         guard let i = stack.firstIndex(where: { $0.number == number }) else { return 0 }

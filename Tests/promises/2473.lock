@@ -1,8 +1,8 @@
 #2473  Packages/CraCore/Tests/CraCoreTests/RecentTabOrderTests.swift::aTabTheSwitcherIsClosingIsOffTheListAtOnce  105b05e52106
-#2473  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::closeTabClosesTheCardWhateverHoldsTheSwitcherOpen  9a0700527f54
+#2473  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::closeTabClosesTheCardWhateverHoldsTheSwitcherOpen  f4df6215583c
 #2473  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::theCardsAfterTheClosedOneSlideOnePlace  7fb13dc60a74
 #2473  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::theNextCardTakesTheClosedOnesPlace  3b5b4913c447
 #2473  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::theSlideMovesAsArcsDoes  9a3d490d1e92
 #2473  Tests/Scenarios/tab-switcher-close-slides.scenario  e7993eedf2ff
 #2473  Tests/Scenarios/tab-switcher-close-split.scenario  40060f8e5c8f
-#2473  Tests/Scenarios/tab-switcher-close-tab.scenario  39fe358520ca
+#2473  Tests/Scenarios/tab-switcher-close-tab.scenario  72f5605b41b4

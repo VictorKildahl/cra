@@ -22,10 +22,9 @@ expect-log peek: from
 wait 1.5
 cra://debug?peeks=open
 expect-log Cra peeks open: shown \S+n=peek$
-# The Peek's card has the keys, not the browser window.
+# The Peek's card has the keys, not the page behind it (drawn in the browser window, that window is the key one).
 cra://debug?front=open
-expect-log front open: key=
-reject-log front open: key=(none|CraWindow) 
+expect-log front open: key=\S+ little=little0 
 click row B0000000-0000-0000-0000-000000000102
 wait 1.5
 cra://debug?split=tab
@@ -39,8 +38,7 @@ wait 1.5
 cra://debug?peeks=back
 expect-log Cra peeks back: shown \S+n=peek$
 cra://debug?front=back
-expect-log front back: key=
-reject-log front back: key=(none|CraWindow) 
+expect-log front back: key=\S+ little=little0 
 click row F0000000-0000-0000-0000-000000000001
 wait 1.5
 cra://debug?rowAx=F0000000-0000-0000-0000-000000000001&label=folder
@@ -53,8 +51,7 @@ wait 1
 cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
 wait 1.5
 cra://debug?front=fav
-expect-log front fav: key=
-reject-log front fav: key=(none|CraWindow) 
+expect-log front fav: key=\S+ little=little0 
 click row E0000000-0000-0000-0000-000000000001
 wait 1.5
 cra://debug?split=fav

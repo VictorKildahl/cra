@@ -24,6 +24,8 @@ struct CustomSearchEngineRows: View {
         }
         SettingsCardDivider()
         addRow
+        SettingsCardDivider()
+        SiteShortcutRows(store: store)
     }
 
     private func row(_ engine: CustomSearchEngine) -> some View {
@@ -131,5 +133,88 @@ struct CustomSearchEngineRows: View {
     private func remove(_ engine: CustomSearchEngine) {
         if editing == engine.id { stopEditing() }
         SearchEngines.shared.removeCustom(engine.id, store: store)
+    }
+}
+
+/// Under them, closed until clicked: the sites Tab searches by themselves (`SiteSearch.all`), each with a pencil that
+/// changes its address, as amazon.com to amazon.de, and Reset once it is changed (Discussion #2190). Not in Arc.
+private struct SiteShortcutRows: View {
+    let store: SidebarStore
+    @State private var isExpanded = false
+    /// The host of the site the pencil opened, with its field.
+    @State private var editing: String?
+    @State private var address = ""
+    @State private var problem: String?
+
+    var body: some View {
+        Button { isExpanded.toggle() } label: {
+            SettingsCardRow {
+                Text(L10n.tr("Site shortcuts")).font(.system(size: Design.TypeSize.body))
+            } trailing: {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
+                    .font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(L10n.tr("The sites you can search with Tab in the command bar"))
+        .accessibilityValue(isExpanded ? L10n.tr("Expanded") : L10n.tr("Collapsed"))
+        .settingsSearchTarget("Site shortcuts")
+        if isExpanded {
+            ForEach(SiteSearch.all, id: \.host) { site in
+                SettingsCardDivider()
+                if editing == site.host { editRow(site) } else { row(site, changed: store.settings.siteSearchAddresses[site.host]) }
+            }
+        }
+    }
+
+    private func row(_ site: SiteSearch, changed: String?) -> some View {
+        SettingsCardRow {
+            HStack(spacing: 6) {
+                Text(site.name).font(.system(size: Design.TypeSize.body)).lineLimit(1)
+                Text(verbatim: changed ?? site.host).font(.system(size: Design.TypeSize.caption)).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle)
+            }
+            .help(changed ?? site.url)
+        } trailing: {
+            if changed != nil {
+                Button(L10n.tr("Reset")) { store.settings.siteSearchAddresses[site.host] = nil }
+                    .help(L10n.tr("Reset to default"))
+                    .accessibilityLabel(L10n.tr("Reset \(site.name) to default"))
+            }
+            Button {
+                editing = site.host
+                address = changed ?? site.url
+                problem = nil
+            } label: { Image(systemName: "pencil").font(.callout) }
+                .buttonStyle(.borderless)
+                .help(L10n.tr("Change the address"))
+                .accessibilityLabel(L10n.tr("Edit \(site.name)"))
+        }
+    }
+
+    private func editRow(_ site: SiteSearch) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField(L10n.tr("Address"), text: $address, prompt: Text(verbatim: site.url))
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { save(site) }
+            if let problem {
+                Text(problem).font(.system(size: Design.TypeSize.caption)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Text(site.name).font(.system(size: Design.TypeSize.caption)).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 8)
+                Button(L10n.tr("Cancel")) { editing = nil }
+                Button(L10n.tr("Save")) { save(site) }
+            }
+            .controlSize(.small)
+        }
+        .padding(.horizontal, SettingsMetrics.cardRowInset)
+        .padding(.vertical, 10)
+    }
+
+    private func save(_ site: SiteSearch) {
+        problem = store.settings.setSiteSearchAddress(address, forHost: site.host)?.message
+        if problem == nil { editing = nil }
     }
 }

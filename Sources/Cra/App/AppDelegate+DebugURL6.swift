@@ -274,6 +274,14 @@ extension AppDelegate {
             CraLog.note("floating sidebar rest pointer: \(uncovered.map { "at the edge (uncovered=\($0 ? 1 : 0))" } ?? "no controller")")
             return true
         }
+        // edgePoint (#2594): where scenario.sh's `click sidebar-edge` takes the real pointer, in the strip a hidden sidebar
+        // comes out at, halfway down the window: "sidebar edge point: <x> <y>", top-left screen points.
+        if dict["floatingSidebar"] == "edgePoint" {
+            guard let w = main.window, let top = NSScreen.screens.first?.frame.maxY else { CraLog.note("sidebar edge point: none"); return true }
+            let x = main.shell.sidebarSide == .right ? w.frame.maxX - 2 : w.frame.minX + 1
+            CraLog.note("sidebar edge point: \(Int(x)) \(Int(top - w.frame.midY))")
+            return true
+        }
         if dict["floatingSidebar"] == "stillreset" { main.floatingSidebar?.debugPointerMoved(); return true }
         if let f = dict["floatingSidebar"], f.hasPrefix("still") {
             CraLog.note("floating sidebar \(f): waits=\(main.floatingSidebar?.stillPointer == nil ? 0 : 1)")

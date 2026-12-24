@@ -9,6 +9,7 @@ enum SettingsMetrics {
     /// page beside the list is Arc's width and every pane is laid out as in Arc's window (Pacct's mockups, 11 Dec 2026).
     static let pageWidth: CGFloat = 684
     static let pageListWidth: CGFloat = 179
+    /// The size it opens at, and the shortest it gets: it can be dragged taller, unlike Arc's (Discussion #2138).
     static let windowSize = CGSize(width: pageListWidth + 1 + pageWidth, height: 650)
     /// The tabs sit 32 pt down (under the title bar); the selected one's pill is 47 pt tall and the bar ends,
     /// with its hairline, at y 88.

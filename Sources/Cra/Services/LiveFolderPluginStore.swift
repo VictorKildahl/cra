@@ -31,6 +31,9 @@ extension LiveFolderPluginStore {
         let package: LiveFolderPluginPackage
         let presentation: LiveFolderPluginPresentation
         let icon: NSImage
+        /// What the app shows: the plugin's words in Cra's language.
+        var shown: LiveFolderPluginPresentation { presentation.localized }
+        var shownName: String { L10n.lookup(package.manifest.name) }
     }
 
     static let shared = LiveFolderPluginStore()

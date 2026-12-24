@@ -142,15 +142,19 @@ public struct ReaderArticle: Equatable, Sendable {
         <style>
         :root { color-scheme: light dark; }
         body { margin: 0; padding: \(top)px 22px 120px; font-size: var(--size); line-height: 1.62; font-family: var(--font); color: var(--ink); background: var(--ground); -webkit-text-size-adjust: 100%; }
-        main { max-width: var(--width); margin: 0 auto; }
-        h1.title { font-size: 1.53em; font-weight: 700; line-height: 1.2; margin: 0 0 10px; }
-        .meta { font: 0.74em -apple-system, system-ui, sans-serif; color: var(--dim); margin: 0 0 26px; }
+        main { max-width: var(--width); margin: 0 auto; overflow-wrap: break-word; }
+        h1.title { font-size: clamp(1.45em, 5vw, 1.9em); text-wrap: balance; letter-spacing: -0.025em; font-weight: 700; line-height: 1.2; margin: 0 0 10px; }
+        .meta { font: 0.78em/1.45 -apple-system, system-ui, sans-serif; color: color-mix(in srgb, var(--dim), var(--ink) 35%); margin: 0 0 26px; }
         h1, h2, h3, h4 { line-height: 1.25; margin: 1.5em 0 0.5em; }
         h2 { font-size: 1.21em; } h3 { font-size: 1.05em; }
         p { margin: 0 0 1.05em; }
-        a { color: var(--link); text-decoration: none; }
+        a { color: var(--link); text-underline-offset: 0.16em; text-decoration-thickness: 0.06em; }
+        a:hover { text-decoration-thickness: 0.12em; }
+        ul, ol { padding-inline-start: 1.5em; }
+        li + li { margin-top: 0.35em; }
+        h1, h2, h3, h4 { text-wrap: balance; }
         img { max-width: 100%; height: auto; border-radius: 10px; margin: 0.4em 0; }
-        figure { margin: 1.2em 0; } figcaption { font: 0.74em -apple-system, system-ui, sans-serif; color: var(--dim); }
+        figure { margin: 1.2em 0; } figcaption { font: 0.78em/1.45 -apple-system, system-ui, sans-serif; color: color-mix(in srgb, var(--dim), var(--ink) 35%); }
         blockquote { margin: 1.2em 0; padding-left: 16px; border-left: 3px solid var(--rule); color: var(--quote); }
         pre { overflow-x: auto; font: 0.74em ui-monospace, Menlo, monospace; background: var(--code); padding: 12px; border-radius: 10px; }
         table { border-collapse: collapse; display: block; overflow-x: auto; } td, th { border: 1px solid var(--cell); padding: 6px 9px; font-size: 0.84em; }
@@ -168,7 +172,18 @@ public struct ReaderArticle: Equatable, Sendable {
     /// it in the reader's view (page scripts stay off; the app's own still run).
     public static func restyleScript(_ settings: ReaderSettings) -> String {
         let literal = (try? JSONSerialization.data(withJSONObject: [settings.css])).flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
-        return "(() => { const s = document.getElementById('\(settingsStyleID)'); if (s) s.textContent = \(literal)[0]; return !!s; })()"
+        return """
+        (() => {
+          const style = document.getElementById('\(settingsStyleID)');
+          if (!style) return false;
+          // Anchor a character near the first visible line, even inside a long paragraph.
+          const range = scrollY > 0 ? document.caretRangeFromPoint(innerWidth / 2, 32) : null;
+          const top = range?.getBoundingClientRect().top;
+          style.textContent = \(literal)[0];
+          if (range) scrollBy(0, range.getBoundingClientRect().top - top);
+          return true;
+        })()
+        """
     }
 }
 

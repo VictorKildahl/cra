@@ -604,8 +604,8 @@ enum DiaImporter {
             kind = .tabs
             refused = []
             if let other = roots["other"] as? [String: Any], let kids = (other["children"] as? [[String: Any]])?.compactMap(convert), !kids.isEmpty {
-                plan.spaces.append(ImportedSpace(title: "Other Bookmarks", emoji: "🔖", theme: nil, pinned: kids))
-                file(refused, in: "Other Bookmarks")
+                plan.spaces.append(ImportedSpace(title: L10n.tr("Other Bookmarks"), emoji: "🔖", theme: nil, pinned: kids))
+                file(refused, in: L10n.tr("Other Bookmarks"))
             } else {
                 file(refused, in: nil)
             }
