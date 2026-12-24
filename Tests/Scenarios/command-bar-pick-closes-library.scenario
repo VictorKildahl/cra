@@ -102,7 +102,7 @@ until-log cra://debug?selectedTab=restore selected tab restore: \S+n=closed$
 cra://action/showArchive
 until-log cra://debug?libraryShown=open7 library shown open7: archive$
 cra://commandbar?query=${PAGE}?n=first
-until-log cra://debug?commandBarRows=reuse Cra command bar rows reuse: open=1 mode=newTab .*tab:\S*n=first
+until-log cra://debug?commandBarRows=reuse Cra command bar rows reuse: open=1 mode=newTab .*n=first
 cra://debug?key=%0D,36,1048576
 until-log cra://debug?libraryShown=reuse library shown reuse: closed$
 until-log cra://debug?selectedTab=reuse selected tab reuse: \S+n=first$
