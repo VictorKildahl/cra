@@ -33,8 +33,8 @@ struct SharedStorage {
 // Extension ID → its shared storage. Replaces the whole map. Sets the storage hooks (patches/extension-shared-storage.patch).
 void SetSharedExtensionStorage(std::map<std::string, SharedStorage> by_extension);
 
-// chrome://extensions' words for it.
-inline constexpr char kManagedByCra[] = "Managed by Cra";
+// The source and the disabled Remove button on chrome://extensions (#2608).
+void SetManagedExtensionText(std::string title, std::string hint);
 
 }  // namespace cra
 

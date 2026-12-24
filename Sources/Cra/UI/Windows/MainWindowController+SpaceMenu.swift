@@ -34,9 +34,9 @@ extension MainWindowController {
         // shrank toward its bottom-left corner, which left it 52 pt low with the arrow off-centre.
         let host = NSHostingController(rootView: picker)
         host.sizingOptions = []
-        host.preferredContentSize = NSSize(width: 272, height: 272)
+        host.preferredContentSize = picker.size
         popover.contentViewController = host
-        popover.contentSize = NSSize(width: 272, height: 272)
+        popover.contentSize = host.preferredContentSize
         guard let content = anchor.window?.contentView else { return }
         var rect = anchor.convert((anchor as? SpaceHeaderView)?.iconRect ?? anchor.bounds, to: content)
         // From the dock (#339) Arc opens it above the bar, its arrow pointing down at the icon.

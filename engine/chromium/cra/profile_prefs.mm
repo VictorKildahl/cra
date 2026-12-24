@@ -175,7 +175,12 @@ class Profiles : public ProfileManagerObserver, public ProfileObserver {
     for (Profile* profile : manager_->GetLoadedProfiles()) {
       Added(profile, /*notify=*/false);
     }
-    local_state_.Init(g_browser_process->local_state());
+    PrefService* local_state = g_browser_process->local_state();
+    // scripts/build-chromium.sh keeps enable_background_mode on (Chromium 157+ asserts it); keep it off at runtime.
+    if (local_state && local_state->FindPreference(prefs::kBackgroundModeEnabled)) {
+      local_state->SetBoolean(prefs::kBackgroundModeEnabled, false);
+    }
+    local_state_.Init(local_state);
     for (const char* name : {"dns_over_https.mode", "dns_over_https.templates"}) {
       local_state_.Add(name, base::BindRepeating(&NotifySecureDNS));
     }

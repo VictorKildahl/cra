@@ -132,3 +132,7 @@ cra-remote-debugging.patch
 cra-launch-without-descriptors.patch
 cra-shared-worker-attach-ended.patch
 cra-crash-dump-rosetta.patch
+cra-hidden-compositor-cap.patch
+cra-prune-component-updater.patch
+cra-no-persistent-histograms.patch
+cra-native-scripts.patch

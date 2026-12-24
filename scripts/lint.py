@@ -124,6 +124,18 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       reads the state before it settled, and too long on any other: 223 minutes of waits in a full run, 22 Dec 2026. Write
       `until-log <readout> <regex>` (Discussion #1641). Where the passing time is the test (nothing may change, a tab
       sleeps), or the line would match before the step too, keep the wait and say why in a comment on it.
+  lazy-view-is-hidden
+      Setting `isHidden` on a `lazy var` view or layer to `true` or a boolean expression (`soundButton.isHidden = !sound`).
+      Touching the property forces Swift to run the lazy initializer and build the view just to hide it (#2409). Store an
+      optional view (`soundButton?.isHidden = true`), or only touch the lazy view when showing it (`isHidden = false`).
+  mouse-moved-monitor
+      `NSEvent.addLocalMonitorForEvents` or `addGlobalMonitorForEvents` with `.mouseMoved` in its matching mask.
+      macOS delivers pointer moves at 120 to 240 Hz while the cursor moves, so every new monitor must be reviewed for
+      visibility gating and throttling (#2550). Existing sites are baselined in Tests/lint-baseline.txt.
+  cdp-page-enable
+      `"Page.enable"` or `"Page.addScriptToEvaluateOnNewDocument"` in Sources/Cra or engine/chromium/cra. Enabling the
+      Page domain attaches a DevTools session to the page or out-of-process iframe and keeps its bookkeeping alive across
+      navigations. Existing sites are baselined in Tests/lint-baseline.txt.
 """
 import collections
 import os
@@ -301,6 +313,162 @@ def noescape_block_in_c_type(line):
     return bool(NOESCAPE_BLOCK.search(code(line)))
 
 
+TYPE_DECL = re.compile(
+    r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*"
+    r"(?:(?:private|fileprivate|internal|public|open|final|indirect|nonisolated)\s+)*"
+    r"(class|struct|actor|extension)\s+(?!func\b|var\b|let\b|subscript\b)(\w+)\b"
+)
+LAZY_VAR = re.compile(
+    r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*"
+    r"(?:(?:private|fileprivate|internal|public|override|final|nonisolated)\s+)*"
+    r"lazy\s+(?:(?:private|fileprivate|internal|public|override|final|nonisolated)\s+)*"
+    r"var\s+(\w+)\b"
+)
+
+
+def lazy_view_is_hidden(lines):
+    """Line numbers where a type sets `isHidden` on one of its `lazy var` properties to anything other than `false`."""
+    lazy_by_type = collections.defaultdict(set)
+    init_lines = set()
+    state, depth, stack, pending = {"multi": False}, 0, [], None
+    lazy_init_depth = None
+    for i, raw in enumerate(lines, 1):
+        line = code(raw)
+        if lazy_init_depth is not None:
+            init_lines.add(i)
+        else:
+            m = TYPE_DECL.match(line)
+            if m:
+                pending = (m.group(1), m.group(2), depth, i)
+            elif stack and depth == stack[-1][2] and stack[-1][0] != "extension":
+                lm = LAZY_VAR.match(line)
+                if lm:
+                    lazy_by_type[stack[-1][1]].add(lm.group(1))
+                    init_lines.add(i)
+                    if brace_delta(raw, dict(state)) > 0:
+                        lazy_init_depth = depth
+        depth += brace_delta(raw, state)
+        if pending:
+            if depth > pending[2]:
+                stack.append((pending[0], pending[1], pending[2] + 1))
+                pending = None
+            elif i - pending[3] > 5:
+                pending = None
+        if lazy_init_depth is not None and depth <= lazy_init_depth:
+            lazy_init_depth = None
+        while stack and depth < stack[-1][2]:
+            stack.pop()
+    if not lazy_by_type:
+        return []
+    out = []
+    state, depth, stack, pending = {"multi": False}, 0, [], None
+    for i, raw in enumerate(lines, 1):
+        line = code(raw)
+        m = TYPE_DECL.match(line)
+        if m:
+            pending = (m.group(1), m.group(2), depth, i)
+        if i not in init_lines and stack:
+            names = lazy_by_type.get(stack[-1][1])
+            if names:
+                for name in sorted(names):
+                    for m_hit in re.finditer(rf"(?<![.\w])(?:self\.)?{re.escape(name)}\.isHidden\s*=\s*([^;}}\n]+)", line):
+                        if m_hit.group(1).strip() != "false":
+                            out.append(i)
+        depth += brace_delta(raw, state)
+        if pending:
+            if depth > pending[2]:
+                stack.append((pending[0], pending[1], pending[2] + 1))
+                pending = None
+            elif i - pending[3] > 5:
+                pending = None
+        while stack and depth < stack[-1][2]:
+            stack.pop()
+    return out
+
+
+MONITOR_CALL = re.compile(r"\badd(?:Local|Global)MonitorForEvents\s*\(")
+MASK_BIND = re.compile(r"^\s*(?:let|var)\s+(\w+)\b[^=]*=(?!=)(.*)")
+MASK_MUTATE = re.compile(r"\b(\w+)\.(?:insert|formUnion)\s*\((.*)")
+
+
+def _balanced_expr(lines, start_idx, first_part):
+    parts = [first_part]
+    bal = first_part.count("(") + first_part.count("[") - first_part.count(")") - first_part.count("]")
+    j = start_idx + 1
+    while bal > 0 and j < len(lines) and j < start_idx + 12:
+        c = code(lines[j])
+        parts.append(c)
+        bal += c.count("(") + c.count("[") - c.count(")") - c.count("]")
+        j += 1
+    return " ".join(parts)
+
+
+def _matching_arg(lines, start_idx, after_open):
+    text = _balanced_expr(lines, start_idx, "(" + after_open)[1:]
+    m = re.search(r"\bmatching\s*:\s*", text)
+    if not m:
+        return ""
+    s = text[m.end():]
+    depth = 0
+    for idx, ch in enumerate(s):
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            if depth == 0:
+                return s[:idx]
+            depth -= 1
+        elif ch == "," and depth == 0:
+            return s[:idx]
+    return s
+
+
+def mouse_moved_monitors(lines):
+    """Line numbers of addLocalMonitorForEvents or addGlobalMonitorForEvents calls whose mask includes .mouseMoved."""
+    out = []
+    state = {"multi": False}
+    scopes = [{}]
+
+    def has_moved(expr):
+        if re.search(r"\.mouseMoved\b", expr):
+            return True
+        seen = set()
+        for scope in reversed(scopes):
+            for name, val in scope.items():
+                if name in seen:
+                    continue
+                seen.add(name)
+                if val and re.search(rf"\b{re.escape(name)}\b", expr):
+                    return True
+        return False
+
+    for idx, raw in enumerate(lines):
+        line = code(raw)
+        bm = MASK_BIND.match(line)
+        if bm:
+            scopes[-1][bm.group(1)] = has_moved(_balanced_expr(lines, idx, bm.group(2)))
+        for mm in MASK_MUTATE.finditer(line):
+            if has_moved(_balanced_expr(lines, idx, mm.group(2))):
+                scopes[-1][mm.group(1)] = True
+        for cm in MONITOR_CALL.finditer(line):
+            if has_moved(_matching_arg(lines, idx, line[cm.end():])):
+                out.append(idx + 1)
+        delta = brace_delta(raw, state)
+        if delta > 0:
+            scopes.extend({} for _ in range(delta))
+        elif delta < 0:
+            for _ in range(min(-delta, len(scopes) - 1)):
+                scopes.pop()
+    return out
+
+
+CDP_PAGE_ENABLE = re.compile(r'"Page\.(?:enable|addScriptToEvaluateOnNewDocument)"')
+
+
+def cdp_page_enable(line):
+    """A Page.enable or Page.addScriptToEvaluateOnNewDocument literal on this line (cdp-page-enable)."""
+    return bool(CDP_PAGE_ENABLE.search(code(line)))
+
+
 WIDGET_IMPORTS_CORE = re.compile(r"^\s*(@\w+\s+)*import\s+CraCore\b")
 WIDGET_TARGET = re.compile(r"/\* CraWidgets \*/ = \{\s*isa = PBXNativeTarget;.*?\n\t\t\};", re.S)
 
@@ -369,6 +537,10 @@ def findings():
             hit("local-type-in-long-function", rel, start)
         for start, _ in observable_long_bodies(lines):
             hit("observable-long-body", rel, start)
+        for lineno in lazy_view_is_hidden(lines):
+            hit("lazy-view-is-hidden", rel, lineno)
+        for lineno in mouse_moved_monitors(lines):
+            hit("mouse-moved-monitor", rel, lineno)
         text = "".join(lines)
         for i, raw in enumerate(lines, 1):
             line = code(raw)
@@ -397,6 +569,8 @@ def findings():
                 hit("legacy-notifications-in-app", rel, i)
             if 'sendDevToolsMethod("Page.captureScreenshot"' in line and rel != "Services/PageCapture.swift":
                 hit("page-capture-one-at-a-time", rel, i)
+            if cdp_page_enable(raw):
+                hit("cdp-page-enable", rel, i)
             if rel.startswith(PERF_DIRS):
                 if NETWORK.search(line):
                     hit("perf-no-network", rel, i)
@@ -484,6 +658,16 @@ def findings():
             with open(os.path.join(ROOT, scenarios, n), encoding="utf-8") as f:
                 for i in waits_before_readouts(f):
                     hit("wait-before-readout", os.path.join(scenarios, n), i)
+    engine_cra = os.path.join(ROOT, "engine", "chromium", "cra")
+    for dirpath, _, names in os.walk(engine_cra) if os.path.isdir(engine_cra) else []:
+        for n in sorted(names):
+            if n.endswith((".mm", ".m", ".cc", ".cpp", ".h")):
+                full = os.path.join(dirpath, n)
+                rel = os.path.relpath(full, ROOT)
+                with open(full, encoding="utf-8") as f:
+                    for i, raw in enumerate(f, 1):
+                        if cdp_page_enable(raw):
+                            hit("cdp-page-enable", rel, i)
     return out, where
 
 
@@ -515,7 +699,7 @@ def main():
             rule, rel = key
             lines = ", ".join(map(str, where[key]))
             path = rel.split(":")[0]
-            print(f"{path if path.startswith(('Packages/', 'resources/', 'iOS/', 'scripts/', 'Tests/')) else 'Sources/Cra/' + path}: {rule}: {n} (baseline {base.get(key, 0)}), lines {lines}")
+            print(f"{path if path.startswith(('Packages/', 'resources/', 'iOS/', 'scripts/', 'Tests/', 'engine/')) else 'Sources/Cra/' + path}: {rule}: {n} (baseline {base.get(key, 0)}), lines {lines}")
     lower = [(k, base[k], found.get(k, 0)) for k in sorted(base) if found.get(k, 0) < base[k]]
     for (rule, rel), was, now in lower:
         print(f"note: {rel}: {rule} down from {was} to {now}; run scripts/lint.py --update-baseline")

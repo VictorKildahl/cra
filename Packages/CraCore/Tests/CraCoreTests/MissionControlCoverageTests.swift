@@ -44,6 +44,20 @@ import Testing
         #expect(WindowCoverage.missionControlShowing(Self.missionControl))
     }
 
+    /// With two displays the Dock lays its windows over each. One left of or above the main display has a negative
+    /// origin, and either one is enough: a window picked there is no link (#2596).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2596"))
+    func missionControlIsUpOnTwoDisplays() {
+        let monitor = CGRect(x: -2560, y: -323, width: 2560, height: 1440)
+        let there = [Self.window(912, pid: Self.dock, owner: "Dock", layer: 18, monitor),
+                     Self.window(913, pid: Self.dock, owner: "Dock", layer: 0, monitor)]
+        #expect(WindowCoverage.missionControlShowing(Self.missionControl + there))
+        #expect(WindowCoverage.missionControlShowing([Self.menuBar, Self.craWindow] + there + [Self.wallpaper]))
+        // Both displays' wallpaper and Dock without Mission Control.
+        #expect(!WindowCoverage.missionControlShowing([Self.menuBar, Self.dockBar, Self.craWindow, Self.wallpaper,
+                                                       Self.window(914, pid: Self.dock, owner: "Dock", layer: Int(Int32.min) + 24, monitor)]))
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/698"))
     func anOrdinaryDesktopIsNotMissionControl() {
         #expect(!WindowCoverage.missionControlShowing([Self.menuBar, Self.craWindow, Self.wallpaper]))

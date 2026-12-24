@@ -163,6 +163,34 @@ extension CraBrowser {
         }
     }
 
+    /// Whether the engine can read the toolbar's colour itself (engine 159.0.8154.113-23 and later).
+    @MainActor
+    var canSampleToolbarDirectly: Bool {
+        responds(to: #selector(CraBrowser.sampleToolbar(in:overview:overviewPixels:canvasHex:completion:)))
+    }
+
+    /// Reads the toolbar colour in the bridge, so no image crosses to the app, serialized with the page's other captures
+    /// (#1180). Nil when there was nothing to read.
+    @MainActor
+    func sampleToolbar(corner: PagePicture.Copy, overview: PagePicture.Copy?, canvasHex: String,
+                       completion: @escaping @MainActor ((hex: String, painted: Bool)?) -> Void) {
+        PageCaptures.queue.run(PageCaptures.page(of: self)) { [weak self] done in
+            guard let self, self.copyablePictureSize != .zero, self.canSampleToolbarDirectly else {
+                done()
+                completion(nil)
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + PageCaptures.limit) { done() }
+            self.sampleToolbar(in: corner.rect, overview: overview?.rect ?? .zero,
+                               overviewPixels: overview?.pixels ?? .zero, canvasHex: canvasHex) { hex, painted in
+                MainActor.assumeIsolated {
+                    done()
+                    completion(hex.map { ($0, painted) })
+                }
+            }
+        }
+    }
+
     @MainActor
     private func timedScreenshot(
         params: String,

@@ -12,8 +12,7 @@ cra://debug?linkPreview=before-navigation
 expect-log Cra link preview before-navigation: shown=yes text=example\.com/hovered
 cra://debug?cdp=Page.navigate&params={"url":"${ORIGIN}/app-title.html"}
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
-cra://debug?linkPreview=after-navigation
-expect-log Cra link preview after-navigation: shown=no
+until-log cra://debug?linkPreview=after-navigation Cra link preview after-navigation: shown=no
 cra://action/closeTab
 wait 0.5
 

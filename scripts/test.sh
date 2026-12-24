@@ -147,6 +147,7 @@ if [ "${1:-}" != core ]; then
   suite "Resize handle cursor (#994)" scripts/test-resize-handle-cursor.sh
   suite "Sidebar blur layer (#2459)" scripts/test-behind-window-capture.sh
   suite "Theme noise" scripts/test-theme-noise.sh
+  suite "Drawn window shadow" scripts/test-drawn-window-shadow.sh
   suite "Chromium window corners" scripts/test-chromium-window-corners.sh
   suite "Tooltip cover (#770)" scripts/test-tooltip-cover.sh
   suite "Picture in Picture corners" scripts/test-pip-corners.sh

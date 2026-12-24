@@ -59,4 +59,18 @@ struct FolderPreviewEntryTests {
         #expect(FolderPreviewEntry.widths(of: [400], room: 160, gap: 10) == [160])
         #expect(FolderPreviewEntry.widths(of: [], room: 160, gap: 10) == [])
     }
+
+    /// Archive in a row's menu is a verb. It shared its key with the menu bar's Archive, a noun, so French, Russian and
+    /// Turkish named the item "Archives", "Архив" and "Arşiv".
+    @Test(arguments: [("fr", "Archiver"), ("ru", "Переместить в архив"), ("tr", "Arşivle")])
+    func archiveInTheMenuIsAVerb(language: String, title: String) throws {
+        let folder = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../resources/l10n").standardized
+        let catalog = L10nCatalog.load(language: language, from: folder)
+        try #require(catalog.language == language)
+        L10n.using(catalog) {
+            #expect(FolderPreviewEntry.archiveTitle == title)
+            #expect(L10n.tr("Archive") != title)
+        }
+        #expect(FolderPreviewEntry.archiveTitle == "Archive")
+    }
 }

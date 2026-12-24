@@ -60,8 +60,12 @@ public struct L10nCatalog: @unchecked Sendable {
     /// The text for `english` in this language: its translation filled with its values, else the English.
     public func text(_ english: L10nString) -> String {
         if isPseudo { return L10nFormat.fill(L10nPseudo.transform(english.key), english.args) ?? english.english }
-        if let translated = strings[english.key], let filled = L10nFormat.fill(translated, english.args) { return filled }
-        return english.english
+        return translation(of: english) ?? english.english
+    }
+
+    /// `english`'s own translation with its values, nil without one.
+    func translation(of english: L10nString) -> String? {
+        strings[english.key].flatMap { L10nFormat.fill($0, english.args) }
     }
 
     /// The text for English that was written somewhere else (a command's name, a settings row's title): its

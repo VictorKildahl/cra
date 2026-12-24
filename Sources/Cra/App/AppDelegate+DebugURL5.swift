@@ -573,6 +573,45 @@ extension AppDelegate {
             CraLog.note("settings layout \(label): " + (problems.isEmpty ? "ok, \(SettingsRowLayout.rows.count) rows" : problems.joined(separator: "; ")))
             return true
         }
+        // densityRedraws=<label>: "density redraws <label>: <n>, <m> rows made", how many sidebar lists took a new tab size
+        // since Cra started (SpaceListView.densityChanged): the ones in sight, not every space's in every window. And how
+        // many rows they made again for it: the rest took it in place.
+        if let label = dict["densityRedraws"] {
+            CraLog.note("density redraws \(label): \(SpaceListView.densityRedraws), \(SpaceListView.densityRowsMade) rows made")
+            return true
+        }
+        // tilesPainted=reset, then tilesPainted=<label>: "tiles painted <label>: <n>", how many favorite tiles a sync has
+        // painted since: a settings change that shows in none paints none.
+        if let label = dict["tilesPainted"] {
+            if label == "reset" { FavoriteTileView.painted = 0; return true }
+            CraLog.note("tiles painted \(label): \(FavoriteTileView.painted)")
+            return true
+        }
+        // rowsAsNew=<label>: "rows as new <label>: same=<n> different=<n> …", the shown list's rows against rows made now.
+        if let label = dict["rowsAsNew"] {
+            CraLog.note("rows as new \(label): \(SpaceListView.debugRowsAsNew(ui: main.sidebarUI))")
+            return true
+        }
+        // settingsMount=<label>: "settings mount <label>: 7 of 20 rows at first, all drawn", how many rows the Settings page
+        // opened last had at first (SettingsRowStaging), and whether the rest have come.
+        if let label = dict["settingsMount"] {
+            CraLog.note("settings mount \(label): \(SettingsRowMount.latest?.readout ?? "no page")")
+            return true
+        }
+        // settingsPageDrawn=<label>: "settings page drawn <label>: 1", 0 once the Settings window has closed.
+        if let label = dict["settingsPageDrawn"] {
+            let drawn = (settingsWindow?.windowController as? SettingsWindowController)?.debugDrawsPage == true
+            CraLog.note("settings page drawn \(label): \(drawn ? 1 : 0)")
+            return true
+        }
+        // settingsBuilds=reset, then settingsBuilds=<label>: "settings builds <label>: <n> rows: <title>, …", the rows of the
+        // open Settings page built since (SettingsRowBuilds). One change builds only the rows it shows in.
+        if let label = dict["settingsBuilds"] {
+            if label == "reset" { SettingsRowBuilds.reset(); return true }
+            let built = SettingsRowBuilds.counts.keys.sorted()
+            CraLog.note("settings builds \(label): \(built.count) rows\(built.isEmpty ? "" : ": " + built.joined(separator: ", "))")
+            return true
+        }
         // settingsLabels=<label>: "settings labels <label>: Corners 1, Height 1, Text 1", how many lines each probed label on
         // the open Settings page takes (SettingsLabelLines), by name.
         if let label = dict["settingsLabels"] {
@@ -606,6 +645,23 @@ extension AppDelegate {
             let items = menu?.itemArray.map { "\($0.title) \($0.image.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "no logo")" }
             CraLog.note("web engine \(label): setting \(PageEngines.defaultEngine == .webKit ? "webkit" : "chromium"), "
                 + "menu \(menu?.titleOfSelectedItem ?? "none")" + (items.map { ", items " + $0.joined(separator: ",") } ?? ""))
+            return true
+        }
+        // languageMenu=<label>: "language menu <label>: running en, setting none, menu Same as Mac, restart 0, items …" of
+        // Settings ▸ General's Language (#2539); with pick=<title> that item is chosen first, as a click would.
+        if let label = dict["languageMenu"] {
+            func views(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(views) }
+            let menu = settingsWindow?.contentView.flatMap { root in
+                views(root).compactMap { $0 as? NSPopUpButton }.first { $0.accessibilityLabel() == L10n.tr("Language") }
+            }
+            if let pick = dict["pick"], let menu, let item = menu.item(withTitle: pick) {
+                menu.select(item)
+                if let action = menu.action { NSApp.sendAction(action, to: menu.target, from: menu) }
+            }
+            let items = menu?.itemArray.filter { !$0.isSeparatorItem }.map(\.title) ?? []
+            CraLog.note("language menu \(label): running \(L10n.language), setting \(store.settings.language ?? "none"), "
+                + "menu \(menu?.titleOfSelectedItem ?? "none"), restart \(CraLocalization.needsRestart(chosen: store.settings.language) ? 1 : 0), "
+                + "items \(items.joined(separator: ","))")
             return true
         }
         // The protected video prompt of a mixed site's page: state, Once, Always, close, row.
@@ -942,9 +998,11 @@ extension AppDelegate {
             return true
         }
         // clickRow=<id>&mods=<modifier bits>: a click on the middle of that item's sidebar row through the event
-        // queue, as clickAt's (524288, Option: the tab opens in Split View with the open one, as in Arc).
+        // queue, as clickAt's (524288, Option: the tab opens in Split View with the open one, as in Arc). A favorite's tile
+        // when it is one (#2589).
         if let r = dict["clickRow"] {
-            guard let id = UUID(uuidString: r), let (p, w) = SpaceListView.debugRowWindowPoint(id, ui: main.sidebarUI) else {
+            guard let id = UUID(uuidString: r), let (p, w) = SpaceListView.debugRowWindowPoint(id, ui: main.sidebarUI)
+                    ?? FavoritesGridView.debugTileWindowPoint(id, ui: main.sidebarUI) else {
                 CraLog.note("click row: none"); return true
             }
             CraLog.note("click row: \(store.item(id)?.displayTitle ?? "?")")
