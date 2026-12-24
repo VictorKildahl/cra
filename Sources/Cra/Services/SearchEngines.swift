@@ -264,7 +264,8 @@ final class SearchEngines {
 
     /// Puts Arc's sites into a loaded profile's keywords, once. The marker is written when Web Data shows the seed's
     /// write landed, so a site removed on the search engines page after that never comes back, and a crash before it
-    /// seeds again. A profile that hasn't loaded, or whose Web Data is there but can't be read, waits for the next try.
+    /// seeds again. A profile that hasn't loaded waits until it has. One whose Web Data is there but can't be read, as
+    /// while Chromium is still creating it, is tried again each second.
     func seedSiteSearches(profilePath: String?) {
         let key = profilePath ?? ""
         guard engineSeedsSiteSearches else { return }
@@ -272,8 +273,9 @@ final class SearchEngines {
             if unsavedMarkers.contains(key) { saveMarker(profilePath: profilePath) }
             return
         }
-        guard !seeding.contains(key), unconfirmed[key] == nil, CraEngineRuntime.loadState(ofProfile: profilePath) == 2,
-              let rows = freshKeywords(profilePath: profilePath) else { return }
+        guard !seeding.contains(key), unconfirmed[key] == nil, CraEngineRuntime.loadState(ofProfile: profilePath) == 2 else { return }
+        guard let rows = seedRows(profilePath: profilePath) else { return seedLater(profilePath: profilePath) }
+        seedTries[key] = nil
         let steps = SiteSearchSeed.steps(for: rows)
         guard !steps.isEmpty else { return markSeeded(profilePath: profilePath) }
         seeding.insert(key)
@@ -289,6 +291,31 @@ final class SearchEngines {
                 // A Web Data the watch couldn't open (a profile's first, not yet created) is looked at again each second.
                 if watch == nil { self.confirmLater(profilePath: profilePath, tries: 60) }
             }
+        }
+    }
+
+    /// Tries left for a loaded profile whose keywords couldn't be read, by profile folder.
+    private var seedTries: [String: Int] = [:]
+    /// Profiles with a try on its way.
+    private var seedWaits: Set<String> = []
+    /// CRA_TEST_KEYWORDS_UNREADABLE=<n>: seeding finds the keywords unreadable its first n times (scenario
+    /// site-search-seed-waits-for-keywords).
+    private var unreadableForTest = Int(ProcessInfo.processInfo.environment["CRA_TEST_KEYWORDS_UNREADABLE"] ?? "") ?? 0
+
+    private func seedRows(profilePath: String?) -> [ChromiumSearchEngine]? {
+        if unreadableForTest > 0 { unreadableForTest -= 1; return nil }
+        return freshKeywords(profilePath: profilePath)
+    }
+
+    private func seedLater(profilePath: String?) {
+        let key = profilePath ?? ""
+        let left = seedTries[key] ?? 60
+        guard left > 0, seedWaits.insert(key).inserted else { return }
+        if left == 60 { CraLog.note("search engines: the keywords in \(SearchEngines.profileName(profilePath)) can't be read yet") }
+        seedTries[key] = left - 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            self?.seedWaits.remove(key)
+            self?.seedSiteSearches(profilePath: profilePath)
         }
     }
 
