@@ -757,3 +757,10 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     15 s unless Cra comes back first. The back/forward cache stays. Real memory pressure also flushes that cache and
     trims the GPU's. The hidden DevTools and `windows.create` windows stop drawing, and a closed DevTools' window goes.
     Scenarios `app-hidden-trim-and-bfcache`, `devtools-host-window-closes`.
+- 24 Dec 2026: **engine-159.0.8154.113-25**: a page Chromium has frozen answers Cra again (#2674). -24 was never
+  published.
+  - `cra-native-scripts.patch`: Blink keeps a script asked for with `RequestExecuteScript` back while its page is frozen,
+    so since -22 hidden tabs went to sleep one at a time, each when Chromium thawed it, and kept their memory until then.
+    `blink::WebScopedRunWhileFrozen` lets Cra's own scripts run at once, as DevTools' `Runtime.evaluate` does. A paused
+    page (a dialog, the debugger) and one in the back/forward cache still wait. Scenarios
+    `frozen-tabs-sleep-together`, `sleep-tabs`.

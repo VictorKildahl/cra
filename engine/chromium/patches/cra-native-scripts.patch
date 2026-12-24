@@ -239,15 +239,16 @@ index 0cd3d2a..2bc0871 100644
  #include "third_party/blink/public/platform/web_url_request.h"
  #include "third_party/blink/public/web/web_console_message.h"
  #include "third_party/blink/public/web/web_document.h"
-@@ -75,6 +82,7 @@
+@@ -75,6 +82,8 @@
  #include "third_party/blink/public/web/web_local_frame.h"
  #include "third_party/blink/public/web/web_local_frame_client.h"
  #include "third_party/blink/public/web/web_node.h"
++#include "third_party/blink/public/web/web_scoped_run_while_frozen.h"
 +#include "third_party/blink/public/web/web_script_source.h"
  #include "third_party/blink/public/web/web_security_policy.h"
  #include "third_party/blink/public/web/web_view.h"
  #include "third_party/libwebp/src/src/webp/decode.h"
-@@ -215,6 +223,29 @@ bool IsLocalPage(const GURL& url) {
+@@ -215,6 +224,29 @@ bool IsLocalPage(const GURL& url) {
  }
  #endif  // BUILDFLAG(ENABLE_PDF)
  
@@ -277,7 +278,7 @@ index 0cd3d2a..2bc0871 100644
  }  // namespace
  
  ChromeRenderFrameObserver::ChromeRenderFrameObserver(
-@@ -229,6 +260,7 @@ ChromeRenderFrameObserver::ChromeRenderFrameObserver(
+@@ -229,6 +261,7 @@ ChromeRenderFrameObserver::ChromeRenderFrameObserver(
        ->AddInterface<chrome::mojom::ChromeRenderFrame>(base::BindRepeating(
            &ChromeRenderFrameObserver::OnRenderFrameObserverRequest,
            base::Unretained(this)));
@@ -285,7 +286,7 @@ index 0cd3d2a..2bc0871 100644
  
    // Don't do anything else for subframes.
    if (!render_frame->IsMainFrame())
-@@ -254,7 +286,34 @@ ChromeRenderFrameObserver::ChromeRenderFrameObserver(
+@@ -254,7 +287,34 @@ ChromeRenderFrameObserver::ChromeRenderFrameObserver(
    }
  }
  
@@ -321,7 +322,7 @@ index 0cd3d2a..2bc0871 100644
  
  #if BUILDFLAG(IS_ANDROID)
  std::string ChromeRenderFrameObserver::GetCCTClientHeader(
-@@ -337,6 +396,7 @@ void ChromeRenderFrameObserver::DidFinishLoad() {
+@@ -337,6 +397,7 @@ void ChromeRenderFrameObserver::DidFinishLoad() {
  }
  
  void ChromeRenderFrameObserver::DidCreateNewDocument() {
@@ -329,7 +330,7 @@ index 0cd3d2a..2bc0871 100644
  #if BUILDFLAG(ENABLE_OFFLINE_PAGES)
    DCHECK(render_frame());
    if (!render_frame()->IsMainFrame())
-@@ -408,6 +468,107 @@ void ChromeRenderFrameObserver::DidClearWindowObject() {
+@@ -408,6 +469,109 @@ void ChromeRenderFrameObserver::DidClearWindowObject() {
  #if BUILDFLAG(ENABLE_GUEST_VIEW) && !BUILDFLAG(ENABLE_EXTENSIONS_CORE)
    guest_view::SlimWebViewBindings::MaybeInstall(*render_frame());
  #endif  // BUILDFLAG(ENABLE_GUEST_VIEW) && !BUILDFLAG(ENABLE_EXTENSIONS_CORE)
@@ -421,6 +422,8 @@ index 0cd3d2a..2bc0871 100644
 +  const int32_t world_id = main_world
 +                               ? static_cast<int32_t>(content::ISOLATED_WORLD_ID_GLOBAL)
 +                               : static_cast<int32_t>(ISOLATED_WORLD_ID_CRA);
++  // Cra asks hidden pages too (may this tab sleep?), and Chromium freezes those: the answer can't wait for the thaw (#2674).
++  blink::WebScopedRunWhileFrozen run_while_frozen;
 +  frame->RequestExecuteScript(
 +      world_id, base::span_from_ref(source),
 +      user_gesture ? blink::mojom::UserActivationOption::kActivate
@@ -557,3 +560,90 @@ index 11ffcdb..33e2d8c 100644
    void OnRendererConfigurationAssociatedRequest(
        mojo::PendingAssociatedReceiver<chrome::mojom::RendererConfiguration>
            receiver);
+diff --git a/third_party/blink/public/BUILD.gn b/third_party/blink/public/BUILD.gn
+--- a/third_party/blink/public/BUILD.gn
++++ b/third_party/blink/public/BUILD.gn
+@@ -370,6 +370,7 @@ source_set("blink_headers") {
+     "web/web_remote_frame.h",
+     "web/web_render_theme.h",
+     "web/web_savable_resources_test_support.h",
++    "web/web_scoped_run_while_frozen.h",
+     "web/web_scoped_window_focus_allowed_indicator.h",
+     "web/web_script_execution_callback.h",
+     "web/web_script_forbidden_scope.h",
+diff --git a/third_party/blink/public/web/web_scoped_run_while_frozen.h b/third_party/blink/public/web/web_scoped_run_while_frozen.h
+new file mode 100644
+--- /dev/null
++++ b/third_party/blink/public/web/web_scoped_run_while_frozen.h
+@@ -0,0 +1,25 @@
++// Copyright 2026 The Cra Authors
++// Use of this source code is governed by an MIT-style license that can be
++// found in the LICENSE file of https://github.com/crabrowser/cra.
++
++#ifndef THIRD_PARTY_BLINK_PUBLIC_WEB_WEB_SCOPED_RUN_WHILE_FROZEN_H_
++#define THIRD_PARTY_BLINK_PUBLIC_WEB_WEB_SCOPED_RUN_WHILE_FROZEN_H_
++
++#include "third_party/blink/public/platform/web_common.h"
++
++namespace blink {
++
++// While one is alive on the main thread, the next WebLocalFrame::RequestExecuteScript with
++// EvaluationTiming::kSynchronous runs its script at once in a frozen page, as DevTools' Runtime.evaluate does,
++// instead of when the page thaws. A paused page (a dialog, the debugger) and one in the back/forward cache still wait.
++class BLINK_EXPORT WebScopedRunWhileFrozen {
++ public:
++  WebScopedRunWhileFrozen();
++  WebScopedRunWhileFrozen(const WebScopedRunWhileFrozen&) = delete;
++  WebScopedRunWhileFrozen& operator=(const WebScopedRunWhileFrozen&) = delete;
++  ~WebScopedRunWhileFrozen();
++};
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_PUBLIC_WEB_WEB_SCOPED_RUN_WHILE_FROZEN_H_
+diff --git a/third_party/blink/renderer/core/frame/pausable_script_executor.cc b/third_party/blink/renderer/core/frame/pausable_script_executor.cc
+--- a/third_party/blink/renderer/core/frame/pausable_script_executor.cc
++++ b/third_party/blink/renderer/core/frame/pausable_script_executor.cc
+@@ -16,6 +16,7 @@
+ #include "third_party/blink/public/platform/platform.h"
+ #include "third_party/blink/public/platform/task_type.h"
+ #include "third_party/blink/public/web/extension_script_streamer.h"
++#include "third_party/blink/public/web/web_scoped_run_while_frozen.h"
+ #include "third_party/blink/public/web/web_script_execution_callback.h"
+ #include "third_party/blink/renderer/bindings/core/v8/sanitize_script_errors.h"
+ #include "third_party/blink/renderer/bindings/core/v8/script_evaluation_result.h"
+@@ -37,6 +38,9 @@ namespace {
+ namespace blink {
+ 
+ namespace {
++
++// Set by WebScopedRunWhileFrozen, taken by the next Run(): a script that starts another doesn't pass it on.
++bool g_run_while_frozen = false;
+ 
+ // A helper class that aggregates the result of multiple values, including
+ // waiting for the results if those values are promises (or otherwise
+@@ -322,11 +326,23 @@ PausableScriptExecutor::~PausableScriptExecutor() = de
+ }
+ 
+ PausableScriptExecutor::~PausableScriptExecutor() = default;
++
++WebScopedRunWhileFrozen::WebScopedRunWhileFrozen() {
++  DCHECK(IsMainThread());
++  g_run_while_frozen = true;
++}
++
++WebScopedRunWhileFrozen::~WebScopedRunWhileFrozen() {
++  g_run_while_frozen = false;
++}
+ 
+ void PausableScriptExecutor::Run() {
+   ExecutionContext* context = GetExecutionContext();
+   DCHECK(context);
+-  if (!context->IsContextFrozenOrPaused()) {
++  const bool run_while_frozen = std::exchange(g_run_while_frozen, false);
++  if (!context->IsContextFrozenOrPaused() ||
++      (run_while_frozen && !context->IsContextPaused() &&
++       !context->is_in_back_forward_cache())) {
+     ExecuteAndDestroySelf();
+     return;
+   }
