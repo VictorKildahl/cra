@@ -3,6 +3,7 @@
 # macOS reports such an app's process id as -1, and Cra looked the app up again by that id as the window closed: it
 # found none, nothing went back, and the browser window came forward. `cover restarted` is that app; mainOver counts
 # other apps' windows still over the browser window.
+requires macos 27 an app that restarts itself in place keeps its process id on macOS 26 (26.7.5, 24 Dec 2026), so `cover restarted` is no such app there
 budget rss=700 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
 pace 0.5
