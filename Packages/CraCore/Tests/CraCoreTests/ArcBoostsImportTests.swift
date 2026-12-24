@@ -11,7 +11,8 @@ struct ArcBoostsImportTests {
 
     @Test func arcsBoostsComeWithEverythingTheyChange() throws {
         let boosts = ArcBoostsImport.boosts(in: Self.cache)
-        #expect(boosts.map(\.id) == [Self.id(1), Self.id(3), Self.id(2)], "the last edited first; deleted, empty and stale ones left out")
+        #expect(boosts.map(\.id) == [Self.id(1), Self.id(3), Self.id(8), Self.id(2)], "the last edited first; deleted, empty and stale ones left out")
+        #expect(boosts.filter { !$0.enabled }.map(\.id) == [Self.id(8)], "each with the switch it has in Arc")
 
         var matte = Boost(id: Self.id(1), host: "example.com", name: "Matte Example")
         matte.zapped = ["#promo", ".ad > div"]
@@ -36,7 +37,7 @@ struct ArcBoostsImportTests {
         var edited = added
         edited[0].name = "Renamed in Cra"
         edited.removeAll { $0.id == Self.id(3) }
-        #expect(ArcBoostsImport.adding(arc, to: edited).prefix(2) == edited[...], "importing again keeps your edits")
+        #expect(ArcBoostsImport.adding(arc, to: edited).prefix(edited.count) == edited[...], "importing again keeps your edits")
 
         let own = Boost(host: "example.com", name: "Made in Cra")
         #expect(ArcBoostsImport.adding(arc, to: [own]).filter(\.enabled) == [own], "the site's Boost in Cra stays the one on")
@@ -50,11 +51,11 @@ struct ArcBoostsImportTests {
             let file = copy.appendingPathComponent(name), whole = try Data(contentsOf: file)
             for cut in stride(from: 0, to: whole.count, by: 7) {
                 try whole.prefix(cut).write(to: file)
-                #expect(ArcBoostsImport.boosts(in: copy).count <= 4)
+                #expect(ArcBoostsImport.boosts(in: copy).count <= 5)
                 var flipped = whole
                 flipped[cut] ^= 0xFF
                 try flipped.write(to: file)
-                #expect(ArcBoostsImport.boosts(in: copy).count <= 5)
+                #expect(ArcBoostsImport.boosts(in: copy).count <= 6)
             }
             try whole.write(to: file)
         }

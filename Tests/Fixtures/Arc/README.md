@@ -26,7 +26,7 @@ search for "weather", which an import leaves out.
 firestore/ is Arc's account cache, a LevelDB database with its Boosts (#1858); on a Mac it is beside
 Arc's folder, not in it. Boost 1 was edited after its table was written, so the log has the newer one;
 2 is an older Boost on the same site without a name; 3 has JavaScript and a font Cra's grid doesn't
-have. The import leaves out 4 (deleted in the log), 5 (changes nothing), 6 (made, never edited), 7
+have; 8 is switched off in Arc. The import leaves out 4 (deleted in the log), 5 (changes nothing), 6 (made, never edited), 7
 (in a table and a log Arc no longer uses) and the documents that aren't Boosts.
 SidebarItemsFaviconCache holds an icon each for the pinned folder's two tabs (orange for
 home-p1, blue for home-p2), named md5(item id) as Arc names them: two tabs on one host with

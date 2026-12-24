@@ -287,9 +287,22 @@ enum ArcImporter {
         var plan = try plan(sidebar: data)
         if let userData {
             ImportFavicons.attach(to: &plan, folder: "cra-arc-favicons", from: ImportSource.Kind.arc.iconStores(dataDir: userData))
-            plan.boosts = ArcBoostsImport.boosts(in: accountCache)
+            plan.boosts = boosts()
         }
         return plan
+    }
+
+    /// Arc's Boosts, from a copy of its account cache: a running Arc holds the folder's lock and replaces files in it.
+    private static func boosts() -> [Boost] {
+        let files = FileManager.default
+        guard files.fileExists(atPath: accountCache.path) else { return [] }
+        let copy = files.temporaryDirectory.appendingPathComponent("cra-arc-boosts-\(UUID().uuidString)", isDirectory: true)
+        defer { try? files.removeItem(at: copy) }
+        do { try files.copyItem(at: accountCache, to: copy) } catch {
+            CraLog.note("import: Arc's boosts not read: \(error.localizedDescription)")
+            return []
+        }
+        return ArcBoostsImport.boosts(in: copy)
     }
 
     /// The plan from a StorableSidebar.json's contents, a StorableArchiveItems.json's and a
