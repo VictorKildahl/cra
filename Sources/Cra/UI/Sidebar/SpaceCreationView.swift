@@ -68,6 +68,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
             let tip = ArcTooltipAnchorView(frame: view.bounds)
             tip.autoresizingMask = [.width, .height]
             tip.text = note
+            tip.wrapsFullTitle = true
             tip.delay = 0.05
             view.addSubview(tip)
         }
