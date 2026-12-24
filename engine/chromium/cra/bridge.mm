@@ -30,6 +30,7 @@
 #include "cra/permission_prompt.h"
 #include "cra/profile_prefs.h"
 #include "cra/sidebar_bookmarks.h"
+#include "cra/site_search.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -348,6 +349,9 @@ NSString* _Nullable (^g_selection_translate_title)(NSString*, BOOL, BOOL, BOOL) 
 // The "Open Link in New Tab" item: its title and whether its tab opens behind (LinkMenu, GitHub #276).
 NSString* g_link_menu_title = @"Open Link in New Tab";
 BOOL g_link_menu_background = YES;
+NSString* g_split_view_title = @"Open Link in Split View";
+NSString* g_little_window_title = @"Open Link in Little Window";
+NSString* g_capture_image_title = @"Capture Image…";
 // A test's command for the next page menu, run instead of showing it (-1: none).
 int g_next_page_menu_command = -1;
 
@@ -1958,10 +1962,10 @@ void BuildArcMenu(content::WebContents* contents, const content::ContextMenuPara
   if (std::optional<size_t> new_window = model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_OPENLINKNEWWINDOW)) {
     size_t at = *new_window;
     if ([page.delegate respondsToSelector:@selector(browser:requestsSplitPaneWithURL:)]) {
-      model->InsertItemAt(++at, kMenuOpenLinkSplitView, u"Open Link in Split View");
+      model->InsertItemAt(++at, kMenuOpenLinkSplitView, base::SysNSStringToUTF16(g_split_view_title));
     }
     if (!page.isIncognito) {
-      model->InsertItemAt(at + 1, kMenuOpenLinkLittleWindow, u"Open Link in Little Window");
+      model->InsertItemAt(at + 1, kMenuOpenLinkLittleWindow, base::SysNSStringToUTF16(g_little_window_title));
     }
   }
   // Arc has no reading mode rows; Chrome's open its side panel in the page's hidden Chrome window (#563).
@@ -2025,7 +2029,7 @@ void BuildArcMenu(content::WebContents* contents, const content::ContextMenuPara
   if (std::optional<size_t> save_image = model->GetIndexOfCommandId(IDC_CONTENT_CONTEXT_SAVEIMAGEAS);
       save_image && params.media_type == blink::mojom::ContextMenuDataMediaType::kImage &&
       [page.delegate respondsToSelector:@selector(browser:requestsCaptureOfImageAt:)]) {
-    model->InsertItemAt(*save_image + 1, kMenuCaptureImage, u"Capture Image…");
+    model->InsertItemAt(*save_image + 1, kMenuCaptureImage, base::SysNSStringToUTF16(g_capture_image_title));
   }
   TidySeparators(model);
 }
@@ -5541,6 +5545,20 @@ class HeldTaskRunner : public base::TaskRunner {
   g_link_menu_title = [title copy];
   g_link_menu_background = background;
 }
++ (void)setSplitViewTitle:(NSString*)splitView littleWindowTitle:(NSString*)littleWindow captureImageTitle:(NSString*)captureImage {
+  if (splitView.length) {
+    g_split_view_title = [splitView copy];
+  }
+  if (littleWindow.length) {
+    g_little_window_title = [littleWindow copy];
+  }
+  if (captureImage.length) {
+    g_capture_image_title = [captureImage copy];
+  }
+}
++ (void)setManagedExtensionTitle:(NSString*)title removalHint:(NSString* _Nullable)hint {
+  cra::SetManagedExtensionText(UTF8(title), UTF8(hint));
+}
 // One of Chromium's strings in the language it runs in ($1 where a name goes, & before a mnemonic).
 + (NSString*)chromiumString:(CraChromiumString)string {
   if (!g_ready) {
@@ -6054,6 +6072,14 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                          ? nullptr
                          : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
   return cra::DeleteHistoryURL(profile, url);
+}
++ (void)seedSiteSearches:(NSArray<NSDictionary<NSString*, NSString*>*>*)steps
+                profilePath:(NSString*)profilePath
+                 completion:(void (^)(BOOL))completion {
+  Profile* profile = (!g_ready || g_quitting)
+                         ? nullptr
+                         : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
+  cra::SeedSiteSearches(profile, steps ?: @[], completion);
 }
 + (NSInteger)loadStateOfProfile:(NSString*)profilePath {
   if (!g_ready || g_quitting) {

@@ -709,8 +709,16 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     counts as a typed address, either.
   - `cra-links.patch`: `g_link_open` also gets the frame's origin and the referrer, and an Option-clicked link's download
     says which frame asked (`DownloadManagerImpl::InterceptDownload`). Scenario `peek-link-visited`.
-- 24 Dec 2026, for the next engine release: **a change in the sidebar to an extension's tab group reaches the engine**
-  (#2096's other direction).
+- 24 Dec 2026: **engine-159.0.8154.113-21**: Arc's site searches go into the profile's keywords (#2563), Cra's own words
+  in Chromium's menus follow the app's language (#2608), and the app can change an extension's tab group (#2622).
+  - `site_search.mm`: `+[CraEngineRuntime seedSiteSearches:profilePath:completion:]` puts Arc's sites into a profile's
+    TemplateURLService as active rows Chromium doesn't replace, so the search engines page lists them and removing one
+    there ends its Tab. Which rows, and once per profile, is CraCore's `SiteSearchSeed`. Scenario
+    `site-search-removed-stays-removed`.
+  - `setSplitViewTitle:littleWindowTitle:captureImageTitle:` and `setManagedExtensionTitle:removalHint:` take the texts
+    from the app. `extension-managed-by-cra.patch` sends the removal hint to chrome://extensions as
+    `ControlledInfo.craRemovalHint`, in the WebIDL and in `tools/typescript/definitions/developer_private.d.ts`, which is
+    kept by hand. Scenarios `l10n-page-menu`, `l10n-managed-extension`.
   - `+[CraEngineRuntime editTabGroup:title:color:addingPages:removingPages:]` changes a group's title and colour and
     takes pages in and out through the Browser's own TabStripModel, so an extension hears of it as of a change in
     Chrome's tab strip (chrome.tabGroups.onUpdated and onRemoved, chrome.tabs.onUpdated with `groupId`). No patch. The

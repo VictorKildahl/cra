@@ -135,8 +135,11 @@ final class LinkSummaryService {
 
     /// Image failure leaves the summary usable; the parent retains ownership until completion.
     private static func image(_ url: URL, httpsOnly: Bool) async -> NSImage? {
-        guard let data = await LinkSummaryImageFetch().load(url, httpsOnly: httpsOnly),
-              let image = NSImage(data: data), image.size.width > 0 else { return nil }
+        guard let data = await LinkSummaryImageFetch().load(url, httpsOnly: httpsOnly) else { return nil }
+        if let small = await Task.detached(priority: .userInitiated, operation: { LinkSummaryImageFetch.downsampled(data) }).value {
+            return NSImage(cgImage: small, size: .zero)
+        }
+        guard let image = NSImage(data: data), image.size.width > 0 else { return nil }
         return image
     }
 
