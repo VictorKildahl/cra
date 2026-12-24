@@ -114,7 +114,7 @@
 "Switch to Automatic Appearance" = "外観を自動に切り替え";
 "Switch to Light Mode" = "ライトモードに切り替え";
 "Switch to Dark Mode" = "ダークモードに切り替え";
-"Dark Websites" = "ウェブサイトをダークモードで表示";
+"Dark Websites" = "サイトをダークモードで表示";
 "Dark Website for This Site" = "このサイトをダークモードで表示";
 "Stop Loading" = "読み込みを中止";
 "Refresh the Page" = "ページを再読み込み";
@@ -2869,7 +2869,7 @@
 "[Older messages hidden]" = "［以前のメッセージは非表示］";
 "Loading Content" = "コンテンツを読み込み中";
 "Quote not found. Make sure it’s accurate!" = "この引用はページに見つかりません。正しいか確認してください。";
-"Find on Page" = "ページ内の場所を表示";
+"Find on Page" = "ページ内を検索";
 
 /* A Boost from a link, and sharing one */
 "This Boost Link Doesn’t Work" = "このBoostのリンクは使えません";
@@ -3330,6 +3330,320 @@
 "Open Link in Split View" = "分割ビューでリンクを開く";
 "Open Link in Little Window" = "Little Windowでリンクを開く";
 "Capture Image…" = "画像をキャプチャ…";
+
+/* iPhone: Settings */
+"App Settings" = "アプリの設定";
+"Global Site Settings" = "全サイト共通の設定";
+"Default Site Settings" = "全サイト共通の設定";
+"Settings will apply to all websites unless overridden." = "個別に設定したサイト以外に適用されます。";
+"Set Cra as Default Browser" = "Craをデフォルトのブラウザーに設定";
+"Change App Icon" = "アプリアイコンを変更";
+"Add to Home Screen" = "ホーム画面に追加";
+"Kagi Session Link" = "Kagiのセッションリンク";
+"Search signed in to Kagi" = "Kagiにログインした状態で検索します";
+"Languages" = "言語";
+"Same as iPhone" = "iPhoneと同じ";
+"Browse for Me and Summarize" = "“おまかせ検索”と“要約”";
+"Open To" = "起動時の画面";
+"Search, or your Mac's Spaces with New Tab in each" = "検索、またはMacのスペース";
+"Send Tabs to Your Mac" = "タブをMacに送る";
+"Tabs you leave go to Today on your Mac" = "離れたタブをMacの“今日”に追加します";
+"Auto-Open Keyboard" = "起動時にキーボードを表示";
+"Light-only sites turn dark in Dark Mode" = "明るいサイトも暗く表示します";
+"Duo Layout" = "Duoのレイアウト";
+"Buttons beside the camera, or a bar at the bottom" = "ボタンをカメラの横か画面下部に表示";
+"Side Column" = "横の列";
+"Bottom Bar" = "下部のバー";
+"Bar When Closed" = "閉じたときは下部のバー";
+"Archive Inactive Tabs" = "タブの自動アーカイブ";
+"After 12 hours" = "12時間後";
+"After 1 day" = "1日後";
+"After 7 days" = "7日後";
+"After 30 days" = "30日後";
+"After 90 days" = "90日後";
+"After 180 days" = "180日後";
+"Open App Links in..." = "アプリのリンクを開く先";
+"Native App" = "専用アプリ";
+"Clear Browsing Data..." = "閲覧履歴データを削除…";
+"Share your open tab URLs" = "開いているタブのURLを共有します";
+"Sign in to iCloud" = "iCloudにサインイン";
+"Through iCloud" = "iCloud経由";
+"Contact the Team" = "開発チームに連絡";
+"Show Onboarding" = "最初の案内を表示";
+"Privacy Policy" = "プライバシーポリシー";
+"Open Source Licenses" = "オープンソースライセンス";
+"%@ settings" = "%@の設定";
+"all sites" = "すべてのサイト";
+"Block Ads" = "広告をブロック";
+"Block Cookie Banners" = "Cookieバナーをブロック";
+"Block Trackers" = "トラッカーをブロック";
+"Pinch to Summarize" = "ピンチで要約";
+"Collapse Bottom Bar" = "スクロール時にバーを隠す";
+"Swipe to Navigate" = "スワイプで移動";
+"From Anywhere" = "どこからでも";
+"From Edges" = "画面の端から";
+"Cra is open source under the MIT License, © 2026 Victor Kildahl. Its code is at github.com/crabrowser/cra." = "CraはMITライセンスのオープンソースソフトウェアです。© 2026 Victor Kildahl。コードはgithub.com/crabrowser/craで公開しています。";
+
+/* iPhone: Settings ▸ Search Engine */
+"Custom Search Engine" = "カスタム検索エンジン";
+"The search page's address with %%s where the search goes, such as https://search.brave.com/search?q=%%s" = "検索ページのアドレスを入力してください。検索語が入る場所は%%sと書きます。例: https://search.brave.com/search?q=%%s";
+"Paste the private session link from kagi.com ▸ Settings ▸ Account. Kagi searches then come back signed in." = "kagi.com ▸ Settings ▸ Accountのプライベートセッションリンクをペーストしてください。Kagiの検索結果を、ログインした状態で表示できます。";
+
+/* iPhone: Settings ▸ Block Lists */
+"Block Lists" = "ブロックリスト";
+"Add List" = "リストを追加";
+"Add a list to block more, like ads in your country. Cra uses hosts files, domain lists and Adblock Plus lists such as EasyList, with their path and element-hiding rules, where Block Ads is on, and fetches each list again every day. Rules the iPhone’s blocker can’t run, like scriptlets, are left out and counted." = "リストを追加すると、お住まいの国の広告など、さらに多くのものをブロックできます。hostsファイル、ドメインの一覧、EasyListなどのAdblock Plus形式のリスト（パスのルールと、要素を非表示にするルールを含む）を使えます。リストは“広告をブロック”がオンのサイトに適用され、毎日更新されます。スクリプトレットなど、iPhoneのブロック機能で実行できないルールは除外し、その件数を表示します。";
+"Add Block List" = "ブロックリストを追加";
+"The address of a hosts file, a list of domains or an Adblock Plus list." = "hostsファイル、ドメインの一覧、またはAdblock Plus形式のリストのアドレスを入力してください。";
+"That isn’t a list address" = "リストのアドレスではありません";
+"Enter the list’s https:// address, like https://example.com/list.txt." = "https://で始まるリストのアドレスを入力してください。例: https://example.com/list.txt";
+"Reading the list…" = "リストを読み取り中…";
+"%@ · Updated %@" = "%@ · 更新: %@";
+"Fetching…" = "取得中…";
+"Cra couldn’t read the list." = "リストを読み取れませんでした。";
+"Cra found no rules it can use in this list." = "このリストには、Craで使えるルールがありませんでした。";
+
+/* iPhone: clearing data, and the Archive */
+"Clear History" = "履歴を削除";
+"Clear Cookies and Site Data" = "Cookieとサイトデータを削除";
+"Clear Data" = "データを削除";
+"Manually closed and auto-archived tabs will appear here. You can adjust the auto-archive frequency in Settings." = "閉じたタブと、自動でアーカイブされたタブがここに表示されます。自動アーカイブまでの期間は、設定で変更できます。";
+"No Results" = "結果なし";
+"No Downloads" = "ダウンロードはありません";
+
+/* iPhone: the page's menu and its tiles */
+"Summarize" = "要約";
+"Reader Mode" = "リーダー";
+"Display Options" = "表示オプション";
+"Page Zoom" = "ページの拡大/縮小";
+"Request Desktop Site" = "デスクトップ用サイトを表示";
+"Site Settings" = "サイトの設定";
+"Exit Reader Mode" = "リーダーを終了";
+"Request Mobile Site" = "モバイル用サイトを表示";
+"Show Original" = "原文を表示";
+"Zoom in" = "拡大";
+"Zoom out" = "縮小";
+"Edits the address" = "アドレスを編集します";
+"Problems? Tap to restore original page" = "表示に問題がある場合は、タップして元のページに戻します";
+"Menu" = "メニュー";
+
+/* iPhone: what the blockers say. The menu button's ⌃ stands between the first two. */
+"See more and change block settings in the" = "詳細の確認とブロックの設定は";
+"menu" = "メニューから";
+"TIP" = "ヒント";
+"Did it fix the issue?" = "問題は解決しましたか?";
+"Blockers disabled for %@" = "%@でブロックをオフにしました";
+"Yes" = "はい";
+
+/* iPhone: tabs, links and spaces. “Open state” and “Closed” are what VoiceOver says of a folder. */
+"Messages" = "メッセージ";
+"Open this page in another app?" = "このページを別のアプリで開きますか?";
+"Open this page in “%@”?" = "このページを“%@”で開きますか?";
+"Open Location" = "場所を開く";
+"Close Search" = "検索を閉じる";
+"Open Link" = "リンクを開く";
+"Open in Background Tab" = "バックグラウンドで開く";
+"Open in Incognito" = "シークレットで開く";
+"Share Link" = "リンクを共有";
+"Favorite in App" = "アプリのお気に入り";
+"Pin to Space:" = "スペースに固定:";
+"Pin to Folder…" = "フォルダーに固定…";
+"iPhone Tabs" = "iPhoneのタブ";
+"iPhone Favorites" = "iPhoneのお気に入り";
+"Closed" = "閉じています";
+"Open state" = "開いています";
+"Incognito" = "シークレット";
+"Pinned in %@" = "%@に固定済み";
+"Today in %@" = "%@の“今日”";
+"Incognito tab" = "シークレットタブ";
+"New tab" = "新規タブ";
+"Show Bottom Bar" = "下部のバーを表示";
+"Downloaded %@" = "“%@”をダウンロードしました";
+"Shared page" = "共有されたページ";
+"You're browsing Incognito" = "シークレットモードで閲覧中";
+"Row type" = "行の文字";
+"This page" = "このページ";
+
+/* iPhone: search and voice */
+"Clear text" = "入力した文字を消去";
+"Voice Search" = "音声検索";
+"Allow the microphone and speech recognition in Settings to search by voice." = "声で検索するには、“設定”でマイクと音声認識を許可してください。";
+"Voice search needs on-device speech recognition, which this iPhone doesn't have for your language." = "音声検索には、デバイス上で動作する音声認識が必要です。このiPhoneでは、お使いの言語に対応していません。";
+"Tap to search" = "タップして検索";
+"Hi! How can I help?" = "こんにちは! 何を調べますか?";
+
+/* iPhone: Browse for Me and Summarize */
+"Browse for Me" = "おまかせ検索";
+"Browse for Me: %@" = "おまかせ検索: %@";
+"Making a website for you" = "あなた専用のページを作成しています";
+"Sources" = "情報源";
+"Turn on Apple Intelligence" = "Apple Intelligenceをオンにしてください";
+"Browse for Me and Summarize run on this iPhone with Apple Intelligence, so nothing you read leaves it. Turn it on in Settings ▸ Apple Intelligence & Siri, then come back." = "“おまかせ検索”と“要約”は、Apple Intelligenceを使ってこのiPhone上で動作するため、読んだ内容が外部に送られることはありません。“設定” ▸ “Apple IntelligenceとSiri”でオンにしてから、ここに戻ってください。";
+"Apple Intelligence is getting ready" = "Apple Intelligenceを準備しています";
+"Apple Intelligence is still downloading to this iPhone. Browse for Me and Summarize work as soon as it’s done." = "Apple IntelligenceをこのiPhoneにダウンロードしています。完了すると、“おまかせ検索”と“要約”を使えるようになります。";
+"Open Settings" = "設定を開く";
+"Summarizing for you..." = "要約しています…";
+"This page has too little text to summarize." = "文章が少ないため、要約できません。";
+"Apple Intelligence couldn't summarize this page." = "Apple Intelligenceで要約できませんでした。";
+"Summarized for you by Cra" = "Craによる要約";
+
+/* iPhone: the hint over the search field, on two lines. %@ is Browse for Me. */
+"Tap %@" = "“%@”をタップすると";
+"for a faster answer" = "すばやく答えがわかります";
+
+/* iPhone: translating a page */
+"Nothing to translate on this page" = "このページには翻訳できる文章がありません";
+"Couldn't tell the page's language" = "ページの言語を判別できませんでした";
+"This page is already in %@" = "このページはすでに%@です";
+"Translate needs iOS 18" = "翻訳にはiOS 18が必要です";
+"Couldn't translate this page" = "このページを翻訳できませんでした";
+
+/* iPhone: a page that didn't load, a certificate's warning and a website's login */
+"Not allowed to use restricted network port" = "制限されたネットワークポートは使用できません";
+"This page couldn’t load" = "このページを読み込めませんでした";
+"This connection is not private" = "この接続ではプライバシーが保護されません";
+"Cra can't verify the identity of %@. Someone may be pretending to be this site. Go on only if you know why its certificate can't be checked." = "“%@”が本物のサイトかどうかを確認できません。別のサイトがなりすましている可能性があります。証明書を確認できない理由がわかっている場合にだけ、続けてください。";
+"Continue Anyway" = "このまま続ける";
+"Sign in to %@" = "%@にログイン";
+"User Name" = "ユーザー名";
+"Password" = "パスワード";
+
+/* iPhone: first launch */
+"Get what you want *twice* as fast." = "*2倍*速く見つかる。";
+"Meet your new favorite browser" = "きっと気に入るブラウザー";
+"Cra blocks all creepy trackers" = "つきまとうトラッカーをブロックします";
+"Protect your privacy" = "プライバシーを保護";
+"Auto-archives old tabs" = "古いタブを自動でアーカイブ";
+"No more virtual dust bunnies" = "もうタブは散らかりません";
+"Keep your logins" = "ログイン情報はそのまま";
+"Passwords carry over from Safari" = "Safariのパスワードを引き続き使えます";
+"Navigate faster" = "すばやく移動";
+"Swipe anywhere to go back" = "画面のどこをスワイプしても戻れます";
+"Let Cra *search* and *summarize for you*" = "*検索*も*要約*もおまかせ";
+"Try it!" = "試してみよう!";
+"risotto vs paella" = "リゾットとパエリアの違い";
+"things to do in paris" = "パリの観光スポット";
+"vegetarian dinner ideas" = "ベジタリアンの夕食レシピ";
+"who are the beatles" = "ビートルズとは";
+"romantic shakespearean reply" = "シェイクスピア風の恋文の返事";
+"*Pinch* to summarize any web page" = "*ピンチ*でページを要約";
+"Pick an icon for your *home screen*" = "*ホーム画面*のアイコンを選ぶ";
+"Get what you need, without the noise" = "必要な情報だけを表示";
+"Block Ads and Trackers" = "広告とトラッカーをブロック";
+"Never see another ad." = "さよなら広告";
+"Make sure links from messages and other apps also open in Cra, with adblock, every time." = "メッセージやほかのアプリのリンクも、\n広告ブロック付きのCraで開けます。";
+"How to change your default browser" = "Craをデフォルトに設定";
+"Set Cra as your default to automatically open links from other apps." = "ほかのアプリのリンクもCraで開きます。";
+"1. Open Cra in Settings" = "1. “設定”でCraを開く";
+"2. Tap on “Default Browser App”" = "2. “デフォルトのブラウザアプリ”をタップ";
+"3. Select Cra" = "3. Craを選択";
+"Open Cra in Settings" = "“設定”でCraを開く";
+"Maybe later" = "あとで";
+"Let’s go" = "始める";
+
+/* iPhone: searches it suggests */
+"how do i make my boss like me" = "上司に気に入られる方法";
+"lebron vs lebron jr" = "レブロンと息子の比較";
+"tips for seasonal depression" = "季節性のうつを和らげる方法";
+"will tiktok be banned" = "TikTokは禁止される?";
+
+/* iPhone: syncing with Cra for Mac, and saving from other apps */
+"Sync with Cra for Mac" = "Mac版Craと同期";
+"Search and browse your Cra Spaces on the go." = "外出先でも、Craのスペースを検索・閲覧できます。";
+"I have Cra on my Mac" = "MacでCraを使っている";
+"I don’t have Cra yet" = "まだCraを使っていない";
+"Go back" = "戻る";
+"Turn on Sync on your Mac" = "Macで同期をオンに";
+"In Cra on your Mac, open Settings and, on its first tab (the one with your name), turn on %@. Your Spaces come over through iCloud." = "MacのCraで設定を開き、最初のタブ（自分の名前のタブ）で“%@”をオンにしてください。スペースがiCloud経由で届きます。";
+"In Cra on your Mac, open Settings and, on its first tab (the one with your name), turn on %@. Your Spaces come over through iCloud. Sign in to iCloud on this iPhone too." = "MacのCraで設定を開き、最初のタブ（自分の名前のタブ）で“%@”をオンにしてください。スペースがiCloud経由で届きます。このiPhoneでもiCloudにサインインしてください。";
+"Get Cra on your computer first" = "まずはMacにCraを";
+"Visit crabrowser.app to download Cra for Mac." = "crabrowser.appでダウンロードできます。";
+"Every tab, anywhere." = "すべてのタブを、どこでも。";
+"Connecting" = "接続中";
+"Save links to Cra from other apps!" = "リンクをCraに保存!";
+"Set up Cra’s share extension to add links from other apps to your tabs." = "共有メニューにCraを追加すると、\nほかのアプリのリンクを保存できます。";
+"Set up" = "設定する";
+"No, thanks" = "設定しない";
+"Save to Cra from any app" = "どのアプリからでもCraに保存";
+"Open a {icon} share menu" = "共有メニュー{icon}を開く";
+"Step 1:" = "手順1:";
+"Scroll past the apps and\ntap “More”" = "右端の“その他”をタップ";
+"Step 2:" = "手順2:";
+"Step 3:" = "手順3:";
+"Tap Edit, find “Cra”, tap {icon}" = "“編集” ▸ “Cra”の{icon}をタップ";
+"Show share menu" = "共有メニューを表示";
+"Saved" = "保存しました";
+
+/* iPhone: the share menu's pictures, in Apple's words */
+"Add to Reading List" = "リーディングリストに追加";
+"Add Bookmark" = "ブックマークに追加";
+"News" = "News";
+"Reminders" = "リマインダー";
+"Notes" = "メモ";
+"Suggestions" = "候補";
+
+/* iPhone: the app's icons and the widget guide. The first %@ is the next text; the other two are a drawn hand and Add Widget. */
+"App Icon" = "アプリアイコン";
+"Add Widget" = "ウィジェットを追加";
+"Done!" = "完了!";
+"Maybe Later" = "あとで";
+"Bring Cra to your home screen" = "ホーム画面にCraを追加";
+"Start by holding %@ on your home screen" = "まず、ホーム画面の\n%@を\n長押しします";
+"anywhere" = "空いている場所";
+"Tap %@ Edit and select %@" = "%@“編集”をタップし、\n“%@”を\n選択します";
+"Cra widget" = "Craのウィジェット";
+
+/* iPhone: the pages in the first launch's pictures */
+"Top Attractions in Paris" = "パリの人気観光スポット";
+"A must-see landmark, the Eiffel Tower offers stunning views of Paris. Visitors can explore different levels, with the summit providing the most breathtaking panorama." = "パリを一望できる、必見の名所です。いくつかの階を見学でき、最上階からの眺めは息をのむ美しさです。";
+"Eiffel Tower" = "エッフェル塔";
+"Home to the Mona Lisa and countless other masterpieces, the Louvre is one of the world's largest and most visited art museums." = "“モナ・リザ”をはじめ、数えきれないほどの名作を所蔵しています。規模も来館者数も世界最大級の美術館です。";
+"Louvre Museum" = "ルーヴル美術館";
+"Known for its stunning stained glass windows, this chapel is a masterpiece of Gothic architecture on the Île de la Cité." = "見事なステンドグラスで知られる礼拝堂です。シテ島に立つ、ゴシック建築の傑作です。";
+"Sainte-Chapelle" = "サント・シャペル";
+"A medieval fortress located just outside Paris, offering a glimpse into France's royal past." = "パリのすぐ外にある中世の要塞です。フランス王家の歴史に触れられます。";
+"Château de Vincennes" = "ヴァンセンヌ城";
+"Famous for Monet's Water Lilies, this museum offers a serene art experience in the Tuileries Garden." = "モネの“睡蓮”で知られる美術館です。チュイルリー庭園で、静かに芸術を楽しめます。";
+"Musée de l'Orangerie" = "オランジュリー美術館";
+"We choose to go to the Moon" = "私たちは月へ行くことを選ぶ";
+"Pinch to summarize" = "ピンチすると要約します";
+"We choose to\ngo to the Moon" = "私たちは\n月へ行くことを選ぶ";
+"Address at Rice University on the Nation's Space Effort" = "国の宇宙開発に関するライス大学での演説";
+"Delivered at Rice University on September 12, 1962" = "1962年9月12日、ライス大学にて";
+"We meet at a college noted for knowledge, in a city noted for progress, in a state noted for strength, and we stand in need of all three, for we meet in an hour of change and challenge, in a decade of hope and fear, in an age of both knowledge and ignorance. The greater our knowledge increases, the greater our ignorance unfolds.\n\nDespite the striking fact that most of the scientists that the world has ever known are alive and working today, despite the fact that this Nation's own scientific manpower is doubling every 12 years in a rate of growth more than three times that of our population as a whole, despite that, the vast stretches of the unknown and the unanswered and the unfinished still far outstrip our collective comprehension." = "私たちが集まっているのは、知識で名高い大学、進歩で名高い都市、力強さで名高い州です。そして私たちには、その三つすべてが必要です。今は変化と挑戦の時であり、希望と不安の十年であり、知と無知が同居する時代だからです。知識が増えれば増えるほど、知らないことの大きさも明らかになります。\n\nこれまで世に知られた科学者のほとんどが今も健在で活躍し、この国の科学者の数が、人口全体の3倍を超える伸びで12年ごとに倍増しているにもかかわらず、未知のもの、答えの出ていないもの、やり残したものの広がりは、私たち全員の理解をはるかに超えています。";
+"No man can fully grasp how far and how fast we have come, but condense, if you will, the 50,000 years of man's recorded history in a time span of but a half-century. Stated in these terms, we know very little about the first 40 years, except at the end of them advanced man had learned to use the skins of animals to cover them. Then about 10 years ago, under this standard, man emerged from his caves to construct other kinds of shelter. Only five years ago man learned to write and use a cart with wheels. Christianity began less than two years ago. The printing press came this year, and then less than two months ago, during this whole 50-year span of human history, the steam engine provided a new source of power.\n\nNewton explored the meaning of gravity. Last month electric lights and telephones and automobiles and airplanes became available. Only last week did we develop penicillin and television and nuclear power, and now if America's new spacecraft succeeds in reaching Venus, we will have literally reached the stars before midnight tonight.\n\nThis is a breathtaking pace, and such a pace cannot help but create new ills as it dispels old, new ignorance, new problems, new dangers. Surely the opening vistas of space promise high costs and hardships, as well as high reward.\n\nSo it is not surprising that some would have us stay where we are a little longer to rest, to wait. But this city of Houston, this State of Texas, this country of the United States was not built by those who waited and rested and wished to look behind them. This country was conquered by those who moved forward—and so will space.\n\nWilliam Bradford, speaking in 1630 of the founding of the Plymouth Bay Colony, said that all great and honorable actions are accompanied with great difficulties, and both must be enterprised and overcome with answerable courage.\n\nIf this capsule history of our progress teaches us anything, it is that man, in his quest for knowledge and progress, is determined and cannot be deterred. The exploration of space will go ahead, whether we join in it or not, and it is one of the great adventures of all time, and no nation which expects to be the leader of other nations can expect to stay behind in the race for space." = "私たちがどれほど遠くまで、どれほど速く進んできたのかを、完全に理解できる人はいません。そこで、記録に残る人類の5万年の歴史を、わずか半世紀に縮めてみましょう。すると、最初の40年についてはほとんど何もわかりません。わかるのは、その終わりごろに、進んだ人々が動物の皮で身を覆うことを覚えたということだけです。約10年前、人類は洞穴を出て、別の住まいを建てるようになりました。文字を書き、車輪の付いた荷車を使うようになったのは、わずか5年前のことです。キリスト教が始まってから、まだ2年もたっていません。印刷機は今年登場し、この50年の歴史の中で蒸気機関が新しい動力をもたらしたのは、ほんの2か月足らず前です。\n\nニュートンが重力の意味を探り当てました。先月には、電灯、電話、自動車、飛行機が使えるようになりました。ペニシリン、テレビ、原子力を開発したのは、つい先週のことです。そして今、アメリカの新しい宇宙船が金星に到達できれば、私たちは今夜の真夜中までに、文字どおり星に手が届いたことになります。\n\nこれは息をのむような速さです。これほどの速さは、古い問題を消し去る一方で、新しい災い、新しい無知、新しい問題、新しい危険を必ず生み出します。開けつつある宇宙への展望が、大きな見返りとともに、高い代償と苦難をもたらすことは間違いありません。\n\nですから、もう少しここにとどまって休み、待っていようという人がいても不思議ではありません。しかし、このヒューストンの街も、テキサス州も、アメリカ合衆国も、待ち、休み、後ろを振り返ることを望んだ人々が築いたのではありません。この国は前へ進んだ人々が切り開いたのです。宇宙もまた、そうなるでしょう。\n\n1630年、ウィリアム・ブラッドフォードは、プリマス植民地の建設について語り、偉大で名誉ある行いにはすべて大きな困難が伴い、それにふさわしい勇気をもって挑み、乗り越えなければならないと述べました。\n\nこの短い進歩の歴史が教えてくれることがあるとすれば、知識と進歩を求める人間の決意は固く、止められないということです。私たちが加わるかどうかにかかわらず、宇宙探査は進んでいきます。それは史上最も偉大な冒険の一つであり、他国を導こうとする国が、宇宙への競争で後れを取るわけにはいきません。";
+"The speech, titled “We choose to go to the Moon”, was delivered by President John F. Kennedy at Rice University on September 12, 1962. It outlined the nation's space effort and the plan to land a man on the Moon before 1970." = "“私たちは月へ行くことを選ぶ”と題されたこの演説は、1962年9月12日にジョン・F・ケネディ大統領がライス大学で行ったものです。国の宇宙開発と、1970年より前に人を月に着陸させる計画を説明しています。";
+"President Kennedy emphasized the rapid pace of technological advancement, highlighting the achievements and advancements made in a relatively short period of time." = "ケネディ大統領は技術の進歩の速さを強調し、比較的短い期間に成し遂げられた成果と発展を取り上げました。";
+"Space Exploration and Progress" = "宇宙探査と進歩";
+"The speech conveyed the United States' commitment to space exploration, asserting its intention to lead the world in space exploration." = "宇宙探査に力を注ぎ、この分野で世界をリードするというアメリカの意思を示しました。";
+"National Commitment to Space Exploration" = "宇宙探査への国の決意";
+"Economic and Scientific Impact" = "経済と科学への影響";
+"President Kennedy discussed the economic and scientific impact of the space effort." = "ケネディ大統領は、宇宙開発が経済と科学に与える影響について述べました。";
+"Outdoors" = "アウトドア";
+"Things to Do / %@" = "おでかけ / %@";
+"A Guide to the Coast's Best Hiking Trails" = "海岸のおすすめハイキングコース";
+"JULY 17, 2022" = "2022年7月17日";
+"The coast rewards those who take the long way. Follow the trail above the water and the road soon disappears behind the hills. Around the next bend, a sheltered cove opens beneath the cliffs, with a narrow path winding down to the shore.\n\nStart early while the air is cool and the light is soft. The first stretch climbs gently through low brush before reaching an open ridge. From here, the route follows the headland, with views of the sea on one side and rolling hills on the other. Take your time at the overlooks: each turn reveals another stretch of coastline.\n\nFarther along, the trail drops into a quiet valley where the wind gives way to birdsong. A small footbridge crosses the stream before the path climbs again. This is a good place to pause, drink some water, and enjoy the shade before returning to the exposed ridge.\n\nBring water, a light layer, and sturdy shoes. Coastal weather can change quickly, and even a sunny morning can turn cool when fog rolls in from the water. Stay on the marked trail, give wildlife plenty of space, and leave the coves and hillsides as you found them.\n\nFor a shorter walk, turn back at the first overlook. If you have the afternoon, continue toward the far headland, where the trail opens onto a broad sweep of ocean. Find a spot out of the wind and watch the waves trace the shore below. The return follows the same path, but the changing light makes the landscape feel new.\n\nAs evening approaches, the hills soften into silhouettes and the sea takes on the colors of the sky. Walk back slowly, stopping once more at the ridge to look along the coast. There is always another bend in the trail, and another reason to return." = "海岸では、遠回りをした人にごほうびがあります。海を見下ろす小道をたどると、道路はすぐに丘の向こうへ隠れます。次の角を曲がると、崖の下に静かな入り江が開け、細い道が岸辺へと続いています。\n\n空気が涼しく、光がやわらかい早朝に出発しましょう。最初の区間は低い茂みの中をゆるやかに登り、見晴らしのよい尾根に出ます。ここからは岬に沿って進みます。片側には海、反対側にはなだらかな丘が広がります。展望台ではゆっくり過ごしてください。角を曲がるたびに、新しい海岸線が姿を現します。\n\nさらに進むと、道は静かな谷へ下り、風の音が鳥の声に変わります。小さな橋で小川を渡ると、道は再び登りになります。日差しを遮るもののない尾根に戻る前に、ここで足を止め、水を飲んで木陰で休みましょう。\n\n水、薄手の上着、丈夫な靴を用意してください。海辺の天気は変わりやすく、晴れた朝でも、海から霧が入ると肌寒くなることがあります。標識のある道から外れず、野生動物には近づきすぎないようにして、入り江や丘は来たときのままにしておきましょう。\n\n短く歩きたい場合は、最初の展望台で引き返します。午後いっぱい使えるなら、遠くの岬を目指しましょう。その先には広い海が開けます。風の当たらない場所を見つけて、岸に寄せる波を眺めてください。帰りは同じ道ですが、光が変わると景色も新しく感じられます。\n\n夕方が近づくと、丘はやわらかな影になり、海は空の色に染まります。ゆっくり戻りながら、もう一度尾根で足を止め、海岸を見渡しましょう。道の先にはいつも次の曲がり角があり、また来たくなる理由があります。";
+"Trail article" = "ハイキングコースの記事";
+"Trail & Tide" = "Trail & Tide";
+"Eat & Drink" = "グルメ";
+"Happening this" = "今週の催し";
+"Things to Do" = "おでかけ";
+"ADVERTISEMENT" = "広告";
+"Loud Sound." = "大音量。";
+"Tiny Speaker.\nUnreal Battery." = "小さなスピーカー。\n驚きの電池持ち。";
+"AD" = "広告";
+"Snack o'clock!\nTry the new crunch." = "おやつの時間!\n新食感をどうぞ。";
+
+/* iPhone: what VoiceOver reads on the moving pictures */
+"Dots" = "ドット";
+"%@ turns" = "%@回転";
+
+/* iPhone: what iOS shows when Cra asks for access */
+"Cra opens the camera when a page asks you to take a photo or video, such as for an upload." = "アップロードなどのために、ページから写真やビデオの撮影を求められたときに、カメラを使用します。";
+"Cra listens when you search by voice." = "声で検索するときに、音声を聞き取ります。";
+"Cra saves the pictures you choose to save from a page to your photos." = "ページで保存を選んだ画像を、写真ライブラリに保存します。";
+"Cra turns what you say into a search, on this device." = "話した内容を、このデバイス上で検索語に変換します。";
 
 /* Words that find a command in the command bar. Nobody sees them; each command's own name already finds it. */
 "trigger.addBottomSplit" = "下に分割 上下分割 画面分割 スプリット";
