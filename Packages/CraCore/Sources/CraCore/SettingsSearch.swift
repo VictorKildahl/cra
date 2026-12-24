@@ -76,8 +76,7 @@ public enum SettingsSearch {
             var score = 0
             var all = true
             for t in terms {
-                let inside = t.first.map(isUnspaced) ?? false
-                let found = { (word: String) in inside ? word.contains(t) : word.hasPrefix(t) }
+                let found = { (word: String) in UnspacedScript.finds(t, in: word) }
                 if title.contains(where: found) { score += 3 }
                 else if place.contains(where: found) { score += 2 }
                 else if detail.contains(where: found) { score += 1 }
@@ -112,7 +111,7 @@ public enum SettingsSearch {
         var word = ""
         for ch in folded {
             if ch.isLetter || ch.isNumber {
-                if let last = word.last, isUnspaced(last) != isUnspaced(ch) { out.append(american(word)); word = "" }
+                if let last = word.last, UnspacedScript.holds(last) != UnspacedScript.holds(ch) { out.append(american(word)); word = "" }
                 word.append(ch)
             } else {
                 if !word.isEmpty { out.append(american(word)); word = "" }
@@ -121,16 +120,6 @@ public enum SettingsSearch {
         }
         if !word.isEmpty { out.append(american(word)) }
         return out
-    }
-
-    /// A letter of a script written without spaces between words: Chinese and Japanese, Thai, Lao, Burmese and Khmer.
-    private static func isUnspaced(_ ch: Character) -> Bool {
-        guard let v = ch.unicodeScalars.first?.value else { return false }
-        switch v {
-        case 0x3005...0x3007, 0x3040...0x30FF, 0x31F0...0x31FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF,
-             0x20000...0x3FFFF, 0x0E00...0x0EFF, 0x1000...0x109F, 0x1780...0x17FF: return true
-        default: return false
-        }
     }
 
     /// British beginnings of words and the American ones Settings uses, so "favourites" finds Favorites (#1678).

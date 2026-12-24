@@ -1,0 +1,4 @@
+#2590  Packages/CraCore/Tests/CraCoreTests/ActionSearchScopeTests.swift::aWordTypedWholeComesFirst  4cb2d83f9aab
+#2590  Packages/CraCore/Tests/CraCoreTests/ActionSearchScopeTests.swift::arcsWordsFindACommand  1256a8c969df
+#2590  Packages/CraCore/Tests/CraCoreTests/ActionSearchScopeTests.swift::theScopeAddsArcsWindowAndTabCommands  dde307c5899b
+#2590  Tests/CommandBarIndexTests.swift::arcsWordsFindCommands  ffde54a4763d

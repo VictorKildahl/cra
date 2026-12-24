@@ -503,6 +503,9 @@ built release app with a test profile. Note anything that fails in the release's
   sidebar player shows the call's card (the tab's icon, a microphone and a camera). Its microphone
   mutes Meet and shows `mic.slash`; Meet's own mute button changes the card too; its camera turns
   Meet's camera off (`video.slash.fill`). Leaving the call removes the card.
+- **#2586:** in a real Meet call, share the entire screen with its sound (macOS 14.2 or later): macOS asks
+  once to let Cra record this Mac's audio. After Allow the others hear what the Mac plays, you still hear the
+  call, and the microphone keeps working. (CraCore checks the text macOS needs to ask; the answer is a person's.)
 - **#134:** with another app in front, the PiP edges show resize cursors, and a click on play
   doesn't move the window.
 - **#516:** on a trackpad, swipe the PiP with two fingers hard into each edge of the screen, into

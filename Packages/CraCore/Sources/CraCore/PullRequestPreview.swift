@@ -155,12 +155,14 @@ public enum PullRequestPreview {
     }
 
     private static func age(seconds: TimeInterval) -> String {
-        if seconds < 60 { return "just now" }
-        if seconds >= 86400 && seconds < 172800 { return "yesterday" }
-        let units: [(TimeInterval, String)] = [(31536000, "year"), (2592000, "month"), (604800, "week"),
-                                              (86400, "day"), (3600, "hour"), (60, "minute")]
+        if seconds < 60 { return L10n.tr("just now") }
+        let units: [(TimeInterval, Calendar.Component)] = [(31536000, .year), (2592000, .month), (604800, .weekOfMonth),
+                                                          (86400, .day), (3600, .hour), (60, .minute)]
         let (duration, unit) = units.first { seconds >= $0.0 }!
         let count = Int(seconds / duration)
-        return "\(count) \(unit)\(count == 1 ? "" : "s") ago"
+        var ago = DateComponents()
+        ago.setValue(-count, for: unit)
+        // GitHub's "yesterday", but "1 week ago" rather than "last week".
+        return L10n.ago(named: unit == .day && count == 1).localizedString(from: ago)
     }
 }

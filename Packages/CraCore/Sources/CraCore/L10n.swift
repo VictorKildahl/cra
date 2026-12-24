@@ -89,6 +89,37 @@ public enum L10n {
         return Locale(identifier: catalog.isPseudo || catalog.language == "en" ? "en_US" : catalog.language)
     }
 
+    /// The locale for the Mac's own dates and times inside Cra's text: Cra's language with the Mac's region and its 12- or
+    /// 24-hour clock, so a Japanese Mac's Cra in English doesn't mix the two (#240). `mac` is the Mac's own.
+    public static func dateLocale(mac: Locale = .current) -> Locale {
+        let language = catalog.isPseudo ? "en" : language
+        // Its language and script, which "zh-CN" leaves out: Simplified and Traditional Chinese write dates differently.
+        func written(_ l: Locale.Language) -> [String?] {
+            let whole = Locale.Language(identifier: l.maximalIdentifier)
+            return [whole.languageCode?.identifier, whole.script?.identifier]
+        }
+        if written(mac.language) == written(Locale.Language(identifier: language)) { return mac }
+        var parts = Locale.Components(locale: mac)
+        let region = parts.languageComponents.region
+        parts.languageComponents = Locale.Language.Components(identifier: language)
+        parts.languageComponents.region = region
+        return Locale(components: parts)
+    }
+
+    /// Writes how long ago something was in Cra's language: "3 minutes ago", and "1 day ago" or, `named`, "yesterday".
+    public static func ago(named: Bool = false) -> RelativeDateTimeFormatter {
+        let f = RelativeDateTimeFormatter()
+        f.locale = locale
+        f.unitsStyle = .full
+        f.dateTimeStyle = named ? .named : .numeric
+        return f
+    }
+
+    /// "3 minutes ago" in Cra's language.
+    public static func ago(_ date: Date, now: Date = Date()) -> String {
+        ago().localizedString(for: date, relativeTo: now)
+    }
+
     /// A language's name in Cra's language, as the system has it: "de" is "German", and "Almanca" in Turkish (#2469).
     /// Nil for a code the system doesn't know.
     public static func languageName(_ code: String) -> String? {

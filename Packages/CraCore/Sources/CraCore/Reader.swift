@@ -189,7 +189,13 @@ public struct ReaderSettings: Equatable, Sendable {
     public enum Width: String, Codable, Sendable, CaseIterable {
         case narrow, medium, wide
 
-        public var title: String { rawValue.capitalized }
+        public var title: String {
+            switch self {
+            case .narrow: L10n.tr("Narrow")
+            case .medium: L10n.tr("Medium")
+            case .wide: L10n.tr("Wide")
+            }
+        }
         /// The column's widest, in CSS pixels; the iPhone's Reader is `medium`'s 680.
         public var points: Int {
             switch self {
@@ -205,7 +211,14 @@ public struct ReaderSettings: Equatable, Sendable {
         case automatic
         case light, sepia, dark
 
-        public var title: String { rawValue.capitalized }
+        public var title: String {
+            switch self {
+            case .automatic: L10n.tr("Automatic")
+            case .light: L10n.tr("Light")
+            case .sepia: L10n.tr("Sepia")
+            case .dark: L10n.tr("Dark")
+            }
+        }
     }
 
     /// The colours of one theme, as CSS colours.

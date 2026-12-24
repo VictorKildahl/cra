@@ -1,0 +1,24 @@
+# promise: #2588
+# Tab on the empty ⌘T bar lists Arc's Actions. Arc shows five and holds them all: ↓ past the fifth row and the wheel
+# bring the rest (cysazi's recording). Cra listed five and stopped. Typing "close" lists Clear Today too, which Arc
+# finds by "close unpinned tabs" (#2590).
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
+wait 2
+cra://commandbar?query=
+wait 1
+cra://debug?commandBarScope=enter
+expect-log command bar scope enter: Actions
+cra://debug?commandBarShown=opened
+expect-log command bar shown opened: listed=[1-9][0-9]+ first=0 inView=0,1,2,3,4 selected=0 height=250
+# A notch of the wheel moves a row, the selection staying where it is.
+cra://debug?commandBarScroll=-1
+expect-log command bar scrolled: listed=[1-9][0-9]+ first=1 inView=1,2,3,4,5 selected=0 height=250
+# ↓ to the sixth row.
+cra://debug?commandBarMove=5&commandBarShown=sixth
+expect-log command bar shown sixth: listed=[1-9][0-9]+ first=1 inView=1,2,3,4,5 selected=5 height=250
+# ↑ from the first row goes to the last one, far down the list.
+cra://debug?commandBarMove=-5
+cra://debug?commandBarMove=-1&commandBarShown=last
+expect-log command bar shown last: listed=([1-9][0-9]+) first=[1-9][0-9]+ inView=[0-9,]+ selected=[1-9][0-9]+ height=250
+cra://commandbar?query=close
+until-log cra://debug?commandBarRows=close Cra command bar rows close: open=1 mode=newTab selected=0 other:Close Tab \| other:Close Window \| .*other:Clear Today \| .*other:Restore Last Closed Tab

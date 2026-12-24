@@ -695,16 +695,28 @@ extension MainWindowController {
     /// WindowServer round trip, and every occlusion change of a fullscreen window asked it (#136).
     private static let screenLock = ScreenLockState()
     private static var screenIsLocked: Bool { screenLock.isLocked }
+    /// Scenarios lock and unlock the screen as Cra hears of it (#2587, cra://debug?screenLocked=<0|1>).
+    static func setScreenLockedForTests(_ locked: Bool) { screenLock.set(locked) }
 
     @MainActor private final class ScreenLockState {
         private(set) var isLocked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
         private var observers: [NSObjectProtocol] = []
+        /// Run at the next unlock, once.
+        var atUnlock: [@MainActor () -> Void] = []
+
+        func set(_ locked: Bool) {
+            isLocked = locked
+            guard !locked else { return }
+            let waiting = atUnlock
+            atUnlock = []
+            for run in waiting { run() }
+        }
 
         init() {
             let center = DistributedNotificationCenter.default()
             observers = [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)].map { name, locked in
                 center.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.isLocked = locked }
+                    MainActor.assumeIsolated { self?.set(locked) }
                 }
             }
         }
@@ -979,8 +991,14 @@ extension MainWindowController {
     /// that, what was to happen there happens in the window as it is. The person's own (the green button) is left failed.
     private func entryFailed() {
         let ours = fullScreenEntry.entering
-        guard ours, fullScreenEntry.failed(screenLocked: Self.screenIsLocked) == .retry else {
-            if !ours { fullScreenEntry.ended() }
+        let locked = Self.screenIsLocked
+        guard ours, fullScreenEntry.failed(screenLocked: locked) == .retry else {
+            if !ours {
+                fullScreenEntry.ended()
+            } else if locked {
+                CraLog.note("full screen: failed behind the lock screen, asks again once unlocked")
+                Self.screenLock.atUnlock.append { [weak self] in self?.screenUnlocked() }
+            }
             let then = afterFullScreen
             afterFullScreen = nil
             then?()
@@ -993,6 +1011,12 @@ extension MainWindowController {
         DispatchQueue.main.asyncAfter(deadline: .now() + FullScreenEntry.retryAfter) { [weak self] in
             self?.enterSavedFullScreen(then: then)
         }
+    }
+
+    /// An entry failed behind the lock screen, as when macOS starts Cra before the unlock after a restart (#2587).
+    private func screenUnlocked() {
+        guard fullScreenEntry.unlocked() else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + FullScreenEntry.retryAfter) { [weak self] in self?.enterSavedFullScreen() }
     }
 
     /// The window closed while others stay open: its pages close (the tabs stay in

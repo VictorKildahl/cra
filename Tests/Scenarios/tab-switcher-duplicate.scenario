@@ -1,0 +1,23 @@
+# promise: #2575
+# ⌃Tab after Duplicate Tab goes to the copy, and a second tap comes back, as in Arc (justindwyer6, #2575: duplicate,
+# then ⌃Tab). tab-a and tab-b open in front, then tab-b is duplicated behind. Before the fix the copy, which Arc saves
+# with no last-active time, wasn't in the switcher, and ⌃Tab went back to tab-a. recentTab from the command file is a
+# tap (no held ⌃), so each one switches at once.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=tab-a
+wait 1
+cra://open?url=${PAGE}?n=tab-b
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(window.craMark='original','marked '+location.search)"}
+expect-log "value":"marked \?n=tab-b"
+cra://action/duplicateTab
+wait 2
+cra://action/recentTab
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'after-first:'+location.search+':'+(window.craMark||'copy')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"after-first:\?n=tab-b:copy"
+cra://action/recentTab
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'after-second:'+location.search+':'+(window.craMark||'copy')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"after-second:\?n=tab-b:original"

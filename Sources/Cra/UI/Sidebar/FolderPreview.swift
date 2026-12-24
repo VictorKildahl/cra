@@ -599,7 +599,7 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
     }
 
     func show(title: String, items: [FolderPreviewItem], adds: Bool) {
-        field.placeholderAttributedString = NSAttributedString(string: "Search \(title)…", attributes: [
+        field.placeholderAttributedString = NSAttributedString(string: L10n.tr("Search \(title)…"), attributes: [
             .foregroundColor: FolderPreviewColors.secondary, .font: NSFont.systemFont(ofSize: 13),
         ])
         field.stringValue = ""
