@@ -1,0 +1,55 @@
+# One setting changed leaves the rest of the open Settings page, and of the sidebar, alone (Victor, 24 Dec 2026: "in
+# general setting feels slow and laggy"). Every setting is in one observed value, so each change, and each step of a
+# slider, built every row of the page again with its picture and its switch (SettingsSwitch, SettingsMenu and
+# SettingsPointsSlider compare by what they show; SettingsRowBuilds counts), and painted every favorite again.
+budget rss=700 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "searchSuggestions": false}
+cra://open?url=${PAGE}?n=one-change
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/favoriteTab
+wait 1
+
+# The page opens with the rows in sight, and the rest come over the next frames (SettingsRowStaging).
+cra://debug?settingsPane=design/sidebar
+wait 1.5
+cra://debug?settingsMount=sidebar
+expect-log settings mount sidebar: [78] of 2[0-9] rows at first, all drawn$
+cra://debug?settingsRows=last&find=Space header|Corners|Sidebar player
+expect-log settings rows last: Space header=shown, Corners=hidden, Sidebar player=shown$
+
+# A setting of another page builds no row of this one, and paints no favorite.
+cra://debug?extensionPopupsAttachedOn=0
+wait 0.5
+cra://debug?settingsBuilds=reset
+cra://debug?tilesPainted=reset
+cra://debug?extensionPopupsAttachedOn=1
+wait 0.5
+cra://debug?settingsBuilds=elsewhere
+expect-log settings builds elsewhere: 0 rows$
+cra://debug?tilesPainted=elsewhere
+expect-log tiles painted elsewhere: 0$
+
+# A slider's step: its own row and the one whose picture shows the same tab.
+cra://debug?tabHeight=36
+wait 0.5
+cra://debug?settingsBuilds=reset
+cra://debug?tabHeight=34
+wait 0.5
+cra://debug?settingsBuilds=slider
+expect-log settings builds slider: [12] rows: (Selected tab glow, )?Tab size$
+
+# Closed, the window holds no page to build at every change; opened again, it does.
+cra://debug?settingsPageDrawn=open
+expect-log settings page drawn open: 1$
+cra://action/closeWindow
+wait 1
+cra://debug?settingsPageDrawn=closed
+expect-log settings page drawn closed: 0$
+cra://action/settings
+wait 1
+cra://debug?settingsPageDrawn=again
+expect-log settings page drawn again: 1$
+cra://debug?settingsPane=general
+wait 1
+cra://debug?settingsMount=general
+expect-log settings mount general: [0-9]+ of [0-9]+ rows at first, all drawn$

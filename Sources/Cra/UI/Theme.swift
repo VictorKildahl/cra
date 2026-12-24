@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Colors derived from a space theme, the way Arc derives a
 /// semanticColorPalette from the window theme.
-struct SpacePalette {
+struct SpacePalette: Equatable {
     let isDark: Bool
     let gradientColors: [Color]
     let textPrimary: Color

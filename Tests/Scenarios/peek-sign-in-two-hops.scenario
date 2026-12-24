@@ -1,0 +1,31 @@
+# promise: #2322
+# A pinned app sends itself to its sign-in host, whose "Continue with Google" button opens a Peek: the Peek has the note
+# each of the two hosts left in the tab, the app's from a page before the one clicked too, so both find theirs when the
+# sign-in comes back through them (Logto's flow, reported from 1.0.4).
+arg --host-resolver-rules=MAP watch.example 127.0.0.1, MAP *.watch.example 127.0.0.1, MAP nas.local 127.0.0.1
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://open?url=${WATCHED}/page.html?n=app
+expect-log GET /page\.html\?n=app
+wait 1
+cra://action/pinTab
+wait 1
+# The app leaves its note and goes to its sign-in host by itself, with no click: the tab goes there.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(sessionStorage.setItem('app','left'),location.href='${WATCHED}/page.html?n=auth'.replace('//','//auth.'),'sent')"}
+expect-log GET /page\.html\?n=auth
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.body.innerHTML='<button style=position:fixed;inset:0;width:100%;height:100%>Continue</button>';document.querySelector('button').onclick=()=>setTimeout(()=>{sessionStorage.setItem('auth','left');location.assign('${LOCALNET}/page.html?n=google')},300);'at+'+location.hostname"}
+expect-log "value":"at\+auth\.watch\.example"
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":60,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":60,"button":"left","clickCount":1}
+until-log cra://debug?peeks=google Cra peeks google: shown \S+nas\.local\S+n=google$
+# Signed in at the third host, back through the sign-in host to the app.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(location.href='${WATCHED}/page.html?n=authback'.replace('//','//auth.'),'back')"}
+expect-log GET /page\.html\?n=authback
+until-log cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"location.search+'+auth+note='+sessionStorage.getItem('auth')"} "value":"\?n=authback\+auth\+note=left"
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(location.href='${WATCHED}/page.html?n=callback','on')"}
+expect-log GET /page\.html\?n=callback
+until-log cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"location.search+'+app+note='+sessionStorage.getItem('app')"} "value":"\?n=callback\+app\+note=left"
+reject-log fault:

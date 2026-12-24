@@ -147,8 +147,8 @@ takes fixes to help pages, copy and layout under the same rules (`/take`, the CL
 ## Translating Cra
 
 Cra shows its own text (menus, the command bar, Settings, dialogs, the sidebar, the iPhone app) in the Mac's or
-iPhone's first language, once that language is translated well enough, and in English until then. There is no
-language picker: Cra follows the system. Websites keep their own language.
+iPhone's first language, once that language is translated well enough, and in English until then. On the Mac,
+Settings ▸ General ▸ Language picks another of Cra's languages. Websites keep their own language.
 
 - **One maintainer per language.** Say on [Discussion #240](https://github.com/crabrowser/cra/discussions/240)
   which language you take. That person keeps the language's file and reviews other people's changes to it.

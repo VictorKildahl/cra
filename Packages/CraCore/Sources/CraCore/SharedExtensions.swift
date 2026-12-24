@@ -18,6 +18,14 @@ import Foundation
 /// profile's own), and `off` turns it off in all of them at once. A share from before has neither: every profile but
 /// the excluded ones, each with its own data.
 public struct SharedExtensions: Codable, Equatable, Sendable {
+    public static var managedTitle: String { L10n.tr("Managed by Cra") }
+    // Chrome’s policy error and the Remove row use different English apostrophes. Let the engine keep both defaults.
+    public static var removalHint: String? {
+        let key = L10n.key("Cra manages this extension. Remove it, or choose its profiles, in Cra's Settings ▸ Extensions.")
+        let hint = L10n.lookup(key)
+        return hint == key ? nil : hint
+    }
+
     public struct Share: Codable, Equatable, Sendable {
         /// Profile folders ("Default", "Profile <uuid>") the person took it out of (a share from before the opt-in).
         public var excluded: [String]

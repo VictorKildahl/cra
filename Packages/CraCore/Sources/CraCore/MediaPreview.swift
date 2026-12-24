@@ -49,6 +49,18 @@ public enum MediaPreview {
         return (0..<count).contains(next) ? next : nil
     }
 
+    /// The header's name and age, as wide as their fields in the `room` between ‹ › and ⋯, `gap` apart: the age whole, the
+    /// name cut when they don't fit. `name` and `age` are the texts' own widths; a field insets its text, and one as wide
+    /// as its text trimmed the last letter.
+    public static func titleWidths(name: CGFloat, age: CGFloat, room: CGFloat) -> (name: CGFloat, age: CGFloat) {
+        let room = max(0, room - gap)
+        let age = min(age.rounded(.up) + fieldInset, room)
+        return (min(name.rounded(.up) + fieldInset, room - age), age)
+    }
+
+    public static let gap: CGFloat = 8
+    private static let fieldInset: CGFloat = 8
+
     /// The header's age ("1 day ago", "5 minutes ago").
     public static func age(_ date: Date, now: Date, locale: Locale = Locale(identifier: "en_US")) -> String {
         let f = RelativeDateTimeFormatter()

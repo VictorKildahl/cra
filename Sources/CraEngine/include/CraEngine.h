@@ -532,6 +532,15 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// once, on the main thread, with nil when there was nothing to copy; the image is good for the call.
 - (void)copyPictureInRect:(NSRect)rect pixels:(NSSize)pixels
                completion:(void (^)(CGImageRef _Nullable image))completion NS_SWIFT_NAME(copyPicture(in:pixels:completion:));
+/// Reads the toolbar colour from the copied frame, in sRGB as macOS converts it, and hands over no image. When
+/// `overviewRect` is non-empty and the corner matches `canvasHex`, reads the overview too and reports whether
+/// anything besides the canvas was painted.
+- (void)sampleToolbarInRect:(NSRect)cornerRect
+               overviewRect:(NSRect)overviewRect
+             overviewPixels:(NSSize)overviewPixels
+                  canvasHex:(NSString *)canvasHex
+                 completion:(void (^)(NSString * _Nullable hex, BOOL painted))completion
+    NS_SWIFT_NAME(sampleToolbar(in:overview:overviewPixels:canvasHex:completion:));
 /// Runs script in this browser's DevTools frontend, if open (debug aid behind cra://debug?devtoolsjs=).
 - (void)executeJavaScript:(NSString *)script inDevTools:(BOOL)inDevTools;
 /// Runtime.evaluate (`params` without a context) in the main frame's isolated world `world`,
@@ -573,6 +582,9 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// The "Open Link in New Tab" item at the top of a page's context menu: its title and whether it
 /// opens its tab in the background. Read when a menu opens.
 + (void)setLinkMenuTitle:(NSString *)title opensInBackground:(BOOL)background;
+/// Cra's own page menu rows and shared extension text, in the app's display language (#2608).
++ (void)setSplitViewTitle:(NSString *)splitView littleWindowTitle:(NSString *)littleWindow captureImageTitle:(NSString *)captureImage;
++ (void)setManagedExtensionTitle:(NSString *)title removalHint:(NSString * _Nullable)hint;
 /// One of Chromium's strings in the language Chromium runs in, as its resource bundle has it
 /// (`$1` where a name goes, `&` before a mnemonic); nil before Chromium is up. Chromium 159 has no
 /// "Search $1 for Image": SearchWebForImage is that English template when Chromium runs in English, else nil.
@@ -720,6 +732,21 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// of the group. A second extension that adds tabs to the group or renames it doesn't change it. Not in an engine built
 /// before it: ask respondsToSelector: first.
 + (nullable NSString *)extensionThatMadeTabGroup:(NSString *)groupID;
+/// Changes the tab group `groupID` (the group handler's id) as the person did in the sidebar, so extensions see it as
+/// they see a change in Chrome's own tab strip: its title and its colour (tab_groups::TabGroupColorId, as in the group
+/// handler), nil to keep either, then the pages that join it at its end, then the pages that leave it. A page that
+/// joins leaves the group it was in, and is no longer pinned if an extension pinned it. A page whose tab is in another
+/// Browser than the group's (a window an extension opened) is skipped. Returns the group's pages afterwards, in the tab
+/// strip's order: none when no page of Cra's is left in it; the group closes with its last tab. nil, with nothing
+/// changed, when no such group is there, for an ephemeral one, while its Browser closes, and once quitting starts. The
+/// group handler hears of the change too, in a later task. On the main thread, in a task of its own: a page's delegate
+/// can be called in the middle of a change to the tab strip, and Chromium CHECKs that a second one doesn't start inside
+/// it. Not in an engine built before it: ask respondsToSelector: first.
++ (nullable NSArray<CraBrowser *> *)editTabGroup:(NSString *)groupID
+                                           title:(nullable NSString *)title
+                                           color:(nullable NSNumber *)color
+                                     addingPages:(NSArray<CraBrowser *> *)adding
+                                   removingPages:(NSArray<CraBrowser *> *)removing;
 /// Where a new page's (or DevTools') Chromium window is first shown, in screen coordinates, given
 /// its size; an empty rect leaves it where Chromium made it, the top left corner of the primary
 /// display (GitHub #354). Asked on the main thread, before the window shows.
@@ -918,6 +945,17 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// quitting (try again later); it never runs when Cra quits while the history takes the rows.
 + (void)importHistoryFrom:(NSString *)database query:(NSString *)query profilePath:(nullable NSString *)profilePath
                completion:(void (^)(NSInteger added))completion;
+/// Called on the main thread, at most once per run, when Chromium gives up on the GPU and draws on the CPU until the app
+/// restarts, as it does after three crashes of the GPU process close together (GitHub #2637). Never on a Mac whose GPU
+/// Chromium doesn't use to begin with. Not in an engine built before it: ask respondsToSelector: first.
++ (void)setGraphicsFallbackHandler:(void (^)(void))handler;
+/// Arc's site searches into the profile's keywords (nil profilePath is Default), where Arc put them (GitHub #2563):
+/// `steps` are CraCore SiteSearchSeed.Step's fields, each checked against the keywords once they have loaded, so one the
+/// table has overtaken does what fits it now. Doesn't load the profile. `completion` on the main queue: YES once the
+/// steps are in the profile's keywords (Chromium writes them to Web Data a few seconds later), NO when the profile
+/// hasn't loaded, Cra is quitting or a seed already waits for this profile's keywords (try again later).
++ (void)seedSiteSearches:(NSArray<NSDictionary<NSString *, NSString *> *> *)steps profilePath:(nullable NSString *)profilePath
+              completion:(void (^)(BOOL applied))completion;
 /// Whether a profile (nil is Default) has loaded in this session: 2 ready, 1 loading (its prefs are being
 /// read), 0 not asked for, so nothing in this process has its Preferences file open.
 + (NSInteger)loadStateOfProfile:(nullable NSString *)profilePath;
@@ -939,6 +977,9 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// Called on the main queue after a loaded profile's `extensions.settings` changed: an
 /// extension installed, enabled, disabled or removed.
 + (void)setExtensionSettingsChangeHandler:(nullable void (^)(void))handler;
+/// Reclaims allocator, cache, spare renderer, compositor frame, and GPU/background-renderer memory across processes.
++ (void)trimMemoryWithAppHidden:(BOOL)appHidden immediate:(BOOL)immediate
+    NS_SWIFT_NAME(trimMemory(appHidden:immediate:));
 @end
 
 /// NSApplication subclass Chrome's framework requires (CRA_APPLICATION_SUPERCLASS above). Set as

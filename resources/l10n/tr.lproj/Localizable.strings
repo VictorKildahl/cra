@@ -41,7 +41,7 @@
 "Hide Others" = "Diğerlerini Gizle";
 "Show All" = "Tümünü Göster";
 "File" = "Dosya";
-"Edit" = "Düzen";
+"Edit" = "Düzenle";
 "Undo" = "Geri Al";
 "Redo" = "Yinele";
 "Cut" = "Kes";
@@ -1957,6 +1957,7 @@
 "Allow %@ to %@?" = "%@ sitesine %@ için izin verilsin mi?";
 "%@ and %@" = "%@ ve %@";
 "Copy Links" = "Bağlantıları Kopyala";
+"Archive menu action" = "Arşivle";
 "Archive Items" = "Öğeleri Arşivle";
 "Archive Tabs" = "Sekmeleri Arşivle";
 "Pinned Tab to %@" = "Sekme %@ alanına sabitlendi";
@@ -3069,3 +3070,294 @@
 "Open All in New Tabs" = "Tümünü Yeni Sekmelerde Aç";
 "Open pinned tabs in Today" = "Sabitlenmiş sekmeleri günlük sekme olarak aç";
 "Clicking a pinned tab opens its saved page in a new Today tab. The pin stays unchanged." = "Sabitlenmiş bir sekmeye tıklayınca kayıtlı sayfası yeni bir günlük sekmede açılır. Sabitlenmiş sekme değişmez.";
+
+/* Menüler, site menüsü ve klasörler */
+"Edit (menu)" = "Düzen";
+"Clear Cache" = "Önbelleği Temizle";
+"Clear Site Data" = "Site Verilerini Temizle";
+"Manage Boosts…" = "Boost’ları Yönet…";
+"New Boost…" = "Yeni Boost…";
+"All Site Settings" = "Tüm Site Ayarları";
+"Share Group…" = "Grubu Paylaş…";
+"Share Folder…" = "Klasörü Paylaş…";
+"Export “%@” into Group" = "“%@” Alanını Gruba Aktar";
+"Export “%@” into Folder" = "“%@” Alanını Klasöre Aktar";
+"Create Group" = "Grup Oluştur";
+"Create Folder" = "Klasör Oluştur";
+"Pin to %@" = "%@ İçine Sabitle";
+"Open Little Window or Peek in…" = "Küçük Pencereyi veya Peek’i Şurada Aç…";
+"Search %@…" = "%@ İçinde Ara…";
+"%@ and %@ more" = "%@ ve %@ öğe daha";
+"%@ - %@ Search" = "%@ - %@ Araması";
+"Expand" = "Genişlet";
+"Collapse" = "Daralt";
+"Archive file type" = "Arşiv";
+"Download update action" = "İndir";
+"My Boost" = "Boost’um";
+"New ChatGPT Message" = "Yeni ChatGPT Mesajı";
+
+/* Simge adları */
+"Shield" = "Kalkan";
+"Lock Shield" = "Kilitli Kalkan";
+"Key" = "Anahtar";
+"Lock" = "Kilit";
+"Person & Key" = "Kişi ve Anahtar";
+"Hidden" = "Gizli";
+"Hand" = "El";
+"Verified Shield" = "Onaylı Kalkan";
+"Lightning" = "Şimşek";
+"Star" = "Yıldız";
+"Bookmark" = "Yer İşareti";
+"Document" = "Belge";
+"Paintbrush" = "Boya Fırçası";
+"Globe" = "Yerküre";
+"Puzzle Piece" = "Yapboz Parçası";
+"Heart" = "Kalp";
+"Triangle" = "Üçgen";
+"Asterisk" = "Yıldız İşareti";
+"Bell" = "Zil";
+"Lightbulb" = "Ampul";
+"Chat" = "Sohbet";
+"People" = "Kişiler";
+"Tools" = "Araçlar";
+"Egg" = "Yumurta";
+"Circle" = "Daire";
+"Moon" = "Ay";
+"Planet" = "Gezegen";
+"Leaf" = "Yaprak";
+"Cloud" = "Bulut";
+"Paw" = "Pati";
+"Cutlery" = "Çatal Bıçak";
+"Airplane" = "Uçak";
+"Music" = "Müzik";
+"Skull" = "Kurukafa";
+
+/* Renkler, tuval ve Okuyucu */
+"Light Gray" = "Açık Gri";
+"Graphite" = "Grafit";
+"Orange" = "Turuncu";
+"Green" = "Yeşil";
+"Teal" = "Deniz Mavisi";
+"Turquoise" = "Turkuaz";
+"Neutral" = "Nötr";
+"Rose" = "Gül";
+"Sepia" = "Sepya";
+"Narrow" = "Dar";
+"Medium" = "Orta";
+"Wide" = "Geniş";
+"Change Fill" = "Dolguyu Değiştir";
+"Filled" = "Dolgulu";
+"Outline" = "Dış Çizgi";
+"Use Website Color" = "Web Sitesinin Rengini Kullan";
+"Use Desktop Wallpaper" = "Masaüstü Duvar Kâğıdını Kullan";
+
+/* Ayarlar */
+"AI" = "Yapay Zekâ (AI)";
+"Clear performance recording" = "Performans kaydını temizle";
+"Clear search" = "Aramayı temizle";
+"Site shortcuts" = "Site kısayolları";
+"The sites you can search with Tab in the command bar" = "Komut çubuğunda Tab tuşuyla arama yapabileceğiniz siteler";
+"Expanded" = "Genişletilmiş";
+"Collapsed" = "Daraltılmış";
+"Reset to default" = "Varsayılana sıfırla";
+"Reset %@ to default" = "%@ adresini varsayılana sıfırla";
+"Change the address" = "Adresi değiştir";
+"%@ of %@ selected" = "%2$@ listeden %1$@ tanesi seçili";
+"%@ MB" = "%@ MB";
+"%@ GB" = "%@ GB";
+"That file is not an image." = "Bu dosya bir görsel değil.";
+"That folder has no manifest.json." = "Bu klasörde manifest.json yok.";
+
+/* Ajanlar ve komut satırı */
+"%@ in %@" = "%2$@ içinde %1$@";
+"Cra didn’t find %@ on this Mac." = "Cra bu Mac’te %@ uygulamasını bulamadı.";
+"Cra is in %@’s MCP settings." = "Cra, %@ uygulamasının MCP ayarlarında var.";
+"%@ has Cra at another location. Click to point it at this Cra." = "%@, Cra’yı başka bir konumda arıyor. Bu Cra’ya yönlendirmek için tıklayın.";
+"%@’s settings file isn’t one Cra can change safely. Copy the configuration and add it by hand." = "Cra, %@ uygulamasının ayar dosyasını güvenle değiştiremez. Yapılandırmayı kopyalayıp elle ekleyin.";
+"Add Cra to %@’s MCP settings." = "Cra’yı %@ uygulamasının MCP ayarlarına ekleyin.";
+"%@ is another program, so Cra left it." = "%@ başka bir program, bu yüzden Cra ona dokunmadı.";
+"Cra couldn’t write %@." = "Cra %@ dosyasını yazamadı.";
+"%@ is another skill, so Cra left it." = "%@ başka bir beceri, bu yüzden Cra ona dokunmadı.";
+"Installed %@ and the skill for %@." = "%1$@ ve %2$@ için beceri yüklendi.";
+"Installed %@." = "%@ yüklendi.";
+"Installed the skill for %@." = "%@ için beceri yüklendi.";
+"If your shell can’t find %@, add ~/%@ to your PATH." = "Kabuğunuz %1$@ komutunu bulamazsa PATH’inize ~/%2$@ ekleyin.";
+"Local agents are off in Cra. Turn on Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra before using %@." = "Cra’da yerel ajanlar kapalı. %@ komutunu kullanmadan önce Ayarlar ▸ Yapay Zekâ (AI) ▸ Ajanlar ▸ Yerel ajanların Cra’yı denetlemesine izin ver’i açın.";
+"Agent" = "Ajan";
+"this page" = "bu sayfa";
+"%@ needs a hand" = "%@ yardımınızı bekliyor";
+"%@ earlier (not isolated for sensitive passwords)" = "daha önce %@ kullandı (hassas parolalar için yalıtılmış değil)";
+
+/* Uzantılar, korumalı video, Max ve izlenen sayfalar */
+"This video" = "Bu video";
+"Extensions don’t run on this site" = "Uzantılar bu sitede çalışmaz";
+"Extensions don’t run on this video" = "Uzantılar bu videoda çalışmaz";
+"Extensions don’t run on %@" = "Uzantılar %@ üzerinde çalışmaz";
+"Once" = "Bir kez";
+"Sorry, I can’t read this type of page." = "Üzgünüm, bu tür sayfaları okuyamıyorum.";
+"Sorry, I encountered an error" = "Üzgünüm, bir hatayla karşılaştım";
+"Point %@" = "Madde %@";
+"%@, was %@" = "%@, önceden %@";
+"The page changed." = "Sayfa değişti.";
+"The page changed in the way you asked about." = "Sayfa, sorduğunuz şekilde değişti.";
+"Here’s a link to download Cra, the browser I was telling you about!" = "Sana bahsettiğim tarayıcı Cra’nın indirme bağlantısı burada!";
+
+/* iCloud */
+"iCloud didn't let Cra in, so Sync with iCloud can't save. Check that you're signed in to iCloud in System Settings." = "iCloud, Cra’ya erişim vermedi; bu yüzden iCloud ile eşzamanla kaydedemiyor. Sistem Ayarları’nda iCloud’da oturum açtığınızdan emin olun.";
+"iCloud asked Cra to wait a little, so Sync with iCloud tries again in a few minutes by itself." = "iCloud, Cra’dan biraz beklemesini istedi; iCloud ile eşzamanla birkaç dakika içinde kendiliğinden yeniden deneyecek.";
+"iCloud account" = "iCloud hesabı";
+"iCloud asked Cra to wait" = "iCloud, Cra’dan beklemesini istedi";
+"iCloud couldn't say" = "iCloud’dan yanıt alınamadı";
+
+/* İçe aktarma */
+"Please select a bookmarks .html file." = "Lütfen .html uzantılı bir yer işareti dosyası seçin.";
+"Other Bookmarks" = "Diğer Yer İşaretleri";
+"Bookmarks Menu" = "Yer İşaretleri Menüsü";
+"macOS did not unlock %@'s data." = "macOS, %@ verilerinin kilidini açmadı.";
+"%@ is protected by a primary password; turn it off in %@ to import passwords." = "%1$@ bir ana parolayla korunuyor; parolaları içe aktarmak için ana parolayı %2$@ içinde kapatın.";
+"%@ data was not found on this Mac." = "Bu Mac’te %@ verileri bulunamadı.";
+"Could not read %@'s spaces." = "%@ alanları okunamadı.";
+"Could not read %@'s spaces and tabs." = "%@ alanları ve sekmeleri okunamadı.";
+"Could not read %@'s sidebar." = "%@ kenar çubuğu okunamadı.";
+"Please select a folder or zip file." = "Lütfen bir klasör veya zip dosyası seçin.";
+"The folder is missing required files. Please try again." = "Klasörde gerekli dosyalar eksik. Lütfen yeniden deneyin.";
+"The selected file is invalid. Please try again." = "Seçilen dosya geçersiz. Lütfen yeniden deneyin.";
+"%@, %@" = "%@, %@";
+
+/* Canlı klasörler: GitHub */
+"New GitHub Live Folder" = "Yeni GitHub Canlı Klasörü";
+"Add a folder that fills itself with your open pull requests and review requests." = "Açık pull request’leriniz ve inceleme isteklerinizle kendiliğinden dolan bir klasör ekler.";
+"Created by Me" = "Benim Oluşturduklarım";
+"Team Review Requests" = "Ekip İnceleme İstekleri";
+"This list is generated based on your currently active pull requests." = "Bu liste, şu anda etkin olan pull request’lerinize göre oluşturulur.";
+"Single Sign-On" = "Tek Oturum Açma";
+"Required" = "Gerekli";
+"SSO ensures all of your organizations’ PRs appear" = "SSO, kuruluşlarınızın tüm PR’larının görünmesini sağlar";
+"Not signed in to GitHub" = "GitHub’da oturum açılmadı";
+"GitHub rate limit exceeded" = "GitHub istek sınırı aşıldı";
+"Failed to update: unexpected GitHub response" = "Güncellenemedi: beklenmeyen GitHub yanıtı";
+"Failed to update: GitHub can’t be reached" = "Güncellenemedi: GitHub’a ulaşılamıyor";
+"Sign In to %@ with SSO…" = "%@ için SSO ile Oturum Aç…";
+"Login with SSO to unlock this folder" = "Bu klasörün kilidini açmak için SSO ile oturum açın";
+"Sign In to GitHub…" = "GitHub’da Oturum Aç…";
+"Sign back in to GitHub." = "GitHub’da yeniden oturum açın.";
+"We’re having trouble connecting to GitHub; click here to see your Pull Requests." = "GitHub’a bağlanırken sorun yaşıyoruz; Pull Request’lerinizi görmek için buraya tıklayın.";
+
+/* Canlı klasörler: GitLab */
+"New GitLab Live Folder" = "Yeni GitLab Canlı Klasörü";
+"Add a folder that fills itself with your merge requests." = "Merge request’lerinizle kendiliğinden dolan bir klasör ekler.";
+"Projects" = "Projeler";
+"Projects with active merge requests." = "Etkin merge request’i olan projeler.";
+"Add a GitLab Live Folder" = "GitLab Canlı Klasörü Ekle";
+"Enter your GitLab’s address, or leave it empty for GitLab.com. The folder signs in with this Space’s Profile." = "GitLab’inizin adresini girin veya GitLab.com için boş bırakın. Klasör, bu alanın profiliyle oturum açar.";
+"That isn’t a GitLab address" = "Bu bir GitLab adresi değil";
+"Use the address you open GitLab at, like https://gitlab.example.com." = "GitLab’i açtığınız adresi kullanın, örneğin https://gitlab.example.com.";
+"Not signed in to GitLab" = "GitLab’de oturum açılmadı";
+"GitLab rate limit exceeded" = "GitLab istek sınırı aşıldı";
+"Failed to update: unexpected GitLab response" = "Güncellenemedi: beklenmeyen GitLab yanıtı";
+"Failed to update: GitLab can’t be reached" = "Güncellenemedi: GitLab’e ulaşılamıyor";
+"Sign In to GitLab…" = "GitLab’de Oturum Aç…";
+"Sign back in to GitLab." = "GitLab’de yeniden oturum açın.";
+"Merge requests from you and your team will show up here automatically" = "Sizin ve ekibinizin merge request’leri burada otomatik olarak görünür";
+"We’re having trouble connecting to GitLab; click here to see your Merge Requests." = "GitLab’e bağlanırken sorun yaşıyoruz; Merge Request’lerinizi görmek için buraya tıklayın.";
+
+/* Canlı klasörler: Azure DevOps */
+"New Azure DevOps Live Folder" = "Yeni Azure DevOps Canlı Klasörü";
+"Add a folder that fills itself with your Azure DevOps pull requests." = "Azure DevOps pull request’lerinizle kendiliğinden dolan bir klasör ekler.";
+"My Pull Requests" = "Pull Request’lerim";
+"Repositories" = "Depolar";
+"Repositories with active pull requests." = "Etkin pull request’i olan depolar.";
+"Add an Azure DevOps Live Folder" = "Azure DevOps Canlı Klasörü Ekle";
+"Enter your organization’s address, or your Azure DevOps Server collection. The folder signs in with this Space’s Profile." = "Kuruluşunuzun adresini veya Azure DevOps Server koleksiyonunuzu girin. Klasör, bu alanın profiliyle oturum açar.";
+"That isn’t an Azure DevOps address" = "Bu bir Azure DevOps adresi değil";
+"Use the address you open Azure DevOps at, like https://dev.azure.com/example." = "Azure DevOps’u açtığınız adresi kullanın, örneğin https://dev.azure.com/example.";
+"Not signed in to Azure DevOps" = "Azure DevOps’ta oturum açılmadı";
+"Azure DevOps rate limit exceeded" = "Azure DevOps istek sınırı aşıldı";
+"Could not load pull requests. Check the organization’s address and your access." = "Pull request’ler yüklenemedi. Kuruluşun adresini ve erişiminizi denetleyin.";
+"Failed to update: Azure DevOps can’t be reached" = "Güncellenemedi: Azure DevOps’a ulaşılamıyor";
+"Sign In to Azure DevOps…" = "Azure DevOps’ta Oturum Aç…";
+"Sign back in to Azure DevOps." = "Azure DevOps’ta yeniden oturum açın.";
+"Pull requests from you and your team will show up here automatically" = "Sizin ve ekibinizin pull request’leri burada otomatik olarak görünür";
+"We’re having trouble connecting to Azure DevOps; click here to see your Pull Requests." = "Azure DevOps’a bağlanırken sorun yaşıyoruz; Pull Request’lerinizi görmek için buraya tıklayın.";
+
+/* Canlı klasörler: Jira */
+"New Jira Live Folder" = "Yeni Jira Canlı Klasörü";
+"Add a folder that fills itself with your Jira issues." = "Jira issue’larınızla kendiliğinden dolan bir klasör ekler.";
+"Jira Issues" = "Jira Issue’ları";
+"Issues" = "Issue’lar";
+"Reported by Me" = "Benim Bildirdiklerim";
+"Watched by Me" = "İzlediklerim";
+"To Do" = "Yapılacak";
+"In Progress" = "Devam Ediyor";
+"Projects with issues matching your filters." = "Filtrelerinizle eşleşen issue’ları olan projeler.";
+"Add a Jira Live Folder" = "Jira Canlı Klasörü Ekle";
+"Enter the address you open Jira at: your Jira Cloud site, or your Jira Data Center server with its path if needed. The folder signs in with this Space’s Profile." = "Jira’yı açtığınız adresi girin: Jira Cloud siteniz veya gerekiyorsa yoluyla birlikte Jira Data Center sunucunuz. Klasör, bu alanın profiliyle oturum açar.";
+"That isn’t a Jira address" = "Bu bir Jira adresi değil";
+"Use the address you open Jira at, like https://example.atlassian.net or https://jira.example.com." = "Jira’yı açtığınız adresi kullanın, örneğin https://example.atlassian.net veya https://jira.example.com.";
+"Not signed in to Jira" = "Jira’da oturum açılmadı";
+"Jira rate limit exceeded" = "Jira istek sınırı aşıldı";
+"Could not load Jira issues. Check the server address and your access permissions." = "Jira issue’ları yüklenemedi. Sunucu adresini ve erişim izinlerinizi denetleyin.";
+"Failed to update: Jira can’t be reached" = "Güncellenemedi: Jira’ya ulaşılamıyor";
+"Sign In to Jira…" = "Jira’da Oturum Aç…";
+"Sign back in to Jira." = "Jira’da yeniden oturum açın.";
+"No Jira issues match your filters" = "Filtrelerinizle eşleşen Jira issue’su yok";
+"We’re having trouble connecting to Jira; click here to open your issues." = "Jira’ya bağlanırken sorun yaşıyoruz; issue’larınızı açmak için buraya tıklayın.";
+
+/* Canlı klasörler: Belgeler (Google, Notion) */
+"New Documents Live Folder" = "Yeni Belgeler Canlı Klasörü";
+"Add a folder that fills itself with the Google Docs, Sheets and Slides you opened lately." = "Son açtığınız Google Dokümanlar, E-Tablolar ve Slaytlar dosyalarıyla kendiliğinden dolan bir klasör ekler.";
+"Google Docs" = "Google Dokümanlar";
+"Google Sheets" = "Google E-Tablolar";
+"Google Slides" = "Google Slaytlar";
+"Notion" = "Notion";
+"Asked to wait before updating again" = "Yeniden güncellemeden önce beklenmesi istendi";
+"Failed to update: unexpected answer" = "Güncellenemedi: beklenmeyen yanıt";
+"Failed to update: no connection" = "Güncellenemedi: bağlantı yok";
+"Sign In to Google…" = "Google’da Oturum Aç…";
+"Sign back in to Google Drive." = "Google Drive’da yeniden oturum açın.";
+"Sign In to Notion…" = "Notion’da Oturum Aç…";
+"Sign in to Notion." = "Notion’da oturum açın.";
+"Notion pages you open will show up here automatically" = "Açtığınız Notion sayfaları burada otomatik olarak görünür";
+"We’re having trouble connecting to Notion; click here to open it." = "Notion’a bağlanırken sorun yaşıyoruz; açmak için buraya tıklayın.";
+"Google Docs, Sheets and Slides you open will show up here automatically" = "Açtığınız Google Dokümanlar, E-Tablolar ve Slaytlar dosyaları burada otomatik olarak görünür";
+"We’re having trouble connecting to Google Drive; click here to see your recent files." = "Google Drive’a bağlanırken sorun yaşıyoruz; son dosyalarınızı görmek için buraya tıklayın.";
+
+/* Canlı klasörler: RSS */
+"New RSS Live Folder" = "Yeni RSS Canlı Klasörü";
+"Subscribe to an RSS or Atom feed as a live folder in your sidebar." = "Bir RSS veya Atom akışına kenar çubuğunuzda canlı klasör olarak abone olun.";
+"RSS Feed" = "RSS Akışı";
+"Item Limit" = "Öğe Sınırı";
+"5 items" = "5 öğe";
+"10 items" = "10 öğe";
+"25 items" = "25 öğe";
+"50 items" = "50 öğe";
+"Time Range" = "Zaman Aralığı";
+"Last 24 hours" = "Son 24 saat";
+"Last 7 days" = "Son 7 gün";
+"Last 30 days" = "Son 30 gün";
+"All time" = "Tüm zamanlar";
+"Add an RSS Live Folder" = "RSS Canlı Klasörü Ekle";
+"Enter a feed URL or any website address to auto-discover its RSS or Atom feed." = "Akış URL’sini girin veya RSS ya da Atom akışının otomatik bulunması için bir web sitesi adresi yazın.";
+"That isn’t a valid web address" = "Bu geçerli bir web adresi değil";
+"Enter an http:// or https:// website or feed URL, like https://example.com/feed.xml." = "http:// veya https:// ile başlayan bir web sitesi veya akış URL’si girin, örneğin https://example.com/feed.xml.";
+"Feed requires sign-in or access permission" = "Akış, oturum açmayı veya erişim iznini gerektiriyor";
+"Feed server rate limit exceeded" = "Akış sunucusunun istek sınırı aşıldı";
+"Could not find or parse an RSS or Atom feed at that address" = "Bu adreste RSS veya Atom akışı bulunamadı ya da okunamadı";
+"Failed to update: feed can’t be reached" = "Güncellenemedi: akışa ulaşılamıyor";
+"Open Feed…" = "Akışı Aç…";
+"Sign in to access this feed." = "Bu akışa erişmek için oturum açın.";
+"New articles from this feed will show up here automatically" = "Bu akıştaki yeni yazılar burada otomatik olarak görünür";
+"We’re having trouble loading this feed; click here to open it in a tab." = "Bu akışı yüklerken sorun yaşıyoruz; bir sekmede açmak için buraya tıklayın.";
+
+/* macOS ve iPhone izin metinleri */
+"Web sites you visit can ask to use the camera." = "Ziyaret ettiğiniz web siteleri kamerayı kullanmak isteyebilir.";
+"Web sites you visit can ask to use the microphone." = "Ziyaret ettiğiniz web siteleri mikrofonu kullanmak isteyebilir.";
+"Web sites you share your screen with can ask to include the sound your Mac plays." = "Ekranınızı paylaştığınız web siteleri, Mac’inizin çaldığı sesi de eklemek isteyebilir.";
+"Web sites you visit can ask for your location." = "Ziyaret ettiğiniz web siteleri konumunuzu isteyebilir.";
+"Web sites you visit can ask to connect to Bluetooth devices, and passkey sign-ins can use your phone nearby." = "Ziyaret ettiğiniz web siteleri Bluetooth aygıtlarına bağlanmak isteyebilir; geçiş anahtarıyla oturum açarken yakındaki telefonunuz kullanılabilir.";
+"Video calls and other web sites can connect to devices on your network, like someone on the same Wi-Fi or your router's settings page." = "Görüntülü aramalar ve diğer web siteleri ağınızdaki aygıtlara bağlanabilir; örneğin aynı Wi-Fi’daki birine veya yönlendiricinizin ayar sayfasına.";
+"Cra reads the browser you picked to import from: its spaces, tabs, bookmarks, passwords and sign-ins, and the desktop apps its extensions talk to, like 1Password. Nothing leaves your Mac." = "Cra, içe aktarmak için seçtiğiniz tarayıcıyı okur: alanlarını, sekmelerini, yer işaretlerini, parolalarını, oturumlarını ve uzantılarının iletişim kurduğu 1Password gibi masaüstü uygulamalarını. Hiçbir şey Mac’inizden çıkmaz.";
+"Cra opens the camera when a page asks you to take a photo or video, such as for an upload." = "Bir sayfa, örneğin yükleme için fotoğraf veya video çekmenizi istediğinde Cra kamerayı açar.";
+"Cra listens when you search by voice." = "Sesle arama yaptığınızda Cra sizi dinler.";
+"Cra saves the pictures you choose to save from a page to your photos." = "Cra, bir sayfadan kaydetmeyi seçtiğiniz resimleri fotoğraflarınıza kaydeder.";
+"Cra turns what you say into a search, on this device." = "Cra, söylediklerinizi bu aygıtta aramaya dönüştürür.";

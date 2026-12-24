@@ -404,7 +404,7 @@ private struct BrowserCard: View {
         .onHover { hover = $0 }
         .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { model.select(source) } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(available ? source.rawValue : "\(source.rawValue), \(source.isInstalled ? "nothing to import" : "not on this Mac")")
+        .accessibilityLabel(available ? source.rawValue : L10n.tr("\(source.rawValue), \(source.isInstalled ? L10n.tr("Nothing to import") : L10n.tr("Not on this Mac"))"))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { withAnimation(.easeOut(duration: 0.18)) { model.select(source) } }
     }

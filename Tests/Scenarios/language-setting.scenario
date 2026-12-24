@@ -1,0 +1,31 @@
+# promise: #2539
+# Settings ▸ General ▸ Language. The Mac's languages are German, Turkish, English, which is English for Cra; settings.json
+# has Turkish chosen, and Cra is in Turkish from the launch on. Same as Mac and Cra's languages are in the menu, each
+# named in itself, and picking another asks for a restart; after it Cra is in that language.
+# A language that ships later (resources/l10n/shipped.txt) may stand between the ones named here.
+budget rss=600 stalls50=14
+arg -AppleLanguages
+arg (de-DE, tr-DE, en-DE)
+seed settings.json {"language": "tr", "hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "commandBarScopeMigrated": true, "commandBarCurrentSpaceOnly": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Work","emoji":"\ud83d\udcbc","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Finance","emoji":"\ud83d\udcb0","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=work
+expect-log loaded 127\.0\.0\.1
+cra://commandbar?query=finan
+until-log cra://debug?commandBarRows=finan Cra command bar rows finan: open=1 mode=newTab selected=0 other:Finance Alanına Odaklan \|
+cra://dismiss
+cra://action/settings
+wait 1
+cra://debug?settingsPane=general
+wait 1
+cra://debug?languageMenu=seeded
+expect-log language menu seeded: running tr, setting tr, menu Türkçe, restart 0, items [^,]+,English,(.+,)?Türkçe,(.+,)?Русский,(.+,)?日本語,(.+,)?简体中文,繁體中文(,.+)?$
+cra://debug?languageMenu=russian&pick=Русский
+expect-log language menu russian: running tr, setting ru, menu Русский, restart 1, items
+cra://debug?languageMenu=back&pick=Türkçe
+expect-log language menu back: running tr, setting tr, menu Türkçe, restart 0, items
+cra://debug?languageMenu=english&pick=English
+expect-log language menu english: running tr, setting en, menu English, restart 1, items
+# Restarted, as Restart Cra does it: in English now, though Turkish is what it started in.
+relaunch cra://debug?relaunch=1
+cra://debug?languageMenu=restarted
+expect-log language menu restarted: running en, setting en, menu none, restart 0, items

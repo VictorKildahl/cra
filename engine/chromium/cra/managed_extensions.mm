@@ -23,6 +23,11 @@ std::map<std::string, std::set<std::string>>& IdsByProfile() {
   return *ids;
 }
 
+ManagedExtensionText& ExtensionText() {
+  static auto* text = new ManagedExtensionText();
+  return *text;
+}
+
 bool Manages(const std::string& profile, const std::string& extension_id) {
   auto it = IdsByProfile().find(profile);
   return it != IdsByProfile().end() && it->second.count(extension_id);
@@ -41,7 +46,7 @@ class Provider : public extensions::ManagementPolicy::Provider {
       return false;
     }
     if (error) {
-      *error = u"Cra manages this extension. Remove it, or choose its profiles, in Cra's Settings ▸ Extensions.";
+      *error = ExtensionText().error;
     }
     return true;
   }
@@ -59,8 +64,8 @@ std::string FolderOf(const Profile* profile) {
   return profile->GetOriginalProfile()->GetBaseName().AsUTF8Unsafe();
 }
 
-bool ManagedByCra(content::BrowserContext* context, const std::string& extension_id) {
-  return context && IsManagedExtension(Profile::FromBrowserContext(context), extension_id);
+const ManagedExtensionText* ManagedByCra(content::BrowserContext* context, const std::string& extension_id) {
+  return context && IsManagedExtension(Profile::FromBrowserContext(context), extension_id) ? &ExtensionText() : nullptr;
 }
 
 std::map<std::string, SharedStorage>& StorageByExtension() {
@@ -142,6 +147,16 @@ void SetSharedExtensionStorage(std::map<std::string, SharedStorage> by_extension
   // Each home loads now, so its data is there when an extension in another profile starts.
   for (const auto& [id, shared] : StorageByExtension()) {
     LoadSoon(shared.home);
+  }
+}
+
+void SetManagedExtensionText(std::string title, std::string hint) {
+  if (!title.empty()) {
+    ExtensionText().title = std::move(title);
+  }
+  if (!hint.empty()) {
+    ExtensionText().error = base::UTF8ToUTF16(hint);
+    ExtensionText().hint = std::move(hint);
   }
 }
 

@@ -77,6 +77,25 @@ struct LittleWindowRaiseTests {
         #expect((0.1...0.5).contains(LittleWindowRaise.linkWait))
     }
 
+    /// Two Little Windows on two displays, the laptop's behind another app. A pick in Mission Control raises only the
+    /// window picked and gives it the keyboard (7 of 7 real picks, macOS 26.7, 24 Dec 2026), so when no link follows,
+    /// that one comes back in front and Cra's others stay behind the app they were behind.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2596"))
+    func ofTwoLittleWindowsOnlyTheOnePickedComesBack() {
+        let laptop = 20, monitor = 21, browser = 10
+        let onMonitor = StackedWindow(number: monitor, pid: Self.cra, bounds: Self.right)
+        let onLaptop = StackedWindow(number: laptop, pid: Self.cra, bounds: Self.left.insetBy(dx: 200, dy: 100))
+        let own = [browser, monitor, laptop].map {
+            PictureInPictureFront.OwnWindow(number: $0, shown: true, attached: false, takesKeys: true)
+        }
+        let stack = [Self.slackOverBrowser(), onMonitor, onLaptop, Self.browser()]
+        let behind = PictureInPictureFront.putBehind(own, stack: stack, pid: Self.cra).map(\.window)
+        #expect(Set(behind) == [laptop, browser], "nothing covers the one on the monitor")
+        #expect(LittleWindowRaise.comesBackWithoutLink(craActive: true, window: laptop, putBehind: behind))
+        #expect(!LittleWindowRaise.comesBackWithoutLink(craActive: true, window: monitor, putBehind: behind),
+                "the monitor's picked: the laptop's stays behind the other app")
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/607"))
     func onlyOtherAppsNormalWindowsOverItCount() {
         let elsewhere = StackedWindow(number: 32, pid: Self.slack, bounds: Self.right)        // on the other display
