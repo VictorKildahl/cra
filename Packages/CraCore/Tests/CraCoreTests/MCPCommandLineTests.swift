@@ -1163,4 +1163,138 @@ struct MCPCommandLineTests {
         #expect(compactSteps.count == 1 && compactSteps[0]["step"] as? Int == 3 && compactSteps[0]["tool"] as? String == "page_snapshot")
     }
 
+
+    @Test func opensLocalFilesAndURLsDirectly() throws {
+        let existing: Set<String> = [
+            "/tmp/userdir/report.html",
+            "/tmp/userdir/my report #1.html",
+            "/work/dashboard.html",
+            "/work/docs/index.html",
+            "/shared/out.pdf",
+            "/tmp/userdir/Downloads/page.html",
+            "/tmp/userdir",
+            "/work/tools",
+            "/work/-weird.html",
+            "/work/notes:draft.html",
+        ]
+        func parse(_ words: [String]) -> Result<MCPCommandLine.Command, MCPCommandLine.Failure> {
+            MCPCommandLine.parse(words, currentDirectory: "/work", homeDirectory: "/tmp/userdir",
+                                 fileExists: { existing.contains($0) })
+        }
+        func opened(_ words: [String]) throws -> [String] {
+            guard case .success(.open(let urls)) = parse(words) else {
+                throw MCPCommandLine.Failure(message: "not .open: \(words)")
+            }
+            return urls.map(\.absoluteString)
+        }
+        func openFailure(_ words: [String]) -> String? {
+            guard case .failure(let err) = parse(words) else { return nil }
+            return err.message
+        }
+
+        // Direct absolute, relative, tilde, bare cwd file, spaces/# encoding, and multiple targets.
+        #expect(try opened(["/tmp/userdir/report.html"]) == ["file:///tmp/userdir/report.html"])
+        #expect(try opened(["/tmp/userdir/my report #1.html"]) == ["file:///tmp/userdir/my%20report%20%231.html"])
+        #expect(try opened(["./dashboard.html"]) == ["file:///work/dashboard.html"])
+        #expect(try opened(["dashboard.html"]) == ["file:///work/dashboard.html"])
+        #expect(try opened(["docs/index.html"]) == ["file:///work/docs/index.html"])
+        #expect(try opened(["../shared/out.pdf"]) == ["file:///shared/out.pdf"])
+        #expect(try opened(["~/Downloads/page.html"]) == ["file:///tmp/userdir/Downloads/page.html"])
+        #expect(try opened(["~"]) == ["file:///tmp/userdir"])
+        #expect(try opened(["notes:draft.html"]) == ["file:///work/notes:draft.html"])
+
+        // Direct URLs (http, https, file with fragment/localhost, cra, container, boost, easel).
+        #expect(try opened(["https://example.com/a?b=1#top"]) == ["https://example.com/a?b=1#top"])
+        #expect(try opened(["HTTP://localhost:3000"]) == ["HTTP://localhost:3000"])
+        #expect(try opened(["file:///tmp/userdir/report.html#sec"]) == ["file:///tmp/userdir/report.html#sec"])
+        #expect(try opened(["file://localhost/tmp/userdir/report.html"]) == ["file://localhost/tmp/userdir/report.html"])
+        #expect(try opened(["cra://settings"]) == ["cra://settings"])
+        #expect(try opened(["ext+container:name=Work&url=https%3A%2F%2Fexample.com"]) == ["ext+container:name=Work&url=https%3A%2F%2Fexample.com"])
+        #expect(try opened(["cra-boost://example"]) == ["cra-boost://example"])
+        #expect(try opened(["cra-easel://example"]) == ["cra-easel://example"])
+        #expect(try opened(["/tmp/userdir/report.html", "https://example.com"]) == [
+            "file:///tmp/userdir/report.html",
+            "https://example.com",
+        ])
+
+        // Known subcommands and tools still take precedence even if a file of the same name exists in cwd.
+        #expect(parse(["tools"]) == .success(.tools()))
+        // Explicit `cra open` disambiguates colliding names and leading dashes via `--`.
+        #expect(try opened(["open", "tools"]) == ["file:///work/tools"])
+        #expect(try opened(["open", "--", "-weird.html"]) == ["file:///work/-weird.html"])
+        #expect(parse(["open", "-h"]) == .success(.usage("open")))
+        #expect(parse(["open", "--help"]) == .success(.usage("open")))
+        #expect(parse(["help", "open"]) == .success(.usage("open")))
+        #expect(MCPCommandLine.usage("open").hasPrefix("Usage: cra open <file-or-url> [...]"))
+        #expect(openFailure(["open"]) == "Usage: cra open <file-or-url> [...]")
+        #expect(openFailure(["open", "--"]) == "Usage: cra open <file-or-url> [...]")
+
+        // Missing paths give a file error instead of "Cra has no tool ...".
+        #expect(openFailure(["/tmp/userdir/missing.html"]) == "File not found: /tmp/userdir/missing.html")
+        #expect(openFailure(["./missing.html"]) == "File not found: ./missing.html")
+        #expect(openFailure(["open", "missing.html"]) == "File not found: missing.html")
+        #expect(openFailure(["file:///tmp/userdir/missing.html"]) == "File not found: file:///tmp/userdir/missing.html")
+        #expect(openFailure(["/tmp/userdir/report.html", "/tmp/userdir/missing.html"]) == "File not found: /tmp/userdir/missing.html")
+
+        // Malformed or disallowed URL schemes are rejected cleanly.
+        #expect(openFailure(["https://"]) == "Invalid URL: https://")
+        #expect(openFailure(["http://"]) == "Invalid URL: http://")
+        #expect(openFailure(["file://remotehost/tmp/userdir/report.html"]) == "Invalid URL: file://remotehost/tmp/userdir/report.html")
+        #expect(openFailure(["cra://"]) == "Invalid URL: cra://")
+        #expect(openFailure(["ext+container:"]) == "Invalid URL: ext+container:")
+        #expect(openFailure(["javascript:alert(1)"]) == "Cra can't open URLs with the javascript: scheme.")
+        #expect(openFailure(["data:text/html,hi"]) == "Cra can't open URLs with the data: scheme.")
+        #expect(openFailure(["ftp://example.com"]) == "Cra can't open URLs with the ftp: scheme.")
+
+        // Mistyped tool names still produce the usual tool suggestion.
+        #expect(openFailure(["tab_opne"]) == "Cra has no tool tab_opne. Did you mean tab_open? `cra tools` lists them.")
+        #expect(openFailure(["page.read"]) == "Cra has no tool page.read. Did you mean page_read? `cra tools` lists them.")
+        #expect(openFailure(["frobnicate"]) == "Cra has no tool frobnicate. `cra tools` lists them.")
+
+        // Opening targets never sends MCP JSON-RPC requests.
+        let sampleURL = try #require(URL(string: "https://example.com"))
+        #expect(MCPCommandLine.requests(for: .open([sampleURL])).isEmpty)
+        #expect(MCPCommandLine.openResultJSON(for: [sampleURL]) == #"{"opened":["https://example.com"]}"#)
+    }
+
+    @Test func openInvocationOptionsAndAmbientEnv() throws {
+        let existing: Set<String> = ["/work/report.html"]
+        func invoke(_ words: [String], env: [String: String] = [:]) -> Result<MCPCommandLine.Invocation, MCPCommandLine.Failure> {
+            MCPCommandLine.invocation(words, environment: env, currentDirectory: "/work",
+                                      homeDirectory: "/tmp/userdir", fileExists: { existing.contains($0) })
+        }
+
+        // Ambient MCP env vars (even invalid ones) never block opening a file or URL directly.
+        let ambient = try invoke(["./report.html"], env: [
+            "CRA_SESSION": "bad name",
+            "CRA_SESSION_KEEP": "not-a-number",
+            "CRA_COMPACT": "1",
+        ]).get()
+        #expect(ambient.command == .open([URL(fileURLWithPath: "/work/report.html")]))
+        #expect(!ambient.json)
+
+        // --json works with direct and explicit open.
+        let asJSON = try invoke(["--json", "https://example.com"]).get()
+        #expect(asJSON.json)
+        #expect(asJSON.command == .open([try #require(URL(string: "https://example.com"))]))
+        let explicitJSON = try invoke(["--json", "open", "./report.html"]).get()
+        #expect(explicitJSON.json)
+        #expect(explicitJSON.command == .open([URL(fileURLWithPath: "/work/report.html")]))
+
+        // Explicit MCP-only flags are rejected for direct and explicit open.
+        for bad in [
+            ["--session", "work", "./report.html"],
+            ["--keep", "60", "./report.html"],
+            ["--timeout", "10", "https://example.com"],
+            ["--no-wait", "open", "./report.html"],
+            ["--compact", "open", "https://example.com"],
+        ] {
+            guard case .failure(let err) = invoke(bad) else {
+                Issue.record("Expected MCP flag rejection for \(bad)")
+                continue
+            }
+            #expect(err.message.contains("apply to MCP commands, not opening files or URLs"))
+        }
+    }
+
 }

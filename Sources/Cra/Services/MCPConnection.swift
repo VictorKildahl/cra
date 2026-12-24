@@ -122,8 +122,10 @@ enum MCPConnection {
 
     /// `Cra --cli`: one MCP session for one command, its answer on stdout (images as files), exit status 1 when it
     /// failed. Runs before AppKit/Chromium initialization, like the bridge. `path` is lazy so local-only commands
-    /// (help, doctor) never create the data folder on disk.
-    static func command(_ words: [String], path: @autoclosure () -> String, readOnlyPath: (() -> String)? = nil) -> Never {
+    /// (help, doctor, open) never create the data folder on disk.
+    static func command(_ words: [String], path: @autoclosure () -> String,
+                        readOnlyPath: (() -> String)? = nil,
+                        openURLs: (([URL]) -> (error: String?, exit: MCPCommandLine.Exit))? = nil) -> Never {
         let environment = ProcessInfo.processInfo.environment
         func finish(_ printed: [MCPCommandLine.Printed], _ status: MCPCommandLine.Exit, json: Bool, structuredContent: String? = nil, command: MCPCommandLine.Command? = nil) -> Never {
             let text: String
@@ -138,7 +140,9 @@ enum MCPConnection {
                     }
                 }.joined(separator: "\n"))
             }
-            _ = write(Data((text + "\n").utf8), to: status == .ok || json ? STDOUT_FILENO : STDERR_FILENO)
+            if json || !printed.isEmpty {
+                _ = write(Data((text + "\n").utf8), to: status == .ok || json ? STDOUT_FILENO : STDERR_FILENO)
+            }
             exit(status.rawValue)
         }
         let invocation: MCPCommandLine.Invocation
@@ -170,6 +174,13 @@ enum MCPConnection {
             let report = doctor(path: readOnlyPath?() ?? path(), environment: environment)
             let output = MCPCommandLine.doctorOutput(for: report, json: json)
             finish(output.printed, report.exit, json: json, structuredContent: output.structuredContent)
+        case .open(let urls):
+            let result = (openURLs ?? { Self.openInCra($0, environment: environment) })(urls)
+            if let error = result.error {
+                finish([.text(error)], result.exit, json: json, command: invocation.command)
+            }
+            let printed: [MCPCommandLine.Printed] = json ? [.text(MCPCommandLine.openResultJSON(for: urls))] : []
+            finish(printed, .ok, json: json, command: invocation.command)
         case .tools, .call, .sessions, .close, .keepalive: break
         }
         let socketPath = path()
@@ -187,6 +198,32 @@ enum MCPConnection {
             }
             Thread.sleep(forTimeInterval: 1)
         }
+    }
+
+    /// Hands local files or URLs directly to this Cra app bundle via macOS (`NSWorkspace`), bypassing MCP so local
+    /// `file://` targets open without relaxing agent restrictions or requiring MCP to be enabled.
+    static func openInCra(_ urls: [URL], bundle: URL = Bundle.main.bundleURL,
+                          environment: [String: String] = ProcessInfo.processInfo.environment)
+        -> (error: String?, exit: MCPCommandLine.Exit) {
+        guard bundle.pathExtension == "app" else {
+            return ("Cra couldn't locate its app bundle to open the requested target.", .unreachable)
+        }
+        let config = NSWorkspace.OpenConfiguration()
+        config.environment = environment
+        config.activates = true
+        let done = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var failure: Error?
+        NSWorkspace.shared.open(urls, withApplicationAt: bundle, configuration: config) { _, error in
+            failure = error
+            done.signal()
+        }
+        if done.wait(timeout: .now() + 30) == .timedOut {
+            return ("Timed out waiting for Cra to open the requested target.", .failed)
+        }
+        if let failure {
+            return ("Cra couldn't open the requested target: \(failure.localizedDescription)", .failed)
+        }
+        return (nil, .ok)
     }
 
     /// One command's connection: initialize, the call, its answer (images saved to private files).
