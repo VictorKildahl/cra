@@ -88,6 +88,75 @@ public struct LiveFolderPluginPresentation: Codable, Equatable {
     }
 }
 
+/// A plugin writes English. Cra shows its words through `localized`, in Cra's language where a translation has them
+/// (scripts/l10n.py reads the bundled plugins' texts off their main.js), and saves them as the plugin wrote them, so they
+/// follow a change of language (Discussion #240). An installed plugin's own words show as they are.
+extension LiveFolderPluginPresentation {
+    public var localized: Self {
+        var p = self
+        p.folderTitle = L10n.lookup(folderTitle)
+        p.menuTitle = L10n.lookup(menuTitle)
+        p.filters = filters.map { var f = $0; f.title = L10n.lookup(f.title); return f }
+        p.optionGroups = optionGroups?.map { group in
+            var g = group
+            g.title = L10n.lookup(g.title)
+            g.choices = g.choices.map { var c = $0; c.title = L10n.lookup(c.title); return c }
+            return g
+        }
+        p.groups = groups.map { Groups(title: L10n.lookup($0.title), description: L10n.lookup($0.description)) }
+        p.signInSwitch = signInSwitch.map {
+            SignInSwitch(title: L10n.lookup($0.title), item: L10n.lookup($0.item), note: $0.note.map(L10n.lookup))
+        }
+        if var s = setup {
+            s.title = L10n.lookup(s.title)
+            s.message = L10n.lookup(s.message)
+            s.invalidTitle = L10n.lookup(s.invalidTitle)
+            s.invalidMessage = L10n.lookup(s.invalidMessage)
+            p.setup = s
+        }
+        p.statusMessages = statusMessages.mapValues(L10n.lookup)
+        return p
+    }
+
+    /// Whether a folder called `title` still has the name it was made with, in English or in Cra's language, so the
+    /// plugin may give it a better one (an RSS feed's own).
+    public func namedByDefault(_ title: String?) -> Bool { title == folderTitle || title == L10n.lookup(folderTitle) }
+}
+
+extension LiveFolderPluginSnapshot.Action {
+    /// A title with a name in it, "Sign In to acme with SSO…", is the key "Sign In to %@ with SSO…" with that word as its
+    /// value: the first word that gives a key Cra's language has.
+    public var localized: Self {
+        var a = self
+        let strings = L10n.catalog.strings
+        let words = title.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+        if strings[L10nString.escape(title)] == nil, !strings.isEmpty {
+            for i in words.indices {
+                let key = words.enumerated().map { $0.offset == i ? "%@" : L10nString.escape($0.element) }.joined(separator: " ")
+                guard strings[key] != nil else { continue }
+                a.title = L10n.tr(L10nString(key: key, args: [words[i]]))
+                return a
+            }
+        }
+        a.title = L10n.lookup(title)
+        return a
+    }
+}
+
+extension LiveFolderPluginConfiguration {
+    public var localized: Self {
+        var c = self
+        c.signIn = signIn?.localized
+        c.signInWarning = signInWarning.map(L10n.lookup)
+        c.emptyText = emptyText.map(L10n.lookup)
+        c.failureText = failureText.map(L10n.lookup)
+        c.snapshot?.actions = snapshot?.actions.map(\.localized) ?? []
+        c.snapshot?.actionMessage = snapshot?.actionMessage.map(L10n.lookup)
+        c.snapshot?.warning = snapshot?.warning.map(L10n.lookup)
+        return c
+    }
+}
+
 public struct LiveFolderPluginItem: Codable, Equatable, Identifiable {
     public var id: String
     public var url: String

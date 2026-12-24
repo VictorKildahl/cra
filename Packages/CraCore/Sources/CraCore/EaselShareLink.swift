@@ -105,6 +105,7 @@ public enum EaselShareLink {
             var w = WireItem(k: "", f: item.frame.wire)
             w.c = item.color.flatMap(hexColor)
             w.sh = item.shade?.rawValue
+            w.o = item.outlined == true ? true : nil
             w.alt = item.altText.flatMap { clip($0, limit: 1_000) }
             switch item.kind {
             case .text(let s, let size):
@@ -216,6 +217,7 @@ public enum EaselShareLink {
             }
             var item = Easel.Item(kind: kind, frame: frame, color: w.c.flatMap(hexColor))
             item.shade = w.sh.flatMap(Easel.Shade.init(rawValue:))
+            item.outlined = w.o == true ? true : nil
             item.altText = w.alt.flatMap { clip($0, limit: 1_000) }
             if case .text = kind {
                 item.style = w.st.flatMap(Easel.FontStyle.init(rawValue:))
@@ -257,6 +259,8 @@ public enum EaselShareLink {
         var f: [Double]
         var c: String?
         var sh: String?
+        /// A circle or rectangle without a fill.
+        var o: Bool?
         var alt: String?
         var s: String?
         var z: Double?

@@ -63,3 +63,13 @@ struct LibraryFilterTests {
         #expect(!f.shows(profile: "Profile 2"))
     }
 }
+
+@Test func libraryFilterButtonsFitTranslatedLabelsWithinTheRow() {
+    #expect(LibraryFilterButton.filter.width(labelWidth: 32, availableWidth: 286) == 73)
+    #expect(LibraryFilterButton.done.width(labelWidth: 32, availableWidth: 284) == 59)
+    #expect(LibraryFilterButton.filter.width(labelWidth: 41.5, availableWidth: 286) == 81)
+    #expect(LibraryFilterButton.done.width(labelWidth: 48, availableWidth: 284) == 72)
+    #expect(LibraryFilterButton.filter.width(labelWidth: 200, availableWidth: 286) == 120)
+    #expect(LibraryFilterButton.filter.width(labelWidth: 200, availableWidth: 189) == 94)
+    #expect(LibraryFilterButton.done.width(labelWidth: 200, availableWidth: 400) == 120)
+}

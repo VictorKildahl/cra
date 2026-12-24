@@ -79,7 +79,7 @@ struct GeneralPage: View {
                 SettingsPlainRow("Search engine",
                                  detail: store.profiles.isEmpty
                                      ? L10n.tr("What the command bar searches with.")
-                                     : L10n.tr("What \(store.defaultProfileName ?? "Default") searches with. Profiles sets the rest."),
+                                     : L10n.tr("What \(store.profileName(nil)) searches with. Profiles sets the rest."),
                                  trailing: { SearchEnginePicker(store: store, profileID: nil) })
                 SettingsCardDivider()
                 SettingsPlainRow("Web engine", detail: webEngine == .chromium

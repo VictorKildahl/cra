@@ -3247,7 +3247,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     private func refreshAccessibilityState(_ m: FolderRowModel) {
         setAccessibilityExpanded(m.expanded)
         let action = SidebarRowAccessibility.folderAction(expanded: m.expanded)
-        setAccessibilityCustomActions([NSAccessibilityCustomAction(name: action.rawValue) { [weak self] in
+        setAccessibilityCustomActions([NSAccessibilityCustomAction(name: action.title) { [weak self] in
             guard let self, let id = self.model?.id, let list = self.list else { return false }
             list.store.setExpanded(id, action.opens, window: list.ui.windowID)
             return true
@@ -5300,7 +5300,7 @@ final class GroupHeaderRowView: SidebarRowView {
         setAccessibilityExpanded(m.cards && m.expanded)
         guard m.cards else { return setAccessibilityCustomActions([]) }
         let action = SidebarRowAccessibility.folderAction(expanded: m.expanded)
-        setAccessibilityCustomActions([NSAccessibilityCustomAction(name: action.rawValue) { [weak self] in
+        setAccessibilityCustomActions([NSAccessibilityCustomAction(name: action.title) { [weak self] in
             guard let self, let id = self.model?.id, let list = self.list else { return false }
             list.store.setExpanded(id, action.opens, window: list.ui.windowID)
             return true

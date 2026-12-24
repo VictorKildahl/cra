@@ -1,0 +1,82 @@
+# promise: #2594
+# With the sidebar hidden and a Peek open, a click on a row of the sidebar that slides out at the edge opens that tab and
+# the Peek waits on its own, as with the docked sidebar (#1124) and in Arc. Clicks went to what the sidebar was drawn over
+# instead, once ⌘T had been open: the Peek's click catcher, which closed it, or its page. And the page under the sidebar,
+# a Peek's or the tab's, doesn't hear the pointer over the sidebar: a link there gave the hand. Each move and click is a
+# real one.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "peekInEveryTab": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-12-03T06:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": ["E0000000-0000-0000-0000-000000000001"], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "E0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=fav", "savedURL": "http://127.0.0.1/page.html?n=fav", "savedTitle": "Fav"}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["F0000000-0000-0000-0000-000000000001"], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101", "B0000000-0000-0000-0000-000000000102", "B0000000-0000-0000-0000-000000000103"], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "F0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "title": "Work", "children": ["F0000000-0000-0000-0000-000000000101"], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"folder": {}}}, {"id": "F0000000-0000-0000-0000-000000000101", "parentID": "F0000000-0000-0000-0000-000000000001", "children": [], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=inside", "savedURL": "http://127.0.0.1/page.html?n=inside", "savedTitle": "Inside"}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=one", "savedURL": "http://127.0.0.1/page.html?n=one", "savedTitle": "One"}}}}, {"id": "B0000000-0000-0000-0000-000000000102", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=two", "savedURL": "http://127.0.0.1/page.html?n=two", "savedTitle": "Two"}}}}, {"id": "B0000000-0000-0000-0000-000000000103", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-03T06:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=three", "savedURL": "http://127.0.0.1/page.html?n=three", "savedTitle": "Three"}}}}]}
+pace 0.5
+wait 2
+cra://debug?mainFrame=0,0,900,700
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000102
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.moves = 0; window.presses = 0; addEventListener('mousemove', () => moves++, true); addEventListener('mousedown', () => presses++, true); 'counting'"}
+expect-log "value":"counting"
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+wait 1
+cra://action/toggleSidebar
+wait 1
+# ⌘T's bar open and closed: its view stays in the window, for the Peek's and the sidebar's to go in under.
+cra://action/newTab
+wait 1
+cra://action/newTab
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"window.moves = 0; window.presses = 0; addEventListener('mousemove', () => moves++, true); addEventListener('mousedown', () => presses++, true); 'counting'"}
+cra://debug?peeks=open
+expect-log Cra peeks open: shown \S+n=peek$
+click sidebar-edge move
+wait 1
+
+# A tab, over the page faded behind the Peek.
+click row B0000000-0000-0000-0000-000000000102
+wait 1.5
+cra://debug?split=tab
+expect-log split tab: panes=none selected=\S*n=two 
+cra://debug?peeks=tab
+expect-log Cra peeks tab: hidden \S+n=peek$
+
+# The pointer over the sidebar, out over that tab's page: none of it is the page's.
+click row E0000000-0000-0000-0000-000000000001 move
+wait 0.5
+click row B0000000-0000-0000-0000-000000000101 move
+wait 0.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'tab moves=' + moves + ' presses=' + presses"}
+expect-log "value":"tab moves=0 presses=0"
+click pane 1 move
+wait 0.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'tab hears=' + (moves > 0)"}
+expect-log "value":"tab hears=true"
+click sidebar-edge move
+wait 1
+
+# Back on the Peek's tab, a favorite over the Peek's page: the click is the favorite's.
+click row B0000000-0000-0000-0000-000000000101
+until-log cra://debug?peeks=back Cra peeks back: shown \S+n=peek$
+click row E0000000-0000-0000-0000-000000000001 move
+wait 0.5
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'peek moves=' + moves + ' presses=' + presses"}
+expect-log "value":"peek moves=0 presses=0"
+click peek-page move
+wait 0.5
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'peek hears=' + (moves > 0)"}
+expect-log "value":"peek hears=true"
+click sidebar-edge move
+wait 1
+click row E0000000-0000-0000-0000-000000000001
+wait 1.5
+cra://debug?split=fav
+expect-log split fav: panes=none selected=\S*n=fav 
+cra://debug?peeks=fav
+expect-log Cra peeks fav: hidden \S+n=peek$
+
+reject-log fault:

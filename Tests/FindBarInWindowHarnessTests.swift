@@ -14,6 +14,12 @@ enum FindBarInWindowHarnessTests {
 
     private static func turn(_ seconds: Double = 0.2) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
+    /// Until a slide is there: a busy CI Mac took longer than one turn to start it.
+    private static func turn(until done: () -> Bool) {
+        let end = Date().addingTimeInterval(5)
+        while !done(), Date() < end { turn(0.02) }
+    }
+
     /// A page: it takes the keys.
     private final class Page: NSView {
         override var acceptsFirstResponder: Bool { true }
@@ -43,6 +49,7 @@ enum FindBarInWindowHarnessTests {
         ownWindow()
         FloatingSidebarController.inWindow = true
         inBrowserWindow()
+        peekUnderTheBar()
         inPeeksCard()
         FloatingSidebarController.inWindow = false
         print("Find bar in the window: \(checks) checks passed")
@@ -66,10 +73,29 @@ enum FindBarInWindowHarnessTests {
             context.duration = 0.05
             panel.slide(to: NSRect(x: -3500, y: -3500, width: 300, height: 32))
         }
-        turn()
+        turn { panel.frame.minX == -3500 }
         expect(panel.frame.minX == -3500, "the bar slides in its own window: \(panel.frame)")
         panel.detach()
         expect(panel.parent == nil && !panel.ownWindowShows, "and goes")
+        window.close()
+    }
+
+    /// The ⌘T bar's view stays in the window once it has been open. A Peek opened later goes in under it, as it is drawn;
+    /// it went in over it, and the hidden sidebar, which goes in under the bar, was then under the Peek for clicks.
+    // promise: #2594
+    private static func peekUnderTheBar() {
+        let (window, _) = browserWindow()
+        let root = window.contentView!
+        let bar = NSView()
+        bar.wantsLayer = true
+        bar.layer?.zPosition = 1000
+        root.addSubview(bar)
+        let peek = NSPanel(contentRect: NSRect(x: -3900, y: -3900, width: 600, height: 400), styleMask: .borderless, backing: .buffered, defer: false)
+        let card = PeekInWindowHost(NSView(), level: .card, panel: peek), dim = PeekInWindowHost(NSView(), level: .dim, panel: peek)
+        card.attach(to: window)
+        dim.attach(to: window)
+        let order = root.subviews.suffix(3)
+        expect(order.elementsEqual([dim, card, bar], by: ===), "a Peek's click catcher, its card, then the bar already there: \(order)")
         window.close()
     }
 
@@ -142,7 +168,7 @@ enum FindBarInWindowHarnessTests {
             context.duration = 0.05
             panel.slide(to: NSRect(x: -3590, y: -3480, width: 300, height: 32))
         }
-        turn()
+        turn { host.frame.minX == 400 }
         expect(panel.frame.minX == -3590 && host.frame.minX == 400, "the bar slides in the window: \(host.frame)")
 
         panel.appearance = NSAppearance(named: .darkAqua)
