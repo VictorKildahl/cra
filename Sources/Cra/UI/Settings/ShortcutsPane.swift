@@ -373,6 +373,8 @@ enum ShortcutsDetailProbe {
     static var facePlays = 0
     /// What each row's key chip last drew: its keys, "!" with the mark, "lit" while it records.
     static var chips: [String: String] = [:]
+    /// How many rings have left the chip that records now (#2156).
+    static var rings = 0
     /// A click on an action's key chip.
     static var record: ((String) -> Void)?
 
