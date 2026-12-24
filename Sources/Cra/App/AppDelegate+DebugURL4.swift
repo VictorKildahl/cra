@@ -680,10 +680,10 @@ extension AppDelegate {
         // rendererReuse=1: a renderer process started inside the notice that the one before it ended
         // (crash-extensions-renderer-reused-on-exit); its steps go to Chrome's log.
         if dict["rendererReuse"] == "1" { CraEngineRuntime.reuseRendererInsideExitNotice(); return true }
-        // appWindows=<label>: every window of Cra's on screen, front to back, by class, size and parent: what
+        // appWindows=<label>: every window of Cra's on screen (on any macOS Space), front to back, by class, size and parent: what
         // a page's feature put up when no other readout knows its window (the share picker, web features).
         if let label = dict["appWindows"] {
-            for w in (NSWindow.windowNumbers(options: []) ?? []).compactMap({ NSApp.window(withWindowNumber: $0.intValue) })
+            for w in (NSWindow.windowNumbers(options: .allSpaces) ?? []).compactMap({ NSApp.window(withWindowNumber: $0.intValue) })
             where w.isVisible && w.alphaValue > 0 {
                 CraLog.note("app window \(label): \(NSStringFromClass(type(of: w))) \(Int(w.frame.width))x\(Int(w.frame.height)) at \(Int(w.frame.minX)),\(Int(w.frame.minY)) level=\(w.level.rawValue) parent=\(w.parent.map { NSStringFromClass(type(of: $0)) } ?? "-")")
             }
