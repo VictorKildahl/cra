@@ -310,5 +310,19 @@
 			<string>問題の修正に役立てるため、%lld件のクラッシュレポートを送信しますか? レポートには、クラッシュしたときにCraが何をしていたかが記録されています。訪れたサイトや、あなたやこのMacを特定できる情報は含まれません。</string>
 		</dict>
 	</dict>
+	<key>%lld tabs haven’t been touched in a while</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>%lld個のタブがしばらく使われていません</string>
+		</dict>
+	</dict>
 </dict>
 </plist>
