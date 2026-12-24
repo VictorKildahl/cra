@@ -723,16 +723,7 @@ enum SpaceMenu {
             SidebarMenus.addLiveFolderPlugins(to: MenuItems.submenu(m, L10n.tr("Live Folders")), space: id, store: store, window: anchor.sheetWindow)
         case .export:
             let cards = store.settings.folderCards
-            let key = cards ? "Export “%@” into Group" : "Export “%@” into Folder"
-            let sentence: String
-            if !L10n.hasTranslation(forKey: key) {
-                let into = TabGroupEdits.containerName(cards: cards)
-                sentence = L10n.tr("Export “\(L10nSlots.at(0))” into \(into)")
-            } else {
-                sentence = cards ? L10n.tr("Export “\(L10nSlots.at(0))” into Group")
-                    : L10n.tr("Export “\(L10nSlots.at(0))” into Folder")
-            }
-            let title = SpaceMenuTitle.named(space.title, in: sentence)
+            let title = SpaceMenuTitle.named(space.title, in: TabGroupEdits.exportRow(cards: cards, space: L10nSlots.at(0)))
             let export = MenuItems.submenu(m, title)
             for s in store.orderedSpaces {
                 MenuItems.add(export, space: s, enabled: s.id != id) {

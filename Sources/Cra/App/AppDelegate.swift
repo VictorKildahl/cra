@@ -4002,8 +4002,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         menubar.addItem(submenu: file, title: L10n.tr("File"))
 
-        let editMenuKey = L10n.key("Edit (menu)")
-        let editTitle = L10n.hasTranslation(forKey: editMenuKey) ? L10n.lookup(editMenuKey) : L10n.tr("Edit")
+        let editTitle = L10n.lookup(L10n.key("Edit (menu)"), english: L10n.tr("Edit"))
         let edit = NSMenu(title: editTitle)
         edit.addItem(std(L10n.tr("Undo"), Selector(("undo:")), "z"))
         edit.addItem(std(L10n.tr("Redo"), Selector(("redo:")), "z", [.command, .shift]))

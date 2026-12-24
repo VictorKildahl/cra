@@ -15,13 +15,18 @@ public enum TabGroupEdits {
     /// Sidebar and Pin to rows of a group).
     public static func containerName(cards: Bool) -> String { cards ? L10n.tr("Group") : L10n.tr("Folder") }
 
-    /// The Share row copies the folder or group's crabrowser.app link (FolderShareLink, #357).
+    /// The Share row of a folder's menu, which copies its crabrowser.app link (FolderShareLink, #357): Arc's Share
+    /// Folder…, and on cards Share Group…, as New Group in the same menu says Group. Its question and its toast say the
+    /// same word (`containerName`). Whole sentences: the word for a folder takes its article with it in French.
     public static func shareRow(cards: Bool) -> String {
-        let key = cards ? "Share Group…" : "Share Folder…"
-        if !L10n.hasTranslation(forKey: key) {
-            return L10n.tr("Share \(containerName(cards: cards))…")
-        }
-        return cards ? L10n.tr("Share Group…") : L10n.tr("Share Folder…")
+        L10n.lookup(cards ? L10n.key("Share Group…") : L10n.key("Share Folder…"),
+                    english: L10n.tr("Share \(containerName(cards: cards))…"))
+    }
+
+    /// A space's Export row, by the same words.
+    public static func exportRow(cards: Bool, space: String) -> String {
+        let old = L10n.tr("Export “\(space)” into \(containerName(cards: cards))")
+        return cards ? L10n.tr("Export “\(space)” into Group", otherwise: old) : L10n.tr("Export “\(space)” into Folder", otherwise: old)
     }
 
     /// The commands only cards offer: Settings ▸ Shortcuts and the command bar list them, and their keys run them, while
@@ -501,10 +506,7 @@ public enum TabGroupEdits {
     /// The tooltip of the button on a Tidy Tabs group's header that makes a folder in Pinned from the group: Arc's Create
     /// Folder, and on cards Create Group, as cards draw that folder as a group (`containerName`).
     public static func createFolderHelp(cards: Bool) -> String {
-        let key = cards ? "Create Group" : "Create Folder"
-        if !L10n.hasTranslation(forKey: key) {
-            return L10n.tr("Create \(containerName(cards: cards))")
-        }
-        return cards ? L10n.tr("Create Group") : L10n.tr("Create Folder")
+        L10n.lookup(cards ? L10n.key("Create Group") : L10n.key("Create Folder"),
+                    english: L10n.tr("Create \(containerName(cards: cards))"))
     }
 }
