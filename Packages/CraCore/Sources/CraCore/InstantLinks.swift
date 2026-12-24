@@ -322,6 +322,27 @@ public enum InstantLinks {
         return (Set(words), Set(all.filter { $0.hasPrefix("site:") }))
     }
 
+    /// The format cues shared by the model check and the fallback search.
+    private static let frenchFolderCues = ["donne-moi un dossier de", "dans un dossier"]
+    private static let frenchSplitCues = ["dans une vue scindée", "en vue scindée"]
+
+    public static func instructions(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
+        guard let first = preferredLanguages.first,
+              Locale(identifier: first).language.languageCode?.identifier == "fr" else { return instructions }
+        return instructions + """
+
+        If the user asks for « donne-moi un dossier de » or « dans un dossier », use folder. If they say
+        « dans une vue scindée » or « en vue scindée », use split. Name a folder in French, whatever the language of
+        its searches. Keep proper names and use the user's search language for query.
+        """
+    }
+
+    public static let frenchFolderTitleInstructions = """
+    Traduis le titre du dossier en français. Traduis les mots courants et garde les noms propres.
+    Exemples : « Toaster Reviews » devient « Avis sur les grille-pain » et « Hiking in Yosemite » devient « Randonnée à Yosemite ».
+    Réponds uniquement avec le titre français dans le champ name.
+    """
+
     private static func checkedFormat(model: Format, phrase: String) -> Format {
         let p = phrase.lowercased()
         // Whole words only: "splitting the bill", "leftover", "manila folders" ask for nothing.
@@ -329,13 +350,13 @@ public enum InstantLinks {
             cues.contains { p.range(of: "(?<![\\p{L}\\p{N}])" + $0 + "(?![\\p{L}\\p{N}])", options: .regularExpression) != nil }
         }
         let split = has(["split", "side by side", "affianc\\p{L}*"]) || (has(["left"]) && has(["right"]))
-            || (has(["sinistra"]) && has(["destra"]))
-        let folder = has(["folder", "cartella"])
+            || (has(["sinistra"]) && has(["destra"])) || has(frenchSplitCues)
+        let folder = has(["folder", "cartella"] + frenchFolderCues)
         var format: Format = model == .split && split ? .split : model == .folder && folder ? .folder : .tab
         if format == .tab {
-            if has(["folder of", "in a folder", "cartella con", "cartella di", "in una cartella"]) {
+            if has(["folder of", "in a folder", "cartella con", "cartella di", "in una cartella"] + frenchFolderCues) {
                 format = .folder
-            } else if has(["split view", "in a split", "split of", "in split"]) {
+            } else if has(["split view", "in a split", "split of", "in split"] + frenchSplitCues) {
                 format = .split
             }
         }
@@ -346,7 +367,9 @@ public enum InstantLinks {
     static func withoutFormatWords(_ s: String) -> String {
         let pattern = "\\b(?:give me a folder of|a folder of|folder of|in a folder|in a split view|split view of|split view with|"
             + "in a split|split of|in split|in una cartella|una cartella di|cartella con|cartella di)\\b"
-        let stripped = s.replacingOccurrences(of: pattern, with: " ", options: [.regularExpression, .caseInsensitive])
+        let french = (frenchFolderCues + frenchSplitCues).map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
+        let format = pattern + "|\\b(?:" + french + ")\\b"
+        let stripped = s.replacingOccurrences(of: format, with: " ", options: [.regularExpression, .caseInsensitive])
         return stripped.split(separator: " ").joined(separator: " ")
     }
 
