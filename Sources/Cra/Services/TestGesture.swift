@@ -326,26 +326,12 @@ enum TestGesture {
                 }
                 return
             }
-            guard let (menu, view) = contextMenu(for: event, from: hit) else { NSLog("Cra TestGesture: no menu at the point"); return }
-            NSMenu.popUpContextMenu(menu, with: event, for: view)
+            var view: NSView? = hit
+            while let v = view {
+                if let menu = v.menu(for: event) { NSMenu.popUpContextMenu(menu, with: event, for: v); return }
+                view = v.superview
+            }
+            NSLog("Cra TestGesture: no menu at the point")
         }
-    }
-
-    /// The menu a right-click at a point gets, not shown: nothing on the screen and no tracking loop.
-    static func contextMenu(at point: NSPoint, in window: NSWindow) -> NSMenu? {
-        guard let root = window.contentView?.superview, let hit = root.hitTest(point),
-              let event = NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [],
-                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                                             context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return nil }
-        return contextMenu(for: event, from: hit)?.menu
-    }
-
-    private static func contextMenu(for event: NSEvent, from hit: NSView) -> (menu: NSMenu, view: NSView)? {
-        var view: NSView? = hit
-        while let v = view {
-            if let menu = v.menu(for: event) { return (menu, v) }
-            view = v.superview
-        }
-        return nil
     }
 }

@@ -14,6 +14,7 @@ expect-log context menu own: Edit Boost…\|Rename\|Share Boost…( \(off\))?\|D
 expect-log context menu pick own: Edit Boost…$
 wait 2
 cra://debug?boostEditorWindow=opened
-expect-log boost editor window opened: peek tools=peek open=1 gap=37 buttons=close,expand$
+# Not the gap: a narrow screen puts the editor over the card. library-boost-opens-peek measures it.
+expect-log boost editor window opened: peek tools=peek open=1 gap=\S+ buttons=close,expand$
 cra://debug?libraryShown=opened
 expect-log library shown opened: boosts$
