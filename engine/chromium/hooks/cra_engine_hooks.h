@@ -206,7 +206,13 @@ inline ClosingWithoutAskingHook g_closing_without_asking = nullptr;
 // Whether Cra manages an installed extension in this profile: a shared extension, which Cra's Settings keep in
 // every profile the person picked (GitHub discussion #595). chrome://extensions says "Managed by Cra" for it instead of
 // nothing; Cra's ManagementPolicy provider keeps it installed (patches/extension-managed-by-cra.patch).
-using ExtensionManagedHook = bool (*)(content::BrowserContext* context, const std::string& extension_id);
+struct ManagedExtensionText {
+  std::string title = "Managed by Cra";
+  std::u16string error = u"Cra manages this extension. Remove it, or choose its profiles, in Cra's Settings ▸ Extensions.";
+  std::string hint = "Cra manages this extension. Remove it, or choose its profiles, in Cra’s Settings ▸ Extensions.";
+};
+using ExtensionManagedHook = const ManagedExtensionText* (*)(content::BrowserContext* context,
+                                                            const std::string& extension_id);
 inline ExtensionManagedHook g_extension_managed = nullptr;
 
 // A shared extension whose data comes from the profile it was set up in (discussion #595's follow-up): the context

@@ -1,0 +1,29 @@
+# promise: #2589
+# Settings ▸ Tabs & Links ▸ "Show Favorites in dragged-out windows": off, the window a dragged-out tab opens in has no
+# Favorites (Arc). On, it shows those of the space the tab came from; a click on one opens its page as a tab of that
+# window, a second click goes back to that tab, its menu only copies the link, and the Favorite stays where it lives.
+budget rss=700 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":["F0000000-0000-0000-0000-000000000101"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000102"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000101","parentID":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"data:text/html,n=favoritetab","savedURL":"data:text/html,n=favoritetab","title":"Favorite"}}}},{"id":"F0000000-0000-0000-0000-000000000102","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"data:text/html,n=torn","savedURL":"data:text/html,n=torn","title":"Torn"}}}}]}
+cra://debug?windowSize=1000x700
+until-log cra://debug?favoritesGrid=main favorites grid main: tiles=1
+cra://debug?dragEnd=n=torn
+expect-log dragEnd: let go at
+until-log cra://debug?browserWindows=torn Cra browser windows torn: kind=blank space=This Window listed=0 tabs=\[data:text/html,n=torn\] open=data:text/html,n=torn page=1
+cra://debug?favoritesGrid=off
+expect-log favorites grid off: tiles=0
+cra://debug?favoritesInDraggedOutWindows=on
+until-log cra://debug?favoritesGrid=on favorites grid on: tiles=1
+cra://debug?favoriteMenu=1&label=there
+expect-log favorite menu there: Copy Link$
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000101
+expect-log click row: data:text/html,n=favoritetab
+until-log cra://debug?browserWindows=clicked Cra browser windows clicked: kind=blank space=This Window listed=0 tabs=\[(data:text/html,n=torn data:text/html,n=favoritetab|data:text/html,n=favoritetab data:text/html,n=torn)\] open=data:text/html,n=favoritetab page=1
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000102
+until-log cra://debug?browserWindows=back Cra browser windows back: kind=blank .* open=data:text/html,n=torn page=1
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000101
+until-log cra://debug?browserWindows=again Cra browser windows again: kind=blank space=This Window listed=0 tabs=\[data:text/html,n=\w+ data:text/html,n=\w+\] open=data:text/html,n=favoritetab page=1
+cra://debug?favoritesIn=after
+expect-log favorites in after: data:text/html,n=favoritetab$
+cra://debug?favoritesInDraggedOutWindows=off
+until-log cra://debug?favoritesGrid=offagain favorites grid offagain: tiles=0

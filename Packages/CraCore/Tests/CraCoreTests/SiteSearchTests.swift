@@ -192,7 +192,7 @@ struct SiteSearchTests {
         let problem = settings.setSiteSearchAddress(" www.amazon.de/s?k=%s ", forHost: "amazon.com")
         #expect(problem == nil && settings.siteSearchAddresses == ["amazon.com": "https://www.amazon.de/s?k=%s"])
 
-        let sites = ChatGPTCommandBar.sites(enabled: true, addresses: settings.siteSearchAddresses)
+        let sites = ChatGPTCommandBar.sites(enabled: true, among: SiteSearch.sites(addresses: settings.siteSearchAddresses))
         for (typed, completion) in [("amazon", nil), ("amazon.com", nil), ("amazon.de", nil), ("amaz", "amazon.de")] as [(String, String?)] {
             let site = try #require(SiteSearch.match(typed, completion: completion, sites: sites), "\(typed)")
             #expect(site.name == "Amazon" && site.color == "#FF9900")

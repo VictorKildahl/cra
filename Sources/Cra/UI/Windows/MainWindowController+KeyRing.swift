@@ -101,7 +101,7 @@ extension MainWindowController {
             : id
         endKeyRing(why: "Return", focusPage: false)
         if let tab {
-            store.selectTab(tab, window: windowID)
+            if !store.openDraggedOutFavorite(tab, window: windowID) { store.selectTab(tab, window: windowID) }
             CraLog.note("sidebar key ring opened: \(store.item(tab)?.displayTitle ?? "?")")
         }
         focusPageAfterKeyRing()
