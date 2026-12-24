@@ -13,9 +13,11 @@ extension ${FIXTURES}/TabGroupEditsExtension
 wait 3
 cra://debug?windowSize=1280x800
 cra://debug?selectTab=n=alpha
-until-log cra://debug?engineGroups=load GET /page\.html\?n=alpha
+wait 2
+expect-log GET /page\.html\?n=alpha
 cra://debug?selectTab=n=beta
-until-log cra://debug?engineGroups=load GET /page\.html\?n=beta
+wait 2
+expect-log GET /page\.html\?n=beta
 cra://debug?selectTab=n=gamma
 until-log cra://debug?engineGroups=made engine groups made: handler=yes Agent color=orange in=today\[1\] tabs=Fixture (gamma,Fixture beta|beta,Fixture gamma)$
 expect-log GET /page\.html\?n=heard-Agent-orange

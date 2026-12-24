@@ -18,5 +18,5 @@
 #2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::whatSyncBringsIsNotSent  680de093ea9c
 #2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::withCardsOffNothingIsSentThenOrLater  1e01bb9718da
 #2622  Packages/CraCore/Tests/CraCoreTests/GroupAutoColorTests.swift::aGroupSharedWithAnExtensionGetsNoColor  1f2e691863ea
-#2622  Tests/Scenarios/tab-group-edits-reach-extension.scenario  269f2d77f374
-#2622  Tests/Scenarios/tab-group-edits.scenario  680901ce3dd2
+#2622  Tests/Scenarios/tab-group-edits-reach-extension.scenario  b3800cc9b6bf
+#2622  Tests/Scenarios/tab-group-edits.scenario  b0cc93f0d58e

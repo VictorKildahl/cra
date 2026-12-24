@@ -15,13 +15,17 @@ cra://debug?windowSize=1280x800
 
 # Every page loads: a tab with no page neither joins nor leaves.
 cra://debug?selectTab=n=gamma
-until-log cra://debug?engineGroupEdits=load GET /page\.html\?n=gamma
+wait 2
+expect-log GET /page\.html\?n=gamma
 cra://debug?selectTab=n=beta
-until-log cra://debug?engineGroupEdits=load GET /page\.html\?n=beta
+wait 2
+expect-log GET /page\.html\?n=beta
 cra://debug?selectTab=n=delta
-until-log cra://debug?engineGroupEdits=load GET /page\.html\?n=delta
+wait 2
+expect-log GET /page\.html\?n=delta
 cra://debug?selectTab=n=alpha
-until-log cra://debug?engineGroupEdits=load GET /page\.html\?n=alpha
+wait 2
+expect-log GET /page\.html\?n=alpha
 
 cra://debug?engineGroup=g1&edits=1&title=Research&color=8&tabs=n=gamma,n=beta
 until-log cra://debug?engineGroups=made engine groups made: handler=(yes|no) Research color=orange in=today\[1\] tabs=Fixture gamma,Fixture beta$
