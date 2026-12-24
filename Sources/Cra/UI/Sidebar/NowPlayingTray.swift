@@ -990,7 +990,7 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
 
     /// Previous/next without a media session handler are dimmed, with no hover and no tooltip.
     private func refreshTrackButtons() {
-        for (b, on, help) in [(previous, model?.hasPrevious ?? false, "Previous Track"), (next, model?.hasNext ?? false, "Next Track")] {
+        for (b, on, help) in [(previous, model?.hasPrevious ?? false, L10n.tr("Previous Track")), (next, model?.hasNext ?? false, L10n.tr("Next Track"))] {
             b.colors = colors.buttonColors
             b.enabled = on
             b.tint = on ? colors.foreground : colors.disabled

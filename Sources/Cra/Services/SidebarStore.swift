@@ -187,6 +187,9 @@ final class SidebarStore {
     /// When this launch's session began: ⌃Tab lists only tabs shown since (RecentTabOrder, #1576).
     @ObservationIgnored let sessionStart: Date
     @ObservationIgnored private var shownInWindow: [UUID: [UUID: Date]] = [:]  // tab → window → last shown (#1910)
+    /// When a copy was made behind the current tab: ⌃Tab counts it from then until it is shown (#2575). Not saved, as Arc
+    /// saves a copy as never visited (markDuplicateRead).
+    @ObservationIgnored private var duplicatedAt: [UUID: Date] = [:]
 
     init(clock: Scheduler? = nil, deferSecondaryLoad: Bool = false, secondaryLoadBarrier: (@Sendable () -> Void)? = nil) {
         self.clock = clock ?? LiveScheduler.shared
@@ -1746,6 +1749,7 @@ extension SidebarStore {
         duplicatePage(id, copy.id)
         guard !select else { return copy }
         markDuplicateRead(copy.id)
+        duplicatedAt[copy.id] = clock.now
         return items[copy.id]
     }
 
@@ -1759,7 +1763,7 @@ extension SidebarStore {
     }
 
     /// Arc saves a duplicate (and a Favorite's separated page, #801) read and never visited (isUnread false, no timeLastActiveAt): no unread
-    /// dot, and not among ⌃Tab's recent tabs, unlike a tab a link opens in the background.
+    /// dot, unlike a tab a link opens in the background. ⌃Tab lists a duplicate all the same (`duplicatedAt`, #2575).
     func markDuplicateRead(_ id: UUID) {
         guard var it = items[id], var t = it.tab else { return }
         t.timeLastActiveAt = nil
@@ -1814,6 +1818,7 @@ extension SidebarStore {
         split.data = .split(s)
         items[split.id] = split
         items[parent]!.children.insert(split.id, at: min(at, items[parent]!.children.count))
+        if let focus = s.focusTabID { duplicatedAt[focus] = clock.now }
         touch()
         return items[split.id]
     }
@@ -1990,12 +1995,12 @@ extension SidebarStore {
 
     /// `shownInWindow` holds when each tab was last shown in each window this session (#1910): ⌃Tab in one window leaves
     /// out what only another window showed since (RecentTabOrder.lastActive). Not saved: after a launch ⌃Tab lists only
-    /// what is shown again anyway (#1576).
+    /// what is shown again anyway (#1576). A copy made this session counts from when it was made (#2575).
     private func recentEntries(in sid: UUID, window: UUID?) -> [RecentTabOrder.Entry] {
         let w = self.window(window).id
         return shortcutTabs(in: sid, window: window).compactMap { items[$0] }.map { t in
             let shown = shownInWindow[t.id] ?? [:]
-            let lastActive = RecentTabOrder.lastActive(t.tab?.timeLastActiveAt, inWindow: shown[w],
+            let lastActive = RecentTabOrder.lastActive(t.tab?.timeLastActiveAt ?? duplicatedAt[t.id], inWindow: shown[w],
                                                        elsewhere: shown.filter { $0.key != w }.values.max())
             return RecentTabOrder.Entry(id: t.id, lastActive: lastActive,
                                  split: t.parentID.flatMap { items[$0]?.isSplit == true ? $0 : nil })

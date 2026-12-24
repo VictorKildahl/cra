@@ -145,7 +145,7 @@ final class HomeSuggestionList: NSView {
         /// HomeRowView: `height` tall at `pitch`, the selected row in `selection`.
         case light(height: CGFloat, pitch: CGFloat, radius: CGFloat, titleSize: CGFloat)
     }
-    var style: Style = .arc { didSet { if style != oldValue { for r in rows { r.removeFromSuperview() }; rows = [] } } }
+    var style: Style = .arc { didSet { if style != oldValue { for r in rows.values { r.removeFromSuperview() }; rows = [:] } } }
     /// The light rows' selected fill (nil: the space's, as the bar's).
     var selection: NSColor?
     var rowHeight: CGFloat { if case .light(let h, _, _, _) = style { return h }; return 46 }
@@ -154,7 +154,8 @@ final class HomeSuggestionList: NSView {
 
     let controller: CommandBarController
     private let favicons: FaviconCache
-    private var rows: [HomeRow] = []
+    /// By their place in the list, each made when it first comes into view, as the ⌘T bar's (#2588).
+    private var rows: [Int: HomeRow] = [:]
     private(set) var shownRows = 0
     /// Where the list is scrolled to, in points, as the ⌘T bar's (CraCore CommandBarRowWindow.Offset, #1333).
     private var offset: CGFloat = 0
@@ -198,7 +199,7 @@ final class HomeSuggestionList: NSView {
     }
 
     func clear() {
-        for r in rows { r.isHidden = true }
+        for r in rows.values { r.isHidden = true }
         shownRows = 0
         offset = 0
         alignedFor = nil
@@ -216,26 +217,6 @@ final class HomeSuggestionList: NSView {
             highlight = NSColor(srgbRed: tones.selection.rgb.r, green: tones.selection.rgb.g, blue: tones.selection.rgb.b, alpha: tones.selection.alpha)
         }
         if let sel = selection, case .light = style, c.scope == nil { highlight = sel }
-        while rows.count < items.count {
-            let r: HomeRow
-            if case .light(_, _, let radius, let size) = style { r = HomeRowView(radius: radius, titleSize: size) } else { r = CommandBarRowView() }
-            r.onHover = { [weak self, weak r] in
-                guard let self, let r, let i = self.rows.firstIndex(where: { $0 === r }) else { return }
-                self.controller.hover(row: i)
-                // A hover selects the row where it is, a cut one included: the list doesn't move under the pointer.
-                self.alignedFor = (self.controller.selectedIndex, self.controller.result.items.count, self.controller.query)
-            }
-            r.onClick = { [weak self, weak r] in
-                guard let self, let r, let i = self.rows.firstIndex(where: { $0 === r }), self.controller.result.items.indices.contains(i) else { return }
-                self.controller.commit(self.controller.result.items[i])
-            }
-            r.onDelete = { [weak self, weak r] in
-                guard let self, let r, let i = self.rows.firstIndex(where: { $0 === r }) else { return }
-                self.controller.delete(row: i)
-            }
-            rows.append(r)
-            addSubview(r, positioned: .below, relativeTo: notice)
-        }
         notice.isHidden = !c.showsNoticeBanner
         if !notice.isHidden { notice.apply(tones: tones) }
         shownRows = CommandBarRowWindow.shown(count: items.count, banner: c.showsNoticeBanner)
@@ -254,8 +235,29 @@ final class HomeSuggestionList: NSView {
         let entering = wasEmpty && shownRows > 0
         wasEmpty = shownRows == 0
         let inView = rowsInView
-        for (i, r) in rows.enumerated() {
-            guard i < items.count, inView.contains(i) else { r.isHidden = true; continue }
+        for i in inView where rows[i] == nil {
+            let r: HomeRow
+            if case .light(_, _, let radius, let size) = style { r = HomeRowView(radius: radius, titleSize: size) } else { r = CommandBarRowView() }
+            r.onHover = { [weak self] in
+                guard let self else { return }
+                self.controller.hover(row: i)
+                // A hover selects the row where it is, a cut one included: the list doesn't move under the pointer.
+                self.alignedFor = (self.controller.selectedIndex, self.controller.result.items.count, self.controller.query)
+            }
+            r.onClick = { [weak self] in
+                guard let self, self.controller.result.items.indices.contains(i) else { return }
+                self.controller.commit(self.controller.result.items[i])
+            }
+            r.onDelete = { [weak self] in
+                guard let self else { return }
+                self.controller.delete(row: i)
+            }
+            rows[i] = r
+            addSubview(r, positioned: .below, relativeTo: notice)
+        }
+        for (i, r) in rows where !inView.contains(i) { r.isHidden = true }
+        for i in inView {
+            guard let r = rows[i] else { continue }
             let s = items[i]
             let icon = s.faviconKey.flatMap { favicons.image(forKey: $0) }
             if !favicons.hasOwnImage(forKey: s.faviconKey), let url = s.url {
@@ -313,7 +315,7 @@ final class HomeSuggestionList: NSView {
 
     /// Each row at its place in the whole list, less the offset; the clip shows the ones in view.
     private func layoutRows() {
-        for (i, r) in rows.enumerated() where !r.isHidden {
+        for (i, r) in rows where !r.isHidden {
             r.frame = NSRect(x: inset, y: CGFloat(i) * pitch - offset, width: max(0, bounds.width - 2 * inset), height: rowHeight)
         }
         // The rows may have moved under a resting pointer (a scroll, ↓ past the rows in view, a new list): each row's

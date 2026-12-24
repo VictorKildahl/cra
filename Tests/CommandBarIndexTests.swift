@@ -30,6 +30,9 @@ enum CommandBarIndexTests {
         customSearchEnginesTakeTab()
         dynamicAliasKeepsItsArgumentSeparator()
         oneWordHostFollowsTheProfilesHistory()
+        actionsListsEveryCommand()
+        arcsWordsFindCommands()
+        searchTabsHoldsMoreThanItShows()
         print("Command bar index: \(checks) checks passed")
     }
 
@@ -461,5 +464,54 @@ enum CommandBarIndexTests {
               "a dynamic alias offers an explicit Tab scope, not an automatic Space scope")
         check(engine.spaceScope(before: "YT", after: "YT ", typed: true) == nil,
               "typing a space after the dynamic alias starts its arguments")
+    }
+
+    // promise: #2588
+    /// Tab on the empty bar: every action, not the five in view, so ↓ and the wheel have somewhere to go (Arc).
+    @MainActor
+    private static func actionsListsEveryCommand() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        func ids(_ query: String) -> [String] { engine.suggestions(forActionsMatching: query, currentTabID: nil).items.map(\.id) }
+        let all = Set(ids(""))
+        let expected = bindings.actions.filter { $0.inCommandBar && $0.id != "newTab" && $0.id != "editURL" && TabGroupEdits.offers(action: $0.id, cards: false) }
+        let missing = expected.filter { !all.contains("cmd:\($0.id)") }.map(\.id).filter { $0 != PageWatchCommand.id }
+        check(missing.isEmpty && expected.count > 60, "Actions lists every command (missing \(missing))")
+        check(ids("split").count > 5, "and every one the text names")
+    }
+
+    // promise: #2590
+    /// "close" in Actions, as in Arc: Close Tab, Close Window, then Clear Today and Restore Last Closed Tab, which only
+    /// Arc's other words and a word of the name bring up.
+    @MainActor
+    private static func arcsWordsFindCommands() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        func ids(_ query: String) -> [String] { engine.suggestions(forActionsMatching: query, currentTabID: nil).items.map(\.id) }
+        let close = ids("close")
+        check(Array(close.prefix(2)) == ["cmd:closeTab", "cmd:closeWindow"], "Close Tab, then Close Window (\(close))")
+        guard let clear = close.firstIndex(of: "cmd:clearToday"), let reopen = close.firstIndex(of: "cmd:reopenClosedTab") else {
+            return check(false, "close lists Clear Today and Restore Last Closed Tab (\(close))")
+        }
+        check(clear < reopen, "Clear Today before Restore Last Closed Tab (\(close))")
+        check(ids("mood") == ["cmd:newEasel"], "mood board is New Easel")
+        let bar = engine.suggestions(for: "close unp", mode: .newTab, currentTabID: nil).items.map(\.id)
+        check(bar.contains("cmd:clearToday"), "the unscoped bar knows Arc's words too (\(bar))")
+        let window = engine.suggestions(for: "close wi", mode: .newTab, currentTabID: nil).items.map(\.id)
+        check(!window.contains("cmd:closeWindow"), "Close Window stays out of the unscoped bar")
+    }
+
+    // promise: #2588
+    /// "%" Tab holds as many tabs as the unscoped bar holds rows, five of them in view.
+    @MainActor
+    private static func searchTabsHoldsMoreThanItShows() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.orderedSpaces[0].id
+        for i in 0..<20 { _ = store.createTab(url: "https://zephyr\(i).example.com/", title: "Zephyr \(i)", in: space, select: false) }
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        check(engine.suggestions(for: "zephyr", inTabsOf: space, currentTabID: nil).items.count == 15, "Search Tabs holds fifteen")
     }
 }

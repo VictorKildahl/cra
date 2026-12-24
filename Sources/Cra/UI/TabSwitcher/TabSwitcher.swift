@@ -6,7 +6,8 @@ import SwiftUI
 /// the way ⌘Tab shows apps. While ⌃ is held, Tab / ⇧Tab, ` (back) and ← / → move the selection
 /// (wrapping) and the pointer picks the card it moves over; releasing ⌃, Return or a click
 /// switches, Esc cancels, ⌘W closes the highlighted card's tab (#2473). A quick tap switches to the previous tab without showing the
-/// panel. Arc 1.170 measured 27 Oct 2026: no animation on open, move or close.
+/// panel. Arc 1.170 measured 27 Oct 2026: no animation on open, move or close. Only a card closing (⌘W) has one:
+/// the cards after it slide into place (SwitcherCloseSlide).
 @MainActor
 @Observable
 final class TabSwitcher {
@@ -43,6 +44,10 @@ final class TabSwitcher {
 
     /// Close this card's tab. It is off the list `makeItems` gives once this returns.
     @ObservationIgnored var onClose: (Item) -> Void = { _ in }
+
+    /// A card closed with the panel on screen: the cards slide from this many places to the right of their own
+    /// (SwitcherCloseSlide). Set by the view.
+    @ObservationIgnored var onSlide: ([Int]) -> Void = { _ in }
 
     /// The cards as the switcher was opened with, read again after one closes.
     @ObservationIgnored private var makeItems: () -> [Item] = { [] }
@@ -195,12 +200,14 @@ extension TabSwitcher {
         guard isOpen else { return }
         let list = makeItems()
         guard let next = TabSwitcherKeys.selection(afterClosing: selectedIndex, count: list.count) else { cancel(); return }
+        let places = SwitcherCloseSlide.places(before: items.map(\.id), after: list.map(\.id))
         items = list
         selectedIndex = next
         guard isShown else { return }
         // The cards move under a resting pointer: it picks one only once it moves again.
         pointerAtShow = NSEvent.mouseLocation
         onShow()
+        onSlide(places)
     }
 
     func updateSnapshot(_ id: UUID, _ image: NSImage?) {
