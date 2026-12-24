@@ -7,3 +7,4 @@ zh-Hant
 tr
 ru
 ja
+uk
