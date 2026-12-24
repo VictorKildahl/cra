@@ -200,6 +200,7 @@
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "ui/base/base_window.h"
 #include "extensions/browser/view_type_utils.h"
+#include "extensions/common/constants.h"
 #include "extensions/common/mojom/context_type.mojom.h"
 #include "extensions/browser/permissions/active_tab_permission_granter.h"
 #include "extensions/browser/permissions/site_permissions_helper.h"
@@ -362,6 +363,8 @@ NSString* g_locale = nil;
 NSArray<NSString*>* g_start_features = nil;
 BOOL g_mock_keychain = NO;
 NSArray<NSString*>* g_extension_paths = nil;
+// setDocumentStartScript:'s isolated script, for the extension pages shown in tabs (pagePrimaryPageChanged).
+NSString* g_isolated_start_script = nil;
 NSString* g_extension_profiles = nil;
 int g_exit_code = 0;
 bool g_ready = false;
@@ -3903,6 +3906,17 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
 // Cra's session was on (crash-page-enable-no-host): drop the stale session so the next CDP call attaches to the new
 // host. Document-start scripts already ran natively in the prerendered renderer.
 - (void)pagePrimaryPageChanged {
+  // An extension's page gets no document-start scripts: the renderer can't tell the one in a tab from the extension's
+  // background page or popup. In a tab it takes the isolated one here, as tab sleeping asks it for typed text.
+  if (g_isolated_start_script.length && _contents &&
+      _contents->GetLastCommittedURL().SchemeIs(extensions::kExtensionScheme)) {
+    [self evaluateCraScript:g_isolated_start_script
+                inMainWorld:NO
+               awaitPromise:NO
+                userGesture:NO
+                wantsResult:NO
+                 completion:^(NSString*, NSString*) {}];
+  }
   if (!_session || !_session->LostItsPage()) {
     return;
   }
@@ -5536,6 +5550,7 @@ class HeldTaskRunner : public base::TaskRunner {
   g_selection_translate_title = [block copy];
 }
 + (void)setDocumentStartScript:(NSString*)script isolatedScript:(NSString*)isolatedScript world:(NSString*)world {
+  g_isolated_start_script = [isolatedScript copy];
   RendererUpdater::SetCraDocumentStartScripts(
       script.length ? base::SysNSStringToUTF16(script) : std::u16string(),
       isolatedScript.length ? base::SysNSStringToUTF16(isolatedScript) : std::u16string(),
