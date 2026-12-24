@@ -1375,6 +1375,18 @@ class SidebarRowView: NSView {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
+    /// The list takes every drag over a row. Each NSImageView asks for dragged files by itself, so the icon of the "Move to
+    /// Folder" badge took a PDF from the list, and the folder it rested on never opened (SidebarSpring, #2320).
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        Self.leaveDragsToList(subview)
+    }
+
+    private static func leaveDragsToList(_ view: NSView) {
+        view.unregisterDraggedTypes()
+        view.subviews.forEach(leaveDragsToList)
+    }
+
     /// A scenario's stand-in for the window's backing scale (`cra://debug?rowLook=…&scale=1`), for a 1x screen's rows.
     static var debugScale: CGFloat?
 

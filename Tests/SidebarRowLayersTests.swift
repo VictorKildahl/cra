@@ -76,10 +76,7 @@ final class SidebarControlGlass {
     func remove() {}
 }
 
-@MainActor
-final class DropBadgeView: NSView {
-    func show(_ badge: DropDecor.Badge, colors: SidebarColors) {}
-}
+final class SidebarLabel: NSTextField {}
 
 @MainActor
 final class CombineDropPreview: NSView {
@@ -221,6 +218,19 @@ private func testRestingDragLightsAndBlinksTheRow() {
     expect(blink?.values as? [Double] == [0, 1, 0, 1] && blink?.duration == SidebarSpring.blink, "the light goes off twice before the row opens")
     row.applyDecor(DropDecor(), animated: false)
     expect(fill.backgroundColor?.alpha == 0, "the light goes with the drag")
+}
+
+/// AppKit gives a drag to the deepest view under the pointer that is registered for it. An NSImageView is, for files, so
+/// the "Move to Folder" badge's icon took a PDF from the list and the folder it rested on never opened (#2320).
+@MainActor
+private func testARowsIconsLeaveADraggedFileToTheList() {
+    expect(!NSImageView().registeredDraggedTypes.isEmpty, "an NSImageView asks for dragged files by itself")
+    let host = makeRowHost(colors: SidebarColors(darkPalette(), glow: .full), rowY: 200)
+    host.row.applyDecor(DropDecor(badge: .init(symbol: "folder", label: "Move to Folder")), animated: false)
+    func inside(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + inside($0) } }
+    let views = inside(host.row)
+    expect(views.contains { $0 is NSImageView }, "the badge has its icon")
+    expect(views.allSatisfy(\.registeredDraggedTypes.isEmpty), "nothing in the row takes the drag from the list")
 }
 
 @MainActor
@@ -535,6 +545,7 @@ struct SidebarRowLayersTests {
         _ = NSApplication.shared
         testSplitPreviewUsesRowFill()
         testRestingDragLightsAndBlinksTheRow()
+        testARowsIconsLeaveADraggedFileToTheList()
         testUnselectedRowAttachesNoShadowOrHairlineLayers()
         testArcLiftCreatesOnlyShadowWithoutNestedMask()
         testGlowFadeDetachedInMiddleAndAttachedAtEdges()
