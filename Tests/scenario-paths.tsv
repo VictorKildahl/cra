@@ -14,7 +14,8 @@
 ^(Sources/Cra/Services/BlockLists|Packages/CraCore/Sources/CraCore/(PopupFilters|StandardPopupRules|StandardYouTubeRules))\.swift	popup-filter-rules,popup-filter-standard,youtube-ads-standard
 ^Sources/Cra/Services/WebKit/WebKitContentBlocking\.swift	webkit-ad-blocking,webkit-first-load-blocks
 ^Sources/Cra/Services/PageScript\.swift	video-watch-on-play,player-island,widevine-in-a-frame
-^(Sources/Cra/UI/Boosts/|Packages/CraCore/Sources/CraCore/(Boost|BoostZap|BoostHistory|BoostEditorLook)\.swift)	boost-editor,boost-editor-long-name,boost-preview-off,boosts,zap-boost-size-outline
+^(Sources/Cra/UI/Boosts/|Packages/CraCore/Sources/CraCore/(Boost|BoostZap|BoostHistory|BoostEditorLook)\.swift)	boost-editor,boost-editor-long-name,boost-preview-off,boosts,zap-boost-size-outline,zap-tall-element
+^Sources/Cra/UI/Sidebar/(FolderIconPicker|SpaceIconPicker)\.swift	more-folder-icons,folder-symbol-search,space-icon-picker-stays-open
 ^Sources/Cra/Services/WebKit/WebKitBrowser\.swift	boost-webkit-capture,webkit-drm-tabs,webkit-pip-opted-out
 ^Sources/Cra/UI/SiteControlCenter\.swift	site-controls-action-hover,site-controls-footer-fill,site-controls-settings-peek,site-controls-arrow,peek-site-controls,sidebar-site-controls-boosted
 ^Sources/Cra/UI/Windows/(LittleWindowController\+Peek|PeekChrome|PeekDimPanel)\.swift	peek-origin-frame,peek-close-speed,peek-backdrop,peek-card-draws-back,peek-parked-stops-drawing,peek-per-tab,peek-ctrl-tab,peek-permission-card,peek-swipe-dismiss,peek-escape-closes,peek-expand-bounce,peek-reopen-from-pointer,peek-large-window-picture
