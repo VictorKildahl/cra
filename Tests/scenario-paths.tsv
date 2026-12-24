@@ -32,3 +32,4 @@
 ^(Sources/Cra/UI/SplitView/|Packages/CraCore/Sources/CraCore/Split(Pane|Grid|Stack)Layout\.swift)	split-grid,split-stacks
 ^(Sources/Cra/Services/ResponsiveTitles|Packages/CraCore/Sources/CraCore/ResponsiveTitle[A-Za-z]*)\.swift	responsive-titles-off,responsive-titles-drag
 ^(Sources/Cra/UI/Reader/|Sources/Cra/UI/Windows/MainWindowController\+Reader|Packages/CraCore/Sources/CraCore/Reader\.swift)	reader-mode,reader-menu
+^(Sources/Cra/UI/Sidebar/Library(View|FilterPanel)|Packages/CraCore/Sources/CraCore/LibraryFilter)\.swift	archive-filter-one-reason,library-narrow-window,library-width,download-library-kind-site
