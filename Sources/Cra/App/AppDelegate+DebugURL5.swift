@@ -959,9 +959,11 @@ extension AppDelegate {
             return true
         }
         // clickRow=<id>&mods=<modifier bits>: a click on the middle of that item's sidebar row through the event
-        // queue, as clickAt's (524288, Option: the tab opens in Split View with the open one, as in Arc).
+        // queue, as clickAt's (524288, Option: the tab opens in Split View with the open one, as in Arc). A favorite's tile
+        // when it is one (#2589).
         if let r = dict["clickRow"] {
-            guard let id = UUID(uuidString: r), let (p, w) = SpaceListView.debugRowWindowPoint(id, ui: main.sidebarUI) else {
+            guard let id = UUID(uuidString: r), let (p, w) = SpaceListView.debugRowWindowPoint(id, ui: main.sidebarUI)
+                    ?? FavoritesGridView.debugTileWindowPoint(id, ui: main.sidebarUI) else {
                 CraLog.note("click row: none"); return true
             }
             CraLog.note("click row: \(store.item(id)?.displayTitle ?? "?")")

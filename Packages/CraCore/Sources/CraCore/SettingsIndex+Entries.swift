@@ -115,6 +115,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Reuse existing tabs", detail: "A link or address already open in this Space switches to its tab.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Create Today headers manually", detail: "Right-click selected Today tabs ▸ New Header names a group.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Share Favorites across Spaces", detail: "Spaces on the same profile share their Favorites.", marked: true),
+        SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Show Favorites in dragged-out windows", detail: "Drag a tab out and its window has your Favorites too.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Open pinned tabs in Today", detail: "Clicking a pinned tab opens its saved page in a new Today tab. The pin stays unchanged.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Show a toast when tabs are archived", detail: "A toast says how many tabs were archived.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Follow sidebar order when closing tabs", detail: "Choose whether closing a tab opens the one above or below it.", marked: true),

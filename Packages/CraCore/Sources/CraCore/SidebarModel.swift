@@ -424,6 +424,9 @@ public struct Space: Identifiable, Codable, Equatable {
     /// The Blank Window this space belongs to (Arc: a `standalone` sidebar container keyed by its
     /// window). Such a space is in no window's space list and goes when its window closes (BlankWindow).
     public var standaloneWindowID: UUID? = nil
+    /// GitHub #2589, not in Arc: the space a tab was dragged out of into this Blank Window, whose Favorites the window
+    /// can show (BlankWindow.shownFavorites). nil for a window that ⌃⌘N opened; missing from sidebar.json then.
+    public var tornOffFromSpaceID: UUID? = nil
     /// GitHub #306, not in Arc (one engine per profile there): the Chromium keyword of the engine
     /// the command bar searches in this space; nil searches the profile's default.
     public var searchEngine: String? = nil
@@ -1099,6 +1102,9 @@ public struct AppSettings: Codable, Equatable {
     /// GitHub #154: the spaces of one profile show one set of favorites, as Arc's do (a topApps
     /// container per profile). Off by default: Cra keeps favorites per space (FavoritesSharing).
     public var sharedFavorites: Bool = false
+    /// GitHub #2589, not in Arc: a window made by dragging a tab out shows the Favorites of the space the tab came from
+    /// (BlankWindow.shownFavorites). Off by default: Arc's has none.
+    public var favoritesInDraggedOutWindows: Bool = false
     /// GitHub #24, not in Arc: the page fills the window with no margin and no rounded
     /// card, like a traditional browser. Off by default.
     public var edgeToEdgeContent: Bool = false
@@ -1695,6 +1701,7 @@ extension AppSettings {
         showSpaceHeaderOnSingleSpace = try c.decodeIfPresent(Bool.self, forKey: .showSpaceHeaderOnSingleSpace) ?? true
         showSpaceHeader = (try? c.decodeIfPresent(Bool.self, forKey: .showSpaceHeader)) ?? true
         sharedFavorites = try c.decodeIfPresent(Bool.self, forKey: .sharedFavorites) ?? false
+        favoritesInDraggedOutWindows = (try? c.decodeIfPresent(Bool.self, forKey: .favoritesInDraggedOutWindows)) ?? false
         edgeToEdgeContent = try c.decodeIfPresent(Bool.self, forKey: .edgeToEdgeContent) ?? false
         edgeToEdgeRoundedCorners = try c.decodeIfPresent(Bool.self, forKey: .edgeToEdgeRoundedCorners) ?? false
         pageMargin = (try? c.decodeIfPresent(Double.self, forKey: .pageMargin)) ?? PageMargin.arc
@@ -1831,6 +1838,7 @@ extension Space {
         iconImage = try c.decodeIfPresent(Data.self, forKey: .iconImage).flatMap { $0.count <= Space.maxIconImageBytes ? $0 : nil }
         iconImageTinted = try c.decodeIfPresent(Bool.self, forKey: .iconImageTinted)
         standaloneWindowID = try c.decodeIfPresent(UUID.self, forKey: .standaloneWindowID)
+        tornOffFromSpaceID = try? c.decodeIfPresent(UUID.self, forKey: .tornOffFromSpaceID)
         searchEngine = try c.decodeIfPresent(String.self, forKey: .searchEngine)
         // Not one Cra wrote (a hand edit): no picture, and the rest of the sidebar loads.
         homeBackground = (try? c.decodeIfPresent(HomeBackground.self, forKey: .homeBackground)) ?? nil
