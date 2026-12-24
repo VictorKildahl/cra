@@ -163,13 +163,14 @@ extension CraBrowser {
         }
     }
 
-    /// Reads the toolbar colour directly in C++ from the compositor's SkBitmap without creating an NSBitmapImageRep,
-    /// CGImage, or CGContext, serialized with the page's other captures (#1180). Nil when the engine lacks this method.
+    /// Whether the engine can read the toolbar's colour itself (engine 159.0.8154.113-23 and later).
     @MainActor
     var canSampleToolbarDirectly: Bool {
         responds(to: #selector(CraBrowser.sampleToolbar(in:overview:overviewPixels:canvasHex:completion:)))
     }
 
+    /// Reads the toolbar colour directly in C++ from the compositor's SkBitmap without creating an NSBitmapImageRep,
+    /// CGImage, or CGContext, serialized with the page's other captures (#1180). Nil when there was nothing to read.
     @MainActor
     func sampleToolbar(corner: PagePicture.Copy, overview: PagePicture.Copy?, canvasHex: String,
                        completion: @escaping @MainActor ((hex: String, painted: Bool)?) -> Void) {
