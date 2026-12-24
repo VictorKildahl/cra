@@ -3253,3 +3253,17 @@
 "Web sites you visit can ask to connect to Bluetooth devices, and passkey sign-ins can use your phone nearby." = "Les sites web peuvent demander à se connecter à des appareils Bluetooth. Les connexions avec une clé d’accès peuvent aussi utiliser votre téléphone à proximité.";  // resources/Info.plist (NSBluetoothAlwaysUsageDescription)
 "Video calls and other web sites can connect to devices on your network, like someone on the same Wi-Fi or your router's settings page." = "Les appels vidéo et d’autres sites web peuvent se connecter aux appareils de votre réseau, par exemple un autre appareil sur le même Wi-Fi ou la page de réglages de votre routeur.";  // resources/Info.plist (NSLocalNetworkUsageDescription)
 "Cra reads the browser you picked to import from: its spaces, tabs, bookmarks, passwords and sign-ins, and the desktop apps its extensions talk to, like 1Password. Nothing leaves your Mac." = "Cra lit dans le navigateur sélectionné vos espaces, onglets, favoris, mots de passe et connexions, ainsi que les apps utilisées par ses extensions, comme 1Password. Rien ne quitte votre Mac.";  // resources/Info.plist (NSAppDataUsageDescription)
+
+/* Follow-up settings, Easel, and report strings. */
+"Change Fill" = "Modifier le remplissage";  // Sources/Cra/UI/Easel/EaselCanvasView.swift:1536
+"Filled" = "Avec remplissage";  // Sources/Cra/UI/Easel/EaselCards.swift:199
+"Outline" = "Contour";  // Sources/Cra/UI/Easel/EaselCards.swift:200
+"Site shortcuts" = "Raccourcis de sites";  // Sources/Cra/UI/Settings/CustomSearchEngineRows.swift:152
+"The sites you can search with Tab in the command bar" = "Les sites sur lesquels vous pouvez lancer une recherche avec la touche Tab dans la barre de commandes";  // Sources/Cra/UI/Settings/CustomSearchEngineRows.swift:160
+"Expanded" = "Développé";  // Sources/Cra/UI/Settings/CustomSearchEngineRows.swift:161
+"Collapsed" = "Réduit";  // Sources/Cra/UI/Settings/CustomSearchEngineRows.swift:161
+"Reset to default" = "Rétablir la valeur par défaut";  // Sources/Cra/UI/Settings/CustomSearchEngineRows.swift:182
+"Reset %@ to default" = "Rétablir l’adresse par défaut pour %@";  // Sources/Cra/UI/Settings/CustomSearchEngineRows.swift:183
+"Change the address" = "Modifier l’adresse";  // Sources/Cra/UI/Settings/CustomSearchEngineRows.swift:191
+"%@ MB" = "%@ Mo";  // Packages/CraCore/Sources/CraCore/Perf/PerfInsights.swift:153
+"%@ GB" = "%@ Go";  // Packages/CraCore/Sources/CraCore/Perf/PerfInsights.swift:154
