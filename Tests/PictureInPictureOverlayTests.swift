@@ -954,16 +954,19 @@ enum PictureInPictureOverlayTests {
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let v = NSScreen.main!.visibleFrame
         let (target, overlay) = pip()
+        let view = useManualPinchFrames(on: overlay)
         let margin: CGFloat = 10
         target.setFrameOrigin(NSPoint(x: v.maxX - margin - target.frame.width,
                                        y: v.maxY - margin - target.frame.height))
         pinchUsingLogicalDeltas([-0.34], at: middle(of: overlay), in: overlay)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.12))
+        // By hand, not 0.12 s of the clock: on a busy Mac that could be before the return, or after it.
+        advancePinch(view, for: 0.12, step: 1.0 / 60) {}
         let duringReturn = target.frame
         expect(v.maxX - duringReturn.maxX > margin + 6, "the return is in progress")
         pinchUsingLogicalDeltas([0.14], at: middle(of: overlay), in: overlay)
         expect(target.frame == duringReturn, "a second pinch takes over without a jump")
-        waitForPinch(on: overlay)
+        advancePinch(view, for: 0.65, step: 1.0 / 60) {}
+        expect(!view.hasPinchMotion, "the second pinch has settled")
         expect(abs(target.frame.maxX - (v.maxX - margin)) <= 1 &&
                abs(target.frame.maxY - (v.maxY - margin)) <= 1, "the second pinch returns to the original corner")
         close(target, overlay)
