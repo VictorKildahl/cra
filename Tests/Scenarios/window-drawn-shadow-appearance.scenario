@@ -1,0 +1,22 @@
+# The main window's drawn shadow has a look for Light and one for Dark, as macOS's own does: in Light the dark one put
+# a black line round the window. It changes with macOS while the window just stays there, and back again.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"accent": "#FFFFFF", "appearance": "dark", "colors": ["#FFFFFF", "#FFFFFF"], "intensity": 0.82, "key": ["#FFFFFF"], "noise": 0.6, "solid": true, "vibrant": false}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"accent": "#FFFFFF", "appearance": "dark", "colors": ["#FFFFFF", "#FFFFFF"], "intensity": 0.82, "key": ["#FFFFFF"], "noise": 0.6, "solid": true, "vibrant": false}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?systemAppearance=light
+cra://open?url=${PAGE}?n=look
+expect-log loaded 127\.0\.0\.1
+cra://debug?windowSize=1400x900
+wait 2
+cra://debug?drawnShadow=light
+expect-log drawn shadow light: system=false drawn=(active|inactive) visible=true .* look=light$
+cra://debug?systemAppearance=dark
+wait 1
+cra://debug?drawnShadow=dark
+expect-log drawn shadow dark: system=false drawn=(active|inactive) visible=true .* look=dark$
+cra://debug?systemAppearance=light
+wait 1
+cra://debug?drawnShadow=back
+expect-log drawn shadow back: system=false drawn=(active|inactive) visible=true .* look=light$
+cra://debug?systemAppearance=system
+reject-log fault:

@@ -31,7 +31,7 @@ function encode(calls, exceptions, excluded, paused) {
 }
 
 // A page's global on `host` with the table's calls run; `responses` answers its fetch and XHR by URL.
-function page(host, calls, { exceptions = {}, excluded = {}, paused = [], responses = {} } = {}) {
+function page(host, calls, { exceptions = {}, excluded = {}, paused = [], responses = {}, before = () => {} } = {}) {
     const requests = [];
     class FakeXHR {
         open(method, url) { this._url = url; }
@@ -52,6 +52,7 @@ function page(host, calls, { exceptions = {}, excluded = {}, paused = [], respon
         URL, Response: PageResponse, WeakMap, Promise, setTimeout, Event: class {}, XMLHttpRequest: FakeXHR,
         fetch: async url => { requests.push(String(url)); return new PageResponse(responses[String(url)] || '{}'); },
     });
+    before(context);
     const table = encode(calls, exceptions, excluded, paused);
     vm.runInContext('(' + source + ')(' + JSON.stringify(table) + ', globalThis)', context);
     context.requests = requests;
@@ -173,6 +174,104 @@ test('several set-constant rules under one object all hold, as uBlock filters se
     vm.runInContext('globalThis.ytInitialPlayerResponse = { playerAds: [1], adPlacements: [2], adSlots: [3], videoDetails: { videoId: "v" } }', g);
     assert.equal(vm.runInContext('[ytInitialPlayerResponse.playerAds, ytInitialPlayerResponse.adPlacements, ytInitialPlayerResponse.adSlots].join("|")', g), '||');
     assert.equal(vm.runInContext('ytInitialPlayerResponse.videoDetails.videoId', g), 'v');
+});
+
+// YouTube shows some signed-in accounts an inline script that takes an untouched fetch out of an empty frame, to see
+// whether an ad blocker changed the page's own, and then refuses to play (GitHub #2667). What uBlock filters' rules do
+// about it, on stand-ins for the page's DOM.
+function domPage(calls) {
+    const observers = [];
+    const g = page('www.youtube.com', { 'www.youtube.com': calls }, { before: context => {
+        context.MutationObserver = class { constructor(f) { observers.push(f); } observe() {} disconnect() {} };
+        context.document = { readyState: 'loading', addEventListener() {} };
+        vm.runInContext(`
+            globalThis.Node = class { appendChild(node) {
+                for (const n of node.nodeType === 11 ? node.kids : [node]) {
+                    if (n.nodeName === 'IFRAME') n.contentWindow = n.makeWindow();
+                    for (const k of n.kids || []) if (k.nodeName === 'IFRAME') k.contentWindow = k.makeWindow();
+                }
+                return node;
+            } };
+            globalThis.Element = class extends Node {
+                nodeType = 1; kids = [];
+                constructor(name) { super(); this.nodeName = name; }
+                querySelectorAll() { return this.kids.filter(k => k.nodeName === 'IFRAME'); }
+            };
+            globalThis.DocumentFragment = class extends Node {
+                nodeType = 11; kids = [];
+                querySelectorAll() { return this.kids.filter(k => k.nodeName === 'IFRAME'); }
+            };
+            globalThis.frame = (href, real) => {
+                const f = new Element('IFRAME');
+                f.makeWindow = () => ({ fetch: real, JSON: { parse: real }, location: { get href() {
+                    if (href === 'cross-origin') throw new Error('SecurityError'); return href; } } });
+                return f;
+            };`, context);
+    } });
+    return { g, insert: node => { for (const f of observers) f([{ addedNodes: [node] }]); } };
+}
+const checkScript = '(function(w,f){w.checked=w[f]})(window,"fetch");more()';
+
+test('remove-node-text empties the script it names, as uBlock Origin’s, and leaves the others', () => {
+    const { insert } = domPage([['remove-node-text', 'script', 'window,"fetch"']]);
+    const check = { nodeType: 1, nodeName: 'SCRIPT', textContent: checkScript };
+    const other = { nodeType: 1, nodeName: 'SCRIPT', textContent: 'play()' };
+    insert(check); insert(other);
+    assert.equal(check.textContent, '');
+    assert.equal(other.textContent, 'play()');
+    // The parser hands a long script over in pieces: what follows the emptied part stays out too.
+    check.textContent = 'rest()';
+    insert({ nodeType: 3, nodeName: '#text', textContent: 'rest()', parentNode: check });
+    assert.equal(check.textContent, '');
+});
+
+test('replace-node-text replaces every match, a line’s start too, as uBlock Origin’s', () => {
+    const { insert } = domPage([['replace-node-text', 'script', '/^ad\\(\\);/', 'x();']]);
+    const node = { nodeType: 1, nodeName: 'SCRIPT', textContent: 'a();\nad();\nad();' };
+    insert(node);
+    assert.equal(node.textContent, 'a();\nx();\nx();');
+});
+
+test('trusted-prevent-dom-bypass gives an empty frame the page’s own fetch, whichever way it is inserted', () => {
+    const { g } = domPage([['trusted-prevent-dom-bypass', 'Node.prototype.appendChild', 'fetch JSON.parse']]);
+    const same = make => vm.runInContext(`(() => { const real = () => 'real'; const root = new Element('DIV'); let f;
+        ${make}; root.appendChild(node);
+        return [f.contentWindow.fetch === fetch, f.contentWindow.JSON.parse === JSON.parse].join(); })()`, g);
+    assert.equal(same(`f = frame('about:blank', real); const node = f`), 'true,true');
+    assert.equal(same(`f = frame('about:blank', real); const node = new Element('DIV'); node.kids.push(f)`), 'true,true');
+    assert.equal(same(`f = frame('about:blank', real); const node = new DocumentFragment(); node.kids.push(f)`), 'true,true');
+    // A frame with a page of its own, or another site's, stays as it is.
+    assert.equal(same(`f = frame('https://www.youtube.com/embed/x', real); const node = f`), 'false,false');
+    assert.equal(same(`f = frame('cross-origin', real); const node = f`), 'false,false');
+});
+
+test('trusted-prevent-dom-bypass without names makes the empty frame’s window the page’s', () => {
+    const { g } = domPage([['trusted-prevent-dom-bypass', 'Node.prototype.appendChild']]);
+    assert.equal(vm.runInContext(`(() => { const f = frame('about:blank', () => {}); new Element('DIV').appendChild(f);
+        return f.contentWindow === globalThis; })()`, g), true);
+});
+
+test('a function a scriptlet wraps prints as the page’s own', () => {
+    const g = page('www.youtube.com', { 'www.youtube.com': [
+        ['json-prune', 'adSlots'], ['json-prune-xhr-response', 'adSlots'],
+        ['trusted-edit-inbound-object', 'JSON.stringify', '0', '[?.a]+={"b":1}'],
+        ['trusted-edit-inbound-object', 'JSON.stringify', '0', '[?.c]+={"d":1}'],
+    ] });
+    const print = f => vm.runInContext(`[${f}.toString(), Function.prototype.toString.call(${f}), String(${f})].join('|')`, g);
+    const native = name => Array(3).fill(`function ${name}() { [native code] }`).join('|');
+    assert.equal(print('JSON.parse'), native('parse'));
+    assert.equal(print('JSON.stringify'), native('stringify'));  // wrapped twice
+    assert.equal(print('Function.prototype.toString'), native('toString'));
+    assert.equal(vm.runInContext('(function own() { return 1 }).toString()', g), 'function own() { return 1 }');
+    assert.throws(() => vm.runInContext('Function.prototype.toString.call({})', g));
+});
+
+test('a fetch rule reads the address as the page wrote it too, as uBlock Origin', async () => {
+    const calls = { 'www.youtube.com': [['trusted-replace-fetch-response', '"adSlots"', '"no_ads"', '/^\\W+$/']] };
+    const responses = { '?': '{"adSlots":1}', '/player': '{"adSlots":1}' };
+    const read = url => vm.runInContext(`fetch(${JSON.stringify(url)}).then(r => r.text())`, page('www.youtube.com', calls, { responses }));
+    assert.equal(await read('?'), '{"no_ads":1}');
+    assert.equal(await read('/player'), '{"adSlots":1}');
 });
 
 // Mirrors ScriptletTable.hostGateExpression so Tests/ScriptletTests.js exercises the checked-in gate resource directly.

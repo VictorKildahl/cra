@@ -135,9 +135,18 @@ public enum AskOnPage {
                     start + phrase.count <= words.count && Array(words[start..<start + phrase.count]) == phrase
                 }
             }
-            if Self.quoteWords.contains(where: has) || asked.contains("where does it say") {
+            // Another language's words are the beginnings of theirs ("özet" for özetle, özetini), in a script without
+            // spaces anywhere in the question.
+            func begins(_ phrase: String) -> Bool {
+                if phrase.first.map(UnspacedScript.holds) == true { return asked.contains(phrase) }
+                let phrase = phrase.split(separator: " ").map(String.init)
+                return words.indices.contains { start in
+                    start + phrase.count <= words.count && zip(words[start...], phrase).allSatisfy { $0.hasPrefix($1) }
+                }
+            }
+            if Self.quoteWords.contains(where: has) || Self.quoteStems.contains(where: begins) || asked.contains("where does it say") {
                 self = .quoted
-            } else if Self.summaryWords.contains(where: has) || asked.contains("tl;dr") || words.first == "list" {
+            } else if Self.summaryWords.contains(where: has) || Self.summaryStems.contains(where: begins) || asked.contains("tl;dr") || words.first == "list" {
                 self = .summary
             } else {
                 self = .quoted
@@ -152,6 +161,14 @@ public enum AskOnPage {
                                    "tldr", "bullet", "bullets", "bulleted", "key points", "main points", "takeaways",
                                    "highlights", "overview", "outline", "list out", "list all", "list the", "list every",
                                    "a list"]
+        /// The same two in the languages Cra ships in, and Japanese (#240): how their words begin.
+        static let quoteStems = ["引用", "原文", "出处", "出處", "来源", "來源", "证据", "證據", "出典", "根拠",
+                                 "alıntı", "kaynak", "kanıt", "цитат", "процитир", "источник", "дословн", "доказательств"]
+        static let summaryStems = ["总结", "總結", "概括", "概述", "摘要", "归纳", "歸納", "要点", "要點", "重點", "列出",
+                                   "要約", "まとめて", "概要", "箇条書き",
+                                   "özet", "listele", "ana nokta", "önemli nokta", "madde madde", "ana hat",
+                                   "резюмир", "суммир", "обобщ", "переска", "перечисл", "сводк", "кратк содержани", "краткое содержани",
+                                   "краткий пересказ", "основные мысл", "главные мысл", "основные пункт", "ключевые момент"]
     }
 
     /// Only completed pairs enter history; eviction never leaves an answer without its question.

@@ -1,0 +1,22 @@
+# An extension's own page in a tab (its options, a notes page) with text the user typed stays awake, as a site's does:
+# tab sleeping asks Cra's isolated script about it. Document-start scripts skip chrome-extension pages, because the
+# renderer can't tell one in a tab from the extension's background page, so the bridge gives that page the isolated
+# script as it commits. Without that the page sleeps and the text is gone. Typing is DevTools' Input.insertText, a
+# trusted input event, as in tab-sleep-probe.
+budget rss=1000 stalls50=40
+pace 0.5
+cra://debug?installExtension=${FIXTURES}/TabsCreateExtension
+relaunch
+cra://open?url=chrome-extension://${TABS_CREATE_EXTENSION_ID}/popup.html
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.querySelector('input').focus(),'focused:'+document.activeElement.tagName+' '+location.protocol"}
+expect-log Cra cdp Runtime.evaluate .*"value":"focused:INPUT chrome-extension:"
+cra://debug?cdp=Input.insertText&params={"text":"a draft"}
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'typed:'+document.querySelector('input').value"}
+expect-log Cra cdp Runtime.evaluate .*"value":"typed:a draft"
+cra://open?url=${PAGE}?n=front
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://debug?sleepTabs=1
+expect-log tab sleep keeps .* awake: typed
+reject-log fault:

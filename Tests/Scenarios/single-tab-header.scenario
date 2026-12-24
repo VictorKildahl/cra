@@ -1,0 +1,38 @@
+# promise: #2526
+# A single loose Today tab can start a manual header; cards and pinned tabs keep their menus.
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"autoArchiveEnabled":false,"tidyTabs":false,"folderCards":false,"manualTabHeaders":true}
+cra://open?url=${PAGE}?n=pin
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/pinTab
+cra://open?url=${PAGE}?n=one
+until-log cra://debug?groupRows=ready group rows ready: .*Fixture pin d0, Fixture one d0$
+cra://debug?tabMenu=1&label=pinned
+expect-log tab menu pinned: .*Remove Pin$
+reject-log tab menu pinned: .*New Header
+cra://debug?folderCardsOn=1
+cra://debug?tabMenu=2&label=cards
+expect-log tab menu cards: .*New Group with Tab
+reject-log tab menu cards: .*New Header
+cra://debug?folderCardsOn=0
+cra://debug?tabMenu=2&label=cancel&run=New Header with 1 Item
+expect-log tab menu cancel: .*Move to Folder ▸\|New Header with 1 Item\|──
+cra://debug?dialogField=single
+expect-log dialog field single: New Tab Header input=
+cra://debug?answerDialog=Cancel
+until-log cra://debug?groupRows=cancelled group rows cancelled: .*Fixture pin d0, Fixture one d0$
+cra://debug?tabMenu=2&label=create&run=New Header with 1 Item
+cra://debug?answerDialog=Create&input=Reading
+until-log cra://debug?groupRows=created group rows created: .*Fixture pin d0, Reading d0 glyph=none, Fixture one d0$
+cra://debug?tabMenu=2&label=grouped
+expect-log tab menu grouped: .*Archive Tab
+reject-log tab menu grouped: .*New Header
+cra://debug?browserWindows=kept
+expect-log browser windows kept: kind=normal .*tabs=\[\S*n=pin \S*n=one\] open=\S*n=one
+cra://debug?groupMenu=1&label=remove&run=Remove header
+until-log cra://debug?groupRows=removed group rows removed: .*Fixture pin d0, Fixture one d0$
+cra://debug?tabMenu=2&label=undo&run=New Header with 1 Item
+cra://debug?answerDialog=Create&input=Reading
+until-log cra://debug?groupRows=again group rows again: .*Reading d0 glyph=none, Fixture one d0$
+cra://debug?undoTidy=1
+until-log cra://debug?groupRows=undone group rows undone: .*Fixture pin d0, Fixture one d0$

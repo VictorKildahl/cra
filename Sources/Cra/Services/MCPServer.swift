@@ -1004,7 +1004,7 @@ extension MCPServer {
     @discardableResult
     func reclaimMemoryNow() -> Bool {
         guard let carrier = agentTabs.values.first(where: { $0.browser.isCreated && !$0.browser.isClosed })?.browser else { return false }
-        carrier.sendDevToolsMethod("Cra.reclaimMemory", params: "{}") { _, error in
+        carrier.sendDevToolsMethod("Cra.reclaimMemory", params: "{\"pressure\":true}") { _, error in
             if let error { CraLog.note("memory reclaim: \(error)") }
         }
         return true

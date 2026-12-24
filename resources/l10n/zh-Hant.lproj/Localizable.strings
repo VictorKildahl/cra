@@ -1957,6 +1957,7 @@
 "Allow %@ to use a browser permission?" = "允許 %@ 使用瀏覽器權限嗎？";
 "Allow %@ to %@?" = "允許 %@ %@嗎？";
 "Copy Links" = "拷貝連結";
+"Archive menu action" = "封存";
 "Archive Items" = "封存項目";
 "Archive Tabs" = "封存分頁";
 "File on your device" = "裝置上的檔案";

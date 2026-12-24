@@ -2,7 +2,7 @@ import Foundation
 
 /// Which app was in use before Cra came forward, kept the way Arc keeps it
 /// (WorkspaceClient.frontmostApplicationHistory), so a Little Window opened from that app can give
-/// it the keyboard back when it closes (#430). Apps are process ids.
+/// it the keyboard back when it closes (#430). Apps are the ids `FrontmostApps` gives them.
 public struct FrontmostAppHistory: Equatable {
     /// How long after Cra comes forward a link still counts as coming from the app before it: the
     /// app that opens a link hands Cra the front (LaunchServices) at about the moment the link
@@ -36,6 +36,35 @@ public struct FrontmostAppHistory: Equatable {
         guard let since = craFrontSince else { return lastOther }
         return now.timeIntervalSince(since) <= Self.linkGrace ? beforeCra : nil
     }
+}
+
+/// The apps that came forward, each under an id `FrontmostAppHistory` and `LittleWindowReturn` keep, so the app itself is
+/// there to bring forward when a Little Window closes (#2570). The id is its process id where macOS has one. An app that
+/// restarts itself in place (Discord after an update) reports -1 from then on: looked up again by that, it wasn't found,
+/// and the browser window came forward instead. `App` is NSRunningApplication, whose equality still tells such apps apart.
+public struct FrontmostApps<App: Equatable> {
+    private var apps: [(id: Int32, app: App)] = []
+    private var nextID: Int32 = -2
+
+    public init() {}
+
+    /// The app's id, the same one every time it comes forward. `processID`: what macOS reports now.
+    /// `isGone`: whether an app has quit; those are let go of.
+    public mutating func id(of app: App, processID: Int32, isGone: (App) -> Bool = { _ in false }) -> Int32 {
+        apps.removeAll { $0.app != app && isGone($0.app) }
+        if let known = apps.first(where: { $0.app == app }) { return known.id }
+        var id = processID
+        if processID <= 0 {
+            id = nextID
+            nextID -= 1
+        }
+        // A process id macOS has given to another app since.
+        apps.removeAll { $0.id == id }
+        apps.append((id, app))
+        return id
+    }
+
+    public func app(_ id: Int32) -> App? { apps.first { $0.id == id }?.app }
 }
 
 /// One Little Window's way back to the app it was opened over (#430). Arc's Little Arc closes

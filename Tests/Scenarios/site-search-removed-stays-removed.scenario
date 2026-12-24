@@ -1,0 +1,29 @@
+# promise: #2563
+# Arc's site searches go into each profile's keywords once, as Arc seeded them (GitHub #2563), so the search engines
+# page lists YouTube and removing it there ends "y" + Tab. Before this, YouTube removed on that page still took Tab,
+# from Cra's own list. Seeded, YouTube is an active row and "y" offers it; removed on chrome://settings/searchEngines,
+# "y" offers nothing, also after a relaunch, which finds the profile's marker and doesn't seed YouTube again. Once seeded,
+# the sites are ordinary rows of the search engines page.
+budget rss=650 stalls50=12
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"searchSuggestions":false}
+expect-log search engines: Arc's site searches put in Default, 19 step\(s\)
+# The marker waits for Chromium's keyword write, which it batches for five seconds.
+expect-log search engines: Arc's site searches seeded in Default
+cra://commandbar?query=y
+until-log cra://debug?commandBarScope=state command bar scope state: none, .*hint Search YouTube, drawn
+cra://open?url=chrome%3A%2F%2Fsettings%2FsearchEngines
+expect-log loaded settings \(HTTP 200\)
+wait 2
+cra://debug?cdp=Runtime.evaluate&params=%7B%22expression%22%3A%22import%28%27chrome%3A%2F%2Fresources%2Fjs%2Fcr.js%27%29.then%28cr%3D%3Ecr.sendWithPromise%28%27getSearchEnginesList%27%29%29.then%28l%3D%3E%7Bconst%20all%3D%5B...l.defaults%2C...l.actives%2C...l.others%5D%3Bconst%20y%3Dall.find%28e%3D%3Ee.keyword%3D%3D%3D%27youtube.com%27%29%3Bif%28%21y%29return%20%27seed-2563%20no%20youtube%27%3Bchrome.send%28%27removeSearchEngine%27%2C%5By.id%5D%29%3Breturn%20%27seed-2563%20removed%20%27%2By.name%2B%27%20active%3D%27%2Bl.actives.includes%28y%29%3B%7D%29%22%2C%22returnByValue%22%3Atrue%2C%22awaitPromise%22%3Atrue%7D
+expect-log Cra cdp Runtime.evaluate.*seed-2563 removed YouTube active=true
+wait 6
+cra://commandbar?query=y
+until-log cra://debug?commandBarScope=state command bar scope state: none, .*hint -, drawn
+relaunch
+wait 2
+cra://open?url=chrome%3A%2F%2Fsettings%2FsearchEngines
+wait 2
+cra://debug?cdp=Runtime.evaluate&params=%7B%22expression%22%3A%22import%28%27chrome%3A%2F%2Fresources%2Fjs%2Fcr.js%27%29.then%28cr%3D%3Ecr.sendWithPromise%28%27getSearchEnginesList%27%29%29.then%28l%3D%3E%27seed-2563%20after%20relaunch%20youtube%20%27%2B%28%5B...l.defaults%2C...l.actives%2C...l.others%5D.some%28e%3D%3Ee.keyword%3D%3D%3D%27youtube.com%27%29%3F%27listed%27%3A%27gone%27%29%29%22%2C%22returnByValue%22%3Atrue%2C%22awaitPromise%22%3Atrue%7D
+expect-log Cra cdp Runtime.evaluate.*seed-2563 after relaunch youtube gone
+cra://commandbar?query=y
+until-log cra://debug?commandBarScope=state command bar scope state: none, .*hint -, drawn

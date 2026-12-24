@@ -566,9 +566,9 @@ public enum CloudSyncFailure: Equatable, Sendable {
         case .storageFull:
             return L10n.tr("Your iCloud storage is full, so Sync with iCloud can't save. Free up space or get more in System Settings ▸ Apple Account ▸ iCloud.")
         case .notSignedIn:
-            return "iCloud didn't let Cra in, so Sync with iCloud can't save. Check that you're signed in to iCloud in System Settings."
+            return L10n.tr("iCloud didn't let Cra in, so Sync with iCloud can't save. Check that you're signed in to iCloud in System Settings.")
         case .rateLimited:
-            return "iCloud asked Cra to wait a little, so Sync with iCloud tries again in a few minutes by itself."
+            return L10n.tr("iCloud asked Cra to wait a little, so Sync with iCloud tries again in a few minutes by itself.")
         case .tooMuchAtOnce:
             return L10n.tr("So much changed at once that iCloud can't take it in one go, so Sync with iCloud can't send it.")
         case .transient, .onThisMac:
@@ -627,7 +627,7 @@ public struct CloudSyncDetails: Equatable, Sendable {
          Row(label: L10n.tr("Received in the last round"), value: Self.records(received)),
          Row(label: L10n.tr("Waiting to send"), value: Self.records(waiting)),
          Row(label: L10n.tr("Last error"), value: lastFailure?.detail ?? L10n.tr("None")),
-         Row(label: "iCloud account", value: account.map(Self.describe) ?? L10n.tr("Not checked yet")),
+         Row(label: L10n.tr("iCloud account"), value: account.map(Self.describe) ?? L10n.tr("Not checked yet")),
          Row(label: L10n.tr("Push"), value: push ? L10n.tr("On: changes from other Macs arrive right away") : L10n.tr("Off: Cra checks every 30 seconds"))]
     }
 
@@ -653,7 +653,7 @@ public struct CloudSyncDetails: Equatable, Sendable {
         case .idle: return L10n.tr("Nothing to send or get")
         case .waiting: return L10n.tr("Waited for a bundle still being written or fetched")
         case .failed: return L10n.tr("Failed")
-        case .rateLimited: return "iCloud asked Cra to wait"
+        case .rateLimited: return L10n.tr("iCloud asked Cra to wait")
         }
     }
 
@@ -663,7 +663,7 @@ public struct CloudSyncDetails: Equatable, Sendable {
         case .noAccount: return L10n.tr("Not signed in")
         case .restricted: return L10n.tr("Restricted")
         case .temporarilyUnavailable: return L10n.tr("Temporarily unavailable")
-        case .couldNotDetermine: return "iCloud couldn't say"
+        case .couldNotDetermine: return L10n.tr("iCloud couldn't say")
         }
     }
 }
