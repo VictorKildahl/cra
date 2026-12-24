@@ -271,6 +271,9 @@ final class DrawnWindowShadow {
         return false
     }
 
+    /// The appearance whose shadow is on screen, for cra://debug?drawnShadow: "dark", "light" or "none".
+    var shownAppearance: String { look == nil ? "none" : imageKey.map { $0.dark ? "dark" : "light" } ?? "none" }
+
     /// The window number of the shadow's window, for a capture of it alone (cra://debug?drawnShadow).
     var windowNumber: Int? { isShown ? panel?.windowNumber : nil }
 
