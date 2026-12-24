@@ -39,3 +39,4 @@
 ^Sources/Cra/UI/Sidebar/Library(View|BoostRow)\.swift	library-boost-menu,library-boost-switch
 ^(resources/l10n/shipped\.txt|Sources/Cra/UI/Settings/LanguageMenu\.swift|Packages/CraCore/Sources/CraCore/L10nLa(nguage|unch)\.swift)	language-setting
 ^Sources/Cra/Services/(ToolbarSampler|PageCapture)\.swift	toolbar-colour-dark-canvas,page-picture-copy,toolbar-live-appearance
+^Packages/CraCore/Sources/CraCore/(FavoritesLayout|PinnedExtensionGrid|SidebarDensity)\.swift	narrow-sidebar,favorites-per-row,stretch-last-favorites-row
