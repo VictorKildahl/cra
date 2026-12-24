@@ -14,6 +14,12 @@ enum FindBarInWindowHarnessTests {
 
     private static func turn(_ seconds: Double = 0.2) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
+    /// Until a slide is there: a busy CI Mac took longer than one turn to start it.
+    private static func turn(until done: () -> Bool) {
+        let end = Date().addingTimeInterval(5)
+        while !done(), Date() < end { turn(0.02) }
+    }
+
     /// A page: it takes the keys.
     private final class Page: NSView {
         override var acceptsFirstResponder: Bool { true }
@@ -67,7 +73,7 @@ enum FindBarInWindowHarnessTests {
             context.duration = 0.05
             panel.slide(to: NSRect(x: -3500, y: -3500, width: 300, height: 32))
         }
-        turn()
+        turn { panel.frame.minX == -3500 }
         expect(panel.frame.minX == -3500, "the bar slides in its own window: \(panel.frame)")
         panel.detach()
         expect(panel.parent == nil && !panel.ownWindowShows, "and goes")
@@ -162,7 +168,7 @@ enum FindBarInWindowHarnessTests {
             context.duration = 0.05
             panel.slide(to: NSRect(x: -3590, y: -3480, width: 300, height: 32))
         }
-        turn()
+        turn { host.frame.minX == 400 }
         expect(panel.frame.minX == -3590 && host.frame.minX == 400, "the bar slides in the window: \(host.frame)")
 
         panel.appearance = NSAppearance(named: .darkAqua)
