@@ -1172,14 +1172,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// opens in a space shows its browser window itself (openExternalURL).
     private func keepWindowsBehindForLink() {
         let event = NSApp.currentEvent
-        let flags = event?.type == .appKitDefined && event?.subtype == .applicationActivated ? event?.data2 ?? 0 : 0
-        guard debugLinkOnComingForward || LittleWindowRaise.comesForwardForLink(activationFlags: flags),
+        let debugLink = debugLinkOnComingForward
+        debugLinkOnComingForward = nil
+        let activated = event?.type == .appKitDefined && event?.subtype == .applicationActivated
+        let flags = debugLink != nil ? 0x440 : activated ? event?.data2 ?? 0 : 0
+        // The window server is asked only for an activation that says a link is coming.
+        let missionControl = LittleWindowRaise.comesForwardForLink(activationFlags: flags) && MainWindowController.missionControlShowing()
+        if missionControl { CraLog.note("coming forward from Mission Control: the window picked stays in front") }
+        guard LittleWindowRaise.staysBehindForLink(activationFlags: flags, missionControl: missionControl),
               let before = beforeComingForward else { return }
-        debugLinkOnComingForward = false
         let behind = BrowserWindowsBehind(comingForward: NSApp.windows, stack: before.stack,
                                           displays: MainWindowController.activeDisplayBounds())
         behind.keepBehind()
         CraLog.note("coming forward for a link: stays behind: \(behind.names)")
+        // linkOnComingForward=1 stands for a link that hasn't arrived yet, however long the scenario looks at it.
+        if debugLink != "1" { awaitLink(behind: behind.numbers) }
+    }
+
+    /// The flag said a link was coming. When none does, Cra came forward for itself (a window switcher's pick),
+    /// and the window with the keyboard comes back in front of the app it was put behind (#2596).
+    private func awaitLink(behind: [Int]) {
+        linkAwaited?.cancel()
+        let wait = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            linkAwaited = nil
+            var key = NSApp.keyWindow ?? NSApp.mainWindow
+            while let parent = key?.parent ?? key?.sheetParent { key = parent }
+            guard let key, LittleWindowRaise.comesBackWithoutLink(craActive: NSApp.isActive,
+                                                                  window: key.windowNumber, putBehind: behind) else { return }
+            CraLog.note("coming forward for a link: none came, \(type(of: key)) comes in front")
+            key.orderFront(nil)
+        }
+        linkAwaited = wait
+        DispatchQueue.main.asyncAfter(deadline: .now() + LittleWindowRaise.linkWait, execute: wait)
     }
 
     func applicationDidResignActive(_ notification: Notification) {
@@ -1224,8 +1249,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// way, as AppKit does by itself at times (#659).
     var debugKeyOnComingForward = false
     /// cra://debug?linkOnComingForward=1: the next time Cra comes forward counts as for a link. A scenario's `cover link`
-    /// brings it forward without LaunchServices, so without the link's flag.
-    var debugLinkOnComingForward = false
+    /// brings it forward without LaunchServices, so without the link's flag. =none: one that never arrives (#2596).
+    var debugLinkOnComingForward: String?
+    /// Waits for the link Cra came forward for; the link cancels it (awaitLink).
+    private var linkAwaited: DispatchWorkItem?
     /// keyOnComingForward's window=<n>: the nth browser window (oldest first), made key as Cra has come forward
     /// (applicationDidBecomeActive). Made key on the way instead, AppKit gave the keys back to the window in use.
     weak var debugKeyOnComingForwardWindow: NSWindow?
@@ -1570,6 +1597,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func openExternalURL(_ url: String) {
+        linkAwaited?.cancel()
         // A link from another app soon after starting on a new tab: its tab is what the window
         // shows, so the bar that was waiting for a new tab goes.
         if store.settings.startOnNewTab, let m = main, m.commandBar.isOpen, m.selectedTab == nil { m.commandBar.close() }

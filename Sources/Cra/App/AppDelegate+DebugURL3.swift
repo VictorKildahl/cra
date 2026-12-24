@@ -287,8 +287,9 @@ extension AppDelegate {
             return true
         }
         // linkOnComingForward=1: the next time Cra comes forward counts as for a link clicked in another app (#607).
-        if dict["linkOnComingForward"] != nil {
-            debugLinkOnComingForward = true
+        // =none: for a link that never arrives (#2596).
+        if let link = dict["linkOnComingForward"] {
+            debugLinkOnComingForward = link
             return true
         }
         // littleFocus=<label> (#646, #641): whether Cra is the active app, which Little Window (oldest first) has

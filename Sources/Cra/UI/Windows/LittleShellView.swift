@@ -366,6 +366,9 @@ struct BrowserWindowsBehind {
         }
     }
 
+    /// Their window numbers, for LittleWindowRaise.comesBackWithoutLink.
+    var numbers: [Int] { pairs.map(\.window.windowNumber) }
+
     /// Their classes, back to front, for cra.log.
     var names: String { pairs.map { String(describing: type(of: $0.window)) }.joined(separator: ",") }
 
