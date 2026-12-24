@@ -41,6 +41,18 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
     override var canBecomeKey: Bool { !Self.stayBehindWhileComingForward && super.canBecomeKey }
     override var canBecomeMain: Bool { !Self.stayBehindWhileComingForward && super.canBecomeMain }
 
+    /// In the Dock too it is a standard window to accessibility, as Arc's (WindowManagers.browserWindowSubrole, #2576).
+    /// Clients ask by attribute name, which NSWindow answers without its getter, so both answer.
+    override func accessibilitySubrole() -> NSAccessibility.Subrole? {
+        WindowManagers.browserWindowSubrole(appKit: super.accessibilitySubrole()?.rawValue, minimized: isMiniaturized)
+            .map(NSAccessibility.Subrole.init(rawValue:))
+    }
+    override func accessibilityAttributeValue(_ attribute: NSAccessibility.Attribute) -> Any? {
+        let given = super.accessibilityAttributeValue(attribute)
+        guard attribute == .subrole else { return given }
+        return WindowManagers.browserWindowSubrole(appKit: given as? String, minimized: isMiniaturized)
+    }
+
     /// After every ordering of the window: orderFront, orderOut, makeKeyAndOrderFront and the rest all come through
     /// order(_:relativeTo:). The drawn shadow, which isn't attached to the window, follows it from here (#1693).
     var onOrdered: (() -> Void)?
