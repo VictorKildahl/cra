@@ -4210,6 +4210,9 @@ was frontmost, 1x region captures and 100 fps recordings; test tabs archived aft
   Two more clicks on the folder kept it closed with Page 3 listed (the pre-#213 behaviour above). Arc doesn't dim
   pinned tabs that aren't loaded either: all five rows looked the same. Cra matches (FolderPeekTests
   `closingAFolderKeepsOnlyTheOpenTab`).
+- [O] The list survives quitting (#2601 remembered it going back into the folder): seen live after a relaunch on 29 Oct 2026,
+  and the copies Arc keeps of StorableWindows.json from before a launch still hold `peeked` entries (2024 to Oct 2026).
+  [U] Closing the last window with Arc still running and opening a new one: never tried. Cra keeps it both ways.
 
 ## Secure DNS (Arc 1.171, 2 Nov 2026, issue #110, live net log)
 - [O] Arc leaves Chromium's default. Victor's Arc `Local State` has no `dns_over_https` key, and a net log of Arc
