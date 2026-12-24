@@ -271,12 +271,11 @@ final class SuggestionEngine {
         result.completionRowID = completion?.candidateID
         result.scope = TabSearchScope.isOffered(by: query) ? .tabs
             : SiteSearch.match(q, completion: completion?.text, keywords: currentEngines.keywords,
-                               sites: ChatGPTCommandBar.sites(enabled: settings.chatGPTInCommandBar,
-                                                              addresses: settings.siteSearchAddresses)).map(CommandBarScope.site)
+                               sites: ChatGPTCommandBar.sites(enabled: settings.chatGPTInCommandBar, among: currentEngines.sites)).map(CommandBarScope.site)
         if case .site(let site) = result.scope {
             // A dynamic alias keeps Space for its arguments; Tab can still explicitly choose the site's search.
             result.scopeAcceptsSpace = store.quickActions.invocation(for: rawQuery, currentURL: nil) == nil
-                && SiteSearch.acceptsSpace(for: rawQuery, site: site, keywords: currentEngines.keywords, spaceTriggers: spaceTriggersEnabled)
+                && SiteSearch.acceptsSpace(for: rawQuery, site: site, keywords: currentEngines.keywords, sites: currentEngines.sites, spaceTriggers: spaceTriggersEnabled)
         }
         return result
     }
@@ -779,7 +778,9 @@ final class SuggestionEngine {
 
     // MARK: Search engines
 
-    private var enginesRead: (default: ChromiumSearchEngine, keywords: [ChromiumSearchEngine])?
+    private var enginesRead: (default: ChromiumSearchEngine, keywords: [ChromiumSearchEngine], sites: [SiteSearch])?
+    /// The changed site addresses `enginesRead` was made with: another set reads it again.
+    private var enginesReadAddresses: [String: String] = [:]
 
     func watchSearchEngines(onChange: @escaping @MainActor () -> Void) -> DispatchSourceFileSystemObject? {
         SearchEngines.shared.watchKeywords(profilePath: store.profilePath(space: store.focusedSpaceID)) { [weak self] in
@@ -791,10 +792,17 @@ final class SuggestionEngine {
 
     /// Chromium's, in the window's space's profile (an incognito window's are its Default's),
     /// cached while the bar is open. The default is the space's own engine where it has one (#306).
-    private var engines: (default: ChromiumSearchEngine, keywords: [ChromiumSearchEngine]) {
-        if let enginesRead { return enginesRead }
+    private var engines: (default: ChromiumSearchEngine, keywords: [ChromiumSearchEngine], sites: [SiteSearch]) {
+        // A site's address changed in Settings ▸ Profiles ▸ Site shortcuts holds in the profile's row for it too.
+        let addresses = store.settings.siteSearchAddresses
+        if let enginesRead, enginesReadAddresses == addresses { return enginesRead }
         let space = store.focusedSpaceID
         let profile = store.profilePath(space: space)
+        // Arc's sites in the profile's keywords (#2563), before its rows are read, so a seed confirmed now decides on the
+        // rows that hold it. A loaded profile not seeded yet (one whose seed didn't finish at its load) tries again here;
+        // only that reads Web Data on the main thread as the bar opens, once per profile.
+        SearchEngines.shared.seedSiteSearches(profilePath: profile)
+        let rowsDecide = SearchEngines.shared.rowsDecideSiteSearch(profilePath: profile)
         let rows: [ChromiumSearchEngine]
         if inBarSession {
             rows = SearchEngines.shared.cachedKeywords(profilePath: profile) { [weak self] in
@@ -807,13 +815,17 @@ final class SuggestionEngine {
         }
         // Settings ▸ Profiles' engines are in every profile, and take Tab as the profile's own keywords do; so do Cra's own
         // engines (Kagi, Ecosia…) where the profile's list lacks them, as its Search engine menu offers them.
-        let keywords = ChromiumSearchEngine.withCrasOwnKeywords(CustomSearchEngine.joined(rows, store.settings.customSearchEngines))
+        let keywords = ChromiumSearchEngine.withCrasOwnKeywords(
+            CustomSearchEngine.joined(SiteSearchSeed.keywords(rows, addresses: addresses), store.settings.customSearchEngines))
         // A profile that never picked how keyword shortcuts start takes Arc's Tab alone as the bar opens (#944).
         _ = SearchEngines.shared.spaceTriggers(profilePath: profile)
         let fallback = SearchEngines.shared.defaultEngine(profilePath: profile, legacy: store.settings.searchEngine)
         let own = ChromiumSearchEngine.forSpace(keyword: store.space(space)?.searchEngine, default: fallback, among: keywords)
-        let read = (SearchEngines.shared.withKagiSession(own, profilePath: profile), keywords)
+        // Arc's sites by the typed text's start: the profile's rows for them once it's seeded, else Arc's list.
+        let sites = SiteSearchSeed.sites(seeded: rowsDecide, keywords: keywords, addresses: addresses)
+        let read = (SearchEngines.shared.withKagiSession(own, profilePath: profile), keywords, sites)
         enginesRead = read
+        enginesReadAddresses = addresses
         return read
     }
 
@@ -825,7 +837,8 @@ final class SuggestionEngine {
     /// keyword shortcuts take Space as well as Tab unless the profile's settings page says Tab alone.
     func spaceScope(before: String, after: String, typed: Bool) -> SiteSearch? {
         guard store.quickActions.invocation(for: before, currentURL: nil) == nil else { return nil }
-        return SiteSearch.spaceMatch(before: before, after: after, typed: typed, keywords: engines.keywords, spaceTriggers: spaceTriggersEnabled)
+        return SiteSearch.spaceMatch(before: before, after: after, typed: typed, keywords: engines.keywords, sites: engines.sites,
+                                     spaceTriggers: spaceTriggersEnabled)
     }
 
     /// Where typed text that isn't an address is searched.

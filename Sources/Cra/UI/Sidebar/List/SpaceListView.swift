@@ -252,14 +252,60 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// Settings ▸ Tabs ▸ Tab height or Text size changed (Discussions #637): every list lays its rows out
-    /// again and draws them afresh, since a row keeps the corner it was made with.
+    /// again and draws them afresh, since a row keeps the corner it was made with. Only a list in sight does it now: a
+    /// slider's every step made the rows of every space in every window again (270 tabs in three windows: 250 ms a
+    /// step). The others do it as they come into sight (sync).
     static func densityChanged() {
         for l in all.allObjects {
-            l.views.values.forEach(l.retire)
-            l.views = [:]
-            l.laidOutWidth = -1
-            l.relayoutIfResized()
+            if l.shouldSyncNow { l.redrawAtDensity() } else { l.staleDensity = true; l.stale = true }
         }
+    }
+
+    private func redrawAtDensity() {
+        staleDensity = false
+        for (key, v) in views where !v.resizeInPlace() {
+            views[key] = nil
+            retire(v)
+            Self.densityRowsMade += 1
+        }
+        laidOutWidth = -1
+        relayoutIfResized()
+        Self.densityRedraws += 1
+    }
+
+    /// The rows' views are of another tab size than the one set (densityChanged).
+    private var staleDensity = false
+    /// For cra://debug?densityRedraws=<label>: how many lists have drawn their rows again for a new tab size.
+    private(set) static var densityRedraws = 0
+    /// For the same readout: how many rows those lists had to make again (SidebarRowView.resizeInPlace says no).
+    private(set) static var densityRowsMade = 0
+
+    /// For cra://debug?rowsAsNew=<label>: each row in sight drawn as it stands and as a row made now would be, so a row
+    /// that took a new tab size in place (resizeInPlace) is the row it would have been: "same=<n> different=<n> …".
+    static func debugRowsAsNew(ui: SidebarUIState) -> String {
+        guard let list = shownList(ui: ui) else { return "no list" }
+        list.layoutSubtreeIfNeeded()
+        func picture(_ v: SidebarRowView) -> Data? {
+            v.layoutSubtreeIfNeeded()
+            guard let shot = v.bitmapImageRepForCachingDisplay(in: v.bounds), let bytes = shot.bitmapData else { return nil }
+            v.cacheDisplay(in: v.bounds, to: shot)
+            return Data(bytes: bytes, count: shot.bytesPerRow * shot.pixelsHigh)
+        }
+        var same = 0, different: [String] = []
+        for row in list.rows {
+            guard let v = list.views[row.key], v !== list.hovered else { continue }
+            let new = list.makeView(row)
+            list.document.addSubview(new)
+            list.configure(new, list.content(of: row))
+            new.applyDecor(row.decor, animated: false)
+            new.frame = v.frame
+            let (now, fresh) = (picture(v), picture(new))
+            defer { new.removeFromSuperview() }
+            // Up to 12 of 255 is how macOS draws a corner's edge: a capsule's comes out 8 apart from the same layers.
+            let off = now?.count == fresh?.count ? zip(now ?? Data(), fresh ?? Data()).lazy.map { abs(Int($0) - Int($1)) }.filter { $0 > 12 } : [255]
+            if now != nil, off.isEmpty { same += 1 } else { different.append("\(row.kind) (\(off.count) by \(off.max() ?? 0))") }
+        }
+        return "same=\(same) different=\(different.count) \(different.joined(separator: ","))"
     }
 
     static func refreshHover(for ui: SidebarUIState) {
@@ -602,6 +648,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     private func sync() {
         guard shouldSyncNow else { stale = true; return }
         stale = false
+        if staleDensity { redrawAtDensity() }
         let t0 = DispatchTime.now().uptimeNanoseconds
         let built = observation.track({ build() }) { [weak self] in
             guard let self else { return }
@@ -2380,7 +2427,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                                      onPick: { set(.emoji($0)) }, onPickSymbol: { set(.symbol($0)) }, onRemove: { set(.none) })
         let host = NSHostingController(rootView: picker)
         host.sizingOptions = []
-        host.preferredContentSize = NSSize(width: 272, height: 272)
+        host.preferredContentSize = picker.size
         popover.contentViewController = host
         popover.contentSize = host.preferredContentSize
         // A split showing its panes has no icon yet: the arrow points at the row's start, as Arc's does.

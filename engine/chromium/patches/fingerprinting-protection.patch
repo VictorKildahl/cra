@@ -1,308 +1,8 @@
-diff --git a/third_party/blink/public/common/web_preferences/web_preferences.h b/third_party/blink/public/common/web_preferences/web_preferences.h
---- a/third_party/blink/public/common/web_preferences/web_preferences.h
-+++ b/third_party/blink/public/common/web_preferences/web_preferences.h
-@@ -109,6 +109,9 @@
-   bool allow_running_insecure_content = false;
-   // If true, taints all <canvas> elements, regardless of origin.
-   bool disable_reading_from_canvas = false;
-+  // Cra: fingerprinting protection. Zero when off; otherwise a seed for this
-+  // profile and launch that Blink mixes with the top-level site.
-+  uint64_t cra_fingerprinting_seed = 0;
-   // Strict mixed content checking disables both displaying and running insecure
-   // mixed content, and disables embedder notifications that such content was
-   // requested (thereby preventing user override).
-diff --git a/third_party/blink/public/mojom/webpreferences/web_preferences.mojom b/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
---- a/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
-+++ b/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
-@@ -172,6 +172,8 @@
-   bool allow_running_insecure_content;
-   // If true, taint32s all <canvas> elements, regardless of origin.
-   bool disable_reading_from_canvas;
-+  // Cra: fingerprinting protection seed, 0 when off.
-+  uint64 cra_fingerprinting_seed;
-   // Strict mixed content checking disables both displaying and running insecure
-   // mixed content, and disables embedder notifications that such content was
-   // requested (thereby preventing user override).
-diff --git a/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h b/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
---- a/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
-+++ b/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
-@@ -258,6 +258,11 @@
-     return r.disable_reading_from_canvas;
-   }
- 
-+  static uint64_t cra_fingerprinting_seed(
-+      const blink::web_pref::WebPreferences& r) {
-+    return r.cra_fingerprinting_seed;
-+  }
-+
-   static bool strict_mixed_content_checking(
-       const blink::web_pref::WebPreferences& r) {
-     return r.strict_mixed_content_checking;
-diff --git a/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc b/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
---- a/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
-+++ b/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
-@@ -101,6 +101,7 @@
-   out->container_culling_enabled = data.container_culling_enabled();
-   out->allow_running_insecure_content = data.allow_running_insecure_content();
-   out->disable_reading_from_canvas = data.disable_reading_from_canvas();
-+  out->cra_fingerprinting_seed = data.cra_fingerprinting_seed();
-   out->strict_mixed_content_checking = data.strict_mixed_content_checking();
-   out->allow_geolocation_on_insecure_origins =
-       data.allow_geolocation_on_insecure_origins();
-diff --git a/third_party/blink/renderer/core/frame/settings.json5 b/third_party/blink/renderer/core/frame/settings.json5
---- a/third_party/blink/renderer/core/frame/settings.json5
-+++ b/third_party/blink/renderer/core/frame/settings.json5
-@@ -835,6 +835,12 @@
-     {
-       name: "disableReadingFromCanvas",
-       initial: false,
-+    },
-+    // Cra: fingerprinting protection seed, 0 when off.
-+    {
-+      name: "craFingerprintingSeed",
-+      type: "uint64_t",
-+      initial: 0,
-     },
-     {
-       name: "strictMixedContentChecking",
-diff --git a/third_party/blink/renderer/core/exported/web_view_impl.cc b/third_party/blink/renderer/core/exported/web_view_impl.cc
---- a/third_party/blink/renderer/core/exported/web_view_impl.cc
-+++ b/third_party/blink/renderer/core/exported/web_view_impl.cc
-@@ -1710,6 +1710,8 @@
-   settings->SetAllowRunningOfInsecureContent(
-       prefs.allow_running_insecure_content);
-   settings->SetDisableReadingFromCanvas(prefs.disable_reading_from_canvas);
-+  web_view_impl->GetPage()->GetSettings().SetCraFingerprintingSeed(
-+      prefs.cra_fingerprinting_seed);
-   settings->SetStrictMixedContentChecking(prefs.strict_mixed_content_checking);
- 
-   settings->SetStrictlyBlockBlockableMixedContent(
-diff --git a/third_party/blink/renderer/core/workers/worker_settings.h b/third_party/blink/renderer/core/workers/worker_settings.h
---- a/third_party/blink/renderer/core/workers/worker_settings.h
-+++ b/third_party/blink/renderer/core/workers/worker_settings.h
-@@ -29,6 +29,9 @@
-   static std::unique_ptr<WorkerSettings> Copy(WorkerSettings*);
- 
-   bool DisableReadingFromCanvas() const { return disable_reading_from_canvas_; }
-+  // Cra: fingerprinting protection seed, 0 when off. Shared and service
-+  // workers have no frame to copy it from and keep 0.
-+  uint64_t CraFingerprintingSeed() const { return cra_fingerprinting_seed_; }
-   bool GetStrictMixedContentChecking() const {
-     return strict_mixed_content_checking_;
-   }
-@@ -51,6 +54,7 @@
-   // For dedicated workers these flag values must remain unchanged throughout
-   // the parent document lifecycle.
-   bool disable_reading_from_canvas_ = false;
-+  uint64_t cra_fingerprinting_seed_ = 0;
-   bool strict_mixed_content_checking_ = false;
-   bool allow_running_of_insecure_content_ = false;
-   bool strictly_block_blockable_mixed_content_ = false;
-diff --git a/third_party/blink/renderer/core/workers/worker_settings.cc b/third_party/blink/renderer/core/workers/worker_settings.cc
---- a/third_party/blink/renderer/core/workers/worker_settings.cc
-+++ b/third_party/blink/renderer/core/workers/worker_settings.cc
-@@ -32,6 +32,8 @@
-       std::make_unique<WorkerSettings>(nullptr);
-   new_settings->disable_reading_from_canvas_ =
-       old_settings->disable_reading_from_canvas_;
-+  new_settings->cra_fingerprinting_seed_ =
-+      old_settings->cra_fingerprinting_seed_;
-   new_settings->strict_mixed_content_checking_ =
-       old_settings->strict_mixed_content_checking_;
-   new_settings->allow_running_of_insecure_content_ =
-@@ -45,6 +47,7 @@
- 
- void WorkerSettings::CopyFlagValuesFromSettings(Settings* settings) {
-   disable_reading_from_canvas_ = settings->GetDisableReadingFromCanvas();
-+  cra_fingerprinting_seed_ = settings->GetCraFingerprintingSeed();
-   strict_mixed_content_checking_ = settings->GetStrictMixedContentChecking();
-   allow_running_of_insecure_content_ =
-       settings->GetAllowRunningOfInsecureContent();
-diff --git a/third_party/blink/renderer/core/canvas_interventions/build.gni b/third_party/blink/renderer/core/canvas_interventions/build.gni
---- a/third_party/blink/renderer/core/canvas_interventions/build.gni
-+++ b/third_party/blink/renderer/core/canvas_interventions/build.gni
-@@ -3,6 +3,8 @@
- # found in the LICENSE file.
- 
- blink_core_sources_canvas_interventions = [
-+  "cra_fingerprinting.cc",
-+  "cra_fingerprinting.h",
-   "noise_hash.cc",
-   "noise_hash.h",
-   "noise_helper.cc",
-diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
---- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
-+++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
-@@ -60,6 +60,7 @@
- #include "third_party/blink/renderer/bindings/core/v8/v8_image_encode_options.h"
- #include "third_party/blink/renderer/bindings/core/v8/v8_union_element_elementimage.h"
- #include "third_party/blink/renderer/bindings/core/v8/v8_update_element_geometry_options.h"
-+#include "third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h"
- #include "third_party/blink/renderer/core/css/css_font_selector.h"
- #include "third_party/blink/renderer/core/css/style_change_reason.h"
- #include "third_party/blink/renderer/core/css/style_engine.h"
-@@ -1458,6 +1459,9 @@
-       ImageEncoderUtils::ToEncodingMimeType(mime_type);
- 
-   scoped_refptr<StaticBitmapImage> image_bitmap = Snapshot(source_buffer);
-+  if (source_buffer == kBackBuffer) {
-+    image_bitmap = CraNoiseImage(GetExecutionContext(), std::move(image_bitmap));
-+  }
-   if (image_bitmap) {
-     std::unique_ptr<ImageDataBuffer> data_buffer =
-         ImageDataBuffer::Create(image_bitmap);
-@@ -1561,7 +1565,8 @@
-       ImageEncoderUtils::ToEncodingMimeType(mime_type);
- 
-   CanvasAsyncBlobCreator* async_creator = nullptr;
--  scoped_refptr<StaticBitmapImage> image_bitmap = Snapshot(kBackBuffer);
-+  scoped_refptr<StaticBitmapImage> image_bitmap =
-+      CraNoiseImage(GetExecutionContext(), Snapshot(kBackBuffer));
-   if (image_bitmap) {
-     auto* options = ImageEncodeOptions::Create();
-     options->setType(ImageEncoderUtils::MimeTypeName(encoding_mime_type));
-diff --git a/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc b/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc
---- a/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc
-+++ b/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc
-@@ -20,6 +20,7 @@
- #include "third_party/blink/renderer/bindings/core/v8/v8_element_image_default_size.h"
- #include "third_party/blink/renderer/bindings/core/v8/v8_union_element_elementimage.h"
- #include "third_party/blink/renderer/bindings/core/v8/v8_update_element_geometry_options.h"
-+#include "third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h"
- #include "third_party/blink/renderer/core/css/css_font_selector.h"
- #include "third_party/blink/renderer/core/css/offscreen_font_selector.h"
- #include "third_party/blink/renderer/core/css/style_engine.h"
-@@ -586,7 +587,8 @@
-   }
- 
-   base::TimeTicks start_time = base::TimeTicks::Now();
--  scoped_refptr<StaticBitmapImage> image_bitmap = context_->GetImage();
-+  scoped_refptr<StaticBitmapImage> image_bitmap = CraNoiseImage(
-+      ExecutionContext::From(script_state), context_->GetImage());
-   if (image_bitmap) {
-     auto* resolver = MakeGarbageCollected<ScriptPromiseResolver<Blob>>(
-         script_state, exception_state.GetContext());
-diff --git a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
---- a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
-+++ b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
-@@ -42,6 +42,7 @@
- #include "third_party/blink/renderer/bindings/modules/v8/v8_canvas_font_variant_caps.h"
- #include "third_party/blink/renderer/bindings/modules/v8/v8_canvas_text_rendering.h"
- #include "third_party/blink/renderer/bindings/modules/v8/v8_draw_element_image_options.h"
-+#include "third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h"
- #include "third_party/blink/renderer/core/css/properties/computed_style_utils.h"
- #include "third_party/blink/renderer/core/css/style_change_reason.h"
- #include "third_party/blink/renderer/core/dom/dom_node_ids.h"
-@@ -560,6 +561,17 @@
-       SkIRect bounds =
-           snapshot->PaintImageForCurrentFrame().GetSkImageInfo().bounds();
-       DCHECK(!bounds.intersect(SkIRect::MakeXYWH(sx, sy, sw, sh)));
-+    } else if (image_data_pixmap.info().bytesPerPixel() == 4 &&
-+               image_data_pixmap.rowBytes() ==
-+                   static_cast<size_t>(image_data_pixmap.width()) * 4) {
-+      // SAFETY: the pixmap is ImageData's own buffer, height rows of
-+      // width * 4 bytes.
-+      CraNoisePixels(GetTopExecutionContext(),
-+                     UNSAFE_BUFFERS(base::span(
-+                         static_cast<uint8_t*>(
-+                             image_data_pixmap.writable_addr()),
-+                         image_data_pixmap.computeByteSize())),
-+                     image_data_pixmap.width(), image_data_pixmap.height());
-     }
-   }
- 
-diff --git a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
---- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
-+++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
-@@ -74,6 +74,7 @@
- #include "third_party/blink/renderer/bindings/core/v8/v8_union_htmlcanvaselement_offscreencanvas.h"
- #include "third_party/blink/renderer/bindings/modules/v8/v8_webgl_copy_element_image_config.h"
- #include "third_party/blink/renderer/bindings/modules/v8/webgl_any.h"
-+#include "third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h"
- #include "third_party/blink/renderer/core/execution_context/execution_context.h"
- #include "third_party/blink/renderer/core/frame/local_dom_window.h"
- #include "third_party/blink/renderer/core/frame/local_frame.h"
-@@ -5372,6 +5373,28 @@
-     }
-     ContextGL()->ReadPixels(x, y, width, height, format, type, data);
-   }
-+  // Cra: RGBA bytes packed row after row (WebGL2's pack row length and skips
-+  // left at 0) get the same noise as a 2D canvas readback.
-+  if (buffer || width <= 0 || height <= 0 || format != GL_RGBA ||
-+      type != GL_UNSIGNED_BYTE || (width * 4) % pack_alignment_ != 0 ||
-+      !CraFingerprintingKey(GetExecutionContext())) {
-+    return;
-+  }
-+  if (IsWebGL2()) {
-+    GLint row_length = 0, skip_pixels = 0, skip_rows = 0;
-+    ContextGL()->GetIntegerv(GL_PACK_ROW_LENGTH, &row_length);
-+    ContextGL()->GetIntegerv(GL_PACK_SKIP_PIXELS, &skip_pixels);
-+    ContextGL()->GetIntegerv(GL_PACK_SKIP_ROWS, &skip_rows);
-+    if (row_length || skip_pixels || skip_rows) {
-+      return;
-+    }
-+  }
-+  // SAFETY: ValidateReadPixelsFuncParameters checked that |data| holds height
-+  // rows of width * 4 bytes.
-+  CraNoisePixels(
-+      GetExecutionContext(),
-+      UNSAFE_BUFFERS(base::span(data, static_cast<size_t>(width) * height * 4)),
-+      width, height);
- }
- 
- void WebGLRenderingContextBase::RenderbufferStorageImpl(
-diff --git a/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc b/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
---- a/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
-+++ b/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
-@@ -33,6 +33,7 @@
- #include "media/base/audio_glitch_info.h"
- #include "third_party/blink/public/platform/platform.h"
- #include "third_party/blink/renderer/bindings/core/v8/script_promise_resolver.h"
-+#include "third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h"
- #include "third_party/blink/renderer/bindings/modules/v8/v8_offline_audio_context_options.h"
- #include "third_party/blink/renderer/bindings/modules/v8/v8_union_audiocontextrendersizecategory_unsignedlong.h"
- #include "third_party/blink/renderer/core/dom/dom_exception.h"
-@@ -578,6 +579,13 @@
-   Member<AudioBuffer> rendered_buffer = pending_render_targets_.front();
- 
-   CHECK(rendered_buffer);
-+  // Cra: Fingerprinting protection's noise, before the page sees the buffer.
-+  for (unsigned i = 0; i < rendered_buffer->numberOfChannels(); ++i) {
-+    NotShared<DOMFloat32Array> channel = rendered_buffer->getChannelData(i);
-+    if (channel) {
-+      CraNoiseAudio(GetExecutionContext(), channel->AsSpan(), i);
-+    }
-+  }
-   // Keep the target queued across `Resolve()` so synchronous thenable getters
-   // can enqueue more chunks without starting a duplicate render.
-   resolver->Resolve(rendered_buffer.Get());
-diff --git a/third_party/blink/renderer/core/execution_context/navigator_base.cc b/third_party/blink/renderer/core/execution_context/navigator_base.cc
---- a/third_party/blink/renderer/core/execution_context/navigator_base.cc
-+++ b/third_party/blink/renderer/core/execution_context/navigator_base.cc
-@@ -7,6 +7,7 @@
- #include "base/feature_list.h"
- #include "build/build_config.h"
- #include "third_party/blink/public/common/features.h"
-+#include "third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h"
- #include "third_party/blink/renderer/core/execution_context/execution_context.h"
- #include "third_party/blink/renderer/core/frame/navigator_concurrent_hardware.h"
- #include "third_party/blink/renderer/core/probe/core_probes.h"
-@@ -87,6 +88,11 @@
- unsigned int NavigatorBase::hardwareConcurrency() const {
-   unsigned int hardware_concurrency =
-       NavigatorConcurrentHardware::hardwareConcurrency();
-+  // Cra: with fingerprinting protection on, every Mac says 8 (the most common
-+  // count on Apple silicon).
-+  if (CraFingerprintingKey(GetExecutionContext())) {
-+    hardware_concurrency = 8;
-+  }
- 
-   probe::ApplyHardwareConcurrencyOverride(
-       probe::ToCoreProbeSink(GetExecutionContext()), hardware_concurrency);
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+index fede000..9dc685b 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -10,6 +10,7 @@
+@@ -12,6 +12,7 @@
  #include <memory>
  #include <optional>
  #include <set>
@@ -310,7 +10,7 @@ diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/ch
  #include <string_view>
  #include <tuple>
  #include <utility>
-@@ -25,6 +26,8 @@
+@@ -27,6 +28,8 @@
  #include "base/containers/fixed_flat_set.h"
  #include "base/containers/to_vector.h"
  #include "base/dcheck_is_on.h"
@@ -319,7 +19,7 @@ diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/ch
  #include "base/feature_list.h"
  #include "base/files/file_path.h"
  #include "base/functional/bind.h"
-@@ -4816,6 +4819,24 @@
+@@ -4925,6 +4928,24 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
      web_prefs->strict_mixed_content_checking = true;
    }
  
@@ -345,9 +45,10 @@ diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/ch
    web_prefs->battery_saver_enabled = battery::IsBatterySaverEnabled();
    web_prefs->preloading_disabled = prefetch::GetPreloadPagesState(*prefs) ==
 diff --git a/chrome/browser/ui/prefs/pref_watcher.cc b/chrome/browser/ui/prefs/pref_watcher.cc
+index 27243c7..0b55000 100644
 --- a/chrome/browser/ui/prefs/pref_watcher.cc
 +++ b/chrome/browser/ui/prefs/pref_watcher.cc
-@@ -92,6 +92,8 @@
+@@ -92,6 +92,8 @@ const char* const kWebPrefsToObserve[] = {
  #endif
      prefs::kPageColorsBlockList,
      prefs::kXSLTDeprecationBannerSuppressed,
@@ -356,66 +57,80 @@ diff --git a/chrome/browser/ui/prefs/pref_watcher.cc b/chrome/browser/ui/prefs/p
  };
  
  }  // namespace
-diff --git a/third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h b/third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h
-new file mode 100644
---- /dev/null
-+++ b/third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h
-@@ -0,0 +1,50 @@
-+// Copyright 2026 The Cra Authors
-+// Use of this source code is governed by a BSD-style license that can be
-+// found in the LICENSE file.
+diff --git a/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc b/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
+index 180ee8b..78252e8 100644
+--- a/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
++++ b/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
+@@ -101,6 +101,7 @@ bool StructTraits<blink::mojom::WebPreferencesDataView,
+   out->container_culling_enabled = data.container_culling_enabled();
+   out->allow_running_insecure_content = data.allow_running_insecure_content();
+   out->disable_reading_from_canvas = data.disable_reading_from_canvas();
++  out->cra_fingerprinting_seed = data.cra_fingerprinting_seed();
+   out->strict_mixed_content_checking = data.strict_mixed_content_checking();
+   out->allow_geolocation_on_insecure_origins =
+       data.allow_geolocation_on_insecure_origins();
+diff --git a/third_party/blink/public/common/web_preferences/web_preferences.h b/third_party/blink/public/common/web_preferences/web_preferences.h
+index 30380b7..af7cffc 100644
+--- a/third_party/blink/public/common/web_preferences/web_preferences.h
++++ b/third_party/blink/public/common/web_preferences/web_preferences.h
+@@ -112,6 +112,9 @@ struct BLINK_COMMON_EXPORT WebPreferences {
+   bool allow_running_insecure_content = false;
+   // If true, taints all <canvas> elements, regardless of origin.
+   bool disable_reading_from_canvas = false;
++  // Cra: fingerprinting protection. Zero when off; otherwise a seed for this
++  // profile and launch that Blink mixes with the top-level site.
++  uint64_t cra_fingerprinting_seed = 0;
+   // Strict mixed content checking disables both displaying and running insecure
+   // mixed content, and disables embedder notifications that such content was
+   // requested (thereby preventing user override).
+diff --git a/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h b/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
+index ee4484a..7ae97c8 100644
+--- a/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
++++ b/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
+@@ -258,6 +258,11 @@ struct BLINK_COMMON_EXPORT StructTraits<blink::mojom::WebPreferencesDataView,
+     return r.disable_reading_from_canvas;
+   }
+ 
++  static uint64_t cra_fingerprinting_seed(
++      const blink::web_pref::WebPreferences& r) {
++    return r.cra_fingerprinting_seed;
++  }
 +
-+#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_CANVAS_INTERVENTIONS_CRA_FINGERPRINTING_H_
-+#define THIRD_PARTY_BLINK_RENDERER_CORE_CANVAS_INTERVENTIONS_CRA_FINGERPRINTING_H_
-+
-+#include <cstdint>
-+
-+#include "base/containers/span.h"
-+#include "base/memory/scoped_refptr.h"
-+#include "third_party/blink/renderer/core/core_export.h"
-+
-+namespace blink {
-+
-+class ExecutionContext;
-+class StaticBitmapImage;
-+
-+// Cra's fingerprinting protection (Settings > Privacy). The browser gives every
-+// page a seed for its profile and launch (WebPreferences::
-+// cra_fingerprinting_seed, 0 when off). The key mixes that seed with the
-+// top-level site, so one site gets the same answers all session, while two
-+// sites, two profiles or two launches get different ones.
-+
-+// 0 when the protection is off for |context|. Windows and dedicated workers
-+// have a key; shared and service workers and worklets don't.
-+CORE_EXPORT uint64_t CraFingerprintingKey(ExecutionContext* context);
-+
-+// Canvas readback (toDataURL, toBlob, convertToBlob, getImageData, WebGL
-+// readPixels) carries Chromium's canvas noise: drawn pixels move by up to three
-+// levels per channel, the same way for the same drawing.
-+CORE_EXPORT scoped_refptr<StaticBitmapImage> CraNoiseImage(
-+    ExecutionContext* context,
-+    scoped_refptr<StaticBitmapImage> image);
-+// |pixels| holds |width| x |height| tightly packed 8-bit RGBA or BGRA pixels.
-+CORE_EXPORT void CraNoisePixels(ExecutionContext* context,
-+                                base::span<uint8_t> pixels,
-+                                int width,
-+                                int height);
-+
-+// OfflineAudioContext output: each non-zero sample moves by at most a
-+// hundred-thousandth of itself (about -100 dB), the same way for the same
-+// rendering.
-+CORE_EXPORT void CraNoiseAudio(ExecutionContext* context,
-+                               base::span<float> samples,
-+                               unsigned channel);
-+
-+}  // namespace blink
-+
-+#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_CANVAS_INTERVENTIONS_CRA_FINGERPRINTING_H_
+   static bool strict_mixed_content_checking(
+       const blink::web_pref::WebPreferences& r) {
+     return r.strict_mixed_content_checking;
+diff --git a/third_party/blink/public/mojom/webpreferences/web_preferences.mojom b/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
+index 505832d..717f717 100644
+--- a/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
++++ b/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
+@@ -172,6 +172,8 @@ struct WebPreferences {
+   bool allow_running_insecure_content;
+   // If true, taint32s all <canvas> elements, regardless of origin.
+   bool disable_reading_from_canvas;
++  // Cra: fingerprinting protection seed, 0 when off.
++  uint64 cra_fingerprinting_seed;
+   // Strict mixed content checking disables both displaying and running insecure
+   // mixed content, and disables embedder notifications that such content was
+   // requested (thereby preventing user override).
+diff --git a/third_party/blink/renderer/core/canvas_interventions/build.gni b/third_party/blink/renderer/core/canvas_interventions/build.gni
+index 799b6b7..6acede8 100644
+--- a/third_party/blink/renderer/core/canvas_interventions/build.gni
++++ b/third_party/blink/renderer/core/canvas_interventions/build.gni
+@@ -3,6 +3,8 @@
+ # found in the LICENSE file.
+ 
+ blink_core_sources_canvas_interventions = [
++  "cra_fingerprinting.cc",
++  "cra_fingerprinting.h",
+   "noise_hash.cc",
+   "noise_hash.h",
+   "noise_helper.cc",
 diff --git a/third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.cc b/third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.cc
 new file mode 100644
+index 0000000..b167589
 --- /dev/null
 +++ b/third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.cc
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,183 @@
 +// Copyright 2026 The Cra Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -472,20 +187,45 @@ new file mode 100644
 +}  // namespace
 +
 +uint64_t CraFingerprintingKey(ExecutionContext* context) {
++  if (!context) {
++    return 0;
++  }
 +  if (auto* window = DynamicTo<LocalDOMWindow>(context)) {
 +    LocalFrame* frame = window->GetFrame();
-+    if (!frame || !frame->GetSettings() || !frame->Top()) {
++    Settings* settings = frame ? frame->GetSettings() : nullptr;
++    const uint64_t seed = settings ? settings->GetCraFingerprintingSeed() : 0;
++    if (!seed) {
++      return 0;
++    }
++    if (const uint64_t cached = window->CachedCraFingerprintingKey(seed)) {
++      return cached;
++    }
++    if (!frame->Top()) {
 +      return 0;
 +    }
 +    const SecurityContext* top = frame->Top()->GetSecurityContext();
-+    return KeyForSite(frame->GetSettings()->GetCraFingerprintingSeed(),
-+                      top ? top->GetSecurityOrigin() : nullptr);
++    const uint64_t key =
++        KeyForSite(seed, top ? top->GetSecurityOrigin() : nullptr);
++    if (key) {
++      window->SetCachedCraFingerprintingKey(seed, key);
++    }
++    return key;
 +  }
 +  if (auto* worker = DynamicTo<WorkerGlobalScope>(context)) {
 +    WorkerSettings* settings = worker->GetWorkerSettings();
-+    return settings ? KeyForSite(settings->CraFingerprintingSeed(),
-+                                 worker->top_level_frame_security_origin())
-+                    : 0;
++    const uint64_t seed = settings ? settings->CraFingerprintingSeed() : 0;
++    if (!seed) {
++      return 0;
++    }
++    if (const uint64_t cached = worker->CachedCraFingerprintingKey(seed)) {
++      return cached;
++    }
++    const uint64_t key =
++        KeyForSite(seed, worker->top_level_frame_security_origin());
++    if (key) {
++      worker->SetCachedCraFingerprintingKey(seed, key);
++    }
++    return key;
 +  }
 +  return 0;
 +}
@@ -524,6 +264,17 @@ new file mode 100644
 +      SkImages::RasterFromBitmap(bitmap), image->Orientation());
 +}
 +
++void CraNoisePixelsWithKey(uint64_t key,
++                           base::span<uint8_t> pixels,
++                           int width,
++                           int height) {
++  if (!key || width <= 0 || height <= 0 ||
++      pixels.size() != static_cast<size_t>(width) * height * 4) {
++    return;
++  }
++  NoisePixels(NoiseHash(NoiseToken(key)), pixels, width, height);
++}
++
 +void CraNoisePixels(ExecutionContext* context,
 +                    base::span<uint8_t> pixels,
 +                    int width,
@@ -532,35 +283,157 @@ new file mode 100644
 +      pixels.size() != static_cast<size_t>(width) * height * 4) {
 +    return;
 +  }
-+  const uint64_t key = CraFingerprintingKey(context);
-+  if (!key) {
-+    return;
-+  }
-+  NoisePixels(NoiseHash(NoiseToken(key)), pixels, width, height);
++  CraNoisePixelsWithKey(CraFingerprintingKey(context), pixels, width, height);
 +}
 +
-+void CraNoiseAudio(ExecutionContext* context,
-+                   base::span<float> samples,
-+                   unsigned channel) {
-+  const uint64_t key = CraFingerprintingKey(context);
++void CraNoiseAudioWithKey(uint64_t key,
++                          base::span<float> samples,
++                          unsigned channel) {
 +  if (!key) {
 +    return;
 +  }
++  // Inline FNV-1a mixer matching NoiseHash::Update + GetValueBelow(2001)
++  // without per-sample out-of-line calls or bit-width checks.
++  const uint64_t channel_hi = uint64_t{channel} << 32;
 +  for (size_t i = 0; i < samples.size(); ++i) {
 +    const float sample = samples[i];
 +    if (sample == 0.0f || !std::isfinite(sample)) {
 +      continue;
 +    }
-+    NoiseHash hash{NoiseToken(key)};
-+    hash.Update((uint64_t{channel} << 32) ^ i);
-+    hash.Update(std::bit_cast<uint32_t>(sample));
-+    const double scale = 1.0 + (hash.GetValueBelow(2001) - 1000) * 1e-8;
-+    samples[i] = static_cast<float>(sample * scale);
++    uint64_t h = (key ^ (channel_hi ^ i)) * kFnvPrime;
++    h = (h ^ std::bit_cast<uint32_t>(sample)) * kFnvPrime;
++    const int offset = static_cast<int>(h % 2001) - 1000;
++    samples[i] = static_cast<float>(sample * (1.0 + offset * 1e-8));
 +  }
 +}
 +
++void CraNoiseAudio(ExecutionContext* context,
++                   base::span<float> samples,
++                   unsigned channel) {
++  CraNoiseAudioWithKey(CraFingerprintingKey(context), samples, channel);
++}
++
 +}  // namespace blink
+diff --git a/third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h b/third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h
+new file mode 100644
+index 0000000..cedcf02
+--- /dev/null
++++ b/third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h
+@@ -0,0 +1,57 @@
++// Copyright 2026 The Cra Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_CANVAS_INTERVENTIONS_CRA_FINGERPRINTING_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_CANVAS_INTERVENTIONS_CRA_FINGERPRINTING_H_
++
++#include <cstdint>
++
++#include "base/containers/span.h"
++#include "base/memory/scoped_refptr.h"
++#include "third_party/blink/renderer/core/core_export.h"
++
++namespace blink {
++
++class ExecutionContext;
++class StaticBitmapImage;
++
++// Cra's fingerprinting protection (Settings > Privacy). The browser gives every
++// page a seed for its profile and launch (WebPreferences::
++// cra_fingerprinting_seed, 0 when off). The key mixes that seed with the
++// top-level site, so one site gets the same answers all session, while two
++// sites, two profiles or two launches get different ones.
++
++// 0 when the protection is off for |context|. Windows and dedicated workers
++// have a key; shared and service workers and worklets don't.
++CORE_EXPORT uint64_t CraFingerprintingKey(ExecutionContext* context);
++
++// Canvas readback (toDataURL, toBlob, convertToBlob, getImageData, WebGL
++// readPixels) carries Chromium's canvas noise: drawn pixels move by up to three
++// levels per channel, the same way for the same drawing.
++CORE_EXPORT scoped_refptr<StaticBitmapImage> CraNoiseImage(
++    ExecutionContext* context,
++    scoped_refptr<StaticBitmapImage> image);
++// |pixels| holds |width| x |height| tightly packed 8-bit RGBA or BGRA pixels.
++CORE_EXPORT void CraNoisePixels(ExecutionContext* context,
++                                base::span<uint8_t> pixels,
++                                int width,
++                                int height);
++CORE_EXPORT void CraNoisePixelsWithKey(uint64_t key,
++                                       base::span<uint8_t> pixels,
++                                       int width,
++                                       int height);
++
++// OfflineAudioContext output: each non-zero sample moves by at most a
++// hundred-thousandth of itself (about -100 dB), the same way for the same
++// rendering.
++CORE_EXPORT void CraNoiseAudio(ExecutionContext* context,
++                               base::span<float> samples,
++                               unsigned channel);
++CORE_EXPORT void CraNoiseAudioWithKey(uint64_t key,
++                                      base::span<float> samples,
++                                      unsigned channel);
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_CANVAS_INTERVENTIONS_CRA_FINGERPRINTING_H_
+diff --git a/third_party/blink/renderer/core/execution_context/execution_context.h b/third_party/blink/renderer/core/execution_context/execution_context.h
+index 1ba794a..189e8e5 100644
+--- a/third_party/blink/renderer/core/execution_context/execution_context.h
++++ b/third_party/blink/renderer/core/execution_context/execution_context.h
+@@ -506,6 +506,17 @@ class CORE_EXPORT ExecutionContext : public Supplementable<ExecutionContext>,
+     canvas_noise_token_ = token;
+   }
+ 
++  // Cra: cached fingerprinting key for (seed, top-level site).
++  uint64_t CachedCraFingerprintingKey(uint64_t seed) const {
++    return (seed && seed == cra_fingerprinting_cached_seed_)
++               ? cra_fingerprinting_cached_key_
++               : 0;
++  }
++  void SetCachedCraFingerprintingKey(uint64_t seed, uint64_t key) const {
++    cra_fingerprinting_cached_seed_ = seed;
++    cra_fingerprinting_cached_key_ = key;
++  }
++
+   // Returns the policy state for network-efficiency-guardrails in this
+   // document.
+   virtual std::optional<mojom::blink::PolicyDisposition>
+@@ -589,6 +600,8 @@ class CORE_EXPORT ExecutionContext : public Supplementable<ExecutionContext>,
+   bool require_trusted_types_ = false;
+ 
+   std::optional<NoiseToken> canvas_noise_token_;
++  mutable uint64_t cra_fingerprinting_cached_seed_ = 0;
++  mutable uint64_t cra_fingerprinting_cached_key_ = 0;
+ };
+ 
+ }  // namespace blink
+diff --git a/third_party/blink/renderer/core/execution_context/navigator_base.cc b/third_party/blink/renderer/core/execution_context/navigator_base.cc
+index 83f427c..77ed415 100644
+--- a/third_party/blink/renderer/core/execution_context/navigator_base.cc
++++ b/third_party/blink/renderer/core/execution_context/navigator_base.cc
+@@ -7,6 +7,7 @@
+ #include "base/feature_list.h"
+ #include "build/build_config.h"
+ #include "third_party/blink/public/common/features.h"
++#include "third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h"
+ #include "third_party/blink/renderer/core/execution_context/execution_context.h"
+ #include "third_party/blink/renderer/core/frame/navigator_concurrent_hardware.h"
+ #include "third_party/blink/renderer/core/probe/core_probes.h"
+@@ -87,6 +88,11 @@ void NavigatorBase::Trace(Visitor* visitor) const {
+ unsigned int NavigatorBase::hardwareConcurrency() const {
+   unsigned int hardware_concurrency =
+       NavigatorConcurrentHardware::hardwareConcurrency();
++  // Cra: with fingerprinting protection on, every Mac says 8 (the most common
++  // count on Apple silicon).
++  if (CraFingerprintingKey(GetExecutionContext())) {
++    hardware_concurrency = 8;
++  }
+ 
+   probe::ApplyHardwareConcurrencyOverride(
+       probe::ToCoreProbeSink(GetExecutionContext()), hardware_concurrency);
 diff --git a/third_party/blink/renderer/core/exported/web_settings_impl.cc b/third_party/blink/renderer/core/exported/web_settings_impl.cc
+index 5d6f429..2ed22a8 100644
 --- a/third_party/blink/renderer/core/exported/web_settings_impl.cc
 +++ b/third_party/blink/renderer/core/exported/web_settings_impl.cc
 @@ -659,6 +659,10 @@ void WebSettingsImpl::SetCookieEnabled(bool enabled) {
@@ -575,6 +448,7 @@ diff --git a/third_party/blink/renderer/core/exported/web_settings_impl.cc b/thi
    settings_->SetAllowCustomScrollbarInMainFrame(enabled);
  }
 diff --git a/third_party/blink/renderer/core/exported/web_settings_impl.h b/third_party/blink/renderer/core/exported/web_settings_impl.h
+index 9d59f3c..7b50006 100644
 --- a/third_party/blink/renderer/core/exported/web_settings_impl.h
 +++ b/third_party/blink/renderer/core/exported/web_settings_impl.h
 @@ -75,6 +75,8 @@ class CORE_EXPORT WebSettingsImpl final : public WebSettings {
@@ -586,3 +460,229 @@ diff --git a/third_party/blink/renderer/core/exported/web_settings_impl.h b/thir
    void SetCaretBrowsingEnabled(bool) override;
    void SetDNSPrefetchingEnabled(bool) override;
    void SetDOMPasteAllowed(bool) override;
+diff --git a/third_party/blink/renderer/core/exported/web_view_impl.cc b/third_party/blink/renderer/core/exported/web_view_impl.cc
+index 8f1bbc2..3a99203 100644
+--- a/third_party/blink/renderer/core/exported/web_view_impl.cc
++++ b/third_party/blink/renderer/core/exported/web_view_impl.cc
+@@ -1764,6 +1764,8 @@ void WebView::ApplyWebPreferences(const web_pref::WebPreferences& prefs,
+   settings->SetAllowRunningOfInsecureContent(
+       prefs.allow_running_insecure_content);
+   settings->SetDisableReadingFromCanvas(prefs.disable_reading_from_canvas);
++  web_view_impl->GetPage()->GetSettings().SetCraFingerprintingSeed(
++      prefs.cra_fingerprinting_seed);
+   settings->SetStrictMixedContentChecking(prefs.strict_mixed_content_checking);
+ 
+   settings->SetStrictlyBlockBlockableMixedContent(
+diff --git a/third_party/blink/renderer/core/frame/settings.json5 b/third_party/blink/renderer/core/frame/settings.json5
+index 83b82d3..e295f24 100644
+--- a/third_party/blink/renderer/core/frame/settings.json5
++++ b/third_party/blink/renderer/core/frame/settings.json5
+@@ -845,6 +845,12 @@
+       name: "disableReadingFromCanvas",
+       initial: false,
+     },
++    // Cra: fingerprinting protection seed, 0 when off.
++    {
++      name: "craFingerprintingSeed",
++      type: "uint64_t",
++      initial: 0,
++    },
+     {
+       name: "strictMixedContentChecking",
+       initial: false,
+diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
+index 31dc363..d276955 100644
+--- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
++++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
+@@ -62,6 +62,7 @@
+ #include "third_party/blink/renderer/bindings/core/v8/v8_image_encode_options.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_union_element_elementimage.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_update_element_geometry_options.h"
++#include "third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h"
+ #include "third_party/blink/renderer/core/css/css_font_selector.h"
+ #include "third_party/blink/renderer/core/css/style_change_reason.h"
+ #include "third_party/blink/renderer/core/css/style_engine.h"
+@@ -1481,6 +1482,9 @@ String HTMLCanvasElement::ToDataURLInternal(
+       ImageEncoderUtils::ToEncodingMimeType(mime_type);
+ 
+   scoped_refptr<StaticBitmapImage> image_bitmap = Snapshot(source_buffer);
++  if (source_buffer == kBackBuffer) {
++    image_bitmap = CraNoiseImage(GetExecutionContext(), std::move(image_bitmap));
++  }
+   if (image_bitmap) {
+     std::unique_ptr<ImageDataBuffer> data_buffer =
+         ImageDataBuffer::Create(image_bitmap);
+@@ -1584,7 +1588,8 @@ void HTMLCanvasElement::toBlob(V8BlobCallback* callback,
+       ImageEncoderUtils::ToEncodingMimeType(mime_type);
+ 
+   CanvasAsyncBlobCreator* async_creator = nullptr;
+-  scoped_refptr<StaticBitmapImage> image_bitmap = Snapshot(kBackBuffer);
++  scoped_refptr<StaticBitmapImage> image_bitmap =
++      CraNoiseImage(GetExecutionContext(), Snapshot(kBackBuffer));
+   if (image_bitmap) {
+     auto* options = ImageEncodeOptions::Create();
+     options->setType(ImageEncoderUtils::MimeTypeName(encoding_mime_type));
+diff --git a/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc b/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc
+index 5f1c6f5..506eb20 100644
+--- a/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc
++++ b/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc
+@@ -20,6 +20,7 @@
+ #include "third_party/blink/renderer/bindings/core/v8/v8_element_image_default_size.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_union_element_elementimage.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_update_element_geometry_options.h"
++#include "third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h"
+ #include "third_party/blink/renderer/core/css/css_font_selector.h"
+ #include "third_party/blink/renderer/core/css/offscreen_font_selector.h"
+ #include "third_party/blink/renderer/core/css/style_engine.h"
+@@ -603,7 +604,8 @@ ScriptPromise<Blob> OffscreenCanvas::convertToBlob(
+   }
+ 
+   base::TimeTicks start_time = base::TimeTicks::Now();
+-  scoped_refptr<StaticBitmapImage> image_bitmap = context_->GetImage();
++  scoped_refptr<StaticBitmapImage> image_bitmap = CraNoiseImage(
++      ExecutionContext::From(script_state), context_->GetImage());
+   if (image_bitmap) {
+     auto* resolver = MakeGarbageCollected<ScriptPromiseResolver<Blob>>(
+         script_state, exception_state.GetContext());
+diff --git a/third_party/blink/renderer/core/workers/worker_settings.cc b/third_party/blink/renderer/core/workers/worker_settings.cc
+index 45680c5..ec21f26 100644
+--- a/third_party/blink/renderer/core/workers/worker_settings.cc
++++ b/third_party/blink/renderer/core/workers/worker_settings.cc
+@@ -32,6 +32,8 @@ std::unique_ptr<WorkerSettings> WorkerSettings::Copy(
+       std::make_unique<WorkerSettings>(nullptr);
+   new_settings->disable_reading_from_canvas_ =
+       old_settings->disable_reading_from_canvas_;
++  new_settings->cra_fingerprinting_seed_ =
++      old_settings->cra_fingerprinting_seed_;
+   new_settings->strict_mixed_content_checking_ =
+       old_settings->strict_mixed_content_checking_;
+   new_settings->allow_running_of_insecure_content_ =
+@@ -45,6 +47,7 @@ std::unique_ptr<WorkerSettings> WorkerSettings::Copy(
+ 
+ void WorkerSettings::CopyFlagValuesFromSettings(Settings* settings) {
+   disable_reading_from_canvas_ = settings->GetDisableReadingFromCanvas();
++  cra_fingerprinting_seed_ = settings->GetCraFingerprintingSeed();
+   strict_mixed_content_checking_ = settings->GetStrictMixedContentChecking();
+   allow_running_of_insecure_content_ =
+       settings->GetAllowRunningOfInsecureContent();
+diff --git a/third_party/blink/renderer/core/workers/worker_settings.h b/third_party/blink/renderer/core/workers/worker_settings.h
+index 45c60dd..13ee6ce 100644
+--- a/third_party/blink/renderer/core/workers/worker_settings.h
++++ b/third_party/blink/renderer/core/workers/worker_settings.h
+@@ -29,6 +29,9 @@ class CORE_EXPORT WorkerSettings {
+   static std::unique_ptr<WorkerSettings> Copy(WorkerSettings*);
+ 
+   bool DisableReadingFromCanvas() const { return disable_reading_from_canvas_; }
++  // Cra: fingerprinting protection seed, 0 when off. Shared and service
++  // workers have no frame to copy it from and keep 0.
++  uint64_t CraFingerprintingSeed() const { return cra_fingerprinting_seed_; }
+   bool GetStrictMixedContentChecking() const {
+     return strict_mixed_content_checking_;
+   }
+@@ -51,6 +54,7 @@ class CORE_EXPORT WorkerSettings {
+   // For dedicated workers these flag values must remain unchanged throughout
+   // the parent document lifecycle.
+   bool disable_reading_from_canvas_ = false;
++  uint64_t cra_fingerprinting_seed_ = 0;
+   bool strict_mixed_content_checking_ = false;
+   bool allow_running_of_insecure_content_ = false;
+   bool strictly_block_blockable_mixed_content_ = false;
+diff --git a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
+index aa563c4..8beebec 100644
+--- a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
++++ b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
+@@ -67,6 +67,7 @@
+ #include "third_party/blink/renderer/bindings/modules/v8/v8_canvas_font_variant_caps.h"
+ #include "third_party/blink/renderer/bindings/modules/v8/v8_canvas_text_rendering.h"
+ #include "third_party/blink/renderer/bindings/modules/v8/v8_draw_element_image_options.h"
++#include "third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h"
+ #include "third_party/blink/renderer/core/css/properties/computed_style_utils.h"
+ #include "third_party/blink/renderer/core/css/style_change_reason.h"
+ #include "third_party/blink/renderer/core/dom/dom_node_ids.h"
+@@ -1516,6 +1517,17 @@ ImageData* BaseRenderingContext2D::getImageDataInternal(
+       SkIRect bounds =
+           snapshot->PaintImageForCurrentFrame().GetSkImageInfo().bounds();
+       DCHECK(!bounds.intersect(SkIRect::MakeXYWH(sx, sy, sw, sh)));
++    } else if (image_data_pixmap.info().bytesPerPixel() == 4 &&
++               image_data_pixmap.rowBytes() ==
++                   static_cast<size_t>(image_data_pixmap.width()) * 4) {
++      // SAFETY: the pixmap is ImageData's own buffer, height rows of
++      // width * 4 bytes.
++      CraNoisePixels(GetTopExecutionContext(),
++                     UNSAFE_BUFFERS(base::span(
++                         static_cast<uint8_t*>(
++                             image_data_pixmap.writable_addr()),
++                         image_data_pixmap.computeByteSize())),
++                     image_data_pixmap.width(), image_data_pixmap.height());
+     }
+   }
+ 
+diff --git a/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc b/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
+index 3200c45..ca607ad 100644
+--- a/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
++++ b/third_party/blink/renderer/modules/webaudio/offline_audio_context.cc
+@@ -33,6 +33,7 @@
+ #include "media/base/audio_glitch_info.h"
+ #include "third_party/blink/public/platform/platform.h"
+ #include "third_party/blink/renderer/bindings/core/v8/script_promise_resolver.h"
++#include "third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h"
+ #include "third_party/blink/renderer/bindings/modules/v8/v8_offline_audio_context_options.h"
+ #include "third_party/blink/renderer/bindings/modules/v8/v8_union_audiocontextrendersizecategory_unsignedlong.h"
+ #include "third_party/blink/renderer/core/dom/dom_exception.h"
+@@ -577,6 +578,15 @@ void OfflineAudioContext::OnChunkRendered() {
+   Member<AudioBuffer> rendered_buffer = pending_render_targets_.front();
+ 
+   CHECK(rendered_buffer);
++  // Cra: Fingerprinting protection's noise, before the page sees the buffer.
++  if (const uint64_t cra_key = CraFingerprintingKey(GetExecutionContext())) {
++    for (unsigned i = 0; i < rendered_buffer->numberOfChannels(); ++i) {
++      NotShared<DOMFloat32Array> channel = rendered_buffer->getChannelData(i);
++      if (channel) {
++        CraNoiseAudioWithKey(cra_key, channel->AsSpan(), i);
++      }
++    }
++  }
+   // Keep the target queued across `Resolve()` so synchronous thenable getters
+   // can enqueue more chunks without starting a duplicate render.
+   resolver->Resolve(rendered_buffer.Get());
+diff --git a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
+index afc9879..60c0444 100644
+--- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
++++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
+@@ -74,6 +74,7 @@
+ #include "third_party/blink/renderer/bindings/core/v8/v8_union_htmlcanvaselement_offscreencanvas.h"
+ #include "third_party/blink/renderer/bindings/modules/v8/v8_webgl_copy_element_image_config.h"
+ #include "third_party/blink/renderer/bindings/modules/v8/webgl_any.h"
++#include "third_party/blink/renderer/core/canvas_interventions/cra_fingerprinting.h"
+ #include "third_party/blink/renderer/core/execution_context/execution_context.h"
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+@@ -5504,6 +5505,28 @@ void WebGLRenderingContextBase::ReadPixelsHelper(GLint x,
+     }
+     ContextGL()->ReadPixels(x, y, width, height, format, type, data);
+   }
++  // Cra: RGBA bytes packed row after row (WebGL2's pack row length and skips
++  // left at 0) get the same noise as a 2D canvas readback.
++  if (buffer || width <= 0 || height <= 0 || format != GL_RGBA ||
++      type != GL_UNSIGNED_BYTE) {
++    return;
++  }
++  const uint64_t cra_key = CraFingerprintingKey(GetExecutionContext());
++  if (!cra_key) {
++    return;
++  }
++  const WebGLImageConversion::PixelStoreParams pack =
++      GetPackPixelStoreParams();
++  if ((width * 4) % pack.alignment != 0 || pack.row_length ||
++      pack.skip_pixels || pack.skip_rows) {
++    return;
++  }
++  // SAFETY: ValidateReadPixelsFuncParameters checked that |data| holds height
++  // rows of width * 4 bytes.
++  CraNoisePixelsWithKey(
++      cra_key,
++      UNSAFE_BUFFERS(base::span(data, static_cast<size_t>(width) * height * 4)),
++      width, height);
+ }
+ 
+ void WebGLRenderingContextBase::RenderbufferStorageImpl(

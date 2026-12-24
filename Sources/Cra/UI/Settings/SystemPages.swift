@@ -201,10 +201,7 @@ struct SystemEnvironmentPage: View {
                 SettingsPlainRow("Power saving mode",
                                  detail: "Windows drop their shadow to save power, like Arc’s Battery Saver.",
                                  trailing: {
-                                     Picker(L10n.tr("Power saving mode"), selection: $store.settings.powerSaving) {
-                                         ForEach(PowerSaving.allCases, id: \.self) { Text($0.title).tag($0) }
-                                     }
-                                     .labelsHidden().fixedSize()
+                                     SettingsMenu("Power saving mode", selection: $store.settings.powerSaving, values: PowerSaving.allCases) { $0.title }
                                  })
             }
         }

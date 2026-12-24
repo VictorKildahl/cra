@@ -647,6 +647,7 @@ enum BrowserManagerLifecycleTests {
         pageColoursCase()
         await toolbarSampleCase()
         await pagePictureCopyCase()
+        await toolbarDirectSampleCase()
         await toolbarLiveAppearanceCase()
         syncedDocumentKeepsLivePagesCase()
         extensionPageRetryCase()
@@ -3705,11 +3706,13 @@ enum BrowserManagerLifecycleTests {
         let rt = manager.ensureRuntime(for: tab)!
         manager.scheduleMemoryReclaim(after: 10)
         expect(manager.reclaimMemoryNow(), "reclaimMemoryNow finds a live carrier")
-        let reclaimCount = { rt.browser.replies.filter { $0.method == "Cra.reclaimMemory" }.count }
-        expect(reclaimCount() == 1, "reclaimMemoryNow sends Cra.reclaimMemory immediately")
+        let reclaimReplies = { rt.browser.replies.filter { $0.method == "Cra.reclaimMemory" } }
+        expect(reclaimReplies().count == 1, "reclaimMemoryNow sends Cra.reclaimMemory immediately")
+        expect(reclaimReplies().first?.params == "{\"pressure\":true}",
+               "reclaimMemoryNow marks Cra.reclaimMemory as memory pressure")
 
         clock.advance(by: 20)
-        expect(reclaimCount() == 1, "reclaimMemoryNow cancels the pending delayed reclaim")
+        expect(reclaimReplies().count == 1, "reclaimMemoryNow cancels the pending delayed reclaim")
         manager.closeAll()
     }
 
@@ -3742,13 +3745,15 @@ enum BrowserManagerLifecycleTests {
         expect(ra.discarded && ra.snapshot == nil, "discard marks tab discarded and clears thumbnail")
         expect(SparePages.shared.allSpares.count == 1, "normal tab discard keeps warm SparePages spare alive")
 
-        let reclaimCount = {
-            [ra, rb].reduce(0) { $0 + $1.browser.replies.filter { $0.method == "Cra.reclaimMemory" }.count }
+        let reclaimReplies = {
+            [ra, rb].flatMap { $0.browser.replies.filter { $0.method == "Cra.reclaimMemory" } }
         }
-        let reclaimBefore = reclaimCount()
+        let reclaimBefore = reclaimReplies().count
         clock.advance(by: MemoryReclaim.settle)
-        let reclaimAfter = reclaimCount()
-        expect(reclaimAfter == reclaimBefore + 1, "discard schedules Cra.reclaimMemory on a live carrier")
+        let afterReplies = reclaimReplies()
+        expect(afterReplies.count == reclaimBefore + 1, "discard schedules Cra.reclaimMemory on a live carrier")
+        expect(afterReplies.last?.params == "{}",
+               "non-pressure post-discard Cra.reclaimMemory keeps empty params")
 
         manager.closeAll()
         SparePages.shared.dropAll()
@@ -6050,6 +6055,67 @@ enum BrowserManagerLifecycleTests {
         await settle { !page.pictureCopies.isEmpty }
         page.answerCopy(with: nil)
         expect(copied, "and runs once it has been answered")
+    }
+
+    /// Direct C++ SkBitmap toolbar readback skips CGImage and skips the overview pass when page background matches canvas.
+    @MainActor
+    private static func toolbarDirectSampleCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        defer { manager.closeAll() }
+        let id = store.createTab(url: "https://example.test/direct-toolbar").id
+        let rt = manager.ensureRuntime(for: id)!
+        let page = rt.browser
+        page.pictureSize = NSSize(width: 1200, height: 800)
+        page.respondsTo.insert("pictureSize")
+        page.respondsTo.insert("sampleToolbarInRect:overviewRect:overviewPixels:canvasHex:completion:")
+        func screenshots() -> Int { page.replies.filter { $0.method == "Page.captureScreenshot" }.count }
+        func settle(_ done: () -> Bool) async {
+            for _ in 0..<200 where !done() { try? await Task.sleep(nanoseconds: 10_000_000) }
+        }
+
+        manager.show(id, focus: false)
+        page.setLoading(true)
+        page.setLoading(false)
+        rt.snapshotWork?.cancel()
+        expect(page.toolbarSamples.count == 1 && page.pictureCopies.isEmpty && screenshots() == 0,
+               "direct toolbar sample runs without CGImage copy or screenshot")
+        let first = page.toolbarSamples.first!
+        expect(first.corner.size == NSSize(width: 2, height: 12) && first.corner.minY == 0 && first.overview != .zero,
+               "direct sample requests the corner and overview when background is unknown")
+        page.answerToolbarSample(hex: "#304050", painted: true)
+        await settle { rt.themeColor == "#304050" }
+        expect(rt.themeColor == "#304050", "direct sample updates the toolbar colour")
+
+        manager.browser(page, didReportBackgroundColor: ToolbarSampler.canvasHex)
+        page.setLoading(true)
+        page.setLoading(false)
+        rt.snapshotWork?.cancel()
+        expect(page.toolbarSamples.count == 1 && page.toolbarSamples.first?.overview == .zero,
+               "direct sample skips overview when page background already matches canvas")
+        page.answerToolbarSample(hex: ToolbarSampler.canvasHex, painted: false)
+        await settle { rt.themeColor.caseInsensitiveCompare(ToolbarSampler.canvasHex) == .orderedSame }
+        expect(rt.themeColor.caseInsensitiveCompare(ToolbarSampler.canvasHex) == .orderedSame,
+               "canvas colour holds without retrying when background matches canvas")
+
+        page.setLoading(true)
+        page.setLoading(false)
+        rt.snapshotWork?.cancel()
+        page.answerToolbarSample(hex: nil, painted: false)
+        expect(screenshots() == 1, "nil direct sample falls back to screenshot")
+        page.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x12, 0x34, 0x56), below: (0xFF, 0xFF, 0xFF)))
+        await settle { rt.themeColor == "#123456" }
+        expect(rt.themeColor == "#123456", "fallback screenshot sets toolbar colour")
+
+        page.captureScreenshot(params: "{}") { _, _ in }
+        var finished = false
+        let corner = PagePicture.toolbarCorner(page: page.copyablePictureSize)!
+        page.sampleToolbar(corner: corner, overview: nil, canvasHex: ToolbarSampler.canvasHex) { _ in finished = true }
+        expect(page.toolbarSamples.isEmpty, "direct sample waits for an in-flight screenshot")
+        page.reply(to: "Page.captureScreenshot", with: "{}")
+        await settle { !page.toolbarSamples.isEmpty }
+        page.answerToolbarSample(hex: "#112233", painted: true)
+        expect(finished, "and runs once the screenshot completes")
     }
 
     /// Repaints need no navigation. A capture from the previous appearance must not tint the

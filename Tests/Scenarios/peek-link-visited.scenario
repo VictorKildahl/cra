@@ -1,0 +1,74 @@
+# promise: #2609
+# A link opened in a Peek, a Little Window or a split pane, or with the page menu's "Open Link in New Tab", turns the
+# visited colour on the page it was clicked on, as in Arc (GitHub #2609, simonbenedict: on Hacker News only a ⌘-clicked
+# title turned gray). Chromium keeps visited links apart by link, page and frame, and Cra loaded these pages afresh, as if
+# typed, so no page's links counted them. The engine now gives the load the page and the frame the link is in (bridge.mm,
+# OpenedLink). The fixture's link is red, then green once visited; the pixel is the page's own, since a page can't read
+# the colour. The first part, a ⌘-clicked tab, is Chromium's own and shows that the fixture turns green.
+budget rss=1600 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/visited-link.html
+expect-log GET /visited-link\.html
+wait 1
+
+# ⌘ (1<<20): a tab behind the page.
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"link('command')"} "value":"link command"
+until-log cra://debug?pagePixel=command-new&x=200&y=200 Cra page pixel command-new: 2[45][0-9]/[0-3]?[0-9]/[0-3]?[0-9]$
+cra://debug?clickAt=600,400&mods=1048576
+expect-log GET /page\.html\?n=command
+until-log cra://debug?pagePixel=command&x=200&y=200 Cra page pixel command: [0-9]+/2[45][0-9]/[0-9]+$
+
+# ⇧ (1<<17): a Peek, closed again.
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"link('peek')"} "value":"link peek"
+until-log cra://debug?pagePixel=peek-new&x=200&y=200 Cra page pixel peek-new: 2[45][0-9]/[0-3]?[0-9]/[0-3]?[0-9]$
+cra://debug?clickAt=600,400&mods=131072
+expect-log peek: from
+expect-log GET /page\.html\?n=peek
+until-log cra://debug?peeks=open Cra peeks open: shown \S+n=peek$
+cra://action/closeTab
+until-log cra://debug?peeks=closed Cra peeks closed: none$
+until-log cra://debug?pagePixel=peek&x=200&y=200 Cra page pixel peek: [0-9]+/2[45][0-9]/[0-9]+$
+
+# The page menu's "Open Link in New Tab", behind the page.
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"link('menu')"} "value":"link menu"
+until-log cra://debug?pagePixel=menu-new&x=200&y=200 Cra page pixel menu-new: 2[45][0-9]/[0-3]?[0-9]/[0-3]?[0-9]$
+cra://debug?nextPageMenuCommand=IDC_CONTENT_CONTEXT_OPENLINKNEWTAB
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":500,"y":300,"button":"right","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":500,"y":300,"button":"right","clickCount":1}
+expect-log GET /page\.html\?n=menu
+until-log cra://debug?pagePixel=menu&x=200&y=200 Cra page pixel menu: [0-9]+/2[45][0-9]/[0-9]+$
+
+# ⌥⌘ (1<<19 | 1<<20): a Little Window.
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"link('little')"} "value":"link little"
+until-log cra://debug?pagePixel=little-new&x=200&y=200 Cra page pixel little-new: 2[45][0-9]/[0-3]?[0-9]/[0-3]?[0-9]$
+cra://debug?clickAt=600,400&mods=1572864
+expect-log link opens a Little Window
+expect-log GET /page\.html\?n=little
+until-log cra://debug?pagePixel=little&x=200&y=200 Cra page pixel little: [0-9]+/2[45][0-9]/[0-9]+$
+
+# A link in a frame of another site, in a Peek: the visit is that frame's.
+cra://open?url=${ORIGIN}/visited-link.html?frame=${WEBKIT}
+expect-log GET /visited-link\.html\?frame
+wait 1
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"link('frame')"} "value":"sent frame"
+until-log cra://debug?pagePixel=frame-new&x=200&y=200 Cra page pixel frame-new: 2[45][0-9]/[0-3]?[0-9]/[0-3]?[0-9]$
+cra://debug?clickAt=600,400&mods=131072
+until-log cra://debug?peeks=frame Cra peeks frame: shown \S+n=frame$
+cra://action/closeTab
+until-log cra://debug?peeks=frame-closed Cra peeks frame-closed: none$
+until-log cra://debug?pagePixel=frame&x=200&y=200 Cra page pixel frame: [0-9]+/2[45][0-9]/[0-9]+$
+
+# ⌥ (1<<19): a pane beside the page, last, as it takes half the page's room.
+cra://open?url=${ORIGIN}/visited-link.html?split
+expect-log GET /visited-link\.html\?split
+wait 1
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"link('option')"} "value":"link option"
+cra://debug?clickAt=600,400&mods=524288
+expect-log GET /page\.html\?n=option
+until-log cra://debug?split=option split option: panes=\S+visited-link\.html\?split \| \S+n=option
+cra://debug?selectTab=visited-link.html?split
+until-log cra://debug?pagePixel=option&x=200&y=200 Cra page pixel option: [0-9]+/2[45][0-9]/[0-9]+$
+reject-log fault:

@@ -1,1 +1,4 @@
+#2434  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupCornerTests.swift::aPopoverWithNoIconToPointAtOpensAsArcsWindow  ea2e71a497f9
+#2434  Tests/ExtensionPopupWindowTests.swift::opensAsArcsWindowWithNoIconToPointAt  8ad4fb927709
 #2434  Tests/Scenarios/extension-popup-from-menu-bar.scenario  a583340a07a2
+#2434  Tests/Scenarios/extension-popup-no-icon.scenario  d5305d7351c8

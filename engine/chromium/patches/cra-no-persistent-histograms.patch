@@ -1,0 +1,34 @@
+Cra: disable persistent mapped-file histograms (BrowserMetrics-spare.pma).
+ChromeMainDelegate::SandboxInitialized runs before FeatureList initialization
+and ignores the PersistentHistograms feature flag, unconditionally mmapping a
+4 MB file and scheduling a 60 s delayed task to write a spare file. Cra does
+not upload UMA metrics, so keep persistent histograms off here too.
+
+diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
+--- a/chrome/app/chrome_main_delegate.cc
++++ b/chrome/app/chrome_main_delegate.cc
+@@ -942,14 +942,7 @@
+   base::win::AllowDarkModeForApp(true);
+ #endif
+ 
+-  // Schedule the cleanup of persistent histogram files. These tasks must only
+-  // be scheduled in the main browser after taking the process singleton. They
+-  // cannot be scheduled immediately after InstantiatePersistentHistograms()
+-  // because ThreadPool is not ready at that time yet.
+-  base::FilePath metrics_dir;
+-  if (base::PathService::Get(chrome::DIR_USER_DATA, &metrics_dir)) {
+-    PersistentHistogramsCleanup(metrics_dir);
+-  }
++  // Cra: skip BrowserMetrics-spare.pma creation because Cra does not upload UMA metrics.
+ 
+   // Chrome disallows cookies by default. All code paths that want to use
+   // cookies need to go through one of Chrome's URLRequestContexts which have
+@@ -1815,7 +1808,7 @@
+ 
+       InstantiatePersistentHistograms(
+           metrics_dir,
+-          /*persistent_histograms_enabled=*/true,
++          /*persistent_histograms_enabled=*/false,
+           /*storage=*/kPersistentHistogramStorageMappedFile);
+     } else {
+       DUMP_WILL_BE_NOTREACHED();

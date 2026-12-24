@@ -1,3 +1,4 @@
+import CoreGraphics
 import CraCore
 import Testing
 
@@ -71,5 +72,11 @@ struct FavoritesEmptyCardDropTests {
             #expect(!over.dashedLine && over.dimmed && over.tintedEdge && !over.showsClose)
             #expect(over.dragImage == .tile, "over the Favorites card the dragged row becomes a tile with the site's icon")
         }
+    }
+
+    /// Two lines at Arc's 150 pt stay there; a third line takes the card's whole width.
+    @Test(arguments: [(224, 240, 150), (224, 300, 150), (224, 301, 204), (224, 420, 204), (140, 200, 120), (10, 200, 0)] as [(CGFloat, CGFloat, CGFloat)])
+    func subtitleTakesTheCardOnlyForAThirdLine(card: CGFloat, text: CGFloat, width: CGFloat) {
+        #expect(FavoritesEmptyCardDrop.subtitleWidth(card: card) { Int((text / max(1, $0)).rounded(.up)) } == width)
     }
 }

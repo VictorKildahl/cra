@@ -331,6 +331,8 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
   Chromium's window (transparent and click-through), handed trackpad events made as the window server
   makes them: a pinch resizes it also after the fingers rest first, and also when its magnify events
   come through the app's event monitors rather than the view (#573).
+- `scripts/test-drawn-window-shadow.sh`: the main window’s cached shadow at 1x and 2x, switching between
+  Light and Dark with the window key and non-key. Checks the outer pixel and all four corners offscreen.
 - `scripts/test-theme-noise.sh`: the theme's grain over the main window (`ThemeNoiseView`) is a pattern
   Core Animation tiles, with no window-sized backing store, and shows the grain the drawn view did at 1x and 2x.
 - `scripts/test-music-notes.sh`: the production note sprites over fixed white and black backgrounds

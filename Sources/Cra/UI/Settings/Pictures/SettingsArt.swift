@@ -41,6 +41,17 @@ struct ArtCanvas<Content: View>: View {
     }
 }
 
+/// A picture that looks the same whenever `key` is the same. One that loops over a list holds closures, which never
+/// compare equal, so its row was built again on every change of any setting (SettingsRowBuilds).
+struct ArtKeyed<Key: Hashable & Sendable, Content: View>: View, Equatable {
+    let key: Key
+    @ViewBuilder let content: Content
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.key == b.key }
+
+    var body: some View { content }
+}
+
 extension View {
     /// Places a part `x`, `y` points into its ArtCanvas (or any top-left-aligned stack).
     func at(_ x: CGFloat, _ y: CGFloat) -> some View { offset(x: x, y: y) }

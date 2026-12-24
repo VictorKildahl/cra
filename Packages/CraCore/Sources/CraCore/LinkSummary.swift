@@ -457,7 +457,7 @@ public enum LinkSummaryPrompt {
         let sentences = content.bodyText.split(whereSeparator: { ".!?".contains($0) })
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.count > 12 }
         let details = sentences.prefix(3).enumerated().map {
-            LinkSummaryResult.Detail(label: "Point \($0.offset + 1)", icon: "text.alignleft", info: $0.element)
+            LinkSummaryResult.Detail(label: L10n.tr("Point \($0.offset + 1)"), icon: "text.alignleft", info: $0.element)
         }
         return Answer(blocked: details.isEmpty && content.description == nil,
                       quickSummary: content.description ?? content.title ?? "", details: details)
