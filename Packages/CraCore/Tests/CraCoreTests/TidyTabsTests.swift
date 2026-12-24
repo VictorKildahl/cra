@@ -38,6 +38,24 @@ struct TidyTabsTests {
         #expect(TidyTabs.headerTabs([p.id], today: pinned, item: item) == nil)
     }
 
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2526"))
+    func aSingleLooseTodayTabCanStartAHeader() {
+        let sid = UUID()
+        var today = SidebarItem.container(.today(spaceID: sid))
+        let tab = SidebarItem.tab("https://one.example", parent: today.id)
+        let group = SidebarItem.tabGroup("Existing", parent: today.id)
+        let nested = SidebarItem.tab("https://nested.example", parent: group.id)
+        let pinned = SidebarItem.container(.pinned(spaceID: sid))
+        let pin = SidebarItem.tab("https://pinned.example", parent: pinned.id)
+        today.children = [tab.id, group.id]
+        let all = Dictionary(uniqueKeysWithValues: [today, tab, group, nested, pinned, pin].map { ($0.id, $0) })
+
+        #expect(TidyTabs.headerTabs([tab.id], today: today, item: { all[$0] }) == [tab.id])
+        for id in [nested.id, pin.id, group.id, UUID()] {
+            #expect(TidyTabs.headerTabs([id], today: today, item: { all[$0] }) == nil)
+        }
+    }
+
     @Test func offeredFromSixTodayTabsUntilTidied() {
         let six = ["a", "b", "c", "d", "e", "f"]
         #expect(TidyTabs.offers(todayTabs: 6, looseTabs: six, tidied: nil))
