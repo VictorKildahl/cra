@@ -116,6 +116,9 @@
 	<string>Web sites you visit can ask to use the camera.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Web sites you visit can ask to use the microphone.</string>
+	<!-- macOS asks the first time a page shares a screen or a window with its sound, as Google Meet does (#2586). -->
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Web sites you share your screen with can ask to include the sound your Mac plays.</string>
 	<key>NSLocationUsageDescription</key>
 	<string>Web sites you visit can ask for your location.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
