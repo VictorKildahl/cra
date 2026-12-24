@@ -1430,6 +1430,7 @@
 "No tabs matching that search 🤔" = "Aucun onglet ne correspond à cette recherche 🤔";  // Sources/Cra/UI/Sidebar/FolderPreview.swift:567
 "Search %@…" = "Rechercher dans %@…";  // Sources/Cra/UI/Sidebar/FolderPreview.swift:602
 "Copy Links" = "Copier les liens";  // Sources/Cra/UI/Sidebar/FolderPreview.swift:758
+"Archive menu action" = "Archiver";
 "Open in Split View" = "Ouvrir dans la vue scindée";  // Sources/Cra/UI/Sidebar/FolderPreview.swift:765
 "Heart" = "Cœur";  // Sources/Cra/UI/Sidebar/FolderSymbolImages.swift:9
 "Triangle" = "Triangle";  // Sources/Cra/UI/Sidebar/FolderSymbolImages.swift:11
