@@ -213,6 +213,13 @@ public enum SelectionTranslation {
         guard text.count > maxLength else { return text }
         let limit = maxLength - 1
         let prefix = String(text.prefix(limit))
+        // Chinese, Japanese and Thai have no spaces to cut at: the preview ends after the last such character that isn't
+        // followed by a cut word, or at the limit inside such text (#240).
+        let next = text[text.index(text.startIndex, offsetBy: limit)]
+        if next.isWhitespace || UnspacedScript.holds(next) { return prefix.trimmingCharacters(in: .whitespaces) + "\u{2026}" }
+        if let last = prefix.lastIndex(where: UnspacedScript.holds), !prefix[last...].contains(" ") {
+            return prefix[...last] + "\u{2026}"
+        }
         if let lastSpace = prefix.lastIndex(of: " "), lastSpace > prefix.startIndex {
             let wordPrefix = String(prefix[..<lastSpace]).trimmingCharacters(in: .whitespaces)
             if !wordPrefix.isEmpty {

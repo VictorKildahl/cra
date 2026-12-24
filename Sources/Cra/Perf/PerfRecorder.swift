@@ -391,11 +391,11 @@ final class PerfRecorder: @unchecked Sendable {
         }
 
         /// Reaped here, or already by whoever else waits for Cra's children (ECHILD). One that
-        /// takes 20 s is ended: a CI runner's `sample` is slow to attach, never that slow.
+        /// takes 45 s is ended: a CI runner with too much to do took over 20 (PerfTests waits 60).
         var ended: Bool {
             var status: Int32 = 0
             if waitpid(pid, &status, WNOHANG) != 0 { return true }
-            guard Perf.now() &- started > 20_000_000_000 else { return false }
+            guard Perf.now() &- started > 45_000_000_000 else { return false }
             kill(pid, SIGKILL)
             _ = waitpid(pid, &status, 0)
             return true

@@ -202,6 +202,7 @@ enum FolderGlyphTests {
     private static func symbolArtwork() {
         let glyph = makeGlyph()
         for symbol in FolderSymbol.allCases {
+            expect(!symbol.title.isEmpty, "every picker symbol has a localized title: \(symbol)")
             expect(symbol.image.isTemplate, "folder symbols use the folder's ink")
             show(glyph, emblem: FolderEmblem(image: symbol.image, coloring: .template))
             let mark = imageLayer(in: glyph.layer!)!

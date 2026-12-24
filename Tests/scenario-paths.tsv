@@ -3,6 +3,8 @@
 # regex for the changed paths, a tab, the scenarios' names joined by commas. Add a row when a PR shows a gap: code
 # whose scenarios no PR ran, found broken after CI was green. Keep each row short: they run on every such PR.
 ^(Packages/CraCore/Sources/CraCore/PinnedTabOpening\.swift|Sources/Cra/UI/Sidebar/List/(SidebarMenus|SidebarRowViews|SpaceListView)\.swift)	pinned-in-today
+^(Packages/CraCore/Sources/CraCore/OldTabsCard|Sources/Cra/UI/Updates/UpdateBanner)\.swift	old-tabs-card
+^Packages/CraCore/Sources/CraCore/LittleWindowReturn\.swift	little-window-close-next,little-window-leaves-browser,little-window-close-restarted-app
 ^(Sources/Cra/Services/(BlockLists|ChromiumFilterLists)|Packages/CraCore/Sources/CraCore/(BlocklistRules|CustomBlocklists|DesktopFilterLists|DesktopNetworkRules|FilterList|FilterSnapshotPublish|Scriptlets)\.swift|resources/blocklist/chromium/filters\.js|Sources/CraEngine/CraContentBlocker|engine/chromium/cra/.*content.?block)	blocked-request-fails,blocked-frame-collapses,filter-list-network-exceptions,filter-helper-hidden,filter-list-restart-reuse,first-page-new-profile-focus
 ^Sources/Cra/UI/Sidebar/List/SidebarMenus\.swift	tab-menu-arc,tab-menu-cast,pinned-url-rows,tab-group-menu
 ^Sources/Cra/UI/Sidebar/List/SpaceColumnView\.swift	incognito-space-menu,space-default-container,space-list-menu,sidebar-top-menus
@@ -15,11 +17,17 @@
 ^(Sources/Cra/UI/Boosts/|Packages/CraCore/Sources/CraCore/(Boost|BoostZap|BoostHistory|BoostEditorLook)\.swift)	boost-editor,boost-editor-long-name,boost-preview-off,boosts,zap-boost-size-outline
 ^Sources/Cra/Services/WebKit/WebKitBrowser\.swift	boost-webkit-capture,webkit-drm-tabs,webkit-pip-opted-out
 ^Sources/Cra/UI/SiteControlCenter\.swift	site-controls-action-hover,site-controls-footer-fill,site-controls-settings-peek,site-controls-arrow,peek-site-controls,sidebar-site-controls-boosted
-^Sources/Cra/UI/Windows/(LittleWindowController\+Peek|PeekChrome|PeekDimPanel)\.swift	peek-origin-frame,peek-close-speed,peek-backdrop,peek-card-draws-back,peek-swipe-dismiss,peek-escape-closes,peek-expand-bounce,peek-reopen-from-pointer,peek-large-window-picture
-^(Sources/Cra/UI/PictureInPicture/|Packages/CraCore/Sources/CraCore/(WindowCoverage|PictureInPicture[A-Za-z]*)\.swift)	pip-press-parked-window-stays,pip-minimize,pip-press-settings-stays-behind
+^Sources/Cra/UI/Windows/(LittleWindowController\+Peek|PeekChrome|PeekDimPanel)\.swift	peek-origin-frame,peek-close-speed,peek-backdrop,peek-card-draws-back,peek-parked-stops-drawing,peek-per-tab,peek-ctrl-tab,peek-permission-card,peek-swipe-dismiss,peek-escape-closes,peek-expand-bounce,peek-reopen-from-pointer,peek-large-window-picture
+^(Sources/Cra/UI/PictureInPicture/|Packages/CraCore/Sources/CraCore/(WindowCoverage|PictureInPicture[A-Za-z]*)\.swift)	pip-press-parked-window-stays,pip-minimize,pip-press-settings-stays-behind,pip-subtitles
 ^Sources/Cra/UI/Sidebar/NowPlaying(Fill|Tray|Island)\.swift	player-card-overlay-ground,player-floating-card-ground,player-island
 ^(Sources/Cra/UI/CommandBar/CommandBarView|Packages/CraCore/Sources/CraCore/CommandBarSpaceRow)\.swift	command-bar-space-first,space-name-icons,command-bar-row-details
 ^Sources/Cra/UI/Windows/(PermissionPopover|LittleWindowController\+Permissions)\.swift	peek-permission-not-now,peek-permission-card,permission-card
 ^(Sources/Cra/Services/(SelectionTranslator|OnDeviceTranslator)|Packages/CraCore/Sources/CraCore/SelectionTranslation)\.swift	translate-selection,translate-selection-long,translate-selection-download
 ^Sources/Cra/UI/NotifyMe(Popover|Debug)\.swift	page-watch,notify-me-error-line
 ^(Sources/Cra/Services/(UBlockOriginInstall|ExtensionStore)|Packages/CraCore/Sources/CraCore/(ExtensionSource|SharedExtensions))\.swift	ublock-origin-shared,ublock-origin-shared-refused,extension-shared-managed
+^(Sources/Cra/UI/Sidebar/SidebarMorePanel|Packages/CraCore/Sources/CraCore/SidebarHeaderLayout)\.swift	sidebar-more-developer-rows,floating-sidebar-more-keeps
+^Packages/CraCore/Sources/CraCore/CommandBarTones\.swift	command-bar-liquid-glass,command-bar-glass-black-space
+^Sources/Cra/UI/Windows/(AgentGlow|MainWindowController\+AgentPills)\.swift	agent-page-glow,agent-page-glow-per-page
+^Packages/CraCore/Sources/CraCore/ToolbarAutoHide\.swift	toolbar-auto-hide,toolbar-auto-hide-find-bar
+^(Sources/Cra/UI/SplitView/|Packages/CraCore/Sources/CraCore/Split(Pane|Grid|Stack)Layout\.swift)	split-grid,split-stacks
+^(Sources/Cra/Services/ResponsiveTitles|Packages/CraCore/Sources/CraCore/ResponsiveTitle[A-Za-z]*)\.swift	responsive-titles-off,responsive-titles-drag

@@ -31,13 +31,14 @@ enum PeekDimPanelTests {
         let point = NSPoint(x: view.bounds.midX, y: view.bounds.midY)
         let hit = view.hitTest(point)!
         expect(hit.acceptsFirstMouse(for: nil), "a background click dismisses Peek on the first click")
-        for type in [NSEvent.EventType.leftMouseDown, .rightMouseDown] {
+        // As in Arc (#2320): a right-click leaves the Peek open, a click closes it.
+        for (type, closed) in [(NSEvent.EventType.rightMouseDown, 0), (.leftMouseDown, 1)] {
             let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 1,
                                           windowNumber: panel.windowNumber, context: nil, eventNumber: 0,
                                           clickCount: 1, pressure: 0)!
             if type == .leftMouseDown { hit.mouseDown(with: event) } else { hit.rightMouseDown(with: event) }
+            expect(dismissed == closed, type == .leftMouseDown ? "a background click dismisses Peek" : "a background right-click keeps Peek open")
         }
-        expect(dismissed == 2, "both left and right background clicks dismiss Peek")
         checkCardShadow(parent, panel)
         checkSidebar(parent, panel)
         checkPageFocus(parent)

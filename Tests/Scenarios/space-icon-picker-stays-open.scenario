@@ -1,0 +1,33 @@
+# promise: #2320
+# Change Space Icon… stays open after a pick, as in Arc (#2320, item 20): the space takes the icon at once and the picker
+# highlights it, so another can be tried. Esc closes it with the last one kept. The trash closes it too, as before.
+# Home opens on the Emoji tab, and Work, whose icon is a symbol, on the Icon tab.
+budget rss=800 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "", "symbol": "cloud.sun.rain", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["F0000000-0000-0000-0000-000000000001", "F0000000-0000-0000-0000-000000000201"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "F0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "title": "Reading", "children": ["F0000000-0000-0000-0000-000000000101", "F0000000-0000-0000-0000-000000000002"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"folder": {}}}, {"id": "F0000000-0000-0000-0000-000000000101", "parentID": "F0000000-0000-0000-0000-000000000001", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=read-1", "savedURL": "http://127.0.0.1/page.html?n=read-1", "savedTitle": "Article 1"}}}}, {"id": "F0000000-0000-0000-0000-000000000102", "parentID": "F0000000-0000-0000-0000-000000000002", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=read-2", "savedURL": "http://127.0.0.1/page.html?n=read-2", "savedTitle": "Article 2"}}}}, {"id": "F0000000-0000-0000-0000-000000000002", "parentID": "F0000000-0000-0000-0000-000000000001", "title": "Nested", "children": ["F0000000-0000-0000-0000-000000000102"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"folder": {}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": ["F0000000-0000-0000-0000-000000000202"], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "F0000000-0000-0000-0000-000000000201", "parentID": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=stay", "savedURL": "http://127.0.0.1/page.html?n=stay", "savedTitle": "stay"}}}}, {"id": "F0000000-0000-0000-0000-000000000202", "parentID": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=work", "savedURL": "http://127.0.0.1/page.html?n=work", "savedTitle": "work"}}}}]}
+cra://open?url=${PAGE}?n=icon-picker-stays
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?listMenu=emoji&run=Change%20Space%20Icon%E2%80%A6
+wait 1
+cra://debug?spaceIconPick=first&click=%F0%9F%8D%8E
+expect-log space icon pick first: 🍎 space=🍎$
+cra://debug?spaceIconPick=second&click=%F0%9F%9A%80
+expect-log space icon pick second: 🚀 space=🚀$
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?spaceIconPick=kept
+expect-log space icon pick kept: closed space=🚀$
+
+cra://action/nextSpace
+wait 1.5
+cra://debug?listMenu=symbol&run=Change%20Space%20Icon%E2%80%A6
+wait 1
+cra://debug?spaceIconPick=heart&click=heart.fill
+expect-log space icon pick heart: heart\.fill space=heart\.fill$
+cra://debug?spaceIconPick=bolt&click=bolt.fill
+expect-log space icon pick bolt: bolt\.fill space=bolt\.fill$
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?spaceIconPick=done
+expect-log space icon pick done: closed space=bolt\.fill$

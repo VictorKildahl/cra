@@ -1,0 +1,31 @@
+# A Peek waiting behind another tab stops drawing and its document is hidden, as a background tab's is; back on its tab,
+# it draws again. Its card was only see-through, so the page in it stayed visible to Chromium and kept drawing at the
+# display's full rate, holding its GPU buffers, for as long as it waited.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+
+cra://open?url=${PAGE}?n=hub
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+until-log cra://debug?peeks=open Cra peeks open: shown \S+n=peek$
+# The Peek's page counts the frames it draws.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"window.__f=0;(function t(){window.__f++;requestAnimationFrame(t)})();'counting'"}
+expect-log "value":"counting"
+until-log cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'open:'+document.visibilityState+':'+(window.__f>10)"} "value":"open:visible:true"
+
+# Another tab: the Peek waits, and its page draws nothing.
+cra://open?url=${PAGE}?n=other
+until-log cra://debug?peeks=parked Cra peeks parked: hidden \S+n=peek$
+until-log cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"window.__a=window.__f;'parked:'+document.visibilityState"} "value":"parked:hidden"
+wait 2 # the passing time is the test: no frame is drawn in it
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'parked frames:'+(window.__f-window.__a)"}
+expect-log "value":"parked frames:0"
+
+# Back on its tab, the Peek is there and draws.
+cra://action/nextTab
+until-log cra://debug?peeks=back Cra peeks back: shown \S+n=peek$
+until-log cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'back:'+document.visibilityState+':'+(window.__f-window.__a>10)"} "value":"back:visible:true"
+reject-log fault:

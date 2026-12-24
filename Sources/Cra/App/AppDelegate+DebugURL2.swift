@@ -504,6 +504,7 @@ extension AppDelegate {
         if let watched = dict["mcpWatched"] {
             MainWindowController.agentTabsWatchedUnseen = watched == "on"
             MainWindowController.agentTabsNeverWatched = watched == "never"
+            for window in mainWindows { window.agentGlow?.look() }
             CraLog.note("mcp watched: \(watched)")
             return true
         }
@@ -948,6 +949,8 @@ extension AppDelegate {
         // failFullScreenEntry=<n> (#1289): AppKit fails the next n of Cra's own full-screen entries, as macOS 27 failed
         // ⌘N's window from a window in full screen ("full screen: failed to enter, trying once more").
         if let v = dict["failFullScreenEntry"], let n = Int(v) { MainWindowController.failFullScreenEntryForTests = max(0, n); return true }
+        // screenLocked=<0|1> (#2587): Cra hears that the screen was locked or unlocked.
+        if let v = dict["screenLocked"] { MainWindowController.setScreenLockedForTests(v == "1"); return true }
         if let spec = dict["snapshot"], let out = dict["out"] { ViewSnapshot.write(spec, in: main.window, to: out); return true }
         // The visible Library empty message's presentation animation for the scenario.
         if let label = dict["libraryEmptyAppearance"] {

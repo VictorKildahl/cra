@@ -153,6 +153,9 @@ extension LittleWindowController {
         window.alphaValue = 0
         window.ignoresMouseEvents = true
         (window as? LittleWindow)?.isParked = true
+        // A page in the card itself has no window to hide, and see-through it kept drawing: hidden, it stops, as a
+        // background tab's does. The area around it, not its own view, which ⌘H hides and shows (appHiddenChanged).
+        shell.page.isHidden = true
         for w in pageWindows {
             w.contentView?.isHidden = true
             w.ignoresMouseEvents = true
@@ -167,6 +170,8 @@ extension LittleWindowController {
     func unparkPeek() {
         guard isParked, let window, let parent = peekParent, let pw = parent.window else { return }
         isParked = false
+        // Before the card is seen: a permission card waiting for that points at the page.
+        shell.page.isHidden = false
         // Parked while it was still opening: it lands now, without the motion.
         window.alphaValue = 1
         window.ignoresMouseEvents = false

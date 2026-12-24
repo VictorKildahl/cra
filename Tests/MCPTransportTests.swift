@@ -19,7 +19,7 @@ enum MCPTransportTests {
             let synthetic = [CommandLine.arguments[0], "--mcp"] + CommandLine.arguments.dropFirst(2)
             switch MCPCommandLine.bridgeLaunch(arguments: synthetic) {
             case .connect(let path, let replOnly):
-                MCPConnection.bridge(path: path, replOnly: replOnly, start: { _ in nil }, connect: MCPConnection.connectSocket)
+                MCPConnection.bridge(path: path, replOnly: replOnly, start: { _ in nil }, connect: { path, _ in try MCPConnection.connectSocket(path) })
             case .usage(let message):
                 _ = MCPConnection.write(Data((message + "\n").utf8), to: STDERR_FILENO)
                 exit(MCPCommandLine.Exit.usage.rawValue)

@@ -13,4 +13,12 @@ struct ReloadClickTests {
         #expect(ReloadClick.action(commandHeld: false, shiftHeld: true, byMouse: true) == .reload)
         #expect(ReloadClick.action(commandHeld: true, shiftHeld: false, byMouse: false) == .reload, "⌘R reloads")
     }
+
+    /// A middle click on ↻ duplicates the tab without ⌘, in the background, or in front with ⇧, as a middle-clicked link
+    /// opens and as Chrome's ↻ does.
+    @Test func middleClickDuplicates() {
+        #expect(ReloadClick.action(commandHeld: false, shiftHeld: false, byMouse: true, middleButton: true) == .duplicate(select: false))
+        #expect(ReloadClick.action(commandHeld: false, shiftHeld: true, byMouse: true, middleButton: true) == .duplicate(select: true))
+        #expect(ReloadClick.action(commandHeld: true, shiftHeld: false, byMouse: true, middleButton: true) == .duplicate(select: false))
+    }
 }

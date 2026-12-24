@@ -348,6 +348,14 @@ final class MediaTile: NSView, NSDraggingSource {
     }
 }
 
+/// Whether Media's introduction was closed with its × since Cra started, in every window (MediaLibrary.content).
+@MainActor
+@Observable
+final class MediaIntroduction {
+    static let shared = MediaIntroduction()
+    var closed = false
+}
+
 /// The first visit is a preview only. Never populate these rows from the user's folders.
 struct MediaOptInCard: View {
     private typealias Look = MediaWelcomeLook

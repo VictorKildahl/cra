@@ -576,8 +576,10 @@ extension AppDelegate {
         }
         // mainOtherSpace=1 (#1459): the front browser window counts as on a Space that isn't in front (full screen while
         // a Little Window is used on another desktop); a test copy can't switch Spaces.
+        // mainOtherSpace=unlisted (#1930): AppKit still calls it showing, and only the window server's list leaves it out.
         if let off = dict["mainOtherSpace"] {
             main.debugOffActiveSpace = off == "1"
+            main.debugUnlisted = off == "unlisted"
             return true
         }
         // littleKeys=<label> (#1698): what in the newest Little Window takes typed keys (⌘C) once it is key, whether or

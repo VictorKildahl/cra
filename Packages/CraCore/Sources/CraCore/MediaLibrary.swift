@@ -187,6 +187,14 @@ public enum MediaLibrary {
         }
     }
 
+    /// What Library ▸ Media shows. Until Show Media is pressed it is the introduction, which reads no file; its × leaves
+    /// the page open and empty for the rest of the session, as in Arc (#2320), and the introduction is back after a restart.
+    public enum Content: Equatable, Sendable { case introduction, nothing, files }
+
+    public static func content(enabled: Bool, introductionClosed: Bool) -> Content {
+        enabled ? .files : introductionClosed ? .nothing : .introduction
+    }
+
     /// The Media page with no tile: "Nothing here yet!" with a hint while the folders hold nothing, "No matches" while a
     /// search finds nothing. The scan applies the search itself (Newest), so an empty scan alone doesn't say which.
     public static func emptyState(scanned: [File], query: String) -> (title: String, explains: Bool) {

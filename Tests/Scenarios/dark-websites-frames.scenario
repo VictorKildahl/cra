@@ -1,0 +1,32 @@
+# promise: #2541
+# Dark websites on, a dark page that doesn't declare it shows through its see-through frames (ChatGPT's character,
+# 1Password's prompt): one of its own site, one of another site, and one painted half see-through. Told that the page
+# is light, the frames, which are darkened, painted a solid rgb(18,18,18) over it. The same with the setting switched
+# off and on again under the open page.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "websiteAppearance": "dark", "darkenWebsites": true}
+cra://open?url=${ORIGIN}/dark-websites-frames.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?pagePixel=page&x=185&y=6
+expect-log Cra page pixel page: 2[3-6]/5[3-5]/9[0-4]$
+cra://debug?pagePixel=on-own&x=6&y=6
+expect-log Cra page pixel on-own: 2[3-6]/5[3-5]/9[0-4]$
+cra://debug?pagePixel=on-other&x=206&y=6
+expect-log Cra page pixel on-other: 2[3-6]/5[3-5]/9[0-4]$
+cra://debug?pagePixel=on-veil&x=406&y=6
+expect-log Cra page pixel on-veil: ([89]|1[01])/2[0-3]/3[5-9]$
+# Off under the open page: the frames aren't darkened, and stay see-through.
+cra://debug?darkWebsites=off
+wait 1.5
+cra://debug?pagePixel=off-own&x=6&y=6
+expect-log Cra page pixel off-own: 2[3-6]/5[3-5]/9[0-4]$
+cra://debug?pagePixel=off-other&x=206&y=6
+expect-log Cra page pixel off-other: 2[3-6]/5[3-5]/9[0-4]$
+# And on again.
+cra://debug?darkWebsites=on
+wait 1.5
+cra://debug?pagePixel=again-own&x=6&y=6
+expect-log Cra page pixel again-own: 2[3-6]/5[3-5]/9[0-4]$
+cra://debug?pagePixel=again-other&x=206&y=6
+expect-log Cra page pixel again-other: 2[3-6]/5[3-5]/9[0-4]$

@@ -226,7 +226,6 @@ enum PageScript {
       };
       const onPage = v => v.isConnected && v.ownerDocument === document;
       const observeRoot = root => {
-        if (document.hidden) return;
         if (removalObserver) { removalObserver.disconnect(); removalObserver = undefined; }
         mutations.observe(root, {childList: true, subtree: true});
       };
@@ -234,7 +233,7 @@ enum PageScript {
         if (onPage(v) && v.videoWidth && !v.paused && !v.ended && v.readyState >= 2) {
           players.add(v);
           const root = v.getRootNode();
-          if (roots.has(root)) return;
+          if (document.hidden || roots.has(root)) return;
           roots.add(root);
           observeRoot(root);
         } else players.delete(v);
@@ -296,18 +295,18 @@ enum PageScript {
       }
       // Declarative shadow roots (<template shadowrootmode>) the parser has yet to reach never pass through attachShadow.
       if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => { inspectRoot(document); report(); }, {once: true});
+      let watched = false;
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
+          watched = playing;
+          roots = new WeakSet();
           mutations.disconnect();
           if (removalObserver) { removalObserver.disconnect(); removalObserver = undefined; }
           return;
         }
         for (const p of players) if (!onPage(p)) players.delete(p);
-        const resumed = new Set();
-        for (const p of players) {
-          const root = p.getRootNode();
-          if (!resumed.has(root)) { resumed.add(root); observeRoot(root); }
-        }
+        // What was added while hidden went unseen. A page where no video played isn't worth the walk.
+        if (watched || playing) inspectRoot(document);
         report();
       });
       addEventListener('pagehide', () => { players.clear(); report(); });
@@ -420,5 +419,5 @@ enum PageScript {
         document.addEventListener('visibilitychange', syncPerf);
       } catch {}
     })();
-    """
+    """ + "\n" + PictureInPictureCaptionScript.source(channel: channel)
 }

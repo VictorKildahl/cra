@@ -51,7 +51,7 @@ enum PhiImporter {
     static func plan(store: URL) throws -> ImportPlan {
         guard let db = SQLiteSnapshot(copying: store) else { throw ImportError.notFound("Phi") }
         guard !db.columns(of: "ZSPACEMODEL").isEmpty, !db.columns(of: "ZTABDATAMODEL").isEmpty else {
-            throw ImportError.unreadable("Phi's spaces")
+            throw ImportError.unreadableSpaces("Phi")
         }
         var plan = ImportPlan(source: "Phi")
         let rows = db.rows("SELECT * FROM ZTABDATAMODEL")

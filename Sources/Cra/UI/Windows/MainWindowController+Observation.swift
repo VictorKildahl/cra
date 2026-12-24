@@ -122,8 +122,8 @@ extension MainWindowController {
             NowPlayingIslandCardView.densityChanged()
             SidebarURLPill.densityChanged()
         }
-        // Its extensions belong to the space's profile.
-        if siteControlCenter.isShown, siteControlCenterSpaceID != space.id { siteControlCenter.close() }
+        // It is its tab's: ⌃Tab left it open over the new tab (#2565). Its extensions belong to the space's profile.
+        if siteControlCenter.isShown, siteControlCenterOrigin?.stays(space: space.id, tab: selectedTabID) != true { siteControlCenter.close() }
         // A space change under an open ⌘T bar lists that space's tabs, as Arc's bar does (#721).
         commandBar.follow(space: space.id)
         // Before the theme: a switch to another tab shows its colour in the same frame, not the last tab's (#84).

@@ -39,6 +39,9 @@ public struct TooltipKeys {
     public static let firedStay: TimeInterval = 0.2
     public static let firedFade: TimeInterval = 0.2
 
+    /// How long a cap takes down, and up again (giladgd's recording on #2154: 0.10 s each way).
+    public static let sink: TimeInterval = 0.1
+
     /// The face of a cap of `side` points in it (y up): 2.5 pt of the darker edge shows under a cap that is up, 1 pt
     /// under one that is down. The top doesn't move, so the glyph in the middle sinks 0.75 pt.
     public static func face(side: CGFloat, down: Bool) -> CGRect {

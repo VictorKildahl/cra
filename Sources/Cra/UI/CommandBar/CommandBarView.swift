@@ -36,7 +36,10 @@ final class CommandBarView: NSView {
     private let spaceKeycap = NSView()
     private let spaceKeycapLabel = NSTextField.sidebarLabel(size: 13, weight: .semibold)
     private let divider = NSView()
-    private var rows: [CommandBarRowView] = []
+    /// The rows' views by their place in the list, each made when it first comes into view: Actions lists every
+    /// command, over a hundred rows, and five show (#2588).
+    private var rows: [Int: CommandBarRowView] = [:]
+    private func shownRow(_ i: Int) -> CommandBarRowView? { rows[i].flatMap { $0.isHidden ? nil : $0 } }
     /// The rows' clip: five in view (four over the banner), the rest scroll behind them (#805).
     private let list = CommandBarList()
     /// Where the list is scrolled to, in points (CraCore CommandBarRowWindow.Offset, #1333).
@@ -51,7 +54,7 @@ final class CommandBarView: NSView {
     static let pitch = rowHeight + 4
     private var shownRows = 0
     /// cra://debug?commandBarIcon (#755): the n-th row's favicon as it is drawn.
-    func debugRowIcon(_ i: Int) -> String { rows.indices.contains(i) && !rows[i].isHidden ? rows[i].debugIcon : "none" }
+    func debugRowIcon(_ i: Int) -> String { shownRow(i)?.debugIcon ?? "none" }
     /// The selected row's colour as last drawn (#1759), and what the field fills selected text with: the space's
     /// subtitle colour, or the site's colour while the bar searches a site (#2115).
     private var shownHighlight: NSColor?
@@ -60,8 +63,15 @@ final class CommandBarView: NSView {
     func debugType(_ i: Int) -> String {
         let field = text.field.font.map(Self.describe) ?? "none"
         let selection = shownHighlight.map { text.debugSelection(row: $0, subtitle: shownFieldFill) } ?? "none"
-        let row = rows.indices.contains(i) && !rows[i].isHidden ? rows[i].debugType : "none"
+        let row = shownRow(i)?.debugType ?? "none"
         return "field=\(field) selection=\(selection) \(row)"
+    }
+
+    /// cra://debug?commandBarRowFill (#2433): the selected row's fill as last drawn, "#RRGGBB at 0.86".
+    var debugRowFill: String {
+        guard let c = shownHighlight?.usingColorSpace(.sRGB) else { return "none" }
+        return String(format: "#%02X%02X%02X at %.2f", Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()),
+                      Int((c.blueComponent * 255).rounded()), c.alphaComponent)
     }
 
     /// "13 medium": a font's size and weight, as the type rules name them.
@@ -73,18 +83,17 @@ final class CommandBarView: NSView {
         return "\(Int(font.pointSize)) \(name)"
     }
     /// cra://debug?commandBarPill: the n-th row's space pill as it is drawn (CommandBarSpaceRow).
-    func debugRowPill(_ i: Int) -> String { rows.indices.contains(i) && !rows[i].isHidden ? rows[i].debugPill : "none" }
+    func debugRowPill(_ i: Int) -> String { shownRow(i)?.debugPill ?? "none" }
     /// cra://debug?commandBarShown (#805): the rows in view, as drawn: listed, first in view, and each row
     /// showing inside the clip, top down. `sliding` counts the rows still on their way (#1236): showing but not
     /// wholly inside the clip, or with a move running on their layer.
     var debugShown: String {
-        let inView = rows.indices.filter { !rows[$0].isHidden && rows[$0].frame.intersects(list.bounds) }
-            .sorted { rows[$0].frame.minY < rows[$1].frame.minY }
+        let inView = rows.filter { !$0.value.isHidden && $0.value.frame.intersects(list.bounds) }
+            .sorted { $0.value.frame.minY < $1.value.frame.minY }.map(\.key)
         // A row the trackpad left cut at either end is in its place, not on its way.
         let placed = rowsInView
-        let sliding = rows.indices.filter { i in
-            let r = rows[i]
-            return !r.isHidden && ((!list.bounds.contains(r.frame) && !placed.contains(i)) || r.layer?.animationKeys()?.isEmpty == false)
+        let sliding = rows.filter { i, r in
+            !r.isHidden && ((!list.bounds.contains(r.frame) && !placed.contains(i)) || r.layer?.animationKeys()?.isEmpty == false)
         }.count
         return "listed=\(controller.result.items.count) first=\(firstRow) inView=\(inView.map(String.init).joined(separator: ",")) selected=\(controller.selectedIndex) height=\(Int(list.frame.height)) sliding=\(sliding) offset=\(Int(offset.rounded()))"
     }
@@ -108,9 +117,9 @@ final class CommandBarView: NSView {
     /// ⌥⌘⌫ in the bar's panel (#779): the selected row, when it is a visited page's.
     func deleteSelectedSuggestion() { controller.delete() }
     /// cra://debug?commandBarDelete (#779): the n-th row's ✕ in screen points.
-    func debugDeletePoint(_ i: Int) -> NSPoint? { rows.indices.contains(i) ? rows[i].deletePoint : nil }
+    func debugDeletePoint(_ i: Int) -> NSPoint? { rows[i]?.deletePoint }
     /// cra://debug?commandBarDeleteLook (#2048): row `i`'s ✕ as drawn, hovered or not, or nil when it shows none.
-    func debugDeleteLook(_ i: Int, hover: Bool) -> String? { rows.indices.contains(i) ? rows[i].debugDeleteLook(hover: hover) : nil }
+    func debugDeleteLook(_ i: Int, hover: Bool) -> String? { rows[i]?.debugDeleteLook(hover: hover) }
     private let observation = ObservationGate()
     private var attached = false
     /// Arc's address panel from the sidebar (#663): a 45 pt input row, 13 pt type, titles only.
@@ -294,7 +303,7 @@ final class CommandBarView: NSView {
     /// Each row at its place in the whole list, less the offset (#1333); the clip shows the ones in view.
     private func layoutRows() {
         let w = list.bounds.width
-        for (i, r) in rows.enumerated() {
+        for (i, r) in rows {
             r.frame = NSRect(x: 10, y: CGFloat(i) * Self.pitch - offset, width: w - 20, height: Self.rowHeight)
         }
     }
@@ -390,7 +399,8 @@ final class CommandBarView: NSView {
             highlight = NSColor(hex: hex)
             fieldFill = highlight
         } else {
-            highlight = Self.ink(tones.selection.rgb, tones.selection.alpha)
+            let row = tones.selection(dark: dark, glass: glassy)
+            highlight = Self.ink(row.rgb, row.alpha)
             // Arc 1.178 fills the field's selection with the space's subtitle colour, opaque, not the row's: on a grey
             // or black space the row's is a faint grey a shade above the dark bar (#2115).
             fieldFill = Self.ink(tones.fieldSelection)
@@ -473,25 +483,6 @@ final class CommandBarView: NSView {
             leadingIcon.frame.size = NSSize(width: 22, height: 22)
         }
 
-        while rows.count < items.count {
-            let r = CommandBarRowView()
-            r.onHover = { [weak self, weak r] in
-                guard let self, let r, let i = self.rows.firstIndex(where: { $0 === r }) else { return }
-                self.controller.hover(row: i)
-                // A hover selects the row where it is, a cut one included: the list doesn't move under the pointer.
-                self.alignedFor = (self.controller.selectedIndex, self.controller.result.items.count, self.controller.query)
-            }
-            r.onClick = { [weak self, weak r] in
-                guard let self, let r, let i = self.rows.firstIndex(where: { $0 === r }), self.controller.result.items.indices.contains(i) else { return }
-                self.controller.commit(self.controller.result.items[i])
-            }
-            r.onDelete = { [weak self, weak r] in
-                guard let self, let r, let i = self.rows.firstIndex(where: { $0 === r }) else { return }
-                self.controller.delete(row: i)
-            }
-            rows.append(r)
-            list.addSubview(r)
-        }
         // The rows in view: the selected one always is, the list moving a row at a time (#805).
         shownRows = CommandBarRowWindow.shown(count: items.count, banner: c.showsNoticeBanner)
         // A new selection or list lines the list up on the selected row; otherwise it stays where it was, a row the
@@ -509,9 +500,29 @@ final class CommandBarView: NSView {
         if CGFloat(target) != offset { c.listScrolled() }
         offset = CGFloat(target)
         let inView = rowsInView
-        for (i, r) in rows.enumerated() {
-            // Out of view: hidden, so its hover area can't sit over the field.
-            guard i < items.count, inView.contains(i) else { r.isHidden = true; continue }
+        for i in inView where rows[i] == nil {
+            let r = CommandBarRowView()
+            r.onHover = { [weak self] in
+                guard let self else { return }
+                self.controller.hover(row: i)
+                // A hover selects the row where it is, a cut one included: the list doesn't move under the pointer.
+                self.alignedFor = (self.controller.selectedIndex, self.controller.result.items.count, self.controller.query)
+            }
+            r.onClick = { [weak self] in
+                guard let self, self.controller.result.items.indices.contains(i) else { return }
+                self.controller.commit(self.controller.result.items[i])
+            }
+            r.onDelete = { [weak self] in
+                guard let self else { return }
+                self.controller.delete(row: i)
+            }
+            rows[i] = r
+            list.addSubview(r)
+        }
+        // Out of view: hidden, so its hover area can't sit over the field.
+        for (i, r) in rows where !inView.contains(i) { r.isHidden = true }
+        for i in inView {
+            guard let r = rows[i] else { continue }
             r.isHidden = false
             let s = items[i]
             let icon = s.faviconKey.flatMap { favicons.image(forKey: $0) }
@@ -1105,7 +1116,7 @@ final class CommandBarRowView: NSView {
         if let image = spaceIcon.image {
             let offset: Int?
             switch s.kind {
-            case .moveToFolder: offset = FolderMoveTarget.titlePrefix.utf16.count
+            case .moveToFolder: offset = FolderMoveTarget.words.lead.utf16.count
             case .archived:
                 offset = detail.range(of: " · ").map { s.title.utf16.count + detail[..<$0.upperBound].utf16.count }
             default: offset = nil

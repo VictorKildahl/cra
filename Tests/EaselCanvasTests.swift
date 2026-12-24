@@ -114,6 +114,7 @@ enum EaselCanvasTests {
         pinchStaysCentred()
         captureEditor()
         captureText()
+        captureShapeHover()
         captureEditorGlides()
         reopenCaptureEditor()
         makeSpace()
@@ -925,6 +926,50 @@ enum EaselCanvasTests {
         window.contentView!.addSubview(editor)
         editor.layoutSubtreeIfNeeded()
         return editor
+    }
+
+    /// A shape on a capture is outlined along its lines while the pointer is over it, so it shows it can be picked, as in
+    /// Arc (#2154); the outline never goes into the capture.
+    // promise: #2154
+    @MainActor
+    static func captureShapeHover() {
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
+        defer { window.close() }
+        let editor = openCapture(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1), in: window)
+        let sheet = editor.sheet
+        let box = Easel.Item(kind: .rectangle, frame: .init(x: 100, y: 100, width: 120, height: 80))
+        sheet.insert(box)
+        sheet.clearPicks()
+        func move(_ x: CGFloat, _ y: CGFloat) {
+            sheet.mouseMoved(with: NSEvent.mouseEvent(with: .mouseMoved, location: sheet.convert(NSPoint(x: x, y: y), to: nil), modifierFlags: [], timestamp: 1,
+                                                      windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)!)
+        }
+        /// How much more blue than red the point left of the box's left line has: some of the line's own 1.25 pt, and the outline.
+        func edge(_ image: CGImage) -> CGFloat {
+            let k = max(1, Int((CGFloat(image.width) / sheet.bounds.width).rounded())), rep = NSBitmapImageRep(cgImage: image)
+            return (98 * k..<99 * k).reduce(CGFloat(0)) { sum, x in
+                let c = rep.colorAt(x: x, y: 140 * k)!.usingColorSpace(.deviceRGB)!
+                return sum + (c.blueComponent - c.redComponent) * c.alphaComponent / CGFloat(k)
+            }
+        }
+        func drawn() -> CGImage {
+            let rep = sheet.bitmapImageRepForCachingDisplay(in: sheet.bounds)!
+            sheet.cacheDisplay(in: sheet.bounds, to: rep)
+            return rep.cgImage!
+        }
+        move(400, 300)
+        let bare = edge(drawn())
+        precondition(sheet.hoveredShape == nil, "off it, no outline")
+        move(160, 140)
+        precondition(sheet.hoveredShape == box.id && edge(drawn()) > bare + 0.05, "over it, a blue edge outside its line: \(bare) \(edge(drawn()))")
+        var out: CGImage?
+        editor.onDone = { out = $0 }
+        editor.finish()
+        let end = Date().addingTimeInterval(3)
+        while out == nil, Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+        guard let out else { preconditionFailure("the editor closes") }
+        precondition(abs(edge(out) - bare) < 0.04, "the capture has the shape without the outline: \(bare) \(edge(out))")
+        print("Easel canvas: a shape on a capture is outlined under the pointer (#2154)")
     }
 
     /// Text on a capture is Arc's (#2154): white and centred on a black band that hugs each line, in a box as wide as its

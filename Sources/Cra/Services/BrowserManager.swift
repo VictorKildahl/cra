@@ -71,6 +71,9 @@ final class TabRuntime {
     /// The main-frame navigation (CraBrowser.navigationStarts) whose toolbar reading was started last: a load that ends on
     /// it was a frame's (an ad, a widget), and isn't read or captured again. Cleared when that reading is dropped.
     var readNavigation: Int?
+    /// The main-frame navigation whose first load end was told and saved: later load ends on it are a frame's. Apart from
+    /// `readNavigation`, which a page behind doesn't get until it is on screen. Cleared as a main document starts.
+    var finishedNavigation: Int?
     /// The main-frame navigation whose reading stored `themeColor`: until a reading of the page the tab is on comes back,
     /// that color can be a site the tab has left (GroupAutoColor.swatch). 0 before the first, as navigationStarts is,
     /// while the color is the one the tab saved with its page.
@@ -1278,14 +1281,14 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// microphone off), using a device or allowed to show notifications (#1310) stay awake, and are asked again only after
     /// `refusalBackoff`; those don't count toward the policy's limit. The log says once why a page
     /// stays awake. Pages on a site Settings keeps active are never asked by the clock and come
-    /// last under memory pressure (TabSleepPolicy.candidates, #458).
-    func sleepIdleTabs(_ policy: TabSleepPolicy) {
+    /// last under memory pressure (TabSleepPolicy.candidates, #458). `recent`: `recentlyShown(in:)`; nil counts this window alone.
+    func sleepIdleTabs(_ policy: TabSleepPolicy, recent: Set<UUID>? = nil) {
         let now = clock.now
         let cutoff = now.addingTimeInterval(-policy.hiddenFor)
         var asked = 0, waiting = 0
         var held: [TabSleepPolicy.Hold: Int] = [:]
         let pass = SleepPass(reason: policy.reason, done: sleepPassLogged)
-        for id in policy.candidates(sleepPages, visible: onScreenTabIDs, protectedRecent: protectedRecentTabs, now: now) {
+        for id in policy.candidates(sleepPages, visible: onScreenTabIDs, protectedRecent: protectedRecentTabs, recent: recent, now: now) {
             guard let rt = runtimes[id] else { continue }
             if let hold = sleepHold(rt, before: cutoff) {
                 held[hold, default: 0] += 1
@@ -1455,15 +1458,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     static let refusalBackoff: TimeInterval = 10 * 60
 
     /// Arc's WebContentLifecycleOptimization freezes a page out of sight for `timeToFreezeTab`
-    /// (30 minutes), unless it is one of the 10 tabs used last or has a media player open, by
+    /// (30 minutes), unless it is one of the 10 tabs used last (`recent`) or has a media player open, by
     /// voting for it in Chromium's freezing policy (its freeze token). The policy freezes it only
     /// while nothing it knows forbids that: sound now or lately, capture, a Web Lock or IndexedDB
     /// lock, a device, a WebRTC connection, notification permission. Showing the tab drops the
     /// vote. Needs "Cra.setFreezingVote" (engine/chromium/cra/page_protocol.mm); an engine without it
     /// answers that the method doesn't exist and nothing freezes (GitHub #136).
-    func freezeIdleTabs(hiddenLongerThan seconds: TimeInterval) {
+    func freezeIdleTabs(hiddenLongerThan seconds: TimeInterval, recent: Set<UUID>? = nil) {
         let cutoff = clock.now.addingTimeInterval(-seconds)
-        let recent = recentlyShown
+        let recent = recent ?? recentlyShown
         for (id, rt) in runtimes {
             let b = rt.browser
             // A site the user keeps active keeps running too, as in Chrome, whose freezing reads the
@@ -1507,6 +1510,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Arc never freezes or discards the pages of the 10 tabs used last, however long ago that
     /// was (TabSleepPolicy.protectedRecentTabs, GitHub #136).
     var protectedRecentTabs = TabSleepPolicy.protectedRecentTabs
+
+    /// The tabs used last over all `windows`, counted once before a pass so every window keeps the same ones.
+    static func recentlyShown(in windows: [BrowserManager]) -> Set<UUID> {
+        TabSleepPolicy.recentlyShown(windows.flatMap(\.sleepPages), visible: windows.flatMap(\.onScreenTabIDs),
+                                     count: TabSleepPolicy.protectedRecentTabs)
+    }
 
     private var sleepPages: [TabSleepPolicy.Page] {
         // A discarded page has given its memory back, like a closed one: it holds none of the 10 places.
@@ -2103,7 +2112,16 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 skip: { [weak browser] s in browser?.skipPictureInPicture(by: s) },
                 seek: { [weak browser] s in browser?.seekPictureInPicture(to: s) },
                 close: { [weak browser] in browser?.closePictureInPicture() },
-                minimize: { [weak self] in self?.minimizePictureInPicture(id) })
+                minimize: { [weak self] in self?.minimizePictureInPicture(id) },
+                captions: { [weak browser] last, answer in
+                    // Left waiting in the page until the video's subtitles differ from `last` (PictureInPictureCaptions).
+                    guard let browser, browser.isInPictureInPicture else { return }
+                    let params = Self.jsonObjectString(["expression": "window.__craCaptions?.next(\(Self.jsonString(last)))",
+                                                        "returnByValue": true, "awaitPromise": true])
+                    browser.evaluate(inIsolatedWorld: PageScript.world, params: params, completion: Self.replyOnMain { result, _ in
+                        answer(Self.stringResult(result).flatMap { try? JSONDecoder().decode(String.self, from: Data($0.utf8)) })
+                    })
+                })
             PictureInPictureChrome.shared.isPlaying = browser.isPictureInPicturePlaying
             PictureInPictureChrome.shared.time = (0, 0)   // the page says where its video is right after
             PictureInPictureChrome.shared.address = PictureInPictureLayout.address(of: browser.currentURL)
@@ -2685,8 +2703,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // A frame's load (an ad, a widget) ends loading too, every second or two on some sites, and each capture copies
         // the whole page off the GPU: only a new main-frame page is captured again.
         let newPage = runtimes[id].map { $0.readNavigation != browser.navigationStarts } ?? false
-        if !loading, wasShowingLoad || newPage { scheduleHistorySave(id) }
+        let mainLoad = runtimes[id].map { $0.finishedNavigation != browser.navigationStarts } ?? false
+        let navChanged = runtimes[id].map { $0.lastCanGoBack != canGoBack || $0.lastCanGoForward != canGoForward } ?? true
+        if !loading, wasShowingLoad || mainLoad || navChanged { scheduleHistorySave(id) }
         let readyToCapture = !loading && browser.hasCommittedLoad
+        if readyToCapture { runtimes[id]?.finishedNavigation = browser.navigationStarts }
         // Two seconds on, the page (a video player especially) has settled before it is captured. A tab without a preview
         // may leave the screen before then, so it is captured as soon as its content has painted too.
         if readyToCapture, newPage, visibleTabIDs.contains(id), let rt = runtimes[id] {
@@ -2697,14 +2718,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if !loading, let rt = runtimes[id], rt.probeWork != nil { scheduleProbe(id, rt, after: 3) }
         if !loading, id == visibleTabID { Perf.phase("firstPageLoaded") }
         let showingLoadChanged = wasShowingLoad != browser.showsPageLoading
-        let navChanged = runtimes[id].map { $0.lastCanGoBack != canGoBack || $0.lastCanGoForward != canGoForward } ?? true
         var askOnPageReads = false
         if let rt = runtimes[id] {
             rt.lastCanGoBack = canGoBack
             rt.lastCanGoForward = canGoForward
             if !loading { (askOnPageReads, rt.askOnPageAwaitsLoad) = (rt.askOnPageAwaitsLoad, false) }
         }
-        if showingLoadChanged || navChanged || newPage || askOnPageReads {
+        if showingLoadChanged || navChanged || mainLoad || askOnPageReads {
             delegate?.browserManagerDidUpdate(id)
         }
     }
@@ -2747,6 +2767,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if statusOwner == id { clearLinkStatus() }
             browser.endCaptureFreeze()
             browser.mainDocumentStarted()
+            // loadURL counts the navigation before Chromium ends the load it replaces: that end wasn't this page's.
+            runtimes[id]?.finishedNavigation = nil
             runtimes[id]?.titleSinceDocumentStarted = false
             runtimes[id]?.historyTitle.leaves()
             runtimes[id]?.errorPageTitle.leaves()
