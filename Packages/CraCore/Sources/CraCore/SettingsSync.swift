@@ -361,7 +361,7 @@ public extension SidebarDocument {
 
 public extension AppSettings {
     /// The settings as written to the sync folder: what is the same on every Mac. Download
-    /// folders, the engine choice (a restart), the performance recorder, what the Mac shares
+    /// folders, the engine choice and Cra's language (a restart), the performance recorder, what the Mac shares
     /// (each Mac's own consent) and the one-time prompts and migrations are each Mac's own.
     func forSync() -> AppSettings {
         var s = self
@@ -373,6 +373,7 @@ public extension AppSettings {
         s.hasSeenImportPrompt = false
         s.introPlayed = false
         s.chromeEngine = AppSettings().chromeEngine
+        s.language = nil
         s.perfRecording = AppSettings.perfRecordingDefault
         s.perfHidesSiteNames = false
         s.toolbarDefaultMigrated = true
@@ -397,6 +398,7 @@ public extension AppSettings {
         s.hasSeenImportPrompt = hasSeenImportPrompt
         s.introPlayed = introPlayed
         s.chromeEngine = chromeEngine
+        s.language = language
         s.perfRecording = perfRecording
         s.perfHidesSiteNames = perfHidesSiteNames
         // The home page's Default Browser bar is about this Mac (its week's try names an app here), and so is the version

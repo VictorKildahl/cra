@@ -27,7 +27,8 @@ enum BehindWindowCapture {
         return tint.count == 2 ? [tint[0], blur, tint[1]] : [blur]
     }
 
-    /// The hudWindow material's filters on its desktop tint: SDR normalize, saturate 1.6.
+    /// The hudWindow material's filters on its desktop tint: SDR normalize, saturate 1.6 (its dark look, used in Light too:
+    /// the light one saturates by 1.9).
     static func makeTintFilters() -> [NSObject] {
         guard let cls = NSClassFromString("CAFilter") as? NSObject.Type else { return [] }
         let sel = NSSelectorFromString("filterWithType:")

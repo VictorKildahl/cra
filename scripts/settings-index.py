@@ -56,7 +56,7 @@ ROW = re.compile(r"\bSettings(?:SwitchRow|ToggleRow|PlainRow|FeatureRow|SwitchLi
 HEADER = re.compile(r"\bSettingsHeader\(\s*" + TR + LIT)
 # A row with no title of its own to read (a line in a card) names itself for search: .settingsSearchTarget("…").
 TARGET = re.compile(r"\.settingsSearchTarget\(\s*" + TR + LIT)
-LABEL = re.compile(r"\b(?:Button|Toggle|Picker)\(\s*" + TR + LIT)
+LABEL = re.compile(r"\b(?:Button|Toggle|Picker|SettingsMenu)\(\s*" + TR + LIT)
 DETAIL = re.compile(r"\bdetail:\s*(?:Text\(\s*)?" + TR + r"(" + LIT + r"(?:\s*\+\s*" + LIT + r")*)")
 # Labels too plain to find anything by.
 PLAIN = {"done", "remove", "remove…", "forget", "cancel", "ok", "add", "edit", "clear", "close", "delete", "reset", "save"}

@@ -1401,6 +1401,31 @@ class SidebarRowView: NSView {
         needsLayout = true
     }
 
+    /// The row can take another Tab height, Text size and Corners as it stands (resizeInPlace). Only a row that sets
+    /// again, in resizeText, every size it was made with says yes.
+    var resizesInPlace: Bool { false }
+    func resizeText() {}
+
+    /// Tab height, Text size or Corners changed: the row takes the new size as it stands, and says whether it could.
+    /// One that says no is made again. A slider's every step made every row again before. No for a row with Liquid
+    /// Glass, a box or a drop on it, or on its way out: those get their corners where they are put on.
+    final func resizeInPlace() -> Bool {
+        guard resizesInPlace, selectionGlass == nil, !boxed, !isLeaving, decor == DropDecor() else { return false }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        layer?.cornerRadius = CraMetrics.rowCorner
+        fillLayer.cornerRadius = fillCorner
+        if showsKeyRing {
+            setKeyRing(false)
+            setKeyRing(true)
+        }
+        resizeText()
+        // Last: the commit can lay the row out at once, and it must find the new text size.
+        needsLayout = true
+        return true
+    }
+
     /// Settings ▸ Tabs ▸ "Switch tabs from behind other apps" (#1015): on, the row hears the click that brings Cra
     /// forward however macOS orders the two, so that click opens it every time. Off (Arc's), AppKit keeps it.
     /// A click while a Peek or another of Cra's windows has the keys is taken either way (#1124).
@@ -2213,6 +2238,13 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    override var resizesInPlace: Bool { renameField == nil && focusRing == nil && sharedRing == nil }
+    override func resizeText() {
+        titleLabel.font = .systemFont(ofSize: CraMetrics.titleSize)
+        regionLayer.cornerRadius = fillCorner
+        refreshResponsiveTitle()
+    }
 
     var tidyTitleLayout: TidyTitleLayout {
         layoutSubtreeIfNeeded()
@@ -3219,6 +3251,11 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         setAccessibilityRole(.button)
     }
 
+    override var resizesInPlace: Bool { renameField == nil }
+    override func resizeText() {
+        titleLabel.font = .systemFont(ofSize: CraMetrics.titleSize, weight: semibold ? .semibold : .medium)
+    }
+
     /// Open or closed, as Arc's folder row reads (#1084), with the action that turns it the other way: Expand on a
     /// closed folder, Collapse on an open one.
     private func refreshAccessibilityState(_ m: FolderRowModel) {
@@ -3674,6 +3711,12 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
         addSubview(titleLabel)
     }
 
+    override var resizesInPlace: Bool { renameField == nil && focusRing == nil }
+    override func resizeText() {
+        titleLabel.font = .systemFont(ofSize: CraMetrics.titleSize)
+        cells.forEach { $0.resizeText() }
+    }
+
     /// `cra://debug?fadedSplits`: a renamed split's name, or each pane's title, with 1 where it and its icon are drawn faded.
     var fadedReadout: String {
         guard let m = model, m.named else { return cells.map(\.fadedReadout).joined(separator: ", ") }
@@ -4018,6 +4061,12 @@ final class SplitCellView: NSView, ArcTooltipTarget {
     override func hitTest(_ point: NSPoint) -> NSView? {
         if let close, close.frame.contains(convert(point, from: superview)) { return close }
         return nil
+    }
+
+    /// SidebarRowView.resizeText, for one pane.
+    func resizeText() {
+        titleLabel.font = .systemFont(ofSize: CraMetrics.titleSize)
+        needsLayout = true
     }
 
     func apply(_ m: SplitRowModel.Cell, colors: SidebarColors, pill shown: Bool) {
@@ -4419,6 +4468,9 @@ final class NewTabRowView: SidebarRowView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    override var resizesInPlace: Bool { true }
+    override func resizeText() { label.font = .systemFont(ofSize: CraMetrics.titleSize) }
 
     private static let plusImage = SidebarSymbols.image("plus", size: 14.5, weight: .medium)
     private static let clipboardImage = SidebarSymbols.image("doc.on.clipboard", size: 13, weight: .medium)

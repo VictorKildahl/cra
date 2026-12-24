@@ -1,0 +1,61 @@
+# Hiding Cra triggers cross-process memory trim once, schedules delayed compositor frame eviction
+# at 15 seconds, cancels that eviction when Cra unhides before 15 seconds, and keeps BackForwardCache
+# intact across hide and unhide so navigating back restores from BFCache with persisted true. Four pages back, not
+# one: under moderate memory pressure Chromium keeps 1 page of a hidden tab and 3 of a visible one.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=60
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__bfPersisted='unset';window.addEventListener('pageshow',e=>{window.__bfPersisted=String(e.persisted)});'armed'","returnByValue":true}
+expect-log "value":"armed"
+
+# Navigate with a user gesture so Chromium allows back navigation and caches the first page in BFCache.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=second'","userGesture":true}
+wait 1.5
+cra://debug?tabTitle=second
+expect-log tab title second: Fixture second$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=third'","userGesture":true}
+wait 1.5
+cra://debug?tabTitle=third
+expect-log tab title third: Fixture third$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=fourth'","userGesture":true}
+wait 1.5
+cra://debug?tabTitle=fourth
+expect-log tab title fourth: Fixture fourth$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=fifth'","userGesture":true}
+wait 1.5
+cra://debug?tabTitle=fifth
+expect-log tab title fifth: Fixture fifth$
+
+# Hide Cra: trims once and schedules delayed frame eviction without flushing BFCache.
+cra://debug?coverWindow=hide
+expect-log cover window: Cra hidden
+expect-log Cra: trim memory appHidden=1 pressure=0
+expect-log Cra: frame eviction scheduled delay=15s
+wait 2
+
+# Unhide before 15 seconds: cancels the pending frame eviction timer.
+cra://debug?coverWindow=off
+expect-log Cra: frame eviction cancelled
+reject-log Cra: frame eviction ran
+cra://debug?activate=1
+wait 1
+
+# Go back: the first page still restores from BFCache with pageshow persisted true.
+cra://action/goBack
+wait 1.5
+cra://action/goBack
+wait 1.5
+cra://action/goBack
+wait 1.5
+cra://action/goBack
+wait 1.5
+cra://debug?tabTitle=back
+expect-log tab title back: Fixture first$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'bfcache-persisted:'+window.__bfPersisted","returnByValue":true}
+expect-log "value":"bfcache-persisted:true"

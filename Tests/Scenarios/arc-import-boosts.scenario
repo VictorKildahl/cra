@@ -1,0 +1,8 @@
+# promise: #1858
+# Arc's Boosts come with its import, from its account cache: one on per site, the one with JavaScript switched off, the
+# one off in Arc still off.
+env CRA_ARC_DIR=${FIXTURES}/Arc
+fresh
+wait 3
+cra://import?source=arc
+expect-log import: 4 boosts, 1 on

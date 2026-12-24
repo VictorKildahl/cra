@@ -4,7 +4,7 @@ import AppKit
 /// the site's icon on a 44 pt light tile with a white rim, the boost's name (14 pt) over its site;
 /// under the pointer a rounded card and a 36 × 24 pt switch 10 pt from the right (on: the theme's
 /// dark shade with a light knob). A boost that's off keeps its row but its tile dims under a
-/// diagonal stroke. A click: Boost.libraryOpen. Right-click: Rename, Delete; on a Boost built into Cra, Turn Off or Turn On.
+/// diagonal stroke. A click: Boost.libraryOpen. Right-click: Edit Boost…, Rename, Delete; on a Boost built into Cra, Turn Off or Turn On.
 final class BoostRowCell: NSView, NSTextFieldDelegate {
     private static let tileCorner: CGFloat = 10
     private let card = FlippedView()

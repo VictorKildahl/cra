@@ -1,10 +1,14 @@
 import Foundation
 
-/// Words on a page's context menu that Cra changes, taken from Chromium's own strings so they
-/// read in the language Chromium runs in, as Arc's do (GitHub #276). Chromium's resource bundle
+/// Cra's own items use its display language (#2608). Items adapted from Chromium's strings
+/// read in the language Chromium runs in (#276). Chromium's resource bundle
 /// gives them as its .grd files have them: `$1` where a name goes and `&` before a mnemonic,
 /// which Chromium's Mac menus leave out when they show the label.
 public enum PageMenuLabels {
+    public static var splitView: String { L10n.tr("Open Link in Split View") }
+    public static var littleWindow: String { L10n.tr("Open Link in Little Window") }
+    public static var captureImage: String { L10n.tr("Capture Image…") }
+
     /// Chromium 156's Google Lens item, "Search Image with <engine>", as Chrome's own image search
     /// item, "Search <engine> for Image", which Arc shows: Russian «Найти через Google» becomes
     /// «Найти картинку (Google)». Nil when the label isn't the Lens template's: Chromium's item stays.

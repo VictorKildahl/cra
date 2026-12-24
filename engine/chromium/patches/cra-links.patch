@@ -45,7 +45,7 @@ diff --git a/chrome/browser/download/chrome_download_manager_delegate.cc b/chrom
      content::WebContents* web_contents) {
 +  // Cra: an Option-clicked link in a page of Cra's opens in Split View instead (cra_engine_hooks.h).
 +  if (cra::g_download_intercept && web_contents &&
-+      cra::g_download_intercept(web_contents, url)) {
++      cra::g_download_intercept(web_contents, url, request_origin)) {
 +    return true;
 +  }
    PolicyBlocklistService* service =
@@ -54,7 +54,7 @@ diff --git a/chrome/browser/download/chrome_download_manager_delegate.cc b/chrom
 diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-@@ -635,6 +635,15 @@ content::WebContents* BrowserWebContentsDelegate::OpenURLFromTab(
+@@ -635,6 +635,16 @@ content::WebContents* BrowserWebContentsDelegate::OpenURLFromTab(
                                    std::move(navigation_handle_callback));
    }
  
@@ -63,14 +63,15 @@ diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_content
 +  if (cra::g_link_open && source && params.is_renderer_initiated &&
 +      params.disposition != ui::mojom::WindowOpenDisposition::kCurrentTab &&
 +      cra::g_link_open(source, params.url, params.disposition,
-+                       params.user_gesture, /*keeps_opener=*/false)) {
++                       params.user_gesture, /*keeps_opener=*/false,
++                       params.initiator_origin, params.referrer)) {
 +    return nullptr;
 +  }
 +
    tabs::TabInterface* const source_tab =
        source ? tabs::TabInterface::MaybeGetFromContents(source) : nullptr;
    const bool is_already_split =
-@@ -759,6 +768,20 @@ content::WebContents* BrowserWebContentsDelegate::AddNewContents(
+@@ -759,6 +769,21 @@ content::WebContents* BrowserWebContentsDelegate::AddNewContents(
      }
    }
  
@@ -78,7 +79,8 @@ diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_content
 +  // this page is dropped and no tab is made (cra_engine_hooks.h).
 +  if (cra::g_link_open && source &&
 +      cra::g_link_open(source, target_url, disposition, user_gesture,
-+                       new_contents->HasOpener())) {
++                       new_contents->HasOpener(), std::nullopt,
++                       content::Referrer())) {
 +    return nullptr;
 +  }
 +  // Cra: a page's own pop-up (window.open with features) is a tab of Cra's, as on CEF: it goes in the tab strip,
@@ -91,3 +93,20 @@ diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_content
    FullscreenController* fullscreen_controller =
        exclusive_access_manager_->fullscreen_controller();
  #if BUILDFLAG(IS_MAC)
+diff --git a/content/browser/download/download_manager_impl.cc b/content/browser/download/download_manager_impl.cc
+--- a/content/browser/download/download_manager_impl.cc
++++ b/content/browser/download/download_manager_impl.cc
+@@ -817,7 +817,12 @@
+   if (delegate_ &&
+       delegate_->InterceptDownloadIfApplicable(
+           info.url(), user_agent, info.content_disposition, info.mime_type,
+-          info.request_origin, info.total_bytes, info.transient,
++          // Cra: the frame a downloaded link is in, which Chrome leaves out: an
++          // Option-clicked link opens in Split View (cra_engine_hooks.h).
++          info.request_origin.empty() && info.request_initiator
++              ? info.request_initiator->Serialize()
++              : info.request_origin,
++          info.total_bytes, info.transient,
+           info.is_content_initiated, web_contents)) {
+     DropDownload();
+     return true;

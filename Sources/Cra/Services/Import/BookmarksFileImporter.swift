@@ -24,7 +24,7 @@ enum BookmarksFileImporter {
         let pinned = favorites + folders
         guard !pinned.isEmpty else { throw BookmarksFileError.empty }
         var plan = ImportPlan(source: "Bookmarks File")
-        plan.spaces.append(ImportedSpace(title: "Bookmarks", emoji: "🔖", theme: nil, pinned: pinned, skipped: skipped))
+        plan.spaces.append(ImportedSpace(title: L10n.tr("Bookmarks"), emoji: "🔖", theme: nil, pinned: pinned, skipped: skipped))
         return SafariExport(plan: plan, logins: [], topSites: [])
     }
 }

@@ -68,6 +68,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
             let tip = ArcTooltipAnchorView(frame: view.bounds)
             tip.autoresizingMask = [.width, .height]
             tip.text = note
+            tip.wrapsFullTitle = true
             tip.delay = 0.05
             view.addSubview(tip)
         }
@@ -250,9 +251,9 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
                                      onPickImage: { set(.image($0)) }, onRemove: { set(.none) })
         let host = NSHostingController(rootView: picker)
         host.sizingOptions = []
-        host.preferredContentSize = NSSize(width: 272, height: 272)
+        host.preferredContentSize = picker.size
         popover.contentViewController = host
-        popover.contentSize = NSSize(width: 272, height: 272)
+        popover.contentSize = host.preferredContentSize
         popover.delegate = self
         iconPopover = popover
         popover.show(relativeTo: iconButton.bounds, of: iconButton, preferredEdge: .minY)
