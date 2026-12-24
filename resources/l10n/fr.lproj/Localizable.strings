@@ -94,7 +94,7 @@
 "Copy URL" = "Copier l’adresse";
 "Copy URL as Markdown" = "Copier l’adresse en tant que Markdown";
 "Copy URL as Quote" = "Copier la sélection en citation";
-"Paste and Go" = "Coller et rechercher";
+"Paste and Go" = "Coller et ouvrir";
 "Find…" = "Rechercher…";
 "Find Next" = "Résultat suivant";
 "Find Previous" = "Résultat précédent";
@@ -210,7 +210,7 @@
 "Remove Color" = "Supprimer la couleur";
 "Use Page Title" = "Utiliser le titre de la page";
 "Customize Page…" = "Personnaliser la page…";
-"Remove Pin" = "Désépingler";
+"Remove Pin" = "Désépingler et archiver";
 "Archive Tab" = "Archiver l’onglet";
 "Archive Other Tabs" = "Archiver les autres onglets";
 "Archive Tabs Below" = "Archiver les onglets en dessous";
