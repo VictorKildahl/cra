@@ -268,6 +268,7 @@ enum StoreTests {
             { fullSplitTakesNoMorePanes() },
             { backToReferrer() },
             { recentTabsTakeBackgroundTabs() },
+            { recentTabsTakeDuplicates() },
             { recentTabsOnlyThisSession() },
             { recentTabsKeepTheLaunchTabLeftBySpace() },
             { recentTabsPerWindow() },
@@ -11987,6 +11988,44 @@ enum StoreTests {
         clock.advance(by: 1)
         store.selectTab(link.id)
         expect(store.recentTabs(in: sid, limit: .max) == [link.id, source.id, older.id], "on it, the next tab is the one it came from")
+    }
+
+    // promise: #2575
+    /// Arc's ⌃Tab after Duplicate Tab (#2575): the copy is next after the current tab, so duplicate and ⌃Tab lands on it.
+    /// It is still saved read and never visited, as Arc saves it (#600), so a relaunch doesn't list it.
+    @MainActor
+    private static func recentTabsTakeDuplicates() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        let sid = store.createSpace(title: "Duplicates in ⌃Tab", emoji: "👯").id
+        let older = store.createTab(url: "https://example.com/older", in: sid)
+        clock.advance(by: 1)
+        let source = store.createTab(url: "https://example.com/source", in: sid)
+        clock.advance(by: 1)
+        guard let copy = store.duplicateTab(source.id) else { return expect(false, "a tab duplicates") }
+        expect(store.recentTabs(in: sid, limit: .max) == [source.id, copy.id, older.id],
+               "the copy comes right after the current tab, before the one visited earlier")
+        expect(copy.tab?.timeLastActiveAt == nil && !copy.isUnread, "and is still saved read and never visited")
+        clock.advance(by: 1)
+        store.selectTab(copy.id)
+        expect(store.recentTabs(in: sid, limit: .max) == [copy.id, source.id, older.id], "on it, the next tab is the one it was copied from")
+        clock.advance(by: 1)
+        store.selectTab(older.id)
+        expect(store.recentTabs(in: sid, limit: .max) == [older.id, copy.id, source.id], "after that it counts by when it was shown")
+
+        let left = store.createTab(url: "https://example.com/left", in: sid)
+        let right = store.createTab(url: "https://example.com/right", in: sid)
+        guard let split = store.createSplit(with: [left.id, right.id]) else { return expect(false, "the split is made") }
+        store.selectTab(right.id)
+        clock.advance(by: 1)
+        guard let twin = store.duplicateSplit(split.id) else { return expect(false, "a split duplicates") }
+        let cards = store.recentCards(in: sid, limit: .max)
+        expect(cards.map(\.id).prefix(2) == [split.id, twin.id] && cards[1].opens == twin.split?.focusTabID,
+               "a split's copy is one card, next after the split, and opens on the copy of its focused pane")
+
+        store.archiveTab(copy.id, reason: .manual)
+        expect(!store.recentTabs(in: sid, limit: .max).contains(copy.id), "a closed copy leaves it")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
     // promise: #554

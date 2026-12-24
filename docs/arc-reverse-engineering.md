@@ -2907,6 +2907,10 @@ strings "Opens the tab switcher, where you can cycle through recent tabs like Co
   a tab is created: tabs there carry it equal to `createdAt` to the microsecond. Cra stamps a tab opened with
   `select: false` when it opens and keeps the window's current tab first (`SidebarStore.recentTabs`), scenario
   `tab-switcher-background-tab`.
+- **A duplicated tab** is in the switcher too (issue #2575, an Arc user's account: Duplicate, then ⌃Tab, goes to the
+  copy). Not measured live, Arc was switched off by then. Arc saves the copy with no `timeLastActiveAt` ("Duplicate"
+  above, #600), so what the switcher counts it by isn't in that file. Cra: `SidebarStore.duplicatedAt`, for this session
+  only, a split's copy as well; scenario `tab-switcher-duplicate`.
 - **A split is one card** ([O live] Arc 1.172, 18 Nov 2026, 2× capture of a Blank Window with Delta, Gamma and an
   Alpha | Beta split; issue #554). The switcher lists sidebar items: StorableSidebar.json gives a split its own
   `timeLastActiveAt`. The thumbnail's rectangle becomes a frame filled #161616 (selected or not), each pane's own
