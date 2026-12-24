@@ -833,8 +833,11 @@
                     seen.set(video, state = { src, ranges: [] });
                     // Nothing shows until the places are known, or an opening ad gets its first frames out.
                     cover(video, state);
-                    const known = () => { check(video); if (!video.seeking) reveal(video); };
-                    ranges(src).then(r => { state.ranges = r; known(); }, known);
+                    const asked = state;
+                    const known = () => { asked.known = true; check(video); if (!video.seeking) reveal(video); };
+                    ranges(src).then(r => { asked.ranges = r; known(); }, known);
+                    // A playlist that never answers: the ads may show, but the video must not stay black and silent.
+                    win.setTimeout(() => { if (!asked.known && seen.get(video) === asked) uncover(video); }, 3000);
                 }
                 win.clearTimeout(state.timer);
                 // One move at a time: not while a jump or the person's own drag is still under way ('seeked' asks again).

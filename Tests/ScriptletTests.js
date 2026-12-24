@@ -414,3 +414,26 @@ test('hls-skip turns picture and sound back on and resumes, also when no frame c
     await new Promise(r => setTimeout(r, 600));
     assert.deepEqual([video.style.opacity, video.muted, plays], ['', false, 1]);
 });
+
+// The picture is off while the playlist is read. One that never answers must not leave the video black and silent.
+test('hls-skip shows the video when its playlist never answers', async () => {
+    const listeners = {}, waits = [];
+    const document = { addEventListener: (type, f) => { listeners[type] = f; } };
+    page('www.primevideo.com', { 'primevideo.com': [['hls-skip', '/interstitial/']] }, {
+        document,
+        before: context => {
+            context.fetch = () => new Promise(() => {});
+            context.setTimeout = (f, ms) => { waits.push({ f, ms }); return waits.length; };
+        },
+    });
+    const video = {
+        currentSrc: 'https://cdn.example/show/a.m3u8', muted: false, paused: false, seeking: false, style: { opacity: '' }, currentTime: 0,
+        play() { return Promise.resolve(); },
+    };
+    listeners.loadstart({ target: video });
+    assert.deepEqual([video.style.opacity, video.muted], ['0', true]);
+    const limit = waits.find(w => w.ms >= 1000 && w.ms <= 5000);
+    assert.ok(limit, 'a limit on the wait for the playlist');
+    limit.f();
+    assert.deepEqual([video.style.opacity, video.muted], ['', false]);
+});
