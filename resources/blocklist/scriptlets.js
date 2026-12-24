@@ -83,7 +83,9 @@
         text = S(text == null ? '' : text);
         const not = text.startsWith('!');
         const re = pattern(not ? text.slice(1) : text);
-        return value => { const hit = re.test(S(value)); return not ? !hit : hit; };
+        const test = value => { const hit = re.test(S(value)); return not ? !hit : hit; };
+        test.not = not;
+        return test;
     }
     // The values lists may set without a trusted list: uBlock Origin's set.
     function safeValue(raw) {
@@ -130,7 +132,11 @@
             if (m && !/^https?$/.test(m[1])) wants.push([m[1], needle(m[2])]);
             else wants.push(['url', needle(part)]);
         }
-        return props => wants.every(([k, test]) => test(props[k] == null ? '' : props[k]));
+        // An address counts as the page wrote it and in full: uBlock Origin's rules are written for the first.
+        return props => wants.every(([k, test]) => {
+            if (k !== 'url' || props.written == null) return test(props[k] == null ? '' : props[k]);
+            return test.not ? test(props.url) && test(props.written) : test(props.url) || test(props.written);
+        });
     }
     // Every own property of an object or array, for walking.
     function children(node) {
@@ -179,6 +185,27 @@
         step(root, 0);
     }
 
+    // Each wrapped function's original, which it prints as: a page that reads `fetch.toString()` to see whether it was
+    // changed finds the browser's own text (YouTube looks, #2667).
+    const originals = new win.WeakMap();
+    const originalOf = originals.get.bind(originals);
+    const remember = originals.set.bind(originals);
+    let printWrapped = false;
+    function wrapPrint() {
+        if (printWrapped) return;
+        printWrapped = true;
+        const proto = win.Function.prototype;
+        const print = proto.toString;
+        const proxy = new P(print, {
+            apply(target, self, args) {
+                for (let f = self; f && typeof f === 'function'; f = originalOf(f)) self = f;
+                return apply(target, self, args);
+            },
+        });
+        remember(proxy, print);
+        try { proto.toString = proxy; } catch (_) {}
+    }
+
     // A function on `root` at `chain` wrapped in a Proxy, so it still prints as the page's own.
     function wrap(root, chain, handler) {
         const parts = chain.split('.');
@@ -186,7 +213,13 @@
         let owner = root;
         for (const p of parts) { owner = owner && owner[p]; }
         if (!owner || typeof owner[prop] !== 'function') return false;
-        try { owner[prop] = new P(owner[prop], handler); } catch (_) { return false; }
+        wrapPrint();
+        const original = owner[prop];
+        try {
+            const proxy = new P(original, handler);
+            remember(proxy, original);
+            owner[prop] = proxy;
+        } catch (_) { return false; }
         return true;
     }
 
@@ -444,6 +477,7 @@
         if (typeof input === 'string' || (input && typeof input.href === 'string')) props.url = S(input.href || input);
         else if (input && typeof input.url === 'string') { props.url = input.url; props.method = input.method || 'GET'; }
         if (init && init.method) props.method = S(init.method).toUpperCase();
+        props.written = props.url;
         try { props.url = new win.URL(props.url, loc.href).href; } catch (_) {}
         return props;
     }
@@ -488,9 +522,10 @@
         const state = new win.WeakMap();
         wrap(proto, 'open', {
             apply(target, self, args) {
-                let url = S(args[1] == null ? '' : args[1]);
+                const written = S(args[1] == null ? '' : args[1]);
+                let url = written;
                 try { url = new win.URL(url, loc.href).href; } catch (_) {}
-                state.set(self, { props: { method: S(args[0] || 'GET').toUpperCase(), url } });
+                state.set(self, { props: { method: S(args[0] || 'GET').toUpperCase(), url, written } });
                 return apply(target, self, args);
             },
         });
@@ -624,6 +659,8 @@
     // before running it).
     const nodeTextEdits = [];
     let nodeWatch = null;
+    // Nodes a rule emptied: the parser hands a long script over in pieces, and what follows stays out too.
+    const emptied = new win.WeakSet();
     // A page that requires Trusted Types (YouTube does) refuses a script's text as a plain string, so a rewritten
     // script goes in through a policy of Cra's own.
     let scriptPolicy;
@@ -641,13 +678,16 @@
         if (nodeWatch || !win.MutationObserver || !win.document) return;
         const handle = node => {
             const name = S(node.nodeName).toLowerCase();
+            const setText = text => { try { node.textContent = name === 'script' ? scriptText(text) : text; } catch (_) {} };
+            if (emptied.has(node)) { if (node.textContent) setText(''); return; }
             for (const e of nodeTextEdits) {
                 if (e.name !== name && e.name !== '*') continue;
                 const text = node.textContent;
                 if (!e.condition.test(text)) continue;
                 const next = e.edit(text);
                 if (next == null || next === text) continue;
-                try { node.textContent = name === 'script' ? scriptText(next) : next; } catch (_) {}
+                if (next === '' && e.empties) emptied.add(node);
+                setText(next);
             }
         };
         nodeWatch = new win.MutationObserver(records => {
@@ -826,7 +866,8 @@
         },
         'replace-node-text': (name, pat, replacement, ...rest) => nodeText(name, pat, replacement, rest, true),
         'trusted-replace-node-text': (name, pat, replacement, ...rest) => nodeText(name, pat, replacement, rest, true),
-        'remove-node-text': (name, pat, ...rest) => nodeText(name, pat, '', rest, true),
+        'remove-node-text': (name, pat, ...rest) => nodeText(name, pat, null, rest, true),
+        'trusted-prevent-dom-bypass': (chain, names) => keepFrames(chain, S(names || '').split(/\s+/).filter(Boolean)),
         'set-cookie': (name, value, path) => {
             const v = safeValue(value);
             if (!name || !v || typeof v.v === 'function' || typeof v.v === 'object' && v.v !== null) return;
@@ -899,22 +940,71 @@
             },
         });
     }
+    // An empty frame has a window of its own, whose functions no scriptlet wrapped: a page takes a clean `fetch` out of
+    // one to get around them (#2667). Once `chain` (Node.prototype.appendChild) has inserted one, `names` in its window
+    // are the page's; with no names its window is.
+    function keepFrames(chain, names) {
+        const find = [win.Element, win.DocumentFragment].map(c => c && c.prototype && c.prototype.querySelectorAll);
+        const framesIn = node => {
+            if (!node || typeof node !== 'object') return [];
+            const inside = node.nodeType === 1 ? find[0] : node.nodeType === 11 ? find[1] : null;
+            if (!inside) return [];
+            const frames = A.from(apply(inside, node, ['iframe, frame, object']));
+            if (node.nodeType === 1 && /^(iframe|frame|object)$/i.test(node.nodeName)) frames.push(node);
+            return frames;
+        };
+        const keep = frame => {
+            const inner = frame.contentWindow;
+            if (!inner) return;
+            const address = inner.location.href;  // throws for another site's page, which stays as it is
+            if (address !== 'about:blank' && address !== loc.href) return;
+            if (!names.length) {
+                defineProperty(frame, 'contentWindow', {
+                    configurable: true, enumerable: true,
+                    // A frame that has gone on to another site's page gets its own window back, for messages to it.
+                    get() { try { void inner.location.href; } catch (_) { return inner; } return win; },
+                });
+                return;
+            }
+            for (const name of names) {
+                const parts = name.split('.');
+                const leaf = parts.pop();
+                let ours = win, theirs = inner;
+                for (const p of parts) { ours = ours && ours[p]; theirs = theirs && theirs[p]; }
+                if (ours && theirs) theirs[leaf] = ours[leaf];
+            }
+        };
+        wrap(win, chain, {
+            apply(target, self, args) {
+                // Before the call: inserting a fragment empties it.
+                const frames = [];
+                for (const arg of args) { try { frames.push(...framesIn(arg)); } catch (_) {} }
+                const result = apply(target, self, args);
+                for (const frame of frames) { try { keep(frame); } catch (_) {} }
+                return result;
+            },
+        });
+    }
+
+    // `replacement` null: a node whose text has the pattern is emptied whole (remove-node-text). As in uBlock Origin,
+    // every match is replaced and `^` is a line's start, unless the pattern has flags of its own.
     function nodeText(name, pat, replacement, rest, trusted) {
         const extra = extras(rest);
         if (!trusted && replacement) return;
-        const re = pattern(pat, null);
-        const global = re.global;
+        const re = pattern(pat, /^\/.+\/[gimsu]+$/.test(pat) ? null : 'gms');
         let count = 0;
         const limit = Number(extra.sedCount) || 0;
         nodeTextEdits.push({
             name: S(name || '').toLowerCase(),
             condition: extra.condition ? pattern(extra.condition) : /^/,
+            empties: replacement === null,
             edit: text => {
                 if (limit && count >= limit) return null;
+                re.lastIndex = 0;
                 if (!re.test(text)) return null;
                 re.lastIndex = 0;
                 count += 1;
-                return global ? text.replace(re, replacement) : text.replace(re, replacement);
+                return replacement === null ? '' : text.replace(re, replacement);
             },
         });
         watchNodes();
