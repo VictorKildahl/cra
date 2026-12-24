@@ -709,3 +709,9 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     counts as a typed address, either.
   - `cra-links.patch`: `g_link_open` also gets the frame's origin and the referrer, and an Option-clicked link's download
     says which frame asked (`DownloadManagerImpl::InterceptDownload`). Scenario `peek-link-visited`.
+- 24 Dec 2026, for the next engine release: **a change in the sidebar to an extension's tab group reaches the engine**
+  (#2096's other direction).
+  - `+[CraEngineRuntime editTabGroup:title:color:addingPages:removingPages:]` changes a group's title and colour and
+    takes pages in and out through the Browser's own TabStripModel, so an extension hears of it as of a change in
+    Chrome's tab strip (chrome.tabGroups.onUpdated and onRemoved, chrome.tabs.onUpdated with `groupId`). No patch. The
+    app calls nothing yet, so nothing changes until it does; it checks `respondsToSelector:` first.

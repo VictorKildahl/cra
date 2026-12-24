@@ -723,6 +723,21 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// of the group. A second extension that adds tabs to the group or renames it doesn't change it. Not in an engine built
 /// before it: ask respondsToSelector: first.
 + (nullable NSString *)extensionThatMadeTabGroup:(NSString *)groupID;
+/// Changes the tab group `groupID` (the group handler's id) as the person did in the sidebar, so extensions see it as
+/// they see a change in Chrome's own tab strip: its title and its colour (tab_groups::TabGroupColorId, as in the group
+/// handler), nil to keep either, then the pages that join it at its end, then the pages that leave it. A page that
+/// joins leaves the group it was in, and is no longer pinned if an extension pinned it. A page whose tab is in another
+/// Browser than the group's (a window an extension opened) is skipped. Returns the group's pages afterwards, in the tab
+/// strip's order: none when no page of Cra's is left in it; the group closes with its last tab. nil, with nothing
+/// changed, when no such group is there, for an ephemeral one, while its Browser closes, and once quitting starts. The
+/// group handler hears of the change too, in a later task. On the main thread, in a task of its own: a page's delegate
+/// can be called in the middle of a change to the tab strip, and Chromium CHECKs that a second one doesn't start inside
+/// it. Not in an engine built before it: ask respondsToSelector: first.
++ (nullable NSArray<CraBrowser *> *)editTabGroup:(NSString *)groupID
+                                           title:(nullable NSString *)title
+                                           color:(nullable NSNumber *)color
+                                     addingPages:(NSArray<CraBrowser *> *)adding
+                                   removingPages:(NSArray<CraBrowser *> *)removing;
 /// Where a new page's (or DevTools') Chromium window is first shown, in screen coordinates, given
 /// its size; an empty rect leaves it where Chromium made it, the top left corner of the primary
 /// display (GitHub #354). Asked on the main thread, before the window shows.
