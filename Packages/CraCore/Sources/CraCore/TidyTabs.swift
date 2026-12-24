@@ -130,24 +130,23 @@ public enum TidyTabs {
         /// Whether the prompt names them, before the tabs (#2167). macOS 26's model filed almost every tab
         /// into listed groups (#443, 35 of 41); macOS 27's reuses them for tabs that fit and leaves the rest.
         public let listsExistingGroups: Bool
+        /// The Mac's language, named in English (`LinkGroupNames.language`).
         public let language: String
         public var tabIDs: [UUID] { tabs.map(\.id) }
         public var prompt: String { TidyTabs.prompt(tabs: tabs, listing: listsExistingGroups ? existingGroups : []) }
+        /// French has its own wording: names in it come out French, and tabs group as well as with the English one.
+        /// "Write the names in <language>" in front of the English wording doesn't do that for the others: Danish and
+        /// German names stayed English and Russian ones grouped worse (macOS 26.7.5, 24 Dec 2026).
         public var modelInstructions: String {
-            switch language {
-            case "English": return TidyTabs.instructions
-            case "French":
-                return """
-                Classe les onglets par sujet, tâche, voyage ou projet. Donne un nom court en français à chaque groupe, \
-                même si les titres des pages sont en anglais. Attribue exactement le même nom aux onglets d’un même sujet, \
-                quel que soit leur site. Réutilise mot pour mot le nom d’un groupe existant quand il convient. \
-                Donne un nom distinct aux onglets isolés. Conserve les noms propres.
-                Exemple pour 0: Movie showtimes, 1: Toaster reviews, 2: Pavilion Theater :
-                {"assignments":[{"tab":0,"group":"Cinéma"},{"tab":1,"group":"Grille-pain"},{"tab":2,"group":"Cinéma"}]}
-                """
-            default:
-                return "Write new group names in \(language), regardless of the tab titles' language. Keep existing group names exactly as provided.\n" + TidyTabs.instructions
-            }
+            guard language == "French" else { return TidyTabs.instructions }
+            return """
+            Classe les onglets par sujet, tâche, voyage ou projet. Donne un nom court en français à chaque groupe, \
+            même si les titres des pages sont en anglais. Attribue exactement le même nom aux onglets d’un même sujet, \
+            quel que soit leur site. Réutilise mot pour mot le nom d’un groupe existant quand il convient. \
+            Donne un nom distinct aux onglets isolés. Conserve les noms propres.
+            Exemple pour 0: Movie showtimes, 1: Toaster reviews, 2: Pavilion Theater :
+            {"assignments":[{"tab":0,"group":"Cinéma"},{"tab":1,"group":"Grille-pain"},{"tab":2,"group":"Cinéma"}]}
+            """
         }
         public var promptBytes: Int { modelInstructions.utf8.count + prompt.utf8.count }
         /// Room for one assignment per tab; a reserve and cap, not a promised tokenization.

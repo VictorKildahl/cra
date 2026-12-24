@@ -156,7 +156,9 @@ extension TidyDownloadsService {
         guard requests[key] == nil, store.settings.tidyDownloads, modelAvailable(), ownerEligible(),
               store.prefs.windows.contains(where: { $0.id == window }), !path.isEmpty else { return nil }
         let original = (path as NSString).lastPathComponent
-        let language = L10n.modelResponseLanguage
+        let language = Locale.preferredLanguages.first.flatMap {
+            Locale(identifier: "en").localizedString(forLanguageCode: Locale(identifier: $0).language.languageCode?.identifier ?? "en")
+        } ?? "English"
         let input = TidyDownloads.Request(file: original, source: source, downloadURL: downloadURL, language: language)
         let generate = self.generate
         let historyID = DownloadHistory.shared.entries.last(where: { $0.path == path })?.id

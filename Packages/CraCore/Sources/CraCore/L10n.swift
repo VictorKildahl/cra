@@ -30,12 +30,6 @@ public enum L10n {
     /// The language Cra's text is in: "en", a language code, or `L10nCatalog.pseudoLanguage`.
     public static var language: String { catalog.language }
 
-    /// The app's language, named in English for the on-device model.
-    public static var modelResponseLanguage: String {
-        let catalog = catalog
-        return Locale(identifier: "en").localizedString(forIdentifier: catalog.isPseudo ? "en" : catalog.language) ?? "English"
-    }
-
     /// Makes `catalog` the one every lookup reads (at launch, before any window).
     public static func install(_ catalog: L10nCatalog) {
         box.lock.lock()

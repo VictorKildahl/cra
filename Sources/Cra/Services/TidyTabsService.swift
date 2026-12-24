@@ -191,7 +191,7 @@ extension TidyTabsService {
         let groups = store.tabGroups(in: sid).map { TidyTabs.ExistingGroup(id: $0.id, name: $0.title ?? "") }
         guard let request = TidyTabs.request(tabs: tabs, existingGroups: groups, maximumBytes: TidyTabsModel.promptByteLimit,
                                              listingExistingGroups: TidyTabsModel.listsExistingGroups,
-                                             language: L10n.modelResponseLanguage) else { return nil }
+                                             language: LinkGroupNames.language()) else { return nil }
         let run = Run(store: store, today: space.todayContainerID, started: store.clock.now)
         runs[key] = run
         store.setTidying(sid, true)
@@ -278,7 +278,7 @@ extension TidyTabsService {
 
     /// The test model's groups keep the site they are named after.
     private static func askName(_ tabs: [LinkGroupNames.Tab]) async -> String? {
-        fakeModel ? nil : await TidyGroupNamesService.ask(tabs: tabs, language: L10n.modelResponseLanguage)
+        fakeModel ? nil : await TidyGroupNamesService.ask(tabs: tabs, language: LinkGroupNames.language())
     }
 
     // MARK: Test model
