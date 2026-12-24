@@ -2952,13 +2952,24 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             button.frame = NSRect(x: x - (s.width - Self.soundGlyphWidth) / 2, y: (h - s.height) / 2, width: s.width, height: s.height)
             x += Self.soundGlyphWidth + 8
         }
-        // The unread dot and a peek badge are centred where the close button shows on hover, which
-        // is also under a live folder's refresh button (FolderRowView, Arc lines them up too).
-        let trailing = TabRowTrailing.layout(rowWidth: bounds.width, textX: x, controls: accessories.map {
-            TabRowTrailing.Control(width: $0.frame.width,
-                                   slot: $0 === unreadDot || ($0 === peekBadge && !isHovered) || $0 === agentFace ? Self.closeSize : nil,
-                                   gapAfter: $0 === shareInsteadButton ? 0 : TabRowTrailing.controlGap)
-        })
+        // A Peek keeps its badge and title clear of the close button even before that button shows.
+        // Otherwise moving across its row makes the badge and title jump between two positions.
+        let trailing: TabRowTrailing.Layout
+        if let peekIndex = accessories.firstIndex(where: { $0 === peekBadge }) {
+            let leading = accessories[..<peekIndex].map { TabRowTrailing.Control(width: $0.frame.width, slot: Self.closeSize) }
+            trailing = TabRowTrailing.peekLayout(rowWidth: bounds.width, textX: x, leading: leading, peekWidth: peekBadge.frame.width,
+                unreadWidth: accessories.contains(where: { $0 === unreadDot }) ? unreadDot.frame.width : nil,
+                shareWidth: showsShareInsteadButton ? shareInsteadButton.frame.width : nil,
+                closeWidth: accessories.contains(where: { $0 === closeButton }) ? closeButton.frame.width : nil,
+                reservesShare: m.canShareInstead && !m.shared, closeSlot: Self.closeSize)
+        } else {
+            // The unread dot is centred where the close button shows on hover, which is also under a live folder's refresh button.
+            trailing = TabRowTrailing.layout(rowWidth: bounds.width, textX: x, controls: accessories.map {
+                TabRowTrailing.Control(width: $0.frame.width,
+                                       slot: $0 === unreadDot || $0 === agentFace ? Self.closeSize : nil,
+                                       gapAfter: $0 === shareInsteadButton ? 0 : TabRowTrailing.controlGap)
+            })
+        }
         for (v, vx) in zip(accessories, trailing.controlX) {
             let s = v.frame.size
             v.frame = NSRect(x: vx, y: (h - s.height) / 2, width: s.width, height: s.height)
@@ -3017,8 +3028,16 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         guard let m = model, let font = titleLabel.font else { return }
         responsiveTitle.refresh(enabled: m.responsiveTitle, title: m.title, page: m.page, font: font, row: self,
                                 width: {
-                                    TabRowTrailing.layout(rowWidth: bounds.width, textX: responsiveTitleX,
-                                                          controls: restingTrailingControls).textWidth
+                                    if m.peekIcon != nil, !m.editing {
+                                        let leading: [TabRowTrailing.Control] = m.agent ? [.init(width: agentFace.frame.width, slot: Self.closeSize)] : []
+                                        return TabRowTrailing.peekLayout(rowWidth: bounds.width, textX: responsiveTitleX,
+                                            leading: leading, peekWidth: peekBadge.frame.width,
+                                            unreadWidth: m.unread && !m.selected ? unreadDot.frame.width : nil,
+                                            shareWidth: nil, closeWidth: nil, reservesShare: m.canShareInstead && !m.shared,
+                                            closeSlot: Self.closeSize).textWidth
+                                    }
+                                    return TabRowTrailing.layout(rowWidth: bounds.width, textX: responsiveTitleX,
+                                                                 controls: restingTrailingControls).textWidth
                                 },
                                 apply: { [weak self] text in
                                     guard let self, titleLabel.stringValue != text else { return }

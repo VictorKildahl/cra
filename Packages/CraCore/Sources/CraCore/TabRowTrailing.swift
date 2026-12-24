@@ -53,6 +53,26 @@ public enum TabRowTrailing {
         [agentFace, peekBadge, unreadDot].compactMap { $0 }.map { Control(width: $0, slot: slot) }
     }
 
+    /// A Peek's favicon must not jump under the pointer when the row's close button comes and goes.
+    /// Keep the close slot (and, when available, the share slot) at the same place in both hover states.
+    /// A resting unread dot occupies the close slot rather than adding another slot. Coordinates are returned
+    /// only for visible controls, in the same order as the row: leading controls, Peek, unread, share, close.
+    public static func peekLayout(rowWidth: CGFloat, textX: CGFloat, leading: [Control], peekWidth: CGFloat,
+                                  unreadWidth: CGFloat?, shareWidth: CGFloat?, closeWidth: CGFloat?,
+                                  reservesShare: Bool, closeSlot: CGFloat) -> Layout {
+        var slots = leading + [Control(width: peekWidth)]
+        let hasShareSlot = reservesShare || shareWidth != nil
+        if hasShareSlot { slots.append(Control(width: closeSlot, gapAfter: 0)) }
+        slots.append(Control(width: closeSlot))
+        let reserved = layout(rowWidth: rowWidth, textX: textX, controls: slots)
+        var xs = Array(reserved.controlX.prefix(leading.count + 1))
+        let closeX = reserved.controlX[reserved.controlX.count - 1]
+        if let unreadWidth { xs.append(closeX + (closeSlot - unreadWidth) / 2) }
+        if let shareWidth { xs.append(reserved.controlX[reserved.controlX.count - 2] + (closeSlot - shareWidth) / 2) }
+        if let closeWidth { xs.append(closeX + (closeSlot - closeWidth) / 2) }
+        return Layout(controlX: xs, textWidth: reserved.textWidth)
+    }
+
     /// `controls` leading to trailing; `textX` is where the name starts, in the row's coordinates.
     public static func layout(rowWidth: CGFloat, textX: CGFloat, controls: [Control]) -> Layout {
         var right = rowWidth - endInset

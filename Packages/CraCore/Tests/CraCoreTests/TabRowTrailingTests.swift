@@ -76,6 +76,35 @@ struct TabRowTrailingTests {
         #expect(all.textWidth < dot.textWidth)
     }
 
+    @Test(arguments: [120.0, 228.5, 360.0], [false, true])
+    func peekBadgeAndTitleStayPutOnHover(rowWidth: CGFloat, reservesShare: Bool) {
+        let resting = TabRowTrailing.peekLayout(rowWidth: rowWidth, textX: Self.textX, leading: [], peekWidth: 16,
+            unreadWidth: nil, shareWidth: nil, closeWidth: nil, reservesShare: reservesShare, closeSlot: 24)
+        let hovered = TabRowTrailing.peekLayout(rowWidth: rowWidth, textX: Self.textX, leading: [], peekWidth: 16,
+            unreadWidth: nil, shareWidth: reservesShare ? 24 : nil, closeWidth: 24, reservesShare: reservesShare, closeSlot: 24)
+        let unread = TabRowTrailing.peekLayout(rowWidth: rowWidth, textX: Self.textX, leading: [], peekWidth: 16,
+            unreadWidth: 6, shareWidth: nil, closeWidth: nil, reservesShare: reservesShare, closeSlot: 24)
+        #expect(resting.controlX.count == 1)
+        #expect(hovered.controlX.count == (reservesShare ? 3 : 2))
+        #expect(resting.controlX[0] == hovered.controlX[0])
+        #expect(resting.controlX[0] == unread.controlX[0])
+        #expect(resting.textWidth == hovered.textWidth)
+        #expect(resting.textWidth == unread.textWidth)
+        #expect(hovered.controlX.last == rowWidth - 6 - 24)
+        #expect(unread.controlX.last == rowWidth - 6 - 12 - 3)
+        let next = hovered.controlX[1]
+        #expect(next - resting.controlX[0] - 16 == TabRowTrailing.controlGap)
+    }
+
+    @Test func peekLayoutPreservesLeadingControlOrder() {
+        let l = TabRowTrailing.peekLayout(rowWidth: Self.width, textX: Self.textX,
+            leading: [.init(width: 20, slot: 24)], peekWidth: 16, unreadWidth: nil, shareWidth: nil,
+            closeWidth: 24, reservesShare: false, closeSlot: 24)
+        #expect(l.controlX.count == 3)
+        #expect(l.controlX[1] - l.controlX[0] - 20 == TabRowTrailing.controlGap + (24 - 20) / 2)
+        #expect(Self.textX + l.textWidth == l.controlX[0] - TabRowTrailing.nameGap)
+    }
+
     /// A row too narrow for its name gives it no width rather than a negative one.
     @Test func narrowRowGivesNoWidth() {
         let l = TabRowTrailing.layout(rowWidth: 60, textX: Self.textX, controls: [Self.close])
