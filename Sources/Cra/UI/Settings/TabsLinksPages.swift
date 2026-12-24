@@ -168,10 +168,7 @@ struct BehaviorPage: View {
                     Text(L10n.tr("Links to other sites in apps:")).font(.system(size: 13))
                         .help(L10n.tr("A link you click in an installed app to another site opens in Cra, through Air Traffic Control, or stays in the app’s window."))
                 } trailing: {
-                    Picker(L10n.tr("Links to other sites in apps"), selection: $store.settings.appLinks) {
-                        ForEach(WebAppLinkPolicy.allCases) { Text($0.label).tag($0) }
-                    }
-                    .labelsHidden().fixedSize()
+                    SettingsMenu("Links to other sites in apps", selection: $store.settings.appLinks, values: WebAppLinkPolicy.allCases) { $0.label }
                 }
             }
 

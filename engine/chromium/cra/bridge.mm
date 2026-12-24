@@ -23,6 +23,7 @@
 #include "cra/extension_install_prompt.h"
 #include "cra/password_prompt.h"
 #include "cra/fetch.h"
+#include "cra/graphics_fallback.h"
 #include "cra/history.h"
 #include "cra/web_apps.h"
 #include "cra/managed_extensions.h"
@@ -36,6 +37,7 @@
 #include <fcntl.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
+#include <signal.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -56,6 +58,7 @@
 #include "third_party/blink/public/common/web_preferences/web_preferences.h"
 #include "base/functional/callback_helpers.h"
 #include "base/json/json_reader.h"
+#include "base/json/json_writer.h"
 #include "base/files/file.h"
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
@@ -109,6 +112,11 @@
 #include "chrome/browser/ui/exclusive_access/keyboard_lock_controller.h"
 #include "chrome/browser/profiles/profile_destroyer.h"
 #include "chrome/browser/profiles/profile_manager.h"
+#include "chrome/browser/profiles/renderer_updater.h"
+#include "chrome/common/chrome_render_frame.mojom.h"
+#include "mojo/public/cpp/bindings/associated_remote.h"
+#include "mojo/public/cpp/bindings/callback_helpers.h"
+#include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
 #include "chrome/browser/ui/browser_tabstrip.h"
 #include "chrome/browser/ui/browser_window/public/browser_collection_observer.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -144,10 +152,12 @@
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_widget_host.h"
 #include "content/public/browser/render_widget_host_view.h"
+#include "content/public/browser/browser_child_process_host_iterator.h"
 #include "content/public/browser/child_process_termination_info.h"
 #include "content/public/browser/render_process_host.h"
 #include "content/public/browser/render_process_host_observer.h"
 #include "content/public/browser/site_instance.h"
+#include "content/public/common/process_type.h"
 #include "content/public/common/referrer.h"
 #include "content/public/common/result_codes.h"
 #include "content/public/browser/web_contents.h"
@@ -200,6 +210,7 @@
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "ui/base/base_window.h"
 #include "extensions/browser/view_type_utils.h"
+#include "extensions/common/constants.h"
 #include "extensions/common/mojom/context_type.mojom.h"
 #include "extensions/browser/permissions/active_tab_permission_granter.h"
 #include "extensions/browser/permissions/site_permissions_helper.h"
@@ -243,8 +254,6 @@ extern "C" int CraEngineMain(int argc, const char** argv);
 
 @interface CraBrowser ()
 - (void)adoptContents:(content::WebContents*)contents;
-/// The new setDocumentStartScript: scripts for the page's next document (#845).
-- (void)refreshDocumentStartScripts;
 /// The page's Boost colorize for its WebPreferences (#602), empty for none.
 - (std::string)boostTintForPrefs;
 - (void)contentsCreated:(content::WebContents*)contents;
@@ -312,6 +321,50 @@ std::string UTF8(NSString* s) {
   return s ? base::SysNSStringToUTF8(s) : std::string();
 }
 
+NSString* EvaluateResultJSON(bool has_value, const base::Value& value) {
+  base::DictValue result;
+  if (!has_value) {
+    result.Set("type", "undefined");
+  } else {
+    switch (value.type()) {
+      case base::Value::Type::NONE:
+        result.Set("type", "object");
+        result.Set("subtype", "null");
+        result.Set("value", base::Value());
+        break;
+      case base::Value::Type::BOOLEAN:
+        result.Set("type", "boolean");
+        result.Set("value", value.GetBool());
+        break;
+      case base::Value::Type::INTEGER:
+        result.Set("type", "number");
+        result.Set("value", value.GetInt());
+        break;
+      case base::Value::Type::DOUBLE:
+        result.Set("type", "number");
+        result.Set("value", value.GetDouble());
+        break;
+      case base::Value::Type::STRING:
+        result.Set("type", "string");
+        result.Set("value", value.GetString());
+        break;
+      case base::Value::Type::DICT:
+      case base::Value::Type::LIST:
+        result.Set("type", "object");
+        result.Set("value", value.Clone());
+        break;
+      case base::Value::Type::BINARY:
+        result.Set("type", "undefined");
+        break;
+    }
+  }
+  base::DictValue envelope;
+  envelope.Set("result", std::move(result));
+  std::string text;
+  base::JSONWriter::Write(envelope, &text);
+  return base::SysUTF8ToNSString(text);
+}
+
 // Start-up, as initialize… left it for runMessageLoop.
 NSString* g_cache_path = nil;
 NSString* g_log_path = nil;
@@ -320,10 +373,8 @@ NSString* g_locale = nil;
 NSArray<NSString*>* g_start_features = nil;
 BOOL g_mock_keychain = NO;
 NSArray<NSString*>* g_extension_paths = nil;
-// Page.addScriptToEvaluateOnNewDocument params every page gets once it exists (setDocumentStartScript:…).
-NSArray<NSString*>* g_document_start_params = nil;
-// Which setDocumentStartScript: call the params are from: a page drops what an older one installed (#845).
-NSUInteger g_document_start_generation = 0;
+// setDocumentStartScript:'s isolated script, for the extension pages shown in tabs (pagePrimaryPageChanged).
+NSString* g_isolated_start_script = nil;
 NSString* g_extension_profiles = nil;
 int g_exit_code = 0;
 bool g_ready = false;
@@ -3073,6 +3124,19 @@ bool HandleDebugMethod(content::WebContents* contents,
     result->Set("closing", true);
     return true;
   }
+  if (method == "Cra.debugCrashGpu") {
+    // Ends the GPU process as a crash does; three in a row and Chromium draws on the CPU (graphics_fallback.h, #2637).
+    // Answers with the process, so a scenario can wait for the next one, or nothing between two of them.
+    for (content::BrowserChildProcessHostIterator it(content::PROCESS_TYPE_GPU); !it.Done(); ++it) {
+      const base::Process& process = it.GetProcess();
+      if (process.IsValid()) {
+        result->Set("ended", static_cast<int>(process.Pid()));
+        kill(process.Pid(), SIGKILL);
+        break;
+      }
+    }
+    return true;
+  }
   if (method == "Cra.debugSystemPermission") {
     // macOS's answer for camera, microphone or location, as Chrome reads it (denied: true or false; no denied:
     // macOS's own again). A page's <geolocation> or <usermedia> element then takes Chrome's System Settings step.
@@ -3200,9 +3264,6 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   // An agent page (MCP) renders while never on screen.
   base::ScopedClosureRunner _agentCapture;
   std::string _agentCleanSessionKey;
-  // The identifiers of the document-start scripts installed in the page, and the generation they're from (#845).
-  NSMutableArray<NSString*>* _documentStartIdentifiers;
-  NSUInteger _documentStartGeneration;
   // The download the agent asked for (startAgentDownload:…); anything else the site starts is cancelled.
   BOOL _agentDownloadActive;
   BOOL _agentDownloadCancelled;
@@ -3456,67 +3517,6 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   }
 }
 
-// Cra's scripts in every frame before the page's own (PageScript.swift): the page agent runs new-document scripts
-// only while its domain is enabled. Protocol messages run in order, so they are in before the page's first load.
-- (void)installDocumentStartScripts {
-  _documentStartGeneration = g_document_start_generation;
-  if (!_documentStartIdentifiers) {
-    _documentStartIdentifiers = [NSMutableArray array];
-  }
-  if (!g_document_start_params.count) {
-    return;
-  }
-  [self sendDevToolsMethod:@"Page.enable" params:@"{}" completion:^(NSString*, NSString*) {}];
-  NSUInteger generation = _documentStartGeneration;
-  CraBrowser* __weak weakSelf = self;
-  for (NSString* params in g_document_start_params) {
-    [self sendDevToolsMethod:@"Page.addScriptToEvaluateOnNewDocument"
-                      params:params
-                  completion:^(NSString* result, NSString* error) {
-                    if (error) {
-                      NSLog(@"Cra: document start script not installed: %@", error);
-                      return;
-                    }
-                    [weakSelf keepDocumentStartScript:result generation:generation];
-                  }];
-  }
-}
-
-// An installed script's identifier, kept to take it out again; one from an older generation goes at once.
-- (void)keepDocumentStartScript:(NSString*)result generation:(NSUInteger)generation {
-  NSData* data = [result dataUsingEncoding:NSUTF8StringEncoding];
-  NSDictionary* json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-  NSString* identifier = [json isKindOfClass:[NSDictionary class]] ? json[@"identifier"] : nil;
-  if (![identifier isKindOfClass:[NSString class]]) {
-    return;
-  }
-  if (generation != _documentStartGeneration) {
-    [self removeDocumentStartScript:identifier];
-    return;
-  }
-  [_documentStartIdentifiers addObject:identifier];
-}
-
-- (void)removeDocumentStartScript:(NSString*)identifier {
-  NSString* params = JSONString(@{@"identifier" : identifier});
-  [self sendDevToolsMethod:@"Page.removeScriptToEvaluateOnNewDocument"
-                    params:params
-                completion:^(NSString*, NSString*) {}];
-}
-
-// setDocumentStartScript: again (the filter lists' scriptlets changed, a site was paused; #845): the page's next
-// document runs the new scripts instead of the ones it was made with.
-- (void)refreshDocumentStartScripts {
-  if (!_contents || _documentStartGeneration == g_document_start_generation) {
-    return;
-  }
-  for (NSString* identifier in _documentStartIdentifiers) {
-    [self removeDocumentStartScript:identifier];
-  }
-  [_documentStartIdentifiers removeAllObjects];
-  [self installDocumentStartScripts];
-}
-
 - (void)contentsCreated:(content::WebContents*)contents {
   _contents = contents;
   contents->SetUserData(views::CraHostedPageKey(), std::make_unique<base::SupportsUserData::Data>());
@@ -3557,7 +3557,6 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   // Cra's container. Left hidden, such a tab stayed black whenever it was shown (0.1.44).
   page.hidden = NO;
   [self applyPageCanvasTo:contents->GetRenderWidgetHostView()];
-  [self installDocumentStartScripts];
   __weak CraBrowser* weakSelf = self;
   cra::WatchMediaSession(
       contents,
@@ -4058,15 +4057,25 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
 }
 
 // A prerendered page shown in the tab came with its own DevTools host, and Chrome took the page away from the host
-// Cra's session was on (crash-page-enable-no-host): a new session on the page's host, and Cra's scripts on it again.
+// Cra's session was on (crash-page-enable-no-host): drop the stale session so the next CDP call attaches to the new
+// host. Document-start scripts already ran natively in the prerendered renderer.
 - (void)pagePrimaryPageChanged {
+  // An extension's page gets no document-start scripts: the renderer can't tell the one in a tab from the extension's
+  // background page or popup. In a tab it takes the isolated one here, as tab sleeping asks it for typed text.
+  if (g_isolated_start_script.length && _contents &&
+      _contents->GetLastCommittedURL().SchemeIs(extensions::kExtensionScheme)) {
+    [self evaluateCraScript:g_isolated_start_script
+                inMainWorld:NO
+               awaitPromise:NO
+                userGesture:NO
+                wantsResult:NO
+                 completion:^(NSString*, NSString*) {}];
+  }
   if (!_session || !_session->LostItsPage()) {
     return;
   }
   NSLog(@"Cra: the page's DevTools host changed (a prerendered page was shown): a new session");
   _session.reset();
-  [_documentStartIdentifiers removeAllObjects];
-  [self installDocumentStartScripts];
 }
 
 - (void)pageDestroyed {
@@ -5104,11 +5113,52 @@ static NSString* CraSiteAccessName(extensions::PermissionsManager::UserSiteAcces
     completion(nil, @"page closing");
     return;
   }
+  // Simple returnByValue main-world evaluations (PageLoading FCP check, PageProbe, sleep probes, selection reads)
+  // run over the 1-RTT Mojo path when no DevTools client is attached, so they never attach DevToolsAgentHost or
+  // cancel Speculation Rules prerendering.
+  if ([method isEqualToString:@"Runtime.evaluate"] && (!_session || !_session->IsAttached()) &&
+      !self.devToolsEventHandler) {
+    NSData* data = params ? [params dataUsingEncoding:NSUTF8StringEncoding] : nil;
+    id parsed = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    if ([parsed isKindOfClass:NSDictionary.class]) {
+      NSDictionary* dict = parsed;
+      NSString* expression = dict[@"expression"];
+      BOOL returnByValue = [dict[@"returnByValue"] respondsToSelector:@selector(boolValue)] &&
+                           [dict[@"returnByValue"] boolValue];
+      BOOL simpleKeys = YES;
+      for (NSString* key in dict) {
+        if (![key isEqualToString:@"expression"] && ![key isEqualToString:@"returnByValue"] &&
+            ![key isEqualToString:@"awaitPromise"] && ![key isEqualToString:@"userGesture"]) {
+          simpleKeys = NO;
+          break;
+        }
+      }
+      if (simpleKeys && returnByValue && [expression isKindOfClass:NSString.class]) {
+        BOOL awaitPromise = [dict[@"awaitPromise"] respondsToSelector:@selector(boolValue)] &&
+                            [dict[@"awaitPromise"] boolValue];
+        BOOL userGesture = [dict[@"userGesture"] respondsToSelector:@selector(boolValue)] &&
+                           [dict[@"userGesture"] boolValue];
+        [self evaluateCraScript:expression
+                    inMainWorld:YES
+                   awaitPromise:awaitPromise
+                    userGesture:userGesture
+                    wantsResult:YES
+                     completion:completion];
+        return;
+      }
+    }
+  }
   if (!_session) {
     CraBrowser* __weak weakSelf = self;
-    _session = std::make_unique<cra::PageSession>(_contents, ^(NSString* event, NSString* eventParams) {
-      [weakSelf protocolEvent:event params:eventParams];
-    });
+    _session = std::make_unique<cra::PageSession>(
+        _contents,
+        ^(NSString* event, NSString* eventParams) {
+          [weakSelf protocolEvent:event params:eventParams];
+        },
+        ^bool {
+          CraBrowser* strong = weakSelf;
+          return strong && strong.devToolsEventHandler != nil;
+        });
   }
   _session->Send(UTF8(method), UTF8(params), completion);
 }
@@ -5137,6 +5187,70 @@ static NSString* CraSiteAccessName(extensions::PermissionsManager::UserSiteAcces
   self.interceptedDragData = [[NSString alloc] initWithData:encoded encoding:NSUTF8StringEncoding];
 }
 
+// Direct 1-RTT Mojo evaluation in Cra's isolated world (ISOLATED_WORLD_ID_CRA) or main world, without DevTools.
+- (void)evaluateCraScript:(NSString*)expression
+              inMainWorld:(BOOL)inMainWorld
+             awaitPromise:(BOOL)awaitPromise
+              userGesture:(BOOL)userGesture
+              wantsResult:(BOOL)wantsResult
+               completion:(void (^)(NSString* _Nullable, NSString* _Nullable))completion {
+  if (!_contents) {
+    completion(nil, @"no browser");
+    return;
+  }
+  if (_contents->IsBeingDestroyed()) {
+    completion(nil, @"page closing");
+    return;
+  }
+  content::RenderFrameHost* frame = _contents->GetPrimaryMainFrame();
+  if (!frame || !frame->IsRenderFrameLive()) {
+    completion(nil, @"no frame");
+    return;
+  }
+  auto remote = std::make_unique<mojo::AssociatedRemote<chrome::mojom::ChromeRenderFrame>>();
+  frame->GetRemoteAssociatedInterfaces()->GetInterface(remote.get());
+  if (!remote->is_bound()) {
+    completion(nil, @"no frame");
+    return;
+  }
+  chrome::mojom::ChromeRenderFrame* raw = remote->get();
+  void (^done)(NSString* _Nullable, NSString* _Nullable) = [completion copy];
+  auto reply = mojo::WrapCallbackWithDropHandler(
+      base::BindOnce(
+          [](std::unique_ptr<mojo::AssociatedRemote<chrome::mojom::ChromeRenderFrame>>,
+             void (^done)(NSString* _Nullable, NSString* _Nullable),
+             bool has_value,
+             base::Value value) {
+            NSString* result = EvaluateResultJSON(has_value, value);
+            dispatch_async(dispatch_get_main_queue(), ^{
+              done(result, nil);
+            });
+          },
+          std::move(remote), done),
+      base::BindOnce(
+          [](void (^done)(NSString* _Nullable, NSString* _Nullable)) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+              done(nil, @"the page's frame closed");
+            });
+          },
+          done));
+  raw->EvaluateCraIsolatedScript(base::SysNSStringToUTF16(expression), inMainWorld, awaitPromise, userGesture,
+                                 wantsResult, std::move(reply));
+}
+
+- (void)evaluateCraWorldExpression:(NSString*)expression
+                      awaitPromise:(BOOL)awaitPromise
+                       userGesture:(BOOL)userGesture
+                       wantsResult:(BOOL)wantsResult
+                        completion:(void (^)(NSString* _Nullable, NSString* _Nullable))completion {
+  [self evaluateCraScript:expression
+              inMainWorld:NO
+             awaitPromise:awaitPromise
+              userGesture:userGesture
+              wantsResult:wantsResult
+               completion:completion];
+}
+
 // Runtime.evaluate in the main frame's isolated world `world`.
 - (void)evaluateInIsolatedWorld:(NSString*)world
                          params:(NSString*)params
@@ -5149,8 +5263,8 @@ static NSString* CraSiteAccessName(extensions::PermissionsManager::UserSiteAcces
                      completion:completion];
 }
 
-// The caller's check runs again before each step and right before the script is sent: Ask on Page
-// drops an evaluation whose page or question changed while the frame and world were looked up.
+// The caller's check runs before dispatch (and across any multi-step fallback): Ask on Page
+// drops an evaluation whose page or question changed before the script runs.
 - (void)evaluateInIsolatedWorld:(NSString*)world
                          params:(NSString*)params
                       ifCurrent:(BOOL (^)(void))ifCurrent
@@ -5159,13 +5273,33 @@ static NSString* CraSiteAccessName(extensions::PermissionsManager::UserSiteAcces
     completion(nil, @"retired evaluation");
     return;
   }
-  CraBrowser* __weak weakSelf = self;
   id (^parse)(NSString*) = ^id(NSString* json) {
     return json ? [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding]
                                                   options:0
                                                     error:nil]
                 : nil;
   };
+  if (!world.length || [world isEqualToString:@"cra"]) {
+    NSDictionary* evaluate = parse(params);
+    NSString* expression = [evaluate isKindOfClass:NSDictionary.class] ? evaluate[@"expression"] : nil;
+    if (![expression isKindOfClass:NSString.class]) {
+      completion(nil, @"no expression");
+      return;
+    }
+    BOOL awaitPromise = [evaluate[@"awaitPromise"] respondsToSelector:@selector(boolValue)] &&
+                        [evaluate[@"awaitPromise"] boolValue];
+    BOOL userGesture = [evaluate[@"userGesture"] respondsToSelector:@selector(boolValue)] &&
+                       [evaluate[@"userGesture"] boolValue];
+    BOOL wantsResult = [evaluate[@"returnByValue"] respondsToSelector:@selector(boolValue)] &&
+                       [evaluate[@"returnByValue"] boolValue];
+    [self evaluateCraWorldExpression:expression
+                        awaitPromise:awaitPromise
+                         userGesture:userGesture
+                         wantsResult:wantsResult
+                          completion:completion];
+    return;
+  }
+  CraBrowser* __weak weakSelf = self;
   [self sendDevToolsMethod:@"Page.getFrameTree"
                     params:@"{}"
                 completion:^(NSString* tree, NSString* error) {
@@ -5400,6 +5534,8 @@ class HeldTaskRunner : public base::TaskRunner {
   args.push_back("--hide-crash-restore-bubble");
   args.push_back("--profile-directory=Default");
   args.push_back("--autoplay-policy=document-user-activation-required");
+  // Unbranded builds default to 100% stack sampling at 10 Hz across all processes; Cra has no profile upload backend.
+  args.push_back("--disable-stack-profiler");
   // --remote-debugging-pipe turns on navigator.webdriver in pages, and Google sign-in then refuses; Chrome
   // copies this switch to every renderer.
   args.push_back("--disable-blink-features=AutomationControlled");
@@ -5408,6 +5544,10 @@ class HeldTaskRunner : public base::TaskRunner {
       "ImageCopiedToast,"
       "WebUIOmniboxPopup,WebUIOmniboxAimPopup,AutofillAiWalletPrivatePasses,"
       "ScalableFrameEviction,OptimizationHints,PreloadingHeuristicsMLModel,HistoryEmbeddings,Glic,LensOverlay,"
+      // Cra does not upload UMA, segmentation, or HangWatcher crash dumps; leaves RendererHangWatcher on.
+      // Keep Ukm enabled because UkmDatabaseClient::PreProfileInit unconditionally passes GetUkmService() to UkmObserver.
+      "EnableHangWatcher,EnableHangWatcherOnGpuProcess,PersistentHistograms,"
+      "SegmentationPlatform,SegmentationPlatformUkmEngine,"
       // Chrome 158 makes the "v10" key (the Keychain item's) unavailable outside Chrome's own data folder and
       // encrypts with a "v11" key instead. Every cookie and password Cra on CEF saved is v10, and a cookie that
       // won't decrypt takes its whole site down with it: everyone signed out at the first engine launch. The
@@ -5581,34 +5721,11 @@ class HeldTaskRunner : public base::TaskRunner {
   g_selection_translate_title = [block copy];
 }
 + (void)setDocumentStartScript:(NSString*)script isolatedScript:(NSString*)isolatedScript world:(NSString*)world {
-  NSMutableArray<NSString*>* all = [NSMutableArray array];
-  for (NSDictionary* params in @[
-         @{@"source" : script ?: @"", @"runImmediately" : @YES},
-         @{@"source" : isolatedScript ?: @"", @"worldName" : world ?: @"", @"runImmediately" : @YES}
-       ]) {
-    if (![params[@"source"] length]) {
-      continue;
-    }
-    NSData* json = [NSJSONSerialization dataWithJSONObject:params options:0 error:nil];
-    if (json) {
-      [all addObject:[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding]];
-    }
-  }
-  if ([all isEqualToArray:g_document_start_params ?: @[]]) {
-    return;
-  }
-  g_document_start_params = all;
-  g_document_start_generation += 1;
-  // Pages already open take the new scripts for their next document (#845).
-  std::vector<CraBrowser*> pages;
-  for (const auto& entry : PagesByContents()) {
-    if (CraBrowser* page = entry.second) {
-      pages.push_back(page);
-    }
-  }
-  for (CraBrowser* page : pages) {
-    [page refreshDocumentStartScripts];
-  }
+  g_isolated_start_script = [isolatedScript copy];
+  RendererUpdater::SetCraDocumentStartScripts(
+      script.length ? base::SysNSStringToUTF16(script) : std::u16string(),
+      isolatedScript.length ? base::SysNSStringToUTF16(isolatedScript) : std::u16string(),
+      /*broadcast=*/g_ready);
 }
 + (void)setBundledNetworkRulesExpected:(BOOL)expected {
   if (g_bundled_network_rules_expected.exchange(expected) != expected) {
@@ -6072,6 +6189,11 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                          ? nullptr
                          : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
   return cra::DeleteHistoryURL(profile, url);
+}
++ (void)setGraphicsFallbackHandler:(void (^)(void))handler {
+  [self whenReady:^{
+    cra::WatchGraphicsFallback(handler);
+  }];
 }
 + (void)seedSiteSearches:(NSArray<NSDictionary<NSString*, NSString*>*>*)steps
                 profilePath:(NSString*)profilePath

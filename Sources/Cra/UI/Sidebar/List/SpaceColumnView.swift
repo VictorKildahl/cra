@@ -855,7 +855,7 @@ enum MenuItems {
 
 // MARK: - Favorites
 
-struct FavoriteSwipeTint {
+struct FavoriteSwipeTint: Equatable {
     let from: SpacePalette
     let to: SpacePalette
     let progress: Double
@@ -1712,7 +1712,8 @@ class FavoritesDropTarget: NSView {
     var onDrop: (UUID) -> Bool = { _ in false }
     var accepts: (UUID) -> Bool = { _ in true }
     var onTargetChange: (Bool) -> Void = { _ in }
-    var palette: SpacePalette? { didSet { refresh() } }
+    /// Set at every sync of the grid, so at every settings change: only another colour paints again.
+    var palette: SpacePalette? { didSet { if palette != oldValue { refresh() } } }
     private(set) var targeted = false { didSet { if targeted != oldValue { refresh(); onTargetChange(targeted) } } }
 
     override init(frame: NSRect) {
@@ -2557,7 +2558,22 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     /// `cra://debug?fadedFavorites`: an icon on the tile is drawn faded (UnloadedTabFade, #1715).
     var drawsFaded: Bool { favicons.contains { $0.shownOpacity < 1 } }
 
+    /// The time to the next meeting the tile was last painted with.
+    private var shownCountdown: String?
+    /// The swipe's colours the tile was last painted with (show).
+    private var shownTint: FavoriteSwipeTint?
+    /// For cra://debug?tilesPainted=<label>: how many times a sync has painted a tile.
+    static var painted = 0
+
     func show(_ m: FavoriteTileModel, palette: SpacePalette) {
+        if let url = liveCalendarURL, let store = grid?.store {
+            LiveCalendarClient.shared.watch(favorite: url, profilePath: store.profilePath(item: itemID))
+        }
+        // Every settings change syncs the grid; a tile that shows the same is left as it is. The time to the next
+        // meeting isn't in the model: Live Calendar's settings and the calendar decide it.
+        guard m != model || palette != self.palette || swipeTint != shownTint || countdownText != shownCountdown else { return }
+        shownTint = swipeTint
+        Self.painted += 1
         model = m
         self.palette = palette
         setAccessibilityLabel(m.title)
@@ -2569,9 +2585,6 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         while favicons.count > m.cells.count { favicons.removeLast().removeFromSuperview() }
         // Arc 1.171: the open split's tile is one selected tile; the cut shows while it is closed.
         layer?.mask = m.cells.count > 1 && !m.selected ? tileMask : nil
-        if let url = liveCalendarURL, let store = grid?.store {
-            LiveCalendarClient.shared.watch(favorite: url, profilePath: store.profilePath(item: itemID))
-        }
         refreshGlass()
         refresh()
     }
@@ -2751,7 +2764,8 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         unreadDot.isHidden = !(m.unread && !m.selected)
         unreadDot.backgroundColor = (m.tileColor == nil ? colors.textPrimary : (dark ? NSColor.white : NSColor.black)).withAlphaComponent(0.6).cgColor
         let ink = (m.tileColor == nil ? colors.textPrimary : (dark ? NSColor.white : NSColor.black)).withAlphaComponent(0.7)
-        countdown.string = countdownText.map { NSAttributedString(string: $0, attributes: [.font: NSFont.systemFont(ofSize: 9, weight: .semibold), .foregroundColor: ink]) }
+        shownCountdown = countdownText
+        countdown.string = shownCountdown.map { NSAttributedString(string: $0, attributes: [.font: NSFont.systemFont(ofSize: 9, weight: .semibold), .foregroundColor: ink]) }
         countdown.isHidden = countdownText == nil
         if countdownText != nil { unreadDot.isHidden = true }
         // An agent at work in it: the face its row would wear, in the tile's ink. A row's face makes way for its × on
