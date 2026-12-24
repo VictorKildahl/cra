@@ -97,13 +97,16 @@ public struct DrawnShadowLook: Equatable, Sendable {
                                                  left: 34, right: 34, top: 26, bottom: 42)
 
     /// Fitted to the alpha outside a titled AppKit window at 1× and 2× on macOS 27.3.1,
-    /// key and non-key. In Dark the edge covers more of a corner than a straight side.
+    /// key and non-key. The key outline matches the native edge after compositing over the blur
+    /// and Retina feather. In Dark the edge covers more of a corner than a straight side.
     public static func look(active: Bool, dark: Bool = true, scale: Double = 1) -> DrawnShadowLook {
         var look: Self = active ? .active : .inactive
         if !dark {
             look.opacity = active ? 0.40 : 0.22
-            look.ringOpacity = scale > 1 ? 0.20 : 0.15
+            look.ringOpacity = scale > 1 ? 0.20 : (active ? 39.0 / 255 : 0.15)
             look.corner = .plain
+        } else if active && scale > 1 {
+            look.ringOpacity = 236.0 / 255
         } else if active && scale == 1 {
             // The key window's one-pixel outline stays solid under the antialiased edge.
             look.corner = .solid
