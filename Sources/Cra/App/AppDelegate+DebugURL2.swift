@@ -613,6 +613,12 @@ extension AppDelegate {
             main.readerEvaluate(js) { CraLog.note("reader eval \(label): \($0)") }
             return true
         }
+        // readerMenu=<label>: the Aa menu's themes with the settings in use, "reader menu <label>: … cut=…".
+        if let label = dict["readerMenu"] {
+            let menu = ReaderSettingsController(settings: store.settings.reader) { _ in }
+            CraLog.note("reader menu \(label): \(menu.readout)")
+            return true
+        }
         // readerSettings=font:sans,size:23,width:wide,theme:sepia: what the Aa menu does with those picks.
         if let picks = dict["readerSettings"] {
             var s = store.settings.reader

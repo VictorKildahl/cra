@@ -123,6 +123,7 @@ final class ReaderOverlayView: NSView, WKNavigationDelegate, WKUIDelegate {
         let p = NSPopover()
         p.behavior = .transient
         p.contentViewController = controller
+        p.contentSize = controller.view.fittingSize
         p.show(relativeTo: aa.bounds, of: aa, preferredEdge: .minY)
         popover = p
     }
@@ -226,7 +227,7 @@ final class ReaderSettingsController: NSViewController {
     private let larger = NSButton()
     private let sizeLabel = NSTextField(labelWithString: "")
     private let width = NSSegmentedControl()
-    private let theme = NSSegmentedControl()
+    private let themes = NSStackView()
 
     init(settings: ReaderSettings, changed: @escaping (ReaderSettings) -> Void) {
         self.settings = settings
@@ -240,7 +241,6 @@ final class ReaderSettingsController: NSViewController {
         font.segmentCount = ReaderSettings.Font.allCases.count
         for (i, f) in ReaderSettings.Font.allCases.enumerated() {
             font.setLabel(f.title, forSegment: i)
-            font.setWidth(96, forSegment: i)
         }
         font.target = self
         font.action = #selector(pickFont)
@@ -263,36 +263,49 @@ final class ReaderSettingsController: NSViewController {
         width.segmentCount = ReaderSettings.Width.allCases.count
         for (i, w) in ReaderSettings.Width.allCases.enumerated() {
             width.setLabel(w.title, forSegment: i)
-            width.setWidth(63, forSegment: i)
         }
         width.target = self
         width.action = #selector(pickWidth)
 
-        theme.segmentCount = ReaderSettings.Theme.allCases.count
-        for (i, t) in ReaderSettings.Theme.allCases.enumerated() {
-            theme.setLabel(t.title, forSegment: i)
-            theme.setImage(Self.swatch(t), forSegment: i)
-            theme.setImageScaling(.scaleNone, forSegment: i)
-            theme.setWidth(66, forSegment: i)
+        themes.distribution = .fillEqually
+        themes.spacing = 0
+        for (index, theme) in ReaderSettings.Theme.allCases.enumerated() {
+            let button = NSButton(title: theme.title, target: self, action: #selector(pickTheme(_:)))
+            button.tag = index
+            button.isBordered = false
+            button.imagePosition = .imageAbove
+            button.image = Self.swatch(theme, selected: false)
+            button.font = .systemFont(ofSize: Design.TypeSize.caption)
+            button.setAccessibilityLabel(theme.title)
+            themes.addArrangedSubview(button)
         }
-        theme.target = self
-        theme.action = #selector(pickTheme)
-
-        func row(_ title: String, _ control: NSView) -> NSView {
+        for control in [font, width] {
+            control.segmentDistribution = .fillEqually
+        }
+        let contentWidth: CGFloat = 288
+        for button in [smaller, larger] {
+            button.widthAnchor.constraint(equalToConstant: (contentWidth - 44 - 2 * size.spacing) / 2).isActive = true
+        }
+        let stack = NSStackView()
+        stack.widthAnchor.constraint(equalToConstant: contentWidth + 32).isActive = true
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+        func row(_ title: String, _ control: NSView) {
             let label = NSTextField(labelWithString: title)
             label.font = .systemFont(ofSize: 12, weight: .medium)
             label.textColor = .secondaryLabelColor
-            let stack = NSStackView(views: [label, control])
-            stack.orientation = .vertical
-            stack.alignment = .leading
-            stack.spacing = 6
-            return stack
+            control.setAccessibilityLabel(title)
+            stack.addArrangedSubview(label)
+            stack.addArrangedSubview(control)
+            control.widthAnchor.constraint(equalToConstant: contentWidth).isActive = true
+            stack.setCustomSpacing(14, after: control)
         }
-        let stack = NSStackView(views: [row(L10n.tr("Font"), font), row(L10n.tr("Text Size"), size), row(L10n.tr("Width"), width), row(L10n.tr("Page"), theme)])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 14
-        stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+        row(L10n.tr("Text Size"), size)
+        row(L10n.tr("Font"), font)
+        row(L10n.tr("Width"), width)
+        row(L10n.tr("Page"), themes)
         view = stack
         show(settings)
     }
@@ -302,7 +315,12 @@ final class ReaderSettingsController: NSViewController {
         guard isViewLoaded else { return }
         font.selectedSegment = ReaderSettings.Font.allCases.firstIndex(of: settings.font) ?? 0
         width.selectedSegment = ReaderSettings.Width.allCases.firstIndex(of: settings.width) ?? 1
-        theme.selectedSegment = ReaderSettings.Theme.allCases.firstIndex(of: settings.theme) ?? 0
+        for case let button as NSButton in themes.arrangedSubviews {
+            let theme = ReaderSettings.Theme.allCases[button.tag]
+            let selected = theme == settings.theme
+            button.image = Self.swatch(theme, selected: selected)
+            button.setAccessibilitySelected(selected)
+        }
         sizeLabel.stringValue = L10n.tr("\(Int(settings.shownSize)) pt")
         smaller.isEnabled = settings.canShrink
         larger.isEnabled = settings.canGrow
@@ -313,17 +331,37 @@ final class ReaderSettingsController: NSViewController {
         changed(new)
     }
 
+    /// cra://debug?readerMenu=<label>: the page's themes, the picked one starred, and how many controls are narrower
+    /// than their text ("Automatic Light Sepia* Dark cut=0").
+    var readout: String {
+        view.setFrameSize(view.fittingSize)
+        view.layoutSubtreeIfNeeded()
+        let buttons = themes.arrangedSubviews.compactMap { $0 as? NSButton }
+        let cut = (buttons + [font, width]).filter { $0.frame.width < $0.intrinsicContentSize.width }.count
+        return buttons.map { $0.title + ($0.isAccessibilitySelected() ? "*" : "") }.joined(separator: " ") + " cut=\(cut)"
+    }
+
     @objc private func pickFont() { var s = settings; s.font = ReaderSettings.Font.allCases[max(0, font.selectedSegment)]; change(s) }
     @objc private func pickWidth() { var s = settings; s.width = ReaderSettings.Width.allCases[max(0, width.selectedSegment)]; change(s) }
-    @objc private func pickTheme() { var s = settings; s.theme = ReaderSettings.Theme.allCases[max(0, theme.selectedSegment)]; change(s) }
+    @objc private func pickTheme(_ sender: NSButton) {
+        var next = settings
+        next.theme = ReaderSettings.Theme.allCases[sender.tag]
+        change(next)
+    }
     @objc private func shrink() { change(settings.smaller()) }
     @objc private func grow() { change(settings.larger()) }
 
     /// A dot in the theme's ground (Automatic: half light, half dark), ringed so a light one shows on a light menu.
-    private static func swatch(_ theme: ReaderSettings.Theme) -> NSImage {
+    private static func swatch(_ theme: ReaderSettings.Theme, selected: Bool) -> NSImage {
         let light = NSColor(hex: ReaderSettings.lightColors.ground), dark = NSColor(hex: ReaderSettings.darkColors.ground)
-        return NSImage(size: NSSize(width: 12, height: 12), flipped: false) { rect in
-            let dot = NSBezierPath(ovalIn: rect.insetBy(dx: 0.5, dy: 0.5))
+        return NSImage(size: NSSize(width: 38, height: 38), flipped: false) { rect in
+            if selected {
+                let ring = NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1))
+                NSColor.controlAccentColor.setStroke()
+                ring.lineWidth = 2
+                ring.stroke()
+            }
+            let dot = NSBezierPath(ovalIn: rect.insetBy(dx: 5, dy: 5))
             switch theme {
             case .automatic:
                 light.setFill(); dot.fill()
