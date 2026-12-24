@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Tab Group Edits Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: when the page ?n=gamma loads it puts it and ?n=beta in a tab group named Agent, once, and reports each change to the group that follows by asking the fixture server for page.html?n=heard-<what>.",
+  "permissions": ["tabs", "tabGroups"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "worker.js" },
+  "content_scripts": [{ "matches": ["http://127.0.0.1/*"], "js": ["content.js"] }]
+}

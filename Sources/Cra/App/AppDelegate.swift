@@ -558,7 +558,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // chrome.tabs.group: an extension's group shows as a group in Today on Open folders on cards (EngineTabGroups).
         EngineTabGroups.shared.install(store: store, tabID: { [weak self] page in
             self?.mainWindows.lazy.compactMap { $0.browsers.tabID(of: page) }.first
-        }, hasPage: { [weak self] in self?.runtime(for: $0) != nil })
+        }, page: { [weak self] in self?.runtime(for: $0)?.browser })
         CraEngineRuntime.setRelaunchHandler { [weak self] urls in
             Task { @MainActor in
                 guard let self else { return }

@@ -451,11 +451,19 @@ its first tab in Today, with the extension's name, or Group N while it has none,
 neutral, yellow amber, pink rose, and cyan, which has no swatch, blue). It holds the group's tabs in that space's Today,
 in the engine's order; a pinned tab, a favorite, a pane of a split and a tab in a live folder stay where they are.
 chrome.tabGroups.update renames and recolors it, a tab the extension ungroups goes right after it, and the last one
-ungrouped removes the group, its tabs loose in its place, as Separate Tabs leaves them. Nothing goes back to the
-extension: a rename, a color or a tab moved in Cra stays in Cra, and a later change from the extension leaves it. Cra
+ungrouped removes the group, its tabs loose in its place, as Separate Tabs leaves them. Cra
 keeps the engine's group ids in memory only, so after a relaunch the group is a plain one of the person's. Off, none
 shows. It needs an engine with the bridge's tab group handler, and does nothing on one without it (`EngineTabGroup`,
 `EngineTabGroups`, scenario tab-group-from-extension).
+
+What the person changes in such a group's sidebar group goes to the extension, as a change in Chrome's tab strip does
+(#2622): its name, its color, a tab dragged in, which the extension can then use as any tab of its group, and a tab
+dragged out. The last tab out closes the group, and the empty sidebar group goes. A custom color, which Chrome has none
+of, goes as the nearest of Chrome's 9 in hue, and stays in Cra. The last change wins, the person's or the extension's. A
+sleeping tab stays in the sidebar group and joins the extension's again when it wakes. With cards off nothing goes. On an
+engine without `editTabGroup` nothing goes either: a rename, a color or a tab moved in Cra stays in Cra, and a later
+change from the extension leaves it (`EngineTabGroup.look`, scenarios tab-group-edits and
+tab-group-edits-reach-extension).
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab

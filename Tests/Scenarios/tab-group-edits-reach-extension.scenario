@@ -1,0 +1,42 @@
+# promise: #2622
+# What the person changes in the sidebar group of an extension's tab group reaches the extension, as a change in Chrome's
+# tab strip does (Settings ▸ Tabs ▸ "Open folders on cards"). The fixture extension groups Gamma and Beta as Agent when
+# Gamma loads, and asks the fixture server for page.html?n=heard-<what> for each chrome.tabGroups and chrome.tabs event
+# that follows: the name, the color, Alpha dragged in, Beta and the others dragged out, and the group closed with its last
+# tab. Needs an engine with editTabGroup; tab-group-edits runs the app's side on any.
+budget rss=900 stalls50=20
+port 47162
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12, "folderCards": true}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47162/page.html?n=overview","savedTitle":"Fixture overview"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47162/page.html?n=alpha","savedTitle":"Fixture alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47162/page.html?n=beta","savedTitle":"Fixture beta"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47162/page.html?n=gamma","savedTitle":"Fixture gamma"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47162/page.html?n=delta","savedTitle":"Fixture delta"}}}}]}
+extension ${FIXTURES}/TabGroupEditsExtension
+wait 3
+cra://debug?windowSize=1280x800
+cra://debug?selectTab=n=alpha
+until-log cra://debug?engineGroups=load GET /page\.html\?n=alpha
+cra://debug?selectTab=n=beta
+until-log cra://debug?engineGroups=load GET /page\.html\?n=beta
+cra://debug?selectTab=n=gamma
+until-log cra://debug?engineGroups=made engine groups made: handler=yes Agent color=orange in=today\[1\] tabs=Fixture (gamma,Fixture beta|beta,Fixture gamma)$
+expect-log GET /page\.html\?n=heard-Agent-orange
+reject-log GET /page\.html\?n=heard-(in-alpha|out|closed)
+
+cra://debug?renameGroup=Agent&to=Mine
+expect-log GET /page\.html\?n=heard-Mine-orange
+cra://debug?folderMenu=2&label=red&run=Color red
+expect-log GET /page\.html\?n=heard-Mine-red
+
+# Alpha dragged under Gamma, in the group; Beta dragged under Delta, out of it.
+cra://debug?reorder=in&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000004:0.9&hold=0&apply=1
+expect-log GET /page\.html\?n=heard-in-alpha
+cra://debug?reorder=out&drag=E0000000-0000-0000-0000-000000000003&path=E0000000-0000-0000-0000-000000000005:0.9&hold=0&apply=1
+expect-log GET /page\.html\?n=heard-out-beta
+reject-log GET /page\.html\?n=heard-(out-(alpha|gamma)|closed)
+
+# The last tab out closes the group.
+cra://debug?reorder=gamma&drag=E0000000-0000-0000-0000-000000000004&path=E0000000-0000-0000-0000-000000000003:0.9&hold=0&apply=1
+cra://debug?reorder=alpha&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000003:0.9&hold=0&apply=1
+expect-log GET /page\.html\?n=heard-closed
+until-log cra://debug?engineGroups=closed engine groups closed: handler=yes none$
+cra://debug?checkStore=1
+reject-log fault:

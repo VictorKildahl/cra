@@ -1333,14 +1333,30 @@ extension AppDelegate {
             CraLog.note("engine groups \(label): \(EngineTabGroups.shared.readout())")
             return true
         }
-        // engineGroup=<id>&title=<text>&color=<0-8>&tabs=<text in an address>,…: the engine's group <id> as the bridge's tab
-        // group handler sends it after a change, with the tab whose address holds each text, in that order; no tabs, the
-        // group closed. A scenario reaches EngineTabGroups with it on an engine without the handler.
+        // engineGroupEdits=<label>: "engine group edits <label>: 2 g1 title=Mine color=- in=0 out=0 tabs=2", how many changes
+        // the person made in the sidebar reached the groups of engineGroup= with edits=1, and the last one; "0" before any.
+        if let label = dict["engineGroupEdits"] {
+            CraLog.note("engine group edits \(label): \(EngineTabGroups.shared.standIn.readout())")
+            return true
+        }
+        // renameGroup=<name>&to=<name>: a group renamed as its name field does it.
+        if let name = dict["renameGroup"], let to = dict["to"] {
+            let group = store.items.values.first { $0.isFolder && $0.displayTitle == name }
+            if let group { store.rename(group.id, to: to) }
+            CraLog.note("rename group \(name): \(group.flatMap { store.item($0.id) }?.displayTitle ?? "no group")")
+            return true
+        }
+        // engineGroup=<id>&title=<text>&color=<0-8>&tabs=<text in an address>,…[&edits=1]: the engine's group <id> as the
+        // bridge's tab group handler sends it after a change, with the tab whose address holds each text, in that order; no
+        // tabs, the group closed. A scenario reaches EngineTabGroups with it on an engine without the handler. edits=1: the
+        // group takes the person's changes too, on an engine without them (EngineTabGroupStandIn).
         if let id = dict["engineGroup"] {
             let all = store.allTabs()
             let tabs = (dict["tabs"] ?? "").split(separator: ",").compactMap { part in all.first { $0.tab?.url.contains(part) == true }?.id }
-            EngineTabGroups.shared.changed(id, EngineTabGroup.Event(title: dict["title"] ?? "", color: dict["color"].flatMap(Int.init) ?? 0,
-                                                                    tabs: tabs))
+            let event = EngineTabGroup.Event(title: dict["title"] ?? "", color: dict["color"].flatMap(Int.init) ?? 0, tabs: tabs)
+            let groups = EngineTabGroups.shared
+            if dict["edits"] == "1" || groups.standIn.holds(id) { groups.standIn.set(id, event) }
+            groups.changed(id, event)
             CraLog.note("engine group \(id): \(tabs.count) tabs")
             return true
         }
