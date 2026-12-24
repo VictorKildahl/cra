@@ -11,8 +11,10 @@ pace 0.5
 cra://open?url=${PAGE}?n=main
 wait 2
 # Cra in front first: macOS lets only the app in front hand the front on, and without that the link comes from no app.
-until-log cra://debug?activate=1 cra://debug?littleFocus=start little focus start: active=1 key=main
+# The helper brings it there: on GitHub's Macs `activate=1` alone never did.
 cover restarted
+cover link
+until-log cra://debug?littleFocus=start little focus start: active=1 key=main
 cra://debug?yieldTo=${COVER}
 wait 1
 cover link
