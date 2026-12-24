@@ -35,6 +35,7 @@ enum CommandBarIndexTests {
         actionsListsEveryCommand()
         arcsWordsFindCommands()
         searchTabsHoldsMoreThanItShows()
+        changedSiteShortcutHoldsOnceSeeded()
         print("Command bar index: \(checks) checks passed")
     }
 
@@ -603,6 +604,48 @@ enum CommandBarIndexTests {
         check(bar.contains("cmd:clearToday"), "the unscoped bar knows Arc's words too (\(bar))")
         let window = engine.suggestions(for: "close wi", mode: .newTab, currentTabID: nil).items.map(\.id)
         check(!window.contains("cmd:closeWindow"), "Close Window stays out of the unscoped bar")
+    }
+
+    // promise: #2563
+    /// Default seeded with Arc's sites: Amazon's address changed in Settings ▸ Profiles ▸ Site shortcuts (Discussion #2190)
+    /// still decides where the bar searches, with Tab and with Space, and Reset gives it back. Runs last: Default stays seeded.
+    @MainActor
+    private static func changedSiteShortcutHoldsOnceSeeded() {
+        var db: OpaquePointer?
+        check(sqlite3_open(AppPaths.chromiumCache.appendingPathComponent("Default/Web Data").path, &db) == SQLITE_OK, "open Default's Web Data")
+        SearchEngines.shared.engineSeedsSiteSearches = true
+        CraEngineRuntime.stubLoadState = 2
+        CraEngineRuntime.stubPreferences[SiteSearch.spaceTriggersPref] = "true"
+        defer {
+            sqlite3_close(db)
+            CraEngineRuntime.stubLoadState = 0
+            CraEngineRuntime.stubPreferences.removeAll()
+            SearchEngines.shared.engineSeedsSiteSearches = false
+        }
+        SearchEngines.shared.seedSiteSearches(profilePath: nil)
+        let row = "INSERT INTO keywords VALUES (90, 'Amazon', 'amazon.com', 'https://www.amazon.com/s?k={searchTerms}', '', '', 0, 0, 1, 0, '');"
+        check(sqlite3_exec(db, row, nil, nil, nil) == SQLITE_OK, "Chromium writes Amazon's row")
+        check(SearchEngines.shared.rowsDecideSiteSearch(profilePath: nil), "Default's rows decide")
+
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        func search(_ typed: String) -> String? {
+            guard case .site(let site) = engine.suggestions(for: typed, mode: .newTab, currentTabID: nil).scope else { return nil }
+            return site.searchURL("lamp")
+        }
+        check(engine.suggestions(for: "github", mode: .newTab, currentTabID: nil).scope == nil, "a site without a row offers nothing once seeded")
+        check(search("amazon") == "https://www.amazon.com/s?k=lamp", "Amazon's row searches amazon.com")
+        store.settings.setSiteSearchAddress("https://www.amazon.de/s?k=%s", forHost: "amazon.com")
+        for typed in ["amazon", "amazon.com", "amazon.de"] {
+            check(search(typed) == "https://www.amazon.de/s?k=lamp", "\(typed) searches amazon.de once changed")
+        }
+        check(engine.suggestions(for: "amazon.com", mode: .newTab, currentTabID: nil).scopeAcceptsSpace, "Space is offered on it")
+        check(engine.spaceScope(before: "amazon.com", after: "amazon.com ", typed: true)?.searchURL("lamp") == "https://www.amazon.de/s?k=lamp",
+              "Space searches amazon.de too")
+        store.settings.siteSearchAddresses["amazon.com"] = nil
+        check(search("amazon.com") == "https://www.amazon.com/s?k=lamp", "reset, the row's own address is back")
+        withExtendedLifetime(bindings) {}
     }
 
     // promise: #2588

@@ -379,11 +379,17 @@ public struct SiteSearch: Equatable, Sendable {
         if t.hasPrefix("www.") { t.removeFirst(4) }
         guard !t.isEmpty, !t.contains(" "), !t.contains("/") else { return nil }
         let offered = keywords.filter(\.takesTab)
-        if let exact = offered.first(where: { $0.keyword.lowercased() == t }) { return SiteSearch(exact) }
+        if let exact = offered.first(where: { $0.keyword.lowercased() == t }) { return scope(exact, among: sites) }
         if let completion, let site = sites.first(where: { $0.host == completion && $0.host.hasPrefix(t) }) { return site }
         if let site = sites.first(where: { $0.host.hasPrefix(t) }) { return site }
         guard t.count >= 2 else { return nil }
-        return offered.first { $0.keyword.lowercased().hasPrefix(t) }.map(SiteSearch.init)
+        return offered.first { $0.keyword.lowercased().hasPrefix(t) }.map { scope($0, among: sites) }
+    }
+
+    /// What Tab scopes to on a keyword's row: the one of `sites` it stands for, which has the site's colour also on an
+    /// address changed in Settings (SiteSearchSeed.sites), or else the row by itself.
+    private static func scope(_ row: ChromiumSearchEngine, among sites: [SiteSearch]) -> SiteSearch {
+        sites.first { $0.host == row.keyword && $0.name == row.name && $0.url == row.url } ?? SiteSearch(row)
     }
 
     /// Chromium's pref for "Activate keyword shortcuts with: Space or Tab" on chrome://settings/searchEngines; on until
@@ -396,20 +402,20 @@ public struct SiteSearch: Equatable, Sendable {
     /// keywords that take Tab do, not a keyword only started, and not a pasted space. Backspace then gives back
     /// the keyword with its space, so the next Space types one (Chromium's ClearKeyword).
     public static func spaceMatch(before: String, after: String, typed: Bool, keywords: [ChromiumSearchEngine],
-                                  spaceTriggers: Bool) -> SiteSearch? {
+                                  sites: [SiteSearch] = [], spaceTriggers: Bool) -> SiteSearch? {
         guard spaceTriggers, typed, after == before + " " else { return nil }
         var t = before.lowercased()
         if t.hasPrefix("www.") { t.removeFirst(4) }
         guard !t.isEmpty, !t.contains(" ") else { return nil }
-        return keywords.first { $0.takesTab && $0.keyword.lowercased() == t }.map(SiteSearch.init)
+        return keywords.first { $0.takesTab && $0.keyword.lowercased() == t }.map { scope($0, among: sites) }
     }
 
     /// Whether typing Space right after `rawQuery` scopes the bar to `site` (#2048). Shares `spaceMatch`'s exact
     /// rules so the trailing hint advertises Space only when pressing Space actually triggers the offered scope
     /// (never on a partial prefix, built-in-only site, or the keyword-plus-space left after Backspace).
     public static func acceptsSpace(for rawQuery: String, site: SiteSearch, keywords: [ChromiumSearchEngine],
-                                    spaceTriggers: Bool) -> Bool {
-        spaceMatch(before: rawQuery, after: rawQuery + " ", typed: true, keywords: keywords, spaceTriggers: spaceTriggers) == site
+                                    sites: [SiteSearch] = [], spaceTriggers: Bool) -> Bool {
+        spaceMatch(before: rawQuery, after: rawQuery + " ", typed: true, keywords: keywords, sites: sites, spaceTriggers: spaceTriggers) == site
     }
 
     /// Arc ships its keyword shortcuts on Tab alone (#854); Chromium's default is Space or Tab. A loaded profile whose

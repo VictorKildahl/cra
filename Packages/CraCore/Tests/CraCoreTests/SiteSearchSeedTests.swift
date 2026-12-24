@@ -161,4 +161,38 @@ struct SiteSearchSeedTests {
                                           safeForAutoreplace: true, isActive: 0)
         #expect(SiteSearchSeed.steps(for: [broken], sites: [spotify]) == [.add(SiteSearchSeed.row(for: spotify))])
     }
+
+    /// Settings ▸ Profiles ▸ Site shortcuts (Discussion #2190) still decides where a seeded site searches: Amazon on
+    /// amazon.de, from the start of either host, typed in full and with Space, with its name and colour. A row the user
+    /// sent to another site on the search engines page keeps that, and a removed one stays gone under both hosts.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2563"))
+    func anAddressChangedInSettingsHoldsOnceSeeded() throws {
+        let addresses = ["amazon.com": "https://www.amazon.de/s?k=%s"]
+        func bar(_ rows: [ChromiumSearchEngine]) -> (keywords: [ChromiumSearchEngine], sites: [SiteSearch]) {
+            let keywords = SiteSearchSeed.keywords(rows, addresses: addresses)
+            return (keywords, SiteSearchSeed.sites(seeded: true, keywords: keywords, addresses: addresses))
+        }
+        let rows = Self.seeded(without: [])
+        let (keywords, sites) = bar(rows)
+        for typed in ["amazon", "amazon.com", "amazon.de"] {
+            let site = try #require(SiteSearch.match(typed, completion: nil, keywords: keywords, sites: sites), "\(typed)")
+            #expect(site.name == "Amazon" && site.color == "#FF9900", "\(typed)")
+            #expect(site.searchURL("lamp") == "https://www.amazon.de/s?k=lamp", "\(typed)")
+            #expect(site.homeURL == "https://www.amazon.de/", "\(typed)")
+        }
+        let full = try #require(SiteSearch.match("amazon.com", completion: nil, keywords: keywords, sites: sites))
+        #expect(SiteSearch.acceptsSpace(for: "amazon.com", site: full, keywords: keywords, sites: sites, spaceTriggers: true))
+        #expect(SiteSearch.spaceMatch(before: "amazon.com", after: "amazon.com ", typed: true, keywords: keywords, sites: sites, spaceTriggers: true) == full)
+        #expect(sites.filter { $0.name != "Amazon" } == SiteSearchSeed.sites(seeded: true, keywords: rows).filter { $0.name != "Amazon" })
+
+        var edited = rows
+        edited[edited.firstIndex { $0.keyword == "amazon.com" }!].url = "https://shop.example/?q={searchTerms}"
+        let own = bar(edited)
+        #expect(SiteSearch.match("amazon", completion: nil, keywords: own.keywords, sites: own.sites)?.searchURL("lamp") == "https://shop.example/?q=lamp")
+        #expect(SiteSearch.match("amazon.de", completion: nil, keywords: own.keywords, sites: own.sites) == nil)
+
+        let removed = bar(Self.seeded(without: ["amazon.com"]))
+        #expect(SiteSearch.match("amazon", completion: nil, keywords: removed.keywords, sites: removed.sites) == nil)
+        #expect(SiteSearch.match("amazon.de", completion: nil, keywords: removed.keywords, sites: removed.sites) == nil)
+    }
 }

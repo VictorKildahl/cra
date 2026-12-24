@@ -25,8 +25,8 @@ public enum ChatGPTCommandBar {
         return L10n.tr("Add ChatGPT to your Search suggestions, or start typing ChatGPT, hit Tab, to ask any question instantly.")
     }
 
-    /// The site searches Tab can offer: Arc's list, or the profile's rows for it once seeded (SiteSearchSeed.sites, #2563),
-    /// and ChatGPT while the switch is on.
+    /// The site searches Tab can offer: Arc's list, or the profile's rows for it once seeded, with the addresses changed in
+    /// Settings (SiteSearchSeed.sites, #2563), and ChatGPT while the switch is on.
     public static func sites(enabled: Bool, among sites: [SiteSearch] = SiteSearch.all) -> [SiteSearch] { enabled ? sites + [site] : sites }
 
     /// Whether the plain bar gets Arc's "Ask ChatGPT" row for what is typed: on, with words typed, not an address.

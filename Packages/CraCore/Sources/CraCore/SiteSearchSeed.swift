@@ -68,10 +68,15 @@ public enum SiteSearchSeed {
 
     /// Host, without `www.`, and path of a search address with no words: "youtube.com/results", "google.com/maps/search".
     private static func searchPage(_ template: String) -> String? {
-        guard let url = URL(string: ChromiumSearchEngine.expand(template, query: "")), var host = url.host?.lowercased() else { return nil }
-        if host.hasPrefix("www.") { host.removeFirst(4) }
+        guard let url = URL(string: ChromiumSearchEngine.expand(template, query: "")), let host = searchHost(template) else { return nil }
         let path = url.path.hasSuffix("/") ? String(url.path.dropLast()) : url.path
         return host + path
+    }
+
+    private static func searchHost(_ template: String) -> String? {
+        guard var host = URL(string: ChromiumSearchEngine.expand(template, query: ""))?.host?.lowercased() else { return nil }
+        if host.hasPrefix("www.") { host.removeFirst(4) }
+        return host
     }
 
     /// A search address without its scheme, `www.`, optional placeholders ("page={startPage?}") and tracking
@@ -106,13 +111,44 @@ public enum SiteSearchSeed {
         return steps.contains { has($0.keyword, active: true) }
     }
 
+    /// `rows` with the addresses changed in Settings ▸ Profiles ▸ Site shortcuts (`AppSettings.siteSearchAddresses`,
+    /// Discussion #2190): the row under a changed site's keyword searches there, as long as it still searches the site
+    /// itself. One the user sent to another site on the search engines page keeps its address.
+    public static func keywords(_ rows: [ChromiumSearchEngine], addresses: [String: String]) -> [ChromiumSearchEngine] {
+        guard !addresses.isEmpty else { return rows }
+        return rows.map { row in
+            guard let site = SiteSearch.all.first(where: { $0.host == row.keyword.lowercased() }), let url = changedURL(of: site, in: addresses),
+                  let host = searchHost(row.url), host == searchHost(site.template) else { return row }
+            var changed = row
+            changed.url = url
+            return changed
+        }
+    }
+
+    /// The Chromium template of the address Settings holds for `site`; nil for one unchanged or that doesn't parse.
+    private static func changedURL(of site: SiteSearch, in addresses: [String: String]) -> String? {
+        guard let address = addresses[site.host], case .success(let engine) = CustomSearchEngine.parse(address, existing: []) else { return nil }
+        return engine.chromium.url
+    }
+
     /// The sites Tab offers from what a profile's typed text starts, from one letter on (#1244): Arc's list until the
     /// profile is seeded, then the profile's rows under those sites' keywords, in Arc's order. A site removed or
     /// deactivated on the search engines page then offers nothing, and one given another keyword answers to that.
-    public static func sites(seeded: Bool, keywords: [ChromiumSearchEngine]) -> [SiteSearch] {
-        guard seeded else { return SiteSearch.all }
+    /// `keywords` have their changed `addresses` already (`keywords(_:addresses:)`); a site on one keeps its colour, and
+    /// its new host offers it too, after every site's own.
+    public static func sites(seeded: Bool, keywords: [ChromiumSearchEngine], addresses: [String: String] = [:]) -> [SiteSearch] {
+        guard seeded else { return SiteSearch.sites(addresses: addresses) }
         let offered = keywords.filter(\.takesTab)
-        return SiteSearch.all.compactMap { site in offered.first { $0.keyword.lowercased() == site.host }.map(SiteSearch.init) }
+        var byNewHost: [SiteSearch] = []
+        let sites = SiteSearch.all.compactMap { site -> SiteSearch? in
+            guard let row = offered.first(where: { $0.keyword.lowercased() == site.host }) else { return nil }
+            guard let url = changedURL(of: site, in: addresses), row.url == url else { return SiteSearch(row) }
+            if let host = searchHost(url), host != site.host {
+                byNewHost.append(SiteSearch(name: row.name, host: host, url: url, color: site.color))
+            }
+            return SiteSearch(name: row.name, host: row.keyword, url: url, color: site.color)
+        }
+        return sites + byNewHost
     }
 }
 
