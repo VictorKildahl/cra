@@ -50,7 +50,18 @@ public struct TabContainer: Identifiable, Codable, Equatable, Sendable {
             }
         }
 
-        public var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+        public var title: String {
+            switch self {
+            case .blue: L10n.tr("Blue")
+            case .turquoise: L10n.tr("Turquoise")
+            case .green: L10n.tr("Green")
+            case .yellow: L10n.tr("Yellow")
+            case .orange: L10n.tr("Orange")
+            case .red: L10n.tr("Red")
+            case .pink: L10n.tr("Pink")
+            case .purple: L10n.tr("Purple")
+            }
+        }
 
         public init(from decoder: Decoder) throws {
             // A colour a newer Cra added reads as blue rather than failing the whole sidebar file.

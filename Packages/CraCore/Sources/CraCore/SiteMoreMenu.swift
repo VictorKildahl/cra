@@ -3,16 +3,20 @@
 /// page's whole origin (storage, IndexedDB, service workers and cookies) in one click.
 public enum SiteMoreMenu {
     public enum Row: String, Sendable, CaseIterable {
-        case clearCache = "Clear Cache"
-        case clearCookies = "Clear Cookies"
-        case clearSiteData = "Clear Site Data"
-        case manageBoosts = "Manage Boosts…"
-        case newBoost = "New Boost…"
-        case manageExtensions = "Manage Extensions…"
-        case addExtension = "Add Extension…"
-        case allSiteSettings = "All Site Settings"
+        case clearCache, clearCookies, clearSiteData, manageBoosts, newBoost, manageExtensions, addExtension, allSiteSettings
 
-        public var title: String { rawValue }
+        public var title: String {
+            switch self {
+            case .clearCache: L10n.tr("Clear Cache")
+            case .clearCookies: L10n.tr("Clear Cookies")
+            case .clearSiteData: L10n.tr("Clear Site Data")
+            case .manageBoosts: L10n.tr("Manage Boosts…")
+            case .newBoost: L10n.tr("New Boost…")
+            case .manageExtensions: L10n.tr("Manage Extensions…")
+            case .addExtension: L10n.tr("Add Extension…")
+            case .allSiteSettings: L10n.tr("All Site Settings")
+            }
+        }
     }
 
     public static let groups: [[Row]] = [

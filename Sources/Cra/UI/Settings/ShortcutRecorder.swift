@@ -117,6 +117,8 @@ struct ShortcutChip: View {
                 .background(shape.fill(Self.color(recording ? ShortcutChipStyle.recordingFill : style.fill)))
                 .overlay(shape.strokeBorder(Self.color(style.edge), lineWidth: 1))
                 .overlay(shape.strokeBorder(Color.settingsAccent.opacity(ShortcutChipStyle.accentEdge(hovering: hovering, recording: recording)), lineWidth: 1))
+                .animation(.easeInOut(duration: ShortcutChipStyle.recordingFade), value: recording)
+                .overlay { if recording, !ReduceMotion.isOn { ShortcutChipRing() } }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -124,6 +126,27 @@ struct ShortcutChip: View {
         .accessibilityLabel(L10n.tr("Change Shortcut"))
         .accessibilityValue(keys)
         .accessibilityHint(L10n.tr("Click, then press the new shortcut. Esc cancels, ⌫ removes it."))
+    }
+}
+
+/// The rings that leave the chip while it records, in the accent colour (CraCore ShortcutChipRipple). It is there only then,
+/// so its clock stops with the recording.
+struct ShortcutChipRing: View {
+    @State private var start = Date()
+
+    var body: some View {
+        TimelineView(.animation) { context in
+            let time = context.date.timeIntervalSince(start)
+            let ring = ShortcutChipRipple.ring(at: time)
+            let out = (ring?.distance ?? 0) + ShortcutChipRipple.line / 2
+            RoundedRectangle(cornerRadius: ShortcutChipStyle.corner + out, style: .continuous)
+                .stroke(Color.settingsAccent.opacity(ring?.opacity ?? 0), lineWidth: ShortcutChipRipple.line)
+                .padding(-out)
+                .onChange(of: ShortcutChipRipple.count(at: time)) { _, rings in ShortcutsDetailProbe.rings = rings }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onDisappear { ShortcutsDetailProbe.rings = 0 }
     }
 }
 

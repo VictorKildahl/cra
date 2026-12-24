@@ -521,6 +521,11 @@ extension AppDelegate {
         // switcherPoint=<n>: the pointer moves over that card, the first being 0 (#2320).
         if let n = dict["switcherPoint"].flatMap(Int.init) { main.tabSwitcher.point(at: n); return true }
         if dict["switcher"] == "state" { main.debugTabSwitcherState(); return true }
+        // switcher=slide: how the cards slid after the last one closed (#2473), "tab switcher slide: 01111 moving=01111".
+        if dict["switcher"] == "slide" {
+            CraLog.note("tab switcher slide: \((main.tabSwitcherPanelIfLoaded?.contentView as? TabSwitcherView)?.lastSlide ?? "none")")
+            return true
+        }
         // window=<n> (oldest first, #1910): that browser window's switcher instead of the front one's.
         if let mode = dict["switcher"] {
             let target = dict["window"] != nil ? debugWindow(dict) : main!
@@ -1576,6 +1581,11 @@ extension AppDelegate {
                         "recording=\(ShortcutRecorder.current?.recording?.action ?? "-") drawn=\(ShortcutsDetailProbe.chips["captureFullPage"] ?? "-") marked=\(marked.isEmpty ? "-" : marked.joined(separator: ","))")
             return true
         }
+        // shortcutRings=<label>: how many rings have left the chip that records now, 0 with none recording (#2156).
+        if let label = dict["shortcutRings"] {
+            CraLog.note("shortcut rings \(label): \(ShortcutsDetailProbe.rings)")
+            return true
+        }
         // keycapColours=<label>: Settings ▸ Shortcuts' big keys' colours and the Mac's accent colour (#2156).
         if let label = dict["keycapColours"] {
             func hex(_ c: RGB) -> String { String(format: "#%02X%02X%02X", Int((c.r * 255).rounded()), Int((c.g * 255).rounded()), Int((c.b * 255).rounded())) }
@@ -1596,6 +1606,11 @@ extension AppDelegate {
         // again; tooltipLeave=1: the pointer leaves that control (#2154).
         if let label = dict["tooltipKeys"] {
             CraLog.note("tooltip keys \(label): \(ArcTooltipController.shared.debugKeys)")
+            return true
+        }
+        // tooltipSink=<label>: what the caps' last change moved, "none" when they jumped (#2154).
+        if let label = dict["tooltipSink"] {
+            CraLog.note("tooltip sink \(label): \(ArcTooltipController.shared.debugSink)")
             return true
         }
         if dict["tooltipLeave"] == "1" { ArcTooltipController.shared.debugLeave(); return true }

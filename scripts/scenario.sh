@@ -76,6 +76,8 @@
 #   cover front                 the same app, its window over the browser window and right above the front one of Cra's
 #                               windows, so every one of them is behind it (Settings too, #1411)
 #   cover app                   the same app, its window over the open installed site's app's (its launcher's, #2334)
+#   cover restarted             the same app as `cover`, restarted in place first, as Discord does after an update: macOS
+#                               reports its process id as -1 from then on (#2570)
 #   cover link                  that app, once in front, brings Cra forward, as for a link clicked in it (#607)
 #   bystander                   a second app's window over the browser window, as `cover`, that nothing brings forward:
 #                               the app in use on the browser window's display while a link comes from Slack (#659)
@@ -900,10 +902,14 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         if [ "${2:-}" = "at" ]; then "$OUT/cover" "$PID" "$3" >"$OUT/cover.log" 2>&1 & COVER=$!
         elif [ "${2:-}" = "front" ]; then "$OUT/cover" "$PID" front >"$OUT/cover.log" 2>&1 & COVER=$!
         elif [ "${2:-}" = "app" ]; then "$OUT/cover" "$(pgrep -f "$(basename "$DATA")/home/Applications/.*app_mode_loader" | head -1)" >"$OUT/cover.log" 2>&1 & COVER=$!
+        elif [ "${2:-}" = "restarted" ]; then CRA_COVER_RESTART=1 "$OUT/cover" "$PID" >"$OUT/cover.log" 2>&1 & COVER=$!
         else "$OUT/cover" "$PID" >"$OUT/cover.log" 2>&1 & COVER=$!; fi
         for _ in $(seq 1 50); do grep -q '^covering' "$OUT/cover.log" && break; sleep 0.2; done
         if grep -q '^covering' "$OUT/cover.log"; then
           echo "  $(head -1 "$OUT/cover.log")"
+          if [ "${2:-}" = "restarted" ] && ! grep -q '^restarted: pid=-1$' "$OUT/cover.log"; then
+            problem "cover restarted: macOS still knows its process id ($(tail -1 "$OUT/cover.log"))"
+          fi
         else
           problem "no cover window: $(cat "$OUT/cover.log")"
         fi

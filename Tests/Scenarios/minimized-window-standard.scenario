@@ -1,0 +1,17 @@
+# promise: #2576
+# The browser window minimized answers accessibility as a standard window, as Arc's does, so a program that brings back an
+# app's minimized windows (a Dock helper) finds it. AppKit calls every minimized window a dialog.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}
+wait 2
+cra://debug?windowManagers=shown
+expect-log window managers shown: .*main=yes
+cra://debug?minimize=1
+until-log cra://debug?windowState=down window state down: main0 fullscreen=0 visible=0
+cra://debug?windowManagers=down
+expect-log window managers down: .*main=yes
+reject-log window managers down: .*AXDialog
+cra://debug?reopen=1
+until-log cra://debug?windowState=back window state back: main0 fullscreen=0 visible=1
+cra://debug?windowManagers=back
+expect-log window managers back: .*main=yes

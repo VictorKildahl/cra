@@ -181,6 +181,14 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   Split) and the glyph before the field becomes the row's. Backspace on the empty field leaves it, Escape returns
   to how the bar opened, a second Escape closes. Neither New Tab nor the command bar itself is listed. Cra:
   ActionSearchScope, CommandBarScope.actions (most used first, then menu order: Cra keeps counts, not times).
+- [O] The Actions list is the whole list (24 Dec, the reporter's recording of Arc in GitHub #2588): with nothing typed it
+  scrolls through every command, window and tab ones too (Close Window, Next Tab), not only the first few rows.
+  Cra: ActionSearchScope.lists, no cut in SuggestionEngine. The plain ⌘T bar leaves those out (ours, not measured).
+- [O] Arc's other words for a command (24 Dec, Arc 1.178.2, `MainMenu.nib`; GitHub #2590): a menu item carries user-defined
+  attributes `arcTypeTravelID`, `arcTypeTravelTitle`, `arcTypeTravelIcon`, `arcTypeTravelCandidateBump` and
+  `arcTypeTravelTriggers`, a semicolon-separated list of words the command bar finds it by besides its title ("clear
+  tabs" for Clear Today, "mood board" for New Easel). Cra: ActionAliases.arc holds the lists for
+  the commands Cra has, without "extension" for New Boost and "unload" for Close Tab, which name other things in Cra.
 - [O] Entering and leaving a scope (3 Nov, Arc 1.171, disassembly of `CommandBar.CommandBarContainer` + a 120 fps
   recording of Little Arc, "youtube" Tab): the container's layer gets `arc_commandBarBounce`, a CASpringAnimation on
   `transform` toward scale 0.95 about the centre (damping ratio 0.9, response 0.7: stiffness ≈ 80.57, damping ≈ 16.16,
@@ -2348,6 +2356,10 @@ from the binary (static strings, metadata and its key table; nothing run), marke
   under it, the next stands 20 pt apart with no rule. The chosen row is tinted with the accent at 9 %, 17.5 % when its keys conflict. Both actions
   with the same keys get a red mark left of the chip, and the chip a tooltip: `^2 is already in use by “Add Split View”`. The content is 560 pt
   wide in the middle of the 684 pt window.
+- [O] **The recording chip's ring** (giladgd's later recordings on #2156, frame by frame, 23 Dec 2026): the chip's colours change over about
+  0.15 s. Half a second later a ring of about 1 pt in the accent colour leaves its edge, 1 pt out at half strength after 0.1 s, 2 to 3 pt out
+  after 0.3 s, gone by 0.7 s about 4 pt out; the next comes 1.2 s after the one before. In Arc the pointer entering or leaving the chip starts the
+  half second again, a side effect Cra leaves out (`ShortcutChipRipple`).
 - [O] **The big key's face** (same recordings; [binary] `ARCUI/SmileyView.swift`, `_AnimatedSmileyView`): it plays on the first two visits to the tab
   after Settings opens, not later. 0.92 s in it blinks and tilts 5° one way, at 1.87 s it blinks and tilts 5.4° the other way, at 2.86 s it winks
   the right eye with a 10.7° tilt, and it is still again by 4 s. At rest the eyes are 4 × 12.5 pt at ±5.25 and the mouth is 24 pt wide.
@@ -2903,6 +2915,10 @@ strings "Opens the tab switcher, where you can cycle through recent tabs like Co
   a tab is created: tabs there carry it equal to `createdAt` to the microsecond. Cra stamps a tab opened with
   `select: false` when it opens and keeps the window's current tab first (`SidebarStore.recentTabs`), scenario
   `tab-switcher-background-tab`.
+- **A duplicated tab** is in the switcher too (issue #2575, an Arc user's account: Duplicate, then ⌃Tab, goes to the
+  copy). Not measured live, Arc was switched off by then. Arc saves the copy with no `timeLastActiveAt` ("Duplicate"
+  above, #600), so what the switcher counts it by isn't in that file. Cra: `SidebarStore.duplicatedAt`, for this session
+  only, a split's copy as well; scenario `tab-switcher-duplicate`.
 - **A split is one card** ([O live] Arc 1.172, 18 Nov 2026, 2× capture of a Blank Window with Delta, Gamma and an
   Alpha | Beta split; issue #554). The switcher lists sidebar items: StorableSidebar.json gives a split its own
   `timeLastActiveAt`. The thumbnail's rectangle becomes a frame filled #161616 (selected or not), each pane's own
@@ -2920,8 +2936,15 @@ strings "Opens the tab switcher, where you can cycle through recent tabs like Co
   `TabSwitcherKeys.closes`, `TabSwitcherKeys.selection(afterClosing:count:)`, `MainWindowController.closeSwitcherCard`;
   a split's card closes all its panes (assumed from the switcher listing sidebar items); scenarios
   `tab-switcher-close-tab` and `tab-switcher-close-split`.
+- **The slide after ⌘W** ([O recording] an Arc user's, 2x, posted on #2473 on 24 Dec 2026; five cards, the second closed,
+  no sixth tab). In the first frame the panel has its new size (still centred), the closed card is gone and the highlight
+  stays in its place, empty. What is on the cards after it (thumbnail, icon, title) then slides one place left, over the
+  highlight and cut off at the panel's edge; the card before it only moves with the panel. Left to go, in places: 0.64
+  after 25 ms, 0.24 (58), 0.08 (100), 0.01 (133), 0 (208). `cubic-bezier(0.22, 1, 0.36, 1)` over 0.22 s is within 0.012 of
+  it. Not seen: a sixth tab filling the row (Cra slides it in with the others) and the last card closing (nothing slides).
+  Cra: `SwitcherCloseSlide`; scenario `tab-switcher-close-slides`.
 - **Pointer:** moving over a card selects it (no separate hover style). It stays selected after the pointer leaves.
-- **No animation:** the panel appears, moves its selection and closes from one frame to the next.
+- **No other animation:** the panel appears, moves its selection and closes from one frame to the next.
 - **Geometry (pt):** centred on the whole window (sidebar included), integral origin. Panel 941×190 for five cards:
   16.5 left/right, 16 top/bottom, cards 180×158 on a 182 pitch. Thumbnail 158×105 at (11.5, 12), corners about 6.5
   (continuous), soft shadow below. Title row under it: favicon 16×16 at (13.5, 130.5), title 8 pt after it, SF 14
@@ -5114,6 +5137,10 @@ its button (and the user's clipboard put back).
   lines differ rounded too. A new box is as wide as its placeholder on that band (283 pt) and longer text wraps there;
   the Aa pill changes the look and the size. Picked, a text has no colours to choose, and the outline under the pointer follows
   the band. Cra: `Easel.CaptureText`.
+- [O, giladgd's second recording on #2154, Dec 2026] A shape or a drawn line on the capture that isn't picked gets a blue edge about 1 pt
+  wide along both sides of its own lines while the pointer is over it, not a box round it; circles and rectangles are filled. Cra:
+  `Easel.hoveredShape`, in the image editor only (an easel's shapes show the hand alone, #2247).
+- [O, same recording] A tooltip's key cap takes 0.10 s down as its key is pressed and 0.11 s up again. Cra: `TooltipKeys.sink`.
 - [O, same recording] Save to Library's circle fills with a check and the row reads "Saved to Library"; the menu stays.
   [?] What a second click does; Cra's takes the capture out of the Library again.
 - [?] A scripted HID click on an element did not capture (no menu after 0.6 s), so the click result, Copy's toast text

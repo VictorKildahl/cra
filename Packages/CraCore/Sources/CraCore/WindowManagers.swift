@@ -65,6 +65,14 @@ public enum WindowManagers {
         role == "AXWindow" && subrole == "AXStandardWindow"
     }
 
+    /// What the browser window answers as its AXSubrole, given AppKit's. AppKit calls every minimized window a dialog
+    /// (macOS 26.7, with or without a title bar), and a program that brings back an app's minimized windows may look for
+    /// standard ones only. Arc's stays a standard window in the Dock (#2576, a reporter's dump), and so does Cra's.
+    /// Nothing tiles it there: yabai and AeroSpace go by AXMinimized.
+    public static func browserWindowSubrole(appKit: String?, minimized: Bool) -> String? {
+        minimized ? "AXStandardWindow" : appKit
+    }
+
     /// What Cra's fixed-size Settings window answers as its AXSubrole (#1956): larger than yabai's 500×500
     /// undersized threshold, so AppKit's default AXStandardWindow made yabai tile it into a BSP slot. Answering
     /// AXDialog lets yabai auto-float it while keeping it a real window and holding it in AeroSpace's workspace.
