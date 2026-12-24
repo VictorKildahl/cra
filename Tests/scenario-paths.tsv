@@ -18,3 +18,4 @@
 ^(Sources/Cra/UI/PictureInPicture/|Packages/CraCore/Sources/CraCore/(WindowCoverage|PictureInPicture[A-Za-z]*)\.swift)	pip-press-parked-window-stays,pip-minimize,pip-press-settings-stays-behind
 ^Sources/Cra/UI/Sidebar/NowPlaying(Fill|Tray|Island)\.swift	player-card-overlay-ground,player-floating-card-ground,player-island
 ^(Sources/Cra/UI/CommandBar/CommandBarView|Packages/CraCore/Sources/CraCore/CommandBarSpaceRow)\.swift	command-bar-space-first,space-name-icons,command-bar-row-details
+^Sources/Cra/UI/CommandBar/CommandBarController\.swift	command-bar-folder,command-bar-folder-delete,command-bar-delete-arrowed,command-bar-delete-archived
