@@ -203,8 +203,8 @@ public enum AskOnPagePrompt {
     /// How many times an answer that only copies the request back is asked for again.
     public static let echoRetries = 2
 
-    public static let unreadable = "Sorry, I can’t read this type of page."
-    public static let failed = "Sorry, I encountered an error"
+    public static var unreadable: String { L10n.tr("Sorry, I can’t read this type of page.") }
+    public static var failed: String { L10n.tr("Sorry, I encountered an error") }
 
     /// A run of tildes longer than every run in `source`, so page text inside it cannot close it; at least three.
     static func fence(around source: String) -> String {

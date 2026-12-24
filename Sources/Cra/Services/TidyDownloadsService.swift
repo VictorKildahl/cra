@@ -262,13 +262,15 @@ extension TidyDownloadsService {
         }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
-            do {
-                let session = LanguageModelSession(instructions: TidyDownloads.instructions(for: request))
-                let r = try await session.respond(to: TidyDownloads.prompt(request), generating: TidyDownloadAnswer.self, options: GenerationOptions(sampling: .greedy))
-                return r.content.newName
-            } catch {
-                CraLog.note("Tidy Downloads: the model failed")
-                return nil
+            return await TidyDownloads.answer(request) { instructions in
+                do {
+                    let session = LanguageModelSession(instructions: instructions)
+                    let r = try await session.respond(to: TidyDownloads.prompt(request), generating: TidyDownloadAnswer.self, options: GenerationOptions(sampling: .greedy))
+                    return r.content.newName
+                } catch {
+                    CraLog.note("Tidy Downloads: the model failed")
+                    return nil
+                }
             }
         }
         #endif

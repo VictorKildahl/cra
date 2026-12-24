@@ -30,7 +30,8 @@ public enum L10nLanguage {
     }
 
     /// The codes `language` (a BCP 47 tag, "zh-Hans-CN", "pt_BR") could be filed under, most exact first:
-    /// "zh-Hans-CN", "zh-Hans", "zh". A Chinese tag without a script gets one from its region.
+    /// "zh-Hans-CN", "zh-Hans", "zh". A Chinese tag without a script gets one from its region. A code without a script
+    /// means the language's usual one ("sr" is Cyrillic), so a tag that names another ("sr-Latn-RS") isn't filed under it.
     public static func candidates(_ language: String) -> [String] {
         let parts = language.replacingOccurrences(of: "_", with: "-").split(separator: "-").map(String.init)
         guard let base = parts.first?.lowercased(), !base.isEmpty else { return [] }
@@ -44,9 +45,15 @@ public enum L10nLanguage {
         }
         if let s = resolvedScript, let r = region { add("\(base)-\(s)-\(r)") }
         if let s = resolvedScript { add("\(base)-\(s)") }
-        if let r = region { add("\(base)-\(r)") }
-        add(base)
+        for code in [region.map { "\(base)-\($0)" }, base].compactMap({ $0 }) where resolvedScript == nil || usualScript(code) == resolvedScript {
+            add(code)
+        }
         return out
+    }
+
+    /// The script a code without one is written in: "sr" is "Cyrl", "zh-TW" is "Hant".
+    private static func usualScript(_ code: String) -> String? {
+        Locale.Language(identifier: Locale.Language(identifier: code).maximalIdentifier).script?.identifier
     }
 
     /// The languages a `shipped.txt` lists: one code a line, `#` starts a comment.

@@ -90,7 +90,7 @@ struct PerformancePane: View {
             ])
             card(L10n.key("Processes"), r.processes.filter { $0.count > 0 }.map { g in
                 (PerfPageText.name(g.kind) + (g.count > 1 ? " ×\(g.count)" : ""),
-                 g.available ? L10n.tr("\(String(format: "%.1f", g.cpuPct)) % CPU · \(PerfInsights.bytes(g.footprintBytes))") : L10n.tr("not available"))
+                 g.available ? L10n.tr("\(String(format: "%.1f", g.cpuPct)) % CPU · \(PerfInsights.displayBytes(g.footprintBytes))") : L10n.tr("not available"))
             })
             if let s = r.system {
                 card(L10n.key("Mac"), [
@@ -98,7 +98,7 @@ struct PerformancePane: View {
                     (L10n.tr("Memory pressure"), PerfPageText.name(s.memoryPressure)),
                     (L10n.tr("Temperature"), PerfPageText.temperature(s.thermalState)),
                     (L10n.tr("Low Power Mode"), s.lowPowerMode ? L10n.tr("On") : L10n.tr("Off")),
-                    (L10n.tr("Free disk"), s.freeDiskBytes.map(PerfInsights.bytes) ?? "–"),
+                    (L10n.tr("Free disk"), s.freeDiskBytes.map(PerfInsights.displayBytes) ?? "–"),
                 ])
             }
             card(L10n.key("Tabs"), tabRows(r))
@@ -216,7 +216,7 @@ struct PerformancePane: View {
     private func confirmClear() {
         let alert = AppDialog(title: L10n.tr("Clear the performance recording?"),
                               message: L10n.tr("This session's numbers, the last 24 hours and saved freezes are deleted."),
-                              actions: [DialogAction(L10n.tr("Clear"), role: .destructive), .cancel])
+                              actions: [DialogAction(L10n.lookup(L10n.key("Clear performance recording"), english: L10n.tr("Clear")), role: .destructive), .cancel])
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         PerfRecorder.clear()
         report = nil

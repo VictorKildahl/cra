@@ -1957,6 +1957,7 @@
 "Allow %@ to %@?" = "%@ sitesine %@ için izin verilsin mi?";
 "%@ and %@" = "%@ ve %@";
 "Copy Links" = "Bağlantıları Kopyala";
+"Archive menu action" = "Arşivle";
 "Archive Items" = "Öğeleri Arşivle";
 "Archive Tabs" = "Sekmeleri Arşivle";
 "Pinned Tab to %@" = "Sekme %@ alanına sabitlendi";

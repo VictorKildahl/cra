@@ -91,7 +91,7 @@ public enum PerfInsights {
             var sites: [String] = []
             for e in runaway { if let s = e.site, !sites.contains(s) { sites.append(s) } }
             let names = sites.joined(separator: ", "), limit = PerfRunawaySleep.bytes >> 30
-            let sizes = runaway.map(\.detail).joined(separator: ", ")
+            let sizes = runaway.map { displayMemorySize($0.detail) }.joined(separator: ", ")
             out.append(PerfInsight(id: "runaway-slept", severity: .warning,
                                    title: L10n.plural("Cra put %lld tabs to sleep that used too much memory",
                                                       one: "Cra put %lld tab to sleep that used too much memory", runaway.count),
@@ -123,12 +123,12 @@ public enum PerfInsights {
         }
         if let free = r.storage.freeDiskBytes ?? r.system?.freeDiskBytes, free < lowDiskBytes {
             out.append(PerfInsight(id: "low-disk", severity: .warning, title: L10n.tr("The disk is almost full"),
-                                   detail: L10n.tr("\(bytes(free)) free. Chromium's caches and swap need room.")))
+                                   detail: L10n.tr("\(displayBytes(free)) free. Chromium's caches and swap need room.")))
         }
         let footprint = r.processes.reduce(Int64(0)) { $0 + $1.footprintBytes }
         if footprint >= largeFootprintBytes {
             let slept = r.tabs.latest?.slept ?? 0
-            out.append(PerfInsight(id: "footprint", severity: .info, title: L10n.tr("Cra uses \(bytes(footprint)) of memory"),
+            out.append(PerfInsight(id: "footprint", severity: .info, title: L10n.tr("Cra uses \(displayBytes(footprint)) of memory"),
                                    detail: slept > 0 ? L10n.plural("Tab sleeping has %lld tabs asleep.", one: "Tab sleeping has %lld tab asleep.", slept)
                                        : L10n.tr("Pages you haven't looked at in a while (4 hours unless you change it) close, and reload when you open them. Settings ▸ System ▸ Environment can free them sooner, or when the Mac is short of memory.")))
         }
@@ -137,6 +137,23 @@ public enum PerfInsights {
 
     public static func duration(_ ms: Double) -> String {
         ms >= 1000 ? String(format: "%.1f s", ms / 1000) : "\(Int(ms.rounded())) ms"
+    }
+
+    public static func displayBytes(_ n: Int64) -> String {
+        displayMemorySize(bytes(n))
+    }
+
+    /// Recorded performance events store an English size, including in older sessions.
+    static func displayMemorySize(_ recorded: String) -> String {
+        let parts = recorded.split(separator: " ")
+        guard parts.count == 2, Double(parts[0]) != nil else { return recorded }
+        let separator = L10n.locale.decimalSeparator ?? "."
+        let amount = parts[0].replacingOccurrences(of: ".", with: separator)
+        switch parts[1] {
+        case "MB": return L10n.tr("\(amount) MB")
+        case "GB": return L10n.tr("\(amount) GB")
+        default: return recorded
+        }
     }
 
     public static func bytes(_ n: Int64) -> String {
