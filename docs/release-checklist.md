@@ -611,6 +611,9 @@ built release app with a test profile. Note anything that fails in the release's
   `filter-node-text-trusted-types` pin the wiring; only real YouTube shows whether uBlock Origin's current rules still
   win. If next videos stall again, check that uBO's script ran: `ytcfg.data_.INNERTUBE_CONTEXT.client.userAgent` gains
   a "; channel" marker once a stall is detected, and YouTube's `if (window.ytcsi)…js_ld` script starts with uBO's code.
+- **#2667:** signed in to YouTube on an account it checks for ad blockers (it picks them; most never see the check), a video
+  plays on Standard and on Strict instead of "Ad blockers violate YouTube's Terms of Service".
+  `ad-blocker-check-scriptlets` pins what uBlock Origin's rules do about it on a fixture.
 - **#1595:** signed in to Google, open a site with "Sign in with Google" (FedCM, the box at the page's top right).
   "Continue as <name>" is blue with white text while Cra is in front, and turns grey only with another app in front.
   `host-paints-active` pins the hidden window painting as active; only Google's real IdP shows the brand colours.
